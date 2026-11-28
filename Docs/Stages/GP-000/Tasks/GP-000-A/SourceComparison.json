@@ -1,0 +1,1586 @@
+{
+  "counts": {
+    "changed": 14,
+    "identical": 184,
+    "local_only": 27
+  },
+  "entries": [
+    {
+      "local_git_blob": "685eebe41208f373bab2177753a0f7d6f4bda579",
+      "local_sha256": "1964e3cc60bf356d3466acc96ae867a77e7fc42ec6ece1abbbb9f84fd992b01d",
+      "path": "Config/DefaultDeviceProfiles.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "1c40a9cb36d2e5120531b4d74dd8754e86d645d8",
+      "local_sha256": "0a4979c9341c56dc706a3336aab2d7ad5b7ac4cea49d09546d4a6e344574b683",
+      "path": "Config/DefaultEditor.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "b9104fd57ffa0f47a0a6f377afbb537ef1f890cd",
+      "local_sha256": "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024",
+      "path": "Config/DefaultEngine.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "e24a235332bb38beb56d577a06dfac3f84b60561",
+      "local_sha256": "2fd0cd82feeb805cca0cdfb8ac3ea974db06994bd1c7f1dea1a88be662db4f7a",
+      "path": "Config/DefaultGame.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "0fc2dd6b33798a9195b5f0aca3e436260726e677",
+      "local_sha256": "211d4c1160ee9c5425718c0f077ebc6000e5e8a935e0269a2bbe60ecd2a9f8ca",
+      "path": "Config/DefaultGameUserSettings.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "8bada28f0e7d67784c636d279a68fa4772945c41",
+      "local_sha256": "4e307c87a59e38677911e6f504661ed272e4adffc66ac88f85d43d098d9f5514",
+      "path": "Config/DefaultGameplayTags.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "17b215c26c99953c5866003a57ff773c8e694078",
+      "local_sha256": "2d33cab8a939164c2f0226caf7befec87f9b0f5ac38e0f30e710de6de954435d",
+      "path": "Config/DefaultInput.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "3b98a310a0e90e7dbb076c5d8e82c76987296031",
+      "local_sha256": "6bd705a456abe7911dda0095205ff95473a4470e74e04d7563c190e3a662a017",
+      "path": "Config/DefaultNetworkPrediction.ini",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "2a591082a3a0c99eea067e4d42f8db65bfed500c",
+      "local_sha256": "865172456510d61cb63da17f0542f2016d483bb0749b8231090abf7ea4973bc9",
+      "path": "Source/AST_V1_18.Target.cs",
+      "reference_git_blob": "2a591082a3a0c99eea067e4d42f8db65bfed500c",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "2baf67ef6c848e3708b76ac55d2368b3b8131bfc",
+      "local_sha256": "e174575f8799e8eae9207b0c8feaef6b311bf3a299e1dfbba54a085047299174",
+      "path": "Source/AST_V1_18/AST_V1_18.Build.cs",
+      "reference_git_blob": "2baf67ef6c848e3708b76ac55d2368b3b8131bfc",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "b62923d935f1505686cc5d1589c4799ec5630b07",
+      "local_sha256": "aaea33aa36e4053abe7ae3d8f6dfe3827c800b45803a5d42cfd01f55b6734ed4",
+      "path": "Source/AST_V1_18/AST_V1_18.cpp",
+      "reference_git_blob": "b62923d935f1505686cc5d1589c4799ec5630b07",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c56eab674f2d39a386e969ad1fc751dcb3d3dcc5",
+      "local_sha256": "f0bca18ab7f0c16bb22f4d9c9116b988bca3ecc94bd0d1a77224886677634dfe",
+      "path": "Source/AST_V1_18/AST_V1_18.h",
+      "reference_git_blob": "c56eab674f2d39a386e969ad1fc751dcb3d3dcc5",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "49ac51f31bf753cd853bae458044cf3c7ce27f16",
+      "local_sha256": "bfe943cdf132ea702d8f197dfa21a3ede6dd4562ed9a517879884f803e79e2b8",
+      "path": "Source/AST_V1_18/Private/FirstDummyClass.cpp",
+      "reference_git_blob": "49ac51f31bf753cd853bae458044cf3c7ce27f16",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "38489fe528d1ffa64d514f891f8ba5f794b2ca17",
+      "local_sha256": "37b469471e06a8ec86e6cacf429df3df75e83892eb9aa0b722fa18e730941859",
+      "path": "Source/AST_V1_18/Private/FirstDummyClass.h",
+      "reference_git_blob": "38489fe528d1ffa64d514f891f8ba5f794b2ca17",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "5b78f380c213bc446cd0a5eccb6b7caeb8337ed4",
+      "local_sha256": "ab78eaea9eb8c1bec1d158f8051a8b22d706c28fdd2c78aed56d2e9bddf65e11",
+      "path": "Source/AST_V1_18Editor.Target.cs",
+      "reference_git_blob": "5b78f380c213bc446cd0a5eccb6b7caeb8337ed4",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7d87144b46326ca525d84124ad5e0f8db50213b9",
+      "local_sha256": "5dfb1bf8e9f5ca4c2ba0a4532593980cd5240d5342881b53f5bc4287b0f4bbc4",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohASTCombatBridgeComponent.cpp",
+      "reference_git_blob": "7d87144b46326ca525d84124ad5e0f8db50213b9",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "5ccb65cf6faaf506d14bc257e3a9b841fdb1ed8a",
+      "local_sha256": "5e9765bdf3e1e3e1119c95fd977ef7f21270ffb06eb816ddf2d69f44f4356ae0",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohASTNPCComponent.cpp",
+      "reference_git_blob": "5ccb65cf6faaf506d14bc257e3a9b841fdb1ed8a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e55513edeefa1f947511387981cca3126003eb2e",
+      "local_sha256": "1247f92096f4c04aef31ea32330b16aa170c08e7ce5bc92a4b836d7cae99bffe",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohCharacterBodyParts.cpp",
+      "reference_git_blob": "e55513edeefa1f947511387981cca3126003eb2e",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1f05055c34ed9e5ebf20e7c2f491a71ae648637c",
+      "local_sha256": "ba8ab426d1474bee8dac886163e724f4ed8ba378e0c6344112bd069b86eace8f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohCharacterCustomizationCatalog.cpp",
+      "reference_git_blob": "1f05055c34ed9e5ebf20e7c2f491a71ae648637c",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0857d3009847ef59895e24ce4cf9dce64ec2b9d7",
+      "local_sha256": "e67a609e205c3462a01d29db9e672145be60a54cfb7f2c5cdb0f6659e6c1369b",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohCharacterCustomizationComponent.cpp",
+      "reference_git_blob": "0857d3009847ef59895e24ce4cf9dce64ec2b9d7",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "d8fb8055d06e46763611a961b5b8c4e9375e894f",
+      "local_sha256": "af66bd81a6c4d2f68aa309a76ffb87f91c0210cf7cdbb478067942bf554c0ee5",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohCharacterIdentityComponent.cpp",
+      "reference_git_blob": "d8fb8055d06e46763611a961b5b8c4e9375e894f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "d130b3516c1718e6df1e52049814b7f57d3421ac",
+      "local_sha256": "b8fa2c780a7a1ffb0e24c62daf52e7b17291e497b0637c7929713f4bc5418941",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohHairScalpData.inl",
+      "reference_git_blob": "d130b3516c1718e6df1e52049814b7f57d3421ac",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "189e373127176d44ab89d8e06db44fe5df2ecd76",
+      "local_sha256": "42a5e6b707521c5c9b34e37d0e0fd452a9af2af01b899ab5a6cb7e0540e8e4c1",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohHairScalpWeights.inl",
+      "reference_git_blob": "189e373127176d44ab89d8e06db44fe5df2ecd76",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "9357181053167801ba9c383d20718cfff6e9b697",
+      "local_sha256": "47fef4822e761dd24c48a209a711cdbdeb97e55660a3bfe7abbe0435d4518cc6",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp",
+      "reference_git_blob": "9357181053167801ba9c383d20718cfff6e9b697",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1355f45b40782b74d307bd03dea201cbc81efd5b",
+      "local_sha256": "93de6ac884ecc8ebc977149197cae605f7de8736c5160bc4560186987667f0aa",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Character/SirrohProceduralHairComponent.cpp",
+      "reference_git_blob": "1355f45b40782b74d307bd03dea201cbc81efd5b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1aedddc2aefd31c8d8de5503976f1554149db970",
+      "local_sha256": "c50e4f7441804b04834ef61568e1061d797dc8cf7534a406fdd7761b77994351",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/AnimNotify_CombatPoseHint.cpp",
+      "reference_git_blob": "1aedddc2aefd31c8d8de5503976f1554149db970",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ed4befb9348fba34af4a2f7e71b5137842d1ebc0",
+      "local_sha256": "6579c904a3822a0460bb910d9463dfa0ce80199f02be9923d740d91b49595c90",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatBodySolver.cpp",
+      "reference_git_blob": "ed4befb9348fba34af4a2f7e71b5137842d1ebc0",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ddf6a72a59b4276f1beed8dfef92cb229fed1ef6",
+      "local_sha256": "1490c831e63432a6cbfcbee1892c5f500e52c97a07cee2d8dacd1d9a18f0ee85",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatContactSubsystem.cpp",
+      "reference_git_blob": "ddf6a72a59b4276f1beed8dfef92cb229fed1ef6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "708bae1ee1b1dcb586086f71f56e133eea29c9e2",
+      "local_sha256": "a0782efd730b34fcd35d207f9ad46e26842420360668c3e64823f786f8855703",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDefenseProjectile.cpp",
+      "reference_git_blob": "708bae1ee1b1dcb586086f71f56e133eea29c9e2",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "2e8e98889d1e0172e1f5269d2ac8c38417351c74",
+      "local_sha256": "247e11c1e2d9ed41d47c7a9c0293fc0bc47244a59abb7bada92c9a962b819c7a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDefenseResolver.cpp",
+      "reference_git_blob": "2e8e98889d1e0172e1f5269d2ac8c38417351c74",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "2b701503c534ca1fdab8efed7b2ce99e3c3c6952",
+      "local_sha256": "0adb0a7e3ab5c5a1c9f7eaa64a499229ee011d49c1d1223bf89b72d964a80db3",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDirectionalPlanner.cpp",
+      "reference_git_blob": "2b701503c534ca1fdab8efed7b2ce99e3c3c6952",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "625b043d6ed0f65522d7d1f8533f7093fc8ff14d",
+      "local_sha256": "a53067fac02ac8782af7925c11f170b18965d5476e088c4ab7c841b222e9e917",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDragonBodyAdapter.cpp",
+      "reference_git_blob": "625b043d6ed0f65522d7d1f8533f7093fc8ff14d",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c4fb4e7d648f4c7a95c65249a3478c7e1a5283ff",
+      "local_sha256": "f15fe161004fd6fdc02cd83722c1ba28f6a794702cdaa7941131d1c19ff66d2d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDragonBodyAdapter.h",
+      "reference_git_blob": "c4fb4e7d648f4c7a95c65249a3478c7e1a5283ff",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c7292717800b268ec6354d71a4fb745e90ad0d22",
+      "local_sha256": "a8200b2e87768e6ab153167c6e27c28029822f258cd967da40cd16275f6cc360",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDragonWeaponAdapter.cpp",
+      "reference_git_blob": "c7292717800b268ec6354d71a4fb745e90ad0d22",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "fef02f19629e2bc428a7b68fbe6a32026363d226",
+      "local_sha256": "f2c6164c10b8571cd47dededae69a607e5f0157f7733c4035f4c275370a6b144",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatDragonWeaponAdapter.h",
+      "reference_git_blob": "fef02f19629e2bc428a7b68fbe6a32026363d226",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ca8adef9069f873adb09d54d449b8db64fd79e18",
+      "local_sha256": "6dd57d21eebd5d9ef733ca5a386317001c125c3089956961f3a4b3e2cef52169",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatEffectsComponent.cpp",
+      "reference_git_blob": "ca8adef9069f873adb09d54d449b8db64fd79e18",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "14916ed575b7d7e2229257d9e9ac274565fee9ac",
+      "local_sha256": "66eb850c8a8e43868e40a5faa54ed91af81b37b903d88bdc122f4bfe310cb07d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatFootPlanner.cpp",
+      "reference_git_blob": "14916ed575b7d7e2229257d9e9ac274565fee9ac",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0745e96dfd978a79b95d85fb188bf3b279a8022b",
+      "local_sha256": "254ff0ddb0c265dbd824ca23962bd32a24ed4ce0478365a32d33ff58a39295e1",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatGripAdapter.cpp",
+      "reference_git_blob": "0745e96dfd978a79b95d85fb188bf3b279a8022b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "b1a39f4e92152043b408c2c5b25d772757066fce",
+      "local_sha256": "e79508e7e36bb5bca78baedb70db482490d45d11ed78d8d1b1672e40b2d9dc1c",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatGripMode.cpp",
+      "reference_git_blob": "b1a39f4e92152043b408c2c5b25d772757066fce",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "5e1eebc1e3dea962a11c879c8cdcd9b8a3073ef0",
+      "local_sha256": "ae601c55b340b33fe073a9d2478ce156b02a2263808fb2378ad343fee3a9e247",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatIndicatorDefense.cpp",
+      "reference_git_blob": "5e1eebc1e3dea962a11c879c8cdcd9b8a3073ef0",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "6bdc2fbc11ac130a4d636ce915e23d6817b04ac6",
+      "local_sha256": "922d9d49378a7d1d4df280d6f79b595c59b15b16f594fe36a84f17d269ad4982",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatInertiaMove.cpp",
+      "reference_git_blob": "6bdc2fbc11ac130a4d636ce915e23d6817b04ac6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4437f0faa6888f9a81648b925b81ec62c68132ba",
+      "local_sha256": "8b70fe1343b646ff7dbe024bb660a131ea389023544b9de75326b609a9217a58",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatInertiaMove.h",
+      "reference_git_blob": "4437f0faa6888f9a81648b925b81ec62c68132ba",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "daebb6583259c6d9386f82f1c0b803bf3ee6a4d3",
+      "local_sha256": "51fdd254c572ec17160c53ed3e7f0587d879b639e2359a89a021c77ea37db7f4",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatLibraryActions.cpp",
+      "reference_git_blob": "daebb6583259c6d9386f82f1c0b803bf3ee6a4d3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "9d8ed8dd87c8027bca3ae2ea457eed9b75f3c61b",
+      "local_sha256": "83e4ad86f8e6e8a40044241d0f793d0173ad89a4bbced354e656abfbc9be0d99",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionCatalog.cpp",
+      "reference_git_blob": "9d8ed8dd87c8027bca3ae2ea457eed9b75f3c61b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "79b9b5ecc35138e877778feeebcaa79757f84220",
+      "local_sha256": "ad2c0ba90ff2482ffd763929a9a28e3fbcc93b6f0184e1c66f18d571ed007a1d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionContactSubsystem.cpp",
+      "reference_git_blob": "79b9b5ecc35138e877778feeebcaa79757f84220",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "656621483acfc96f48225ca187d5c8efa71104aa",
+      "local_sha256": "1338b2a8c22a782f8107db2392898bfbbcf7d07be3ac53d68c87abae2e3d73e1",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionContactSubsystem.h",
+      "reference_git_blob": "656621483acfc96f48225ca187d5c8efa71104aa",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "15b295605bd59379a68d08a7650ed36c6f498898",
+      "local_sha256": "0fb47bf9b722aaf2996466d1c00f57c9c175916d5cedf4806ecec4da4c462d2f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionLibrary.cpp",
+      "reference_git_blob": "15b295605bd59379a68d08a7650ed36c6f498898",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1939e53eb35a017aabff757b72b388d584108d08",
+      "local_sha256": "1bb2d8d1cd7e83f3a7c5e0d1c11722d07a2b48ede368c946d5478b99139a2f23",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionReactions.cpp",
+      "reference_git_blob": "1939e53eb35a017aabff757b72b388d584108d08",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7ecef25d645889126b446c33692130418b0a7ebe",
+      "local_sha256": "bcf5e16ea322bddd1c035787c0808ee00a14149e208f7a8b9ccc1276594d8bf3",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionTransitions.cpp",
+      "reference_git_blob": "7ecef25d645889126b446c33692130418b0a7ebe",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "d2bc52593ed4a4e002e31237c0f499defca36583",
+      "local_sha256": "b9ac0bfbabb397089520cc21b051b5808f390976875100b6e2e4c4e5656ca1d4",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatPhysicsTargets.cpp",
+      "reference_git_blob": "d2bc52593ed4a4e002e31237c0f499defca36583",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "d347ff05529dbe2217fef76609051d098ba07d95",
+      "local_sha256": "3ac7ee770977853800fadecf7a270253672957434e7edc876dbe845c3423ac53",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatReactionCatalog.cpp",
+      "reference_git_blob": "d347ff05529dbe2217fef76609051d098ba07d95",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "9b5ea16f1301aa24d81270ce0a6352bcca0957d4",
+      "local_sha256": "4b27a3823ff1d053bb2cc8be5a040e5ab153902764e50c8ebff73cf3d536e422",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatStyleSelection.cpp",
+      "reference_git_blob": "9b5ea16f1301aa24d81270ce0a6352bcca0957d4",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "2fd03f6f8d4ce11b53c3abe1f26241df42eb867b",
+      "local_sha256": "0e8e781b563680632eaa6632537a660fc9285be0d32d06be7d43382cd42261db",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatTrainingNPC.cpp",
+      "reference_git_blob": "2fd03f6f8d4ce11b53c3abe1f26241df42eb867b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "9534fb611e50def1efa537dcbf71e9ccd5128903",
+      "local_sha256": "1d0275bd0d5e683a4255838807723fbaba05616c6eed52c2aaa4eafddc1ebb64",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatTwoHandSolver.cpp",
+      "reference_git_blob": "9534fb611e50def1efa537dcbf71e9ccd5128903",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f9ad55ca019dc2d45a78c0721bddadc71a289b56",
+      "local_sha256": "6dbac798470318ea077672cbd8f214b017666a803ccc0864ecb3b271bcf98a1b",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/CombatVitalityComponent.cpp",
+      "reference_git_blob": "f9ad55ca019dc2d45a78c0721bddadc71a289b56",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "81cfc9458eb928f39ff403febadc101b372a618f",
+      "local_sha256": "b6044eeeb50e99c996ea1b0331a5c2bc8ad186a469ddaec7cd9457d95979be20",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatAttacks.cpp",
+      "reference_git_blob": "81cfc9458eb928f39ff403febadc101b372a618f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "dccf538a1a102a7f5141ecd6b344e7671f45cd69",
+      "local_sha256": "ca9cce496ff4df2444f05dcf813cacd709e08231afab5284d401b5822340dc86",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatBodyAttacks.cpp",
+      "reference_git_blob": "dccf538a1a102a7f5141ecd6b344e7671f45cd69",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f13c26cbf3064d720369feda08efb1ed73cecc84",
+      "local_sha256": "9916aceb63445add1344698d271d7d75afcb2b18235731129af0fc2861ceaaa9",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatComponent.cpp",
+      "reference_git_blob": "f13c26cbf3064d720369feda08efb1ed73cecc84",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "64739dd67d116f1cfa47d5218164cf00ccf6256a",
+      "local_sha256": "87258d40f42483d2a756d1313ff0dd653552cf59c196a01fc8e8fbdd1529a89d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp",
+      "reference_git_blob": "64739dd67d116f1cfa47d5218164cf00ccf6256a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "651026c466097b6f8b7617cab1bce54caff8351d",
+      "local_sha256": "8affbff41dd09aba2157da82a0d6e24bef73ea1b9a665bd9f4b16000cc4a4e7f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatRuntime.cpp",
+      "reference_git_blob": "651026c466097b6f8b7617cab1bce54caff8351d",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f6cd0385cf586a4cfb028cfd492cbb43b3f7522a",
+      "local_sha256": "bf9cef79b15def4239f2e63aab544083e2e93293d4b95ca4ec1bc8affae39af8",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Combat/GrimEffectsSubsystem.cpp",
+      "reference_git_blob": "f6cd0385cf586a4cfb028cfd492cbb43b3f7522a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ecc54946b887acfed5118377cb7992379eb286bb",
+      "local_sha256": "e4c71bdb6420f61fc3b5549f7a4f035b5596e85ba17f6cb80d82a2811fea3943",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Debug/SirrohDebugSubsystem.cpp",
+      "reference_git_blob": "1a2c8ad42c85aa7cee201c5e76ec6ab37c744d01",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "0978d4fbc23fc4504edfda77b3d774024fd485ba",
+      "local_sha256": "e2993a0fea22822d58f54291e0f7f7691534246568dc938d27d681e46cd5bd31",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Items/SirrohASTInventoryComponent.cpp",
+      "reference_git_blob": "0978d4fbc23fc4504edfda77b3d774024fd485ba",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "cc8d81878f1ff075a5b0065627148d4eb1ceb2b9",
+      "local_sha256": "8e9afcc8fd08c6571cceffd0da477b5daccb934a4dfa73951717610ee808a107",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Items/SirrohCarryProps.cpp",
+      "reference_git_blob": "cc8d81878f1ff075a5b0065627148d4eb1ceb2b9",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4d61601ca354193184578eda2fe6ea061425d490",
+      "local_sha256": "4dd456d5b13f595abd6d2aeced838bbcfcb49c3c360063e7a030da2e5ade34e6",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Items/SirrohCarryPropsTests.cpp",
+      "reference_git_blob": "4d61601ca354193184578eda2fe6ea061425d490",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0e0a4f6edeaf6f5ce2e6b7ddf86e58d337f71158",
+      "local_sha256": "4335a3060e4707a41d37eccf5d5c72c0215594e6c50d544e8c32606d0d9e0e15",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Items/SirrohWorldItem.cpp",
+      "reference_git_blob": "0e0a4f6edeaf6f5ce2e6b7ddf86e58d337f71158",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "bdf502e6f0d78048712b83ae9b303c19c9388ac2",
+      "local_sha256": "368ba564844c1dbef01ef9ab606cf191b39fb30b716da21d6497fa6cdef74695",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIArtPool.cpp",
+      "reference_git_blob": "bdf502e6f0d78048712b83ae9b303c19c9388ac2",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "b2401a2ea0de9939cd86b9d8d86174f8aeda7dca",
+      "local_sha256": "1924391b7e183932091453762eaa56d77a54fe224f5ecc0901cd84fc5ce7e37e",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POICorridorTools.cpp",
+      "reference_git_blob": "b2401a2ea0de9939cd86b9d8d86174f8aeda7dca",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ca5fa4463b6fa8ed0f0e429bb8cdd91a45a66d09",
+      "local_sha256": "3541713bbac9a1c05a3642d1ef0c599f5935f6947b60bae59c19801bf38cc19d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIGenerator.cpp",
+      "reference_git_blob": "ca5fa4463b6fa8ed0f0e429bb8cdd91a45a66d09",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e6c045ebbb15364545b440f5f8e553b2fc91cf3e",
+      "local_sha256": "d7b199f10bcf34c3971b7deb3691a1b952c28e7843f1f1c2dc5646cb458c8ecb",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIImageLighting.h",
+      "reference_git_blob": "e6c045ebbb15364545b440f5f8e553b2fc91cf3e",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c44408617e6454077400caa850b7432b72bc7c96",
+      "local_sha256": "a1491043a7fa618ca82e28c19c785e5f296dbfd715c14aa09971db077d823465",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIInteractiveProp.cpp",
+      "reference_git_blob": "c44408617e6454077400caa850b7432b72bc7c96",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "fc20bd97f42d0fa93ec6fce2102c80d02409f63a",
+      "local_sha256": "393513bd0285e999a4eeaeb83d66759d742b929c858ab04f5ff3b3de391aaa79",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIKitBlock.cpp",
+      "reference_git_blob": "fc20bd97f42d0fa93ec6fce2102c80d02409f63a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "6e356ce6f984a55561debc28269f460b1791d3ad",
+      "local_sha256": "bec5d4cb0d5d51170767cc6f05bdf986370348341c6813d78997b4391b9ad2ee",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIModule.cpp",
+      "reference_git_blob": "6e356ce6f984a55561debc28269f460b1791d3ad",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "62c4d3dcbf0852d3dff58c5ce792441912932aa8",
+      "local_sha256": "54db72a4e73a742fefd0fb7eaa3de934c72f65bbf278f7c2cbcb350a27f1af35",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIModuleAuthor.cpp",
+      "reference_git_blob": "62c4d3dcbf0852d3dff58c5ce792441912932aa8",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "5e64ca73ebe59151b1ad4ce880ee92d8a0017bab",
+      "local_sha256": "b8c9f8b189b63355ebefde66d5230912bc8c977389367bdcbac1081f0d20f3c6",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIMovingTraversalComponent.cpp",
+      "reference_git_blob": "5e64ca73ebe59151b1ad4ce880ee92d8a0017bab",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "99f56ea3ab459d880b0cb71b08d113a5d03b5463",
+      "local_sha256": "08d1017dbc2db02ba5732cafaa216d9b2cc1f33d7226ef5daf9f942706c1535e",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIPendulum.cpp",
+      "reference_git_blob": "99f56ea3ab459d880b0cb71b08d113a5d03b5463",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e0e3d8b84e660c81431967f1ece485c7c6dce393",
+      "local_sha256": "9976ad1415cc97fb659bafc3b34967b004cb3e4352e77dfd457826ad2ae3a4e0",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIPhysicalPushComponent.cpp",
+      "reference_git_blob": "e0e3d8b84e660c81431967f1ece485c7c6dce393",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "5bb8974da018d8a3d5ae0447d111cf6818ec315d",
+      "local_sha256": "83423d4677cc519d0327e609e07fc20d6b53efe4d73b257faab4c65ef631c531",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIPlannerTests.cpp",
+      "reference_git_blob": "5bb8974da018d8a3d5ae0447d111cf6818ec315d",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "44451f82742a56c6ccaa34a5634ee9432915b662",
+      "local_sha256": "293b53fc2981da060aab3340c6c577c9f9036826b24396ba0700960ce310471f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIProp.cpp",
+      "reference_git_blob": "44451f82742a56c6ccaa34a5634ee9432915b662",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "14445c353c966da8e17829970cd383e038553d75",
+      "local_sha256": "c397bc01691c4499cb8aac2e85c6d840b0d6ec8a56f5ebe80d4dca68192945de",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIPublishedTests.cpp",
+      "reference_git_blob": "14445c353c966da8e17829970cd383e038553d75",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "585b96d5652416002d0fcffb20b811f6c69b18da",
+      "local_sha256": "f9a09cce7f3322325ee7f08c7bf40bd76d0319b9407fca2b3a3d36696ea1e38d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIPushSupportTests.cpp",
+      "reference_git_blob": "585b96d5652416002d0fcffb20b811f6c69b18da",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a74efb3b5854b5ff88799bc64721e426cdb15c60",
+      "local_sha256": "cec6233c60b821b189051a505faaa438adb6416b8540299e77624fdaa3c142e0",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIPushTraversalComponent.cpp",
+      "reference_git_blob": "a74efb3b5854b5ff88799bc64721e426cdb15c60",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "6f3c3f6becd53d3e01a7db9d7a15c9157f0f3b45",
+      "local_sha256": "843c4c8b215c8a6bb782b9bd66628fae4b371c381ca49257055d717390037a7b",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIRoomChainTests.cpp",
+      "reference_git_blob": "6f3c3f6becd53d3e01a7db9d7a15c9157f0f3b45",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "12b427daef8e47d7e0090095a2905ef3a9fad4fe",
+      "local_sha256": "d2f92db0c9f0ac582df29883cb8b2f5c643b3076a78cb165c0074b8774913c71",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIShaft.cpp",
+      "reference_git_blob": "12b427daef8e47d7e0090095a2905ef3a9fad4fe",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "985bdcc0d7e493bca1f60386558661a0ab7fb23b",
+      "local_sha256": "181dc9c47e236a583035cd36c7f398ea8f8d744d3e23c3981e85d9e27446135a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIShaftTerrainTests.cpp",
+      "reference_git_blob": "985bdcc0d7e493bca1f60386558661a0ab7fb23b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0b09cb9c3dba36a7825ea1f12db95f7ec915d696",
+      "local_sha256": "b6091b8388f0470292811b017866b48472d9ce3f2812c4fcbe03cc483eaa6777",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIShaftTests.cpp",
+      "reference_git_blob": "9bddd2078c2fe7faef0c7e650be54c47f75fd7f7",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "50816a1ccfdc2f1913fc6efa14aba6439beb9c99",
+      "local_sha256": "044e495f1957429117a0bdb16bd3d948a19684d1c484e15d641f053763c51341",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIStateComponent.cpp",
+      "reference_git_blob": "50816a1ccfdc2f1913fc6efa14aba6439beb9c99",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "212e9ae587b2fe96cefafecc64c27842b0ece8b0",
+      "local_sha256": "b640dde5b10756b0a377ff7830e3e699a740217997b3e540add1f52c05f826a8",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POITerrain.cpp",
+      "reference_git_blob": "212e9ae587b2fe96cefafecc64c27842b0ece8b0",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "8035eec1aa99c76cfabdb19708d4cfadf91f16c0",
+      "local_sha256": "55ad01aa9ab079025075bf4ae593baf99a58a99355be3970d97d2b00c3455f7f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIVisibility.cpp",
+      "reference_git_blob": "8035eec1aa99c76cfabdb19708d4cfadf91f16c0",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "372e9cbad3f518c5118178ee67098f55bbf5a214",
+      "local_sha256": "9c1722f3b9d07458737894e1540c71ba56face41a39050cedeb781eef795450a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/POIWorkshopGameMode.cpp",
+      "reference_git_blob": "372e9cbad3f518c5118178ee67098f55bbf5a214",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "24aa2de83edd0255b33123174de8f2731e7c864f",
+      "local_sha256": "a03107acbd75b0b4ff83f704e7e7ca09953264b2f7cdce56bcbf40682a318b33",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/PWGSpawnGeometryAudit.cpp",
+      "reference_git_blob": "ea122b988ddc78571c13e7c73a5641d966d29b29",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "ac2dc3a44f37b1b3ea9419b98808a5226226404a",
+      "local_sha256": "ea2537e5c20bbb7fb9bb28f16e63d0b5ddf4b74ed497b2209949d0fdf0334fdb",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/POI/PWGStreamingCostTests.cpp",
+      "reference_git_blob": "ac2dc3a44f37b1b3ea9419b98808a5226226404a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "3cafcfa2d52a6ce9b3ee5e95657bb16293965ae4",
+      "local_sha256": "19fc083781e996cc7b395e87e85456a40853d118b8c30b77ed34eddd1bd6c16f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGEnvironmentV2.cpp",
+      "reference_git_blob": "d8ca53b341dfe3f604d481a3ab0634288c17e3d2",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "1941d382da06a84a712a9feb49e01fe4b9408c0c",
+      "local_sha256": "c0d1e479b8b89c7d7f70f35388f4a7b81f36399e9343636bd5018463fddbdb40",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGEnvironmentV2SemanticVerification.cpp",
+      "reference_git_blob": "5b057acf62252f876feb9858bda95bd6a9809062",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "27aa193cfd6dcb3b25540bb8edf2b9459fc724d5",
+      "local_sha256": "c0f1af41a47229ad5d4abc3d081b3b29361a603ae8cc6c0990cbb8a8abbd69c5",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGEnvironmentV2Verification.cpp",
+      "reference_git_blob": "27aa193cfd6dcb3b25540bb8edf2b9459fc724d5",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1b4b91cf03bbd8a8146c3404c9ea7cddb7b5b6f1",
+      "local_sha256": "8d1c9e9991d322e333aa137775bca0ea85bce34daf44dfd20db03542ee7e4b22",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGGameMode.cpp",
+      "reference_git_blob": "1b4b91cf03bbd8a8146c3404c9ea7cddb7b5b6f1",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "38f5efe44e2c1d7e868d591f106b5935557ded00",
+      "local_sha256": "dba722204f8d972a62f8dae664987390beda83266499ddd2aadb43055486932f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGGenerator.cpp",
+      "reference_git_blob": "38f5efe44e2c1d7e868d591f106b5935557ded00",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "da435ce3a5a8544e34f37517023b2b98ac338d94",
+      "local_sha256": "0808a3a28e65ff02235abba91679cddb420504acc68aa32de4b8e49c938aecde",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGGeneratorRocks.cpp",
+      "reference_git_blob": "da435ce3a5a8544e34f37517023b2b98ac338d94",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "147e9ed7e2703d4557bcf5c023274a39a9a8cef6",
+      "local_sha256": "e3de88cb8630d799bdc38e8f552e7b471175af1dde3fb6b76b348ecc2c5b441b",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGLedgeActor.cpp",
+      "reference_git_blob": "147e9ed7e2703d4557bcf5c023274a39a9a8cef6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "184f88aa775eb1b36d14575ee94bd10f10eba818",
+      "local_sha256": "18dd5476b3196a9ae6c86d8cc8ee14765561f2fa49bc9ca5c7006d539573a369",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGNavigationBounds.cpp",
+      "reference_git_blob": "184f88aa775eb1b36d14575ee94bd10f10eba818",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "25567db5f507f4a1ad7beff4bc935c02ef270a1f",
+      "local_sha256": "622888b41e1f99dd58a4d9d4648f2a7d72d758fdb7a7366756c514337a152764",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGPhysicsContactComponent.cpp",
+      "reference_git_blob": "25567db5f507f4a1ad7beff4bc935c02ef270a1f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0a071952ef7816ebf0257de7118484dd0c853ff6",
+      "local_sha256": "72c1c26ab24754a04924230ae83dfa79d6952c8e1cb6c91677ea205c19c71189",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGPlayerController.cpp",
+      "reference_git_blob": "0a071952ef7816ebf0257de7118484dd0c853ff6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a71fcf891554e9537830fcc2a124b742f3dab2a6",
+      "local_sha256": "b16f41e8cc60f3e66e1f539f91db681ab884888b95e0d7139e45d9f83acc35b4",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerCamera.cpp",
+      "reference_git_blob": "a71fcf891554e9537830fcc2a124b742f3dab2a6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7e11767657f49bd168dfb8c9c1e9c1780dc51697",
+      "local_sha256": "277f6237fe6e23f28e714251d1d22313d7c19776b094999610960b3165695f3a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp",
+      "reference_git_blob": "7e11767657f49bd168dfb8c9c1e9c1780dc51697",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f63151bf0dc6eb81f9972ad19bfa5503421260fa",
+      "local_sha256": "7d6c05a02bba3e72775e0c1d8ffdc134cd9ad4337fbc53e2e270ede0dfab6bde",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/PWG/PWGVisualProfileTests.cpp",
+      "reference_git_blob": "e474d52571e3c5bcd5d7e8744e4999958851f454",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "7b357174ca21442a5728323c5c6af05414b1a2ee",
+      "local_sha256": "ea404a003ca6d319eb4ec51c7cd33203035d14454aa3719781746b1b0f816105",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Placeholder/PlaceholderBackSlots.cpp",
+      "reference_git_blob": "7b357174ca21442a5728323c5c6af05414b1a2ee",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e814168f1a024a00727342a58a62bff1a311a51a",
+      "local_sha256": "ab715a4544331964f888e34b8f4f4e70a6a3ff0ec15b4b27f238e4572b2a949c",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Placeholder/PlaceholderBerry.cpp",
+      "reference_git_blob": "e814168f1a024a00727342a58a62bff1a311a51a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "33315f434176b1ab428df8db25bd8e83273632a3",
+      "local_sha256": "5b4f26852ca5f5bf2bf2ed0aa3959d7c3f854a40caa388addf54de76b4794ba8",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Placeholder/PlaceholderHandsComponent.cpp",
+      "reference_git_blob": "33315f434176b1ab428df8db25bd8e83273632a3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "eb05d1b489fb2e8c6b3126d512cdd6bb0431a7fe",
+      "local_sha256": "b32809d4d3355c914d022dfe25899c2dbc83a3c82c95933876b765fc4b49e81a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Placeholder/PlaceholderHandsRig.cpp",
+      "reference_git_blob": "eb05d1b489fb2e8c6b3126d512cdd6bb0431a7fe",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "94bcd12ce6151f7ee623a7d183541651cb841694",
+      "local_sha256": "dafb99636898f9a54754ce9d3350288d764340e1ab0264d54819377604f8fea2",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGGrassPatch.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "ef1c14ac404d52425386c739e5c5e3ce7e163bda",
+      "local_sha256": "c9285f72920b1dd26188a1f0aca5afad46ee3d2d4fbf69e448d2ccb2f3656067",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGGrassSubsystem.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "79008691c5c5d871e0aecc1cc8edb36841ef2b1d",
+      "local_sha256": "e50d52e47adcb9fe1fad3dfa7e213648512bb432545a7983e65d574e9836806f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGLivingEnvSubsystem.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "529c5047d98c43ba51fcc94fc3b3b287f9967e92",
+      "local_sha256": "eb91cb8ef60a5bca718baabfdb7a7c500c0c87c62116da520b8dbda2a203f72e",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGProceduralTree.cpp",
+      "reference_git_blob": "529c5047d98c43ba51fcc94fc3b3b287f9967e92",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "aac8aff5eddeb6114970a4af5ec3e9868e6313e6",
+      "local_sha256": "f6dfcbef01fcf708a8b2a2a3cc8b502ed527adb84ff18e4a23a42e679a0ceaa7",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2AuthoredPOI.cpp",
+      "reference_git_blob": "aac8aff5eddeb6114970a4af5ec3e9868e6313e6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "27ac5a28d3d6105c9c5b53f17f99b960f627f56f",
+      "local_sha256": "4dcaee00a66233b59692846c2c1a790be61c68f8886694109b07677f7750b6f1",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2CardMesh.cpp",
+      "reference_git_blob": "27ac5a28d3d6105c9c5b53f17f99b960f627f56f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "663a3014f43cf4fb2882777845e42388da6b1168",
+      "local_sha256": "953826e149853a28019115b6a97d0655ee10c440b8930afe1114dc867c5f4fda",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Debug.cpp",
+      "reference_git_blob": "663a3014f43cf4fb2882777845e42388da6b1168",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "92d25f99eb386563c58e5eff060046c67e1004bb",
+      "local_sha256": "2bf6f95144b13a678da012d8d6d91706a1ce49596aafb81b32b7261cc6f6895c",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Decorations.cpp",
+      "reference_git_blob": "d4e0de89466fed8c7a9741f72a916886167d6a15",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "60aa9362571bfa957944c076b27d05e2211b534a",
+      "local_sha256": "525a63e413a0f2f4218bd706e0a5d51d41fd9019e52efd095f04f13b3cb17996",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2DepthPrototype.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "2a29d8fc8a082b41104438006b2d3140384cee71",
+      "local_sha256": "ba5af54f0a4cd6f209432f5cc1eabe3d42962c4da692507c9c0a5882fd9db29a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2DepthPrototypeTests.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "90d3a71135af62f1db3dc7547c1d5a3d7ef4909b",
+      "local_sha256": "586599552b3749e909da67ef46549109f043e3f43018c76b829fa9efc9fbf5e8",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Generator.cpp",
+      "reference_git_blob": "7043038aced6ff3a3f7e8131ea38d5a03e1a41c2",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "5ee3aec3b5c9da81a91170adce95954735d56005",
+      "local_sha256": "8fd5a020a04414622fdc8317fb6bed92a1fb3d07c3d21f0180a02af51df9c14f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2GeologicalCave.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "de69ab3df2befe354b9660d006a8bcf281ab1786",
+      "local_sha256": "9dbef5aa1c8de1322c9918bb9a07706ffb9cb433bffd7f485bd1c7c02af43be8",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Grass.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "9cbc151abeafcad8a8463f31cad07e5c832259f9",
+      "local_sha256": "03e42dbfe7641dec209fce4fb53f1eaf05ee86028bbc64a0081e85ba7edc0915",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2IndependentCave.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "9f206850339bb6adac3e2c67eed300c131886de0",
+      "local_sha256": "2dfe32116afd3d7e3e6ae4f7d850273b3f601e7693cec8b5785c403d3f47f830",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2IndependentCave.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "50e755c8562bd517d368326221eaf477371b08af",
+      "local_sha256": "18a2e046e27af550fb7618f5166d73f60adff0fbf21784c1c75e2aef01e6bc1f",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2IndependentCaveTests.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "c1db72f1c790a55d04473fb4c509d65fc31ea64b",
+      "local_sha256": "83fbd005983ef02927367355e47448bd7055ce16fb8f08c50c83107e55718ef7",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2LivingEnv.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "27863cbeb150978899dec6f0ad70a3f461542e17",
+      "local_sha256": "9159f15daf237a20e1d842fce24c023d7c6621c4f9df655bfdc5bc7c46a86f61",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Mesh.h",
+      "reference_git_blob": "27863cbeb150978899dec6f0ad70a3f461542e17",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4f0c192bcec3de681b6c82e9b9f646e4532f1317",
+      "local_sha256": "ed15166699daff51fa79d07a5610bdd16e71a55ad25949aa3594a6e099dbb187",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2PixelBackground.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "a69e30c63e7d9beecfdba66d5992dba2975164d3",
+      "local_sha256": "4a318af83f339812c2d69d44509e92de0a0e8f174c6330a540dc9a6cc4b0f426",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2PixelField.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "b16594a00e40705e3b6e7043c13014c668e4ddee",
+      "local_sha256": "cf08b4bf424306a3db6b95c33d0576dcd3b877786dcea82e8f688492604dda08",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2PixelFieldTests.cpp",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "2fd14586ce1421c25db369340157f58ccbe70e45",
+      "local_sha256": "f9aa05932356b724677f5cdd8bac78c7b96fc0704edc13d9cc86bc674e44e58e",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Plan.cpp",
+      "reference_git_blob": "92f465c947d94dfab744321c5ab8374c7038505d",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "2bc6894d1365d38b9335bfffbfb3a9629222e8ad",
+      "local_sha256": "95cae77acbb5010d6f367e27e054cdddde087ab51f344864342243dfba8cb443",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2ShaftTerrain.cpp",
+      "reference_git_blob": "2bc6894d1365d38b9335bfffbfb3a9629222e8ad",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a928157f7ab90aa49cf545b4796448ac56fb49a2",
+      "local_sha256": "28c95d2dcd4a713d07beda1050a3e5052611384aa579ca993303018e813dd2ff",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2Underground.cpp",
+      "reference_git_blob": "6dd15301a5e6d2589f91b61f4d37c39df7afd4e6",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "7ba8f2ee26a3b8f08a052440ff195e0a5f78276f",
+      "local_sha256": "a6e8e7daef7d0b9bf496f85ad524e6292f1d316681c67092a7490c04130d4f18",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Procedural_World_Generator/PWGv2VisualMasks.cpp",
+      "reference_git_blob": "47307a327f76e35a73e6b8849fa736bf97f126c8",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "303f55575f67226f085a2fdc28564d9229c81ece",
+      "local_sha256": "13f9717dced4f5389f81b66158ccdbcc8bea50132d2a45f2e13e2c26c810dba0",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Sword/ProceduralSword.cpp",
+      "reference_git_blob": "303f55575f67226f085a2fdc28564d9229c81ece",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7f21924331f85bf3adf901a94ce1f342454bec18",
+      "local_sha256": "e647962dba0f8211637d1602d4145998489203188ad319e5d5eb2a0a632f2033",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Sword/SwordHiltGripSamples.inl",
+      "reference_git_blob": "7f21924331f85bf3adf901a94ce1f342454bec18",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4cfb8e27bb335341004b51a3daefc1a8e1ba6679",
+      "local_sha256": "adb6d127d707db41e5ccc30e50eb10f41ffb636fae6e1de5e677a37ed0268971",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/Sword/SwordWorldSubsystem.cpp",
+      "reference_git_blob": "4cfb8e27bb335341004b51a3daefc1a8e1ba6679",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "288cb5aac3b0bfb346779748c0faef9487b1ef8f",
+      "local_sha256": "a23e3c34b91d44e30038bb25362bee6dc4480ac7d69c0496fb46c9a2b56612bf",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohCharacterCreator.cpp",
+      "reference_git_blob": "288cb5aac3b0bfb346779748c0faef9487b1ef8f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "b21a0bdcbed0bcdc1d9e58fd492dfeec90a7e38e",
+      "local_sha256": "296c06621981b4f37ffdd9b1a909a9439dc13e1cf4075fb23ad623082a2db86e",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohCharacterCreator.h",
+      "reference_git_blob": "b21a0bdcbed0bcdc1d9e58fd492dfeec90a7e38e",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a5012dd1b67ec1da45c6fbc7368b4a5b71ed9fcd",
+      "local_sha256": "44f57abda3adffa6def7f30ddb02ffac3e18bb808dd0bc6419de8cc8949d7a32",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohMainMenu.cpp",
+      "reference_git_blob": "a5012dd1b67ec1da45c6fbc7368b4a5b71ed9fcd",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "05e0f7887161d711e89cf689d9df9cd544cbcebb",
+      "local_sha256": "5ec4e2ef86793a37a1d281ecace1a132d014bab967abdbb0a2b82f4758f501f3",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohMainMenu.h",
+      "reference_git_blob": "05e0f7887161d711e89cf689d9df9cd544cbcebb",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "231fbfe4353c9cf1cc1e7bcbb64358dfd8f736ec",
+      "local_sha256": "6779e4ad3fef99688c964fc9f119c492e4e1b14151fcbd9757dadf761acce444",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUIResources.cpp",
+      "reference_git_blob": "231fbfe4353c9cf1cc1e7bcbb64358dfd8f736ec",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e50d938c46983253ce9d4ac07ebbe5d08b3d3d56",
+      "local_sha256": "88d0860634fd2406ef0c8eb0f47cd5ce999256448ed81adfc681805592e7017a",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUIResources.h",
+      "reference_git_blob": "e50d938c46983253ce9d4ac07ebbe5d08b3d3d56",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "541db47969202bcce2333c57fb437d78b2e50eb3",
+      "local_sha256": "fa7641156db367c8a20df8801504a05815a4c34926b74e55d30309e09c78687d",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp",
+      "reference_git_blob": "541db47969202bcce2333c57fb437d78b2e50eb3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "90428b47ea185633d69e6b981497280cf53b9f56",
+      "local_sha256": "e1b7ed37850ff36297794fda7ff6e0725c261a9a3744745e446c4a4f0ae0dca5",
+      "path": "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohWorldPicker.cpp",
+      "reference_git_blob": "90428b47ea185633d69e6b981497280cf53b9f56",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "38a62c10de943e497e759f663a606808c5540bf2",
+      "local_sha256": "f4d08356a9b0391c8741c8e4814de84082cd972e2411a3e9096fe344c41d28c9",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohASTCombatBridgeComponent.h",
+      "reference_git_blob": "38a62c10de943e497e759f663a606808c5540bf2",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "435702602f8e15475c68e530fe9026cdadfee89a",
+      "local_sha256": "8c1fbc3e8c60966a3dce7c1a8a3d8afc84d3adb7ade7dd0a5b971175bbd36db6",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohASTNPCComponent.h",
+      "reference_git_blob": "435702602f8e15475c68e530fe9026cdadfee89a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7b5ac5fdd0bb977d4000831d4985a14543c43a13",
+      "local_sha256": "b6a8cebc62be6225303580d293270ed196aea97deb564c86466e76f2abf8c9de",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohCharacterCustomizationCatalog.h",
+      "reference_git_blob": "7b5ac5fdd0bb977d4000831d4985a14543c43a13",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "43ce504f0c1d5e4e808920fba3b1c658a113a7fe",
+      "local_sha256": "f217691c06de4605767cdfd2f39c257ff0db2669b9893bf6ea3c4a8fd2ec3b08",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohCharacterCustomizationComponent.h",
+      "reference_git_blob": "43ce504f0c1d5e4e808920fba3b1c658a113a7fe",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a0f1dbb0544fb0e2c02ddbc99b7e9c81646f17f1",
+      "local_sha256": "c991ee06d02bce291748001c79922c58439f03630f9b0aa08b28d66666bf5974",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohCharacterIdentityComponent.h",
+      "reference_git_blob": "a0f1dbb0544fb0e2c02ddbc99b7e9c81646f17f1",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "d32559d253bb048b7b752d3b85df73b9a6b70c86",
+      "local_sha256": "e52b0081b439f3f4cac362b7591210b3b80a384fda08ac308f7b81cf548cca2e",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohCharacterProfile.h",
+      "reference_git_blob": "d32559d253bb048b7b752d3b85df73b9a6b70c86",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a87e27a8f16f5b1ca8f3c84ec2c42f257622fe1c",
+      "local_sha256": "e6e85ee39c4831730adbe168cd017889c3cfa457faa35cf288b6cd21418cb062",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohCharacterSaveGame.h",
+      "reference_git_blob": "a87e27a8f16f5b1ca8f3c84ec2c42f257622fe1c",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "9499583736080147799cb5a8ed83969d4c6e50a0",
+      "local_sha256": "148886ae26369926183e885c1f2d2e3202f326867529890cf918f2a0f889474c",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohPoseBridgeComponent.h",
+      "reference_git_blob": "9499583736080147799cb5a8ed83969d4c6e50a0",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a262a25a022e265abb157ccecb09e437acfb3a1b",
+      "local_sha256": "4f5e2168d53914fe36db18156403f04533cc0585a2811c09d3c7bc7effeb01e0",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Character/SirrohProceduralHairComponent.h",
+      "reference_git_blob": "a262a25a022e265abb157ccecb09e437acfb3a1b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e0b1a8622349b771f8dc0b0e0287688019e2a1b6",
+      "local_sha256": "167e69684c66a4e68a01c42d1acf61468f570baa464db8cf4904a2fbc962cd1e",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/AnimNotify_CombatPoseHint.h",
+      "reference_git_blob": "e0b1a8622349b771f8dc0b0e0287688019e2a1b6",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0054e575f15d51d3ccfd8e5a74dd77983df873f5",
+      "local_sha256": "d44dcc3ef710539a5c30642900c0342146d6bb30aa38c32b24398fc959e7ee5d",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatAttackTypes.h",
+      "reference_git_blob": "0054e575f15d51d3ccfd8e5a74dd77983df873f5",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "fd9c585e8367d7548a134a1dc902552fe7f3acf2",
+      "local_sha256": "90be3933359cc896e08031875c942a8eb4a2572cf13fb1f0413309950fd5a04b",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatBodySolver.h",
+      "reference_git_blob": "fd9c585e8367d7548a134a1dc902552fe7f3acf2",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "cb94c13ed6c8ab105f8aeafe43729583ee0c7949",
+      "local_sha256": "21531679458623149fa5adf936ae682d118a83f40485fe94a4e5d535ce75a252",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatContactSubsystem.h",
+      "reference_git_blob": "cb94c13ed6c8ab105f8aeafe43729583ee0c7949",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c0fa1dcee6a14da5abbbb525114330ebdc1d1640",
+      "local_sha256": "8b4f8a9146180ed29cb9bc33147cc6e08af3b780012762420c3a9c35ea2b3a2d",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatDefenseProjectile.h",
+      "reference_git_blob": "c0fa1dcee6a14da5abbbb525114330ebdc1d1640",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "83412a69c3f466223064f5134445fa723228abcb",
+      "local_sha256": "1876f36248c7f8e8fab95ec7e7469ac4938523506545835bfc239a24a8b62109",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatDefenseResolver.h",
+      "reference_git_blob": "83412a69c3f466223064f5134445fa723228abcb",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f4f4f8eab6baf3f683997e24a3204f5eec5d3851",
+      "local_sha256": "489dbeea96303161ed88159461a86f66411c3a214790140f6ee06231e5c6e306",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatEffectsComponent.h",
+      "reference_git_blob": "f4f4f8eab6baf3f683997e24a3204f5eec5d3851",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1834847a4e5a6068939136a168c594381f5f21aa",
+      "local_sha256": "770272ebd8112505e52fb321f861059e5bd8710359554f77c641f7dde7c7bb57",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatGripAdapter.h",
+      "reference_git_blob": "1834847a4e5a6068939136a168c594381f5f21aa",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ebd6a3b9adc77d54ef469e767a51fcd5c1d84b30",
+      "local_sha256": "90be06d55767b1bcf37ae5bd48f9bef1a4a868e626fbfbf8f2107f350401b7b4",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatMotionCatalog.h",
+      "reference_git_blob": "ebd6a3b9adc77d54ef469e767a51fcd5c1d84b30",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f5b1dea977e448178e3a314fe9585e252a1bd1bb",
+      "local_sha256": "4a31abb7d4ace4caf2e36a41f5ec0c06d2f654fb89ad3e57d36848954e70ba81",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatMotionTypes.h",
+      "reference_git_blob": "f5b1dea977e448178e3a314fe9585e252a1bd1bb",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "e99042162fbec160381d9528dbbf84dca284bb92",
+      "local_sha256": "370fba8d19306df7877ad099c429efcfc78bd5b8cfb72988609a268d04f3afde",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatPoseProfile.h",
+      "reference_git_blob": "e99042162fbec160381d9528dbbf84dca284bb92",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "09fd7672682e355afe9d69b3fb21e4ece98bb10b",
+      "local_sha256": "5cc87494f89ffedec06c9044149da82759a2da4c0dc3cdfd5f3cd80739c2b408",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatPresentationProfile.h",
+      "reference_git_blob": "09fd7672682e355afe9d69b3fb21e4ece98bb10b",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "af398bbe139a1ee9fc51295af9e3e81b49abffd3",
+      "local_sha256": "e50cbfb8dcaaa5d8ab7370cc1c08d03d74f98e259af785882c313714b1b8f031",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatReactionCatalog.h",
+      "reference_git_blob": "af398bbe139a1ee9fc51295af9e3e81b49abffd3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "da517cec4faa07047eec5e0b5c1f7b844a7ec44e",
+      "local_sha256": "d4ab4ef270d9312c067a6c667b3f6f157a001091e7e9df538fbee841ace072f3",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatTrainingNPC.h",
+      "reference_git_blob": "da517cec4faa07047eec5e0b5c1f7b844a7ec44e",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "efcf75ed05314073e2fe9e6b00381a5fe95f787e",
+      "local_sha256": "ec9a9e394fd8ca2221d317403a29ce37e3a08f28ed293a807be14b185879e045",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatVitalityComponent.h",
+      "reference_git_blob": "efcf75ed05314073e2fe9e6b00381a5fe95f787e",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a4e03b14f556c966c332b03d4f95654072d9bd9a",
+      "local_sha256": "19dddd8e7bbd388106755dd5b14962d17442561fbbf2b37d86b09fa46ff07eea",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/CombatWeaponDefinition.h",
+      "reference_git_blob": "a4e03b14f556c966c332b03d4f95654072d9bd9a",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "1aba4d33d835a3b68b44edddea623ca197c714df",
+      "local_sha256": "4e6490f73f274c75db2b7ed6e405ea7a65b8ec7b175a170edb6c4bcb1a82be99",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/DirectionalCombatComponent.h",
+      "reference_git_blob": "1aba4d33d835a3b68b44edddea623ca197c714df",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "dbfb85b2d3146f27f43f7b193c6cd857141fa010",
+      "local_sha256": "fb724d9f4b16aa0a06adeade6d55fe405b765991a491e08c13838d8c8aeebb89",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Combat/GrimEffectsSubsystem.h",
+      "reference_git_blob": "dbfb85b2d3146f27f43f7b193c6cd857141fa010",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "ea3aced8dbe2eed29f0df5b1b2d89088f51f3b73",
+      "local_sha256": "456ee307ff5a185da291372e85c267262521a122c6bfc8fc1da23d58686af5c6",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Debug/SirrohDebugSubsystem.h",
+      "reference_git_blob": "ea3aced8dbe2eed29f0df5b1b2d89088f51f3b73",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0ca3998e0d8b1d022158e9ef7f789964f96680d4",
+      "local_sha256": "c0fa4ab7b3153f7b9192f3e256ecfe7871895386cf69ade6c7be7e2ac63e61c1",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Items/SirrohASTInventoryComponent.h",
+      "reference_git_blob": "0ca3998e0d8b1d022158e9ef7f789964f96680d4",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "66bb47617bfa665589342d2d951d9d73731c0b0d",
+      "local_sha256": "31229b23ab7e9c772bf68ef446f60cee06f398e3ab3a29fa016f5d5674d8a39c",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Items/SirrohCarryProps.h",
+      "reference_git_blob": "66bb47617bfa665589342d2d951d9d73731c0b0d",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "bfb150abc28a94712225e6a20c4b5683db0eb96e",
+      "local_sha256": "1d4837f76651cff74cd4795105696dbdbf5962d9d61c73f65ed8ee750963e4f9",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Items/SirrohNativeItemSave.h",
+      "reference_git_blob": "bfb150abc28a94712225e6a20c4b5683db0eb96e",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c31e7af9f8813108f75259dd32b1f32e154ebf70",
+      "local_sha256": "582687e795da97fa8fc074509557ecb9220794d792b0feb8e6b92a5c1e7b0d0c",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Items/SirrohWorldItem.h",
+      "reference_git_blob": "c31e7af9f8813108f75259dd32b1f32e154ebf70",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "949d2d49c4eadf89245eebfe3d08688fd4383da3",
+      "local_sha256": "aeb8c1ca3b5772ced632498efc50831c8247923bad8fb54ab74381e0b47189b7",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIArtPool.h",
+      "reference_git_blob": "949d2d49c4eadf89245eebfe3d08688fd4383da3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7d4ce5598f6d88b4c415c26d32ff5db8399f47be",
+      "local_sha256": "96a21231b67d5cced8b629d3d5e4cf8efb4ad21de9e1004566ec971ed9cf3cf2",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POICorridorTools.h",
+      "reference_git_blob": "7d4ce5598f6d88b4c415c26d32ff5db8399f47be",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "639396c1b4b54fe0140427dd844577e882105816",
+      "local_sha256": "10aa45aeb9fa2dde7ba21a081afd061587bbffce8417e926e68ea39ec1629f83",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIGenerator.h",
+      "reference_git_blob": "639396c1b4b54fe0140427dd844577e882105816",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c1be099dcb97404f543174e326bce361c61245bb",
+      "local_sha256": "525b0b4e6dde1cfb5212d5151c9ded1d474197bb94eb1a1be46ab39bc6c2c4f3",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIInteractiveProp.h",
+      "reference_git_blob": "c1be099dcb97404f543174e326bce361c61245bb",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "2cd22e5d48fd39e736030e8f3d87e6c85f33013f",
+      "local_sha256": "193ef7f88d0260006b1f8d959ba127738000547f855261df65d62dda0251d08f",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIKitBlock.h",
+      "reference_git_blob": "2cd22e5d48fd39e736030e8f3d87e6c85f33013f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f285a4d28b77cfbb5d30263e358590f6692b3cbc",
+      "local_sha256": "d7867e3593c86c1fbbf53cb45829c00cc58723aea3be1040fc9c5f2dfe2dcc27",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIModule.h",
+      "reference_git_blob": "f285a4d28b77cfbb5d30263e358590f6692b3cbc",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "aabca74c5d316f47db91cedae3370e82bfb6e204",
+      "local_sha256": "1e26264e87b80cd7944344c0b66b90fade27a672bcfab1ffffc317d282436e58",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIModuleAuthor.h",
+      "reference_git_blob": "aabca74c5d316f47db91cedae3370e82bfb6e204",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "14b52449874d47203ed3b196b05be118f6782d76",
+      "local_sha256": "a7b683085ac1790d651906161ba5745e54142be62e998f4f0813dd45e7f93271",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIMovingTraversalComponent.h",
+      "reference_git_blob": "14b52449874d47203ed3b196b05be118f6782d76",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "05215bb18a0c4324d9a9b073c82bde86872b9b65",
+      "local_sha256": "bec8040285d914b8e096f3141de25506f1463dead6f96406c9d403552840f593",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIPendulum.h",
+      "reference_git_blob": "05215bb18a0c4324d9a9b073c82bde86872b9b65",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "9c8d6d404054a5d9037613cc9804be8893aa61a7",
+      "local_sha256": "53279255dcfa5d41fdb60ed5d852f37f63d3ae8a466c745a0fc6c3e0a3ff32e8",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIPhysicalPushComponent.h",
+      "reference_git_blob": "9c8d6d404054a5d9037613cc9804be8893aa61a7",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "a796b66e60fb9f3c6ae3d98a01cf9dfaafdab5f2",
+      "local_sha256": "ed77b627a3893f064d73b5158974a21071cd5c35ff4ef9efb7c3ac296ee33b47",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIProp.h",
+      "reference_git_blob": "a796b66e60fb9f3c6ae3d98a01cf9dfaafdab5f2",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "2dca0c260cd2069a3421c257c0a322e016a21299",
+      "local_sha256": "b3f8b6e0edfb1d220116370cb60f21eb895bd48b9ca5864486c58d9f2b9a2b37",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIPushTraversalComponent.h",
+      "reference_git_blob": "2dca0c260cd2069a3421c257c0a322e016a21299",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f81a117c213c54c1f4a336e6764ea32b375994c1",
+      "local_sha256": "45cbe56c1e8d4225867b97fa1522161237f56889dc39cc52a5d622d3977db674",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIShaft.h",
+      "reference_git_blob": "f81a117c213c54c1f4a336e6764ea32b375994c1",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "f09b8d85e8bccba40072f0222f912489e7fe6fdc",
+      "local_sha256": "588d9bfcf31962a37d2f56ced86506eb96a644992742e78ef291e2c1d8fb0ac1",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIStateComponent.h",
+      "reference_git_blob": "f09b8d85e8bccba40072f0222f912489e7fe6fdc",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "d48e015b726f65d2b198323c17b5dcd471009779",
+      "local_sha256": "86dfa6e1b8bf75ea44a1c3552e90954f01f6d9ae37147469ef2cc46b05caf0e1",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POITerrain.h",
+      "reference_git_blob": "d48e015b726f65d2b198323c17b5dcd471009779",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4cd89805c704931fedcf763e99f65349a5181722",
+      "local_sha256": "d5ddfd31d489c792a024fb876c298fba6b914da7c4e0e52039664379f327f6f9",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIVisibility.h",
+      "reference_git_blob": "4cd89805c704931fedcf763e99f65349a5181722",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "10f60368019b40cde0db299557bcb385a6c66758",
+      "local_sha256": "fb9738d46b907de94e55bff7fc2b0cf62f0bb959fc488e50ace3da44d2a40b8c",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/POI/POIWorkshopGameMode.h",
+      "reference_git_blob": "10f60368019b40cde0db299557bcb385a6c66758",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "22a7181d0527a5bc6c2b409b0e684ff73b562402",
+      "local_sha256": "b82b220719d427703856dee030429a8d6f245398f8d20003bfd35ad451dabb06",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGBiomeData.h",
+      "reference_git_blob": "22a7181d0527a5bc6c2b409b0e684ff73b562402",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4d24a7b8727b759f639fe49d122079155dc5f626",
+      "local_sha256": "61f085796c369fcae0373b10c600c4f5d0d68420038d21cadebc988a08d63ccc",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGEnvironmentV2.h",
+      "reference_git_blob": "239cd90b543a4924b3412744709a9ec41996b57f",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "e39f5fc53d1846722512eb0f8e3d3b2c4572e493",
+      "local_sha256": "b7ec53cff8907097cfbb03b050dd233aac886fceeda13fb5f861b3c41fc10f95",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGGameMode.h",
+      "reference_git_blob": "e39f5fc53d1846722512eb0f8e3d3b2c4572e493",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0b1f390f687c3b0e1335ba585fbd0f940fcdd477",
+      "local_sha256": "83cb796892fd51c24c38e79f8e091a3a0d1dc54162f365d01d931ae3f919c5da",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGGenerator.h",
+      "reference_git_blob": "0b1f390f687c3b0e1335ba585fbd0f940fcdd477",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "b98714ce145994fa74275c2258dfe6bd3cdb477c",
+      "local_sha256": "2841fd44bd83dc691538cbc977234c686f773a4014b1b56a11fc942443bcba79",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGLedgeActor.h",
+      "reference_git_blob": "b98714ce145994fa74275c2258dfe6bd3cdb477c",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "03dfe666a4fdd34137fb3666a3344024603ba9c3",
+      "local_sha256": "be647b812cc518c3016aa14af832edc75598fbce7230bb0467270a843e8a1c41",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGNavigationBounds.h",
+      "reference_git_blob": "03dfe666a4fdd34137fb3666a3344024603ba9c3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "72330476fc15db12d8c19e31df841f93c45ef2e3",
+      "local_sha256": "ca8651fd7b9043dceddb0bc62ed33cad745c7446e734c85541d0c69de14971b2",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGPhysicsContactComponent.h",
+      "reference_git_blob": "72330476fc15db12d8c19e31df841f93c45ef2e3",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "91d18704312aef392489b55727d143d6e86e15ce",
+      "local_sha256": "887d9e0a2283e0bf34b73e94a243a249e07037d1f1fbbcc1148c285127bcd2e2",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGPlayerController.h",
+      "reference_git_blob": "91d18704312aef392489b55727d143d6e86e15ce",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "46bffc4aac8cd1162ad9f2033b5147d03b540893",
+      "local_sha256": "a1d9eb520b45c0d7d34969bcf2fe54a3045ab881fe05cea556cf36bcd2bbdbaf",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGSidescrollerCamera.h",
+      "reference_git_blob": "46bffc4aac8cd1162ad9f2033b5147d03b540893",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "6f79dc1ccd308bed97b9082e78c04dc96ddf74f0",
+      "local_sha256": "445b652d80f244e5b5a68e5751c3c0b90fc41f4a8be36db54cbcae860c0325bb",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGSidescrollerInputComponent.h",
+      "reference_git_blob": "6f79dc1ccd308bed97b9082e78c04dc96ddf74f0",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c708eda9f023eb79d4b4a4eb93140c109cff8662",
+      "local_sha256": "d723b8f55d2466a943ff60912963a4321fd81cf94de6a85205472f50742f0a0b",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/PWG/PWGTraversalProvider.h",
+      "reference_git_blob": "c708eda9f023eb79d4b4a4eb93140c109cff8662",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "da5154cf9d7ed4bd9224fe8bc4cb330115aa10bf",
+      "local_sha256": "50ebd2439ed1f7d1002c5134fc8e03170b950a7598c72a8a1af6f822d62e4187",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Placeholder/PlaceholderBerry.h",
+      "reference_git_blob": "da5154cf9d7ed4bd9224fe8bc4cb330115aa10bf",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "b4a457e39f32c3178c6dfa86eb460dc9f31e2aa4",
+      "local_sha256": "5cbb762e44fc028a1e63bc73263c6c683dfc4b2ce7068ffa2c73b13e91262542",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Placeholder/PlaceholderBerryWorld.h",
+      "reference_git_blob": "b4a457e39f32c3178c6dfa86eb460dc9f31e2aa4",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7128e2276ea6d88e9df3929f129d2538c65f19ad",
+      "local_sha256": "7b8596bb4ce9e1b8f81383320e041e0b2db341b0d26e01163d2757d5617b59f6",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Placeholder/PlaceholderHandsComponent.h",
+      "reference_git_blob": "7128e2276ea6d88e9df3929f129d2538c65f19ad",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "69695710b37fc94bbd55d3c1bd28ecde7aec3686",
+      "local_sha256": "e7c0076d99ced22caa6e0cbca980bca94026579359ec78d84419b8841275a8e7",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Placeholder/PlaceholderHandsRig.h",
+      "reference_git_blob": "69695710b37fc94bbd55d3c1bd28ecde7aec3686",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "4d60324566d51fdfabf808c1d2b88a786ff41d2c",
+      "local_sha256": "39442800a1836ea473a4b14bf7cad11cba22df5dfdf44c11e1c2843833f5c886",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGGrassPatch.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "afd6042f386336e397f50e270ff471304e1decba",
+      "local_sha256": "605a1037d3feec38d5967db4776d729670995ef9644dbc8863199953301410b6",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGGrassSubsystem.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "eb910cb060727809bd389f88a50e1c9f596afe06",
+      "local_sha256": "85f0f0dd6ae83f06eaf8eb59838095ec8b66f4964b503280e52f9d624da9981e",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGGrassTypes.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "c6469bc37874160d17f22750955870cfbe87972c",
+      "local_sha256": "4a2a204a876d46a4dce8ab4f83566ea81d7c1c3c5ae5625b727f812e8a43b3c9",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGLivingEnvSubsystem.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "4fbf8738a6ac09588323048c1ddb5181f0e60e3a",
+      "local_sha256": "4ec6dce66f1691cbf446b967818bc59559ad404f9ff6d25f1180659baea1b35b",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGLivingEnvTypes.h",
+      "reference_git_blob": null,
+      "status": "local_only"
+    },
+    {
+      "local_git_blob": "8bff296e23534ae240f22e1073a761108a2ede51",
+      "local_sha256": "134d87285430b392de41c35ecc8360246da5648b7f81652b1e7adb093b0f10d1",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGProceduralTree.h",
+      "reference_git_blob": "8bff296e23534ae240f22e1073a761108a2ede51",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "5666a7a40b7d8bea1836fb576bbc6781dea93420",
+      "local_sha256": "2bdeb0b424024c807bc23cfa5c4b00eafb040bbdab39db0534c5da5d206f9345",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGv2Data.h",
+      "reference_git_blob": "0df8bda3d901ccdadba7ce3f3a03876c3ccb1527",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "bf0dabbbaaaaf14ad8799a27e4c094d490fc0b6d",
+      "local_sha256": "19e308515c628cf5a39ff4aa1849e77fe37a21509d88f5bee468669c02cb8507",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGv2Generator.h",
+      "reference_git_blob": "56e3b39adfface403ad101983a9e6e785d050707",
+      "status": "changed"
+    },
+    {
+      "local_git_blob": "16d05e2b6afb3c09166ec6f514689c1efdcae330",
+      "local_sha256": "ed5b87e26593629299a23d17aa7a8c880468a18824b474c04eb9fc30e3c2a2c5",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Procedural_World_Generator/PWGv2WorldSession.h",
+      "reference_git_blob": "16d05e2b6afb3c09166ec6f514689c1efdcae330",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "3050e607f4267ebd66260153772fd092fa16c1d8",
+      "local_sha256": "297eb96f855a89ca8e5701222b635e10498ec0511608a5b08a958414f3c7c9e4",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Sword/ProceduralSword.h",
+      "reference_git_blob": "3050e607f4267ebd66260153772fd092fa16c1d8",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "40a237d1cf0e2774c2d80fd9f206ffdf2a616bb7",
+      "local_sha256": "41f07d8f33da780a2ec6cff61fad14010e71ef3ff55bbebb43a90eb1f65c6eda",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Sword/SwordTypes.h",
+      "reference_git_blob": "40a237d1cf0e2774c2d80fd9f206ffdf2a616bb7",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "0d256121ef4637266934f0ba23ad330b08ecf41f",
+      "local_sha256": "8b97942f3dedc1373799ff55f36ac0acfe259d0114a7af5a75b39508fd67f9db",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/Sword/SwordWorldSubsystem.h",
+      "reference_git_blob": "0d256121ef4637266934f0ba23ad330b08ecf41f",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "7d317bf265b42b3c24f3ad6b805eb0beb1b2dd3d",
+      "local_sha256": "9e238ef701cfa86588a0a6406e40de1350c71c332b722d26d2a1c20294807508",
+      "path": "Source/Sirroh_Reimagineg_v3/Public/UI/SirrohUISubsystem.h",
+      "reference_git_blob": "7d317bf265b42b3c24f3ad6b805eb0beb1b2dd3d",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "6f3091ec9a1692e2b00ab9e8ac476e55977de0f4",
+      "local_sha256": "8b2a3433a61f9dec34eb77553220858cb2365d822ccf231f5c72cb507460e92a",
+      "path": "Source/Sirroh_Reimagineg_v3/Sirroh_Reimagineg_v3.Build.cs",
+      "reference_git_blob": "6f3091ec9a1692e2b00ab9e8ac476e55977de0f4",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c671bb9abaa81715d8202babb8320c298dbbed15",
+      "local_sha256": "499da81354f2ee1358cb530cc59db3dbf4c0405fa85b0d38d03ba7ace1e41490",
+      "path": "Source/Sirroh_Reimagineg_v3/Sirroh_Reimagineg_v3.cpp",
+      "reference_git_blob": "c671bb9abaa81715d8202babb8320c298dbbed15",
+      "status": "identical"
+    },
+    {
+      "local_git_blob": "c56eab674f2d39a386e969ad1fc751dcb3d3dcc5",
+      "local_sha256": "f0bca18ab7f0c16bb22f4d9c9116b988bca3ecc94bd0d1a77224886677634dfe",
+      "path": "Source/Sirroh_Reimagineg_v3/Sirroh_Reimagineg_v3.h",
+      "reference_git_blob": "c56eab674f2d39a386e969ad1fc751dcb3d3dcc5",
+      "status": "identical"
+    }
+  ],
+  "local_manifest_sha256": "364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f",
+  "reference_commit": "ccc413db2d58846c513d8045dbc4329bf3a320c4"
+}

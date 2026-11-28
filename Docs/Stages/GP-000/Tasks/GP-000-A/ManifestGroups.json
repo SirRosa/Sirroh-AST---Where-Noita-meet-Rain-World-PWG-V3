@@ -1,0 +1,47 @@
+{
+  "changed_entries": 0,
+  "entries": 10025,
+  "group_digest_method": "SHA256 of UTF8 compact JSON array of sorted [relative path,bytes,sha256] rows, ensure_ascii=False",
+  "groups": {
+    "(root)": {
+      "bytes": 114444,
+      "files": 14,
+      "sha256": "fb9f33af2a4278c9e5d4f95e372bd6b47184fe045fbb80ddbbd40a7a04d8e2f7"
+    },
+    "Binaries": {
+      "bytes": 331530294,
+      "files": 16,
+      "sha256": "c0c77a8275ad39fa9695546a3e5465d976f0064d2eb8589da220c3944caa1a89"
+    },
+    "Build": {
+      "bytes": 717,
+      "files": 1,
+      "sha256": "52e9fdd54378a8b22096ecd7aa4d25f8a00a4fc0145b455a0791eb02e8497db4"
+    },
+    "Config": {
+      "bytes": 110534,
+      "files": 8,
+      "sha256": "c1e38f87d587e40074e47de4b2f83256c170429fbe8dc7c7538d61b47876f5fb"
+    },
+    "Content": {
+      "bytes": 8843572082,
+      "files": 7349,
+      "sha256": "622e70cc69e823e95f4444ab9218f8fff59bf59a25c5c8f14dad48ab62e9e5f7"
+    },
+    "Plugins": {
+      "bytes": 1298617683,
+      "files": 2274,
+      "sha256": "9e768106adc5a88a48724289746accb9f1389fd9141b62763d7542524b59b169"
+    },
+    "Source": {
+      "bytes": 3175550,
+      "files": 363,
+      "sha256": "5e993542a75aaec5e7235ef7bcf994d775492a2ba40a7a3350c72d23e4bc6b37"
+    }
+  },
+  "manifest_sha256": "364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f",
+  "read_errors": 0,
+  "run": "20261128-GP000A-01",
+  "scope": "Source, Config, Plugins, Content, Build, Resources, Binaries and root files, excluding generated/cache folders, Saved, .git, .vs, .sav and reparse directories. Only private full manifest contains all paths.",
+  "second_pass_entries": 10025
+}
