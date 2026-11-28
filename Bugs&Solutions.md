@@ -56,6 +56,12 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 - REF-011 — D2 (7499c561b9ba60edfc07d6f2e61b1714e5fc31ec): real SaveGame API na unikalnym slocie z -UserDir: save/exists/physical path/hash/load payload/delete PASS_SCOPED, 2208 B, 3 produkcyjne saves bez zmian wg dowodów. Nie dowodzi izolacji procesów -game ani per-player persistence. Powtórzyć gate E-D00 po buildzie. Forward slash i cudzysłów w -Script; pierwsza próba backslash zakończyła się błędem parsera.
 - REF-012 — B2 (06f3e1362acc8c3c0b401c05a0470c4331574e2c): 47 X2 FKey rekordów ma nieczytelny opaque repr, nie uznawać za ustalone fizyczne klawisze. Odczytać nazwy w E-B00; konfiguracja priority 0/0 nie jest dowodem runtime. C2 (a881030f74f207da82b9a50d80fb55199dbb17de): rzeczywiste DT lane spacing 200 cm vs inne wartości configured w kodzie; sprawdzić effective instancję, nie przyjmować fallbacku jako pomiaru.
 
+- REF-013 — E1 (49d354f0201743f2df7226f92912e1b70980d44f): rzeczywisty build AST_V1_18Editor Win64 Development początkowo C2953/C2976/C2011/C1189 z dwiema ścieżkami UE; zachowanie nieaktualnego PCH pod .pch.gp000e-stale i regeneracja UBT przywróciły build PASS (209 akcji, 352.17s). Nie kasować szeroko cache ani zmieniać silnika. Cztery build artefakty niezależnie zgodne. Normalne okna -game z -log to dwa okna na proces, nie cztery instancje.
+- BUG-E1-01 — kreator postaci: czarny podgląd, LogSirrohUI preview appearance application failed, niezależnie potwierdzony przez użytkownika; w gameplay postać widoczna. Przyczyna nieustalona; bez fixu w GP-000.
+- BUG-E1-02 — LogPWGv2 Could not save world 'Test' 14:34:44.923 UTC, wcześniejszy i późniejszy zapis istnieją. Hipoteza konfliktu monitorującego odczytu niepotwierdzona. E2 zweryfikuje przy bezpiecznym odczycie/ponowieniu, bez naprawy gry.
+- OBS-E1-03 — log CDO POITorch missing m_deco_cave_torch w obu -game; efekt gameplay niezweryfikowany. Chaos Input trimesh contains 8 bad triangles; wpływ nieznany.
+- OBS-E1-04 — po zakończeniu E1 pojedynczy path delta tekstury Meadow_Blocks (mojibake -> U+2014), niezmienione 202195 B i SHA 9a324ebfbb8d6c8d702375509b4e424f972852fbdddef048602603d6e6241e47, przyczyna nieustalona. D15 E1 FAIL ścieżki; bez restore. Zatwierdzono wyłącznie tę różnicę jako wejście E2, nie zmieniać A; sprawdzić ładowanie/referencje.
+
 ## Szablon nowego wpisu
 
 ### BUG-NNN — krótki tytuł
