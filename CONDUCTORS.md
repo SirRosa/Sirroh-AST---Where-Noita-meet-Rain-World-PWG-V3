@@ -50,6 +50,12 @@ Zalecany kolejny krok / handoff (jeżeli potrzebny)
 
 Dłuższe informacje są w raporcie technicznym, nie w wiadomości. Wyjątki: krytyczny problem, brak dostępu do dowodów lub konieczność wyjaśnienia decyzji. Nie ukrywać błędów w imię zwięzłości. Dyrygent zapisuje własny werdykt i dowody niezależnej kontroli w Progress.md, a trwałą wiedzę w Bugs&Solutions.md.
 
+### Obowiązkowy raport wykonawcy do przekazania Dyrygentowi
+
+- Każdy wykonawca GPT po zakończeniu zadania, iteracji, przy zgłoszeniu blokera lub handoffie przedstawia użytkownikowi w odpowiedzi na czacie zwięzły, samowystarczalny raport dla Dyrygenta, w **jednym osobnym bloku kodu Markdown (`text`)**, gotowym do skopiowania jednym kliknięciem i wklejenia do chatu Dyrygenta.
+- Raport musi zawierać identyfikator zadania, status, bazowy commit/snapshot i run ID (jeśli dotyczy), zweryfikowany commit oraz gałąź, stan zmian lokalnych, wyniki testów PASS/FAIL/BLOCKED/NOT_RUN z rozróżnieniem statycznych i runtime, ścieżki dokumentów i dowodów, istotne ryzyka, blokery, decyzje wymagane od Dyrygenta oraz zalecany następny krok. Nie deklarować weryfikacji, której nie wykonano.
+- Raport w repozytorium i link do niego są nadal wymagane zgodnie z zasadami zadania, ale nie zastępują raportu w bloku kodu na czacie. Nie wymagać od użytkownika ręcznego wyodrębniania raportu z opisów, tabel ani kilku osobnych bloków. Nie wklejać pełnych logów, surowych grafów ani poufnych danych.
+
 ## 5. Handoff Dyrygenta i zakończenie etapu
 
 W razie konieczności wymiany Dyrygenta lub przejścia do kolejnego GP-xxx, zapisać zwięzły dokument GP-xxx-ConductorHandoff.md z aktualnym SHA planu, statusem zadań, właścicielami, zależnościami, decyzjami, zweryfikowanymi dowodami, otwartymi blockerami, wynikami testów użytkownika, ograniczeniami i następnym poleceniem. Nie wklejać pełnych konwersacji wykonawców. Na zakończenie etapu dostarczyć raport bramki akceptacji i wskazówki dla następnego Dyrygenta. Kolejny etap wymaga akceptacji użytkownika.
