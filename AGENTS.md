@@ -69,6 +69,8 @@ Zasada rozliczania (oryginalny komunikat):
 
 ## 4. Backup i możliwość cofnięcia zmian — obowiązkowe
 
+**DEC-013 — 2026-11-28 (decyzja użytkownika):** Jedynym roboczym projektem jest `D:\0 Sirro\Unreal Projects\AST_V1_18`, synchronizowany z Google Drive. Pełny backup użytkownik już wykonał w `D:\AST_V1_18 - BACKUP`; służy wyłącznie do awaryjnego odzyskania. Nie twórz drugiej pełnej kopii, nie pracuj na backupie, nie uruchamiaj go, nie synchronizuj z nim zmian i nie wykonuj próbnego restore całego projektu. Nie modyfikuj go ani nie przywracaj plików bez odrębnej decyzji użytkownika. Snapshot własnego kodu na GitHubie, celowane backupy plików przed przyszłymi zmianami i odizolowane testowe sloty/kopie samych zapisów pozostają obowiązkowe. Sandbox to izolacja logiczna w oryginalnym projekcie, nie klon projektu. Jeśli nie można bezpiecznie izolować zmian lub zapisów, zgłoś BLOCKED i uzgodnij rozwiązanie; nie twórz samowolnie kopii projektu.
+
 **Przed każdą zmianą CPP, H lub innego istniejącego pliku zrób trwały backup na GitHubie.** Najlepiej utwórz osobny branch backup/<konkretne-zadanie> wskazujący dokładny stan przed zmianą. Jeżeli aktualny plik lokalny różni się od repo, najpierw zabezpiecz rzeczywisty oryginał. Zweryfikuj backup oraz jego SHA przed wdrożeniem. Nie usuwaj starych backupów.
 
 - Dodatkowo zapisz lokalne kopie zmienianych plików w Saved/ChatGPT/<zadanie>. Dla .umap/.uasset wykonaj kopię binarną przed edycją, z kontrolą sumy; przechowuj ją lokalnie/na Drive. Nie publikuj binariów bez potrzeby.
@@ -176,7 +178,7 @@ Stosuj sekcję 10 TheGreatPlan.md. Przechodniość świata bazowego i kompatybil
 
 ## 13. Sandbox First — obowiązkowe
 
-Stosuj sekcję 11 TheGreatPlan.md. PWG v3 rozwijaj jako niezależny system opt-in obok PWG v2, najlepiej w osobnym pluginie i dedykowanej mapie testowej z własnym GameMode oraz odrębnymi zapisami. Testuj bez menu (PIE, standalone, automatyzacja i multiplayer odpowiednio do zadania), zachowując rzeczywistą postać i mechaniki AST. Nie przełączaj produkcyjnego generatora, mapy startowej, menu ani zapisów. Wspólne assety i systemy chronić; zmiany niezbędne dla v3 odseparować lub uzgodnić i testować regresje v2. Przed implementacją zabezpiecz kod i pliki lokalne w odzyskiwalnym checkpointcie. Izolacja pluginu nie jest gwarancją braku regresji: weryfikuj build i dotychczasową ścieżkę gry; w razie potrzeby pracuj na osobnej kopii projektu. Integracja produkcyjna i migracja zapisów wyłącznie po jawnej akceptacji użytkownika.
+Stosuj sekcję 11 TheGreatPlan.md. PWG v3 rozwijaj jako niezależny system opt-in obok PWG v2, najlepiej w osobnym pluginie i dedykowanej mapie testowej z własnym GameMode oraz odrębnymi zapisami. Testuj bez menu (PIE, standalone, automatyzacja i multiplayer odpowiednio do zadania), zachowując rzeczywistą postać i mechaniki AST. Nie przełączaj produkcyjnego generatora, mapy startowej, menu ani zapisów. Wspólne assety i systemy chronić; zmiany niezbędne dla v3 odseparować lub uzgodnić i testować regresje v2. Przed implementacją zabezpiecz kod i pliki lokalne w odzyskiwalnym checkpointcie. Izolacja pluginu nie jest gwarancją braku regresji: weryfikuj build i dotychczasową ścieżkę gry; w razie braku bezpiecznej izolacji wstrzymaj operację i zgłoś BLOCKED; nie twórz osobnej kopii projektu bez decyzji użytkownika. Integracja produkcyjna i migracja zapisów wyłącznie po jawnej akceptacji użytkownika.
 
 
 ## 14. Gameplay Verification First — obowiązkowe

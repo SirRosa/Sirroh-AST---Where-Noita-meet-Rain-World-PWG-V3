@@ -3,7 +3,7 @@
 
 **Wersja 1.0 — 2026-11-28. Status: szczegółowy plan wykonawczy do przeglądu, nie rozpoczęto implementacji.**
 
-Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–012 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), [CONDUCTORS.md](CONDUCTORS.md) (koordynacja, zarządzanie kontekstem i handoff), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
+Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–013 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), [CONDUCTORS.md](CONDUCTORS.md) (koordynacja, zarządzanie kontekstem i handoff), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
 
 ## 1. Co budujemy i czego nie budujemy
 
@@ -25,7 +25,7 @@ Najpierw grywalny pionowy wycinek, następnie skalowanie i systemy materii. Doce
 
 ## 2. Proponowana architektura i kontrakty danych
 
-Nazwy robocze, do weryfikacji po audycie; moduły logiczne nie muszą oznaczać osobnych pluginów. Preferowana granica to izolowany plugin runtime AST_PWGv3, opcjonalny moduł edytorowy i cienki adapter do gry. Sprawdzić zależności UE/AST, nie tworzyć cykli modułów. Jeżeli nie da się bezpiecznie izolować zmian w aktualnej kopii, pracować na osobnej kopii projektu.
+Nazwy robocze, do weryfikacji po audycie; moduły logiczne nie muszą oznaczać osobnych pluginów. Preferowana granica to izolowany plugin runtime AST_PWGv3, opcjonalny moduł edytorowy i cienki adapter do gry. Sprawdzić zależności UE/AST, nie tworzyć cykli modułów. Jeżeli nie da się bezpiecznie izolować zmian w oryginalnym projekcie, przerwać i uzgodnić rozwiązanie (DEC-013).
 
 | Moduł | Dane wejściowe | Wynik i odpowiedzialność |
 |---|---|---|
@@ -93,14 +93,16 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 
 ## 4. Szczegółowe kroki wykonawcze
 
-### GP-000 — Audyt i odzyskiwalny punkt startowy
+### GP-000 — Audyt i punkt startowy
+
+**DEC-013 — 2026-11-28 (decyzja użytkownika):** Jedynym roboczym projektem jest `D:\0 Sirro\Unreal Projects\AST_V1_18`, synchronizowany z Google Drive. Pełny backup użytkownik już wykonał w `D:\AST_V1_18 - BACKUP`; służy wyłącznie do awaryjnego odzyskania. Nie twórz drugiej pełnej kopii, nie pracuj na backupie, nie uruchamiaj go, nie synchronizuj z nim zmian i nie wykonuj próbnego restore całego projektu. Nie modyfikuj go ani nie przywracaj plików bez odrębnej decyzji użytkownika. Snapshot własnego kodu na GitHubie, celowane backupy plików przed przyszłymi zmianami i odizolowane testowe sloty/kopie samych zapisów pozostają obowiązkowe. Sandbox to izolacja logiczna w oryginalnym projekcie, nie klon projektu. Jeśli nie można bezpiecznie izolować zmian lub zapisów, zgłoś BLOCKED i uzgodnij rozwiązanie; nie twórz samowolnie kopii projektu.
 **Cel:** chronić aktualny projekt i ustalić bazę pomiarową. Nie zmieniać mechanik.
 1. ReMCP: potwierdzić urządzenie, ścieżki projektu i silnika, dostępne miejsce, stan edytora, narzędzia build i faktyczne repozytorium. Sprawdzić zgodność lokalnego kodu z referencyjnym repo, bez nadpisywania zmian użytkownika.
 2. Inwentaryzacja modułów, pluginów, map, assetów wspólnych, config, zapisów, net drivera, modelu sesji, Mover/Enhanced Input, postaci, parkouru, walki, interakcji, POI, generatora i stylu. Odczytać aktualne grafy Blueprintów lub ponownie je wyeksportować; wcześniejsze eksporty są wskazówką, nie pełnym audytem.
-3. Zabezpieczyć checkpoint kodu i odzyskiwalną kopię plików zmienianych (w tym binaria i config), manifest hashy, instrukcję odtworzenia. Przy dużych zmianach wspólnych osobna kopia projektu po sprawdzeniu miejsca. Nie publikować pełnych assetów, zapisów i sekretów na publicznym repo.
+3. Zabezpieczyć snapshot kodu i manifest aktualnego projektu. Pełny backup użytkownika już istnieje; nie tworzyć kopii roboczej, nie wykonywać próbnego restore całego projektu. Przed przyszłymi zmianami nadal zabezpieczać konkretne pliki. Nie publikować pełnych assetów, zapisów i sekretów na publicznym repo.
 4. Bazowa kompilacja, test uruchomienia produkcyjnej gry na testowej kopii zapisu, podstawowe akcje AST. Zebrać CPU/GPU, RAM/VRAM, czas klatki p50/p95/p99, server tick, liczbę Actorów, sieć, koszty parkouru i generacji. Ustalić rzeczywiste parametry kapsuły, skoku, chwytu, vaultu, lądowania, sterowania.
 5. Udokumentować ograniczenia i kompatybilność zależności; sprawdzić licencje ewentualnych zewnętrznych bibliotek. Zweryfikować możliwości uruchamiania/sterowania ReMCP bez ingerencji w sesję użytkownika.
-**Dostarczamy:** manifest, mapę zależności, baseline, checkpoint, logi i rzeczywiste zrzuty, listę problemów. **Bramka:** poprawnie odtworzony stan bazowy; jeśli build już nie działa, jawnie BLOCKED i diagnoza, bez ukrywania problemu. **Rollback:** przed zmianami zachować dane, nic nie kasować.
+**Dostarczamy:** manifest, mapę zależności, baseline, checkpoint, logi i rzeczywiste zrzuty, listę problemów. **Bramka:** zweryfikowany snapshot kodu i baseline oryginalnego projektu; jeśli build już nie działa, jawnie BLOCKED i diagnoza, bez ukrywania problemu. **Rollback:** przed zmianami zachować dane, nic nie kasować.
 
 ### GP-010 — Izolowany Sandbox i testowanie gry
 **Cel:** uruchamianie v3 w edytorze bez produkcyjnego menu.
