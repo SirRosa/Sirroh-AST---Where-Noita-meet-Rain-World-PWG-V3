@@ -1,0 +1,23 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "AST Character Fire Bounce",
+	"Description": "Camera-facing character material bounce from physical AST fire lights.",
+	"Category": "Rendering",
+	"CreatedBy": "",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"EngineVersion": "5.8.0",
+	"CanContainContent": false,
+	"Installed": true,
+	"Modules": [
+		{
+			"Name": "ASTCharacterFireBounce",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
