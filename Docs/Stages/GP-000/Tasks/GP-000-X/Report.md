@@ -1,4 +1,7 @@
 # GP-000-X — Report / handoff
+
+> **Aktualny stan: X2 — rzeczywisty eksport częściowy; pełny X pozostaje BLOCKED.** Wyniki X2 na końcu; treść poniżej do separatora to zachowany historyczny X1.
+
 **STATUS BLOCKED — preflight offline PASS w oznaczonym zakresie, bez świeżych eksportów.** Nie jest VERIFIED, nie odblokowuje E. 2026-11-28.
 Run 20261128-GP000A-01; main dokumentacji e8daa7fbb8b01fa5ba52eab0becccd1da94083f8; snapshot ca14293490b0e331a1e52a6b321c9ac983123d85; manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f; UE 5.8.1 CL 56057345, historyczny BuildId 55116800.
 | ID | Status | Dowód |
@@ -19,3 +22,19 @@ Dowody prywatne w Saved/ChatGPT/PWGv3/GP-000/20261128-GP000A-01/GP-000-X/; skryp
 audit/gp-000-x, dokładnie 4 nowe dokumenty w Docs/Stages/GP-000/Tasks/GP-000-X/ (ExportIndex.md, Isolation-Preflight.md, Coverage-B-C-D.md, Report.md). Finalny SHA i ref/diff sprawdzić w rzeczywistej publikacji; nie modyfikować wspólnych dokumentów.
 ## Decyzja dla Dyrygenta
 Zarejestrować X BLOCKED, nie VERIFIED, nie zmieniać statusów B/C/D na pełny PASS. Właściciele B/C/D dostają indeks kandydatów i ograniczenia, nie aktualne grafy. Wymagana osobna bramka bezpiecznego offline exportu lub startup izolacji przed jakimkolwiek UE; bez samowolnej modyfikacji pluginów/config. Jeżeli wymaga zmiany zakresu, zgoda użytkownika. Zweryfikować rzeczywiste argv, FPaths i backend przed E. E WAITING, nie rozpoczęto GP-010+. Patrz Isolation-Preflight.md — rekomendacja bramki.
+
+
+---
+
+## X2 — 2026-11-28 (aktualizacja zastępująca decyzję STOP X1)
+Run 20261128-GP000A-01; snapshot ca14293490b0e331a1e52a6b321c9ac983123d85; manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. UE 5.8.1 CL 56057345. Poprzedni raport X1 zachowany historycznie. Prywatne dowody: Saved/ChatGPT/PWGv3/GP-000/20261128-GP000A-01/GP-000-X/X2/. Surowe grafy, wartości, listy i logi pozostają lokalne.
+**Aktualny status GP-000-X: BLOCKED (pełne pokrycie i runtime isolation), X2 real export PARTIAL / integrity PASS_SCOPED.** Poprzednia blokada samego startu usunięta w zakresie commandletu, nie dowód bezpieczeństwa gameplayu.
+ 
+- Próba 1 PID 10248 / ReMCP 25100 exit -1 (4294967295): Python EditorLoadingSavingSettings nie wystawione, przerwano przed eksportem. Naprawiono wyłącznie prywatny skrypt.
+- Próba 2 PID 23548 / ReMCP 11024 exit 1: GP000X2_DONE 584 i Python script executed successfully. Błędy logu: CDO POITorch missing mesh, Chooser overlay StateManagerVariables not Found on Class/Struct OverlayGraph_C; nie przypisywać im runtime gameplay failure bez testu. 487 świeżych plików; walidacja PID 5828 exit 0.
+- Próba 3 PID 13008 / ReMCP 3432 exit 0: 2 uzupełnienia IMC na podstawie lokalnego InputMappingContext.h, 47/47 action/key, 2/2 hash match, 0 profile overrides. Wcześniejszy exporter używał deprecated Mappings; pozostawiono jego dane i osobny indeks. Zapis 489 prywatnych plików dla 487 unikalnych assetów.
+- Kontrole after.py: 1582/1582 zgodność A i przed/po, 2341 writer files bez zmian, 9903 metadata bez zmian, 3/3 production saves identyczne. Monitor zakończony, brak alertu; final check nie wykazał UE/UBT/ShaderCompileWorker. Dozwolone cache/logs, normalne procesy usługowe mogą pozostać. Nie modyfikowano uprawnień, backupu ani projektu; nie wykonywano restore.
+- 152 BP/Anim/Widget/ControlRig graph, 145 niepustych, 21932 nodes/23627 links; 108 niepustych CDO/56 niepustych SCS templates; 487 lists/5494 dependency edges; 19 DT (17 niepustych); 28 IA i 2 IMC; 69 material partial, 97 World BLOCKED. 69 innych rekordów bez niepustych wybranych properties; nie deklarować pełnego pokrycia. 
+- Ograniczenia: rzeczywisty ProjectSavedDir izolowany, Ludus niezaładowany, commandlet bez mapy gameplay; skuteczne autosave property nie odczytane (CLI + commandlet + monitoring); SaveGameSystem unknown. Brak pełnego monitoringu kernel I/O i całego engine/AppData. Brak map placed/WorldSettings/Level BP, pełnych grafów materiałów i aktywnych assignmentów, domknięcia dependency/writerów, effective priorities; brak testu runtime, builda, PIE/host/client. 
+- Narzędzia ReMCP i GitHub; Drive sync niezweryfikowane, MCPENROUZ niewykorzystane. Jedna próba uruchomienia walidatora przez relay nieudana, powtórzenie exit 0. Lokalna polityka uruchamiania pliku PS1 gate odmówiła wykonania; nie zmieniano jej, użyto normalnego inline odczytu procesu/warunkowej bramki. Długie dokumenty czytano sekcyjnie z uwagi na limit odpowiedzi narzędzia. 
+- Next: przekazać prywatny wspólny indeks D/B/C do analizy. D musi ustalić backend i realne ścieżki writerów przed E; X nadal BLOCKED na kompletność map/placed i materiałów, bez zgody na zmianę projektu. E WAITING, nie rozpoczęto innych zadań. Slot zwolniony. Dowody i polecenie w ExportIndex.md / Isolation-Preflight.md / Coverage-B-C-D.md. 
