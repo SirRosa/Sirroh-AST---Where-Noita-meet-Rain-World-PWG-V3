@@ -2,6 +2,8 @@
 
 Żywy plan projektu Sirroh AST. Źródło nadrzędnych celów i decyzji, a nie deklaracja gotowej implementacji. Każdy etap ma mierzalne kryteria ukończenia i zależności. Nie rozpoczynać kolejnych etapów bez uzgodnienia z użytkownikiem.
 
+Szczegółowy plan wykonawczy, kolejność i bramki etapów: [TheGreaterPlan.md](TheGreaterPlan.md). Tabela PLAN-000…050 poniżej pozostaje mapą historycznych obszarów; bieżące kroki wykonawcze identyfikujemy przez GP-xxx z nowego dokumentu.
+
 ## 1. Kierunek i niezmienniki
 
 - PWG v3: gameplay i fizyka wyłącznie 2D w płaszczyźnie X/Z, kamera boczna, oprawa Rain World od pierwszego prototypu, reaktywna materia inspirowana Noitą. Oś Y jest wyłącznie wizualna (tła, paralaksa, dekoracje); bez trzech pasm. Zachować wartościowe mechaniki AST przez adaptery 2D, a nie przez utrzymywanie gameplayu 3D. PWG v2 pozostaje bez zmian.
@@ -17,7 +19,7 @@
 
 - Gameplay Verification First: agent samodzielnie uruchamia grę i sprawdza mechaniki rzeczywistym sterowaniem postacią przed oddaniem zmian użytkownikowi. Liczba uzasadnionych iteracji testowych nie ma narzuconego przez użytkownika limitu; obowiązują faktyczne limity narzędzi i zasobów. Szczegóły: sekcja 12.
 
-- Pełna destrukcja terenu i konstrukcji jest celem; dostęp do narzędzi destrukcji dopiero po uzyskaniu zdolności/narzędzi traversal pozwalających przemierzać zniszczony teren. Proponowany cyklicznie regenerujący się świat zamiast bezterminowego zapisu wszystkich zmian; decyzje i otwarte szczegóły w sekcji 13.
+- Pełna destrukcja terenu i konstrukcji jest celem; dostęp do narzędzi destrukcji dopiero po uzyskaniu zdolności/narzędzi traversal pozwalających przemierzać zniszczony teren. Cyklicznie regenerujący się świat wyłącznie w regionach bez graczy, z możliwością wyłączenia regeneracji w ważnych lub zajętych strefach zamiast bezterminowego zapisu wszystkich zmian; decyzje i otwarte szczegóły w sekcji 13.
 
 ## 2. Stan projektu
 
@@ -63,15 +65,17 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 
 | DEC-008 | 2026-11-28 | Gameplay i fizyka PWG v3 wyłącznie X/Z; usunięcie trzech pasm i gameplayu w Y, Y wyłącznie wizualne. | Uzgodnione przez użytkownika; zastępuje DEC-OPEN-001 |
 | DEC-009 | 2026-11-28 | Pełna destrukcja otoczenia, także konstrukcji; narzędzia destrukcji dopiero po zdobyciu odpowiednich zdolności/narzędzi traversal. | Uzgodniony kierunek; szczegóły progresji i przypadków wyjątkowych do planowania |
-| DEC-010 | 2026-11-28 | Cykliczna regeneracja świata zamiast bezterminowego przechowywania wszystkich zniszczonych pikseli; lore świata leczącego rany. | Propozycja użytkownika do dopracowania; nie zatwierdzono interwału ani zakresu resetu |
+| DEC-010 | 2026-11-28 | Cykliczna regeneracja świata zamiast bezterminowego przechowywania wszystkich zniszczonych pikseli; lore świata leczącego rany. | Kierunek uzgodniony przez użytkownika; DEC-012 precyzuje ochronę regionów; interwał i szczegóły pozostają otwarte |
 | DEC-011 | 2026-11-28 | Kompromis rozdzielczości i wydajności powierzyć agentowi na podstawie pomiarów; stylistyka Rain World od początku. | Uzgodnione przez użytkownika |
+
+| DEC-012 | 2026-11-28 | Regeneracja tylko regionów bez graczy; przewidzieć strefy wyłączone z regeneracji (np. zajęte przez graczy, ważne lokacje). | Uzgodnione; szczegółowe zasady stref do opracowania później |
 
 ## 6. Handoff
 
 - Ostatni bazowy checkpoint: 2dbe276e4ec49248ff141eb306297bf070784b73 (AGENTS.md, przed utworzeniem dokumentów wiedzy).
 - Aktywny etap: brak rozpoczętej implementacji w repo PWG v3.
 - Blokery/niepewności: aktualny stan lokalnego projektu, baseline kompilacji i testów, zatwierdzenie szczegółowej architektury oraz kryteriów.
-- Następny krok: po poleceniu użytkownika przeprowadzić PLAN-000 i zaktualizować plan na podstawie rzeczywistych wyników.
+- Następny krok: po poleceniu użytkownika rozpocząć GP-000 z TheGreaterPlan.md (odpowiednik PLAN-000).
 - Rejestr błędów i rozwiązań: [Bugs&Solutions.md](Bugs%26Solutions.md).
 
 
@@ -346,15 +350,15 @@ Powyższe są rekomendacjami i otwartymi decyzjami, nie zatwierdzonymi rozwiąza
 - Najpierw gracz zdobywa zdolności i narzędzia umożliwiające poruszanie się po uszkodzonym świecie; dopiero potem otrzymuje narzędzia destrukcji. Projektować progresję traversal wspólnie z destrukcją. To nie jest matematyczna gwarancja przechodniości po dowolnych zmianach; przewidzieć sposób ratunku po utracie podłoża, np. odwrót, regeneracja, awaryjne zdolności lub inne uzgodnione mechaniki. Brak automatycznej niezniszczalności głównej ścieżki.
 - Testować niszczenie podłoża, podpór, konstrukcji i punktów uchwytu podczas działania mechaniki, a także późniejszą możliwość przemieszczania się i zachowanie w multiplayerze. POI i progresja nie mogą pozostawiać trwale uszkodzonego stanu bez przewidzianej obsługi.
 
-### 13.3. Regenerujący się świat (DEC-010, PROPOSED — do rozstrzygnięcia)
+### 13.3. Regenerujący się świat (DEC-010/012, kierunek uzgodniony)
 
 Pomysł użytkownika: systematyczny reset terenu, powiązany z lore świata walczącego z graczem i regenerującego rany. Nie jest to nakaz usuwania zapisów, zmiany seeda ani kasowania postępu. Proponowany model: deterministyczna baza z seeda i wersji generatora + tymczasowe zmiany danej epoki; regeneracja przywraca bazę, nie musi losować świata na nowo.
 
-- Preferować globalną epokę regeneracji ustalaną autorytatywnie przez serwer, z bezpiecznym odtwarzaniem regionów poza obszarami wszystkich graczy. Alternatywa: jawny globalny reset w określonym bezpiecznym momencie, np. pomiędzy sesjami/cyklami. Wybór, częstotliwość, sygnały lore, zakres i zachowanie regionów stale zajętych pozostają otwarte. Nie przywracać ścian wewnątrz graczy, nie usuwać podpór spod postaci ani nie wymuszać utraty rzeczy bez uzgodnienia.
+- Regenerować wyłącznie regiony, w których nie ma żadnego gracza; serwer sprawdza zajętość wszystkich graczy i odpowiedni margines bezpieczeństwa przed zatwierdzeniem. Wprowadzić możliwość wyłączenia regeneracji dla ważnych lokacji i stref zajętych przez graczy; definicja, zasięg, trwałość i zarządzanie ochroną do uzgodnienia później. Proponowana epoka ustalana przez serwer służy kwalifikowaniu regionów do regeneracji, nie wymusza globalnego natychmiastowego resetu. Częstotliwość, sygnały lore i zakres pozostają otwarte. Nie przywracać ścian wewnątrz graczy, nie usuwać podpór spod postaci ani nie wymuszać utraty rzeczy bez uzgodnienia.
 - Zmiany w obrębie epoki przechowywać w zwartych dirty tiles, kompresowanych snapshotach/deltach tylko tam, gdzie potrzeba. Odładowanie samo w sobie nie powinno być niejawnie resetem; jeśli zostanie wybrana polityka regeneracji po odładowaniu, musi być jawna i zgodna z regułami multiplayera. Rozróżnić cache RAM i zapis na dysku. Wygasłe dane usuwać dopiero po potwierdzonym przejściu epoki i zabezpieczeniu checkpointu zgodnie z polityką odzyskiwania. Nie zapisywać osobno niezmienionych pikseli.
 - Osobny trwały stan progresji: postacie, ekwipunek, zdobyte zdolności, questy i inne uzgodnione dane. Los przedmiotów pozostawionych w świecie, budowli gracza, zniszczonych POI i nagród wymaga osobnego uzgodnienia; nie wprowadzać duplikacji lootów ani utraty kluczowych przedmiotów. Reset nie zmienia automatycznie zapisów v2. Jeżeli wersja generatora się zmienia, stosować jawny kontrakt migracji/kompatybilności, nie przypadkową zmianę topologii.
 - Identyfikator stanu: WorldID, GeneratorVersion, BiomeConfigHash, EpochID, ChunkID, Revision. Replikować decyzję o regeneracji, aktualną epokę i wymagane snapshoty/delty; odrzucać opóźnione operacje/kolizje/uchwyty poprzedniej epoki. Dla regionów odroczonych przechowywać ich faktyczną epokę i stan, nie udawać, że reset nastąpił. Synchronizować wspólne granice regionów i płyny; regeneracja to jawne źródło/ujście materii, nie niekontrolowana utrata danych.
-- Testy: gracz w regenerującym się regionie i drugi gracz poza nim, late join/reconnect, restart serwera przed/po regeneracji, zmiany przez granicę chunków, stare pakiety, zapis progresji, brak duplikacji nagród, ograniczona wielkość danych zmian podczas wielu epok. Docelowy koszt zależy od liczby zmienionych regionów bieżącej epoki, a nie całej historii gry; nie gwarantować stałego rozmiaru bez pomiarów, zwłaszcza dla stale zajętych regionów.
+- Testy: gracz w regionie kwalifikującym się do regeneracji (reset musi zostać odroczony), drugi gracz poza nim, ochrona ważnej lokacji i strefy zajętej, late join/reconnect, restart serwera przed/po regeneracji, zmiany przez granicę chunków, stare pakiety, zapis progresji, brak duplikacji nagród, ograniczona wielkość danych zmian podczas wielu epok. Docelowy koszt zależy od liczby zmienionych regionów bieżącej epoki, a nie całej historii gry; nie gwarantować stałego rozmiaru bez pomiarów, zwłaszcza dla stale zajętych regionów.
 
 ### 13.4. Wydajność i oprawa (DEC-011)
 
@@ -362,4 +366,4 @@ Agent dobiera kompromis rozdzielczości symulacji, chunków, lokalnych konturów
 
 Rain World jest docelowym kierunkiem od pierwszego prototypu: ograniczona paleta, czytelna sylwetka, organiczne kształty, wieloplanowe tła/paralaksa, wyraźne oddzielenie przestrzeni interaktywnej od dekoracji. Pierwszy pionowy wycinek musi zawierać podstawową docelową stylistykę, nie tylko szare bloki. Nie mylić estetyki z wymaganiem kopiowania assetów Rain World.
 
-Status: decyzje o 2D, progresji destrukcji i kierunku wizualnym uzgodnione. Regeneracja, wybór backendu 2D, szczegóły progresji i liczbowe budżety wymagają właściwego planowania i testów. Nie rozpoczęto implementacji.
+Status: decyzje o 2D, progresji destrukcji i kierunku wizualnym uzgodnione. Kierunek regeneracji i ochrona zajętych regionów uzgodnione; jej szczegóły, wybór backendu 2D, progresja i liczbowe budżety wymagają planowania i testów. Nie rozpoczęto implementacji.

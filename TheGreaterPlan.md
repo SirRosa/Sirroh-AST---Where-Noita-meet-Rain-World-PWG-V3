@@ -1,0 +1,304 @@
+# TheGreaterPlan.md
+## Sirroh AST — Where Noita Meets Rain World | PWG v3
+
+**Wersja 1.0 — 2026-11-28. Status: szczegółowy plan wykonawczy do przeglądu, nie rozpoczęto implementacji.**
+
+Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–012 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
+
+## 1. Co budujemy i czego nie budujemy
+
+Świat proceduralny w Unreal Engine: czytelna, organiczna i monumentalna przestrzeń inspirowana Rain World, połączona z niszczalną, reaktywną materią inspirowaną Noitą. Nie kopiujemy assetów, kodu ani konkretnych regionów tych gier.
+
+### Niezmienniki
+
+- Gameplay, ruch, walka, pociski, interakcje, kolizje i fizyka wyłącznie w X/Z. Brak trzech pasm, brak możliwości obchodzenia przeszkód przez Y. Oś Y tylko wizualna: tła, paralaksa, dekoracje i kolejność rysowania. Modele i animacje 3D mogą pozostać warstwą renderowania.
+- Teren naturalny oraz konstrukcje mają być niszczalne. Narzędzia destrukcji dopiero po uzyskaniu zdolności/narzędzi traversal pozwalających przemierzać zniszczony świat. Świat bazowy ma być przechodni w ramach dostępnych zdolności. Nie obiecujemy przechodniości po dowolnej celowej destrukcji; projektujemy reguły ratunkowe.
+- Rodzina biomu zależy od globalnego X, jego odmiana od głębokości względem bazowej powierzchni. Topologia jaskiń wyprzedza wodę. Świat rozwija się w poziomie i w dół (Abyss bez z góry ustalonego ostatniego poziomu), koszt zależy od aktywnych regionów, nie od całkowitej historii świata.
+- Regeneracja wyłącznie niezamieszkanych w danej chwili regionów; serwer uwzględnia wszystkich graczy. Kontrakt uwzględnia strefy wyłączone z regeneracji, np. zajęte/chronione przez graczy oraz ważne lokacje; szczegóły ochrony później. Nie mylić z niezniszczalnością. Progresja jest zapisywana osobno, nie kasujemy postępu ani zapisów PWG v2.
+- Rain World od pierwszego widocznego prototypu; nie szare bloki jako jedyny efekt, nie filtr na geometrii 3D, nie dekoracje udające przechodnią przestrzeń.
+- Performance First, Multiplayer First, Traversal First, Sandbox First, Gameplay Verification First, Persistent Knowledge. Zero Actorów/UObjectów/koliderów per piksel lub potencjalny uchwyt naturalnego terenu. Nie przenosimy nieefektywnego modelu ParkourActor per krawędź.
+- PWG v2 i jego produkcyjny przepływ pozostają sprawne. Nowy system opt-in, własna mapa, konfiguracja i zapisy. Integracja z menu i migracja wyłącznie za osobną zgodą użytkownika.
+
+### Zakres i granice pierwszego wydania
+
+Najpierw grywalny pionowy wycinek, następnie skalowanie i systemy materii. Docelowy system nie musi symulować każdego odległego piksela co tick. Nie budujemy własnego silnika od zera, nie zmieniamy wersji UE ani nie modyfikujemy silnika bez nowej decyzji. Rozbudowa questów, pełnego ekosystemu, kompletnego balansu oraz wszystkich biomów jest osobnym zakresem po udowodnieniu fundamentów. Nie zastępujemy istniejącej walki i parkouru przypadkowymi uproszczeniami.
+
+## 2. Proponowana architektura i kontrakty danych
+
+Nazwy robocze, do weryfikacji po audycie; moduły logiczne nie muszą oznaczać osobnych pluginów. Preferowana granica to izolowany plugin runtime AST_PWGv3, opcjonalny moduł edytorowy i cienki adapter do gry. Sprawdzić zależności UE/AST, nie tworzyć cykli modułów. Jeżeli nie da się bezpiecznie izolować zmian w aktualnej kopii, pracować na osobnej kopii projektu.
+
+| Moduł | Dane wejściowe | Wynik i odpowiedzialność |
+|---|---|---|
+| World Addressing | WorldID, seed, globalne X/Z, wersja | Stabilne ChunkID i RegionID, lokalne współrzędne, precyzja |
+| Biome Field | Seed, X, bazowa głębokość | Rodzina, profil, wagi przejść, geologia i oprawa |
+| Macro Topology | RegionID, profil, progresja | Graf komór, wejścia/wyjścia, złącza POI, planowane trasy |
+| Material Field | Graf, reguły geologii, mutacje | Autorytatywna siatka X/Z: materiał, zajętość, wymagany stan fizyczny |
+| Terrain Mutation | Intencja, narzędzie, stan | Zweryfikowana transakcja zmian, dirty tiles, rewizje |
+| Physics 2D | Pole materii, obrysy, stan brył | Ruch i kolizje X/Z, zapytania, kontakty, autorytatywne reakcje |
+| Traversal | Kontury, profil zdolności, obrys postaci | Uchwyty na żądanie, akcje, graf osiągalności |
+| Material Simulation | Aktywne kafle, reguły, kroki czasu | Piasek, płyny, temperatura, ogień, odłamki, stan granic |
+| Visual World | Profile, pole, topologia, światło | Czytelny teren, kompozycja warstw, tła i efekty; brak autorytetu gameplayu w Y |
+| Streaming/Scheduler | AOI wszystkich graczy, priorytety, budżety | Ograniczone zadania, residency, prefetch, publikacja wersji |
+| Network Authority | Intencje graczy, stan serwera | Walidacja, AOI per klient, snapshot/delta/resync, late join |
+| Persistence/Regeneration | Seed, wersja, epoka, ochrona, stan graczy | Zapis progresji, tymczasowe zmiany, bezpieczne przywrócenie regionów |
+| AST/POI Bridge | Istniejące mechaniki i adaptery | Rzeczywista postać, wejście, animacje, IK, walka i obiekty w 2D |
+| Sandbox/Telemetry | Scenariusz, seed, build, input | Uruchamianie, powtarzalne testy, dowody i benchmarki |
+
+### 2.1. Kontrakt świata i deterministyczność
+
+- Klucz bazowy: WorldID, WorldSeed, GeneratorVersion, BiomeConfigHash, ChunkID(X,Z); dynamiczny stan dodaje RegionEpochID i Revision. Rewizja identyfikuje konkretny stan, nie sam czas. Rozróżnić wersję protokołu, formatu zapisu i generatora.
+- Współrzędne globalne całkowitoliczbowe, preferowane int64 z kontrolą zakresu. Poprawne floor-div/mod dla ujemnych współrzędnych; lokalne pozycje w fizyce i renderingu, badanie dużych odległości i origin rebasing. Nie obiecywać matematycznej nieskończoności.
+- Niezależne, stabilnie kluczowane strumienie losowości dla topologii, biomów, materiałów, dekoracji i POI. Wynik nie może zależeć od kolejności streamingu, liczby workerów ani kolejności graczy. Hash kanonicznych danych, testy cross-process i wspieranych platform. Nie utożsamiać seeda z deterministyczną symulacją fizyki.
+- Jedno źródło prawdy dla materii. Kontury, kolizje, dane traversal i rendering są reprezentacjami pochodnymi, oznaczonymi rewizją. Mutacja wielochunkowa otrzymuje identyfikator transakcji. Stare wyniki workerów nie mogą nadpisać nowszych danych.
+- Granice: złącza grafu generowane z klucza wspólnej granicy, ghost/halo tiles dla obliczeń sąsiedztwa. Jednoznaczny właściciel zmian granicznych, brak szwów i podwójnego zastosowania mutacji. Test narożników czterech chunków.
+- Oddzielić rozdzielczość materiałów, pikseli artystycznych, kolizji i próbek traversal. Rozdzielczość fizyczna musi zachować najwęższe przejścia i istotne cechy ruchu; nie może istnieć istotna niewidzialna przeszkoda. Każde uproszczenie ma tolerancję i test.
+
+### 2.2. Strategia fizyki i parkouru
+
+Najwyższe ryzyko: dotychczasowe AST/Mover, Blueprinty parkouru, Motion Warping i kolizje są zaprojektowane pod UE i świat 3D. Nie zakładać, że istniejący system zadziała z nowym solverem bez adaptacji. Preferowany docelowy solver/queries 2D, niezależne od osi Y. Porównać własną prostą kolizję kinematyczną 2D i dojrzały backend 2D (np. Box2D jako kandydat, po sprawdzeniu wersji, licencji, integracji i benchmarku). Ograniczony do płaszczyzny adapter kolizji UE można użyć jedynie jako wariant przejściowy po uzgodnieniu; Chaos z zablokowaną osią nie jest docelowym solverem 2D. Nie wprowadzać niepotrzebnego drugiego autorytatywnego świata fizycznego.
+
+Parkour: lokalny indeks konturów i segmentów, zapytanie zależne od pozycji, kierunku, obrysu postaci i akcji. Uchwyt zawiera ChunkID, EpochID, Revision, pozycję/segment, normalną, typ, ewentualnie lokalną referencję bryły. Stabilność uchwytu sprawdzana po mutacji; nie replikować wskaźników. Zachować animacje, wybieranie akcji, IK i WarpTargets, lecz przeprowadzić audyt wszystkich konsumentów LedgeActor/Get Spline, nie tylko Find Parkour Location. Legacy POI przez adapter. Uchwyt usunięty podczas zwisu/vault/mantle powoduje bezpieczne przerwanie lub rewalidację, nie sztuczną kolizję.
+
+### 2.3. Multiplayer i regeneracja
+
+Serwer autorytatywny także w singleplayer (ta sama ścieżka mutacji). Klienci odtwarzają bazę dopiero po potwierdzeniu zgodności; mismatch wymaga snapshotu albo jawnego odrzucenia niezgodnej wersji. Zmiany pogrupowane w rewizje, delta lub snapshot zależnie od kosztu, kontrola limitów wiadomości i backpressure. Zdarzenia kosmetyczne osobno. AOI per połączenie, serwer symuluje sumę obszarów wszystkich graczy; nakładające się regiony nie są dublowane. Nie wysyłać pełnego mesha przy zniszczeniu ani Actorów per komórka. Symulacja płynów/brył jest autorytatywna, klienci interpolują lub wyświetlają kosmetykę.
+
+Regeneracja proponowana jako zegar/epoka serwera i selektywne kwalifikowanie regionów. Region może mieć wcześniejszą epokę, jeśli pozostaje zajęty lub chroniony. Nie generować ponownie tylko dlatego, że klient opuścił AOI. Warunki: brak gracza w regionie i bezpiecznym marginesie, brak aktywnej ochrony, brak konfliktu z transakcją/streamingiem. Przygotować nową wersję poza aktywnym stanem; ponownie sprawdzić warunki tuż przed publikacją. W przypadku wejścia gracza anulować/odroczyć. Granice regionów, podpory, ruchome bryły i przepływy muszą mieć jawny kontrakt. Odrzucać stare delty, uchwyty i wyniki workerów po zmianie epoki. Nie kasować stanu progresji. Wygasłe dane terenu usuwać dopiero po bezpiecznym zapisie i potwierdzonym przejściu epoki. Regeneracja jest kontrolowanym źródłem/ujściem materii. Interwał, lore, roszczenia gracza, ważne miejsca, reguły offline i los przedmiotów do osobnych decyzji.
+
+## 3. Mapa realizacji i zależności
+
+Wszystkie kroki początkowo PROPOSED. Zależności oznaczają minimalne bramki, nie zgodę na automatyczną implementację. Po uzgodnieniu kroku: PLANNED -> IN_PROGRESS -> VERIFIED -> ACCEPTED, albo BLOCKED/FAILED. VERIFIED to wynik techniczny, nie akceptacja użytkownika. PLAN-000…050 w TheGreatPlan.md są obszarami nadrzędnymi, identyfikatory GP-xxx są krokami wykonawczymi.
+
+| ID | Etap | Zależności | Rezultat |
+|---|---|---|---|
+| GP-000 | Audyt, baseline, odzyskiwalny backup | brak | Wiemy, co działa i jak wrócić |
+| GP-010 | Sandbox i real-input harness | 000 | Test z Play, AST, host/klient |
+| GP-020 | Kontrakty, prototyp fizyki 2D i decyzja backendu | 010 | Ruch i kontakty X/Z, bez dryfu |
+| GP-030 | Material Field, adresowanie, kolizje i oprawa bazowa | 020 | Mała scena z materią, konturem i stylem |
+| GP-040 | Data-driven traversal i model zdolności | 030 | Prawdziwy parkour bez per-edge Actorów |
+| GP-050 | Mutacje terenu, replikacja i wersjonowane snapshoty | 030, 040 | Kopanie/niszczenie i poprawna replikacja |
+| GP-060 | Biomy i topologia organicznych jaskiń | 040, 050 | Grywalny pionowy wycinek z dwoma rodzinami |
+| GP-070 | Streaming, scheduler, trwałość epoki | 050, 060 | Wieloregionowy świat, ograniczone zasoby |
+| GP-080 | Abyss i makroskalowa nawigacja | 060, 070 | Generacja w dół i poziomie na żądanie |
+| GP-090 | World Regeneration | 070, 080 | Bezpieczny reset niezajętych regionów |
+| GP-100 | Materia sypka i odłączone bryły 2D | 050, 070, 090 | Reaktywna materia i fizyczne odłamki |
+| GP-110 | Woda i pozostałe płyny | 100, 070, 090 | Przepływ w już istniejących jaskiniach |
+| GP-120 | Temperatura, ogień, dym i reakcje | 100, 110 | Reakcje materiałów i spójne efekty |
+| GP-130 | POI, konstrukcje, interakcje i progresja | 040–120 | Wartościowe mechaniki AST w 2D |
+| GP-140 | Biomy, tła i kompozycja — rozwinięcie | 060, 080, 120, 130 | Rozpoznawalny, bogatszy świat |
+| GP-150 | Testy skali, stabilności i gotowość | 000–140 | Udokumentowany kandydat do akceptacji |
+| GP-160 | Opcjonalna integracja produkcyjna | 150 + zgoda | Osobny wybór v3, bez nadpisania v2 |
+
+Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-010/020/030. GP-050 nie jest pierwszą chwilą, w której myślimy o sieci, GP-070 nie jest pierwszym momentem definiowania granic chunków, a GP-140 nie jest pierwszym momentem projektowania grafiki. Systemy od początku posiadają kontrakty pod późniejsze etapy; rozbudowa jest stopniowa.
+
+## 4. Szczegółowe kroki wykonawcze
+
+### GP-000 — Audyt i odzyskiwalny punkt startowy
+**Cel:** chronić aktualny projekt i ustalić bazę pomiarową. Nie zmieniać mechanik.
+1. ReMCP: potwierdzić urządzenie, ścieżki projektu i silnika, dostępne miejsce, stan edytora, narzędzia build i faktyczne repozytorium. Sprawdzić zgodność lokalnego kodu z referencyjnym repo, bez nadpisywania zmian użytkownika.
+2. Inwentaryzacja modułów, pluginów, map, assetów wspólnych, config, zapisów, net drivera, modelu sesji, Mover/Enhanced Input, postaci, parkouru, walki, interakcji, POI, generatora i stylu. Odczytać aktualne grafy Blueprintów lub ponownie je wyeksportować; wcześniejsze eksporty są wskazówką, nie pełnym audytem.
+3. Zabezpieczyć checkpoint kodu i odzyskiwalną kopię plików zmienianych (w tym binaria i config), manifest hashy, instrukcję odtworzenia. Przy dużych zmianach wspólnych osobna kopia projektu po sprawdzeniu miejsca. Nie publikować pełnych assetów, zapisów i sekretów na publicznym repo.
+4. Bazowa kompilacja, test uruchomienia produkcyjnej gry na testowej kopii zapisu, podstawowe akcje AST. Zebrać CPU/GPU, RAM/VRAM, czas klatki p50/p95/p99, server tick, liczbę Actorów, sieć, koszty parkouru i generacji. Ustalić rzeczywiste parametry kapsuły, skoku, chwytu, vaultu, lądowania, sterowania.
+5. Udokumentować ograniczenia i kompatybilność zależności; sprawdzić licencje ewentualnych zewnętrznych bibliotek. Zweryfikować możliwości uruchamiania/sterowania ReMCP bez ingerencji w sesję użytkownika.
+**Dostarczamy:** manifest, mapę zależności, baseline, checkpoint, logi i rzeczywiste zrzuty, listę problemów. **Bramka:** poprawnie odtworzony stan bazowy; jeśli build już nie działa, jawnie BLOCKED i diagnoza, bez ukrywania problemu. **Rollback:** przed zmianami zachować dane, nic nie kasować.
+
+### GP-010 — Izolowany Sandbox i testowanie gry
+**Cel:** uruchamianie v3 w edytorze bez produkcyjnego menu.
+1. Wydzielić opt-in plugin/moduł zgodnie z zależnościami; mapa L_PWGv3_Sandbox, własny GameMode i konfiguracja, osobny namespace zapisów. Brak pracy v3 w światach v2.
+2. Uruchomienie rzeczywistej postaci AST, sterowania i istniejących mechanik na małej kontrolnej scenie. Test host/klient, osobne stany PIE i sesji. Zachować możliwość testu v2 bez zmian.
+3. Panel debug: seed, pozycja startowa, głębokość, biom, scenariusz, restart/regeneracja tylko Sandboxu, kontury, traversal, stan sieci, budżety i kolejki. Nie wprowadzać globalnego debug menu.
+4. Harness: w rzeczywistym oknie gry wykonać normalny input; zbierać klatki i telemetrię ruchu, logować seed/scenariusz/build. Testy automatyczne przez wejścia, nie bezpośrednio przez funkcję testowanej mechaniki. Skrypty odtwarzania i bezpiecznego zatrzymania własnych sesji.
+**Bramka:** otwarcie mapy i Play, postać reaguje, host i klient poruszają się, dowody wejść/stanów; produkcyjne zapisy nienaruszone, v2 smoke test, czas uruchomienia i iteracji zmierzony. **Rollback:** wyłączyć/odłączyć Sandbox i przywrócić wyłącznie zmienione pliki.
+
+### GP-020 — Fizyka i ruch 2D: decyzja technologiczna
+**Cel:** usunąć największe ryzyko przed inwestowaniem w generator.
+1. Opisać kontrakt ciała, obrysu, sweeps/raycast, kontaktu, tarcia, skoku, grawitacji, ruchu i replikacji w X/Z. Ustalić konwersję cm/jednostek, czas kroku, lokalny origin, transform animacji.
+2. Na tej samej scenie porównać kandydatów 2D: własny prosty kinematyczny backend i dojrzały solver 2D po audycie; osobno sprawdzić możliwość adaptera Mover i AST. Gdy pełna adaptacja wymaga więcej pracy, odizolować wąskie interfejsy, nie zmieniać v2 i nie wybierać po samym wyglądzie dema.
+3. Testy: bieganie, skok, lądowanie, styk pod kątem, wąski przesmyk, szybki ruch, kontakt z ruchomym testowym obiektem, wejście gracza po stronie klienta; brak dryfu Y. Zmierzyć jitter, koszt kroków, korekty sieciowe, zgodność z animacjami. Test wydajności i stabilności, również przy różnym FPS.
+4. ADR (Architecture Decision Record) z wyborem backendu, licencją, ryzykami, granicą adapterów, odrzuconymi podejściami i pomiarami. Jeżeli nie ma działającego kandydata, zawiesić skalowanie i opracować poprawki.
+**Bramka:** realny ruch AST w jednej płaszczyźnie, autorytet serwera, fizyczne zapytania 2D, brak omijania przeszkód przez Y. Docelowy backend wybrany na podstawie dowodów, a nie deklaracji. **Nie obejmuje:** pełnej symulacji płynów i wszystkich akcji parkour.
+
+### GP-030 — Pole materii, kontrakt chunków i pierwsza oprawa
+**Cel:** dane terenu są wspólne dla kolizji, wyglądu i przyszłej destrukcji.
+1. Zaimplementować globalne adresowanie i testy granic, stabilne identyfikatory materiałów, zwarte tablice, kafle jednorodne/puste, wersje i dirty regiony; brak obiektów per komórka.
+2. Kilka sąsiadujących chunków na prostym kontrolnym seedzie. Kontur z granic pola, scalanie segmentów, uproszczenie z tolerancją, poprawne narożniki i otwory, kolizja 2D. Wersjonowane publikowanie danych, kolizji i renderingu; nie blokować gry na całej przebudowie.
+3. Render pikselowy terenu z danych, ograniczona paleta, organiczne formacje, tekstura/erozja w skali świata, proste plany tła z paralaksą i czytelna sylwetka postaci. Dekoracje Y nie mają gameplayowych kolizji. Zaplanować materiałowe kanały oprawy zamiast generowania tekstury każdego obiektu w pętli.
+4. Benchmark co najmniej kilku konfiguracji siatki/chunków (np. 128/256/512 komórek na bok jako kandydaci, nie docelowe wartości), koszt pamięci, kolizji, aktualizacji i uploadu. Dla kontroli: chunk 256x256 z 4 B/komórkę to 256 KiB samego pola, bez narzutów; faktyczne formaty i koszty zmierzyć. Dobrać skalę względem postaci, a nie względem dowolnej liczby pikseli.
+**Bramka:** identyczne hashe bazy przy różnych kolejnościach generacji, poprawne przejścia między chunkami, realny ruch, zgodność widocznego terenu i kolizji, rzeczywiste rendery stylistyczne, wstępna tabela kompromisów. **Rollback:** poprzedni działający Sandbox i backend.
+
+### GP-040 — Data-driven traversal i przechodniość
+**Cel:** bezpośredni parkour na konturach świata, bez miliona aktorów.
+1. Sprawdzić bieżące Blueprinty AST, wszystkie ścieżki Find Parkour Location, Hop/Drop/BackHop, Vertical Run, AirPredictPath, Get Spline/LedgeActor, WarpTargets, IK, animacje i RPC. Zweryfikować historyczne ustalenia RISK-001–003.
+2. Wprowadzić indeks przestrzenny segmentów w aktywnych chunkach, zapytania C++ w zasięgu postaci, ciągłe punkty chwytu obliczane na żądanie, testy prześwitu i miejsca lądowania. Uchwyt z rewizją i lokalnym transformem dla brył ruchomych. Legacy adapter POI nie jest docelową reprezentacją terenu.
+3. Adaptować konsumentów AST do wspólnego kontraktu, zachować animacje, IK, wybór akcji, Mover/kompatybilne wejście. Ograniczony pool proxy dopuszczalny jedynie jako przejściowa próba z pomiarem, nie per-edge rozwiązanie.
+4. Zmierzyć rzeczywisty profil ruchu: zakresy skoku, vault, mantle, braced/free hang, hop/drop, wall run, nachylenie, szerokość chwytu i bezpieczne lądowanie. Stworzyć graf osiągalności z kierunkowymi przejściami, zależny od poziomu zdolności.
+5. Testy realnego inputu dla każdej dostępnej akcji w obu kierunkach, nieosiągalnych uchwytów, granic chunków, fałszywych podpór, legacy POI, host/klient. Porównać liczbę Actorów/komponentów, trace, koszt zapytań i pamięć z obecnym modelem.
+**Bramka:** rzeczywista postać wykonuje akcje, brak rosnącej liczby Actorów wraz z rozdzielczością terenu/krawędziami, klient i serwer uzgadniają cel, pomiary i regressions PASS. **Nie przechodzi**, jeżeli jedynie wygenerowano punkty chwytu bez wykonania animacji i ruchu.
+
+### GP-050 — Destrukcja i minimalny kompletny protokół sieci
+**Cel:** pierwszy prawdziwy destrukcyjny teren z synchronizacją, nie efekt kosmetyczny.
+1. Autorytatywna intencja narzędzia, walidacja odległości, progresji i warunków, deterministyczny kształt mutacji, transakcja przez granice chunków. Narzędzie testowe tylko w Sandbox, docelowe odblokowanie progresji później.
+2. Dirty tiles i lokalne kontury/kolizje/traversal. Rewalidacja uchwytu w trakcie akcji i bezpieczne spadanie, gdy podpora znika. Tworzenie nowych chwytów po destrukcji. Wersja renderingu i fizyki nie może prowadzić do trwałego niewidzialnego muru.
+3. Replikacja podstawowa: handshake wersji, hash bazy, snapshot/revision, delta, deduplikacja, wykrycie braków, resync, limity transferu. Mutacje serwerowe z hosta i klienta, jednoczesne akcje, late join, reconnect, utrata pakietów, jitter i opóźnienie. Nie przesyłać całej mapy ani mesha po każdej akcji.
+4. Minimalny zapis tymczasowych mutacji dla regionu, restart serwera i identyczny stan epoki, wersjonowanie formatu. Nie implementować jeszcze pełnego systemu regeneracji, ale od początku przewidzieć RegionEpochID i ochronę przed starymi wynikami.
+**Bramka:** gracz faktycznie niszczy ścianę i przechodzi przez otwór, drugi gracz widzi i przechodzi przez to samo, zniszczenie uchwytu działa, mutacja graniczna i resync PASS; pomiar kosztu i rozmiaru delt. **Nie obejmuje:** automatycznej fizyki odłączonych brył i całej gamy materiałów.
+
+### GP-060 — Biomy i organiczna topologia jaskiń
+**Cel:** pierwszy pełny, mały grywalny świat w kierunku Rain World.
+1. Deterministyczne rodziny biomów jako makroregiony X, odmiana według bazowej głębokości Z; profile materiałów, geologii, palet, tła i środowiska. Wykorzystać istniejące definicje po audycie. Minimum dwie kontrastowe rodziny z powierzchnią i podziemiem, nie tylko podmiana kolorów.
+2. Makrograf komór, wspólne złącza graniczne, wejścia/wyjścia, główna droga i odnogi. Generowanie kształtów przez kombinację obwiedni, pól odległości, warstwowania i szumu; unikać schematu jednej podłogi/sufitu dla X. Filary, nawisy, studnie, pętle i komory różnych rozmiarów.
+3. Walidator osiągalności korzysta z profilu GP-040; test głównej drogi i powrotu tam, gdzie wymagany. Deterministyczna lokalna naprawa niedostępnych przejść, ograniczona liczba prób i jawny fallback. Nie sprowadzać wszystkich jaskiń do schodków, nie opierać przechodniości na samym flood-fill.
+4. Przejścia biomów i palet, odrębne plany tła, lokalna czytelna atmosfera i kompozycja, oświetlenie postaci. Wyraźne odróżnienie materii fizycznej od tła. Nie dodawać jeszcze wody jako warunku generowania topologii.
+5. Test suite wielu seedów (startowo np. 20 stałych seedów automatycznych, większa próbka po pomiarach) oraz minimum kilka scenariuszy przejścia prawdziwym inputem. Weryfikacja zmian terenu, sieci, granic i renderów powierzchnia/podziemie.
+**Bramka A — pierwszy grywalny pionowy wycinek:** dwa biomy, autentyczny parkour i destrukcja, host/klient, organiczne komory, rzeczywista stylistyka, brak krytycznych softlocków bazowego świata w zestawie testowym. Wymaga oceny użytkownika przed dużą rozbudową. Nie deklarować dowodu przechodniości każdego możliwego seeda.
+
+### GP-070 — Streaming i wydajność wieloregionowa
+**Cel:** koszt skalowany obszarami aktywności, nie całą mapą.
+1. Stany Unloaded/Prefetch/Loaded/Active; oddzielne reguły dla renderingu, kolizji, symulacji, AOI i zapisu. Histereza, przewidywanie ruchu, aktywacja sąsiadów; zarezerwować obszary podpór/lotu/płynów.
+2. Scheduler z limitami kolejek i publikacji per klatka, anulowaniem, odrzucaniem starych rewizji, priorytetami gameplayu. Zmierzyć koszt wątków, game thread, GPU upload, fizyki, zapisu; brak oczekiwania na zadania robocze w krytycznej ścieżce.
+3. AOI per klient, suma aktywnych regionów wszystkich graczy, dedykowany serwer bez wizualiów. Wspólne regiony nie są liczone dwukrotnie. Prefetch i ograniczona transmisja snapshotów, resync po zmianie zainteresowania.
+4. Persistence bieżącej epoki: kompaktowanie, atomowe checkpointy/odzyskiwanie, ograniczenie pamięci, odtwarzanie po odładowaniu, brak niejawnego resetu. Osobny zapis progresji, mechanizm ochrony stref w kontrakcie (szczegóły później).
+5. Długa eksploracja X/Z, dwóch graczy blisko i bardzo daleko, wielokrotne wejścia/wyjścia, zniszczenia na granicach, nagłe przemieszczenie jako fixture, crash/restart na kopii danych. Testy sieci i p95/p99 oraz stabilności RAM.
+**Bramka:** powtarzalna eksploracja bez rosnącej bez ograniczeń pamięci/kolejek; brak odładowania świata innemu graczowi; weryfikacja rzeczywistego zachowania i zapisów. Konkretne budżety z GP-000/030, nie arbitralne obietnice.
+
+### GP-080 — Abyss i nawigacja w makroskali
+**Cel:** świat bez zaprojektowanego ostatniego poziomu, z coraz większą skalą.
+1. Hierarchiczna topologia regionów i stabilne przejścia w dół; określać głębokość względem bazowej powierzchni, nie zniszczonego terenu. Krzywe skali, trudności znalezienia zejścia, światła i odmian biomów; ograniczenia kosztu lokalnego.
+2. Generowanie następnych regionów na żądanie, niezależnie od kolejności i od obecności powierzchni. Długie współrzędne i spójność złączy; brak konieczności trzymania całej historii grafu w pamięci. Główna droga zależna od poziomu zdolności, opcjonalne odnogi trudniejsze.
+3. Monumentalne komory o różnej charakterystyce, pionowe studnie i wielopoziomowość, bez sztywnych poziomych korytarzy. Tła i paralaksa odzwierciedlają skalę. Nie generować ręcznego profilu dla każdego Abyss N.
+4. Test kilku reprezentatywnych głębokości, także odległych regionów testowych, prawdziwego zejścia, powrotu tam, gdzie wymagany, dwóch graczy na różnych poziomach, granic i precyzji. Benchmark stałego obszaru aktywnego przy różnej głębokości.
+**Bramka:** wiele poziomów/regionów generowanych i osiągalnych, brak arbitralnego ostatniego poziomu w logice, ograniczona pamięć i koszty, visual review. Nie utożsamiać testu kilku głębokości z dowodem nieskończonego działania.
+
+### GP-090 — World Regeneration
+**Cel:** świat leczy rany bez zapisu całej historii zniszczeń.
+1. Serwerowy zegar/epoka, tabela RegionEpochID, Revision, statusu ochrony i kwalifikacji. Kontrakt pozwala chronić ważne/zajęte strefy, polityka roszczeń i częstotliwość później do uzgodnienia. Brak graczy w regionie i marginesie jest warunkiem bezwzględnym, nie wystarczy brak hosta.
+2. Zaplanować reset deterministycznej bazy, prepare -> validate -> commit z ponowną kontrolą zajętości i ochrony; wejście gracza odracza. Synchronizować granice i zależne kolizje/traversal, odrzucać wyniki poprzedniej epoki. Jeśli sąsiedni region jest zajęty i reset mógłby go uszkodzić, odroczyć odpowiednią operację.
+3. Osobno progresja/ekwipunek/questy i uzgodnione trwałe obiekty; kompaktowanie zmian epoki i wygaszanie danych wyłącznie po poprawnym checkpointcie. Nie resetować seeda ani danych v2. Los przedmiotów/nagród i budowli to otwarte reguły, zabezpieczyć przed duplikacją.
+4. Testy dwóch graczy w różnych regionach, jednego wchodzącego w trakcie przygotowania resetu, stale zajętego regionu, testowej ważnej strefy, przejść granicznych, late join/reconnect, starych pakietów, restartu przed/po commit, długich cykli i rozmiaru zapisów. Zapisać rzeczywiste epoki regionów odroczonych.
+**Bramka B — skalowalny żywy świat:** zniszczony region wraca do bazy wyłącznie bez graczy i bez ochrony; zajęte i chronione strefy pozostają niezmienione; progresja nie znika; stan serwera i klientów zgodny. Żadnych przywróconych ścian wewnątrz gracza ani podpór usuniętych przez reset. Szczegóły lore/claimów nie blokują prototypu kontraktu.
+
+### GP-100 — Materia sypka i odłączone bryły 2D
+**Cel:** pierwsza emergentna fizyka zamiast wyłącznie usuwania komórek.
+1. Rejestr właściwości materiałów (gęstość, stan, wytrzymałość, tarcie, stabilność), lokalne reguły ruchu materii sypkiej, deterministyczne rozstrzyganie konfliktów i aktywne kafle/sleep/wake. Zdefiniować krok czasu, kolejność reguł i wymianę granic.
+2. Wykrywanie odłączonych fragmentów przez lokalną analizę spójności z ograniczonym obszarem, bez globalnego flood-fill po każdej zmianie. Rozróżnić fragment wsparty poza analizowanym obszarem; nie powodować fałszywego masowego zawalania. Tworzenie ograniczonej liczby brył 2D albo materii sypkiej według pomiarów; stan, masa, kontakty i osiadanie/reintegracja.
+3. Uchwyt na ruchomej bryle w lokalnym układzie, walidacja server–client, bezpieczne przerwanie. Nie przepisywać na siłę historycznego zatrzymania fizyki pushable; osobno zachować v2. Autorytatywne snapshoty/delty dla stanu gameplayowego.
+4. Testy usunięcia podpory, brył przechodzących granice, uśpienia/wybudzenia, kolizji z postacią, wielu reakcji naraz, bilansu masy (gdzie obowiązuje), resetu i sieci. Mierzyć najgorsze przypadki, ograniczać kolejki bez arbitralnego znikania materii.
+**Bramka:** rzeczywiste osypywanie/odłączanie, fizyczna reakcja w X/Z, brak permanentnego desyncu, budżet zmierzony. Nie twierdzić, że każda skała od razu symuluje pełną mechanikę strukturalną.
+
+### GP-110 — Woda i płyny
+**Cel:** przepływ reagujący na już istniejący teren i destrukcję.
+1. Porównać model komórkowy objętości/ciśnienia i ewentualne inne metody 2D na tych samych scenach. Zdefiniować jednostki masy, przepływ grawitacyjny, zachowanie w spoczynku, granice aktywnych chunków i efekty odładowania.
+2. Generować zbiorniki dopiero po topologii; profile biomów określają możliwość występowania wody. Płyn dostosowuje się do jaskini, nie projektuje jej układu.
+3. Gameplay: wejście gracza, wyporność/opór i pływanie jeśli przewidziane przez AST, zniszczenie grobli, nowe połączenia, zalanie. Autorytet serwera, snapshoty/delty obszarów, lokalny rendering w stylu Rain World. Weryfikacja zgodności powierzchni fizycznej z wizualną.
+4. Testy: zbiornik, połączone naczynia w zakresie wybranego modelu, przelew, przebicie ściany, granica chunka, uśpienie, gracz w wodzie, sieć, regeneracja niezajętego obszaru i przepływ przez jego granicę. Bilans masy z jawnie zdefiniowanymi źródłami/ujściami.
+**Bramka:** płyn nie znika przy zwykłym streamingu, reakcja na zniszczenie działa, gra jest płynna w uzgodnionych warunkach, sieć i realny input PASS. Pozostałe płyny dopiero po stabilnej wodzie.
+
+### GP-120 — Ogień, temperatura, dym i reakcje
+**Cel:** stopniowo zbliżać się do emergentnych interakcji Noity, przy zachowaniu oprawy AST.
+1. Ujednolicić reguły materiałowe i wymianę stanu (palność, temperatura, wilgotność, przemiany). Zacząć od kilku sprawdzalnych reakcji, bez kosztownej pełnej symulacji wszystkich komórek co klatkę.
+2. Audyt istniejącego systemu ognia AST, zachować zaakceptowane wizualia i mechaniki tam, gdzie zgodne z 2D; adapter do pola materii i autorytetu serwera. Oddzielić ogień fizyczny od kosmetycznego dymu/iskier, nie replikować każdej cząstki.
+3. Ogień i woda, mokry materiał, spalanie/zwęglenie, dym i światło według uzgodnionych reguł; aktualizacje aktywnych regionów, brak przepływu gameplayu przez Y. Reakcje z odłączonymi bryłami, granice i reset.
+4. Testy rzeczywistych działań gracza, reakcje łańcuchowe, różne materiały, stress i replikacja; porównać z bazowym ogniem AST, nie nadpisywać jego produkcyjnej wersji.
+**Bramka:** konkretne reakcje mają przewidywalne wyniki, wizualia są czytelne i spójne, budżety dotrzymane w testach. Rozszerzenia reakcji po akceptacji.
+
+### GP-130 — POI, konstrukcje i progresja
+**Cel:** proceduralny świat staje się częścią gry, zachowując mechaniki AST.
+1. Rezerwacje POI na poziomie makrografu; złącza i wymagania traversal, adaptacja POI Kit do X/Z. Naturalne i sztuczne formacje niszczalne, strefa chroniona przed regeneracją nie oznacza niezniszczalności. Własne role dla dekoracji i interaktywnych obiektów.
+2. Adaptacja walki, pocisków, interakcji, podnoszenia, rzucania, pushables, ruchomych platform i potrzebnych systemów postaci do 2D; audyt wszystkich zależności Y. Zachować funkcje, nie kopiować 3D zachowania. Testy poszczególnych rzeczywistych akcji, animacji i sieci.
+3. Progresja: matryca zdolności traversal i warunków odblokowania destrukcji, weryfikacja serwerowa; generator planuje główne trasy dla rzeczywiście dostępnych zdolności. Zaproponować użytkownikowi reguły ratunku po celowym zniszczeniu trasy (bez narzucania niezniszczalnych platform). Tryb debug nie jest docelową progresją.
+4. Zapis trwałej progresji i stanów POI, reguły nagród/lootów, stref chronionych i zajętych przez gracza, odnowienia ważnych miejsc; decyzje użytkownika przed trwałym włączeniem. Test duplikacji przez reset, reconnect, wspólną eksplorację i różne poziomy zdolności.
+**Bramka:** działające reprezentatywne POI, zgodne akcje AST, kontrolowana destrukcja konstrukcji, brak regresji w v2, uzgodnione reguły progresji i ochrony. Nie obiecywać automatycznej migracji POI/zapisów v2.
+
+### GP-140 — Rozbudowa świata i oprawy Rain World
+**Cel:** pogłębić już istniejącą podstawową stylistykę, nie ratować nią błędnej architektury.
+1. Rozbudować zatwierdzone rodziny biomów i podziemne odmiany, kontrast geologii, warstwowanie, erozja, detale, ruiny, roślinność, wilgotność i lokalne warunki. Konkretna lista biomów i organizmów do akceptacji; nie narzucać pełnego ekosystemu.
+2. Kompozycja skalowana głębokością: niezależne tła wieloplanowe, paralaksa, silne sylwetki i czytelne płaszczyzny; dekoracje nie blokują gameplayu. Kontrola palet, światła i ekspozycji, unikać wcześniejszego problemu z niemal całkowitą ciemnością. Rozpoznawalność powierzchni i podziemi tej samej rodziny.
+3. Proceduralne dekoracje instancjonowane/batchowane, culling tylko wizualny, budżety efektów i światła, brak generowania nadmiarowych zasobów na serwerze. Nie poprawiać FPS przez ukrywanie niezbędnej kolizji lub fizyki.
+4. Porównania realnych renderów dla tych samych seedów i kamer, powierzchnia, płytkie jaskinie, Abyss, przejścia biomów i destrukcja w ruchu. Ocena użytkownika, iteracje aż do akceptacji w granicach faktycznych możliwości.
+**Bramka:** użytkownik akceptuje stylistykę i czytelność; pomiary i testy regresji nie wykazują niezaakceptowanych pogorszeń.
+
+### GP-150 — Testy skali i kandydat do wydania
+**Cel:** wykazać gotowość, a nie jedynie ukończone checklisty.
+1. Automatyczny zestaw deterministycznych seedów, testy jednostkowe, integracyjne, właściwe uruchomienia gry z inputem, multiplayer, zapisy, crash recovery i migracja wersji testowych. Wzmacniać zestaw przez każdy wykryty błąd.
+2. Scenariusze stresowe: jednoczesna destrukcja, płyny, bryły, ogień, streaming, 2/4 graczy rozdzielonych i razem, test większej liczby według celu produktu, długie sesje, duże odległości, regeneracja, late join, awaria sieci. Testy listen/dedicated zgodnie z docelowym hostingiem.
+3. Profilowanie w reprezentatywnym buildzie (Development/Shipping odpowiednio), nie tylko PIE. Porównanie CPU, GPU, frame time, tick, RAM/VRAM, liczby obiektów, sieci, czasu i rozmiaru zapisu. Porównywać wyniki dla identycznych seedów, wejść, konfiguracji i sprzętu. Odrzucone kompromisy zapisać.
+4. Test produkcyjnego v2 na kopii zapisu, build z v3 włączonym i wyłączonym, procedura rollbacku, brak wpływu zasobów v3 w v2. Raport wszystkich PASS/FAIL/BLOCKED/NOT_RUN z dowodami.
+**Bramka C:** żadnego otwartego krytycznego problemu w uzgodnionym zakresie, wszystkie wymagane testy wykonane, znane ograniczenia jawne i zaakceptowane, użytkownik zatwierdza kandydata. Nie deklarować gotowości na podstawie samego kompilowania lub pojedynczego dema.
+
+### GP-160 — Opcjonalna integracja produkcyjna
+**Cel:** bezpieczne udostępnienie v3 bez utraty v2.
+1. Tylko po odrębnej zgodzie: jawny wybór generatora/nowego świata, osobny format i wersja, bez nadpisania starych zapisów. Migracja jeżeli wymagana — osobny projekt z próbami na kopiach i polityką niezgodności.
+2. Zabezpieczyć menu, hostowanie, progresję, assety i zależności. Testy całego przepływu nowego i starego świata, install/cook/package według celu produktu, reconnect i rollback.
+3. Użytkownik decyduje, czy v3 jest domyślny, opcjonalny lub pozostaje eksperymentem. Zachować działający v2 i odzyskiwalny checkpoint.
+**Bramka:** jawna akceptacja integracji i wyników, nie automatyczna konsekwencja GP-150.
+
+## 5. Wydajność — plan pomiarów i decyzji
+
+Nie ustalać docelowego rozmiaru komórki z góry. Kandydaci testowi porównywani z identycznym seedem, rozmiarami postaci, scenariuszem, liczbą graczy i sprzętem. 60 FPS (16,67 ms na klatkę) to proponowany punkt odniesienia, nie gwarancja. Tick 30/60 Hz jako warianty do badania, początkowo 2 i 4 graczy. Ustalić docelowy sprzęt i hosting po GP-000. Dla każdej konfiguracji podać p50/p95/p99, nie tylko średnią.
+
+| Budżet | Co mierzyć | Kiedy |
+|---|---|---|
+| CPU klienta i serwera | Game/render/worker threads, physics, tick, hitches | od GP-010 |
+| GPU | Frame time, fill/upload, VRAM, światła i tła | od GP-030 |
+| Pamięć | Aktywne chunki, bytes/cell, cache, kolejki, bryły, Actor/UObject count | od GP-030 |
+| Traversal | Czas zapytania, trace per gracz, koszt dirty region, false grips | od GP-040 |
+| Mutacja | Czas od inputu do autorytatywnej zmiany i poprawnej kolizji | od GP-050 |
+| Sieć | Bajty/s per klient, rozmiary snapshotów/delt, resync, RTT i backlog | od GP-010/050 |
+| Streaming | Czas przygotowania, publikacji, anulowane zadania, pamięć po długiej eksploracji | od GP-030/070 |
+| Persistence | Czas save/load, rozmiar danych epoki i chronionych regionów, recovery | od GP-050/090 |
+| Symulacja | Aktywne komórki, kroki/s, bilans materii, zachowanie w stresie | od GP-100 |
+
+Procedura: baseline -> pomiar wariantów -> wąskie gardło -> zmiana -> powtórzenie scenariusza -> zapis decyzji. Ustalić limity kolejki i pracy game thread przed skalowaniem. Gdy przekroczone, najpierw profilować, ograniczać pracę zbędną, batching, dirty regions, sleep, kompresję i LOD wizualny. Nie ukrywać błędów gameplayu w imię FPS. Nie zakładać, że GPU zawsze wygrywa z CPU; uwzględnić readback i autorytatywny stan serwera. Dla chronionych regionów i stale zajętych obszarów regeneracja nie gwarantuje stałego rozmiaru zapisu — mierzyć i kompaktować.
+
+## 6. Weryfikacja, bezpieczeństwo i zasady wykonania
+
+### 6.1. Definicja ukończenia każdego kroku
+
+- Przed pracą: odczytać wszystkie cztery dokumenty, najnowsze SHA i decyzje; określić konkretny zakres, testy, budżet i rollback. Stworzyć backup zgodnie z AGENTS.md i pracować na wyodrębnionej gałęzi/checkpointcie. Nie zmieniać rzeczy poza zakresem.
+- Kod i pliki lokalne muszą odpowiadać rzeczywistemu commitowi GitHub; sprawdzić diff, hashe, build log i test results. Build exit 0 nie zastępuje wyników testów.
+- Test mechaniki: uruchomić rzeczywistą grę przez ReMCP, normalne sterowanie klawiaturą/myszą lub równoważne odtwarzanie inputu, zobaczyć przebieg i końcowy stan. Teleportacja i bezpośrednie wywołanie funkcji mogą przygotować scenę lub uzupełnić test, nie mogą zastąpić badanej akcji. Testy pozytywne, negatywne i regresyjne; dla sieci rzeczywisty host/klient. Dla grafiki rzeczywiste rendery/klatki. Dla wydajności powtarzalne pomiary.
+- Testy mogą być wykonywane wielokrotnie, bez narzuconego przez użytkownika limitu iteracji; faktyczne limity ReMCP/ChatGPT i zasoby pozostają. ReMCP podstawowy, MCPENROUZ fallback tylko gdy konieczne. Nie sterować innym oknem ani zamykać procesów użytkownika. Nie uruchamiać podwójnych buildów; monitorować sesję.
+- Każde FAIL: reprodukcja, dowód, diagnoza/hipoteza, poprawka, ponowienie, wpis w Bugs&Solutions.md. BLOCKED/NOT_RUN nie jest PASS. Użytkownik nie jest testerem podstawowych błędów, lecz ocenia efekt i akceptuje decyzje.
+- Po kroku: dokumentacja dowodów i commit, aktualizacja TheGreatPlan.md (decyzje), TheGreaterPlan.md (statusy/kolejność), Bugs&Solutions.md (wiedza), AGENTS.md tylko przy zmianie zasad. Nie nadpisywać historii nieudanych prób. Nie rozpocząć kolejnego kroku samowolnie.
+
+### 6.2. Minimalny raport etapu
+
+```text
+GP-xxx / status / data
+Zakres oraz zmiany względem poprzedniego checkpointu
+Commit kodu i weryfikacja zgodności lokalnej
+Backup + procedura cofnięcia
+Build / testy: PASS, FAIL, BLOCKED, NOT_RUN
+Seed / mapa / build / sprzęt / liczba graczy / wejścia
+Oczekiwany wynik vs obserwacja / log / screenshot / telemetria
+Pomiary oraz porównanie baseline
+Regresje PWG v2 i AST
+Otwarte ryzyka, decyzje użytkownika, następny krok
+```
+
+Dane dowodowe lokalnie np. Saved/ChatGPT/PWGv3/GP-xxx/<run-id>/; w repo raporty tekstowe i bezpieczne referencje, nie sekrety, licencjonowane assety ani dane użytkownika. Rzeczywiste pliki, SHA i statusy dopiero po wykonaniu testów.
+
+## 7. Otwarte decyzje i rejestr ryzyk
+
+| ID | Ryzyko / decyzja | Moment rozstrzygnięcia |
+|---|---|---|
+| D-01 | Backend 2D, adaptacja Mover/AST, licencje i fizyka dynamiczna | GP-020 |
+| D-02 | Rozmiar komórki/chunka, tolerancje konturu, skalowanie pikseli | GP-030/040/050 |
+| D-03 | Ruch, profil zdolności, bezpieczne przejścia, granice adaptacji Blueprint | GP-040 |
+| D-04 | Protokół snapshot/delta, UE networking, listen/dedicated, platformy i liczba graczy | GP-000/050/070 |
+| D-05 | Konkretne rodziny biomów, zakres i szerokość przejść | GP-060, rozwój GP-140 |
+| D-06 | Krzywe skali/trudności Abyss i wymagania powrotu | GP-080 |
+| D-07 | Interwał regeneracji, ochrony ważnych i zajętych stref, stan offline, granice i loot | GP-090/130; szczegóły uzgodnić później |
+| D-08 | Symulacja daleka, uśpienie, bilans masy, bryły i płyny | GP-100/110 |
+| D-09 | Progresja mobilności przed destrukcją, polityka ratunku i questów | GP-040/130 |
+| D-10 | Docelowe budżety i jakość na sprzęcie użytkownika | GP-000/030, cyklicznie |
+| D-11 | Migracja v2, integracja menu, ostateczna zgoda | GP-160 |
+| D-12 | Czy ReMCP stabilnie umożliwia build i rzeczywiste sterowanie oraz jakie ma limity | GP-000/010 |
+
+Największe ryzyka: niekompatybilność AST z fizyką 2D, niemożliwe do przejścia organiczne jaskinie, rozbieżność kolizji/obrazu po destrukcji, koszt aktualizacji i replikacji, odłożona regeneracja regionów chronionych, wizualna nieczytelność. Odpowiedź: wcześniejsze bramki GP-020/040/050/060/090, małe działające prototypy, testy i rollback, nie wielka jednorazowa implementacja. Historyczne RISK-001–003 z Bugs&Solutions.md pozostają referencjami do sprawdzenia.
+
+## 8. Kolejny krok i stan
+
+Wszystkie GP-xxx: PROPOSED. Nie rozpoczęto implementacji ani pełnego audytu. Po zatwierdzeniu przez użytkownika rozpocząć wyłącznie GP-000, przygotować raport, następnie doprecyzować GP-010/020 w świetle rzeczywistego stanu AST. Zabezpieczenie obecnej gry ma pierwszeństwo przed eksperymentem. Nie obiecywać terminów ani wyników bez danych.
+
+**To pierwsza wersja pełnego planu PWG v3. Wszystko może się zmienić w toku audytów, pomiarów, testów i decyzji użytkownika. Nie zwalnia to agenta z maksymalnego skupienia, staranności, krytycznej analizy zależności i realnej weryfikacji przy planowaniu każdego kolejnego kroku. Plan ma być rozwijany na podstawie dowodów, a nie traktowany jako niezmienna obietnica ani pretekst do wykonywania nieprzemyślanych działań.**

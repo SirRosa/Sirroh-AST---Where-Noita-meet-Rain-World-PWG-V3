@@ -153,7 +153,7 @@ Użytkownik zaakceptował etap 1 (Visual Foundation + Unified Underground Backgr
 
 ## 10. Trwała pamięć projektowa — obowiązkowa
 
-Przed każdym zadaniem przeczytaj aktualne `AGENTS.md`, `Bugs&Solutions.md` oraz `TheGreatPlan.md` z właściwej gałęzi. W razie różnic z aktualnym kodem sprawdź źródła i nie traktuj historycznego wpisu jako dowodu stanu bieżącego. Najnowsza wyraźna decyzja użytkownika ma pierwszeństwo; odnotuj ją w planie.
+Przed każdym zadaniem przeczytaj aktualne `AGENTS.md`, `Bugs&Solutions.md` oraz `TheGreatPlan.md` i `TheGreaterPlan.md` z właściwej gałęzi. W razie różnic z aktualnym kodem sprawdź źródła i nie traktuj historycznego wpisu jako dowodu stanu bieżącego. Najnowsza wyraźna decyzja użytkownika ma pierwszeństwo; odnotuj ją w planie.
 
 - Przed implementacją: określ cel, powiązane identyfikatory planu/błędów, kryteria akceptacji i potencjalne regresje. Przeczytaj wcześniejsze nieudane podejścia. Nie powtarzaj ich bez nowej hipotezy i sposobu jej sprawdzenia.
 - Podczas pracy: zapisuj istotne błędy, dowody, diagnozy i wyniki prób w Bugs&Solutions.md. Hipotezy odróżniaj od potwierdzonych przyczyn; nie usuwaj informacji o nieudanych rozwiązaniach tylko dlatego, że nowsze działają.
@@ -186,4 +186,9 @@ Stosuj sekcję 12 TheGreatPlan.md. Użytkownik zezwala na dowolną uzasadnioną 
 
 ## 15. Docelowe decyzje PWG v3 — 2D, destrukcja i regeneracja
 
-Stosuj sekcję 13 TheGreatPlan.md (DEC-008–011). Najnowsza decyzja użytkownika zastępuje historyczne założenia trzech pasm i fizyki 3D wyłącznie dla PWG v3. Gameplay i fizyka X/Z; Y tylko wizualne. Pełna destrukcja terenu i konstrukcji jest celem, a narzędzia destrukcji wymagają wcześniej uzyskanych zdolności traversal. Nie narzucaj wyjątków i nie obiecuj przechodniości po każdej dowolnej destrukcji; uzgodnij politykę ratunkową. Regeneracja świata to propozycja cyklicznego przywracania deterministycznej bazy z zachowaniem progresji; zakres, częstotliwość i bezpieczeństwo wymagają decyzji. Nie usuwaj zapisów v2 ani danych gracza. Dobierz rozdzielczość i budżety na podstawie benchmarków; Rain World od pierwszego prototypu. Historyczne sekcje v2 są referencją, nie nakazem przenoszenia ich mechanik Y do v3.
+Stosuj sekcję 13 TheGreatPlan.md (DEC-008–011). Najnowsza decyzja użytkownika zastępuje historyczne założenia trzech pasm i fizyki 3D wyłącznie dla PWG v3. Gameplay i fizyka X/Z; Y tylko wizualne. Pełna destrukcja terenu i konstrukcji jest celem, a narzędzia destrukcji wymagają wcześniej uzyskanych zdolności traversal. Nie narzucaj wyjątków i nie obiecuj przechodniości po każdej dowolnej destrukcji; uzgodnij politykę ratunkową. Regeneracja świata przywraca deterministyczną bazę wyłącznie w regionach bez graczy, z zachowaniem progresji i możliwością ochrony ważnych oraz zajętych stref (DEC-012); interwał i szczegóły ochrony wymagają decyzji. Nie usuwaj zapisów v2 ani danych gracza. Dobierz rozdzielczość i budżety na podstawie benchmarków; Rain World od pierwszego prototypu. Historyczne sekcje v2 są referencją, nie nakazem przenoszenia ich mechanik Y do v3.
+
+
+## 16. Szczegółowy plan wykonawczy
+
+Przeczytaj [TheGreaterPlan.md](TheGreaterPlan.md) przed rozpoczęciem zadania. To aktualny szczegółowy plan kroków GP-xxx, rozwijany na podstawie TheGreatPlan.md. Najnowsze jawne decyzje użytkownika mają pierwszeństwo, TheGreatPlan.md przechowuje ich rejestr, Bugs&Solutions.md wiedzę o błędach. Aktualizuj wszystkie właściwe dokumenty po istotnej iteracji; nie uznawaj proponowanych rozwiązań za zatwierdzone. Nie przeskakuj bramek ani nie rozpoczynaj etapów bez uzgodnienia. Regeneracja nigdy nie może zatwierdzić zmian w regionie zajętym przez któregokolwiek gracza; uwzględniaj strefy wyłączone z regeneracji. Szczegóły ochrony stref są na później, ale kontrakt danych ma umożliwić ich dodanie bez przebudowy.
