@@ -28,6 +28,16 @@ Brak zarejestrowanych i zweryfikowanych błędów PWG v3 na moment utworzenia pl
 | REF-004 | REFERENCE | Zastępowanie właściwych obiektów parkour zwykłymi blokami prowadziło do softlocków. Chronić kontrakty traversal i interakcji. | World & Sword: fe1ee26; test przechodzenia pomieszczeń |
 | REF-005 | REFERENCE | Test headless z -nullrhi nie potwierdza wyglądu. Wymagać rzeczywistych renderów i osobnej oceny wizualnej. | AGENTS.md, sekcje 5 i 8; render A/B z tym samym seedem i kamerą |
 
+## Ryzyka wykryte w audycie statycznym (nie potwierdzone błędy PWG v3)
+
+| ID | Status | Obserwacja / ryzyko | Następna weryfikacja |
+|---|---|---|---|
+| RISK-001 | REFERENCE | POIKitBlock tworzy 2–3 aktywne AST ParkourActor na blok AST, każdy z POIGripQuery; ParkourActor ma Construction Script z tworzeniem spline mesh. Nie skalować tego do naturalnego terenu per krawędź. | Lokalny POIKitBlock.cpp i eksport ParkourActor.json; porównanie liczby obiektów, czasu generacji i pamięci z data-driven traversal. |
+| RISK-002 | REFERENCE | BPC_ParkourSystem używa trafień, LedgeActor, Get Spline i wielu ścieżek akcji; zmiana tylko Find Parkour Location może złamać pozostałe akcje. | Eksport Parkour-v22-graph.json; audyt wszystkich konsumentów, runtime i multiplayer. |
+| RISK-003 | REFERENCE | Historyczne POI ruchome korzystają ze światowych warp targets i zatrzymywania fizyki; odłączona bryła wymaga osobnego kontraktu. | Source/Docs/POI_V21_TRAVERSAL.md; test uchwytu podczas ruchu i destrukcji. |
+
+Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie są to zmierzone regresje wydajności ani naprawione błędy.
+
 ## Szablon nowego wpisu
 
 ### BUG-NNN — krótki tytuł

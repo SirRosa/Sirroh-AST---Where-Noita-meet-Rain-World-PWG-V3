@@ -11,6 +11,8 @@
 
 - Optymalizacja i multiplayer są wymaganiami od pierwszego prototypu. Koszt aktywnej symulacji ma zależeć od obszarów aktywności wszystkich graczy, nie całkowitego rozmiaru świata; synchronizacja zmian terenu i stanu gameplayu jest częścią fundamentu, nie dodatkiem na koniec. Szczegóły: sekcja 9.
 
+- Traversal First: przechodniość oraz kompatybilność z istniejącym AST Parkour/Vault/Climb są warunkami generacji i destrukcji, nie późniejszą dekoracją. Nie tworzyć Actorów per piksel lub krawędź naturalnego terenu. Szczegóły w sekcji 10.
+
 ## 2. Stan projektu
 
 Data inicjalizacji dokumentu: 2026-11-28.
@@ -24,8 +26,8 @@ Statusy: PROPOSED, PLANNED (uzgodnione), IN_PROGRESS, BLOCKED, VERIFIED (technic
 | ID | Etap | Status | Zależność / kryterium przejścia |
 |---|---|---|---|
 | PLAN-000 | Audyt projektu i checkpoint bazowy | PROPOSED | Zweryfikowane ścieżki, aktualny kod, backup, build bazowy, mapa systemów, aktualne rendery, baseline CPU/GPU/RAM/sieci oraz audyt istniejącej replikacji AST |
-| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji i integracji |
-| PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, host i co najmniej jeden klient, synchronizacja destrukcji i dołączenie w trakcie, pomiary kosztu |
+| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji, kontrakcie traversal i integracji |
+| PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, host i co najmniej jeden klient, synchronizacja destrukcji i dołączenie w trakcie, pomiary kosztu, prototyp zapytań traversal bez Actorów per krawędź i test realnych akcji AST |
 | PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian, niezależna eksploracja klientów i ograniczona pamięć/kolejki |
 | PLAN-040 | Integracja z gameplayem i systemami AST | PROPOSED | Uzgodnione kontrakty; testy parkouru, interakcji, POI i zapisów również na klientach multiplayer |
 | PLAN-050 | Iteracje wizualne, optymalizacja i regresje | PROPOSED | Render A/B, pomiary na tym samym sprzęcie i scenariuszu, odbiór użytkownika |
@@ -45,6 +47,8 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 | DEC-003 | 2026-11-28 | Biomy powierzchniowe mają odzwierciedlenie pod ziemią; globalna współrzędna X określa rodzinę biomu, głębokość określa odmianę. | Kierunek uzgodniony; szczegóły techniczne proponowane w sekcji 8 |
 
 | DEC-004 | 2026-11-28 | Optymalizacja i multiplayer muszą być uwzględnione od początku projektowania ogromnego proceduralnego świata. | Wymaganie użytkownika; szczegółowe rozwiązania i budżety do zatwierdzenia po audycie |
+
+| DEC-005 | 2026-11-28 | Przechodniość generowanych regionów, parkour, vault i climb oraz skalowalna reprezentacja krawędzi muszą być uwzględnione od początku. | Wymaganie użytkownika; architektura zapytań i kryteria techniczne proponowane w sekcji 10 |
 
 ## 6. Handoff
 
@@ -92,6 +96,7 @@ Rozdzielić rozdzielczość symulacji, renderingu i geometrii kolizyjnej. Nie us
 | Material Simulation | Stopniowe dodawanie piasku, wody, ognia i innych reakcji; aktywne obszary, jawne reguły uśpienia, bilans masy tam, gdzie obowiązuje |
 | Visual World | Niezależne proceduralne plany tła, palety biomów, warstwowanie, pikselizacja, erozja, światło i atmosfera; stan fizyczny definiuje widoczny teren rozgrywki |
 | Persistence / Compatibility | Seed + wersja generatora + zmiany chunków + niezbędny stan symulacji; trwałe zmiany po wyjściu i powrocie, rozłączność zapisów v2/v3 do czasu uzgodnienia migracji |
+| Traversal Query / Reachability | Lokalne zapytania do konturów i kolizji, uchwyty z rewizją, testy osiągalności ruchu AST, aktualizacja po destrukcji; bez aktora per krawędź naturalnego terenu |
 | AST / POI Adapter | Kontrakty ruchu, parkouru, interakcji, aktorów, obiektów POI i nawigacji; brak powiązania topologii z dawnym LayerFloor/LayerCeiling bez uzasadnienia |
 
 ### 7.4. Topologia jaskiń i głębia
@@ -211,3 +216,46 @@ PLAN-000: zebrać baseline na rzeczywistym sprzęcie i audyt obecnego net driver
 Epic: https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-overview-for-unreal-engine ; https://dev.epicgames.com/documentation/unreal-engine/performance-and-bandwidth-tips-for-unreal-engine ; https://dev.epicgames.com/documentation/unreal-engine/introduction-to-iris-in-unreal-engine . Mechanizmy UE są punktem odniesienia, nie dowodem integracji z projektem.
 
 Otwarte: docelowy limit graczy, listen/dedicated, hardware, FPS/tick, dopuszczalny ruch sieciowy, wielkość chunków, rozdzielczość symulacji, budżety i strategia snapshotów, model synchronizacji dynamicznych płynów i brył, zachowanie świata bez graczy. Wymóg performance/networking jest uzgodniony, szczegóły pozostają propozycją przed audytem. Bez implementacji.
+
+
+## 10. Traversal First — skalowalny parkour i przechodniość (2026-11-28)
+
+### 10.1. Audyt wstępny lokalnego AST (ReMCP, odczyt bez zmian)
+
+Źródła: lokalny AST_V1_18, Source/Sirroh_Reimagineg_v3/Private/POI/POIKitBlock.cpp, Public/PWG/PWGTraversalProvider.h, Source/Docs/POI_V21_TRAVERSAL.md, zapisane eksporty Saved/POICheckpoints/Parkour-controller-v05/ParkourActor.json (09.11.2026) i Saved/POICheckpoints/Parkour-v22-graph.json (16.11.2026). Odczytane bieżące pliki .uasset miały daty modyfikacji starsze od eksportów, lecz nie porównano ich hashy ani nie wyeksportowano świeżych grafów. Nie wykonano testów runtime ani profilowania.
+
+- Plugin AST_ParkourSystem zawiera ParkourActor, BPI_ParkourActor, BPC_ParkourSystem, BeamActor, NarrowPassageActor, odpowiednie struktury i animacje. ParkourActor (eksport 57 węzłów) zawiera spline, Construction Script z pętlą tworzącą Spline Mesh Component, CheckLedgeDirection (najbliższa pozycja i rotacja spline, iloczyn skalarny), Get LedgeInfo (LedgeType, ClimbStyle), Get Spline. Event Tick nie miał wychodzących połączeń w odczytanym eksporcie; nie twierdzić, że każdy aktor ma koszt aktywnego ticka.
+- APOIKitBlock ma cztery sloty child actor AST; RefreshBlock włącza AST, opcjonalny ASTOpposite i ASTFront, a ASTBack wyłącza. Gdy AST jest aktywny, oznacza to 2–3 ParkourActor na blok, plus opcjonalny adapter GASP. Każdy aktywny AST adapter dostaje spline z dwoma punktami i osobny query-only UBoxComponent POIGripQuery, typ obiektu ECC_GameTraceChannel4. Kod jawnie wymaga trafienia w aktora implementującego BPI_ParkourActor; POIShaftTests.cpp sprawdza właściciela trafienia. Nie oznacza to, że każda krawędź w całej grze jest osobnym aktorem.
+- Eksport BPC_ParkourSystem: 2551 węzłów, 2955 połączeń, 92 ścieżki wykonania. Find Parkour Location używa CapsuleTraceMultiForObjects, iteruje trafienia, CheckLedgeDirection, tablice punktów/kierunków/aktorów, wybiera najbliższy punkt i tworzy S_LedgeInfo; dodatkowo Check Ground Jump Surface Exist i Check Block Path. Hop Check wykorzystuje m.in. CreateGridMeshWelded, iterację wierzchołków i SphereTraceSingleForObjects — potencjalny hotspot do profilowania, nie potwierdzony koszt. Podobne zależności występują w Drop, Back Hop, Vertical Run i AirPredictPath. Check Parkour używa Get Spline i najbliższej pozycji/rotacji. SetWarpTargets używa światowych pozycji/rotacji i danych animacji. Nie wystarczy zamienić tylko jednej funkcji Find Parkour Location.
+- Istnieją PerformTraversalAction_Server oraz sieciowe funkcje ClimbDirection, ReachDegree, ReachLedge, IK, ClimbPointTransform, ClimbStartPointTransform itd.; ich rzeczywiste zachowanie, payloady i autorytet wymagają audytu. Nie deklarować poprawnej replikacji na podstawie nazw.
+- IPWGTraversalProvider już istnieje, lecz jego odczytany kontrakt GetPWGLedgeTransforms(FrontLedge, BackLedge) jest zbyt wąski dla dowolnego konturu. Nie mylić go z kompletnym adapterem AST.
+- Historyczny POIPushTraversal używa czterech istniejących ParkourActor dla przewracanych obiektów; dokumentacja wskazuje zatrzymywanie fizyki celu na czas traversal i światowe warp targets, nie pełne śledzenie ruchomego podłoża. Oderwane bryły wymagają osobnego kontraktu.
+
+### 10.2. Proponowana architektura (do zatwierdzenia po audycie)
+
+Zachować BPC_ParkourSystem, animacje, IK, Choosery, Motion Warping, istniejące akcje i ręcznie przygotowane POI. Oddzielić źródło kandydatów traversal od wykonania akcji. Naturalny teren nie może tworzyć ParkourActor, spline mesh, box collider ani replikowanego obiektu dla każdego piksela lub uchwytu.
+
+1. Material Field -> kontur fizyczny (np. sklejone odcinki/granice, uproszczenie z tolerancją poniżej istotnych wymiarów ruchu) -> lokalny indeks przestrzenny / cache segmentów. Przetwarzać tylko aktywne regiony i dirty tiles z marginesem na sąsiednie chunki. Płynny kontur może reprezentować wiele pikseli; grafika zachowuje szczegóły. Nie wygładzać kolizji tak, by powstawały niewidzialne przeszkody lub fałszywe uchwyty.
+2. TraversalQuery w C++: ograniczone zapytanie w zasięgu postaci (pozycja, kierunek, typ akcji, pasmo Y, wymiary kapsuły), najbliższe segmenty i testy prześwitu/kapsuły, miejsca lądowania, podpory, kierunku i normalnej, szerokości uchwytu i stylu braced/free hang. Obliczać punkty chwytu na żądanie z ciągłego segmentu; nie przechowywać osobnego obiektu na każdy potencjalny punkt. Weryfikować możliwości fizyczne na aktualnej kolizji.
+3. Kontrakt danych przykładowo FTraversalCandidate/FTraversalHandle: źródło (terrain lub legacy actor), globalny chunk ID i lokalna pozycja/segment, rewizja, transform/normalna/tangens, typ akcji, parametry prześwitu i referencja do ruchomej bryły tylko w razie potrzeby. Uchwyt ma jasno określony okres ważności i deterministyczne rozstrzyganie remisów. Nie zakładać trwałości indeksu segmentu po przebudowie.
+4. Adapter istniejących POI/aktorów nadal obsługuje BPI_ParkourActor. Adapter terenu zwraca równoważne dane bez per-edge Actor. Preferowana migracja miejsc, które wymagają Get Spline/LedgeActor, do wspólnego interfejsu zapytań; tymczasowy ograniczony pool proxy wyłącznie jeżeli niezbędny do prototypu, z bezpiecznym pinningiem podczas animacji i bez replikowania proxy jako tożsamości uchwytu. Nie zatwierdzać proxy jako docelowej architektury bez benchmarku.
+5. Multiplayer: serwer sprawdza kandydat, rewizję i prześwit przed akcją; synchronizuje identyfikator celu/transform/stan ruchu odpowiednio do istniejącego Mover/AST. Klient może przewidywać wybór celu, ale serwer zatwierdza. Gdy destrukcja usuwa uchwyt podczas zwisu, vaultu lub mantle, zdefiniować bezpieczną rewalidację/przerwanie i spadanie, bez wspinania w powietrzu czy teleportacji. Nie utrzymywać fikcyjnego kolidera tylko dla animacji.
+6. Ruchome/odłączone bryły: oddzielne ograniczone źródło traversal oparte na lokalnym układzie bryły; śledzenie transformu, autorytet i fizyka wymagają osobnego testu. Zachować istniejące zachowanie POI dopóki nowy wariant nie przejdzie regresji.
+
+### 10.3. Generator musi znać rzeczywiste możliwości gracza
+
+- Najpierw zmierzyć aktualną kapsułę, wysokości i zakresy skoku, chwytu, mantle, vault, hop, drop, wall run, ograniczenia kąta, prześwitu, lądowania i pasm; ustalić które akcje są obowiązkowe dla przechodniości. Nie zgadywać wymiarów na podstawie animacji.
+- Makrograf komór i połączeń zapewnia planowaną trasę główną; po rzeźbieniu terenu wykonać lokalną walidację traversal na reprezentacji kolizji o skali postaci, nie wyłącznie flood-fill wolnych pikseli. Graf stanów ruchu może używać segmentów podłoża i punktów przejścia, z krawędziami kierunkowymi (np. bezpieczny drop nie musi być odwracalny). Weryfikować start, wymagane wyjścia, zejście do kolejnego Abyss, przejścia między biomami i chunkami, POI, możliwość powrotu tam, gdzie jest wymagana. Nie wymuszać ręcznego dopasowania pasm.
+- Gdy wygenerowana trasa jest nieosiągalna, deterministycznie poprawić tylko konieczne elementy (półki, prześwity, nachylenie, połączenie) albo ponowić ograniczoną liczbę prób i użyć uzgodnionego fallbacku. Nie zamieniać wszystkich jaskiń w regularne schody lub korytarze. Nie zakładać, że gracz musi niszczyć teren, by przejść główną trasę, bez decyzji projektowej.
+- Destrukcja zmienia osiągalność lokalnie. Inwalidować cache i graf w dirty regionach, nie audytować całego świata po każdej zmianie. Rozróżnić gwarancję przechodniości świata bazowego od konsekwencji celowej destrukcji gracza; polityka ratunkowa i softlocki do uzgodnienia.
+
+### 10.4. Kryteria prototypu i regresji
+
+Przed dużym generatorem, po PLAN-000/010: mała scena porównawcza z naturalnym terenem i legacy POI, identycznymi akcjami, pomiarami bazowymi i wariantem data-driven. Ustalić liczbowy budżet po pomiarach. Testować:
+- vault, mantle, braced/free hang, hop, drop, wall run (jeśli dostępne), kierunki i wszystkie pasma; nie tylko znalezienie punktu, lecz rzeczywista animacja, ruch i zakończenie;
+- usunięcie/utworzenie krawędzi, uchwyt na granicy chunka, zniszczenie podpory w trakcie akcji, odładowanie/ponowne wczytanie, zgodność serwer–klient i dwie niezależne strefy graczy;
+- kilka seedów i biomów, wejścia/wyjścia, obowiązkowa trasa do następnego Abyss, przeszkody nieprzechodnie mimo wolnych pikseli, brak wymuszonej jednolitej topologii;
+- liczba Actorów/UObjectów/komponentów/koliderów, zapytania i trace per gracz, koszt p50/p95/p99, pamięć cache, koszt aktualizacji dirty regionu, server tick i ruch sieciowy. Porównać zwiększenie rozdzielczości terenu i długości konturów; liczba aktorów naturalnego terenu nie może rosnąć proporcjonalnie do pikseli ani potencjalnych uchwytów. Profilować rzeczywiste grafy, nie przypisywać im kosztów bez pomiaru.
+- Zachować testy legacy POI i GASP, rzeczywiste rendery/recording oraz kontrolę replikacji. Nie usuwać produkcyjnych adapterów przed zaakceptowaniem prototypu.
+
+Status: wymaganie uzgodnione; wstępny audyt statyczny wykonany, pełna analiza grafów i runtime/profilowanie jeszcze nie. Nie rozpoczęto implementacji. Otwarte: dokładne parametry ruchu, źródło konturów i indeks, zakres migracji Blueprintów, semantyka pasm, polityka destrukcji i softlocków, ruchome bryły.
