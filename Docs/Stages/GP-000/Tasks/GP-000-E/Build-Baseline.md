@@ -26,3 +26,7 @@ E = Saved/ChatGPT/PWGv3/GP-000/20261128-GP000A-01/GP-000-E/ w R. Wszystkie raw w
 - build3-stdout.log e10e12ffbd3b308b26c437d695c0d65614dbb7e6ab93931a2e542b0e64d1f8ad
 - UBT3.log 239a0bbff871f36511702a9ced4e99eb6e9e2040d4f07e0dce3ac6965d6eec5d
 - build3-before-private.json, build3-after-private.json, pch_diag.py, build_e*.py i logi poprzednich prób.
+
+## E2 — reuse PASS (2026-11-28)
+Bez ponownej kompilacji: UE 5.8.1 CL 56057345, 511/511 wybranych źródeł/config/map i manifest zgodne, oba DLL, receipt i modules identyczne z powyższą tabelą przed i po E2. Brak cudzej sesji przed startem. Akceptowany przez Dyrygenta stan metadata E2: jedyna różnica od A to ścieżka Meadow_Blocks_Texture_—_Still_ALIVE.uasset, U+2014, 202195 B, SHA256 9a324ebfbb8d6c8d702375509b4e424f972852fbdddef048602603d6e6241e47. Nie zmieniano nazwy ani A manifestu. Brak trafienia dokładnej nazwy tekstury w logach SP1/SP2/MPHost/MPClient; rzeczywiste mapy świata i fixture załadowane, widoczny render surface/cave. Nie dowodzi to poprawności każdej referencji tekstury. Po zamknięciu procesów ponownie 3/3 save, 2341/2341 writer SHA, 9903 metadata identyczne z zaakceptowanym E2 baseline, cztery artefakty build SHA zgodne. E1 D15 FAIL historyczny nie został anulowany. E2 D15 PASS scoped (nie kernel I/O, nie potwierdzono sync Drive).
+Dowód E/E2/final-evidence-E2-private.json SHA256 ad062ab8282b575c4e5ae8d2827b53a6430b899735f44281bd3f3c23dff337c9, 111 indeksowanych plików prywatnych, w tym 4 kopie końcowych izolowanych save.
