@@ -1,4 +1,6 @@
 # GP-000-D — Macierz testów multiplayer i persistence dla E
+
+> **Aktualizacja D2:** patrz końcowy rozdział D2; stan D1 poniżej jest zachowany historycznie. PASS_SCOPED rzeczywistego SaveGame API i planu E; rzeczywiste procesy host/client oraz gameplay wymagają odrębnej bramki i testu E.
 Baseline A 20261128-GP000A-01 / ca14293490b0e331a1e52a6b321c9ac983123d85 / UE 5.8.1 CL 56057345. BuildId 55116800 historyczny. Wszystkie runtime poniżej NOT_RUN; bramka runtime BLOCKED z Persistence-Isolation.md. Nie są to wyniki. E wykonuje po VERIFIED A–D, nowym buildzie oraz przydzielonym wyłącznym slocie, dopiero po potwierdzeniu izolacji. B dostarcza klawisze/akcje i parametry, C mapy, trasy i 3 seedy. Nie zgadujemy mapowania z nazw BP; W/S i Space widoczne w C++, nie pełna konfiguracja IMC.
 
 ## 1. Preflight i inwarianty
@@ -35,3 +37,24 @@ Zgodnie z GP-000-DetailedPlan E: proponowane 30 s warm-up, 3 x 60 s powtórzeń,
 
 ## 4. Dowody i zatrzymanie
 Prywatny katalog E: Saved/ChatGPT/PWGv3/GP-000/<run-id>/GP-000-E/ z wejściem/klatkami/logami per rola, trace/CSV, hashe manifestu save, konfiguracja transportu bez sekretów. Raport publiczny tylko agregaty, ścieżki logiczne, statusy, ID testu i dowód. Jeśli izolacja nierozwiązana, E nie rozpoczyna runtime. Nie wymuszać dedicated, napraw, migracji, zmian produkcyjnych ani GP-010 w trakcie E.
+
+
+---
+
+## D2 — aktualizacja bramki i pierwsze testy E
+D2 wykonał rzeczywisty commandlet SaveGame API na jednej syntetycznej próbce, nie E gameplay. PASS_SCOPED: save/exists/physical path/independent SHA/load/payload/delete, 3/3 production saves, 2341 writer hashes, 9903 metadata bez zmian; UE PID 25072 exit 0. Patrz Persistence-Isolation D2.2 i D2.3. Wcześniejszy BLOCKED D1 dla nieudowodnionego API został usunięty w tym zakresie; E-D00 nadal NOT_RUN dla własnego buildu i actual host/client, pozostałe runtime NOT_RUN. Dyrygent decyduje o odblokowaniu E po C2. Nie wymagać pełnego audytu silnika, lecz dowodu rzeczywistej izolacji E.
+
+| ID | D2 uzupełnienie scenariusza / oczekiwanie | Status |
+|---|---|---|
+| E-D00a | Po nowym buildzie powtórz D2 SaveGame probe osobno na Host i Client; unique slot, actual FPaths, CIM argv, hash pliku i payload, delete, wzajemna niekolizja, production hash | NOT_RUN; D2 probe odrębnie PASS_SCOPED |
+| E-D00b | Rzeczywiste dwa procesy gry po bezpiecznej mapie menu potwierdzonej przez C2; osobne argv, PID/okna, resolved root lub faktyczny log pod własnym Saved/Logs bez -abslog, Ludus niezaładowany, monitor, brak nieoczekiwanych writerów przed inputem. Weryfikuj przy każdym restarcie. In-process PIE nie jest izolacją | NOT_RUN, obowiązkowa bramka; STOP jeśli brak dowodu |
+| E-D00c | Pierwszy realny zapis gry po normalnym menu w odseparowanym Host; rzeczywisty SirrohCharacter/PWGv2_GP000E_Host_01 path, size/hash, Client i produkcja bez zmian; klient osobny profil. Zapis nie stanowi dowodu multiplayer | NOT_RUN |
+| E-D02a | CDO GM wskazuje native PC/GameStateBase/PlayerState, DefaultPawn null, Pawn=BP_SirrohCharacter. W realnej mapie potwierdzić efektywny GM i drugą possession; nie uznać dwóch okien bez drugiego PlayerState za sukces. Native UI OpenLevel zwykłe, direct listen/IP tylko jeśli bezpieczny i wspierany; oddzielić od normalnego testu menu. | NOT_RUN |
+| E-D04a | BP PerformTraversalAction_Server przekazuje TraversalResult do Clients, RepNotify climb/IK; sprawdzić zatwierdzenie i zgodność targetu, negatywny chwyt, support transform i opóźnienie, czy remote przy odrzuconym celu nie pozostaje w animacji. | NOT_RUN |
+| E-D05a | Interaction event payload montage/start/warp/actor -> Set with Notify, odczyt transformu po obu stronach; dwa inputy push, release, owner, brak podwójnego force. | NOT_RUN |
+| E-D06a/E-D07a | Native inventory + BP slot/weapon/drop/RepNotify, rywalizacja o przedmiot, native HP vs AST CurrentHealth/IsDead + StateManager death notify, korekty SkipOwner; potwierdzić faktyczne odmowy, brak duplikacji. | NOT_RUN |
+| E-D09a | Odlegli H/C poza radius pierwszego gracza; actual active chunks/kolizja per gracz i server union, render osobno; test Pawn0 szczególnie krytyczny. | NOT_RUN |
+| E-D11a | Host i client mają odrębne pliki i profile; odczytaj efektywny CharacterId po obu stronach (jeśli dostępne), Visits map keys i native inventory persistent IDs w wyłącznie testowej kopii. Sprawdź restart i reconnect; singleton GUID/Pawn0 może nadpisać dane mimo fizycznie odrębnych rootów. Nie uznać poprawnej izolacji plików za PASS logical persistence. | NOT_RUN |
+| E-D15a | Hash before/after, monitoring per PID/root oraz po restarcie, uwzględnij scope X/D2. W przypadku odchylenia zatrzymaj wyłącznie własne procesy, zachowaj dowody, nie przywracaj zapisów. | NOT_RUN |
+
+Przedstawiony start E i warunki STOP w Persistence-Isolation D2.3 są normatywne dla tego handoffu. C2 i B2 dostarczają mapy/fixture'y/input, nie powtarzać X2. Brak bezpiecznej metody join/dedicated nie unieważnia niezależnych wykonanych single-player testów, ale nie daje PASS multiplayer. Nie wprowadzać napraw poza zakresem E.
