@@ -57,3 +57,9 @@ W razie konieczności wymiany Dyrygenta lub przejścia do kolejnego GP-xxx, zapi
 ## 6. Zasada nadrzędna
 
 Dyrygent chroni spójność i jakość planu; wykonawcy chronią ciągłość pracy technicznej przez handoff; GitHub przechowuje pamięć wspólną. Zwięzłość nie zwalnia z niezależnej weryfikacji, rzeczywistych testów gameplayu ani aktualizacji dokumentacji. Nie obiecujemy nieograniczonego kontekstu lub automatycznego współdzielenia pamięci między chatami.
+
+## 7. Przekazywanie promptów użytkownikowi — obowiązkowe
+
+- Każdy Dyrygent, przydzielając nowe zadanie, iterację naprawczą lub handoff do kolejnego chatu, przekazuje użytkownikowi **pełny, samowystarczalny prompt bezpośrednio w odpowiedzi na czacie**, w osobnym bloku kodu Markdown (trzy backticki, najlepiej `text`), gotowym do skopiowania jednym kliknięciem. Jeden prompt = jeden blok kodu, z identyfikatorem zadania.
+- Kopia promptu na GitHubie pozostaje pożądana jako trwała dokumentacja i źródło wersjonowania, ale sam link do pliku, skrót polecenia lub instrukcja otwarcia GitHuba nie zastępują pełnej treści w czacie. Użytkownik nie ma obowiązku otwierać repozytorium, aby przekazać zadanie nowemu wykonawcy.
+- Jeśli kilka zadań jest gotowych do równoległego uruchomienia, podaj każdy prompt w osobnym bloku oraz poza blokami wskaż kolejność i zależności. Nie wysyłaj przedwcześnie promptów do zadań zablokowanych; przygotuj je po odblokowaniu. Zachowuj zgodność treści z aktualną wersją planu i kopią na GitHubie.
