@@ -1,5 +1,5 @@
 # GP-000 — Progress
-2026-11-28 | IN_PROGRESS; A VERIFIED; B/C/D częściowy statyczny PASS, BLOCKED. X READY (wspólne uzupełnienie). Bez implementacji gry.
+2026-11-28 | IN_PROGRESS; A VERIFIED; B/C/D częściowy statyczny PASS, BLOCKED. X BLOCKED po offline preflight; X2 READY. Bez implementacji gry.
 Źródło przed planowaniem: b2da456647b8b3c01ad204471f2e085202546a36. Odczyt wszystkich 5 plików Markdown. Repo main miało tylko dokumentację. Wstępny odczyt ReMCP potwierdził online, projekt/Build.bat istnieją, brak .git root, 148,3 GB wolnego na D: w chwili odczytu, brak wykrytych procesów UE w chwili odczytu. Backup całego projektu wykonany przez użytkownika; Dyrygent potwierdził obecność AST_V1_18.uproject w katalogu backupu przez ReMCP (nie sprawdzono kompletności ani restore). Nie wykonano builda, gameplayu ani benchmarku. Żadnego zapisu lokalnego.
 | ID | Status | Zależności | Weryfikacja |
 |---|---|---|---|
@@ -7,7 +7,7 @@
 | GP-000-B | BLOCKED | X + uzupełnienie B | częściowy statyczny PASS |
 | GP-000-C | BLOCKED | X + uzupełnienie C | częściowy statyczny PASS |
 | GP-000-D | BLOCKED | X + uzupełnienie D | częściowy statyczny PASS; P0 izolacja |
-| GP-000-X | READY | A VERIFIED, raporty B/C/D | wyłączny slot eksportu po preflight |
+| GP-000-X | BLOCKED / X2 READY | A VERIFIED, raporty B/C/D | offline preflight PASS; kontrolowany start i eksport NOT_RUN |
 | GP-000-E | PLANNED / WAITING | A–D VERIFIED | NOT_RUN |
 | GP-000-G | PLANNED / WAITING | A–E | NOT_RUN; akceptacja użytkownika osobno |
 ## Decyzje organizacyjne
@@ -19,9 +19,11 @@ Run 20261128-GP000A-01; raport 2cbc01bb3613ae33690682a2b6f8f28398a0b3f9; snapsho
 ## B/C/D — kontrola Dyrygenta
 B 13e7ea6a0a095f3ba8f4640132821237e2fc0a91; C 96bf878aa824da007b168399ece46bae21d685c2; D 087e1488bb9a8ffad7cdffd890f780960cab8dca. Potwierdzono aktualne refy, po 1 commicie i 4 nowe dokumenty na zadanie, bez zmian kodu ani wspólnych dokumentów w tych commitach. Raporty scalone dokumentacyjnie. ReMCP PID 25368 exit 0: hashe B static-private.json, D freshness-engine-private.json i save-hash-check-private.json zgodne z raportami; C freshness.json i asset-freshness-private.json istnieją, odczytano SHA (brak wartości oczekiwanej w Report, nie deklaruje się zgodności). Niezależne próbki snapshotu: SirrohUISubsystem.cpp:178 stały slot; PWGv2Generator.cpp:356 Pawn0; SirrohASTInventoryComponent.cpp:146–148 wspólny Session CharacterId; POIKitBlock.cpp:99–100 warunkowe adaptery; POIMovingTraversalComponent.cpp:62,89 component warp i local contact. Potwierdza wnioski statyczne, nie cały graf ani runtime. B/C/D nie są VERIFIED; brak świeżych BP/CDO/placed/DT/material; D P0 nieudowodniona izolacja -UserDir, backend i writery. Indywidualne licencje ograniczają publikację, pozostają niepotwierdzone. Nie odtworzono mechanicznego FAIL.
 GP-000-X: wspólny pomocniczy eksport w ramach B/C/D, nie nowy etap. Jeden wykonawca i wyłączny slot po preflight; bez gameplayu i zmian gry. Po X osobne uzupełnienia i weryfikacja B/C/D; E WAITING. Szczegóły: Docs/Stages/GP-000/Prompts/GP-000-X.md.
+## X — niezależna weryfikacja i X2
+Raport 68adaee8787cac0b130ab99e87660d1b589d67b8: ref i diff (4 nowe dokumenty) zgodne. ReMCP PID 16216 exit 0: 4/4 SHA prywatnych dowodów (export-index, baseline-before/after, final-check) identyczne z raportem. Raportowane 1582/1582 match A, 3/3 save bez zmian, brak świeżego eksportu; Dyrygent nie powtórzył pełnego hashowania. X offline PASS w ograniczonym zakresie, X BLOCKED. LudusAI PostConfigInit binarny i Python startup stanowią znane ryzyka; brak dowodu szkodliwości. Nie wymagamy pełnego audytu zamkniętych pluginów, lecz eliminacji konkretnych ryzyk, procesu izolowanego, kontroli wejść i zmian. X2: zweryfikować lokalne opcje procesu, wykonać kontrolowany eksport jeśli bramka spełniona; nie zmieniać produkcji. Dopuszczalne zwykłe logi/cache i kompilacja w pamięci przy odczycie bez zapisu assetów/binariów. Nieznany backend pozostaje blockerem gameplayu, nie bezpiecznego eksportu bez gameplayu. Jeśli potrzebna zmiana projektu lub nieusunięte konkretne zagrożenie, STOP i decyzja użytkownika. Prompt Docs/Stages/GP-000/Prompts/GP-000-X2.md.
 ## Otwarte ryzyka i blokery
 Snapshot kodu zweryfikowany; brak .git root; grafy BP, izolacja save, build, runtime, multiplayer, parametry i pomiary nadal niezweryfikowane. Historyczny BuildId nie dowodzi zgodności DLL. Indywidualne prawa do zasobów BLOCKED; trzy asset-derived .inl prywatnie, third-party poza publicznym repo. Nie potwierdzono limitów ReMCP ani rzeczywistego inputu UE. Żaden blocker wykonania nie jest jeszcze odtworzony; brak dowodów to NOT_RUN.
 ## Testy użytkownika
 Brak raportów dla GP-000.
 ## Następny krok
-Uruchomić wyłącznie X wg promptu. B/C/D nie zajmują lokalnej sesji. Po X zweryfikować dowody i przekazać uzupełnienia B/C/D. Jeśli izolacja nadal BLOCKED, rozstrzygnąć osobną bramkę preflight; nie uruchamiać E gameplayu. Nie rozpoczynać GP-010.
+Uruchomić X2, najlepiej w tym samym chacie X. Wyłączny slot; B/C/D pozostają BLOCKED, E WAITING. Po X2 sprawdzić świeże dowody i rozdzielić uzupełnienia. Jeśli nie ma bezpiecznego startu bez zmiany projektu, decyzja użytkownika z konkretnym planem rollback. Nie rozpoczynać GP-010.

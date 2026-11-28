@@ -49,6 +49,8 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 - RISK-005 — P0 multiplayer: PWGv2Generator.cpp:356 Pawn0, SirrohASTInventoryComponent.cpp:146–148 Session CharacterId. Ryzyko wspólnego visit/inventory i braku per-client AOI, nie odtworzony błąd. E po izolacji, bez naprawy GP-000.
 - REF-008 — historyczny BP export nie jest dowodem aktualnej wersji; B porównał 18 par asset/archiwum, 16 różnych; potwierdzić hash pakietu. Wspólny eksport X. Źródła: snapshot ca14293490b0e331a1e52a6b321c9ac983123d85, raporty B/C/D w Tasks.
 
+- REF-009 — offline preflight X (68adaee8787cac0b130ab99e87660d1b589d67b8): LudusAI ma binarne moduły Editor/PostConfigInit, Python commandlet uruchamia startup scripts, init_unreal.py instaluje menu; funkcje save/load w importowanych modułach nie dowodzą automatycznego zapisu. Nie zakładać, że unattended/nullrhi/UserDir same zapewniają izolację. Weryfikować opcje startu w lokalnym kodzie UE i realne efekty, nie blokować tylko z powodu zamkniętych źródeł. X2, bez zmian projektu.
+
 ## Szablon nowego wpisu
 
 ### BUG-NNN — krótki tytuł

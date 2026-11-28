@@ -74,3 +74,7 @@ Gotowe osobne prompty w Docs/Stages/GP-000/Prompts/GP-000-{A,B,C,D,E}.md. Urucho
 
 ### Uzupełnienie organizacyjne GP-000-X
 Wspólny pomocniczy eksport świeżych BP/CDO/placed/DT/material i preflight izolacji, w ramach B/C/D. Jeden wyłączny slot po preflight, bez gameplayu/PIE/build/zmian gry; D priorytetowo. X nie zastępuje niezależnego audytu B/C/D. Szczegóły i STOP w Docs/Stages/GP-000/Prompts/GP-000-X.md. E dopiero po A–D VERIFIED oraz dowodzie izolacji przed gameplayem.
+
+
+### X2 — doprecyzowanie bramki eksportu
+Po X BLOCKED przechodzimy do kontroli konkretnych ryzyk startu i procesu, nie pełnego audytu wszystkich zamkniętych modułów. Dopuszczalne normalne logi/cache i kompilacja w pamięci przy odczycie bez zapisu assetów/binariów; nadal bez zmian projektu, gameplayu, PIE, produkcyjnych zapisów. Nieznany backend blokuje gameplay E, nie bezpieczny eksport read-only bez gameplayu. Szczegóły: Docs/Stages/GP-000/Prompts/GP-000-X2.md. Zmiana projektu lub niezaadresowane konkretne ryzyko wymaga osobnej decyzji użytkownika.
