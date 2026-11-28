@@ -9,6 +9,8 @@
 - Zachować spójność wizualną, interakcje, parkour, POI, deterministyczność, streaming i wydajność. Nie naruszać zapisów ani nie zmieniać głównych założeń bez zgody użytkownika.
 - Nie kopiować ograniczeń PWG v2 do nowej architektury bez analizy. Korzystać z historycznych rozwiązań i błędów jako materiału referencyjnego.
 
+- Optymalizacja i multiplayer są wymaganiami od pierwszego prototypu. Koszt aktywnej symulacji ma zależeć od obszarów aktywności wszystkich graczy, nie całkowitego rozmiaru świata; synchronizacja zmian terenu i stanu gameplayu jest częścią fundamentu, nie dodatkiem na koniec. Szczegóły: sekcja 9.
+
 ## 2. Stan projektu
 
 Data inicjalizacji dokumentu: 2026-11-28.
@@ -21,14 +23,14 @@ Statusy: PROPOSED, PLANNED (uzgodnione), IN_PROGRESS, BLOCKED, VERIFIED (technic
 
 | ID | Etap | Status | Zależność / kryterium przejścia |
 |---|---|---|---|
-| PLAN-000 | Audyt projektu i checkpoint bazowy | PROPOSED | Zweryfikowane ścieżki, aktualny kod, backup, build bazowy, mapa systemów i aktualne rendery |
-| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu i integracji |
-| PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, brak oczywistych regresji |
-| PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian i pomiar zasobów |
-| PLAN-040 | Integracja z gameplayem i systemami AST | PROPOSED | Uzgodnione kontrakty; testy parkouru, interakcji, POI i zapisów |
+| PLAN-000 | Audyt projektu i checkpoint bazowy | PROPOSED | Zweryfikowane ścieżki, aktualny kod, backup, build bazowy, mapa systemów, aktualne rendery, baseline CPU/GPU/RAM/sieci oraz audyt istniejącej replikacji AST |
+| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji i integracji |
+| PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, host i co najmniej jeden klient, synchronizacja destrukcji i dołączenie w trakcie, pomiary kosztu |
+| PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian, niezależna eksploracja klientów i ograniczona pamięć/kolejki |
+| PLAN-040 | Integracja z gameplayem i systemami AST | PROPOSED | Uzgodnione kontrakty; testy parkouru, interakcji, POI i zapisów również na klientach multiplayer |
 | PLAN-050 | Iteracje wizualne, optymalizacja i regresje | PROPOSED | Render A/B, pomiary na tym samym sprzęcie i scenariuszu, odbiór użytkownika |
 
-Kolejność i podział są propozycją organizacyjną, nie zatwierdzonym harmonogramem. Testy, wydajność i styl wizualny należy kontrolować od pierwszego prototypu, nie dopiero w ostatnim etapie. Nie ustalono docelowych budżetów wydajności ani szczegółowych algorytmów.
+Kolejność i podział są propozycją organizacyjną, nie zatwierdzonym harmonogramem. Testy, wydajność, replikację multiplayer i styl wizualny należy kontrolować od pierwszego prototypu, nie dopiero w ostatnim etapie. Nie ustalono docelowych budżetów wydajności ani szczegółowych algorytmów.
 
 ## 4. Definicja ukończenia
 
@@ -41,6 +43,8 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 | DEC-001 | 2026-11-28 | Osobne repozytorium PWG v3, ReMCP jako podstawowy dostęp lokalny, MCPENROUZ jako fallback. | Uzgodnione przez użytkownika |
 | DEC-002 | 2026-11-28 | Prowadzenie trwałej dokumentacji planu i błędów na GitHubie; aktualizacja wiedzy między iteracjami. | Zaproponowane przez użytkownika, wdrożone organizacyjnie |
 | DEC-003 | 2026-11-28 | Biomy powierzchniowe mają odzwierciedlenie pod ziemią; globalna współrzędna X określa rodzinę biomu, głębokość określa odmianę. | Kierunek uzgodniony; szczegóły techniczne proponowane w sekcji 8 |
+
+| DEC-004 | 2026-11-28 | Optymalizacja i multiplayer muszą być uwzględnione od początku projektowania ogromnego proceduralnego świata. | Wymaganie użytkownika; szczegółowe rozwiązania i budżety do zatwierdzenia po audycie |
 
 ## 6. Handoff
 
@@ -83,6 +87,8 @@ Rozdzielić rozdzielczość symulacji, renderingu i geometrii kolizyjnej. Nie us
 | Material Field | Typ materiału, zajętość, wymagane właściwości i wersja danych; źródło prawdy dla terenu |
 | Terrain Mutation | Kopanie, erozja, zniszczenia; modyfikacja regionów także przez granice chunków; dirty regions i wersjonowane aktualizacje |
 | Collision Bridge | Wyprowadzenie lokalnych konturów i kolizji 3D zgodnych z AST; pomiar opóźnienia cookingu, zabezpieczenie przed publikacją nieaktualnych wyników |
+| Network Authority / Chunk Replication | Autorytet serwera, zainteresowanie per klient, zgodność generatora, wersje chunków, snapshoty, delty, resynchronizacja i limity transmisji |
+| Performance / Scheduler | Budżety CPU/GPU/pamięci/sieci, ograniczone kolejki, priorytety, anulowanie, telemetryka i testy regresji |
 | Material Simulation | Stopniowe dodawanie piasku, wody, ognia i innych reakcji; aktywne obszary, jawne reguły uśpienia, bilans masy tam, gdzie obowiązuje |
 | Visual World | Niezależne proceduralne plany tła, palety biomów, warstwowanie, pikselizacja, erozja, światło i atmosfera; stan fizyczny definiuje widoczny teren rozgrywki |
 | Persistence / Compatibility | Seed + wersja generatora + zmiany chunków + niezbędny stan symulacji; trwałe zmiany po wyjściu i powrocie, rozłączność zapisów v2/v3 do czasu uzgodnienia migracji |
@@ -159,3 +165,49 @@ Zgodnie z propozycją użytkownika biom powierzchniowy powinien mieć odzwiercie
 5. Udokumentować koszt klasyfikacji i generacji, render powierzchni oraz odpowiadających jej podziemi dla każdej rodziny. Nie uznawać samej zmiany palety za ukończone zróżnicowanie biomów.
 
 Otwarte: konkretna lista biomów, szerokość makroregionów, szerokość stref przejściowych, wpływ na topologię, reguły lokalnych wyjątków i granice zmian profilu z głębokością. Warianty głębokości i miękkie przejścia są propozycją techniczną; nie zaimplementowano jeszcze systemu.
+
+
+## 9. Performance & Multiplayer First — wymaganie przekrojowe (2026-11-28)
+
+### 9.1. Optymalizacja i skalowalność
+
+- Świat w globalnych adresach całkowitoliczbowych chunków X/Z (preferowane int64, z kontrolą przepełnienia); lokalna geometria i fizyka w ograniczonych współrzędnych. Sprawdzić LWC/origin rebasing i ich zgodność z siecią AST; nie zakładać matematycznej nieskończoności.
+- Oddzielić makrograf/topologię i profile biomów, dane materiałów, zasoby renderingu, fizykę, symulację, zapis i replikację. Nie używać Actorów, komponentów ani ticków per piksel. Zwarte tablice, kafle jednorodne/puste, kompresja i pule zasobów według pomiarów.
+- Stany chunków: Unloaded (seed + trwałe zmiany na dysku, bez pełnych danych RAM), Prefetch (przygotowanie), Loaded (dane i zasoby wg potrzeb), Active (symulacja/interakcje). Rendering, fizyka, symulacja, AOI sieci i zapis mają niezależne kryteria aktywności; kamera nie może wyłączać gameplayu.
+- Serwer uwzględnia sumę obszarów zainteresowania wszystkich graczy wraz z marginesami dla płynów, pocisków i odłamków. Klient utrzymuje lokalny widok i potrzebne dane. Rozłączenie graczy przestrzennie zwiększa koszt; nakładające się regiony nie są obliczane podwójnie. Histereza, prefetch zgodny z ruchem, priorytety i kontrolowane przeciążenie; nie wyrzucać aktywnej fizyki w celu osiągnięcia budżetu.
+- Budżetowany scheduler: ograniczone kolejki generacji, cookingu, uploadu GPU, zapisu i sieci; priorytety gameplayu; limit pracy game thread per klatkę; anulowanie zbędnych zadań, ignorowanie wyników z nieaktualną rewizją. Wątki robocze operują na bezpiecznych snapshotach danych, publikacja UObject/komponentów tylko zgodnie z kontraktem silnika. Nie blokować game thread oczekiwaniem na streaming.
+- Dirty tiles/regiony, grupowanie zmian, lokalna przebudowa konturów i kolizji wraz z wymaganymi granicami sąsiednich chunków. Chronić gracza przed przejściową niespójnością kolizji. Nie przebudowywać świata po każdej zmianie piksela.
+- Materia i płyny: aktywne komórki, sleep/wake, ograniczony krok symulacji i budżety. Przy przepływie przez granicę aktywnego obszaru zachować uzgodniony bilans i stan (aktywować sąsiada lub zapisać stan graniczny); nie usuwać materii w wyniku odładowania. Zasady dalekiej symulacji są otwarte.
+- Wizualia: lokalne generowanie detali, instancing/batching, culling, buforowanie, LOD tła niezależny od kolizji. Dedykowany serwer bez zbędnych zasobów wizualnych. Nie obniżać jakości fizyki istotnej dla gameplayu jako ukrytego LOD.
+- Trwały zapis: seed, identyfikator/wersja generatora i konfiguracji, zmiany chunków, stan dynamiczny i rewizje. Grupowanie i zapis asynchroniczny z bezpiecznym checkpointem; nie trzymać wszystkich odwiedzonych regionów w RAM. Kompaktować delty do snapshotów; testować długie sesje i przerwanie zapisu.
+
+### 9.2. Multiplayer — proponowany kontrakt
+
+- Server-authoritative od pierwszego prototypu, także w trybie single-player przez ten sam interfejs mutacji. Klient wysyła intencję działania (np. kopanie), serwer weryfikuje zasięg, uprawnienie, narzędzie, limity i stan świata; zatwierdza zmianę wraz z rewizją. Nie ufać zmianom komórek przesłanym przez klienta. Klient może przewidywać kosmetyczny efekt, autorytatywna fizyka i wynik po stronie serwera.
+- Dane bazowe: seed + wersja algorytmu + hash konfiguracji i stabilne globalne klucze; klient może odtworzyć bazę lokalnie tylko po udowodnieniu zgodności hashy na wspieranych platformach i przy różnej kolejności generacji. Unikać wspólnego mutowalnego RNG, zależności od wątków i niejawnej niedeterministyczności float. Niezgodność: kompatybilny snapshot z serwera albo jawny błąd wersji. Seed sam nie gwarantuje synchronizacji.
+- Zmiany: per chunk ID i monotonnie rosnąca rewizja, snapshot stanu oraz uporządkowane wersjonowane delty (regiony/komórki, materia, stan istotny dla gameplayu). Operacja wielochunkowa ma wspólny identyfikator i zasady publikacji/uzgadniania. Deduplikacja, wykrycie braków i powtórzeń, bezpieczna resynchronizacja i limity rozmiaru wiadomości. Nie wysyłać pełnego mesha lub całej mapy po każdym zniszczeniu. Snapshoty porcjowane, ograniczona kolejka i kompresja po pomiarach.
+- Interest management/AOI per połączenie: klient otrzymuje dane istotnych chunków, nie wszystkich chunków serwera. Wejście do AOI pobiera bazę i aktualny stan, potem zmiany od właściwej rewizji. Late join, reconnect, wyjście i powrót do chunka muszą działać bez pełnej historii świata. Nie wysyłać starych zadań po utracie zainteresowania. Istotne fizycznie obiekty na granicy obszaru mają osobne reguły relevancy.
+- Trwałe zmiany muszą być dostarczone lub odzyskane poprzez snapshot/resync; kosmetyczne zdarzenia można wysyłać nietrwale. Nie zamieniać całego ruchu w reliable RPC per piksel; kontrolować przepustowość, opóźnienie i backpressure. Priorytet stanu gameplayu nad dekoracjami.
+- Piasek/woda/ogień i Chaos: nie zakładać deterministyczności rozproszonej symulacji. Serwer utrzymuje istotny stan, klienci otrzymują zagregowane/delta snapshoty aktywnych obszarów lub stan autorytatywnych obiektów; interpolacja i kosmetyczna symulacja lokalna wg potrzeb. Skala i częstotliwość aktualizacji do eksperymentów. Nie replikować każdej cząstki jako Actora.
+- Istniejące mechanizmy UE dla replikowanych aktorów, relevancy, priorytetu i dormancy wykorzystać zgodnie z aktualną architekturą AST; Iris lub Replication Graph rozważyć po audycie i pomiarach, nie narzucać migracji. Duże bufory terenu potrzebują osobnego kontraktu danych niezależnie od wyboru mechanizmu replikacji aktorów.
+- Listen server i dedicated server: sprawdzić oba warianty, jeżeli wspierane przez projekt; docelowa liczba graczy, platformy, model hostingu i dopuszczalne opóźnienie pozostają do ustalenia.
+
+### 9.3. Testy obowiązkowe od PLAN-020
+
+| Obszar | Kryterium weryfikacji |
+|---|---|
+| Determinizm | Identyczna baza i klasyfikacja biomu dla seeda, współrzędnych i wersji, niezależnie od kolejności streamingu i wątków; porównanie hashy |
+| Replikacja | Host/serwer i minimum jeden klient: kopanie i równoczesne zmiany z obu stron, granice chunków, identyczny autorytatywny stan po synchronizacji i zgodność kolizji |
+| Late join i reconnect | Dołączenie po destrukcji, odłączenie, ponowne wejście, powrót do odładowanego regionu i restart serwera: bez utraty zmian |
+| Nieidealna sieć | Symulowane opóźnienie, jitter, utrata pakietów, resync, limity kolejek; brak trwałego desyncu i duplikacji zmian |
+| Rozdzielenie graczy | Minimum dwie niezależne strefy streamingu (oraz ich nakładanie); brak znikania świata drugiemu graczowi; zmierzyć wzrost kosztu |
+| Stabilność i wydajność | Długie przemieszczanie się X/Z, masowa destrukcja, aktywacja granic; ograniczone RAM, VRAM, kolejki i rozmiar danych w RAM; zapis może rosnąć proporcjonalnie do zmian |
+| Profilowanie | CPU game/render/worker/server tick, GPU, frame time p50/p95/p99, hitch, czas generacji i kolizji, czas synchronizacji, bajty/s per klient, rozmiar snapshotów/delt, liczba aktywnych chunków i actorów, czas i rozmiar zapisów |
+
+PLAN-000: zebrać baseline na rzeczywistym sprzęcie i audyt obecnego net drivera, modelu sesji, movementu, POI, fizyki, zapisu oraz replikacji AST. Przed każdym etapem ustalić budżety liczbowe i warunki testu (seed, mapa, gracze, hardware, konfiguracja builda); nie deklarować FPS na podstawie spekulacji. Proponowane cele robocze do uzgodnienia: 60 FPS jako minimalny profil klienta (16,67 ms na klatkę), 30/60 Hz jako warianty testowe serwera, najpierw 2 graczy, później 4 i więcej wg celu produktu. Nie są to zatwierdzone limity ani uzyskane wyniki. Profilować w Unreal Insights/Networking Insights lub równoważnych narzędziach; build Development/Shipping adekwatnie do testu, nie utożsamiać PIE z docelową wydajnością. Rozszerzać testy regresji w miarę dodawania materiałów.
+
+### 9.4. Źródła i decyzje otwarte
+
+Epic: https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-overview-for-unreal-engine ; https://dev.epicgames.com/documentation/unreal-engine/performance-and-bandwidth-tips-for-unreal-engine ; https://dev.epicgames.com/documentation/unreal-engine/introduction-to-iris-in-unreal-engine . Mechanizmy UE są punktem odniesienia, nie dowodem integracji z projektem.
+
+Otwarte: docelowy limit graczy, listen/dedicated, hardware, FPS/tick, dopuszczalny ruch sieciowy, wielkość chunków, rozdzielczość symulacji, budżety i strategia snapshotów, model synchronizacji dynamicznych płynów i brył, zachowanie świata bez graczy. Wymóg performance/networking jest uzgodniony, szczegóły pozostają propozycją przed audytem. Bez implementacji.

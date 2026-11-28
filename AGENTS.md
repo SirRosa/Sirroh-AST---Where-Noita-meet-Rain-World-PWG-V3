@@ -162,3 +162,8 @@ Przed każdym zadaniem przeczytaj aktualne `AGENTS.md`, `Bugs&Solutions.md` oraz
 - Przy zmianie kontekstu lub końcu sesji zapisz aktualny checkpoint, blokery, nieukończone działania oraz następny konkretny krok. Nowy agent ma móc kontynuować bez rekonstrukcji poprzedniego chatu.
 - Zatwierdzaj aktualizacje dokumentów w rzeczywistych commitach GitHub (najlepiej razem z powiązaną zmianą, lub w osobnym commicie dokumentacyjnym). Jeżeli wynik testu wymaga odwołania do istniejącego SHA, zapisz go po commicie kodu. Weryfikuj diff i odczyt z repo.
 - Nie rozbudowuj samowolnie uzgodnionego zakresu gry. Propozycje i decyzje zaakceptowane muszą być rozróżnione; plan nie jest upoważnieniem do automatycznego rozpoczynania kolejnych etapów.
+
+
+## 11. Performance & Multiplayer First — obowiązkowe
+
+Optymalizacja, skalowalność streamingu i poprawna replikacja multiplayer są warunkami każdej implementacji PWG v3 od pierwszego prototypu, nie końcowym etapem. Stosuj kontrakty i kryteria sekcji 9 TheGreatPlan.md. Nie buduj osobnej, niesynchronizowanej ścieżki single-player, nie twórz Actorów per komórka terenu i nie zakładaj, że ten sam seed wystarczy do synchronizacji dynamicznego świata. Zanim zmienisz mechanizm sieci AST, wykonaj audyt i uzgodnij migrację. Weryfikuj budżety CPU/GPU/RAM/sieci, deterministyczność, autorytet serwera, AOI per klient, late join/reconnect, zmiany na granicach chunków i niezależną eksplorację graczy. Przy zmianach wpływających na multiplayer lub wydajność zapisz rzeczywiste pomiary oraz testy serwer–klient; brak testu oznacz jako niezweryfikowany. Nie deklaruj spełnienia budżetów bez pomiarów.
