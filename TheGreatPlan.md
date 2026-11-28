@@ -4,7 +4,7 @@
 
 ## 1. Kierunek i niezmienniki
 
-- Projekt 2.5D na Unreal Engine, z wizualnym kierunkiem Rain World i reaktywną fizyką inspirowaną Noitą; integracja z istniejącymi systemami AST.
+- PWG v3: gameplay i fizyka wyłącznie 2D w płaszczyźnie X/Z, kamera boczna, oprawa Rain World od pierwszego prototypu, reaktywna materia inspirowana Noitą. Oś Y jest wyłącznie wizualna (tła, paralaksa, dekoracje); bez trzech pasm. Zachować wartościowe mechaniki AST przez adaptery 2D, a nie przez utrzymywanie gameplayu 3D. PWG v2 pozostaje bez zmian.
 - Cele kierunkowe zapisane wcześniej w AGENTS.md: destrukcyjny teren, organiczna topologia jaskiń, proceduralna głębia Abyss bez arbitralnej końcowej warstwy. Ich dokładna specyfikacja i architektura pozostają do uzgodnienia; nie uznawać tych założeń za ukończone.
 - Zachować spójność wizualną, interakcje, parkour, POI, deterministyczność, streaming i wydajność. Nie naruszać zapisów ani nie zmieniać głównych założeń bez zgody użytkownika.
 - Nie kopiować ograniczeń PWG v2 do nowej architektury bez analizy. Korzystać z historycznych rozwiązań i błędów jako materiału referencyjnego.
@@ -16,6 +16,8 @@
 - Sandbox First: PWG v3 rozwijać i uruchamiać niezależnie od produkcyjnego PWG v2, menu, wyboru postaci i zapisów. Chronić działającą grę; integracja produkcyjna tylko po akceptacji użytkownika. Szczegóły: sekcja 11.
 
 - Gameplay Verification First: agent samodzielnie uruchamia grę i sprawdza mechaniki rzeczywistym sterowaniem postacią przed oddaniem zmian użytkownikowi. Liczba uzasadnionych iteracji testowych nie ma narzuconego przez użytkownika limitu; obowiązują faktyczne limity narzędzi i zasobów. Szczegóły: sekcja 12.
+
+- Pełna destrukcja terenu i konstrukcji jest celem; dostęp do narzędzi destrukcji dopiero po uzyskaniu zdolności/narzędzi traversal pozwalających przemierzać zniszczony teren. Proponowany cyklicznie regenerujący się świat zamiast bezterminowego zapisu wszystkich zmian; decyzje i otwarte szczegóły w sekcji 13.
 
 ## 2. Stan projektu
 
@@ -33,7 +35,7 @@ Statusy: PROPOSED, PLANNED (uzgodnione), IN_PROGRESS, BLOCKED, VERIFIED (technic
 | PLAN-005 | Izolowany PWG v3 Sandbox i szybki harness testowy | PROPOSED | PLAN-000; osobna mapa/tryb, opt-in, bez menu i produkcyjnych zapisów, test PIE oraz host/klient, powtarzalny test regresji PWG v2, harness rzeczywistego wejścia gracza i zbierania dowodów |
 | PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000/005; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji, kontrakcie traversal i integracji |
 | PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, host i co najmniej jeden klient, synchronizacja destrukcji i dołączenie w trakcie, pomiary kosztu, prototyp zapytań traversal bez Actorów per krawędź i test realnych akcji AST |
-| PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian, niezależna eksploracja klientów i ograniczona pamięć/kolejki |
+| PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian w obrębie epoki i prototyp regeneracji, niezależna eksploracja klientów i ograniczona pamięć/kolejki |
 | PLAN-040 | Integracja z gameplayem i systemami AST | PROPOSED | Uzgodnione kontrakty; testy parkouru, interakcji, POI i zapisów również na klientach multiplayer |
 | PLAN-050 | Iteracje wizualne, optymalizacja i regresje | PROPOSED | Render A/B, pomiary na tym samym sprzęcie i scenariuszu, odbiór użytkownika |
 
@@ -59,6 +61,11 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 
 | DEC-007 | 2026-11-28 | Agent ma zgodę na dowolną uzasadnioną liczbę testów przez ReMCP; przy mechanikach musi uruchamiać grę i rzeczywiście sterować postacią jak gracz. | Wymaganie użytkownika; procedura w sekcji 12; brak gwarancji nielimitowanego dostępu ReMCP |
 
+| DEC-008 | 2026-11-28 | Gameplay i fizyka PWG v3 wyłącznie X/Z; usunięcie trzech pasm i gameplayu w Y, Y wyłącznie wizualne. | Uzgodnione przez użytkownika; zastępuje DEC-OPEN-001 |
+| DEC-009 | 2026-11-28 | Pełna destrukcja otoczenia, także konstrukcji; narzędzia destrukcji dopiero po zdobyciu odpowiednich zdolności/narzędzi traversal. | Uzgodniony kierunek; szczegóły progresji i przypadków wyjątkowych do planowania |
+| DEC-010 | 2026-11-28 | Cykliczna regeneracja świata zamiast bezterminowego przechowywania wszystkich zniszczonych pikseli; lore świata leczącego rany. | Propozycja użytkownika do dopracowania; nie zatwierdzono interwału ani zakresu resetu |
+| DEC-011 | 2026-11-28 | Kompromis rozdzielczości i wydajności powierzyć agentowi na podstawie pomiarów; stylistyka Rain World od początku. | Uzgodnione przez użytkownika |
+
 ## 6. Handoff
 
 - Ostatni bazowy checkpoint: 2dbe276e4ec49248ff141eb306297bf070784b73 (AGENTS.md, przed utworzeniem dokumentów wiedzy).
@@ -73,7 +80,7 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 ### 7.1. Wymagania wynikające z dotychczasowych ustaleń
 
 - Świat ma łączyć pełną destrukcję terenu i emergentną interaktywność inspirowaną Noitą z oprawą, skalą i kompozycją przestrzeni inspirowaną Rain World. Nie chodzi jedynie o filtr pixel-art na istniejących tunelach.
-- Zachować ortograficzny charakter gry 2.5D, istniejące postacie i systemy AST; trzy pasma rozgrywki nie mogą wymagać od gracza ręcznego dopasowywania do interakcji. Dokładna fizyczna reprezentacja pasm w nowym terenie wymaga decyzji po audycie.
+- Jedna płaszczyzna X/Z dla ruchu, fizyki, destrukcji i interakcji; brak pasm Y. Zachować boczną ortograficzną kamerę oraz użyteczne animacje i mechaniki AST przez zgodne adaptery 2D. Modele 3D mogą pozostać reprezentacją wizualną, nie źródłem dodatkowej głębokości gameplayu.
 - Zamiast czterech sztywnych poziomych warstw: świat rozwijający się w poziomie i w dół; Abyss1…N generowane podczas gry, coraz bardziej monumentalne, z coraz trudniejszym do znalezienia zejściem. Brak projektowej ostatniej warstwy nie oznacza nieskończonej pamięci ani precyzji współrzędnych.
 - Najpierw topologia jaskiń, następnie woda. Woda nie powinna determinować układu jaskiń.
 - Proceduralne tła muszą działać globalnie w rzeczywistych chunkach, nie wyłącznie w scenie demonstracyjnej. Zmiany wizualne wymagają kilku rzeczywistych renderów/screenshotów do oceny przez użytkownika.
@@ -83,10 +90,7 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 
 PROPOSED. Jeden autorytatywny stan materiałów i zajętości przestrzeni, dzielony na adresowalne w X/Z chunki. Początkowa topologia tworzy stan bazowy; destrukcja i reakcje aktualizują ten stan. Rendering, kolizje, interakcje i zapis korzystają z jego wersjonowanych reprezentacji pochodnych. Nie utrzymywać niezależnych masek wizualnej destrukcji i fizycznych blokad bez kontraktu synchronizacji.
 
-Rozważyć trzy warianty i zmierzyć ich działanie z AST:
-- Jedna siatka X/Z współdzielona przez pasma, z fizyczną ekstruzją w Y: rekomendowany najprostszy prototyp, jeśli teren ma być wspólny dla trzech pasm.
-- Kilka skoordynowanych siatek X/Z lub dyskretne warstwy Y: dla rzeczywistych różnic przejść i destrukcji między pasmami. Większy koszt danych, połączeń i kolizji.
-- Pełna objętość 3D z voxelami: tylko jeśli wymagana fizyka głębokości nie daje się wyrazić powyższymi wariantami; koszt i złożoność istotnie większe.
+DEC-008: jedna autorytatywna siatka X/Z, żadnych dyskretnych warstw Y ani voxelowej fizyki 3D. Wybór rozdzielczości, konturów i backendu kolizji pozostaje techniczny; sprawdzić w izolowanym prototypie. Ewentualna przejściowa reprezentacja w UE z technicznie ekstrudowanym koliderem, jeśli konieczna dla AST, nie może tworzyć mechaniki 3D ani zastępować docelowej fizyki 2D; wymaga jawnego uzgodnienia i testu.
 
 Rozdzielić rozdzielczość symulacji, renderingu i geometrii kolizyjnej. Nie ustalać docelowego rozmiaru komórki/chunka ani budżetu bez pomiarów. Pierwsze porównanie może użyć kilku rozmiarów komórek/chunków na identycznej scenie.
 
@@ -99,12 +103,12 @@ Rozdzielić rozdzielczość symulacji, renderingu i geometrii kolizyjnej. Nie us
 | Biome Field / Profiles | Wspólna deterministyczna mapa rodzin biomów w X dla powierzchni i podziemi; warianty głębokości, strefy przejściowe, profile geologii, oprawy i środowiska |
 | Material Field | Typ materiału, zajętość, wymagane właściwości i wersja danych; źródło prawdy dla terenu |
 | Terrain Mutation | Kopanie, erozja, zniszczenia; modyfikacja regionów także przez granice chunków; dirty regions i wersjonowane aktualizacje |
-| Collision Bridge | Wyprowadzenie lokalnych konturów i kolizji 3D zgodnych z AST; pomiar opóźnienia cookingu, zabezpieczenie przed publikacją nieaktualnych wyników |
+| Collision Bridge | Wyprowadzenie lokalnych konturów i kolizji 2D zgodnych z AST przez adapter; pomiar opóźnienia cookingu, zabezpieczenie przed publikacją nieaktualnych wyników |
 | Network Authority / Chunk Replication | Autorytet serwera, zainteresowanie per klient, zgodność generatora, wersje chunków, snapshoty, delty, resynchronizacja i limity transmisji |
 | Performance / Scheduler | Budżety CPU/GPU/pamięci/sieci, ograniczone kolejki, priorytety, anulowanie, telemetryka i testy regresji |
 | Material Simulation | Stopniowe dodawanie piasku, wody, ognia i innych reakcji; aktywne obszary, jawne reguły uśpienia, bilans masy tam, gdzie obowiązuje |
 | Visual World | Niezależne proceduralne plany tła, palety biomów, warstwowanie, pikselizacja, erozja, światło i atmosfera; stan fizyczny definiuje widoczny teren rozgrywki |
-| Persistence / Compatibility | Seed + wersja generatora + zmiany chunków + niezbędny stan symulacji; trwałe zmiany po wyjściu i powrocie, rozłączność zapisów v2/v3 do czasu uzgodnienia migracji |
+| Persistence / Compatibility | Seed + wersja generatora + zmiany chunków + niezbędny stan symulacji; zmiany w obrębie epoki regeneracji, osobny zapis progresji, rozłączność zapisów v2/v3 do czasu uzgodnienia migracji |
 | Traversal Query / Reachability | Lokalne zapytania do konturów i kolizji, uchwyty z rewizją, testy osiągalności ruchu AST, aktualizacja po destrukcji; bez aktora per krawędź naturalnego terenu |
 | AST / POI Adapter | Kontrakty ruchu, parkouru, interakcji, aktorów, obiektów POI i nawigacji; brak powiązania topologii z dawnym LayerFloor/LayerCeiling bez uzasadnienia |
 
@@ -120,7 +124,7 @@ Po audycie PLAN-000 oraz akceptacji wariantu architektury:
 1. Mały izolowany prototyp C++ obok PWG v2; nie przełączać produkcyjnego generatora.
 2. Generowanie co najmniej kilku sąsiadujących chunków X/Z i komór połączonych poziomo/pionowo, z identycznym wynikiem dla tego samego seeda przy różnej kolejności generacji.
 3. Jeden rzeczywisty typ destrukcji, z kontrolą widocznego otworu i fizycznego przejścia, także na granicy chunków; odłączone fragmenty nie są jeszcze pełną symulacją Noity i wymagają osobnego etapu.
-4. Odładowanie i ponowne wczytanie, zapis i restart testowego świata; weryfikacja braku zniknięcia zmian.
+4. Odładowanie i ponowne wczytanie, zapis i restart testowego świata; weryfikacja zachowania zmian w tej samej epoce i kontrolowanej regeneracji po zmianie epoki.
 5. Pomiar kosztu generacji, RAM/VRAM, czasu klatki (mediana i wysokie percentyle), aktualizacji kolizji oraz opóźnienia między zmianą pola i publikacją reprezentacji. Weryfikacja ruchu gracza, kapsuły, trace i aktorów fizycznych w dostępnym zakresie.
 6. Rzeczywiste rendery kilku seedów, widok całej komory i zbliżenie destrukcji. Dopiero po potwierdzeniu podstaw rozwijać symulację materiałów, w tym wodę, oraz pełną oprawę.
 
@@ -128,10 +132,10 @@ Nie tworzyć jeszcze jednego wielkiego zadania implementacyjnego. Każdy etap mu
 
 ### 7.6. Decyzje otwarte przed implementacją
 
-- DEC-OPEN-001: Czy kopanie w danym X/Z tworzy przejście dla wszystkich trzech pasm, czy można niezależnie niszczyć teren w głębi Y? To definiuje model danych.
-- DEC-OPEN-002: Co dokładnie obejmuje pełna destrukcja: naturalny teren, sztuczne konstrukcje, POI, elementy parkouru? Czy istnieją celowo niezniszczalne obiekty i jak zapobiegać softlockom?
+- DEC-OPEN-001: zamknięta przez DEC-008 — gameplay 2D X/Z, bez pasm Y.
+- DEC-OPEN-002: zakres kierunkowo uzgodniony przez DEC-009 (pełna destrukcja otoczenia); dokładne reguły POI, progresji i ratunku pozostają otwarte.
 - DEC-OPEN-003: Oczekiwana granularność destrukcji oraz docelowy budżet wydajności i skala widoku; ustalić na bazie pomiarów i testów użytkownika.
-- DEC-OPEN-004: Symulacja materiałów poza aktywnym obszarem, w tym zachowanie płynów po odładowaniu, odłączone bryły i połączenie z Chaos; strategia wymaga osobnych prób.
+- DEC-OPEN-004: Symulacja materiałów poza aktywnym obszarem, w tym zachowanie płynów po odładowaniu, odłączone bryły i wybór backendu fizyki 2D; strategia wymaga osobnych prób.
 - DEC-OPEN-005: Migracja zapisów v2 i sposób integracji POI w v3; bez automatycznych zmian istniejących światów.
 
 ### 7.7. Referencje techniczne
@@ -157,7 +161,7 @@ Zgodnie z propozycją użytkownika biom powierzchniowy powinien mieć odzwiercie
 - `SampleBiome(GlobalX, GlobalZ)`: zwraca rodzinę, profil głębokości oraz ewentualne wagi przejścia między sąsiednimi rodzinami. Na granicach proponuje się stopniowe przejścia palet, geologii i dekoracji zamiast nagłej zmiany na pionowej linii. Nie wymuszać deformowania topologii ani zmiany kolizji wyłącznie w celu ukrycia granicy wizualnej.
 - Wyniki bazowe wyznaczane z seeda i globalnych współrzędnych; obliczać/cachować na poziomie kolumn lub makroregionów, nie przeliczać biomu dla każdego piksela co klatkę. Niewielki spodziewany koszt klasyfikacji biomu nie oznacza zerowego kosztu jego geometrii, dekoracji i symulacji. Wymaga pomiaru.
 - Biomy mogą wpływać na geologię i charakter jaskiń, ale nadrzędny graf przejść pozostaje wspólny i zapewnia połączenia między regionami. Lokalne anomalie, POI, złoża i podbiomy są opcjonalnym rozszerzeniem, nie podstawą rozmieszczenia rodzin biomów.
-- Destrukcja zmienia faktyczny stan materiałów, nie identyfikator biomu. Po ponownym wczytaniu regionu ten sam seed i współrzędne zwracają ten sam profil, a zapisane zmiany terenu pozostają zachowane.
+- Destrukcja zmienia faktyczny stan materiałów, nie identyfikator biomu. Po ponownym wczytaniu regionu ten sam seed i współrzędne zwracają ten sam profil, a zmiany terenu zachowują się zgodnie z epoką regeneracji (sekcja 13).
 - Przed wyborem implementacji sprawdzić istniejącą definicję biomów i ich ustawienia w AST. Nie tworzyć równoległych, sprzecznych konfiguracji bez uzasadnienia.
 
 ### 8.3. Przykładowe rodziny (propozycje ilustracyjne, nie lista zatwierdzona)
@@ -187,13 +191,13 @@ Otwarte: konkretna lista biomów, szerokość makroregionów, szerokość stref 
 
 - Świat w globalnych adresach całkowitoliczbowych chunków X/Z (preferowane int64, z kontrolą przepełnienia); lokalna geometria i fizyka w ograniczonych współrzędnych. Sprawdzić LWC/origin rebasing i ich zgodność z siecią AST; nie zakładać matematycznej nieskończoności.
 - Oddzielić makrograf/topologię i profile biomów, dane materiałów, zasoby renderingu, fizykę, symulację, zapis i replikację. Nie używać Actorów, komponentów ani ticków per piksel. Zwarte tablice, kafle jednorodne/puste, kompresja i pule zasobów według pomiarów.
-- Stany chunków: Unloaded (seed + trwałe zmiany na dysku, bez pełnych danych RAM), Prefetch (przygotowanie), Loaded (dane i zasoby wg potrzeb), Active (symulacja/interakcje). Rendering, fizyka, symulacja, AOI sieci i zapis mają niezależne kryteria aktywności; kamera nie może wyłączać gameplayu.
+- Stany chunków: Unloaded (seed + zmiany bieżącej epoki na dysku, bez pełnych danych RAM), Prefetch (przygotowanie), Loaded (dane i zasoby wg potrzeb), Active (symulacja/interakcje). Rendering, fizyka, symulacja, AOI sieci i zapis mają niezależne kryteria aktywności; kamera nie może wyłączać gameplayu.
 - Serwer uwzględnia sumę obszarów zainteresowania wszystkich graczy wraz z marginesami dla płynów, pocisków i odłamków. Klient utrzymuje lokalny widok i potrzebne dane. Rozłączenie graczy przestrzennie zwiększa koszt; nakładające się regiony nie są obliczane podwójnie. Histereza, prefetch zgodny z ruchem, priorytety i kontrolowane przeciążenie; nie wyrzucać aktywnej fizyki w celu osiągnięcia budżetu.
 - Budżetowany scheduler: ograniczone kolejki generacji, cookingu, uploadu GPU, zapisu i sieci; priorytety gameplayu; limit pracy game thread per klatkę; anulowanie zbędnych zadań, ignorowanie wyników z nieaktualną rewizją. Wątki robocze operują na bezpiecznych snapshotach danych, publikacja UObject/komponentów tylko zgodnie z kontraktem silnika. Nie blokować game thread oczekiwaniem na streaming.
 - Dirty tiles/regiony, grupowanie zmian, lokalna przebudowa konturów i kolizji wraz z wymaganymi granicami sąsiednich chunków. Chronić gracza przed przejściową niespójnością kolizji. Nie przebudowywać świata po każdej zmianie piksela.
 - Materia i płyny: aktywne komórki, sleep/wake, ograniczony krok symulacji i budżety. Przy przepływie przez granicę aktywnego obszaru zachować uzgodniony bilans i stan (aktywować sąsiada lub zapisać stan graniczny); nie usuwać materii w wyniku odładowania. Zasady dalekiej symulacji są otwarte.
 - Wizualia: lokalne generowanie detali, instancing/batching, culling, buforowanie, LOD tła niezależny od kolizji. Dedykowany serwer bez zbędnych zasobów wizualnych. Nie obniżać jakości fizyki istotnej dla gameplayu jako ukrytego LOD.
-- Trwały zapis: seed, identyfikator/wersja generatora i konfiguracji, zmiany chunków, stan dynamiczny i rewizje. Grupowanie i zapis asynchroniczny z bezpiecznym checkpointem; nie trzymać wszystkich odwiedzonych regionów w RAM. Kompaktować delty do snapshotów; testować długie sesje i przerwanie zapisu.
+- Zapis: seed, identyfikator/wersja generatora i konfiguracji, epoka regeneracji, zmiany chunków i stan dynamiczny potrzebne w bieżącej epoce; progresja gracza oddzielnie. Grupowanie i zapis asynchroniczny z bezpiecznym checkpointem; nie trzymać wszystkich odwiedzonych regionów w RAM. Kompaktować delty do snapshotów, odrzucać wygasłe dane zgodnie z polityką regeneracji (sekcja 13); testować długie sesje i przerwanie zapisu.
 
 ### 9.2. Multiplayer — proponowany kontrakt
 
@@ -202,7 +206,7 @@ Otwarte: konkretna lista biomów, szerokość makroregionów, szerokość stref 
 - Zmiany: per chunk ID i monotonnie rosnąca rewizja, snapshot stanu oraz uporządkowane wersjonowane delty (regiony/komórki, materia, stan istotny dla gameplayu). Operacja wielochunkowa ma wspólny identyfikator i zasady publikacji/uzgadniania. Deduplikacja, wykrycie braków i powtórzeń, bezpieczna resynchronizacja i limity rozmiaru wiadomości. Nie wysyłać pełnego mesha lub całej mapy po każdym zniszczeniu. Snapshoty porcjowane, ograniczona kolejka i kompresja po pomiarach.
 - Interest management/AOI per połączenie: klient otrzymuje dane istotnych chunków, nie wszystkich chunków serwera. Wejście do AOI pobiera bazę i aktualny stan, potem zmiany od właściwej rewizji. Late join, reconnect, wyjście i powrót do chunka muszą działać bez pełnej historii świata. Nie wysyłać starych zadań po utracie zainteresowania. Istotne fizycznie obiekty na granicy obszaru mają osobne reguły relevancy.
 - Trwałe zmiany muszą być dostarczone lub odzyskane poprzez snapshot/resync; kosmetyczne zdarzenia można wysyłać nietrwale. Nie zamieniać całego ruchu w reliable RPC per piksel; kontrolować przepustowość, opóźnienie i backpressure. Priorytet stanu gameplayu nad dekoracjami.
-- Piasek/woda/ogień i Chaos: nie zakładać deterministyczności rozproszonej symulacji. Serwer utrzymuje istotny stan, klienci otrzymują zagregowane/delta snapshoty aktywnych obszarów lub stan autorytatywnych obiektów; interpolacja i kosmetyczna symulacja lokalna wg potrzeb. Skala i częstotliwość aktualizacji do eksperymentów. Nie replikować każdej cząstki jako Actora.
+- Piasek/woda/ogień i bryły 2D: nie zakładać deterministyczności rozproszonej symulacji. Serwer utrzymuje istotny stan, klienci otrzymują zagregowane/delta snapshoty aktywnych obszarów lub stan autorytatywnych obiektów; interpolacja i kosmetyczna symulacja lokalna wg potrzeb. Skala i częstotliwość aktualizacji do eksperymentów. Nie replikować każdej cząstki jako Actora.
 - Istniejące mechanizmy UE dla replikowanych aktorów, relevancy, priorytetu i dormancy wykorzystać zgodnie z aktualną architekturą AST; Iris lub Replication Graph rozważyć po audycie i pomiarach, nie narzucać migracji. Duże bufory terenu potrzebują osobnego kontraktu danych niezależnie od wyboru mechanizmu replikacji aktorów.
 - Listen server i dedicated server: sprawdzić oba warianty, jeżeli wspierane przez projekt; docelowa liczba graczy, platformy, model hostingu i dopuszczalne opóźnienie pozostają do ustalenia.
 
@@ -212,10 +216,10 @@ Otwarte: konkretna lista biomów, szerokość makroregionów, szerokość stref 
 |---|---|
 | Determinizm | Identyczna baza i klasyfikacja biomu dla seeda, współrzędnych i wersji, niezależnie od kolejności streamingu i wątków; porównanie hashy |
 | Replikacja | Host/serwer i minimum jeden klient: kopanie i równoczesne zmiany z obu stron, granice chunków, identyczny autorytatywny stan po synchronizacji i zgodność kolizji |
-| Late join i reconnect | Dołączenie po destrukcji, odłączenie, ponowne wejście, powrót do odładowanego regionu i restart serwera: bez utraty zmian |
+| Late join i reconnect | Dołączenie po destrukcji, odłączenie, ponowne wejście, powrót do odładowanego regionu i restart serwera: bez nieplanowanej utraty zmian w obrębie tej samej epoki; test poprawnego resetu po regeneracji |
 | Nieidealna sieć | Symulowane opóźnienie, jitter, utrata pakietów, resync, limity kolejek; brak trwałego desyncu i duplikacji zmian |
 | Rozdzielenie graczy | Minimum dwie niezależne strefy streamingu (oraz ich nakładanie); brak znikania świata drugiemu graczowi; zmierzyć wzrost kosztu |
-| Stabilność i wydajność | Długie przemieszczanie się X/Z, masowa destrukcja, aktywacja granic; ograniczone RAM, VRAM, kolejki i rozmiar danych w RAM; zapis może rosnąć proporcjonalnie do zmian |
+| Stabilność i wydajność | Długie przemieszczanie się X/Z, masowa destrukcja, aktywacja granic; ograniczone RAM, VRAM, kolejki i rozmiar danych w RAM; zapis zmian ma podlegać kompaktowaniu i wygaszaniu według epok; osobno mierzyć progresję |
 | Profilowanie | CPU game/render/worker/server tick, GPU, frame time p50/p95/p99, hitch, czas generacji i kolizji, czas synchronizacji, bajty/s per klient, rozmiar snapshotów/delt, liczba aktywnych chunków i actorów, czas i rozmiar zapisów |
 
 PLAN-000: zebrać baseline na rzeczywistym sprzęcie i audyt obecnego net drivera, modelu sesji, movementu, POI, fizyki, zapisu oraz replikacji AST. Przed każdym etapem ustalić budżety liczbowe i warunki testu (seed, mapa, gracze, hardware, konfiguracja builda); nie deklarować FPS na podstawie spekulacji. Proponowane cele robocze do uzgodnienia: 60 FPS jako minimalny profil klienta (16,67 ms na klatkę), 30/60 Hz jako warianty testowe serwera, najpierw 2 graczy, później 4 i więcej wg celu produktu. Nie są to zatwierdzone limity ani uzyskane wyniki. Profilować w Unreal Insights/Networking Insights lub równoważnych narzędziach; build Development/Shipping adekwatnie do testu, nie utożsamiać PIE z docelową wydajnością. Rozszerzać testy regresji w miarę dodawania materiałów.
@@ -245,7 +249,7 @@ Otwarte: docelowy limit graczy, listen/dedicated, hardware, FPS/tick, dopuszczal
 Zachować BPC_ParkourSystem, animacje, IK, Choosery, Motion Warping, istniejące akcje i ręcznie przygotowane POI. Oddzielić źródło kandydatów traversal od wykonania akcji. Naturalny teren nie może tworzyć ParkourActor, spline mesh, box collider ani replikowanego obiektu dla każdego piksela lub uchwytu.
 
 1. Material Field -> kontur fizyczny (np. sklejone odcinki/granice, uproszczenie z tolerancją poniżej istotnych wymiarów ruchu) -> lokalny indeks przestrzenny / cache segmentów. Przetwarzać tylko aktywne regiony i dirty tiles z marginesem na sąsiednie chunki. Płynny kontur może reprezentować wiele pikseli; grafika zachowuje szczegóły. Nie wygładzać kolizji tak, by powstawały niewidzialne przeszkody lub fałszywe uchwyty.
-2. TraversalQuery w C++: ograniczone zapytanie w zasięgu postaci (pozycja, kierunek, typ akcji, pasmo Y, wymiary kapsuły), najbliższe segmenty i testy prześwitu/kapsuły, miejsca lądowania, podpory, kierunku i normalnej, szerokości uchwytu i stylu braced/free hang. Obliczać punkty chwytu na żądanie z ciągłego segmentu; nie przechowywać osobnego obiektu na każdy potencjalny punkt. Weryfikować możliwości fizyczne na aktualnej kolizji.
+2. TraversalQuery w C++: ograniczone zapytanie w zasięgu postaci (pozycja, kierunek, typ akcji, wymiary obrysu postaci w X/Z), najbliższe segmenty i testy prześwitu/kapsuły, miejsca lądowania, podpory, kierunku i normalnej, szerokości uchwytu i stylu braced/free hang. Obliczać punkty chwytu na żądanie z ciągłego segmentu; nie przechowywać osobnego obiektu na każdy potencjalny punkt. Weryfikować możliwości fizyczne na aktualnej kolizji.
 3. Kontrakt danych przykładowo FTraversalCandidate/FTraversalHandle: źródło (terrain lub legacy actor), globalny chunk ID i lokalna pozycja/segment, rewizja, transform/normalna/tangens, typ akcji, parametry prześwitu i referencja do ruchomej bryły tylko w razie potrzeby. Uchwyt ma jasno określony okres ważności i deterministyczne rozstrzyganie remisów. Nie zakładać trwałości indeksu segmentu po przebudowie.
 4. Adapter istniejących POI/aktorów nadal obsługuje BPI_ParkourActor. Adapter terenu zwraca równoważne dane bez per-edge Actor. Preferowana migracja miejsc, które wymagają Get Spline/LedgeActor, do wspólnego interfejsu zapytań; tymczasowy ograniczony pool proxy wyłącznie jeżeli niezbędny do prototypu, z bezpiecznym pinningiem podczas animacji i bez replikowania proxy jako tożsamości uchwytu. Nie zatwierdzać proxy jako docelowej architektury bez benchmarku.
 5. Multiplayer: serwer sprawdza kandydat, rewizję i prześwit przed akcją; synchronizuje identyfikator celu/transform/stan ruchu odpowiednio do istniejącego Mover/AST. Klient może przewidywać wybór celu, ale serwer zatwierdza. Gdy destrukcja usuwa uchwyt podczas zwisu, vaultu lub mantle, zdefiniować bezpieczną rewalidację/przerwanie i spadanie, bez wspinania w powietrzu czy teleportacji. Nie utrzymywać fikcyjnego kolidera tylko dla animacji.
@@ -253,21 +257,21 @@ Zachować BPC_ParkourSystem, animacje, IK, Choosery, Motion Warping, istniejące
 
 ### 10.3. Generator musi znać rzeczywiste możliwości gracza
 
-- Najpierw zmierzyć aktualną kapsułę, wysokości i zakresy skoku, chwytu, mantle, vault, hop, drop, wall run, ograniczenia kąta, prześwitu, lądowania i pasm; ustalić które akcje są obowiązkowe dla przechodniości. Nie zgadywać wymiarów na podstawie animacji.
-- Makrograf komór i połączeń zapewnia planowaną trasę główną; po rzeźbieniu terenu wykonać lokalną walidację traversal na reprezentacji kolizji o skali postaci, nie wyłącznie flood-fill wolnych pikseli. Graf stanów ruchu może używać segmentów podłoża i punktów przejścia, z krawędziami kierunkowymi (np. bezpieczny drop nie musi być odwracalny). Weryfikować start, wymagane wyjścia, zejście do kolejnego Abyss, przejścia między biomami i chunkami, POI, możliwość powrotu tam, gdzie jest wymagana. Nie wymuszać ręcznego dopasowania pasm.
+- Najpierw zmierzyć aktualną kapsułę, wysokości i zakresy skoku, chwytu, mantle, vault, hop, drop, wall run, ograniczenia kąta, prześwitu, lądowania w X/Z; ustalić które akcje są obowiązkowe dla przechodniości. Nie zgadywać wymiarów na podstawie animacji.
+- Makrograf komór i połączeń zapewnia planowaną trasę główną; po rzeźbieniu terenu wykonać lokalną walidację traversal na reprezentacji kolizji o skali postaci, nie wyłącznie flood-fill wolnych pikseli. Graf stanów ruchu może używać segmentów podłoża i punktów przejścia, z krawędziami kierunkowymi (np. bezpieczny drop nie musi być odwracalny). Weryfikować start, wymagane wyjścia, zejście do kolejnego Abyss, przejścia między biomami i chunkami, POI, możliwość powrotu tam, gdzie jest wymagana. Brak pasm; żadna trasa nie może wymagać zmiany Y.
 - Gdy wygenerowana trasa jest nieosiągalna, deterministycznie poprawić tylko konieczne elementy (półki, prześwity, nachylenie, połączenie) albo ponowić ograniczoną liczbę prób i użyć uzgodnionego fallbacku. Nie zamieniać wszystkich jaskiń w regularne schody lub korytarze. Nie zakładać, że gracz musi niszczyć teren, by przejść główną trasę, bez decyzji projektowej.
 - Destrukcja zmienia osiągalność lokalnie. Inwalidować cache i graf w dirty regionach, nie audytować całego świata po każdej zmianie. Rozróżnić gwarancję przechodniości świata bazowego od konsekwencji celowej destrukcji gracza; polityka ratunkowa i softlocki do uzgodnienia.
 
 ### 10.4. Kryteria prototypu i regresji
 
 Przed dużym generatorem, po PLAN-000/010: mała scena porównawcza z naturalnym terenem i legacy POI, identycznymi akcjami, pomiarami bazowymi i wariantem data-driven. Ustalić liczbowy budżet po pomiarach. Testować:
-- vault, mantle, braced/free hang, hop, drop, wall run (jeśli dostępne), kierunki i wszystkie pasma; nie tylko znalezienie punktu, lecz rzeczywista animacja, ruch i zakończenie;
+- vault, mantle, braced/free hang, hop, drop, wall run (jeśli dostępne), oba kierunki w płaszczyźnie X/Z; nie tylko znalezienie punktu, lecz rzeczywista animacja, ruch i zakończenie;
 - usunięcie/utworzenie krawędzi, uchwyt na granicy chunka, zniszczenie podpory w trakcie akcji, odładowanie/ponowne wczytanie, zgodność serwer–klient i dwie niezależne strefy graczy;
 - kilka seedów i biomów, wejścia/wyjścia, obowiązkowa trasa do następnego Abyss, przeszkody nieprzechodnie mimo wolnych pikseli, brak wymuszonej jednolitej topologii;
 - liczba Actorów/UObjectów/komponentów/koliderów, zapytania i trace per gracz, koszt p50/p95/p99, pamięć cache, koszt aktualizacji dirty regionu, server tick i ruch sieciowy. Porównać zwiększenie rozdzielczości terenu i długości konturów; liczba aktorów naturalnego terenu nie może rosnąć proporcjonalnie do pikseli ani potencjalnych uchwytów. Profilować rzeczywiste grafy, nie przypisywać im kosztów bez pomiaru.
 - Zachować testy legacy POI i GASP, rzeczywiste rendery/recording oraz kontrolę replikacji. Nie usuwać produkcyjnych adapterów przed zaakceptowaniem prototypu.
 
-Status: wymaganie uzgodnione; wstępny audyt statyczny wykonany, pełna analiza grafów i runtime/profilowanie jeszcze nie. Nie rozpoczęto implementacji. Otwarte: dokładne parametry ruchu, źródło konturów i indeks, zakres migracji Blueprintów, semantyka pasm, polityka destrukcji i softlocków, ruchome bryły.
+Status: wymaganie uzgodnione; wstępny audyt statyczny wykonany, pełna analiza grafów i runtime/profilowanie jeszcze nie. Nie rozpoczęto implementacji. Otwarte: dokładne parametry ruchu, źródło konturów i indeks, zakres migracji Blueprintów, adaptacja ruchu do jednej płaszczyzny, szczegóły destrukcji i softlocków, ruchome bryły.
 
 
 ## 11. Sandbox First — niezależny prototyp i ochrona PWG v2 (2026-11-28)
@@ -319,10 +323,43 @@ PLAN-005 ma dostarczyć powtarzalny harness testowy dla normalnego wejścia grac
 ### 12.3. Bramka właściwego planowania — rekomendowane otwarte decyzje
 
 Przed wyborem architektury docelowej rozstrzygnąć, a przed implementacją zależnych etapów zapisać:
-- Model osi Y (DEC-OPEN-001): wspólne pole X/Z dla pasm czy oddzielne warstwy; decyzja wpływa na kolizje, pamięć, multiplayer i destrukcję.
-- Zakres destrukcji i reguły świata (DEC-OPEN-002/004): teren naturalny, konstrukcje, POI, obiekty niezbędne do przejścia, zachowanie płynów i odłączonych brył, ratunek po zniszczeniu drogi. Nie zakładać pełnej symulacji wszystkich materiałów świata w pierwszym prototypie.
-- Niezależne wersjonowanie generatora, profili biomów i zapisów: uniknąć zmiany kształtu odwiedzonego świata po aktualizacji algorytmu; wybrać kontrakt kompatybilności, snapshotów/migracji. Rozdzielić bazowy seed od autorytatywnych zmian.
+- Model osi Y rozstrzygnięty (DEC-008): wyłącznie wizualny; otwarty wybór backendu i adapterów fizyki 2D.
+- Zakres destrukcji uzgodniony kierunkowo (DEC-009); szczegóły progresji, POI, płynów, odłączonych brył i ratunku po zniszczeniu drogi pozostają otwarte. Nie zakładać pełnej symulacji wszystkich materiałów w pierwszym prototypie.
+- Niezależne wersjonowanie generatora, profili biomów i zapisów: uniknąć nieplanowanej zmiany kształtu świata w bieżącej epoce. Regeneracja jest proponowaną świadomą mechaniką (DEC-010); wybrać kontrakt kompatybilności i migracji. Rozdzielić bazowy seed, epokę, autorytatywne zmiany i progresję.
 - Skala i budżety (DEC-OPEN-003, sekcja 9): zmierzyć obecny projekt, rozmiar postaci/piksela, czas klatki, sieć, liczbę graczy i aktywnych regionów. Uzgodnić wartości po audycie, nie deklarować wydajności bez pomiarów.
 - Wczesny pionowy wycinek wizualny: mała scena z co najmniej dwoma profilami biomów, prawdziwą postacią, ruchem, destrukcją, kolizją i replikacją, a także rzeczywistą podstawową oprawą. Nie odkładać jakości artystycznej do końca, ale też nie uznawać efektownej sceny bez sprawnych fundamentów za ukończony system.
 
 Powyższe są rekomendacjami i otwartymi decyzjami, nie zatwierdzonymi rozwiązaniami. Nie blokują rozpoczęcia właściwego planowania i audytu. Nie rozpoczynać implementacji poza uzgodnionym zakresem.
+
+
+## 13. Uzgodnienia docelowe: fizyka 2D, pełna destrukcja i regeneracja świata (2026-11-28)
+
+### 13.1. Gameplay 2D (DEC-008, obowiązujące)
+
+- Jedna płaszczyzna X/Z, jedna pozycja rozgrywki w Y. Cała nawigacja, kolizje, ruch, walka, pociski, woda, materia, odłamki i interakcje działają zgodnie z regułami 2D. Oś Y służy wyłącznie kompozycji obrazu: paralaksa, plany tła, dekoracje, wizualna kolejność rysowania; nie może oferować ukrytych przejść, przeszkód ani fizycznej osłony. Wizualna głębia nie powinna mylić gracza co do tego, co jest interaktywne.
+- Użyteczne modele, animacje, IK, Mover i systemy AST można zachować jako zasoby i logikę do adaptacji. Nie narzucać zachowania zależnego od trzech pasm. Prawdziwy solver 2D i ewentualny przejściowy adapter UE do istniejących mechanik muszą zostać porównane w Sandbox; nie utożsamiać ograniczenia osi w Chaos z pełną implementacją fizyki 2D. Żadna zmiana nie może destabilizować v2.
+- Kryteria prototypu: brak dryfu Y podczas ruchu, kolizji i akcji; brak ominięcia przeszkody przez głębokość; zgodność wyniku server–client; parkour i walka wykorzystują X/Z; tło nie ma kolizji gameplayowych.
+
+### 13.2. Pełna destrukcja (DEC-009, kierunek uzgodniony)
+
+- Naturalny teren i sztuczne konstrukcje mają być niszczalne. Nie tworzyć arbitralnych niezniszczalnych platform jako sposobu na ominięcie problemu nawigacji. Zakres obiektów systemowych i zdarzeń questowych do doprecyzowania, bez samowolnego wprowadzania wyjątków.
+- Najpierw gracz zdobywa zdolności i narzędzia umożliwiające poruszanie się po uszkodzonym świecie; dopiero potem otrzymuje narzędzia destrukcji. Projektować progresję traversal wspólnie z destrukcją. To nie jest matematyczna gwarancja przechodniości po dowolnych zmianach; przewidzieć sposób ratunku po utracie podłoża, np. odwrót, regeneracja, awaryjne zdolności lub inne uzgodnione mechaniki. Brak automatycznej niezniszczalności głównej ścieżki.
+- Testować niszczenie podłoża, podpór, konstrukcji i punktów uchwytu podczas działania mechaniki, a także późniejszą możliwość przemieszczania się i zachowanie w multiplayerze. POI i progresja nie mogą pozostawiać trwale uszkodzonego stanu bez przewidzianej obsługi.
+
+### 13.3. Regenerujący się świat (DEC-010, PROPOSED — do rozstrzygnięcia)
+
+Pomysł użytkownika: systematyczny reset terenu, powiązany z lore świata walczącego z graczem i regenerującego rany. Nie jest to nakaz usuwania zapisów, zmiany seeda ani kasowania postępu. Proponowany model: deterministyczna baza z seeda i wersji generatora + tymczasowe zmiany danej epoki; regeneracja przywraca bazę, nie musi losować świata na nowo.
+
+- Preferować globalną epokę regeneracji ustalaną autorytatywnie przez serwer, z bezpiecznym odtwarzaniem regionów poza obszarami wszystkich graczy. Alternatywa: jawny globalny reset w określonym bezpiecznym momencie, np. pomiędzy sesjami/cyklami. Wybór, częstotliwość, sygnały lore, zakres i zachowanie regionów stale zajętych pozostają otwarte. Nie przywracać ścian wewnątrz graczy, nie usuwać podpór spod postaci ani nie wymuszać utraty rzeczy bez uzgodnienia.
+- Zmiany w obrębie epoki przechowywać w zwartych dirty tiles, kompresowanych snapshotach/deltach tylko tam, gdzie potrzeba. Odładowanie samo w sobie nie powinno być niejawnie resetem; jeśli zostanie wybrana polityka regeneracji po odładowaniu, musi być jawna i zgodna z regułami multiplayera. Rozróżnić cache RAM i zapis na dysku. Wygasłe dane usuwać dopiero po potwierdzonym przejściu epoki i zabezpieczeniu checkpointu zgodnie z polityką odzyskiwania. Nie zapisywać osobno niezmienionych pikseli.
+- Osobny trwały stan progresji: postacie, ekwipunek, zdobyte zdolności, questy i inne uzgodnione dane. Los przedmiotów pozostawionych w świecie, budowli gracza, zniszczonych POI i nagród wymaga osobnego uzgodnienia; nie wprowadzać duplikacji lootów ani utraty kluczowych przedmiotów. Reset nie zmienia automatycznie zapisów v2. Jeżeli wersja generatora się zmienia, stosować jawny kontrakt migracji/kompatybilności, nie przypadkową zmianę topologii.
+- Identyfikator stanu: WorldID, GeneratorVersion, BiomeConfigHash, EpochID, ChunkID, Revision. Replikować decyzję o regeneracji, aktualną epokę i wymagane snapshoty/delty; odrzucać opóźnione operacje/kolizje/uchwyty poprzedniej epoki. Dla regionów odroczonych przechowywać ich faktyczną epokę i stan, nie udawać, że reset nastąpił. Synchronizować wspólne granice regionów i płyny; regeneracja to jawne źródło/ujście materii, nie niekontrolowana utrata danych.
+- Testy: gracz w regenerującym się regionie i drugi gracz poza nim, late join/reconnect, restart serwera przed/po regeneracji, zmiany przez granicę chunków, stare pakiety, zapis progresji, brak duplikacji nagród, ograniczona wielkość danych zmian podczas wielu epok. Docelowy koszt zależy od liczby zmienionych regionów bieżącej epoki, a nie całej historii gry; nie gwarantować stałego rozmiaru bez pomiarów, zwłaszcza dla stale zajętych regionów.
+
+### 13.4. Wydajność i oprawa (DEC-011)
+
+Agent dobiera kompromis rozdzielczości symulacji, chunków, lokalnych konturów i renderingu po pomiarach. Porównać co najmniej kilka konfiguracji na tym samym seedzie i scenariuszu, mierząc czas klatki, serwer, pamięć, kolizje, aktualizacje destrukcji, replikację i rozmiar danych. Wybrać możliwie dobrą jakość przy uzasadnionym budżecie; nie zmieniać założeń fizyki 2D ani przechodniości dla pozornego wzrostu FPS. Raportować kompromisy do oceny.
+
+Rain World jest docelowym kierunkiem od pierwszego prototypu: ograniczona paleta, czytelna sylwetka, organiczne kształty, wieloplanowe tła/paralaksa, wyraźne oddzielenie przestrzeni interaktywnej od dekoracji. Pierwszy pionowy wycinek musi zawierać podstawową docelową stylistykę, nie tylko szare bloki. Nie mylić estetyki z wymaganiem kopiowania assetów Rain World.
+
+Status: decyzje o 2D, progresji destrukcji i kierunku wizualnym uzgodnione. Regeneracja, wybór backendu 2D, szczegóły progresji i liczbowe budżety wymagają właściwego planowania i testów. Nie rozpoczęto implementacji.

@@ -10,11 +10,11 @@ Instrukcja pochodzi z World & Sword (commit `ccc413db2d58846c513d8045dbc4329bf3a
 
 ## 1. Projekt i zasady projektowania
 
-- Sirroh AST (AST_V1_18, Unreal Engine 5.8.1): gra 2.5D, z oprawą dążącą do Rain World, interaktywnością i reaktywną fizyką inspirowaną Noitą oraz kierunkowym systemem walki.
-- Kamera idealnie z boku, perspektywa ortograficzna. Świat, postacie i fizyka działają w 3D. Nie zmieniaj tego założenia bez uzgodnienia.
-- Gracz porusza się po trzech pasmach głębokości. Są one szczegółem implementacji: gracz nie ma ich widzieć ani być zmuszony do rozumienia ich istnienia. Interakcje, podnoszenie, wspinaczka, walka i obsługa obiektów mają być możliwe niezależnie od aktualnego pasma. Nie rozwiązuj problemów przez wymaganie od gracza ręcznego dopasowania pasma do obiektu.
+- Sirroh AST (AST_V1_18, Unreal Engine 5.8.1): PWG v2 to dotychczasowa gra 2.5D; PWG v3 ma gameplay i fizykę 2D X/Z, oprawę Rain World od pierwszego prototypu, reaktywną materię inspirowaną Noitą oraz adaptację istniejących mechanik AST.
+- Kamera idealnie z boku, perspektywa ortograficzna. W PWG v3 fizyka i gameplay działają wyłącznie w X/Z; oś Y tylko wizualna (tła, paralaksa, dekoracje). Modele/animacje 3D mogą pozostać wizualne; nie wprowadzaj gameplayu 3D.
+- PWG v3 nie posiada trzech pasm ruchu. Zachowuj istniejący PWG v2 z jego trzema pasmami, w izolacji. Adaptuj ruch, walkę, parkour i interakcje do 2D bez destabilizacji v2.
 - Priorytety: spójność wizualna, fizyczna interaktywność, brak softlocków, wydajność, kompatybilność istniejących systemów AST, parkouru, POI i streamingu. Nie zastępuj działających systemów uproszczonymi atrapami.
-- Zmiany proceduralne mają działać dla różnych seedów i istniejących zapisów. Nie modyfikuj formatu zapisu, nie kasuj światów ani nie regeneruj ich bez potrzeby.
+- Zmiany proceduralne mają działać dla różnych seedów; chroń istniejące zapisy v2. PWG v3 ma własny format i izolowany zapis. Cykliczna regeneracja v3 jest proponowaną mechaniką, a nie zezwoleniem na kasowanie zapisów użytkownika. Nie resetuj istniejących światów ani progresji bez zatwierdzonej polityki.
 
 ## 2. Dostęp i podstawowy workflow
 
@@ -182,3 +182,8 @@ Stosuj sekcję 11 TheGreatPlan.md. PWG v3 rozwijaj jako niezależny system opt-i
 ## 14. Gameplay Verification First — obowiązkowe
 
 Stosuj sekcję 12 TheGreatPlan.md. Użytkownik zezwala na dowolną uzasadnioną liczbę testów ReMCP; nie oszczędzaj sztucznie iteracji, ale respektuj faktyczne limity narzędzi i bezpieczeństwo danych. Przy zmianach mechaniki uruchom grę w Sandbox/PIE/standalone i faktycznie steruj postacią przez normalne wejścia (ReMCP lub powtarzalny harness rzeczywistego inputu). Wywołanie funkcji mechaniki, teleportacja, kompilacja, test headless i odczyt stanu nie zastępują wykonania akcji przez gracza. Potwierdź wynik zrzutami/klatkami i odpowiednią telemetrią; przy multiplayerze wykonaj test host–klient, sprawdź zachowanie obu stron. Naprawiaj wykryte problemy i powtarzaj testy z uzasadnieniem; zapisuj wyniki, dowody, SHA i ryzyka. Brak możliwości uruchomienia lub sterowania oznacza BLOCKED/NOT_RUN, nie PASS. Nie deleguj na użytkownika testów, które możesz wykonać samodzielnie. Odbiór wizualny i akceptacja pozostają po stronie użytkownika. Nie steruj niewłaściwym oknem ani nie zamykaj sesji użytkownika bez uzgodnienia.
+
+
+## 15. Docelowe decyzje PWG v3 — 2D, destrukcja i regeneracja
+
+Stosuj sekcję 13 TheGreatPlan.md (DEC-008–011). Najnowsza decyzja użytkownika zastępuje historyczne założenia trzech pasm i fizyki 3D wyłącznie dla PWG v3. Gameplay i fizyka X/Z; Y tylko wizualne. Pełna destrukcja terenu i konstrukcji jest celem, a narzędzia destrukcji wymagają wcześniej uzyskanych zdolności traversal. Nie narzucaj wyjątków i nie obiecuj przechodniości po każdej dowolnej destrukcji; uzgodnij politykę ratunkową. Regeneracja świata to propozycja cyklicznego przywracania deterministycznej bazy z zachowaniem progresji; zakres, częstotliwość i bezpieczeństwo wymagają decyzji. Nie usuwaj zapisów v2 ani danych gracza. Dobierz rozdzielczość i budżety na podstawie benchmarków; Rain World od pierwszego prototypu. Historyczne sekcje v2 są referencją, nie nakazem przenoszenia ich mechanik Y do v3.
