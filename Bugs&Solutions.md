@@ -14,7 +14,7 @@ Nie uznawaj udanej kompilacji za dowód poprawnego wyglądu lub gameplayu. Zapis
 
 ## Aktualne błędy PWG v3
 
-Brak zarejestrowanych i zweryfikowanych błędów PWG v3 na moment utworzenia pliku (2026-11-28). Nie oznacza to braku błędów w grze. Kod i lokalny projekt nie zostały jeszcze zbadane w ramach tego repozytorium.
+Brak zarejestrowanych i zweryfikowanych błędów PWG v3 na moment utworzenia pliku (2026-11-28). Nie oznacza to braku błędów w grze. GP-000-A zweryfikował statyczny baseline lokalnego projektu; runtime nadal niezweryfikowany.
 
 ## Wiedza referencyjna z PWG v2 i narzędzi
 
@@ -37,6 +37,11 @@ Brak zarejestrowanych i zweryfikowanych błędów PWG v3 na moment utworzenia pl
 | RISK-003 | REFERENCE | Historyczne POI ruchome korzystają ze światowych warp targets i zatrzymywania fizyki; odłączona bryła wymaga osobnego kontraktu. | Source/Docs/POI_V21_TRAVERSAL.md; test uchwytu podczas ruchu i destrukcji. |
 
 Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie są to zmierzone regresje wydajności ani naprawione błędy.
+
+## Zweryfikowana wiedza GP-000-A
+
+- REF-006 — baseline lokalny różni się od World & Sword main ccc413db2d58846c513d8045dbc4329bf3a320c4: raport porównania 184 identyczne, 14 zmienionych, 19 nowych źródeł i 8 config. Nie nadpisywać lokalnego kodu historycznym repo. Przypięty snapshot ca14293490b0e331a1e52a6b321c9ac983123d85 (238/238 blobów zgodnych, 7/7 próbek lokalnych). Raport A 2cbc01bb3613ae33690682a2b6f8f28398a0b3f9.
+- REF-007 — historyczny receipt/BuildId 55116800 oraz UBT success nie dowodzą zgodności aktualnych DLL z bieżącym kodem. E musi wykonać nowy build i real input. BP/WorldSettings i zapisy wymagają odrębnej weryfikacji; nie uznawać nazw assetów za aktywne przypisania.
 
 ## Szablon nowego wpisu
 
