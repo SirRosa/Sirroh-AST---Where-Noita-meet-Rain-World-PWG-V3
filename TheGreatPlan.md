@@ -22,8 +22,8 @@ Statusy: PROPOSED, PLANNED (uzgodnione), IN_PROGRESS, BLOCKED, VERIFIED (technic
 | ID | Etap | Status | Zależność / kryterium przejścia |
 |---|---|---|---|
 | PLAN-000 | Audyt projektu i checkpoint bazowy | PROPOSED | Zweryfikowane ścieżki, aktualny kod, backup, build bazowy, mapa systemów i aktualne rendery |
-| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, renderowaniu, kolizjach, zapisie, streamingu i integracji |
-| PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, przechodniość, zgodność obrazu i kolizji, brak oczywistych regresji |
+| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu i integracji |
+| PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, brak oczywistych regresji |
 | PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian i pomiar zasobów |
 | PLAN-040 | Integracja z gameplayem i systemami AST | PROPOSED | Uzgodnione kontrakty; testy parkouru, interakcji, POI i zapisów |
 | PLAN-050 | Iteracje wizualne, optymalizacja i regresje | PROPOSED | Render A/B, pomiary na tym samym sprzęcie i scenariuszu, odbiór użytkownika |
@@ -40,6 +40,7 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 |---|---|---|---|
 | DEC-001 | 2026-11-28 | Osobne repozytorium PWG v3, ReMCP jako podstawowy dostęp lokalny, MCPENROUZ jako fallback. | Uzgodnione przez użytkownika |
 | DEC-002 | 2026-11-28 | Prowadzenie trwałej dokumentacji planu i błędów na GitHubie; aktualizacja wiedzy między iteracjami. | Zaproponowane przez użytkownika, wdrożone organizacyjnie |
+| DEC-003 | 2026-11-28 | Biomy powierzchniowe mają odzwierciedlenie pod ziemią; globalna współrzędna X określa rodzinę biomu, głębokość określa odmianę. | Kierunek uzgodniony; szczegóły techniczne proponowane w sekcji 8 |
 
 ## 6. Handoff
 
@@ -78,6 +79,7 @@ Rozdzielić rozdzielczość symulacji, renderingu i geometrii kolizyjnej. Nie us
 |---|---|
 | World Addressing / Streaming | Seed, współrzędne chunków X/Z, stany życia, granice i priorytety; pamięć ograniczona do aktywnych i buforowanych regionów |
 | World Topology / Abyss | Deterministyczny graf połączonych komór i przejść, biomy, rezerwacje POI, makroskala oraz zejścia; generowanie niezależne od kolejności streamingu |
+| Biome Field / Profiles | Wspólna deterministyczna mapa rodzin biomów w X dla powierzchni i podziemi; warianty głębokości, strefy przejściowe, profile geologii, oprawy i środowiska |
 | Material Field | Typ materiału, zajętość, wymagane właściwości i wersja danych; źródło prawdy dla terenu |
 | Terrain Mutation | Kopanie, erozja, zniszczenia; modyfikacja regionów także przez granice chunków; dirty regions i wersjonowane aktualizacje |
 | Collision Bridge | Wyprowadzenie lokalnych konturów i kolizji 3D zgodnych z AST; pomiar opóźnienia cookingu, zabezpieczenie przed publikacją nieaktualnych wyników |
@@ -120,3 +122,40 @@ Nie tworzyć jeszcze jednego wielkiego zadania implementacyjnego. Każdy etap mu
 - Rain World modding, Official Level Editor (referencja rozdzielenia geometrii, kafli, efektów, światła i props): https://github.com/Rain-World-Modding/Rain-World-Modding.github.io/blob/main/pages/region-development/level-editor/Official-Level-Editor.md
 
 Status: szkic do dyskusji, bez implementacji i bez zatwierdzonej architektury.
+
+
+## 8. Biomy — wspólna mapa powierzchni i podziemi (2026-11-28)
+
+### 8.1. Uzgodniony kierunek
+
+Zgodnie z propozycją użytkownika biom powierzchniowy powinien mieć odzwierciedlenie w podziemiach. Współrzędna pozioma X określa rodzinę biomu, głębokość Z jego odmianę. Nie generować odrębnej, losowej mapy biomów podziemnych. System ma być niedrogi i wspólny dla generatora, materiałów, dekoracji i oprawy wizualnej.
+
+### 8.2. Proponowany kontrakt techniczny
+
+- `ResolveBiomeFamily(WorldSeed, GlobalX)`: deterministyczny podział osi X na makroregiony o parametryzowanej szerokości. Nie wybierać nowego biomu niezależnie dla każdego chunka. Działa również dla ujemnych współrzędnych i bez załadowanej powierzchni.
+- `ResolveBiomeProfile(Family, Depth)`: wariant rodziny zależny od głębokości, mierzonej względem bazowej (niezmodyfikowanej destrukcją) powierzchni świata. Profile danych określają materiały, gęstość i kształty formacji, paletę, tła, wilgotność, roślinność, potencjalne płyny i dekoracje. Parametry interpolowane mogą ewoluować stopniowo; nie wymagać osobnego ręcznie wykonanego profilu dla każdego Abyss N.
+- `SampleBiome(GlobalX, GlobalZ)`: zwraca rodzinę, profil głębokości oraz ewentualne wagi przejścia między sąsiednimi rodzinami. Na granicach proponuje się stopniowe przejścia palet, geologii i dekoracji zamiast nagłej zmiany na pionowej linii. Nie wymuszać deformowania topologii ani zmiany kolizji wyłącznie w celu ukrycia granicy wizualnej.
+- Wyniki bazowe wyznaczane z seeda i globalnych współrzędnych; obliczać/cachować na poziomie kolumn lub makroregionów, nie przeliczać biomu dla każdego piksela co klatkę. Niewielki spodziewany koszt klasyfikacji biomu nie oznacza zerowego kosztu jego geometrii, dekoracji i symulacji. Wymaga pomiaru.
+- Biomy mogą wpływać na geologię i charakter jaskiń, ale nadrzędny graf przejść pozostaje wspólny i zapewnia połączenia między regionami. Lokalne anomalie, POI, złoża i podbiomy są opcjonalnym rozszerzeniem, nie podstawą rozmieszczenia rodzin biomów.
+- Destrukcja zmienia faktyczny stan materiałów, nie identyfikator biomu. Po ponownym wczytaniu regionu ten sam seed i współrzędne zwracają ten sam profil, a zapisane zmiany terenu pozostają zachowane.
+- Przed wyborem implementacji sprawdzić istniejącą definicję biomów i ich ustawienia w AST. Nie tworzyć równoległych, sprzecznych konfiguracji bez uzasadnienia.
+
+### 8.3. Przykładowe rodziny (propozycje ilustracyjne, nie lista zatwierdzona)
+
+| Powierzchnia | Płytkie podziemia | Abyss | Głęboki Abyss |
+|---|---|---|---|
+| Las | Korzenie, wilgotna ziemia | Grzybnie i groty organiczne | Monumentalne struktury organiczne |
+| Pustynia | Piaskowiec, suche szczeliny | Suche groty mineralne | Kryształowe pustkowia |
+| Tundra | Zamarznięta gleba i skały | Lodowe jaskinie | Monumentalne lodowe komory |
+| Bagna | Wilgotne lub zalane groty | Mokradła podziemne | Ciemne zbiorniki |
+| Góry | Szczeliny skalne | Jaskinie mineralne | Wielkie formacje geologiczne |
+
+### 8.4. Kryteria prototypu
+
+1. Co najmniej dwie testowe rodziny z odmiennymi profilami powierzchniowymi i podziemnymi; konkretne rodziny ustalić po audycie istniejących danych.
+2. Przy tej samej współrzędnej X rodzina pozostaje zgodna na powierzchni i dowolnej testowanej głębokości; odmiana zmienia się z głębokością.
+3. Wynik nie zależy od kolejności streamingu, granic chunków, znaku współrzędnej X, obecności powierzchni w pamięci ani destrukcji terenu; identyczny seed i pozycja dają identyczną klasyfikację po restarcie.
+4. Przejścia przez granicę rodzin są spójne wizualnie i nie przerywają przechodniości jaskiń ani synchronizacji materiałów i kolizji.
+5. Udokumentować koszt klasyfikacji i generacji, render powierzchni oraz odpowiadających jej podziemi dla każdej rodziny. Nie uznawać samej zmiany palety za ukończone zróżnicowanie biomów.
+
+Otwarte: konkretna lista biomów, szerokość makroregionów, szerokość stref przejściowych, wpływ na topologię, reguły lokalnych wyjątków i granice zmian profilu z głębokością. Warianty głębokości i miękkie przejścia są propozycją techniczną; nie zaimplementowano jeszcze systemu.
