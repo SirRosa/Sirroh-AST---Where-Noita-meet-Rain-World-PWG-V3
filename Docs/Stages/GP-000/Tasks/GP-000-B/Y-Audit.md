@@ -1,0 +1,28 @@
+# GP-000-B — Y audit
+
+Baseline 20261128-GP000A-01 / ca14293490b0e331a1e52a6b321c9ac983123d85 / manifest 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. UE 5.8.1 CL 56057345. Analiza statyczna; runtime NOT_RUN. Y w v2 ma funkcję gameplay, w v3 ma być wyłącznie wizualne. Nie oznacza to prostego SetY=0: zmieniłoby wybór, ścieżki i zachowanie.
+
+| Źródło i kontrakt | Obecne Y / osie | Zalecenie (nie implementacja) |
+|---|---|---|
+| PWGSidescrollerInputComponent Initialize/ProduceInput | screen right domyślnie −X; kamera może zmienić znak. Ground signed X, yaw 0/180; traversal controller yaw ±90. Plane constraint na Y, ale nie stale. | zachować ekranowy kierunek/facing; osobna transformacja prezentacji, autorytatywny XZ |
+| LaneMove/CancelLaneMove | velocity Y, max lateral 150, tolerance2; sweep ECC_Pawn kapsułą do celu, teleport i Y velocity reset. | v3 usunąć mechanikę lanes, nie odziedziczyć przejścia Y. v2 zachować. |
+| IsTraversalActive / AST interaction / ragdoll / bUseASTControls | plane off podczas traversal, interakcji i ragdoll; AST controls pozostawia native input; po zakończeniu re-anchor aktualnej Y. Held pushable przypina PushLaneY i ogranicza input. | state-specific 2D solver i adapter root motion; nie re-anchor Y gameplay; tryby nie mogą zwalniać płaszczyzny symulacji. |
+| MovementBase | zwykły FCharacterDefaultInputs wyłącza input based movement; nie wyklucza dynamic sync state. | jawny kontrakt support local XZ, transformacja do świata symulacji |
+| TryProjectedASTLedge | broadphase Y half extent2000; Probe.Y=edge.Y; world spline; Inward=−Rot(YAxis), front Y>.5, side X*horizontal>.5; ranking XZ. Support sweep pełny 3D normal. | przepisać query/eligibility na XZ kontur i facing, nie tylko score; oddzielić braced/free support i clearance. |
+| POIKitBlock RefreshBlock / ParkourActor | długość local spline zależna od X lub Y; 2–3 actor adapters z front/side rotacją; world transform; query ECC4. GASP ECC1. | kontrakty authored POI i data-driven traversal naturalnego terenu; utrzymać v2; nie generować per pixel actorów. |
+| BPC_ParkourSystem H | Get Spline / Get LedgeInfo / LedgeActor w vault, mantle, hop, drop, corner, vertical run, air, climb; local spline distance/world transform, relative transform, warp target world. Beam/Narrow bazują na spline/base. | audyt wszystkich konsumentów po świeżym eksporcie; adapter segment/handle oraz 2D normal/arc. Beam/narrow nie utożsamiać z lane. |
+| POIPushTraversalComponent / MovingTraversal | wybór local box face przez world +Z, transform XYZ, MakeFromXZ; component-relative warp anchors Front/Back/Vault; BackFloor world. Sync based movement uses point velocity/relative quaternion; działa na ruchomym 3D support. | uchwyt stabilny w lokalnym 2D frame, obrót wokół normalnej płaszczyzny, detach i invalidation. Nie zamrażać automatycznie ciała; test E na istniejących podporach, GP-040 na destrukcji. |
+| POIPhysicalPushComponent / PWGPhysicsContactComponent | lane constraint; OnHit ignoruje normal.Y lub Z abs>.5 (boczne uderzenie); standing przez based movement. | adapter 2D kontaktu, tarcia i impulsów; odziedziczyć zachowanie, nie 3D collision response. |
+| CombatContactSubsystem / DirectionalCombatRuntime | lane Y przy próbkowaniu endpointów, world capsule sweep; direction.Y=0, XZ distance claim + absY<=80. | usuń lane gate z gameplay, zachowaj kolejność/rozmiary kontaktów, XZ sweep i body vs weapon. |
+| AST melee/ranged H | actor facing/sphere traces, world dodge/attacker warp, camera/muzzle LOS i socket relative. | adapter 2D hitboxów, muzzle projection i line-of-sight; nie brać wizualnego Y jako gameplay. |
+| FindASTSideInteraction | Reach.Y zależy od lane spacing, box/visibility/capsule sweep 3D, rank XZ. Push normal GetSafeNormal2D w UE jest XY, nie XZ. | przepisanie wyboru i clearance; rozdzielić wizualne socket od celu gameplay. |
+| PlaceholderHands | reachable XZ, LOS z projected Y; deproject cursor na płaszczyznę Y gracza, rzut deltaY=0, pickup approach lane tolerance3. | zachować XZ celowanie i zasięgi; wyeliminować podejście Y, nie wyeliminować occlusion. |
+| NPC | height(X,Y), dystans/weapon recovery; rzeczywiste AI nav/BT niezweryfikowane. | 2D navigation i query provider; zachować stan decyzji. |
+| AnimBP / IK / root motion | historyczne orientation/stride/root offsets i warping; active AnimClass/IK/Chooser/RootMotionMode nieznane. | Y może pozostać w meshu, kościach i animacji, ale nie przesuwać autorytatywnego body/target/hitbox. |
+
+## Inwarianty do weryfikacji
+- Każde wejście, root motion, contact, projectile, kinematic i dynamic body, support oraz interaction w v3 ma autorytatywny X/Z; wizualny transform 3D niezależny. Nie narzucać tego v2 jako kryterium PASS.
+- Snapshot testu v2: actor/capsule world X,Y,Z i quat, simulated position/velocity i base ID/local transform, mesh relative, montage/warp target world/relative; przed/during/po akcji, także odmowie i przerwaniu.
+- Rewalidacja ledge po ruchu podpory i po utracie geometrycznego uchwytu; nie przyjmować działania na podstawie samego Track/PrepareLedge. GP-040 testuje invalidację na destrukcji, GP-000-E wyłącznie istniejący baseline.
+- RISK-001: kod potwierdza warunkową liczbę 2–3 adapterów na blok; koszt runtime nieznany. RISK-002: C++ nadal zależy od LedgeActor/Get Spline; kompletność konsumentów bieżącego BP BLOCKED. RISK-003: historyczna teza o zamrożeniu fizyki/world-only nie odpowiada sprawdzonym metodom MovingTraversal; zachowanie runtime NOT_RUN.
+- GP-020 solver/adapter i kapsuła/podpora; GP-040 query + lifecycle uchwytów; GP-130 interakcja/combat/loot/NPC. D odpowiada za replikację/prediction network i izolację zapisów.
