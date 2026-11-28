@@ -1,13 +1,13 @@
 # GP-000 — Progress
-2026-11-28 | IN_PROGRESS; A VERIFIED; B/C/D częściowy statyczny PASS, BLOCKED. X BLOCKED po offline preflight; X2 READY. Bez implementacji gry.
+2026-11-28 | IN_PROGRESS; A VERIFIED; X2 ACCEPTED_SCOPED; B2/C2/D2 READY, D2 pierwszy slot UE. E WAITING na krytyczne ustalenia i izolację. Bez implementacji gry.
 Źródło przed planowaniem: b2da456647b8b3c01ad204471f2e085202546a36. Odczyt wszystkich 5 plików Markdown. Repo main miało tylko dokumentację. Wstępny odczyt ReMCP potwierdził online, projekt/Build.bat istnieją, brak .git root, 148,3 GB wolnego na D: w chwili odczytu, brak wykrytych procesów UE w chwili odczytu. Backup całego projektu wykonany przez użytkownika; Dyrygent potwierdził obecność AST_V1_18.uproject w katalogu backupu przez ReMCP (nie sprawdzono kompletności ani restore). Nie wykonano builda, gameplayu ani benchmarku. Żadnego zapisu lokalnego.
 | ID | Status | Zależności | Weryfikacja |
 |---|---|---|---|
 | GP-000-A | VERIFIED | brak | statyczny PASS; ograniczenia A-07–10 poniżej |
-| GP-000-B | BLOCKED | X + uzupełnienie B | częściowy statyczny PASS |
-| GP-000-C | BLOCKED | X + uzupełnienie C | częściowy statyczny PASS |
-| GP-000-D | BLOCKED | X + uzupełnienie D | częściowy statyczny PASS; P0 izolacja |
-| GP-000-X | BLOCKED / X2 READY | A VERIFIED, raporty B/C/D | offline preflight PASS; kontrolowany start i eksport NOT_RUN |
+| GP-000-B | B2 READY | X2 dostępny | analiza kontraktów i testów E |
+| GP-000-C | C2 READY | X2 dostępny; slot po D2 | analiza DT/świata i celowany eksport |
+| GP-000-D | D2 READY | X2 dostępny; pierwszy slot UE | izolacja i kontrakty sieciowe |
+| GP-000-X | ACCEPTED_SCOPED / PARTIAL | A VERIFIED, raporty B/C/D | X2 real export, integrity PASS_SCOPED; braki do B/C/D |
 | GP-000-E | PLANNED / WAITING | A–D VERIFIED | NOT_RUN |
 | GP-000-G | PLANNED / WAITING | A–E | NOT_RUN; akceptacja użytkownika osobno |
 ## Decyzje organizacyjne
@@ -21,9 +21,11 @@ B 13e7ea6a0a095f3ba8f4640132821237e2fc0a91; C 96bf878aa824da007b168399ece46bae21
 GP-000-X: wspólny pomocniczy eksport w ramach B/C/D, nie nowy etap. Jeden wykonawca i wyłączny slot po preflight; bez gameplayu i zmian gry. Po X osobne uzupełnienia i weryfikacja B/C/D; E WAITING. Szczegóły: Docs/Stages/GP-000/Prompts/GP-000-X.md.
 ## X — niezależna weryfikacja i X2
 Raport 68adaee8787cac0b130ab99e87660d1b589d67b8: ref i diff (4 nowe dokumenty) zgodne. ReMCP PID 16216 exit 0: 4/4 SHA prywatnych dowodów (export-index, baseline-before/after, final-check) identyczne z raportem. Raportowane 1582/1582 match A, 3/3 save bez zmian, brak świeżego eksportu; Dyrygent nie powtórzył pełnego hashowania. X offline PASS w ograniczonym zakresie, X BLOCKED. LudusAI PostConfigInit binarny i Python startup stanowią znane ryzyka; brak dowodu szkodliwości. Nie wymagamy pełnego audytu zamkniętych pluginów, lecz eliminacji konkretnych ryzyk, procesu izolowanego, kontroli wejść i zmian. X2: zweryfikować lokalne opcje procesu, wykonać kontrolowany eksport jeśli bramka spełniona; nie zmieniać produkcji. Dopuszczalne zwykłe logi/cache i kompilacja w pamięci przy odczycie bez zapisu assetów/binariów. Nieznany backend pozostaje blockerem gameplayu, nie bezpiecznego eksportu bez gameplayu. Jeśli potrzebna zmiana projektu lub nieusunięte konkretne zagrożenie, STOP i decyzja użytkownika. Prompt Docs/Stages/GP-000/Prompts/GP-000-X2.md.
+## X2 — weryfikacja i odblokowanie B/C/D
+Raport 1967098816e704fcd804ce42b25c30d6284ed3ca: aktualny ref, diff 4 dokumentów, 109 dodatków, 0 usunięć. ReMCP PID 10804 exit 0: SHA 7/7 prywatnych dowodów zgodne (export-index, validation, imc-index, before, after-attempt2, after-imc, log). Nie powtórzono pełnej walidacji 489 plików. Przyjmujemy X2 w zakresie kontrolowanego commandletu i istniejących eksportów: 487 assetów, 489 plików, 152 grafy (145 niepustych), 47 IMC action/key, 17 niepustych DT; raportowane 1582/1582 SHA i 3/3 save bez zmian, 2341 writer files, 9903 metadata. Próba 2 exit 1 mimo zakończenia skryptu; błędy POITorch mesh/Chooser StateManagerVariables wymagają weryfikacji, nie dowodzą runtime FAIL. Próba IMC exit 0. ProjectSavedDir izolowany w commandlecie, backend nieustalony; brak map placed i pełnych materiałów. Nie uznajemy pełnego X za VERIFIED. Nie blokujemy B/C/D na pełnej kompletności X; resztę uzupełniają tylko w zakresie potrzebnym dla E. D2 ma pierwszy slot UE i może przeprowadzić izolowany test save/load w unikalnym testowym slocie po kontroli ścieżek i ryzyk; C2 może przejąć slot po potwierdzonym zwolnieniu przez D2 i kontroli procesów. B2/C2/D2 analizują równolegle. E nadal WAITING na weryfikację głównych kontraktów i praktyczną izolację; real input/build/gameplay pozostają obowiązkowe. Nowa zasada delegowania CONDUCTORS §8 zgodnie z uwagą użytkownika, nie zmienia DEC-013.
 ## Otwarte ryzyka i blokery
-Snapshot kodu zweryfikowany; brak .git root; grafy BP, izolacja save, build, runtime, multiplayer, parametry i pomiary nadal niezweryfikowane. Historyczny BuildId nie dowodzi zgodności DLL. Indywidualne prawa do zasobów BLOCKED; trzy asset-derived .inl prywatnie, third-party poza publicznym repo. Nie potwierdzono limitów ReMCP ani rzeczywistego inputu UE. Żaden blocker wykonania nie jest jeszcze odtworzony; brak dowodów to NOT_RUN.
+Snapshot kodu zweryfikowany; brak .git root; grafy BP częściowo dostępne; analiza, izolacja save runtime, build, gameplay, multiplayer, parametry i pomiary nadal niezweryfikowane. Historyczny BuildId nie dowodzi zgodności DLL. Indywidualne prawa do zasobów BLOCKED; trzy asset-derived .inl prywatnie, third-party poza publicznym repo. Nie potwierdzono limitów ReMCP ani rzeczywistego inputu UE. Błędy logu X2 są obserwacjami, nie odtworzonymi błędami gameplayu.
 ## Testy użytkownika
 Brak raportów dla GP-000.
 ## Następny krok
-Uruchomić X2, najlepiej w tym samym chacie X. Wyłączny slot; B/C/D pozostają BLOCKED, E WAITING. Po X2 sprawdzić świeże dowody i rozdzielić uzupełnienia. Jeśli nie ma bezpiecznego startu bez zmiany projektu, decyzja użytkownika z konkretnym planem rollback. Nie rozpoczynać GP-010.
+Uruchomić B2/C2/D2 (dotychczasowe chaty, jeśli kontekst wystarcza). D2 pierwszy slot UE, C2 następny po potwierdzonym zwolnieniu. Akceptacja na podstawie głównych kontraktów, wykonalnych testów i realnych dowodów; niekrytyczne braki jawnie do E. Nie powtarzać X bez uzasadnienia. E WAITING, nie rozpoczynać GP-010.

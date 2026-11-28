@@ -51,6 +51,8 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 
 - REF-009 — offline preflight X (68adaee8787cac0b130ab99e87660d1b589d67b8): LudusAI ma binarne moduły Editor/PostConfigInit, Python commandlet uruchamia startup scripts, init_unreal.py instaluje menu; funkcje save/load w importowanych modułach nie dowodzą automatycznego zapisu. Nie zakładać, że unattended/nullrhi/UserDir same zapewniają izolację. Weryfikować opcje startu w lokalnym kodzie UE i realne efekty, nie blokować tylko z powodu zamkniętych źródeł. X2, bez zmian projektu.
 
+- REF-010 — X2 (1967098816e704fcd804ce42b25c30d6284ed3ca): kontrolowany commandlet UE 5.8.1 z procesowym -DisablePlugins=LudusAI i osobnym -UserDir rzeczywiście wyeksportował 487 assetów; 0 modułów Ludus, AST/Mover zachowane. Commandlet exit 1 mimo zakończenia eksportu — sprawdzać log i walidację, nie uznawać za build/runtime PASS. IMC DefaultKeyMappings.Mappings zastępuje deprecated Mappings (UE 5.7+). SaveGameSystem nadal unknown. Obserwacje logu POITorch missing mesh i Chooser StateManagerVariables not Found wymagają celowanego sprawdzenia, nie przesądzają błędu gameplayu.
+
 ## Szablon nowego wpisu
 
 ### BUG-NNN — krótki tytuł

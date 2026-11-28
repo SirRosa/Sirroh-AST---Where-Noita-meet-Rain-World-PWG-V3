@@ -78,3 +78,7 @@ Wspólny pomocniczy eksport świeżych BP/CDO/placed/DT/material i preflight izo
 
 ### X2 — doprecyzowanie bramki eksportu
 Po X BLOCKED przechodzimy do kontroli konkretnych ryzyk startu i procesu, nie pełnego audytu wszystkich zamkniętych modułów. Dopuszczalne normalne logi/cache i kompilacja w pamięci przy odczycie bez zapisu assetów/binariów; nadal bez zmian projektu, gameplayu, PIE, produkcyjnych zapisów. Nieznany backend blokuje gameplay E, nie bezpieczny eksport read-only bez gameplayu. Szczegóły: Docs/Stages/GP-000/Prompts/GP-000-X2.md. Zmiana projektu lub niezaadresowane konkretne ryzyko wymaga osobnej decyzji użytkownika.
+
+
+### X2 — kryteria praktycznej akceptacji i delegowanie przez cel
+X2 przyjęty w zakresie udokumentowanych eksportów i kontrolowanego commandletu, nie pełne VERIFIED. B2/C2/D2 odblokowane niezależnie od braków niekrytycznych. D2 pierwszy slot, dopuszczona ograniczona rzeczywista próba izolowanego save/load w unikalnym jednorazowym slocie przy sprawdzonym root i braku konkretnego zagrożenia produkcji; E musi osobno sprawdzić własne procesy. C2 następny slot po zwolnieniu przez D2, celowane mapy i wspólne braki B, bez gameplayu ani zapisu assetów. Wymóg kompletności oznacza pokrycie głównych ścieżek potrzebnych E, nie 100% wszystkich map/grafów/materiali; jawne braki niekrytyczne mogą przejść do konkretnych testów E. Krytyczna izolacja i rzeczywiste testy pozostają bramkami, brak dowodu nie staje się PASS. Metody wykonania autonomiczne w granicach CONDUCTORS §8 i DEC-013. Nie implementować GP-010.
