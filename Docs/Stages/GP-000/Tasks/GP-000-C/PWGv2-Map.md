@@ -1,4 +1,6 @@
 # GP-000-C — mapa PWG v2 (statyczna)
+
+> **C2 — aktualizacja po X2.** Sekcja C2 na końcu jest nadrzędna względem historycznych ograniczeń C1. Zachowano pierwotne dowody i ustalenia.
 Baseline 20261128-GP000A-01; snapshot ca14293490b0e331a1e52a6b321c9ac983123d85; manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. Źródła C++ poniżej względem Source/Sirroh_Reimagineg_v3/; numery linii przypięte do snapshotu. Config i binaria tylko lokalnie, sprawdzone z manifestem A. UE 5.8.1 CL 56057345, BuildId historyczny 55116800. Nie jest to dowód zgodności DLL.
 ## 1. Przepływ i rzeczywiste przypisania
 | Element | Statycznie potwierdzone | Granica dowodu |
@@ -29,3 +31,58 @@ POIPushTraversalComponent.cpp:15–100: fizyczne ciało PhysicsBody, POIMovableG
 v2: trzy pasma, terrain/atlas/portal/POI transforms, Mover lane constraint, traces i grip długości w Y, push plane, combat/loot/physics, zapis pozycji/lane i arrival (Plan.cpp:210–255). Oś Y jest gameplayowa, nie tylko sortowaniem renderu. v3: gameplay X/Z wyłącznie; oddzielić dane planu/contour/query od renderu, zachować POI authored connectors, AST/BPI i animacje przez adapter (B/GP-040), ruchome bazy lokalne (GP-020/130), niezależność widoczności/kolizji/symulacji (GP-070), legacy saves izolowane (D). Nie implementowano.
 ## 6. Brakujące dowody
 Świeży read-only eksport BP_PWGGameMode_C, WorldSettings L_MainMenu/L_SirrohGameplay i fixture POI, generator BP/CDO/placed overrides, controller/camera, DT rows, ParkourActor/GASP adapter, POI kit defaults/one-way/moving platform/published level refs. Zestaw i procedura w Report.md. Każdy materiał/asset hash nie dowodzi aktywnego przypisania w mapie. Runtime NOT_RUN.
+
+---
+
+## C2 — świeże dane X2 (nadrzędne wobec ograniczeń C1)
+Data 2026-11-28, run 20261128-GP000A-01; snapshot ca14293490b0e331a1e52a6b321c9ac983123d85; X2 1967098816e704fcd804ce42b25c30d6284ed3ca. Źródła: X2/export-index-private.json (SHA256 w X/ExportIndex.md), wybrane eksporty sprawdzone z SHA eksportu, A oraz aktualnym pakietem; C/c2-selected-private.json, C/c2-map-string-probes-private.json. Wszystkie pliki dowodowe prywatnie w Saved/ChatGPT/PWGv3/GP-000/20261128-GP000A-01/. C2 = configured + source-selected + history, nie runtime. Wartości DT obowiązują dla nowego planu z domyślną tabelą; istniejący zapis może nadpisać Settings i snapshot planu.
+### C2.1 Główna ścieżka
+| Etap | Ustalenie / poziom dowodu |
+|---|---|
+| Startup | Config wskazuje AST ShowcaseMap i AST_GameInstance_C. Menu i gameplay to inne mapy, potwierdzone kodem UI i logiem 28.11. Nie zmieniano default map. |
+| L_MainMenu -> L_SirrohGameplay | W historycznym logu 28.11 11:15:39–11:15:59: GameModeBase -> BP_PWGGameMode_C, potem PWGv2 world. Oba pakiety map zgodne z A. W aktualnym L_SirrohGameplay offline wykryto literal BP_PWGGameMode, WorldSettings i DefaultGameMode; nie rozkodowano wartości WorldSettings. |
+| BP_PWGGameMode | X2 6ad70b148ee9bc2d47c1.json: parent PWGGameMode, 3 nodes (Construction, BeginPlay, Tick), native PWGPlayerController, native PWGv2Generator, BP_SirrohCharacter_C jako PlayerPawnClass, DefaultPawnClass=null, POITestMode=false, GameStateBase/PlayerState/GameSession. To CDO, nie placed. Zależność DT_Meadow istnieje, lecz native GenerateWorld(FName UnusedBiome) nie korzysta z legacy BiomeRowName jako planu v2. |
+| Native start | PWGGameMode.h: bStartAutomatically=true default, nie odczytany override z X2; cpp:38–112 używa już placed v2 lub spawnuje generator, ustawia WorldName/RequestedSeed; POITestMode osobna ścieżka. PWGv2Generator dziedziczy AActor (nie legacy generator). |
+| Pawn/camera | X2 BP_SirrohCharacter CDO parent SandboxCharacter_MoverPlayer_Ragdoll, 24 zarejestrowane subobject records (mogą się dublować), m.in. odziedziczony GameplayCamera i SkeletalMesh/AnimBP. Native PC constructor ustawia APWGSidescrollerCamera, bUseASTControls=false native default; ConfigureSidescrollerPawn cpp:393–489 tworzy owned kamerę tylko dla local controller, lock Y, bUseASTControls odblokowuje plane i wybiera pawn view. Numpad8 toggle. |
+| Fixture | X2 BP_POITest_PWG CDO POITestMode=true; BP_ShaftWorldGameMode POITestMode=false; oba odziedziczone z BP_PWGGameMode, native generator/PC i ten sam pawn. Offline literal BP_POITest_PWG w L_AST_Showcase_PWG i L_POI_Test_Shaft, BP_ShaftWorldGameMode w L_PWG_Shafts, POIPendulum i BP_Pushable_U_Crate w L_POI_Test_Pendulum. Przydatne fixture, lecz bez dowodu rzeczywistego przypisania/PIE. |
+Mapy: 7/7 match A, tylko celowane string probes ASCII/UTF16, nie parser package import/property ani odczyt placed. Brak potwierdzonego zwolnienia slotu D2, więc C2 nie uruchamiał commandletu. E-C00 odczyta effective WorldSettings i placed overrides przed gameplayem, bez żądania pełnych 97 map. B2 nie zgłosił do C2 konkretnego dodatkowego eksportu w dostępnych danych.
+### C2.2 Wybrane przez kod DT (nowy świat)
+Wszystkie poniższe niearchiwalne DT mają fresh X2 CSV i row_names; generator.cpp:67–83 hard-coded fallback, header WorldSettingsRow=Default, instancja może wskazać inną tabelę. Historyczne Archive/*BeforeAtlasLayout oraz Regions_Stage1, starszy DT_Meadow nie są wybierane przez tę ścieżkę fallback. DT_World 075dd0845c536d3142bd.json.
+| Parametr | Wartość skonfigurowana DT Default | Kontrakt |
+|---|---|---|
+| Sea level / biome length | 0 cm / 256 m | 2–3 biomy na region, region 512–768 m |
+| Ocean / coast / blend | 100 m / 60 m / 30 m | skończona wyspa, ocean z dwóch stron |
+| Chunk / sample | 32 m / 100 cm | Centre=floor(X/3200), seam w tym samym układzie |
+| LaneSpacing | 200 cm | centra lokalne Y=-200,0,+200; środkowa szerokość 100 cm, przerwy 100 cm; zewnętrzne granice ±250 cm; nie używać fallback 100 cm z C1 jako configured |
+| Foreground / Background | 2200 / 3000 cm | foreground runtime max(2200, cameraDistance+lane+600), przy native 1840 => 2640 cm; saved plan może mieć inne wartości |
+| Load / retain radius | 2 / 3 chunki | do 5 wanted, do 7 retained wokół centre z histerezą, z ograniczeniem świata i kolejką; zwykły stream 1 chunk/0.2 s, outer chunks async collision, nearby sync fallback |
+| MaxPlayableSlope | 0.35 | max 35 cm różnicy na próbkę 100 cm, nie ten sam parametr co Mover max walk slope 55° |
+| Underground / depth atmosphere | true / true | cztery warstwy pod ziemią |
+| Cutaway | 2400 cm / underground foreground opacity 0.08 | UpdateCutaway + materiał/sekcje, nie wyłączać collision |
+| Grass cull / landscape depth | 12000 cm / 0 | render distance oddzielnie od sim |
+MakeProfile (221–284): stała kolejność rosnącego X Desert, Rocklands, Mountains, Meadow, Swamp, Tundra, kamera +Y i screen-right = -X. Seedowany wybór liczby biomów, centrowanie wyspy, Perlin1D, blending, płaski spawn |X|<800 cm, slope clamp, limit 500000 próbek. Plan.cpp:26–192 osobne seeded streams i preferencje biomów/portal/shaft. Nie mylić regionu z biomem.
+| Region (6 DT) | Wysokość m | Wavelength m / moisture | Wejścia |
+|---|---|---|---|
+| Desert | 2–10 | 120 / .05 | 0 None |
+| Rocklands | 10–25 | 100 / .5 | 3–5 Switchback |
+| Mountains | 20–45 | 160 / .5 | 3–5 Switchback |
+| Meadow | 3–9 | 90 / .5 | 1 Drop, direct caves |
+| Swamp | 0–2 | 100 / .95 | 1–2 Switchback |
+| Tundra | 8–18 | 90 / .3 | 1–2 Switchback |
+Wszystkie MinBiomes=2, MaxBiomes=3, WindStrength=1, LengthMetres=0 jest wejściem zastąpionym przez MakeProfile, AllowedBiomes pusty (bez białej listy). 15 biomów w aktywnym DT: Applelands, Bloodlands, Citruslands, Coldlands, Deadlands, Demonlands, Goldenlands, Grasslands, Pinelands, Scourgelands, Shininglands, Snowlands, Sunlands, Swamplands, Whisperlands; wszystkie MinLength=256 m, Blend=30 m, rzeczywiste wyboru/tint/atlas z planu. 16 tree rows i 128 terrain texture rows (Brightness=1, TilingWorldSize=400 cm we wszystkich). Wcześniejszy Archive Biomes ma 5 rows, nie 15.
+| Warstwa DT | Depth below sea / clear height (m) | Room length / variation (m) | Rectangular |
+|---|---|---|---|
+| L1 Underground | 4 / 4 | 10 / .5 | false |
+| L2 Caves | 20 / 8 | 16 / 1 | false |
+| L3 Dungeons | 40 / 5 | 12 / 0 | true |
+| L4 Catacombs | 60 / 5 | 12 / 0 | true |
+Clamp głębokości i room length w Plan.cpp; floor/roof modyfikowane przez teren, portal, room chain; nie podawać jako pomiar aktualnej jaskini. Underground openings obejmują front/centre, nie tylny pas. Kamera native width 1520 cm, distance 1840, feet screen y .82, angle 0 (Configure ustawia), blend .25 s; w UpdateCamera widok zmienia się wg zoom/combat/body bounds, camera ground zależy od layer. Geometry/visibility/async/ownership z C1 pozostają inwariantami; E porówna effective settings po GenerateWorld i po load.
+### C2.3 POI i rzeczywiste dane
+- DT_ShaftModules: 20 wierszy, po 5 na upper layer 0–3 (1 Entrance, 3 Middle, 1 Exit), width 600, section 300, step 150 cm, Both, OneWay, custom sections. DT_UserShaftModules: 5 dodatkowych (layer0, role 1/3/1, AST, OneWay, 600/300/150, weight=1). Obie tabele mogą wejść do Recipes przez kod Plan.cpp:130–188 po Validate. Brak RepeatedSection w nich: wybiera entrance jako native fallback recipe (reset custom level/pieces), dołącza zgodne moduły custom. DT_ShaftVariants 4 repeated native Both to fallback tylko gdy głównej tabeli brak; DT_NewShaftModules 1 native repeated, nie hard-coded fallback, bez dowodu override. bUseKitShafts native default true; istniejący save zachowuje portal snapshots. Nie uznawać wierszy za wszystkie faktycznie wybrane moduły.
+- DT_UserUndergroundPOIs: 50 rows, 5 kategorii po 10 (Entrance, Empty, Light, Parkour, Pushable); wszystkie layer1, RepeatedSection, AST/OneWay, weight=1, width1000, height400, step150 cm, custom section, opublikowany SectionLevel i ArtTheme; bezpośrednio 50 level dependencies. PlanRoomChains (81–156) po walidacji wybiera 2 entrance ends + 4–7 interior = 6–9 pieces, nominalnie 60–90 m długości i 4 m clear height, sort kategorii i shuffle bag, odrzuca zbliżenie do portali/warstw i Desert. Rzeczywiste przejście wymaga C05. DT_UserSurfacePOIs i DT_UserDungeonPOIs mają 0 row_names/CSV w X2, nie dowód braku historycznych POI w zapisie ani gwarancja poprawnego loadera; E przy nowym planie potwierdzi brak/obecność.
+- RISK-001 teraz fresh graph: ParkourActor implements BPI_ParkourActor_C, Construction Script GetSplineLength -> divide/truncate -> ForLoop -> Add Spline Mesh Component -> Attach/SetStartAndEnd; SplineLength default 5.0, LedgeType LEDGE, ClimbStyle BRACED_HANG. POIKitBlock nadpisuje spline i ledge/climb style, query-only POIGripQuery channel4. Nie wyliczać liczby spline mesh z samej długości bez sprawdzenia wykonania grafu/loop. Konfigurowane 2–3 AST adapters, GASP max1, nie liczba runtime.
+- GASP LevelBlock_Traversable parent LevelBlock, CDO MinLedgeWidth=60 cm, Ledges/ OppositeLedges puste na CDO, cztery różne Spline templates w X2 (dedup po object path), graph 92 nodes. C1 collision policy pozostaje.
+- BP_Pushable_U_Crate parent PullPushObject, CDO replicates=false, replicate_movement=false, DORM_INITIAL; odziedziczone triggers/warp point/child actors i POIPushTraversalComponent, dependency ParkourActor. Nie dowód synchronizacji ani efektywnych physics settings; D/E muszą sprawdzić. C1 moving traversal rebase już istnieje, nie obiecywać pełnej integracji. L_POI_Test_Pendulum ma literal obu klas; E potwierdza placed i base/anchor.
+- Background: Natural native default, per SectionLevel BackgroundModesBySection override, surface zawsze Enclosed; explicit QA Legacy/Enclosed flags; DT rows nie eksportują override mapy, art theme nie dowodzi aktywnego obrazu. E porównuje Natural i Enclosed tylko gdy faktycznie dostępne bez zmian produkcji.
+### C2.4 Pozostałe granice
+E-C00/E-C01: effective WorldSettings, Level BP, placed generator/override, transform, ustawienia rzeczywistego zapisu, bStartAutomatically, test GM, camera, environment i profil. E-C05/06: actual liczba aktorów, runtime collision i ruchome bazy. E-C09/10: przypisania MID, światła i materiały w widoku, real input. Brak C2 commandletu z powodu slotu; nie blokuje przekazania głównej mapy kontraktów według CONDUCTORS §8, ale nie jest PASS tych testów. Wszelkie dane zapisów i izolacja pozostają zakresem D.
