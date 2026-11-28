@@ -13,6 +13,8 @@
 
 - Traversal First: przechodniość oraz kompatybilność z istniejącym AST Parkour/Vault/Climb są warunkami generacji i destrukcji, nie późniejszą dekoracją. Nie tworzyć Actorów per piksel lub krawędź naturalnego terenu. Szczegóły w sekcji 10.
 
+- Sandbox First: PWG v3 rozwijać i uruchamiać niezależnie od produkcyjnego PWG v2, menu, wyboru postaci i zapisów. Chronić działającą grę; integracja produkcyjna tylko po akceptacji użytkownika. Szczegóły: sekcja 11.
+
 ## 2. Stan projektu
 
 Data inicjalizacji dokumentu: 2026-11-28.
@@ -26,7 +28,8 @@ Statusy: PROPOSED, PLANNED (uzgodnione), IN_PROGRESS, BLOCKED, VERIFIED (technic
 | ID | Etap | Status | Zależność / kryterium przejścia |
 |---|---|---|---|
 | PLAN-000 | Audyt projektu i checkpoint bazowy | PROPOSED | Zweryfikowane ścieżki, aktualny kod, backup, build bazowy, mapa systemów, aktualne rendery, baseline CPU/GPU/RAM/sieci oraz audyt istniejącej replikacji AST |
-| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji, kontrakcie traversal i integracji |
+| PLAN-005 | Izolowany PWG v3 Sandbox i szybki harness testowy | PROPOSED | PLAN-000; osobna mapa/tryb, opt-in, bez menu i produkcyjnych zapisów, test PIE oraz host/klient, powtarzalny test regresji PWG v2 |
+| PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000/005; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji, kontrakcie traversal i integracji |
 | PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, host i co najmniej jeden klient, synchronizacja destrukcji i dołączenie w trakcie, pomiary kosztu, prototyp zapytań traversal bez Actorów per krawędź i test realnych akcji AST |
 | PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian, niezależna eksploracja klientów i ograniczona pamięć/kolejki |
 | PLAN-040 | Integracja z gameplayem i systemami AST | PROPOSED | Uzgodnione kontrakty; testy parkouru, interakcji, POI i zapisów również na klientach multiplayer |
@@ -49,6 +52,8 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 | DEC-004 | 2026-11-28 | Optymalizacja i multiplayer muszą być uwzględnione od początku projektowania ogromnego proceduralnego świata. | Wymaganie użytkownika; szczegółowe rozwiązania i budżety do zatwierdzenia po audycie |
 
 | DEC-005 | 2026-11-28 | Przechodniość generowanych regionów, parkour, vault i climb oraz skalowalna reprezentacja krawędzi muszą być uwzględnione od początku. | Wymaganie użytkownika; architektura zapytań i kryteria techniczne proponowane w sekcji 10 |
+
+| DEC-006 | 2026-11-28 | PWG v3 rozwijać jako niezależny eksperyment obok PWG v2; szybkie testy bez przechodzenia menu, bez narażania działającej gry. | Wymaganie użytkownika; proponowana realizacja w sekcji 11 |
 
 ## 6. Handoff
 
@@ -259,3 +264,32 @@ Przed dużym generatorem, po PLAN-000/010: mała scena porównawcza z naturalnym
 - Zachować testy legacy POI i GASP, rzeczywiste rendery/recording oraz kontrolę replikacji. Nie usuwać produkcyjnych adapterów przed zaakceptowaniem prototypu.
 
 Status: wymaganie uzgodnione; wstępny audyt statyczny wykonany, pełna analiza grafów i runtime/profilowanie jeszcze nie. Nie rozpoczęto implementacji. Otwarte: dokładne parametry ruchu, źródło konturów i indeks, zakres migracji Blueprintów, semantyka pasm, polityka destrukcji i softlocków, ruchome bryły.
+
+
+## 11. Sandbox First — niezależny prototyp i ochrona PWG v2 (2026-11-28)
+
+### 11.1. Wymaganie
+
+PWG v3 musi być rozwijany obok PWG v2, a nie przez jego stopniowe zastępowanie. Pierwsze wersje mają uruchamiać się bez ścieżki Main Menu -> Play -> Character -> World. Użytkownik może testować je bezpośrednio w edytorze, bez ryzyka nadpisania istniejących zapisów. Nie przełączać produkcyjnego generatora, nie zmieniać domyślnej mapy, trybu gry, menu, formatu zapisów ani istniejących światów bez odrębnej akceptacji.
+
+### 11.2. Proponowana realizacja
+
+- PLAN-000: ustalić aktualny stan lokalnego projektu, aktywny build, zależności, produkcyjne ścieżki menu/zapisów, stworzyć trwały checkpoint kodu i odzyskiwalny backup plików projektu, w tym modyfikowanych assetów/config/pluginów. Sam commit w repo nie stanowi kopii całego projektu. Nie publikować dużych/licencjonowanych assetów ani zapisów na publicznym GitHubie.
+- PLAN-005: preferowany osobny plugin projektowy C++ AST_PWGv3 (nazwa robocza), własne klasy runtime i w razie potrzeby osobny moduł edytorowy. Brak automatycznej generacji, ticków, subsystemów wykonujących pracę lub rejestracji zasobów świata v3 w mapach v2. Aktywacja tylko jawnie przez testową mapę/tryb. Nie zakładać, że wszystkie zależności AST można bez zmian podłączyć z pluginu: sprawdzić kierunek zależności modułów; adapter w module gry może być konieczny, ale musi pozostać opt-in i być osobno testowany.
+- Dedykowana mapa, np. L_PWGv3_Sandbox, i GameMode testowy, np. APWGv3SandboxGameMode. Własny generator, kontroler startu testu i ewentualne fixture'y. Mapę otworzyć i nacisnąć Play In Editor (PIE); pominąć menu i wybór świata dzięki jawnej konfiguracji testu. Zachować rzeczywistego Pawn, Mover, kapsułę, wejście, parkour i interakcje AST, wraz z wymaganymi stanami startowymi; nie zastępować ich uproszczonym Pawn podczas testów integracyjnych. Oddzielny prosty harness danych jest dopuszczalny tylko do testów algorytmów.
+- Testowy panel/aktor konfiguracji: seed, pozycja startowa, biom, głębokość, rozmiar i liczba aktywnych chunków, wybrany scenariusz, podgląd konturu/kolizji/traversal, przełączniki symulacji i diagnostyki, regeneracja wyłącznie świata testowego. Po audycie dobrać UI i parametry. Przy regeneracji zakończyć zależne akcje, anulować stare zadania i zweryfikować zwolnienie zasobów. Nie dodawać globalnych zmian do istniejącego debug menu bez potrzeby.
+- Izolacja zapisów: własny namespace/katalog (np. Saved/PWGv3Sandbox/), jawny format i wersja v3, odrębne testowe identyfikatory sesji i slotów; nie używać produkcyjnych ścieżek jako fallback. Test domyślnie tymczasowy, opcjonalne trwałe save/reload dla scenariuszy persistence; reset tylko w namespace v3. Nigdy nie kasować zapisów użytkownika. PIE i sesje multiplayer nie mogą przypadkowo współdzielić mutowalnego stanu świata.
+- Szybkie testy: PIE dla codziennych iteracji, wieloklientowe PIE lub oddzielne procesy dla replikacji, bezpośrednie uruchomienie mapy testowej w standalone oraz headless Automation/commandlet dla CI, jeśli właściwe dla testu. Testy wizualne wymagają RHI. Profilowanie docelowe poza samym PIE w reprezentatywnym buildzie. Dodać skrypt uruchomieniowy i powtarzalne scenariusze z automatycznym raportem i seedem, bez przechodzenia przez menu. Nie zmieniać startowej mapy projektu globalnie.
+- Zasoby wizualne, materiały, konfiguracja i klasy v3 w osobnej przestrzeni nazw/ścieżce. Współdzielone assety AST traktować jako tylko do odczytu, chyba że konieczna i jawnie uzgodniona zmiana z backupem. Zachować v2. Zmiany wspólnej infrastruktury parkouru lub replikacji muszą być kompatybilne wstecz albo mieć odseparowany adapter/flagę opt-in. Nie ryzykować zmiany działania wszystkich istniejących postaci/map w imię prototypu.
+- Izolacja pluginu nie eliminuje ryzyka błędu kompilacji, crasha edytora ani regresji współdzielonych zależności. Weryfikować build z v3 włączonym i, gdy możliwe, wyłączonym; utrzymywać szybki rollback. Jeśli nie da się bezpiecznie odseparować zmian wspólnych lub ryzyko destabilizacji wzrasta, użyć odrębnej roboczej kopii projektu na dysku (po sprawdzeniu miejsca i kosztu), nie modyfikować jedynej działającej kopii. Nie zmieniać wersji silnika ani jego kodu jako warunku tego etapu.
+
+### 11.3. Kryteria akceptacji PLAN-005
+
+1. PWG v3 otwiera się w dedykowanej mapie i uruchamia z Play bez menu, wyboru postaci i świata. Testowa konfiguracja startowa jest powtarzalna; log podaje seed, scenariusz i wersję.
+2. Rzeczywista postać AST startuje w poprawnym stanie; podstawowy ruch i wejście działają. Przy dodawaniu traversal i fizyki od początku weryfikować prawdziwe akcje AST, nie tylko atrapę.
+3. Uruchomienie hosta i klienta w odrębnych instancjach oraz bezpośredni test standalone/automatyczny w zakresie dostępnej implementacji. Brak konfliktów singletonów, zapisów i danych między światami PIE.
+4. Regeneracja i restart testowej sesji nie zmieniają żadnego zapisu produkcyjnego. Sprawdzić ścieżki zapisu i hashe plików testowej kopii produkcyjnych zapisów przed/po; nie testować przez zapisywanie na oryginałach.
+5. Oryginalny PWG v2 nadal uruchamia się przez dotychczasowe menu, wczytuje testową kopię istniejącego świata i zachowuje bazowe funkcje; v3 nie uruchamia pracy w tle w v2. Porównać diff, logi, koszt bazowy i regresje AST.
+6. Zmierzyć rzeczywisty czas od uruchomienia mapy do gotowości do testu, czas ponownej iteracji i koszt harnessu; bez arbitralnej gwarancji konkretnej liczby sekund. Udokumentować prostą ścieżkę uruchomienia oraz sposób wyłączenia/cofnięcia v3.
+
+Przejście na produkcyjny PWG v3, migracja zapisów i włączenie do menu stanowią osobną bramkę akceptacji po potwierdzeniu stabilności, jakości wizualnej, przechodniości, multiplayera i wydajności. Użytkownik decyduje, czy i kiedy je wykonać. Status: wymaganie uzgodnione; plugin, mapa, GameMode, UI i skrypty są propozycją, nie istniejącą implementacją.

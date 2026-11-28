@@ -172,3 +172,8 @@ Optymalizacja, skalowalność streamingu i poprawna replikacja multiplayer są w
 ## 12. Traversal First — obowiązkowe
 
 Stosuj sekcję 10 TheGreatPlan.md. Przechodniość świata bazowego i kompatybilność AST Parkour/Vault/Climb muszą być sprawdzane od pierwszego prototypu. Nie generuj ParkourActor, komponentu spline/kolizji ani replikowanego obiektu per piksel lub potencjalny uchwyt naturalnego terenu. Zachowaj istniejące animacje, IK, wybór akcji, Mover i ręczne POI; zmiana kontraktu wykrywania wymaga audytu wszystkich konsumentów oraz testów runtime i multiplayer. Nie deklaruj przechodniości wyłącznie na podstawie flood-fill, testu geometrii czy znalezienia punktu. Mierz koszt zapytań, liczbę obiektów, cache i aktualizacje dirty regionów; weryfikuj zniszczenie uchwytu w trakcie animacji. Nie usuwaj działających adapterów przed akceptacją rozwiązania. Parametry ruchu odczytaj/zmierz, nie zgaduj.
+
+
+## 13. Sandbox First — obowiązkowe
+
+Stosuj sekcję 11 TheGreatPlan.md. PWG v3 rozwijaj jako niezależny system opt-in obok PWG v2, najlepiej w osobnym pluginie i dedykowanej mapie testowej z własnym GameMode oraz odrębnymi zapisami. Testuj bez menu (PIE, standalone, automatyzacja i multiplayer odpowiednio do zadania), zachowując rzeczywistą postać i mechaniki AST. Nie przełączaj produkcyjnego generatora, mapy startowej, menu ani zapisów. Wspólne assety i systemy chronić; zmiany niezbędne dla v3 odseparować lub uzgodnić i testować regresje v2. Przed implementacją zabezpiecz kod i pliki lokalne w odzyskiwalnym checkpointcie. Izolacja pluginu nie jest gwarancją braku regresji: weryfikuj build i dotychczasową ścieżkę gry; w razie potrzeby pracuj na osobnej kopii projektu. Integracja produkcyjna i migracja zapisów wyłącznie po jawnej akceptacji użytkownika.
