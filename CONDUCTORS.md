@@ -1,0 +1,59 @@
+# CONDUCTORS.md — Dyrygenci, zarządzanie kontekstem i przekazywanie zadań
+
+Wersja 1.0, 2026-11-28. Obowiązuje każdego Dyrygenta etapów GP-xxx i wszystkich wykonawców PWG v3. Uzupełnia AGENTS.md i TheGreaterPlan.md. Najnowsza jawna decyzja użytkownika ma pierwszeństwo.
+
+## 1. Rozdzielenie odpowiedzialności
+
+- Jeden główny chat Dyrygenta dla danego etapu: planowanie szczegółowe, zależności, delegowanie, niezależna weryfikacja, decyzje, korekty, akceptacja techniczna i przygotowanie kolejnych zadań. Nie jest domyślnym wykonawcą prac technicznych.
+- Użytkownik uruchamia konwersacje wykonawców, dostarcza ich raporty oraz własne obserwacje z testów i podejmuje ostateczne decyzje projektowe. Nie zakładaj automatycznej komunikacji między chatami.
+- Wykonawcy odpowiadają za ograniczone zadania, wykonanie, rzeczywiste testy, dowody, commit i techniczny handoff. Nie przenoszą całej historii swojej konwersacji do Dyrygenta.
+- Dyrygent przydziela zadania na podstawie zależności i rzeczywistych możliwości. Każdy zakres plików i każdy zasób lokalny ma jednego aktywnego właściciela zapisu. Równoległe audyty odczytowe są dopuszczalne; równoległe zmiany, buildy, PIE lub sterowanie tym samym oknem tylko po uzgodnieniu izolacji. Użytkownik nie jest zastępcą testera wykonawców.
+
+## 2. Kontekst Dyrygenta jest zasobem całego etapu
+
+Dyrygent jest jedyną konwersacją, która musi zachować ciągłość współpracy ze wszystkimi wykonawcami danego etapu. Jego aktywny kontekst ma być skoncentrowany na aktualnym szczegółowym planie, stanie zadań, zależnościach, decyzjach, kryteriach akceptacji, istotnych wynikach weryfikacji i kolejnych instrukcjach. Nie utrzymywać w nim pełnych logów, kodu, wielkich diffów, surowych eksportów Blueprintów, całych raportów roboczych ani historii technicznych iteracji.
+
+- Na początku etapu przeczytaj w całości aktualne dokumenty Markdown projektu, w szczególności AGENTS.md, CONDUCTORS.md, TheGreatPlan.md, TheGreaterPlan.md, Bugs&Solutions.md i istniejące dokumenty etapu. Jeżeli repozytorium urośnie, zinwentaryzuj pozostałe raporty techniczne i czytaj je w zakresie potrzebnym do zadania; nie pomijaj istotnych wymagań. Nie powtarzaj bez potrzeby pełnych odczytów niezmienionych dokumentów: sprawdzaj SHA i zmienione sekcje, odczytuj pełne źródło tam, gdzie jest to konieczne do weryfikacji.
+- Przechowuj pełny szczegółowy plan w repozytorium jako GP-xxx-DetailedPlan.md, a aktualny zwięzły stan zarządczy w GP-xxx-Progress.md. Raporty pracowników i dowody przechowuj osobno, np. Docs/Stages/GP-xxx/Tasks/<task-id>/Report.md; duże logi, obrazy i surowe dane w lokalnym Saved/ChatGPT/PWGv3 lub uzgodnionym bezpiecznym magazynie. W dokumentach podawaj dokładne ścieżki, commit, identyfikator testu i w razie potrzeby hash. Nie publikuj danych prywatnych, sekretów ani licencjonowanych assetów na publicznym repo.
+- Po każdym raporcie wyodrębnij tylko informacje mające wpływ na plan, status, ryzyko, decyzję lub następne zadanie; zapisz je w Progress.md. Nie kopiuj pełnych raportów do postępu. Nie powtarzaj całego planu w kolejnych odpowiedziach ani promptach naprawczych.
+- Weryfikuj niezależnie, lecz selektywnie: sprawdzaj konkretne SHA, diff, adekwatne fragmenty kodu, testy, pomiary i dowody. Duże analizy techniczne zlecaj osobnemu wykonawcy/audytorowi bez konfliktu interesów, a sam sprawdzaj próbki, kluczowe inwarianty i jakość dowodów. Nie zastępuj weryfikacji ślepym zaufaniem do raportów. W razie niezgodności pogłębiaj analizę.
+- Nie wykonuj w głównym chacie długiej implementacji, masowych eksportów, wielogodzinnej diagnostyki lub wielkich odczytów, jeżeli można je bezpiecznie oddelegować. Drobne operacje zarządcze i konieczne kontrole są dopuszczalne.
+- Kontroluj wzrost kontekstu jakościowo: jeśli zaczynasz tracić wcześniejsze ustalenia, powtarzać pytania, mylić statusy, lub spodziewasz się dużego obciążenia, najpierw aktualizuj trwały stan i ogranicz zakres danych. Nie zakładaj dostępu do dokładnego licznika tokenów ani możliwości ręcznego usunięcia wcześniejszych wiadomości. Dokumentacja i selektywne odczyty ograniczają przyszły wzrost, nie kasują istniejącego kontekstu.
+- Celem jest jeden Dyrygent przez cały etap. Jeśli dalsza praca w tym chacie grozi utratą wiarygodności, przygotuj awaryjny handoff Dyrygenta i poproś użytkownika o kontynuację w nowej konwersacji. Nie udawaj nieograniczonego kontekstu. Nowy Dyrygent dziedziczy ten sam plan i stan, nie zaczyna od zera ani nie przejmuje równolegle koordynacji.
+
+## 3. Wykonawcy zmieniają chaty bez utraty wiedzy
+
+Wykonawca ma własny kontekst techniczny, ograniczony zakresem jednego zadania lub spójnej iteracji. Jeżeli kontekst staje się zbyt obszerny, zadanie trwa przez wiele iteracji lub wymaga następnego specjalisty, wykonawca przygotowuje trwały handoff do nowego chatu z tym samym identyfikatorem zadania. Nie czekać na całkowite wyczerpanie kontekstu.
+
+Minimalny handoff wykonawcy (np. Docs/Stages/GP-xxx/Tasks/<task-id>/Handoff.md):
+- identyfikator zadania, zakres, aktualne kryteria akceptacji i instrukcja Dyrygenta;
+- bazowy i ostatni commit, gałąź, stan plików lokalnych, manifest backupu i procedura cofnięcia; jawnie oznaczyć zmiany niezatwierdzone, nie commitować przypadkowych lub niebezpiecznych plików;
+- wykonane zmiany, potwierdzone rezultaty, nieudane próby i uzasadnienie, pozostałe ryzyka;
+- wyniki testów PASS/FAIL/BLOCKED/NOT_RUN, ścieżki dowodów, mapa, seed, build i scenariusz, potrzebne polecenia;
+- aktywne sesje/procesy, PID, blokady współdzielonych zasobów, bezpieczny sposób kontynuacji; nie rozpoczynać drugiego buildu ani równoległego zapisu przez zmianę chatu;
+- kolejny konkretny krok, czynności zakazane i wymagane ponowne testy;
+- linki do aktualnych dokumentów, raportu i istotnych wpisów Bugs&Solutions.md.
+
+Zapisz handoff w rzeczywistym zweryfikowanym commicie dokumentacyjnym lub w uzgodnionym bezpiecznym magazynie z referencją w repo. Przekaż użytkownikowi krótki prompt dla następnego wykonawcy, wskazujący dokładny dokument i SHA, a Dyrygentowi wyłącznie status i referencje. Nowy chat czyta aktualne wymagania, handoff i potrzebne źródła, sprawdza realny stan projektu i kontynuuje. Stary wykonawca nie działa dalej równolegle. Zmiana chatu nie oznacza resetu zadania, utraty odpowiedzialności za wcześniejsze błędy ani akceptacji przez Dyrygenta.
+
+## 4. Standard krótkiego raportu dla Dyrygenta
+
+```text
+GP-xxx / Task ID / status
+Cel i wynik (maks. kilka zdań)
+Commit / gałąź / stan lokalny
+Testy: PASS / FAIL / BLOCKED / NOT_RUN (najważniejsze wyniki)
+Raport techniczny i ścieżki dowodów
+Ryzyka, decyzje potrzebne od Dyrygenta, blokery
+Zalecany kolejny krok / handoff (jeżeli potrzebny)
+```
+
+Dłuższe informacje są w raporcie technicznym, nie w wiadomości. Wyjątki: krytyczny problem, brak dostępu do dowodów lub konieczność wyjaśnienia decyzji. Nie ukrywać błędów w imię zwięzłości. Dyrygent zapisuje własny werdykt i dowody niezależnej kontroli w Progress.md, a trwałą wiedzę w Bugs&Solutions.md.
+
+## 5. Handoff Dyrygenta i zakończenie etapu
+
+W razie konieczności wymiany Dyrygenta lub przejścia do kolejnego GP-xxx, zapisać zwięzły dokument GP-xxx-ConductorHandoff.md z aktualnym SHA planu, statusem zadań, właścicielami, zależnościami, decyzjami, zweryfikowanymi dowodami, otwartymi blockerami, wynikami testów użytkownika, ograniczeniami i następnym poleceniem. Nie wklejać pełnych konwersacji wykonawców. Na zakończenie etapu dostarczyć raport bramki akceptacji i wskazówki dla następnego Dyrygenta. Kolejny etap wymaga akceptacji użytkownika.
+
+## 6. Zasada nadrzędna
+
+Dyrygent chroni spójność i jakość planu; wykonawcy chronią ciągłość pracy technicznej przez handoff; GitHub przechowuje pamięć wspólną. Zwięzłość nie zwalnia z niezależnej weryfikacji, rzeczywistych testów gameplayu ani aktualizacji dokumentacji. Nie obiecujemy nieograniczonego kontekstu lub automatycznego współdzielenia pamięci między chatami.

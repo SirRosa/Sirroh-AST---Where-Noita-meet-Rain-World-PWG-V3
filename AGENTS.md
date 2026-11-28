@@ -153,7 +153,7 @@ Użytkownik zaakceptował etap 1 (Visual Foundation + Unified Underground Backgr
 
 ## 10. Trwała pamięć projektowa — obowiązkowa
 
-Przed każdym zadaniem przeczytaj aktualne `AGENTS.md`, `Bugs&Solutions.md` oraz `TheGreatPlan.md` i `TheGreaterPlan.md` z właściwej gałęzi. W razie różnic z aktualnym kodem sprawdź źródła i nie traktuj historycznego wpisu jako dowodu stanu bieżącego. Najnowsza wyraźna decyzja użytkownika ma pierwszeństwo; odnotuj ją w planie.
+Przed każdym zadaniem sprawdź aktualność i zapoznaj się z `AGENTS.md`, `Bugs&Solutions.md` oraz `TheGreatPlan.md`, `TheGreaterPlan.md` i `CONDUCTORS.md` z właściwej gałęzi. W razie różnic z aktualnym kodem sprawdź źródła i nie traktuj historycznego wpisu jako dowodu stanu bieżącego. Najnowsza wyraźna decyzja użytkownika ma pierwszeństwo; odnotuj ją w planie.
 
 - Przed implementacją: określ cel, powiązane identyfikatory planu/błędów, kryteria akceptacji i potencjalne regresje. Przeczytaj wcześniejsze nieudane podejścia. Nie powtarzaj ich bez nowej hipotezy i sposobu jej sprawdzenia.
 - Podczas pracy: zapisuj istotne błędy, dowody, diagnozy i wyniki prób w Bugs&Solutions.md. Hipotezy odróżniaj od potwierdzonych przyczyn; nie usuwaj informacji o nieudanych rozwiązaniach tylko dlatego, że nowsze działają.
@@ -192,3 +192,8 @@ Stosuj sekcję 13 TheGreatPlan.md (DEC-008–011). Najnowsza decyzja użytkownik
 ## 16. Szczegółowy plan wykonawczy
 
 Przeczytaj [TheGreaterPlan.md](TheGreaterPlan.md) przed rozpoczęciem zadania. To aktualny szczegółowy plan kroków GP-xxx, rozwijany na podstawie TheGreatPlan.md. Najnowsze jawne decyzje użytkownika mają pierwszeństwo, TheGreatPlan.md przechowuje ich rejestr, Bugs&Solutions.md wiedzę o błędach. Aktualizuj wszystkie właściwe dokumenty po istotnej iteracji; nie uznawaj proponowanych rozwiązań za zatwierdzone. Nie przeskakuj bramek ani nie rozpoczynaj etapów bez uzgodnienia. Regeneracja nigdy nie może zatwierdzić zmian w regionie zajętym przez któregokolwiek gracza; uwzględniaj strefy wyłączone z regeneracji. Szczegóły ochrony stref są na później, ale kontrakt danych ma umożliwić ich dodanie bez przebudowy.
+
+
+## 17. Dyrygenci i ciągłość kontekstu — obowiązkowe
+
+Stosuj [CONDUCTORS.md](CONDUCTORS.md) na każdym etapie GP-xxx. Jeden Dyrygent koordynuje wszystkich wykonawców etapu i utrzymuje aktywny kontekst skoncentrowany na szczegółowym planie, statusach, decyzjach, zależnościach i dowodach akceptacji. Pełne raporty, logi i techniczne iteracje pozostają w oddzielnych dokumentach wykonawców; odczytuj tylko potrzebne dowody, zachowując niezależną weryfikację. Wykonawcy przed utratą kontekstu zapisują zweryfikowany handoff i przekazują zadanie do kolejnego chatu z tym samym ID, bez równoległego zapisu. Nie przenoś pełnych rozmów do Dyrygenta. Awaryjny handoff Dyrygenta dopuszczalny w razie rzeczywistego ryzyka utraty kontekstu, z zachowaniem jednego aktywnego koordynatora. Szczegóły raportowania, dokumentacji i odpowiedzialności w CONDUCTORS.md.

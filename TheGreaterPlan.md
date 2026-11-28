@@ -3,7 +3,7 @@
 
 **Wersja 1.0 — 2026-11-28. Status: szczegółowy plan wykonawczy do przeglądu, nie rozpoczęto implementacji.**
 
-Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–012 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
+Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–012 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), [CONDUCTORS.md](CONDUCTORS.md) (koordynacja, zarządzanie kontekstem i handoff), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
 
 ## 1. Co budujemy i czego nie budujemy
 
@@ -254,12 +254,12 @@ Procedura: baseline -> pomiar wariantów -> wąskie gardło -> zmiana -> powtór
 
 ### 6.1. Definicja ukończenia każdego kroku
 
-- Przed pracą: odczytać wszystkie cztery dokumenty, najnowsze SHA i decyzje; określić konkretny zakres, testy, budżet i rollback. Stworzyć backup zgodnie z AGENTS.md i pracować na wyodrębnionej gałęzi/checkpointcie. Nie zmieniać rzeczy poza zakresem.
+- Przed pracą: sprawdzić aktualność dokumentów nadrzędnych, w tym CONDUCTORS.md, najnowsze SHA i decyzje; przy pierwszym wejściu zapoznać się z pełnymi wymaganiami, potem odczytywać zmienione i potrzebne sekcje; określić konkretny zakres, testy, budżet i rollback. Stworzyć backup zgodnie z AGENTS.md i pracować na wyodrębnionej gałęzi/checkpointcie. Nie zmieniać rzeczy poza zakresem.
 - Kod i pliki lokalne muszą odpowiadać rzeczywistemu commitowi GitHub; sprawdzić diff, hashe, build log i test results. Build exit 0 nie zastępuje wyników testów.
 - Test mechaniki: uruchomić rzeczywistą grę przez ReMCP, normalne sterowanie klawiaturą/myszą lub równoważne odtwarzanie inputu, zobaczyć przebieg i końcowy stan. Teleportacja i bezpośrednie wywołanie funkcji mogą przygotować scenę lub uzupełnić test, nie mogą zastąpić badanej akcji. Testy pozytywne, negatywne i regresyjne; dla sieci rzeczywisty host/klient. Dla grafiki rzeczywiste rendery/klatki. Dla wydajności powtarzalne pomiary.
 - Testy mogą być wykonywane wielokrotnie, bez narzuconego przez użytkownika limitu iteracji; faktyczne limity ReMCP/ChatGPT i zasoby pozostają. ReMCP podstawowy, MCPENROUZ fallback tylko gdy konieczne. Nie sterować innym oknem ani zamykać procesów użytkownika. Nie uruchamiać podwójnych buildów; monitorować sesję.
 - Każde FAIL: reprodukcja, dowód, diagnoza/hipoteza, poprawka, ponowienie, wpis w Bugs&Solutions.md. BLOCKED/NOT_RUN nie jest PASS. Użytkownik nie jest testerem podstawowych błędów, lecz ocenia efekt i akceptuje decyzje.
-- Po kroku: dokumentacja dowodów i commit, aktualizacja TheGreatPlan.md (decyzje), TheGreaterPlan.md (statusy/kolejność), Bugs&Solutions.md (wiedza), AGENTS.md tylko przy zmianie zasad. Nie nadpisywać historii nieudanych prób. Nie rozpocząć kolejnego kroku samowolnie.
+- Po kroku: dokumentacja dowodów i commit, aktualizacja TheGreatPlan.md (decyzje), TheGreaterPlan.md (statusy/kolejność), Bugs&Solutions.md (wiedza), AGENTS.md tylko przy zmianie zasad. Nie nadpisywać historii nieudanych prób. Nie rozpocząć kolejnego kroku samowolnie. Dyrygent utrzymuje GP-xxx-DetailedPlan.md i GP-xxx-Progress.md; wykonawcy zapisują odrębne raporty i handoff przed utratą kontekstu zgodnie z CONDUCTORS.md.
 
 ### 6.2. Minimalny raport etapu
 
