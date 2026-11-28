@@ -53,6 +53,9 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 
 - REF-010 — X2 (1967098816e704fcd804ce42b25c30d6284ed3ca): kontrolowany commandlet UE 5.8.1 z procesowym -DisablePlugins=LudusAI i osobnym -UserDir rzeczywiście wyeksportował 487 assetów; 0 modułów Ludus, AST/Mover zachowane. Commandlet exit 1 mimo zakończenia eksportu — sprawdzać log i walidację, nie uznawać za build/runtime PASS. IMC DefaultKeyMappings.Mappings zastępuje deprecated Mappings (UE 5.7+). SaveGameSystem nadal unknown. Obserwacje logu POITorch missing mesh i Chooser StateManagerVariables not Found wymagają celowanego sprawdzenia, nie przesądzają błędu gameplayu.
 
+- REF-011 — D2 (7499c561b9ba60edfc07d6f2e61b1714e5fc31ec): real SaveGame API na unikalnym slocie z -UserDir: save/exists/physical path/hash/load payload/delete PASS_SCOPED, 2208 B, 3 produkcyjne saves bez zmian wg dowodów. Nie dowodzi izolacji procesów -game ani per-player persistence. Powtórzyć gate E-D00 po buildzie. Forward slash i cudzysłów w -Script; pierwsza próba backslash zakończyła się błędem parsera.
+- REF-012 — B2 (06f3e1362acc8c3c0b401c05a0470c4331574e2c): 47 X2 FKey rekordów ma nieczytelny opaque repr, nie uznawać za ustalone fizyczne klawisze. Odczytać nazwy w E-B00; konfiguracja priority 0/0 nie jest dowodem runtime. C2 (a881030f74f207da82b9a50d80fb55199dbb17de): rzeczywiste DT lane spacing 200 cm vs inne wartości configured w kodzie; sprawdzić effective instancję, nie przyjmować fallbacku jako pomiaru.
+
 ## Szablon nowego wpisu
 
 ### BUG-NNN — krótki tytuł

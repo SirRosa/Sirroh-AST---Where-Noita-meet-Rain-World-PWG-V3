@@ -1,4 +1,6 @@
 # GP-000-C — Report / handoff
+
+> **C2 — aktualizacja po X2.** Sekcja C2 na końcu jest nadrzędna względem historycznych ograniczeń C1. Zachowano pierwotne dowody i ustalenia.
 Status: częściowy PASS audytu statycznego; BLOCKED kompletnego audytu efektywnych BP/DT/material graph i indywidualnych licencji; runtime NOT_RUN. Nie jest VERIFIED. Dyrygent ocenia blokery przed E. Zadanie nie implementuje GP-010+.
 Run 20261128-GP000A-01, 2026-11-28. Main dokumentacji 9587539e3f5bb19525edf5fa82fcb0e4be4926b5 (A VERIFIED); snapshot ca14293490b0e331a1e52a6b321c9ac983123d85; manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. UE 5.8.1 CL 56057345; BuildId 55116800 historyczny. Branch audit/gp-000-c z main, dokumentacja wyłącznie w Tasks/GP-000-C; żadnych wspólnych dokumentów. Commit/ref/diff w przekazaniu po publikacji.
 ## Wyniki
@@ -29,3 +31,30 @@ Szacunek zajęcia wyłącznej sesji (orientacyjny budżet planistyczny, nie obie
 - Visual default Pixel2D + 2.5 lux, lit masked zero emissive według skryptów; brak dowodu obecnego wyglądu i material override, E-C09. D-10 pomiary, D-04 multiplayer/persistence, GP-020/040/070/130 później.
 - Wykonawca nie rozpoczyna kolejnego zadania, nie nadaje VERIFIED. Dyrygent sprawdza commit/ref/diff, próbki hash i źródeł, przydziela wspólny bezpieczny eksport albo jawnie decyduje o blockerze; E dopiero po A–D VERIFIED i D bezpiecznej izolacji.
 Dostawy: PWGv2-Map.md, Visual-AssetInventory.md, Regression-TestMatrix.md, Report.md (ten dokument stanowi handoff).
+
+---
+
+## C2 — raport aktualny / handoff dla Dyrygenta
+**Status: PASS_SCOPED — główne kontrakty świata i dane configured do E udokumentowane; pozostałe map/instance i material runtime checks jawnie odroczone do E. Proponowana akceptacja C w zakresie C2; VERIFIED nadaje Dyrygent.** Zastępuje C1 blanket BLOCKED na efektywne DT/CDO; nie nadaje PASS nieodczytanym overrides ani runtime.
+Run 20261128-GP000A-01, snapshot ca14293490b0e331a1e52a6b321c9ac983123d85, manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f, UE 5.8.1 CL 56057345. X2 1967098816e704fcd804ce42b25c30d6284ed3ca. Main dokumentacji e26d5a287723dd8e8e3493db546b3d23d7acbe2f, poprzedni C 96bf878aa824da007b168399ece46bae21d685c2. Gałąź audit/gp-000-c. Czytano Progress, CONDUCTORS §8, DetailedPlan (zakres/dependencies), C1 dostawy i X2 ExportIndex/Coverage/Report. Nie powtarzano pełnego skanu 1582/487/97. 
+| Test C2 | Status | Dowód |
+|---|---|---|
+| C2-01 | PASS | Hash indeksu X2 952a8af55c42c6b84851e230d2bd8416823774a2b76600c316c1734131adb715 zgodny; 109/109 celowanych export hashes oraz package SHA before/after/A/current zgodne. 7/7 map match A. PID 10812 exit 0. |
+| C2-02 | PASS_SCOPED | Główna ścieżka L_MainMenu->L_SirrohGameplay, BP_PWGGameMode CDO -> native PWGPlayerController/PWGv2Generator + BP_SirrohCharacter, POITestMode=false. Historyczny log i targeted package literal probes; nie pełne WorldSettings/placed. |
+| C2-03 | PASS_SCOPED | 19 DT (17 niepustych, 2 puste katalogi), aktywny fallback wybierany z kodu, ustawienia 32m/100cm/200cm/load2 retain3, 6 regionów, 15 biomów, 16 trees, 128 terrain textures, 4 layers; historyczne wersje rozdzielone. Saved plan i runtime overrides pozostają E/D. |
+| C2-04 | PASS_SCOPED | Fresh ParkourActor graph BPI/Construction SplineMesh, GASP spline templates, CDO crate/POITest/shaft GM, 50 underground POI rows i 25 modułów głównych+user; rzeczywiste liczby adapterów i physics/net nie zmierzone. |
+| C2-05 | PASS_SCOPED | 55 Material +7 MIC w wybranym zbiorze, 17 Niagara assets, 11 BP, material root input types, lit/unlit/masked/translucent, code selected route, PP/stencil, fire template/dependency; pełne connections/constant values i active render unknown. |
+| C2-06 | PASS (plan) | E-C00 + E-C01–11, seedy S1–3, mapy i fixture potwierdzone hash/strings, source configured vs measured, real RHI i profil. |
+| C2-07 | NOT_RUN / deferred | WorldSettings/placed commandlet: D2 pierwszy slot, brak potwierdzonego zwolnienia (ref D nadal 087e1488bb9a8ffad7cdffd890f780960cab8dca w chwili kontroli; D2 katalog i Attempt2 istnieją). Nie utożsamiać braku wykrytego UE w chwilowym process check ze zwolnieniem slotu. E-C00 przejmuje celowane mapy; B2 nie zgłosił konkretnego brakującego assetu w dostępnych danych. |
+| C2-08 | NOT_RUN | Gameplay, build, real input, multiplayer, measured collision, render, profile performance, actual count. E po D/akceptacji. |
+| C2-09 | BLOCKED (niekrytyczne dla C/E read-only) | Indywidualne prawa/provenance, pełny graph/licencje; brak redystrybucji. |
+Nie wykryto FAIL mechaniki — nie testowano mechanik. X2 błędy POITorch/Chooser są obserwacjami ładowania, E weryfikuje. Nie zmieniano gry, map/BP/config/engine/save/backup, nie uruchamiano UE/PIE/commandletu/builda, nie przejmowano okien, nie klonowano, nie używano MCPENROUZ. Tylko własny Saved evidence i cztery istniejące pliki C na GitHub. Nie weryfikowano Drive sync. Wstępny ekstraktor C2 użył niewłaściwych kluczy CDO/SCS; uzupełniono oddzielnym skryptem faktyczne cdo_selected_properties, cdo_bp_variables, subobjects (PID 10068 exit 0) w by_path data; pierwotne puste pola w sekcji data nie oznaczają braku CDO. Map probes PID 23984 wykonał zapis SHA; metoda wyłącznie ASCII/UTF16 membership, nie parser map property. Hash check PID 14836 zwrócił 5 hashy, exit 1 przy Get-Process -ErrorAction SilentlyContinue bez dopasowania; nie jest FAIL hash ani dowód slot release.
+### Dowody prywatne (GP-000-C/)
+- c2-selected-private.json SHA256 199c999e5670258eb18f45060a170bb2d6186ecac00660a62e2a126fc145dff8 — selected package/export paths i hashes, 109 assetów, 7 map, DT rows, material inputs, CDO/SCS i graph metadata, dependencies. Właściwe BP dane w blueprints_by_path.
+- c2-map-string-probes-private.json SHA256 a69df88a4b00805f93b5f9856bf1f7d5f4fcbbd123f1a0566760749250b3fbce.
+- audit_c2.py SHA256 b9d38231ea8abaf9bd8f254557d4c498114ba6bd2e84f15de00ab86af45d0827; c2_details.py 033dc7d137ce228cd9e01087ef95f7d5464c509807c5ba3e3bfbe85d47d2d8e6; c2_map_strings.py d0ad0bfb55b591ee0a829a1114445306ecb014fe42580a87b5ea16c5d372e3a7; c2-extract.txt (pierwszy ekstrakt). X2 surowych danych nie modyfikowano.
+### Ryzyka / następny krok
+- Gameplay Y=200 cm lane spacing configured (nie C++ default 100), three lanes zachować dla v2; v3 X/Z wymaga odrębnej adaptacji. Player0 streaming/dormancy nadal ryzyko D/E, brak dowodu runtime FAIL.
+- RISK-001 confirmed fresh graph spline mesh loop + 2–3 AST adapters per blok, koszt nieznany; RISK-003 moving anchor już istnieje, real traversal/release/network do E. 50 POI rows w pięciu kategoriach i 6–9 segmentów chain nominal; nie zastępować prostą geometrią.
+- Materiali X2 nie uznawać za render. Pixel Readability Masked Default Lit, RawPalette Masked Unlit, PP PixelVisibility, default 2.5 lux; rzeczywisty aktywny parent/światło/ekspozycja i czytelność do E. Brak potrzeby pełnego eksportu 97 map i wszystkich grafów; tylko E-C00/E-C09/E-C10. 
+- Dyrygent: zweryfikuj commit/ref/diff, SHA dowodów i próbki X2; proponuję przyjąć C2 w zakresie głównej ścieżki i testowalnych kontraktów, nie oznaczać E PASS. D bezpieczna izolacja i E-C00 przed real input pozostają bramkami, pozostałe kontrole w E. Jeśli rzeczywiste overrides odbiegają od C2, zapisać aktualny baseline i powtórzyć dotknięte testy. Nie rozpoczynać GP-010+, nie zmieniać wspólnych dokumentów.

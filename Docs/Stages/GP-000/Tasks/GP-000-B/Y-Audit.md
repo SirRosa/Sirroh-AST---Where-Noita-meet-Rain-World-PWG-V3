@@ -1,5 +1,7 @@
 # GP-000-B — Y audit
 
+> **Aktualizacja B2 — aktualny wynik i korekty na końcu.** Wcześniejsza część zachowana jako historyczny raport B1; B2 zastępuje statusy oraz dane H w swoim zakresie.
+
 Baseline 20261128-GP000A-01 / ca14293490b0e331a1e52a6b321c9ac983123d85 / manifest 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. UE 5.8.1 CL 56057345. Analiza statyczna; runtime NOT_RUN. Y w v2 ma funkcję gameplay, w v3 ma być wyłącznie wizualne. Nie oznacza to prostego SetY=0: zmieniłoby wybór, ścieżki i zachowanie.
 
 | Źródło i kontrakt | Obecne Y / osie | Zalecenie (nie implementacja) |
@@ -26,3 +28,24 @@ Baseline 20261128-GP000A-01 / ca14293490b0e331a1e52a6b321c9ac983123d85 / manifes
 - Rewalidacja ledge po ruchu podpory i po utracie geometrycznego uchwytu; nie przyjmować działania na podstawie samego Track/PrepareLedge. GP-040 testuje invalidację na destrukcji, GP-000-E wyłącznie istniejący baseline.
 - RISK-001: kod potwierdza warunkową liczbę 2–3 adapterów na blok; koszt runtime nieznany. RISK-002: C++ nadal zależy od LedgeActor/Get Spline; kompletność konsumentów bieżącego BP BLOCKED. RISK-003: historyczna teza o zamrożeniu fizyki/world-only nie odpowiada sprawdzonym metodom MovingTraversal; zachowanie runtime NOT_RUN.
 - GP-020 solver/adapter i kapsuła/podpora; GP-040 query + lifecycle uchwytów; GP-130 interakcja/combat/loot/NPC. D odpowiada za replikację/prediction network i izolację zapisów.
+
+---
+
+## B2 — korekta na świeżych grafach X2
+Stan STATIC PASS_SCOPED, runtime NOT_RUN. B1 tabela pozostaje opisem kodu i historycznym punktem odniesienia; aktualne dowody i kontrakty poniżej. Y nie jest wyłącznie warstwą renderowania w v2.
+
+| Odcinek | Dowód X2 i kontrakt X/Z w v3 |
+|---|---|
+| Input / facing | Base.ProduceInput IA_Move AXIS2D, Player IA_Look X/Y → controller, SetupInput oba priorytet0; C++ PWG nadpisuje kierunek w side. Zachować signed X oraz wejście pionowe dla akcji, nie przejmować camera-relative XY do solvera. Rozróżnić yaw visual i world normal XZ. |
+| Mover / mode / capsule | Fresh SCS R30/HH86, mesh Z−88/yaw−90; WalkingAST/Falling/Climb/Slide/Traversing. Mesh transform nie jest capsule transform. C++ wyłącza constraint podczas traversal/interakcji/ragdoll. GP-020: stan/impuls/constraint/body/base zawsze XZ, animacja może mieć wizualne Y; nie projekcja po fakcie. |
+| Parkour provider | ParkourActor.CheckLedgeDirection world nearest rotation/location; BPC Select Parkour Type pobiera spline także z BackLedgeActor, zapisuje go w wyniku. Find Parkour Location capsule R35/HH120 i C++ overlap Y half extent2000. Replace provider: XZ segment, closest/distance/normal, clearance i back surface; odfiltrować tylko gameplay, nie utracić typu/style/old handle. |
+| Hang/corner/hop/drop | LedgeMovement → spline distance/location/rotation; Find Hop Montage → nowy SplineComponent i LastSpline z poprzedniego LedgeActor; inne transitions wybierają animację ze style/type. Support local transform musi być przeliczany przy zmianie położenia/obrotu, nie zacięty world point. 3D spline długość/dystans != XZ. |
+| Warp / IK / animation | Fresh SetWarpTargets world FrontLedge, BackLedge, BackFloor, VaultLedge; animation windows i remove; B1 C++ component-relative trzy cele, BackFloor world. Play Montage (Mover Actor) → DoingTraversalAction także przerwanie. IK czterech kończyn/curves, linked layer narrow state; override movement mode notify. W v3 gameplay anchors XZ, mesh IK i animacyjne Y mogą pozostać 3D bez translacji body; root-motion adapter i revalidation GP-020/040. |
+| Beam | GetMovementBase, Event BeamWalk, kontrola XY i world rotation/location z BeamActor; osobny XZ support/center i warunki końca, nie lane. |
+| Narrow | Check Narrow Passage → start transform, aktor, NarrowPassageWalk, side/foot state; Push Center For Spline additive layered launch. Wizualny obrót/narrow pose nie powinien przejmować autorytatywnej osi Y; jawny odpowiednik clearance, wejścia i wyjścia w 2D. |
+| GASP | AC_TraversalLogic capsule trace/TopSweepResult/CMC vs Mover chooser; LevelBlock_Traversable cztery ledges. Adapter osobno od AST, wspólny 2D query backend po decyzji GP-020/040. |
+| Melee | SphereMulti R150 wokół actor, TraceTypeQuery4; attacker/victim montage i warpy DodgeWarp, MeleeTarget, MeleeHit, MeleeHitPush; C++ native lane gates/world sweeps. XZ hit ordering, broadphase, occlusion, knockback, collision-response lifecycle; world mesh sockets projektować jawnie. |
+| Ranged / cover | Inventory dwa trace (camera/muzzle), socket transform; Cover Wall Actor.Get Spline → world closest/rotation/warp i AI cover. Wymaga osobnych 2D LOS/muzzle i cover path, nie tylko parkour BPI. |
+| Interaction / AI | Fresh Interaction sphere overlap, approach warp, PullPushCollision trace i IK; crate cztery strony box templates, B1 C++ side selection i lane. AIPC sight trace, AST_AI_Component template bez grafu. Oddzielić 2D reach/obstacle/force od wizualnego attach i animacji. |
+
+**Inwariant testowy:** E-B00 captures active map/contexts/plane/axes/mesh/modes; E-B05–13 capture start/finish/interrupt capsule XYZ, old/new spline/support actor ID, lokalny contact, world/relative warp; E-B14–19 capture target lane, world trace/LOS i damage/interaction. Próbka pozytywna i negatywna w obu kierunkach. Nie wymuszać XZ-only na v2, nie zastępować braku telemetrii liczbą z CDO. RISK-002 statycznie potwierdzony na świeżych krawędziach; RISK-001 liczba runtime/koszt oraz RISK-003 ruch/obrót/detach nadal do E. Zakres GP-020/040/130 jak w AST-Contracts §12.
