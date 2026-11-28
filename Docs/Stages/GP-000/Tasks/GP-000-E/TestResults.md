@@ -4,8 +4,8 @@ Status oznacza wynik pełnego kontraktu danego ID, nie samo istnienie fixture. P
 | ID | Status | Dowód / ograniczenie |
 |---|---|---|
 | E-BUILD | PASS | UBT exit 0, 209 akcji, DLL/receipt SHA, Build-Baseline.md |
-| E-INPUT | BLOCKED | Realne wejścia i klatki wykonane, nieustalone źródło wcześniejszego przejścia menu; brak wyłączności |
-| E-BASE | BLOCKED | Rzeczywisty Host gameplay i save Test, ale przed wejściem harnessu; seed inny niż S1–3, brak restart/reload |
+| E-INPUT | BLOCKED | Realne wejścia i klatki wykonane, wcześniejsze przejście menu wykonane przez użytkownika; samodzielna nawigacja niezweryfikowana |
+| E-BASE | BLOCKED | Rzeczywiste przejście menu z pomocą użytkownika, Host gameplay i save Test; seed inny niż S1–3, brak restart/reload |
 | E-PERF | BLOCKED | Rzeczywiste logowane czasy 6 chunków/3 ground samples; brak surowego ciągłego CSV, kontrolowanych powtórzeń |
 | E-B00 | BLOCKED | CDO + spawn + Walking i side keys D/Space/Num7; brak actual IMC priorities/instance capsule/mover/native binding |
 | E-B01 | BLOCKED | D 2.009 s, screen ruchu, zmiana floor component, brak pomiaru vX/3 prób A/D, pełnej wyłączności |
@@ -42,9 +42,9 @@ Status oznacza wynik pełnego kontraktu danego ID, nie samo istnienie fixture. P
 | E-C11 | BLOCKED | actual timings, brak 3 porównywalnych prób |
 | E-D00a | PASS | 2 real API probes po nowym buildzie |
 | E-D00b | PASS | dwie rzeczywiste menu -game, PID/argv/root/log, Ludus off; brak network roles |
-| E-D00c | BLOCKED | fizyczna izolacja pierwszych zapisów Host potwierdzona; kontrolowana akcja i Client osobny profil nieudowodnione |
+| E-D00c | BLOCKED | fizyczna izolacja pierwszych zapisów Host potwierdzona, trigger UI wykonany przez użytkownika; brak wymaganego świata i osobnego profilu Client |
 | E-D01 | BLOCKED | build/roots/GM znane, rzeczywiste NetMode/NetDriver/roles/connection niepotwierdzone |
-| E-D02 | BLOCKED | brak prób listen/join z powodu stop po niekontrolowanym przejściu |
+| E-D02 | BLOCKED | brak prób listen/join po stop; przejście menu było pomocą użytkownika (potwierdzoną po runie) |
 | E-D02a | BLOCKED | CDO znane, brak drugiej possession i PlayerState |
 | E-D03 | NOT_RUN | multiplayer ruch |
 | E-D04 / E-D04a | NOT_RUN | traversal replication |
@@ -73,4 +73,4 @@ Commandlet UnrealEditor-Cmd PID 19036, wrapper 25540, actual FPaths/argv, transi
 HostAttempt1 PID 3500: save 2207 B, load assertion oczekiwała 321 mimo zapisu 322 (błąd harnessu), UE -1; dowody i plik zachowane pod HostAttempt1. Poprawiono wyłącznie test i uruchomiono ponownie.
 Host PID 4608: 2207 B SHA cf8e259003a23e2324ded5af0fb86ec38b2a06a815ccee0865986ea69c386d96; Client PID 10424: 2207 B SHA 3fc50874e2f17279d2cc48727fbc200e57670ef3d6f11555210d04e421f2ea7c. Oba FPaths resolved, PID/CIM argv, transient world, Ludus off, native USirrohCharacterSaveGame, ProfileVersion=322 i testowy tekst, real save/load/payload/delete unique slot, exit 0, wzajemne namespace bez zmian. Host/run-private.json 524c25fd1aee95473667494571dc31047ed21512d910508ba1d979ebb65de37a; Client/run-private.json 789e009e2e1bdb2235a424d1b1044f32a6a6cc408eaac8e3a9c2309ab50b57e2.
 Pierwsze faktyczne pliki gry były wyłącznie w isolated/Host/Saved/SaveGames, Client pusty do końca. Profile 2548 B SHA 7fd7e55500f06113497fb27642f7fb22dda8c537ccc47e761d4a1792c1379849, first world 2539314 B SHA c6402cbca4f4e829938cd2df9abbafd4b3e79574e09e42f2b371624f6756cab1, final world 2539812 B SHA 5049ca9e243b74629e4a7def1818ffa807bf00d2bc285684a83cd783e769b9ea. Nie publikować payloadu. Nie dowodzi poprawności triggera ani persistence logicznej.
-Runtime log: CDO Constructor POITorch missing m_deco_cave_torch w obu -game; nie potwierdzono wpływu w faktycznym Light room. Creator preview appearance application failed w obu; obraz czarny, świat i postać mimo tego widoczne. Host LogPWGv2 Error Could not save world 'Test' 14:34:44.923, wcześniejsze/późniejsze pliki zmieniały SHA. Przyczyna nieustalona, możliwy efekt monitorującego odczytu podczas zapisu (hipoteza, nie dowód); nie naprawiano. Chooser StateManagerVariables: brak trafienia tego dokładnego tokena w E runtime extract, nie dowód braku problemu w traversal. 
+Runtime log: CDO Constructor POITorch missing m_deco_cave_torch w obu -game; nie potwierdzono wpływu w faktycznym Light room. Creator preview appearance application failed w obu; obraz kreatora czarny, użytkownik niezależnie potwierdził brak widocznej postaci w kreatorze; postać w gameplay widoczna. Host LogPWGv2 Error Could not save world 'Test' 14:34:44.923, wcześniejsze/późniejsze pliki zmieniały SHA. Przyczyna nieustalona, możliwy efekt monitorującego odczytu podczas zapisu (hipoteza, nie dowód); nie naprawiano. Chooser StateManagerVariables: brak trafienia tego dokładnego tokena w E runtime extract, nie dowód braku problemu w traversal. 
