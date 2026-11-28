@@ -1,0 +1,38 @@
+# GP-000-D — Report / handoff dla Dyrygenta
+**STATUS: BLOCKED — częściowy audyt statyczny PASS, pełna izolacja i BP/efektywna konfiguracja BLOCKED. Runtime NOT_RUN. Nie jest VERIFIED.**
+Data 2026-11-28; Run baseline 20261128-GP000A-01; task D read-only. Main instrukcji 9587539e3f5bb19525edf5fa82fcb0e4be4926b5; A VERIFIED w GP-000-Progress.md. Snapshot ca14293490b0e331a1e52a6b321c9ac983123d85, manifest 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f; UE 5.8.1 CL 56057345, BuildId 55116800 historyczny (brak świeżej kompilacji). Gałąź audit/gp-000-d, parent main powyżej, wyłącznie 4 dokumenty zadania; SHA końcowy do odczytu z ref i niezależnej kontroli Dyrygenta.
+
+## Wczesny wynik izolacji / P0
+Stały SirrohCharacter (index 0) zapisywany przez UI, także migracja GUID przy ShowWorldPicker. Osobna nazwa świata NIE izoluje postaci. POI_Prototype_Layout ma domyślną nazwę i możliwe BP override. Znaleziono w źródłach dokładnej wersji UE obsługę -UserDir= i generic ProjectSavedDir/SaveGames; osobne korzenie Host/Client w oryginalnym projekcie opisane dokładnie w Persistence-Isolation.md. Nie zweryfikowano aktywnego backendu, BP/absolute path ani runtime propagacji. E jest BLOCKED do niezależnego dowodu przed pierwszym zapisem/BeginPlay, nie tworzyć kopii projektu ani zmieniać produkcji. 
+Dalsze P0: PWGv2Generator::Tick i CaptureVisit używają Pawn0, GI Session ma pojedynczy CharacterId, RestoreNativeVisit bierze ten sam GUID dla każdego authority Pawn. Brak dowodu native replikacji generatora i per-client AOI. Są to ryzyka statyczne, nie odtworzone błędy. Combat/inventory/POI deklarują replikację w części C++, ale nie dowodzą remote działania ani pełnego stanu BP.
+
+## Testy i dowody
+| ID | Status | Oczekiwanie -> obserwacja, dowód |
+|---|---|---|
+| D-01 | PASS (static) | aktualne instrukcje i A VERIFIED, rzeczywisty main, lokalny hash manifestu A identyczny, skan 473 plików (316 Source,149 Plugins,8 Config), 473/473 zgodność, 0 błędów i braków; 149 kandydatów BP tylko nazwy/metadane; ReMCP PID 8524,13996,1308 exit 0. |
+| D-02 | PASS (static, ograniczony) | mapa własnych tekstowych save call chains i slotów, wersji, właścicieli i momentów zapisu; 251 dopasowań heurystycznych w 39 plikach; nie wszystkie są I/O, brak dowodu kompletności BP/absolute paths. Persistence-Isolation.md, PID 24036,13996,1308,24640,13724 exit 0. |
+| D-03 | BLOCKED | izolacja wszystkich ścieżek, effective platform/backend/BP, bezpieczny testowy namespace; kandydat -UserDir potwierdzony tylko statycznie, nie uruchomiony. Brak fresh BP export/slot. PID 1308,24640,10076,7644 exit 0. |
+| D-04 | PASS (static, ograniczony) | mapa C++ authority/RPC/RepNotify/Mover/config/POI/streaming, 800 heurystycznych network dopasowań w 116 plikach, BaseEngine IpNetDriver kandydat; nieznane efektywne BP i aktywny net driver, session/join/travel, GameState/PlayerState. Network-Authority.md, PID 13996,1308,24640,22780 exit 0. |
+| D-05 | BLOCKED | świeże grafy wszystkich save/authority paths, CDO, map overrides, BP slot overrides, active plugin/OSS/roles. Brak wyłącznego slotu; nie uruchamiano UE ani nie weryfikowano 18 historycznych eksportów pod kątem hash assetu. |
+| D-06 | PASS (static) | macierz E-D00–15, oczekiwania, gate, pomiary, ryzyka, rekomendacje GP-010/020/050/070/090 i D-04/07. Multiplayer-TestMatrix.md. |
+| D-07 | PASS (scope) | kontrola 3/3 istniejących plików .sav w Saved/SaveGames przed/po, bez zmiany nazw zestawu i SHA256, PID 22780 exit 0. Inne nieodkryte ścieżki nie są objęte tym dowodem; brak gameplay i nowych zapisów. |
+| D-08 | BLOCKED | pełne prawa/licencje indywidualne oraz zamknięcie grafu zależności BP, actual activation; A-09 wciąż BLOCKED, brak AST_PWGv3 jako lokalnego pluginu; kryteria przyszłego ADR podane. |
+| D-09 | NOT_RUN | rzeczywisty runtime, build, PIE, standalone, host/client, dedicated, gameplay, restart, net conditions, telemetry, drive propagation. Zakaz w zadaniu D, nie dowód mechaniki. |
+Brak odtworzonego FAIL gry. Jedna nieudana próba własnego skryptu dowodowego detail_d.py: PID 22704 exit 1, nieprawidłowy parser manifest rows (lista zamiast dict); poprawiono wyłącznie prywatny skrypt, PID 1308 exit 0, 473/473. Pierwsze odczyty planu pod nieprawidłową ścieżką w Docs/Stages zwróciły 404; poprawiono do root, pliki odczytano. Duże odpowiedzi dokumentów były częściowo obcięte w wyświetleniu narzędzia; ponownie pobrano istotne sekcje i decyzje TheGreatPlan/TheGreaterPlan/AGENTS. Brak potwierdzenia przeczytania każdej nieistotnej historycznej linii po truncation. 
+
+## Dowody prywatne (nie publikować)
+W oryginalnym projekcie Saved/ChatGPT/PWGv3/GP-000/20261128-GP000A-01/GP-000-D/:
+- audit_d.py, static-private.json SHA256 f671ceaeeff80681b3d7f2c250a1cf92f0d973008130a5f6396e7af54f82cb20 — indeks plików/sha, dopasowania z numerami linii, plugin descriptors, metadata BP, ścieżki i hashe zapisów, UTC; surowe dopasowania third-party prywatne.
+- detail_d.py, freshness-engine-private.json SHA256 17caee6ad192174be4206a17040b1f19005d5b0038635927c08e231970c55c3e — porównanie 473/473, 0 mismatch/missing oraz źródła UE FPaths, SaveGameSystem/GameplayStatics. Dodatkowe dowody platform/config w wynikach ReMCP PID 10076, 7644, 24640.
+- check_d.py, save-hash-check-private.json SHA256 64fa17aa5d966f16fa94b7e4926d8c434e9950143cd091a0c442b14df719c7fb — przed/po, 3 pliki, SHA zgodne. Nie publikować indywidualnych nazw ani payloadów.
+- Snapshot własnego C++: https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/commit/ca14293490b0e331a1e52a6b321c9ac983123d85. A raport/Inventory i Manifest są referencją, nie ponownym pełnym rehashem 10025 plików. 
+Żadnych map/seed/input/build hash z runtime; nie dotyczy statycznych testów. Nie wykonano pełnego rehasha assetów/bin/backup ani weryfikacji Drive. Bez publikacji plików dowodowych.
+
+## Stan lokalny i granice
+ReMCP online, odczyt plików i uruchomienie wyłącznie skryptów/PowerShell audytowych, własne procesy wymienione powyżej zakończone. Bez UE, commandlet, PIE, build, fokus, klonu projektu, init git, modyfikacji Source/Config/BP/map/silnika/zapisów, ingerencji w backup DEC-013. Jedyny lokalny zapis to wskazany katalog dowodów i skrypty; nie usuwano niczego. GitHub dokumenty wyłącznie na audit/gp-000-d; wspólne pliki niezmienione przez D. Bez MCPENROUZ, Drive nie był użyty (lokalny stan nadrzędny; sync niezweryfikowana).
+
+## Handoff / decyzja Dyrygenta
+1. Weryfikacja remote SHA/ref/diff, 4 dokumenty; porównać próbki z manifestem i krytyczne call chains. Nie uznawać D VERIFIED w pełnym zakresie do zdjęcia P0.
+2. Przydzielić wyłączny read-only slot exportu BP (proponowany budżet pierwszej partii 30 min, zakres z Network-Authority §4) skoordynowany z B/C. Najpierw save paths/active classes, potem role/ownership/RPC. Zbadać rzeczywiste przekazywanie UserDir i backend oraz wszystkie potencjalne writery przed gameplay; jeśli to wymaga zmian, odrębna decyzja użytkownika. Nie uruchamiać E runtime na produkcyjnym zapisie.
+3. Po uzyskaniu dowodów D może zaktualizować raport na swojej gałęzi, dopiero Dyrygent nadaje VERIFIED i odblokowuje E. E uruchamia własne procesy i potwierdza izolację, wykona real input obu stron i macierz. Brak support dedicated zgłosić, nie dodawać targetu. Nie rozpoczynać GP-010+.
+4. Proponowane wpisy Bugs&Solutions (Dyrygent): ryzyko twardego slotu i singleton GUID/Pawn0; statycznie dostępny UserDir nie dowodzi pełnej izolacji; authority/corrections w C++ nie dowodzą BP/replication/streamingu. D-04/D-07 otwarte. Cross-check B/C: Mover/traversal, POI support/warp, lane/Y, aktywny generator/map, fixture/seed, input. Wspólne dokumenty nie zmienione.

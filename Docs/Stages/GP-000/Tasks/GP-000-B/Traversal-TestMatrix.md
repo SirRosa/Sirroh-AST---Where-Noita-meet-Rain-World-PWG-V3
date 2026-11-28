@@ -1,0 +1,40 @@
+# GP-000-B — macierz wejściowa dla GP-000-E
+
+Baseline 20261128-GP000A-01, snapshot ca14293490b0e331a1e52a6b321c9ac983123d85, manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. Wszystkie testy wykonawcze NOT_RUN; B nie uruchamia UE ani nie rezerwuje okna. E dopiero po autoryzacji Dyrygenta, D potwierdza bezpieczną izolację i mapę. Wartości ustawione != zmierzone. Nie wymuszać XZ-only w v2.
+
+## Klawisze (dowód C++ side mode; rzeczywisty input runtime do potwierdzenia)
+A/D oraz Gamepad_LeftX — horizontal; Space / Gamepad bottom — jump; W/S — lane gdy brak traversal; S double tap (0.3s) — drop-through; Space/W/bottom hold — air grab; W+Space — climb z fizycznego uchwytu; kierunek+Space — hop path; C / gamepad right — drop podczas traversal. E / gamepad top — interaction; I backpack; 1–3 slots; F hold/double tap back slot (potwierdzić dokładną akcję); Q charge/throw; Alt guard; R double tap .25s grip; A/D double tap .28s dodge; G taunt; E kick jeśli brak interaction. Mysz L/R/M: native sword light/heavy-or-parry/pierce; fallback AST L/R aim/attack; zależne od broni i stanu. Numpad8 toggle AST controls; Numpad7 istniejąca diagnostyka ground; Numpad9 ground comparison, Numpad0 reset training NPC, Numpad5 debug spawn/cancel — nie używać bez odrębnej autoryzacji danego fixture. Native IA_Walk, IA_Sprint, IA_Jump, IA_Interact, IA_TakeCover, IA_Attack, IA_MeleeAttack z historycznych grafów; pełne mapowania IMC, back-hop/beam/narrow/GASP keys BLOCKED — nie zgadywać.
+
+## Fixture candidates (istnienie pakietów, nie potwierdzenie zawartości/mapy)
+F1: Content/Levels/L_SirrohGameplay; F2: Content/POIKit/L_AST_Showcase_PWG / L_POI_Workshop_AST; F3: Content/POIKit/L_POI_Test_Shaft / L_PWG_Shafts; F4: Content/POIKit/L_POI_Test_Pendulum; F5: plugin ParkourTest / ShowcaseMap (DefaultEngine wskazuje ShowcaseMap); F6: zweryfikowane istniejące item, pushable, NPC i weapon fixture na mapie wskazanej przez D/E. Wybór każdej sceny i geometryczne parametry potwierdzić w przydzielonym slocie, nie tworzyć fixture ani nie zapisywać map. Jeśli odpowiedni fixture nie istnieje, oznaczyć BLOCKED.
+
+## Procedura pomiarowa
+1. Odczytać efektywne CDO + instancję: Pawn, Controller, GameMode, Mover classes/settings, scaled capsule radius/halfheight, gravity (świat i override), mode/plane, active mapping contexts i priorities, AnimClass, root motion, collision profile, transform support. Zapis do prywatnego katalogu E; bez edycji property.
+2. Jeśli dostępne istniejące narzędzia obserwacji w UE/Mover/Visual Logger, użyć ich read-only i zweryfikować częstotliwość próbkowania; istniejący SirrohGroundReport Numpad7 może pomóc po sprawdzeniu jego formatu, nie gwarantuje pełnej telemetrii. Bez dodawania kodu, BP, logiki ani zmiany config. Film z kalibracją jednostek jest pomocniczym przybliżeniem XZ, nie dowodem Y/g/accel/warp. Jeśli nie da się odczytać wewnętrznych parametrów lub próbek bez zmian gry: BLOCKED, nie estymować w raporcie jako measured.
+3. Dla każdej próby rejestrować build, mapę, seed jeśli PWG, kontrolki/hold time, fixture transform, kierunek world X oraz ekran L/R (screen sign), start/peak/end XYZ i timestamp, quat/heading, mode, state, support/base local/world, warp targets (jeśli widoczne), mesh vs capsule, kolizje/odmowę i wynik. Minimum 3 powtórzenia na kierunek i wariant; podać rozrzut, frame dt. Baseline v2 może mieć zamierzony Y drift; raportować, nie odrzucać automatycznie.
+4. v = deltaX/deltaT po ustabilizowaniu, acceleration z kolejnych velocity samples, g z trendu Vz w swobodnym fall (bez root motion), apex maxZ−startZ, range absX landing−start, airtime landing−takeoff, clearance min. geometry separation kapsuły; osobno configured values z CDO. Próg sukcesu określa zachowanie i obserwowane zakresy, nie arbitralna liczba. Nigdy nie zastępować measured fallback 500/600.
+ 
+| ID | Fixture / wejście | Pozytywny przypadek (w obu kierunkach) | Negatywny przypadek / pomiar |
+|---|---|---|---|
+| E-B01 | F1, A/D, zwolnienie | walk, run, start/stop, obrót | blokada ścianą, input opposing; vmax, accel/decel, capsule R/HH, yaw, Y before/during/after. Gait keys effective BLOCKED. |
+| E-B02 | F1, Space+ A/D | jump z ziemi, stojący i w biegu, fall->land | niski sufit, próg i brak powtórnego jump w powietrzu; apex/range/time/Vz, gravity, clearance, landing velocity, mode, Y. |
+| E-B03 | F1/F3, Space po zejściu z krawędzi | coyote w configured 0.2s | po oknie odmowa; real timing i efekt, Y; wczesny jump na rampie. |
+| E-B04 | F1/F3 A/D, W/S, Sx2 | slope/step, zmiana lane, drop-through | ściana, przeszkoda na sąsiednim lane, nie-one-way; angle, step, sweep, landing, Y delta. |
+| E-B05 | F2/F5, kierunek + Space; native IA po ustaleniu | vault nad niską przeszkodą | za wysoka/gruba, blocked landing, brak BPI; start/dest/clearance/height/range/time/warp/Y; GASP ścieżkę oddzielnie. |
+| E-B06 | F2/F3, W+Space i kierunek | mantle/climb na fizyczną platformę | no physical collision, niedostateczny clearance, brak miejsca na landing; pomiar height/range/time, warp, capsule/Y. |
+| E-B07 | F2, hold Space/W w falling | braced hang z podporą i free hang bez podpory | nieprawidłowy kierunek, poza zasięgiem, brak ECC4, przesłonięty punkt; grasp XZ/Y, support/IK/state, rzeczywisty maks. zasięg. |
+| E-B08 | F2, A/D/W/S podczas hang | shimmy/ledge move/corner, climb aim | koniec spline, gap, blokada; local/world transform, speed, reach, kierunek, capsule/Y. |
+| E-B09 | F2, kierunek+Space | hop między uchwytami poziomo/w górę/w dół, dwa kierunki | brak celu, cel za daleko, przeszkoda, cooldown; gap, dx/dz, time, target, clearance i Y. |
+| E-B10 | F2, C/gamepad right i native back-hop po weryfikacji IA | drop i back hop na przeciwległy uchwyt | brak catch, nieprawidłowa orientacja, za duży gap; fall/land, base detach, Y. Back-hop key BLOCKED. |
+| E-B11 | F2/F5, zweryfikowany native input | vertical run do ledge + sukces | ściana bez ledge, nieprawidłowa wysokość/angle, blocked top; height/time, landing, Y. Klawisze BLOCKED. |
+| E-B12 | F2/F5, verified IA | beam i narrow passage, wejście/wyjście oboma końcami | brak movement base, za mały clearance, zajęta ścieżka; spline local/world, capsule R/HH, mode/time/Y. Klawisze/fixture BLOCKED. |
+| E-B13 | F4, hold+Space / W+Space / C | moving support hang/shimmy/vault/mantle, rotacja, detach | utrata kontaktu istniejącym mechanizmem, zbyt duża rotacja, blocked landing; body v/angular v, relative warp, local base, point velocity, Y, żadnego sztucznego zamrażania. Destruction v3 nie testować. |
+| E-B14 | F6, Alt/mysz/A,D dodge/G/E kick | native melee, guard/parry, light/heavy/pierce; AST melee osobno | poza zasięgiem, przeszkoda, cooldown, inny lane; hitbox/contact time, damage/state, knockback/Y. |
+| E-B15 | F6, verified ranged IA | fire/aim/reload jeśli dostępne | blocked muzzle/LOS, empty ammo, out of range; projectile/trace path, damage/Y; side mapping/weapon BLOCKED. |
+| E-B16 | F6, verified cover IA | enter/exit cover i ruch | brak cover, blocked approach; alignment, clearance, state/Y. Aktywność side cover BLOCKED. |
+| E-B17 | F6, E/I/1–3/F/Q | interaction, loot, pickup, inventory, carry, throw (tap/hold) | za daleko, pełny slot, przeszkoda, sąsiedni lane; reach, approach, charge velocity, body/sockets, item state i Y. |
+| E-B18 | F6, E+A/D | push/pull, stop/release, pushable traversal | zablokowany przedmiot, niewłaściwy approach, utrata reach; body displacement, capsule, force/impulse jeśli widoczne, base/warp/Y. |
+| E-B19 | F6, normalne zachowanie NPC | wykrycie, atak, damage, incapacitation, ragdoll/recovery | przeszkoda, dystans/sleep, brak broni, nieudany target; health/state, NPC/body trajectory/Y; nie resetować NPC bez zgody. |
+| E-B20 | F1–F6, ten sam scenariusz | v2 side i native controls tam, gdzie fixture obsługuje | kontrola konfliktu akcji i state, mapping priorities, rzeczywiste CDO/overrides, Y, brak regresji w baseline. |
+
+Status każdego E-B01–20: runtime NOT_RUN. Brak danych, fixture, bezpiecznego slota lub mapowania oznaczyć BLOCKED w wykonaniu. Żadnego PASS na podstawie tabeli. D bada replikację i izolację; E nie korzysta z backupu DEC-013.

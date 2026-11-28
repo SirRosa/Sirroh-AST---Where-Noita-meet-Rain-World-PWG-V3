@@ -1,12 +1,13 @@
 # GP-000 — Progress
-2026-11-28 | IN_PROGRESS; A VERIFIED (zakres statyczny), B/C/D READY. Bez implementacji gry.
+2026-11-28 | IN_PROGRESS; A VERIFIED; B/C/D częściowy statyczny PASS, BLOCKED. X READY (wspólne uzupełnienie). Bez implementacji gry.
 Źródło przed planowaniem: b2da456647b8b3c01ad204471f2e085202546a36. Odczyt wszystkich 5 plików Markdown. Repo main miało tylko dokumentację. Wstępny odczyt ReMCP potwierdził online, projekt/Build.bat istnieją, brak .git root, 148,3 GB wolnego na D: w chwili odczytu, brak wykrytych procesów UE w chwili odczytu. Backup całego projektu wykonany przez użytkownika; Dyrygent potwierdził obecność AST_V1_18.uproject w katalogu backupu przez ReMCP (nie sprawdzono kompletności ani restore). Nie wykonano builda, gameplayu ani benchmarku. Żadnego zapisu lokalnego.
 | ID | Status | Zależności | Weryfikacja |
 |---|---|---|---|
 | GP-000-A | VERIFIED | brak | statyczny PASS; ograniczenia A-07–10 poniżej |
-| GP-000-B | READY | A VERIFIED | NOT_RUN |
-| GP-000-C | READY | A VERIFIED | NOT_RUN |
-| GP-000-D | READY | A VERIFIED | NOT_RUN |
+| GP-000-B | BLOCKED | X + uzupełnienie B | częściowy statyczny PASS |
+| GP-000-C | BLOCKED | X + uzupełnienie C | częściowy statyczny PASS |
+| GP-000-D | BLOCKED | X + uzupełnienie D | częściowy statyczny PASS; P0 izolacja |
+| GP-000-X | READY | A VERIFIED, raporty B/C/D | wyłączny slot eksportu po preflight |
 | GP-000-E | PLANNED / WAITING | A–D VERIFIED | NOT_RUN |
 | GP-000-G | PLANNED / WAITING | A–E | NOT_RUN; akceptacja użytkownika osobno |
 ## Decyzje organizacyjne
@@ -15,9 +16,12 @@ Potwierdzono obecność pliku .uproject w backupie (2394 B); nie badano kompletn
 Pięć pakietów wykonawczych; jeden snapshot kodu, trzy równoległe audyty read-only, jedna wyłączna sesja benchmarku i real input. Raporty na osobnych gałęziach i w osobnych katalogach; Dyrygent integruje i aktualizuje wspólne dokumenty. DEC-001–012 bez zmian; dodano DEC-013. Kolejność GP-010+ bez zmian.
 ## GP-000-A — niezależna weryfikacja Dyrygenta
 Run 20261128-GP000A-01; raport 2cbc01bb3613ae33690682a2b6f8f28398a0b3f9; snapshot ca14293490b0e331a1e52a6b321c9ac983123d85; manifest SHA256 364be69da7161d7533ed916edc168b7b99d53719b5dfe9834a8a0ffce8a95f7f. UE 5.8.1 CL 56057345, historyczny BuildId 55116800. Zweryfikowano oba refy, diff raportu (6 dokumentów, bez zmian wspólnych), diff snapshotu (238 dodatków, bez modyfikacji), wszystkie 238/238 wpisów manifestu z SHA/rozmiarem drzewa GitHub. ReMCP PID 12028 exit 0: SHA prywatnego manifestu identyczny, 7/7 wybranych lokalnych plików zgodne (.uproject, FireBounce, PWGGeneratorRocks.cpp, PWGProceduralTree.cpp, PWGv2IndependentCave.h, SirrohCharacterSaveGame.h, PWGSidescrollerInputComponent.h); summary 10025/10025, zero różnic/błędów plików, jedno pominięte dowiązanie poza scope w obu przebiegach. Pełny rehash wszystkich plików niepowtórzony przez Dyrygenta; próbka zgodna. Backup istnieje; wielkość według raportu 34027074481 B, kompletność/restore niebadane (DEC-013). A-01–06 PASS; A-07/08/10 NOT_RUN poza zakresem A; A-09 BLOCKED (indywidualne licencje), wykluczenia zachowane; nie blokuje statycznych audytów, nie oznacza dopuszczenia licencji ani runtime. Raporty A w Docs/Stages/GP-000/Tasks/GP-000-A/. Werdykt VERIFIED wyłącznie dla kryteriów A; B/C/D odblokowane.
+## B/C/D — kontrola Dyrygenta
+B 13e7ea6a0a095f3ba8f4640132821237e2fc0a91; C 96bf878aa824da007b168399ece46bae21d685c2; D 087e1488bb9a8ffad7cdffd890f780960cab8dca. Potwierdzono aktualne refy, po 1 commicie i 4 nowe dokumenty na zadanie, bez zmian kodu ani wspólnych dokumentów w tych commitach. Raporty scalone dokumentacyjnie. ReMCP PID 25368 exit 0: hashe B static-private.json, D freshness-engine-private.json i save-hash-check-private.json zgodne z raportami; C freshness.json i asset-freshness-private.json istnieją, odczytano SHA (brak wartości oczekiwanej w Report, nie deklaruje się zgodności). Niezależne próbki snapshotu: SirrohUISubsystem.cpp:178 stały slot; PWGv2Generator.cpp:356 Pawn0; SirrohASTInventoryComponent.cpp:146–148 wspólny Session CharacterId; POIKitBlock.cpp:99–100 warunkowe adaptery; POIMovingTraversalComponent.cpp:62,89 component warp i local contact. Potwierdza wnioski statyczne, nie cały graf ani runtime. B/C/D nie są VERIFIED; brak świeżych BP/CDO/placed/DT/material; D P0 nieudowodniona izolacja -UserDir, backend i writery. Indywidualne licencje ograniczają publikację, pozostają niepotwierdzone. Nie odtworzono mechanicznego FAIL.
+GP-000-X: wspólny pomocniczy eksport w ramach B/C/D, nie nowy etap. Jeden wykonawca i wyłączny slot po preflight; bez gameplayu i zmian gry. Po X osobne uzupełnienia i weryfikacja B/C/D; E WAITING. Szczegóły: Docs/Stages/GP-000/Prompts/GP-000-X.md.
 ## Otwarte ryzyka i blokery
 Snapshot kodu zweryfikowany; brak .git root; grafy BP, izolacja save, build, runtime, multiplayer, parametry i pomiary nadal niezweryfikowane. Historyczny BuildId nie dowodzi zgodności DLL. Indywidualne prawa do zasobów BLOCKED; trzy asset-derived .inl prywatnie, third-party poza publicznym repo. Nie potwierdzono limitów ReMCP ani rzeczywistego inputu UE. Żaden blocker wykonania nie jest jeszcze odtworzony; brak dowodów to NOT_RUN.
 ## Testy użytkownika
 Brak raportów dla GP-000.
 ## Następny krok
-B/C/D uruchomić równolegle wyłącznie statycznie, na przypiętym baseline. Lokalny edytor/commandlet/PIE zastrzeżony do osobnego uzgodnionego slotu; D priorytetowo ustala izolację zapisów przed runtime. W razie potrzeby świeżego eksportu BP zgłosić Dyrygentowi listę, narzędzie i oczekiwany czas zajęcia sesji; nie uruchamiać równocześnie. E WAITING do A–D VERIFIED. Nie rozpoczynać GP-010.
+Uruchomić wyłącznie X wg promptu. B/C/D nie zajmują lokalnej sesji. Po X zweryfikować dowody i przekazać uzupełnienia B/C/D. Jeśli izolacja nadal BLOCKED, rozstrzygnąć osobną bramkę preflight; nie uruchamiać E gameplayu. Nie rozpoczynać GP-010.

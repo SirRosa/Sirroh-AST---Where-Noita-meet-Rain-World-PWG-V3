@@ -43,6 +43,12 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 - REF-006 — baseline lokalny różni się od World & Sword main ccc413db2d58846c513d8045dbc4329bf3a320c4: raport porównania 184 identyczne, 14 zmienionych, 19 nowych źródeł i 8 config. Nie nadpisywać lokalnego kodu historycznym repo. Przypięty snapshot ca14293490b0e331a1e52a6b321c9ac983123d85 (238/238 blobów zgodnych, 7/7 próbek lokalnych). Raport A 2cbc01bb3613ae33690682a2b6f8f28398a0b3f9.
 - REF-007 — historyczny receipt/BuildId 55116800 oraz UBT success nie dowodzą zgodności aktualnych DLL z bieżącym kodem. E musi wykonać nowy build i real input. BP/WorldSettings i zapisy wymagają odrębnej weryfikacji; nie uznawać nazw assetów za aktywne przypisania.
 
+## Obserwacje statyczne GP-000-B/C/D
+- RISK-003 — uzupełnienie: POIMovingTraversalComponent.cpp:62,89 używa component-relative warp anchor i local contact Mover; historyczne world-only warp/zamrażanie nie jest aktualnym faktem. Rotacja, detach, dynamiczne podpory, multiplayer i destrukcja wymagają testów.
+- RISK-004 — P0 izolacja: SirrohUISubsystem.cpp:178 stały slot SirrohCharacter; osobny PWGWorld nie chroni postaci, POI layout może mieć własny stały slot. -UserDir kandydat, backend/propagacja/writery nieudowodnione. Bez dowodu przed pierwszym zapisem/BeginPlay nie uruchamiać E.
+- RISK-005 — P0 multiplayer: PWGv2Generator.cpp:356 Pawn0, SirrohASTInventoryComponent.cpp:146–148 Session CharacterId. Ryzyko wspólnego visit/inventory i braku per-client AOI, nie odtworzony błąd. E po izolacji, bez naprawy GP-000.
+- REF-008 — historyczny BP export nie jest dowodem aktualnej wersji; B porównał 18 par asset/archiwum, 16 różnych; potwierdzić hash pakietu. Wspólny eksport X. Źródła: snapshot ca14293490b0e331a1e52a6b321c9ac983123d85, raporty B/C/D w Tasks.
+
 ## Szablon nowego wpisu
 
 ### BUG-NNN — krótki tytuł
