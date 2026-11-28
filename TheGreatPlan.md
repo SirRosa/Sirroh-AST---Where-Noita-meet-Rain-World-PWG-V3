@@ -15,6 +15,8 @@
 
 - Sandbox First: PWG v3 rozwijać i uruchamiać niezależnie od produkcyjnego PWG v2, menu, wyboru postaci i zapisów. Chronić działającą grę; integracja produkcyjna tylko po akceptacji użytkownika. Szczegóły: sekcja 11.
 
+- Gameplay Verification First: agent samodzielnie uruchamia grę i sprawdza mechaniki rzeczywistym sterowaniem postacią przed oddaniem zmian użytkownikowi. Liczba uzasadnionych iteracji testowych nie ma narzuconego przez użytkownika limitu; obowiązują faktyczne limity narzędzi i zasobów. Szczegóły: sekcja 12.
+
 ## 2. Stan projektu
 
 Data inicjalizacji dokumentu: 2026-11-28.
@@ -28,7 +30,7 @@ Statusy: PROPOSED, PLANNED (uzgodnione), IN_PROGRESS, BLOCKED, VERIFIED (technic
 | ID | Etap | Status | Zależność / kryterium przejścia |
 |---|---|---|---|
 | PLAN-000 | Audyt projektu i checkpoint bazowy | PROPOSED | Zweryfikowane ścieżki, aktualny kod, backup, build bazowy, mapa systemów, aktualne rendery, baseline CPU/GPU/RAM/sieci oraz audyt istniejącej replikacji AST |
-| PLAN-005 | Izolowany PWG v3 Sandbox i szybki harness testowy | PROPOSED | PLAN-000; osobna mapa/tryb, opt-in, bez menu i produkcyjnych zapisów, test PIE oraz host/klient, powtarzalny test regresji PWG v2 |
+| PLAN-005 | Izolowany PWG v3 Sandbox i szybki harness testowy | PROPOSED | PLAN-000; osobna mapa/tryb, opt-in, bez menu i produkcyjnych zapisów, test PIE oraz host/klient, powtarzalny test regresji PWG v2, harness rzeczywistego wejścia gracza i zbierania dowodów |
 | PLAN-010 | Kontrakty architektury PWG v3 | PROPOSED | PLAN-000/005; decyzje o danych terenu, topologii, wspólnym polu biomów X/Z, renderowaniu, kolizjach, zapisie, streamingu, autorytecie serwera, protokole synchronizacji, kontrakcie traversal i integracji |
 | PLAN-020 | Mały pionowy prototyp generacji organicznych jaskiń i destrukcji | PROPOSED | PLAN-010; testowalny prototyp, kilka seedów, co najmniej dwie rodziny biomów z wariantami podziemnymi, przechodniość, zgodność obrazu i kolizji, host i co najmniej jeden klient, synchronizacja destrukcji i dołączenie w trakcie, pomiary kosztu, prototyp zapytań traversal bez Actorów per krawędź i test realnych akcji AST |
 | PLAN-030 | Głębia Abyss i streaming | PROPOSED | Weryfikacja poprzednich fundamentów; deterministyczne granice chunków, trwałość zmian, niezależna eksploracja klientów i ograniczona pamięć/kolejki |
@@ -54,6 +56,8 @@ Dla każdego etapu przed implementacją dopisz: cel, zakres, wykluczenia, kryter
 | DEC-005 | 2026-11-28 | Przechodniość generowanych regionów, parkour, vault i climb oraz skalowalna reprezentacja krawędzi muszą być uwzględnione od początku. | Wymaganie użytkownika; architektura zapytań i kryteria techniczne proponowane w sekcji 10 |
 
 | DEC-006 | 2026-11-28 | PWG v3 rozwijać jako niezależny eksperyment obok PWG v2; szybkie testy bez przechodzenia menu, bez narażania działającej gry. | Wymaganie użytkownika; proponowana realizacja w sekcji 11 |
+
+| DEC-007 | 2026-11-28 | Agent ma zgodę na dowolną uzasadnioną liczbę testów przez ReMCP; przy mechanikach musi uruchamiać grę i rzeczywiście sterować postacią jak gracz. | Wymaganie użytkownika; procedura w sekcji 12; brak gwarancji nielimitowanego dostępu ReMCP |
 
 ## 6. Handoff
 
@@ -293,3 +297,32 @@ PWG v3 musi być rozwijany obok PWG v2, a nie przez jego stopniowe zastępowanie
 6. Zmierzyć rzeczywisty czas od uruchomienia mapy do gotowości do testu, czas ponownej iteracji i koszt harnessu; bez arbitralnej gwarancji konkretnej liczby sekund. Udokumentować prostą ścieżkę uruchomienia oraz sposób wyłączenia/cofnięcia v3.
 
 Przejście na produkcyjny PWG v3, migracja zapisów i włączenie do menu stanowią osobną bramkę akceptacji po potwierdzeniu stabilności, jakości wizualnej, przechodniości, multiplayera i wydajności. Użytkownik decyduje, czy i kiedy je wykonać. Status: wymaganie uzgodnione; plugin, mapa, GameMode, UI i skrypty są propozycją, nie istniejącą implementacją.
+
+
+## 12. Gameplay Verification First — rzeczywiste testy gry (2026-11-28)
+
+### 12.1. Uprawnienie i zakres
+
+Użytkownik zezwala na dowolną liczbę uzasadnionych iteracji testowych, bez sztucznego oszczędzania wywołań ReMCP. Zgoda dotyczy testowania projektu w bezpiecznym środowisku testowym; nie jest zgodą na niszczenie danych, niekontrolowane zużycie zasobów, zamykanie cudzych procesów ani pomijanie faktycznych ograniczeń dostępu. ReMCP nie ma potwierdzonej gwarancji braku limitów. W razie ograniczenia, rozłączenia lub błędu raportować faktyczny stan, stosować fallback zgodnie z AGENTS.md. Nie powtarzać identycznych nieudanych prób bez nowej hipotezy lub zmiany warunków.
+
+### 12.2. Obowiązkowy cykl weryfikacji mechaniki
+
+1. Zabezpieczyć checkpoint, zbudować właściwy kod, uruchomić odpowiednią mapę Sandbox w PIE/standalone z rzeczywistą postacią AST i sprawdzić, czy gra działa.
+2. Przez ReMCP odczytać zrzut ekranu, okno i stan sesji; ustalić faktyczne mapowanie sterowania. Wykonać normalne wejścia klawiatury/myszy lub równoważne odtwarzanie rzeczywistych akcji wejściowych w działającej grze. Nie zastępować ich wywołaniem funkcji docelowej, ustawieniem stanu, teleportacją do wyniku lub symulowanym raportem. Ustawienie sceny/pozycji początkowej dopuszczalne, lecz jawne; sama badana akcja musi przebiegać przez rzeczywisty input, Mover i mechanikę.
+3. Dla każdej zmienionej mechaniki wykonać reprezentatywny scenariusz pozytywny, negatywny i regresyjny. Np. podejście do krawędzi, skok, złapanie, zwis, mantle, bezpieczne lądowanie; sprawdzić również nieosiągalne uchwyty i zniszczenie podpory. Replikację testować z aktywnym hostem/klientem, akcjami graczy po obu stronach i obserwacją wyniku.
+4. Potwierdzić efekt rzeczywistymi zrzutami/sek­wencją klatek oraz telemetrią (pozycja, movement mode, stan traversal, trafienia, rewizje, logi, odpowiednio do zadania). Nie wystarczy screenshot po teleportacji ani wynik kompilacji. Przy mechanicznym teście potwierdzić końcowy stan i brak istotnych regresji. Przy zmianach wizualnych stosować także rzeczywiste rendery A/B, a przy wydajności powtarzalne benchmarki.
+5. Przy niepowodzeniu zapisać dowód, przyczynę lub hipotezę i wynik próby w Bugs&Solutions.md, poprawić i ponowić adekwatne testy. Automatyzacja testów jednostkowych, headless i skryptów wejścia uzupełnia, a nie zastępuje testów rzeczywistego gameplayu.
+6. Zapis wyniku: commit/wersja builda, mapa, seed, scenariusz, wejścia, oczekiwany i rzeczywisty wynik, tryb gry, host/klient, ścieżka dowodu i status PASS/FAIL/BLOCKED/NOT_RUN. Raportować tylko rzeczywiście wykonane testy. Brak możliwości uruchomienia gry/sterowania jest blokadą weryfikacji, nie PASS; nie wymagać od użytkownika wykonania testów, które agent może wykonać samodzielnie. Ocena artystyczna i akceptacja etapu nadal należą do użytkownika.
+
+PLAN-005 ma dostarczyć powtarzalny harness testowy dla normalnego wejścia gracza, zrzutów i telemetrii. Najpierw zweryfikować możliwości ReMCP do uruchamiania i sterowania oknem gry. Nie zakładać, że udany odczyt PNG oznacza działające sterowanie PIE. Dbać o bezpieczeństwo sesji użytkownika: ograniczyć wejścia do właściwego okna, zwalniać przytrzymane klawisze, nie zamykać edytora lub gry użytkownika bez uzgodnienia, pracować na izolowanych danych.
+
+### 12.3. Bramka właściwego planowania — rekomendowane otwarte decyzje
+
+Przed wyborem architektury docelowej rozstrzygnąć, a przed implementacją zależnych etapów zapisać:
+- Model osi Y (DEC-OPEN-001): wspólne pole X/Z dla pasm czy oddzielne warstwy; decyzja wpływa na kolizje, pamięć, multiplayer i destrukcję.
+- Zakres destrukcji i reguły świata (DEC-OPEN-002/004): teren naturalny, konstrukcje, POI, obiekty niezbędne do przejścia, zachowanie płynów i odłączonych brył, ratunek po zniszczeniu drogi. Nie zakładać pełnej symulacji wszystkich materiałów świata w pierwszym prototypie.
+- Niezależne wersjonowanie generatora, profili biomów i zapisów: uniknąć zmiany kształtu odwiedzonego świata po aktualizacji algorytmu; wybrać kontrakt kompatybilności, snapshotów/migracji. Rozdzielić bazowy seed od autorytatywnych zmian.
+- Skala i budżety (DEC-OPEN-003, sekcja 9): zmierzyć obecny projekt, rozmiar postaci/piksela, czas klatki, sieć, liczbę graczy i aktywnych regionów. Uzgodnić wartości po audycie, nie deklarować wydajności bez pomiarów.
+- Wczesny pionowy wycinek wizualny: mała scena z co najmniej dwoma profilami biomów, prawdziwą postacią, ruchem, destrukcją, kolizją i replikacją, a także rzeczywistą podstawową oprawą. Nie odkładać jakości artystycznej do końca, ale też nie uznawać efektownej sceny bez sprawnych fundamentów za ukończony system.
+
+Powyższe są rekomendacjami i otwartymi decyzjami, nie zatwierdzonymi rozwiązaniami. Nie blokują rozpoczęcia właściwego planowania i audytu. Nie rozpoczynać implementacji poza uzgodnionym zakresem.
