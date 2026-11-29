@@ -74,6 +74,10 @@ public:
 private:
     UFUNCTION(Server, Reliable) void ServerD2SaveDenialProbe();
     bool bD2SaveProbeSent = false;
+    int32 ObservedWriterPawnEpoch = INDEX_NONE;
+    int32 ObservedWriterReadyEpoch = INDEX_NONE;
+    double NextWriterPoll = 0;
+    void PollD2WriterObservation(const APWGv3SandboxPlayerState& PS, const APWGv3SandboxGameState& GS);
     bool bClientProbe = false;
     bool bWriterObservationValid = false;
     bool bLegacyWritersActive = true;

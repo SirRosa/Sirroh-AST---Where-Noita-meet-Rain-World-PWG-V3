@@ -348,6 +348,8 @@ void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPos
         bWriterObservationValid = false;
         bLegacyWritersActive = true;
         ObservedWriterPaths.Reset();
+        ObservedWriterPawnEpoch = INDEX_NONE;
+        ObservedWriterReadyEpoch = INDEX_NONE;
         bAwaitingPawnEpoch = LastReadyPawnEpoch > 0;
     }
     if (BridgeDir.IsEmpty()) return;
@@ -421,6 +423,86 @@ static FString NetRoleName(const AActor* A)
 {
     return A ? UEnum::GetValueAsString(A->GetLocalRole()) : TEXT("none");
 }
+// Private supervisor attestation of actual scoped writer evidence. No automatic
+// full-ready from CLI flags, no production approval, no network/Blueprint entry.
+// The supervisor must observe the native physical probe, DEC-015 suppression,
+// role isolation, known legacy writer absence, protected hashes and exact paths.
+void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerState& PS,
+    const APWGv3SandboxGameState& GS)
+{
+    if (!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2WriterPilot")) ||
+        !IsLocalController() || !CanRunController(GetWorld()) || !GS.bFixtureReady ||
+        PS.PawnEpoch<=0 || LegacyActors(GetWorld())!=0) return;
+    const double Now=FPlatformTime::Seconds();
+    if(Now<NextWriterPoll)return;
+    NextWriterPoll=Now+.25;
+    const FString Saved=Canonical(FPaths::ProjectSavedDir());
+    const FString RoleRoot=FPaths::GetPath(Saved);
+    const FString Dir=RoleRoot/TEXT("d2-private");
+    const FString File=Dir/TEXT("writer-observation.json");
+    auto& FM=IFileManager::Get();
+    const int64 Size=FM.FileSize(*File);
+    if(Size<=0||Size>8192||!NoReparse(File)||!IsInsideRole(File,RoleRoot))return;
+    FString Text;
+    if(!FFileHelper::LoadFileToString(Text,*File))return;
+    TSharedPtr<FJsonObject> J;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),J)||!J.IsValid())return;
+    double Version=0,Pid=0,PawnEpoch=0,ReadyEpoch=0;
+    FString Role,Run,Nonce,Connection,Scope,Commit,Build;
+    bool LegacyActive=true;
+    const TArray<TSharedPtr<FJsonValue>>* Paths=nullptr;
+    if(!J->TryGetNumberField(TEXT("version"),Version)||Version!=1 ||
+       !J->TryGetNumberField(TEXT("pid"),Pid)||Pid!=FPlatformProcess::GetCurrentProcessId() ||
+       !J->TryGetNumberField(TEXT("pawn_epoch"),PawnEpoch)||PawnEpoch!=PS.PawnEpoch ||
+       !J->TryGetNumberField(TEXT("ready_epoch"),ReadyEpoch)||ReadyEpoch!=GS.ReadyEpoch ||
+       !J->TryGetStringField(TEXT("role"),Role)||Role!=Arg(TEXT("PWGv3Role=")) ||
+       !J->TryGetStringField(TEXT("run_id"),Run)||Run!=Arg(TEXT("PWGv3Run=")) ||
+       !J->TryGetStringField(TEXT("nonce"),Nonce)||Nonce!=Arg(TEXT("PWGv3Nonce=")) ||
+       !J->TryGetStringField(TEXT("commit"),Commit)||Commit!=Arg(TEXT("PWGv3Commit=")) ||
+       !J->TryGetStringField(TEXT("build_id"),Build)||Build!=Arg(TEXT("PWGv3Build=")) ||
+       !J->TryGetStringField(TEXT("connection_id"),Connection)||Connection!=PS.ConnectionId ||
+       !J->TryGetStringField(TEXT("scope"),Scope)||Scope!=TEXT("D2_known_writers_observed") ||
+       !J->TryGetBoolField(TEXT("legacy_writers_active"),LegacyActive) ||
+       !J->TryGetArrayField(TEXT("writer_paths"),Paths)||!Paths||Paths->Num()<1||Paths->Num()>2)return;
+    // Consume this exact observation before applying; stale epoch cannot be reused.
+    if(!FM.Delete(*File,false,false,true))return;
+    const FString SaveGames=Canonical(Saved/TEXT("SaveGames"));
+    TArray<FString> LegacySlots;
+    FM.FindFilesRecursive(LegacySlots,*SaveGames,TEXT("*.sav"),true,false);
+    if(!LegacySlots.IsEmpty())LegacyActive=true;
+    TArray<FString> Observed;
+    const FString WorldDir=Canonical(Saved/TEXT("PWGv3Persistence/v1")/GS.WorldId);
+    for(const auto& V:*Paths) {
+        FString Path;
+        if(!V.IsValid()||!V->TryGetString(Path))return;
+        Path=Canonical(Path);
+        if(!IsInsideRole(Path,RoleRoot))return;
+        if(Path.Equals(SaveGames,ESearchCase::IgnoreCase)) {
+            if(!FM.DirectoryExists(*Path))return;
+        } else {
+            // Only a committed D snapshot for the actually active world, never
+            // an arbitrary file or a pending generation, and never a client.
+            const FString Name=FPaths::GetCleanFilename(Path);
+            if(Role==TEXT("client") || !GS.bPersistenceEnabled ||
+                !PWGv3Persistence::ValidId(std::string(TCHAR_TO_UTF8(*GS.WorldId))) ||
+                !FPaths::GetPath(Path).Equals(WorldDir,ESearchCase::IgnoreCase) ||
+                !Name.StartsWith(TEXT("snapshot-"))||!Name.EndsWith(TEXT(".pwg")) ||
+                FM.FileSize(*Path)<=0)return;
+            const FString Gen=Name.Mid(9,Name.Len()-13);
+            if(Gen.IsEmpty()||!Gen.IsNumeric()||FCString::Atoi(*Gen)<1||FCString::Atoi(*Gen)>9999)return;
+        }
+        Observed.AddUnique(Path);
+    }
+    if(!Observed.Contains(SaveGames))return;
+    if(Role==TEXT("client")&&FM.DirectoryExists(*(Saved/TEXT("PWGv3Persistence"))))LegacyActive=true;
+    const bool Accepted=RecordWriterObservation(LegacyActive,Observed);
+    if(Accepted) {
+        ObservedWriterPawnEpoch=PS.PawnEpoch;ObservedWriterReadyEpoch=GS.ReadyEpoch;
+    }
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_WRITER_OBSERVATION accepted=%d legacy_active=%d paths=%d pawn_epoch=%d ready_epoch=%d"),
+        Accepted,LegacyActive,Observed.Num(),PS.PawnEpoch,GS.ReadyEpoch);
+}
+
 void APWGv3SandboxController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
@@ -468,6 +550,14 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     }
     const bool bProbe = GetNetMode() == NM_Client ? bClientProbe :
         (GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>() && GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>()->IsGateOpen());
+    if(bWriterObservationValid && GS && PS && FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2WriterPilot")) &&
+        (!GS->bFixtureReady||ObservedWriterPawnEpoch!=PS->PawnEpoch||ObservedWriterReadyEpoch!=GS->ReadyEpoch))
+    {
+        bWriterObservationValid=false;bLegacyWritersActive=true;ObservedWriterPaths.Reset();
+        InvalidateReadiness(TEXT("writer_epoch_changed"),false);
+    }
+    if(bEnabled&&bProbe&&M&&C&&GS&&PS&&GS->bFixtureReady)
+        PollD2WriterObservation(*PS,*GS);
     if (bEnabled && bProbe && M && C && !bLoggedReady)
     {
         bLoggedReady = true;
