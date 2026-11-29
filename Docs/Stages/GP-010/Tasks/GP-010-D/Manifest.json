@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "task": "GP-010-D1",
+  "status": "repo-only; UE adapter not compiled",
+  "requested_base": "0382e38d77ccdc1f101b161471a9467241edc456",
+  "base": "3aa308d7d1a4e5446c1d9b32980ed05423067e6b",
+  "source_commit": "e760d2cfd9c2ba8b4562a1c58899a70c859f831e",
+  "baseline": "ca14293490b0e331a1e52a6b321c9ac983123d85",
+  "ue": "5.8.1 CL 56057345",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3PersistenceCore.h",
+      "change": "added",
+      "deploy": true,
+      "project_path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3PersistenceCore.h",
+      "git_blob": "989bedf60c2e1bd2f5aa1565eefa5ce81730001b",
+      "sha256": "787e48c9f72c985fc66a4dc3538fe990537ef36a44cd81bfc92d5ce31ef44c38",
+      "bytes": 17786,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h",
+      "change": "added",
+      "deploy": true,
+      "project_path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h",
+      "git_blob": "eeba3881b3caf45ae9e16bd2f9f83edb09f41aff",
+      "sha256": "49aa108802fc220683eff36e08c69a5d6d233383c183ea7154ac812b514ebb40",
+      "bytes": 3931,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp",
+      "change": "added",
+      "deploy": true,
+      "project_path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp",
+      "git_blob": "5e1fd651c051bba01600d05069284d02a3676b07",
+      "sha256": "56d6f68cf1ac02a768d83f38762ad63997ce1e8fc4c1767202c9ff9982948165",
+      "bytes": 14582,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    },
+    {
+      "path": "Tools/GP-010-D/stage.py",
+      "change": "added",
+      "deploy": false,
+      "project_path": null,
+      "git_blob": "7400bd33b383fe4b32742de2fe96f9366b4ca520",
+      "sha256": "bc30044d360d745b0d5ba3e7ad114d61c5cad2742e64466692a368a6a0d66f15",
+      "bytes": 3681,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    },
+    {
+      "path": "Tools/GP-010-D/CMakeLists.txt",
+      "change": "added",
+      "deploy": false,
+      "project_path": null,
+      "git_blob": "677f54589deecd48ba27212d279bddb5cdca5672",
+      "sha256": "c539623ebea8b602a4fc68a2bd83ce00c5deb0bbc264bfc78a0aa7599cc6c9ed",
+      "bytes": 543,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    },
+    {
+      "path": "Tools/GP-010-D/test_persistence.cpp",
+      "change": "added",
+      "deploy": false,
+      "project_path": null,
+      "git_blob": "073776410436d24adf3cb2ced1515091c700f4a8",
+      "sha256": "30940467628c07d4aead08e5e4ea03c11b23d1d4fd531cbc48e8a054e4485c16",
+      "bytes": 13713,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    },
+    {
+      "path": ".github/workflows/gp010-d-offline.yml",
+      "change": "added",
+      "deploy": false,
+      "project_path": null,
+      "git_blob": "3bf4c01b1c6c0bbf569088f15efd1dcf005566ee",
+      "sha256": "d1ea6b8b644fc32a78bc137ddd702366b643d91b0d1c9f106d74188138741484",
+      "bytes": 869,
+      "encoding": "UTF-8/LF",
+      "backup": "none (new file; D2 must verify destination absent)"
+    }
+  ],
+  "local_changes": [],
+  "runtime_artifacts": [],
+  "notes": "Manifest covers source, tools, workflow; docs and manifest itself are excluded from hash set. No source file overwritten. Use final delivery SHA for stage.py."
+}
