@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1-GP010A",
+  "FriendlyName": "AST PWG v3 Sandbox",
+  "Description": "Opt-in isolated GP-010 fixture; no automatic world services.",
+  "Category": "AST",
+  "EnabledByDefault": true,
+  "CanContainContent": true,
+  "Modules": [
+    {
+      "Name": "AST_PWGv3",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
