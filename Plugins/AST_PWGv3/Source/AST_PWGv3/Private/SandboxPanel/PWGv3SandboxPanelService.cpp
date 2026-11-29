@@ -173,7 +173,7 @@ bool FPWGv3SandboxPanelService::VerifyPlayers(const APWGv3SandboxController& Ope
     for(auto It=Owner.GetWorld()->GetPlayerControllerIterator();It;++It)
     {
         const auto* PC=Cast<APWGv3SandboxController>(It->Get());
-        const auto* Pawn=PC->GetPawn();
+        const APawn* Pawn=PC->GetPawn();
         const auto* C=Pawn->FindComponentByClass<UCapsuleComponent>();
         const auto* M=Pawn->FindComponentByClass<UCharacterMoverComponent>();
         if(!Pawn->HasAuthority() || !M || !C || C->GetCollisionEnabled()==ECollisionEnabled::NoCollision ||

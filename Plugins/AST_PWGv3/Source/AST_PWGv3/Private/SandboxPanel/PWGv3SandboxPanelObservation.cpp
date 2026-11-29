@@ -18,7 +18,7 @@ FPWGv3SandboxPanelObservation FPWGv3SandboxPanelObservation::Collect(
     if(!IsInGameThread() || !W || !PC.IsLocalController() ||
        !APWGv3SandboxGameMode::IsIsolatedSandbox(W,Reason)) return O;
     O.NetRole=UEnum::GetValueAsString(PC.GetLocalRole());
-    const auto* Pawn=PC.GetPawn();
+    const APawn* Pawn=PC.GetPawn();
     O.Possessed=Pawn && Pawn->GetController()==&PC;
     if(const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>())
     {

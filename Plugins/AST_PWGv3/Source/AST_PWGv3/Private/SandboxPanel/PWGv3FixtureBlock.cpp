@@ -54,8 +54,8 @@ bool APWGv3FixtureBlock::HasUsableMesh() const
     return Mesh && Mesh->IsRegistered() && Mesh->GetStaticMesh() &&
         Mesh->GetStaticMesh()->GetBodySetup() != nullptr;
 }
-void APWGv3FixtureBlock::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void APWGv3FixtureBlock::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APWGv3FixtureBlock, bActive);
 }
