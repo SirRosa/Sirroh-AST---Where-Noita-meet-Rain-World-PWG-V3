@@ -374,9 +374,9 @@ void APWGv3SandboxController::C2RespawnProbe()
         !FParse::Param(FCommandLine::Get(), TEXT("PWGv3C2LifecyclePilot")) ||
         !CanRunController(GetWorld()) || !GetPawn() || bC2RespawnPending) return;
     bC2RespawnPending = true;
-    APawn* OldPawn = GetPawn();
+    APawn* RetiringPawn = GetPawn();
     UnPossess();
-    OldPawn->Destroy();
+    RetiringPawn->Destroy();
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_C2_RESPAWN_PENDING"));
     FTimerHandle Handle;
     GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]()
