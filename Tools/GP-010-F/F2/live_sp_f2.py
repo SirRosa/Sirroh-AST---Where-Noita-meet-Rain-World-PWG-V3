@@ -110,7 +110,11 @@ def capture(label):
             continue
         break
     else:
-        raise RuntimeError("no verified unobstructed client crop")
+        # Capture failure is not permission to send unsafe input. Individual
+        # input coordinates still have their full PID/HWND/foreground guards.
+        inp.focus()
+        log("capture_failure",label=label,reason="no verified unobstructed client crop")
+        return False
     bbox=(x+left,y+top,x+cw-right,y+ch-bottom)
     im=ImageGrab.grab(bbox=bbox,all_screens=True)
     inp.focus()
@@ -130,24 +134,25 @@ def toggle(want,label):
         require(not (bridge/"input-ready.json").exists(),"stale full-ready")
     log("panel",open=want,epoch=s["ready_epoch"],input_enabled=s["input_enabled"])
     return s
-def click(key,x,y,label,pred=lambda s:True):
+def click(key,x,y,label,pred=lambda s:True,screen=True):
     old=wait(lambda s:s["state"]["panel_open"])
     seq=panel(old)["click_sequence"]
     _,_,cw,ch=w.rect(h);scale=min(1.,cw/500.,ch/700.)
     inp.focus();w.move(h,round(x*scale),round(y*scale));time.sleep(.12)
     inp.hold(["MOUSE_LEFT"],.07)
     s=wait(lambda s:s["state"]["panel_open"] and panel(s)["click_sequence"]>seq and panel(s)["last_click"]==key and pred(s),seconds=30)
-    save_state(label,s);capture(label)
+    save_state(label,s)
+    if screen:capture(label)
     log("click",label=label,key=key,sequence=panel(s)["click_sequence"],status=panel(s)["status"],seed=s["seed"],scenario=s["scenario"],epoch=s["ready_epoch"],pawn_epoch=s["pawn_epoch"])
     return s
 def move(label):
     b=wait(ready);save_state(label+"-before",b)
     inp.hold(["D"],.7);time.sleep(.25)
-    s=wait(ready);save_state(label+"-after",s);capture(label)
+    s=wait(lambda s:ready(s) and s["seq"]>b["seq"]);save_state(label+"-after",s);capture(label)
     require(abs(pos(s)["x"]-pos(b)["x"])>10 and abs(pos(s)["y"])<=1,"no observed X/Z gameplay")
     log("actual_move",label=label,dx=pos(s)["x"]-pos(b)["x"],y=pos(s)["y"])
 def reset(label,expected_count):
-    b=wait(lambda s:s["state"]["panel_open"] and s["state"]["fixture_ready"])
+    b=wait(lambda s:s["state"]["panel_open"])
     save_state(label+"-before",b)
     s=click("Reset",90,272,label,lambda s:s["ready_epoch"]==b["ready_epoch"]+1 and s["state"]["fixture_ready"])
     require(s["seed"]==panel(s)["seed"] and s["scenario"]==panel(s)["scenario"],"effective draft mismatch")
@@ -220,6 +225,21 @@ try:
     click("Scenario",440,118,"scenario-climb",lambda s:panel(s)["scenario"]=="GP010F_Climb")
     second=reset("climb-1",4);require(blocks(first)!=blocks(second),"scenario did not change geometry")
     for i in (2,3):require(blocks(reset("climb-"+str(i),4))==blocks(second),"nondeterministic climb geometry")
+    # Real blocked capsule: the climb overlay contains a low block near
+    # X=-435. At X=-410 and Z=115 the capsule intersects it.
+    click("ZMinus",450,162,"rollback-z",lambda s:panel(s)["start_z"]==115)
+    for i in range(10):
+        click("XPlus",450,140,"rollback-x-"+str(i+1),lambda s,i=i:panel(s)["start_x"]==-910+50*(i+1),screen=False)
+    b=wait(lambda s:s["state"]["panel_open"] and s["state"]["fixture_ready"] and s["state"]["grounded"])
+    save_state("rollback-before",b)
+    bad=click("Reset",90,272,"rollback-failure",lambda s:not s["state"]["fixture_ready"] and "APPLY_FAILED" in panel(s)["status"])
+    require(bad["ready_epoch"]==b["ready_epoch"] and blocks(bad)==blocks(b),"failed reset did not restore old geometry/epoch")
+    require(bad["possessed"] and bad["player_id"]==b["player_id"] and all(abs(pos(bad)[ax]-pos(b)[ax])<=1 for ax in ("x","y","z")),"rollback did not restore player")
+    require(not (bridge/"input-ready.json").exists(),"rollback left stale readiness")
+    for i in range(10):
+        click("XMinus",390,140,"recover-x-"+str(i+1),lambda s,i=i:panel(s)["start_x"]==-410-50*(i+1),screen=False)
+    recovery=reset("rollback-recovery",4)
+    require(blocks(recovery)==blocks(second),"recovery geometry mismatch")
     toggle(False,"final-gameplay")
 except BaseException as e:
     failure=str(e);log("failure",error=failure,traceback=traceback.format_exc())

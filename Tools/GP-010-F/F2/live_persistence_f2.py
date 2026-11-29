@@ -294,7 +294,10 @@ def capture(q,label):
             for px,py in pts:w.point(h,px,py)
         except RuntimeError:continue
         break
-    else:raise RuntimeError("no verified unobstructed client crop")
+    else:
+        inp.focus()
+        log("capture_failure",label=label,role=q["role"],reason="no verified unobstructed client crop")
+        return False
     bbox=(x+l,y+t,x+cw-r,y+ch-b)
     im=ImageGrab.grab(bbox=bbox,all_screens=True)
     inp.focus();require(w.rect(h)==rect,"capture geometry changed")
