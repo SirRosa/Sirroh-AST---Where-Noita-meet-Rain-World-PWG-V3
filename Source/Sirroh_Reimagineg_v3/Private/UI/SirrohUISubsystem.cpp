@@ -33,6 +33,7 @@
 #include "Sound/SoundWave.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/PackageName.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
@@ -67,6 +68,16 @@
 
 
 DEFINE_LOG_CATEGORY_STATIC(LogSirrohUI, Log, All);
+
+// DEC-015: never route the exact PWGv3 sandbox package through legacy
+// profile/menu callbacks, even when sandbox activation was denied.
+static bool IsPWGv3SandboxWorld(const UWorld* World)
+{
+    if (!World) return false;
+    const FString Package = World->GetOutermost()->GetName();
+    return FPackageName::GetLongPackagePath(Package) == TEXT("/AST_PWGv3/Maps")
+        && UWorld::RemovePIEPrefix(FPackageName::GetShortName(Package)) == TEXT("L_PWGv3_Sandbox");
+}
 
 
 
@@ -125,10 +136,10 @@ public:
                         [SNew(SVerticalBox)
                                 + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,24)
                                 [SNew(SSirrohBitmapText).Text(FText::FromString(TEXT("Pauza"))).FontTexture(Args._Resources->FontTexture).GlyphHeight(52.0f)]
-                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Wznów"), Args._OnResume)]
+                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("WznÃ³w"), Args._OnResume)]
                                 + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Respawn"), Args._OnRespawn)]
-                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Wyjdź - Do Menu Głównego"), Args._OnMainMenu)]
-                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Wyjdź z Gry"), Args._OnQuit)]]];
+                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("WyjdÅº - Do Menu GÅ‚Ã³wnego"), Args._OnMainMenu)]
+                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("WyjdÅº z Gry"), Args._OnQuit)]]];
         }
         virtual bool SupportsKeyboardFocus() const override { return true; }
         virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent& Event) override
@@ -413,6 +424,14 @@ void USirrohUISubsystem::HandlePostLoadMap(UWorld* LoadedWorld)
 
 
 
+
+        if (IsPWGv3SandboxWorld(LoadedWorld))
+        {
+                LoadedWorld->GetTimerManager().ClearTimer(SavedCharacterApplyTimer);
+                UE_LOG(LogSirrohUI, Display, TEXT("PWGv3_LEGACY_PROFILE_CALLBACK_SUPPRESSED opt_in=%d"),
+                        FParse::Param(FCommandLine::Get(), TEXT("PWGv3Sandbox")) ? 1 : 0);
+                return;
+        }
 
         const FString CleanMapName = UWorld::RemovePIEPrefix(LoadedWorld->GetMapName());
         const bool bForcePreview = FParse::Param(FCommandLine::Get(), TEXT("SirrohMainMenuPreview"));
@@ -919,7 +938,7 @@ void USirrohUISubsystem::CreateCharacterPreview(UWorld* MenuWorld)
     PreviewCharacter->SetActorLocation(FVector(0,0,-100000));
     PreviewCharacter->SetActorEnableCollision(false);
     PreviewIdentityComponent = USirrohCharacterIdentityComponent::FindOrCreate(PreviewCharacter);
-    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podgl�d");
+    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podgl¹d");
     if (!PreviewIdentityComponent->ApplyProfile(Draft))
         UE_LOG(LogSirrohUI, Error, TEXT("Creator preview: appearance application failed."));
 
@@ -1063,6 +1082,11 @@ void USirrohUISubsystem::LoadCharacter()
 void USirrohUISubsystem::ApplySavedCharacter(UWorld* World)
 {
     if (!World) return;
+    if (IsPWGv3SandboxWorld(World))
+    {
+        World->GetTimerManager().ClearTimer(SavedCharacterApplyTimer);
+        return;
+    }
     APawn* Pawn = World->GetFirstPlayerController() ? World->GetFirstPlayerController()->GetPawn() : nullptr;
     if (Pawn && USirrohCharacterIdentityComponent::ApplySaved(Pawn))
         World->GetTimerManager().ClearTimer(SavedCharacterApplyTimer);
@@ -1085,6 +1109,11 @@ void USirrohUISubsystem::ApplySavedCharacter(UWorld* World)
 
 void USirrohUISubsystem::ScheduleSavedCharacterApply(UWorld* World)
 {
+        if (IsPWGv3SandboxWorld(World))
+        {
+                World->GetTimerManager().ClearTimer(SavedCharacterApplyTimer);
+                return;
+        }
         if (!World)
         {
                 return;
