@@ -19,6 +19,7 @@ struct FPWGv3FixtureLifecycle
     // Prepare is observation/validation only, retains rollback data in owner.
     TFunction<bool(const FRequest&, const FSnapshot*)> Prepare;
     TFunction<bool()> Quiesce;
+    // Reset: local operator StartX/Z; one remote peer StartX+200/Z, no Y lanes.
     // Apply safe authoritative X/Z spawn/restore for all peers and markers;
     // verify actual Mover/possession, capsule clearance, input and Y constraints.
     TFunction<bool(const FRequest&, const FSnapshot*)> ApplyAndObserve;
@@ -70,6 +71,9 @@ private:
     bool ObserveBlocks(const FPlan& Plan, const FBlocks& Blocks) const;
     bool DestroyBlocks(FBlocks& Blocks);
     bool VerifyRestore(const FSnapshot& Restore) const;
+    bool VerifyPlayers(const APWGv3SandboxController& Operator, const FRequest& Request,
+        const TSet<FString>& ExpectedPeers, bool bRestore, bool bRequireInput) const;
+    bool CapturePeers(TSet<FString>& Out) const;
     APWGv3SandboxGameMode& Owner;
     FPWGv3SandboxPersistence& Persistence;
     FPWGv3FixtureLifecycle Lifecycle;

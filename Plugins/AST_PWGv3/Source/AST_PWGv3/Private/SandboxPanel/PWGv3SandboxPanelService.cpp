@@ -4,6 +4,10 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "Components/CapsuleComponent.h"
+#include "DefaultMovementSet/CharacterMoverComponent.h"
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -137,12 +141,64 @@ bool FPWGv3SandboxPanelService::VerifyRestore(const FSnapshot& Restore) const
     return Seen>0;
 }
 
+bool FPWGv3SandboxPanelService::CapturePeers(TSet<FString>& Out) const
+{
+    Out.Reset();
+    for(auto It=Owner.GetWorld()->GetPlayerControllerIterator();It;++It)
+    {
+        const auto* PC=Cast<APWGv3SandboxController>(It->Get());
+        const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+        if(!PC || !PC->HasAuthority() || !PS || PS->ConnectionId.IsEmpty() ||
+           PS->PawnEpoch<=0 || !PC->GetPawn() || PC->GetPawn()->GetController()!=PC ||
+           Out.Contains(PS->ConnectionId)) return false;
+        Out.Add(PS->ConnectionId);
+    }
+    return Out.Num()>0 && Out.Num()<=2; // bounded two-player control fixture, not production
+}
+bool FPWGv3SandboxPanelService::VerifyPlayers(const APWGv3SandboxController& Operator,
+    const FRequest& R,const TSet<FString>& ExpectedPeers,bool bRestore,bool bRequireInput) const
+{
+    TSet<FString> Actual;
+    if(!CapturePeers(Actual) || Actual.Num()!=ExpectedPeers.Num()) return false;
+    for(const auto& Id:Actual) if(!ExpectedPeers.Contains(Id)) return false;
+    bool bOperatorSeen=false;
+    for(auto It=Owner.GetWorld()->GetPlayerControllerIterator();It;++It)
+    {
+        const auto* PC=Cast<APWGv3SandboxController>(It->Get());
+        const auto* Pawn=PC->GetPawn();
+        const auto* C=Pawn->FindComponentByClass<UCapsuleComponent>();
+        const auto* M=Pawn->FindComponentByClass<UCharacterMoverComponent>();
+        if(!Pawn->HasAuthority() || !M || !C || C->GetCollisionEnabled()==ECollisionEnabled::NoCollision ||
+           !M->GetPlanarConstraint().bConstrainToPlane ||
+           (bRequireInput && PC->IsMoveInputIgnored())) return false;
+        const FVector L=Pawn->GetActorLocation();
+        const bool bLocal=PC==&Operator;
+        bOperatorSeen|=bLocal;
+        if(L.ContainsNaN() || FMath::Abs(L.Y)>1.0) return false;
+        if(!bRestore && (FMath::Abs(L.X-(R.StartX+(bLocal?0:200)))>1.0 ||
+                         FMath::Abs(L.Z-R.StartZ)>1.0)) return false;
+        // Observe actual collision at the capsule transform. Shrink 0.5 cm to
+        // tolerate contact surfaces, not penetration. F2 validates the oracle.
+        const float Radius=C->GetScaledCapsuleRadius()-0.5f;
+        const float Half=C->GetScaledCapsuleHalfHeight()-0.5f;
+        if(Radius<=0 || Half<Radius) return false;
+        FCollisionQueryParams Q(SCENE_QUERY_STAT(PWGv3F_Capsule),false,Pawn);
+        if(Owner.GetWorld()->OverlapBlockingTestByChannel(C->GetComponentLocation(),
+            C->GetComponentQuat(),C->GetCollisionObjectType(),
+            FCollisionShape::MakeCapsule(Radius,Half),Q,
+            FCollisionResponseParams(C->GetCollisionResponseToChannels()))) return false;
+    }
+    return bOperatorSeen;
+}
+
 // Transaction hooks are intentionally private to the native service.
 struct FPWGv3PanelTransactionHooks
 {
     FPWGv3SandboxPanelService& S;
     APWGv3SandboxGameState& GS;
     const P::Snapshot* Restore;
+    APWGv3SandboxController& Operator;
+    TSet<FString> ExpectedPeers;
     FString OpId;
     double BeginMs=0;
     bool bReset=false;
@@ -155,7 +211,7 @@ struct FPWGv3PanelTransactionHooks
         const auto Count=S.ObservedFixtureCount();
         if(!Count.IsSet() || Count.GetValue()!=S.Owned.Num() ||
             (S.CurrentPlan && !S.ObserveBlocks(*S.CurrentPlan,S.Owned))) return false;
-        return S.Lifecycle.Prepare(R,Restore);
+        return S.CapturePeers(ExpectedPeers) && S.Lifecycle.Prepare(R,Restore);
     }
     bool Begin()
     {
@@ -174,9 +230,10 @@ struct FPWGv3PanelTransactionHooks
         for(auto& A:S.Staged) { if(!A.IsValid()) return false; A->SetFixtureActive(true); }
         return S.Lifecycle.ApplyAndObserve(R,Restore);
     }
-    bool Observe(const F::Request&,const F::Plan& Plan)
+    bool Observe(const F::Request& R,const F::Plan& Plan)
     {
-        return S.ObserveBlocks(Plan,S.Staged) && (!Restore || S.VerifyRestore(*Restore));
+        return S.ObserveBlocks(Plan,S.Staged) && S.VerifyPlayers(Operator,R,ExpectedPeers,Restore!=nullptr,false) &&
+            (!Restore || S.VerifyRestore(*Restore));
     }
     bool Finalize()
     {
@@ -186,7 +243,8 @@ struct FPWGv3PanelTransactionHooks
     {
         const auto Count=S.ObservedFixtureCount();
         if(!Count.IsSet() || Count.GetValue()!=S.Staged.Num() ||
-           !S.ObserveBlocks(Plan,S.Staged) || (Restore && !S.VerifyRestore(*Restore)) ||
+           !S.ObserveBlocks(Plan,S.Staged) || !S.VerifyPlayers(Operator,R,ExpectedPeers,Restore!=nullptr,true) ||
+           (Restore && !S.VerifyRestore(*Restore)) ||
            !GS.CommitFixtureReady(R.Seed,UTF8_TO_TCHAR(F::Name(R.Scene)))) return false;
         S.Owned=MoveTemp(S.Staged);
         S.Staged.Reset();
@@ -227,7 +285,7 @@ F::Status FPWGv3SandboxPanelService::ApplyAuthorized(APWGv3SandboxController& PC
     if(!F::Allowed(Access)) return F::Status::Denied;
     auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
     if(!GS || !GS->HasAuthority()) return F::Status::NotReady;
-    FPWGv3PanelTransactionHooks Hooks{*this,*GS,Restore};
+    FPWGv3PanelTransactionHooks Hooks{*this,*GS,Restore,PC};
     return Transaction.Apply(Access,R,Hooks);
 }
 F::Status FPWGv3SandboxPanelService::Reset(APWGv3SandboxController& PC,const FRequest& R)
@@ -257,6 +315,7 @@ FPWGv3SandboxPanelService::FOperation FPWGv3SandboxPanelService::Save(APWGv3Sand
     std::vector<P::Player> Players;
     if(!Persistence.IsEnabled()) Op=Refused(P::Status::Disabled);
     else if(GS && GS->bFixtureReady && CurrentPlan && !Transaction.IsPoisoned() &&
+            ObservedFixtureCount().IsSet() && ObservedFixtureCount().GetValue()==Owned.Num() &&
             ObserveBlocks(*CurrentPlan,Owned) && Lifecycle.GatherServerPlayers &&
             Lifecycle.GatherServerPlayers(Players))
         Op=Persistence.Save(PC,MoveTemp(Players),CurrentPlan->Marker);
@@ -295,6 +354,8 @@ FPWGv3SandboxPanelService::FOperation FPWGv3SandboxPanelService::Load(APWGv3Sand
 bool FPWGv3SandboxPanelService::Shutdown()
 {
     if(!IsInGameThread() || !Owner.HasAuthority() || IsBusy()) return false;
+    if(auto* GS=Owner.GetWorld()?Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr)
+        if(GS->bFixtureReady && !GS->BeginFixtureReset()) return false;
     bStopped=true;
     const bool bA=DestroyBlocks(Staged),bB=DestroyBlocks(Owned);
     return bA && bB;

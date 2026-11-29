@@ -3,7 +3,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
-#include "UObject/ConstructorHelpers.h"
+#include "PWGv3SandboxGameMode.h"
+#include "Engine/World.h"
 
 APWGv3FixtureBlock::APWGv3FixtureBlock()
 {
@@ -14,31 +15,38 @@ APWGv3FixtureBlock::APWGv3FixtureBlock()
     Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FixtureCube"));
     SetRootComponent(Mesh);
     Mesh->SetMobility(EComponentMobility::Movable);
-    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-    if (Cube.Succeeded()) Mesh->SetStaticMesh(Cube.Object);
-    // Existing A material, no changes to A assets. Mesh default is a visible fallback.
-    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Rock(TEXT("/AST_PWGv3/Materials/M_Rock.M_Rock"));
-    if (Rock.Succeeded()) Mesh->SetMaterial(0, Rock.Object);
     Mesh->SetCollisionProfileName(TEXT("BlockAll"));
     Mesh->SetGenerateOverlapEvents(false);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetVisibility(false);
 }
+void APWGv3FixtureBlock::BeginPlay()
+{
+    Super::BeginPlay();
+    FString Reason;
+    bContextAllowed=APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(),Reason);
+    if (!bContextAllowed) return;
+    // Load only on an actual opted-in fixture instance, not during v2 module/CDO startup.
+    Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+    if(auto* Rock=LoadObject<UMaterialInterface>(nullptr,TEXT("/AST_PWGv3/Materials/M_Rock.M_Rock")))
+        Mesh->SetMaterial(0,Rock);
+    OnRep_Active();
+}
 void APWGv3FixtureBlock::SetFixtureActive(bool bValue)
 {
-    if (!HasAuthority()) return;
+    if (!HasAuthority() || !bContextAllowed) return;
     bActive = bValue;
     OnRep_Active();
     ForceNetUpdate();
 }
 void APWGv3FixtureBlock::OnRep_Active()
 {
-    Mesh->SetVisibility(bActive);
-    Mesh->SetCollisionEnabled(bActive ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+    Mesh->SetVisibility(bActive && bContextAllowed);
+    Mesh->SetCollisionEnabled(bActive && bContextAllowed ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 }
 bool APWGv3FixtureBlock::IsFixtureActive() const
 {
-    return bActive && Mesh && Mesh->IsVisible() &&
+    return bContextAllowed && bActive && Mesh && Mesh->IsVisible() &&
         Mesh->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics;
 }
 bool APWGv3FixtureBlock::HasUsableMesh() const
