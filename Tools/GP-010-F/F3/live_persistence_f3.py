@@ -246,18 +246,34 @@ def launch(role):
     log("launch",role=role,pid=p.pid,enabled=enabled)
     q["initial"]=wait(q,ready,seconds=240)
     require(q["initial"]["state"]["pawn_class"]=="/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C","wrong AST pawn")
-    end=time.monotonic()+120;stable=None;since=0;last_seq=-1;progress=0
+    # MP4: the client was responsive with a fresh gameplay bridge in
+    # independent observations, but the continuous gate timed out.
+    # Preserve the 12s/6 progressing-sample requirement and final eligible
+    # window. Tolerate only transient unavailable reads (not negative state).
+    end=time.monotonic()+180;stable=None;since=0;last_seq=-1;progress=0
+    last_good=0;last_report=0;miss={"window":0,"state":0,"not_ready":0,"gap":0}
     while time.monotonic()<end:
         guard();require(p.poll() is None,"UE exited during window readiness")
-        hh=eligible(q);ss=state(q)
-        if hh and ss and ready(ss):
-            if hh!=stable:stable=hh;since=time.monotonic();last_seq=-1;progress=0
-            if ss["seq"]>last_seq:progress+=1;last_seq=ss["seq"]
-            if time.monotonic()-since>=12 and progress>=6:
+        hh=eligible(q);ss=state(q);now=time.monotonic()
+        if not hh:
+            miss["window"]+=1;stable=None;progress=0
+        elif ss is not None and not ready(ss):
+            miss["not_ready"]+=1;stable=None;progress=0
+        elif ss is None:
+            miss["state"]+=1
+            if stable and now-last_good>3:
+                miss["gap"]+=1;stable=None;progress=0
+        else:
+            if hh!=stable:stable=hh;since=now;last_seq=-1;progress=0
+            if ss["seq"]>last_seq:progress+=1;last_seq=ss["seq"];last_good=now
+            if now-since>=12 and progress>=6 and now-last_good<=1:
                 q["h"]=hh;break
-        else:stable=None;progress=0
+        if now-last_report>=10:
+            log("window_gate",role=role,pid=p.pid,hwnd=hh,progress=progress,
+                fresh=ss is not None,ready=bool(ss and ready(ss)),miss=dict(miss))
+            last_report=now
         time.sleep(.25)
-    require("h" in q,"no stable responsive game HWND")
+    require("h" in q,"no stable responsive game HWND: "+str(miss))
     log("actual_ready",role=role,pid=p.pid,hwnd=q["h"],world_samples=progress,rendered_visible=rendered(q))
     return q
 def eligible(q):
