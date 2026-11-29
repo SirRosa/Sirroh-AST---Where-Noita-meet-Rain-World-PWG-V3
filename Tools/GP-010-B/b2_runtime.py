@@ -12,7 +12,7 @@ from harness import Run, load, unique_json
 from b2_bridge import (MAP, PAWN, GI, SCENARIOS, PANEL_POINTS, retry_read, identity,
                        state_record, scoped, full_pair, canvas_point, click_outcome,
                        validate_runtime_config, proof_extension, probe_records, broker_request,
-                       measurement_settings, measurement_ack, store_transition, new_lifecycle_pair)
+                       measurement_settings, measurement_ack, store_transition, new_lifecycle_pair, render_profile)
 
 UI="Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp"
 # DEC-015 approved shared source as independently verified by conductor/F3.
@@ -646,7 +646,7 @@ class B2Run(Run):
             if role=="client":
                 require((initial["host"]["seed"],initial["host"]["scenario"],initial["host"]["ready_epoch"])==
                         (final["host"]["seed"],final["host"]["scenario"],final["host"]["ready_epoch"]),"client changed host fixture")
-            result["actual_state"]=states;result["before"]="open-before.png";result["during"]="step-000-during.png"
+            result["actual_state"]=states;result["before"]="open-before.png";result["during"]="step-%03d-during.png"%(len(steps)-1)
             result["after"]="close-after.png";result["input_events"]=self.inputs[offset:]
             require(all((path/name).is_file() for name in (result["before"],result["during"],result["after"])),
                     "missing physical capture evidence")
@@ -698,6 +698,8 @@ class B2Run(Run):
                 if operation=="measure_stop":
                     csv=child(a["csv_path"],folder/"csv")
                     require(csv.name==ident+".csv" and csv.is_file(),"unexpected native CSV")
+                    require(render_profile(a.get("actual_render_profile"))==self.benchmark_profiles[role],
+                            "actual render profile drift at capture close")
                     first=csv.stat()
                     require(self.backend.shared_digest(csv)==a["csv_sha256"],"closed CSV hash mismatch")
                     time.sleep(.1);second=csv.stat()
@@ -709,12 +711,17 @@ class B2Run(Run):
     def benchmark(self,command,ident):
         require(self.c["display_profile"]=="benchmark","benchmark requires independent fixed display profile")
         require("F8" not in command.get("keys",[]),"panel cannot be measured as gameplay")
+        self.benchmark_profiles={}
         for role,x in self.children.items():
             i=self.backend.window_info(x["hwnd"],x["process"].pid)
             require(list(i["rect"][2:])==self.c["benchmark_resolution"] and not i["maximized"],"benchmark actual client geometry changed")
             v=self.verify_full(role)
-            actual=v["state"].get("render_profile",{}).get("settings")
-            require(measurement_settings(actual)==measurement_settings(command["settings"]),"native effective settings mismatch")
+            profile=render_profile(v["state"].get("render_profile"))
+            require(profile["settings"]==measurement_settings(command["settings"]),"native effective settings mismatch")
+            self.benchmark_profiles[role]=profile
+        require(all(p==next(iter(self.benchmark_profiles.values())) for p in self.benchmark_profiles.values()),
+                "MP native render profiles differ")
+        self.event("benchmark_profile",id=ident,profiles=self.benchmark_profiles,scene=self.scene,epoch=self.epoch)
         return super().benchmark(command,ident)
 
     def stop_role(self,role):

@@ -241,3 +241,12 @@ def new_lifecycle_pair(rows,prior,operation):
     require(type(a.get("mono_ms")) in (int,float) and type(z.get("mono_ms")) in (int,float)
             and 0<=a["mono_ms"]<=z["mono_ms"],"invalid lifecycle timing")
     return [a,z]
+
+def render_profile(profile):
+    require(isinstance(profile,dict),"missing actual render profile")
+    measurement_settings(profile.get("settings"))
+    require(type(profile.get("window_mode")) is int,"missing actual window mode")
+    require(all(type(profile.get(k)) in (int,float) and math.isfinite(profile[k])
+        for k in ("scalability_resolution_quality","r.ScreenPercentage","r.DynamicRes.OperationMode")),
+        "missing actual render scale/dynamic resolution")
+    return profile

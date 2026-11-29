@@ -1,5 +1,6 @@
-"""B2a synthetic regression tests; never call native OS/input/UE."""
-import tempfile,unittest,json
+"""B2a offline tests: synthetic bridge/OS doubles and real Win32 temporary-file read only. No desktop/input/UE."""
+import tempfile,unittest,json,os
+from unittest.mock import patch
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from core import utc
@@ -119,5 +120,87 @@ class BridgeTests(unittest.TestCase):
         inactive={**self.s,"phase":"unpossess","possessed":False,"input_enabled":False,"pawn_id":""}
         self.assertFalse(scoped(self.read(inactive)))
         with self.assertRaises(RuntimeError):self.read({**inactive,"input_enabled":True})
+
+    def test_runtime_config_and_proof_binding(self):
+        c=self.c
+        c.update(profile="ephemeral",display_profile="observable",bindings=["A","D","SPACE","F8","MOUSE_LEFT"])
+        c["build"]["id"]="d"*64
+        c["build"]["files"]={"Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll":"d"*64}
+        spec={"directory":"synthetic/probe","verified_sha256":"a"*64,"result_sha256":"b"*64}
+        c["preprobes"]={"host:1":spec,"client:1":spec}
+        self.assertIs(validate_runtime_config(c),c)
+        proof={k:c[k] for k in ("profile","display_profile","preprobes","seed","scenario","port","bindings")}
+        proof.update(writer_pilot_reviewed=True,build_files=c["build"]["files"])
+        proof_extension(proof,c)
+        for key,bad in [("profile","unsafe"),("display_profile","unknown"),("bindings",["F8","MOUSE_LEFT","TILDE"]),("preprobes",{"host:1":spec})]:
+            with self.assertRaises(RuntimeError):validate_runtime_config({**c,key:bad})
+        with self.assertRaises(RuntimeError):proof_extension({**proof,"seed":123},c)
+        with self.assertRaises(RuntimeError):proof_extension({**proof,"profile":"persistence"},{**c,"profile":"persistence"})
+    def test_actual_argv_profiles_no_client_pilot(self):
+        from b2_runtime import B2Run
+        x=object.__new__(B2Run)
+        x.c={**self.c,"profile":"persistence","display_profile":"observable"}
+        x.exe=Path("UnrealEditor.exe");x.uproject=Path("Test.uproject");x.work=(0,0,1920,1080)
+        host=x.role_args("host",self.root/"host","n")
+        client=x.role_args("client",self.root/"client","n")
+        self.assertIn("-PWGv3Persistence",host);self.assertIn("-PWGv3D2Pilot",host)
+        self.assertNotIn("-PWGv3Persistence",client);self.assertNotIn("-PWGv3D2Pilot",client)
+        self.assertIn("-PWGv3D2WriterPilot",client);self.assertIn("127.0.0.1:17777",client)
+        x.c.update(profile="ephemeral",display_profile="benchmark",benchmark_resolution=[800,600])
+        args=x.role_args("host",self.root/"host","n")
+        self.assertIn("-ResX=800",args);self.assertNotIn("-PWGv3F2CollisionProbe",args)
+        self.assertNotIn("-PWGv3Persistence",args);self.assertNotIn("-PWGv3D2Pilot",args)
+        self.assertFalse(any("exec" in a.lower() for a in args))
+    def test_full_ready_age_is_epoch_stamp_not_heartbeat(self):
+        saved=self.root/"Saved";saved.mkdir()
+        old=(datetime.now(timezone.utc)-timedelta(seconds=30)).isoformat()
+        full={**self.s,"utc":old,"kind":"input_ready","actual_user_dir":str(self.root),"actual_saved_dir":str(saved),
+              "writer_paths":[str(saved)],"legacy_writers_active":False}
+        writer={"connection_id":"p","pawn_epoch":2,"ready_epoch":0}
+        args=(self.c,"host",42,self.root,"n",(847,SCENARIOS[0]),0,[saved],writer)
+        self.assertTrue(full_pair(full,self.s,*args))
+        with self.assertRaisesRegex(RuntimeError,"stale actual state"):full_pair(full,{**self.s,"utc":old},*args)
+        with self.assertRaises(RuntimeError):full_pair({**full,"utc":"bad"},self.s,*args)
+    def test_manual_focus_mock_hung_advisory_only(self):
+        from b2_runtime import B2Run
+        from test_offline import FakeClock,FakeProcess
+        x=object.__new__(B2Run);clock=FakeClock();x.c={"manual_focus_timeout_s":5}
+        x.children={"host":{"hwnd":99,"process":FakeProcess()}}
+        x.guard=lambda:None;x.event=lambda *args,**kwargs:None
+        class B:
+            fg=77;notices=[];renders=0
+            def owner(self,h):return 42 if h==99 else 0
+            def windows(self,pid):return [99]
+            def foreground(self):return self.fg
+            def rendered(self,h,pid):self.renders+=1;return True
+            def idle_ms(self):return 2000
+            def voice(self,text):self.notices.append(text);self.fg=99
+        x.backend=B()
+        x.eligible=lambda role:{"hwnd":99,"hung_advisory":True,"dpi":96,"rect":(0,0,928,1025)}
+        seq=[10]
+        def observe(role):
+            seq[0]+=1
+            return {**self.s,"seq":seq[0]}
+        x.read_state=observe
+        with patch("b2_runtime.time.monotonic",clock.now),patch("b2_runtime.time.sleep",clock.sleep):
+            x.focus("host","gameplay")
+        self.assertEqual(len(x.backend.notices),1);self.assertEqual(x.backend.fg,99)
+    @unittest.skipUnless(os.name=="nt","Win32 file sharing only")
+    def test_real_windows_share_delete_rename_while_handle_open(self):
+        # Actual Win32 CreateFileW and filesystem operation, no user32 or desktop.
+        import msvcrt
+        from win import Windows
+        target=self.root/"state.json";moved=self.root/"old-state.json";replacement=self.root/"next.json"
+        target.write_bytes(b'{"seq":1}');replacement.write_bytes(b'{"seq":2}')
+        original=msvcrt.open_osfhandle
+        def while_open(handle,flags):
+            os.rename(target,moved)
+            os.rename(replacement,target)
+            return original(handle,flags)
+        backend=object.__new__(Windows)
+        with patch("msvcrt.open_osfhandle",side_effect=while_open):
+            self.assertEqual(backend.shared_bytes(target),b'{"seq":1}')
+        self.assertEqual(backend.shared_bytes(target),b'{"seq":2}')
+        self.assertEqual(moved.read_bytes(),b'{"seq":1}')
 
 if __name__=="__main__":unittest.main(verbosity=2)

@@ -3,9 +3,10 @@ import argparse, hashlib, json, re, subprocess
 from pathlib import Path
 from core import clean_path, require
 
-MANIFEST = "Docs/Stages/GP-010/Tasks/GP-010-B/Manifest.json"
+MANIFEST = "Docs/Stages/GP-010/Tasks/GP-010-B/B2a/Manifest.json"
 ALLOWED = {"Tools/GP-010-B/" + n for n in
-           ("core.py", "win.py", "harness.py", "test_offline.py", "stage.py")}
+           ("core.py", "win.py", "harness.py", "test_offline.py", "stage.py",
+            "b2_bridge.py","b2_runtime.py","test_b2.py")}
 WORKFLOW = ".github/workflows/gp010-b-offline.yml"
 
 def git(repo, *args):

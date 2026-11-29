@@ -2,7 +2,6 @@ name: GP-010-B offline
 on:
   push:
     branches:
-      - work/gp-010-b
       - work/gp-010-b2
 permissions:
   contents: read
@@ -21,7 +20,7 @@ jobs:
       - name: Syntax, manifest and synthetic tests
         run: |
           python3 --version
-          if [[ "$GITHUB_REF" == refs/heads/work/gp-010-b ]]; then python3 Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"; fi
+          python3 Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
           cd Tools/GP-010-B
           python3 -m py_compile *.py
           python3 -m unittest discover -v -p 'test_*.py'
@@ -41,7 +40,7 @@ jobs:
         shell: bash
         run: |
           python --version
-          if [[ "$GITHUB_REF" == refs/heads/work/gp-010-b ]]; then python Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"; fi
+          python Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
           cd Tools/GP-010-B
           python -m py_compile *.py
           python -m unittest discover -v -p 'test_*.py'

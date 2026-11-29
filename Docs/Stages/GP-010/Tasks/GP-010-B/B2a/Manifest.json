@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "task": "GP-010-B2a",
+  "base_main": "05ddfe176b7764b256f468b70b0ce55ec4a23ce3",
+  "baseline_B1": "bcc90e01bb095fde262c97c270e840cff12578b9",
+  "scope": "repo/CI-only; no game or local deployment",
+  "files": [
+    {
+      "repo_path": "Tools/GP-010-B/core.py",
+      "status": "modified",
+      "git_blob": "77a06bf26a8d323cb15fea879bf16550e5bdbf6f",
+      "sha256": "6cd31020cce6f9b9f904577de08b23a652b656c67c4c656b7b95ab0a60d91941",
+      "bytes": 21251,
+      "stage_target": "core.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/win.py",
+      "status": "modified",
+      "git_blob": "16ca4886490953c41706edf133ad979ba9a8d6e3",
+      "sha256": "97dc1c45b62b824b34c078f2200a8567e5cc7f3259dc6df527652ff6f001eb4d",
+      "bytes": 16867,
+      "stage_target": "win.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/harness.py",
+      "status": "modified",
+      "git_blob": "eda7d652c781d263f47d0124cbd7486036035661",
+      "sha256": "e1166af0f6ba33c0a4117512c8e57d26ae341404eecb8ff39001ee5b96e9c403",
+      "bytes": 28093,
+      "stage_target": "harness.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/test_offline.py",
+      "status": "unchanged",
+      "git_blob": "39185c3fb24debbb16b0f0d0a7358248ff552a7f",
+      "sha256": "04af6fd700538c61bebf14628f36af18146023315bc14a0eeae20bc1be3673c7",
+      "bytes": 16774,
+      "stage_target": "test_offline.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/test_b2.py",
+      "status": "added",
+      "git_blob": "83517f0759e549567ae816547671ada98f7e01e6",
+      "sha256": "f329e5a0c884bf81cae854671f855cc29076c1bed1ebc77c8b1b7ecb7620cc2f",
+      "bytes": 14061,
+      "stage_target": "test_b2.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/b2_runtime.py",
+      "status": "added",
+      "git_blob": "7d0eecb9f4ed633f7720a1ae2e49768a8121bdf8",
+      "sha256": "1a5398d0da53ae5114ca49143ae238596b7c69a3efd4219dbb99d20188938825",
+      "bytes": 44666,
+      "stage_target": "b2_runtime.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/b2_bridge.py",
+      "status": "added",
+      "git_blob": "3e792a61d9a8ce3d5c1c17da6a61aa422d6d1361",
+      "sha256": "faf389232582ce8477d7013b057394e75d8ee805642b218d7ceb15d688503174",
+      "bytes": 16095,
+      "stage_target": "b2_bridge.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": "Tools/GP-010-B/stage.py",
+      "status": "modified",
+      "git_blob": "0fce235828fce23f5f4d376442be5cf2986d3914",
+      "sha256": "1c55d68e5380f608b5568082ca917c23ab14c71b248ca62a36ac80e4d539b124",
+      "bytes": 2915,
+      "stage_target": "stage.py",
+      "local_project_target": null
+    },
+    {
+      "repo_path": ".github/workflows/gp010-b-offline.yml",
+      "status": "modified",
+      "git_blob": "69075ea41473ea8f1decedccdd31968a6997c076",
+      "sha256": "5ebf711c55a6f6ae2bfd4956bd2760e8a3070404453df524aed488c2f29a23c8",
+      "bytes": 1495,
+      "stage_target": null,
+      "local_project_target": null
+    }
+  ]
+}
