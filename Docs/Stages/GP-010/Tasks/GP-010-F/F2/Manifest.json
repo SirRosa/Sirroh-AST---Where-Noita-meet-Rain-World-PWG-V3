@@ -61,33 +61,90 @@
   "checkpoint": {
     "source_match": 17,
     "production_saves_match": 3,
-    "active_ue_processes": 0
+    "active_ue_processes": 0,
+    "runner_blobs_match": 6,
+    "runner_syntax": "PASS",
+    "audit": "checkpoint-02-audit.json"
   },
   "private_evidence": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010F2-01/GP-010-F",
   "backup": "preimage-01 and preimage-02, exact SHA checked; user backup untouched",
-  "sp_attempt1": {
-    "pid": 19740,
-    "exit": 0,
-    "hwnd": 5902546,
-    "client_rect": [
-      0,
-      23,
-      1920,
-      1057
-    ],
-    "dpi": 96,
-    "automatic_start": "PASS_SCOPED",
-    "physical_input": "NOT_RUN",
-    "capture": "FAIL mouse obstructed",
-    "seed": 847,
-    "scenario": "GP010A_Control",
-    "pawn_epoch": 2,
-    "ready_epoch": 0,
-    "fixture_count": 2,
-    "persistence_namespace": false
-  },
   "slots": {
     "desktop": "RELEASED",
     "ue": "RESERVED F2; no running UE"
-  }
+  },
+  "sp_attempts": [
+    {
+      "pid": 19740,
+      "exit": 0,
+      "hwnd": 5902546,
+      "client_rect": [
+        0,
+        23,
+        1920,
+        1057
+      ],
+      "dpi": 96,
+      "automatic_start": "PASS_SCOPED",
+      "physical_input": "NOT_RUN",
+      "capture": "FAIL mouse obstructed",
+      "seed": 847,
+      "scenario": "GP010A_Control",
+      "pawn_epoch": 2,
+      "ready_epoch": 0,
+      "fixture_count": 2,
+      "persistence_namespace": false
+    },
+    {
+      "attempt": 2,
+      "pid": 7980,
+      "exit": 0,
+      "automatic_start": "PASS_SCOPED",
+      "physical_input": "NOT_RUN",
+      "failure": "owned window not foreground; no input"
+    },
+    {
+      "attempt": 3,
+      "pid": 26596,
+      "exit": 0,
+      "automatic_start": "PASS_SCOPED",
+      "physical_input": "NOT_RUN",
+      "failure": "owned window not foreground/idle; no input"
+    }
+  ],
+  "fresh_probes": [
+    {
+      "role": "standalone",
+      "attempt": 4,
+      "pid": 21872,
+      "probe_bytes": 2206,
+      "exit": 0,
+      "unused": true
+    },
+    {
+      "role": "standalone",
+      "attempt": 5,
+      "pid": 4480,
+      "probe_bytes": 2206,
+      "exit": 0,
+      "unused": true
+    },
+    {
+      "role": "host",
+      "attempt": 1,
+      "pid": 26768,
+      "probe_bytes": 2206,
+      "exit": 0,
+      "unused": true
+    },
+    {
+      "role": "client",
+      "attempt": 1,
+      "pid": 5876,
+      "probe_bytes": 2206,
+      "exit": 0,
+      "unused": true
+    }
+  ],
+  "runner_commit": "d337ec47c11fa53c5e6c9e2cdaa28a931fac07c0",
+  "blocker": "Windows foreground activation denied; bounded manual focus request did not establish safe foreground. No physical input delivered."
 }
