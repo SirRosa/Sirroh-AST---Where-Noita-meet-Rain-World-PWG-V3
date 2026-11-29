@@ -120,7 +120,8 @@ def click_outcome(s,prior,key):
     if not isinstance(status,str):return None
     if key in ("Save","Load","Reset"):
         if status.startswith(key+": "):return status
-        if status.startswith(("DENIED","NOT_READY","CONFLICT","BUSY","DISABLED","IO_ERROR","APPLY_FAILED")):return status
+        if key=="Reset" and status.startswith("APPLIED:"):return status
+        if status.startswith(("DENIED","NOT_READY","CONFLICT","BUSY","DISABLED","IO_ERROR","APPLY_FAILED","ROLLBACK_FAILED","BAD_REQUEST","BAD_ID","BAD_DATA","BAD_PATH","CORRUPT","NOT_FOUND")):return status
         return None
     return status
 
@@ -149,6 +150,9 @@ def proof_extension(proof,c):
     require(proof.get("profile")==c["profile"] and proof.get("display_profile")==c["display_profile"]
             and proof.get("preprobes")==c["preprobes"],"approval does not bind profile/preprobes")
     require(proof.get("writer_pilot_reviewed") is True,"D2 observer not reviewed")
+    require(proof.get("seed")==c["seed"] and proof.get("scenario")==c["scenario"] and
+            proof.get("port")==c["port"] and proof.get("build_files")==c["build"]["files"] and
+            proof.get("bindings")==c["bindings"],"approval does not bind candidate launch configuration")
     if c["display_profile"]=="benchmark":
         require(proof.get("benchmark_resolution")==c["benchmark_resolution"],"benchmark approval mismatch")
     if c["profile"]=="persistence":
@@ -158,6 +162,8 @@ def probe_records(verified,result,root,c,role,attempt,raw_hash):
     require(verified.get("exit")==0 and verified.get("role")==role and verified.get("attempt")==attempt and
             verified.get("dll_sha")==c["build"]["id"] and clean_path(verified["root"])==clean_path(root)
             and verified.get("production_saves_match") is True,"preprobe mismatch")
+    require(type(verified.get("pid")) is int and verified["pid"]>0 and result.get("pid")==verified["pid"]
+            and isinstance(result.get("world"),str) and result["world"].startswith("/Temp/"),"preprobe process/world mismatch")
     require(all(result.get(k) is True for k in ("save","load","payload","delete")) and
             clean_path(result["root"])==clean_path(root/"Saved") and
             child(result["physical_file"],root/"Saved"/"SaveGames").parent==root/"Saved"/"SaveGames" and

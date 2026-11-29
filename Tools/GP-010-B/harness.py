@@ -426,7 +426,7 @@ class Run:
                     write_json(self.root/"after-private.json",after)
                     integrity="PASS" if self.before==after else "FAIL"
                 except BaseException as e:integrity="BLOCKED";failures.append(str(e))
-            if failures or remaining or integrity in ("FAIL","BLOCKED") or any(r["status"]=="FAIL" for r in self.results):self.status="FAIL"
+            if failures or remaining or integrity in ("FAIL","BLOCKED") or any(r["status"]=="FAIL" for r in self.results) or any(x["exit"]!=0 for x in self.exits):self.status="FAIL"
             elif any(r["status"]=="BLOCKED" for r in self.results):self.status="BLOCKED"
             write_json(self.root/"result.json",{"status":self.status,"error":self.error,"cleanup_errors":failures,
                        "owned_remaining":remaining,"exits":self.exits,"integrity":integrity,
