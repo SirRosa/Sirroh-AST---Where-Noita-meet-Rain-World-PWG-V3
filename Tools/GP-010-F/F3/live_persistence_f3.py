@@ -374,8 +374,18 @@ def toggle(q,want,label):
     save_state(q,label,s);capture(q,label);return s
 def click(q,key,x,y,label,pred=lambda s:True,screen=True):
     inp=focus(q);b=wait(q,lambda s:s["state"]["panel_open"]);seq=panel(b)["click_sequence"]
-    _,_,cw,ch=w.rect(q["h"]);scale=min(1.,cw/500.,ch/700.)
-    inp.focus();w.move(q["h"],round(x*scale),round(y*scale));time.sleep(.12)
+    _,_,cw,ch=w.rect(q["h"])
+    # Actual MP attempt3 capture: 928x1025 client, centered 928x522
+    # camera-constrained 16:9 canvas (not full HWND); HUD scale uses canvas.
+    # Preserve the already verified SP mapping; MP only changes click mapping.
+    if a.mode=="mp":
+        vw=min(cw,ch*16/9);vh=min(ch,cw*9/16)
+        ox=(cw-vw)/2;oy=(ch-vh)/2
+    else:vw,vh,ox,oy=cw,ch,0,0
+    scale=min(1.,vw/500.,vh/700.)
+    px,py=round(ox+x*scale),round(oy+y*scale)
+    log("hitbox_mapping",role=q["role"],key=key,client=[cw,ch],canvas=[ox,oy,vw,vh],scale=scale,point=[px,py])
+    inp.focus();w.move(q["h"],px,py);time.sleep(.12)
     inp.hold(["MOUSE_LEFT"],.07)
     s=wait(q,lambda s:s["state"]["panel_open"] and panel(s)["click_sequence"]>seq and panel(s)["last_click"]==key and pred(s),seconds=30)
     save_state(q,label,s)
