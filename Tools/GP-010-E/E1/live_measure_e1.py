@@ -15,7 +15,9 @@ ap.add_argument("--commit",required=True)
 ap.add_argument("--dll-sha",required=True)
 ap.add_argument("--mode",choices=("sp","mp"),required=True)
 ap.add_argument("--attempt",type=int,required=True)
+ap.add_argument("--mixed-only",action="store_true")
 a=ap.parse_args()
+require(not a.mixed_only or a.mode=="sp","mixed test standalone only")
 require(re.fullmatch(r"[A-Za-z0-9_-]{1,80}",a.run) and 1<=a.attempt<=99,"bad run/attempt")
 P=a.project.absolute()
 R=P/"Saved"/"ChatGPT"/"PWGv3"/"GP-010"/a.run/"GP-010-E"
@@ -30,7 +32,7 @@ def guard():
     require(len(before)==3 and now==before,"production save drift")
 guard()
 require(w.shared_digest(DLL)==a.dll_sha and not w.busy(),"DLL mismatch or UE slot occupied")
-OUT=R/(f"measure-{a.mode}-{a.attempt}");OUT.mkdir(exist_ok=False)
+OUT=R/(f"measure-{a.mode}-{a.attempt}" + ("-mixed" if a.mixed_only else ""));OUT.mkdir(exist_ok=False)
 owned=[]
 events=[]
 def log(kind,**data):
@@ -366,8 +368,58 @@ def validate_csv(q,ident,v):
     result=dict(csv=parsed,metrics=metrics,ack=v)
     (OUT/(q["role"]+"-"+ident+"-parsed.json")).write_text(json.dumps(result,indent=2))
     log("csv_verified",role=q["role"],interval=ident,frames=win["frame_count"],sha256=v["csv_sha256"],cpu=metrics["local"]["TelemetryCpuMs"],network=metrics["network_status"])
+def mixed_only(q):
+    layout()
+    s=observe(q,"mixed-fixture",lambda s:s["state"]["fixture_ready"] and s["state"]["grounded"])
+    previous=observe_writers(q,"mixed-writer")
+    s=wait(q,lambda s:ready(s) and s["state"].get("render_profile",{}).get("settings"))
+    settings=s["state"]["render_profile"]["settings"]
+    log("mixed_profile",profile=s["state"]["render_profile"])
+    # Actual capture cost measured only for a single verified screenshot.
+    inp=focus(q)
+    v=request(q,"capture-observed","measure_start","telemetry_capture",settings)
+    wall=time.perf_counter();cpu=time.process_time()
+    capture(q,"during-measurement")
+    require((OUT/"during-measurement.png").is_file(),"capture absent")
+    log("actual_capture_cost",wall_ms=(time.perf_counter()-wall)*1000,cpu_ms=(time.process_time()-cpu)*1000)
+    time.sleep(2)
+    stop=request(q,"capture-observed","measure_stop","telemetry_capture",settings)
+    require(stop["actual_render_profile"]==v["actual_render_profile"],"render drift")
+    validate_csv(q,"capture-observed",stop)
+    # Deliberately open a real panel during a different valid interval.
+    focus(q)
+    request(q,"mixed-menu","measure_start","baseline",settings)
+    inp.hold(["F8"],.07)
+    menu=wait(q,lambda s:s["phase"]=="panel" and s["state"]["panel_open"] and not s["input_enabled"],seconds=20)
+    end=time.monotonic()+3
+    while (q["bridge"]/"input-ready.json").exists() and time.monotonic()<end:time.sleep(.1)
+    require(not (q["bridge"]/"input-ready.json").exists(),"stale full-ready in panel")
+    save_state(q,"mixed-panel-open",menu);capture(q,"mixed-panel-open")
+    require((OUT/"mixed-panel-open.png").is_file(),"panel capture absent")
+    neg=request(q,"mixed-menu","measure_stop","baseline",settings,"FAIL")
+    require(neg["window"]["contains_menu"] is True and neg["window"]["phase"]=="invalid" and neg["e_world_hooks_at_close"]==0 and neg["metrics_io_error"] is False,"wrong negative reason")
+    # Closed invalid CSV remains evidence only, not a gameplay series.
+    csv=Path(neg["csv_path"]);require(csv==q["bridge"]/"csv"/"mixed-menu.csv" and w.shared_digest(csv)==neg["csv_sha256"],"invalid CSV hash mismatch")
+    log("mixed_rejected",menu=True,frames=neg["window"]["frame_count"],sha256=neg["csv_sha256"])
+    focus(q);inp.hold(["F8"],.07)
+    after=wait(q,lambda s:ready(s) and not s["state"]["panel_open"],seconds=20)
+    end=time.monotonic()+20
+    while time.monotonic()<end:
+        guard()
+        try:new=read_shared(q["bridge"]/"input-ready.json")
+        except (OSError,ValueError):time.sleep(.1);continue
+        require(new["kind"]=="input_ready" and new["pid"]==q["p"].pid and new["nonce"]==q["nonce"] and new["player_id"]==previous["player_id"] and new["pawn_epoch"]==previous["pawn_epoch"] and new["ready_epoch"]==previous["ready_epoch"],"republished identity mismatch")
+        require(new["writer_paths"]==previous["writer_paths"] and new["input_enabled"] and new["legacy_writers_active"] is False,"republished writer mismatch")
+        require(not list((q["root"]/"Saved"/"SaveGames").rglob("*.sav")) and not (q["root"]/"Saved"/"PWGv3Persistence").exists(),"unexpected role writer")
+        require(after["pawn_epoch"]==new["pawn_epoch"] and after["ready_epoch"]==new["ready_epoch"],"epoch mismatch")
+        save_state(q,"mixed-panel-close",after);save_state(q,"mixed-republished-ready",new)
+        log("mixed_ready_republished",pawn_epoch=new["pawn_epoch"],ready_epoch=new["ready_epoch"])
+        return
+    raise RuntimeError("full-ready not republished")
 def run():
     launch("standalone" if a.mode=="sp" else "host")
+    if a.mixed_only:
+        mixed_only(owned[0]);return
     if a.mode=="mp":
         host=owned[0]
         cmd=f"Get-NetUDPEndpoint -OwningProcess {host['p'].pid} -ErrorAction Stop | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"
