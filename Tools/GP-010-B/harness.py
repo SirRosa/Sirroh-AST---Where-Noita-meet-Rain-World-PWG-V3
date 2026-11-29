@@ -8,6 +8,16 @@ from core import *
 
 def load(p):
     return json.loads(Path(p).read_text(encoding="utf-8-sig"))
+def load_status(p):
+    # The supervisor status is a replace-in-place publication, not a config.
+    # Readers use the same bounded share-delete protocol as native bridge reads.
+    if os.name=="nt":
+        from win import Windows
+        from b2_bridge import retry_read
+        v=retry_read(p,Windows().shared_bytes)
+        require(v is not None,"supervisor status unavailable")
+        return v
+    return load(p)
 def read_optional(p):
     if not p.exists():return None
     clean_path(p);return load(p)
@@ -54,8 +64,9 @@ class Run:
             write_json(self.root/"status.json",{"version":VERSION,"run_id":self.c["run_id"],
                 "session_nonce":self.nonce,"supervisor_pid":os.getpid(),"utc":utc(),"status":self.status,
                 "roles":{r:{"pid":x["process"].pid,"hwnd":x.get("hwnd"),"nonce":x["nonce"],
-                           "attempt":x["attempt"],"root":str(x["root"])} for r,x in self.children.items()}})
-            self.last_beat=now
+                           "attempt":x["attempt"],"root":str(x["root"])} for r,x in self.children.items()}},
+                       status_publication=True)
+            self.last_beat=time.monotonic()
     def protected(self,full):
         paths=set(KNOWN_WRITERS)|set(self.c["protected_paths"])
         if not full:paths={"Saved/SaveGames"}
@@ -440,17 +451,22 @@ class Run:
                 except BaseException as e:integrity="BLOCKED";failures.append(str(e))
             if failures or remaining or integrity in ("FAIL","BLOCKED") or any(r["status"]=="FAIL" for r in self.results) or any(x["exit"]!=0 for x in self.exits):self.status="FAIL"
             elif any(r["status"]=="BLOCKED" for r in self.results):self.status="BLOCKED"
+            try:self.heartbeat(True)
+            except Exception as e:
+                failures.append("terminal status publication: "+str(e))
+                self.status="FAIL"
+                self.event("terminal_status_publication_failure",message=str(e))
             write_json(self.root/"result.json",{"status":self.status,"error":self.error,"cleanup_errors":failures,
                        "owned_remaining":remaining,"exits":self.exits,"integrity":integrity,
                        "gameplay_tests":[{"id":r["id"],"status":r["status"]} for r in self.results],
                        "runtime_result_not_stage_acceptance":True,"ended":utc()})
-            self.heartbeat(True);write_json(self.root/"index.json",evidence_index(self.root))
+            write_json(self.root/"index.json",evidence_index(self.root))
         return 0 if self.status=="COMPLETE" and all(r["status"]=="PASS" for r in self.results) else 1
 
 def submit(root,ident,command):
     """No process access, no input, no PID adoption. Requires live supervisor heartbeat."""
     root=clean_path(root);token(ident)
-    status=load(root/"status.json")
+    status=load_status(root/"status.json")
     stamp=datetime.fromisoformat(status["utc"])
     age=(datetime.now(timezone.utc)-stamp).total_seconds()
     require(status["status"]=="READY" and 0<=age<=5,"supervisor not freshly ready; do not adopt stale PID")
@@ -473,7 +489,7 @@ def main():
     root=run_root(a.project,a.run)
     if a.op=="submit":submit(root,a.id,load(a.command))
     else:
-        status=load(root/"status.json")
+        status=load_status(root/"status.json")
         age=(datetime.now(timezone.utc)-datetime.fromisoformat(status["utc"])).total_seconds()
         require(status["status"] in ("STARTING","READY","BUSY") and 0<=age<=5,"no current supervisor")
         unique_json(root/"stop.flag",{"utc":utc(),"session_nonce":status["session_nonce"]})

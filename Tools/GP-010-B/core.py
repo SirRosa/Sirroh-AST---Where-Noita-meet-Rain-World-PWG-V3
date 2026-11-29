@@ -1,5 +1,5 @@
 """GP-010-B contract, platform independent. No Unreal imports."""
-import csv, hashlib, json, math, os, re, stat, time
+import csv, hashlib, json, math, os, re, secrets, stat, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,14 +31,25 @@ def digest(path):
     with Path(path).open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
-def write_json(path, value):
+def write_json(path, value, *, status_publication=False):
     path = Path(path)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    # Unique status temporary files preserve a failed publication and allow
+    # final evidence to be written without adopting or deleting that file.
+    tmp = (path.with_name(path.name+".tmp-"+secrets.token_hex(8))
+           if status_publication else path.with_suffix(path.suffix + ".tmp"))
     with tmp.open("x", encoding="utf-8") as f:
         json.dump(value, f, indent=2, allow_nan=False)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    for attempt in range(6 if status_publication else 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError as e:
+            if (not status_publication or getattr(e,"winerror",None) not in (5,32,33)
+                    or attempt==5):
+                raise
+            time.sleep(.025)
 
 def append(path, value):
     with Path(path).open("a", encoding="utf-8") as f:

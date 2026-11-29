@@ -104,4 +104,63 @@ class MetadataB2bTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"symlink/reparse point"):
                 metadata(root)
 
+class StatusPublicationTests(unittest.TestCase):
+    def test_bounded_transient_replace_retry(self):
+        from core import write_json
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"status.json";p.write_text('{"old":true}')
+            real=os.replace;calls=[]
+            def replace(a,b):
+                calls.append(a)
+                if len(calls)<3:
+                    e=PermissionError("synthetic sharing failure");e.winerror=5;raise e
+                real(a,b)
+            with patch("core.os.replace",replace),patch("core.time.sleep"):
+                write_json(p,{"new":True},status_publication=True)
+            self.assertEqual(len(calls),3)
+            self.assertEqual(json.loads(p.read_text()),{"new":True})
+            self.assertEqual(list(p.parent.glob("status.json.tmp-*")),[])
+
+    def test_exhaustion_preserves_failed_tmp_and_next_publish(self):
+        from core import write_json
+        import json
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"status.json";p.write_text('{"old":true}')
+            e=PermissionError("synthetic permanent sharing failure");e.winerror=5
+            with patch("core.os.replace",side_effect=e) as replace,patch("core.time.sleep"):
+                with self.assertRaises(PermissionError):
+                    write_json(p,{"failed":True},status_publication=True)
+                self.assertEqual(replace.call_count,6)
+            temps=list(p.parent.glob("status.json.tmp-*"))
+            self.assertEqual(len(temps),1)
+            self.assertEqual(json.loads(p.read_text()),{"old":True})
+            write_json(p,{"terminal":True},status_publication=True)
+            self.assertEqual(json.loads(temps[0].read_text()),{"failed":True})
+            self.assertEqual(json.loads(p.read_text()),{"terminal":True})
+
+    def test_nonsharing_error_not_retried(self):
+        from core import write_json
+        with tempfile.TemporaryDirectory() as d:
+            e=OSError("other failure");e.winerror=87
+            with patch("core.os.replace",side_effect=e) as replace:
+                with self.assertRaises(OSError):
+                    write_json(Path(d)/"status.json",{},status_publication=True)
+                self.assertEqual(replace.call_count,1)
+
+    @unittest.skipUnless(os.name=="nt","actual Windows sharing")
+    def test_actual_windows_reader_transient_contention(self):
+        from core import write_json
+        from harness import load_status
+        import threading,time
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"status.json"
+            write_json(p,{"old":True},status_publication=True)
+            handle=p.open("rb")
+            release=threading.Timer(.06,handle.close)
+            release.start()
+            try:write_json(p,{"new":True},status_publication=True)
+            finally:release.join();handle.close()
+            self.assertEqual(load_status(p),{"new":True})
+
 if __name__=="__main__":unittest.main()

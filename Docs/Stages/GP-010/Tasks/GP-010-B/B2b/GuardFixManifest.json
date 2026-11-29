@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "task": "GP-010-B2b guard scheduling correction",
-  "base": "2d3726c43d3ac24758cc2dba3c79a6b3bcbf9589",
+  "task": "GP-010-B2b guard and status publication corrections",
+  "base": "27532c3fcd9d4e28d9122b08bb047fd861de64c2",
   "historical_b2a": "d963ee63d8a477b2d521a873597bed5b01a91f84",
-  "status": "CANDIDATE_OFFLINE_ONLY; no live approval",
+  "status": "CANDIDATE_OFFLINE_TESTED; delegated live validation pending",
   "files": [
     {
       "repo_path": "Tools/GP-010-B/core.py",
       "stage_target": "core.py",
-      "bytes": 21733,
-      "sha256": "c316044096c31eab9c554a9062574efba6dfc419b5a9853c7e4e9ad855fa9936",
-      "git_blob": "860475c6f80cbc00e13d396f7f399618c6af2799"
+      "bytes": 22317,
+      "sha256": "723d9f707d776d9cad22b35b4551f7835233f5b8f11f189c98036e9eeaf08999",
+      "git_blob": "18d618a3004895d4780cbe5ed42e7f0a45856cc1"
     },
     {
       "repo_path": "Tools/GP-010-B/win.py",
@@ -22,9 +22,9 @@
     {
       "repo_path": "Tools/GP-010-B/harness.py",
       "stage_target": "harness.py",
-      "bytes": 28704,
-      "sha256": "b5aab8146083232ce19e6b45a54a65343872c736faa07788c3bd4650c48a7724",
-      "git_blob": "9eb56184bf66cee889a17d647a9449a93ac13bc9"
+      "bytes": 29437,
+      "sha256": "88f475c92b7bb59662a2f6259117b1431e6e05e46980121f3e4285bf0fd4904c",
+      "git_blob": "256aaa7664740c9076958f6a575df7007984640f"
     },
     {
       "repo_path": "Tools/GP-010-B/test_offline.py",
@@ -64,9 +64,9 @@
     {
       "repo_path": "Tools/GP-010-B/test_guard_b2b.py",
       "stage_target": "test_guard_b2b.py",
-      "bytes": 4939,
-      "sha256": "370e4d5ef7c36a5327d8e6f560a30a304e12dc714d4719e4af05df3245a825a4",
-      "git_blob": "4314827af950d6bd70fefabcd3276c98b3ba7085"
+      "bytes": 7892,
+      "sha256": "cb08a4492ca8edfa2b442b12860c62e32e78cdc942bc72f9f857380f865ff052",
+      "git_blob": "30ab85b04eb88027042e84350057e3a82607cfb9"
     },
     {
       "repo_path": ".github/workflows/gp010-b-offline.yml",
