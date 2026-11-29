@@ -3,17 +3,17 @@
   "run": "20261129-GP010F2-01",
   "status": "PARTIAL_CHECKPOINT",
   "base": "bf62c8bd9cf0f73999b974c72ac134510e4ae4f8",
-  "build_commit": "ba876dccf55c926e6053cf562f00d3f4e8a64758",
-  "build_sha256": "ecd78dde5fdd28892ec6669bbbf99728bf443abe842cd277e9ac369ef879afcd",
+  "build_commit": "96de5b5a5b202a3faa3135ef658abb02e9fdd34e",
+  "build_sha256": "d9c1018543e6f80067707dc30060a7a7914f68dfb5864012f9781b3387c3aaa2",
   "ue": "5.8.1 CL 56057345",
   "files": [
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
-      "base_blob": "566d5cac6de90caa1ca2c190d7863631eda7c23e",
-      "blob": "d7da8359a8b3b2be0fadb763ed527fdbec1e4770",
+      "base_blob": "9418b4164ebf005a296dfdf34c0f699219b0d04e",
+      "blob": "f8b6293046e940ae5693c4b0686fd1d6ff91018a",
       "base": "f3d867505802fdaeacabdd862ab8a22f71aabe1289378a1b0f58a649cb3b8470",
-      "sha256": "417591cd5d6307804fb9d6d74db24ec7f58489086adef7012497f0483030344a",
-      "bytes": 47239
+      "sha256": "8639c13cf0c827dfe34ad2351daf660714a72166cf48d6b6ee212de670b84a1f",
+      "bytes": 51687
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
@@ -32,10 +32,11 @@
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "base_blob": "a42ca99704e3c9e96891869ffb425555619e1b6c",
+      "blob": "14b9bd8d8dd71947c82113c1ce821bd78db19b2b",
       "base": "cbb2324f8b2ba27bd95722ea50aab42584c68fb763013d437581b65f68e5f9be",
-      "blob": "a42ca99704e3c9e96891869ffb425555619e1b6c",
-      "sha256": "71c8b293102d8df1e06207044f32fb823f9eccd0ab4d5d380b8ffec95318ac5c",
-      "bytes": 5552
+      "sha256": "5e6dc48b9b84902134dae0533bb320a810fb04957feb72b76f73cb1630ea817b",
+      "bytes": 5627
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h",
@@ -62,11 +63,11 @@
     "source_match": 17,
     "production_saves_match": 3,
     "active_ue_processes": 0,
-    "audit": "checkpoint-03-audit.json",
+    "audit": "checkpoint-05-audit.json",
     "runner_syntax": "PASS"
   },
   "private_evidence": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010F2-01/GP-010-F",
-  "backup": "preimage-01/02/03 exact source preimages, user backup untouched",
+  "backup": "preimage-01/02/03/04/05 exact source preimages, user backup untouched",
   "slots": {
     "desktop": "RELEASED",
     "ue": "RESERVED F2; no running UE"
@@ -113,28 +114,28 @@
   "fresh_probes": [
     {
       "role": "standalone",
-      "attempt": 8,
+      "attempt": 13,
       "probe_bytes": 2206,
       "exit": 0,
       "unused": true
     },
     {
       "role": "host",
-      "attempt": 2,
+      "attempt": 3,
       "probe_bytes": 2206,
       "exit": 0,
       "unused": true
     },
     {
       "role": "client",
-      "attempt": 2,
+      "attempt": 3,
       "probe_bytes": 2206,
       "exit": 0,
       "unused": true
     }
   ],
-  "runner_commit": "5466e521687fe9d45e5454b3fbc6d718230c9c58",
-  "blocker": "Actual A/D movement absent before first panel in attempt9; physical movement works after reset at default start, but failed in attempt7 with different start. Root cause not isolated.",
+  "runner_commit": "8b2b7719ac6ccf268f9710d90eab6d667c795580",
+  "blocker": "Remaining physical persistence SP and MP tests NOT_RUN; F2 overall PARTIAL.",
   "new_attempts": [
     {
       "attempt": 4,
@@ -181,6 +182,65 @@
           198.053
         ]
       }
+    },
+    {
+      "attempt": 10,
+      "pid": 25244,
+      "exit": 0,
+      "physical_clicks": 5,
+      "screenshots": 20,
+      "movement": {
+        "baseline": [
+          false,
+          false
+        ],
+        "after_panel": [
+          false,
+          false
+        ],
+        "after_reset": [
+          true,
+          true
+        ],
+        "changed_start": [
+          false,
+          false
+        ]
+      },
+      "failure": "physical movement differential failed"
+    },
+    {
+      "attempt": 11,
+      "pid": 22256,
+      "exit": 0,
+      "physical_clicks": 5,
+      "screenshots": 20,
+      "input_chain": "key and IA_Move present; yaw 0/180 yields Y; yaw -90 yields X",
+      "failure": "physical movement differential failed"
+    },
+    {
+      "attempt": 12,
+      "pid": 26912,
+      "exit": 0,
+      "physical_clicks": 16,
+      "screenshots": 42,
+      "control_resets": 3,
+      "climb_resets": 3,
+      "all_movement_pass": true,
+      "initial_y_drift": 0,
+      "failure": "test runner ZMinus coordinate was ZPlus; rollback not executed"
+    },
+    {
+      "attempt": 14,
+      "pid": 24276,
+      "exit": 0,
+      "runner_exit": 0,
+      "physical_clicks": 26,
+      "screenshots": 15,
+      "rollback": "PASS_SCOPED",
+      "recovery_movement_cm": 410.826,
+      "failure": null
     }
-  ]
+  ],
+  "focus": "User confirms all previous successful focus activations were manual; no automatic focus claim. New SP runner logs existing foreground without attributing it to automation; voice request if absent."
 }
