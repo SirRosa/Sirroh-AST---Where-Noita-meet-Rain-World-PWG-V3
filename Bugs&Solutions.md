@@ -87,3 +87,7 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 - Commit poprawki / checkpoint / backup:
 - Test regresji, rzeczywisty wynik i pozostałe ograniczenia:
 - Odbiór użytkownika (jeżeli wymagany):
+
+## GP-010 — B1
+- REF-GP010-02 — B1 bcc90e01bb095fde262c97c270e840cff12578b9 VERIFIED OFFLINE; Actions 46212754102 Windows 32/32, Linux 31/31 applicable + 1 ABI skip, manifest 6/6 oba. Pierwotny CI FAIL przed jobs, przyczyna nieustalona; końcowe CI SUCCESS. Nie promować do live PASS. B2 Contract.md / B2-Integration.md: OS SendInput/focus race, owned Job/capture/DPI i rzeczywiste rooty wymagają live testów, nie nowej offline rewizji bez konkretnego dowodu. Polling protection nie jest kernel I/O; zmierzyć narzut.
+- RISK-GP010-02 — OPEN / rzeczywista niezgodność gate A (A-specific root) z B roles/attempt; native GI w argv B nieustalony. C właściciel dopasowania gate i native identity/state; B właściciel ewentualnych zmian harnessu; przed B2/E wymagany faktyczny early isolation proof (nie samo approval JSON), AST Pawn i native bridge. Nie obchodzić gate ani nie uruchamiać produkcyjnych writerów. DEC-015 zatwierdza tylko minimalną izolację shared UI; inne shared zmiany wymagają zgody.

@@ -1,0 +1,46 @@
+name: GP-010-B offline
+on:
+  push:
+    branches:
+      - work/gp-010-b
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact public source revision
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Syntax, manifest and synthetic tests
+        run: |
+          python3 --version
+          python3 Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
+          cd Tools/GP-010-B
+          python3 -m py_compile core.py win.py harness.py test_offline.py stage.py
+          python3 -m unittest -v test_offline
+  windows-abi:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact public source revision
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Offline manifest and synthetic tests including Win64 ABI
+        shell: bash
+        run: |
+          python --version
+          python Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
+          cd Tools/GP-010-B
+          python -m py_compile core.py win.py harness.py test_offline.py stage.py
+          python -m unittest -v test_offline
