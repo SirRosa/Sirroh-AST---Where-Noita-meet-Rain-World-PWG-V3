@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(GP010F LANGUAGES CXX)
+enable_testing()
+add_executable(test_fixture test_fixture.cpp)
+target_compile_features(test_fixture PRIVATE cxx_std_17)
+target_include_directories(test_fixture PRIVATE ../../Plugins/AST_PWGv3/Source/AST_PWGv3/Public)
+add_test(NAME fixture_core COMMAND test_fixture)

@@ -1,0 +1,361 @@
+{
+  "run": "20261129-GP010C2-01",
+  "status": "VERIFIED_SCOPED_PARTIAL",
+  "base": "3aa308d7d1a4e5446c1d9b32980ed05423067e6b",
+  "branch": "work/gp-010-c2",
+  "runtime_build_commit": "e9258ada1db960d2f043632d58d0d699831c44cf",
+  "dll_sha256": "b5d2a0ecba3e41e0e17db256f5eecb5bd9eff027add45a1150559374d34b874c",
+  "source_blobs": {
+    "cpp": "05cbd7334754789c1cc65a1f33d52e76d8691d19",
+    "header": "2f0cd41cc42644ba8afe59bb79789bc0924687e6"
+  },
+  "ui_metadata_correction": {
+    "historical_run": "20261129-GP010C-01",
+    "historical_manifest": "final-artifacts-private.json",
+    "old_git_blob": "0dc8a52e019fa343b2d7acbf397e4edacbf6cfa4",
+    "correct_git_blob": "fc365214b0a5498607014c12068c0a3553d724b3",
+    "local_verified": true,
+    "historical_evidence_modified": false
+  },
+  "preflight": {
+    "protected_count": 2272,
+    "diff_from_C1": 0,
+    "production_saves_match": true
+  },
+  "python": {
+    "version": "3.12.10",
+    "bits": 64,
+    "pillow": "13.0.0",
+    "isolated_outside_project": true
+  },
+  "negative": {
+    "initial_runner_exit": 1,
+    "initial_no_opt_in": {
+      "pid": 12220,
+      "forced": true,
+      "exit": 1,
+      "status": "FAIL_TIMEOUT"
+    },
+    "clean_denials": [
+      {
+        "case": "wrong-expected",
+        "pid": 15220,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "bad-attempt",
+        "pid": 24188,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "bad-role",
+        "pid": 5256,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "wrong-bridge",
+        "pid": 14632,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "client-host",
+        "pid": 8388,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "standalone-listen",
+        "pid": 23972,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "no-opt-in-retry",
+        "pid": 13712,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      }
+    ]
+  },
+  "positive": "PASS_SCOPED_SP_MP",
+  "SP": {
+    "status": "PASS_SCOPED",
+    "pid": 20768,
+    "runner": 23632,
+    "exit": 0,
+    "left_delta_cm": -149.9995400534947,
+    "right_delta_cm": 426.3025848932724,
+    "wall_x_cm": -1109.9995400534947,
+    "wall_bypass_max_x_drift_cm": 0.0004181281094,
+    "max_abs_y_cm": 0,
+    "jump_peak_z_cm": 213.28411173692507,
+    "ground_z_cm": 88.14999308692194,
+    "falling_walking": true,
+    "physical_input": true,
+    "capture_count": 29,
+    "normal_teardown": true,
+    "role_saves": 0,
+    "production_saves_match": true
+  },
+  "MP": {
+    "status": "PASS_SCOPED",
+    "runner_pid": 6812,
+    "exit": 0,
+    "port": "127.0.0.1:17781",
+    "joined_window_s": 61.015,
+    "host_observed_s": 60.969,
+    "client_observed_s": 60.907,
+    "host_samples": 793,
+    "client_samples": 803,
+    "peer_present_all": true,
+    "authority": {
+      "host": "ROLE_Authority",
+      "client": "ROLE_AutonomousProxy",
+      "host_observed_client": "ROLE_Authority",
+      "client_observed_host": "ROLE_SimulatedProxy"
+    },
+    "host": {
+      "pid": 11336,
+      "move_right_cm": 135.11713846346902,
+      "move_left_cm": -285.11246516709707,
+      "jump_peak_z_cm": 211.21018169108757,
+      "peer_observed_peak_z_cm": 210.78227362632754
+    },
+    "client": {
+      "pid": 6980,
+      "move_right_cm": 355.2967331035898,
+      "move_left_cm": -357.58710679705064,
+      "jump_peak_z_cm": 211.74587563845813,
+      "peer_observed_peak_z_cm": 211.36749618224826
+    },
+    "host_identity_preserved": true,
+    "client_identity_changed_on_reconnect": true,
+    "reconnect_pid": 13600,
+    "reconnect_observed_gameplay_span_s": 10.125,
+    "max_abs_y_cm": 0,
+    "max_peer_abs_y_cm": 0,
+    "teardown_exits": [
+      0,
+      0,
+      0
+    ],
+    "foreground": {
+      "actual_input_verified_both": true,
+      "automatic_host_activation_initially_denied": true,
+      "source_of_subsequent_valid_foreground": "not established; verified PID/HWND before input"
+    },
+    "captures": 18,
+    "production_saves_match": true
+  },
+  "lifecycle": {
+    "status": "PASS_SCOPED_NATIVE_OPT_IN_RESPAWN",
+    "connection_id_preserved": true,
+    "pawn_epoch_before": 1,
+    "pawn_epoch_after": 2,
+    "inactive_samples": 12,
+    "inactive_with_ready": 0,
+    "teardown_ready_remains": false,
+    "normal_gameplay_death": "NOT_TESTED",
+    "total_inactive_samples": 16,
+    "total_inactive_with_ready": 0,
+    "client_final_phase": "pawn_changed",
+    "full_D_F_readiness": "NOT_RUN"
+  },
+  "bridge_runtime": {
+    "status": "PARTIAL_AVAILABILITY_PASS_SCOPED_ATOMIC_COMPLETE_SNAPSHOTS",
+    "nominal_period_ms": 75,
+    "ordinary_reader": [
+      {
+        "role": "standalone",
+        "attempt": 1,
+        "unique": 209,
+        "gameplay": 197,
+        "hz": 11.508425811753225,
+        "permission_errors": 7,
+        "seq_gaps": 9,
+        "publish_failures": 5
+      },
+      {
+        "role": "host",
+        "attempt": 1,
+        "unique": 3387,
+        "gameplay": 3386,
+        "hz": 12.964679387500059,
+        "permission_errors": 26,
+        "seq_gaps": 67,
+        "publish_failures": 65
+      },
+      {
+        "role": "client",
+        "attempt": 1,
+        "unique": 806,
+        "gameplay": 804,
+        "hz": 13.157032376458414,
+        "permission_errors": 5,
+        "seq_gaps": 12,
+        "publish_failures": 11
+      },
+      {
+        "role": "client",
+        "attempt": 2,
+        "unique": 135,
+        "gameplay": 134,
+        "hz": 13.135802469135802,
+        "permission_errors": 2,
+        "seq_gaps": 5,
+        "publish_failures": 2
+      }
+    ],
+    "observed_missing": 0,
+    "parse_errors": 0,
+    "total_unique": 4537,
+    "permission_errors": 40,
+    "seq_gaps": 93,
+    "publish_failures": 83,
+    "median_observed_interval_ms": 78,
+    "share_delete_audit": {
+      "status": "PASS_SCOPED",
+      "host_pid": 11336,
+      "seconds": 19.953,
+      "unique": 256,
+      "observed_hz": 12.780033077736475,
+      "read_attempts": 722,
+      "raw_os_errors": 0,
+      "parse_errors": 0,
+      "failed_poll": 0,
+      "seq_gaps": 11,
+      "ordinary_reader_also_active": true
+    },
+    "unexpected_full_ready": 0
+  },
+  "approval_json": false,
+  "resume_preflight": {
+    "main": "b788535dbf8fa48867b307f142770021e15e85ac",
+    "protected_match": 2272,
+    "local_code_and_dll_match": true,
+    "D1_local_integration": false
+  },
+  "preprobes": {
+    "status": "PASS_SCOPED",
+    "runner_pid": 21348,
+    "exit": 0,
+    "roles": [
+      {
+        "role": "standalone",
+        "attempt": 1,
+        "pid": 25696,
+        "sha256": "95471cae6975c0b4b6c147a8797e6c02cdf3ba5b0323345a02f2b491b3d4f5b1",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      },
+      {
+        "role": "host",
+        "attempt": 1,
+        "pid": 11492,
+        "sha256": "d539650d6cc98c011ea49841ea6192c43169abda4a7a97ff5a3db3267fed5f07",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      },
+      {
+        "role": "client",
+        "attempt": 1,
+        "pid": 14156,
+        "sha256": "f1dd456dea8e0dc70c0d6a5dfd3d8dbe9cef1a532192c6081efaa44dc10b472d",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      },
+      {
+        "role": "client",
+        "attempt": 2,
+        "pid": 25216,
+        "sha256": "bef2a48ea57d77ca065714d7d496b76b203adfb17ec1cc6e89327e44ba7523b2",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      }
+    ]
+  },
+  "desktop": "RELEASED",
+  "protocol_main": "2053f464c79b81de38a82b9557ce52cc71fe71ee",
+  "final_protected": {
+    "before": 2272,
+    "after": 2272,
+    "diff": 0,
+    "production_saves_unchanged": 3,
+    "role_saves": 0,
+    "remaining_ue": 0,
+    "remaining_held_keys": 0
+  },
+  "evidence": {
+    "relative_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010C2-01",
+    "index": "GP-010-C2/final-evidence-index-private.json",
+    "count": 190,
+    "sha256": "5390f2d52af22113bff3dacbf6c5b363c526ce3d95864a97619c90c1b0c02c99",
+    "artifact_manifest": "GP-010-C2/final-artifacts-private.json",
+    "artifact_count": 10,
+    "artifact_sha256": "b831f9cb669fa43f357557b21a2307b3bb4dd28ec46f1aaebeccf27a573cdfce",
+    "screenshots": 47,
+    "raw_private": true,
+    "drive_sync": "NOT_VERIFIED"
+  },
+  "UE_slot": "RELEASED",
+  "v2_regression": "C1 scoped reused; UI unchanged; full E not run",
+  "PIE": "NOT_RUN",
+  "D_F_integration": "NOT_RUN"
+}

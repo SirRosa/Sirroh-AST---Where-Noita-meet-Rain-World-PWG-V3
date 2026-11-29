@@ -21,6 +21,11 @@
 #include "Misc/PackageName.h"
 #include "Misc/FileHelper.h"
 #include "HAL/PlatformProcess.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
+#include "InputCoreTypes.h"
+#include "Components/InputComponent.h"
+#include "TimerManager.h"
 #include "HAL/FileManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Net/UnrealNetwork.h"
@@ -135,6 +140,31 @@ bool APWGv3SandboxGameMode::IsIsolatedSandbox(const UWorld* World, FString& Reas
     Reason = TEXT("ok");
     return true;
 }
+// The server gate is stricter than the path-only predicate (net mode, probe, class).
+// On clients, never treat a server/standalone role flag as a local client context.
+static bool CanRunController(const UWorld* World)
+{
+    FString Reason;
+    if (!APWGv3SandboxGameMode::IsIsolatedSandbox(World, Reason)) return false;
+    if (World->GetNetMode() == NM_Client) return !IsLegacyDiagnostic() && Arg(TEXT("PWGv3Role=")) == TEXT("client");
+    const auto* GM = World->GetAuthGameMode<APWGv3SandboxGameMode>();
+    return GM && GM->IsGateOpen();
+}
+static void RequestControlledDenyExit(const UWorld* World)
+{
+    // Do not quit an editor or unrelated world. UE initial travel cannot tolerate
+    // a rejected local SpawnPlayActor, so complete only inert controller creation.
+    if (World && World->WorldType == EWorldType::Game && FParse::Param(FCommandLine::Get(), TEXT("game")))
+        FPlatformMisc::RequestExitWithStatus(false, 42, TEXT("PWGv3SandboxGateDenied"));
+}
+static bool RemoveBridgeFile(const FString& Dir, const TCHAR* Name)
+{
+    if (Dir.IsEmpty()) return true;
+    const FString File = Dir / Name;
+    if (!NoReparse(Dir) || !NoReparse(File)) return false;
+    auto& FM = IFileManager::Get();
+    return !FM.FileExists(*File) || FM.Delete(*File, false, false, true);
+}
 static bool PhysicalProbe()
 {
     const FString Slot = TEXT("PWGv3CProbe_") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -213,11 +243,11 @@ bool APWGv3SandboxGameState::CommitFixtureReady(int32 Seed, const FString& Scena
 bool APWGv3SandboxController::RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths)
 {
     FString Reason;
+    InvalidateReadiness(TEXT("writer_observation_changed"), false);
     bWriterObservationValid = false;
     bLegacyWritersActive = true;
     ObservedWriterPaths.Reset();
-    PublishedReadyEpoch = INDEX_NONE;
-    if (!IsLocalController() || !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason) ||
+    if (!IsLocalController() || !CanRunController(GetWorld()) ||
         PhysicalWriterPaths.IsEmpty()) return false;
     const FString Root = FPaths::GetPath(Canonical(FPaths::ProjectSavedDir()));
     for (const FString& Path : PhysicalWriterPaths)
@@ -238,8 +268,15 @@ APWGv3SandboxController::APWGv3SandboxController()
 void APWGv3SandboxController::BeginPlay()
 {
     Super::BeginPlay();
-    FString Reason;
-    if (!APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
+    if (!CanRunController(GetWorld()))
+    {
+        if (GetNetMode() == NM_Client && IsLocalController())
+        {
+            UE_LOG(LogPWGv3Sandbox, Warning, TEXT("PWGv3_CLIENT_GATE_DENIED"));
+            RequestControlledDenyExit(GetWorld());
+        }
+        return;
+    }
     if (IsLocalController())
     {
         SetInputMode(FInputModeGameOnly());
@@ -250,9 +287,10 @@ void APWGv3SandboxController::BeginPlay()
 }
 void APWGv3SandboxController::OnPossess(APawn* InPawn)
 {
+    if (!CanRunController(GetWorld())) return;
+    InvalidateReadiness(TEXT("possess"), true);
     Super::OnPossess(InPawn);
-    FString Reason;
-    if (!APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
+    if (!InPawn || GetPawn() != InPawn) return;
     ConstrainPawn(InPawn);
     if (auto* PS = GetPlayerState<APWGv3SandboxPlayerState>())
     {
@@ -265,24 +303,96 @@ void APWGv3SandboxController::OnPossess(APawn* InPawn)
 }
 void APWGv3SandboxController::AcknowledgePossession(APawn* InPawn)
 {
+    if (!CanRunController(GetWorld())) return;
     Super::AcknowledgePossession(InPawn);
-    FString Reason;
-    if (!APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
     ConstrainPawn(InPawn);
     AttachFixtureCamera();
 }
 void APWGv3SandboxController::OnUnPossess()
 {
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_UNPOSSESS pawn=%s"), *GetNameSafe(GetPawn()));
+    InvalidateReadiness(TEXT("unpossess"), true);
+    Super::OnUnPossess();
+}
+void APWGv3SandboxController::SetPawn(APawn* InPawn)
+{
+    // OnRep_Pawn may already have assigned Pawn before calling this override.
+    if (BridgePawn.Get() != InPawn)
+    {
+        InvalidateReadiness(TEXT("pawn_changed"), true);
+        BridgePawn = InPawn;
+    }
+    Super::SetPawn(InPawn);
+}
+void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    InvalidateReadiness(TEXT("teardown"), true);
+    Super::EndPlay(EndPlayReason);
+}
+void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged)
+{
     bLoggedReady = false;
     bPilotReadyPublished = false;
     PublishedReadyEpoch = INDEX_NONE;
-    Super::OnUnPossess();
+    if (bPossessionChanged)
+    {
+        bWriterObservationValid = false;
+        bLegacyWritersActive = true;
+        ObservedWriterPaths.Reset();
+        bAwaitingPawnEpoch = LastReadyPawnEpoch > 0;
+    }
+    if (BridgeDir.IsEmpty()) return;
+    const bool bPilotRemoved = RemoveBridgeFile(BridgeDir, TEXT("c-input-ready.json"));
+    const bool bFullRemoved = RemoveBridgeFile(BridgeDir, TEXT("input-ready.json"));
+    if (!bPilotRemoved || !bFullRemoved)
+        UE_LOG(LogPWGv3Sandbox, Warning, TEXT("PWGv3_READY_REMOVE_RETRY reason=%s"), Reason);
+    if (bPossessionChanged && LastState.IsValid())
+    {
+        // Publish inactive state immediately, not a stale gameplay sample until next Tick.
+        LastState->SetStringField(TEXT("phase"), Reason);
+        LastState->SetBoolField(TEXT("possessed"), false);
+        LastState->SetBoolField(TEXT("input_enabled"), false);
+        LastState->SetStringField(TEXT("pawn_id"), FString());
+        LastState->SetNumberField(TEXT("seq"), ++Sequence);
+        LastState->SetStringField(TEXT("utc"), FDateTime::UtcNow().ToIso8601());
+        if (!AtomicJson(BridgeDir, TEXT("state.json"), LastState)) ++PublicationFailures;
+    }
+}
+void APWGv3SandboxController::SetupInputComponent()
+{
+    Super::SetupInputComponent();
+    // Only the explicit, isolated standalone C2 lifecycle pilot gets this key.
+    // The test drives native UnPossess/Destroy/RestartPlayer, not a substitute pawn
+    // or a fake gameplay action. No F reset, D save/load, or production binding.
+    if (InputComponent && GetNetMode() == NM_Standalone &&
+        FParse::Param(FCommandLine::Get(), TEXT("PWGv3C2LifecyclePilot")) && CanRunController(GetWorld()))
+        InputComponent->BindKey(EKeys::F9, IE_Pressed, this, &APWGv3SandboxController::C2RespawnProbe);
+}
+void APWGv3SandboxController::C2RespawnProbe()
+{
+    if (!HasAuthority() || !IsLocalController() || GetNetMode() != NM_Standalone ||
+        !FParse::Param(FCommandLine::Get(), TEXT("PWGv3C2LifecyclePilot")) ||
+        !CanRunController(GetWorld()) || !GetPawn() || bC2RespawnPending) return;
+    bC2RespawnPending = true;
+    APawn* RetiringPawn = GetPawn();
+    UnPossess();
+    RetiringPawn->Destroy();
+    UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_C2_RESPAWN_PENDING"));
+    FTimerHandle Handle;
+    GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]()
+    {
+        bC2RespawnPending = false;
+        if (!CanRunController(GetWorld()) || GetPawn()) return;
+        if (auto* GM = GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>())
+        {
+            GM->RestartPlayer(this);
+            UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_C2_RESPAWN_COMPLETE pawn=%s"), *GetNameSafe(GetPawn()));
+        }
+    }), 1.0f, false);
 }
 void APWGv3SandboxController::AttachFixtureCamera()
 {
-    FString Reason;
-    if (!IsLocalController() || !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
+    if (!IsLocalController() || !CanRunController(GetWorld())) return;
     for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
         if (It->ActorHasTag(TEXT("PWGv3FixtureCamera")))
         {
@@ -306,11 +416,15 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
-    SampleTime += DeltaSeconds;
-    if (SampleTime < 0.075f) return;
-    SampleTime = 0;
-    FString Reason;
-    if (!APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
+    const double Now = FPlatformTime::Seconds();
+    if (Now < NextSampleTime) return;
+    NextSampleTime = FMath::Max(NextSampleTime + 0.075, Now + 0.001);
+    if (!CanRunController(GetWorld()))
+    {
+        InvalidateReadiness(TEXT("gate_closed"), true);
+        return;
+    }
+    BridgeDir = Canonical(Arg(TEXT("PWGv3Evidence=")));
     APawn* P = GetPawn();
     auto* PS = GetPlayerState<APWGv3SandboxPlayerState>();
     auto* M = P ? P->FindComponentByClass<UCharacterMoverComponent>() : nullptr;
@@ -319,7 +433,12 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     const auto* IMC1 = FindObject<UInputMappingContext>(nullptr, TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
     const auto* IMC2 = FindObject<UInputMappingContext>(nullptr, TEXT("/AST_StateManager/Inputs/IMC_AST.IMC_AST"));
     const bool bMappings = Sub && IMC1 && IMC2 && Sub->HasMappingContext(IMC1) && Sub->HasMappingContext(IMC2);
-    const bool bPossessed = P && P->GetController() == this && PS && !PS->ConnectionId.IsEmpty();
+    // On the client pawn and replicated epoch may arrive in different frames.
+    // Do not publish a new pawn as the previous ready epoch.
+    if (P && PS && bAwaitingPawnEpoch && PS->PawnEpoch > LastReadyPawnEpoch)
+        bAwaitingPawnEpoch = false;
+    const bool bPossessed = P && P->GetController() == this && PS &&
+        !PS->ConnectionId.IsEmpty() && PS->PawnEpoch > 0 && !bAwaitingPawnEpoch;
     // Pawn input component is not an actor component in all BP lifecycle paths:
     // use actual Pawn InputComponent rather than merely the controller's bindings.
     const auto* EI = P ? Cast<UEnhancedInputComponent>(P->InputComponent) : nullptr;
@@ -338,7 +457,11 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         bLoggedReady = true;
         UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_C_INPUT_READY pawn=%s id=%s mode=%s"), *P->GetClass()->GetPathName(), *PS->ConnectionId, *M->GetMovementModeName().ToString());
     }
-    if (!PS || PS->ConnectionId.IsEmpty()) return;
+    if (!PS || PS->ConnectionId.IsEmpty())
+    {
+        InvalidateReadiness(TEXT("identity_missing"), true);
+        return;
+    }
     auto J = MakeShared<FJsonObject>();
     J->SetNumberField(TEXT("version"), 1);
     J->SetNumberField(TEXT("pid"), FPlatformProcess::GetCurrentProcessId());
@@ -354,6 +477,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     else J->SetField(TEXT("seed"), MakeShared<FJsonValueNull>());
     J->SetStringField(TEXT("utc"), FDateTime::UtcNow().ToIso8601());
     J->SetNumberField(TEXT("seq"), ++Sequence);
+    J->SetNumberField(TEXT("state_publish_failures"), PublicationFailures);
+    J->SetNumberField(TEXT("pawn_epoch"), PS->PawnEpoch);
     J->SetStringField(TEXT("phase"), bPossessed && M && C ? TEXT("gameplay") : TEXT("unpossessed"));
     J->SetBoolField(TEXT("possessed"), bPossessed);
     J->SetBoolField(TEXT("input_enabled"), bEnabled);
@@ -398,18 +523,29 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         }
     State->SetArrayField(TEXT("peers"), Peers);
     J->SetObjectField(TEXT("state"), State);
-    const FString Dir = Canonical(Arg(TEXT("PWGv3Evidence=")));
-    AtomicJson(Dir, TEXT("state.json"), J);
+    const FString& Dir = BridgeDir;
+    LastState = MakeShared<FJsonObject>(*J);
+    const bool bStatePublished = AtomicJson(Dir, TEXT("state.json"), J);
+    if (!bStatePublished) ++PublicationFailures;
     const FString Saved = Canonical(FPaths::ProjectSavedDir()), Root = FPaths::GetPath(Saved);
     const FString ActualLog = Canonical(FPlatformOutputDevices::GetAbsoluteLogFilename());
     const bool bLocalReady = bEnabled && bProbe && M && C && LegacyActors(GetWorld()) == 0 &&
         IsInsideRole(ActualLog, Root) && IFileManager::Get().FileExists(*ActualLog);
     if (!bLocalReady)
     {
-        bPilotReadyPublished = false;
-        PublishedReadyEpoch = INDEX_NONE;
+        InvalidateReadiness(TEXT("not_local_ready"), false);
         return;
     }
+    // Remove old full readiness on fixture reset or writer invalidation. Retry
+    // on subsequent samples if Windows temporarily denies delete sharing.
+    const bool bFullReady = GS && GS->bFixtureReady && bWriterObservationValid && !bLegacyWritersActive;
+    if (!bFullReady || (PublishedReadyEpoch != INDEX_NONE && PublishedReadyEpoch != GS->ReadyEpoch))
+    {
+        if (!RemoveBridgeFile(Dir, TEXT("input-ready.json"))) return;
+        PublishedReadyEpoch = INDEX_NONE;
+    }
+    if (!bStatePublished) return;
+    LastReadyPawnEpoch = PS->PawnEpoch;
     J->SetStringField(TEXT("actual_user_dir"), Root);
     J->SetStringField(TEXT("actual_saved_dir"), Saved);
     J->SetStringField(TEXT("actual_log"), ActualLog);
@@ -420,8 +556,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         else J->SetField(TEXT("legacy_writers_active"), MakeShared<FJsonValueNull>());
         bPilotReadyPublished = AtomicJson(Dir, TEXT("c-input-ready.json"), J);
     }
-    if (GS && GS->bFixtureReady && bWriterObservationValid && !bLegacyWritersActive &&
-        PublishedReadyEpoch != GS->ReadyEpoch)
+    if (bFullReady)
     {
         // F supplies actual applied scenario; D supplies actual observed writer paths.
         // External B2 approval still belongs solely to the conductor.
@@ -429,7 +564,13 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         for (const FString& Path : ObservedWriterPaths)
             if (IsInsideRole(Path, Root) && (IFileManager::Get().FileExists(*Path) || IFileManager::Get().DirectoryExists(*Path)))
                 Paths.Add(MakeShared<FJsonValueString>(Path));
-        if (Paths.Num() != ObservedWriterPaths.Num() || Paths.IsEmpty()) return;
+        if (Paths.Num() != ObservedWriterPaths.Num() || Paths.IsEmpty())
+        {
+            InvalidateReadiness(TEXT("writer_paths_disappeared"), false);
+            bWriterObservationValid = false;
+            return;
+        }
+        if (PublishedReadyEpoch == GS->ReadyEpoch) return;
         J->SetStringField(TEXT("kind"), TEXT("input_ready"));
         J->SetBoolField(TEXT("legacy_writers_active"), false);
         J->SetArrayField(TEXT("writer_paths"), Paths);
@@ -464,12 +605,36 @@ void APWGv3SandboxGameMode::InitGame(const FString& MapName, const FString& Opti
     }
     if (!bGateOpen)
     {
-        ErrorMessage = FString::Printf(TEXT("PWGv3 denied: %s"), *Reason);
-        UE_LOG(LogPWGv3Sandbox, Error, TEXT("PWGv3_GATE_DENIED reason=%s"), *Reason);
+        DefaultPawnClass = nullptr;
+        // Initial LoadMap treats a rejected local Login as Fatal. Keep the world
+        // inert, skip base InitGame/session registration and request normal exit.
+        ErrorMessage.Reset();
+        UE_LOG(LogPWGv3Sandbox, Warning, TEXT("PWGv3_GATE_DENIED reason=%s controlled_exit=42"), *Reason);
+        RequestControlledDenyExit(GetWorld());
         return;
     }
     Super::InitGame(MapName, Options, ErrorMessage);
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_GATE_OPEN saved=%s map=%s pawn=%s"), *Canonical(FPaths::ProjectSavedDir()), *MapName, *GetNameSafe(DefaultPawnClass));
+}
+void APWGv3SandboxGameMode::PreLogin(const FString& Options, const FString& Address,
+    const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+    if (!bGateOpen) { ErrorMessage = TEXT("PWGv3_GATE_DENIED"); return; }
+    Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+}
+APlayerController* APWGv3SandboxGameMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
+    const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+    if (bGateOpen) return Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
+    if (Cast<ULocalPlayer>(NewPlayer))
+    {
+        // Satisfy engine startup only; no session, no player registration,
+        // no possession, no input-ready, no PostLogin or StartPlay.
+        ErrorMessage.Reset();
+        return SpawnPlayerController(InRemoteRole, Options);
+    }
+    ErrorMessage = TEXT("PWGv3_GATE_DENIED");
+    return nullptr;
 }
 void APWGv3SandboxGameMode::RestartPlayer(AController* NewPlayer)
 {
@@ -494,6 +659,10 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
     ConstrainPawn(Pawn);
     return Pawn;
 }
+void APWGv3SandboxGameMode::Logout(AController* Exiting)
+{
+    if (bGateOpen) Super::Logout(Exiting);
+}
 void APWGv3SandboxGameMode::PostLogin(APlayerController* NewPlayer)
 {
     if (!bGateOpen) return;
@@ -507,7 +676,9 @@ void APWGv3SandboxGameMode::StartPlay()
     if (Count)
     {
         bGateOpen = false;
-        UE_LOG(LogPWGv3Sandbox, Error, TEXT("PWGv3_GATE_DENIED legacy_actor_count=%d"), Count);
+        DefaultPawnClass = nullptr;
+        UE_LOG(LogPWGv3Sandbox, Warning, TEXT("PWGv3_GATE_DENIED legacy_actor_count=%d controlled_exit=42"), Count);
+        RequestControlledDenyExit(GetWorld());
         return;
     }
     Super::StartPlay();

@@ -1,0 +1,127 @@
+{
+  "task": "GP-010-F1",
+  "branch": "work/gp-010-f",
+  "base": "b788535dbf8fa48867b307f142770021e15e85ac",
+  "implementation_commit": "759f78293fe7e60c68ec66499358a61ba42aaca9",
+  "scope": "repo/CI only; native UE candidate NOT_RUN",
+  "backup": "No existing paths modified. F2 must preflight target absence and checkpoint integration edits.",
+  "files": [
+    {
+      "path": ".github/workflows/gp010-f-offline.yml",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "7cf5b20f52d27bdee17ed1d38e421913c8aa8a9d",
+      "bytes": 713,
+      "sha256": "783c0bff28796021446b9ef947ad9fa1d6d5166451bade01aeac17d94bd39ddb",
+      "target": null
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3FixtureBlock.cpp",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "2cf22bb06bcafdeb44f8312029e445dc00cfe91c",
+      "bytes": 2281,
+      "sha256": "7d7e70a249e72fbe3eb4f493616d19d33577dd47f563231cd4edfcc1a0da1fbe",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3FixtureBlock.cpp"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "626121054ce253c277350542c6b180c8ac61f017",
+      "bytes": 8726,
+      "sha256": "49ac1962dfe313cc9c576f2f8a1c6b4468e15cb7d06629dbbe511e2d125cd3fa",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "f83f03404d68fe3e15bebeebf5afab92a21149f1",
+      "bytes": 3142,
+      "sha256": "9d88ebb2b0b7d62881101f0ce0e41900768936428f935818f1e6e6ab6d082787",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "175ce3594c7b781e681e4afc9d4dda43b1eb6b50",
+      "bytes": 17078,
+      "sha256": "d0d6be4996a75cfc8addec70a43c7e97e994a573865f5c8c4216c73bcfee19e7",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureBlock.h",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "4511e7947bf6c97626e50802b1e1d2cf5efef4e0",
+      "bytes": 833,
+      "sha256": "66890336076b101be164cc6f276f612e30f95d2bdd5abd49b3e5f8385dabec0c",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureBlock.h"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "08faacfed12bc66f11bd2393ed2f264c4b2fe2e4",
+      "bytes": 4136,
+      "sha256": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "bdb6704991ee194a7bbdd0310602afa1c5d9b0ae",
+      "bytes": 1382,
+      "sha256": "8bdfb6925d9679e61a48b70d360dc2e99b491639b6588738e70d5d3bcdbb5336",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "6b33ac6049a5ee4d1e3b0b233779a7d404e453c8",
+      "bytes": 1052,
+      "sha256": "eee782deb5112233fd058adc3426b37b16441dd1e755d5ddc153341a6283e780",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "bytes": 4604,
+      "sha256": "3ca91e80e89639b788bbd64b0da8003c37366d25d4be858dd3f38ac561b3f96e",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h"
+    },
+    {
+      "path": "Tools/GP-010-F/CMakeLists.txt",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "13766da4f20a04111200356fde86e6397cfe5a6e",
+      "bytes": 333,
+      "sha256": "e48e1ef40a594e8099cc873128640509e2340d15d2135bd3737c21c2ba3cfc64",
+      "target": null
+    },
+    {
+      "path": "Tools/GP-010-F/stage.py",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "0466fa3d4799ad2bd4bf685e264443726ca604c8",
+      "bytes": 2417,
+      "sha256": "9a6e9b1cd688bde2ab862ad9b91322a1cff57912a566307d1bb519fec9b8970e",
+      "target": null
+    },
+    {
+      "path": "Tools/GP-010-F/test_fixture.cpp",
+      "operation": "added",
+      "encoding": "UTF-8 LF",
+      "git_blob": "9146afda466fcf8e12e7e3e00bc9afd09447c4cc",
+      "bytes": 4662,
+      "sha256": "d84f47f878e0978944d11c68bc9b3c53b99ccefbe6c86ba8e24639e088d5c4b4",
+      "target": null
+    }
+  ]
+}

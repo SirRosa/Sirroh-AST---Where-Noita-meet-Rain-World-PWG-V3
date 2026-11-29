@@ -1,0 +1,22 @@
+name: GP-010-F offline fixture
+on:
+  push:
+    branches: [work/gp-010-f]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify pinned delivery manifest when present
+        if: ${{ hashFiles('Docs/Stages/GP-010/Tasks/GP-010-F/Manifest.json') != '' }}
+        run: python Tools/GP-010-F/stage.py --commit ${{ github.sha }}
+      - run: cmake -S Tools/GP-010-F -B build-gp010f
+      - run: cmake --build build-gp010f --config Release
+      - run: ctest --test-dir build-gp010f -C Release -V --output-on-failure
