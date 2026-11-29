@@ -101,10 +101,17 @@ def capture(label):
     x,y,cw,ch=rect
     # Maximize may leave a 1px DWM edge or taskbar overlay. Crop only
     # actual verified client interior, retain exact screen coordinates.
-    inset=12
-    pts=[(inset,inset),(cw-inset-1,inset),(inset,ch-inset-1),(cw-inset-1,ch-inset-1),(cw//2,ch//2)]
-    for a,b in pts:w.point(h,a,b)
-    bbox=(x+inset,y+inset,x+cw-inset,y+ch-inset)
+    # Try a bounded trim of OS frame/taskbar edges, retaining the panel.
+    for left,top,right,bottom in [(12,12,12,12),(12,12,24,64),(16,16,40,80)]:
+        pts=[(left,top),(cw-right-1,top),(left,ch-bottom-1),(cw-right-1,ch-bottom-1),(cw//2,ch//2)]
+        try:
+            for a,b in pts:w.point(h,a,b)
+        except RuntimeError:
+            continue
+        break
+    else:
+        raise RuntimeError("no verified unobstructed client crop")
+    bbox=(x+left,y+top,x+cw-right,y+ch-bottom)
     im=ImageGrab.grab(bbox=bbox,all_screens=True)
     inp.focus()
     require(w.rect(h)==rect,"capture geometry changed")
@@ -173,7 +180,25 @@ try:
     require(s["seed"]==847 and s["scenario"]=="GP010A_Control" and not s["state"]["persistence_enabled"],"automatic startup mismatch")
     require(s["state"]["fixture_count"]==2,"initial overlay count")
     h=w.target(p.pid)
-    require(w.foreground()==h and w.owner(h)==p.pid,"owned window not foreground; no input")
+    require(w.owner(h)==p.pid,"wrong HWND")
+    if w.foreground()!=h and idle_ms()>=1500:
+        # Standing desktop consent was spoken before launch; one normal OS
+        # activation of our own window, no foreground-lock workaround.
+        requested=bool(u.SetForegroundWindow(h))
+        log("owned_activation",pid=p.pid,hwnd=h,result=requested)
+        time.sleep(.4)
+    if w.foreground()!=h:
+        log("focus_request",pid=p.pid,hwnd=h,title="AST_V1_18 (64-bit Development PCD3D_SM6)")
+        phrase="Zadanie F dwa. Windows nie aktywował gry. Kliknij proszę okno AST V jeden osiem i puść mysz oraz klawiaturę."
+        script="""Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; try{$v=$s.GetInstalledVoices()|Where-Object{$_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pl-PL'}|Sort-Object -Property @{Expression={$_.VoiceInfo.Name -notlike '*Paulina*'}}|Select-Object -First 1;if(!$v){throw 'No Polish voice'};$s.SelectVoice($v.VoiceInfo.Name);$s.Speak('"""+phrase+"""');Write-Output 'VOICE_COMPLETED'}finally{$s.Dispose()}"""
+        q=subprocess.run(["powershell","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",script],capture_output=True,text=True,timeout=30)
+        require(q.returncode==0 and "VOICE_COMPLETED" in q.stdout,"focus notice failed")
+        end=time.monotonic()+35
+        while time.monotonic()<end:
+            guard();require(p.poll() is None and w.owner(h)==p.pid,"owned window lost")
+            if w.foreground()==h and idle_ms()>=1500:break
+            time.sleep(.15)
+    require(w.foreground()==h and w.owner(h)==p.pid and idle_ms()>=1500,"owned window not foreground/idle; no input")
     u.ShowWindow(h,3)
     time.sleep(.5)
     require(w.foreground()==h and w.owner(h)==p.pid and u.IsZoomed(h),"SP maximize/focus failed")
