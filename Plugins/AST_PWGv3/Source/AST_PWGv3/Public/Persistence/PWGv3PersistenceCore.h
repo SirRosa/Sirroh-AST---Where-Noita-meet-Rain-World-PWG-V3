@@ -293,6 +293,13 @@ public:
         Snapshot s; status=Decode(bytes,s);
         if(status!=Status::Ok) return {status};
         if(s.WorldId!=World) return {Status::BadId};
+        // Do not hand a stale identity set to F for mutation of a live world.
+        // New profiles after a checkpoint require a new explicit save or fresh import.
+        if(s.Players.size()!=Known.size()) return {Status::Conflict};
+        for(const auto& p:s.Players) {
+            const auto k=Known.find(p.ProfileId);
+            if(k==Known.end()||k->second!=p.PersistentPlayerId) return {Status::Conflict};
+        }
         out=std::move(s); return {Status::Ok,bytes.size(),file};
     }
     // Explicit, one-time import into a fresh namespace. Bytes MUST be received via
