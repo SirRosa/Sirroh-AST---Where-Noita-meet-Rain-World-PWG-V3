@@ -49,12 +49,23 @@ class Offline(unittest.TestCase):
         c=config();root=self.p/"role";root.mkdir()
         return c,root,{"version":1,"kind":"input_ready","run_id":c["run_id"],"role":"host","pid":42,
              "nonce":"nonce","map":c["map"],"seed":847,"scenario":"fixture","commit":"a"*40,"build_id":"fixture",
-             "actual_user_dir":str(root),"writer_paths":[str(root/"Saved/SaveGames")],
+             "actual_user_dir":str(root),"actual_saved_dir":str(root/"Saved"),"writer_paths":[str(root/"Saved/SaveGames")],
              "possessed":True,"legacy_writers_active":False,"input_enabled":True}
     def test_config_approval_fail_closed(self):
         c=config();validate_config(c)
         c["isolation_approval"]["approved"]=False
         with self.assertRaises(RuntimeError):validate_config(c)
+    def test_isolation_attestation_binding(self):
+        c=config()
+        p={"version":1,"run_id":c["run_id"],"commit":c["build"]["commit"],"build_id":c["build"]["id"],
+           "map":c["map"],"root_layout":"B_roles_attempt_v1","status":"APPROVED","gate_before_beginplay":True,
+           "physical_probe_verified":True,"legacy_writer_isolation_verified":True,
+           "roles":["host","client"],"evidence_refs":["synthetic only"]}
+        self.assertTrue(validate_isolation_proof(p,c))
+        for key,bad in [("root_layout","A_only"),("roles",["host"]),("physical_probe_verified",False),
+                        ("legacy_writer_isolation_verified",False),("commit","b"*40),("evidence_refs",[])]:
+            with self.subTest(key=key),self.assertRaises(RuntimeError):
+                validate_isolation_proof({**p,key:bad},c)
     def test_bad_run_id(self):
         c=config();c["run_id"]="../Production"
         with self.assertRaises(RuntimeError):validate_config(c)
@@ -77,9 +88,12 @@ class Offline(unittest.TestCase):
         self.assertEqual(host[2],c["map"]+"?listen");self.assertEqual(client[2],"127.0.0.1:17777")
         self.assertEqual(standalone[2],c["map"]);self.assertNotEqual(host[4],client[4])
         self.assertFalse(any("abslog" in x.lower() for x in host))
+        self.assertIn("-PWGv3Sandbox",host)
+        self.assertIn("-PWGv3ExpectedSavedDir="+str(role_root(root,"host",1)/"Saved"),host)
     def test_ready_pid_nonce_and_writer(self):
         c,root,v=self.ready();self.assertTrue(ready_check(v,c,"host",42,root,"nonce"))
         for k,bad in [("pid",43),("nonce","stale"),("actual_user_dir",str(self.p)),
+                      ("actual_saved_dir",str(self.p/"Saved")),
                       ("writer_paths",[str(self.p/"Saved/SaveGames")]),("legacy_writers_active",True),
                       ("possessed",False)]:
             copyv={**v,k:bad}

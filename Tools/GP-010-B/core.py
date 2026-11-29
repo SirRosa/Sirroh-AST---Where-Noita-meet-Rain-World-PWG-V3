@@ -10,7 +10,7 @@ MAP = re.compile(r"/[A-Za-z0-9_]+/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
 # E2 integrity.py writer scope, plus A/D any new writer paths.
 KNOWN_WRITERS = ("Saved/SaveGames","Saved/Config","Saved/Autosaves","Saved/DebugMenu",
-                 "Saved/Ludus","Saved/LudusCache","Saved/.Aura","Saved/SourceControl","Saved/Collections")
+                 "Saved/Ludus","Saved/LudusCache","Saved/.Aura",".Aura","Saved/SourceControl","Saved/Collections")
 META_SUFFIXES = {".uasset",".umap",".uexp",".ubulk",".cpp",".h",".hpp",".cs",".inl",
                  ".ini",".py",".ps1",".uplugin",".uproject",".dll",".exe",".modules",".target",".lib",".pdb"}
 META_SKIP = {"intermediate","deriveddatacache","__pycache__",".git",".vs"}
@@ -89,6 +89,22 @@ def validate_config(c):
     require(c["exclusive_desktop"] is True, "exclusive input slot required")
     return c
 
+def validate_isolation_proof(proof, c):
+    # A conductor-reviewed attestation, not a substitute for the actual early runtime gate.
+    for key,value in {"version":VERSION,"run_id":c["run_id"],"commit":c["build"]["commit"],
+                      "build_id":c["build"]["id"],"map":c["map"],"root_layout":"B_roles_attempt_v1"}.items():
+        require(proof.get(key)==value,"isolation attestation mismatch: "+key)
+    require(proof.get("status")=="APPROVED" and proof.get("gate_before_beginplay") is True
+            and proof.get("physical_probe_verified") is True and proof.get("legacy_writer_isolation_verified") is True,
+            "isolation attestation is not approved/complete")
+    expected={"standalone"} if c["mode"]=="sp" else {"host","client"}
+    require(isinstance(proof.get("roles"),list) and set(proof["roles"])==expected,
+            "isolation attestation role scope")
+    refs=proof.get("evidence_refs")
+    require(isinstance(refs,list) and refs and all(isinstance(x,str) and x.strip() for x in refs),
+            "isolation attestation lacks reviewed evidence references")
+    return True
+
 def argv(c, exe, project_file, root, role, nonce):
     require(role in ROLES, "role")
     dest = "127.0.0.1:"+str(c["port"]) if role=="client" else c["map"]+("?listen" if role=="host" else "")
@@ -96,7 +112,8 @@ def argv(c, exe, project_file, root, role, nonce):
             "-DisablePlugins=LudusAI", "-SCCProvider=None", "-windowed",
             "-ResX=1280", "-ResY=720", "-MULTIHOME=127.0.0.1",
             "-Port="+str(c["port"]), "-csvGpuStats", "-nosplash",
-            "-PWGv3Harness", "-PWGv3Run="+c["run_id"], "-PWGv3Role="+role,
+            "-PWGv3Harness", "-PWGv3Sandbox", "-PWGv3ExpectedSavedDir="+str(root/"Saved"),
+            "-PWGv3Run="+c["run_id"], "-PWGv3Role="+role,
             "-PWGv3Seed="+str(c["seed"]), "-PWGv3Scenario="+c["scenario"],
             "-PWGv3Nonce="+nonce, "-PWGv3Commit="+c["build"]["commit"],
             "-PWGv3Build="+c["build"]["id"], "-PWGv3Evidence="+str(root/"bridge")]
@@ -123,6 +140,7 @@ def ready_check(record, c, role, pid, root, nonce):
                 "commit":c["build"]["commit"], "build_id":c["build"]["id"]}.items():
         require(record.get(k)==v, "ready mismatch: "+k)
     require(clean_path(record["actual_user_dir"])==clean_path(root), "actual root mismatch")
+    require(clean_path(record["actual_saved_dir"])==clean_path(root/"Saved"), "actual Saved mismatch")
     require(record["possessed"] is True and record["legacy_writers_active"] is False
             and record["input_enabled"] is True, "not safely input-ready")
     require(record["writer_paths"], "no actual writer roots")

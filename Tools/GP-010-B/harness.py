@@ -65,6 +65,7 @@ class Run:
             require(f.is_file() and digest(f)==h,"build hash mismatch: "+rel)
         approval=c["isolation_approval"];p=child(self.project/approval["evidence"],self.project/"Saved/ChatGPT/PWGv3")
         require(p.is_file() and digest(p)==approval["sha256"],"isolation approval evidence hash mismatch")
+        validate_isolation_proof(load(p),c)
         self.exe,self.uproject=exe,project_file
     def preflight(self):
         require(os.name=="nt","live launch requires Windows")
