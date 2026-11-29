@@ -19,6 +19,9 @@ struct FCapture
     int32 Phase=0; // 0 idle, 1 starting, 2 capturing, 3 closing
     bool bMenu=false, bLoading=false, bSettingsDrift=false, bMetricError=false, bTimedOut=false;
     TMap<FString,FPeerCounters> Peers;
+    FDelegateHandle TickStart,TickEnd;
+    double WorldTickBegin=0;
+    TArray<double> ServerTicks;
 };
 static FCapture Capture;
 static TWeakObjectPtr<APlayerController> PollOwner;
@@ -48,6 +51,18 @@ static TSharedPtr<FJsonObject> ActualSettings(UWorld* World)
     J->SetNumberField(TEXT("vsync"),V->GetInt());
     J->SetNumberField(TEXT("max_fps"),F->GetFloat());
     J->SetNumberField(TEXT("quality"),Scalability::GetQualityLevels().GetSingleQualityLevel());
+    return J;
+}
+static TSharedPtr<FJsonObject> Profile(UWorld* World)
+{
+    auto J=MakeShared<FJsonObject>();
+    const auto Actual=ActualSettings(World);
+    if(Actual) J->SetObjectField(TEXT("settings"),Actual);
+    if(World&&World->GetGameViewport()&&World->GetGameViewport()->Viewport)
+        J->SetNumberField(TEXT("window_mode"),int32(World->GetGameViewport()->Viewport->GetWindowMode()));
+    J->SetNumberField(TEXT("scalability_resolution_quality"),Scalability::GetQualityLevels().ResolutionQuality);
+    for(const TCHAR* Key:{TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode")})
+        if(const auto* V=IConsoleManager::Get().FindConsoleVariable(Key)) J->SetNumberField(Key,V->GetFloat());
     return J;
 }
 static bool Match(const TSharedPtr<FJsonObject>& A,const TSharedPtr<FJsonObject>& B)
@@ -115,7 +130,7 @@ static bool HashAndCount(const FString& Path,FString& Hash,int32& Count)
     if(Status<0) return false;
     Hash=BytesToHex(Digest,sizeof(Digest)).ToLower();
     FString Text;
-    if(!FFileHelper::LoadFileToString(Text,*Path)) return false;
+    FFileHelper::BufferToString(Text,Bytes.GetData(),Bytes.Num());
     TArray<FString> Lines,Columns;
     Text.ParseIntoArrayLines(Lines);
     int32 Frame=INDEX_NONE;
@@ -197,11 +212,44 @@ static bool AppendMetrics(const FString& Lines)
     const FString File=Capture.Dir/TEXT("metrics.jsonl");
     return Lines.IsEmpty() || (NoReparse(File)&&FFileHelper::SaveStringToFile(Lines,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append));
 }
+static void FlushServerTicks(FString& Lines)
+{
+    for(double Ms:Capture.ServerTicks) Metric(Lines,TEXT("ServerTickMs"),Ms,TEXT("FWorldDelegates.OnWorldTickStart/End.host-world-wall-ms"));
+    Capture.ServerTicks.Reset();
+}
+static void RemoveWorldHooks()
+{
+    if(Capture.TickStart.IsValid()) FWorldDelegates::OnWorldTickStart.Remove(Capture.TickStart);
+    if(Capture.TickEnd.IsValid()) FWorldDelegates::OnWorldTickEnd.Remove(Capture.TickEnd);
+    Capture.TickStart.Reset();Capture.TickEnd.Reset();Capture.WorldTickBegin=0;
+}
+static void AddWorldHooks(APlayerController* Owner)
+{
+    if(Owner->GetNetMode()!=NM_ListenServer||Capture.Condition==TEXT("baseline")) return;
+    Capture.TickStart=FWorldDelegates::OnWorldTickStart.AddLambda([](UWorld* W,ELevelTick,float)
+    {
+        if(Capture.Phase==2&&Capture.Owner.IsValid()&&Capture.Owner->GetWorld()==W) Capture.WorldTickBegin=FPlatformTime::Seconds();
+    });
+    Capture.TickEnd=FWorldDelegates::OnWorldTickEnd.AddLambda([](UWorld* W,ELevelTick,float)
+    {
+        if(Capture.Phase==2&&Capture.Owner.IsValid()&&Capture.Owner->GetWorld()==W&&Capture.WorldTickBegin>0)
+        {
+            Capture.ServerTicks.Add((FPlatformTime::Seconds()-Capture.WorldTickBegin)*1000.);
+            Capture.WorldTickBegin=0;
+        }
+    });
+}
+static void CloseCapture(FCsvProfiler* Csv)
+{
+    RemoveWorldHooks();
+    Capture.Closed=Csv->EndCapture();Capture.Phase=3;
+}
 static void Sample(APlayerController* Owner,double Now)
 {
     FString Lines;
     if(Capture.Condition!=TEXT("baseline"))
     {
+        FlushServerTicks(Lines);
         UWorld* W=Owner->GetWorld();
         int32 Actors=0, Fixtures=0, Objects=0;
         for(TActorIterator<AActor> It(W);It;++It) if(!It->IsActorBeingDestroyed()) ++Actors;
@@ -210,7 +258,7 @@ static void Sample(APlayerController* Owner,double Now)
         Metric(Lines,TEXT("ActorCount/TotalActorCount"),Actors,TEXT("TActorIterator.active-world"));
         Metric(Lines,TEXT("FixtureCount"),Fixtures,TEXT("TActorIterator.PWGv3FixtureBlock"));
         Metric(Lines,TEXT("UObjectCount"),Objects,TEXT("TObjectIterator.process.non-CDO"));
-        if(auto* Pawn=Owner->GetPawn()) Metric(Lines,TEXT("YDriftCm"),FMath::Abs(Pawn->GetActorLocation().Y),TEXT("actual_pawn.abs_y_cm"));
+        if(APawn* Pawn=Owner->GetPawn()) Metric(Lines,TEXT("YDriftCm"),FMath::Abs(Pawn->GetActorLocation().Y),TEXT("actual_pawn.abs_y_cm"));
         if(auto* Driver=W->GetNetDriver())
         {
             if(W->GetNetMode()==NM_Client)
@@ -232,6 +280,7 @@ static void Finish(APlayerController* Owner)
     const bool bFile=Path.Equals(Canonical(Capture.File),ESearchCase::IgnoreCase)&&
         IsInsideRole(Path,FPaths::GetPath(Capture.Dir))&&HashAndCount(Path,Hash,Count);
     FString Lines;
+    FlushServerTicks(Lines);
     if(Capture.CpuMs>=0) Metric(Lines,TEXT("TelemetryCpuMs"),Capture.CpuMs,TEXT("Windows.GetThreadTimes.E1-bridge-scoped-total"));
     if(!AppendMetrics(Lines)) Capture.bMetricError=true;
     const bool bPass=bFile&&!Capture.bMenu&&!Capture.bLoading&&!Capture.bSettingsDrift&&!Capture.bMetricError&&!Capture.bTimedOut&&Match(Actual,Capture.Requested);
@@ -244,6 +293,8 @@ static void Finish(APlayerController* Owner)
     Window->SetNumberField(TEXT("elapsed_wall_ms"),(FPlatformTime::Seconds()-Capture.Started)*1000.);
     J->SetObjectField(TEXT("window"),Window);
     J->SetNumberField(TEXT("instrumentation_wall_ms"),Capture.WallMs);
+    J->SetObjectField(TEXT("actual_render_profile"),Profile(Owner->GetWorld()));
+    J->SetNumberField(TEXT("e_world_hooks_at_close"),int32(Capture.TickStart.IsValid())+int32(Capture.TickEnd.IsValid()));
     J->SetBoolField(TEXT("metrics_io_error"),Capture.bMetricError);
     J->SetBoolField(TEXT("settings_drift"),Capture.bSettingsDrift);
     J->SetBoolField(TEXT("native_timeout"),Capture.bTimedOut);
@@ -252,18 +303,31 @@ static void Finish(APlayerController* Owner)
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("E1_MEASURE_END id=%s pass=%d frames=%d"),*Capture.Id,bPass,Count);
     Capture=FCapture{};
 }
-static void Tick(APlayerController* Owner,const FString& Phase,bool bReady)
+static void End(APlayerController* Owner);
+static bool ShouldTick()
 {
-    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))) return;
-    const FString Dir=Canonical(Arg(TEXT("PWGv3Evidence=")));
-    const FString Root=FPaths::GetPath(Canonical(FPaths::ProjectSavedDir()));
-    if(!Dir.Equals(Root/TEXT("bridge"),ESearchCase::IgnoreCase)||!IsInsideRole(Dir,Root)) return;
+    static const bool bHarness=FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+    return bHarness&&(Capture.Phase!=0||FPlatformTime::Seconds()>=NextPoll);
+}
+static void Tick(APlayerController* Owner,const FString& Phase,bool bReady,TFunctionRef<bool()> Gate)
+{
+    const double Cpu=ThreadCpuMs(), Begin=FPlatformTime::Seconds();
+    const bool bPoll=Begin>=NextPoll||PollOwner.Get()!=Owner;
+    FString Dir=Capture.Dir;
+    if(bPoll)
+    {
+        Dir=Canonical(Arg(TEXT("PWGv3Evidence=")));
+        const FString Root=FPaths::GetPath(Canonical(FPaths::ProjectSavedDir()));
+        if(!Gate()||!Dir.Equals(Root/TEXT("bridge"),ESearchCase::IgnoreCase)||!IsInsideRole(Dir,Root))
+        {
+            End(Owner);NextPoll=Begin+.1;return;
+        }
+    }
     if(PollOwner.Get()!=Owner)
     {
         if(Capture.Phase!=0) return;
         PollOwner=Owner;Consumed.Reset();Pending.Reset();NextPoll=0;
     }
-    const double Cpu=ThreadCpuMs(), Begin=FPlatformTime::Seconds();
     ON_SCOPE_EXIT
     {
         if(Capture.Phase!=0)
@@ -283,6 +347,7 @@ static void Tick(APlayerController* Owner,const FString& Phase,bool bReady)
         if(Capture.Phase==1&&FCsvProfiler::IsCapturing())
         {
             Capture.Phase=2;
+            AddWorldHooks(Owner);
             auto Actual=ActualSettings(Owner->GetWorld());
             const bool bPass=bReady&&!Capture.bMenu&&!Capture.bLoading&&Match(Actual,Capture.Requested);
             if(!bPass) Capture.bSettingsDrift=true;
@@ -293,7 +358,7 @@ static void Tick(APlayerController* Owner,const FString& Phase,bool bReady)
             Capture.bTimedOut=Begin-Capture.Started>100.;
             // Close invalid captures immediately; keep waiting for stop request to
             // return a native FAIL rather than inventing a gameplay interval.
-            Capture.Closed=Csv->EndCapture();Capture.Phase=3;
+            CloseCapture(Csv);
         }
         if(Capture.Phase==2&&Begin>=Capture.NextSample)
         {
@@ -359,7 +424,7 @@ static void Tick(APlayerController* Owner,const FString& Phase,bool bReady)
             }
             Capture.StopName=Name;Consumed.Add(Name);
             Capture.bSettingsDrift|=!Match(Actual,Capture.Requested);
-            if(Capture.Phase==2){Capture.Closed=Csv->EndCapture();Capture.Phase=3;}
+            if(Capture.Phase==2) CloseCapture(Csv);
         }
     }
     FlushAcks(Dir);
@@ -368,6 +433,7 @@ static void End(APlayerController* Owner)
 {
     if(Capture.Owner.Get()==Owner&&Capture.Phase!=0)
     {
+        RemoveWorldHooks();
         if(FCsvProfiler::IsCapturing()&&Capture.Phase!=3) FCsvProfiler::Get()->EndCapture();
         UE_LOG(LogPWGv3Sandbox,Warning,TEXT("E1_MEASURE_ABORT teardown id=%s"),*Capture.Id);
         Capture=FCapture{};
@@ -375,7 +441,9 @@ static void End(APlayerController* Owner)
     if(PollOwner.Get()==Owner){PollOwner.Reset();Consumed.Reset();Pending.Reset();}
 }
 #else
-static void Tick(APlayerController*,const FString&,bool) {}
+static bool ShouldTick() { return false; }
+static TSharedPtr<FJsonObject> Profile(UWorld*) { return MakeShared<FJsonObject>(); }
+static void Tick(APlayerController*,const FString&,bool,TFunctionRef<bool()>) {}
 static void End(APlayerController*) {}
 #endif
 }
