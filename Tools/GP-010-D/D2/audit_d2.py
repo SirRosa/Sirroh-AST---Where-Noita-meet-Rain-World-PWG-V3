@@ -70,7 +70,7 @@ for role in sorted(roles.iterdir()):
         for op,rows in byid.items():
             first,last=rows[0],rows[-1]
             pairs.append({"id":op,"operation":first["operation"],"events":[v["event"] for v in rows],
-                "paired":len(rows)==2 and first["event"]==first["operation"]+"_begin" and last["event"]==first["operation"]+"_end" and last["mono_ms"]>=first["mono_ms"] and first["nonce"]==last["nonce"],
+                "paired":len(rows)==2 and first["event"]==("reset_request" if first["operation"]=="reset" else first["operation"]+"_begin") and last["event"] in (("input_ready","reset_failed") if first["operation"]=="reset" else (first["operation"]+"_end",)) and last["mono_ms"]>=first["mono_ms"] and first["nonce"]==last["nonce"],
                 "status":last.get("status"),"bytes":last.get("bytes"),"duration_ms":last.get("duration_ms")})
         if any(not x["paired"] for x in pairs):unexpected.append(f"{role.name}/{attempt.name}:lifecycle")
         role_rows.append(dict(role=role.name,attempt=attempt.name,physical_probe=valid,legacy_slots=legacy,persistence=drows,lifecycle=pairs,
