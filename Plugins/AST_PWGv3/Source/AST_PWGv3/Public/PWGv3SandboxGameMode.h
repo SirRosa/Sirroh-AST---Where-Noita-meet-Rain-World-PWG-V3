@@ -3,6 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/SaveGame.h"
 #include "PWGv3SandboxGameMode.generated.h"
 
@@ -24,6 +25,24 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 };
 
+// F owns actual fixture application; these replicated observations are not a reset implementation.
+UCLASS()
+class AST_PWGV3_API APWGv3SandboxGameState : public AGameStateBase
+{
+    GENERATED_BODY()
+public:
+    UPROPERTY(Replicated, BlueprintReadOnly) bool bFixtureReady = false;
+    UPROPERTY(Replicated, BlueprintReadOnly) int32 EffectiveSeed = 0;
+    UPROPERTY(Replicated, BlueprintReadOnly) FString EffectiveScenario;
+    UPROPERTY(Replicated, BlueprintReadOnly) int32 ReadyEpoch = 0;
+    UFUNCTION(BlueprintCallable) bool BeginFixtureReset();
+    UFUNCTION(BlueprintCallable) bool CommitFixtureReady(int32 Seed, const FString& Scenario);
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+private:
+    bool bEverCommitted = false;
+    bool bResetPending = false;
+};
+
 UCLASS()
 class AST_PWGV3_API APWGv3SandboxController : public APlayerController
 {
@@ -36,8 +55,15 @@ public:
     virtual void AcknowledgePossession(APawn* Pawn) override;
     virtual void OnUnPossess() override;
     void AttachFixtureCamera();
+    // D: call only from observed local writer lifecycle, never from launch flags.
+    bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
     bool bClientProbe = false;
+    bool bWriterObservationValid = false;
+    bool bLegacyWritersActive = true;
+    TArray<FString> ObservedWriterPaths;
+    int32 PublishedReadyEpoch = INDEX_NONE;
+    bool bPilotReadyPublished = false;
     bool bLoggedReady = false;
     float SampleTime = 0;
     int64 Sequence = 0;

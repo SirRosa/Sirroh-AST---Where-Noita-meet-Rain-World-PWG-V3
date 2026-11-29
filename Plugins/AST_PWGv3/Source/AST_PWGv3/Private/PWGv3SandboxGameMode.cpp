@@ -1,6 +1,10 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimInstance.h"
+#include "InputAction.h"
+#include "HAL/PlatformOutputDevices.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -62,6 +66,27 @@ static bool NoReparse(FString Path)
         Path = Parent;
     }
     return true;
+#else
+    return false;
+#endif
+}
+static bool IsInsideRole(const FString& Path, const FString& Root)
+{
+    return Canonical(Path).StartsWith(Canonical(Root) + TEXT("/"), ESearchCase::IgnoreCase) && NoReparse(Path);
+}
+static bool AtomicJson(const FString& Dir, const FString& Name, const TSharedPtr<FJsonObject>& Object)
+{
+    FString Out;
+    auto Writer = TJsonWriterFactory<>::Create(&Out);
+    if (!FJsonSerializer::Serialize(Object, Writer)) return false;
+    if (!IFileManager::Get().DirectoryExists(*Dir) || !NoReparse(Dir)) return false;
+    const FString Dest = Dir / Name, Temp = Dest + TEXT(".tmp");
+    if (!NoReparse(Dest) || !NoReparse(Temp)) return false;
+    if (!FFileHelper::SaveStringToFile(Out, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
+#if PLATFORM_WINDOWS
+    // Unlike IFileManager::Move(replace=true), do not unlink the destination before rename.
+    // If a reader has denied delete sharing the old complete snapshot stays available.
+    return ::MoveFileExW(*Temp, *Dest, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
     return false;
 #endif
@@ -153,6 +178,58 @@ void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProper
     DOREPLIFETIME(APWGv3SandboxPlayerState, ConnectionId);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PawnEpoch);
 }
+void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(APWGv3SandboxGameState, bFixtureReady);
+    DOREPLIFETIME(APWGv3SandboxGameState, EffectiveSeed);
+    DOREPLIFETIME(APWGv3SandboxGameState, EffectiveScenario);
+    DOREPLIFETIME(APWGv3SandboxGameState, ReadyEpoch);
+}
+bool APWGv3SandboxGameState::BeginFixtureReset()
+{
+    FString Reason;
+    if (!HasAuthority() || !bFixtureReady || bResetPending ||
+        !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return false;
+    bFixtureReady = false;
+    bResetPending = true;
+    ForceNetUpdate();
+    return true;
+}
+bool APWGv3SandboxGameState::CommitFixtureReady(int32 Seed, const FString& Scenario)
+{
+    FString Reason;
+    if (!HasAuthority() || !SafeToken(Scenario) || (bEverCommitted && !bResetPending) ||
+        !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return false;
+    EffectiveSeed = Seed;
+    EffectiveScenario = Scenario;
+    if (bEverCommitted) ++ReadyEpoch;
+    bEverCommitted = true;
+    bResetPending = false;
+    bFixtureReady = true;
+    ForceNetUpdate();
+    return true;
+}
+bool APWGv3SandboxController::RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths)
+{
+    FString Reason;
+    bWriterObservationValid = false;
+    bLegacyWritersActive = true;
+    ObservedWriterPaths.Reset();
+    PublishedReadyEpoch = INDEX_NONE;
+    if (!IsLocalController() || !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason) ||
+        PhysicalWriterPaths.IsEmpty()) return false;
+    const FString Root = FPaths::GetPath(Canonical(FPaths::ProjectSavedDir()));
+    for (const FString& Path : PhysicalWriterPaths)
+    {
+        if (!IsInsideRole(Path, Root) || (!IFileManager::Get().FileExists(*Path) &&
+            !IFileManager::Get().DirectoryExists(*Path))) return false;
+        ObservedWriterPaths.AddUnique(Canonical(Path));
+    }
+    bLegacyWritersActive = bLegacyActive;
+    bWriterObservationValid = true;
+    return true;
+}
 APWGv3SandboxController::APWGv3SandboxController()
 {
     bAutoManageActiveCameraTarget = false;
@@ -198,6 +275,8 @@ void APWGv3SandboxController::OnUnPossess()
 {
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_UNPOSSESS pawn=%s"), *GetNameSafe(GetPawn()));
     bLoggedReady = false;
+    bPilotReadyPublished = false;
+    PublishedReadyEpoch = INDEX_NONE;
     Super::OnUnPossess();
 }
 void APWGv3SandboxController::AttachFixtureCamera()
@@ -243,8 +322,15 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     const bool bPossessed = P && P->GetController() == this && PS && !PS->ConnectionId.IsEmpty();
     // Pawn input component is not an actor component in all BP lifecycle paths:
     // use actual Pawn InputComponent rather than merely the controller's bindings.
-    const bool bEnabled = bPossessed && bMappings && Cast<UEnhancedInputComponent>(P->InputComponent) &&
+    const auto* EI = P ? Cast<UEnhancedInputComponent>(P->InputComponent) : nullptr;
+    TArray<TSharedPtr<FJsonValue>> BoundActions;
+    if (EI)
+        for (const auto& Binding : EI->GetActionEventBindings())
+            if (Binding && Binding->GetAction())
+                BoundActions.Add(MakeShared<FJsonValueString>(Binding->GetAction()->GetPathName()));
+    const bool bEnabled = bPossessed && bMappings && EI && !BoundActions.IsEmpty() &&
         !IsMoveInputIgnored() && !P->IsActorBeingDestroyed();
+    const auto* GS = GetWorld()->GetGameState<APWGv3SandboxGameState>();
     const bool bProbe = GetNetMode() == NM_Client ? bClientProbe :
         (GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>() && GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>()->IsGateOpen());
     if (bEnabled && bProbe && M && C && !bLoggedReady)
@@ -252,7 +338,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         bLoggedReady = true;
         UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_C_INPUT_READY pawn=%s id=%s mode=%s"), *P->GetClass()->GetPathName(), *PS->ConnectionId, *M->GetMovementModeName().ToString());
     }
-    if (!bPossessed || !M || !C) return;
+    if (!PS || PS->ConnectionId.IsEmpty()) return;
     auto J = MakeShared<FJsonObject>();
     J->SetNumberField(TEXT("version"), 1);
     J->SetNumberField(TEXT("pid"), FPlatformProcess::GetCurrentProcessId());
@@ -263,29 +349,41 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     J->SetStringField(TEXT("commit"), Arg(TEXT("PWGv3Commit=")));
     J->SetStringField(TEXT("build_id"), Arg(TEXT("PWGv3Build=")));
     // Fixed A fixture has no procedural seed; F owns effective seed/scenario.
-    J->SetStringField(TEXT("scenario"), TEXT("GP010A_Control"));
-    J->SetField(TEXT("seed"), MakeShared<FJsonValueNull>());
+    J->SetStringField(TEXT("scenario"), GS && GS->bFixtureReady ? GS->EffectiveScenario : TEXT("GP010A_Control"));
+    if (GS && GS->bFixtureReady) J->SetNumberField(TEXT("seed"), GS->EffectiveSeed);
+    else J->SetField(TEXT("seed"), MakeShared<FJsonValueNull>());
     J->SetStringField(TEXT("utc"), FDateTime::UtcNow().ToIso8601());
     J->SetNumberField(TEXT("seq"), ++Sequence);
-    J->SetStringField(TEXT("phase"), TEXT("gameplay"));
+    J->SetStringField(TEXT("phase"), bPossessed && M && C ? TEXT("gameplay") : TEXT("unpossessed"));
     J->SetBoolField(TEXT("possessed"), bPossessed);
     J->SetBoolField(TEXT("input_enabled"), bEnabled);
     J->SetStringField(TEXT("player_id"), PS->ConnectionId);
-    J->SetStringField(TEXT("pawn_id"), PS->ConnectionId + TEXT(":") + FString::FromInt(PS->PawnEpoch));
-    J->SetNumberField(TEXT("ready_epoch"), 0);
+    J->SetStringField(TEXT("pawn_id"), bPossessed ? PS->ConnectionId + TEXT(":") + FString::FromInt(PS->PawnEpoch) : FString());
+    J->SetNumberField(TEXT("ready_epoch"), GS ? GS->ReadyEpoch : 0);
     auto State = MakeShared<FJsonObject>();
-    State->SetObjectField(TEXT("position_cm"), VectorJson(P->GetActorLocation()));
-    State->SetObjectField(TEXT("velocity_cm_s"), VectorJson(M->GetVelocity()));
-    State->SetBoolField(TEXT("grounded"), M->IsOnGround());
-    State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
-    State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
-    State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
-    State->SetStringField(TEXT("net_role"), NetRoleName(P));
-    State->SetBoolField(TEXT("authority"), P->HasAuthority());
-    State->SetBoolField(TEXT("plane_enabled"), M->GetPlanarConstraint().bConstrainToPlane);
+    if (P && M && C)
+    {
+        State->SetObjectField(TEXT("position_cm"), VectorJson(P->GetActorLocation()));
+        State->SetObjectField(TEXT("velocity_cm_s"), VectorJson(M->GetVelocity()));
+        State->SetBoolField(TEXT("grounded"), M->IsOnGround());
+        State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
+        State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
+        State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        State->SetStringField(TEXT("net_role"), NetRoleName(P));
+        State->SetBoolField(TEXT("authority"), P->HasAuthority());
+        State->SetBoolField(TEXT("plane_enabled"), M->GetPlanarConstraint().bConstrainToPlane);
+        State->SetStringField(TEXT("pawn_class"), P->GetClass()->GetPathName());
+        TArray<USkeletalMeshComponent*> Meshes;
+        P->GetComponents(Meshes);
+        TArray<TSharedPtr<FJsonValue>> AnimInstances;
+        for (const auto* Mesh : Meshes)
+            if (const auto* Anim = Mesh->GetAnimInstance())
+                AnimInstances.Add(MakeShared<FJsonValueString>(Anim->GetClass()->GetPathName()));
+        State->SetArrayField(TEXT("anim_instances"), AnimInstances);
+    }
+    State->SetArrayField(TEXT("bound_actions"), BoundActions);
     State->SetBoolField(TEXT("physical_probe"), bProbe);
     State->SetBoolField(TEXT("imc_active"), bMappings);
-    State->SetStringField(TEXT("pawn_class"), P->GetClass()->GetPathName());
     State->SetStringField(TEXT("game_instance"), GetWorld()->GetGameInstance()->GetClass()->GetPathName());
     State->SetNumberField(TEXT("legacy_actor_count"), LegacyActors(GetWorld()));
     TArray<TSharedPtr<FJsonValue>> Peers;
@@ -300,16 +398,43 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         }
     State->SetArrayField(TEXT("peers"), Peers);
     J->SetObjectField(TEXT("state"), State);
-    FString Out;
-    auto Writer = TJsonWriterFactory<>::Create(&Out);
-    if (!FJsonSerializer::Serialize(J, Writer)) return;
     const FString Dir = Canonical(Arg(TEXT("PWGv3Evidence=")));
-    if (!IFileManager::Get().DirectoryExists(*Dir)) return;
-    const FString Temp = Dir / TEXT("state.tmp"), Dest = Dir / TEXT("state.json");
-    if (FFileHelper::SaveStringToFile(Out, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
-        IFileManager::Get().Move(*Dest, *Temp, true, true, false, true);
-    // Do not publish B input-ready.json until F's effective scenario and independent
-    // legacy writer isolation are available. C state/log are direct observations.
+    AtomicJson(Dir, TEXT("state.json"), J);
+    const FString Saved = Canonical(FPaths::ProjectSavedDir()), Root = FPaths::GetPath(Saved);
+    const FString ActualLog = Canonical(FPlatformOutputDevices::GetAbsoluteLogFilename());
+    const bool bLocalReady = bEnabled && bProbe && M && C && LegacyActors(GetWorld()) == 0 &&
+        IsInsideRole(ActualLog, Root) && IFileManager::Get().FileExists(*ActualLog);
+    if (!bLocalReady)
+    {
+        bPilotReadyPublished = false;
+        PublishedReadyEpoch = INDEX_NONE;
+        return;
+    }
+    J->SetStringField(TEXT("actual_user_dir"), Root);
+    J->SetStringField(TEXT("actual_saved_dir"), Saved);
+    J->SetStringField(TEXT("actual_log"), ActualLog);
+    if (!bPilotReadyPublished)
+    {
+        J->SetStringField(TEXT("kind"), TEXT("c_input_ready"));
+        if (bWriterObservationValid) J->SetBoolField(TEXT("legacy_writers_active"), bLegacyWritersActive);
+        else J->SetField(TEXT("legacy_writers_active"), MakeShared<FJsonValueNull>());
+        bPilotReadyPublished = AtomicJson(Dir, TEXT("c-input-ready.json"), J);
+    }
+    if (GS && GS->bFixtureReady && bWriterObservationValid && !bLegacyWritersActive &&
+        PublishedReadyEpoch != GS->ReadyEpoch)
+    {
+        // F supplies actual applied scenario; D supplies actual observed writer paths.
+        // External B2 approval still belongs solely to the conductor.
+        TArray<TSharedPtr<FJsonValue>> Paths;
+        for (const FString& Path : ObservedWriterPaths)
+            if (IsInsideRole(Path, Root) && (IFileManager::Get().FileExists(*Path) || IFileManager::Get().DirectoryExists(*Path)))
+                Paths.Add(MakeShared<FJsonValueString>(Path));
+        if (Paths.Num() != ObservedWriterPaths.Num() || Paths.IsEmpty()) return;
+        J->SetStringField(TEXT("kind"), TEXT("input_ready"));
+        J->SetBoolField(TEXT("legacy_writers_active"), false);
+        J->SetArrayField(TEXT("writer_paths"), Paths);
+        if (AtomicJson(Dir, TEXT("input-ready.json"), J)) PublishedReadyEpoch = GS->ReadyEpoch;
+    }
 }
 APWGv3SandboxGameMode::APWGv3SandboxGameMode()
 {
@@ -317,6 +442,7 @@ APWGv3SandboxGameMode::APWGv3SandboxGameMode()
     SpectatorClass = nullptr;
     PlayerControllerClass = APWGv3SandboxController::StaticClass();
     PlayerStateClass = APWGv3SandboxPlayerState::StaticClass();
+    GameStateClass = APWGv3SandboxGameState::StaticClass();
     bStartPlayersAsSpectators = false;
 }
 void APWGv3SandboxGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -327,6 +453,8 @@ void APWGv3SandboxGameMode::InitGame(const FString& MapName, const FString& Opti
     {
         const FString ProcessRole = Arg(TEXT("PWGv3Role="));
         if (ProcessRole == TEXT("client")) { bGateOpen = false; Reason = TEXT("client_cannot_host"); }
+        else if ((ProcessRole == TEXT("host")) != UGameplayStatics::HasOption(Options, TEXT("listen")))
+        { bGateOpen = false; Reason = TEXT("role_net_mode_mismatch"); }
         else if (!PhysicalProbe()) { bGateOpen = false; Reason = TEXT("physical_probe_failed"); }
         else
         {
