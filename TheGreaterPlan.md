@@ -301,6 +301,6 @@ Największe ryzyka: niekompatybilność AST z fizyką 2D, niemożliwe do przejś
 
 ## 8. Kolejny krok i stan
 
-Wszystkie GP-xxx: PROPOSED. Nie rozpoczęto implementacji ani pełnego audytu. Po zatwierdzeniu przez użytkownika rozpocząć wyłącznie GP-000, przygotować raport, następnie doprecyzować GP-010/020 w świetle rzeczywistego stanu AST. Zabezpieczenie obecnej gry ma pierwszeństwo przed eksperymentem. Nie obiecywać terminów ani wyników bez danych.
+GP-000: AUDIT_EXECUTED_WITH_FAILURES, bramka G WAITING_USER_DECISION (29.11.2026), A–D VERIFIED scoped, E2 rzeczywiste testy z FAIL persistence i multiplayer, SP baseline i fizyczna izolacja PASS scoped. [Raport G](GP-000-FinalReport.md), [Progress](GP-000-Progress.md), [handoff](GP-000-ConductorHandoff.md). GP-010 i dalsze: PROPOSED, bez implementacji. Rekomendowane przejście do planowania GP-010 dopiero po jawnej akceptacji baseline z usterkami; stabilny host/client, real input, osobne zapisy i v2 smoke pozostają obowiązkową bramką GP-010. Zabezpieczenie obecnej gry ma pierwszeństwo przed eksperymentem. Nie obiecywać terminów ani wyników bez danych.
 
 **To pierwsza wersja pełnego planu PWG v3. Wszystko może się zmienić w toku audytów, pomiarów, testów i decyzji użytkownika. Nie zwalnia to agenta z maksymalnego skupienia, staranności, krytycznej analizy zależności i realnej weryfikacji przy planowaniu każdego kolejnego kroku. Plan ma być rozwijany na podstawie dowodów, a nie traktowany jako niezmienna obietnica ani pretekst do wykonywania nieprzemyślanych działań.**

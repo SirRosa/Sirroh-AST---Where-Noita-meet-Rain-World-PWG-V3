@@ -1,5 +1,5 @@
 # GP-000 — szczegółowy plan audytu i baseline
-Wersja 1.1 | 2026-11-28 | PLAN-000 | PLANNED; wykonanie zadań NOT_RUN. Nie jest zgodą na GP-010.
+Wersja 1.1 | 2026-11-28 | PLAN-000 | AUDIT_EXECUTED_WITH_FAILURES; aktualne statusy w Progress. Nie jest zgodą na GP-010.
 
 **DEC-013 — 2026-11-28 (decyzja użytkownika):** Jedynym roboczym projektem jest `D:\0 Sirro\Unreal Projects\AST_V1_18`, synchronizowany z Google Drive. Pełny backup użytkownik już wykonał w `D:\AST_V1_18 - BACKUP`; służy wyłącznie do awaryjnego odzyskania. Nie twórz drugiej pełnej kopii, nie pracuj na backupie, nie uruchamiaj go, nie synchronizuj z nim zmian i nie wykonuj próbnego restore całego projektu. Nie modyfikuj go ani nie przywracaj plików bez odrębnej decyzji użytkownika. Snapshot własnego kodu na GitHubie, celowane backupy plików przed przyszłymi zmianami i odizolowane testowe sloty/kopie samych zapisów pozostają obowiązkowe. Sandbox to izolacja logiczna w oryginalnym projekcie, nie klon projektu. Jeśli nie można bezpiecznie izolować zmian lub zapisów, zgłoś BLOCKED i uzgodnij rozwiązanie; nie twórz samowolnie kopii projektu.
 
@@ -90,3 +90,7 @@ A–D VERIFIED w zakresie audytu statycznego i praktycznego przygotowania E. D2 
 
 ### E1 — decyzja i zakres E2
 Build, celowany C00 i D00a/b przyjęte w zweryfikowanym zakresie; nie wymagają ponowienia bez istotnej zmiany (D00b każdorazowo dla nowych PID, D00a dla nowych root/build). E2 zachowuje E1 dowody i koncentruje się na realnym input, reload, ciągłym benchmarku SP i rzeczywistej próbie multiplayer. Użytkownik może pomóc w setup tylko z jawnym rozróżnieniem wkładu, nie zastępuje testu wykonawcy. Znany pojedynczy path drift z identycznym SHA przyjęty jako wejściowy stan E2 bez modyfikowania A, przywracania ani anulowania historycznego D15 FAIL; sprawdzić wpływ na grę. Pozostałe warunki bezpieczeństwa i kryteria G bez zmian. Szczegóły GP-000-E2.md.
+
+
+### G — wynik E2 i decyzja oczekująca
+Audyt wykonany, wyniki E2 niezależnie sprawdzone, pełna bramka G niezaliczona (persistence i multiplayer FAIL, niepełne testy). Rekomendacja zamknięcia GP-000 jako baseline z istniejącymi usterkami i przekazania do planowania GP-010 po jawnej decyzji użytkownika, z zachowaniem obowiązkowych bramek GP-010. Bez E3 identycznych prób, bez napraw produkcji. Patrz GP-000-FinalReport.md i GP-000-ConductorHandoff.md. Użytkownik nie udzielił jeszcze odstępstwa.
