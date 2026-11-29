@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
+#include "EnhancedPlayerInput.h"
+#include "MoverDataModelTypes.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputMappingContext.h"
 #include "GameFramework/PlayerStart.h"
@@ -694,6 +696,33 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetArrayField(TEXT("anim_instances"), AnimInstances);
     }
     State->SetArrayField(TEXT("bound_actions"), BoundActions);
+    // F2 read-only input chain observation: physical key -> Enhanced Input
+    // action values -> actual last consumed Mover input. No bindings/injection.
+    auto InputChain = MakeShared<FJsonObject>();
+    InputChain->SetBoolField(TEXT("key_a"), IsInputKeyDown(EKeys::A));
+    InputChain->SetBoolField(TEXT("key_d"), IsInputKeyDown(EKeys::D));
+    InputChain->SetBoolField(TEXT("move_ignored"), IsMoveInputIgnored());
+    InputChain->SetBoolField(TEXT("look_ignored"), IsLookInputIgnored());
+    InputChain->SetNumberField(TEXT("control_yaw"), GetControlRotation().Yaw);
+    if (const auto* EP = Cast<UEnhancedPlayerInput>(PlayerInput))
+    {
+        auto Values = MakeShared<FJsonObject>();
+        if (EI)
+            for (const auto& Binding : EI->GetActionEventBindings())
+                if (Binding && Binding->GetAction())
+                    Values->SetNumberField(Binding->GetAction()->GetPathName(),
+                        EP->GetActionValue(Binding->GetAction()).GetMagnitude());
+        InputChain->SetObjectField(TEXT("action_magnitudes"), Values);
+    }
+    if (M)
+        if (const auto* Cmd = M->GetLastInputCmd().InputCollection.FindDataByType<FCharacterDefaultInputs>())
+        {
+            InputChain->SetObjectField(TEXT("mover_input"), VectorJson(Cmd->GetMoveInput()));
+            InputChain->SetObjectField(TEXT("mover_world_input"), VectorJson(Cmd->GetMoveInput_WorldSpace()));
+            InputChain->SetNumberField(TEXT("mover_input_type"), int32(Cmd->GetMoveInputType()));
+        }
+    State->SetObjectField(TEXT("input_chain"), InputChain);
+
     State->SetStringField(TEXT("profile_id"), PS->ProfileId);
     State->SetStringField(TEXT("persistent_player_id"), PS->PersistentPlayerId);
     State->SetNumberField(TEXT("persistence_marker"), PS->PersistenceMarker);
