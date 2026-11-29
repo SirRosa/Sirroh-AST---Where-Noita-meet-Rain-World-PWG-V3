@@ -1,0 +1,173 @@
+{
+  "status": "PROPOSAL_ONLY_NOT_A_RUNNABLE_CONFIG",
+  "note": "Conductor must issue exact private proof/hash and explicitly allocate live desktop and UE slot. No isolation_approval object and no exclusive_desktop=true. Do not feed this document to harness.py start.",
+  "common": {
+    "version": 1,
+    "project_file": "AST_V1_18.uproject",
+    "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+    "seed": 1000,
+    "scenario": "GP010A_Control",
+    "display_profile": "observable",
+    "ready_timeout_s": 300,
+    "session_timeout_s": 1800,
+    "manual_focus_timeout_s": 90,
+    "bindings": [
+      "A",
+      "D",
+      "SPACE",
+      "W",
+      "S",
+      "F8",
+      "MOUSE_LEFT"
+    ],
+    "build": {
+      "id": "8037b4305a012f7e5d8472e730176f41d1f2ed87a4ac1b1bfc442e47f377053d",
+      "commit": "463bb7e7f622392f0c9e5766e6c8c577e1f9f880",
+      "engine_version": "5.8.1",
+      "changelist": 56057345,
+      "files": {
+        "AST_V1_18.uproject": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+        "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+        "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "cc3c82e526b84c24534a55d4ecaca0719b6c26f85b4ad8bf00fdbdd2f1530364",
+        "Plugins/AST_PWGv3/AST_PWGv3.uplugin": "fdf58789fa3e7b42c8065be44b5c20444d4b97d49f595218c06f6e6b7489a481",
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "8037b4305a012f7e5d8472e730176f41d1f2ed87a4ac1b1bfc442e47f377053d",
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+        "Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs": "ec6c0542ffbe6b9dc41e90e257f79b4cea1bd4e80bb0bef984af01d8fc81c261",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp": "d25f05ef0eb47a23dafddd3bdf062dfc4825e5deefdf8724ae914980446c9616",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": "03fac51a777f95dcdb7ae9d4f8b85ad3fce8a25f13a782d6e7143e5721a87d5a",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3Measurement.inl": "c904a3608e7bcba4e08a8059a9be12059efa3410ed3e29e427a4f7ddc13cadc5",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.cpp": "af1ea046fe1a17cc61f1b7969a5be692734eb456237dde129a23eb366f4d9829",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.h": "e16be8d2eb9978c2414379c044f6a81fedfcf749ee7e3344062ee021ff706cf6",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp": "56d6f68cf1ac02a768d83f38762ad63997ce1e8fc4c1767202c9ff9982948165",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3FixtureBlock.cpp": "d80537038113082e3934af34fd69c34c8de905962bd61158a7ae527e9e2c2fe6",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp": "ebb76e531bfe3d842e8130c662a66dfcf8361df89bd5486b8098107b1ead922d",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp": "52afbef23dff0539b5b542d6b09044f84b66dc412503e024fc3ccced66e9390c",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": "5e6dc48b9b84902134dae0533bb320a810fb04957feb72b76f73cb1630ea817b",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3PersistenceCore.h": "787e48c9f72c985fc66a4dc3538fe990537ef36a44cd81bfc92d5ce31ef44c38",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h": "49aa108802fc220683eff36e08c69a5d6d233383c183ea7154ac812b514ebb40",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureBlock.h": "66890336076b101be164cc6f276f612e30f95d2bdd5abd49b3e5f8385dabec0c",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h": "d970f2002011c4ea23c11ae53e5caf751b8a8d08dadeca5a331a00fe3400f1c4",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h": "90f835ab43f16a5425f3f5299fa53d4d72fd03d00a7a16d8e37efbcfc4dadcc1",
+        "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h": "3ca91e80e89639b788bbd64b0da8003c37366d25d4be858dd3f38ac561b3f96e",
+        "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp": "0328e590501403a0b81dca05be838c49ecb86558da5c8c76a4a60d880fb56eb8",
+        "Plugins/AST_PWGv3/Content/Materials/M_Accent.uasset": "b28848107882bab4563dab46b6a34130ce9ed56264277bd1b4667c71c7c93210",
+        "Plugins/AST_PWGv3/Content/Materials/M_Back.uasset": "ffb35b9cce5175a97796b67dc6e58085d55ad3077ed668d0caa8a9a8f422208f",
+        "Plugins/AST_PWGv3/Content/Materials/M_Deep.uasset": "2b547f4cca33333509ed2215390feac031fc969cc21a75310c2a49d78dfde7eb",
+        "Plugins/AST_PWGv3/Content/Materials/M_Edge.uasset": "c68d507ca35a771d10c8abad41968aef053ee95d309ad9ba9e6da0ca9a17c0e7",
+        "Plugins/AST_PWGv3/Content/Materials/M_Rock.uasset": "65922c77c2368333bd959e7d8ce718abaf612c1df78d9fa7b32b38805a98dddc",
+        "Config/DefaultDeviceProfiles.ini": "1964e3cc60bf356d3466acc96ae867a77e7fc42ec6ece1abbbb9f84fd992b01d",
+        "Config/DefaultEditor.ini": "0a4979c9341c56dc706a3336aab2d7ad5b7ac4cea49d09546d4a6e344574b683",
+        "Config/DefaultEngine.ini": "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024",
+        "Config/DefaultGame.ini": "2fd0cd82feeb805cca0cdfb8ac3ea974db06994bd1c7f1dea1a88be662db4f7a",
+        "Config/DefaultGameplayTags.ini": "4e307c87a59e38677911e6f504661ed272e4adffc66ac88f85d43d098d9f5514",
+        "Config/DefaultGameUserSettings.ini": "211d4c1160ee9c5425718c0f077ebc6000e5e8a935e0269a2bbe60ecd2a9f8ca",
+        "Config/DefaultInput.ini": "2d33cab8a939164c2f0226caf7befec87f9b0f5ac38e0f30e710de6de954435d",
+        "Config/DefaultNetworkPrediction.ini": "6bd705a456abe7911dda0095205ff95473a4470e74e04d7563c190e3a662a017"
+      }
+    },
+    "protected_paths": [
+      "Config",
+      "Saved/SaveGames",
+      "AST_V1_18.uproject",
+      "Binaries/Win64/AST_V1_18Editor.target",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll",
+      "Plugins/AST_PWGv3/AST_PWGv3.uplugin",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules",
+      "Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3Measurement.inl",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3FixtureBlock.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3PersistenceCore.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureBlock.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h",
+      "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp",
+      "Plugins/AST_PWGv3/Content/Materials/M_Accent.uasset",
+      "Plugins/AST_PWGv3/Content/Materials/M_Back.uasset",
+      "Plugins/AST_PWGv3/Content/Materials/M_Deep.uasset",
+      "Plugins/AST_PWGv3/Content/Materials/M_Edge.uasset",
+      "Plugins/AST_PWGv3/Content/Materials/M_Rock.uasset",
+      "Config/DefaultDeviceProfiles.ini",
+      "Config/DefaultEditor.ini",
+      "Config/DefaultEngine.ini",
+      "Config/DefaultGame.ini",
+      "Config/DefaultGameplayTags.ini",
+      "Config/DefaultGameUserSettings.ini",
+      "Config/DefaultInput.ini",
+      "Config/DefaultNetworkPrediction.ini",
+      "Content/Input/IMC_Sandbox.uasset",
+      "Plugins/AST_StateManager/Content/Inputs/IMC_AST.uasset"
+    ]
+  },
+  "runs": [
+    {
+      "run_id": "20261129-GP010B2b-SP-E01",
+      "mode": "sp",
+      "profile": "ephemeral",
+      "port": 17787,
+      "preprobes": {
+        "standalone:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-E01/GP-010-E/preprobes/standalone-1",
+          "verified_sha256": "ecf4c45130ee29d4d36fa2c6db6b48fb2360f8a0cc79ec2a08364a03dda67e44",
+          "result_sha256": "0eee17824d07df95712a3dc99600210a61731e1f7bf354c44b63a378c43c7b51"
+        }
+      }
+    },
+    {
+      "run_id": "20261129-GP010B2b-SP-P01",
+      "mode": "sp",
+      "profile": "persistence",
+      "port": 17788,
+      "preprobes": {
+        "standalone:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-P01/GP-010-E/preprobes/standalone-1",
+          "verified_sha256": "4e56d8f2605e2efe547c928b4fb8417e97bd9b54ec042210a1a96cd134dc5f60",
+          "result_sha256": "e8066d46b2665767cc20ba4666f92d0b0b5473e05dc7dcc4794ddb005560ad2b"
+        }
+      }
+    },
+    {
+      "run_id": "20261129-GP010B2b-MP-P01",
+      "mode": "mp",
+      "profile": "persistence",
+      "port": 17789,
+      "preprobes": {
+        "host:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/preprobes/host-1",
+          "verified_sha256": "767b4e173d5dfdfdd1fbda41868383714969ee5a971224b7d7a54468f912c006",
+          "result_sha256": "639a7f776a42616520428cb4e791801d026a8dbbb836467f8399ef12827d665c"
+        },
+        "client:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/preprobes/client-1",
+          "verified_sha256": "2d426c879619240e439ed85d8d3c623285ede3ed6eee7959761b5e766e8070b8",
+          "result_sha256": "920001f5432aff75a02f326ebc3d9599c94b0455349c2813e26bdd702bd7fae8"
+        },
+        "client:2": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/preprobes/client-2",
+          "verified_sha256": "d68b649ee46401b71942300253bfa0818ddf8bc1e3490e47a1a58be6c3a0f455",
+          "result_sha256": "4ad66fa831ba8a65e72f2fea5233617c322f37a8bdfd860eceff845ffb1e5c66"
+        }
+      }
+    }
+  ],
+  "proposed_protected_imc_hashes": {
+    "Content/Input/IMC_Sandbox.uasset": "8ab545859233485a1de6d9d13fb41d0b2b9bf75ac2359515d12ab602d8ac49c5",
+    "Plugins/AST_StateManager/Content/Inputs/IMC_AST.uasset": "e41eea727ec476cc1224f6356e64d77e24a9927b848be993930ca9bc6dc0526c"
+  }
+}

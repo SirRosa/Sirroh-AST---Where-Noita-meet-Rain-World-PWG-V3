@@ -1,0 +1,233 @@
+{
+  "task": "GP-010-B2b",
+  "phase": "PREPROBE",
+  "status": "PASS_SCOPED_PREPROBE; LIVE NOT_AUTHORIZED / NOT_RUN",
+  "main": "76f535a71be41f01ca7dc79b0258efb01f04b583",
+  "branch": "work/gp-010-b2b",
+  "b2a_delivery": "d963ee63d8a477b2d521a873597bed5b01a91f84",
+  "e1_delivery": "0f729003d68d3afcf89095ea4d01c8dfa91058bd",
+  "build_commit": "463bb7e7f622392f0c9e5766e6c8c577e1f9f880",
+  "build_id": "8037b4305a012f7e5d8472e730176f41d1f2ed87a4ac1b1bfc442e47f377053d",
+  "engine": "5.8.1 CL 56057345",
+  "project": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18",
+  "engine_path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8",
+  "stage": {
+    "checkout": "%LOCALAPPDATA%/SirrohAST/PWGv3/checkout-20261129-GP010B2b",
+    "harness": "%LOCALAPPDATA%/SirrohAST/PWGv3/harness-20261129-GP010B2b",
+    "python": "%LOCALAPPDATA%/SirrohAST/PWGv3/venv-20261129-GP010C2-01/Scripts/python.exe",
+    "version": "3.12.10 x64",
+    "pillow": "13.0.0",
+    "manifest_verified": 9,
+    "staged_files": 8
+  },
+  "preprobe_dependencies": [
+    {
+      "path": "Tools/GP-010-B/core.py",
+      "ref": "bcc90e01bb095fde262c97c270e840cff12578b9",
+      "git_blob": "d3bd684e681ed029fe0254f2408cdb32ebd5e8a9",
+      "sha256": "d12bce5f6f3e7faf77626233c964ff376ca9d65e4b53fe38bdff9ac1c2753b95",
+      "bytes": 21162
+    },
+    {
+      "path": "Tools/GP-010-B/win.py",
+      "ref": "bcc90e01bb095fde262c97c270e840cff12578b9",
+      "git_blob": "0f567b42b70162549b2f4e4a0a3ed669ba29db61",
+      "sha256": "fdcfd18f47e3c2f50edbb8c3c2922dd02933c72c83b7b3de8b90ad14fba48402",
+      "bytes": 10343
+    },
+    {
+      "path": "Tools/GP-010-F/F2/probe_f2.py",
+      "ref": "05ddfe176b7764b256f468b70b0ce55ec4a23ce3",
+      "git_blob": "05add93184db4d592f207a4a3a5ffd1ad820922e",
+      "sha256": "40055d6f163fbc5c8a86bb2fdaf5550ae74671d78ea6889a074967974cbbad4c",
+      "bytes": 2454
+    },
+    {
+      "path": "Tools/GP-010-E/E1/preprobe_e1.py",
+      "ref": "66a51de0f43e01a1abbfa02de8bc0943484cc86f",
+      "git_blob": "b18cca2b1352d856b37471ac136f857b3a0fdfc9",
+      "sha256": "90d3556cad0ef933aa2900c6add2b17a6efc278046c92a0f6d3fdb599a392e71",
+      "bytes": 5450
+    }
+  ],
+  "preprobe_audit": {
+    "path": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-E01/GP-010-E/b2b-preprobe-audit.json",
+    "sha256": "fe1c0e2cc25fe788d180b51b1f087b0fd49bd0c7bab3eff9b1ca8796709f5e6c"
+  },
+  "final_check": {
+    "path": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-E01/GP-010-E/b2b-final-preprobe-check.json",
+    "sha256": "c9ddf948a43243145a83f920e7e6a9d64c96594b49b72ee1fe466141e53d9bed",
+    "status": "PASS_SCOPED",
+    "candidate_files": 40,
+    "production_saves": 3,
+    "preprobe_index_entries_rechecked": 105,
+    "mapping_index": {
+      "bytes": 3091,
+      "sha256": "14cc2829f77e6cf282993aeae7e2784dc9da4c86fe98b350de777e6233786d7a",
+      "path": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-E01/GP-010-E/mapping-evidence-index.json",
+      "entries": 18
+    },
+    "mapping": {
+      "pid": 4116,
+      "exit": 0,
+      "production_saves_match": true,
+      "asset_hashes": {
+        "Content/Input/IMC_Sandbox.uasset": "8ab545859233485a1de6d9d13fb41d0b2b9bf75ac2359515d12ab602d8ac49c5",
+        "Plugins/AST_StateManager/Content/Inputs/IMC_AST.uasset": "e41eea727ec476cc1224f6356e64d77e24a9927b848be993930ca9bc6dc0526c"
+      },
+      "result_sha256": "c814124d5d2b046b00b17151a73dd887239b2a160ab437a1e971c56854f8001d",
+      "read_only": true,
+      "verified_sha256": "16de85f2b8966acc6871f1f7b26fe691233a8ff254c4c754c624f3e09c9ae533",
+      "contexts": [
+        {
+          "asset": "/Game/Input/IMC_Sandbox.IMC_Sandbox",
+          "mapping_count": 37
+        },
+        {
+          "asset": "/AST_StateManager/Inputs/IMC_AST.IMC_AST",
+          "mapping_count": 10
+        }
+      ]
+    },
+    "work_area": [
+      0,
+      0,
+      1920,
+      1080
+    ],
+    "disk_free_bytes": 132761063424,
+    "ue_idle": true,
+    "live_started": false,
+    "approval_issued": false
+  },
+  "runs": {
+    "20261129-GP010B2b-SP-E01": {
+      "profile": "ephemeral",
+      "port": 17787,
+      "port_bind_pass": true,
+      "preprobes": {
+        "standalone:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-E01/GP-010-E/preprobes/standalone-1",
+          "verified_sha256": "ecf4c45130ee29d4d36fa2c6db6b48fb2360f8a0cc79ec2a08364a03dda67e44",
+          "result_sha256": "0eee17824d07df95712a3dc99600210a61731e1f7bf354c44b63a378c43c7b51",
+          "probe_sha256": "6bef141a132602fe8bf6e47a0cbaa5e0ce7dda41e2720867840cac0e82dacf5c",
+          "probe_bytes": 2206,
+          "pid": 10472,
+          "role": "standalone",
+          "attempt": 1,
+          "exit": 0,
+          "root": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-SP-E01\\GP-010-B\\roles\\standalone\\1",
+          "saved": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-SP-E01\\GP-010-B\\roles\\standalone\\1\\Saved",
+          "world": "/Temp/Untitled_0.Untitled",
+          "archived_intermediate": 6,
+          "parser": "PASS",
+          "save_load_payload_delete": true
+        }
+      },
+      "evidence_index": {
+        "path": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-E01/GP-010-E/b2b-evidence-index.json",
+        "bytes": 4392,
+        "sha256": "736d8f183c9b5634d6df7b06f9ff9cfd81fe89fd669a6c023aa77aec3779f9fe",
+        "entries": 23
+      }
+    },
+    "20261129-GP010B2b-SP-P01": {
+      "profile": "persistence",
+      "port": 17788,
+      "port_bind_pass": true,
+      "preprobes": {
+        "standalone:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-P01/GP-010-E/preprobes/standalone-1",
+          "verified_sha256": "4e56d8f2605e2efe547c928b4fb8417e97bd9b54ec042210a1a96cd134dc5f60",
+          "result_sha256": "e8066d46b2665767cc20ba4666f92d0b0b5473e05dc7dcc4794ddb005560ad2b",
+          "probe_sha256": "06d35708978dfafbd467a00e9fc112928f7d23120e8cbfba6435391c092f75f1",
+          "probe_bytes": 2206,
+          "pid": 27336,
+          "role": "standalone",
+          "attempt": 1,
+          "exit": 0,
+          "root": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-SP-P01\\GP-010-B\\roles\\standalone\\1",
+          "saved": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-SP-P01\\GP-010-B\\roles\\standalone\\1\\Saved",
+          "world": "/Temp/Untitled_0.Untitled",
+          "archived_intermediate": 6,
+          "parser": "PASS",
+          "save_load_payload_delete": true
+        }
+      },
+      "evidence_index": {
+        "path": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-SP-P01/GP-010-E/b2b-evidence-index.json",
+        "bytes": 4392,
+        "sha256": "dcb4e34ec7bb077e4afa986b654509da7d2d48f2f2491c7a0c6d50715caefdb8",
+        "entries": 23
+      }
+    },
+    "20261129-GP010B2b-MP-P01": {
+      "profile": "persistence",
+      "port": 17789,
+      "port_bind_pass": true,
+      "preprobes": {
+        "host:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/preprobes/host-1",
+          "verified_sha256": "767b4e173d5dfdfdd1fbda41868383714969ee5a971224b7d7a54468f912c006",
+          "result_sha256": "639a7f776a42616520428cb4e791801d026a8dbbb836467f8399ef12827d665c",
+          "probe_sha256": "29f046a799b53b1bfbc49e20eb5f165c5f52d85fdfdeda92e3a54944b39068ba",
+          "probe_bytes": 2206,
+          "pid": 7700,
+          "role": "host",
+          "attempt": 1,
+          "exit": 0,
+          "root": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-MP-P01\\GP-010-B\\roles\\host\\1",
+          "saved": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-MP-P01\\GP-010-B\\roles\\host\\1\\Saved",
+          "world": "/Temp/Untitled_0.Untitled",
+          "archived_intermediate": 6,
+          "parser": "PASS",
+          "save_load_payload_delete": true
+        },
+        "client:1": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/preprobes/client-1",
+          "verified_sha256": "2d426c879619240e439ed85d8d3c623285ede3ed6eee7959761b5e766e8070b8",
+          "result_sha256": "920001f5432aff75a02f326ebc3d9599c94b0455349c2813e26bdd702bd7fae8",
+          "probe_sha256": "01b6b9e50e08be0383895ffe8144ae28ef15c5443fb55fd5189bbdc715512243",
+          "probe_bytes": 2206,
+          "pid": 27604,
+          "role": "client",
+          "attempt": 1,
+          "exit": 0,
+          "root": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-MP-P01\\GP-010-B\\roles\\client\\1",
+          "saved": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-MP-P01\\GP-010-B\\roles\\client\\1\\Saved",
+          "world": "/Temp/Untitled_0.Untitled",
+          "archived_intermediate": 6,
+          "parser": "PASS",
+          "save_load_payload_delete": true
+        },
+        "client:2": {
+          "directory": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/preprobes/client-2",
+          "verified_sha256": "d68b649ee46401b71942300253bfa0818ddf8bc1e3490e47a1a58be6c3a0f455",
+          "result_sha256": "4ad66fa831ba8a65e72f2fea5233617c322f37a8bdfd860eceff845ffb1e5c66",
+          "probe_sha256": "2eb1a0a2ef5a9e7954ea47630ea62a81f5feffd4609dba86db4ec5e369527366",
+          "probe_bytes": 2206,
+          "pid": 18772,
+          "role": "client",
+          "attempt": 2,
+          "exit": 0,
+          "root": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-MP-P01\\GP-010-B\\roles\\client\\2",
+          "saved": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-010\\20261129-GP010B2b-MP-P01\\GP-010-B\\roles\\client\\2\\Saved",
+          "world": "/Temp/Untitled_0.Untitled",
+          "archived_intermediate": 6,
+          "parser": "PASS",
+          "save_load_payload_delete": true
+        }
+      },
+      "evidence_index": {
+        "path": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010B2b-MP-P01/GP-010-E/b2b-evidence-index.json",
+        "bytes": 11403,
+        "sha256": "5f10a8a3aa33448faa684dafdcc7afac1f132648ac93c182d4fc7320119e4c03",
+        "entries": 59
+      }
+    }
+  },
+  "live_started": false,
+  "approval_issued": false,
+  "desktop_taken": false,
+  "ue_slot": "RELEASED for conductor review; new live allocation required"
+}
