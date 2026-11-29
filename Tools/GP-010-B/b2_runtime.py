@@ -18,6 +18,26 @@ UI="Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp"
 # DEC-015 approved shared source as independently verified by conductor/F3.
 UI_BLOB="fc365214b0a5498607014c12068c0a3553d724b3"
 
+def initial_fixture_evidence(before,after,role,c,scene,rows,prior,bootstrap):
+    """First native fixture commit has no reset interval (F service bReset=False).
+    This is not a reset timing waiver for an existing fixture."""
+    require(bootstrap is True and c["profile"]=="persistence" and
+            role==("standalone" if c["mode"]=="sp" else "host"),"initial fixture scope")
+    require(scoped(before,"panel") and before["state"].get("fixture_ready") is False
+            and before["ready_epoch"]==0 and before["seed"] is None,"not an uninitialized fixture")
+    require(scoped(after) and after["state"].get("fixture_ready") is True
+            and after["ready_epoch"]==0 and (after["seed"],after["scenario"])==scene
+            and after["pawn_epoch"]>before["pawn_epoch"] and after["player_id"]==before["player_id"],
+            "initial fixture transition mismatch")
+    require(all(before["state"].get(k) and before["state"][k]==after["state"].get(k)
+                for k in ("profile_id","persistent_player_id","world_id","session_id"))
+            and after["state"].get("persistence_enabled") is True,"initial fixture identity mismatch")
+    require(not any(x["operation_id"] not in prior and x.get("operation")=="reset" for x in rows),
+            "unexpected native reset interval during first fixture")
+    return {"status":"PASS_SCOPED","operation":"initial_fixture","reset_interval":"NOT_APPLICABLE",
+            "reason":"native first fixture commit does not emit reset_request/input_ready lifecycle pair",
+            "before":before,"after":after,"observed_lifecycle_rows":rows}
+
 class B2Run(Run):
     def __init__(self,c,project,engine):
         validate_runtime_config(c)
@@ -432,8 +452,16 @@ class B2Run(Run):
                 self.wait_state(role,lambda z:scoped(z) and any(p["player_id"]==other["player_id"] and
                     p["pawn_epoch"]==other["pawn_epoch"] for p in z["state"].get("peers",[])),15)
         if self.pending_reset:
-            prior,path,label=self.pending_reset
-            unique_json(path/(label+"-reset-lifecycle.json"),self.await_lifecycle(prior,"reset"))
+            prior,path,label,initial_before=self.pending_reset
+            if initial_before is not None:
+                role="standalone" if self.c["mode"]=="sp" else "host"
+                # sync_full has already verified the real writer/full-ready for all roles.
+                unique_json(path/(label+"-initial-fixture.json"),initial_fixture_evidence(
+                    initial_before,states[role],role,self.c,self.scene,self.authority_rows(),prior,True))
+                self.event("initial_fixture_observed",role=role,ready_epoch=states[role]["ready_epoch"],
+                           pawn_epoch=states[role]["pawn_epoch"],reset_interval="NOT_APPLICABLE")
+            else:
+                unique_json(path/(label+"-reset-lifecycle.json"),self.await_lifecycle(prior,"reset"))
             self.pending_reset=None
         return states
 
@@ -595,7 +623,14 @@ class B2Run(Run):
                 unique_json(path/(label+"-lifecycle.json"),self.await_lifecycle(lifecycle_before,"load"))
             if key in ("Reset","Load") and not allowed_denial:
                 require(self.pending_reset is None,"close panel and obtain full-ready before another reset/load")
-                self.pending_reset=(lifecycle_before,path,label)
+                initial_before=None
+                if b["state"].get("fixture_ready") is False:
+                    require(bootstrap is True and key=="Reset" and self.c["profile"]=="persistence"
+                            and role==("standalone" if self.c["mode"]=="sp" else "host")
+                            and b["ready_epoch"]==0 and b["seed"] is None and self.epoch==0,
+                            "unapproved initial fixture transition")
+                    initial_before=b
+                self.pending_reset=(lifecycle_before,path,label,initial_before)
             self.panel_capture(role,inp,path,label+"-after",s)
             return s
         finally:inp.release()

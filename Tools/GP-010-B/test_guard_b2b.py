@@ -163,4 +163,39 @@ class StatusPublicationTests(unittest.TestCase):
             finally:release.join();handle.close()
             self.assertEqual(load_status(p),{"new":True})
 
+class InitialFixtureTests(unittest.TestCase):
+    def states(self):
+        from b2_bridge import PAWN,GI
+        st={"physical_probe":True,"imc_active":True,"legacy_actor_count":0,"pawn_class":PAWN,
+            "game_instance":GI,"panel_open":True,"fixture_ready":False,"persistence_enabled":True,
+            "profile_id":"p","persistent_player_id":"i","world_id":"w","session_id":"s"}
+        b={"state":st,"phase":"panel","possessed":True,"input_enabled":False,"ready_epoch":0,
+           "pawn_epoch":1,"player_id":"c","seed":None,"scenario":"GP010A_Control"}
+        a={**b,"state":{**st,"panel_open":False,"fixture_ready":True},"phase":"gameplay",
+           "input_enabled":True,"pawn_epoch":2,"seed":1000}
+        return b,a
+    def verify(self,b,a,bootstrap=True,rows=(),role="standalone",profile="persistence"):
+        from b2_runtime import initial_fixture_evidence
+        return initial_fixture_evidence(b,a,role,{"profile":profile,"mode":"sp"},
+                                       (1000,"GP010A_Control"),rows,set(),bootstrap)
+    def test_initial_fixture_actual_transition(self):
+        b,a=self.states()
+        self.assertEqual(self.verify(b,a)["reset_interval"],"NOT_APPLICABLE")
+    def test_existing_fixture_not_initial(self):
+        b,a=self.states();b["state"]["fixture_ready"]=True
+        with self.assertRaisesRegex(RuntimeError,"not an uninitialized fixture"):self.verify(b,a)
+    def test_initial_requires_bootstrap_authority_profile(self):
+        b,a=self.states()
+        for opts in ({"bootstrap":False},{"role":"client"},{"profile":"ephemeral"}):
+            with self.assertRaisesRegex(RuntimeError,"initial fixture scope"):self.verify(b,a,**opts)
+    def test_initial_requires_same_identity_and_epoch(self):
+        b,a=self.states()
+        for changed in ({**a,"ready_epoch":1},{**a,"player_id":"other"},
+                        {**a,"pawn_epoch":1},{**a,"state":{**a["state"],"profile_id":"other"}}):
+            with self.assertRaises(RuntimeError):self.verify(b,changed)
+    def test_initial_does_not_ignore_actual_reset_interval(self):
+        b,a=self.states()
+        with self.assertRaisesRegex(RuntimeError,"unexpected native reset interval"):
+            self.verify(b,a,rows=[{"operation_id":"new","operation":"reset"}])
+
 if __name__=="__main__":unittest.main()

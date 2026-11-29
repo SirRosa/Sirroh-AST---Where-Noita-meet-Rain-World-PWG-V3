@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "task": "GP-010-B2b guard and status publication corrections",
-  "base": "27532c3fcd9d4e28d9122b08bb047fd861de64c2",
+  "task": "GP-010-B2b guard, status publication and initial fixture classification corrections",
+  "base": "205bb6305b65d947a6ce324734e375ed2e4af8d7",
   "historical_b2a": "d963ee63d8a477b2d521a873597bed5b01a91f84",
   "status": "CANDIDATE_OFFLINE_TESTED; delegated live validation pending",
   "files": [
@@ -50,9 +50,9 @@
     {
       "repo_path": "Tools/GP-010-B/b2_runtime.py",
       "stage_target": "b2_runtime.py",
-      "bytes": 45293,
-      "sha256": "49d611dfae5a3f5cf0db61ec80c6b2759e729923c3250214f2cb5a6d4c2108f4",
-      "git_blob": "00bf250ac21bb6f0008012f567213bf18c3a7722"
+      "bytes": 48039,
+      "sha256": "026d8e291edf6f0b0cbf2c95064069dda250cafa2566545a72545b939b82af2b",
+      "git_blob": "c156a0288386b81dce0d5b9a1d4087122041f361"
     },
     {
       "repo_path": "Tools/GP-010-B/test_b2.py",
@@ -64,9 +64,9 @@
     {
       "repo_path": "Tools/GP-010-B/test_guard_b2b.py",
       "stage_target": "test_guard_b2b.py",
-      "bytes": 7892,
-      "sha256": "cb08a4492ca8edfa2b442b12860c62e32e78cdc942bc72f9f857380f865ff052",
-      "git_blob": "30ab85b04eb88027042e84350057e3a82607cfb9"
+      "bytes": 10167,
+      "sha256": "6183437ebe1d642077a3a566639c684ae302dbf810d596cd53f32efb5ed14f3b",
+      "git_blob": "c42c884ae40e7211de72c4d6e076ee9ad9ce50bc"
     },
     {
       "repo_path": ".github/workflows/gp010-b-offline.yml",
