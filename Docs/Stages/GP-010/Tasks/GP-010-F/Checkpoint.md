@@ -1,0 +1,2 @@
+# GP-010-F1 checkpoint 01
+Base b788535dbf8fa48867b307f142770021e15e85ac (supersedes 19ac1762: only AGENTS/CONDUCTORS voice changes). Branch work/gp-010-f. C2 holds local UE slot. No local work, processes, focus, deploy or shared edits. Core geometry + transaction policy and offline tests added; UE adapter, panel, manifest, integration and CI verification pending. Next: implement native fixture/persistence seam and local diagnostic HUD, then verify exact SHA and CI. Runtime NOT_RUN.
