@@ -96,8 +96,23 @@ def save_state(label,s):
     return s
 def capture(label):
     inp.focus()
-    w.capture(h,out/(label+".png"))
-    log("capture",label=label,pid=p.pid,hwnd=h,rect=w.rect(h))
+    from PIL import ImageGrab
+    rect=w.rect(h)
+    x,y,cw,ch=rect
+    # Maximize may leave a 1px DWM edge or taskbar overlay. Crop only
+    # actual verified client interior, retain exact screen coordinates.
+    inset=12
+    pts=[(inset,inset),(cw-inset-1,inset),(inset,ch-inset-1),(cw-inset-1,ch-inset-1),(cw//2,ch//2)]
+    for a,b in pts:w.point(h,a,b)
+    bbox=(x+inset,y+inset,x+cw-inset,y+ch-inset)
+    im=ImageGrab.grab(bbox=bbox,all_screens=True)
+    inp.focus()
+    require(w.rect(h)==rect,"capture geometry changed")
+    for a,b in pts:w.point(h,a,b)
+    dest=out/(label+".png")
+    require(not dest.exists(),"capture exists")
+    im.save(dest)
+    log("capture",label=label,pid=p.pid,hwnd=h,rect=rect,bbox=bbox,method="guarded interior desktop crop")
 def toggle(want,label):
     old=wait(lambda s:s["state"]["panel_open"]!=want)
     inp.hold(["F8"],.07)
