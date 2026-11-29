@@ -448,14 +448,14 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
     TSharedPtr<FJsonObject> J;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),J)||!J.IsValid())return;
     double Version=0,Pid=0,PawnEpoch=0,ReadyEpoch=0;
-    FString Role,Run,Nonce,Connection,Scope,Commit,Build;
+    FString ProcessRole,Run,Nonce,Connection,Scope,Commit,Build;
     bool LegacyActive=true;
     const TArray<TSharedPtr<FJsonValue>>* Paths=nullptr;
     if(!J->TryGetNumberField(TEXT("version"),Version)||Version!=1 ||
        !J->TryGetNumberField(TEXT("pid"),Pid)||Pid!=FPlatformProcess::GetCurrentProcessId() ||
        !J->TryGetNumberField(TEXT("pawn_epoch"),PawnEpoch)||PawnEpoch!=PS.PawnEpoch ||
        !J->TryGetNumberField(TEXT("ready_epoch"),ReadyEpoch)||ReadyEpoch!=GS.ReadyEpoch ||
-       !J->TryGetStringField(TEXT("role"),Role)||Role!=Arg(TEXT("PWGv3Role=")) ||
+       !J->TryGetStringField(TEXT("role"),ProcessRole)||ProcessRole!=Arg(TEXT("PWGv3Role=")) ||
        !J->TryGetStringField(TEXT("run_id"),Run)||Run!=Arg(TEXT("PWGv3Run=")) ||
        !J->TryGetStringField(TEXT("nonce"),Nonce)||Nonce!=Arg(TEXT("PWGv3Nonce=")) ||
        !J->TryGetStringField(TEXT("commit"),Commit)||Commit!=Arg(TEXT("PWGv3Commit=")) ||
@@ -483,7 +483,7 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
             // Only a committed D snapshot for the actually active world, never
             // an arbitrary file or a pending generation, and never a client.
             const FString Name=FPaths::GetCleanFilename(Path);
-            if(Role==TEXT("client") || !GS.bPersistenceEnabled ||
+            if(ProcessRole==TEXT("client") || !GS.bPersistenceEnabled ||
                 !PWGv3Persistence::ValidId(std::string(TCHAR_TO_UTF8(*GS.WorldId))) ||
                 !FPaths::GetPath(Path).Equals(WorldDir,ESearchCase::IgnoreCase) ||
                 !Name.StartsWith(TEXT("snapshot-"))||!Name.EndsWith(TEXT(".pwg")) ||
@@ -494,7 +494,7 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
         Observed.AddUnique(Path);
     }
     if(!Observed.Contains(SaveGames))return;
-    if(Role==TEXT("client")&&FM.DirectoryExists(*(Saved/TEXT("PWGv3Persistence"))))LegacyActive=true;
+    if(ProcessRole==TEXT("client")&&FM.DirectoryExists(*(Saved/TEXT("PWGv3Persistence"))))LegacyActive=true;
     const bool Accepted=RecordWriterObservation(LegacyActive,Observed);
     if(Accepted) {
         ObservedWriterPawnEpoch=PS.PawnEpoch;ObservedWriterReadyEpoch=GS.ReadyEpoch;
