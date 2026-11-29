@@ -8,6 +8,8 @@
 #include "PWGv3SandboxGameMode.generated.h"
 
 class FJsonObject;
+class FPWGv3D2Runtime;
+class FPWGv3SandboxPanelService;
 
 UCLASS()
 class AST_PWGV3_API UPWGv3ProbeSaveGame : public USaveGame
@@ -24,6 +26,9 @@ class AST_PWGV3_API APWGv3SandboxPlayerState : public APlayerState
 public:
     UPROPERTY(Replicated, BlueprintReadOnly) FString ConnectionId;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 PawnEpoch = 0;
+    UPROPERTY(Replicated, BlueprintReadOnly) FString ProfileId;
+    UPROPERTY(Replicated, BlueprintReadOnly) FString PersistentPlayerId;
+    UPROPERTY(Replicated, BlueprintReadOnly) int32 PersistenceMarker = 0;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 };
 
@@ -37,6 +42,9 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) int32 EffectiveSeed = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) FString EffectiveScenario;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 ReadyEpoch = 0;
+    UPROPERTY(Replicated, BlueprintReadOnly) FString WorldId;
+    UPROPERTY(Replicated, BlueprintReadOnly) FString SessionId;
+    UPROPERTY(Replicated, BlueprintReadOnly) bool bPersistenceEnabled = false;
     UFUNCTION(BlueprintCallable) bool BeginFixtureReset();
     UFUNCTION(BlueprintCallable) bool CommitFixtureReady(int32 Seed, const FString& Scenario);
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -91,6 +99,9 @@ public:
     APWGv3SandboxGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void StartPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+    FPWGv3SandboxPanelService* GetPanelService() const;
     virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
     virtual APlayerController* Login(UPlayer* NewPlayer, ENetRole InRemoteRole, const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
     virtual void Logout(AController* Exiting) override;
@@ -102,4 +113,5 @@ public:
     bool IsGateOpen() const { return bGateOpen; }
 private:
     bool bGateOpen = false;
+    TSharedPtr<FPWGv3D2Runtime> PersistenceRuntime;
 };

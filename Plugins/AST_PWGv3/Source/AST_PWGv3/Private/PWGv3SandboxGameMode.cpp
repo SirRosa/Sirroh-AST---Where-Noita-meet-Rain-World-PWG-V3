@@ -1,4 +1,5 @@
 #include "PWGv3SandboxGameMode.h"
+#include "Persistence/PWGv3D2Runtime.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -207,6 +208,9 @@ void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProper
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APWGv3SandboxPlayerState, ConnectionId);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PawnEpoch);
+    DOREPLIFETIME(APWGv3SandboxPlayerState, ProfileId);
+    DOREPLIFETIME(APWGv3SandboxPlayerState, PersistentPlayerId);
+    DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceMarker);
 }
 void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -215,6 +219,9 @@ void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
     DOREPLIFETIME(APWGv3SandboxGameState, EffectiveSeed);
     DOREPLIFETIME(APWGv3SandboxGameState, EffectiveScenario);
     DOREPLIFETIME(APWGv3SandboxGameState, ReadyEpoch);
+    DOREPLIFETIME(APWGv3SandboxGameState, WorldId);
+    DOREPLIFETIME(APWGv3SandboxGameState, SessionId);
+    DOREPLIFETIME(APWGv3SandboxGameState, bPersistenceEnabled);
 }
 bool APWGv3SandboxGameState::BeginFixtureReset()
 {
@@ -507,6 +514,13 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetArrayField(TEXT("anim_instances"), AnimInstances);
     }
     State->SetArrayField(TEXT("bound_actions"), BoundActions);
+    State->SetStringField(TEXT("profile_id"), PS->ProfileId);
+    State->SetStringField(TEXT("persistent_player_id"), PS->PersistentPlayerId);
+    State->SetNumberField(TEXT("persistence_marker"), PS->PersistenceMarker);
+    State->SetBoolField(TEXT("fixture_ready"), GS && GS->bFixtureReady);
+    State->SetStringField(TEXT("world_id"), GS ? GS->WorldId : FString());
+    State->SetStringField(TEXT("session_id"), GS ? GS->SessionId : FString());
+    State->SetBoolField(TEXT("persistence_enabled"), GS && GS->bPersistenceEnabled);
     State->SetBoolField(TEXT("physical_probe"), bProbe);
     State->SetBoolField(TEXT("imc_active"), bMappings);
     State->SetStringField(TEXT("game_instance"), GetWorld()->GetGameInstance()->GetClass()->GetPathName());
@@ -517,6 +531,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         {
             auto V = MakeShared<FJsonObject>();
             V->SetStringField(TEXT("player_id"), Peer->ConnectionId);
+            V->SetStringField(TEXT("profile_id"), Peer->ProfileId);
+            V->SetStringField(TEXT("persistent_player_id"), Peer->PersistentPlayerId);
+            V->SetNumberField(TEXT("persistence_marker"), Peer->PersistenceMarker);
+            V->SetNumberField(TEXT("pawn_epoch"), Peer->PawnEpoch);
             V->SetObjectField(TEXT("position_cm"), VectorJson(It->GetActorLocation()));
             V->SetStringField(TEXT("net_role"), NetRoleName(*It));
             Peers.Add(MakeShared<FJsonValueObject>(V));
@@ -585,6 +603,8 @@ APWGv3SandboxGameMode::APWGv3SandboxGameMode()
     PlayerStateClass = APWGv3SandboxPlayerState::StaticClass();
     GameStateClass = APWGv3SandboxGameState::StaticClass();
     bStartPlayersAsSpectators = false;
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
 }
 void APWGv3SandboxGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
@@ -661,7 +681,11 @@ APawn* APWGv3SandboxGameMode::SpawnDefaultPawnAtTransform_Implementation(AContro
 }
 void APWGv3SandboxGameMode::Logout(AController* Exiting)
 {
-    if (bGateOpen) Super::Logout(Exiting);
+    if (bGateOpen)
+    {
+        if (PersistenceRuntime) PersistenceRuntime->Logout(Exiting);
+        Super::Logout(Exiting);
+    }
 }
 void APWGv3SandboxGameMode::PostLogin(APlayerController* NewPlayer)
 {
@@ -682,5 +706,26 @@ void APWGv3SandboxGameMode::StartPlay()
         return;
     }
     Super::StartPlay();
-    UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_WORLD_READY legacy_actor_count=0 persistence=ephemeral"));
+    if (!IsLegacyDiagnostic())
+    {
+        PersistenceRuntime = MakeShared<FPWGv3D2Runtime>(*this);
+        SetActorTickEnabled(true);
+    }
+    UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_WORLD_READY legacy_actor_count=0 persistence=awaiting_D2"));
+}
+
+void APWGv3SandboxGameMode::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (bGateOpen && PersistenceRuntime) PersistenceRuntime->Tick();
+}
+void APWGv3SandboxGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    SetActorTickEnabled(false);
+    if (PersistenceRuntime) { PersistenceRuntime->Shutdown(); PersistenceRuntime.Reset(); }
+    Super::EndPlay(EndPlayReason);
+}
+FPWGv3SandboxPanelService* APWGv3SandboxGameMode::GetPanelService() const
+{
+    return PersistenceRuntime ? PersistenceRuntime->Panel() : nullptr;
 }
