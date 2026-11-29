@@ -1,0 +1,149 @@
+{
+  "task": "GP-010-D2",
+  "run": "20261129-GP010D2-01",
+  "base": "e6ccfe0b5d175be7a51f92070947c4f8a677a106",
+  "build_commit": "b9da8cc7444a03771e47549513fead94de695624",
+  "build_sha256": "e55abb604a0cc0044505ee3a4aa62208f128947f2a07ed9028f58c68aeb80fe9",
+  "ue": "5.8.1 CL 56057345",
+  "status": "WIP runtime",
+  "preflight": {
+    "c2_source_and_dll": "MATCH",
+    "protected_count": 2272,
+    "protected_diffs": 0,
+    "production_saves": 3,
+    "staged_d1_f1": 12
+  },
+  "original_checkpoint": {
+    "git": "e6ccfe0b5d175be7a51f92070947c4f8a677a106",
+    "private": "GP-010-D/checkpoint",
+    "d1_f1_private": "GP-010-D/stage"
+  },
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "bytes": 34378,
+      "sha256": "6bb927b8ad9b862e64cea6268d109eab2618c9d41188446db326b038e7fffb25",
+      "git_blob": "526c4d34a59e629e8eded3d8243418f5143cc7ee"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.cpp",
+      "bytes": 20886,
+      "sha256": "9c9370429794880f44d0596e0a7d3d76de031f55fc135cbfa08fdf2fd5073c6a",
+      "git_blob": "506bb0cb3669b17a18eb9bffefd58ae0f58c149c"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.h",
+      "bytes": 1891,
+      "sha256": "440b4785da681779ff3ef2f0021541515f5f3623747abe21cdec787440d403b6",
+      "git_blob": "d5064cdae24358183afedaf3efd06c6a8485ec18"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp",
+      "bytes": 14582,
+      "sha256": "56d6f68cf1ac02a768d83f38762ad63997ce1e8fc4c1767202c9ff9982948165",
+      "git_blob": "5e1fd651c051bba01600d05069284d02a3676b07"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3FixtureBlock.cpp",
+      "bytes": 2307,
+      "sha256": "d80537038113082e3934af34fd69c34c8de905962bd61158a7ae527e9e2c2fe6",
+      "git_blob": "a51ac0b21b12675d6671591c61a73631a0765267"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
+      "bytes": 8726,
+      "sha256": "49ac1962dfe313cc9c576f2f8a1c6b4468e15cb7d06629dbbe511e2d125cd3fa",
+      "git_blob": "626121054ce253c277350542c6b180c8ac61f017"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp",
+      "bytes": 3143,
+      "sha256": "31dd2b1443a6c2c4a7bb540d4cf8adf0059d407d9e88536185897a648306ef12",
+      "git_blob": "08c419dd89fbc86e7933960dbfb8d88e3d0e5853"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "bytes": 17079,
+      "sha256": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946",
+      "git_blob": "a978ca43e5d0598780c46ad3634709ecd3f22103"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "bytes": 4947,
+      "sha256": "1c73ade90ca7725d0060c2a34eb64970ddc23e5a0ff66476d8a9017c81424ac5",
+      "git_blob": "b0cd4049595aeed87ad08c2d7acfb2ac76d9503b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3PersistenceCore.h",
+      "bytes": 17786,
+      "sha256": "787e48c9f72c985fc66a4dc3538fe990537ef36a44cd81bfc92d5ce31ef44c38",
+      "git_blob": "989bedf60c2e1bd2f5aa1565eefa5ce81730001b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h",
+      "bytes": 3931,
+      "sha256": "49aa108802fc220683eff36e08c69a5d6d233383c183ea7154ac812b514ebb40",
+      "git_blob": "eeba3881b3caf45ae9e16bd2f9f83edb09f41aff"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureBlock.h",
+      "bytes": 833,
+      "sha256": "66890336076b101be164cc6f276f612e30f95d2bdd5abd49b3e5f8385dabec0c",
+      "git_blob": "4511e7947bf6c97626e50802b1e1d2cf5efef4e0"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h",
+      "bytes": 4136,
+      "sha256": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0",
+      "git_blob": "08faacfed12bc66f11bd2393ed2f264c4b2fe2e4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h",
+      "bytes": 1382,
+      "sha256": "8bdfb6925d9679e61a48b70d360dc2e99b491639b6588738e70d5d3bcdbb5336",
+      "git_blob": "bdb6704991ee194a7bbdd0310602afa1c5d9b0ae"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h",
+      "bytes": 1052,
+      "sha256": "eee782deb5112233fd058adc3426b37b16441dd1e755d5ddc153341a6283e780",
+      "git_blob": "6b33ac6049a5ee4d1e3b0b233779a7d404e453c8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h",
+      "bytes": 4604,
+      "sha256": "3ca91e80e89639b788bbd64b0da8003c37366d25d4be858dd3f38ac561b3f96e",
+      "git_blob": "b043dfef5ad7387f18f87ec76fde54c6b53a0524"
+    }
+  ],
+  "build_attempts": [
+    {
+      "attempt": 1,
+      "exit": 6,
+      "reason": "F1 replication parameter and TObjectPtr deduction"
+    },
+    {
+      "attempt": 2,
+      "exit": 0,
+      "commit": "704240240e91a11090438c691ee7c3c44911dc51",
+      "seconds": 15.39
+    },
+    {
+      "attempt": 3,
+      "exit": 0,
+      "commit": "b9da8cc7444a03771e47549513fead94de695624",
+      "seconds": 48.54
+    }
+  ],
+  "preprobes": {
+    "standalone_attempts": [
+      1,
+      2,
+      3
+    ],
+    "status": "PASS_SCOPED",
+    "bytes_each": 2206
+  },
+  "hud_active": false,
+  "private_evidence": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010D2-01/GP-010-D"
+}
