@@ -147,9 +147,9 @@ static void ConstrainPawn(APawn* Pawn)
         Mover->SetPlanarConstraint(Plane);
     }
 }
-void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const
+void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-    Super::GetLifetimeReplicatedProps(Out);
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APWGv3SandboxPlayerState, ConnectionId);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PawnEpoch);
 }
@@ -171,12 +171,12 @@ void APWGv3SandboxController::BeginPlay()
         if (GetNetMode() == NM_Client) bClientProbe = PhysicalProbe();
     }
 }
-void APWGv3SandboxController::OnPossess(APawn* Pawn)
+void APWGv3SandboxController::OnPossess(APawn* InPawn)
 {
-    Super::OnPossess(Pawn);
+    Super::OnPossess(InPawn);
     FString Reason;
     if (!APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
-    ConstrainPawn(Pawn);
+    ConstrainPawn(InPawn);
     if (auto* PS = GetPlayerState<APWGv3SandboxPlayerState>())
     {
         if (PS->ConnectionId.IsEmpty()) PS->ConnectionId = FGuid::NewGuid().ToString(EGuidFormats::Digits);
@@ -184,14 +184,14 @@ void APWGv3SandboxController::OnPossess(APawn* Pawn)
         PS->ForceNetUpdate();
     }
     SetControlRotation(FRotator(0,-90,0));
-    UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_POSSESS pawn=%s authority=%d"), *GetNameSafe(Pawn), HasAuthority());
+    UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_POSSESS pawn=%s authority=%d"), *GetNameSafe(InPawn), HasAuthority());
 }
-void APWGv3SandboxController::AcknowledgePossession(APawn* Pawn)
+void APWGv3SandboxController::AcknowledgePossession(APawn* InPawn)
 {
-    Super::AcknowledgePossession(Pawn);
+    Super::AcknowledgePossession(InPawn);
     FString Reason;
     if (!APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return;
-    ConstrainPawn(Pawn);
+    ConstrainPawn(InPawn);
     AttachFixtureCamera();
 }
 void APWGv3SandboxController::OnUnPossess()
@@ -325,8 +325,8 @@ void APWGv3SandboxGameMode::InitGame(const FString& MapName, const FString& Opti
     bGateOpen = IsIsolatedSandbox(GetWorld(), Reason);
     if (bGateOpen && !IsLegacyDiagnostic())
     {
-        const FString Role = Arg(TEXT("PWGv3Role="));
-        if (Role == TEXT("client")) { bGateOpen = false; Reason = TEXT("client_cannot_host"); }
+        const FString ProcessRole = Arg(TEXT("PWGv3Role="));
+        if (ProcessRole == TEXT("client")) { bGateOpen = false; Reason = TEXT("client_cannot_host"); }
         else if (!PhysicalProbe()) { bGateOpen = false; Reason = TEXT("physical_probe_failed"); }
         else
         {
