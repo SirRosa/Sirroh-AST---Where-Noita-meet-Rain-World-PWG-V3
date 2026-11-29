@@ -36,8 +36,19 @@
 #include "HAL/FileManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Net/UnrealNetwork.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/NetDriver.h"
+#include "Engine/NetConnection.h"
+#include "DynamicRHI.h"
+#include "Scalability.h"
+#include "HAL/IConsoleManager.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+#include "Misc/ScopeExit.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "UObject/UObjectIterator.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
+#include <bcrypt.h>
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogPWGv3Sandbox, Log, All);
@@ -103,6 +114,8 @@ static bool AtomicJson(const FString& Dir, const FString& Name, const TSharedPtr
     return false;
 #endif
 }
+#include "Instrumentation/PWGv3Measurement.inl"
+
 static bool IsLegacyDiagnostic()
 {
     return FParse::Param(FCommandLine::Get(), TEXT("PWGv3DiagnosticA"));
@@ -350,6 +363,7 @@ void APWGv3SandboxController::SetPawn(APawn* InPawn)
 }
 void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    PWGv3E::End(this);
     CloseSandboxPanel();
     InvalidateReadiness(TEXT("teardown"), true);
     Super::EndPlay(EndPlayReason);
@@ -603,6 +617,18 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
+    // E1: observe every local controller frame, independently of the 13 Hz C bridge.
+    if (CanRunController(GetWorld()))
+    {
+        const auto* EGS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const auto* EPS=GetPlayerState<APWGv3SandboxPlayerState>();
+        const bool bEReady=EGS&&EPS&&EGS->bFixtureReady&&GetPawn()&&GetPawn()->GetController()==this&&
+            !GetPawn()->IsActorBeingDestroyed()&&!IsMoveInputIgnored()&&!bPanelOpen&&bWriterObservationValid&&
+            !bLegacyWritersActive&&PublishedReadyEpoch==EGS->ReadyEpoch&&ObservedWriterPawnEpoch==EPS->PawnEpoch&&
+            ObservedWriterReadyEpoch==EGS->ReadyEpoch;
+        PWGv3E::Tick(this,bPanelOpen?TEXT("menu"):(bEReady?TEXT("gameplay"):TEXT("loading")),bEReady);
+    }
+    else PWGv3E::End(this);
     const double Now = FPlatformTime::Seconds();
     if (Now < NextSampleTime) return;
     NextSampleTime = FMath::Max(NextSampleTime + 0.075, Now + 0.001);
