@@ -29,6 +29,8 @@ private:
     FPWGv3SandboxPanelObservation Observation;
     FString LocalStatus=TEXT("NOT_READY: integration pending");
     double LastObserve=-1;
+    float LayoutScale=1.f;
+    bool bDraftInitialized=false;
     bool bPanelVisible=false;
     bool bDesiredPersistence=false;
 };

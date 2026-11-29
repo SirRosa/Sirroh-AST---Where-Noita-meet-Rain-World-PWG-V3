@@ -1,6 +1,8 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
+#include "SandboxPanel/PWGv3SandboxPanelHUD.h"
+#include "InputKeyEventArgs.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -335,6 +337,7 @@ void APWGv3SandboxController::SetPawn(APawn* InPawn)
 }
 void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    CloseSandboxPanel();
     InvalidateReadiness(TEXT("teardown"), true);
     Super::EndPlay(EndPlayReason);
 }
@@ -378,6 +381,75 @@ void APWGv3SandboxController::SetupInputComponent()
     if (InputComponent && GetNetMode() == NM_Standalone &&
         FParse::Param(FCommandLine::Get(), TEXT("PWGv3C2LifecyclePilot")) && CanRunController(GetWorld()))
         InputComponent->BindKey(EKeys::F9, IE_Pressed, this, &APWGv3SandboxController::C2RespawnProbe);
+}
+void APWGv3SandboxController::RefreshSandboxPanel()
+{
+    auto* HUD = Cast<APWGv3SandboxPanelHUD>(GetHUD());
+    if (!HUD) return;
+    if (!CanRunController(GetWorld()) || IsLegacyDiagnostic() || !IsLocalController())
+    {
+        CloseSandboxPanel();
+        return;
+    }
+    auto* GM = HasAuthority() ? GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>() : nullptr;
+    HUD->AttachService(GM ? GM->GetPanelService() : nullptr);
+}
+void APWGv3SandboxController::CloseSandboxPanel()
+{
+    if (auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD()))
+    {
+        HUD->SetPanelVisible(false);
+        HUD->AttachService(nullptr);
+    }
+    if (!bPanelOpen) return;
+    bPanelOpen=false;
+    if (IsLocalController())
+    {
+        FlushPressedKeys();
+        bShowMouseCursor=bPanelOldCursor;
+        SetInputMode(FInputModeGameOnly());
+    }
+}
+bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
+{
+    if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
+        return Super::InputKey(Params);
+    auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD());
+    if (Params.Key==EKeys::F8)
+    {
+        if (Params.Event==IE_Pressed && HUD)
+        {
+            if (bPanelOpen) CloseSandboxPanel();
+            else
+            {
+                RefreshSandboxPanel();
+                FlushPressedKeys();
+                bPanelOldCursor=bShowMouseCursor;
+                bPanelOpen=true;
+                bShowMouseCursor=true;
+                FInputModeGameAndUI Mode;
+                Mode.SetHideCursorDuringCapture(false);
+                Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+                SetInputMode(Mode);
+                HUD->SetPanelVisible(true);
+            }
+            UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_F2_PANEL visible=%d"), bPanelOpen);
+        }
+        return true;
+    }
+    if (bPanelOpen)
+    {
+        // Route physical pointer only to F HUD, never PlayerInput or actor click.
+        // Do not alter ignore-move stacks: D2 uses these during transactions.
+        if (HUD && Params.Key==EKeys::LeftMouseButton && Params.Event==IE_Pressed)
+        {
+            float X=0,Y=0;
+            if (GetMousePosition(X,Y))
+                HUD->UpdateAndDispatchHitBoxClickEvents(FVector2D(X,Y),Params.Event);
+        }
+        return true;
+    }
+    return Super::InputKey(Params);
 }
 void APWGv3SandboxController::C2RespawnProbe()
 {
@@ -507,6 +579,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
+    RefreshSandboxPanel();
     const double Now = FPlatformTime::Seconds();
     if (Now < NextSampleTime) return;
     NextSampleTime = FMath::Max(NextSampleTime + 0.075, Now + 0.001);
@@ -539,7 +612,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             if (Binding && Binding->GetAction())
                 BoundActions.Add(MakeShared<FJsonValueString>(Binding->GetAction()->GetPathName()));
     const bool bEnabled = bPossessed && bMappings && EI && !BoundActions.IsEmpty() &&
-        !IsMoveInputIgnored() && !P->IsActorBeingDestroyed();
+        !IsMoveInputIgnored() && !bPanelOpen && !P->IsActorBeingDestroyed();
     const auto* GS = GetWorld()->GetGameState<APWGv3SandboxGameState>();
     // Real client-originated negative probe; no identity, file, path or slot payload.
     if (GetNetMode()==NM_Client && !bD2SaveProbeSent && bEnabled && GS && GS->bFixtureReady &&
@@ -703,6 +776,7 @@ APWGv3SandboxGameMode::APWGv3SandboxGameMode()
     PlayerControllerClass = APWGv3SandboxController::StaticClass();
     PlayerStateClass = APWGv3SandboxPlayerState::StaticClass();
     GameStateClass = APWGv3SandboxGameState::StaticClass();
+    HUDClass = APWGv3SandboxPanelHUD::StaticClass();
     bStartPlayersAsSpectators = false;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
@@ -823,6 +897,8 @@ void APWGv3SandboxGameMode::Tick(float DeltaSeconds)
 void APWGv3SandboxGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     SetActorTickEnabled(false);
+    if (GetWorld()) for (auto It=GetWorld()->GetPlayerControllerIterator();It;++It)
+        if(auto* PC=Cast<APWGv3SandboxController>(It->Get())) PC->CloseSandboxPanel();
     if (PersistenceRuntime) { PersistenceRuntime->Shutdown(); PersistenceRuntime.Reset(); }
     Super::EndPlay(EndPlayReason);
 }

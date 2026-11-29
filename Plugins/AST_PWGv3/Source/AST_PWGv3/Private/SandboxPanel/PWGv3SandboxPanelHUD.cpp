@@ -28,14 +28,21 @@ void APWGv3SandboxPanelHUD::AttachService(FPWGv3SandboxPanelService* InService)
     if(!InService) { Service=nullptr;return; }
     const auto* PC=Cast<APWGv3SandboxController>(GetOwningPlayerController());
     if(!AllowedView() || !PC->HasAuthority()) return;
+    if(Service!=InService && !bDraftInitialized) bDesiredPersistence=InService->IsPersistenceEnabled();
     Service=InService;
-    bDesiredPersistence=Service->IsPersistenceEnabled();
-    if(Service->EffectiveRequest()) Draft=*Service->EffectiveRequest();
+    if(!bDraftInitialized && Service->EffectiveRequest())
+    {
+        Draft=*Service->EffectiveRequest();
+        bDesiredPersistence=Service->IsPersistenceEnabled();
+        bDraftInitialized=true;
+        LocalStatus=TEXT("Ready: F8 closes panel");
+    }
 }
 void APWGv3SandboxPanelHUD::SetPanelVisible(bool bValue)
 {
     bPanelVisible=bValue && AllowedView();
     if(bPanelVisible) LastObserve=-1;
+    else { HitBoxHits.Reset(); HitBoxMap.Reset(); }
 }
 bool APWGv3SandboxPanelHUD::SetDraftRequest(const F::Request& Value)
 {
@@ -44,14 +51,16 @@ bool APWGv3SandboxPanelHUD::SetDraftRequest(const F::Request& Value)
 }
 void APWGv3SandboxPanelHUD::Button(const TCHAR* Key,const FString& Label,float X,float Y,float W)
 {
-    DrawRect(FLinearColor(0.13f,0.19f,0.20f,0.96f),X,Y,W,20);
-    DrawText(Label,FLinearColor::White,X+5,Y+2,nullptr,0.85f);
-    AddHitBox(FVector2D(X,Y),FVector2D(W,20),FName(Key),true,1);
+    DrawRect(FLinearColor(0.13f,0.19f,0.20f,0.96f),X*LayoutScale,Y*LayoutScale,W*LayoutScale,20*LayoutScale);
+    DrawText(Label,FLinearColor::White,(X+5)*LayoutScale,(Y+2)*LayoutScale,nullptr,0.85f*LayoutScale);
+    AddHitBox(FVector2D(X,Y)*LayoutScale,FVector2D(W,20)*LayoutScale,FName(Key),true,1);
 }
 void APWGv3SandboxPanelHUD::DrawHUD()
 {
     Super::DrawHUD();
-    if(!bPanelVisible || !AllowedView() || !Canvas) return;
+    if(!AllowedView() || !Canvas) return;
+    if(!bPanelVisible) { DrawText(TEXT("F8 - Sandbox panel"),FLinearColor::White,12,12,nullptr,1.f); return; }
+    LayoutScale=FMath::Min(1.f,FMath::Min(Canvas->SizeX/500.f,Canvas->SizeY/700.f));
     auto* PC=Cast<APWGv3SandboxController>(GetOwningPlayerController());
     const double Now=FPlatformTime::Seconds();
     if(LastObserve<0 || Now-LastObserve>=0.2)
@@ -60,10 +69,10 @@ void APWGv3SandboxPanelHUD::DrawHUD()
         LastObserve=Now;
     }
     const auto& O=Observation;
-    DrawRect(FLinearColor(0.025f,0.035f,0.045f,0.92f),12,12,484,628);
+    DrawRect(FLinearColor(0.025f,0.035f,0.045f,0.92f),12*LayoutScale,12*LayoutScale,484*LayoutScale,672*LayoutScale);
     float Y=20;
-    auto Row=[&](const FString& S){DrawText(S,FLinearColor::White,20,Y+2,nullptr,0.85f);Y+=22;};
-    Row(TEXT("PWG v3 Sandbox / F1 debug panel"));
+    auto Row=[&](const FString& S){DrawText(S,FLinearColor::White,20*LayoutScale,(Y+2)*LayoutScale,nullptr,0.85f*LayoutScale);Y+=22;};
+    Row(TEXT("PWG v3 Sandbox / F2 / F8 close"));
     Row(PC->HasAuthority()?TEXT("Local authority operator"):TEXT("Client: world operations denied"));
     Row(FString::Printf(TEXT("Effective: %s / %s / ready %s epoch %s"),
         *Num(O.EffectiveSeed),*Str(O.EffectiveScenario),*Yes(O.FixtureReady),*Num(O.ReadyEpoch)));
@@ -80,7 +89,7 @@ void APWGv3SandboxPanelHUD::DrawHUD()
     Row(FString::Printf(TEXT("Depth label: %d"),Draft.Depth));
     Button(TEXT("Profile"),TEXT("Change"),400,Y,83);
     Row(FString::Printf(TEXT("Biome/profile label: %s"),ProfileName(Draft.Biome)));
-    Row(FString::Printf(TEXT("Actual mode: %s"),Service?(Service->IsPersistenceEnabled()?TEXT("persistence"):TEXT("ephemeral")):TEXT("N/A")));
+    Row(FString::Printf(TEXT("Actual mode: %s"),O.PersistenceEnabled.IsSet()?(O.PersistenceEnabled.GetValue()?TEXT("persistence"):TEXT("ephemeral")):TEXT("N/A")));
     Button(TEXT("Mode"),TEXT("Request"),400,Y,83);
     Row(FString::Printf(TEXT("Next launch: %s (fresh attempt)"),bDesiredPersistence?TEXT("persistence"):TEXT("ephemeral")));
     Button(TEXT("Reset"),TEXT("Reset fixture"),20,Y,146);
@@ -99,7 +108,11 @@ void APWGv3SandboxPanelHUD::DrawHUD()
     Row(TEXT("Traversal action: N/A (C/E telemetry pending)"));
     Row(FString::Printf(TEXT("Possessed %s / %s / pawn epoch %s"),*Yes(O.Possessed),*Str(O.NetRole),*Num(O.PawnEpoch)));
     Row(TEXT("Connection: ")+Str(O.ConnectionId));
+    Row(TEXT("Profile: ")+Str(O.ProfileId));
+    Row(TEXT("Persistent player: ")+Str(O.PersistentPlayerId));
+    Row(FString::Printf(TEXT("Ping ms (replicated): %s"),*Num(O.PingMs)));
     Row(FString::Printf(TEXT("Observed peers: %s"),O.bPeersObserved?*FString::FromInt(O.PeerIds.Num()):TEXT("N/A")));
+    if(O.bPeersObserved) { FString Peers; for(const auto& Id:O.PeerIds) { if(!Peers.IsEmpty()) Peers+=TEXT(" / "); Peers+=Id.Left(12); } Row(TEXT("Peer IDs: ")+Str(Peers)); }
     Row(FString::Printf(TEXT("F blocks: %s / F persistent handlers: %s"),*Num(O.FixtureCount),*Num(O.HandlerCount)));
     Row(FString::Printf(TEXT("Fixture apply ms: %s / app delta ms: %s"),*Num(O.FixtureApplyMs),*Num(O.AppDeltaMs)));
     Row(TEXT("GPU/CPU/RAM/net/streaming: N/A (E/GP-020)"));
@@ -148,5 +161,6 @@ void APWGv3SandboxPanelHUD::NotifyHitBoxClick(FName Box)
     else if(Box==FName(TEXT("DepthPlus"))) Draft.Depth=FMath::Clamp(Draft.Depth+100,0,10000);
     else if(Box==FName(TEXT("Profile"))) Draft.Biome=static_cast<F::Profile>((static_cast<int>(Draft.Biome)+1)%3);
     else return;
+    bDraftInitialized=true;
     LocalStatus=TEXT("Draft only: apply via explicit Reset");
 }

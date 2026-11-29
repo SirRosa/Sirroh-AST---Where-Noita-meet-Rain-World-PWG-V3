@@ -24,6 +24,13 @@ FPWGv3SandboxPanelObservation FPWGv3SandboxPanelObservation::Collect(
     {
         O.ConnectionId=PS->ConnectionId;
         O.PawnEpoch=PS->PawnEpoch;
+        O.ProfileId=PS->ProfileId;
+        O.PersistentPlayerId=PS->PersistentPlayerId;
+        if (PC.GetNetMode()!=NM_Standalone && (PC.GetNetMode()==NM_Client || !PC.IsLocalController()))
+        {
+            const float Ping=PS->GetPingInMilliseconds();
+            if(FMath::IsFinite(Ping) && Ping>0.f) O.PingMs=Ping;
+        }
     }
     if(Pawn)
     {
@@ -46,6 +53,7 @@ FPWGv3SandboxPanelObservation FPWGv3SandboxPanelObservation::Collect(
     if(const auto* GS=W->GetGameState<APWGv3SandboxGameState>())
     {
         O.FixtureReady=GS->bFixtureReady;
+        if(GS->bFixtureReady) O.PersistenceEnabled=GS->bPersistenceEnabled;
         O.ReadyEpoch=GS->ReadyEpoch;
         if(GS->bFixtureReady) { O.EffectiveSeed=GS->EffectiveSeed;O.EffectiveScenario=GS->EffectiveScenario; }
         O.bPeersObserved=true;

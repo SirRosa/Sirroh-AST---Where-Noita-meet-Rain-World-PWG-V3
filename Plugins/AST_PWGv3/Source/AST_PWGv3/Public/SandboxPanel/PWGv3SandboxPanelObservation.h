@@ -10,7 +10,9 @@ struct AST_PWGV3_API FPWGv3SandboxPanelObservation
 {
     TOptional<FVector> PositionCm;
     TOptional<double> YDriftCm, CapsuleRadiusCm, CapsuleHalfHeightCm;
-    TOptional<double> AppDeltaMs, FixtureApplyMs;
+    TOptional<double> AppDeltaMs, FixtureApplyMs, PingMs;
+    TOptional<bool> PersistenceEnabled;
+    FString ProfileId, PersistentPlayerId;
     TOptional<bool> Possessed, Grounded, PlaneEnabled, FixtureReady;
     TOptional<int32> PawnEpoch, ReadyEpoch, EffectiveSeed, FixtureCount, HandlerCount;
     FString CollisionMode, MovementMode, NetRole, ConnectionId, EffectiveScenario;

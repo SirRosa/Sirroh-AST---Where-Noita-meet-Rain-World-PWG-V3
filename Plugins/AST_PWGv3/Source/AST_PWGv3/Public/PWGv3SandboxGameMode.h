@@ -68,6 +68,8 @@ public:
     virtual void SetPawn(APawn* InPawn) override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void SetupInputComponent() override;
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    void CloseSandboxPanel();
     void AttachFixtureCamera();
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
@@ -96,6 +98,9 @@ private:
     bool bC2RespawnPending = false;
     void InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged);
     void C2RespawnProbe();
+    void RefreshSandboxPanel();
+    bool bPanelOpen = false;
+    bool bPanelOldCursor = false;
 };
 
 UCLASS()
