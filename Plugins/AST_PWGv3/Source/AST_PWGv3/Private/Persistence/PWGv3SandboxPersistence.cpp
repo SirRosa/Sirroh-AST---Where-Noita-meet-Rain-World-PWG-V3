@@ -11,6 +11,7 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include <cmath>
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
@@ -135,14 +136,22 @@ bool FPWGv3SandboxPersistence::IsOperator(const APWGv3SandboxController& PC) con
     // A remote controller has authority on the server too; locality is required.
     return IsServerPeer(PC) && PC.IsLocalController();
 }
-FPWGv3SandboxPersistence::EStatus FPWGv3SandboxPersistence::BindVerified(
-    APWGv3SandboxController& PC, const FGuid& ProfileId, const FGuid& PersistentPlayerId)
+FPWGv3SandboxPersistence::EStatus FPWGv3SandboxPersistence::IssueBindingGrant(
+    APWGv3SandboxController& PC, const FString& Token, const FGuid& ProfileId, const FGuid& PersistentPlayerId)
 {
     if (!IsServerPeer(PC)) return EStatus::Denied;
     if (bBusy) return EStatus::Conflict;
     const auto* PS = PC.GetPlayerState<APWGv3SandboxPlayerState>();
-    return Store.BindVerified(P::Access::ServerInternal, Narrow(PS->ConnectionId.ToLower()),
-                              Id(ProfileId), Id(PersistentPlayerId));
+    return Store.IssueGrant(P::Access::ServerInternal, Narrow(Token), Narrow(PS->ConnectionId.ToLower()),
+                           Id(ProfileId), Id(PersistentPlayerId));
+}
+FPWGv3SandboxPersistence::EStatus FPWGv3SandboxPersistence::RedeemBindingGrant(
+    APWGv3SandboxController& PC, const FString& Token)
+{
+    if (!IsServerPeer(PC)) return EStatus::Denied;
+    if (bBusy) return EStatus::Conflict;
+    return Store.RedeemGrant(P::Access::ServerInternal, Narrow(Token),
+        Narrow(PC.GetPlayerState<APWGv3SandboxPlayerState>()->ConnectionId.ToLower()));
 }
 FPWGv3SandboxPersistence::EStatus FPWGv3SandboxPersistence::Unbind(APWGv3SandboxController& PC)
 {
