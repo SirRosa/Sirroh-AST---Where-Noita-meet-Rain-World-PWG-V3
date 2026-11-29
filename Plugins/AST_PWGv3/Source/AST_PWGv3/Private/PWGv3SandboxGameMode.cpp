@@ -299,6 +299,16 @@ void APWGv3SandboxController::BeginPlay()
         if (GetNetMode() == NM_Client) bClientProbe = PhysicalProbe();
     }
 }
+void APWGv3SandboxController::SetControlRotation(const FRotator& NewRotation)
+{
+    // Sandbox has a fixed side camera and X/Z gameplay. UE restart and
+    // pawn camera updates may otherwise restore the pawn's yaw (0/180).
+    // Preserve all normal behavior outside the validated nonlegacy sandbox.
+    if (!IsLegacyDiagnostic() && CanRunController(GetWorld()))
+        Super::SetControlRotation(FRotator(0,-90,0));
+    else
+        Super::SetControlRotation(NewRotation);
+}
 void APWGv3SandboxController::OnPossess(APawn* InPawn)
 {
     if (!CanRunController(GetWorld())) return;
@@ -587,6 +597,10 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
 
 void APWGv3SandboxController::Tick(float DeltaSeconds)
 {
+    // Repair a direct native write, if any, before PlayerInput for this frame.
+    if (IsLocalController() && !GetControlRotation().Equals(FRotator(0,-90,0),0.05f) &&
+        !IsLegacyDiagnostic() && CanRunController(GetWorld()))
+        SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
     const double Now = FPlatformTime::Seconds();
@@ -683,6 +697,40 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
         State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
         State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        if (FParse::Param(FCommandLine::Get(),TEXT("PWGv3F2CollisionProbe")))
+        {
+            // Read-only sweeps of the real capsule, using its current channel
+            // and response container. A 2cm lift avoids resting floor contact;
+            // this is a clearance measurement, not a gameplay collision event.
+            auto Sweeps = MakeShared<FJsonObject>();
+            const FVector Start=C->GetComponentLocation()+FVector(0,0,2);
+            const FCollisionShape Shape=FCollisionShape::MakeCapsule(
+                C->GetScaledCapsuleRadius(), C->GetScaledCapsuleHalfHeight());
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(PWGv3F2Clearance),false,P);
+            const FCollisionResponseParams Responses(C->GetCollisionResponseToChannels());
+            auto Sweep=[&](const TCHAR* Name,const FVector& Delta)
+            {
+                FHitResult Hit;
+                const bool Blocked=GetWorld()->SweepSingleByChannel(Hit,Start,Start+Delta,
+                    C->GetComponentQuat(),C->GetCollisionObjectType(),Shape,Params,Responses);
+                auto V=MakeShared<FJsonObject>();
+                V->SetBoolField(TEXT("blocked"),Blocked);
+                V->SetBoolField(TEXT("start_penetrating"),Hit.bStartPenetrating);
+                V->SetNumberField(TEXT("distance_cm"),Blocked?Hit.Distance:Delta.Size());
+                if (Blocked)
+                {
+                    V->SetStringField(TEXT("actor"),GetNameSafe(Hit.GetActor()));
+                    V->SetStringField(TEXT("component"),GetNameSafe(Hit.GetComponent()));
+                    V->SetObjectField(TEXT("normal"),VectorJson(Hit.ImpactNormal));
+                }
+                Sweeps->SetObjectField(Name,V);
+            };
+            Sweep(TEXT("plus_x"),FVector(100,0,0));
+            Sweep(TEXT("minus_x"),FVector(-100,0,0));
+            Sweep(TEXT("plus_y"),FVector(0,100,0));
+            Sweep(TEXT("minus_y"),FVector(0,-100,0));
+            State->SetObjectField(TEXT("capsule_clearance_100cm_lift2cm"),Sweeps);
+        }
         State->SetStringField(TEXT("net_role"), NetRoleName(P));
         State->SetBoolField(TEXT("authority"), P->HasAuthority());
         State->SetBoolField(TEXT("plane_enabled"), M->GetPlanarConstraint().bConstrainToPlane);

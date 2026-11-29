@@ -212,7 +212,7 @@ try:
     width=work.right-work.left;height=work.bottom-work.top
     require(width>=800 and height>=600,"unsupported screen")
     args=[str(EXE),str(P/"AST_V1_18.uproject"),MAP,"-game","-UserDir="+str(root),
-        "-PWGv3Harness","-PWGv3Sandbox","-PWGv3ExpectedSavedDir="+str(root/"Saved"),
+        "-PWGv3Harness","-PWGv3Sandbox","-PWGv3F2CollisionProbe","-PWGv3ExpectedSavedDir="+str(root/"Saved"),
         "-PWGv3Run="+a.run,"-PWGv3Role=standalone","-PWGv3Evidence="+str(bridge),"-PWGv3Nonce="+nonce,
         "-PWGv3Commit="+a.commit,"-PWGv3Build="+a.dll_sha,"-PWGv3Seed=847","-PWGv3Scenario=GP010A_Control",
         "-DisablePlugins=LudusAI","-windowed","-ResX="+str(width-32),"-ResY="+str(height-64),
@@ -274,12 +274,9 @@ try:
         time.sleep(.25)
     require(h is not None and w.owner(h)==p.pid,"no stable responsive game HWND")
     log("window_ready",pid=p.pid,hwnd=h,rect=w.rect(h),world_samples=progress,rendered_visible=rendered(h))
-    if w.foreground()!=h and idle_ms()>=1500:
-        # Standing desktop consent was spoken before launch; one normal OS
-        # activation of our own window, no foreground-lock workaround.
-        requested=bool(u.SetForegroundWindow(h))
-        log("owned_activation",pid=p.pid,hwnd=h,result=requested)
-        time.sleep(.4)
+    # The user has supplied actual foreground activation in prior attempts.
+    # Do not claim or attempt automatic activation in this SP run.
+    log("foreground_observation",already_foreground=w.foreground()==h,activation_source="external_or_os_not_attributed")
     if w.foreground()!=h:
         log("focus_request",pid=p.pid,hwnd=h,title="AST_V1_18 (64-bit Development PCD3D_SM6)")
         phrase="Zadanie F dwa. Okno Unreal jest gotowe technicznie. Gdy zobaczysz faktyczną grę, kliknij jej okno i puść mysz oraz klawiaturę."

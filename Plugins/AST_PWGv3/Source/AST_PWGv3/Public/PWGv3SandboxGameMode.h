@@ -69,6 +69,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void SetupInputComponent() override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void SetControlRotation(const FRotator& NewRotation) override;
     void CloseSandboxPanel();
     void AttachFixtureCamera();
     // D: call only from observed local writer lifecycle, never from launch flags.
