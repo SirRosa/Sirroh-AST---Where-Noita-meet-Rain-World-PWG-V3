@@ -150,12 +150,49 @@ def click(key,x,y,label,pred=lambda s:True,screen=True):
     if screen:capture(label)
     log("click",label=label,key=key,sequence=panel(s)["click_sequence"],status=panel(s)["status"],seed=s["seed"],scenario=s["scenario"],epoch=s["ready_epoch"],pawn_epoch=s["pawn_epoch"])
     return s
+def grounded_ready(s):
+    return ready(s) and s["state"]["grounded"]
+def probe_move(label,key,duration=2.5):
+    b=wait(grounded_ready);save_state(label+"-before",b)
+    samples=[];last_seq=b["seq"]
+    # Do not involve ReMCP or remote polling between down/up. Capture
+    # every new locally published sample during actual wall-clock hold.
+    started=time.monotonic()
+    try:
+        inp.emit(key,True)
+        down=time.monotonic()
+        while time.monotonic()-down<duration:
+            inp.focus()
+            q=state()
+            if q and q["seq"]>last_seq:
+                samples.append({"t":time.monotonic()-down,"key_down":True,"sample":q})
+                last_seq=q["seq"]
+            time.sleep(.025)
+        inp.emit(key,False)
+        released=time.monotonic()
+    finally:inp.release()
+    end=time.monotonic()+.8
+    while time.monotonic()<end:
+        inp.focus()
+        q=state()
+        if q and q["seq"]>last_seq:
+            samples.append({"t":time.monotonic()-down,"key_down":False,"sample":q});last_seq=q["seq"]
+        time.sleep(.025)
+    z=wait(lambda s:grounded_ready(s) and s["seq"]>b["seq"]);save_state(label+"-after",z)
+    samples.append({"t":time.monotonic()-down,"key_down":False,"sample":z})
+    (out/(label+"-samples.json")).write_text(json.dumps(samples,indent=2))
+    capture(label)
+    during=[x for x in samples if x["key_down"]]
+    require(len(during)>=8,"insufficient distinct input-period samples")
+    dx=max(abs(pos(x["sample"])["x"]-pos(b)["x"]) for x in samples)
+    dy=max(abs(pos(x["sample"])["y"]) for x in samples)
+    log("movement_probe",label=label,key=key,dx=dx,y_max=dy,hold_s=released-down,samples=len(during),
+        before=pos(b),after=pos(z),pawn_epoch=z["pawn_epoch"],ready_epoch=z["ready_epoch"],observed=dx>10 and dy<=1)
+    return dx>10 and dy<=1
 def move(label):
-    b=wait(ready);save_state(label+"-before",b)
-    inp.hold(["D"],.7);time.sleep(.25)
-    s=wait(lambda s:ready(s) and s["seq"]>b["seq"]);save_state(label+"-after",s);capture(label)
-    require(abs(pos(s)["x"]-pos(b)["x"])>10 and abs(pos(s)["y"])<=1,"no observed X/Z gameplay")
-    log("actual_move",label=label,dx=pos(s)["x"]-pos(b)["x"],y=pos(s)["y"])
+    if not probe_move(label+"-d","D"):
+        require(probe_move(label+"-a","A"),"no observed X/Z gameplay either direction")
+    log("actual_move",label=label)
 def reset(label,expected_count):
     b=wait(lambda s:s["state"]["panel_open"])
     save_state(label+"-before",b)
@@ -269,22 +306,8 @@ try:
     inp=Input(w,p,h,lambda e:log("input_event",event=e),guard)
     capture("initial-gameplay")
     if a.diagnose_input:
-        def probe_move(label,key):
-            b=wait(lambda s:ready(s) and s["state"]["grounded"])
-            save_state(label+"-before",b)
-            samples=[]
-            def mid():
-                q=state()
-                if q:samples.append(q)
-            inp.hold([key],1.2,mid)
-            time.sleep(.35)
-            z=wait(lambda s:ready(s) and s["seq"]>b["seq"])
-            samples.append(z)
-            (out/(label+"-samples.json")).write_text(json.dumps(samples,indent=2))
-            capture(label)
-            dx=max([abs(pos(q)["x"]-pos(b)["x"]) for q in samples])
-            log("movement_probe",label=label,key=key,dx=dx,before=pos(b),after=pos(z),pawn_epoch=z["pawn_epoch"],ready_epoch=z["ready_epoch"],observed=dx>10)
-            return dx>10
+        # Explicit settled interval after actual frame and possession.
+        time.sleep(3)
         b1=probe_move("baseline-d","D")
         b2=probe_move("baseline-a","A")
         toggle(True,"plain-open");toggle(False,"plain-close")
@@ -298,8 +321,16 @@ try:
         toggle(False,"reset-close")
         r1=probe_move("after-reset-d","D")
         r2=probe_move("after-reset-a","A")
-        log("movement_differential",baseline=[b1,b2],after_panel=[p1,p2],after_reset=[r1,r2])
-        require((b1 or b2) and (p1 or p2) and (r1 or r2),"physical movement differential failed")
+        toggle(True,"changed-position-panel")
+        click("XPlus",450,140,"changed-start-x",lambda s:panel(s)["start_x"]==-910)
+        click("ZPlus",450,162,"changed-start-z",lambda s:panel(s)["start_z"]==165)
+        old=wait(lambda s:s["state"]["panel_open"] and s["state"]["fixture_ready"])
+        click("Reset",90,272,"changed-position-reset",lambda s:s["ready_epoch"]==old["ready_epoch"]+1 and s["state"]["fixture_ready"])
+        toggle(False,"changed-position-close")
+        x1=probe_move("changed-position-d","D")
+        x2=probe_move("changed-position-a","A")
+        log("movement_differential",baseline=[b1,b2],after_panel=[p1,p2],after_reset=[r1,r2],changed_start=[x1,x2])
+        require((b1 or b2) and (p1 or p2) and (r1 or r2) and (x1 or x2),"physical movement differential failed")
     else:
         toggle(True,"panel-open")
         click("Save",240,272,"ephemeral-save-denied",lambda s:"DISABLED" in panel(s)["status"])
