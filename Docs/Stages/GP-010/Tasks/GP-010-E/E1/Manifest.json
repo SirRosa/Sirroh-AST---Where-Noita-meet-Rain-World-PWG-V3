@@ -1,6 +1,6 @@
 {
   "task": "GP-010-E1",
-  "status": "candidate / scoped runtime evidence",
+  "status": "VERIFIED_SCOPED_E1_NATIVE; conductor review and exact B2b reservation pending; E2 matrix incomplete",
   "base": "05ddfe176b7764b256f468b70b0ce55ec4a23ce3",
   "source_commit": "463bb7e7f622392f0c9e5766e6c8c577e1f9f880",
   "ue": "5.8.1 CL 56057345",
@@ -253,5 +253,69 @@
   "private_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010E1-01/GP-010-E",
   "b2_approval": false,
   "rollback": "rollback-drill-01/summary.json",
-  "proof": "E only, not conductor approval. Fresh strict B2 probes not yet run."
+  "proof": "E only. No conductor-approved future run assigned; planned exact B2 probes not run. Rehearsal passed on separate E-only root; never reuse pilot. Conductor sets exact config, schedules actual strict probes, reviews and issues approval.",
+  "evidence": {
+    "index": "final-evidence-index.json",
+    "index_sha256": "9dea573207a1d96bb6c41ca365b915e73c6b88c9d57328d40ed2ccaedcfe5185",
+    "indexed_files": 295,
+    "png": 5,
+    "audit": "final-audit.json",
+    "candidate_files": 40,
+    "production_saves": 3,
+    "closed_csv_all_attempts": 14,
+    "valid_positive_final_build_csv": 10,
+    "rejected_mixed_csv": 1,
+    "historical_sp2_csv": 3,
+    "ue_idle": true
+  },
+  "tools": {
+    "native_runner": "ea41dcc7350b95dd87bed15c3084a0a293c99b43",
+    "strict_preprobe": "66a51de0f43e01a1abbfa02de8bc0943484cc86f",
+    "rollback": "f971edab653ecc2ec671e6b316bb794f84c6f137",
+    "staging": "687fff96b2a5d74639a61c22e0c8b92343ed677c",
+    "final_audit": "7c04ae5ddf49611afec08489432684ce7a9d09b6",
+    "b2a_review_native": "8c4396c254226c9ea0a5357975aa065298482c32",
+    "b2a_review_mixed": "6c870f73a92efd1835c32313c311e7408fc57bf7",
+    "b2a_review_layout": "c12cd8c180dffcfcc4be0c7842ce7666bedfab02"
+  },
+  "probe_dependencies": [
+    {
+      "path": "Tools/GP-010-B/core.py",
+      "ref": "bcc90e01bb095fde262c97c270e840cff12578b9",
+      "git_blob": "d3bd684e681ed029fe0254f2408cdb32ebd5e8a9",
+      "sha256": "d12bce5f6f3e7faf77626233c964ff376ca9d65e4b53fe38bdff9ac1c2753b95",
+      "bytes": 21162
+    },
+    {
+      "path": "Tools/GP-010-B/win.py",
+      "ref": "bcc90e01bb095fde262c97c270e840cff12578b9",
+      "git_blob": "0f567b42b70162549b2f4e4a0a3ed669ba29db61",
+      "sha256": "fdcfd18f47e3c2f50edbb8c3c2922dd02933c72c83b7b3de8b90ad14fba48402",
+      "bytes": 10343
+    },
+    {
+      "path": "Tools/GP-010-F/F2/probe_f2.py",
+      "ref": "05ddfe176b7764b256f468b70b0ce55ec4a23ce3",
+      "git_blob": "05add93184db4d592f207a4a3a5ffd1ad820922e",
+      "sha256": "40055d6f163fbc5c8a86bb2fdaf5550ae74671d78ea6889a074967974cbbad4c",
+      "bytes": 2454
+    },
+    {
+      "path": "Tools/GP-010-E/E1/preprobe_e1.py",
+      "ref": "66a51de0f43e01a1abbfa02de8bc0943484cc86f",
+      "git_blob": "b18cca2b1352d856b37471ac136f857b3a0fdfc9",
+      "sha256": "90d3556cad0ef933aa2900c6add2b17a6efc278046c92a0f6d3fdb599a392e71",
+      "bytes": 5450
+    }
+  ],
+  "b2a_actual_validation": {
+    "ref": "d963ee63d8a477b2d521a873597bed5b01a91f84",
+    "core_sha256": "6cd31020cce6f9b9f904577de08b23a652b656c67c4c656b7b95ab0a60d91941",
+    "bridge_sha256": "faf389232582ce8477d7013b057394e75d8ee805642b218d7ceb15d688503174",
+    "positive_acks": 21,
+    "expected_rejections": 4,
+    "layout_rehearsal": "20261129-GP010E1-LayoutPilot2",
+    "actual_probe_bytes": 2206,
+    "layout_rehearsal_only": true
+  }
 }
