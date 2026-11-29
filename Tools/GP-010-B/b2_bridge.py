@@ -81,6 +81,8 @@ def scoped(s,phase="gameplay"):
 def full_pair(full,s,c,role,pid,root,nonce,scene,epoch,paths,writer):
     """Native full-ready is epoch-stamped, not a heartbeat. Pair with fresh state."""
     identity(full,c,role,pid,nonce)
+    require(state_record(s,c,role,pid,nonce) is not None,"stale actual state")
+    require(math.isfinite(age(full)) and age(full)>=-.5,"invalid full-ready timestamp")
     require(scoped(s) and s["state"].get("fixture_ready") is True,"not actual gameplay fixture")
     seed,scenario=scene
     require((s["seed"],s["scenario"],s["ready_epoch"])==(seed,scenario,epoch),"unexpected effective fixture/epoch")
@@ -88,7 +90,7 @@ def full_pair(full,s,c,role,pid,root,nonce,scene,epoch,paths,writer):
     ready_check(full,current,role,pid,root,nonce)
     require(full.get("player_id")==s["player_id"] and full.get("pawn_id")==s["pawn_id"] and
             full.get("pawn_epoch")==s["pawn_epoch"] and full.get("ready_epoch")==epoch and
-            type(full.get("seq")) is int and full["seq"]<=s["seq"],"stale full-ready identity/epoch")
+            type(full.get("seq")) is int and 0<=full["seq"]<=s["seq"],"stale full-ready identity/epoch")
     require(writer["connection_id"]==s["player_id"] and writer["pawn_epoch"]==s["pawn_epoch"] and
             writer["ready_epoch"]==epoch,"writer observation from another epoch")
     require({clean_path(p) for p in full["writer_paths"]}=={clean_path(p) for p in paths},
@@ -131,6 +133,11 @@ def validate_runtime_config(c):
     require(c["display_profile"] in ("observable","benchmark"),"unapproved display profile")
     require(HEX.fullmatch(c["build"]["id"]),"build_id must be actual DLL SHA256")
     require("F8" in c["bindings"] and "MOUSE_LEFT" in c["bindings"],"panel bindings missing")
+    require(not set(c["bindings"]) & {"TILDE","ALT","CTRL","TAB","ESC","F4","F9"},"unsafe or diagnostic binding")
+    if c["profile"]=="persistence":
+        require(abs(c["seed"])<=20000 and abs(c["seed"])%1000<=80 or
+                abs(c["seed"]-847)<=80 or abs(c["seed"]-847)%1000<=80,
+                "persistent initial seed must be practical for physical HUD")
     require(c["build"]["files"].get("Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll")==c["build"]["id"],"DLL identity mismatch")
     require(type(c.get("manual_focus_timeout_s",90)) is int and 5<=c.get("manual_focus_timeout_s",90)<=90,"focus timeout")
     if c["display_profile"]=="benchmark":
@@ -171,7 +178,7 @@ def probe_records(verified,result,root,c,role,attempt,raw_hash):
     require(verified["sha256"]==result["sha256"]==raw_hash and
             type(verified["size"]) is int and verified["size"]==result["size"] and verified["size"]>0,
             "preprobe payload mismatch")
-    require(not (root/"bridge").exists() and not (root/"d2-private").exists() and
+    require(not (root/"attempt-reservation.json").exists() and not (root/"bridge").exists() and not (root/"d2-private").exists() and
             not (root/"launch.json").exists() and not (root/"UE.log").exists() and
             not (root/"Saved/PWGv3Persistence").exists(),"consumed role attempt")
     require((root/"Saved/SaveGames").is_dir() and not list((root/"Saved/SaveGames").rglob("*")),
@@ -188,3 +195,51 @@ def broker_request(role,op,pid,run,nonce,seq,fields):
         require(isinstance(v,str) and re.fullmatch(r"[a-f0-9]{64}" if k=="token" else r"[a-f0-9]{32}",v),
                 "invalid synthetic broker field: "+k)
     return dict(version=1,pid=pid,run_id=run,nonce=nonce,seq=seq,op=op,**fields)
+
+def measurement_settings(settings):
+    require(isinstance(settings,dict) and set(settings)=={"resolution","rhi","vsync","max_fps","quality"},
+            "five exact native settings required")
+    require(isinstance(settings["resolution"],str) and re.fullmatch(r"[1-9]\d*x[1-9]\d*",settings["resolution"]) and
+            isinstance(settings["rhi"],str) and bool(settings["rhi"]),"invalid native resolution/RHI")
+    require(all(type(settings[k]) in (int,float) and math.isfinite(settings[k]) for k in ("vsync","max_fps","quality")),
+            "invalid native numeric settings")
+    return settings
+
+def measurement_ack(a,msg):
+    for k in ("version","run_id","role","nonce","interval_id","op","condition"):
+        require(type(a.get(k))==type(msg[k]) and a[k]==msg[k],"measurement ack identity: "+k)
+    require(math.isfinite(age(a)) and age(a)>=-.5,"invalid measurement ack timestamp")
+    require(a.get("status")=="PASS","actual native measurement failure: "+str(a.get("reason",a.get("status"))))
+    require(a.get("phase")=="gameplay" and measurement_settings(a.get("actual_settings"))==msg["settings"],
+            "actual native settings or phase mismatch")
+    if msg["op"]=="measure_stop":
+        w=a["window"]
+        require(w.get("phase")=="gameplay" and w.get("contains_loading") is False and w.get("contains_menu") is False and
+                type(w.get("frame_count")) is int and w["frame_count"]>0,"invalid closed CSV window")
+        require(isinstance(a.get("csv_sha256"),str) and HEX.fullmatch(a["csv_sha256"]),"missing closed CSV hash")
+        require(a.get("metrics_io_error") is False and a.get("settings_drift") is False and a.get("native_timeout") is False
+                and a.get("e_world_hooks_at_close")==0,"native measurement close failed")
+    return a
+
+def store_transition(before,after,key,status):
+    if key=="Save" and status=="Save: PASS":
+        require(set(before)<set(after) and len(after)==len(before)+1 and
+                all(after[k]==v for k,v in before.items()),"Save did not create one immutable generation")
+    else:
+        require(before==after,"unexpected persistence mutation")
+    return True
+
+def new_lifecycle_pair(rows,prior,operation):
+    matches=[r for r in rows if r.get("operation_id") not in prior and r.get("operation")==operation]
+    begin,end={"save":("save_begin","save_end"),"load":("load_begin","load_end"),"reset":("reset_request","input_ready")}[operation]
+    starts=[r for r in matches if r.get("event")==begin]
+    if len(starts)!=1:return None
+    ends=[r for r in matches if r.get("operation_id")==starts[0]["operation_id"] and r.get("event")==end]
+    failures=[r for r in matches if r.get("operation_id")==starts[0]["operation_id"] and
+              (r.get("event")=="reset_failed" or r.get("event")==end and r.get("status")!="PASS")]
+    require(not failures,"actual lifecycle failure: "+str(failures))
+    if len(ends)!=1:return None
+    a,z=starts[0],ends[0]
+    require(type(a.get("mono_ms")) in (int,float) and type(z.get("mono_ms")) in (int,float)
+            and 0<=a["mono_ms"]<=z["mono_ms"],"invalid lifecycle timing")
+    return [a,z]

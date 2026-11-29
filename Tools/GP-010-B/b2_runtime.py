@@ -11,7 +11,8 @@ from core import (VERSION, ROLES, Input, require, clean_path, child, role_root, 
 from harness import Run, load, unique_json
 from b2_bridge import (MAP, PAWN, GI, SCENARIOS, PANEL_POINTS, retry_read, identity,
                        state_record, scoped, full_pair, canvas_point, click_outcome,
-                       validate_runtime_config, proof_extension, probe_records, broker_request)
+                       validate_runtime_config, proof_extension, probe_records, broker_request,
+                       measurement_settings, measurement_ack, store_transition, new_lifecycle_pair)
 
 UI="Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp"
 # DEC-015 approved shared source as independently verified by conductor/F3.
@@ -22,7 +23,7 @@ class B2Run(Run):
         validate_runtime_config(c)
         self.scene=(c["seed"],c["scenario"]);self.epoch=0
         self.principals={};self.world=None;self.session=None
-        self.work=None
+        self.work=None;self.pending_reset=None
         super().__init__(c,project,engine)
 
     def proof(self):
@@ -253,6 +254,13 @@ class B2Run(Run):
             elif role=="standalone":require(i["maximized"],"observable SP not maximized")
             else:require(not i["maximized"],"MP window maximized")
             self.event("layout",role=role,display_profile=self.c["display_profile"],**i)
+        for role,x in self.children.items():
+            end=time.monotonic()+15
+            while time.monotonic()<end:
+                self.guard()
+                if self.backend.rendered(x["hwnd"],x["process"].pid):break
+                time.sleep(.25)
+            else:raise RuntimeError("actual rendered layout not observed: "+role)
 
     def broker(self,op,**fields):
         role="standalone" if self.c["mode"]=="sp" else "host"
@@ -410,6 +418,10 @@ class B2Run(Run):
             for role,other in (("host",b),("client",a)):
                 self.wait_state(role,lambda z:scoped(z) and any(p["player_id"]==other["player_id"] and
                     p["pawn_epoch"]==other["pawn_epoch"] for p in z["state"].get("peers",[])),15)
+        if self.pending_reset:
+            prior,path,label=self.pending_reset
+            unique_json(path/(label+"-reset-lifecycle.json"),self.await_lifecycle(prior,"reset"))
+            self.pending_reset=None
         return states
 
     def input_for(self,role):
@@ -445,7 +457,7 @@ class B2Run(Run):
     def action(self,inp,a,mid=None):
         # F8 is only allowed in bounded panel workflow; generic gameplay cannot
         # enter a different phase or send arbitrary console input.
-        require("F8" not in a.get("keys",[]),"panel toggle requires panel command")
+        require("F8" not in a.get("keys",[]) and a.get("button")!="F8","panel toggle requires panel command")
         return super().action(inp,a,mid)
 
     def panel_capture(self,role,inp,path,label,s=None):
@@ -472,11 +484,39 @@ class B2Run(Run):
             return s
         finally:inp.release()
 
+    def authority_rows(self):
+        role="standalone" if self.c["mode"]=="sp" else "host"
+        x=self.children[role]
+        rows=self.read_rows(x["root"]/"bridge/lifecycle.jsonl")
+        require(all(r.get("role")==role and r.get("nonce")==x["nonce"] and r.get("run_id")==self.c["run_id"]
+                    for r in rows),"lifecycle identity mismatch")
+        return rows
+    def store_hashes(self):
+        role="standalone" if self.c["mode"]=="sp" else "host"
+        root=self.children[role]["root"];store=child(root/"Saved/PWGv3Persistence",root)
+        out={}
+        if store.exists():
+            for f in store.rglob("*"):
+                child(f,store)
+                if f.is_file():
+                    require(re.fullmatch(r"snapshot-[0-9]+\.pwg",f.name),"unexpected/pending D2 storage")
+                    out[str(f.relative_to(store))]=self.backend.shared_digest(f)
+        return out
+    def await_lifecycle(self,prior,operation,timeout=10):
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            self.guard()
+            pair=new_lifecycle_pair(self.authority_rows(),prior,operation)
+            if pair:return pair
+            time.sleep(.1)
+        raise RuntimeError("missing actual successful lifecycle pair: "+operation)
     def panel_click(self,role,key,path,label,expected=None,load_scene=None,bootstrap=False):
         require(key in PANEL_POINTS,"unknown native hitbox")
         self.focus(role,"panel");b=self.wait_state(role,lambda z:scoped(z,"panel"))
         require(not (self.children[role]["root"]/"bridge/input-ready.json").exists(),"full-ready while panel open")
         p=b["state"]["panel"];prior=p["click_sequence"]
+        storage_before=self.store_hashes()
+        lifecycle_before={v["operation_id"] for v in self.authority_rows()}
         if key=="Load" and expected in (None,"Load: PASS"):
             require(load_scene is not None and type(load_scene[0]) is int and load_scene[1] in SCENARIOS,
                     "explicit expected restored seed/scenario required")
@@ -488,7 +528,10 @@ class B2Run(Run):
             _,_,w,h=self.backend.rect(inp.h);point,meta=canvas_point(w,h,*PANEL_POINTS[key],self.c["mode"])
             self.event("hitbox_mapping",role=role,key=key,point=point,**meta)
             inp.focus();self.backend.move(inp.h,*point);time.sleep(.12)
-            inp.hold(["MOUSE_LEFT"],.2,lambda:self.panel_capture(role,inp,path,label+"-during"))
+            def during():
+                try:self.panel_capture(role,inp,path,label+"-during")
+                except Exception as e:self.event("during_capture_failed",role=role,label=label,error=str(e))
+            inp.hold(["MOUSE_LEFT"],.2,during)
             s=self.wait_state(role,lambda z:click_outcome(z,prior,key) is not None,30,b["seq"])
             status=click_outcome(s,prior,key)
             self.event("physical_panel_status",role=role,key=key,status=status,seed=s["seed"],
@@ -524,6 +567,15 @@ class B2Run(Run):
                             and z["state"].get("fixture_count")==expected_blocks,30)
             elif allowed_denial:
                 require(s["ready_epoch"]==b["ready_epoch"] and s["pawn_epoch"]==b["pawn_epoch"],"denied operation changed lifecycle")
+            storage_after=self.store_hashes()
+            store_transition(storage_before,storage_after,key,status)
+            if key=="Save" and status=="Save: PASS":
+                unique_json(path/(label+"-lifecycle.json"),self.await_lifecycle(lifecycle_before,"save"))
+            if key=="Load" and status=="Load: PASS":
+                unique_json(path/(label+"-lifecycle.json"),self.await_lifecycle(lifecycle_before,"load"))
+            if key in ("Reset","Load") and not allowed_denial:
+                require(self.pending_reset is None,"close panel and obtain full-ready before another reset/load")
+                self.pending_reset=(lifecycle_before,path,label)
             self.panel_capture(role,inp,path,label+"-after",s)
             return s
         finally:inp.release()
@@ -586,6 +638,8 @@ class B2Run(Run):
                         (final["host"]["seed"],final["host"]["scenario"],final["host"]["ready_epoch"]),"client changed host fixture")
             result["actual_state"]=states;result["before"]="open-before.png";result["during"]="step-000-during.png"
             result["after"]="close-after.png";result["input_events"]=self.inputs[offset:]
+            require(all((path/name).is_file() for name in (result["before"],result["during"],result["after"])),
+                    "missing physical capture evidence")
             result.update(evaluate(q["expected"],states));result["status"]=verdict(result)
         except BaseException as e:
             result.update({"status":"FAIL","fault":str(e),"input_events":self.inputs[offset:]})
@@ -601,6 +655,7 @@ class B2Run(Run):
     def reconnect(self):
         old=self.children["client"]["last_state"]
         principal=self.principals.get("client")
+        self.check_preprobe("client",self.attempts["client"]+1)
         self.stop_role("client")
         self.launch("client")
         self.layout()
@@ -612,13 +667,44 @@ class B2Run(Run):
             self.bind("client",principal)
         self.sync_full()
 
+    def bridge_request(self,role,ident,operation,condition,settings,timeout=30):
+        x=self.children[role];folder=child(x["root"]/"bridge",x["root"])
+        token(ident);require(operation in ("measure_start","measure_stop"),"bad telemetry operation")
+        self.verify_full(role)
+        requested=measurement_settings(settings)
+        q={"version":VERSION,"nonce":x["nonce"],"interval_id":ident,"op":operation,
+           "run_id":self.c["run_id"],"role":role,"condition":condition,"settings":requested}
+        req=child(folder/"requests",folder);req.mkdir(exist_ok=True)
+        p=child(req/(ident+"-"+operation+".json"),req);ack=child(folder/"acks"/p.name,folder)
+        require(not p.exists() and not ack.exists(),"stale/replayed measurement interval")
+        write_json(p,q)
+        end=time.monotonic()+timeout
+        while time.monotonic()<end:
+            self.guard();a=self.read_record(ack)
+            if a is not None:
+                self.event("native_measure_ack",role=role,ack=a)
+                measurement_ack(a,q)
+                self.verify_full(role)
+                if operation=="measure_stop":
+                    csv=child(a["csv_path"],folder/"csv")
+                    require(csv.name==ident+".csv" and csv.is_file(),"unexpected native CSV")
+                    first=csv.stat()
+                    require(self.backend.shared_digest(csv)==a["csv_sha256"],"closed CSV hash mismatch")
+                    time.sleep(.1);second=csv.stat()
+                    require((first.st_size,first.st_mtime_ns)==(second.st_size,second.st_mtime_ns)
+                            and self.backend.shared_digest(csv)==a["csv_sha256"],"CSV changed after close")
+                return a
+            time.sleep(.1)
+        raise RuntimeError("native measurement acknowledgement timeout: "+operation)
     def benchmark(self,command,ident):
         require(self.c["display_profile"]=="benchmark","benchmark requires independent fixed display profile")
         require("F8" not in command.get("keys",[]),"panel cannot be measured as gameplay")
         for role,x in self.children.items():
             i=self.backend.window_info(x["hwnd"],x["process"].pid)
             require(list(i["rect"][2:])==self.c["benchmark_resolution"] and not i["maximized"],"benchmark actual client geometry changed")
-            self.verify_full(role)
+            v=self.verify_full(role)
+            actual=v["state"].get("render_profile",{}).get("settings")
+            require(measurement_settings(actual)==measurement_settings(command["settings"]),"native effective settings mismatch")
         return super().benchmark(command,ident)
 
     def stop_role(self,role):

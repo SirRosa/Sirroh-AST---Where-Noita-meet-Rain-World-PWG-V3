@@ -76,10 +76,39 @@ class BridgeTests(unittest.TestCase):
     def test_preprobe_must_be_unused(self):
         root=self.root/"role";save=root/"Saved/SaveGames";save.mkdir(parents=True)
         self.c["build"]["id"]="d"*64
-        v={"exit":0,"role":"host","attempt":1,"dll_sha":"d"*64,"root":str(root),"production_saves_match":True,"sha256":"e"*64,"size":2206}
-        s={"root":str(root/"Saved"),"physical_file":str(save/"probe.sav"),"sha256":"e"*64,"size":2206,"save":True,"load":True,"payload":True,"delete":True}
+        v={"pid":42,"exit":0,"role":"host","attempt":1,"dll_sha":"d"*64,"root":str(root),"production_saves_match":True,"sha256":"e"*64,"size":2206}
+        s={"pid":42,"world":"/Temp/Synthetic","root":str(root/"Saved"),"physical_file":str(save/"probe.sav"),"sha256":"e"*64,"size":2206,"save":True,"load":True,"payload":True,"delete":True}
         self.assertTrue(probe_records(v,s,root,self.c,"host",1,"e"*64))
         (root/"bridge").mkdir()
         with self.assertRaises(RuntimeError):probe_records(v,s,root,self.c,"host",1,"e"*64")
+
+    def test_native_ack_identity_and_failure(self):
+        settings={"resolution":"800x600","rhi":"D3D12","vsync":0,"max_fps":0,"quality":3}
+        msg=dict(version=1,run_id="r",role="host",nonce="n",interval_id="i",op="measure_stop",condition="baseline",settings=settings)
+        ack={**msg,"utc":utc(),"status":"PASS","phase":"gameplay","actual_settings":settings,"csv_sha256":"a"*64,
+             "window":{"phase":"gameplay","contains_loading":False,"contains_menu":False,"frame_count":20},
+             "metrics_io_error":False,"settings_drift":False,"native_timeout":False,"e_world_hooks_at_close":0}
+        self.assertEqual(measurement_ack(ack,msg),ack)
+        for bad in [{"role":"client"},{"run_id":"x"},{"status":"FAIL","reason":"IO_ERROR"},{"settings_drift":True},
+                    {"actual_settings":{**settings,"quality":2}},{"window":{**ack["window"],"contains_menu":True}}]:
+            with self.assertRaises(RuntimeError):measurement_ack({**ack,**bad},msg)
+        with self.assertRaises(RuntimeError):measurement_settings({k:v for k,v in settings.items() if k!="quality"})
+    def test_immutable_store(self):
+        self.assertTrue(store_transition({"1":"a"},{"1":"a","2":"b"},"Save","Save: PASS"))
+        for key,status,before,after in [("Save","Save: PASS",{"1":"a"},{"1":"b","2":"c"}),
+                ("Load","Load: PASS",{"1":"a"},{"1":"b"}),("Reset","APPLIED: fixture observed",{},{"1":"a"}),
+                ("Save","DENIED",{},{"1":"a"})]:
+            with self.assertRaises(RuntimeError):store_transition(before,after,key,status)
+    def test_lifecycle_missing_failure_success(self):
+        begin={"operation_id":"x","operation":"load","event":"load_begin","mono_ms":1}
+        end={**begin,"event":"load_end","mono_ms":3,"status":"PASS"}
+        self.assertIsNone(new_lifecycle_pair([begin],set(),"load"))
+        self.assertIsNone(new_lifecycle_pair([begin,end],{"x"},"load"))
+        self.assertEqual(new_lifecycle_pair([begin,end],set(),"load"),[begin,end])
+        with self.assertRaises(RuntimeError):new_lifecycle_pair([begin,{**end,"status":"IO_ERROR"}],set(),"load")
+    def test_inactive_and_stale_state(self):
+        inactive={**self.s,"phase":"unpossess","possessed":False,"input_enabled":False,"pawn_id":""}
+        self.assertFalse(scoped(self.read(inactive)))
+        with self.assertRaises(RuntimeError):self.read({**inactive,"input_enabled":True})
 
 if __name__=="__main__":unittest.main(verbosity=2)
