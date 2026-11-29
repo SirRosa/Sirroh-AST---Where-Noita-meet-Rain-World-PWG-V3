@@ -118,8 +118,20 @@ int main()
     Require(store.Open(Access::ServerInternal,true,host,s.WorldId,s.SessionId,PlatformPolicy)==Status::Ok,"explicit server open");
     Require(store.LogicalDirectory()==host.ActualSaved/"PWGv3Persistence"/"v1"/s.WorldId,"logical namespace");
     Require(store.BindVerified(Access::Client,Id('7'),Id('3'),Id('4'))==Status::Denied,"untrusted identity");
-    Require(store.BindVerified(Access::ServerInternal,Id('7'),Id('3'),Id('4'))==Status::Ok,"bind verified profile A");
-    Require(store.BindVerified(Access::ServerInternal,Id('8'),Id('5'),Id('6'))==Status::Ok,"bind verified profile B");
+    const std::string grantA(64,'a'),grantB(64,'b'),grantR(64,'c'),grantX(64,'d');
+    Require(store.IssueGrant(Access::Client,grantA,Id('7'),Id('3'),Id('4'))==Status::Denied,"client cannot issue grant");
+    Require(store.IssueGrant(Access::ServerInternal,"short",Id('7'),Id('3'),Id('4'))==Status::BadId,"invalid grant");
+    Require(store.IssueGrant(Access::ServerInternal,grantA,Id('7'),Id('3'),Id('4'))==Status::Ok,"issue grant A");
+    Require(store.IssueGrant(Access::ServerInternal,grantA,Id('8'),Id('5'),Id('6'))==Status::Conflict,"duplicate grant denied");
+    Require(store.RedeemGrant(Access::Client,grantA,Id('7'))==Status::Denied,"client cannot bind directly");
+    Require(store.RedeemGrant(Access::ServerInternal,grantA,Id('8'))==Status::Denied,"grant bound to actual connection");
+    Require(store.RedeemGrant(Access::ServerInternal,grantA,Id('7'))==Status::Ok,"bind verified profile A");
+    Require(store.RedeemGrant(Access::ServerInternal,grantA,Id('7'))==Status::Denied,"grant replay denied");
+    Require(store.IssueGrant(Access::ServerInternal,grantB,Id('8'),Id('5'),Id('6'))==Status::Ok&&
+        store.RedeemGrant(Access::ServerInternal,grantB,Id('8'))==Status::Ok,"bind verified profile B");
+    Require(store.IssueGrant(Access::ServerInternal,grantX,Id('f'),Id('a'),Id('b'))==Status::Ok&&
+        store.Unbind(Access::ServerInternal,Id('f'))==Status::Ok&&
+        store.RedeemGrant(Access::ServerInternal,grantX,Id('f'))==Status::Denied,"disconnect revokes pending grant");
     Require(store.BindVerified(Access::ServerInternal,Id('9'),Id('3'),Id('4'))==Status::Conflict,"simultaneous duplicate profile denied");
     Require(store.BindVerified(Access::ServerInternal,Id('7'),Id('a'),Id('b'))==Status::Conflict,"connection reuse denied");
     Player identity;
@@ -127,7 +139,9 @@ int main()
     Require(store.Unbind(Access::ServerInternal,Id('7'))==Status::Ok&&store.Resolve(Access::ServerInternal,Id('7'),identity)==Status::NotFound,
         "logout invalidates connection");
     Require(store.BindVerified(Access::ServerInternal,Id('9'),Id('3'),Id('a'))==Status::Conflict,"cannot change durable player ID");
-    Require(store.BindVerified(Access::ServerInternal,Id('9'),Id('3'),Id('4'))==Status::Ok,"reconnect with new connection ID");
+    Require(store.IssueGrant(Access::ServerInternal,grantA,Id('9'),Id('3'),Id('4'))==Status::Conflict,"consumed token cannot be reissued");
+    Require(store.IssueGrant(Access::ServerInternal,grantR,Id('9'),Id('3'),Id('4'))==Status::Ok&&
+        store.RedeemGrant(Access::ServerInternal,grantR,Id('9'))==Status::Ok,"reconnect with new connection ID");
     Require(store.Save(Access::Client,s).Code==Status::Denied&&store.Load(Access::Client,decoded).Code==Status::Denied,"client save and load denied");
     Require(store.Save(Access::ServerInternal,s).Code==Status::Denied,"internal event is not operator save");
     Require(store.Load(Access::ServerOperator,decoded).Code==Status::NotFound,"no implicit checkpoint");
@@ -159,13 +173,18 @@ int main()
     Require(imported.Code==Status::Ok&&imported.PhysicalFile!=second.PhysicalFile&&
         ReadFile(imported.PhysicalFile)==ReadFile(second.PhysicalFile),"explicit verified-byte import into fresh root");
     Require(restored.ImportVerified(Access::ServerOperator,bytes).Code==Status::Conflict,"import replay denied");
-    Require(restored.BindVerified(Access::ServerInternal,Id('d'),Id('5'),Id('6'))==Status::Ok&&
-        restored.BindVerified(Access::ServerInternal,Id('e'),Id('3'),Id('4'))==Status::Ok,"reverse connection order stable");
+    Require(restored.RedeemGrant(Access::ServerInternal,grantR,Id('9'))==Status::Denied,"old-session grant not persisted");
+    Require(restored.IssueGrant(Access::ServerInternal,std::string(64,'e'),Id('d'),Id('5'),Id('6'))==Status::Ok&&
+        restored.RedeemGrant(Access::ServerInternal,std::string(64,'e'),Id('d'))==Status::Ok&&
+        restored.IssueGrant(Access::ServerInternal,std::string(64,'f'),Id('e'),Id('3'),Id('4'))==Status::Ok&&
+        restored.RedeemGrant(Access::ServerInternal,std::string(64,'f'),Id('e'))==Status::Ok,"reverse connection order stable");
     Require(restored.Load(Access::ServerOperator,decoded).Code==Status::Ok&&decoded.Seed==847&&
         decoded.FixtureMarker==99&&decoded.Players[0].Marker==303&&decoded.Players[1].Marker==202&&
         decoded.Players[1].Zmm==-3210,"restored actual contents");
     decoded.SessionId=Id('a');
     Require(restored.Save(Access::ServerOperator,decoded).Code==Status::Ok,"new session save after restore");
+    Require(restored.BindVerified(Access::ServerInternal,Id('7'),Id('8'),Id('9'))==Status::Ok&&
+        restored.Load(Access::ServerOperator,decoded).Code==Status::Conflict,"stale identity set load denied");
     WriteFile(second.PhysicalFile,"broken");
     Require(store.Load(Access::ServerOperator,decoded).Code==Status::Corrupt&&ReadFile(first.PhysicalFile)==bytes,"corrupt latest explicit refusal older checkpoint intact");
     Require(!fs::exists(client.ActualSaved/"PWGv3Persistence")&&ReadFile(prod)=="synthetic-production-sentinel","synthetic production and client sentinel isolation");
