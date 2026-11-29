@@ -136,10 +136,10 @@ public:
                         [SNew(SVerticalBox)
                                 + SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,24)
                                 [SNew(SSirrohBitmapText).Text(FText::FromString(TEXT("Pauza"))).FontTexture(Args._Resources->FontTexture).GlyphHeight(52.0f)]
-                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("WznÃ³w"), Args._OnResume)]
+                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Wznów"), Args._OnResume)]
                                 + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Respawn"), Args._OnRespawn)]
-                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("WyjdÅº - Do Menu GÅ‚Ã³wnego"), Args._OnMainMenu)]
-                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("WyjdÅº z Gry"), Args._OnQuit)]]];
+                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Wyjdź - Do Menu Głównego"), Args._OnMainMenu)]
+                                + SVerticalBox::Slot().AutoHeight().Padding(0,5)[Button(TEXT("Wyjdź z Gry"), Args._OnQuit)]]];
         }
         virtual bool SupportsKeyboardFocus() const override { return true; }
         virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent& Event) override
@@ -938,7 +938,7 @@ void USirrohUISubsystem::CreateCharacterPreview(UWorld* MenuWorld)
     PreviewCharacter->SetActorLocation(FVector(0,0,-100000));
     PreviewCharacter->SetActorEnableCollision(false);
     PreviewIdentityComponent = USirrohCharacterIdentityComponent::FindOrCreate(PreviewCharacter);
-    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podgl¹d");
+    FSirrohCharacterProfile Draft; Draft.Name = TEXT("Podgl�d");
     if (!PreviewIdentityComponent->ApplyProfile(Draft))
         UE_LOG(LogSirrohUI, Error, TEXT("Creator preview: appearance application failed."));
 
