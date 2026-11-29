@@ -5,7 +5,7 @@
   "build_commit": "daaf646e178ef80e69a1e03cbe177927da728287",
   "build_sha256": "e47492e2499310ca2c105ab1f739f23dd3c03db66d3d013089ce1784b490ee73",
   "ue": "5.8.1 CL 56057345",
-  "status": "D-01..D-04 PASS_SCOPED native; writer hook host PASS_SCOPED, client/reset lifecycle NOT_RUN",
+  "status": "VERIFIED_SCOPED_NATIVE_D2; conductor acceptance pending",
   "preflight": {
     "c2_source_and_dll": "MATCH",
     "protected_count": 2272,
@@ -554,16 +554,19 @@
     "production_saves_match": true
   },
   "writer_observation": {
-    "status": "PARTIAL",
-    "host_attempt": 4,
-    "client_attempt": 6,
+    "status": "PASS_SCOPED_WRITER_OBSERVATION",
+    "host_attempt": 5,
+    "client_attempt": 7,
     "host_native_hook": "PASS_SCOPED",
     "host_paths": 2,
-    "host_pawn_epoch": 2,
+    "host_pawn_epoch": [
+      2,
+      3
+    ],
     "host_ready_epoch": 0,
-    "runner_status": "FAIL_LOG_BUFFERING",
-    "client_hook": "NOT_RUN",
-    "reset_lifecycle": "NOT_RUN",
+    "runner_status": "PASS",
+    "client_hook": "PASS_SCOPED",
+    "reset_lifecycle": "PASS_SCOPED",
     "process_exit_codes": [
       0,
       0
@@ -572,7 +575,42 @@
     "retry_roles": [
       "host:5",
       "client:7"
-    ]
+    ],
+    "history": {
+      "status": "PARTIAL",
+      "host_attempt": 4,
+      "client_attempt": 6,
+      "host_native_hook": "PASS_SCOPED",
+      "host_paths": 2,
+      "host_pawn_epoch": 2,
+      "host_ready_epoch": 0,
+      "runner_status": "FAIL_LOG_BUFFERING",
+      "client_hook": "NOT_RUN",
+      "reset_lifecycle": "NOT_RUN",
+      "process_exit_codes": [
+        0,
+        0
+      ],
+      "retry": "f2b3f13adc415780ad339b7dfc253322905228b8",
+      "retry_roles": [
+        "host:5",
+        "client:7"
+      ]
+    },
+    "client_paths": 1,
+    "client_pawn_epoch": [
+      2,
+      3
+    ],
+    "ready_epoch": [
+      0,
+      1
+    ],
+    "reset_ms": 4558.032899856567,
+    "save_bytes": 286,
+    "save_ms": 16.284801483154297,
+    "save_sha256": "77218e3750848a1cdf20f3f681362752b46f31d356ad0d54c6516dbfd964df95",
+    "raw_evidence": "GP-010-D/mp-writer-02"
   },
   "audit": {
     "status": "PASS_SCOPED",
@@ -580,14 +618,24 @@
     "protected_after": 2272,
     "protected_diffs": 0,
     "production_saves": 3,
-    "role_probes": 12,
+    "role_probes": 14,
     "legacy_slots": 0,
     "client_namespaces": 0,
     "stale_full_ready": 0,
+    "lifecycle_pairs": 8,
+    "remote_rpc_denials": 6,
+    "writer_observations": 5,
     "private_index": {
-      "files": 277,
-      "bytes": 47797,
-      "sha256": "4aabb581cc59d746b5384d60bbfd3e17394f15bddd2d89a4e7d7ef3fd02d87b8"
+      "path": "GP-010-D/delivery-evidence-index-private.json",
+      "files": 332,
+      "bytes": 57451,
+      "sha256": "31a13ad51bfb62865b167de6514202c9ad57086d5b040934d8324a9491b96ce1"
     }
-  }
+  },
+  "slots": {
+    "ue": "RELEASED",
+    "desktop": "RELEASED"
+  },
+  "physical_hud": false,
+  "b2_approval": false
 }
