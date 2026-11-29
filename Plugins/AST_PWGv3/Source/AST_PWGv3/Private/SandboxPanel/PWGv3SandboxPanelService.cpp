@@ -90,6 +90,14 @@ bool FPWGv3SandboxPanelService::ObserveBlocks(const FPlan& Plan,const FBlocks& B
             !A->IsFixtureActive() || !A->GetActorLocation().Equals(FVector(B.X,0,B.Z),0.01) ||
             !A->GetActorScale3D().Equals(FVector(B.Width/100.0,2.4,B.Height/100.0),0.001))
             return false;
+        // Actual query against the applied body (not merely a requested mesh
+        // transform). Ignore pawns; A map or another block occluding the
+        // expected surface is a failed observation, never synthetic readiness.
+        FCollisionQueryParams Query(SCENE_QUERY_STAT(PWGv3F_Block),false);
+        for(TActorIterator<APawn> It(Owner.GetWorld());It;++It) Query.AddIgnoredActor(*It);
+        FHitResult Hit;
+        if(!Owner.GetWorld()->LineTraceSingleByChannel(Hit,FVector(B.X,180,B.Z),
+            FVector(B.X,0,B.Z),ECC_Visibility,Query) || Hit.GetActor()!=A) return false;
         Seen.Add(A);
     }
     return true;
@@ -286,7 +294,10 @@ F::Status FPWGv3SandboxPanelService::ApplyAuthorized(APWGv3SandboxController& PC
     auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
     if(!GS || !GS->HasAuthority()) return F::Status::NotReady;
     FPWGv3PanelTransactionHooks Hooks{*this,*GS,Restore,PC};
-    return Transaction.Apply(Access,R,Hooks);
+    const auto Result=Transaction.Apply(Access,R,Hooks);
+    if(Result!=F::Status::Ok && Hooks.bReset && Hooks.BeginMs>0 && Lifecycle.ResetFailed)
+        Lifecycle.ResetFailed(Hooks.OpId,Result,MonoMs());
+    return Result;
 }
 F::Status FPWGv3SandboxPanelService::Reset(APWGv3SandboxController& PC,const FRequest& R)
 {

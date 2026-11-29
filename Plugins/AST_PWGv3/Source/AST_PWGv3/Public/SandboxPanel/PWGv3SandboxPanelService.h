@@ -31,6 +31,7 @@ struct FPWGv3FixtureLifecycle
     // input-ready verification, NOT this fixture commit. No file I/O in F1.
     TFunction<void(const FString&, double)> ResetStarted;
     TFunction<void(const FString&, int32, double)> FixtureCommitted;
+    TFunction<void(const FString&, PWGv3Fixture::Status, double)> ResetFailed;
     bool Ready() const {
         return Prepare && Quiesce && ApplyAndObserve && FinishAndObserve && Rollback;
     }
