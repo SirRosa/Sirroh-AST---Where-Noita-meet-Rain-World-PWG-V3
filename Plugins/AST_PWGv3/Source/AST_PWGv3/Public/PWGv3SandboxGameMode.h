@@ -7,6 +7,8 @@
 #include "GameFramework/SaveGame.h"
 #include "PWGv3SandboxGameMode.generated.h"
 
+class FJsonObject;
+
 UCLASS()
 class AST_PWGV3_API UPWGv3ProbeSaveGame : public USaveGame
 {
@@ -54,6 +56,9 @@ public:
     virtual void OnPossess(APawn* Pawn) override;
     virtual void AcknowledgePossession(APawn* Pawn) override;
     virtual void OnUnPossess() override;
+    virtual void SetPawn(APawn* InPawn) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+    virtual void SetupInputComponent() override;
     void AttachFixtureCamera();
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
@@ -65,8 +70,17 @@ private:
     int32 PublishedReadyEpoch = INDEX_NONE;
     bool bPilotReadyPublished = false;
     bool bLoggedReady = false;
-    float SampleTime = 0;
+    double NextSampleTime = 0;
     int64 Sequence = 0;
+    int64 PublicationFailures = 0;
+    FString BridgeDir;
+    TSharedPtr<FJsonObject> LastState;
+    TWeakObjectPtr<APawn> BridgePawn;
+    int32 LastReadyPawnEpoch = 0;
+    bool bAwaitingPawnEpoch = false;
+    bool bC2RespawnPending = false;
+    void InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged);
+    void C2RespawnProbe();
 };
 
 UCLASS()
@@ -77,6 +91,9 @@ public:
     APWGv3SandboxGameMode();
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void StartPlay() override;
+    virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+    virtual APlayerController* Login(UPlayer* NewPlayer, ENetRole InRemoteRole, const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+    virtual void Logout(AController* Exiting) override;
     virtual void PostLogin(APlayerController* NewPlayer) override;
     virtual void RestartPlayer(AController* NewPlayer) override;
     virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
