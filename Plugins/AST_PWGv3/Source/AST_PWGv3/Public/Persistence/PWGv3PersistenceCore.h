@@ -13,6 +13,7 @@
 #include <string>
 #include <system_error>
 #include <vector>
+#include <utility>
 
 namespace PWGv3Persistence
 {
@@ -50,6 +51,13 @@ inline bool SafeToken(const std::string& s)
 inline bool ValidId(const std::string& s)
 {
     if (s.size()!=32 || s==std::string(32,'0')) return false;
+    for (char c : s) if (!((c>='a'&&c<='f')||(c>='0'&&c<='9'))) return false;
+    return true;
+}
+// One-time grant secret, externally generated with an OS CSPRNG (256 bits).
+inline bool ValidGrant(const std::string& s)
+{
+    if (s.size()!=64 || s==std::string(64,'0')) return false;
     for (char c : s) if (!((c>='a'&&c<='f')||(c>='0'&&c<='9'))) return false;
     return true;
 }
@@ -193,6 +201,37 @@ public:
         }
         Enabled=enabled; Opened=true; return Status::Ok;
     }
+    // Issuer is the trusted D2 supervisor/broker, not a remote controller or URL.
+    // Grant is bound to this Store (world/session), exact current connection and
+    // persistent pair. Never store or log tokens in snapshots or bridge files.
+    Status IssueGrant(Access actor,const std::string& token,const std::string& connection,
+        const std::string& profile,const std::string& player)
+    {
+        if(actor!=Access::ServerInternal) return Status::Denied;
+        if(!Opened) return Status::NotReady;
+        if(!ValidGrant(token)||!ValidId(connection)||!ValidId(profile)||!ValidId(player)||
+            connection==profile||connection==player||connection==World||connection==Session||
+            profile==player||profile==World||profile==Session||player==World||player==Session)
+            return Status::BadId;
+        if(IssuedTokens.size()>=1024||IssuedTokens.count(token)||Active.count(connection))
+            return Status::Conflict;
+        for(const auto& x:Grants)
+            if(x.second.Connection==connection||x.second.Profile==profile) return Status::Conflict;
+        IssuedTokens.insert(token);
+        Grants[token]={connection,profile,player};
+        return Status::Ok;
+    }
+    Status RedeemGrant(Access actor,const std::string& token,const std::string& connection)
+    {
+        if(actor!=Access::ServerInternal) return Status::Denied;
+        if(!Opened) return Status::NotReady;
+        if(!ValidGrant(token)||!ValidId(connection)) return Status::BadId;
+        auto found=Grants.find(token);
+        if(found==Grants.end()||found->second.Connection!=connection) return Status::Denied;
+        auto grant=found->second;
+        Grants.erase(found); // consume even if binding conflicts; explicit reissue required
+        return BindVerified(actor,connection,grant.Profile,grant.Player);
+    }
     // Called ONLY after independent server-side verification of a provisioned principal.
     // The client must never supply a trusted profile/player pair directly.
     Status BindVerified(Access actor,const std::string& connection,
@@ -216,7 +255,12 @@ public:
     {
         if(actor!=Access::ServerInternal) return Status::Denied;
         if(!Opened) return Status::NotReady;
-        return Active.erase(connection)==1?Status::Ok:Status::NotFound;
+        bool removed=Active.erase(connection)==1;
+        for(auto it=Grants.begin();it!=Grants.end();) {
+            if(it->second.Connection==connection) { it=Grants.erase(it); removed=true; }
+            else ++it;
+        }
+        return removed?Status::Ok:Status::NotFound;
     }
     Status Resolve(Access actor,const std::string& connection,Player& out) const
     {
@@ -257,7 +301,7 @@ public:
     Result ImportVerified(Access actor,const std::string& bytes)
     {
         auto status=Gate(actor); if(status!=Status::Ok) return {status};
-        if(Generation||!Known.empty()||!Active.empty()) return {Status::Conflict};
+        if(Generation||!Known.empty()||!Active.empty()||!IssuedTokens.empty()) return {Status::Conflict};
         Snapshot s; status=Decode(bytes,s);
         if(status!=Status::Ok) return {status};
         if(s.WorldId!=World||s.SessionId==Session) return {Status::BadId};
@@ -323,7 +367,10 @@ private:
     fs::path Namespace,Directory;
     PhysicalPolicy Policy;
     std::string World,Session;
+    struct Grant { std::string Connection,Profile,Player; };
     std::map<std::string,std::string> Known,Active;
+    std::map<std::string,Grant> Grants;
+    std::set<std::string> IssuedTokens; // bounded, in memory only, replay/duplicate issue refusal
     unsigned Generation=0;
     bool Opened=false,Enabled=false;
 };
