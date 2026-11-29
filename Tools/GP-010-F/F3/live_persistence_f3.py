@@ -438,10 +438,10 @@ def reset(q,label,count):
     require(abs(pos(s)["x"]-panel(s)["start_x"])<=1 and abs(pos(s)["y"])<=1,"start position")
     require(s["state"]["fixture_handler_count"]==s["state"]["fixture_timer_count"]==0,"F resource growth")
     return s
-def move(q,label):
+def move(q,label,keys=("D","A")):
     inp=focus(q);b=wait(q,lambda s:ready(s) and s["state"]["grounded"])
     save_state(q,label+"-before",b)
-    for key in ("D","A"):
+    for key in keys:
         samples=[];last=b["seq"]
         try:
             inp.emit(key,True);down=time.monotonic()
@@ -581,8 +581,21 @@ def run():
     if c:writers(c,"client-after-load")
     if wr:check_reset_pair(h,loaded["ready_epoch"],prior)
     if c:match_peers(h,c,"after-load",wait(h,ready),wait(c,ready))
-    move(h,"host-final-move")
-    if c:move(c,"client-final-move")
+    if c:
+        # MP7: moving the host toward the restored client wedged the latter
+        # between a real fixture and the host capsule. Exercise movement in
+        # the opposite order/direction without changing collision or physics.
+        hs=wait(h,ready);cs=wait(c,ready)
+        gap=pos(cs)["x"]-pos(hs)["x"]
+        require(abs(gap)>60,"restored players already adjacent; no free movement assumption")
+        away="A" if gap>0 else "D"
+        toward_open=away
+        log("post_load_move_plan",host_x=pos(hs)["x"],client_x=pos(cs)["x"],gap=gap,host_key=away,client_first_key=toward_open)
+        move(h,"host-final-move",keys=(away,))
+        hs=wait(h,ready);cs=wait(c,ready)
+        log("post_load_peer_clearance",gap=abs(pos(cs)["x"]-pos(hs)["x"]),client_sweep=cs["state"]["capsule_clearance_100cm_lift2cm"])
+        move(c,"client-final-move",keys=(toward_open,"D" if toward_open=="A" else "A"))
+    else:move(h,"host-final-move")
     log("physical_persistence_scoped",save_bytes=size,save_sha256=sha,restore_only=a.restore_only)
 job=OwnedJob();failure=None
 try:
