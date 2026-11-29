@@ -5,6 +5,7 @@ public class AST_PWGv3 : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+        if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.Add("bcrypt.lib");
         PrivateDependencyModuleNames.AddRange(new[] { "Mover", "EnhancedInput", "Json", "InputCore" });
     }
 }

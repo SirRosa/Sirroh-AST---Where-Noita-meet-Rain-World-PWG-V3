@@ -19,6 +19,7 @@
 #include "Serialization/JsonWriter.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
+#include <bcrypt.h>
 #endif
 #include <cmath>
 
@@ -73,6 +74,23 @@ bool Int32Field(const FJsonObject& J,const TCHAR* Key,int32& Out)
     double V=0;
     if(!J.TryGetNumberField(Key,V)||!FMath::IsFinite(V)||V<MIN_int32||V>MAX_int32||V!=std::floor(V)) return false;
     Out=static_cast<int32>(V); return true;
+}
+// UE 5.8 Windows inherits the generic SHA256 stub, which asserts at runtime.
+bool SHA256(const TArray<uint8>& Bytes,FString& Out)
+{
+#if PLATFORM_WINDOWS
+    BCRYPT_ALG_HANDLE Algorithm=nullptr;
+    if(BCryptOpenAlgorithmProvider(&Algorithm,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)return false;
+    uint8 Digest[32]={};
+    const NTSTATUS Status=BCryptHash(Algorithm,nullptr,0,const_cast<PUCHAR>(Bytes.GetData()),
+        static_cast<ULONG>(Bytes.Num()),Digest,sizeof(Digest));
+    BCryptCloseAlgorithmProvider(Algorithm,0);
+    if(Status<0)return false;
+    Out=BytesToHex(Digest,sizeof(Digest)).ToLower();
+    return true;
+#else
+    return false;
+#endif
 }
 bool ReadHex(const FString& Hex,TArray<uint8>& Out)
 {
@@ -378,12 +396,12 @@ void FPWGv3D2Runtime::ProcessCommand()
             }
         } else if(Op==TEXT("import")) {
             FString Hex,Expected,SourceSession;TArray<uint8> Bytes;
-            FSHA256Signature Hash;
+            FString Hash;
             FSnapshot Snapshot;
             if(!J->TryGetStringField(TEXT("bytes_hex"),Hex)||!J->TryGetStringField(TEXT("sha256"),Expected)||
                !J->TryGetStringField(TEXT("source_session"),SourceSession)||!ReadHex(Hex,Bytes)||
-               !FPlatformMisc::GetSHA256Signature(Bytes.GetData(),Bytes.Num(),Hash)||
-               !Hash.ToString().Equals(Expected,ESearchCase::IgnoreCase))S=P::Status::Denied;
+               !SHA256(Bytes,Hash)||
+               !Hash.Equals(Expected,ESearchCase::IgnoreCase))S=P::Status::Denied;
             else {
                 const auto Decoded=P::Decode(std::string(reinterpret_cast<const char*>(Bytes.GetData()),Bytes.Num()),Snapshot);
                 if(Decoded!=P::Status::Ok)S=Decoded;
