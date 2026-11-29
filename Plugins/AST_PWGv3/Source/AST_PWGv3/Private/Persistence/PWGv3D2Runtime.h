@@ -45,5 +45,8 @@ private:
     FString PrivateDir;
     double NextPoll=0;
     int64 LastCommand=0;
+    int32 ReplySequence=0;
+    TSharedPtr<FJsonObject> PendingReply;
+    int32 ReplyRetries=0;
     bool bPilot=false, bAutoInitAttempted=false, bInitialAttempted=false, bImportedUnapplied=false;
 };

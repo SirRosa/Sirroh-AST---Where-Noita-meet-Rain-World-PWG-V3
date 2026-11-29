@@ -56,15 +56,19 @@ bool SafePrivatePath(FString Path)
     return false;
 #endif
 }
-bool WriteReply(const FString& Dir,const TSharedPtr<FJsonObject>& J)
+bool WriteReply(const FString& Dir,int32 Seq,const TSharedPtr<FJsonObject>& J)
 {
     FString Text; auto W=TJsonWriterFactory<>::Create(&Text);
     if(!FJsonSerializer::Serialize(J,W)) return false;
-    const FString Dest=Dir/TEXT("reply.json"),Temp=Dir/TEXT("reply.pending");
+    const FString Stem=FString::Printf(TEXT("reply-%d"),Seq);
+    const FString Dest=Dir/(Stem+TEXT(".json")),Temp=Dir/(Stem+TEXT(".pending"));
     if(!SafePrivatePath(Dest)||!SafePrivatePath(Temp)) return false;
+    // Never replace a file a reader may still have open. A retry republishes
+    // exactly the retained result, never re-executes the consumed command.
+    if(IFileManager::Get().FileExists(*Dest)) return false;
     if(!FFileHelper::SaveStringToFile(Text,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) return false;
 #if PLATFORM_WINDOWS
-    return ::MoveFileExW(*Temp,*Dest,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+    return ::MoveFileExW(*Temp,*Dest,MOVEFILE_WRITE_THROUGH)!=0;
 #else
     return false;
 #endif
@@ -322,6 +326,15 @@ void FPWGv3D2Runtime::ProcessCommand()
     // path. Supervisor must create protected DACL before process launch, bind
     // command to actual PID/run/nonce and independently authenticate principal.
     // Same local Windows user is the trusted operator, not a security boundary.
+    if(PendingReply.IsValid()) {
+        if(WriteReply(PrivateDir,ReplySequence,PendingReply)) {
+            PendingReply.Reset();ReplyRetries=0;
+        } else {
+            if(++ReplyRetries==1||ReplyRetries%100==0)
+                UE_LOG(LogPWGv3D2,Error,TEXT("D2 private reply pending seq=%d retries=%d"),ReplySequence,ReplyRetries);
+        }
+        return;
+    }
     const FString Path=PrivateDir/TEXT("request.json");
     auto& FM=IFileManager::Get();
     if(!SafePrivatePath(PrivateDir)||!SafePrivatePath(Path)||!FM.DirectoryExists(*PrivateDir)||!FM.FileExists(*Path))return;
@@ -420,5 +433,8 @@ void FPWGv3D2Runtime::ProcessCommand()
         Reply->SetStringField(TEXT("world_id"),GS->WorldId);Reply->SetStringField(TEXT("session_id"),GS->SessionId);
         Reply->SetBoolField(TEXT("fixture_ready"),GS->bFixtureReady);Reply->SetNumberField(TEXT("ready_epoch"),GS->ReadyEpoch);
     }
-    if(!WriteReply(PrivateDir,Reply))UE_LOG(LogPWGv3D2,Error,TEXT("D2 private reply failed"));
+    ReplySequence=Seq;
+    PendingReply=Reply;
+    if(WriteReply(PrivateDir,ReplySequence,PendingReply))PendingReply.Reset();
+    else UE_LOG(LogPWGv3D2,Warning,TEXT("D2 private reply retained seq=%d"),ReplySequence);
 }
