@@ -238,7 +238,7 @@ def eligible(q):
     hs=w.windows(q["p"].pid)
     if len(hs)!=1:return None
     h=hs[0]
-    if w.owner(h)!=q["p"].pid or u.IsIconic(h) or u.IsHungAppWindow(h):return None
+    if w.owner(h)!=q["p"].pid or u.IsIconic(h):return None
     dwm=C.WinDLL("dwmapi");dwm.DwmGetWindowAttribute.argtypes=[W.HWND,W.DWORD,W.LPVOID,W.DWORD];dwm.DwmGetWindowAttribute.restype=C.c_long
     cloak=W.DWORD()
     if dwm.DwmGetWindowAttribute(h,14,C.byref(cloak),C.sizeof(cloak))==0 and cloak.value:return None
@@ -368,7 +368,15 @@ def validate_csv(q,ident,v):
     log("csv_verified",role=q["role"],interval=ident,frames=win["frame_count"],sha256=v["csv_sha256"],cpu=metrics["local"]["TelemetryCpuMs"],network=metrics["network_status"])
 def run():
     launch("standalone" if a.mode=="sp" else "host")
-    if a.mode=="mp":launch("client");layout()
+    if a.mode=="mp":
+        host=owned[0]
+        cmd=f"Get-NetUDPEndpoint -OwningProcess {host['p'].pid} -ErrorAction Stop | Select-Object LocalAddress,LocalPort,OwningProcess | ConvertTo-Json -Compress"
+        endpoints=json.loads(subprocess.check_output(["powershell","-NoProfile","-NonInteractive","-Command",cmd],text=True))
+        if isinstance(endpoints,dict):endpoints=[endpoints]
+        selected=[x for x in endpoints if x["LocalPort"]==17783]
+        require(selected and all(x["LocalAddress"] in ("127.0.0.1","::1") for x in selected),"host endpoint not loopback-only")
+        log("loopback_endpoint",endpoints=selected)
+        launch("client");layout()
     profiles={}
     for q in owned:
         s=observe(q,q["role"]+"-fixture",lambda s:s["state"]["fixture_ready"] and s["state"]["grounded"])
@@ -391,7 +399,11 @@ def run():
     if a.mode=="sp":layout()
     for q in owned:
         inp=focus(q);before=wait(q,ready);save_state(q,q["role"]+"-input-before",before)
-        inp.hold(["D"],.7);time.sleep(.4);after=wait(q,lambda s:ready(s) and s["seq"]>before["seq"])
+        if a.mode=="mp":
+            other=next(x for x in owned if x is not q); other_state=wait(other,ready)
+            key="A" if pos(other_state)["x"]>pos(before)["x"] else "D"
+        else:key="D"
+        inp.hold([key],.7);time.sleep(.4);after=wait(q,lambda s:ready(s) and s["seq"]>before["seq"])
         save_state(q,q["role"]+"-input-after",after)
         delta=abs(pos(after)["x"]-pos(before)["x"])
         log("physical_input",role=q["role"],dx=delta)
