@@ -1,0 +1,136 @@
+# B2a safe offline CI extract; actual selected job lines, synthetic data except Win32 temporary-file sharing test.
+# Candidate 9d448391305eaffc23fb2a542785fba2a74abd6c, Actions run 46244344911
+
+# offline 141287987316
+2026-11-29T08:48:35.4289446Z HEAD is now at 9d44839 GP-010-B2a final offline candidate: Windows sharing test, launch/focus regressions and pinned manifest
+2026-11-29T08:48:35.4541844Z Python 3.14.4
+2026-11-29T08:48:35.5230732Z VERIFIED Tools/GP-010-B/core.py 6cd31020cce6f9b9f904577de08b23a652b656c67c4c656b7b95ab0a60d91941
+2026-11-29T08:48:35.5232196Z VERIFIED Tools/GP-010-B/win.py 97dc1c45b62b824b34c078f2200a8567e5cc7f3259dc6df527652ff6f001eb4d
+2026-11-29T08:48:35.5233797Z VERIFIED Tools/GP-010-B/harness.py e1166af0f6ba33c0a4117512c8e57d26ae341404eecb8ff39001ee5b96e9c403
+2026-11-29T08:48:35.5235312Z VERIFIED Tools/GP-010-B/test_offline.py 04af6fd700538c61bebf14628f36af18146023315bc14a0eeae20bc1be3673c7
+2026-11-29T08:48:35.5236674Z VERIFIED Tools/GP-010-B/test_b2.py f329e5a0c884bf81cae854671f855cc29076c1bed1ebc77c8b1b7ecb7620cc2f
+2026-11-29T08:48:35.5238017Z VERIFIED Tools/GP-010-B/b2_runtime.py 1a5398d0da53ae5114ca49143ae238596b7c69a3efd4219dbb99d20188938825
+2026-11-29T08:48:35.5239367Z VERIFIED Tools/GP-010-B/b2_bridge.py faf389232582ce8477d7013b057394e75d8ee805642b218d7ceb15d688503174
+2026-11-29T08:48:35.5240706Z VERIFIED Tools/GP-010-B/stage.py 1c55d68e5380f608b5568082ca917c23ab14c71b248ca62a36ac80e4d539b124
+2026-11-29T08:48:35.5242150Z VERIFIED .github/workflows/gp010-b-offline.yml 5ebf711c55a6f6ae2bfd4956bd2760e8a3070404453df524aed488c2f29a23c8
+2026-11-29T08:48:35.5243597Z MANIFEST PASS 9d448391305eaffc23fb2a542785fba2a74abd6c 9
+2026-11-29T08:48:35.6931321Z test_actual_argv_profiles_no_client_pilot (test_b2.BridgeTests.test_actual_argv_profiles_no_client_pilot) ... ok
+2026-11-29T08:48:35.6934197Z test_broker_cannot_execute_gameplay (test_b2.BridgeTests.test_broker_cannot_execute_gameplay) ... ok
+2026-11-29T08:48:35.6936910Z test_down_guard_rejects_before_input (test_b2.BridgeTests.test_down_guard_rejects_before_input) ... ok
+2026-11-29T08:48:35.6940049Z test_epoch_scene_and_connection (test_b2.BridgeTests.test_epoch_scene_and_connection) ... ok
+2026-11-29T08:48:35.6949037Z test_full_ready_age_is_epoch_stamp_not_heartbeat (test_b2.BridgeTests.test_full_ready_age_is_epoch_stamp_not_heartbeat) ... ok
+2026-11-29T08:48:35.6964898Z test_full_ready_requires_matching_writer_epoch_scene (test_b2.BridgeTests.test_full_ready_requires_matching_writer_epoch_scene) ... ok
+2026-11-29T08:48:35.6967382Z test_identity_even_when_stale (test_b2.BridgeTests.test_identity_even_when_stale) ... ok
+2026-11-29T08:48:35.6969533Z test_immutable_store (test_b2.BridgeTests.test_immutable_store) ... ok
+2026-11-29T08:48:35.6971714Z test_inactive_and_stale_state (test_b2.BridgeTests.test_inactive_and_stale_state) ... ok
+2026-11-29T08:48:35.6974334Z test_letterbox_actual_F3_geometry (test_b2.BridgeTests.test_letterbox_actual_F3_geometry) ... ok
+2026-11-29T08:48:35.6977005Z test_lifecycle_missing_failure_success (test_b2.BridgeTests.test_lifecycle_missing_failure_success) ... ok
+2026-11-29T08:48:35.6981943Z test_manual_focus_mock_hung_advisory_only (test_b2.BridgeTests.test_manual_focus_mock_hung_advisory_only) ... ok
+2026-11-29T08:48:35.6985969Z test_native_ack_identity_and_failure (test_b2.BridgeTests.test_native_ack_identity_and_failure) ... ok
+2026-11-29T08:48:35.6988686Z test_panel_is_not_full_ready (test_b2.BridgeTests.test_panel_is_not_full_ready) ... ok
+2026-11-29T08:48:35.7001372Z test_preprobe_must_be_unused (test_b2.BridgeTests.test_preprobe_must_be_unused) ... ok
+2026-11-29T08:48:35.7006558Z test_real_windows_share_delete_rename_while_handle_open (test_b2.BridgeTests.test_real_windows_share_delete_rename_while_handle_open) ... skipped 'Win32 file sharing only'
+2026-11-29T08:48:35.7009163Z test_runtime_config_and_proof_binding (test_b2.BridgeTests.test_runtime_config_and_proof_binding) ... ok
+2026-11-29T08:48:35.7011506Z test_share_delete_retry_policy (test_b2.BridgeTests.test_share_delete_retry_policy) ... ok
+2026-11-29T08:48:35.7013761Z test_storage_error_not_timeout (test_b2.BridgeTests.test_storage_error_not_timeout) ... ok
+2026-11-29T08:48:35.7024816Z test_argv_roles_and_isolation (test_offline.Offline.test_argv_roles_and_isolation) ... ok
+2026-11-29T08:48:35.7026491Z test_bad_run_id (test_offline.Offline.test_bad_run_id) ... ok
+2026-11-29T08:48:35.7029759Z test_config_approval_fail_closed (test_offline.Offline.test_config_approval_fail_closed) ... ok
+2026-11-29T08:48:35.7031808Z test_crash_before_ready (test_offline.Offline.test_crash_before_ready) ... ok
+2026-11-29T08:48:35.7039561Z test_csv_duplicate_measured_and_empty_fail (test_offline.Offline.test_csv_duplicate_measured_and_empty_fail) ... ok
+2026-11-29T08:48:35.7048100Z test_csv_dynamic_header_and_duplicate_unmeasured (test_offline.Offline.test_csv_dynamic_header_and_duplicate_unmeasured) ... ok
+2026-11-29T08:48:35.7051130Z test_focus_changes_during_integrity_check (test_offline.Offline.test_focus_changes_during_integrity_check) ... ok
+2026-11-29T08:48:35.7054527Z test_focus_loss_releases_only_owned_downs (test_offline.Offline.test_focus_loss_releases_only_owned_downs) ... ok
+2026-11-29T08:48:35.7057786Z test_foreign_mouse_target_no_down_or_up (test_offline.Offline.test_foreign_mouse_target_no_down_or_up) ... ok
+2026-11-29T08:48:35.7060515Z test_initial_foreign_focus_no_input (test_offline.Offline.test_initial_foreign_focus_no_input) ... ok
+2026-11-29T08:48:35.7063491Z test_isolation_attestation_binding (test_offline.Offline.test_isolation_attestation_binding) ... ok
+2026-11-29T08:48:35.7065992Z test_lifecycle_missing_and_failed_are_na (test_offline.Offline.test_lifecycle_missing_and_failed_are_na) ... ok
+2026-11-29T08:48:35.7068290Z test_memory_no_fake_zero (test_offline.Offline.test_memory_no_fake_zero) ... ok
+2026-11-29T08:48:35.7070101Z test_no_evidence_no_pass (test_offline.Offline.test_no_evidence_no_pass) ... ok
+2026-11-29T08:48:35.7072283Z test_normal_chord_and_release (test_offline.Offline.test_normal_chord_and_release) ... ok
+2026-11-29T08:48:35.7074961Z test_oracle_actual_delta_and_reject_missing (test_offline.Offline.test_oracle_actual_delta_and_reject_missing) ... ok
+2026-11-29T08:48:35.7077568Z test_peer_metrics_separate_phase_and_nonce (test_offline.Offline.test_peer_metrics_separate_phase_and_nonce) ... ok
+2026-11-29T08:48:35.7079631Z test_percentiles (test_offline.Offline.test_percentiles) ... ok
+2026-11-29T08:48:35.7082101Z test_preheld_never_release_foreign_key (test_offline.Offline.test_preheld_never_release_foreign_key) ... ok
+2026-11-29T08:48:35.7085411Z test_process_crash_during_hold (test_offline.Offline.test_process_crash_during_hold) ... ok
+2026-11-29T08:48:35.7099575Z test_production_inventory_changes (test_offline.Offline.test_production_inventory_changes) ... ok
+2026-11-29T08:48:35.7101755Z test_ready_after_poll (test_offline.Offline.test_ready_after_poll) ... ok
+2026-11-29T08:48:35.7116180Z test_ready_pid_nonce_and_writer (test_offline.Offline.test_ready_pid_nonce_and_writer) ... ok
+2026-11-29T08:48:35.7155470Z test_reconnect_stale_status_and_no_pid_adoption (test_offline.Offline.test_reconnect_stale_status_and_no_pid_adoption) ... ok
+2026-11-29T08:48:35.7158200Z test_reparse_or_symlink (test_offline.Offline.test_reparse_or_symlink) ... ok
+2026-11-29T08:48:35.7168203Z test_roots_and_roles (test_offline.Offline.test_roots_and_roles) ... ok
+2026-11-29T08:48:35.7170986Z test_state_stale_and_wrong_player_data (test_offline.Offline.test_state_stale_and_wrong_player_data) ... ok
+2026-11-29T08:48:35.7173627Z test_stop_only_original_process (test_offline.Offline.test_stop_only_original_process) ... ok
+2026-11-29T08:48:35.7371294Z test_supervisor_mock_crash_cleanup_retains_evidence (test_offline.Offline.test_supervisor_mock_crash_cleanup_retains_evidence) ... ok
+2026-11-29T08:48:35.7374121Z test_timeout (test_offline.Offline.test_timeout) ... ok
+2026-11-29T08:48:35.7375639Z test_win64_input_abi (test_offline.Offline.test_win64_input_abi) ... skipped 'Win64 ABI only; no OS calls'
+2026-11-29T08:48:35.7377992Z test_wrong_pid_and_hwnd (test_offline.Offline.test_wrong_pid_and_hwnd) ... ok
+2026-11-29T08:48:35.7380310Z Ran 51 tests in 0.046s
+2026-11-29T08:48:35.7380919Z OK (skipped=2)
+
+# windows-abi 141287987410
+2026-11-29T08:48:37.1787582Z HEAD is now at 9d44839 GP-010-B2a final offline candidate: Windows sharing test, launch/focus regressions and pinned manifest
+2026-11-29T08:48:37.4503148Z Python 3.12.10
+2026-11-29T08:48:38.8927198Z VERIFIED Tools/GP-010-B/core.py 6cd31020cce6f9b9f904577de08b23a652b656c67c4c656b7b95ab0a60d91941
+2026-11-29T08:48:38.8928806Z VERIFIED Tools/GP-010-B/win.py 97dc1c45b62b824b34c078f2200a8567e5cc7f3259dc6df527652ff6f001eb4d
+2026-11-29T08:48:38.8930023Z VERIFIED Tools/GP-010-B/harness.py e1166af0f6ba33c0a4117512c8e57d26ae341404eecb8ff39001ee5b96e9c403
+2026-11-29T08:48:38.8931493Z VERIFIED Tools/GP-010-B/test_offline.py 04af6fd700538c61bebf14628f36af18146023315bc14a0eeae20bc1be3673c7
+2026-11-29T08:48:38.8932695Z VERIFIED Tools/GP-010-B/test_b2.py f329e5a0c884bf81cae854671f855cc29076c1bed1ebc77c8b1b7ecb7620cc2f
+2026-11-29T08:48:38.8937185Z VERIFIED Tools/GP-010-B/b2_runtime.py 1a5398d0da53ae5114ca49143ae238596b7c69a3efd4219dbb99d20188938825
+2026-11-29T08:48:38.8937997Z VERIFIED Tools/GP-010-B/b2_bridge.py faf389232582ce8477d7013b057394e75d8ee805642b218d7ceb15d688503174
+2026-11-29T08:48:38.8938942Z VERIFIED Tools/GP-010-B/stage.py 1c55d68e5380f608b5568082ca917c23ab14c71b248ca62a36ac80e4d539b124
+2026-11-29T08:48:38.8939863Z VERIFIED .github/workflows/gp010-b-offline.yml 5ebf711c55a6f6ae2bfd4956bd2760e8a3070404453df524aed488c2f29a23c8
+2026-11-29T08:48:38.8940628Z MANIFEST PASS 9d448391305eaffc23fb2a542785fba2a74abd6c 9
+2026-11-29T08:48:39.7333426Z test_actual_argv_profiles_no_client_pilot (test_b2.BridgeTests.test_actual_argv_profiles_no_client_pilot) ... ok
+2026-11-29T08:48:39.7344101Z test_broker_cannot_execute_gameplay (test_b2.BridgeTests.test_broker_cannot_execute_gameplay) ... ok
+2026-11-29T08:48:39.7351077Z test_down_guard_rejects_before_input (test_b2.BridgeTests.test_down_guard_rejects_before_input) ... ok
+2026-11-29T08:48:39.7359902Z test_epoch_scene_and_connection (test_b2.BridgeTests.test_epoch_scene_and_connection) ... ok
+2026-11-29T08:48:39.7394023Z test_full_ready_age_is_epoch_stamp_not_heartbeat (test_b2.BridgeTests.test_full_ready_age_is_epoch_stamp_not_heartbeat) ... ok
+2026-11-29T08:48:39.7475258Z test_full_ready_requires_matching_writer_epoch_scene (test_b2.BridgeTests.test_full_ready_requires_matching_writer_epoch_scene) ... ok
+2026-11-29T08:48:39.7482366Z test_identity_even_when_stale (test_b2.BridgeTests.test_identity_even_when_stale) ... ok
+2026-11-29T08:48:39.7510561Z test_immutable_store (test_b2.BridgeTests.test_immutable_store) ... ok
+2026-11-29T08:48:39.7511817Z test_inactive_and_stale_state (test_b2.BridgeTests.test_inactive_and_stale_state) ... ok
+2026-11-29T08:48:39.7513996Z test_letterbox_actual_F3_geometry (test_b2.BridgeTests.test_letterbox_actual_F3_geometry) ... ok
+2026-11-29T08:48:39.7515349Z test_lifecycle_missing_failure_success (test_b2.BridgeTests.test_lifecycle_missing_failure_success) ... ok
+2026-11-29T08:48:39.7522722Z test_manual_focus_mock_hung_advisory_only (test_b2.BridgeTests.test_manual_focus_mock_hung_advisory_only) ... ok
+2026-11-29T08:48:39.7532799Z test_native_ack_identity_and_failure (test_b2.BridgeTests.test_native_ack_identity_and_failure) ... ok
+2026-11-29T08:48:39.7543574Z test_panel_is_not_full_ready (test_b2.BridgeTests.test_panel_is_not_full_ready) ... ok
+2026-11-29T08:48:39.7654855Z test_preprobe_must_be_unused (test_b2.BridgeTests.test_preprobe_must_be_unused) ... ok
+2026-11-29T08:48:39.8022884Z test_real_windows_share_delete_rename_while_handle_open (test_b2.BridgeTests.test_real_windows_share_delete_rename_while_handle_open) ... ok
+2026-11-29T08:48:39.8072087Z test_runtime_config_and_proof_binding (test_b2.BridgeTests.test_runtime_config_and_proof_binding) ... ok
+2026-11-29T08:48:39.8146345Z test_share_delete_retry_policy (test_b2.BridgeTests.test_share_delete_retry_policy) ... ok
+2026-11-29T08:48:39.8151978Z test_storage_error_not_timeout (test_b2.BridgeTests.test_storage_error_not_timeout) ... ok
+2026-11-29T08:48:39.8187622Z test_argv_roles_and_isolation (test_offline.Offline.test_argv_roles_and_isolation) ... ok
+2026-11-29T08:48:39.8192676Z test_bad_run_id (test_offline.Offline.test_bad_run_id) ... ok
+2026-11-29T08:48:39.8198667Z test_config_approval_fail_closed (test_offline.Offline.test_config_approval_fail_closed) ... ok
+2026-11-29T08:48:39.8203778Z test_crash_before_ready (test_offline.Offline.test_crash_before_ready) ... ok
+2026-11-29T08:48:39.8219377Z test_csv_duplicate_measured_and_empty_fail (test_offline.Offline.test_csv_duplicate_measured_and_empty_fail) ... ok
+2026-11-29T08:48:39.8235341Z test_csv_dynamic_header_and_duplicate_unmeasured (test_offline.Offline.test_csv_dynamic_header_and_duplicate_unmeasured) ... ok
+2026-11-29T08:48:39.8244945Z test_focus_changes_during_integrity_check (test_offline.Offline.test_focus_changes_during_integrity_check) ... ok
+2026-11-29T08:48:39.8253204Z test_focus_loss_releases_only_owned_downs (test_offline.Offline.test_focus_loss_releases_only_owned_downs) ... ok
+2026-11-29T08:48:39.8260567Z test_foreign_mouse_target_no_down_or_up (test_offline.Offline.test_foreign_mouse_target_no_down_or_up) ... ok
+2026-11-29T08:48:39.8266226Z test_initial_foreign_focus_no_input (test_offline.Offline.test_initial_foreign_focus_no_input) ... ok
+2026-11-29T08:48:39.8272454Z test_isolation_attestation_binding (test_offline.Offline.test_isolation_attestation_binding) ... ok
+2026-11-29T08:48:39.8277312Z test_lifecycle_missing_and_failed_are_na (test_offline.Offline.test_lifecycle_missing_and_failed_are_na) ... ok
+2026-11-29T08:48:39.8281491Z test_memory_no_fake_zero (test_offline.Offline.test_memory_no_fake_zero) ... ok
+2026-11-29T08:48:39.8285540Z test_no_evidence_no_pass (test_offline.Offline.test_no_evidence_no_pass) ... ok
+2026-11-29T08:48:39.8292167Z test_normal_chord_and_release (test_offline.Offline.test_normal_chord_and_release) ... ok
+2026-11-29T08:48:39.8297315Z test_oracle_actual_delta_and_reject_missing (test_offline.Offline.test_oracle_actual_delta_and_reject_missing) ... ok
+2026-11-29T08:48:39.8301927Z test_peer_metrics_separate_phase_and_nonce (test_offline.Offline.test_peer_metrics_separate_phase_and_nonce) ... ok
+2026-11-29T08:48:39.8307689Z test_percentiles (test_offline.Offline.test_percentiles) ... ok
+2026-11-29T08:48:39.8314881Z test_preheld_never_release_foreign_key (test_offline.Offline.test_preheld_never_release_foreign_key) ... ok
+2026-11-29T08:48:39.8321937Z test_process_crash_during_hold (test_offline.Offline.test_process_crash_during_hold) ... ok
+2026-11-29T08:48:39.8420334Z test_production_inventory_changes (test_offline.Offline.test_production_inventory_changes) ... ok
+2026-11-29T08:48:39.8427551Z test_ready_after_poll (test_offline.Offline.test_ready_after_poll) ... ok
+2026-11-29T08:48:39.8491669Z test_ready_pid_nonce_and_writer (test_offline.Offline.test_ready_pid_nonce_and_writer) ... ok
+2026-11-29T08:48:39.8976818Z test_reconnect_stale_status_and_no_pid_adoption (test_offline.Offline.test_reconnect_stale_status_and_no_pid_adoption) ... ok
+2026-11-29T08:48:39.8991663Z test_reparse_or_symlink (test_offline.Offline.test_reparse_or_symlink) ... ok
+2026-11-29T08:48:39.9025027Z test_roots_and_roles (test_offline.Offline.test_roots_and_roles) ... ok
+2026-11-29T08:48:39.9032357Z test_state_stale_and_wrong_player_data (test_offline.Offline.test_state_stale_and_wrong_player_data) ... ok
+2026-11-29T08:48:39.9037574Z test_stop_only_original_process (test_offline.Offline.test_stop_only_original_process) ... ok
+2026-11-29T08:48:39.9543837Z test_supervisor_mock_crash_cleanup_retains_evidence (test_offline.Offline.test_supervisor_mock_crash_cleanup_retains_evidence) ... ok
+2026-11-29T08:48:39.9551601Z test_timeout (test_offline.Offline.test_timeout) ... ok
+2026-11-29T08:48:39.9557009Z test_win64_input_abi (test_offline.Offline.test_win64_input_abi) ... ok
+2026-11-29T08:48:39.9565671Z test_wrong_pid_and_hwnd (test_offline.Offline.test_wrong_pid_and_hwnd) ... ok
+2026-11-29T08:48:39.9567122Z Ran 51 tests in 0.241s
+2026-11-29T08:48:39.9567424Z OK
