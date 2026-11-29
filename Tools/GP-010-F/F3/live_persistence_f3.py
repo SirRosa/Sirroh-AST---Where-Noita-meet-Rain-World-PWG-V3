@@ -13,7 +13,9 @@ ap.add_argument("--commit",required=True)
 ap.add_argument("--dll-sha",required=True)
 ap.add_argument("--mode",choices=("sp","mp"),required=True)
 ap.add_argument("--attempt",type=int,required=True)
+ap.add_argument("--restore-only",action="store_true",help="MP6 follow-up: repeat only the affected save/reset/load workflow")
 a=ap.parse_args()
+if a.restore_only and a.mode!="mp":ap.error("--restore-only requires MP")
 require(re.fullmatch(r"[A-Za-z0-9_-]{1,80}",a.run) and 1<=a.attempt<=99,"bad run/attempt")
 P=a.project.absolute()
 R=P/"Saved"/"ChatGPT"/"PWGv3"/"GP-010"/a.run/"GP-010-F"
@@ -51,12 +53,13 @@ k=C.WinDLL("kernel32",use_last_error=True)
 k.CreateFileW.argtypes=[W.LPCWSTR,W.DWORD,W.DWORD,W.LPVOID,W.DWORD,W.DWORD,W.HANDLE]
 k.CreateFileW.restype=W.HANDLE
 k.CloseHandle.argtypes=[W.HANDLE];k.CloseHandle.restype=W.BOOL
-def read_shared(path):
+def read_shared_bytes(path):
     h=k.CreateFileW(str(path),0x80000000,7,None,3,0x08000000,None)
     if h==C.c_void_p(-1).value:raise OSError(C.get_last_error(),"CreateFileW")
     try:fd=msvcrt.open_osfhandle(h,os.O_RDONLY|os.O_BINARY)
     except BaseException:k.CloseHandle(h);raise
-    with os.fdopen(fd,"rb") as f:return json.loads(f.read())
+    with os.fdopen(fd,"rb") as f:return f.read()
+def read_shared(path):return json.loads(read_shared_bytes(path))
 def state(q):
     try:s=read_shared(q["bridge"]/"state.json")
     except (OSError,ValueError):return None
@@ -401,7 +404,26 @@ def click(q,key,x,y,label,pred=lambda s:True,screen=True):
     log("hitbox_mapping",role=q["role"],key=key,client=[cw,ch],canvas=[ox,oy,vw,vh],scale=scale,point=[px,py])
     inp.focus();w.move(q["h"],px,py);time.sleep(.12)
     inp.hold(["MOUSE_LEFT"],.07)
-    s=wait(q,lambda s:s["state"]["panel_open"] and panel(s)["click_sequence"]>seq and panel(s)["last_click"]==key and pred(s),seconds=30)
+    def clicked(s):
+        return s["state"]["panel_open"] and panel(s)["click_sequence"]>seq and panel(s)["last_click"]==key
+    def terminal(s):
+        # Record actual completed storage errors immediately; never reinterpret
+        # a physical IO_ERROR as a generic observation timeout or fake a PASS.
+        status=panel(s)["status"]
+        return key in ("Save","Load") and status.startswith(key+": ") and status!=key+": PASS"
+    s=wait(q,lambda s:clicked(s) and (pred(s) or terminal(s)),seconds=30)
+    if not pred(s):
+        save_state(q,label+"-failure",s)
+        try:
+            if screen:capture(q,label+"-failure")
+        except Exception as e:log("failure_capture_error",label=label,error=str(e))
+        log("physical_storage_failure",role=q["role"],key=key,label=label,status=panel(s)["status"],seed=s["seed"],epoch=s["ready_epoch"],pawn_epoch=s["pawn_epoch"])
+        try:
+            raw=read_shared_bytes(q["bridge"]/"lifecycle.jsonl")
+            (OUT/(label+"-failure-lifecycle.jsonl")).write_bytes(raw)
+            log("storage_failure_lifecycle",label=label,events=[json.loads(l)["event"] for l in raw.splitlines() if l.strip()])
+        except (OSError,ValueError) as e:log("storage_failure_lifecycle_unavailable",error=str(e))
+        raise RuntimeError("actual physical "+panel(s)["status"])
     save_state(q,label,s)
     if screen:capture(q,label)
     log("click",role=q["role"],key=key,label=label,status=panel(s)["status"],seed=s["seed"],epoch=s["ready_epoch"],pawn_epoch=s["pawn_epoch"])
@@ -459,7 +481,7 @@ def writers(q,label,committed=None):
         log("writer_observation_failed",role=q["role"],label=label,error=str(e))
         return None
 def lifecycle_ids(q):
-    try:return {json.loads(l)["operation_id"] for l in (q["bridge"]/"lifecycle.jsonl").read_text().splitlines() if l.strip()}
+    try:return {json.loads(l)["operation_id"] for l in read_shared_bytes(q["bridge"]/"lifecycle.jsonl").splitlines() if l.strip()}
     except FileNotFoundError:return set()
 def check_reset_pair(q,epoch,prior):
     # Full-ready evidence belongs to C/D; do not infer it from fixture-ready.
@@ -467,7 +489,7 @@ def check_reset_pair(q,epoch,prior):
     while time.monotonic()<end:
         path=q["bridge"]/"lifecycle.jsonl"
         try:
-            lines=[json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+            lines=[json.loads(l) for l in read_shared_bytes(path).splitlines() if l.strip()]
         except (OSError,ValueError):time.sleep(.1);continue
         req=[x for x in lines if x.get("event")=="reset_request" and x.get("operation_id") not in prior]
         try:full=read_shared(q["bridge"]/"input-ready.json")
@@ -514,7 +536,7 @@ def run():
     # Observe the actual committed snapshot and role save path.
     wr=writers(h,"host-before-reset",old)
     if c:writers(c,"client-before-reset")
-    if c:
+    if c and not a.restore_only:
         toggle(c,True,"client-panel-open")
         for key,x in [("Reset",90),("Save",240),("Load",402)]:
             click(c,key,x,272,"client-denied-"+key.lower(),lambda s:"DENIED" in panel(s)["status"])
@@ -524,8 +546,9 @@ def run():
         require(not (c["root"]/"Saved"/"PWGv3Persistence").exists(),"client storage")
         toggle(c,False,"client-panel-closed")
     toggle(h,True,"host-mutation-panel")
-    click(h,"Mode",442,250,"request-ephemeral",lambda s:not panel(s)["desired_persistence"] and s["state"]["persistence_enabled"])
-    click(h,"Mode",442,250,"request-persistent",lambda s:panel(s)["desired_persistence"] and s["state"]["persistence_enabled"])
+    if not a.restore_only:
+        click(h,"Mode",442,250,"request-ephemeral",lambda s:not panel(s)["desired_persistence"] and s["state"]["persistence_enabled"])
+        click(h,"Mode",442,250,"request-persistent",lambda s:panel(s)["desired_persistence"] and s["state"]["persistence_enabled"])
     click(h,"SeedPlus",397,96,"seed-1001",lambda s:panel(s)["seed"]==1001)
     click(h,"Scenario",440,118,"climb",lambda s:panel(s)["scenario"]=="GP010F_Climb")
     click(h,"XPlus",450,140,"changed-start-x",lambda s:panel(s)["start_x"]==-910)
@@ -538,10 +561,14 @@ def run():
     if c:writers(c,"client-after-reset")
     if hwr:check_reset_pair(h,changed["ready_epoch"],prior)
     if c:match_peers(h,c,"after-reset",wait(h,ready),wait(c,ready))
-    move(h,"host-after-reset-move")
-    if c:move(c,"client-after-reset-move")
+    if not a.restore_only:
+        move(h,"host-after-reset-move")
+        if c:move(c,"client-after-reset-move")
+    else:log("scope",skipped="MP6 already observed client denials, mode requests, post-reset movement; same native DLL")
     toggle(h,True,"host-load-panel")
     prior=lifecycle_ids(h)
+    if a.restore_only:
+        (OUT/"before-load-lifecycle.jsonl").write_bytes(read_shared_bytes(h["bridge"]/"lifecycle.jsonl"))
     loaded=click(h,"Load",402,272,"physical-load",lambda s:panel(s)["status"]=="Load: PASS" and s["ready_epoch"]==changed["ready_epoch"]+1 and valid_fixture(s,2))
     require(loaded["seed"]==saved["seed"] and loaded["scenario"]==saved["scenario"] and blocks(loaded)==blocks(first),"restore fixture mismatch")
     require(loaded["state"]["persistent_player_id"]==saved["state"]["persistent_player_id"] and all(abs(pos(loaded)[ax]-pos(saved)[ax])<=1 for ax in ("x","y","z")),"restore host identity/XZ")
@@ -556,7 +583,7 @@ def run():
     if c:match_peers(h,c,"after-load",wait(h,ready),wait(c,ready))
     move(h,"host-final-move")
     if c:move(c,"client-final-move")
-    log("physical_persistence_scoped",save_bytes=size,save_sha256=sha)
+    log("physical_persistence_scoped",save_bytes=size,save_sha256=sha,restore_only=a.restore_only)
 job=OwnedJob();failure=None
 try:
     from PIL import ImageGrab
