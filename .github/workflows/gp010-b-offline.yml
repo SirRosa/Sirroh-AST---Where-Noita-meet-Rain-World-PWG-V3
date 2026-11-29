@@ -1,33 +1,44 @@
 name: GP-010-B offline
 on:
   push:
-    branches: ['work/gp-010-b']
-    paths:
-      - 'Tools/GP-010-B/**'
-      - '.github/workflows/gp010-b-offline.yml'
-  workflow_dispatch:
+    branches:
+      - work/gp-010-b
 permissions:
   contents: read
 jobs:
   offline:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
-    defaults:
-      run:
-        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Syntax and synthetic tests (not runtime gameplay)
+      - name: Fetch exact public source revision
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Syntax and synthetic tests
         run: |
           cd Tools/GP-010-B
+          python3 --version
+          python3 -m py_compile core.py win.py harness.py test_offline.py
+          python3 -m unittest -v test_offline
+  windows-abi:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact public source revision
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Offline synthetic tests including Win64 ABI
+        shell: bash
+        run: |
+          cd Tools/GP-010-B
+          python --version
           python -m py_compile core.py win.py harness.py test_offline.py
           python -m unittest -v test_offline
-      - name: Safety statement
-        run: echo "Offline only: no UE, no desktop/input calls, no private data."
