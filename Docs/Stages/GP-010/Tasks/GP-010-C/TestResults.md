@@ -16,3 +16,7 @@
 | Editor Play | NOT RUN | no verified safe isolated PIE path; deny PIE |
 
 Private evidence root Saved/ChatGPT/PWGv3/GP-010/20261129-GP010C-01/GP-010-C/ and sibling GP-010-B/roles/. MP: mp-runtime-2/events.jsonl, joined-60s.jsonl, mp-physical-input and reconnect samples. Input denied helpers recorded in mp-physical-input-2/-3. Sampling at ~2 Hz is not proof of required B 10Hz cadence; latest writer nominal 75ms and atomic replacement compiled. Images use existing A PrintWindow; Pillow missing, Python3.11.9, no claim full B screenshot acceptance.
+
+## Final verification
+- Targeted DEC-015 v2 regression: PASS scoped; PID21304 exit 0, real profile applied, not suppressed, E2 sources and production saves unchanged.
+- Final integrity: PASS scoped, 2272/2272 protected paths identical, 3/3 production saves identical, zero role saves, zero UE processes. Finalization exit 0. No assertion of comprehensive writer coverage.

@@ -26,5 +26,33 @@
   "evidence_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010C-01/GP-010-C",
   "role_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010C-01/GP-010-B/roles",
   "approval": false,
-  "final_integrity": "pending finalization"
+  "final_integrity": {
+    "protected_before": 2272,
+    "protected_after": 2272,
+    "protected_diffs": 0,
+    "production_saves_match": true,
+    "production_save_count": 3,
+    "role_save_count": 0,
+    "remaining_ue": 0,
+    "evidence_count": 145,
+    "evidence_index_sha256": "798010bc5e77f200a8b15fc9028363404ee4daeb0c0bc1b33c61c9a6da8751ed",
+    "artifact_manifest_sha256": "0fa1a2fec78f4d9932924efafdc40872645cbbcc144ceb3123d103ba58e48d05",
+    "finalization_exit": 0,
+    "drive_sync_verified": false
+  },
+  "v2_regression": {
+    "pid": 21304,
+    "exit": 0,
+    "profile_applied": true,
+    "suppressed": false,
+    "production_saves_match": true,
+    "source_e2_match": true
+  },
+  "slot": "released",
+  "negative_gate": {
+    "cases": 4,
+    "denied": 4,
+    "graceful_exit": false,
+    "ue_exit": 3
+  }
 }
