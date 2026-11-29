@@ -1,0 +1,33 @@
+name: GP-010-B offline
+on:
+  push:
+    branches: ['work/gp-010-b']
+    paths:
+      - 'Tools/GP-010-B/**'
+      - '.github/workflows/gp010-b-offline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Syntax and synthetic tests (not runtime gameplay)
+        run: |
+          cd Tools/GP-010-B
+          python -m py_compile core.py win.py harness.py test_offline.py
+          python -m unittest -v test_offline
+      - name: Safety statement
+        run: echo "Offline only: no UE, no desktop/input calls, no private data."
