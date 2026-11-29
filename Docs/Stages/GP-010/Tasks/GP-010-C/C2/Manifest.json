@@ -135,5 +135,55 @@
   "MP": "NOT_RUN",
   "lifecycle": "NOT_RUN",
   "bridge_runtime": "NOT_RUN",
-  "approval_json": false
+  "approval_json": false,
+  "resume_preflight": {
+    "main": "b788535dbf8fa48867b307f142770021e15e85ac",
+    "protected_match": 2272,
+    "local_code_and_dll_match": true,
+    "D1_local_integration": false
+  },
+  "preprobes": {
+    "status": "PASS_SCOPED",
+    "runner_pid": 21348,
+    "exit": 0,
+    "roles": [
+      {
+        "role": "standalone",
+        "attempt": 1,
+        "pid": 25696,
+        "sha256": "95471cae6975c0b4b6c147a8797e6c02cdf3ba5b0323345a02f2b491b3d4f5b1",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      },
+      {
+        "role": "host",
+        "attempt": 1,
+        "pid": 11492,
+        "sha256": "d539650d6cc98c011ea49841ea6192c43169abda4a7a97ff5a3db3267fed5f07",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      },
+      {
+        "role": "client",
+        "attempt": 1,
+        "pid": 14156,
+        "sha256": "f1dd456dea8e0dc70c0d6a5dfd3d8dbe9cef1a532192c6081efaa44dc10b472d",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      },
+      {
+        "role": "client",
+        "attempt": 2,
+        "pid": 25216,
+        "sha256": "bef2a48ea57d77ca065714d7d496b76b203adfb17ec1cc6e89327e44ba7523b2",
+        "size": 2206,
+        "exit": 0,
+        "production_saves_match": true
+      }
+    ]
+  },
+  "desktop": "awaiting_explicit_user_consent"
 }
