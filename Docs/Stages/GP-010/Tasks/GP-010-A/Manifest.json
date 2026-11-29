@@ -1,0 +1,91 @@
+{
+  "task": "GP-010-A",
+  "run": "20261129-GP010A-01",
+  "plan": "48ac65b031f436e7d469aac7fab492d63a671616",
+  "snapshot": "ca14293490b0e331a1e52a6b321c9ac983123d85",
+  "ue": "5.8.1 CL 56057345",
+  "source_commit": "6a0f799e6e087ef58215446fc6f2327a1833f1e4",
+  "scripts_commit": "61005c49331c83ce503809bd50084e0e1c4d4b46",
+  "source": [
+    {
+      "path": "Plugins/AST_PWGv3/AST_PWGv3.uplugin",
+      "size": 385,
+      "sha256": "3b3a9536003bfab460353b73942c108f07ca5d9cdb0d6e6127997a65c39d5539"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "size": 286,
+      "sha256": "a778ee092172cbab570c0bdcbdff80125f0b48a6ae2763cfc98dff7419eb72df"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp",
+      "size": 157,
+      "sha256": "d25f05ef0eb47a23dafddd3bdf062dfc4825e5deefdf8724ae914980446c9616"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "size": 4980,
+      "sha256": "917dfc9de1adbd090c0a09c94e9f1ea62022ad904989c37a741b77a6a465fbcf"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "size": 959,
+      "sha256": "a488cd0c10275e2ab4ae63012128fde4e51bef0b1de3207a166969636403204d"
+    },
+    {
+      "path": "Tools/GP-010-A/create_fixture.py",
+      "size": 5475,
+      "sha256": "45d33a0dc8beced355bc723f1f13c049e99ff72e1d25970c6d4198ac03fb0c85"
+    }
+  ],
+  "assets": [
+    {
+      "path": "Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap",
+      "size": 66194,
+      "sha256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Content/Materials/M_Accent.uasset",
+      "size": 4998,
+      "sha256": "b28848107882bab4563dab46b6a34130ce9ed56264277bd1b4667c71c7c93210"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Content/Materials/M_Back.uasset",
+      "size": 4988,
+      "sha256": "ffb35b9cce5175a97796b67dc6e58085d55ad3077ed668d0caa8a9a8f422208f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Content/Materials/M_Deep.uasset",
+      "size": 4988,
+      "sha256": "2b547f4cca33333509ed2215390feac031fc969cc21a75310c2a49d78dfde7eb"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Content/Materials/M_Edge.uasset",
+      "size": 4988,
+      "sha256": "c68d507ca35a771d10c8abad41968aef053ee95d309ad9ba9e6da0ca9a17c0e7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Content/Materials/M_Rock.uasset",
+      "size": 4988,
+      "sha256": "65922c77c2368333bd959e7d8ce718abaf612c1df78d9fa7b32b38805a98dddc"
+    }
+  ],
+  "archive": {
+    "name": "GP010A-20261129-final-content.zip",
+    "size": 21918,
+    "sha256": "2b484d296e2effd5469882c28abb1ff57e86f8e13d9d8418450d49bc65531d60",
+    "drive_folder": "https://drive.google.com/drive/folders/1ylS6W54IDwK8yI2bVs2cdObjpjC3DnJ8",
+    "drive_verification": "mounted Drive readback SHA256 matched; cloud folder visible; ZIP listing not yet visible"
+  },
+  "dll": {
+    "sha256": "354962da3952918407e9c50903e86fc8a3a86c41714e81c22dc71c6ead8f4994"
+  },
+  "dependencies": [
+    "Core",
+    "CoreUObject",
+    "Engine",
+    "/Engine/BasicShapes/Cube",
+    "five new AST_PWGv3 materials"
+  ],
+  "private_evidence_index_sha256": "192fc79971a5b0cafbbc04fe80ed06f398a75fcfb4b128db81a198251e163abc"
+}
