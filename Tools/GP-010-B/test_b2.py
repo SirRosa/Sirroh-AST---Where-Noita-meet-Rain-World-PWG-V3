@@ -80,7 +80,7 @@ class BridgeTests(unittest.TestCase):
         s={"pid":42,"world":"/Temp/Synthetic","root":str(root/"Saved"),"physical_file":str(save/"probe.sav"),"sha256":"e"*64,"size":2206,"save":True,"load":True,"payload":True,"delete":True}
         self.assertTrue(probe_records(v,s,root,self.c,"host",1,"e"*64))
         (root/"bridge").mkdir()
-        with self.assertRaises(RuntimeError):probe_records(v,s,root,self.c,"host",1,"e"*64")
+        with self.assertRaises(RuntimeError):probe_records(v,s,root,self.c,"host",1,"e"*64)
 
     def test_native_ack_identity_and_failure(self):
         settings={"resolution":"800x600","rhi":"D3D12","vsync":0,"max_fps":0,"quality":3}
@@ -106,6 +106,15 @@ class BridgeTests(unittest.TestCase):
         self.assertIsNone(new_lifecycle_pair([begin,end],{"x"},"load"))
         self.assertEqual(new_lifecycle_pair([begin,end],set(),"load"),[begin,end])
         with self.assertRaises(RuntimeError):new_lifecycle_pair([begin,{**end,"status":"IO_ERROR"}],set(),"load")
+    def test_down_guard_rejects_before_input(self):
+        from core import Input
+        from test_offline import FakeBackend,FakeProcess
+        fake=FakeBackend()
+        def deny():raise RuntimeError("phase changed")
+        inp=Input(fake,FakeProcess(),99,lambda e:None,down_guard=deny)
+        with self.assertRaisesRegex(RuntimeError,"phase changed"):inp.emit("MOUSE_LEFT",True)
+        self.assertEqual(fake.sent,[])
+        self.assertEqual(inp.held,[])
     def test_inactive_and_stale_state(self):
         inactive={**self.s,"phase":"unpossess","possessed":False,"input_enabled":False,"pawn_id":""}
         self.assertFalse(scoped(self.read(inactive)))

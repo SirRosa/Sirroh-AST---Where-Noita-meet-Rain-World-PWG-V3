@@ -175,8 +175,9 @@ def owned_stop(process, close, timeout=10):
     return process.poll()
 
 class Input:
-    def __init__(self, backend, process, hwnd, log, check=lambda:None):
+    def __init__(self, backend, process, hwnd, log, check=lambda:None, down_guard=lambda:None):
         self.b,self.p,self.h,self.log,self.check=backend,process,hwnd,log,check
+        self.down_guard=down_guard
         self.held=[]
     def window_guard(self):
         require(self.p.poll() is None, "process dead")
@@ -192,6 +193,7 @@ class Input:
             require(code not in self.held, "duplicate down")
             self.b.pre_down(code) # reject physical key already held before taking ownership
             self.focus()
+            self.down_guard()
             if code in ("MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE"):
                 self.b.mouse_target(self.h)
             self.window_guard()

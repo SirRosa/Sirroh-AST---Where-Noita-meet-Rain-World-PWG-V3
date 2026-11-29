@@ -220,8 +220,9 @@ class Run:
         inp.hold(keys,a.get("seconds",.15),mid)
     def test(self,command,ident):
         role=command["role"];path=self.root/"tests"/token(ident);path.mkdir(parents=True,exist_ok=False)
-        result={"id":ident,"role":role,"run_id":self.c["run_id"],"scenario":self.c["scenario"],
-                "map":self.c["map"],"seed":self.c["seed"],"build":self.c["build"],"expected":command["expected"],
+        scene=getattr(self,"scene",(self.c["seed"],self.c["scenario"]))
+        result={"id":ident,"role":role,"run_id":self.c["run_id"],"scenario":scene[1],
+                "map":self.c["map"],"seed":scene[0],"build":self.c["build"],"expected":command["expected"],
                 "status":"BLOCKED","started":utc()}
         offset=len(self.inputs);inp=None
         try:
@@ -332,7 +333,9 @@ class Run:
                 csvpath=child(ack["csv_path"],root)
                 require(csvpath.is_file() and digest(csvpath)==ack["csv_sha256"],"CSV missing/hash mismatch")
                 series=csv_metrics(csvpath,"gameplay")
+                require(series["sha256"]==ack["csv_sha256"] and digest(csvpath)==ack["csv_sha256"],"CSV changed while parsing")
                 require(series["gameplay_eligible"],"not gameplay series")
+                series["native_ack"]=ack
                 records=self.read_rows(root/"bridge"/"metrics.jsonl")
                 series["bridge"]=metric_records(records,role,x["nonce"],"gameplay",ident)
                 series["process_memory"]=os_samples(os_rows[role][:])

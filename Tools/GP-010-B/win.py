@@ -109,12 +109,23 @@ class Windows:
         from PIL import ImageGrab
         require(self.foreground()==h,"capture focus")
         x,y,w,z=self.rect(h)
-        for a,b in [(0,0),(w-1,0),(0,z-1),(w-1,z-1),(w//2,z//2)]:self.point(h,a,b)
-        image=ImageGrab.grab(bbox=(x,y,x+w,y+z),all_screens=True)
+        # F3: some client edges are reported occluded. Record only a verified
+        # inset crop, never capture a foreign window or pretend it is full-size.
+        for l,t,r,b in ((0,0,0,0),(12,12,12,12),(12,12,24,64),(16,16,40,80)):
+            if w<=l+r or z<=t+b:continue
+            pts=[(l,t),(w-r-1,t),(l,z-b-1),(w-r-1,z-b-1),(w//2,z//2)]
+            try:
+                for a,c in pts:self.point(h,a,c)
+            except RuntimeError:continue
+            break
+        else:raise RuntimeError("no verified unobstructed client crop")
+        bbox=(x+l,y+t,x+w-r,y+z-b)
+        image=ImageGrab.grab(bbox=bbox,all_screens=True)
         require(self.foreground()==h and self.rect(h)==(x,y,w,z),"capture invalidated")
-        for a,b in [(0,0),(w-1,0),(0,z-1),(w-1,z-1),(w//2,z//2)]:self.point(h,a,b)
+        for a,c in pts:self.point(h,a,c)
         require(not Path(path).exists(),"capture exists")
         image.save(path)
+        return {"bbox":list(bbox),"client_rect":[x,y,w,z],"cropped":any((l,t,r,b))}
     def close(self,p):
         for h in self.windows(p.pid):
             if p.poll() is None and self.owner(h)==p.pid:self.u.PostMessageW(h,16,0,0)

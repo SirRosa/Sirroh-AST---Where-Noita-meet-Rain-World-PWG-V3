@@ -134,10 +134,8 @@ def validate_runtime_config(c):
     require(HEX.fullmatch(c["build"]["id"]),"build_id must be actual DLL SHA256")
     require("F8" in c["bindings"] and "MOUSE_LEFT" in c["bindings"],"panel bindings missing")
     require(not set(c["bindings"]) & {"TILDE","ALT","CTRL","TAB","ESC","F4","F9"},"unsafe or diagnostic binding")
-    if c["profile"]=="persistence":
-        require(abs(c["seed"])<=20000 and abs(c["seed"])%1000<=80 or
-                abs(c["seed"]-847)<=80 or abs(c["seed"]-847)%1000<=80,
-                "persistent initial seed must be practical for physical HUD")
+    # The actual persistent HUD draft is observed at bootstrap; the runner
+    # bounds physical seed edits to 100 clicks rather than guessing its default.
     require(c["build"]["files"].get("Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll")==c["build"]["id"],"DLL identity mismatch")
     require(type(c.get("manual_focus_timeout_s",90)) is int and 5<=c.get("manual_focus_timeout_s",90)<=90,"focus timeout")
     if c["display_profile"]=="benchmark":

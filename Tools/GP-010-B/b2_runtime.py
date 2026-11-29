@@ -347,6 +347,10 @@ class B2Run(Run):
         require(s is not None,"full-ready state unavailable")
         full_pair(full,s,self.c,role,x["process"].pid,x["root"],x["nonce"],self.scene,self.epoch,x["paths"],x["writer"])
         require(full["seq"]>=x["writer"]["min_seq"],"old full-ready publication")
+        require(clean_path(full["actual_log"])==clean_path(x["root"]/"UE.log"),"native log path mismatch")
+        if self.c["profile"]=="persistence":
+            require(self.principals.get(role)==(s["state"].get("profile_id"),s["state"].get("persistent_player_id")),
+                    "persistent identity changed")
         return s
 
     def observe_writers(self,role):
@@ -429,7 +433,7 @@ class B2Run(Run):
         self.verify_full(role)
         return self.make_input(role,strict=True)
 
-    def make_input(self,role,strict):
+    def make_input(self,role,strict,phase=None):
         x=self.children[role];h=x["hwnd"];p=x["process"]
         def record(e):
             e={"role":role,"attempt":x["attempt"],"utc":utc(),"mono_ns":time.monotonic_ns(),**e}
@@ -437,7 +441,12 @@ class B2Run(Run):
         def guard():
             self.guard()
             if strict:self.verify_full(role)
-        return Input(self.backend,p,h,record,guard)
+        def down_guard():
+            if strict:self.verify_full(role)
+            else:
+                z=self.read_state(role)
+                require(scoped(z,phase),"panel/boot phase no longer valid for input")
+        return Input(self.backend,p,h,record,guard,down_guard)
 
     def sample(self,role,inp,phase,path,capture=True,wait_ready_epoch=None):
         require(wait_ready_epoch is None,"reset/load must use explicit panel workflow")
@@ -448,10 +457,10 @@ class B2Run(Run):
             time.sleep(.025)
         else:raise RuntimeError("no progressing gameplay sample")
         x["state_seq"]=s["seq"];t=time.perf_counter()
-        if capture:self.backend.capture(inp.h,path/(phase+".png"))
+        crop=self.backend.capture(inp.h,path/(phase+".png")) if capture else None
         inp.focus()
         unique_json(path/(phase+".json"),{"utc":utc(),"phase":phase,"pid":inp.p.pid,"hwnd":inp.h,
-                    "foreground":self.backend.foreground(),"capture_ms":(time.perf_counter()-t)*1000,"observation":s})
+                    "foreground":self.backend.foreground(),"capture_ms":(time.perf_counter()-t)*1000,"capture":crop,"observation":s})
         return s
 
     def action(self,inp,a,mid=None):
@@ -462,15 +471,15 @@ class B2Run(Run):
 
     def panel_capture(self,role,inp,path,label,s=None):
         inp.focus()
-        self.backend.capture(inp.h,path/(label+".png"))
+        crop=self.backend.capture(inp.h,path/(label+".png"))
         unique_json(path/(label+".json"),{"utc":utc(),"pid":inp.p.pid,"hwnd":inp.h,
-                    "foreground":self.backend.foreground(),"observation":s})
+                    "foreground":self.backend.foreground(),"capture":crop,"observation":s})
 
     def toggle(self,role,want,path,label,bootstrap=False):
         phase="gameplay" if want else "panel"
         self.focus(role,phase);b=self.wait_state(role,lambda z:scoped(z,phase))
         if want and not bootstrap:self.verify_full(role,b)
-        inp=self.make_input(role,strict=False)
+        inp=self.make_input(role,strict=False,phase=phase)
         try:
             self.panel_capture(role,inp,path,label+"-before",b)
             inp.hold(["F8"],.15)
@@ -522,7 +531,8 @@ class B2Run(Run):
                     "explicit expected restored seed/scenario required")
         if bootstrap:require(role in ("host","standalone") and key in
             ("SeedMinusBig","SeedMinus","SeedPlus","SeedPlusBig","Scenario","Reset"),"bootstrap input scope")
-        inp=self.make_input(role,strict=False)
+        if key in ("Reset","Load"):require(self.pending_reset is None,"close panel and obtain full-ready before another reset/load")
+        inp=self.make_input(role,strict=False,phase="panel")
         try:
             self.panel_capture(role,inp,path,label+"-before",b)
             _,_,w,h=self.backend.rect(inp.h);point,meta=canvas_point(w,h,*PANEL_POINTS[key],self.c["mode"])
@@ -552,9 +562,9 @@ class B2Run(Run):
             if key in ("Reset","Load") and not allowed_denial:
                 next_scene=(p["seed"],p["scenario"]) if key=="Reset" else tuple(load_scene)
                 next_epoch=self.epoch+1 if b["state"].get("fixture_ready") is True else 0
-                require(s["ready_epoch"]==next_epoch and s["pawn_epoch"]>b["pawn_epoch"] and s["player_id"]==b["player_id"] and
-                        s["state"].get("fixture_ready") is True and (s["seed"],s["scenario"])==next_scene,
-                        "actual reset/load scene or epoch mismatch")
+                s=self.wait_state(role,lambda z:scoped(z,"panel") and z["ready_epoch"]==next_epoch and
+                    z["pawn_epoch"]>b["pawn_epoch"] and z["player_id"]==b["player_id"] and
+                    z["state"].get("fixture_ready") is True and (z["seed"],z["scenario"])==next_scene,30)
                 expected_blocks=2 if next_scene[1]==SCENARIOS[0] else 4
                 require(s["state"].get("fixture_count")==expected_blocks and
                         len(s["state"].get("fixture_blocks",[]))==expected_blocks and
