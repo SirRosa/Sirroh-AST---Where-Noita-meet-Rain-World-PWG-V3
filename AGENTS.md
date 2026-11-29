@@ -209,18 +209,18 @@ Ustalenie użytkownika z 2026-11-29. Obowiązuje wykonawców i Dyrygentów. Szcz
 
 ### 19.1. Powiadomienia głosowe przez ReMCP
 
-Wysyłaj krótkie komunikaty syntetycznej mowy po polsku na komputer użytkownika, przez ReMCP, wyłącznie przy istotnych zdarzeniach:
+Wysyłaj krótkie komunikaty syntetycznej mowy po polsku na komputer użytkownika przez ReMCP **wyłącznie wtedy, gdy użytkownik musi faktycznie wrócić do laptopa i wykonać konkretną czynność**. Meldunek głosowy oznacza potrzebę reakcji, nie zmianę stanu pracy. Zawsze podaj ID zadania oraz oczekiwaną czynność. Agent może nadać meldunek podczas trwającej odpowiedzi i dalej wykonywać niezależne prace, jeśli nie wymagają tej reakcji; nie udawaj jednak samoczynnego wznowienia po zakończeniu odpowiedzi. Stosuj następujące przypadki:
 
 | Zdarzenie | Komunikat (przykład; dodaj ID zadania, jeśli pomaga rozróżnić agentów) |
 |---|---|
-| SUCCESS — rzeczywiście zakończone zadanie | „Zakończyłem pracę. Oczekuję dalszych instrukcji.” |
+| SUCCESS — zakończone zadanie, użytkownik musi przekazać raport, odebrać wynik lub wydać kolejne polecenie | „Zakończyłem zadanie. Przekaż raport Dyrygentowi.” |
 | DECISION — niezbędna decyzja użytkownika | „Potrzebuję Twojej decyzji, aby kontynuować pracę.” |
-| BLOCKED — błąd blokujący dalszą pracę | „Wystąpił błąd uniemożliwiający dalszą pracę.” |
+| BLOCKED — rzeczywisty blocker wymagający działania użytkownika | „Potrzebuję Twojej pomocy. Sprawdź instrukcję w czacie.” |
 | DESKTOP_REQUEST — potrzebna kontrola pulpitu | „Potrzebuję kontroli nad pulpitem. Proszę potwierdź gotowość.” |
-| DESKTOP_RELEASE — rzeczywiste zwolnienie pulpitu | „Zakończyłem testy sterowania. Możesz korzystać z komputera.” |
-| CHECKPOINT — przerwa z możliwością wznowienia | „Zapisałem postęp. Napisz kontynuuj, aby wznowić pracę.” |
+| DESKTOP_RELEASE — tylko gdy zwolnienie pulpitu wymaga teraz konkretnej czynności użytkownika | „Zakończyłem testy sterowania. Wykonaj czynność opisaną w czacie.” |
+| CHECKPOINT — kończąca odpowiedź, użytkownik musi napisać „Kontynuuj” | „Zapisałem postęp. Napisz kontynuuj, aby wznowić pracę.” |
 
-Nie sygnalizuj każdej kompilacji, każdego błędu możliwego do samodzielnej naprawy ani każdego krótkiego postępu. Jedno zdarzenie = jeden komunikat; przy zbiegu zdarzeń połącz treść w jeden krótki komunikat, bez mylącego SUCCESS dla PARTIAL/BLOCKED. Nie powtarzaj zapętlonych alertów ani standardowych dźwięków Windows. Tekst w czacie jest zawsze nadrzędnym kanałem informacji; głos nie zastępuje raportu ani potwierdzenia użytkownika.
+Nie nadawaj głosu przy aktualizacji stanu pracy, kompilacji, teście, commicie technicznym, błędzie naprawianym samodzielnie, automatycznym przejściu do następnego kroku ani zwolnieniu pulpitu niewymagającym reakcji. Meldunki po około 5 minutach i zabezpieczenie po około 10 minutach są tekstowe/ciche, o ile nie ma rzeczywistej potrzeby działania użytkownika. Sam fakt zakończenia podzadania lub wykrycia blokera nie uzasadnia głosu, jeśli agent może dalej pracować bez reakcji użytkownika. Przy braku potrzeby reakcji nie wywołuj syntezatora. Jedno zdarzenie = jeden komunikat; przy zbiegu zdarzeń połącz treść w jeden krótki komunikat, bez mylącego SUCCESS dla PARTIAL/BLOCKED. Nie powtarzaj zapętlonych alertów ani standardowych dźwięków Windows. Tekst w czacie jest zawsze nadrzędnym kanałem informacji; głos nie zastępuje raportu ani potwierdzenia użytkownika.
 
 Do czasu wdrożenia przez użytkownika nowego systemu syntezy używaj wbudowanego syntezatora Windows, preferując zainstalowany polski głos Microsoft Paulina. Wcześniejszy test ReMCP raportował wykonanie mowy, ale słyszalność nie została niezależnie potwierdzona. Przykład PowerShell do wykonania przez ReMCP (nie wymaga uruchamiania Narratora ani przejęcia fokusu):
 ~~~powershell
@@ -241,7 +241,7 @@ Sprawdź dostępność urządzenia i rzeczywisty wynik polecenia. Nie zmieniaj g
 - Prace na GitHubie, odczyty, kompilacje, testy headless i inne operacje niewymagające aktywnego okna nie wymagają oddania pulpitu. Nie odbieraj fokusu użytkownikowi bez potrzeby. Slot lokalnego UE i ochrona danych nadal obowiązują niezależnie od fokusu.
 - Przed testem wymagającym aktywnego okna, fizycznej klawiatury/myszy lub wiarygodnego przechwytywania obrazu poproś w czacie o kontrolę pulpitu i nadaj DESKTOP_REQUEST. Wskaż oczekiwane okno/okna oraz zakres testu. Poczekaj na jawne potwierdzenie użytkownika (w osobnej odpowiedzi, jeżeli jest potrzebne); nie zakładaj zgody na podstawie samego komunikatu głosowego. Potwierdzenie obejmuje uzgodniony slot, nie każdy kolejny klawisz.
 - W tym slocie użytkownik nie minimalizuje okien testowych ani nie używa klawiatury/myszy. Agent sprawdza PID, HWND i rzeczywisty foreground przed wysłaniem wejścia i po zmianie okna, zwłaszcza host/klient. W razie utraty fokusu zatrzymuje fizyczny input, bezpiecznie zwalnia własne przytrzymane klawisze, zapisuje stan, nie wysyła wejść do obcych okien i nie obchodzi ochrony Windows. Wznawia po odzyskaniu uzgodnionego, zweryfikowanego fokusu; jeśli użytkownik odzyskał pulpit, prosi ponownie o zgodę.
-- Po zakończeniu/bezpiecznym wstrzymaniu testu zwolnij własne wejścia i faktycznie oddaj pulpit; zakończ tylko własne sesje, jeśli wymaga tego zakres. Nadaj DESKTOP_RELEASE i potwierdź to tekstowo. Nie deklaruj zwolnienia, gdy nadal wysyłasz input lub potrzebujesz wyłączności. Nie zamykaj cudzych okien.
+- Po zakończeniu/bezpiecznym wstrzymaniu testu zwolnij własne wejścia i faktycznie oddaj pulpit; zakończ tylko własne sesje, jeśli wymaga tego zakres. Potwierdź DESKTOP_RELEASE tekstowo; nadaj głos tylko wtedy, gdy użytkownik musi teraz wykonać konkretną czynność. Nie deklaruj zwolnienia, gdy nadal wysyłasz input lub potrzebujesz wyłączności. Nie zamykaj cudzych okien.
 
 ### 19.3. Ciągłość pracy
 
