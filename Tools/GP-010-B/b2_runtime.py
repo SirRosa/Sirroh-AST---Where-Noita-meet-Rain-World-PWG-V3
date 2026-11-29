@@ -144,7 +144,7 @@ class B2Run(Run):
         side={"standalone":"okno gry","host":"lewe okno hosta","client":"prawe okno klienta"}[role]
         # Finish any due full scan before requesting the desktop.
         self.guard()
-        self.backend.voice("Zadanie B dwa. Teraz uruchamiam "+side+". Puść klawiaturę i mysz.")
+        self.backend.voice("Zadanie G P zero dziesięć E dwa. Teraz uruchamiam "+side+". Puść klawiaturę i mysz.")
         self.event("desktop_notice",role=role,voice_completed=True)
         end=time.monotonic()+25
         time.sleep(1.5)
@@ -256,7 +256,7 @@ class B2Run(Run):
                     if not asked and self.backend.foreground()!=h:
                         side={"standalone":"okno gry","host":"lewe okno hosta","client":"prawe okno klienta"}[role]
                         self.event("focus_request",role=role,pid=p.pid,hwnd=h,rendered=True)
-                        self.backend.voice("Zadanie B dwa. Kliknij proszę "+side+" i puść mysz oraz klawiaturę.")
+                        self.backend.voice("Zadanie G P zero dziesięć E dwa. Kliknij proszę "+side+" i puść mysz oraz klawiaturę.")
                         asked=True
             else:progress=0;last_seq=-1
             time.sleep(.2)
