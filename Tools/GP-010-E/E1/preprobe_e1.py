@@ -80,5 +80,5 @@ for spec in a.roles.split(","):
             require({str(f.relative_to(dest)):w.shared_digest(f) for f in dest.rglob("*") if f.is_file()}==archive,"archive drift")
             (ev/"commandlet-Intermediate-hashes.json").write_text(json.dumps(archive,indent=2))
         require({f.name for f in root.iterdir()}=={"Saved"},"strict root invalid")
-    (ev/"verified.json").write_text(json.dumps({"pid":p.pid,"exit":p.returncode,"role":role,"attempt":num,"root":str(root),"dll_sha":a.dll_sha,"sha256":q["sha256"],"size":q["size"],"production_saves_match":True},indent=2))
+    (ev/"verified.json").write_text(json.dumps({"pid":p.pid,"exit":p.returncode,"role":role,"attempt":int(num),"root":str(root),"dll_sha":a.dll_sha,"sha256":q["sha256"],"size":q["size"],"production_saves_match":True},indent=2))
     print("PROBE_VERIFIED",role,num,q["size"],flush=True)
