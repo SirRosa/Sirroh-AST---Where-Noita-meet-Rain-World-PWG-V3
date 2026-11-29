@@ -215,7 +215,7 @@ def stats(values):
 
 NA=lambda why: {"status":"N/A","reason":why}
 REQUIRED_METRICS=("FrameTime","GameThreadTime","RenderThreadTime","GPUTime","ServerTickMs",
-    "ProcessRAMBytes","ProcessVRAMBytes","HarnessCpuMs","TelemetryCpuMs","PeerRTTMs",
+    "PhysicalUsedMB","ProcessRAMBytes","ProcessPrivateBytes","ProcessVRAMBytes","ProcessSharedGPUBytes","HarnessCpuMs","TelemetryCpuMs","PeerRTTMs",
     "PeerBytesInPerS","PeerBytesOutPerS","PeerPacketLoss","StartupToReadyMs",
     "ResetToReadyMs","SaveMs","LoadMs","SaveBytes","ActorCount/TotalActorCount",
     "UObjectCount","FixtureCount","HandlerCount","YDriftCm")
@@ -225,7 +225,8 @@ def csv_metrics(path, phase):
     # E2 UE CSV final dynamic EVENTS header is authoritative; earlier header may be shorter.
     headers=[r for r in rows if r and r[0]=="EVENTS" and "FrameTime" in r]
     require(headers,"no UE CSV header")
-    keys=headers[-1]; require(len(keys)==len(set(keys)), "duplicate metric name")
+    keys=headers[-1]
+    require(all(keys.count(k)<=1 for k in REQUIRED_METRICS), "ambiguous measured metric")
     frame=keys.index("FrameTime"); cols={k:[] for k in REQUIRED_METRICS}; dropped=0
     for row in rows:
         if not row or row[0]=="EVENTS" or row[0].startswith("["): continue
@@ -284,6 +285,8 @@ def state_check(record,c,role,pid,nonce,previous=-1):
                 "commit":c["build"]["commit"],"build_id":c["build"]["id"]}.items():
         require(record.get(k)==v,"state mismatch: "+k)
     require(type(record["seq"]) is int and record["seq"]>previous,"stale state")
+    age=(datetime.now(timezone.utc)-datetime.fromisoformat(record["utc"])).total_seconds()
+    require(-.25<=age<=2,"stale state timestamp")
     require(record["phase"]=="gameplay" and record["possessed"] is True and record["input_enabled"] is True,
             "state not gameplay")
     require(bool(record["player_id"]) and bool(record["pawn_id"]) and isinstance(record["state"],dict),
@@ -340,3 +343,41 @@ def metric_records(records,role,nonce,phase,interval_id):
             "per_peer":{k:{m:vs.get(m,NA("no matching peer observation")) for m in REQUIRED_METRICS if m.startswith("Peer")}
                         for k,vs in peers.items() if k!="local"},
             "network_status":"MEASURED" if any(k!="local" for k in peers) else NA("no per-peer samples")}
+
+def lifecycle_metrics(records,role,nonce):
+    """Same-process monotonic timestamp pairs, never wall-clock estimates."""
+    specs={"reset":("reset_request","input_ready","ResetToReadyMs"),
+           "save":("save_begin","save_end","SaveMs"),"load":("load_begin","load_end","LoadMs")}
+    groups={};issues=[];measurements={}
+    for row in records:
+        if row.get("role")!=role or row.get("nonce")!=nonce:continue
+        ident=row.get("operation_id");kind=row.get("operation")
+        if kind not in specs or not ident:continue
+        groups.setdefault((kind,ident),[]).append(row)
+    for (kind,ident),events in groups.items():
+        begin,end,key=specs[kind]
+        a=[x for x in events if x.get("event")==begin]
+        b=[x for x in events if x.get("event")==end]
+        if len(a)!=1 or len(b)!=1 or b[0].get("status")!="PASS":
+            issues.append({"operation":kind,"id":ident,"reason":"missing/duplicate/failed endpoint"});continue
+        try:
+            t1,t2=a[0]["mono_ms"],b[0]["mono_ms"]
+            require(type(t1) in (float,int) and type(t2) in (float,int) and
+                    math.isfinite(t1) and math.isfinite(t2) and 0<=t1<=t2,"invalid timing")
+            measurements.setdefault(key,[]).append(t2-t1)
+            if kind=="save" and type(b[0].get("bytes")) is int and b[0]["bytes"]>=0:
+                measurements.setdefault("SaveBytes",[]).append(b[0]["bytes"])
+        except (RuntimeError,KeyError,TypeError) as e:
+            issues.append({"operation":kind,"id":ident,"reason":str(e)})
+    return {"role":role,"metrics":{k:stats(measurements[k]) if measurements.get(k) else NA("no successful paired event")
+            for k in ("ResetToReadyMs","SaveMs","LoadMs","SaveBytes")},"issues":issues}
+
+def os_samples(records):
+    """Do not confuse GPU dedicated process allocation, shared GPU and global UE memory."""
+    groups={}
+    for row in records:
+        for key in ("ProcessRAMBytes","ProcessPrivateBytes","ProcessVRAMBytes","ProcessSharedGPUBytes"):
+            v=row.get(key)
+            if type(v) in (int,float) and math.isfinite(v) and v>=0:groups.setdefault(key,[]).append(v)
+    return {key:stats(groups[key]) if groups.get(key) else NA("counter unavailable or no sample")
+            for key in ("ProcessRAMBytes","ProcessPrivateBytes","ProcessVRAMBytes","ProcessSharedGPUBytes")}

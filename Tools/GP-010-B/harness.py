@@ -1,7 +1,7 @@
 """GP-010-B supervisor. Windows only for live run; offline analyze/submit are separate.
 No arbitrary process attach, no Unreal console calls, no direct mechanism invocation.
 """
-import argparse, json, os, re, secrets, shutil, subprocess, sys, time, traceback
+import argparse, json, os, re, secrets, shutil, subprocess, sys, time, traceback, threading
 from datetime import datetime, timezone
 from pathlib import Path
 from core import *
@@ -144,6 +144,8 @@ class Run:
             self.exits.append({"role":role,"pid":p.pid,"attempt":x["attempt"],"exit":rc,
                                "elapsed_ms":(time.monotonic()-t)*1000})
             self.event("closed",**self.exits[-1])
+            lifecycle=lifecycle_metrics(timed_rows(x["root"]/"bridge"/"lifecycle.jsonl"),role,x["nonce"])
+            write_json(x["root"]/"lifecycle-summary.json",lifecycle)
         finally:
             # Keep original process handle tracked if cleanup has not succeeded.
             if p.poll() is not None:self.children.pop(role,None)
@@ -156,15 +158,18 @@ class Run:
         self.backend.activate(h,owned)
         def record(e):
             e={"role":role,"attempt":x["attempt"],**e}
+            e={"utc":utc(),"mono_ns":time.monotonic_ns(),**e}
             self.inputs.append(e);self.event("input_trace",**{"event":e})
         return Input(self.backend,p,h,record,self.guard)
-    def sample(self,role,inp,phase,path,capture=True):
+    def sample(self,role,inp,phase,path,capture=True,wait_ready_epoch=None):
         x=self.children[role];p=x["process"]
-        deadline=time.monotonic()+3
+        deadline=time.monotonic()+(self.c["ready_timeout_s"] if wait_ready_epoch is not None else 3)
         while True:
             inp.focus()
             state=read_optional(x["root"]/"bridge"/"state.json")
-            if state is not None and type(state.get("seq")) is int and state["seq"]>x["state_seq"]:break
+            if state is not None and type(state.get("seq")) is int and state["seq"]>x["state_seq"]:
+                if wait_ready_epoch is None or (state.get("ready_epoch")==wait_ready_epoch and state.get("phase")=="gameplay"):
+                    break
             require(time.monotonic()<deadline,"no fresh state")
             time.sleep(.015)
         state_check(state,self.c,role,p.pid,x["nonce"],x["state_seq"])
@@ -224,7 +229,10 @@ class Run:
                     self.action(inp,a,mid if j==0 and i==first else None)
             require("during" in states,"no during-action capture; hold longer")
             self.wait_input(inp,command.get("settle_s",.25))
-            states["after"]=self.sample(role,inp,"after",path);result["after"]="after.png"
+            epoch=None
+            if command.get("expect_reset") is True:
+                epoch=states["before"]["ready_epoch"]+1
+            states["after"]=self.sample(role,inp,"after",path,wait_ready_epoch=epoch);result["after"]="after.png"
             require(all(states[k]["player_id"]==states["before"]["player_id"] for k in states),"player identity changed")
             result["actual_state"]=states
             try:result.update(evaluate(command["expected"],states))
@@ -245,21 +253,22 @@ class Run:
                 result["ended"]=utc();unique_json(path/"result.json",result);self.results.append(result)
                 self.event("test_result",id=ident,status=result["status"])
         return result
-    def bridge_request(self,role,ident,operation,timeout=10):
+    def bridge_request(self,role,ident,operation,condition,settings,timeout=10):
         # Telemetry control only; never reset/teleport/invoke test mechanics here.
         x=self.children[role];folder=x["root"]/"bridge"
         req=folder/"requests";req.mkdir(exist_ok=True)
         token(ident);require(operation in ("measure_start","measure_stop"),"bad telemetry operation")
         p=req/(ident+"-"+operation+".json")
         write_json(p,{"version":VERSION,"nonce":x["nonce"],"interval_id":ident,"op":operation,
-                      "run_id":self.c["run_id"],"role":role})
+                      "run_id":self.c["run_id"],"role":role,"condition":condition,"settings":settings})
         ack=folder/"acks"/p.name;deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             self.guard()
             a=read_optional(ack)
             if a is not None:
                 require(a["nonce"]==x["nonce"] and a["interval_id"]==ident and a["op"]==operation and
-                        a["phase"]=="gameplay" and a["status"]=="PASS","invalid telemetry acknowledgement")
+                        a["phase"]=="gameplay" and a["status"]=="PASS" and a["condition"]==condition and
+                        a["actual_settings"]==settings,"invalid telemetry acknowledgement")
                 return a
             time.sleep(.1)
         raise RuntimeError("telemetry acknowledgement timeout")
@@ -273,10 +282,27 @@ class Run:
         inp=self.input_for(driver);start_cpu=time.process_time();start_wall=time.perf_counter()
         result={"id":ident,"roles":roles,"driver":driver,"condition":command["condition"],"phase":"gameplay",
                 "requested_seconds":seconds,"settings":command["settings"],"status":"BLOCKED","metrics":{}}
-        started=[]
+        started=[];sampler=None;stop_sampling=threading.Event()
+        os_rows={r:[] for r in roles};sample_errors=[]
+        def sample_os():
+            while not stop_sampling.is_set():
+                for role in roles:
+                    if stop_sampling.is_set():break
+                    x=self.children[role];p=x["process"];t=time.perf_counter()
+                    try:
+                        require(p.poll() is None,"process exited before sample")
+                        row=self.backend.memory(p.pid)
+                        require(p.poll() is None,"process exited during sample")
+                        row.update({"utc":utc(),"mono_ns":time.monotonic_ns(),"role":role,"pid":p.pid,
+                                    "nonce":x["nonce"],"sampling_wall_ms":(time.perf_counter()-t)*1000})
+                        os_rows[role].append(row);append(path/(role+"-os.jsonl"),row)
+                    except Exception as e:sample_errors.append({"role":role,"error":str(e)})
+                stop_sampling.wait(2)
         try:
             for role in roles:
-                self.bridge_request(role,ident,"measure_start");started.append(role)
+                self.bridge_request(role,ident,"measure_start",command["condition"],command["settings"]);started.append(role)
+            # Same OS sampler in all comparison conditions; measured overhead kept separate.
+            sampler=threading.Thread(target=sample_os,daemon=True);sampler.start()
             t=time.monotonic();end=t+seconds
             keys=command.get("keys",[])
             require(isinstance(keys,list) and all(k in self.c["bindings"] and k!="TILDE" for k in keys),"benchmark bindings")
@@ -286,8 +312,9 @@ class Run:
             if keys:inp.hold(keys,seconds,middle)
             else:self.wait_input(inp,seconds,middle)
             result["actual_action_seconds"]=time.monotonic()-t
+            stop_sampling.set()
             for role in roles:
-                ack=self.bridge_request(role,ident,"measure_stop");started.remove(role)
+                ack=self.bridge_request(role,ident,"measure_stop",command["condition"],command["settings"]);started.remove(role)
                 x=self.children[role];p=x["process"];root=x["root"]
                 csvpath=child(ack["csv_path"],root)
                 require(csvpath.is_file() and digest(csvpath)==ack["csv_sha256"],"CSV missing/hash mismatch")
@@ -295,9 +322,15 @@ class Run:
                 require(series["gameplay_eligible"],"not gameplay series")
                 records=timed_rows(root/"bridge"/"metrics.jsonl")
                 series["bridge"]=metric_records(records,role,x["nonce"],"gameplay",ident)
-                series["process_memory_snapshot"]=self.backend.memory(p.pid)
+                series["process_memory"]=os_samples(os_rows[role][:])
+                series["os_samples"]=len(os_rows[role])
+                series["sampling_wall_ms"]=sum(v["sampling_wall_ms"] for v in os_rows[role][:])
                 series["startup_to_ready_ms"]=x["startup_ms"]
-                series["window"]=ack.get("window",NA("no sample bounds reported"))
+                window=ack["window"]
+                require(window["phase"]=="gameplay" and window["contains_loading"] is False and
+                        window["contains_menu"] is False and window["frame_count"]==series["metrics"]["FrameTime"]["n"],
+                        "capture phase/count not independently attributable")
+                series["window"]=window
                 result["metrics"][role]=series
             # This is capture collection status, NOT mechanics PASS or performance threshold.
             result["status"]="PASS"
@@ -305,12 +338,21 @@ class Run:
             result.update({"status":"FAIL","fault":str(e)})
             raise
         finally:
-            inp.release()
+            stop_sampling.set()
+            if sampler:
+                sampler.join(timeout=20)
+                if sampler.is_alive():
+                    result.update({"status":"FAIL","fault":"OS sampler did not stop"})
+            try:inp.release()
+            except Exception as e:result.update({"status":"FAIL","fault":"release: "+str(e)})
+            result["sampling_errors"]=sample_errors
             result.update({"harness_cpu_ms":(time.process_time()-start_cpu)*1000,
                            "harness_wall_ms":(time.perf_counter()-start_wall)*1000,
                            "incomplete_intervals":started,"ended":utc()})
             unique_json(path/"result.json",result)
             self.event("benchmark_result",id=ident,status=result["status"])
+            self.results.append(result)
+        require(result["status"]=="PASS","benchmark collection failed")
         return result
     def dispatch(self,p):
         require(p.suffix==".json","bad command filename")
@@ -342,6 +384,7 @@ class Run:
                 if (self.root/"stop.flag").exists():break
                 self.guard()
                 for p in sorted((self.root/"commands").glob("*.json")):
+                    clean_path(p)
                     if not self.dispatch(p):running=False;break
                 time.sleep(.1)
             self.status="COMPLETE"
@@ -369,7 +412,8 @@ class Run:
                     write_json(self.root/"after-private.json",after)
                     integrity="PASS" if self.before==after else "FAIL"
                 except BaseException as e:integrity="BLOCKED";failures.append(str(e))
-            if failures or remaining or integrity=="FAIL":self.status="FAIL"
+            if failures or remaining or integrity in ("FAIL","BLOCKED") or any(r["status"]=="FAIL" for r in self.results):self.status="FAIL"
+            elif any(r["status"]=="BLOCKED" for r in self.results):self.status="BLOCKED"
             write_json(self.root/"result.json",{"status":self.status,"error":self.error,"cleanup_errors":failures,
                        "owned_remaining":remaining,"exits":self.exits,"integrity":integrity,
                        "gameplay_tests":[{"id":r["id"],"status":r["status"]} for r in self.results],

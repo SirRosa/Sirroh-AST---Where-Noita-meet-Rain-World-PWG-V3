@@ -122,8 +122,16 @@ class Windows:
         require(endpoints and all(x["LocalAddress"]=="127.0.0.1" for x in endpoints),"host not loopback-only")
         return endpoints
     def memory(self,pid):
-        raw=self.ps("Get-Process -Id %d -ErrorAction Stop | Select-Object WorkingSet64,PrivateMemorySize64 | ConvertTo-Json -Compress"%pid)
-        return json.loads(raw)
+        require(type(pid) is int and pid>0,"invalid memory PID")
+        script=("$p=Get-Process -Id %d -ErrorAction Stop; "
+                "$g=@(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory "
+                "-ErrorAction SilentlyContinue | Where-Object Name -Like 'pid_%d_*'); "
+                "$o=[ordered]@{ProcessRAMBytes=$p.WorkingSet64;ProcessPrivateBytes=$p.PrivateMemorySize64;"
+                "gpu_instances=$g.Count;ProcessVRAMBytes=$null;ProcessSharedGPUBytes=$null}; "
+                "if($g.Count -gt 0){$o.ProcessVRAMBytes=($g|Measure-Object -Property DedicatedUsage -Sum).Sum;"
+                "$o.ProcessSharedGPUBytes=($g|Measure-Object -Property SharedUsage -Sum).Sum}; "
+                "$o|ConvertTo-Json -Compress")%(pid,pid)
+        return json.loads(self.ps(script))
 
     def busy(self):
         return self.ps("Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^(UnrealEditor.*|UnrealBuildTool|ShaderCompileWorker|AST_V1_18.*|MSBuild|cl)\.exe$' -or ($_.Name -eq 'dotnet.exe' -and $_.CommandLine -match 'UnrealBuildTool')} | Select-Object ProcessId,Name | ConvertTo-Json -Compress")
