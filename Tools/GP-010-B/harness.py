@@ -26,7 +26,7 @@ class Run:
         self.project=clean_path(project);self.engine=clean_path(engine)
         require(not any("backup" in p.lower() for p in (*self.project.parts,*self.engine.parts)),
                 "backup path is prohibited")
-        self.root=run_root(self.project,c["run_id"]);self.root.mkdir(parents=True,exist_ok=False)
+        self.root=run_root(self.project,c["run_id"]);self.prepare_root()
         self.nonce=secrets.token_hex(16);self.children={};self.attempts={}
         self.status="PREFLIGHT";self.started=time.monotonic();self.deadline=self.started+c["session_timeout_s"]
         self.last_save=0.;self.last_full=0.;self.last_beat=0.;self.before=None;self.job=None
@@ -34,6 +34,18 @@ class Run:
         (self.root/"commands").mkdir()
         (self.root/"processed").mkdir()
         unique_json(self.root/"config.json",c)
+    def prepare_root(self):
+        self.root.mkdir(parents=True,exist_ok=False)
+    def read_record(self,path):
+        return read_optional(path)
+    def read_rows(self,path):
+        return timed_rows(path)
+    def after_launches(self):
+        pass
+    def reconnect(self):
+        self.stop_role("client");self.launch("client")
+    def extra_dispatch(self,op,q,ident):
+        raise RuntimeError("unknown command")
     def event(self,kind,**data):
         append(self.root/"events.jsonl",{"run_id":self.c["run_id"],"kind":kind,**data})
     def heartbeat(self,force=False):
@@ -145,7 +157,7 @@ class Run:
             self.exits.append({"role":role,"pid":p.pid,"attempt":x["attempt"],"exit":rc,
                                "elapsed_ms":(time.monotonic()-t)*1000})
             self.event("closed",**self.exits[-1])
-            lifecycle=lifecycle_metrics(timed_rows(x["root"]/"bridge"/"lifecycle.jsonl"),role,x["nonce"])
+            lifecycle=lifecycle_metrics(self.read_rows(x["root"]/"bridge"/"lifecycle.jsonl"),role,x["nonce"])
             write_json(x["root"]/"lifecycle-summary.json",lifecycle)
         finally:
             # Keep original process handle tracked if cleanup has not succeeded.
@@ -265,7 +277,7 @@ class Run:
         ack=folder/"acks"/p.name;deadline=time.monotonic()+timeout
         while time.monotonic()<deadline:
             self.guard()
-            a=read_optional(ack)
+            a=self.read_record(ack)
             if a is not None:
                 require(a["nonce"]==x["nonce"] and a["interval_id"]==ident and a["op"]==operation and
                         a["phase"]=="gameplay" and a["status"]=="PASS" and a["condition"]==condition and
@@ -321,7 +333,7 @@ class Run:
                 require(csvpath.is_file() and digest(csvpath)==ack["csv_sha256"],"CSV missing/hash mismatch")
                 series=csv_metrics(csvpath,"gameplay")
                 require(series["gameplay_eligible"],"not gameplay series")
-                records=timed_rows(root/"bridge"/"metrics.jsonl")
+                records=self.read_rows(root/"bridge"/"metrics.jsonl")
                 series["bridge"]=metric_records(records,role,x["nonce"],"gameplay",ident)
                 series["process_memory"]=os_samples(os_rows[role][:])
                 series["os_samples"]=len(os_rows[role])
@@ -368,9 +380,9 @@ class Run:
         elif op=="benchmark":self.benchmark(q,ident)
         elif op=="reconnect_client":
             require(self.c["mode"]=="mp" and "client" in self.children,"no client")
-            self.stop_role("client");self.launch("client")
+            self.reconnect()
         elif op=="stop":return False
-        else:raise RuntimeError("unknown command")
+        else:self.extra_dispatch(op,q,ident)
         self.status="READY";self.heartbeat(True)
         return True
     def execute(self):
@@ -379,6 +391,7 @@ class Run:
             self.preflight()
             self.status="STARTING";self.heartbeat(True)
             for role in (["standalone"] if self.c["mode"]=="sp" else ["host","client"]):self.launch(role)
+            self.after_launches()
             self.status="READY";self.heartbeat(True)
             running=True
             while running:
@@ -442,7 +455,8 @@ def main():
     a=p.parse_args()
     if a.op=="start":
         require(os.name=="nt","live start requires Windows")
-        return Run(load(a.config),a.project,a.engine).execute()
+        from b2_runtime import B2Run
+        return B2Run(load(a.config),a.project,a.engine).execute()
     if a.op=="analyze-csv":print(json.dumps(csv_metrics(a.csv,a.phase),indent=2));return 0
     root=run_root(a.project,a.run)
     if a.op=="submit":submit(root,a.id,load(a.command))

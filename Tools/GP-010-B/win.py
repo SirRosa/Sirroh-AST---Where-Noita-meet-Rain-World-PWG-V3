@@ -143,6 +143,86 @@ class Windows:
 
     def busy(self):
         return self.ps("Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^(UnrealEditor.*|UnrealBuildTool|ShaderCompileWorker|AST_V1_18.*|MSBuild|cl)\.exe$' -or ($_.Name -eq 'dotnet.exe' -and $_.CommandLine -match 'UnrealBuildTool')} | Select-Object ProcessId,Name | ConvertTo-Json -Compress")
+    def work_area(self):
+        r=W.RECT()
+        self.u.SystemParametersInfoW.argtypes=[W.UINT,W.UINT,W.LPVOID,W.UINT]
+        self.u.SystemParametersInfoW.restype=W.BOOL
+        require(self.u.SystemParametersInfoW(48,0,C.byref(r),0),"work area unavailable")
+        return r.left,r.top,r.right,r.bottom
+    def window_info(self,h,pid):
+        require(self.owner(h)==pid and h in self.windows(pid),"wrong or hidden game HWND")
+        self.u.IsIconic.argtypes=[W.HWND];self.u.IsIconic.restype=W.BOOL
+        self.u.IsHungAppWindow.argtypes=[W.HWND];self.u.IsHungAppWindow.restype=W.BOOL
+        self.u.IsZoomed.argtypes=[W.HWND];self.u.IsZoomed.restype=W.BOOL
+        self.u.GetDpiForWindow.argtypes=[W.HWND];self.u.GetDpiForWindow.restype=W.UINT
+        dwm=C.WinDLL("dwmapi");dwm.DwmGetWindowAttribute.argtypes=[W.HWND,W.DWORD,W.LPVOID,W.DWORD]
+        dwm.DwmGetWindowAttribute.restype=C.c_long
+        cloak=W.DWORD()
+        require(dwm.DwmGetWindowAttribute(h,14,C.byref(cloak),C.sizeof(cloak))==0,"cannot verify window cloak")
+        # F3: a background HWND may be reported hung while UE state progresses.
+        return {"hwnd":h,"pid":pid,"rect":self.rect(h),"dpi":self.u.GetDpiForWindow(h),
+                "minimized":bool(self.u.IsIconic(h)),"cloaked":bool(cloak.value),
+                "hung_advisory":bool(self.u.IsHungAppWindow(h)),"maximized":bool(self.u.IsZoomed(h))}
+    def place(self,h,pid,outer,resize=True):
+        info=self.window_info(h,pid)
+        require(not info["minimized"] and not info["cloaked"],"cannot place hidden window")
+        self.u.SetWindowPos.argtypes=[W.HWND,W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.UINT]
+        self.u.SetWindowPos.restype=W.BOOL
+        x,y,w,z=outer
+        require(self.u.SetWindowPos(h,None,x,y,w,z,0x14|(0 if resize else 1)),"window positioning denied")
+    def maximize(self,h,pid):
+        require(self.foreground()==h and self.owner(h)==pid,"maximize wrong foreground")
+        self.u.ShowWindow.argtypes=[W.HWND,C.c_int];self.u.ShowWindow.restype=W.BOOL
+        self.u.ShowWindow(h,3)
+    def rendered(self,h,pid):
+        from PIL import ImageGrab,ImageStat
+        info=self.window_info(h,pid)
+        if info["minimized"] or info["cloaked"]:return False
+        x,y,w,z=info["rect"]
+        if w<300 or z<250:return False
+        l,t,r,b=w//4,z//4,3*w//4,3*z//4
+        points=[(l,t),(r-1,t),(l,b-1),(r-1,b-1),(w//2,z//2)]
+        try:
+            for a,c in points:self.point(h,a,c)
+            im=ImageGrab.grab(bbox=(x+l,y+t,x+r,y+b),all_screens=True).convert("L")
+            require(self.rect(h)==info["rect"] and self.owner(h)==pid,"render probe changed")
+            for a,c in points:self.point(h,a,c)
+        except RuntimeError:return False
+        s=ImageStat.Stat(im)
+        return s.extrema[0][1]>35 and s.stddev[0]>2.0
+    def idle_ms(self):
+        class LastInput(C.Structure):
+            _fields_=[("cbSize",W.UINT),("dwTime",W.DWORD)]
+        q=LastInput(C.sizeof(LastInput),0)
+        self.u.GetLastInputInfo.argtypes=[C.POINTER(LastInput)];self.u.GetLastInputInfo.restype=W.BOOL
+        require(self.u.GetLastInputInfo(C.byref(q)),"idle query")
+        k=C.WinDLL("kernel32");k.GetTickCount.restype=W.DWORD
+        return (k.GetTickCount()-q.dwTime)&0xffffffff
+    def voice(self,phrase):
+        # Only fixed actionable phrases supplied by supervisor.
+        require(isinstance(phrase,str) and "'" not in phrase and len(phrase)<300,"invalid voice notice")
+        script=("Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+                "try{$v=$s.GetInstalledVoices()|Where-Object{$_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pl-PL'}"
+                "|Sort-Object -Property @{Expression={$_.VoiceInfo.Name -notlike '*Paulina*'}}|Select-Object -First 1;"
+                "if(!$v){throw 'No Polish voice'};$s.SelectVoice($v.VoiceInfo.Name);$s.Speak('"+phrase+
+                "');Write-Output 'VOICE_COMPLETED'}finally{$s.Dispose()}")
+        p=subprocess.run(["powershell","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",script],
+                         capture_output=True,text=True,timeout=30)
+        require(p.returncode==0 and "VOICE_COMPLETED" in p.stdout,"actionable voice notice failed")
+    def private_acl(self,path):
+        # D2 contract: trusted current OS user and SYSTEM only.
+        import re
+        path.mkdir(exist_ok=False)
+        sid=self.ps("[Security.Principal.WindowsIdentity]::GetCurrent().User.Value")
+        require(re.fullmatch(r"S-\d(-\d+)+",sid),"operator SID")
+        subprocess.run(["icacls",str(path),"/inheritance:r","/grant:r",
+                        f"*{sid}:(OI)(CI)F","*S-1-5-18:(OI)(CI)F"],check=True,capture_output=True,timeout=15)
+        env=dict(os.environ,D2_ACL_PATH=str(path))
+        script=("$a=Get-Acl -LiteralPath $env:D2_ACL_PATH; if(!$a.AreAccessRulesProtected){exit 7};"
+                "$a.Access | ForEach-Object {$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value}")
+        check=subprocess.check_output(["powershell","-NoProfile","-NonInteractive","-Command",script],
+                                       env=env,text=True,timeout=15).split()
+        require(set(check)=={sid,"S-1-5-18"},"unexpected private DACL")
     def shared_bytes(self,path):
         """Read with FILE_SHARE_READ | WRITE | DELETE, allowing UE atomic replacement."""
         import msvcrt

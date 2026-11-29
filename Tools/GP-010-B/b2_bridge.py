@@ -47,7 +47,10 @@ def state_record(s,c,role,pid,nonce,previous=None,now=None):
     if not -.5<=age(s,now)<=2:return None
     require(all(type(s.get(k)) is int and s[k]>=0 for k in ("seq","ready_epoch","pawn_epoch")),
             "invalid sequence/epoch")
-    require(s.get("phase") in ("gameplay","panel","unpossessed"),"unexpected phase")
+    require(s.get("phase") in ("gameplay","panel","unpossessed","possess","unpossess",
+                                "pawn_changed","teardown","gate_closed","identity_missing"),"unexpected phase")
+    if s["phase"] not in ("gameplay","panel"):
+        require(s.get("possessed") is False and s.get("input_enabled") is False,"inactive state claims input")
     require(type(s.get("possessed")) is bool and type(s.get("input_enabled")) is bool
             and isinstance(s.get("state"),dict),"malformed state")
     require(isinstance(s.get("player_id"),str) and s["player_id"],"missing connection")
@@ -129,11 +132,13 @@ def validate_runtime_config(c):
     require("F8" in c["bindings"] and "MOUSE_LEFT" in c["bindings"],"panel bindings missing")
     require(c["build"]["files"].get("Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll")==c["build"]["id"],"DLL identity mismatch")
     require(type(c.get("manual_focus_timeout_s",90)) is int and 5<=c.get("manual_focus_timeout_s",90)<=90,"focus timeout")
-    require(c["display_profile"]!="benchmark" or c["mode"]=="sp" or c.get("benchmark_split_verified") is True,
-            "MP benchmark display requires matched independent non-overlapping layout evidence")
+    if c["display_profile"]=="benchmark":
+        res=c["benchmark_resolution"]
+        require(isinstance(res,list) and len(res)==2 and all(type(n) is int and 320<=n<=3840 for n in res),
+                "invalid benchmark resolution")
     require(isinstance(c["preprobes"],dict) and c["preprobes"],"preprobe references required")
     require(all(re.fullmatch(r"(standalone|host|client):(?:[1-9]|[1-9][0-9])",key) and
-                isinstance(v,dict) and HEX.fullmatch(v["verified_sha256"]) and HEX.fullmatch(v["result_sha256"])
+                isinstance(v,dict) and isinstance(v.get("directory"),str) and HEX.fullmatch(v["verified_sha256"]) and HEX.fullmatch(v["result_sha256"])
                 for key,v in c["preprobes"].items()),"invalid preprobe reference")
     roles=("standalone",) if c["mode"]=="sp" else ("host","client")
     require(all(role+":1" in c["preprobes"] for role in roles),"initial role preprobes required")
@@ -144,6 +149,8 @@ def proof_extension(proof,c):
     require(proof.get("profile")==c["profile"] and proof.get("display_profile")==c["display_profile"]
             and proof.get("preprobes")==c["preprobes"],"approval does not bind profile/preprobes")
     require(proof.get("writer_pilot_reviewed") is True,"D2 observer not reviewed")
+    if c["display_profile"]=="benchmark":
+        require(proof.get("benchmark_resolution")==c["benchmark_resolution"],"benchmark approval mismatch")
     if c["profile"]=="persistence":
         require(proof.get("broker_reviewed") is True,"D2 broker not reviewed")
 
