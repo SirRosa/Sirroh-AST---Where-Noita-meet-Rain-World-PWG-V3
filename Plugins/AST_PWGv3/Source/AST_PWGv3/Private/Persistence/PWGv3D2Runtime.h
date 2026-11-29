@@ -37,6 +37,10 @@ private:
     bool Respawn(APWGv3SandboxController& PC, const FTransform& Target);
     bool Clearance(const FPeer& Peer, const FTransform& Target, bool bIgnoreAll) const;
     void ProcessCommand();
+    void CheckResetReady();
+    bool WriteResetEvent(const FString& Id,const TCHAR* Event,double Time,const TCHAR* Status=nullptr);
+    FString ResetId;
+    int32 ResetReadyEpoch=INDEX_NONE;
     APWGv3SandboxGameMode& Owner;
     TUniquePtr<FPWGv3SandboxPersistence> Persistence;
     TUniquePtr<FPWGv3SandboxPanelService> Service;

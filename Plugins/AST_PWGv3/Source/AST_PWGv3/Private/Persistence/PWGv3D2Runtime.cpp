@@ -17,6 +17,7 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include <bcrypt.h>
@@ -155,6 +156,17 @@ P::Status FPWGv3D2Runtime::Init(const FGuid& World)
     L.FinishAndObserve=[this](){return Finish();};
     L.Rollback=[this](){return Rollback();};
     L.GatherServerPlayers=[this](std::vector<FPlayer>& Out){return Gather(Out);};
+    L.ResetStarted=[this](const FString& Id,double Time){
+        if(!ResetId.IsEmpty())WriteResetEvent(ResetId,TEXT("reset_failed"),Time,TEXT("SUPERSEDED"));
+        ResetId=Id;ResetReadyEpoch=INDEX_NONE;
+        if(!WriteResetEvent(Id,TEXT("reset_request"),Time))ResetId.Reset();
+    };
+    L.FixtureCommitted=[this](const FString& Id,int32 Epoch,double){
+        if(Id==ResetId)ResetReadyEpoch=Epoch;
+    };
+    L.ResetFailed=[this](const FString& Id,F::Status,double Time){
+        if(Id==ResetId){WriteResetEvent(Id,TEXT("reset_failed"),Time,TEXT("FAIL"));ResetId.Reset();ResetReadyEpoch=INDEX_NONE;}
+    };
     Service=MakeUnique<FPWGv3SandboxPanelService>(Owner,*Persistence,MoveTemp(L));
     if(auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>()) {
         GS->WorldId=GuidText(World);GS->SessionId=GuidText(Persistence->GetSessionId());
@@ -168,6 +180,7 @@ void FPWGv3D2Runtime::Tick()
     if(!Context())return;
     const double Now=FPlatformTime::Seconds();
     if(Now<NextPoll)return;NextPoll=Now+.1;
+    CheckResetReady();
     if(bPilot) { ProcessCommand(); return; }
     // Normal ephemeral Sandbox has no diagnostic channel and no implicit save.
     // Persistent test mode requires explicit broker, not a random profile guess.
@@ -184,6 +197,56 @@ void FPWGv3D2Runtime::Tick()
             const auto S=Service->Reset(*PC,R);
             UE_LOG(LogPWGv3D2,Display,TEXT("D2_INITIAL_FIXTURE status=%d"),int32(S));
         }
+}
+bool FPWGv3D2Runtime::WriteResetEvent(const FString& Id,const TCHAR* Event,double Time,const TCHAR* Status)
+{
+    if(!Context())return false;
+    const FString Bridge=Arg(TEXT("PWGv3Evidence=")),File=Bridge/TEXT("lifecycle.jsonl");
+    if(!SafePrivatePath(Bridge)||!SafePrivatePath(File)||!IFileManager::Get().DirectoryExists(*Bridge))return false;
+    auto J=MakeShared<FJsonObject>();
+    J->SetNumberField(TEXT("version"),1);
+    J->SetStringField(TEXT("run_id"),Arg(TEXT("PWGv3Run=")));
+    J->SetStringField(TEXT("role"),Arg(TEXT("PWGv3Role=")));
+    J->SetStringField(TEXT("nonce"),Arg(TEXT("PWGv3Nonce=")));
+    J->SetStringField(TEXT("operation_id"),Id);
+    J->SetStringField(TEXT("operation"),TEXT("reset"));
+    J->SetStringField(TEXT("event"),Event);
+    J->SetStringField(TEXT("utc"),FDateTime::UtcNow().ToIso8601());
+    J->SetNumberField(TEXT("mono_ms"),Time);
+    if(Status)J->SetStringField(TEXT("status"),Status);
+    FString Line;auto W=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Line);
+    if(!FJsonSerializer::Serialize(J,W))return false;
+    Line+=TEXT("\n");
+    return FFileHelper::SaveStringToFile(Line,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append);
+}
+void FPWGv3D2Runtime::CheckResetReady()
+{
+    if(ResetId.IsEmpty()||ResetReadyEpoch==INDEX_NONE)return;
+    const auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    auto* PC=LocalOperator();
+    const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+    if(!GS||!GS->bFixtureReady||GS->ReadyEpoch!=ResetReadyEpoch||!PS||PC->IsMoveInputIgnored())return;
+    // Do not infer input-ready from F commit. C must actually have published
+    // full observed readiness for this precise process and possession epoch.
+    const FString File=Arg(TEXT("PWGv3Evidence="))/TEXT("input-ready.json");
+    if(!SafePrivatePath(File))return;
+    FString Text;
+    if(!FFileHelper::LoadFileToString(Text,*File))return;
+    TSharedPtr<FJsonObject> J;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text),J)||!J.IsValid())return;
+    FString Kind,Run,Nonce,Connection;int32 Pid=0,Epoch=0,PawnEpoch=0;bool Possessed=false,Enabled=false;
+    if(!J->TryGetStringField(TEXT("kind"),Kind)||Kind!=TEXT("input_ready")||
+       !J->TryGetStringField(TEXT("run_id"),Run)||Run!=Arg(TEXT("PWGv3Run="))||
+       !J->TryGetStringField(TEXT("nonce"),Nonce)||Nonce!=Arg(TEXT("PWGv3Nonce="))||
+       !J->TryGetStringField(TEXT("player_id"),Connection)||Connection!=PS->ConnectionId||
+       !Int32Field(*J,TEXT("pid"),Pid)||uint32(Pid)!=FPlatformProcess::GetCurrentProcessId()||
+       !Int32Field(*J,TEXT("ready_epoch"),Epoch)||Epoch!=ResetReadyEpoch||
+       !Int32Field(*J,TEXT("pawn_epoch"),PawnEpoch)||PawnEpoch!=PS->PawnEpoch||
+       !J->TryGetBoolField(TEXT("possessed"),Possessed)||!Possessed||
+       !J->TryGetBoolField(TEXT("input_enabled"),Enabled)||!Enabled)return;
+    if(WriteResetEvent(ResetId,TEXT("input_ready"),FPlatformTime::Seconds()*1000.0,TEXT("PASS"))) {
+        ResetId.Reset();ResetReadyEpoch=INDEX_NONE;
+    }
 }
 bool FPWGv3D2Runtime::Capture(APWGv3SandboxController& PC,FPlayer& Out) const
 {
@@ -316,6 +379,8 @@ bool FPWGv3D2Runtime::Rollback()
 }
 void FPWGv3D2Runtime::Shutdown()
 {
+    if(!ResetId.IsEmpty())WriteResetEvent(ResetId,TEXT("reset_failed"),FPlatformTime::Seconds()*1000.0,TEXT("NOT_READY"));
+    ResetId.Reset();ResetReadyEpoch=INDEX_NONE;
     if(Service){Service->Shutdown();Service.Reset();}
     Persistence.Reset();TransactionPeers.Reset();
 }
