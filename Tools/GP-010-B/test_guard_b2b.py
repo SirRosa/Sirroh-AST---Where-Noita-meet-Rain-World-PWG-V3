@@ -198,4 +198,31 @@ class InitialFixtureTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"unexpected native reset interval"):
             self.verify(b,a,rows=[{"operation_id":"new","operation":"reset"}])
 
+class PassiveObservationTests(unittest.TestCase):
+    def setUp(self):
+        from datetime import datetime,timezone,timedelta
+        self.now=datetime(2026,11,29,12,15,50,tzinfo=timezone.utc)
+        self.anchor={"version":1,"run_id":"run","session_nonce":"nonce","supervisor_pid":13056,
+          "status":"READY","utc":(self.now-timedelta(seconds=35)).isoformat(),
+          "roles":{"host":{"pid":22100,"attempt":1},"client":{"pid":27160,"attempt":1}}}
+        self.current={**self.anchor,"utc":(self.now-timedelta(seconds=20)).isoformat()}
+    def observe(self,current=None,alive=True):
+        from b2_bridge import passive_observation_status
+        return passive_observation_status(self.current if current is None else current,self.anchor,alive,self.now)
+    def test_long_full_guard_passive_only(self):
+        from b2_bridge import age
+        self.assertGreater(age(self.current,self.now),5)
+        self.assertTrue(self.observe())
+    def test_reject_foreign_session_role_or_dead_process(self):
+        for k,v in (("run_id","other"),("session_nonce","other"),("supervisor_pid",9),
+                    ("roles",{**self.current["roles"],"client":{"pid":99,"attempt":2}})):
+            self.assertFalse(self.observe({**self.current,k:v}))
+        self.assertFalse(self.observe(alive=False))
+    def test_reject_nonready_and_clock_errors(self):
+        from datetime import timedelta
+        for st in ("STARTING","BUSY","COMPLETE","FAIL"):self.assertFalse(self.observe({**self.current,"status":st}))
+        for t in (self.now-timedelta(seconds=46),self.now+timedelta(seconds=1),self.now-timedelta(seconds=36)):
+            self.assertFalse(self.observe({**self.current,"utc":t.isoformat()}))
+        self.assertFalse(self.observe({**self.current,"utc":"bad"}))
+
 if __name__=="__main__":unittest.main()

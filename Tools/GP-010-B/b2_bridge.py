@@ -42,6 +42,25 @@ def age(s,now=None):
         return ((now or datetime.now(timezone.utc))-dt).total_seconds()
     except (ValueError,TypeError,KeyError,AttributeError):return math.inf
 
+def passive_observation_status(current,anchor,supervisor_alive,now=None):
+    """Read-only continuity for an already-owned live MP supervisor.
+    A synchronous full guard can take >15s without publishing a heartbeat.
+    This predicate must NEVER authorize commands, input, launch, adoption or
+    stop; those still require the original fresh status and supervisor guards.
+    The caller must acquire anchor from a fresh READY with actual role states
+    and must independently validate fresh native state for both roles.
+    """
+    if supervisor_alive is not True or not isinstance(current,dict) or not isinstance(anchor,dict):
+        return False
+    if current.get("status")!="READY" or anchor.get("status")!="READY":return False
+    if set(current.get("roles",{}))!={"host","client"}:return False
+    if any(current.get(k)!=anchor.get(k) for k in ("version","run_id","session_nonce","supervisor_pid","roles")):
+        return False
+    if not all(current.get(k) for k in ("run_id","session_nonce","supervisor_pid")):return False
+    # Limit passive tolerance; no clock regression or indefinitely stale status.
+    dt=age(current,now);origin=age(anchor,now)
+    return 0<=dt<=45 and math.isfinite(origin) and dt<=origin
+
 def state_record(s,c,role,pid,nonce,previous=None,now=None):
     identity(s,c,role,pid,nonce)
     if not -.5<=age(s,now)<=2:return None
