@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "task": "GP-010-B1",
+  "base_commit": "48ac65b031f436e7d469aac7fab492d63a671616",
+  "baseline_snapshot": "ca14293490b0e331a1e52a6b321c9ac983123d85",
+  "implementation_before_staging": "6ab9eb6daeed556e559169e5140abd552dfe9b79",
+  "scope": "Executable harness and CI only; docs pinned by delivery commit. All are new relative to base; no game project deployment.",
+  "files": [
+    {
+      "repo_path": "Tools/GP-010-B/core.py",
+      "status": "added",
+      "encoding": "UTF-8",
+      "git_blob": "d3bd684e681ed029fe0254f2408cdb32ebd5e8a9",
+      "sha256": "d12bce5f6f3e7faf77626233c964ff376ca9d65e4b53fe38bdff9ac1c2753b95",
+      "bytes": 21162,
+      "stage_target": "core.py",
+      "local_project_target": null,
+      "backup": "not applicable; added repo-only"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/win.py",
+      "status": "added",
+      "encoding": "UTF-8",
+      "git_blob": "0f567b42b70162549b2f4e4a0a3ed669ba29db61",
+      "sha256": "fdcfd18f47e3c2f50edbb8c3c2922dd02933c72c83b7b3de8b90ad14fba48402",
+      "bytes": 10343,
+      "stage_target": "win.py",
+      "local_project_target": null,
+      "backup": "not applicable; added repo-only"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/harness.py",
+      "status": "added",
+      "encoding": "UTF-8",
+      "git_blob": "5bc189e4bd78b20265dfe23778a4d3e3c0d4f0b9",
+      "sha256": "769f69ca02983bca4411b436d0f14e9ec24f77ba41a026586391aaea9478ccb1",
+      "bytes": 27384,
+      "stage_target": "harness.py",
+      "local_project_target": null,
+      "backup": "not applicable; added repo-only"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/test_offline.py",
+      "status": "added",
+      "encoding": "UTF-8",
+      "git_blob": "39185c3fb24debbb16b0f0d0a7358248ff552a7f",
+      "sha256": "04af6fd700538c61bebf14628f36af18146023315bc14a0eeae20bc1be3673c7",
+      "bytes": 16774,
+      "stage_target": "test_offline.py",
+      "local_project_target": null,
+      "backup": "not applicable; added repo-only"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/stage.py",
+      "status": "added",
+      "encoding": "UTF-8",
+      "git_blob": "537266f444f0fdf08963c059d6456bcba24911e5",
+      "sha256": "e2a93abf5fc5614e98a204a00eed85e7ff95bb37de96d6f3a8a5bd48960adae9",
+      "bytes": 2854,
+      "stage_target": "stage.py",
+      "local_project_target": null,
+      "backup": "not applicable; added repo-only"
+    },
+    {
+      "repo_path": ".github/workflows/gp010-b-offline.yml",
+      "status": "added",
+      "encoding": "UTF-8",
+      "git_blob": "52ddb9e274ceb847476a4598293068544ac2d5f3",
+      "sha256": "7283e933e363068c39888297872428d0934e8bef5730989f2f75b8f89b682662",
+      "bytes": 1564,
+      "stage_target": null,
+      "local_project_target": null,
+      "backup": "not applicable; added repo-only"
+    }
+  ]
+}

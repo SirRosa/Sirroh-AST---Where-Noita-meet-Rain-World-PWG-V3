@@ -17,11 +17,12 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Syntax and synthetic tests
+      - name: Syntax, manifest and synthetic tests
         run: |
-          cd Tools/GP-010-B
           python3 --version
-          python3 -m py_compile core.py win.py harness.py test_offline.py
+          python3 Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
+          cd Tools/GP-010-B
+          python3 -m py_compile core.py win.py harness.py test_offline.py stage.py
           python3 -m unittest -v test_offline
   windows-abi:
     runs-on: windows-latest
@@ -35,10 +36,11 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Offline synthetic tests including Win64 ABI
+      - name: Offline manifest and synthetic tests including Win64 ABI
         shell: bash
         run: |
-          cd Tools/GP-010-B
           python --version
-          python -m py_compile core.py win.py harness.py test_offline.py
+          python Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
+          cd Tools/GP-010-B
+          python -m py_compile core.py win.py harness.py test_offline.py stage.py
           python -m unittest -v test_offline
