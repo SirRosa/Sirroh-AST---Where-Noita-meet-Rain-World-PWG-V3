@@ -223,7 +223,7 @@ def launch(role):
     height=bottom-top
     x=left+(width if role=="client" else 0)
     args=[str(EXE),str(P/"AST_V1_18.uproject"),dest,"-game","-UserDir="+str(root),
-        "-PWGv3Harness","-PWGv3Sandbox","-PWGv3D2WriterPilot","-PWGv3ExpectedSavedDir="+str(root/"Saved"),
+        "-PWGv3Harness","-PWGv3Sandbox","-PWGv3F2CollisionProbe","-PWGv3D2WriterPilot","-PWGv3ExpectedSavedDir="+str(root/"Saved"),
         "-PWGv3Run="+a.run,"-PWGv3Role="+role,"-PWGv3Evidence="+str(bridge),"-PWGv3Nonce="+nonce,
         "-PWGv3Commit="+a.commit,"-PWGv3Build="+a.dll_sha,"-DisablePlugins=LudusAI","-windowed",
         "-ResX="+str(width-24),"-ResY="+str(height-64),"-WinX="+str(x+8),"-WinY="+str(top+8),
@@ -289,13 +289,8 @@ def rendered(q):
 def focus(q):
     h=q["h"];require(w.owner(h)==q["p"].pid and eligible(q)==h,"wrong/nonresponsive HWND")
     if w.foreground()!=h:
-        hs={x["h"] for x in owned if x["p"].poll() is None and "h" in x}
-        if w.foreground() in hs:
-            try:w.activate(h,hs)
-            except RuntimeError as e:log("activation_denied",role=q["role"],error=str(e))
-        elif idle_ms()>=1500:
-            log("activation",role=q["role"],result=bool(u.SetForegroundWindow(h)))
-            time.sleep(.4)
+        # Request user activation rather than assume Windows permits it.
+        log("foreground_observation",role=q["role"],already_foreground=False,activation_source="external_required")
         if w.foreground()!=h:
             side={"host":"lewe okno hosta","client":"prawe okno klienta","standalone":"okno AST V jeden osiem"}[q["role"]]
             log("focus_request",role=q["role"],pid=q["p"].pid,hwnd=h)
@@ -391,12 +386,36 @@ def reset(q,label,count):
     require(s["state"]["fixture_handler_count"]==s["state"]["fixture_timer_count"]==0,"F resource growth")
     return s
 def move(q,label):
-    inp=focus(q);b=wait(q,ready);save_state(q,label+"-before",b)
-    inp.hold(["D"],.7);time.sleep(.35)
-    s=wait(q,lambda s:ready(s) and s["seq"]>b["seq"]);save_state(q,label+"-after",s);capture(q,label)
-    require(abs(pos(s)["x"]-pos(b)["x"])>10 and abs(pos(s)["y"])<=1,"no observed movement")
-    log("actual_move",role=q["role"],label=label,dx=pos(s)["x"]-pos(b)["x"])
-    return s
+    inp=focus(q);b=wait(q,lambda s:ready(s) and s["state"]["grounded"])
+    save_state(q,label+"-before",b)
+    for key in ("D","A"):
+        samples=[];last=b["seq"]
+        try:
+            inp.emit(key,True);down=time.monotonic()
+            while time.monotonic()-down<2.5:
+                inp.focus();z=state(q)
+                if z and z["seq"]>last:
+                    samples.append({"t":time.monotonic()-down,"key_down":True,"sample":z});last=z["seq"]
+                time.sleep(.025)
+            inp.emit(key,False);duration=time.monotonic()-down
+        finally:inp.release()
+        end=time.monotonic()+.8
+        while time.monotonic()<end:
+            inp.focus();z=state(q)
+            if z and z["seq"]>last:
+                samples.append({"t":time.monotonic()-down,"key_down":False,"sample":z});last=z["seq"]
+            time.sleep(.025)
+        z=wait(q,lambda s:ready(s) and s["state"]["grounded"] and s["seq"]>b["seq"])
+        samples.append({"t":time.monotonic()-down,"key_down":False,"sample":z})
+        (OUT/(label+"-"+key+"-samples.json")).write_text(json.dumps(samples,indent=2))
+        save_state(q,label+"-after",z);capture(q,label+"-"+key)
+        require(sum(x["key_down"] for x in samples)>=8,"insufficient movement samples")
+        dx=max(abs(pos(x["sample"])["x"]-pos(b)["x"]) for x in samples)
+        dy=max(abs(pos(x["sample"])["y"]) for x in samples)
+        log("actual_move",role=q["role"],label=label,key=key,dx=dx,y_max=dy,hold_s=duration,observed=dx>10 and dy<=1)
+        if dx>10 and dy<=1:return z
+        b=z
+    raise RuntimeError("no observed movement either direction")
 def verify_peer_fixture(host,client,label,hs):
     cs=wait(client,lambda s:valid_fixture(s,hs["state"]["fixture_count"]) and s["ready_epoch"]==hs["ready_epoch"] and s["seed"]==hs["seed"] and blocks(s)==blocks(hs),seconds=30)
     require(cs["scenario"]==hs["scenario"] and cs["possessed"] and cs["player_id"]!=hs["player_id"],"MP fixture/identity mismatch")
@@ -484,7 +503,7 @@ def run():
     require(blocks(first)!=blocks(changed) and w.shared_digest(old)==sha and snapshot(h,world)==old,"reset autosaved or geometry unchanged")
     if c:verify_peer_fixture(h,c,"client-mutated-fixture",changed)
     toggle(h,False,"host-after-reset")
-    hwr=writers(h,"host-after-reset",old if c else None)
+    hwr=writers(h,"host-after-reset",old)
     if c:writers(c,"client-after-reset")
     if hwr:check_reset_pair(h,changed["ready_epoch"],prior)
     if c:match_peers(h,c,"after-reset",wait(h,ready),wait(c,ready))
@@ -500,7 +519,7 @@ def run():
         require(lc["state"]["persistent_player_id"]==saved_client["state"]["persistent_player_id"] and all(abs(pos(lc)[ax]-pos(saved_client)[ax])<=1 for ax in ("x","y","z")),"restore client identity/XZ")
     require(w.shared_digest(old)==sha and snapshot(h,world)==old,"load changed save")
     toggle(h,False,"host-after-load")
-    wr=writers(h,"host-after-load",old if c else None)
+    wr=writers(h,"host-after-load",old)
     if c:writers(c,"client-after-load")
     if wr:check_reset_pair(h,loaded["ready_epoch"],prior)
     if c:match_peers(h,c,"after-load",wait(h,ready),wait(c,ready))
