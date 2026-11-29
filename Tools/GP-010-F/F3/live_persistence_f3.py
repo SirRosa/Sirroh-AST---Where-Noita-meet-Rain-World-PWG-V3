@@ -317,7 +317,7 @@ def focus(q):
         while time.monotonic()<end:
             guard();require(owned_window(),"owned window lost")
             s=state(q)
-            if s and s["possessed"] and s["phase"]=="gameplay" and rendered(q):break
+            if s and s["possessed"] and s["phase"] in ("gameplay","panel") and rendered(q):break
             time.sleep(.5)
         else:raise RuntimeError("actual visible game rendering not confirmed; no focus request")
         if w.foreground()!=h:
