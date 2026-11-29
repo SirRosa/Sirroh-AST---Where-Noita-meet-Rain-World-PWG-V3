@@ -1,0 +1,158 @@
+{
+  "task": "GP-010-F3",
+  "status": "VERIFIED_SCOPED_WITH_RESIDUAL_IO_RISK",
+  "run": "20261129-GP010F2-01",
+  "base_main": "f7cee2ec40803665cfe0280118e967accefe694d",
+  "f2_delivery": "80d45798002a1341cbe4373901cf8f5267935804",
+  "native_build_commit": "96de5b5a5b202a3faa3135ef658abb02e9fdd34e",
+  "dll_sha256": "d9c1018543e6f80067707dc30060a7a7914f68dfb5864012f9781b3387c3aaa2",
+  "ue": "5.8.1 CL 56057345",
+  "native_changes": 0,
+  "runner": {
+    "path": "Tools/GP-010-F/F3/live_persistence_f3.py",
+    "commit": "b95c2cf1779a7b8d0adca8d35d50ff56d8ee1bc2",
+    "blob": "4bee2ddfb224c66d2a1f12f89ec567d15c267b43",
+    "syntax": "PASS",
+    "mp8_exit": 0
+  },
+  "results": {
+    "F-01": "PASS_SCOPED inherited F2",
+    "F-02": "PASS_SCOPED inherited F2",
+    "F-03": "PASS_SCOPED (SP13, MP6 denial/reset, MP8 restore; MP6 IO_ERROR retained)",
+    "F-04": "PASS_SCOPED (F-owned resources/observed diagnostics only)"
+  },
+  "sp": {
+    "attempt": 13,
+    "save_bytes": 207,
+    "save_sha256": "201493687d7b30a6a2b59a69f9205115f8237507e468a96371b46e226e7f287c",
+    "ready_epoch": [
+      0,
+      1,
+      2
+    ],
+    "pawn_epoch": [
+      2,
+      3,
+      4
+    ],
+    "movement_after_load_cm": 54.2
+  },
+  "mp": {
+    "authority_attempt": 6,
+    "denials": 4,
+    "restore_attempt": 8,
+    "host_pid": 7652,
+    "client_pid": 21624,
+    "runner_exit": 0,
+    "host_exit": 0,
+    "client_exit": 0,
+    "save_bytes": 285,
+    "save_sha256": "78c25b1e008bbe093e3dcdc27cc429eda99d907509000a1f52f57bea69ea5281",
+    "seed": [
+      1000,
+      1001,
+      1000
+    ],
+    "fixture_counts_each": [
+      2,
+      4,
+      2
+    ],
+    "ready_epoch_each": [
+      0,
+      1,
+      2
+    ],
+    "pawn_epoch_each": [
+      2,
+      3,
+      4
+    ],
+    "save_ms": 18.69139862060547,
+    "load_ms": 2186.0156993865967,
+    "host_move_before_cm": 139.99920056269048,
+    "client_move_before_cm": 265.99963971176146,
+    "host_move_after_cm": 289.9993930903056,
+    "client_move_after_cm": 555.9998124718952,
+    "y_drift_cm": 0,
+    "writer_hooks": 6,
+    "writer_failures": 0,
+    "client_namespace": false
+  },
+  "attempts": {
+    "3": "FAIL harness letterbox mapping; no click received",
+    "4": "FAIL startup gate",
+    "5": "PARTIAL initial reset/host movement; focus gate",
+    "6": "PARTIAL physical save, denials, reset, movement; native Load IO_ERROR before successful load_begin",
+    "7": "PARTIAL physical Load PASS; client movement blocked by host+fixture; correct input vectors",
+    "8": "PASS restore-only physical workflow, accepted MP6 denial/reset movement not repeated"
+  },
+  "private_evidence_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010F2-01/GP-010-F",
+  "evidence_indices": [
+    {
+      "path": "f3-sp-audit-01/evidence-index.json",
+      "count": 61,
+      "png_count": 21,
+      "sha256": "5e47a7d78be6ed87e581ea18112a2494cf21cfb2450fa452ecf37dd48ccd2b15"
+    },
+    {
+      "path": "f3-mp-audit-3/evidence-index.json",
+      "count": 12,
+      "png_count": 1,
+      "sha256": "e04d068d306f51fb24ddb18225095a4cc8c4048e178c6a24ffcae142c3fabdf2"
+    },
+    {
+      "path": "f3-mp-audit-4/evidence-index.json",
+      "count": 8,
+      "png_count": 0,
+      "sha256": "7476c25ce1bd73345e7960da9807ee0d2e21295e0574ed7cb6fba551b81a2e77"
+    },
+    {
+      "path": "f3-mp-audit-5/evidence-index.json",
+      "count": 23,
+      "png_count": 5,
+      "sha256": "c31490d3d27fa76a757ea509e62fcb1bf769bb2d99059d66b98b5df8218a1ae3"
+    },
+    {
+      "path": "f3-mp-audit-6/evidence-index.json",
+      "count": 86,
+      "png_count": 26,
+      "sha256": "25335e2b04161837ffb09a012bda19241c0a40340298100655441ce2202bd11f"
+    },
+    {
+      "path": "f3-mp-audit-7/evidence-index.json",
+      "count": 84,
+      "png_count": 21,
+      "sha256": "c34849114b97af1d47e25ce068d9cd72ae3ce2c2a5a5974801ed2ce865e19a27"
+    },
+    {
+      "path": "f3-mp-audit-8/evidence-index.json",
+      "count": 82,
+      "png_count": 20,
+      "sha256": "e8c9a61888b6a313165fa2be9c116611687e62d54ed57e14605f6c93ebdc1265"
+    }
+  ],
+  "final_audit": {
+    "path": "f3-final-audit.json",
+    "sha256": "58d8ef74793d3ad68eda5cb52dc9cdd1c466c4b4d747fda6b7c0b00b53da1a83",
+    "exit": 0,
+    "indexed_files": 356,
+    "indexed_pngs": 94,
+    "source_matches": 17,
+    "source_total": 17,
+    "production_saves_matches": 3,
+    "production_saves_total": 3,
+    "ue_processes": 0,
+    "held_inputs": 0,
+    "stale_readiness": 0
+  },
+  "limitations": [
+    "MP6 IO_ERROR not reproduced in MP7/8; exact low-level cause unresolved; no native fix asserted.",
+    "MP8 immediate mutation-reset screenshot has stale draft HUD; host-load-panel.png and bilateral after-reset state confirm actual reset.",
+    "F-only handler/timer ownership; global AST timers/handlers and absent performance/traversal metrics N/A.",
+    "User-assisted focus; no automatic focus claim.",
+    "No B2 approval, E benchmark or production/restart/reconnect claim in F3."
+  ],
+  "slot": "released; conductor assigns next",
+  "b2_approval": false
+}
