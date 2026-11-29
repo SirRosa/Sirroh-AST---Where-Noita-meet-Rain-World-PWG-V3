@@ -37,6 +37,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "Net/UnrealNetwork.h"
 #include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "Engine/NetDriver.h"
 #include "Engine/NetConnection.h"
 #include "DynamicRHI.h"
@@ -617,8 +618,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
-    // E1: observe every local controller frame, independently of the 13 Hz C bridge.
-    if (CanRunController(GetWorld()))
+    // E1: observe every active capture frame; revalidate the isolation gate at each request poll.
+    if (PWGv3E::ShouldTick())
     {
         const auto* EGS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* EPS=GetPlayerState<APWGv3SandboxPlayerState>();
@@ -626,9 +627,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             !GetPawn()->IsActorBeingDestroyed()&&!IsMoveInputIgnored()&&!bPanelOpen&&bWriterObservationValid&&
             !bLegacyWritersActive&&PublishedReadyEpoch==EGS->ReadyEpoch&&ObservedWriterPawnEpoch==EPS->PawnEpoch&&
             ObservedWriterReadyEpoch==EGS->ReadyEpoch;
-        PWGv3E::Tick(this,bPanelOpen?TEXT("menu"):(bEReady?TEXT("gameplay"):TEXT("loading")),bEReady);
+        PWGv3E::Tick(this,bPanelOpen?TEXT("menu"):(bEReady?TEXT("gameplay"):TEXT("loading")),bEReady,[this](){return CanRunController(GetWorld());});
     }
-    else PWGv3E::End(this);
     const double Now = FPlatformTime::Seconds();
     if (Now < NextSampleTime) return;
     NextSampleTime = FMath::Max(NextSampleTime + 0.075, Now + 0.001);
@@ -809,6 +809,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     State->SetBoolField(TEXT("imc_active"), bMappings);
     // F2: actual local panel input/observations, no persistence writer or B approval.
     State->SetBoolField(TEXT("panel_open"), bPanelOpen);
+    State->SetObjectField(TEXT("render_profile"),PWGv3E::Profile(GetWorld()));
     if(auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD()))
     {
         const auto& R=HUD->GetDraftRequest();
