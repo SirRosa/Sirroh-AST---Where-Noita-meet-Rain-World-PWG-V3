@@ -3,17 +3,17 @@
   "run": "20261129-GP010F2-01",
   "status": "PARTIAL_CHECKPOINT",
   "base": "bf62c8bd9cf0f73999b974c72ac134510e4ae4f8",
-  "build_commit": "a2d21556cdca7bba59973590be1f03a469fc22f2",
-  "build_sha256": "c54424c53a098892ca30b12a50ff8f54f27add43693aaa9e32bf9aa0103d9247",
+  "build_commit": "ba876dccf55c926e6053cf562f00d3f4e8a64758",
+  "build_sha256": "ecd78dde5fdd28892ec6669bbbf99728bf443abe842cd277e9ac369ef879afcd",
   "ue": "5.8.1 CL 56057345",
   "files": [
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
-      "base_blob": "d7a33e14164a25db8546243261cbf43ecbe3da10",
-      "blob": "566d5cac6de90caa1ca2c190d7863631eda7c23e",
+      "base_blob": "566d5cac6de90caa1ca2c190d7863631eda7c23e",
+      "blob": "d7da8359a8b3b2be0fadb763ed527fdbec1e4770",
       "base": "f3d867505802fdaeacabdd862ab8a22f71aabe1289378a1b0f58a649cb3b8470",
-      "sha256": "542999aa6a12e3bba9d86430a558f155f6ebc178b274979cd2c5de3a0cbe08c0",
-      "bytes": 46815
+      "sha256": "417591cd5d6307804fb9d6d74db24ec7f58489086adef7012497f0483030344a",
+      "bytes": 47239
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
@@ -62,12 +62,11 @@
     "source_match": 17,
     "production_saves_match": 3,
     "active_ue_processes": 0,
-    "runner_blobs_match": 6,
-    "runner_syntax": "PASS",
-    "audit": "checkpoint-02-audit.json"
+    "audit": "checkpoint-03-audit.json",
+    "runner_syntax": "PASS"
   },
   "private_evidence": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010F2-01/GP-010-F",
-  "backup": "preimage-01 and preimage-02, exact SHA checked; user backup untouched",
+  "backup": "preimage-01/02/03 exact source preimages, user backup untouched",
   "slots": {
     "desktop": "RELEASED",
     "ue": "RESERVED F2; no running UE"
@@ -114,37 +113,74 @@
   "fresh_probes": [
     {
       "role": "standalone",
-      "attempt": 4,
-      "pid": 21872,
-      "probe_bytes": 2206,
-      "exit": 0,
-      "unused": true
-    },
-    {
-      "role": "standalone",
-      "attempt": 5,
-      "pid": 4480,
+      "attempt": 8,
       "probe_bytes": 2206,
       "exit": 0,
       "unused": true
     },
     {
       "role": "host",
-      "attempt": 1,
-      "pid": 26768,
+      "attempt": 2,
       "probe_bytes": 2206,
       "exit": 0,
       "unused": true
     },
     {
       "role": "client",
-      "attempt": 1,
-      "pid": 5876,
+      "attempt": 2,
       "probe_bytes": 2206,
       "exit": 0,
       "unused": true
     }
   ],
-  "runner_commit": "d337ec47c11fa53c5e6c9e2cdaa28a931fac07c0",
-  "blocker": "Windows foreground activation denied; bounded manual focus request did not establish safe foreground. No physical input delivered."
+  "runner_commit": "5466e521687fe9d45e5454b3fbc6d718230c9c58",
+  "blocker": "Actual A/D movement absent before first panel in attempt9; physical movement works after reset at default start, but failed in attempt7 with different start. Root cause not isolated.",
+  "new_attempts": [
+    {
+      "attempt": 4,
+      "launch": false,
+      "failure": "user input still active"
+    },
+    {
+      "attempt": 6,
+      "pid": 15072,
+      "exit": 0,
+      "physical_clicks": 3,
+      "screenshots": 5,
+      "failure": "second Mode click missing"
+    },
+    {
+      "attempt": 7,
+      "pid": 13132,
+      "exit": 0,
+      "physical_clicks": 10,
+      "screenshots": 14,
+      "failure": "movement after changed start reset absent"
+    },
+    {
+      "attempt": 9,
+      "pid": 3252,
+      "exit": 0,
+      "physical_clicks": 2,
+      "screenshots": 13,
+      "movement": {
+        "baseline": [
+          false,
+          false
+        ],
+        "after_panel": [
+          false,
+          false
+        ],
+        "after_reset": [
+          true,
+          true
+        ],
+        "dx_cm": [
+          194.296,
+          198.053
+        ]
+      }
+    }
+  ]
 }

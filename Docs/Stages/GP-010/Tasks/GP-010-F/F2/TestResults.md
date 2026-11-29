@@ -1,16 +1,15 @@
-# F2 interim results — checkpoint 02
-| Scope | Result | Actual evidence |
+# F2 interim results — checkpoint 03
+| Scope | Result | Evidence |
 |---|---|---|
-| Preflight and final audit | PASS_SCOPED | 17/17 sources, exact DLL, UE CL 56057345, 3/3 production saves before/after, zero active UE |
-| UBT/UHT | PASS | build-01 38.92s, build-02 18.86s, both exit0; code unchanged since |
-| Actual legacy synthetic SaveGame preprobes | PASS_SCOPED | 7 fresh roots, each 2206B, save/read/delete exit0; 4 unused (standalone4/5 host1 client1) |
-| Nonpilot ephemeral automatic start | PASS_SCOPED | 3 real launches, each seed847 Control, two active meshes, AST possession, enabled input mappings, PawnEpoch2 ReadyEpoch0, no role .sav/persistence namespace |
-| SP maximize | PASS_SCOPED | Attempt1 client rect [0,23,1920,1057], DPI96; no screen capture |
-| F-01 physical HUD and visuals | BLOCKED | attempt1 capture corner obstruction; attempts2/3 actual foreground denied, normal activation false and bounded spoken focus request, no safe input |
-| F-02 physical reset/seed/rollback | NOT_RUN | runner prepared only |
-| F-03 physical MP authority/persistence | NOT_RUN | runner prepared only |
-| F-04 repeated resources and diagnostics | NOT_RUN | initial fixture observed only |
-| F2 runner syntax and local Git integrity | PASS_SCOPED | 6/6 pinned blobs, py_compile success; not runtime evidence |
-| Explicit physical Save/Load and E/B2 handoff | NOT_RUN | D2 native baseline remains separate |
+| UBT/UHT | PASS | build1 38.92s, build2 18.86s, build3 31.98s, all exit0 |
+| Actual synthetic SaveGame preprobes | PASS_SCOPED | 13 historical/current fresh roles, 2206B each; 3 unused current build |
+| F-01 visible physical HUD | PASS_SCOPED | attempts6/7/9 F8 and physical clicks, 32 screenshots, actual readable panel inspected; movement caveat |
+| DoubleClick | PASS_SCOPED | attempt7 second Mode kind3 at x442 y250; sequence3->4, draft reverted |
+| Ephemeral Save/Load | PASS_SCOPED | attempts6/7 physical Save/Load DISABLED, no storage namespace or saves |
+| F-02 real reset | PARTIAL | attempts7/9 actual seed848, PawnEpoch2->3 ReadyEpoch0->1, applied geometry, count2, actual X/Z, possession; attempt9 D/A move +194.296/-198.053cm Y0 after reset |
+| Initial gameplay movement | FAIL_SCOPED | attempt9 before first HUD and after plain close both A/D dx0; attempt7 after changed-start reset D dx0; root cause unresolved |
+| F-03 MP and persistent Save/Load | NOT_RUN | runner prepared |
+| F-04 repeat/reset rollback/resources | PARTIAL | real observed counts, no duplicate old actor in attempt7; full scenario repetition and rollback NOT_RUN |
+| Source/save/process audit | PASS_SCOPED | 17/17 source, 3/3 production saves, zero UE, all owned launched attempts exited0 |
 
-Private evidence: checkpoint-02-audit.json, sp-ephemeral-1/2/3/{automatic-start.json,events.jsonl,summary.json}, role logs and preprobes. All three owned game processes exited 0; no held keys or remaining readiness, no production changes. No B2 approval.
+Evidence: checkpoint-03-audit.json, sp-ephemeral-6/7/9, role logs, build-03.log. F2 overall PARTIAL. No B2 approval.
