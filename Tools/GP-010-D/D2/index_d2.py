@@ -23,7 +23,7 @@ files=[]
 for q in r.iterdir():
     if q.is_file() and (q.suffix in (".json",".log",".ps1",".py") or q.name.endswith(".txt")):
         files.append(q)
-for d in ("checkpoint","sp-native-01","sp-restore-02","mp-native-01-capture","mp-native-02-restore","mp-writer-01","preprobes"):
+for d in ("checkpoint","sp-native-01","sp-restore-02","mp-native-01-capture","mp-native-02-restore","mp-writer-01","mp-writer-02","preprobes"):
     base=r/d
     if base.exists():
         safe(base)
