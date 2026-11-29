@@ -233,7 +233,12 @@ def launch(role):
     (root/"launch.json").write_text(json.dumps(args,indent=2))
     if not owned:
         voice("Zadanie F dwa. Teraz uruchamiam test Unreal. Puść klawiaturę i mysz.")
-        time.sleep(2);require(idle_ms()>=1500,"user input active")
+        end=time.monotonic()+25
+        while time.monotonic()<end:
+            guard()
+            if idle_ms()>=1800:break
+            time.sleep(.25)
+        else:raise RuntimeError("user input active; no launch")
         for key in ["F8","A","D","SPACE","MOUSE_LEFT","SHIFT","CTRL","ALT"]:w.pre_down(key)
     with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))
     q=dict(p=p,root=root,bridge=bridge,private=private,nonce=nonce,seq=0,attempt=a.attempt,enabled=enabled,role=role)
@@ -241,11 +246,48 @@ def launch(role):
     log("launch",role=role,pid=p.pid,enabled=enabled)
     q["initial"]=wait(q,ready,seconds=240)
     require(q["initial"]["state"]["pawn_class"]=="/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C","wrong AST pawn")
-    q["h"]=w.target(p.pid)
-    log("actual_ready",role=role,pid=p.pid,hwnd=q["h"])
+    end=time.monotonic()+120;stable=None;since=0;last_seq=-1;progress=0
+    while time.monotonic()<end:
+        guard();require(p.poll() is None,"UE exited during window readiness")
+        hh=eligible(q);ss=state(q)
+        if hh and ss and ready(ss):
+            if hh!=stable:stable=hh;since=time.monotonic();last_seq=-1;progress=0
+            if ss["seq"]>last_seq:progress+=1;last_seq=ss["seq"]
+            if time.monotonic()-since>=12 and progress>=6:
+                q["h"]=hh;break
+        else:stable=None;progress=0
+        time.sleep(.25)
+    require("h" in q,"no stable responsive game HWND")
+    log("actual_ready",role=role,pid=p.pid,hwnd=q["h"],world_samples=progress,rendered_visible=rendered(q))
     return q
+def eligible(q):
+    u.IsIconic.argtypes=[W.HWND];u.IsIconic.restype=W.BOOL
+    u.IsHungAppWindow.argtypes=[W.HWND];u.IsHungAppWindow.restype=W.BOOL
+    hs=w.windows(q["p"].pid)
+    if len(hs)!=1:return None
+    h=hs[0]
+    if w.owner(h)!=q["p"].pid or u.IsIconic(h) or u.IsHungAppWindow(h):return None
+    dwm=C.WinDLL("dwmapi");dwm.DwmGetWindowAttribute.argtypes=[W.HWND,W.DWORD,W.LPVOID,W.DWORD];dwm.DwmGetWindowAttribute.restype=C.c_long
+    cloak=W.DWORD()
+    if dwm.DwmGetWindowAttribute(h,14,C.byref(cloak),C.sizeof(cloak))==0 and cloak.value:return None
+    try:x,y,cw,ch=w.rect(h)
+    except RuntimeError:return None
+    if cw<500 or ch<600:return None
+    l,t,r,b=work
+    return h if x+cw>l and x<r and y+ch>t and y<b else None
+def rendered(q):
+    from PIL import ImageGrab,ImageStat
+    h=q["h"];x,y,cw,ch=w.rect(h);l,t,r,b=cw//4,ch//4,3*cw//4,3*ch//4
+    pts=[(l,t),(r-1,t),(l,b-1),(r-1,b-1),(cw//2,ch//2)]
+    try:
+        for px,py in pts:w.point(h,px,py)
+        im=ImageGrab.grab(bbox=(x+l,y+t,x+r,y+b),all_screens=True).convert("L")
+        for px,py in pts:w.point(h,px,py)
+    except RuntimeError:return False
+    st=ImageStat.Stat(im)
+    return st.extrema[0][1]>35 and st.stddev[0]>2.0
 def focus(q):
-    h=q["h"];require(w.owner(h)==q["p"].pid,"wrong HWND")
+    h=q["h"];require(w.owner(h)==q["p"].pid and eligible(q)==h,"wrong/nonresponsive HWND")
     if w.foreground()!=h:
         hs={x["h"] for x in owned if x["p"].poll() is None and "h" in x}
         if w.foreground() in hs:
@@ -257,15 +299,22 @@ def focus(q):
         if w.foreground()!=h:
             side={"host":"lewe okno hosta","client":"prawe okno klienta","standalone":"okno AST V jeden osiem"}[q["role"]]
             log("focus_request",role=q["role"],pid=q["p"].pid,hwnd=h)
-            voice("Zadanie F dwa. Kliknij proszę "+side+" i puść mysz oraz klawiaturę.")
-            end=time.monotonic()+35
+            voice("Zadanie F dwa. Gdy zobaczysz faktyczną grę, kliknij proszę "+side+" i puść mysz oraz klawiaturę.")
+            end=time.monotonic()+90
             while time.monotonic()<end:
                 guard();require(q["p"].poll() is None and w.owner(h)==q["p"].pid,"owned window lost")
                 if w.foreground()==h and idle_ms()>=1500:break
                 time.sleep(.15)
             require(idle_ms()>=1500,"user input not released")
     require(w.foreground()==h and w.owner(h)==q["p"].pid,"no verified focus; no input")
-    if "inp" not in q:q["inp"]=Input(w,q["p"],h,lambda e:log("input_event",event=e),guard)
+    if "inp" not in q:
+        end=time.monotonic()+90
+        while time.monotonic()<end:
+            guard();require(q["p"].poll() is None and w.owner(h)==q["p"].pid,"owned window lost")
+            if w.foreground()==h and eligible(q)==h and rendered(q) and idle_ms()>=1500:break
+            time.sleep(.5)
+        else:raise RuntimeError("visible rendered client/focus not confirmed")
+        q["inp"]=Input(w,q["p"],h,lambda e:log("input_event",event=e),guard)
     q["inp"].focus()
     return q["inp"]
 def layout():
