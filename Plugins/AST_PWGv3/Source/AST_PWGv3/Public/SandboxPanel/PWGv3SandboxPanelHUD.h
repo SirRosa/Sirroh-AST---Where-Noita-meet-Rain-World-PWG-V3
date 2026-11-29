@@ -19,6 +19,11 @@ public:
     void SetPanelVisible(bool bValue);
     bool SetDraftRequest(const PWGv3Fixture::Request& Value);
     bool WantsPersistence() const { return bDesiredPersistence; }
+    bool IsPanelVisible() const { return bPanelVisible; }
+    const PWGv3Fixture::Request& GetDraftRequest() const { return Draft; }
+    const FString& GetLocalStatus() const { return LocalStatus; }
+    int64 GetClickSequence() const { return ClickSequence; }
+    FName GetLastClick() const { return LastClick; }
     virtual void DrawHUD() override;
     virtual void NotifyHitBoxClick(FName BoxName) override;
 private:
@@ -30,6 +35,8 @@ private:
     FString LocalStatus=TEXT("NOT_READY: integration pending");
     double LastObserve=-1;
     float LayoutScale=1.f;
+    int64 ClickSequence=0;
+    FName LastClick;
     bool bDraftInitialized=false;
     bool bPanelVisible=false;
     bool bDesiredPersistence=false;

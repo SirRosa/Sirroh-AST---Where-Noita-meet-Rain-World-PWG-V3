@@ -121,6 +121,8 @@ void APWGv3SandboxPanelHUD::DrawHUD()
 void APWGv3SandboxPanelHUD::NotifyHitBoxClick(FName Box)
 {
     if(!bPanelVisible || !AllowedView()) return;
+    ++ClickSequence;
+    LastClick=Box;
     auto* PC=Cast<APWGv3SandboxController>(GetOwningPlayerController());
     const bool bWorldOp=Box==FName(TEXT("Reset")) || Box==FName(TEXT("Save")) || Box==FName(TEXT("Load"));
     if(bWorldOp)

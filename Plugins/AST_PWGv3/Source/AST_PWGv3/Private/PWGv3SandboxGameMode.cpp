@@ -2,6 +2,7 @@
 #include "Persistence/PWGv3D2Runtime.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
+#include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "InputKeyEventArgs.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
@@ -579,7 +580,6 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
-    RefreshSandboxPanel();
     const double Now = FPlatformTime::Seconds();
     if (Now < NextSampleTime) return;
     NextSampleTime = FMath::Max(NextSampleTime + 0.075, Now + 0.001);
@@ -588,6 +588,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         InvalidateReadiness(TEXT("gate_closed"), true);
         return;
     }
+    RefreshSandboxPanel();
     BridgeDir = Canonical(Arg(TEXT("PWGv3Evidence=")));
     APawn* P = GetPawn();
     auto* PS = GetPlayerState<APWGv3SandboxPlayerState>();
@@ -658,7 +659,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     J->SetNumberField(TEXT("seq"), ++Sequence);
     J->SetNumberField(TEXT("state_publish_failures"), PublicationFailures);
     J->SetNumberField(TEXT("pawn_epoch"), PS->PawnEpoch);
-    J->SetStringField(TEXT("phase"), bPossessed && M && C ? TEXT("gameplay") : TEXT("unpossessed"));
+    J->SetStringField(TEXT("phase"), bPossessed && M && C ? (bPanelOpen ? TEXT("panel") : TEXT("gameplay")) : TEXT("unpossessed"));
     J->SetBoolField(TEXT("possessed"), bPossessed);
     J->SetBoolField(TEXT("input_enabled"), bEnabled);
     J->SetStringField(TEXT("player_id"), PS->ConnectionId);
@@ -696,6 +697,47 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     State->SetBoolField(TEXT("persistence_enabled"), GS && GS->bPersistenceEnabled);
     State->SetBoolField(TEXT("physical_probe"), bProbe);
     State->SetBoolField(TEXT("imc_active"), bMappings);
+    // F2: actual local panel input/observations, no persistence writer or B approval.
+    State->SetBoolField(TEXT("panel_open"), bPanelOpen);
+    if(auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD()))
+    {
+        const auto& R=HUD->GetDraftRequest();
+        auto Panel=MakeShared<FJsonObject>();
+        Panel->SetNumberField(TEXT("seed"),R.Seed);
+        Panel->SetStringField(TEXT("scenario"),UTF8_TO_TCHAR(PWGv3Fixture::Name(R.Scene)));
+        Panel->SetNumberField(TEXT("start_x"),R.StartX);
+        Panel->SetNumberField(TEXT("start_z"),R.StartZ);
+        Panel->SetNumberField(TEXT("depth"),R.Depth);
+        Panel->SetNumberField(TEXT("profile"),static_cast<int>(R.Biome));
+        Panel->SetBoolField(TEXT("desired_persistence"),HUD->WantsPersistence());
+        Panel->SetStringField(TEXT("status"),HUD->GetLocalStatus());
+        Panel->SetNumberField(TEXT("click_sequence"),HUD->GetClickSequence());
+        Panel->SetStringField(TEXT("last_click"),HUD->GetLastClick().ToString());
+        State->SetObjectField(TEXT("panel"),Panel);
+    }
+    TArray<TSharedPtr<FJsonValue>> FixtureBlocks;
+    for(TActorIterator<APWGv3FixtureBlock> It(GetWorld());It;++It)
+    {
+        if(It->IsActorBeingDestroyed()) continue;
+        auto B=MakeShared<FJsonObject>();
+        B->SetStringField(TEXT("actor"),It->GetName());
+        B->SetObjectField(TEXT("position_cm"),VectorJson(It->GetActorLocation()));
+        B->SetObjectField(TEXT("scale"),VectorJson(It->GetActorScale3D()));
+        B->SetBoolField(TEXT("active"),It->IsFixtureActive());
+        B->SetBoolField(TEXT("usable_mesh"),It->HasUsableMesh());
+        FixtureBlocks.Add(MakeShared<FJsonValueObject>(B));
+    }
+    State->SetNumberField(TEXT("fixture_count"),FixtureBlocks.Num());
+    State->SetArrayField(TEXT("fixture_blocks"),FixtureBlocks);
+    if(HasAuthority()) if(auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>())
+        if(auto* Service=GM->GetPanelService())
+        {
+            // F-owned overlay registers no persistent handlers or timers.
+            State->SetNumberField(TEXT("fixture_handler_count"),0);
+            State->SetNumberField(TEXT("fixture_timer_count"),0);
+            if(Service->LastResetMs().IsSet())
+                State->SetNumberField(TEXT("fixture_apply_ms"),Service->LastResetMs().GetValue());
+        }
     State->SetStringField(TEXT("game_instance"), GetWorld()->GetGameInstance()->GetClass()->GetPathName());
     State->SetNumberField(TEXT("legacy_actor_count"), LegacyActors(GetWorld()));
     TArray<TSharedPtr<FJsonValue>> Peers;
@@ -711,6 +753,11 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             V->SetNumberField(TEXT("pawn_epoch"), Peer->PawnEpoch);
             V->SetObjectField(TEXT("position_cm"), VectorJson(It->GetActorLocation()));
             V->SetStringField(TEXT("net_role"), NetRoleName(*It));
+            if(Peer!=PS)
+            {
+                const float Ping=Peer->GetPingInMilliseconds();
+                if(FMath::IsFinite(Ping) && Ping>0.f) V->SetNumberField(TEXT("ping_ms"),Ping);
+            }
             Peers.Add(MakeShared<FJsonValueObject>(V));
         }
     State->SetArrayField(TEXT("peers"), Peers);
