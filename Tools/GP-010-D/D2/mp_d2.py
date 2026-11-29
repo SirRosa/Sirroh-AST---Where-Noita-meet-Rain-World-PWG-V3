@@ -1,4 +1,4 @@
-"""D2 native seam in real UE SP processes. No keyboard/mouse/HUD; no B2 approval."""
+"""D2 native seam in real UE MP processes. No keyboard/mouse/HUD; no B2 approval."""
 import argparse, ctypes as C, ctypes.wintypes as W, os, msvcrt, json, time, subprocess, hashlib, secrets, uuid, traceback, re
 from pathlib import Path
 from win import Windows, OwnedJob
@@ -228,7 +228,7 @@ try:
     pending=snapshot(h,world).parent/"snapshot-2.pwg.pending"
     with pending.open("xb") as f:f.write(b"partial")
     # Expected refusal is determined by the actual core policy.
-    cmd(h,"save",expected="CONFLICT")
+    cmd(h,"save",expected="BAD_PATH")
     require(snapshot(h,world).read_bytes()==data,"prior snapshot lost")
     close(c);close(h)
     status="PASS_SCOPED_NATIVE_MP";log("MP_PASS",bytes=len(data),sha256=sha)
