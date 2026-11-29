@@ -209,8 +209,47 @@ static void SamplePeer(FString& Lines,UNetConnection* C,const FString& Id,double
 }
 static bool AppendMetrics(const FString& Lines)
 {
+    if(Lines.IsEmpty()) return true;
     const FString File=Capture.Dir/TEXT("metrics.jsonl");
-    return Lines.IsEmpty() || (NoReparse(File)&&FFileHelper::SaveStringToFile(Lines,*File,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append));
+    if(!NoReparse(File)) return false;
+    // One writer per role. Compatible with B2 share-delete readers.
+    // Retry only before any bytes are written, never retry a partial write.
+    HANDLE H=INVALID_HANDLE_VALUE;
+    DWORD Error=ERROR_SUCCESS;
+    for(int32 Attempt=0;Attempt<4;++Attempt)
+    {
+        H=::CreateFileW(*File,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,
+            nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        if(H!=INVALID_HANDLE_VALUE) break;
+        Error=::GetLastError();
+        if(Error!=ERROR_SHARING_VIOLATION&&Error!=ERROR_LOCK_VIOLATION) break;
+        if(Attempt<3) FPlatformProcess::SleepNoStats(0.001f);
+    }
+    if(H==INVALID_HANDLE_VALUE)
+    {
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("E1_METRICS_OPEN_FAIL id=%s win32=%u"),*Capture.Id,Error);
+        return false;
+    }
+    BY_HANDLE_FILE_INFORMATION Info{};
+    if(!::GetFileInformationByHandle(H,&Info)||(Info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT))
+    {
+        ::CloseHandle(H);
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("E1_METRICS_HANDLE_INVALID id=%s"),*Capture.Id);
+        return false;
+    }
+    FTCHARToUTF8 Utf8(*Lines);
+    DWORD Written=0;
+    const DWORD Bytes=static_cast<DWORD>(Utf8.Length());
+    const bool bWrite=::WriteFile(H,Utf8.Get(),Bytes,&Written,nullptr)!=0;
+    Error=bWrite?ERROR_SUCCESS : ::GetLastError();
+    const bool bClosed=::CloseHandle(H)!=0;
+    if(!bWrite||Written!=Bytes||!bClosed)
+    {
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("E1_METRICS_WRITE_FAIL id=%s bytes=%u written=%u win32=%u close=%d"),
+            *Capture.Id,Bytes,Written,Error,bClosed);
+        return false;
+    }
+    return true;
 }
 static void FlushServerTicks(FString& Lines)
 {
