@@ -14,6 +14,7 @@ ap.add_argument("--commit",required=True)
 ap.add_argument("--dll-sha",required=True)
 ap.add_argument("--attempt",type=int,required=True)
 ap.add_argument("--diagnose-input",action="store_true")
+ap.add_argument("--rollback-only",action="store_true")
 a=ap.parse_args()
 require(re.fullmatch(r"[A-Za-z0-9_-]{1,80}",a.run) and 1<=a.attempt<=99,"bad run/attempt")
 P=a.project.absolute()
@@ -207,6 +208,24 @@ def reset(label,expected_count):
     require(not (root/"Saved"/"PWGv3Persistence").exists(),"ephemeral namespace created")
     toggle(False,label+"-closed");move(label+"-gameplay");toggle(True,label+"-reopen")
     return s
+def rollback_check(second):
+    # Real blocked capsule: the climb overlay contains a low block near
+    # X=-435. At X=-410 and Z=115 the capsule intersects it.
+    if panel(wait(lambda s:s["state"]["panel_open"]))["start_z"]==165:
+        click("ZMinus",390,162,"rollback-z",lambda s:panel(s)["start_z"]==115)
+    for i in range(10):
+        click("XPlus",450,140,"rollback-x-"+str(i+1),lambda s,i=i:panel(s)["start_x"]==-910+50*(i+1),screen=False)
+    b=wait(lambda s:s["state"]["panel_open"] and s["state"]["fixture_ready"] and s["state"]["grounded"])
+    save_state("rollback-before",b)
+    bad=click("Reset",90,272,"rollback-failure",lambda s:not s["state"]["fixture_ready"] and "APPLY_FAILED" in panel(s)["status"])
+    require(bad["ready_epoch"]==b["ready_epoch"] and blocks(bad)==blocks(b),"failed reset did not restore old geometry/epoch")
+    require(bad["possessed"] and bad["player_id"]==b["player_id"] and all(abs(pos(bad)[ax]-pos(b)[ax])<=1 for ax in ("x","y","z")),"rollback did not restore player")
+    require(not (bridge/"input-ready.json").exists(),"rollback left stale readiness")
+    for i in range(10):
+        click("XMinus",390,140,"recover-x-"+str(i+1),lambda s,i=i:panel(s)["start_x"]==-410-50*(i+1),screen=False)
+    recovery=reset("rollback-recovery",4)
+    require(blocks(recovery)==blocks(second),"recovery geometry mismatch")
+    toggle(False,"final-gameplay")
 p=None;job=OwnedJob();inp=None;h=None;failure=None
 try:
     work=W.RECT();require(u.SystemParametersInfoW(48,0,C.byref(work),0),"work area")
@@ -303,7 +322,14 @@ try:
     log("window",pid=p.pid,hwnd=h,rect=w.rect(h),dpi=u.GetDpiForWindow(h),maximized=True,rendered_visible=True)
     inp=Input(w,p,h,lambda e:log("input_event",event=e),guard)
     capture("initial-gameplay")
-    if a.diagnose_input:
+    if a.rollback_only:
+        toggle(True,"rollback-setup-panel")
+        click("SeedPlus",397,96,"rollback-seed",lambda s:panel(s)["seed"]==848)
+        click("XPlus",450,140,"rollback-start-x",lambda s:panel(s)["start_x"]==-910)
+        click("Scenario",440,118,"rollback-scenario",lambda s:panel(s)["scenario"]=="GP010F_Climb")
+        second=reset("rollback-setup-climb",4)
+        rollback_check(second)
+    elif a.diagnose_input:
         # Explicit settled interval after actual frame and possession.
         time.sleep(3)
         b1=probe_move("baseline-d","D")
@@ -349,22 +375,7 @@ try:
         click("Scenario",440,118,"scenario-climb",lambda s:panel(s)["scenario"]=="GP010F_Climb")
         second=reset("climb-1",4);require(blocks(first)!=blocks(second),"scenario did not change geometry")
         for i in (2,3):require(blocks(reset("climb-"+str(i),4))==blocks(second),"nondeterministic climb geometry")
-        # Real blocked capsule: the climb overlay contains a low block near
-        # X=-435. At X=-410 and Z=115 the capsule intersects it.
-        click("ZMinus",450,162,"rollback-z",lambda s:panel(s)["start_z"]==115)
-        for i in range(10):
-            click("XPlus",450,140,"rollback-x-"+str(i+1),lambda s,i=i:panel(s)["start_x"]==-910+50*(i+1),screen=False)
-        b=wait(lambda s:s["state"]["panel_open"] and s["state"]["fixture_ready"] and s["state"]["grounded"])
-        save_state("rollback-before",b)
-        bad=click("Reset",90,272,"rollback-failure",lambda s:not s["state"]["fixture_ready"] and "APPLY_FAILED" in panel(s)["status"])
-        require(bad["ready_epoch"]==b["ready_epoch"] and blocks(bad)==blocks(b),"failed reset did not restore old geometry/epoch")
-        require(bad["possessed"] and bad["player_id"]==b["player_id"] and all(abs(pos(bad)[ax]-pos(b)[ax])<=1 for ax in ("x","y","z")),"rollback did not restore player")
-        require(not (bridge/"input-ready.json").exists(),"rollback left stale readiness")
-        for i in range(10):
-            click("XMinus",390,140,"recover-x-"+str(i+1),lambda s,i=i:panel(s)["start_x"]==-410-50*(i+1),screen=False)
-        recovery=reset("rollback-recovery",4)
-        require(blocks(recovery)==blocks(second),"recovery geometry mismatch")
-        toggle(False,"final-gameplay")
+        rollback_check(second)
 except BaseException as e:
     failure=str(e);log("failure",error=failure,traceback=traceback.format_exc())
 finally:
