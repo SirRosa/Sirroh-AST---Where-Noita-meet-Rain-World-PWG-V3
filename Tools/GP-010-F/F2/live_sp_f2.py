@@ -184,8 +184,54 @@ try:
     s=wait(ready,240);save_state("automatic-start",s)
     require(s["seed"]==847 and s["scenario"]=="GP010A_Control" and not s["state"]["persistence_enabled"],"automatic startup mismatch")
     require(s["state"]["fixture_count"]==2,"initial overlay count")
-    h=w.target(p.pid)
-    require(w.owner(h)==p.pid,"wrong HWND")
+    # A process, a visible HWND, a progressing world and a rendered
+    # nonblack client image are separate observations. Wait for the first
+    # three to stabilize before activation, and require the fourth before
+    # any physical test input. Do not treat bridge readiness as a frame.
+    u.IsIconic.argtypes=[W.HWND];u.IsIconic.restype=W.BOOL
+    u.IsHungAppWindow.argtypes=[W.HWND];u.IsHungAppWindow.restype=W.BOOL
+    dwm=C.WinDLL("dwmapi")
+    dwm.DwmGetWindowAttribute.argtypes=[W.HWND,W.DWORD,W.LPVOID,W.DWORD]
+    dwm.DwmGetWindowAttribute.restype=C.c_long
+    def eligible():
+        hs=w.windows(p.pid)
+        if len(hs)!=1:return None
+        hh=hs[0]
+        if w.owner(hh)!=p.pid or u.IsIconic(hh) or u.IsHungAppWindow(hh):return None
+        cloak=W.DWORD()
+        if dwm.DwmGetWindowAttribute(hh,14,C.byref(cloak),C.sizeof(cloak))==0 and cloak.value:return None
+        try:x,y,cw,ch=w.rect(hh)
+        except RuntimeError:return None
+        if cw<800 or ch<600:return None
+        if x+cw<=work.left or x>=work.right or y+ch<=work.top or y>=work.bottom:return None
+        return hh
+    def rendered(hh):
+        # Read only a verified unobstructed central region of our own HWND.
+        from PIL import ImageStat
+        x,y,cw,ch=w.rect(hh)
+        l,t,r,b=cw//4,ch//4,3*cw//4,3*ch//4
+        try:
+            for px,py in [(l,t),(r-1,t),(l,b-1),(r-1,b-1),(cw//2,ch//2)]:w.point(hh,px,py)
+        except RuntimeError:return False
+        im=ImageGrab.grab(bbox=(x+l,y+t,x+r,y+b),all_screens=True).convert("L")
+        try:
+            for px,py in [(l,t),(r-1,t),(l,b-1),(r-1,b-1),(cw//2,ch//2)]:w.point(hh,px,py)
+        except RuntimeError:return False
+        st=ImageStat.Stat(im)
+        return st.extrema[0][1]>35 and st.stddev[0]>2.0
+    end=time.monotonic()+120;stable=None;since=0;last_seq=-1;progress=0
+    while time.monotonic()<end:
+        guard();require(p.poll() is None,"UE exited during window readiness")
+        hh=eligible();ss=state()
+        if hh and ss and ready(ss):
+            if hh!=stable:stable=hh;since=time.monotonic();last_seq=-1;progress=0
+            if ss["seq"]>last_seq:progress+=1;last_seq=ss["seq"]
+            if time.monotonic()-since>=12 and progress>=6:
+                h=hh;break
+        else:stable=None;progress=0
+        time.sleep(.25)
+    require(h is not None and w.owner(h)==p.pid,"no stable responsive game HWND")
+    log("window_ready",pid=p.pid,hwnd=h,rect=w.rect(h),world_samples=progress,rendered_visible=rendered(h))
     if w.foreground()!=h and idle_ms()>=1500:
         # Standing desktop consent was spoken before launch; one normal OS
         # activation of our own window, no foreground-lock workaround.
@@ -194,11 +240,11 @@ try:
         time.sleep(.4)
     if w.foreground()!=h:
         log("focus_request",pid=p.pid,hwnd=h,title="AST_V1_18 (64-bit Development PCD3D_SM6)")
-        phrase="Zadanie F dwa. Windows nie aktywował gry. Kliknij proszę okno AST V jeden osiem i puść mysz oraz klawiaturę."
+        phrase="Zadanie F dwa. Okno Unreal jest gotowe technicznie. Gdy zobaczysz faktyczną grę, kliknij jej okno i puść mysz oraz klawiaturę."
         script="""Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; try{$v=$s.GetInstalledVoices()|Where-Object{$_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pl-PL'}|Sort-Object -Property @{Expression={$_.VoiceInfo.Name -notlike '*Paulina*'}}|Select-Object -First 1;if(!$v){throw 'No Polish voice'};$s.SelectVoice($v.VoiceInfo.Name);$s.Speak('"""+phrase+"""');Write-Output 'VOICE_COMPLETED'}finally{$s.Dispose()}"""
         q=subprocess.run(["powershell","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",script],capture_output=True,text=True,timeout=30)
         require(q.returncode==0 and "VOICE_COMPLETED" in q.stdout,"focus notice failed")
-        end=time.monotonic()+35
+        end=time.monotonic()+90
         while time.monotonic()<end:
             guard();require(p.poll() is None and w.owner(h)==p.pid,"owned window lost")
             if w.foreground()==h and idle_ms()>=1500:break
@@ -207,7 +253,14 @@ try:
     u.ShowWindow(h,3)
     time.sleep(.5)
     require(w.foreground()==h and w.owner(h)==p.pid and u.IsZoomed(h),"SP maximize/focus failed")
-    log("window",pid=p.pid,hwnd=h,rect=w.rect(h),dpi=u.GetDpiForWindow(h),maximized=True)
+    # Wait for actual nonblack pixels after maximize, not merely an HWND.
+    end=time.monotonic()+90
+    while time.monotonic()<end:
+        guard();require(p.poll() is None and w.owner(h)==p.pid,"owned window lost")
+        if w.foreground()==h and eligible()==h and rendered(h) and idle_ms()>=1500:break
+        time.sleep(.5)
+    else:raise RuntimeError("actual visible game frame/focus not confirmed; no input")
+    log("window",pid=p.pid,hwnd=h,rect=w.rect(h),dpi=u.GetDpiForWindow(h),maximized=True,rendered_visible=True)
     inp=Input(w,p,h,lambda e:log("input_event",event=e),guard)
     capture("initial-gameplay")
     toggle(True,"panel-open")
