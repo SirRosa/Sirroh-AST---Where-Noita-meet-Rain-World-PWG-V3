@@ -76,3 +76,34 @@ Dyrygent chroni spójność i jakość planu; wykonawcy chronią ciągłość pr
 - Nie wymagać kompletności wszystkich danych ani dowodu braku każdego hipotetycznego zagrożenia. Priorytetem są krytyczne ścieżki, rzeczywiste ryzyka i dowody wystarczające do kolejnego kroku. Stosować proporcjonalną weryfikację, korzystać z istniejących dowodów, nie powtarzać zaakceptowanych skanów bez przyczyny. Brak danych nieistotnych dla aktualnej bramki oznaczyć jako otwarte ograniczenie, a nie blokadę całego zadania. Oddzielać wyniki statyczne, rzeczywiste testy i hipotezy. Nie nadawać PASS niewykonanym testom.
 - Gdy metoda zawiedzie, zbadać przyczynę, zastosować alternatywę i wykonać wszystkie niezależne części zadania. BLOCKED jest właściwe dla realnej przeszkody, której nie można rozwiązać w granicach uprawnień, a nie dla samej niepewności lub braku idealnego narzędzia. Raport ma wskazać konkretną przeszkodę, podjęte próby, rozwiązanie i minimalną decyzję potrzebną do kontynuacji. Dyrygent może przyjąć wynik w określonym zakresie i przenieść niekrytyczne braki do właściwego etapu/testu; nie obniża to wymagań dla rzeczywistej izolacji, real input ani ochrony danych.
 - Niezmienne granice: bez działań destrukcyjnych, zmian produkcyjnych zapisów, naruszania licencji/poufności, ingerencji w backup użytkownika lub cudzą sesję; bez nieuzgodnionych zmian poza zakresem. Jeden właściciel zapisu i jeden aktywny slot lokalnego UE. Dopuszczalne odwracalne rozwiązania i prywatne narzędzia w granicach celu. Decyzje o ryzyku utraty danych lub zmianie architektury/zakresu pozostają u użytkownika/Dyrygenta. Nie używać ogólnych obaw jako pretekstu do bezczynności.
+
+## 9. Cykl pracy, checkpointy i komunikacja z użytkownikiem — obowiązkowe
+
+Ustalenie użytkownika z 2026-11-29. Dotyczy Dyrygentów i wykonawców. Celem jest ograniczenie utraty postępu po przekroczeniu limitu czasu dostarczania odpowiedzi, zerwaniu połączenia lub utracie kontekstu, bez obniżania kryteriów jakości i bezpieczeństwa.
+
+### 9.1. Budżet jednej odpowiedzi
+
+- Około 5 minut od rozpoczęcia dłuższej iteracji: krótka informacja w czacie o rzeczywistym postępie, ewentualnej przeszkodzie i następnym kroku. Informuj także wcześniej, gdy zmienia się istotny stan; nie czekaj na ten próg w przypadku blokera.
+- Około 10 minut: zabezpiecz istotne zmiany, wyniki i dowody. Zapisuj kod na bieżąco spójnymi commitami w przydzielonej gałęzi, zamiast czekać na ostatnią minutę. Przed ryzykownymi operacjami obowiązuje wcześniejszy backup.
+- Około 15 minut: zakończ iterację w bezpiecznym punkcie, zapisz i zweryfikuj checkpoint oraz dostarcz zwięzły częściowy raport w kończącej odpowiedzi. Nie rozpoczynaj tuż przed progiem kolejnego dużego zadania ani nowego długiego testu. Jeżeli trwa operacja, której nie wolno bezpiecznie przerwać, najpierw zabezpiecz jej stan i logi; nie zabijaj buildu lub UE tylko ze względu na zegar. Przy ryzyku przerwania odpowiedzi checkpoint wykonaj wcześniej.
+- Progi są orientacyjnym budżetem rzeczywistego czasu pracy, a nie gwarantowanym timerem platformy. Jeżeli nie masz wiarygodnego pomiaru czasu, użyj krótkich iteracji i naturalnych kamieni milowych. Każda istotna zmiana, ryzyko rozłączenia, limit odpowiedzi lub kontekstu uzasadnia wcześniejszy checkpoint. Nie odkładaj zapisu w oczekiwaniu na upływ 15 minut.
+- Po checkpointcie zakończ bieżącą odpowiedź. Użytkownik może napisać wyłącznie „Kontynuuj”; agent podejmuje następny zapisany krok w tej samej konwersacji. Nie wymagaj ponownego promptu ani pełnego raportu do Dyrygenta przy każdym technicznym checkpointcie. Nie deklaruj samoczynnego wznowienia pracy po zakończeniu odpowiedzi. Jeśli zadanie skończyło się wcześniej, dostarcz raport końcowy, bez sztucznej przerwy.
+
+### 9.2. Minimalny checkpoint i wznowienie
+
+Wykonawca aktualizuje własny Handoff.md lub dedykowany Checkpoint.md w katalogu zadania; Dyrygent aktualizuje Progress.md i w razie potrzeby swój handoff. Nie naruszaj przypisanej własności dokumentów. Utrwal:
+
+- ID zadania/iteracji, run ID i ostatni zweryfikowany commit oraz gałąź; stan lokalnych zmian i backupów, także niezatwierdzonych;
+- co rzeczywiście zrobiono, wyniki testów z uczciwymi statusami, ścieżki dowodów, blokery i pozostałe kryteria;
+- aktywne procesy, ich PID, polecenie/log, właściciel slotu, stan fokusu i bezpieczny sposób sprawdzenia wyniku; prywatne szczegóły pozostają lokalnie;
+- dokładny następny krok, warunki ponownego testu i decyzje potrzebne od użytkownika/Dyrygenta.
+
+Zapisz checkpoint w repo i zweryfikuj rzeczywisty SHA; jeśli GitHub jest niedostępny, zabezpiecz lokalny stan w uzgodnionym bezpiecznym magazynie i jawnie podaj, czego nie udało się potwierdzić. Nie publikuj sekretów, prywatnych danych ani binariów. Nieskompilowany lub niezweryfikowany kod oznacz jako WIP i nie integruj jako zaakceptowanego. Na przerwę zwolnij własne klawisze i slot pulpitu; jeśli lokalny proces musi dokończyć bezobsługową operację, jawnie zapisz jego stan i utrzymaj rezerwację slotu UE do rozliczenia procesu. Nie zostawiaj niekontrolowanego testu fizycznego inputu i nie deklaruj monitoringu procesu podczas przerwy.
+
+W odpowiedzi podaj krótki status CHECKPOINT/PARTIAL, commit, stan slotów, pozostały krok i informację „Napisz Kontynuuj”. To nie jest akceptacja zadania, przekazanie własności ani zezwolenie na następny etap. Przy zakończeniu, rzeczywistym blockerze lub handoffie wymagającym Dyrygenta obowiązuje nadal pełny krótki raport z §4. Jeżeli potrzebny jest nowy chat, stosuj §3 i §7.
+
+Przy wznowieniu sprawdź zapisany checkpoint, aktualny head własnej gałęzi, zmiany współpracowników, stan plików lokalnych oraz wcześniej uruchomione procesy i blokady. Nie zaczynaj od zera, nie powtarzaj potwierdzonych testów bez powodu, nie uruchamiaj drugiego buildu, nie nadpisuj nowszych zmian. Powtórz tylko testy, których ważność zmieniła się wskutek nowych zmian lub niepełnej próby.
+
+### 9.3. Protokół głosowy i przydział pulpitu
+
+Obowiązuje AGENTS.md §19. Dyrygent przypisuje jeden slot UE i jeden slot rzeczywistego fizycznego inputu w danym czasie. Użytkownik może korzystać z komputera poza uzgodnionym slotem fokusu. Agent nadaje istotne komunikaty głosowe SUCCESS, DECISION, BLOCKED, DESKTOP_REQUEST, DESKTOP_RELEASE i CHECKPOINT przez ReMCP, zwięźle i bez spamu. Przy kilku równoległych agentach identyfikuj zadanie. Głos nie jest zgodą na przejęcie pulpitu, zatwierdzeniem wyniku ani zastępstwem raportu w czacie. Brak dostępnego syntezatora nie blokuje niezależnych prac; brak bezpiecznego fokusu blokuje rzeczywisty fizyczny input, nie inne niezależne testy. Nie obniżaj wymagań testów z powodu przerwy.

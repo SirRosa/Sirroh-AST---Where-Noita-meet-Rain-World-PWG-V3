@@ -202,3 +202,47 @@ Stosuj [CONDUCTORS.md](CONDUCTORS.md) na każdym etapie GP-xxx. Jeden Dyrygent k
 
 ## 18. DEC-014 — zakończenie GP-000
 **DEC-014 — 2026-11-29 (decyzja użytkownika):** GP-000 zaakceptowany jako audyt zakończony z istniejącymi usterkami i niepełnym pokryciem testów. Użytkownik świadomie akceptuje odstępstwo od pełnej bramki G (E-BASE i E-D02 FAIL); nie zamieniamy historycznych FAIL/BLOCKED/NOT_RUN na PASS. Nie poświęcamy kolejnych etapów na osobne naprawy PWG v2 tylko po to, aby zaliczyć baseline. PWG v3 ma być zaprojektowany lepiej, bez dziedziczenia wadliwej architektury v2. Wykryte defekty pozostają otwartymi referencjami i wymaganiami regresji dla nowych systemów. Ochrona v2, produkcyjnych zapisów, backupu i opt-in nadal obowiązuje. Ewentualna konieczna zmiana współdzielonego kodu AST wymaga uzasadnienia, celowanego checkpointu, uzgodnienia zakresu oraz rzeczywistej regresji v2. Użytkownik zatwierdza przejście do planowania GP-010 przez nowego Dyrygenta; bramki GP-010 i dalszych etapów nie zostają zniesione.
+
+## 19. Powiadomienia głosowe, fokus pulpitu i checkpointy — obowiązkowe
+
+Ustalenie użytkownika z 2026-11-29. Obowiązuje wykonawców i Dyrygentów. Szczegóły cyklu pracy: CONDUCTORS.md §9.
+
+### 19.1. Powiadomienia głosowe przez ReMCP
+
+Wysyłaj krótkie komunikaty syntetycznej mowy po polsku na komputer użytkownika, przez ReMCP, wyłącznie przy istotnych zdarzeniach:
+
+| Zdarzenie | Komunikat (przykład; dodaj ID zadania, jeśli pomaga rozróżnić agentów) |
+|---|---|
+| SUCCESS — rzeczywiście zakończone zadanie | „Zakończyłem pracę. Oczekuję dalszych instrukcji.” |
+| DECISION — niezbędna decyzja użytkownika | „Potrzebuję Twojej decyzji, aby kontynuować pracę.” |
+| BLOCKED — błąd blokujący dalszą pracę | „Wystąpił błąd uniemożliwiający dalszą pracę.” |
+| DESKTOP_REQUEST — potrzebna kontrola pulpitu | „Potrzebuję kontroli nad pulpitem. Proszę potwierdź gotowość.” |
+| DESKTOP_RELEASE — rzeczywiste zwolnienie pulpitu | „Zakończyłem testy sterowania. Możesz korzystać z komputera.” |
+| CHECKPOINT — przerwa z możliwością wznowienia | „Zapisałem postęp. Napisz kontynuuj, aby wznowić pracę.” |
+
+Nie sygnalizuj każdej kompilacji, każdego błędu możliwego do samodzielnej naprawy ani każdego krótkiego postępu. Jedno zdarzenie = jeden komunikat; przy zbiegu zdarzeń połącz treść w jeden krótki komunikat, bez mylącego SUCCESS dla PARTIAL/BLOCKED. Nie powtarzaj zapętlonych alertów ani standardowych dźwięków Windows. Tekst w czacie jest zawsze nadrzędnym kanałem informacji; głos nie zastępuje raportu ani potwierdzenia użytkownika.
+
+Do czasu wdrożenia przez użytkownika nowego systemu syntezy używaj wbudowanego syntezatora Windows, preferując zainstalowany polski głos Microsoft Paulina. Wcześniejszy test ReMCP raportował wykonanie mowy, ale słyszalność nie została niezależnie potwierdzona. Przykład PowerShell do wykonania przez ReMCP (nie wymaga uruchamiania Narratora ani przejęcia fokusu):
+~~~powershell
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+try {
+    $v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pl-PL' } | Sort-Object -Property @{Expression={ $_.VoiceInfo.Name -notlike '*Paulina*' }}
+    $voice = $v | Select-Object -First 1
+    if (-not $voice) { throw 'Brak dostępnego polskiego głosu SAPI' }
+    $s.SelectVoice($voice.VoiceInfo.Name)
+    $s.Speak('Zakończyłem pracę. Oczekuję dalszych instrukcji.')
+} finally { $s.Dispose() }
+~~~
+Sprawdź dostępność urządzenia i rzeczywisty wynik polecenia. Nie zmieniaj głośności systemowej, domyślnego urządzenia audio ani konfiguracji Narratora. W razie braku głosu, błędu ReMCP lub niedostępnego dźwięku zgłoś to tekstowo i kontynuuj, o ile właściwe zadanie jest możliwe; nie odtwarzaj zastępczych systemowych beepów. Nie deklaruj, że użytkownik usłyszał komunikat, jeśli nie potwierdził. Nie modyfikuj nowego systemu syntezy ani nie instaluj zależności bez osobnego polecenia.
+
+### 19.2. Wyłączny slot pulpitu dla real input
+
+- Prace na GitHubie, odczyty, kompilacje, testy headless i inne operacje niewymagające aktywnego okna nie wymagają oddania pulpitu. Nie odbieraj fokusu użytkownikowi bez potrzeby. Slot lokalnego UE i ochrona danych nadal obowiązują niezależnie od fokusu.
+- Przed testem wymagającym aktywnego okna, fizycznej klawiatury/myszy lub wiarygodnego przechwytywania obrazu poproś w czacie o kontrolę pulpitu i nadaj DESKTOP_REQUEST. Wskaż oczekiwane okno/okna oraz zakres testu. Poczekaj na jawne potwierdzenie użytkownika (w osobnej odpowiedzi, jeżeli jest potrzebne); nie zakładaj zgody na podstawie samego komunikatu głosowego. Potwierdzenie obejmuje uzgodniony slot, nie każdy kolejny klawisz.
+- W tym slocie użytkownik nie minimalizuje okien testowych ani nie używa klawiatury/myszy. Agent sprawdza PID, HWND i rzeczywisty foreground przed wysłaniem wejścia i po zmianie okna, zwłaszcza host/klient. W razie utraty fokusu zatrzymuje fizyczny input, bezpiecznie zwalnia własne przytrzymane klawisze, zapisuje stan, nie wysyła wejść do obcych okien i nie obchodzi ochrony Windows. Wznawia po odzyskaniu uzgodnionego, zweryfikowanego fokusu; jeśli użytkownik odzyskał pulpit, prosi ponownie o zgodę.
+- Po zakończeniu/bezpiecznym wstrzymaniu testu zwolnij własne wejścia i faktycznie oddaj pulpit; zakończ tylko własne sesje, jeśli wymaga tego zakres. Nadaj DESKTOP_RELEASE i potwierdź to tekstowo. Nie deklaruj zwolnienia, gdy nadal wysyłasz input lub potrzebujesz wyłączności. Nie zamykaj cudzych okien.
+
+### 19.3. Ciągłość pracy
+
+Stosuj cykl około 15 minut na jedną odpowiedź zgodnie z CONDUCTORS.md §9. Zabezpieczaj postęp również wcześniej, po istotnej zmianie lub przed ryzykowną operacją. Przy przekroczeniu budżetu, rozłączeniu lub ryzyku utraty kontekstu priorytetem jest trwały checkpoint, weryfikowalny stan i możliwość wznowienia bez powtarzania zadania. Nie deklaruj automatycznego wznowienia ani monitorowania w tle bez rzeczywistego mechanizmu; samo „Kontynuuj” użytkownika ma wystarczyć do wznowienia.
