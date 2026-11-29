@@ -10,6 +10,7 @@ ap.add_argument("--engine",type=Path,required=True)
 ap.add_argument("--run",required=True)
 ap.add_argument("--commit",required=True)
 ap.add_argument("--dll-sha",required=True)
+ap.add_argument("--phase",choices=("capture","restore"),required=True)
 a=ap.parse_args()
 P=a.project.absolute()
 R=P/"Saved"/"ChatGPT"/"PWGv3"/"GP-010"/a.run/"GP-010-D"
@@ -24,7 +25,7 @@ def guard():
     require(len(before)==3 and now==before,"production save drift")
 guard()
 require(w.shared_digest(DLL)==a.dll_sha and not w.busy(),"DLL mismatch or UE slot occupied")
-OUT=R/"mp-native-01";OUT.mkdir(exist_ok=False)
+OUT=R/("mp-native-01-"+a.phase);OUT.mkdir(exist_ok=False)
 owned=[]
 events=[]
 def log(kind,**data):
@@ -167,71 +168,98 @@ def match_peers(host,client,label,hs,cs):
 job=OwnedJob()
 status="FAIL"
 try:
-    # Supervisor-selected principals are independent of role. Verify PID/nonce
-    # and exact actual server ConnectionId before issuing any grant.
-    A=(uuid.uuid4().hex,uuid.uuid4().hex);B=(uuid.uuid4().hex,uuid.uuid4().hex)
-    world=uuid.uuid4().hex
-    h=launch("host",1,True);w.loopback(h["p"].pid,17783)
-    c=launch("client",1,False)
-    first=cmd(h,"init",world_id=world)
-    session=first["session_id"]
-    bind(h,c,B,"bound-B-client")
-    bind(h,h,A,"bound-A-host")
-    cmd(h,"reset",seed=847,scenario="GP010A_Control",x=-960,z=115)
-    observe(h,"reset-host",lambda s:s["state"]["fixture_ready"] and s["seed"]==847)
-    observe(c,"reset-client",lambda s:s["state"]["fixture_ready"] and s["seed"]==847 and s["state"]["persistence_request_status"]=="DENIED")
-    cmd(h,"mark",connection_id=h["initial"]["player_id"].lower(),marker=101)
-    cmd(h,"mark",connection_id=c["initial"]["player_id"].lower(),marker=202)
-    hs=actual(h,"saved-host",A,101,-960)
-    cs=actual(c,"saved-client",B,202,-760)
-    match_peers(h,c,"before-save",hs,cs)
-    cmd(h,"peer_save",expected="DENIED",connection_id=c["initial"]["player_id"].lower())
-    require(not (c["root"]/"Saved"/"PWGv3Persistence").exists(),"client wrote persistence")
-    v=cmd(h,"save");require(v["lifecycle_complete"] and v["bytes"]>0,"save evidence")
-    old=snapshot(h,world);data=old.read_bytes();sha=hashlib.sha256(data).hexdigest()
-    require(len(data)==v["bytes"],"bytes mismatch")
-    old_connection=c["initial"]["player_id"]
-    close(c)
-    wait(h,lambda s:peer(s,old_connection) is None)
-    c=launch("client",2,False)
-    require(c["initial"]["player_id"]!=old_connection,"reconnect reused connection")
-    bind(h,c,B,"reconnect-bound-B")
-    cs2=actual(c,"reconnected-client",B,202,-760)
-    hs2=actual(h,"reconnect-host",A,101,-960)
-    match_peers(h,c,"reconnect",hs2,cs2)
-    require(cs2["state"]["persistence_request_status"]=="DENIED" or wait(c,lambda s:s["state"]["persistence_request_status"]=="DENIED"),"reconnect client denial")
-    close(c);close(h)
-    require(hashlib.sha256(old.read_bytes()).hexdigest()==sha,"source changed")
-    transfer=dict(source_run=a.run,source_role="host",source_attempt=1,source_session=session,world_id=world,source_pid=h["p"].pid,source_stopped=True,bytes=len(data),sha256=sha,approved_by="local test supervisor",destination_role="host",destination_attempt=2)
-    (OUT/"transfer-approved-private.json").write_text(json.dumps(transfer,indent=2))
-    h=launch("host",2,True);w.loopback(h["p"].pid,17783)
-    c=launch("client",3,False)
-    second=cmd(h,"init",world_id=world);require(second["session_id"]!=session,"session reused")
-    cmd(h,"import",expected="DENIED",bytes_hex=data.hex(),sha256=sha,source_session=uuid.uuid4().hex)
-    cmd(h,"import",bytes_hex=data.hex(),sha256=sha,source_session=session)
-    # Swap principals and reverse grant order across restart.
-    bind(h,h,B,"bound-B-host")
-    bind(h,c,A,"bound-A-client")
-    v=cmd(h,"load");require(v["lifecycle_complete"] and v["bytes"]==len(data),"load evidence")
-    h2=actual(h,"restored-host-B",B,202,-760)
-    c2=actual(c,"restored-client-A",A,101,-960)
-    match_peers(h,c,"restored",h2,c2)
-    for actual_state,source_state in ((h2,cs),(c2,hs)):
-        require(all(abs(actual_state["state"]["position_cm"][k]-source_state["state"]["position_cm"][k])<=1 for k in ("x","z")),"restore position")
-    require(not (c["root"]/"Saved"/"PWGv3Persistence").exists(),"client persistence writer")
-    require(snapshot(h,world).read_bytes()==data and old.read_bytes()==data,"snapshot bytes changed")
-    # Explicit incomplete write in isolated namespace: previous snapshot unchanged,
-    # store either refuses new save or retains the old committed generation.
-    pending=old.parent/"snapshot-2.pwg.pending"
-    require(not pending.exists(),"unexpected pending file")
-    # Test on live destination only, not the historical source.
-    pending=snapshot(h,world).parent/"snapshot-2.pwg.pending"
-    with pending.open("xb") as f:f.write(b"partial")
-    # Expected refusal is determined by the actual core policy.
-    cmd(h,"save",expected="BAD_PATH")
-    require(snapshot(h,world).read_bytes()==data,"prior snapshot lost")
-    close(c);close(h)
-    status="PASS_SCOPED_NATIVE_MP";log("MP_PASS",bytes=len(data),sha256=sha)
+    if a.phase=="capture":
+        # Supervisor-selected principals are independent of role. Verify PID/nonce
+        # and exact actual server ConnectionId before issuing any grant.
+        A=(uuid.uuid4().hex,uuid.uuid4().hex);B=(uuid.uuid4().hex,uuid.uuid4().hex)
+        world=uuid.uuid4().hex
+        h=launch("host",1,True);w.loopback(h["p"].pid,17783)
+        c=launch("client",1,False)
+        cmd(h,"init",expected="BAD_ID",world_id="../invalid")
+        first=cmd(h,"init",world_id=world)
+        session=first["session_id"]
+        # Invalid token and cross-connection grant: no state mutation.
+        cmd(h,"issue",expected="BAD_ID",connection_id=c["initial"]["player_id"].lower(),token="bad",profile_id=B[0],persistent_player_id=B[1])
+        token=secrets.token_hex(32)
+        cmd(h,"issue",connection_id=c["initial"]["player_id"].lower(),token=token,profile_id=B[0],persistent_player_id=B[1])
+        cmd(h,"redeem",expected="DENIED",connection_id=h["initial"]["player_id"].lower(),token=token)
+        cmd(h,"redeem",connection_id=c["initial"]["player_id"].lower(),token=token)
+        cmd(h,"redeem",expected="DENIED",connection_id=c["initial"]["player_id"].lower(),token=token)
+        observe(c,"bound-B-client",lambda s:s["state"]["persistent_player_id"]==B[1])
+        bind(h,h,A,"bound-A-host")
+        cmd(h,"reset",seed=847,scenario="GP010A_Control",x=-960,z=115)
+        observe(h,"reset-host",lambda s:s["state"]["fixture_ready"] and s["seed"]==847)
+        observe(c,"reset-client",lambda s:s["state"]["fixture_ready"] and s["seed"]==847 and s["state"]["persistence_request_status"]=="DENIED")
+        cmd(h,"mark",connection_id=h["initial"]["player_id"].lower(),marker=101)
+        cmd(h,"mark",connection_id=c["initial"]["player_id"].lower(),marker=202)
+        hs=actual(h,"saved-host",A,101,-960)
+        cs=actual(c,"saved-client",B,202,-760)
+        match_peers(h,c,"before-save",hs,cs)
+        cmd(h,"peer_save",expected="DENIED",connection_id=c["initial"]["player_id"].lower())
+        require(not (c["root"]/"Saved"/"PWGv3Persistence").exists(),"client wrote persistence")
+        v=cmd(h,"save");require(v["lifecycle_complete"] and v["bytes"]>0,"save evidence")
+        old=snapshot(h,world);data=old.read_bytes();sha=hashlib.sha256(data).hexdigest()
+        require(len(data)==v["bytes"],"bytes mismatch")
+        old_connection=c["initial"]["player_id"]
+        close(c)
+        wait(h,lambda s:peer(s,old_connection) is None)
+        c=launch("client",2,False)
+        require(c["initial"]["player_id"]!=old_connection,"reconnect reused connection")
+        bind(h,c,B,"reconnect-bound-B")
+        cs2=actual(c,"reconnected-client",B,202,-760)
+        hs2=actual(h,"reconnect-host",A,101,-960)
+        match_peers(h,c,"reconnect",hs2,cs2)
+        require(cs2["state"]["persistence_request_status"]=="DENIED" or wait(c,lambda s:s["state"]["persistence_request_status"]=="DENIED"),"reconnect client denial")
+        close(c);close(h)
+        require(hashlib.sha256(old.read_bytes()).hexdigest()==sha,"source changed")
+        transfer=dict(source_run=a.run,source_role="host",source_attempt=1,source_session=session,world_id=world,source_pid=h["p"].pid,source_stopped=True,bytes=len(data),sha256=sha,approved_by="local test supervisor",destination_role="host",destination_attempt=2)
+        (OUT/"transfer-approved-private.json").write_text(json.dumps(transfer,indent=2))
+        (OUT/"principals-private.json").write_text(json.dumps({"A":A,"B":B},indent=2))
+        status="PASS_SCOPED_MP_CAPTURE";log("MP_CAPTURE_PASS",bytes=len(data),sha256=sha)
+    else:
+        prior=R/"mp-native-01-capture"
+        transfer=json.loads((prior/"transfer-approved-private.json").read_text())
+        principals=json.loads((prior/"principals-private.json").read_text())
+        A=tuple(principals["A"]);B=tuple(principals["B"])
+        hs=json.loads((prior/"saved-host.json").read_text());cs=json.loads((prior/"saved-client.json").read_text())
+        summary=json.loads((prior/"summary.json").read_text())
+        require(summary["status"]=="PASS_SCOPED_MP_CAPTURE" and not summary["remaining_owned"],"source not verified")
+        require(transfer["source_attempt"]==1 and transfer["source_run"]==a.run and transfer["source_role"]=="host" and transfer["source_stopped"],"source manifest")
+        require(any(x["role"]=="host" and x["attempt"]==1 and x["pid"]==transfer["source_pid"] and x["exit"]==0 for x in summary["attempts"]),"source process proof")
+        world=transfer["world_id"];session=transfer["source_session"]
+        require(re.fullmatch(r"[a-f0-9]{32}",world) and re.fullmatch(r"[a-f0-9]{32}",session),"invalid transfer IDs")
+        old=BASE/"host"/"1"/"Saved"/"PWGv3Persistence"/"v1"/world/"snapshot-1.pwg"
+        safe(old);data=old.read_bytes();sha=hashlib.sha256(data).hexdigest()
+        require(sha==transfer["sha256"] and len(data)==transfer["bytes"] and data.splitlines()[2:4]==[world.encode(),session.encode()],"source integrity")
+        (OUT/"transfer-approved-private.json").write_text(json.dumps(transfer,indent=2))
+        h=launch("host",2,True);w.loopback(h["p"].pid,17783)
+        c=launch("client",3,False)
+        second=cmd(h,"init",world_id=world);require(second["session_id"]!=session,"session reused")
+        cmd(h,"import",expected="DENIED",bytes_hex=data.hex(),sha256=sha,source_session=uuid.uuid4().hex)
+        cmd(h,"import",bytes_hex=data.hex(),sha256=sha,source_session=session)
+        # Swap principals and reverse grant order across restart.
+        bind(h,h,B,"bound-B-host")
+        bind(h,c,A,"bound-A-client")
+        v=cmd(h,"load");require(v["lifecycle_complete"] and v["bytes"]==len(data),"load evidence")
+        h2=actual(h,"restored-host-B",B,202,-760)
+        c2=actual(c,"restored-client-A",A,101,-960)
+        match_peers(h,c,"restored",h2,c2)
+        for actual_state,source_state in ((h2,cs),(c2,hs)):
+            require(all(abs(actual_state["state"]["position_cm"][k]-source_state["state"]["position_cm"][k])<=1 for k in ("x","z")),"restore position")
+        require(not (c["root"]/"Saved"/"PWGv3Persistence").exists(),"client persistence writer")
+        require(snapshot(h,world).read_bytes()==data and old.read_bytes()==data,"snapshot bytes changed")
+        # Explicit incomplete write in isolated namespace: previous snapshot unchanged,
+        # store either refuses new save or retains the old committed generation.
+        pending=old.parent/"snapshot-2.pwg.pending"
+        require(not pending.exists(),"unexpected pending file")
+        # Test on live destination only, not the historical source.
+        pending=snapshot(h,world).parent/"snapshot-2.pwg.pending"
+        with pending.open("xb") as f:f.write(b"partial")
+        # Expected refusal is determined by the actual core policy.
+        cmd(h,"save",expected="BAD_PATH")
+        require(snapshot(h,world).read_bytes()==data,"prior snapshot lost")
+        close(c);close(h)
+        status="PASS_SCOPED_NATIVE_MP";log("MP_PASS",bytes=len(data),sha256=sha)
 except BaseException as e:
     log("failure",error=repr(e));traceback.print_exc()
 finally:
@@ -244,4 +272,4 @@ finally:
         attempts=[dict(pid=q["p"].pid,role=q["role"],attempt=q["attempt"],exit=q["p"].poll()) for q in owned],physical_input=False,hud=False)
     (OUT/"summary.json").write_text(json.dumps(summary,indent=2))
     print(json.dumps(summary),flush=True)
-require(status=="PASS_SCOPED_NATIVE_MP","MP test failed")
+require(status==("PASS_SCOPED_MP_CAPTURE" if a.phase=="capture" else "PASS_SCOPED_NATIVE_MP"),"MP test failed")
