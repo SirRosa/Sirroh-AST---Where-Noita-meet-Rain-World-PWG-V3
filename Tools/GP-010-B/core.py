@@ -6,8 +6,15 @@ from pathlib import Path
 ROLES = ("standalone", "host", "client")
 VERSION = 1
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
-MAP = re.compile(r"/Game/[A-Za-z0-9_/]+\Z")
+MAP = re.compile(r"/[A-Za-z0-9_]+/[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
+# E2 integrity.py writer scope, plus A/D any new writer paths.
+KNOWN_WRITERS = ("Saved/SaveGames","Saved/Config","Saved/Autosaves","Saved/DebugMenu",
+                 "Saved/Ludus","Saved/LudusCache","Saved/.Aura","Saved/SourceControl","Saved/Collections")
+META_SUFFIXES = {".uasset",".umap",".uexp",".ubulk",".cpp",".h",".hpp",".cs",".inl",
+                 ".ini",".py",".ps1",".uplugin",".uproject",".dll",".exe",".modules",".target",".lib",".pdb"}
+META_SKIP = {"intermediate","deriveddatacache","__pycache__",".git",".vs"}
+
 
 def require(ok, reason):
     if not ok:
@@ -62,6 +69,7 @@ def role_root(root, role, attempt):
 def validate_config(c):
     require(c["version"] == VERSION, "contract version")
     token(c["run_id"]); token(c["scenario"]); token(c["build"]["id"])
+    require(isinstance(c["bindings"], list) and c["bindings"] and len(set(c["bindings"]))==len(c["bindings"]), "actual binding list required")
     require(re.fullmatch(r"[a-f0-9]{40}", c["build"]["commit"]), "commit must be full SHA")
     require(MAP.fullmatch(c["map"]), "explicit map package")
     require(type(c["seed"]) is int and -(2**31) <= c["seed"] < 2**31, "seed")
@@ -70,12 +78,14 @@ def validate_config(c):
     require(0 < c["ready_timeout_s"] <= 600 and 0 < c["session_timeout_s"] <= 7200, "timeouts")
     require(c["build"]["files"], "no build hashes")
     require(all(HEX.fullmatch(v) for v in c["build"]["files"].values()), "invalid build hash")
-    require(c["protected_paths"], "no production/writer paths")
+    require(isinstance(c["protected_paths"], list), "protected paths must be list")
+    require(c["build"]["engine_version"]=="5.8.1" and c["build"]["changelist"]==56057345, "B1 baseline engine mismatch")
     require(c["isolation_approval"]["approved"] is True and
             c["isolation_approval"]["commit"] == c["build"]["commit"] and
             c["isolation_approval"]["map"] == c["map"] and
             c["isolation_approval"]["run_id"] == c["run_id"] and
-            bool(c["isolation_approval"]["evidence"]), "missing pre-BeginPlay isolation proof")
+            bool(c["isolation_approval"]["evidence"]) and
+            HEX.fullmatch(c["isolation_approval"]["sha256"]), "missing pre-BeginPlay isolation proof")
     require(c["exclusive_desktop"] is True, "exclusive input slot required")
     return c
 
@@ -88,9 +98,10 @@ def argv(c, exe, project_file, root, role, nonce):
             "-Port="+str(c["port"]), "-csvGpuStats", "-nosplash",
             "-PWGv3Harness", "-PWGv3Run="+c["run_id"], "-PWGv3Role="+role,
             "-PWGv3Seed="+str(c["seed"]), "-PWGv3Scenario="+c["scenario"],
-            "-PWGv3Nonce="+nonce, "-PWGv3Evidence="+str(root/"bridge")]
+            "-PWGv3Nonce="+nonce, "-PWGv3Commit="+c["build"]["commit"],
+            "-PWGv3Build="+c["build"]["id"], "-PWGv3Evidence="+str(root/"bridge")]
 
-def inventory(project, paths):
+def inventory(project, paths, hash_fn=digest):
     result = {}
     for rel in sorted(set(paths)):
         p = child(Path(project)/rel, project)
@@ -100,7 +111,7 @@ def inventory(project, paths):
             for f in ([p] if p.is_file() else sorted(p.rglob("*"))):
                 clean_path(f)
                 if f.is_file():
-                    a=f.stat(); h=digest(f); b=f.stat()
+                    a=f.stat(); h=hash_fn(f); b=f.stat()
                     require((a.st_size,a.st_mtime_ns)==(b.st_size,b.st_mtime_ns), "unstable protected file")
                     result[str(f.relative_to(project))]={"bytes":b.st_size,"sha256":h}
     return result
@@ -158,6 +169,8 @@ class Input:
         self.focus()
         if down:
             require(code not in self.held, "duplicate down")
+            self.b.pre_down(code) # reject physical key already held before taking ownership
+            self.focus()
             self.held.append(code) # track before OS call, even on ambiguous delivery
         else:
             require(code in self.held, "up without down")
@@ -239,9 +252,91 @@ def verdict(e):
     if e.get("fault"): return "FAIL"
     if not all(e.get(k) for k in ("input_events","before","during","after","actual_state","expected","oracle")):
         return "BLOCKED"
+    # The supervisor supplies actual computed conditions, never bridge-supplied verdicts.
     return "PASS" if e["oracle"]=="MATCH" else "FAIL"
 
 def evidence_index(root):
     root=clean_path(root)
     return [{"path":str(p.relative_to(root)),"bytes":p.stat().st_size,"sha256":digest(p)}
             for p in sorted(root.rglob("*")) if p.is_file() and p.name!="index.json" and child(p,root)]
+
+def metadata(project):
+    project=clean_path(project); result={}
+    for name in ("Source","Config","Content","Plugins","Binaries"):
+        base=project/name
+        if not base.exists():continue
+        for parent,dirs,files in os.walk(base,followlinks=False):
+            parent=Path(parent);clean_path(parent)
+            dirs[:]=sorted(d for d in dirs if d.lower() not in META_SKIP)
+            for d in dirs:clean_path(parent/d)
+            for f in files:
+                p=parent/f
+                if p.suffix.lower() not in META_SUFFIXES:continue
+                clean_path(p);s=p.stat()
+                result[str(p.relative_to(project))]=[s.st_size,s.st_mtime_ns]
+    for p in project.glob("*.uproject"):
+        clean_path(p);s=p.stat();result[str(p.relative_to(project))]=[s.st_size,s.st_mtime_ns]
+    return result
+
+def state_check(record,c,role,pid,nonce,previous=-1):
+    for k,v in {"version":VERSION,"run_id":c["run_id"],"role":role,"pid":pid,"nonce":nonce,
+                "map":c["map"],"seed":c["seed"],"scenario":c["scenario"],
+                "commit":c["build"]["commit"],"build_id":c["build"]["id"]}.items():
+        require(record.get(k)==v,"state mismatch: "+k)
+    require(type(record["seq"]) is int and record["seq"]>previous,"stale state")
+    require(record["phase"]=="gameplay" and record["possessed"] is True and record["input_enabled"] is True,
+            "state not gameplay")
+    require(bool(record["player_id"]) and bool(record["pawn_id"]) and isinstance(record["state"],dict),
+            "missing actual player/pawn/state")
+    return record
+
+def get_field(obj,path):
+    require(isinstance(path,list) and path and all(isinstance(k,str) and k for k in path),"invalid field")
+    for k in path:
+        require(isinstance(obj,dict) and k in obj,"missing oracle field: "+k)
+        obj=obj[k]
+    return obj
+
+def evaluate(expected, states):
+    """External oracle; runtime bridge emits observations only, never expected results."""
+    require(isinstance(expected,list) and expected,"missing conditions")
+    results=[]
+    for rule in expected:
+        value=get_field(states[rule["at"]],rule["path"]);op=rule["op"]
+        if op=="eq": ok=type(value)==type(rule["value"]) and value==rule["value"]
+        elif op in ("range","delta_range"):
+            require(type(value) in (int,float) and math.isfinite(value),"non-numeric actual")
+            if op=="delta_range":
+                prior=get_field(states[rule.get("from","before")],rule["path"])
+                require(type(prior) in (int,float) and math.isfinite(prior),"non-numeric baseline")
+                value-=prior
+            require(all(type(rule[k]) in (int,float) and math.isfinite(rule[k]) for k in ("min","max"))
+                    and rule["min"]<=rule["max"],"invalid range")
+            ok=rule["min"]<=value<=rule["max"]
+        else:raise RuntimeError("unsupported oracle")
+        results.append({"rule":rule,"actual":value,"match":ok})
+    return {"oracle":"MATCH" if all(x["match"] for x in results) else "MISMATCH","conditions":results}
+
+def metric_records(records,role,nonce,phase,interval_id):
+    """Bridge metric JSONL; per-peer series are never collapsed across peers."""
+    groups={}; rejected=0
+    for row in records:
+        if row.get("role")!=role or row.get("nonce")!=nonce or row.get("interval_id")!=interval_id:
+            continue
+        if row.get("phase")!=phase:
+            rejected+=1;continue
+        name=row.get("metric");v=row.get("value")
+        if name not in REQUIRED_METRICS or type(v) not in (int,float) or not math.isfinite(v):
+            rejected+=1;continue
+        if name.startswith("Peer") and not row.get("peer_id"):
+            rejected+=1;continue
+        if v<0 and name!="YDriftCm":
+            rejected+=1;continue
+        groups.setdefault((row.get("peer_id") or "local",name),[]).append(v)
+    peers={}
+    for (peer,name),samples in groups.items():peers.setdefault(peer,{})[name]=stats(samples)
+    return {"phase":phase,"role":role,"interval_id":interval_id,"rejected":rejected,
+            "local":{k:peers.get("local",{}).get(k,NA("no matching observation")) for k in REQUIRED_METRICS if not k.startswith("Peer")},
+            "per_peer":{k:{m:vs.get(m,NA("no matching peer observation")) for m in REQUIRED_METRICS if m.startswith("Peer")}
+                        for k,vs in peers.items() if k!="local"},
+            "network_status":"MEASURED" if any(k!="local" for k in peers) else NA("no per-peer samples")}

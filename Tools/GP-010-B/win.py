@@ -4,6 +4,7 @@ from ctypes import wintypes as W
 import subprocess, json
 from pathlib import Path
 from core import require
+import hashlib, os, time
 
 class Mouse(C.Structure):
     _fields_=[("dx",W.LONG),("dy",W.LONG),("data",W.DWORD),("flags",W.DWORD),("time",W.DWORD),("extra",C.c_size_t)]
@@ -81,6 +82,10 @@ class Windows:
         if len(code)==1 and code in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789":return ord(code)
         if code.startswith("F") and code[1:].isdigit() and 1<=int(code[1:])<=12:return 111+int(code[1:])
         raise RuntimeError("unsupported physical key: "+code)
+    def pre_down(self,code):
+        vk={"MOUSE_LEFT":1,"MOUSE_RIGHT":2,"MOUSE_MIDDLE":4}.get(code)
+        if vk is None:vk=self.vk(code)
+        require(not self.u.GetAsyncKeyState(vk)&0x8000,"key/button already physically held")
     def send(self,code,down):
         event=Event()
         if code in ("MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE"):
@@ -91,7 +96,6 @@ class Windows:
             vk=self.vk(code)
             flags=(0 if down else 2) | (1 if code in ("UP","DOWN","LEFT","RIGHT") else 0)
             event.type=1;event.value.ki=Key(vk,0,flags,0,0)
-        if down: require(not self.u.GetAsyncKeyState(vk)&0x8000,"key/button already physically held")
         require(self.u.SendInput(1,C.byref(event),C.sizeof(event))==1,"SendInput rejected")
     def capture(self,h,path):
         from PIL import ImageGrab
@@ -120,3 +124,48 @@ class Windows:
     def memory(self,pid):
         raw=self.ps("Get-Process -Id %d -ErrorAction Stop | Select-Object WorkingSet64,PrivateMemorySize64 | ConvertTo-Json -Compress"%pid)
         return json.loads(raw)
+
+    def busy(self):
+        return self.ps("Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^(UnrealEditor.*|UnrealBuildTool|ShaderCompileWorker|AST_V1_18.*|MSBuild|cl)\.exe$' -or ($_.Name -eq 'dotnet.exe' -and $_.CommandLine -match 'UnrealBuildTool')} | Select-Object ProcessId,Name | ConvertTo-Json -Compress")
+    def shared_digest(self,path):
+        import msvcrt
+        k=C.WinDLL("kernel32",use_last_error=True)
+        k.CreateFileW.argtypes=[W.LPCWSTR,W.DWORD,W.DWORD,W.LPVOID,W.DWORD,W.DWORD,W.HANDLE]
+        k.CreateFileW.restype=W.HANDLE
+        for _ in range(8):
+            handle=k.CreateFileW(str(path),0x80000000,7,None,3,0x08000000,None)
+            if handle!=C.c_void_p(-1).value:
+                with os.fdopen(msvcrt.open_osfhandle(handle,os.O_RDONLY|os.O_BINARY),"rb") as f:
+                    return hashlib.file_digest(f,"sha256").hexdigest()
+            time.sleep(.15)
+        raise OSError(C.get_last_error(),"shared read failed")
+
+class BasicLimit(C.Structure):
+    _fields_=[("process_time",C.c_longlong),("job_time",C.c_longlong),("flags",W.DWORD),
+              ("min_ws",C.c_size_t),("max_ws",C.c_size_t),("active_limit",W.DWORD),
+              ("affinity",C.c_size_t),("priority",W.DWORD),("scheduling",W.DWORD)]
+class IoCounters(C.Structure):
+    _fields_=[(s,C.c_ulonglong) for s in ("read_ops","write_ops","other_ops","read_bytes","write_bytes","other_bytes")]
+class ExtendedLimit(C.Structure):
+    _fields_=[("basic",BasicLimit),("io",IoCounters),("process_mem",C.c_size_t),
+              ("job_mem",C.c_size_t),("peak_process",C.c_size_t),("peak_job",C.c_size_t)]
+class OwnedJob:
+    """Kill-on-close scoped to only children assigned through their original handles."""
+    def __init__(self):
+        self.k=C.WinDLL("kernel32",use_last_error=True)
+        for name,args,ret in [("CreateJobObjectW",[W.LPVOID,W.LPCWSTR],W.HANDLE),
+            ("SetInformationJobObject",[W.HANDLE,C.c_int,W.LPVOID,W.DWORD],W.BOOL),
+            ("AssignProcessToJobObject",[W.HANDLE,W.HANDLE],W.BOOL),
+            ("CloseHandle",[W.HANDLE],W.BOOL)]:
+            f=getattr(self.k,name);f.argtypes=args;f.restype=ret
+        self.h=self.k.CreateJobObjectW(None,None)
+        require(self.h,"CreateJobObject failed")
+        info=ExtendedLimit();info.basic.flags=0x2000
+        if not self.k.SetInformationJobObject(self.h,9,C.byref(info),C.sizeof(info)):
+            self.close();raise OSError(C.get_last_error(),"job kill-on-close unavailable")
+    def add(self,p):
+        require(p.poll() is None,"process already exited")
+        require(self.k.AssignProcessToJobObject(self.h,int(p._handle)),"job assignment failed")
+    def close(self):
+        if self.h:
+            require(self.k.CloseHandle(self.h),"CloseHandle job failed");self.h=None
