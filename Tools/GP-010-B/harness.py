@@ -91,27 +91,35 @@ class Run:
         for k in self.c["bindings"]:
             if k not in ("MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE"):self.backend.vk(k)
         self.before={"saves":self.protected(False),"writers":self.protected(True),"metadata":metadata(self.project)}
+        self.last_full=time.monotonic()
+        # The saves inventory was read before the longer full scan, so leave
+        # last_save due for a fresh fast guard before any actual input.
         write_json(self.root/"before-private.json",self.before)
         self.job=OwnedJob()
         self.event("preflight",status="PASS",proof=self.c["isolation_approval"]["sha256"])
-    def guard(self,full=False,allow_exit=False):
-        require(time.monotonic()<self.deadline,"session timeout")
-        require(not (self.root/"stop.flag").exists(),"stop requested")
-        if not allow_exit:
-            for role,x in self.children.items():
-                require(x["process"].poll() is None,"owned process exited: "+role+" "+str(x["process"].returncode))
-        now=time.monotonic()
-        if self.before and (full or now-self.last_save>=.5):
+    def guard(self,full=False,allow_exit=False,input_held=False):
+        def control():
+            require(time.monotonic()<self.deadline,"session timeout")
+            require(not (self.root/"stop.flag").exists(),"stop requested")
+            if not allow_exit:
+                for role,x in self.children.items():
+                    require(x["process"].poll() is None,"owned process exited: "+role+" "+str(x["process"].returncode))
+        control()
+        if self.before and (full or time.monotonic()-self.last_save>=.5):
             t=time.perf_counter();cpu=time.process_time()
             require(self.protected(False)==self.before["saves"],"production saves changed")
-            self.last_save=now
+            self.last_save=time.monotonic()
             self.event("guard_cost",scope="saves",wall_ms=(time.perf_counter()-t)*1000,cpu_ms=(time.process_time()-cpu)*1000)
-        if self.before and (full or now-self.last_full>=15):
+        if self.before and (full or time.monotonic()-self.last_full>=15):
+            # A full scan can take seconds on the real project. Fail closed
+            # before blocking with owned downs; Input.hold finally releases.
+            require(not input_held,"full integrity audit due during held input; abort before scan")
             t=time.perf_counter();cpu=time.process_time()
             require(self.protected(True)==self.before["writers"],"production writer changed")
             require(metadata(self.project)==self.before["metadata"],"protected project metadata changed")
-            self.last_full=now
+            self.last_full=time.monotonic()
             self.event("guard_cost",scope="writers_metadata",wall_ms=(time.perf_counter()-t)*1000,cpu_ms=(time.process_time()-cpu)*1000)
+        control()
         self.heartbeat()
     def launch(self,role):
         require(role in ROLES and role not in self.children,"role already active")
@@ -173,7 +181,8 @@ class Run:
             e={"role":role,"attempt":x["attempt"],**e}
             e={"utc":utc(),"mono_ns":time.monotonic_ns(),**e}
             self.inputs.append(e);self.event("input_trace",**{"event":e})
-        return Input(self.backend,p,h,record,self.guard)
+        inp=Input(self.backend,p,h,record,lambda:self.guard(input_held=bool(inp.held)))
+        return inp
     def sample(self,role,inp,phase,path,capture=True,wait_ready_epoch=None):
         x=self.children[role];p=x["process"]
         deadline=time.monotonic()+(self.c["ready_timeout_s"] if wait_ready_epoch is not None else 3)

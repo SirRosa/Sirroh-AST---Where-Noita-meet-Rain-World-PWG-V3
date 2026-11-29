@@ -289,18 +289,27 @@ def evidence_index(root):
 
 def metadata(project):
     project=clean_path(project); result={}
+    def walk_error(error):
+        raise error
     for name in ("Source","Config","Content","Plugins","Binaries"):
         base=project/name
         if not base.exists():continue
-        for parent,dirs,files in os.walk(base,followlinks=False):
-            parent=Path(parent);clean_path(parent)
+        clean_path(base)
+        for parent,dirs,files in os.walk(base,followlinks=False,onerror=walk_error):
+            # Validate the full directory ancestry once per batch, not once per
+            # asset. Reject every candidate file's own reparse/symlink stat.
+            # Like the original polling audit, this is not a kernel I/O lock.
+            parent=clean_path(parent)
             dirs[:]=sorted(d for d in dirs if d.lower() not in META_SKIP)
             for d in dirs:clean_path(parent/d)
             for f in files:
                 p=parent/f
                 if p.suffix.lower() not in META_SUFFIXES:continue
-                clean_path(p);s=p.stat()
+                s=p.lstat()
+                require(not stat.S_ISLNK(s.st_mode) and not
+                        (getattr(s,"st_file_attributes",0)&0x400),"symlink/reparse point")
                 result[str(p.relative_to(project))]=[s.st_size,s.st_mtime_ns]
+            clean_path(parent)
     for p in project.glob("*.uproject"):
         clean_path(p);s=p.stat();result[str(p.relative_to(project))]=[s.st_size,s.st_mtime_ns]
     return result

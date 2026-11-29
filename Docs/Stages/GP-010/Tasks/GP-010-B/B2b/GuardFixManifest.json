@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "task": "GP-010-B2b guard scheduling correction",
+  "base": "2d3726c43d3ac24758cc2dba3c79a6b3bcbf9589",
+  "historical_b2a": "d963ee63d8a477b2d521a873597bed5b01a91f84",
+  "status": "CANDIDATE_OFFLINE_ONLY; no live approval",
+  "files": [
+    {
+      "repo_path": "Tools/GP-010-B/core.py",
+      "stage_target": "core.py",
+      "bytes": 21733,
+      "sha256": "c316044096c31eab9c554a9062574efba6dfc419b5a9853c7e4e9ad855fa9936",
+      "git_blob": "860475c6f80cbc00e13d396f7f399618c6af2799"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/win.py",
+      "stage_target": "win.py",
+      "bytes": 16867,
+      "sha256": "97dc1c45b62b824b34c078f2200a8567e5cc7f3259dc6df527652ff6f001eb4d",
+      "git_blob": "16ca4886490953c41706edf133ad979ba9a8d6e3"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/harness.py",
+      "stage_target": "harness.py",
+      "bytes": 28704,
+      "sha256": "b5aab8146083232ce19e6b45a54a65343872c736faa07788c3bd4650c48a7724",
+      "git_blob": "9eb56184bf66cee889a17d647a9449a93ac13bc9"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/test_offline.py",
+      "stage_target": "test_offline.py",
+      "bytes": 16774,
+      "sha256": "04af6fd700538c61bebf14628f36af18146023315bc14a0eeae20bc1be3673c7",
+      "git_blob": "39185c3fb24debbb16b0f0d0a7358248ff552a7f"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/stage.py",
+      "stage_target": "stage.py",
+      "bytes": 3263,
+      "sha256": "3649e9130f3cf6459e0e67b7391c6bd484bc155ba7c15ebfed6811fea5899fe5",
+      "git_blob": "1ca707bea66c76b54fcfd77c1bde681d78dae41c"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/b2_bridge.py",
+      "stage_target": "b2_bridge.py",
+      "bytes": 16095,
+      "sha256": "faf389232582ce8477d7013b057394e75d8ee805642b218d7ceb15d688503174",
+      "git_blob": "3e792a61d9a8ce3d5c1c17da6a61aa422d6d1361"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/b2_runtime.py",
+      "stage_target": "b2_runtime.py",
+      "bytes": 45293,
+      "sha256": "49d611dfae5a3f5cf0db61ec80c6b2759e729923c3250214f2cb5a6d4c2108f4",
+      "git_blob": "00bf250ac21bb6f0008012f567213bf18c3a7722"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/test_b2.py",
+      "stage_target": "test_b2.py",
+      "bytes": 14061,
+      "sha256": "f329e5a0c884bf81cae854671f855cc29076c1bed1ebc77c8b1b7ecb7620cc2f",
+      "git_blob": "83517f0759e549567ae816547671ada98f7e01e6"
+    },
+    {
+      "repo_path": "Tools/GP-010-B/test_guard_b2b.py",
+      "stage_target": "test_guard_b2b.py",
+      "bytes": 4939,
+      "sha256": "370e4d5ef7c36a5327d8e6f560a30a304e12dc714d4719e4af05df3245a825a4",
+      "git_blob": "4314827af950d6bd70fefabcd3276c98b3ba7085"
+    },
+    {
+      "repo_path": ".github/workflows/gp010-b-offline.yml",
+      "stage_target": null,
+      "bytes": 1495,
+      "sha256": "5ebf711c55a6f6ae2bfd4956bd2760e8a3070404453df524aed488c2f29a23c8",
+      "git_blob": "69075ea41473ea8f1decedccdd31968a6997c076"
+    }
+  ]
+}

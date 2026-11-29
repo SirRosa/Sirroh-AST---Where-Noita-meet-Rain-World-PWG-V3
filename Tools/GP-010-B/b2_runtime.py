@@ -122,18 +122,27 @@ class B2Run(Run):
 
     def notice_launch(self,role):
         side={"standalone":"okno gry","host":"lewe okno hosta","client":"prawe okno klienta"}[role]
+        # Finish any due full scan before requesting the desktop.
+        self.guard()
         self.backend.voice("Zadanie B dwa. Teraz uruchamiam "+side+". Puść klawiaturę i mysz.")
         self.event("desktop_notice",role=role,voice_completed=True)
         end=time.monotonic()+25
         time.sleep(1.5)
+        last_idle=None
         while time.monotonic()<end:
             self.guard()
-            if self.backend.idle_ms()>=1800:
+            if time.monotonic()>=end:
+                self.event("desktop_idle_timeout",role=role,last_idle_ms=last_idle,guard_overran=True)
+                raise RuntimeError("desktop readiness deadline expired during integrity check; no launch")
+            last_idle=self.backend.idle_ms()
+            if last_idle>=1800:
                 for k in self.c["bindings"]+["SHIFT","CTRL","ALT"]:
                     self.backend.pre_down(k)
+                self.event("desktop_idle_confirmed",role=role,idle_ms=last_idle)
                 return
             time.sleep(.2)
-        raise RuntimeError("user input active; no launch")
+        self.event("desktop_idle_timeout",role=role,last_idle_ms=last_idle,guard_overran=False)
+        raise RuntimeError("desktop idle threshold not confirmed; no launch")
 
     def role_args(self,role,root,nonce):
         args=argv(self.c,self.exe,self.uproject,root,role,nonce)
@@ -439,14 +448,15 @@ class B2Run(Run):
             e={"role":role,"attempt":x["attempt"],"utc":utc(),"mono_ns":time.monotonic_ns(),**e}
             self.inputs.append(e);self.event("input_trace",event=e)
         def guard():
-            self.guard()
+            self.guard(input_held=bool(inp.held))
             if strict:self.verify_full(role)
         def down_guard():
             if strict:self.verify_full(role)
             else:
                 z=self.read_state(role)
                 require(scoped(z,phase),"panel/boot phase no longer valid for input")
-        return Input(self.backend,p,h,record,guard,down_guard)
+        inp=Input(self.backend,p,h,record,guard,down_guard)
+        return inp
 
     def sample(self,role,inp,phase,path,capture=True,wait_ready_epoch=None):
         require(wait_ready_epoch is None,"reset/load must use explicit panel workflow")
