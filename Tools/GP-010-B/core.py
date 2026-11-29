@@ -160,17 +160,23 @@ class Input:
     def __init__(self, backend, process, hwnd, log, check=lambda:None):
         self.b,self.p,self.h,self.log,self.check=backend,process,hwnd,log,check
         self.held=[]
-    def focus(self):
-        self.check()
+    def window_guard(self):
         require(self.p.poll() is None, "process dead")
         require(self.b.owner(self.h)==self.p.pid, "invalid HWND/PID")
         require(self.b.foreground()==self.h, "focus lost")
+    def focus(self):
+        self.window_guard()
+        self.check()
+        self.window_guard()
     def emit(self, code, down):
         self.focus()
         if down:
             require(code not in self.held, "duplicate down")
             self.b.pre_down(code) # reject physical key already held before taking ownership
             self.focus()
+            if code in ("MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE"):
+                self.b.mouse_target(self.h)
+            self.window_guard()
             self.held.append(code) # track before OS call, even on ambiguous delivery
         else:
             require(code in self.held, "up without down")

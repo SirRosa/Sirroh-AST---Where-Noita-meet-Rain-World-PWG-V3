@@ -27,6 +27,7 @@ class Windows:
             ("GetClientRect",[W.HWND,C.POINTER(W.RECT)],W.BOOL),
             ("ClientToScreen",[W.HWND,C.POINTER(W.POINT)],W.BOOL),
             ("SetCursorPos",[C.c_int,C.c_int],W.BOOL),
+            ("GetCursorPos",[C.POINTER(W.POINT)],W.BOOL),
             ("WindowFromPoint",[W.POINT],W.HWND),
             ("GetAncestor",[W.HWND,W.UINT],W.HWND),
             ("PostMessageW",[W.HWND,W.UINT,W.WPARAM,W.LPARAM],W.BOOL),
@@ -72,6 +73,13 @@ class Windows:
         hit=self.u.WindowFromPoint(W.POINT(a+x,b+y))
         require(self.u.GetAncestor(hit,2)==h,"mouse obstructed")
         return a+x,b+y
+    def mouse_target(self,h):
+        p=W.POINT()
+        require(self.u.GetCursorPos(C.byref(p)),"cannot read cursor")
+        x,y,w,z=self.rect(h)
+        require(x<=p.x<x+w and y<=p.y<y+z,"cursor outside owned client")
+        hit=self.u.WindowFromPoint(p)
+        require(self.u.GetAncestor(hit,2)==h,"cursor over foreign/obstructing window")
     def move(self,h,x,y):
         a,b=self.point(h,x,y)
         require(self.u.SetCursorPos(a,b),"cursor move failed")

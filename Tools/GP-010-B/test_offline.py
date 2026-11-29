@@ -23,10 +23,11 @@ class FakeProcess:
         return self.returncode
     def terminate(self):self.terminated+=1;self.returncode=1
 class FakeBackend:
-    def __init__(self):self.h=99;self.pid=42;self.fg=99;self.sent=[];self.physical=set()
+    def __init__(self):self.h=99;self.pid=42;self.fg=99;self.sent=[];self.physical=set();self.mouse_hwnd=99
     def owner(self,h):return self.pid if h==self.h else 0
     def foreground(self):return self.fg
     def pre_down(self,key):require(key not in self.physical,"physical key held")
+    def mouse_target(self,h):require(self.mouse_hwnd==h,"cursor over foreign window")
     def send(self,key,down):self.sent.append((key,down))
 class FakeClock:
     def __init__(self):self.t=0
@@ -115,6 +116,17 @@ class Offline(unittest.TestCase):
     def test_preheld_never_release_foreign_key(self):
         inp,b,events=self.inp();b.physical.add("D")
         with self.assertRaisesRegex(RuntimeError,"physical key"):self.held(inp,["D"],.1)
+        self.assertEqual(b.sent,[])
+    def test_foreign_mouse_target_no_down_or_up(self):
+        inp,b,events=self.inp();b.mouse_hwnd=777
+        with self.assertRaisesRegex(RuntimeError,"cursor over foreign"):
+            self.held(inp,["MOUSE_LEFT"],.1)
+        self.assertEqual(b.sent,[]);self.assertEqual(inp.held,[])
+    def test_focus_changes_during_integrity_check(self):
+        b=FakeBackend()
+        inp,b,events=self.inp(backend=b,check=lambda:setattr(b,"fg",77))
+        with self.assertRaisesRegex(RuntimeError,"focus"):
+            self.held(inp,["D"],.1)
         self.assertEqual(b.sent,[])
     def test_process_crash_during_hold(self):
         proc=FakeProcess();inp,b,events=self.inp(proc=proc)
