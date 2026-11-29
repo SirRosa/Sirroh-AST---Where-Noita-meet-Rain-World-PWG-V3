@@ -1,0 +1,139 @@
+{
+  "run": "20261129-GP010C2-01",
+  "status": "CHECKPOINT_PARTIAL",
+  "base": "3aa308d7d1a4e5446c1d9b32980ed05423067e6b",
+  "branch": "work/gp-010-c2",
+  "runtime_build_commit": "e9258ada1db960d2f043632d58d0d699831c44cf",
+  "dll_sha256": "b5d2a0ecba3e41e0e17db256f5eecb5bd9eff027add45a1150559374d34b874c",
+  "source_blobs": {
+    "cpp": "05cbd7334754789c1cc65a1f33d52e76d8691d19",
+    "header": "2f0cd41cc42644ba8afe59bb79789bc0924687e6"
+  },
+  "ui_metadata_correction": {
+    "historical_run": "20261129-GP010C-01",
+    "historical_manifest": "final-artifacts-private.json",
+    "old_git_blob": "0dc8a52e019fa343b2d7acbf397e4edacbf6cfa4",
+    "correct_git_blob": "fc365214b0a5498607014c12068c0a3553d724b3",
+    "local_verified": true,
+    "historical_evidence_modified": false
+  },
+  "preflight": {
+    "protected_count": 2272,
+    "diff_from_C1": 0,
+    "production_saves_match": true
+  },
+  "python": {
+    "version": "3.12.10",
+    "bits": 64,
+    "pillow": "13.0.0",
+    "isolated_outside_project": true
+  },
+  "negative": {
+    "initial_runner_exit": 1,
+    "initial_no_opt_in": {
+      "pid": 12220,
+      "forced": true,
+      "exit": 1,
+      "status": "FAIL_TIMEOUT"
+    },
+    "clean_denials": [
+      {
+        "case": "wrong-expected",
+        "pid": 15220,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "bad-attempt",
+        "pid": 24188,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "bad-role",
+        "pid": 5256,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "wrong-bridge",
+        "pid": 14632,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "client-host",
+        "pid": 8388,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "standalone-listen",
+        "pid": 23972,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      },
+      {
+        "case": "no-opt-in-retry",
+        "pid": 13712,
+        "exit": 0,
+        "controlled_request": true,
+        "clean_shutdown": true,
+        "no_activation": true,
+        "no_bridge_or_save": true,
+        "production_saves_match": true,
+        "fatal": false,
+        "forced": false,
+        "status": "PASS_SCOPED"
+      }
+    ]
+  },
+  "positive": "NOT_RUN",
+  "SP": "NOT_RUN",
+  "MP": "NOT_RUN",
+  "lifecycle": "NOT_RUN",
+  "bridge_runtime": "NOT_RUN",
+  "approval_json": false
+}
