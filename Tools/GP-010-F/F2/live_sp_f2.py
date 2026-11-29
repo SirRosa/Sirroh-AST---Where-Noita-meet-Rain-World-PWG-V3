@@ -187,6 +187,7 @@ def probe_move(label,key,duration=2.5):
     dx=max(abs(pos(x["sample"])["x"]-pos(b)["x"]) for x in samples)
     dy=max(abs(pos(x["sample"])["y"]) for x in samples)
     log("movement_probe",label=label,key=key,dx=dx,y_max=dy,hold_s=released-down,samples=len(during),
+        clearance_before=b["state"].get("capsule_clearance_100cm_lift2cm"),
         before=pos(b),after=pos(z),pawn_epoch=z["pawn_epoch"],ready_epoch=z["ready_epoch"],observed=dx>10 and dy<=1)
     return dx>10 and dy<=1
 def move(label):
@@ -329,6 +330,10 @@ try:
         log("movement_differential",baseline=[b1,b2],after_panel=[p1,p2],after_reset=[r1,r2],changed_start=[x1,x2])
         require((b1 or b2) and (p1 or p2) and (r1 or r2) and (x1 or x2),"physical movement differential failed")
     else:
+        time.sleep(3)
+        require(probe_move("baseline-d","D") and probe_move("baseline-a","A"),"initial physical input failed")
+        toggle(True,"plain-open");toggle(False,"plain-close")
+        require(probe_move("after-panel-d","D") and probe_move("after-panel-a","A"),"plain close physical input failed")
         toggle(True,"panel-open")
         click("Save",240,272,"ephemeral-save-denied",lambda s:"DISABLED" in panel(s)["status"])
         click("Load",402,272,"ephemeral-load-denied",lambda s:"DISABLED" in panel(s)["status"])
