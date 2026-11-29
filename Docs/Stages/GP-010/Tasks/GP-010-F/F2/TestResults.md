@@ -1,0 +1,11 @@
+# F2 interim results
+- Preflight: PASS_SCOPED, 17/17 D2 sources, exact DLL, engine CL, 3/3 production saves.
+- UBT/UHT: PASS, build-01 38.92s and build-02 18.86s, exit 0.
+- Real legacy synthetic SaveGame probe standalone:1: PASS_SCOPED, 2206 B, actual save/read/delete, exit 0.
+- Nonpilot ephemeral standalone startup: PASS_SCOPED, actual AST pawn, input_enabled=true, fixture ready, seed847 Control, two active meshes, X=-960/Y0/Z115, epochs Pawn2/Ready0. No persistence namespace/role .sav.
+- F-01 physical HUD and visual verification: NOT_RUN; initial capture FAIL due corner obstruction; owned UE exited 0, no input sent.
+- F-02 physical reset/seed: NOT_RUN.
+- F-03 MP UI authority/replication: NOT_RUN.
+- F-04 repeated real resource/diagnostics: NOT_RUN (initial observed 2 blocks, no F-owned handlers/timers only).
+- Physical Save/Load, rollback and E/B2 handoff: NOT_RUN.
+- Final checkpoint audit 17/17 sources, 3/3 production saves, zero active UE. No B2 approval.

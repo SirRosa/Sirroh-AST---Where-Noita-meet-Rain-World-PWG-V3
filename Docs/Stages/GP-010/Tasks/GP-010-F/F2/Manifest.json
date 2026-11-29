@@ -1,0 +1,93 @@
+{
+  "task": "GP-010-F2",
+  "run": "20261129-GP010F2-01",
+  "status": "PARTIAL_CHECKPOINT",
+  "base": "bf62c8bd9cf0f73999b974c72ac134510e4ae4f8",
+  "build_commit": "a2d21556cdca7bba59973590be1f03a469fc22f2",
+  "build_sha256": "c54424c53a098892ca30b12a50ff8f54f27add43693aaa9e32bf9aa0103d9247",
+  "ue": "5.8.1 CL 56057345",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "base_blob": "d7a33e14164a25db8546243261cbf43ecbe3da10",
+      "blob": "566d5cac6de90caa1ca2c190d7863631eda7c23e",
+      "base": "f3d867505802fdaeacabdd862ab8a22f71aabe1289378a1b0f58a649cb3b8470",
+      "sha256": "542999aa6a12e3bba9d86430a558f155f6ebc178b274979cd2c5de3a0cbe08c0",
+      "bytes": 46815
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
+      "base_blob": "0330ad005e5bc945dd265545658b97554ad97334",
+      "blob": "43f4f7f2a4a7b3dbbface21ad98e45c98df5ed80",
+      "base": "49ac1962dfe313cc9c576f2f8a1c6b4468e15cb7d06629dbbe511e2d125cd3fa",
+      "sha256": "ebb76e531bfe3d842e8130c662a66dfcf8361df89bd5486b8098107b1ead922d",
+      "bytes": 9835
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp",
+      "base": "31dd2b1443a6c2c4a7bb540d4cf8adf0059d407d9e88536185897a648306ef12",
+      "blob": "116011e71e57d488f292282008119617a69e22fd",
+      "sha256": "52afbef23dff0539b5b542d6b09044f84b66dc412503e024fc3ccced66e9390c",
+      "bytes": 3553
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "base": "cbb2324f8b2ba27bd95722ea50aab42584c68fb763013d437581b65f68e5f9be",
+      "blob": "a42ca99704e3c9e96891869ffb425555619e1b6c",
+      "sha256": "71c8b293102d8df1e06207044f32fb823f9eccd0ab4d5d380b8ffec95318ac5c",
+      "bytes": 5552
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h",
+      "base_blob": "8d765f68b70894df147066fca3da8dee05202a80",
+      "blob": "040b4131a0b2f038a47993d98d0010d9e479874d",
+      "base": "8bdfb6925d9679e61a48b70d360dc2e99b491639b6588738e70d5d3bcdbb5336",
+      "sha256": "d970f2002011c4ea23c11ae53e5caf751b8a8d08dadeca5a331a00fe3400f1c4",
+      "bytes": 1804
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h",
+      "base": "eee782deb5112233fd058adc3426b37b16441dd1e755d5ddc153341a6283e780",
+      "blob": "dadad08edc5cf0873256a60e5591490622b075b4",
+      "sha256": "90f835ab43f16a5425f3f5299fa53d4d72fd03d00a7a16d8e37efbcfc4dadcc1",
+      "bytes": 1143
+    }
+  ],
+  "preflight": {
+    "d2_sources": 17,
+    "production_saves": 3,
+    "initial_dll_match": true
+  },
+  "checkpoint": {
+    "source_match": 17,
+    "production_saves_match": 3,
+    "active_ue_processes": 0
+  },
+  "private_evidence": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010F2-01/GP-010-F",
+  "backup": "preimage-01 and preimage-02, exact SHA checked; user backup untouched",
+  "sp_attempt1": {
+    "pid": 19740,
+    "exit": 0,
+    "hwnd": 5902546,
+    "client_rect": [
+      0,
+      23,
+      1920,
+      1057
+    ],
+    "dpi": 96,
+    "automatic_start": "PASS_SCOPED",
+    "physical_input": "NOT_RUN",
+    "capture": "FAIL mouse obstructed",
+    "seed": 847,
+    "scenario": "GP010A_Control",
+    "pawn_epoch": 2,
+    "ready_epoch": 0,
+    "fixture_count": 2,
+    "persistence_namespace": false
+  },
+  "slots": {
+    "desktop": "RELEASED",
+    "ue": "RESERVED F2; no running UE"
+  }
+}
