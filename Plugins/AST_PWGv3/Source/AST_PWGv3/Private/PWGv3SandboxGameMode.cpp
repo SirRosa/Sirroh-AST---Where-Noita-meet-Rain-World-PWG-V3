@@ -1,5 +1,6 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Persistence/PWGv3D2Runtime.h"
+#include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -211,6 +212,7 @@ void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProper
     DOREPLIFETIME(APWGv3SandboxPlayerState, ProfileId);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistentPlayerId);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceMarker);
+    DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceRequestStatus);
 }
 void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -457,6 +459,13 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     const bool bEnabled = bPossessed && bMappings && EI && !BoundActions.IsEmpty() &&
         !IsMoveInputIgnored() && !P->IsActorBeingDestroyed();
     const auto* GS = GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    // Real client-originated negative probe; no identity, file, path or slot payload.
+    if (GetNetMode()==NM_Client && !bD2SaveProbeSent && bEnabled && GS && GS->bFixtureReady &&
+        PS && !PS->PersistentPlayerId.IsEmpty() && FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2DenyPilot")))
+    {
+        bD2SaveProbeSent=true;
+        ServerD2SaveDenialProbe();
+    }
     const bool bProbe = GetNetMode() == NM_Client ? bClientProbe :
         (GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>() && GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>()->IsGateOpen());
     if (bEnabled && bProbe && M && C && !bLoggedReady)
@@ -517,6 +526,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     State->SetStringField(TEXT("profile_id"), PS->ProfileId);
     State->SetStringField(TEXT("persistent_player_id"), PS->PersistentPlayerId);
     State->SetNumberField(TEXT("persistence_marker"), PS->PersistenceMarker);
+    State->SetStringField(TEXT("persistence_request_status"), PS->PersistenceRequestStatus);
     State->SetBoolField(TEXT("fixture_ready"), GS && GS->bFixtureReady);
     State->SetStringField(TEXT("world_id"), GS ? GS->WorldId : FString());
     State->SetStringField(TEXT("session_id"), GS ? GS->SessionId : FString());
@@ -534,6 +544,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             V->SetStringField(TEXT("profile_id"), Peer->ProfileId);
             V->SetStringField(TEXT("persistent_player_id"), Peer->PersistentPlayerId);
             V->SetNumberField(TEXT("persistence_marker"), Peer->PersistenceMarker);
+            V->SetStringField(TEXT("persistence_request_status"), Peer->PersistenceRequestStatus);
             V->SetNumberField(TEXT("pawn_epoch"), Peer->PawnEpoch);
             V->SetObjectField(TEXT("position_cm"), VectorJson(It->GetActorLocation()));
             V->SetStringField(TEXT("net_role"), NetRoleName(*It));
@@ -728,4 +739,20 @@ void APWGv3SandboxGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 FPWGv3SandboxPanelService* APWGv3SandboxGameMode::GetPanelService() const
 {
     return PersistenceRuntime ? PersistenceRuntime->Panel() : nullptr;
+}
+
+void APWGv3SandboxController::ServerD2SaveDenialProbe_Implementation()
+{
+    if (!HasAuthority() || IsLocalController() || GetNetMode()!=NM_ListenServer ||
+        !CanRunController(GetWorld()) || !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2Pilot"))) return;
+    auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+    auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+    auto* Panel=GM?GM->GetPanelService():nullptr;
+    if(!PS || !Panel || !PS->PersistenceRequestStatus.IsEmpty())return;
+    // The operator gate rejects this actual server-side remote PC before any IO.
+    const auto Result=Panel->Save(*this);
+    PS->PersistenceRequestStatus=UTF8_TO_TCHAR(PWGv3Persistence::StatusName(Result.Storage.Code));
+    PS->ForceNetUpdate();
+    UE_LOG(LogPWGv3Sandbox, Display,TEXT("D2_REMOTE_SAVE_REQUEST status=%s bytes=%llu"),
+        *PS->PersistenceRequestStatus,static_cast<unsigned long long>(Result.Storage.Bytes));
 }

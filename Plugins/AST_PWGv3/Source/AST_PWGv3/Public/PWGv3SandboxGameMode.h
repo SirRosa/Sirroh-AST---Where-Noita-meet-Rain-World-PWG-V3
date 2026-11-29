@@ -29,6 +29,7 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) FString ProfileId;
     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistentPlayerId;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 PersistenceMarker = 0;
+    UPROPERTY(Replicated, BlueprintReadOnly) FString PersistenceRequestStatus;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 };
 
@@ -71,6 +72,8 @@ public:
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
+    UFUNCTION(Server, Reliable) void ServerD2SaveDenialProbe();
+    bool bD2SaveProbeSent = false;
     bool bClientProbe = false;
     bool bWriterObservationValid = false;
     bool bLegacyWritersActive = true;
