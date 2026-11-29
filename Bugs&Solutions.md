@@ -129,3 +129,6 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 
 ## GP-010 — B2b preprobe approval
 - REF-GP010-14 — B2b 2d3726c43d3ac24758cc2dba3c79a6b3bcbf9589 PREPROBE VERIFIED_SCOPED, 5/5 actual fresh role probes, independent 105/105 +18/18 mapping artifacts, 40/40 candidate, 2/2 IMC and 3/3 saves, 8/8 staged scripts; exact three conductor private config/proof files, validated unchanged B2a parsers read-only, no supervisor started. B2b live authorized exact runs only, actual runtime NOT_RUN. BUG-GP010-04/06 remain OPEN. No new native change or production configuration change.
+
+## GP-010 — B2b live checkpoint 01
+- BUG-GP010-08 — full guard scheduled from start rather than completion, causing consecutive 22.368/25.687s scans and prelaunch deadline failure in SP-E01. Actual result FAIL with no child/input and integrity PASS; consumed root cannot be reused. Guard correction 907002cc9e173c99115019ac0ce52f577c09df70 accepted scoped offline for live validation, not runtime resolution; stage 9/9 and manifest10/10 verified. Read-only profile reported ~21.028 ->10.529s with same metadata/writers; held input may safely abort at due full audit. No evidence that user activity caused failure. B2b retains authority for ordinary corrections and bounded fresh replacement proof generation under explicit GP-010-Progress policy. BUG-GP010-04/06 OPEN.
