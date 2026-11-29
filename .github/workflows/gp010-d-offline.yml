@@ -14,6 +14,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Verify delivery manifest (required once manifest is present)
+        if: ${{ hashFiles('Docs/Stages/GP-010/Tasks/GP-010-D/Manifest.json') != '' }}
+        run: python Tools/GP-010-D/stage.py --commit ${{ github.sha }}
       - name: Configure C++17 core
         run: cmake -S Tools/GP-010-D -B build-gp010d
       - name: Compile C++17 core
