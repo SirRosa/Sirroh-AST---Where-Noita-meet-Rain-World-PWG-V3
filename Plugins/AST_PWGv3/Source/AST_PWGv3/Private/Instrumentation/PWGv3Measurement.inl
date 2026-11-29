@@ -67,7 +67,7 @@ static TSharedPtr<FJsonObject> Profile(UWorld* World)
 }
 static bool Match(const TSharedPtr<FJsonObject>& A,const TSharedPtr<FJsonObject>& B)
 {
-    if(!A||!B||A->Values.Num()!=4||B->Values.Num()!=4) return false;
+    if(!A||!B||A->Values.Num()!=5||B->Values.Num()!=5) return false;
     for(const TCHAR* K:{TEXT("resolution"),TEXT("rhi")})
     {
         FString X,Y;
@@ -351,7 +351,9 @@ static void Tick(APlayerController* Owner,const FString& Phase,bool bReady,TFunc
             auto Actual=ActualSettings(Owner->GetWorld());
             const bool bPass=bReady&&!Capture.bMenu&&!Capture.bLoading&&Match(Actual,Capture.Requested);
             if(!bPass) Capture.bSettingsDrift=true;
-            QueueAck(Capture.StartName,Ack(Capture.Id,TEXT("measure_start"),Capture.Condition,Actual,bPass,bPass?TEXT(""):TEXT("start_phase_or_settings_changed")));
+            auto StartAck=Ack(Capture.Id,TEXT("measure_start"),Capture.Condition,Actual,bPass,bPass?TEXT(""):TEXT("start_phase_or_settings_changed"));
+            StartAck->SetObjectField(TEXT("actual_render_profile"),Profile(Owner->GetWorld()));
+            QueueAck(Capture.StartName,StartAck);
         }
         if(Capture.Phase==2 && (Begin-Capture.Started>100.||Capture.bMenu||Capture.bLoading||Capture.bSettingsDrift))
         {
