@@ -143,6 +143,18 @@ class Windows:
 
     def busy(self):
         return self.ps("Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^(UnrealEditor.*|UnrealBuildTool|ShaderCompileWorker|AST_V1_18.*|MSBuild|cl)\.exe$' -or ($_.Name -eq 'dotnet.exe' -and $_.CommandLine -match 'UnrealBuildTool')} | Select-Object ProcessId,Name | ConvertTo-Json -Compress")
+    def shared_bytes(self,path):
+        """Read with FILE_SHARE_READ | WRITE | DELETE, allowing UE atomic replacement."""
+        import msvcrt
+        k=C.WinDLL("kernel32",use_last_error=True)
+        k.CreateFileW.argtypes=[W.LPCWSTR,W.DWORD,W.DWORD,W.LPVOID,W.DWORD,W.DWORD,W.HANDLE]
+        k.CreateFileW.restype=W.HANDLE
+        k.CloseHandle.argtypes=[W.HANDLE];k.CloseHandle.restype=W.BOOL
+        h=k.CreateFileW(str(path),0x80000000,7,None,3,0x08000000,None)
+        if h==C.c_void_p(-1).value:raise C.WinError(C.get_last_error())
+        try:fd=msvcrt.open_osfhandle(h,os.O_RDONLY|os.O_BINARY)
+        except BaseException:k.CloseHandle(h);raise
+        with os.fdopen(fd,"rb") as f:return f.read()
     def shared_digest(self,path):
         import msvcrt
         k=C.WinDLL("kernel32",use_last_error=True)
