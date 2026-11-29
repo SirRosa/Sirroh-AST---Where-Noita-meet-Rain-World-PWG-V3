@@ -1,5 +1,5 @@
 """GP-010-B contract, platform independent. No Unreal imports."""
-import csv, hashlib, json, math, os, re, stat, time
+import csv, hashlib, json, math, os, re, secrets, stat, time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,14 +31,25 @@ def digest(path):
     with Path(path).open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
-def write_json(path, value):
+def write_json(path, value, *, status_publication=False):
     path = Path(path)
-    tmp = path.with_suffix(path.suffix + ".tmp")
+    # Unique status temporary files preserve a failed publication and allow
+    # final evidence to be written without adopting or deleting that file.
+    tmp = (path.with_name(path.name+".tmp-"+secrets.token_hex(8))
+           if status_publication else path.with_suffix(path.suffix + ".tmp"))
     with tmp.open("x", encoding="utf-8") as f:
         json.dump(value, f, indent=2, allow_nan=False)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    for attempt in range(6 if status_publication else 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError as e:
+            if (not status_publication or getattr(e,"winerror",None) not in (5,32,33)
+                    or attempt==5):
+                raise
+            time.sleep(.025)
 
 def append(path, value):
     with Path(path).open("a", encoding="utf-8") as f:
@@ -289,18 +300,27 @@ def evidence_index(root):
 
 def metadata(project):
     project=clean_path(project); result={}
+    def walk_error(error):
+        raise error
     for name in ("Source","Config","Content","Plugins","Binaries"):
         base=project/name
         if not base.exists():continue
-        for parent,dirs,files in os.walk(base,followlinks=False):
-            parent=Path(parent);clean_path(parent)
+        clean_path(base)
+        for parent,dirs,files in os.walk(base,followlinks=False,onerror=walk_error):
+            # Validate the full directory ancestry once per batch, not once per
+            # asset. Reject every candidate file's own reparse/symlink stat.
+            # Like the original polling audit, this is not a kernel I/O lock.
+            parent=clean_path(parent)
             dirs[:]=sorted(d for d in dirs if d.lower() not in META_SKIP)
             for d in dirs:clean_path(parent/d)
             for f in files:
                 p=parent/f
                 if p.suffix.lower() not in META_SUFFIXES:continue
-                clean_path(p);s=p.stat()
+                s=p.lstat()
+                require(not stat.S_ISLNK(s.st_mode) and not
+                        (getattr(s,"st_file_attributes",0)&0x400),"symlink/reparse point")
                 result[str(p.relative_to(project))]=[s.st_size,s.st_mtime_ns]
+            clean_path(parent)
     for p in project.glob("*.uproject"):
         clean_path(p);s=p.stat();result[str(p.relative_to(project))]=[s.st_size,s.st_mtime_ns]
     return result

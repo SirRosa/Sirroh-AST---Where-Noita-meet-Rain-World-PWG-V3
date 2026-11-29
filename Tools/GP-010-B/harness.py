@@ -8,6 +8,16 @@ from core import *
 
 def load(p):
     return json.loads(Path(p).read_text(encoding="utf-8-sig"))
+def load_status(p):
+    # The supervisor status is a replace-in-place publication, not a config.
+    # Readers use the same bounded share-delete protocol as native bridge reads.
+    if os.name=="nt":
+        from win import Windows
+        from b2_bridge import retry_read
+        v=retry_read(p,Windows().shared_bytes)
+        require(v is not None,"supervisor status unavailable")
+        return v
+    return load(p)
 def read_optional(p):
     if not p.exists():return None
     clean_path(p);return load(p)
@@ -54,8 +64,9 @@ class Run:
             write_json(self.root/"status.json",{"version":VERSION,"run_id":self.c["run_id"],
                 "session_nonce":self.nonce,"supervisor_pid":os.getpid(),"utc":utc(),"status":self.status,
                 "roles":{r:{"pid":x["process"].pid,"hwnd":x.get("hwnd"),"nonce":x["nonce"],
-                           "attempt":x["attempt"],"root":str(x["root"])} for r,x in self.children.items()}})
-            self.last_beat=now
+                           "attempt":x["attempt"],"root":str(x["root"])} for r,x in self.children.items()}},
+                       status_publication=True)
+            self.last_beat=time.monotonic()
     def protected(self,full):
         paths=set(KNOWN_WRITERS)|set(self.c["protected_paths"])
         if not full:paths={"Saved/SaveGames"}
@@ -91,27 +102,35 @@ class Run:
         for k in self.c["bindings"]:
             if k not in ("MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE"):self.backend.vk(k)
         self.before={"saves":self.protected(False),"writers":self.protected(True),"metadata":metadata(self.project)}
+        self.last_full=time.monotonic()
+        # The saves inventory was read before the longer full scan, so leave
+        # last_save due for a fresh fast guard before any actual input.
         write_json(self.root/"before-private.json",self.before)
         self.job=OwnedJob()
         self.event("preflight",status="PASS",proof=self.c["isolation_approval"]["sha256"])
-    def guard(self,full=False,allow_exit=False):
-        require(time.monotonic()<self.deadline,"session timeout")
-        require(not (self.root/"stop.flag").exists(),"stop requested")
-        if not allow_exit:
-            for role,x in self.children.items():
-                require(x["process"].poll() is None,"owned process exited: "+role+" "+str(x["process"].returncode))
-        now=time.monotonic()
-        if self.before and (full or now-self.last_save>=.5):
+    def guard(self,full=False,allow_exit=False,input_held=False):
+        def control():
+            require(time.monotonic()<self.deadline,"session timeout")
+            require(not (self.root/"stop.flag").exists(),"stop requested")
+            if not allow_exit:
+                for role,x in self.children.items():
+                    require(x["process"].poll() is None,"owned process exited: "+role+" "+str(x["process"].returncode))
+        control()
+        if self.before and (full or time.monotonic()-self.last_save>=.5):
             t=time.perf_counter();cpu=time.process_time()
             require(self.protected(False)==self.before["saves"],"production saves changed")
-            self.last_save=now
+            self.last_save=time.monotonic()
             self.event("guard_cost",scope="saves",wall_ms=(time.perf_counter()-t)*1000,cpu_ms=(time.process_time()-cpu)*1000)
-        if self.before and (full or now-self.last_full>=15):
+        if self.before and (full or time.monotonic()-self.last_full>=15):
+            # A full scan can take seconds on the real project. Fail closed
+            # before blocking with owned downs; Input.hold finally releases.
+            require(not input_held,"full integrity audit due during held input; abort before scan")
             t=time.perf_counter();cpu=time.process_time()
             require(self.protected(True)==self.before["writers"],"production writer changed")
             require(metadata(self.project)==self.before["metadata"],"protected project metadata changed")
-            self.last_full=now
+            self.last_full=time.monotonic()
             self.event("guard_cost",scope="writers_metadata",wall_ms=(time.perf_counter()-t)*1000,cpu_ms=(time.process_time()-cpu)*1000)
+        control()
         self.heartbeat()
     def launch(self,role):
         require(role in ROLES and role not in self.children,"role already active")
@@ -173,7 +192,8 @@ class Run:
             e={"role":role,"attempt":x["attempt"],**e}
             e={"utc":utc(),"mono_ns":time.monotonic_ns(),**e}
             self.inputs.append(e);self.event("input_trace",**{"event":e})
-        return Input(self.backend,p,h,record,self.guard)
+        inp=Input(self.backend,p,h,record,lambda:self.guard(input_held=bool(inp.held)))
+        return inp
     def sample(self,role,inp,phase,path,capture=True,wait_ready_epoch=None):
         x=self.children[role];p=x["process"]
         deadline=time.monotonic()+(self.c["ready_timeout_s"] if wait_ready_epoch is not None else 3)
@@ -431,17 +451,22 @@ class Run:
                 except BaseException as e:integrity="BLOCKED";failures.append(str(e))
             if failures or remaining or integrity in ("FAIL","BLOCKED") or any(r["status"]=="FAIL" for r in self.results) or any(x["exit"]!=0 for x in self.exits):self.status="FAIL"
             elif any(r["status"]=="BLOCKED" for r in self.results):self.status="BLOCKED"
+            try:self.heartbeat(True)
+            except Exception as e:
+                failures.append("terminal status publication: "+str(e))
+                self.status="FAIL"
+                self.event("terminal_status_publication_failure",message=str(e))
             write_json(self.root/"result.json",{"status":self.status,"error":self.error,"cleanup_errors":failures,
                        "owned_remaining":remaining,"exits":self.exits,"integrity":integrity,
                        "gameplay_tests":[{"id":r["id"],"status":r["status"]} for r in self.results],
                        "runtime_result_not_stage_acceptance":True,"ended":utc()})
-            self.heartbeat(True);write_json(self.root/"index.json",evidence_index(self.root))
+            write_json(self.root/"index.json",evidence_index(self.root))
         return 0 if self.status=="COMPLETE" and all(r["status"]=="PASS" for r in self.results) else 1
 
 def submit(root,ident,command):
     """No process access, no input, no PID adoption. Requires live supervisor heartbeat."""
     root=clean_path(root);token(ident)
-    status=load(root/"status.json")
+    status=load_status(root/"status.json")
     stamp=datetime.fromisoformat(status["utc"])
     age=(datetime.now(timezone.utc)-stamp).total_seconds()
     require(status["status"]=="READY" and 0<=age<=5,"supervisor not freshly ready; do not adopt stale PID")
@@ -464,7 +489,7 @@ def main():
     root=run_root(a.project,a.run)
     if a.op=="submit":submit(root,a.id,load(a.command))
     else:
-        status=load(root/"status.json")
+        status=load_status(root/"status.json")
         age=(datetime.now(timezone.utc)-datetime.fromisoformat(status["utc"])).total_seconds()
         require(status["status"] in ("STARTING","READY","BUSY") and 0<=age<=5,"no current supervisor")
         unique_json(root/"stop.flag",{"utc":utc(),"session_nonce":status["session_nonce"]})

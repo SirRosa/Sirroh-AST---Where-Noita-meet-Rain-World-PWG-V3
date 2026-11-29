@@ -16,16 +16,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--b2b-guardfix", action="store_true", help="explicitly verify the B2b guardfix manifest")
     parser.add_argument("--dest")
     parser.add_argument("--project")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-f0-9]{40}", args.commit), "full pinned commit required")
     repo = clean_path(args.repo)
     require(git(repo, "rev-parse", "HEAD").decode().strip() == args.commit, "checkout HEAD mismatch")
-    manifest = json.loads(git(repo, "show", args.commit + ":" + MANIFEST))
+    manifest_path = MANIFEST
+    allowed = ALLOWED
+    if args.b2b_guardfix:
+        manifest_path = "Docs/Stages/GP-010/Tasks/GP-010-B/B2b/GuardFixManifest.json"
+        allowed = ALLOWED | {"Tools/GP-010-B/test_guard_b2b.py"}
+    manifest = json.loads(git(repo, "show", args.commit + ":" + manifest_path))
     entries = manifest["files"]
-    require(len(entries) == len(ALLOWED) + 1 and
-            {e["repo_path"] for e in entries} == ALLOWED | {WORKFLOW}, "unexpected manifest scope")
+    require(len(entries) == len(allowed) + 1 and
+            {e["repo_path"] for e in entries} == allowed | {WORKFLOW}, "unexpected manifest scope")
     verified = {}
     for entry in entries:
         name = entry["repo_path"]
@@ -46,7 +52,7 @@ def main():
                 and not any("backup" in p.lower() for p in dest.parts),
                 "stage must be a new directory outside the project, checkout and backup")
         dest.mkdir(parents=True, exist_ok=False)
-        for name in sorted(ALLOWED):
+        for name in sorted(allowed):
             target = dest / Path(name).name
             with target.open("xb") as f:
                 f.write(verified[name])
