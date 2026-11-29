@@ -1,0 +1,30 @@
+{
+  "task": "GP-010-C",
+  "status": "PARTIAL",
+  "run": "20261129-GP010C-01",
+  "baseline": "20261128-GP000A-01",
+  "snapshot": "ca14293490b0e331a1e52a6b321c9ac983123d85",
+  "base_main": "8231588b927d85c1ea3f6d146bec15ac6d8b345b",
+  "engine": {
+    "version": "5.8.1",
+    "cl": 56057345
+  },
+  "branch": "work/gp-010-c",
+  "checkpoints": {
+    "original": "0697ac4f9aac8c0f5638a413951e881f972944e0",
+    "dec015": "00ad9ed419c79522b6ed2394388e55ced5ab5e37",
+    "runtime_mp": "977b180e9775a87fcb85fdee94ee5d71ef8f8132",
+    "latest_bridge": "92701ef6ac1ae2829f41467324ab2e80f8bc8887",
+    "tools": "27189df3a7e1a5c3f2f2a73eeb8f9ae544c0e62a"
+  },
+  "sha256": {
+    "original_ui": "fa7641156db367c8a20df8801504a05815a4c34926b74e55d30309e09c78687d",
+    "patched_ui": "0328e590501403a0b81dca05be838c49ecb86558da5c8c76a4a60d880fb56eb8",
+    "mp_plugin": "e40889eb1d84f96c61827e9dbff84b4577db20a0f599901730d70610e4dfa8ce",
+    "latest_plugin": "ddcbfbddf974cb75fbe4ee8c641b3792ddb2ee952000c0a6ee63bfbc33e325f5"
+  },
+  "evidence_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010C-01/GP-010-C",
+  "role_root": "Saved/ChatGPT/PWGv3/GP-010/20261129-GP010C-01/GP-010-B/roles",
+  "approval": false,
+  "final_integrity": "pending finalization"
+}
