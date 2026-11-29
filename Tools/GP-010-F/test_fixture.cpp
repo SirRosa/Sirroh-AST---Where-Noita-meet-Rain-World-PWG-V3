@@ -1,4 +1,5 @@
 #include "SandboxPanel/PWGv3FixtureCore.h"
+#include "Persistence/PWGv3PersistenceCore.h"
 #include <iostream>
 #include <cstdlib>
 #include <limits>
@@ -33,6 +34,21 @@ int main(){
     auto other=r;other.Scene=Scenario::Climb;
     CHECK(Build(other)->Blocks.size()==4);CHECK(Build(other)->Blocks!=p.Blocks);
     CHECK(Build(other)->Marker!=p.Marker);
+    // Real D1 codec round-trip of F-owned marker and scenario.
+    // No UE/storage or D2 lifecycle is exercised by this test.
+    namespace P=PWGv3Persistence;
+    P::Snapshot snap;
+    snap.WorldId=std::string(32,'1');snap.SessionId=std::string(32,'2');
+    snap.Seed=other.Seed;snap.Scenario=Name(other.Scene);snap.FixtureMarker=Build(other)->Marker;
+    snap.Players.push_back({std::string(32,'3'),std::string(32,'4'),-9600,1150,5});
+    std::string bytes;CHECK(P::Encode(snap,bytes)==P::Status::Ok);
+    P::Snapshot decoded;CHECK(P::Decode(bytes,decoded)==P::Status::Ok);
+    auto scene=ParseScenario(decoded.Scenario);CHECK(scene==other.Scene);
+    Request restore;restore.Scene=*scene;restore.Seed=decoded.Seed;
+    CHECK(Build(restore)->Marker==decoded.FixtureMarker);
+    CHECK(decoded.Players.size()==1);CHECK(decoded.Players[0].Xmm==-9600);
+    CHECK(decoded.Players[0].Zmm==1150);CHECK(decoded.Players[0].Marker==5);
+    CHECK(Build(r)->Marker!=decoded.FixtureMarker);
     unsigned differences=0;
     for(int s=-100;s<=100;++s){auto v=r;v.Seed=s;auto a=Build(v);CHECK(a.has_value());
         CHECK(a->Blocks==Build(v)->Blocks);CHECK(a->Marker==Build(v)->Marker);

@@ -109,35 +109,44 @@ void APWGv3SandboxPanelHUD::NotifyHitBoxClick(FName Box)
 {
     if(!bPanelVisible || !AllowedView()) return;
     auto* PC=Cast<APWGv3SandboxController>(GetOwningPlayerController());
-    const bool bWorldOp=Box==TEXT("Reset") || Box==TEXT("Save") || Box==TEXT("Load");
+    const bool bWorldOp=Box==FName(TEXT("Reset")) || Box==FName(TEXT("Save")) || Box==FName(TEXT("Load"));
     if(bWorldOp)
     {
         if(!PC->HasAuthority() || !PC->IsLocalController()) {LocalStatus=TEXT("DENIED: client");return;}
         if(!Service){LocalStatus=TEXT("NOT_READY: service not integrated");return;}
-        if(Box==TEXT("Reset")) Service->Reset(*PC,Draft);
-        else if(Box==TEXT("Save")) Service->Save(*PC);
-        else {auto Op=Service->Load(*PC);if(Op.Storage.Code==P::Status::Ok && Service->EffectiveRequest()) Draft=*Service->EffectiveRequest();}
-        LocalStatus=Service->LastStatus();LastObserve=-1;return;
+        if(Box==FName(TEXT("Reset")))
+        {
+            const auto Result=Service->Reset(*PC,Draft);
+            LocalStatus=Result==F::Status::Denied?TEXT("DENIED"):Result==F::Status::Busy?TEXT("BUSY"):Service->LastStatus();
+        }
+        else
+        {
+            const auto Op=Box==FName(TEXT("Save"))?Service->Save(*PC):Service->Load(*PC);
+            LocalStatus=Op.Storage.Code==P::Status::Denied?TEXT("DENIED"):
+                Op.Storage.Code==P::Status::Conflict?TEXT("CONFLICT"):Service->LastStatus();
+            if(Box==FName(TEXT("Load")) && Op.Storage.Code==P::Status::Ok && Service->EffectiveRequest()) Draft=*Service->EffectiveRequest();
+        }
+        LastObserve=-1;return;
     }
-    if(Box==TEXT("Mode"))
+    if(Box==FName(TEXT("Mode")))
     {
         if(!PC->HasAuthority()){LocalStatus=TEXT("DENIED: client cannot select server mode");return;}
         bDesiredPersistence=!bDesiredPersistence;
         LocalStatus=TEXT("Mode request only: explicit fresh launch required");return;
     }
     const int64 Old=Draft.Seed;
-    if(Box==TEXT("SeedMinus")) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old-1,MIN_int32,MAX_int32));
-    else if(Box==TEXT("SeedPlus")) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old+1,MIN_int32,MAX_int32));
-    else if(Box==TEXT("SeedMinusBig")) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old-1000,MIN_int32,MAX_int32));
-    else if(Box==TEXT("SeedPlusBig")) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old+1000,MIN_int32,MAX_int32));
-    else if(Box==TEXT("Scenario")) Draft.Scene=Draft.Scene==F::Scenario::Control?F::Scenario::Climb:F::Scenario::Control;
-    else if(Box==TEXT("XMinus")) Draft.StartX=FMath::Clamp(Draft.StartX-50,-1100,800);
-    else if(Box==TEXT("XPlus")) Draft.StartX=FMath::Clamp(Draft.StartX+50,-1100,800);
-    else if(Box==TEXT("ZMinus")) Draft.StartZ=FMath::Clamp(Draft.StartZ-50,100,500);
-    else if(Box==TEXT("ZPlus")) Draft.StartZ=FMath::Clamp(Draft.StartZ+50,100,500);
-    else if(Box==TEXT("DepthMinus")) Draft.Depth=FMath::Clamp(Draft.Depth-100,0,10000);
-    else if(Box==TEXT("DepthPlus")) Draft.Depth=FMath::Clamp(Draft.Depth+100,0,10000);
-    else if(Box==TEXT("Profile")) Draft.Biome=static_cast<F::Profile>((static_cast<int>(Draft.Biome)+1)%3);
+    if(Box==FName(TEXT("SeedMinus"))) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old-1,MIN_int32,MAX_int32));
+    else if(Box==FName(TEXT("SeedPlus"))) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old+1,MIN_int32,MAX_int32));
+    else if(Box==FName(TEXT("SeedMinusBig"))) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old-1000,MIN_int32,MAX_int32));
+    else if(Box==FName(TEXT("SeedPlusBig"))) Draft.Seed=static_cast<int32>(FMath::Clamp<int64>(Old+1000,MIN_int32,MAX_int32));
+    else if(Box==FName(TEXT("Scenario"))) Draft.Scene=Draft.Scene==F::Scenario::Control?F::Scenario::Climb:F::Scenario::Control;
+    else if(Box==FName(TEXT("XMinus"))) Draft.StartX=FMath::Clamp(Draft.StartX-50,-1100,800);
+    else if(Box==FName(TEXT("XPlus"))) Draft.StartX=FMath::Clamp(Draft.StartX+50,-1100,800);
+    else if(Box==FName(TEXT("ZMinus"))) Draft.StartZ=FMath::Clamp(Draft.StartZ-50,100,500);
+    else if(Box==FName(TEXT("ZPlus"))) Draft.StartZ=FMath::Clamp(Draft.StartZ+50,100,500);
+    else if(Box==FName(TEXT("DepthMinus"))) Draft.Depth=FMath::Clamp(Draft.Depth-100,0,10000);
+    else if(Box==FName(TEXT("DepthPlus"))) Draft.Depth=FMath::Clamp(Draft.Depth+100,0,10000);
+    else if(Box==FName(TEXT("Profile"))) Draft.Biome=static_cast<F::Profile>((static_cast<int>(Draft.Biome)+1)%3);
     else return;
     LocalStatus=TEXT("Draft only: apply via explicit Reset");
 }

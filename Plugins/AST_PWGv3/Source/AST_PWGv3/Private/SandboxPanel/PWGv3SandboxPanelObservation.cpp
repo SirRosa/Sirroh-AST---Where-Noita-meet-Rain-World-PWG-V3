@@ -49,7 +49,7 @@ FPWGv3SandboxPanelObservation FPWGv3SandboxPanelObservation::Collect(
         O.ReadyEpoch=GS->ReadyEpoch;
         if(GS->bFixtureReady) { O.EffectiveSeed=GS->EffectiveSeed;O.EffectiveScenario=GS->EffectiveScenario; }
         O.bPeersObserved=true;
-        for(const auto* PSBase:GS->PlayerArray)
+        for(const APlayerState* PSBase:GS->PlayerArray)
             if(const auto* PS=Cast<APWGv3SandboxPlayerState>(PSBase))
                 if(!PS->ConnectionId.IsEmpty()) O.PeerIds.AddUnique(PS->ConnectionId);
     }
