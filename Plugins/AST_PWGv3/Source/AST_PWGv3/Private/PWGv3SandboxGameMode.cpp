@@ -442,11 +442,18 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
     {
         // Route physical pointer only to F HUD, never PlayerInput or actor click.
         // Do not alter ignore-move stacks: D2 uses these during transactions.
-        if (HUD && Params.Key==EKeys::LeftMouseButton && Params.Event==IE_Pressed)
+        if (HUD && Params.Key==EKeys::LeftMouseButton &&
+            (Params.Event==IE_Pressed || Params.Event==IE_DoubleClick))
         {
+            // Slate emits IE_DoubleClick in place of the second press for
+            // rapid clicks on the same button. HUD dispatch accepts Pressed.
+            // Normalize exactly one event per physical down, never repeats.
             float X=0,Y=0;
             if (GetMousePosition(X,Y))
-                HUD->UpdateAndDispatchHitBoxClickEvents(FVector2D(X,Y),Params.Event);
+            {
+                UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_F2_POINTER kind=%d x=%.1f y=%.1f"),int32(Params.Event),X,Y);
+                HUD->UpdateAndDispatchHitBoxClickEvents(FVector2D(X,Y),IE_Pressed);
+            }
         }
         return true;
     }
