@@ -130,11 +130,51 @@
       }
     ]
   },
-  "positive": "NOT_RUN",
-  "SP": "NOT_RUN",
-  "MP": "NOT_RUN",
-  "lifecycle": "NOT_RUN",
-  "bridge_runtime": "NOT_RUN",
+  "positive": "PASS_SCOPED_SP",
+  "SP": {
+    "status": "PASS_SCOPED",
+    "pid": 20768,
+    "runner": 23632,
+    "exit": 0,
+    "left_delta_cm": -149.9995400534947,
+    "right_delta_cm": 426.3025848932724,
+    "wall_x_cm": -1109.9995400534947,
+    "wall_bypass_max_x_drift_cm": 0.0004181281094,
+    "max_abs_y_cm": 0,
+    "jump_peak_z_cm": 213.28411173692507,
+    "ground_z_cm": 88.14999308692194,
+    "falling_walking": true,
+    "physical_input": true,
+    "capture_count": "recorded in events.jsonl",
+    "normal_teardown": true,
+    "role_saves": 0,
+    "production_saves_match": true
+  },
+  "MP": "IN_PROGRESS_AT_CHECKPOINT",
+  "lifecycle": {
+    "status": "PASS_SCOPED_NATIVE_OPT_IN_RESPAWN",
+    "connection_id_preserved": true,
+    "pawn_epoch_before": 1,
+    "pawn_epoch_after": 2,
+    "inactive_samples": 12,
+    "inactive_with_ready": 0,
+    "teardown_ready_remains": false,
+    "normal_gameplay_death": "NOT_TESTED"
+  },
+  "bridge_runtime": {
+    "status": "PARTIAL",
+    "sp_unique_samples": 209,
+    "sp_gameplay_samples": 197,
+    "sp_gameplay_span_s": 17.031,
+    "observed_unique_hz": 11.508425811753225,
+    "median_interval_s": 0.078,
+    "seq_gaps": 9,
+    "publication_failures": 5,
+    "permission_errors": 7,
+    "observed_missing": 0,
+    "parse_errors": 0,
+    "unexpected_full_ready": 0
+  },
   "approval_json": false,
   "resume_preflight": {
     "main": "b788535dbf8fa48867b307f142770021e15e85ac",
@@ -185,5 +225,13 @@
       }
     ]
   },
-  "desktop": "awaiting_explicit_user_consent"
+  "desktop": "authorized_current_slot",
+  "active_process": {
+    "runner_pid": 6812,
+    "host_pid": 11336,
+    "mode": "mp",
+    "attempt": 1,
+    "run": "20261129-GP010C2-01"
+  },
+  "protocol_main": "2053f464c79b81de38a82b9557ce52cc71fe71ee"
 }
