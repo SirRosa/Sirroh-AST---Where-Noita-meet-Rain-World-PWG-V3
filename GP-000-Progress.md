@@ -1,5 +1,5 @@
 # GP-000 — Progress
-2026-11-29 | AUDIT_EXECUTED_WITH_FAILURES; A–D VERIFIED scoped; X2 ACCEPTED_SCOPED; E2 wyniki zweryfikowane, krytyczne FAIL; G WAITING_USER_DECISION. Bez implementacji gry.
+2026-11-29 | ACCEPTED_WITH_LIMITATIONS (DEC-014); A–D VERIFIED scoped; X2 ACCEPTED_SCOPED; E2 wyniki zweryfikowane, krytyczne FAIL zachowane; G ACCEPTED_WITH_LIMITATIONS. Bez implementacji gry.
 Źródło przed planowaniem: b2da456647b8b3c01ad204471f2e085202546a36. Odczyt wszystkich 5 plików Markdown. Repo main miało tylko dokumentację. Wstępny odczyt ReMCP potwierdził online, projekt/Build.bat istnieją, brak .git root, 148,3 GB wolnego na D: w chwili odczytu, brak wykrytych procesów UE w chwili odczytu. Backup całego projektu wykonany przez użytkownika; Dyrygent potwierdził obecność AST_V1_18.uproject w katalogu backupu przez ReMCP (nie sprawdzono kompletności ani restore). Nie wykonano builda, gameplayu ani benchmarku. Żadnego zapisu lokalnego.
 | ID | Status | Zależności | Weryfikacja |
 |---|---|---|---|
@@ -9,7 +9,7 @@
 | GP-000-D | VERIFIED (scoped) | X2 | real API SaveGame PASS; izolacja faktycznych procesów E-D00 nadal wymagana |
 | GP-000-X | ACCEPTED_SCOPED / PARTIAL | A VERIFIED, raporty B/C/D | X2 real export, integrity PASS_SCOPED; braki do B/C/D |
 | GP-000-E | EXECUTED_WITH_FAILURES | E1/E2 dowody zweryfikowane | build/input/izolacja/SP perf PASS scoped; E-BASE/D02 FAIL |
-| GP-000-G | WAITING_USER_DECISION | GP-000-FinalReport.md | kontrola wykonana, pełna bramka niezaliczona; wymagane jawne odstępstwo |
+| GP-000-G | ACCEPTED_WITH_LIMITATIONS | DEC-014, GP-000-FinalReport.md | użytkownik zaakceptował odstępstwo; nie pełne VERIFIED |
 ## Decyzje organizacyjne
 **DEC-013 — 2026-11-28 (decyzja użytkownika):** Jedynym roboczym projektem jest `D:\0 Sirro\Unreal Projects\AST_V1_18`, synchronizowany z Google Drive. Pełny backup użytkownik już wykonał w `D:\AST_V1_18 - BACKUP`; służy wyłącznie do awaryjnego odzyskania. Nie twórz drugiej pełnej kopii, nie pracuj na backupie, nie uruchamiaj go, nie synchronizuj z nim zmian i nie wykonuj próbnego restore całego projektu. Nie modyfikuj go ani nie przywracaj plików bez odrębnej decyzji użytkownika. Snapshot własnego kodu na GitHubie, celowane backupy plików przed przyszłymi zmianami i odizolowane testowe sloty/kopie samych zapisów pozostają obowiązkowe. Sandbox to izolacja logiczna w oryginalnym projekcie, nie klon projektu. Jeśli nie można bezpiecznie izolować zmian lub zapisów, zgłoś BLOCKED i uzgodnij rozwiązanie; nie twórz samowolnie kopii projektu.
 Potwierdzono obecność pliku .uproject w backupie (2394 B); nie badano kompletności, nie uruchamiano go. Pełny restore wyłączony z GP-000.
@@ -33,5 +33,7 @@ E2 aba5145dfd4c9a195ab1e29e93245ae5e0a95932, aktualny ref, 1 commit, 5 własnych
 P0: rzeczywisty crash klienta po join (BUG-GP000-01), 16 błędów zapisu świata oraz utrata pozycji cave po reload (BUG-E1-02). Fizyczna izolacja E2 nie dowodzi logicznej persistence. Brak pełnych traversal/combat/IMC/mover, naturalnej trasy, stabilnego MP, pełnych budżetów, indywidualnych licencji i weryfikacji Drive/restore. E2 zaakceptowany path U+2014 bez kolejnego driftu, referencje nie w pełni potwierdzone. Nie naprawiać produkcji samowolnie.
 ## Testy użytkownika
 E1: użytkownik utworzył postać i świat Test, wszedł do gry pomagając E; potwierdził czarny preview. E2 samodzielny, nie jest akceptacją użytkownika.
+## Decyzja końcowa użytkownika
+**DEC-014 — 2026-11-29 (decyzja użytkownika):** GP-000 zaakceptowany jako audyt zakończony z istniejącymi usterkami i niepełnym pokryciem testów. Użytkownik świadomie akceptuje odstępstwo od pełnej bramki G (E-BASE i E-D02 FAIL); nie zamieniamy historycznych FAIL/BLOCKED/NOT_RUN na PASS. Nie poświęcamy kolejnych etapów na osobne naprawy PWG v2 tylko po to, aby zaliczyć baseline. PWG v3 ma być zaprojektowany lepiej, bez dziedziczenia wadliwej architektury v2. Wykryte defekty pozostają otwartymi referencjami i wymaganiami regresji dla nowych systemów. Ochrona v2, produkcyjnych zapisów, backupu i opt-in nadal obowiązuje. Ewentualna konieczna zmiana współdzielonego kodu AST wymaga uzasadnienia, celowanego checkpointu, uzgodnienia zakresu oraz rzeczywistej regresji v2. Użytkownik zatwierdza przejście do planowania GP-010 przez nowego Dyrygenta; bramki GP-010 i dalszych etapów nie zostają zniesione.
 ## Następny krok
-Użytkownik rozstrzyga świadome odstępstwo od pełnej bramki G według GP-000-FinalReport.md. Rekomendowane zaakceptowanie audytu z defektami i przekazanie do nowego Dyrygenta GP-010 wg GP-000-ConductorHandoff.md, bez powtarzania audytu. Nie rozpoczynać GP-010 przed jawną decyzją.
+Nowy Dyrygent GP-010 przygotowuje plan szczegółowy i prompty zgodnie z GP-000-ConductorHandoff.md i Docs/Stages/GP-010/Prompts/Conductor.md. Nie powtarzać audytu ani inicjować osobnych napraw v2. GP-000 zamknięty.

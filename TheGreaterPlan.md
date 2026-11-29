@@ -3,7 +3,7 @@
 
 **Wersja 1.0 — 2026-11-28. Status: szczegółowy plan wykonawczy do przeglądu, nie rozpoczęto implementacji.**
 
-Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–013 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), [CONDUCTORS.md](CONDUCTORS.md) (koordynacja, zarządzanie kontekstem i handoff), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
+Źródła projektu: [TheGreatPlan.md](TheGreatPlan.md) (decyzje DEC-001–014 i uzasadnienia), [AGENTS.md](AGENTS.md) (obowiązkowe reguły), [Bugs&Solutions.md](Bugs%26Solutions.md) (ryzyka i wiedza), [CONDUCTORS.md](CONDUCTORS.md) (koordynacja, zarządzanie kontekstem i handoff), bazowy commit dokumentacji `f62efd546f919201a1e7cbc7c1cec55c6db58366`. Starsze założenia PWG v2 nie są wymaganiami v3. Ten dokument uszczegóławia kroki, nie zastępuje rejestru decyzji. Żadna propozycja techniczna nie jest dowodem działania. W przypadku konfliktu najnowsza decyzja użytkownika ma pierwszeństwo.
 
 ## 1. Co budujemy i czego nie budujemy
 
@@ -301,6 +301,7 @@ Największe ryzyka: niekompatybilność AST z fizyką 2D, niemożliwe do przejś
 
 ## 8. Kolejny krok i stan
 
-GP-000: AUDIT_EXECUTED_WITH_FAILURES, bramka G WAITING_USER_DECISION (29.11.2026), A–D VERIFIED scoped, E2 rzeczywiste testy z FAIL persistence i multiplayer, SP baseline i fizyczna izolacja PASS scoped. [Raport G](GP-000-FinalReport.md), [Progress](GP-000-Progress.md), [handoff](GP-000-ConductorHandoff.md). GP-010 i dalsze: PROPOSED, bez implementacji. Rekomendowane przejście do planowania GP-010 dopiero po jawnej akceptacji baseline z usterkami; stabilny host/client, real input, osobne zapisy i v2 smoke pozostają obowiązkową bramką GP-010. Zabezpieczenie obecnej gry ma pierwszeństwo przed eksperymentem. Nie obiecywać terminów ani wyników bez danych.
+GP-000: ACCEPTED_WITH_LIMITATIONS, bramka G zaakceptowana przez użytkownika (DEC-014, 29.11.2026), A–D VERIFIED scoped, E2 rzeczywiste testy z FAIL persistence i multiplayer, SP baseline i fizyczna izolacja PASS scoped. [Raport G](GP-000-FinalReport.md), [Progress](GP-000-Progress.md), [handoff](GP-000-ConductorHandoff.md). GP-010: PLANNING_AUTHORIZED, bez implementacji; GP-020 i dalsze: PROPOSED. Nie zlecać osobnych napraw v2; stabilny host/client, real input, osobne zapisy i v2 smoke pozostają obowiązkową bramką GP-010. Zabezpieczenie obecnej gry ma pierwszeństwo przed eksperymentem. Nie obiecywać terminów ani wyników bez danych.
 
 **To pierwsza wersja pełnego planu PWG v3. Wszystko może się zmienić w toku audytów, pomiarów, testów i decyzji użytkownika. Nie zwalnia to agenta z maksymalnego skupienia, staranności, krytycznej analizy zależności i realnej weryfikacji przy planowaniu każdego kolejnego kroku. Plan ma być rozwijany na podstawie dowodów, a nie traktowany jako niezmienna obietnica ani pretekst do wykonywania nieprzemyślanych działań.**
+ 
