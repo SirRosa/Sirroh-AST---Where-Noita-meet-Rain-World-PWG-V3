@@ -73,9 +73,12 @@ for role in sorted(roles.iterdir()):
                 "paired":len(rows)==2 and first["event"]==("reset_request" if first["operation"]=="reset" else first["operation"]+"_begin") and last["event"] in (("input_ready","reset_failed") if first["operation"]=="reset" else (first["operation"]+"_end",)) and last["mono_ms"]>=first["mono_ms"] and first["nonce"]==last["nonce"],
                 "status":last.get("status"),"bytes":last.get("bytes"),"duration_ms":last.get("duration_ms")})
         if any(not x["paired"] for x in pairs):unexpected.append(f"{role.name}/{attempt.name}:lifecycle")
+        if (attempt/"bridge"/"input-ready.json").exists():unexpected.append(f"{role.name}/{attempt.name}:stale readiness")
         role_rows.append(dict(role=role.name,attempt=attempt.name,physical_probe=valid,legacy_slots=legacy,persistence=drows,lifecycle=pairs,
             full_ready_remains=(attempt/"bridge"/"input-ready.json").exists(),log_sha256=digest(log)["sha256"],
             remote_save_denials=text.count("D2_REMOTE_SAVE_REQUEST status=DENIED bytes=0"),
+            writer_observations=text.count("D2_WRITER_OBSERVATION accepted=1 legacy_active=0"),
+            reply_pending_count=len(list((attempt/"d2-private").glob("reply-*.pending"))),
             fatal="=== Critical error: ===" in text))
 write("writer-lifecycle-private.json",role_rows)
 require(not w.busy(),"UE slot occupied during audit")
