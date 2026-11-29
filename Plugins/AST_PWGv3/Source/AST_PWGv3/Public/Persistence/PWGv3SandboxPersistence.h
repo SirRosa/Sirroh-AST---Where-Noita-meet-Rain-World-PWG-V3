@@ -27,10 +27,12 @@ public:
     bool IsEnabled() const { return bInitialized && bEnabled; }
     const FGuid& GetSessionId() const { return SessionId; }
 
-    // The D2 server-side authentication broker MUST validate and consume a grant
-    // before invoking this method. These are not client-supplied identity parameters.
-    EStatus BindVerified(APWGv3SandboxController& PC, const FGuid& ProfileId,
-                         const FGuid& PersistentPlayerId);
+    // D2 trusted supervisor verifies the test principal, provisions a 256-bit
+    // random single-use token privately, and targets the actual server PC.
+    // No RPC/URL/role-based profile selection. Redeem derives ConnectionId from PC.
+    EStatus IssueBindingGrant(APWGv3SandboxController& PC, const FString& Token,
+                              const FGuid& ProfileId, const FGuid& PersistentPlayerId);
+    EStatus RedeemBindingGrant(APWGv3SandboxController& PC, const FString& Token);
     EStatus Unbind(APWGv3SandboxController& PC);
     EStatus Resolve(APWGv3SandboxController& PC, FPlayer& Out) const;
 
