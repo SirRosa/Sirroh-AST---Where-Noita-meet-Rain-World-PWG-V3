@@ -1,17 +1,12 @@
 {
   "FileVersion": 3,
-  "Version": 1,
-  "VersionName": "0.1-GP010A",
+  "Version": 2,
+  "VersionName": "0.2-GP010C",
   "FriendlyName": "AST PWG v3 Sandbox",
   "Description": "Opt-in isolated GP-010 fixture; no automatic world services.",
   "Category": "AST",
   "EnabledByDefault": true,
   "CanContainContent": true,
-  "Modules": [
-    {
-      "Name": "AST_PWGv3",
-      "Type": "Runtime",
-      "LoadingPhase": "Default"
-    }
-  ]
+  "Modules": [{"Name":"AST_PWGv3","Type":"Runtime","LoadingPhase":"Default"}],
+  "Plugins": [{"Name":"Mover","Enabled":true},{"Name":"EnhancedInput","Enabled":true}]
 }

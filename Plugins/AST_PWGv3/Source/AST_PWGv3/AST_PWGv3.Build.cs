@@ -5,5 +5,6 @@ public class AST_PWGv3 : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
+        PrivateDependencyModuleNames.AddRange(new[] { "Mover", "EnhancedInput", "Json", "InputCore" });
     }
 }
