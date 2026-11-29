@@ -1,0 +1,20 @@
+# GP-010-E1 — checkpoint 01
+Status: PARTIAL / COMPILED / physical preprobe PASS_SCOPED. Not final E1, not B2 approval.
+
+- Base: 05ddfe176b7764b256f468b70b0ce55ec4a23ce3.
+- Native code revision: e513059655dbe9e8a554a88a54ed8787858c71bb.
+- Smoke runner (WIP, syntax checked, not executed): 4aa713d17ceb6101a606e5e8ac3a29959e7acb97.
+- UE 5.8.1 CL 56057345; UBT exit 0, 16.82 s, process 15900. First UBT attempt exit 6 (TObjectPtr type inference), corrected in 8f3d4560d959c2cf6ed04f2a9a26ad27f62085af.
+- Local PWGv3 DLL SHA256: 1d117851a849dc0abf1d5566ffce5427b5b756dbf9ef020a3c2d8ff05deeb794; 759296 bytes. Original d9c1018543e6f80067707dc30060a7a7914f68dfb5864012f9781b3387c3aaa2.
+- Local main project DLL SHA256: cc3c82e526b84c24534a55d4ecaca0719b6c26f85b4ad8bf00fdbdd2f1530364. Target SHA256: 73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694.
+- E changes: AST_PWGv3.Build.cs (RHI dependency), PWGv3SandboxGameMode.cpp (gated bridge hook), new Private/Instrumentation/PWGv3Measurement.inl. No B scripts, shared AST, production config or engine changes. No Progress/Bugs changes. No GP-020.
+- Private root: Saved/ChatGPT/PWGv3/GP-010/20261129-GP010E1-01/GP-010-E. Exact originals in preimage-01 (9 files, verified); build-01.log, build-02.log; candidate-build-02.json (10 actual hashes, preliminary not final manifest); production-before.json.
+- Physical preprobe: real commandlet SaveGame write/load/payload/delete, three unique role roots under this E run's GP-010-B/roles/<role>/1/Saved. All commandlets exit 0, 2206 bytes each, no remaining legacy sav, production save guard 3/3 throughout. Evidence preprobes/<role>-1/verified.json plus probe-result-private.json, probe-synthetic.sav, logs. Standalone PID 16068 SHA256 2eb1a0a2ef5a9e7954ea47630ea62a81f5feffd4609dba86db4ec5e369527366; host PID 24092 SHA256 a47aa9f2b1f3995e19a12568320bfbd2d1c2d6ee0e0dff9472cfdc21258d528f; client PID 22896 SHA256 3b1e799e195b1c3f3c36c2e14a70400def3cfc030131575090342d3d3c1f3ca4. Future B2 run root untouched.
+- UE idle verified (process 26200 exit 0), no visible game launch, no input held, desktop free. E1 incomplete, exclusive slot reserved for continuation per task instruction; do not launch B2 on this evidence.
+
+## Remaining
+1. Inspect WIP runner and find existing isolated Python/Pillow or use locally installed Python 3.10 with Pillow 12.3.0 for E-only smoke if compatible; Python 3.12 smoke syntax exit 0 but base install lacks Pillow. Re-check current DLL and guards before any launch. Runner lives in E private root alongside unmodified F3 copies of core.py, win.py, probe_f2.py and E-adapted preprobe_e1.py. Do not edit B scripts. Existing roles attempt 1 preprobed; not launched. Notify by voice immediately before visible launch, check idle/focus, no risk PIE. SP controlled benchmark resolution exception; MP split windows. 
+2. Execute SP/MP E smoke on exact code commit and DLL SHA, verify real gate, writer observation (D2 pilot), fixture, input-ready, actual physical movement. WIP runner uses ephemeral startup and checks wrong settings rejection, actual ack/hash/frame count via independent B CSV parser, short baseline/telemetry/telemetry_capture, separate input test. Runtime defects must be corrected and recompiled/re-probed as required. Verify per-peer observations, mixed phase and instrumentation cost; missing metrics N/A. No invented PASS.
+3. D2 persistence startup profile and broker/writer handoff, conductor-only approval after actual verification; no approval emitted. BUG-GP010-06 no new load attempted, not resolved. BUG-GP010-04 external reader fixes B2-owned; E runner uses F3 share-delete read.
+4. T01 Editor Play/standalone NOT_RUN (safe PIE isolation not established); T09 v2 smoke NOT_RUN (isolated copy only); T10 targeted rollback/re-enable NOT_RUN (exact originals secured). Complete independent safe tests where feasible. Full benchmark matrix only after B2.
+5. Final manifest/results, B2 handoff, remaining E matrix and local release only when ready.

@@ -36,8 +36,20 @@
 #include "HAL/FileManager.h"
 #include "Serialization/JsonSerializer.h"
 #include "Net/UnrealNetwork.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
+#include "Engine/NetDriver.h"
+#include "Engine/NetConnection.h"
+#include "DynamicRHI.h"
+#include "Scalability.h"
+#include "HAL/IConsoleManager.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+#include "Misc/ScopeExit.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "UObject/UObjectIterator.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
+#include <bcrypt.h>
 #endif
 
 DEFINE_LOG_CATEGORY_STATIC(LogPWGv3Sandbox, Log, All);
@@ -103,6 +115,8 @@ static bool AtomicJson(const FString& Dir, const FString& Name, const TSharedPtr
     return false;
 #endif
 }
+#include "Instrumentation/PWGv3Measurement.inl"
+
 static bool IsLegacyDiagnostic()
 {
     return FParse::Param(FCommandLine::Get(), TEXT("PWGv3DiagnosticA"));
@@ -350,6 +364,7 @@ void APWGv3SandboxController::SetPawn(APawn* InPawn)
 }
 void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    PWGv3E::End(this);
     CloseSandboxPanel();
     InvalidateReadiness(TEXT("teardown"), true);
     Super::EndPlay(EndPlayReason);
@@ -603,6 +618,17 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
+    // E1: observe every active capture frame; revalidate the isolation gate at each request poll.
+    if (PWGv3E::ShouldTick())
+    {
+        const auto* EGS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const auto* EPS=GetPlayerState<APWGv3SandboxPlayerState>();
+        const bool bEReady=EGS&&EPS&&EGS->bFixtureReady&&GetPawn()&&GetPawn()->GetController()==this&&
+            !GetPawn()->IsActorBeingDestroyed()&&!IsMoveInputIgnored()&&!bPanelOpen&&bWriterObservationValid&&
+            !bLegacyWritersActive&&PublishedReadyEpoch==EGS->ReadyEpoch&&ObservedWriterPawnEpoch==EPS->PawnEpoch&&
+            ObservedWriterReadyEpoch==EGS->ReadyEpoch;
+        PWGv3E::Tick(this,bPanelOpen?TEXT("menu"):(bEReady?TEXT("gameplay"):TEXT("loading")),bEReady,[this](){return CanRunController(GetWorld());});
+    }
     const double Now = FPlatformTime::Seconds();
     if (Now < NextSampleTime) return;
     NextSampleTime = FMath::Max(NextSampleTime + 0.075, Now + 0.001);
@@ -783,6 +809,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     State->SetBoolField(TEXT("imc_active"), bMappings);
     // F2: actual local panel input/observations, no persistence writer or B approval.
     State->SetBoolField(TEXT("panel_open"), bPanelOpen);
+    State->SetObjectField(TEXT("render_profile"),PWGv3E::Profile(GetWorld()));
     if(auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD()))
     {
         const auto& R=HUD->GetDraftRequest();
