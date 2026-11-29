@@ -110,8 +110,7 @@ def observe_writers(q,label,committed=None):
     safe(save_dir);require(save_dir.is_dir() and not list(save_dir.rglob("*.sav")),"legacy slot exists")
     require(s["state"]["game_instance"]=="/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C","GI changed")
     paths=[str(save_dir)]
-    if q["role"]=="client":
-        require(not (q["root"]/"Saved"/"PWGv3Persistence").exists(),"client persistence writer")
+    require(not (q["root"]/"Saved"/"PWGv3Persistence").exists(),"unexpected ephemeral persistence writer")
     if committed is not None:
         safe(committed)
         require(q["role"] in ("host","standalone") and committed.is_file() and committed.stat().st_size>0 and committed.parent==q["root"]/"Saved"/"PWGv3Persistence"/"v1"/s["state"]["world_id"],"writer snapshot mismatch")
@@ -183,8 +182,9 @@ def launch(role):
         "-ResX="+str(width-24),"-ResY="+str(height-64),"-WinX="+str(x+8),"-WinY="+str(top+8),
         "-d3d12","-nosplash","-nosound","-SCCProvider=None","-MULTIHOME=127.0.0.1","-Port=17783",
         "-abslog="+str(root/"UE.log")]
-    args+=["-csvGpuStats","-novsync"]
-    if a.mode=="sp":args+=["-ResX=1280","-ResY=720"]
+    args+=["-csvGpuStats","-novsync","-PWGv3Seed=1000","-PWGv3Scenario=GP010A_Control"]
+    if a.mode=="sp":
+        args=[x for x in args if not x.startswith(("-ResX=","-ResY="))]+["-ResX=1280","-ResY=720"]
     # Ephemeral startup only; D2 writer observation still required.
     (root/"launch.json").write_text(json.dumps(args,indent=2))
     if not owned:
@@ -348,14 +348,15 @@ def request(q,ident,op,condition,settings,want="PASS"):
         except (OSError,ValueError):time.sleep(.1);continue
         (OUT/(q["role"]+"-"+name)).write_text(json.dumps(v,indent=2))
         log("native_ack",role=q["role"],ack=v)
-        require(all(v.get(k)==msg[k] for k in ("nonce","interval_id","op","condition")),"ack identity")
+        require(all(v.get(k)==msg[k] for k in ("version","run_id","role","nonce","interval_id","op","condition")),"ack identity")
         require(v["status"]==want,"native verdict mismatch")
         if want=="PASS":require(v["actual_settings"]==settings,"effective settings mismatch")
         return v
     raise RuntimeError("native ack timeout "+name)
 def validate_csv(q,ident,v):
     win=v["window"];require(win["phase"]=="gameplay" and not win["contains_loading"] and not win["contains_menu"],"mixed phase")
-    p=Path(v["csv_path"]);safe(p);require(p.is_absolute() and p.is_relative_to(q["root"]),"CSV outside exact role root")
+    p=Path(v["csv_path"]);safe(p);require(p.is_absolute() and p==q["bridge"]/"csv"/(ident+".csv"),"CSV outside exact interval path")
+    require(v["metrics_io_error"] is False and v["settings_drift"] is False and v["native_timeout"] is False and v["e_world_hooks_at_close"]==0,"native close failure")
     parsed=csv_metrics(p,"gameplay")
     require(parsed["sha256"]==v["csv_sha256"] and w.shared_digest(p)==v["csv_sha256"],"CSV hash mismatch")
     require(parsed["metrics"]["FrameTime"]["n"]==win["frame_count"],"native/independent frame count mismatch")
@@ -380,12 +381,14 @@ def run():
         request(q,"wrong-settings","measure_start","baseline",wrong,"FAIL")
     for condition in ("baseline","telemetry","telemetry_capture"):
         ident="short-"+condition
-        for q in owned:request(q,ident,"measure_start",condition,profiles[q["role"]])
+        starts={q["role"]:request(q,ident,"measure_start",condition,profiles[q["role"]]) for q in owned}
         time.sleep(4)
         for q in owned:
             v=request(q,ident,"measure_stop",condition,profiles[q["role"]])
+            require(v["actual_render_profile"]==starts[q["role"]]["actual_render_profile"],"render profile changed")
             validate_csv(q,ident,v)
     # Physical input is separate from measurement; no unverified focus input.
+    if a.mode=="sp":layout()
     for q in owned:
         inp=focus(q);before=wait(q,ready);save_state(q,q["role"]+"-input-before",before)
         inp.hold(["D"],.7);time.sleep(.4);after=wait(q,lambda s:ready(s) and s["seq"]>before["seq"])
@@ -394,7 +397,9 @@ def run():
         log("physical_input",role=q["role"],dx=delta)
         require(delta>1,"physical movement not observed")
         capture(q,q["role"]+"-input-after")
+        require((OUT/(q["role"]+"-input-after.png")).is_file(),"input capture missing")
 
+job=OwnedJob();failure=None
 try:
     from PIL import ImageGrab
     rect=W.RECT();require(u.SystemParametersInfoW(48,0,C.byref(rect),0),"work area")
