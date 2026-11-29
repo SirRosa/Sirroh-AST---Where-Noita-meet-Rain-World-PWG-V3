@@ -54,7 +54,7 @@ def block(label, x, y, z, sx, sy, sz, color, collision=True):
 # Gameplay collision is in a narrow strip centered on Y=0.
 block("A_FloorLeft",-710,0,-60,980,240,120,"Rock")
 block("A_FloorRight",530,0,-60,1060,240,120,"Rock")
-block("A_JumpPitBottom",-170,0,-270,140,240,80,"Rock")
+block("A_JumpPitBottom",-110,0,-230,220,240,80,"Rock")
 block("A_Step",350,0,45,200,240,90,"Rock")
 block("A_Platform",760,0,215,310,240,55,"Rock")
 block("A_Ceiling",-780,0,650,840,240,100,"Rock")
@@ -62,21 +62,32 @@ block("A_LeftWall",-1170,0,270,60,240,660,"Rock")
 block("A_RightWall",1080,0,270,60,240,660,"Rock")
 # High-contrast noncolliding strips, entirely decorative.
 for label,x,z,sx in [("Left",-710,2,980),("Right",530,2,1060),("Step",350,92,200),("Platform",760,244,310)]:
-    block("V_Edge"+label,x,-122,z,sx,4,8,"Edge",False)
-block("V_Back",0,420,290,2450,25,1450,"Back",False)
-for i,(x,z,w,h) in enumerate([(-900,380,550,750),(-430,545,260,630),(0,730,490,300),(620,420,410,850),(990,680,200,400)]):
-    block("V_Relief_"+str(i),x,260,z,w,15,h,"Deep",False)
+    block("V_Edge"+label,x,122,z,sx,4,8,"Edge",False)
+block("V_Back",0,-420,290,2450,25,1450,"Back",False)
+for i,(x,z,w,h) in enumerate([(-970,470,260,770),(-810,470,120,520),(-1070,590,160,650),(-430,620,170,490),(-530,720,160,300),(-340,750,100,260),(140,820,460,220),(620,450,280,860),(760,590,170,610),(540,690,130,410),(1030,720,230,400)]):
+    block("V_Relief_"+str(i),x,-260,z,w,15,h,"Deep",False)
+for i,(x,z,w) in enumerate([(-920,430,210),(-690,320,140),(-370,540,95),(150,655,280),(550,330,170),(900,590,110)]):
+    block("V_Strata_"+str(i),x,-240,z,w,10,12,"Deep",False)
 for i,x in enumerate([-960,-760]):
     p = actors.spawn_actor_from_class(u.PlayerStart,u.Vector(x,0,115),u.Rotator())
     p.set_actor_label("PWGv3_Start_"+str(i+1))
     p.set_editor_property("player_start_tag",u.Name("PWGv3_P"+str(i+1)))
-    block("V_Start_"+str(i+1),x,-125,15,28,5,28,"Accent",False)
-cam = actors.spawn_actor_from_class(u.CameraActor,u.Vector(0,-3000,330),u.Rotator(pitch=0,yaw=90,roll=0))
+    block("V_Start_"+str(i+1),x,125,15,28,5,28,"Accent",False)
+cam = actors.spawn_actor_from_class(u.CameraActor,u.Vector(0,3000,330),u.Rotator(pitch=0,yaw=-90,roll=0))
 cam.set_actor_label("PWGv3_Orthographic")
 cam.set_editor_property("tags",[u.Name("PWGv3FixtureCamera")])
 cc = cam.get_component_by_class(u.CameraComponent)
 cc.set_editor_property("projection_mode",u.CameraProjectionMode.ORTHOGRAPHIC)
-cc.set_editor_property("ortho_width",2450.0)
+cc.set_editor_property("ortho_width",2550.0)
+pp = cc.get_editor_property("post_process_settings")
+pp.set_editor_property("override_auto_exposure_method",True)
+pp.set_editor_property("auto_exposure_method",u.AutoExposureMethod.AEM_MANUAL)
+pp.set_editor_property("override_auto_exposure_apply_physical_camera_exposure",True)
+pp.set_editor_property("auto_exposure_apply_physical_camera_exposure",False)
+pp.set_editor_property("override_auto_exposure_bias",True)
+pp.set_editor_property("auto_exposure_bias",-0.6)
+cc.set_editor_property("post_process_settings",pp)
+cc.set_editor_property("post_process_blend_weight",1.0)
 if not levels.save_current_level():
     raise RuntimeError("Map save failed")
 report = {"map":MAP,"gm":gm.get_path_name(),"saved":str(saved),"actors":len(actors.get_all_level_actors()),"packages":targets}
