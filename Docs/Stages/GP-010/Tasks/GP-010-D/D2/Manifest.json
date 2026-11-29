@@ -5,7 +5,7 @@
   "build_commit": "daaf646e178ef80e69a1e03cbe177927da728287",
   "build_sha256": "e47492e2499310ca2c105ab1f739f23dd3c03db66d3d013089ce1784b490ee73",
   "ue": "5.8.1 CL 56057345",
-  "status": "native SP/MP PASS_SCOPED; writer/reset bridge test pending",
+  "status": "D-01..D-04 PASS_SCOPED native; writer hook host PASS_SCOPED, client/reset lifecycle NOT_RUN",
   "preflight": {
     "c2_source_and_dll": "MATCH",
     "protected_count": 2272,
@@ -552,5 +552,42 @@
       0
     ],
     "production_saves_match": true
+  },
+  "writer_observation": {
+    "status": "PARTIAL",
+    "host_attempt": 4,
+    "client_attempt": 6,
+    "host_native_hook": "PASS_SCOPED",
+    "host_paths": 2,
+    "host_pawn_epoch": 2,
+    "host_ready_epoch": 0,
+    "runner_status": "FAIL_LOG_BUFFERING",
+    "client_hook": "NOT_RUN",
+    "reset_lifecycle": "NOT_RUN",
+    "process_exit_codes": [
+      0,
+      0
+    ],
+    "retry": "f2b3f13adc415780ad339b7dfc253322905228b8",
+    "retry_roles": [
+      "host:5",
+      "client:7"
+    ]
+  },
+  "audit": {
+    "status": "PASS_SCOPED",
+    "protected_before": 2272,
+    "protected_after": 2272,
+    "protected_diffs": 0,
+    "production_saves": 3,
+    "role_probes": 12,
+    "legacy_slots": 0,
+    "client_namespaces": 0,
+    "stale_full_ready": 0,
+    "private_index": {
+      "files": 277,
+      "bytes": 47797,
+      "sha256": "4aabb581cc59d746b5384d60bbfd3e17394f15bddd2d89a4e7d7ef3fd02d87b8"
+    }
   }
 }
