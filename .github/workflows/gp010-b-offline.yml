@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - work/gp-010-b
+      - work/gp-010-b2
 permissions:
   contents: read
 jobs:
@@ -20,10 +21,10 @@ jobs:
       - name: Syntax, manifest and synthetic tests
         run: |
           python3 --version
-          python3 Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/work/gp-010-b ]]; then python3 Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"; fi
           cd Tools/GP-010-B
-          python3 -m py_compile core.py win.py harness.py test_offline.py stage.py
-          python3 -m unittest -v test_offline
+          python3 -m py_compile *.py
+          python3 -m unittest discover -v -p 'test_*.py'
   windows-abi:
     runs-on: windows-latest
     timeout-minutes: 5
@@ -40,7 +41,7 @@ jobs:
         shell: bash
         run: |
           python --version
-          python Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/work/gp-010-b ]]; then python Tools/GP-010-B/stage.py --commit "$GITHUB_SHA"; fi
           cd Tools/GP-010-B
-          python -m py_compile core.py win.py harness.py test_offline.py stage.py
-          python -m unittest -v test_offline
+          python -m py_compile *.py
+          python -m unittest discover -v -p 'test_*.py'
