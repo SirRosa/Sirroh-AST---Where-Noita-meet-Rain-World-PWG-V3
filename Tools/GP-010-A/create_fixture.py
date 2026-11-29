@@ -66,7 +66,7 @@ for label,x,z,sx in [("Left",-710,2,980),("Right",530,2,1060),("Step",350,92,200
 block("V_Back",0,420,290,2450,25,1450,"Back",False)
 for i,(x,z,w,h) in enumerate([(-900,380,550,750),(-430,545,260,630),(0,730,490,300),(620,420,410,850),(990,680,200,400)]):
     block("V_Relief_"+str(i),x,260,z,w,15,h,"Deep",False)
-for i,x in enumerate([-920,-830]):
+for i,x in enumerate([-960,-760]):
     p = actors.spawn_actor_from_class(u.PlayerStart,u.Vector(x,0,115),u.Rotator())
     p.set_actor_label("PWGv3_Start_"+str(i+1))
     p.set_editor_property("player_start_tag",u.Name("PWGv3_P"+str(i+1)))
@@ -74,7 +74,7 @@ for i,x in enumerate([-920,-830]):
 cam = actors.spawn_actor_from_class(u.CameraActor,u.Vector(0,-3000,330),u.Rotator(pitch=0,yaw=90,roll=0))
 cam.set_actor_label("PWGv3_Orthographic")
 cam.set_editor_property("tags",[u.Name("PWGv3FixtureCamera")])
-cc = cam.get_camera_component()
+cc = cam.get_component_by_class(u.CameraComponent)
 cc.set_editor_property("projection_mode",u.CameraProjectionMode.ORTHOGRAPHIC)
 cc.set_editor_property("ortho_width",2450.0)
 if not levels.save_current_level():
