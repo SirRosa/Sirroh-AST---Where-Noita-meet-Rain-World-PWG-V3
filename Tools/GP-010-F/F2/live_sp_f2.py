@@ -67,8 +67,12 @@ def voice():
     q=subprocess.run(["powershell","-NoProfile","-NonInteractive","-WindowStyle","Hidden","-Command",s],capture_output=True,text=True,timeout=30)
     require(q.returncode==0 and "VOICE_COMPLETED" in q.stdout,"voice failed")
     log("desktop_request",voice_completed=True)
-    time.sleep(2)
-    require(idle_ms()>=1500,"user input still active")
+    end=time.monotonic()+25
+    while time.monotonic()<end:
+        guard()
+        if idle_ms()>=1800:break
+        time.sleep(.25)
+    else:raise RuntimeError("user input still active; launch not attempted")
     for key in ["F8","A","D","W","S","SPACE","MOUSE_LEFT","MOUSE_RIGHT","CTRL","SHIFT","ALT"]:w.pre_down(key)
 def pos(s):return s["state"]["position_cm"]
 def blocks(s):
