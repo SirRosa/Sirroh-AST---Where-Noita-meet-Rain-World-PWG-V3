@@ -303,35 +303,33 @@ def rendered(q):
     st=ImageStat.Stat(im)
     return st.extrema[0][1]>35 and st.stddev[0]>2.0
 def focus(q):
-    h=q["h"];require(w.owner(h)==q["p"].pid and eligible(q)==h,"wrong/nonresponsive HWND")
+    h=q["h"]
+    # MP5 proved that Windows can mark an unfocused UE HWND hung while its
+    # actual world still advances. Confirm identity before requesting manual
+    # activation, but require eligibility/foreground/render before ANY input.
+    def owned_window():
+        return q["p"].poll() is None and w.owner(h)==q["p"].pid and w.windows(q["p"].pid)==[h]
+    require(owned_window(),"wrong/lost HWND")
     if w.foreground()!=h:
-        # Request user activation rather than assume Windows permits it.
         log("foreground_observation",role=q["role"],already_foreground=False,activation_source="external_required")
-        if w.foreground()!=h:
-            side={"host":"lewe okno hosta","client":"prawe okno klienta","standalone":"okno AST V jeden osiem"}[q["role"]]
-            # F3: no request for focus while the game is still black/unrendered.
-            end=time.monotonic()+90
-            while time.monotonic()<end:
-                guard();require(q["p"].poll() is None and w.owner(h)==q["p"].pid,"owned window lost")
-                if eligible(q)==h and rendered(q):break
-                time.sleep(.5)
-            else:raise RuntimeError("actual visible game rendering not confirmed; no focus request")
-            log("focus_request",role=q["role"],pid=q["p"].pid,hwnd=h)
-            voice("Zadanie F trzy. Gdy zobaczysz faktyczną grę, kliknij proszę "+side+" i puść mysz oraz klawiaturę.")
-            end=time.monotonic()+90
-            while time.monotonic()<end:
-                guard();require(q["p"].poll() is None and w.owner(h)==q["p"].pid,"owned window lost")
-                if w.foreground()==h and idle_ms()>=1500:break
-                time.sleep(.15)
-            require(idle_ms()>=1500,"user input not released")
-    require(w.foreground()==h and w.owner(h)==q["p"].pid,"no verified focus; no input")
-    if "inp" not in q:
+        side={"host":"lewe okno hosta","client":"prawe okno klienta","standalone":"okno AST V jeden osiem"}[q["role"]]
         end=time.monotonic()+90
         while time.monotonic()<end:
-            guard();require(q["p"].poll() is None and w.owner(h)==q["p"].pid,"owned window lost")
-            if w.foreground()==h and eligible(q)==h and rendered(q) and idle_ms()>=1500:break
+            guard();require(owned_window(),"owned window lost")
+            s=state(q)
+            if s and s["possessed"] and s["phase"]=="gameplay" and rendered(q):break
             time.sleep(.5)
-        else:raise RuntimeError("visible rendered client/focus not confirmed")
+        else:raise RuntimeError("actual visible game rendering not confirmed; no focus request")
+        if w.foreground()!=h:
+            log("focus_request",role=q["role"],pid=q["p"].pid,hwnd=h,eligible_before=eligible(q)==h)
+            voice("Zadanie F trzy. Gdy zobaczysz faktyczną grę, kliknij proszę "+side+" i puść mysz oraz klawiaturę.")
+    end=time.monotonic()+90
+    while time.monotonic()<end:
+        guard();require(owned_window(),"owned window lost")
+        if w.foreground()==h and eligible(q)==h and rendered(q) and idle_ms()>=1500:break
+        time.sleep(.5)
+    else:raise RuntimeError("visible responsive client/focus not confirmed; no input")
+    if "inp" not in q:
         q["inp"]=Input(w,q["p"],h,lambda e:log("input_event",event=e),guard)
     q["inp"].focus()
     return q["inp"]
