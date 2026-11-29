@@ -263,6 +263,7 @@ def focus(q):
                 guard();require(q["p"].poll() is None and w.owner(h)==q["p"].pid,"owned window lost")
                 if w.foreground()==h and idle_ms()>=1500:break
                 time.sleep(.15)
+            require(idle_ms()>=1500,"user input not released")
     require(w.foreground()==h and w.owner(h)==q["p"].pid,"no verified focus; no input")
     if "inp" not in q:q["inp"]=Input(w,q["p"],h,lambda e:log("input_event",event=e),guard)
     q["inp"].focus()
@@ -358,7 +359,10 @@ def writers(q,label,committed=None):
     except Exception as e:
         log("writer_observation_failed",role=q["role"],label=label,error=str(e))
         return None
-def check_reset_pair(q,epoch):
+def lifecycle_ids(q):
+    try:return {json.loads(l)["operation_id"] for l in (q["bridge"]/"lifecycle.jsonl").read_text().splitlines() if l.strip()}
+    except FileNotFoundError:return set()
+def check_reset_pair(q,epoch,prior):
     # Full-ready evidence belongs to C/D; do not infer it from fixture-ready.
     end=time.monotonic()+5
     while time.monotonic()<end:
@@ -366,12 +370,16 @@ def check_reset_pair(q,epoch):
         try:
             lines=[json.loads(l) for l in path.read_text().splitlines() if l.strip()]
         except (OSError,ValueError):time.sleep(.1);continue
-        req=[x for x in lines if x.get("event")=="reset_request"]
-        if req and any(x.get("operation_id")==req[-1]["operation_id"] and x.get("event")=="input_ready" and x.get("status")=="PASS" for x in lines):
+        req=[x for x in lines if x.get("event")=="reset_request" and x.get("operation_id") not in prior]
+        try:full=read_shared(q["bridge"]/"input-ready.json")
+        except (OSError,ValueError):time.sleep(.1);continue
+        if full.get("ready_epoch")==epoch and req and any(x.get("operation_id")==req[-1]["operation_id"] and x.get("event")=="input_ready" and x.get("status")=="PASS" for x in lines):
             log("reset_pair_observed",role=q["role"],ready_epoch=epoch);return True
         time.sleep(.1)
     log("reset_pair_missing",role=q["role"],ready_epoch=epoch);return False
 def run():
+    ui=(P/"Source"/"Sirroh_Reimagineg_v3"/"Private"/"UI"/"SirrohUISubsystem.cpp").read_bytes()
+    require(hashlib.sha1(b"blob "+str(len(ui)).encode()+b"\0"+ui).hexdigest()=="fc365214b0a5498607014c12068c0a3553d724b3","DEC-015 source drift")
     world=uuid.uuid4().hex
     roles=("standalone",) if a.mode=="sp" else ("host","client")
     for role in roles:precheck(role)
@@ -422,16 +430,19 @@ def run():
     click(h,"SeedPlus",397,96,"seed-1001",lambda s:panel(s)["seed"]==1001)
     click(h,"Scenario",440,118,"climb",lambda s:panel(s)["scenario"]=="GP010F_Climb")
     click(h,"XPlus",450,140,"changed-start-x",lambda s:panel(s)["start_x"]==-910)
+    prior=lifecycle_ids(h)
     changed=reset(h,"physical-mutation-reset",4)
     require(blocks(first)!=blocks(changed) and w.shared_digest(old)==sha and snapshot(h,world)==old,"reset autosaved or geometry unchanged")
     if c:verify_peer_fixture(h,c,"client-mutated-fixture",changed)
     toggle(h,False,"host-after-reset")
     hwr=writers(h,"host-after-reset",old if c else None)
     if c:writers(c,"client-after-reset")
-    if hwr:check_reset_pair(h,changed["ready_epoch"])
+    if hwr:check_reset_pair(h,changed["ready_epoch"],prior)
+    if c:match_peers(h,c,"after-reset",wait(h,ready),wait(c,ready))
     move(h,"host-after-reset-move")
     if c:move(c,"client-after-reset-move")
     toggle(h,True,"host-load-panel")
+    prior=lifecycle_ids(h)
     loaded=click(h,"Load",402,272,"physical-load",lambda s:panel(s)["status"]=="Load: PASS" and s["ready_epoch"]==changed["ready_epoch"]+1 and valid_fixture(s,2))
     require(loaded["seed"]==saved["seed"] and loaded["scenario"]==saved["scenario"] and blocks(loaded)==blocks(first),"restore fixture mismatch")
     require(loaded["state"]["persistent_player_id"]==saved["state"]["persistent_player_id"] and all(abs(pos(loaded)[ax]-pos(saved)[ax])<=1 for ax in ("x","y","z")),"restore host identity/XZ")
@@ -442,7 +453,8 @@ def run():
     toggle(h,False,"host-after-load")
     wr=writers(h,"host-after-load",old if c else None)
     if c:writers(c,"client-after-load")
-    if wr:check_reset_pair(h,loaded["ready_epoch"])
+    if wr:check_reset_pair(h,loaded["ready_epoch"],prior)
+    if c:match_peers(h,c,"after-load",wait(h,ready),wait(c,ready))
     move(h,"host-final-move")
     if c:move(c,"client-final-move")
     log("physical_persistence_scoped",save_bytes=size,save_sha256=sha)
