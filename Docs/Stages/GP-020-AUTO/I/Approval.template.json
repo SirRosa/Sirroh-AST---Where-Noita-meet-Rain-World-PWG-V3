@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "UNREVIEWED",
+  "stage": null,
+  "run_id": null,
+  "commit": null,
+  "build_id": null,
+  "project": null,
+  "engine": null,
+  "config_sha256": null,
+  "reviewer": null,
+  "slot_authorized": false,
+  "no_desktop": false,
+  "artifacts": {
+    "early_gate_review": {
+      "path": null,
+      "sha256": null
+    },
+    "offscreen_launch_review": {
+      "path": null,
+      "sha256": null
+    },
+    "slot_and_resource_review": {
+      "path": null,
+      "sha256": null
+    },
+    "protected_baseline": {
+      "path": null,
+      "sha256": null
+    }
+  }
+}

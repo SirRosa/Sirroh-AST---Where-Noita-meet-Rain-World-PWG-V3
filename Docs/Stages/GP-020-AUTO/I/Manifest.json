@@ -1,0 +1,92 @@
+{
+  "task": "GP-020-AUTO-I",
+  "status": "DELIVERED_PASS_SCOPED_INTEGRATION_FIXTURE",
+  "baseline": "fe88cf09cdd40070bd253d07276b27b27e9bb47e",
+  "tested_source_commit": "c118c55fc2a456da11cf51bef04ec2b9d01d249a",
+  "branch": "work/gp-020-auto-i",
+  "accepted_A": "cb32050acd2d28c7930ff2e9db7effea4f326b2f",
+  "accepted_B": "567458ce22fb2f38ef248c451f527baafa11139f",
+  "run_id": 46367984945,
+  "run_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46367984945",
+  "jobs": [
+    {
+      "os": "windows-latest",
+      "id": 141678034078,
+      "pass": 5,
+      "skipped": 0,
+      "conclusion": "success",
+      "patch_apply": "PASS_SCOPED"
+    },
+    {
+      "os": "ubuntu-latest",
+      "id": 141678033713,
+      "pass": 3,
+      "skipped": 2,
+      "conclusion": "success",
+      "patch_apply": "PASS_SCOPED"
+    }
+  ],
+  "fixture_cases_per_platform": 13,
+  "expected_negative_raw_fail_per_platform": 1,
+  "artifacts": [
+    {
+      "id": 15353221638,
+      "name": "auto-i-ubuntu-latest-c118c55fc2a456da11cf51bef04ec2b9d01d249a",
+      "size_in_bytes": 117075,
+      "digest": "sha256:3231ce0d45bb03b694855b4db5f03a85eeb7c839f2d1070b48640e37fdc14c01",
+      "expired": false
+    },
+    {
+      "id": 15352983831,
+      "name": "auto-i-windows-latest-c118c55fc2a456da11cf51bef04ec2b9d01d249a",
+      "size_in_bytes": 117786,
+      "digest": "sha256:2b01dafa6d78aad6158f12fa2670da0b1fab87d6bc247a745fc6a71ee3ebef35",
+      "expired": false
+    }
+  ],
+  "source_blobs": [
+    {
+      "path": ".github/workflows/gp-020-auto-i.yml",
+      "git_blob": "2915daae6c88600296121693f35afda8eb40552b"
+    },
+    {
+      "path": "Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch",
+      "git_blob": "4af0858d225fb39f49f825045046068ac1f1aa58"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Integration/native_session.py",
+      "git_blob": "b0ce2a855e6da4a8d9883ef3158e4cc60b44dfef"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Integration/peer_fixture.py",
+      "git_blob": "97fce872fb7328dba99714e975296c8bda8af682"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Integration/preprobe.py",
+      "git_blob": "70419011b03476070cce4cec2669526fa5023720"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Integration/test_integration.py",
+      "git_blob": "8a9a95a3e54fe7800490d38a38747aad4b1cc0e0"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Integration/transport.py",
+      "git_blob": "79ecf41e9d2b2ad336a242e6505474291ffb6d6a"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Integration/win_contained.py",
+      "git_blob": "be45fabca44ea62cf22e91c052f91fcefe6bea92"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Native/native-adapter.patch",
+      "git_blob": "381f1e186c793890e5d7bf92b8adaf78320b4223"
+    }
+  ],
+  "actual_UE_build": "NOT_RUN",
+  "actual_UE_preprobe": "NOT_RUN",
+  "actual_UE_gameplay": "NOT_RUN",
+  "pilot": "BLOCKED_PENDING_REAL_BUILD_SAFETY_REVIEW_AND_SLOT",
+  "local_changes": false,
+  "shared_files_modified": false,
+  "main_merged": false
+}

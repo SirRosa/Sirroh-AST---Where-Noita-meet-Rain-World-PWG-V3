@@ -1,0 +1,361 @@
+{
+  "version": 1,
+  "run_id": null,
+  "mode": "mp",
+  "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+  "seed": 1000,
+  "scenario": "GP010A_Control",
+  "port": null,
+  "profile": {
+    "input_backend": "native_key",
+    "display": "offscreen_rendered",
+    "evidence": "game_viewport",
+    "profile": "ephemeral"
+  },
+  "build": {
+    "commit": "c118c55fc2a456da11cf51bef04ec2b9d01d249a",
+    "id": null,
+    "files": {
+      "AST_V1_18.uproject": null,
+      "Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp": null,
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": null,
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": null,
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs": null,
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoNative.inl": null,
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoProtocol.h": null,
+      "REVIEW_ACTUAL_RECEIPT.target": null,
+      "REVIEW_ACTUAL_PATH/L_PWGv3_Sandbox.umap": null,
+      "REVIEW_ACTUAL_PATH/BP_SirrohCharacter.uasset": null,
+      "REVIEW_ACTUAL_PATH/IMC_Sandbox.uasset": null,
+      "REVIEW_ACTUAL_PATH/IMC_AST.uasset": null,
+      "REVIEW_ACTUAL_PATH/AST_GameInstance.uasset": null,
+      "REVIEW_ACTUAL_PATH/AST_PWGv3.uplugin": null
+    }
+  },
+  "engine_files": {
+    "Engine/Binaries/Win64/UnrealEditor.exe": null,
+    "Engine/Binaries/Win64/UnrealEditor-Cmd.exe": null,
+    "Engine/Build/Build.version": null
+  },
+  "runner_files": {
+    "GP-020-AUTO/Integration/native_session.py": null,
+    "GP-020-AUTO/Integration/preprobe.py": null,
+    "GP-020-AUTO/Integration/transport.py": null,
+    "GP-020-AUTO/Integration/win_contained.py": null,
+    "GP-020-AUTO/Runner/protocol.py": null,
+    "GP-020-AUTO/Runner/native_wire.py": null,
+    "GP-010-B/core.py": null,
+    "GP-010-B/b2_bridge.py": null,
+    "GP-010-B/b2_runtime.py": null,
+    "GP-010-B/harness.py": null,
+    "GP-010-B/win.py": null,
+    "GP-010-D/D2/probe_d2.py": null
+  },
+  "protected_paths": [
+    "Config"
+  ],
+  "ready_timeout_s": 300,
+  "session_timeout_s": 1200,
+  "max_private_bytes": null,
+  "min_available_bytes": null,
+  "max_processes": null,
+  "preprobes": {},
+  "cases": [
+    {
+      "id": "host-run",
+      "role": "host",
+      "kind": "gait",
+      "keys": [
+        "D"
+      ],
+      "seconds": 1.35,
+      "action": null,
+      "gait": "Run",
+      "target": 375,
+      "negative": "",
+      "capture": true
+    },
+    {
+      "id": "host-walk-toggle-on",
+      "role": "host",
+      "kind": "toggle",
+      "keys": [
+        "LeftControl"
+      ],
+      "seconds": 0.4,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-walk",
+      "role": "host",
+      "kind": "gait",
+      "keys": [
+        "A"
+      ],
+      "seconds": 1.35,
+      "action": null,
+      "gait": "Walk",
+      "target": 165,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-walk-toggle-off",
+      "role": "host",
+      "kind": "toggle",
+      "keys": [
+        "LeftControl"
+      ],
+      "seconds": 0.4,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-sprint",
+      "role": "host",
+      "kind": "gait",
+      "keys": [
+        "A",
+        "LeftShift"
+      ],
+      "seconds": 1.35,
+      "action": null,
+      "gait": "Sprint",
+      "target": 585,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-jump",
+      "role": "host",
+      "kind": "jump",
+      "keys": [
+        "SpaceBar"
+      ],
+      "seconds": 0.35,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-contact",
+      "role": "host",
+      "kind": "contact",
+      "keys": [
+        "D"
+      ],
+      "seconds": 2.5,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "client-run",
+      "role": "client",
+      "kind": "gait",
+      "keys": [
+        "A"
+      ],
+      "seconds": 1.35,
+      "action": null,
+      "gait": "Run",
+      "target": 375,
+      "negative": "",
+      "capture": true
+    },
+    {
+      "id": "client-jump",
+      "role": "client",
+      "kind": "jump",
+      "keys": [
+        "SpaceBar"
+      ],
+      "seconds": 0.35,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "client-sprint",
+      "role": "client",
+      "kind": "gait",
+      "keys": [
+        "D",
+        "LeftShift"
+      ],
+      "seconds": 1.35,
+      "action": null,
+      "gait": "Sprint",
+      "target": 585,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-lease",
+      "role": "host",
+      "kind": "lease",
+      "keys": [
+        "A"
+      ],
+      "seconds": 1,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "host-impossible",
+      "role": "host",
+      "kind": "impossible",
+      "keys": [
+        "A"
+      ],
+      "seconds": 0.45,
+      "action": null,
+      "gait": "",
+      "target": 0,
+      "negative": "",
+      "capture": false
+    },
+    {
+      "id": "negative-attempt",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "attempt",
+      "capture": false
+    },
+    {
+      "id": "negative-epoch",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "epoch",
+      "capture": false
+    },
+    {
+      "id": "negative-expired",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "expired",
+      "capture": false
+    },
+    {
+      "id": "negative-key",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "key",
+      "capture": false
+    },
+    {
+      "id": "negative-nonce",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "nonce",
+      "capture": false
+    },
+    {
+      "id": "negative-phase",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "phase",
+      "capture": false
+    },
+    {
+      "id": "negative-pid",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "pid",
+      "capture": false
+    },
+    {
+      "id": "negative-replay",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "replay",
+      "capture": false
+    },
+    {
+      "id": "negative-role",
+      "role": "host",
+      "kind": "negative",
+      "keys": [
+        "D"
+      ],
+      "seconds": 0.2,
+      "action": "",
+      "gait": "",
+      "target": 0,
+      "negative": "role",
+      "capture": false
+    }
+  ]
+}

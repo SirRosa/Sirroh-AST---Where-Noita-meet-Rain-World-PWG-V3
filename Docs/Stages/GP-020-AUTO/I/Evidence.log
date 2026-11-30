@@ -1,0 +1,58 @@
+Selected actual raw job log lines; complete logs linked in FinalDelivery.md.
+## windows-latest / 141678034078
+2026-11-30T06:40:24.2800615Z [36;1mgit apply --check Tools/GP-020-AUTO/Native/native-adapter.patch[0m
+2026-11-30T06:40:24.2801106Z [36;1mgit apply --check Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch[0m
+2026-11-30T06:40:24.2801522Z [36;1mgit apply Tools/GP-020-AUTO/Native/native-adapter.patch[0m
+2026-11-30T06:40:24.2801936Z [36;1mgit apply Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch[0m
+2026-11-30T06:40:24.2802252Z [36;1mgit diff --check[0m
+2026-11-30T06:40:34.2242340Z test_independent_watchdog (test_integration.IntegrationTests.test_independent_watchdog) ... ok
+2026-11-30T06:40:34.3379927Z test_proof_default_denied_and_exact_argv (test_integration.IntegrationTests.test_proof_default_denied_and_exact_argv) ... ok
+2026-11-30T06:40:34.5102318Z test_protected_mutation_cleanup (test_integration.IntegrationTests.test_protected_mutation_cleanup) ... ok
+2026-11-30T06:40:34.5707747Z test_suspended_containment (test_integration.IntegrationTests.test_suspended_containment) ... ok
+2026-11-30T06:40:36.7946567Z test_wire_pair_chord_negative_capture (test_integration.IntegrationTests.test_wire_pair_chord_negative_capture) ... host-run PASS NOT_RUN PASS_SCOPED
+2026-11-30T06:40:38.1736256Z client-sprint PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:39.5401845Z lease PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:40.3629174Z impossible FAIL PASS NOT_RUN
+2026-11-30T06:40:40.7587213Z negative-attempt PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:41.1367636Z negative-epoch PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:41.5161201Z negative-expired PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:41.8941006Z negative-key PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:42.2729699Z negative-nonce PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:42.6522650Z negative-phase PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:43.0323536Z negative-pid PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:43.4243833Z negative-replay PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:43.8038327Z negative-role PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:43.9467565Z Ran 5 tests in 11.217s
+2026-11-30T06:40:43.9467990Z OK
+2026-11-30T06:40:44.8583562Z SHA256 digest of uploaded artifact zip is 2b01dafa6d78aad6158f12fa2670da0b1fab87d6bc247a745fc6a71ee3ebef35
+2026-11-30T06:40:45.2069505Z Artifact auto-i-windows-latest-c118c55fc2a456da11cf51bef04ec2b9d01d249a.zip successfully finalized. Artifact ID 15352983831
+2026-11-30T06:40:45.2070823Z Artifact auto-i-windows-latest-c118c55fc2a456da11cf51bef04ec2b9d01d249a has been successfully uploaded! Final size is 117786 bytes. Artifact ID is 15352983831
+
+## ubuntu-latest / 141678033713
+2026-11-30T06:40:19.3172802Z [36;1mgit apply --check Tools/GP-020-AUTO/Native/native-adapter.patch[0m
+2026-11-30T06:40:19.3174732Z [36;1mgit apply --check Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch[0m
+2026-11-30T06:40:19.3176523Z [36;1mgit apply Tools/GP-020-AUTO/Native/native-adapter.patch[0m
+2026-11-30T06:40:19.3178218Z [36;1mgit apply Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch[0m
+2026-11-30T06:40:19.3179622Z [36;1mgit diff --check[0m
+2026-11-30T06:40:21.8537117Z test_independent_watchdog (test_integration.IntegrationTests.test_independent_watchdog) ... skipped 'Windows independent watchdog ABI'
+2026-11-30T06:40:21.9159456Z test_proof_default_denied_and_exact_argv (test_integration.IntegrationTests.test_proof_default_denied_and_exact_argv) ... ok
+2026-11-30T06:40:22.0015374Z test_protected_mutation_cleanup (test_integration.IntegrationTests.test_protected_mutation_cleanup) ... ok
+2026-11-30T06:40:22.0016647Z test_suspended_containment (test_integration.IntegrationTests.test_suspended_containment) ... skipped 'Windows suspended containment ABI'
+2026-11-30T06:40:24.1020941Z test_wire_pair_chord_negative_capture (test_integration.IntegrationTests.test_wire_pair_chord_negative_capture) ... host-run PASS NOT_RUN PASS_SCOPED
+2026-11-30T06:40:25.4369811Z client-sprint PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:26.7876282Z lease PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:28.1471868Z impossible FAIL PASS NOT_RUN
+2026-11-30T06:40:28.5350901Z negative-attempt PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:28.9301499Z negative-epoch PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:29.6507640Z negative-expired PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:30.0141571Z negative-key PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:30.4023858Z negative-nonce PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:30.7650597Z negative-phase PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:31.1490833Z negative-pid PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:31.5116646Z negative-replay PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:31.8948529Z negative-role PASS NOT_RUN NOT_RUN
+2026-11-30T06:40:31.9626575Z Ran 5 tests in 10.109s
+2026-11-30T06:40:31.9626997Z OK (skipped=2)
+2026-11-30T06:40:32.8208912Z SHA256 digest of uploaded artifact zip is 3231ce0d45bb03b694855b4db5f03a85eeb7c839f2d1070b48640e37fdc14c01
+2026-11-30T06:40:33.1992385Z Artifact auto-i-ubuntu-latest-c118c55fc2a456da11cf51bef04ec2b9d01d249a.zip successfully finalized. Artifact ID 15353221638
+2026-11-30T06:40:33.1993438Z Artifact auto-i-ubuntu-latest-c118c55fc2a456da11cf51bef04ec2b9d01d249a has been successfully uploaded! Final size is 117075 bytes. Artifact ID is 15353221638
