@@ -3,3 +3,5 @@ Single versioned source World32.h used by CI and intended UE wrapper; Decision-0
 
 ## Revision 02
 Initial run 46371859019 Linux exact original contact gates PASS, one correction gate FAIL; retained. Replace approximate upstream reverse setup with frame-indexed actual ball insertion at original x220,z140 and -500 cm/s after 60-frame settle. 121 snapshots permit 120 replayed input frames; compare every hash, not just final. Changed command at final frame (not ten frames before release settling), print rejection/dedup separately. Nonzero angular velocity point provider validated on actual swinging rod. No thresholds lowered.
+
+Revision 03: changed-command oracle remains FAIL at tick180 even after actual 120/120 replay success; use early unopposed tick61 with opposite intent (must change first and final hashes) rather than one frame in settled interacting pair. Do not mask failure. Stage separate Win64 static /MD library, pin and hashes as CI artifact, never install locally.

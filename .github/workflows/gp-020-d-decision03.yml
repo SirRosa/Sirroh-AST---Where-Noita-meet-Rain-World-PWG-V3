@@ -17,6 +17,25 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -S Tools/GP-020/D/Integrated32 -B d03-build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build d03-build --config Release --parallel 2
+      - name: Stage separate pinned Win64 library
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $src='d03-build/_deps/box2d-src'
+          $lib=@(Get-ChildItem 'd03-build/_deps/box2d-build' -Recurse -Filter box2d.lib)
+          if($lib.Count -ne 1){throw "expected one static library"}
+          $dest='Box2D-3.2.0'
+          New-Item -ItemType Directory -Force "$dest/lib/Win64","$dest/include" | Out-Null
+          Copy-Item "$src/include/box2d" "$dest/include" -Recurse
+          Copy-Item "$src/LICENSE" "$dest/LICENSE.txt"
+          Copy-Item $lib[0].FullName "$dest/lib/Win64/box2d.lib"
+          '178495ba35695aefe9c321e569d2277f06db3b90' | Set-Content "$dest/PIN.txt" -NoNewline
+          Get-ChildItem $dest -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash) $($_.FullName.Substring((Resolve-Path $dest).Path.Length+1))" } | Set-Content "$dest/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: gp020d-box2d-3.2.0-win64
+          path: Box2D-3.2.0/
       - name: Scored integrated candidate
         shell: bash
         run: |

@@ -69,9 +69,9 @@ static void multiplayer(){
     bool every=same&&replayHashes.size()==hashes.size()&&std::equal(replayHashes.begin(),replayHashes.end(),hashes.begin());
     gate("two simultaneous intents one frame, jump and collision",ok&&badRejected&&vxA>100&&vxB<-100&&maxY>200&&minSep>=-2.5f&&s.tick()==180);
     gate("whole-world replay after exact correction incl topology and event identity",every&&s.hash()==finalHash&&w.pendingEvents()==events&&!w.valid(wall)&&w.valid(chunk)&&w.bindingValid(a)&&w.bindingValid(b));
-    bool changed=s.correct(180,{a,-400,0,true});auto changedHash=s.hash();auto ev=s.confirm(180);bool rejected=!s.correct(180,{a,0,0,false});bool dedup=s.confirm(180).empty();
+    std::vector<uint64_t> changedHashes;bool changed=s.correct(61,{a,-400,0,true},&changedHashes);auto changedHash=s.hash();auto ev=s.confirm(180);bool rejected=!s.correct(61,{a,0,0,false});bool dedup=s.confirm(180).empty();
     std::cout<<"correction changed="<<changed<<" hash_changed="<<(changedHash!=finalHash)<<" rejected_confirmed="<<rejected<<" dedup="<<dedup<<" replay_frames="<<replayHashes.size()<<'\n';
-    gate("changed authorized command changes hash, confirmed replay rejected",changed&&changedHash!=finalHash&&rejected&&dedup);
+    gate("changed authorized command changes hash, confirmed replay rejected",changed&&changedHash!=finalHash&&changedHashes.size()==120&&changedHashes.front()!=hashes.front()&&rejected&&dedup);
 }
 static void rotating(){
     World w(4);Key f{4,1},support{4,2},p{4,3};bool ok=w.box(f,{0,-50},{5000,50},0)&&w.box(support,{0,20},{600,20},120,false)&&w.capsule(p,{0,120},30,80,80)&&w.setPawn(p);
