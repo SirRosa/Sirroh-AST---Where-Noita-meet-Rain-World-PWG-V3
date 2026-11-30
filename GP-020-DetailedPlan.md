@@ -46,3 +46,6 @@ See [Assignment](Docs/Stages/GP-020/Tasks/GP-020-D/Assignment.md) for binding de
 
 ## 9. GP-020-E — independent PPT research (non-blocking)
 User requested external reference analysis of Physics Platformer Toolkit. See [Assignment](Docs/Stages/GP-020/Tasks/GP-020-E/Assignment.md) for detailed scope, evidence standard, constraints and immediate D-alert protocol. E is research-only on own branch, no UE/desktop/build slot or PPT changes. D continues independently. E may provide graph-backed suggestions for actual reciprocal contacts, constrained mechanisms and MP; no implementation/ADR authority. Full audit not a gate unless material architectural blocker demonstrated. No GP-030.
+
+## 10. D decision continuation — bounded Box2D 3.2 probe
+D delivered decision handoff, not verified D implementation. [Decision-01](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-01.md) authorizes narrow offline 3.2 snapshot/replay and dynamic mover joint feasibility, preserving 3.1.1/live C and existing WIP. No ChaosMover runtime/primary change; actual AST adapter compatibility and true 2D remain hard gates. D and E independent; D may continue 3.1.1 scoped work if probe inconclusive and must request actual dependency migration decision if promising. No shared AST edits, no GP-030.
