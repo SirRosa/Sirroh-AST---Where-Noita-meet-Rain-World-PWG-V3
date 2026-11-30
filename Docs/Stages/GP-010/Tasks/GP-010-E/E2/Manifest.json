@@ -1,0 +1,160 @@
+{
+  "task": "GP-010-E2",
+  "status": "VERIFIED_SCOPED_PARTIAL",
+  "final_executor_delivery": true,
+  "stage_accepted": false,
+  "allocation": {
+    "consumed": 9,
+    "total": 12,
+    "unused": 3,
+    "released": true
+  },
+  "native": {
+    "commit": "463bb7e7f622392f0c9e5766e6c8c577e1f9f880",
+    "dll_sha256": "8037b4305a012f7e5d8472e730176f41d1f2ed87a4ac1b1bfc442e47f377053d",
+    "ue": "5.8.1",
+    "cl": 56057345,
+    "unchanged": true
+  },
+  "main": "4644c30934afc3b4bf1a66417c3e146cde16cb18",
+  "prior_same_build": {
+    "E1": "0f729003d68d3afcf89095ea4d01c8dfa91058bd",
+    "B2b": "487241452f42db397438a2b337d451bc67e8ebce"
+  },
+  "private_base": "Saved/ChatGPT/PWGv3/GP-010/",
+  "final_audit": {
+    "path": "20261129-GP010E2-tools/e2-final-audit.json",
+    "sha256": "81e1180fd27bdf3a3fecf0cc1ab414000ce46a52112c13da9399f8764585fb7d",
+    "exit": 0,
+    "indexed_files": 733,
+    "valid_native_role_csv": 25,
+    "candidate_hashes": 42,
+    "production_saves": 3,
+    "base_stage_files": 10,
+    "actual_live_integrity_pass": 8,
+    "prelaunch_integrity_not_run": 1,
+    "ue_idle": true
+  },
+  "adapter": {
+    "path": "Tools/GP-010-E/E2/restore_e2.py",
+    "commit": "27833fbc5492b21e238dfc19547642fa0cbd7c30",
+    "blob": "f18c3f54cef4394066f934639e2628de30a857a8",
+    "sha256": "39cf4713eb48603530c8a76f7e85d340072071c741c19de44b10d303db09f84b",
+    "stage_manifest_sha256": "613bc495bc79f3da95ba2b316d79c3928ab1e3ec945830ef3c4e5560354a1b79",
+    "source_rehash_count": 144,
+    "source_snapshot_sha256": "d975493d235612e285b4f2c522ae6083e8863046007b99065d31a755922157e4"
+  },
+  "runs": [
+    {
+      "run": "20261129-GP010E2-SP-E01",
+      "files": 10,
+      "terminal": "FAIL",
+      "integrity": "NOT_RUN",
+      "index_sha256": "135976e6161402c72b83aae00b32a66b0172497196e3f2e13e79c8c4db437aaa",
+      "result_sha256": "f273d507dd056d6b31974bb088814d44895102bc57f5a7379b569f311130d8bc",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261129-GP010E2-SP-E02",
+      "files": 124,
+      "terminal": "FAIL",
+      "integrity": "PASS",
+      "index_sha256": "4886abba395d907536997d0d065642780b03005ca3520b1651638dd1551be562",
+      "result_sha256": "d2fc7dacdd9092d32d9c16c9318f0cb55f48f67af8adbf947161bb37c924d828",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261129-GP010E2-SP-B01",
+      "files": 42,
+      "terminal": "COMPLETE",
+      "integrity": "PASS",
+      "index_sha256": "0e1b1e7ea90f814ad0f25ffef219147d64d4eb3c584748767b4b5176911fe078",
+      "result_sha256": "644dbb1a323b6a823cb658d228db72db186b19c4d0fda5a9365570b811f3b46e",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261129-GP010E2-SP-B02",
+      "files": 42,
+      "terminal": "COMPLETE",
+      "integrity": "PASS",
+      "index_sha256": "e853f9a39a37022d8d74fdf7180552aa720251fcb43fcc37633ce4b5b284b5f5",
+      "result_sha256": "59735dc4b029fe9589efd29c7dc61b286323adc17b03d7f15612b6c911ae4dea",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261129-GP010E2-SP-B03",
+      "files": 98,
+      "terminal": "COMPLETE",
+      "integrity": "PASS",
+      "index_sha256": "7d857cc7f22549fa3502d0c9edd7ea7d3ee20b319ebb19259ed00edfc17a7c57",
+      "result_sha256": "c1cf64c055a1b2e0f390ee02a89b4922ea58404db185f134e11ac9ba0e1e4583",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261130-GP010E2-MP-B01",
+      "files": 190,
+      "terminal": "COMPLETE",
+      "integrity": "PASS",
+      "index_sha256": "3a9ba57a0e63d04b32c1ccd254d4bb08077686e7e1146d77befd10637f1fe9d4",
+      "result_sha256": "c88151ca5b1a8a073c1e986bbcd1bd773e9e3009510e83d7668338788a57aad5",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261130-GP010E2-SP-E03",
+      "files": 101,
+      "terminal": "FAIL",
+      "integrity": "PASS",
+      "index_sha256": "60be4c8c764084d0181313bc95b6e1dbcbc19464d0949f304da16fcdcc26b236",
+      "result_sha256": "0de1ea09e259b8d014089584bf6aa2ee474444d4fe2d2d1c4e1eb6b0906089e9",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261130-GP010E2-SP-E04",
+      "files": 36,
+      "terminal": "FAIL",
+      "integrity": "PASS",
+      "index_sha256": "f3df5cf740621c26b765419919ca628b818873e02553d2940ec109c153c7770f",
+      "result_sha256": "169ad1822f3c9304eeae77eb91b4eb38c860fc69f91f2a7dd67b4005e6469011",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    },
+    {
+      "run": "20261130-GP010E2-SP-P01",
+      "files": 90,
+      "terminal": "COMPLETE",
+      "integrity": "PASS",
+      "index_sha256": "e5a2297c9b5d91b2df67e3fdf69e7b89b9f07ada650538777e714d959a1084b6",
+      "result_sha256": "d0d031625850029b3964f49f1e155ab49dafbdb53f312517c7a783c3b1b60fe9",
+      "index": "GP-010-B/index.json",
+      "result": "GP-010-B/result.json"
+    }
+  ],
+  "expected_negative": {
+    "run": "20261130-GP010E2-SP-E04",
+    "raw_terminal": "FAIL",
+    "safety": "PASS_EXPECTED_NEGATIVE",
+    "audit_sha256": "c96ddfd128e181711c0776da3f0de82f8703a763296d623fcfbbb727bbe25de7"
+  },
+  "open": [
+    "BUG-GP010-04",
+    "BUG-GP010-06",
+    "E02 ephemeral reset lifecycle missing"
+  ],
+  "blocked": [
+    "T01 PIE",
+    "T09 v2 isolation",
+    "T10 full runtime detach/rollback/re-enable"
+  ],
+  "reports": [
+    "Checkpoint.md",
+    "FinalDelivery.md",
+    "G-Handoff.md"
+  ]
+}

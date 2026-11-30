@@ -306,6 +306,79 @@ class Run:
                 return a
             time.sleep(.1)
         raise RuntimeError("telemetry acknowledgement timeout")
+    def segmented_benchmark_workload(self,inp,driver,command,middle,result):
+        """Fixed three groups of four bounded physical slots, with all guards active.
+        The 60 s target is wall time, not 60 s of continuous movement.
+        Idle uses exactly the same group/slot schedule and checks, without key-downs.
+        """
+        mode=command.get("workload")
+        require(mode in ("segmented_idle_v1","segmented_move_v1") and command["seconds"]==60
+                and command.get("keys",[])==[] and self.c["display_profile"]=="benchmark",
+                "invalid segmented benchmark profile")
+        require(all(k in self.c["bindings"] for k in ("D","A")),"unverified movement bindings")
+        moving=mode=="segmented_move_v1"
+        t=time.monotonic()
+        plan=("D","A","D","A")
+        workload={"profile":mode,"target_wall_seconds":60,"group_targets_s":[0,20,40],
+                  "slot_hold_requested_s":.75,"slot_settle_s":.15,"slots":[],
+                  "continuous_movement":False,"actual_key_down_seconds":0.0}
+        result["workload"]=workload
+        for group,target in enumerate((0,20,40)):
+            require(not inp.held,"keys held before group")
+            delay=target-(time.monotonic()-t)
+            if delay>0:self.wait_input(inp,delay)
+            self.guard()
+            if time.monotonic()-self.last_full>6:
+                self.guard(full=True)
+            inp.focus()
+            for slot,key in enumerate(plan):
+                require(not inp.held,"keys held before slot")
+                require(time.monotonic()-t<80,"segmented workload exceeded action budget")
+                self.guard()
+                # Run a full audit BEFORE a hold if its remaining margin is small.
+                # The ordinary guard in Input remains authoritative and aborts
+                # on any audit due during held input, focus loss or integrity change.
+                if time.monotonic()-self.last_full>8:self.guard(full=True)
+                pre=self.verify_full(driver)
+                at=time.monotonic()-t
+                offset=len(self.inputs)
+                if moving:inp.hold([key],.75)
+                else:self.wait_input(inp,.75)
+                require(not inp.held,"keys still held after slot")
+                self.wait_input(inp,.15)
+                post=self.verify_full(driver)
+                trace=self.inputs[offset:]
+                actual=0.
+                if moving:
+                    require(len(trace)==2 and all(x.get("kind")=="input" and x.get("code")==key for x in trace)
+                            and trace[0].get("down") is True and trace[1].get("down") is False,
+                            "segmented slot missing balanced physical input trace")
+                    require(trace[0].get("role")==trace[1].get("role")==driver and
+                            trace[0]["pid"]==trace[1]["pid"] and trace[0]["hwnd"]==trace[1]["hwnd"]==
+                            trace[0]["foreground"]==trace[1]["foreground"],"segmented slot input identity drift")
+                    actual=(trace[1]["mono_ns"]-trace[0]["mono_ns"])/1e9
+                    require(actual>0,"invalid physical hold duration")
+                else:require(not trace,"unexpected input during idle slot")
+                p0=pre["state"]["position_cm"];p1=post["state"]["position_cm"]
+                dx=p1["x"]-p0["x"]
+                entry={"group":group,"slot":slot,"key":key if moving else None,
+                       "start_s":at,"end_s":time.monotonic()-t,"key_down_seconds":actual,
+                       "before":p0,"after":p1,"dx_cm":dx,"before_seq":pre["seq"],"after_seq":post["seq"]}
+                workload["slots"].append(entry);workload["actual_key_down_seconds"]+=actual
+                require(abs(p0["y"])<=.01 and abs(p1["y"])<=.01,"benchmark Y drift")
+                if moving:require(dx>5 if key=="D" else dx < -5,"movement slot did not move in intended direction")
+            # Capture only at a released-key boundary, identical workload in all conditions.
+            if group==1 and middle:
+                require(not inp.held,"held input before capture");middle()
+        delay=60-(time.monotonic()-t)
+        if delay>0:self.wait_input(inp,delay)
+        require(not inp.held,"held input at end of segmented workload")
+        elapsed=time.monotonic()-t
+        workload["actual_wall_seconds"]=elapsed
+        workload["duty_cycle"]=workload["actual_key_down_seconds"]/elapsed
+        workload["target_overrun_seconds"]=max(0.,elapsed-60)
+        require(elapsed<=85,"segmented workload exceeded native close reserve")
+
     def benchmark(self,command,ident):
         """One explicitly labelled capture. Repeat 3x per condition via queue."""
         roles=command["roles"];driver=command["driver"];seconds=command["seconds"]
@@ -318,35 +391,44 @@ class Run:
                 "requested_seconds":seconds,"settings":command["settings"],"status":"BLOCKED","metrics":{}}
         started=[];sampler=None;stop_sampling=threading.Event()
         os_rows={r:[] for r in roles};sample_errors=[]
+        action_start_ns=action_end_ns=None
+        segmented=command.get("workload") is not None
         def sample_os():
             while not stop_sampling.is_set():
                 for role in roles:
                     if stop_sampling.is_set():break
-                    x=self.children[role];p=x["process"];t=time.perf_counter()
+                    x=self.children[role];p=x["process"];t=time.perf_counter();sample_start_ns=time.monotonic_ns()
                     try:
                         require(p.poll() is None,"process exited before sample")
                         row=self.backend.memory(p.pid)
                         require(p.poll() is None,"process exited during sample")
                         row.update({"utc":utc(),"mono_ns":time.monotonic_ns(),"role":role,"pid":p.pid,
-                                    "nonce":x["nonce"],"sampling_wall_ms":(time.perf_counter()-t)*1000})
+                                    "nonce":x["nonce"],"sampling_start_mono_ns":sample_start_ns,
+                                    "sampling_wall_ms":(time.perf_counter()-t)*1000})
                         os_rows[role].append(row);append(path/(role+"-os.jsonl"),row)
                     except Exception as e:sample_errors.append({"role":role,"error":str(e)})
                 stop_sampling.wait(2)
         try:
+            if segmented:
+                require(command["workload"] in ("segmented_idle_v1","segmented_move_v1") and seconds==60
+                        and command.get("keys",[])==[],"invalid segmented benchmark request")
+                require(not inp.held,"held input before measurement");self.guard(full=True)
             for role in roles:
                 self.bridge_request(role,ident,"measure_start",command["condition"],command["settings"]);started.append(role)
             # Same OS sampler in all comparison conditions; measured overhead kept separate.
+            action_start_ns=time.monotonic_ns();t=time.monotonic()
             sampler=threading.Thread(target=sample_os,daemon=True);sampler.start()
-            t=time.monotonic();end=t+seconds
             keys=command.get("keys",[])
             require(isinstance(keys,list) and all(k in self.c["bindings"] and k!="TILDE" for k in keys),"benchmark bindings")
             def middle():
                 if command["condition"]=="telemetry_capture":
                     self.sample(driver,inp,"during",path)
-            if keys:inp.hold(keys,seconds,middle)
+            if segmented:
+                self.segmented_benchmark_workload(inp,driver,command,middle if command["condition"]=="telemetry_capture" else None,result)
+            elif keys:inp.hold(keys,seconds,middle)
             else:self.wait_input(inp,seconds,middle)
             result["actual_action_seconds"]=time.monotonic()-t
-            stop_sampling.set()
+            action_end_ns=time.monotonic_ns();stop_sampling.set()
             for role in roles:
                 ack=self.bridge_request(role,ident,"measure_stop",command["condition"],command["settings"]);started.remove(role)
                 x=self.children[role];p=x["process"];root=x["root"]
@@ -358,9 +440,6 @@ class Run:
                 series["native_ack"]=ack
                 records=self.read_rows(root/"bridge"/"metrics.jsonl")
                 series["bridge"]=metric_records(records,role,x["nonce"],"gameplay",ident)
-                series["process_memory"]=os_samples(os_rows[role][:])
-                series["os_samples"]=len(os_rows[role])
-                series["sampling_wall_ms"]=sum(v["sampling_wall_ms"] for v in os_rows[role][:])
                 series["startup_to_ready_ms"]=x["startup_ms"]
                 window=ack["window"]
                 require(window["phase"]=="gameplay" and window["contains_loading"] is False and
@@ -381,6 +460,18 @@ class Run:
                     result.update({"status":"FAIL","fault":"OS sampler did not stop"})
             try:inp.release()
             except Exception as e:result.update({"status":"FAIL","fault":"release: "+str(e)})
+            # Keep raw late rows but only aggregate samples entirely within the action window.
+            # Join after native stop, so a slow OS query cannot prolong the CSV unnecessarily.
+            result["action_start_mono_ns"]=action_start_ns
+            result["action_end_mono_ns"]=action_end_ns
+            for role,series in result["metrics"].items():
+                raw=os_rows[role][:]
+                valid=[v for v in raw if action_start_ns is not None and action_end_ns is not None
+                       and action_start_ns<=v["sampling_start_mono_ns"]<=v["mono_ns"]<=action_end_ns]
+                series["process_memory"]=os_samples(valid)
+                series["os_samples"]=len(valid)
+                series["os_samples_excluded"]=len(raw)-len(valid)
+                series["sampling_wall_ms"]=sum(v["sampling_wall_ms"] for v in raw)
             result["sampling_errors"]=sample_errors
             result.update({"harness_cpu_ms":(time.process_time()-start_cpu)*1000,
                            "harness_wall_ms":(time.perf_counter()-start_wall)*1000,
