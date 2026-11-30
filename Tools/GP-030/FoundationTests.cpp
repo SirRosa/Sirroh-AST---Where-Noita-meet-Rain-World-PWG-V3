@@ -48,7 +48,7 @@ static void data(){
     auto cells=c->copyCells();cells[0]=0;
     auto mixed=Chunk::create({{0,0},1,2},128,cells,*r);
     CHECK(mixed&&mixed->cellBytes()==128*128*sizeof(MaterialId)&&c->at(0,0)==7);
-    Config cfg=config();Chunks forward,reverse;
+    Config cfg=config();CHECK(sampleHash(cfg,{-3,3},0,0)==10231610533292889068ULL);Chunks forward,reverse;
     for(int i=-3;i<=3;++i)forward[{i,-i}]=controlBase(cfg,{{i,-i},1,1},*r,7);
     for(int i=3;i>=-3;--i)reverse[{i,-i}]=controlBase(cfg,{{i,-i},1,1},*r,7);
     for(auto& p:forward)CHECK(p.second->contentHash()==reverse.at(p.first)->contentHash());
@@ -97,27 +97,28 @@ static void geometry(){
     // Compare merged per-chunk output against an independent raster boundary oracle.
     uint32_t rng=123;
     for(int trial=0;trial<100;++trial){
-        auto cs=emptyGrid(*r);bool occupancy[4][8]{};
+        const int shift=(trial%2)?-1:0;
+        auto cs=emptyGrid(*r,-2,2);bool occupancy[4][8]{};
         for(int z=0;z<4;++z)for(int x=0;x<8;++x){
             rng=rng*1664525u+1013904223u;occupancy[z][x]=(rng>>29)<3;
-            if(occupancy[z][x])set(cs,*r,{x/4,0},uint16_t(x%4),uint16_t(z),7);
+            if(occupancy[z][x])set(cs,*r,{x/4+shift,0},uint16_t(x%4),uint16_t(z),7);
         }
         auto filled=[&](int x,int z){return x>=0&&x<8&&z>=0&&z<4&&occupancy[z][x];};
         std::set<Unit> expected,actual;
         for(int z=0;z<4;++z)for(int x=0;x<8;++x)if(filled(x,z)){
-            if(!filled(x,z-1))expected.emplace(x,z,0);
-            if(!filled(x+1,z))expected.emplace(x+1,z,1);
-            if(!filled(x,z+1))expected.emplace(x+1,z+1,2);
-            if(!filled(x-1,z))expected.emplace(x,z+1,3);
+            if(!filled(x,z-1))expected.emplace(x+shift*4,z,0);
+            if(!filled(x+1,z))expected.emplace(x+1+shift*4,z,1);
+            if(!filled(x,z+1))expected.emplace(x+1+shift*4,z+1,2);
+            if(!filled(x-1,z))expected.emplace(x+shift*4,z+1,3);
         }
         for(int k=0;k<2;++k){
-            auto c=contours(cs,{k,0},4,*r);CHECK(c.value);
+            auto c=contours(cs,{k+shift,0},4,*r);CHECK(c.value);
             for(auto e:expand(*c.value,4))CHECK(actual.insert(e).second);
             for(auto& run:c.value->runs){
                 CHECK(!(run.ghostBefore==run.a)&&!(run.ghostAfter==run.b));
                 // Ghost edges are real exposed edges in the whole raster, including seams.
                 auto toUnit=[&](Point a,Point b)->Unit{
-                    int dir=b.x>a.x?0:(b.z>a.z?1:(b.x<a.x?2:3));return {k*4+a.x,a.z,dir};
+                    int dir=b.x>a.x?0:(b.z>a.z?1:(b.x<a.x?2:3));return {(k+shift)*4+a.x,a.z,dir};
                 };
                 CHECK(expected.count(toUnit(run.ghostBefore,run.a))==1);
                 CHECK(expected.count(toUnit(run.b,run.ghostAfter))==1);
@@ -151,10 +152,13 @@ static void publication(){
     CHECK(old->chunks().at({0,0})->at(3,1)==0&&old->derived({0,0})->runs.empty());
     // Changing only neighbor rebuilds unchanged owner's derived bundle (feature invalidation).
     auto previous=now->derived({0,0});
+    auto handle=now->feature({0,0},0);CHECK(now->resolve(handle));
+    CHECK(!now->resolve(now->feature({0,0},10000)));
     auto neighborEdit=store->prepare(now,3,12,{edit(*now,{1,0},0,1,0)});
     CHECK(neighborEdit.error==PublishError::None);
     CHECK(store->commit(neighborEdit.prepared,12)==PublishError::None);
     CHECK(store->read()->derived({0,0})!=previous);
+    CHECK(!store->read()->resolve(handle)&&now->resolve(handle));
     CHECK(store->read()->derived({0,0})->owner==previous->owner);
     auto invalid=edit(*store->read(),{0,0},0,0,7);invalid.expected.epoch=2;
     CHECK(store->prepare(store->read(),4,13,{invalid}).error==PublishError::Conflict);

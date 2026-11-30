@@ -31,7 +31,8 @@ inline std::pair<int64_t,uint16_t> split(int64_t cell,uint16_t n){
     int64_t q=cell/n,r=cell%n;if(r<0){--q;r+=n;}return {q,uint16_t(r)};
 }
 inline std::optional<Address> address(int64_t x,int64_t z,uint16_t n){
-    if(!validSide(n))return {};auto a=split(x,n),b=split(z,n);
+    if(!validSide(n))return {};
+    auto a=split(x,n),b=split(z,n);
     return Address{{a.first,b.first},a.second,b.second};
 }
 inline std::optional<Address> offset(Address a,int32_t dx,int32_t dz,uint16_t n){

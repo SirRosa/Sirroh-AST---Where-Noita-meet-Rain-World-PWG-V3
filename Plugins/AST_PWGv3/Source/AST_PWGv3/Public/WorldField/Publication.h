@@ -7,6 +7,14 @@ struct Limits {size_t chunks=256,editedChunks=16,unitEdgesPerChunk=65536,totalRu
 struct CellEdit {uint16_t x=0,z=0;MaterialId material=0;};
 struct Edit {Stamp expected;std::vector<CellEdit> cells;};
 enum class PublishError {None,Invalid,Conflict,WrongTick,AlreadyCommitted,MissingChunk,MissingHalo,Budget,Overflow,Topology};
+// Runtime-only handle. Retains its immutable bundle; never serialize a pointer.
+class FeatureRef {
+    friend class Snapshot;
+    std::shared_ptr<const Contour> bundle_;
+    size_t index_=0;
+public:
+    FeatureRef()=default;
+};
 class Snapshot {
     friend class FieldStore;
     Config config_;std::shared_ptr<const Registry> registry_;
@@ -22,6 +30,17 @@ public:
         auto i=derived_.find(k);return i==derived_.end()?nullptr:i->second;
     }
     bool derivedReady(Key k)const{return bool(derived(k));}
+    FeatureRef feature(Key k,size_t index)const{
+        FeatureRef result;auto bundle=derived(k);
+        if(bundle&&index<bundle->runs.size()){result.bundle_=std::move(bundle);result.index_=index;}
+        return result;
+    }
+    const Run* resolve(const FeatureRef& feature)const{
+        if(!feature.bundle_)return nullptr;
+        auto current=derived(feature.bundle_->owner.key);
+        if(current!=feature.bundle_||feature.index_>=current->runs.size())return nullptr;
+        return &current->runs[feature.index_];
+    }
 };
 class Prepared {
     friend class FieldStore;

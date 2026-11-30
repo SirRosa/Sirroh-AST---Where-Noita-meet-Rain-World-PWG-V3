@@ -34,7 +34,8 @@ class Halo {
 public:
     explicit Halo(const Registry& r):registry_(r){}
     BuildError bind(const Chunks& chunks,Key center,uint16_t n){
-        if(!validSide(n))return BuildError::Invalid;n_=n;
+        if(!validSide(n))return BuildError::Invalid;
+        n_=n;
         for(int z=-1;z<=1;++z)for(int x=-1;x<=1;++x){
             auto key=neighbor(center,x,z);if(!key)return BuildError::AddressOverflow;
             auto i=chunks.find(*key);if(i==chunks.end())return BuildError::MissingHalo;

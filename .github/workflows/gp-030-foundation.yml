@@ -21,4 +21,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: cmake -S Tools/GP-030 -B build-gp030 -DPWG030_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
       - run: cmake --build build-gp030 --config Debug --parallel 2
-      - run: ctest --test-dir build-gp030 -C Debug --output-on-failure
+      - run: ctest --test-dir build-gp030 -C Debug --output-on-failure -V
