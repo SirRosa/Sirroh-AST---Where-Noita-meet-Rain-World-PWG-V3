@@ -4,7 +4,13 @@ from pathlib import Path
 from transport import *
 from core import write_json
 from PIL import Image,ImageDraw
-from b2_bridge import MAP,PAWN,GI
+from b2_bridge import MAP,PAWN,GI,retry_read
+
+def snapshot(path):
+    if os.name=='nt':
+        from win_contained import PassiveFiles
+        return retry_read(path,PassiveFiles().shared_bytes)
+    return retry_read(path,Path.read_bytes)
 
 MOVE="/Fixture/Move";JUMP="/Fixture/Jump";WALK="/Fixture/Walk"
 def main(root):
@@ -13,7 +19,7 @@ def main(root):
     ctrl=root/"auto-control";bridge=root/"bridge";(root/"Saved/SaveGames").mkdir(parents=True)
     (root/"UE.log").write_text("SIMULATED SCHEMA ONLY; NOT UE\n")
     seq=0;last=0;dispatch=0;transport=0;held={};x=0.;z=0.;velocity=0.;walk=False;draw=0;lastcap=0;last_reason="";route=False
-    limit=time.monotonic()+35
+    limit=time.monotonic()+45; peer_cache=None
     while time.monotonic()<limit:
         if (root/"stop.request").exists():return 0
         now=time.monotonic();held={k:v for k,v in held.items() if v>now}
@@ -35,10 +41,11 @@ def main(root):
             "fixture_ready":True,"persistence_enabled":False,"peers":[]}
         otherfile=root.parents[1]/other/"1/bridge/state.json"
         if otherfile.exists():
-            try:
-                s=read(otherfile);st["peers"].append({"player_id":s["player_id"],"pawn_epoch":s["pawn_epoch"],
-                    "position_cm":s["state"]["position_cm"],"net_role":s["state"]["net_role"]})
-            except (OSError,ValueError):pass
+            s=snapshot(otherfile)
+            if s:peer_cache=(time.monotonic(),s)
+        if peer_cache and time.monotonic()-peer_cache[0]<.5:
+            s=peer_cache[1];st["peers"].append({"player_id":s["player_id"],"pawn_epoch":s["pawn_epoch"],
+                "position_cm":s["state"]["position_cm"],"net_role":s["state"]["net_role"],"fixture_peer_seq":s["seq"]})
         s={**ident,"version":1,"map":MAP,"commit":spec["commit"],"build_id":spec["build_id"],"seed":1000,
             "scenario":"GP010A_Control","seq":seq,"utc":utc(),"phase":"gameplay","possessed":True,"input_enabled":True,
             "player_id":ident["role"]+"-fixture","state":st,"evidence_scope":"WIRE_FIXTURE_ONLY"}

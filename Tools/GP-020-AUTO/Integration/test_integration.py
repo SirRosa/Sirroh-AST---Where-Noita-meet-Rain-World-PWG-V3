@@ -2,11 +2,11 @@
 import os, sys, tempfile, subprocess, time, unittest, secrets, json
 from pathlib import Path
 from transport import *
-from native_session import config_validate, approval_check, role_args, PROFILE, REQUIRED_SOURCE, DLL, PROJECT
+from native_session import config_validate, approval_check, role_args, PROFILE, REQUIRED_SOURCE, DLL, PROJECT, RUNNER_PATHS, canonical_hash
 from b2_bridge import full_pair, state_record, MAP
 from ownership import Owned
 from win_contained import OwnedNative, VisibilityAudit
-from peer_fixture import MOVE
+from peer_fixture import MOVE,snapshot
 
 BASE=Path(os.environ["AUTO_I_ARTIFACTS"]).resolve() if "AUTO_I_ARTIFACTS" in os.environ else None
 def case(name,role="host",kind="move",keys=None,seconds=.45,action=MOVE,negative="",capture=False,gait="",target=0):
@@ -14,9 +14,9 @@ def case(name,role="host",kind="move",keys=None,seconds=.45,action=MOVE,negative
         "action":action,"negative":negative,"capture":capture}
 def cfg():
     return {"version":1,"run_id":"fixture-proof","mode":"mp","map":MAP,"seed":1000,"scenario":"GP010A_Control","port":17785,
-        "profile":PROFILE.copy(),"build":{"commit":"a"*40,"id":"b"*64,"files":{**{k:"b"*64 for k in [PROJECT,*REQUIRED_SOURCE,DLL]},"Binaries/Win64/test.target":"b"*64}},
+        "profile":PROFILE.copy(),"build":{"commit":"a"*40,"id":"b"*64,"files":{**{k:"b"*64 for k in [PROJECT,*REQUIRED_SOURCE,DLL]},"Binaries/Win64/test.target":"b"*64,**{n:"b"*64 for n in ("L_PWGv3_Sandbox.umap","BP_SirrohCharacter.uasset","IMC_Sandbox.uasset","IMC_AST.uasset","AST_GameInstance.uasset","AST_PWGv3.uplugin")}}},
         "engine_files":{k:"b"*64 for k in ("Engine/Binaries/Win64/UnrealEditor.exe","Engine/Binaries/Win64/UnrealEditor-Cmd.exe","Engine/Build/Build.version")},
-        "protected_paths":["Config"],"ready_timeout_s":30,"session_timeout_s":120,"max_private_bytes":2*1024**3,
+        "runner_files":{k:"b"*64 for k in RUNNER_PATHS},"protected_paths":["Config"],"ready_timeout_s":30,"session_timeout_s":120,"max_private_bytes":2*1024**3,
         "min_available_bytes":1024**3,"max_processes":8,"preprobes":{k:{"directory":"placeholder","verified_sha256":"a"*64,"result_sha256":"a"*64,"audit_sha256":"a"*64} for k in ("host:1","client:1")},
         "cases":[case("move")]}
 class PeerRun:
@@ -58,8 +58,8 @@ class PeerRun:
         p,rr,ident=self.procs[role];end=time.monotonic()+3
         while time.monotonic()<end:
             self.guard()
-            try:s=read(rr/"bridge/state.json");full=read(rr/"bridge/input-ready.json")
-            except (OSError,ValueError):time.sleep(.02);continue
+            s=snapshot(rr/"bridge/state.json");full=snapshot(rr/"bridge/input-ready.json")
+            if s is None or full is None:time.sleep(.02);continue
             c={"run_id":"wire-fixture","map":MAP,"seed":1000,"scenario":"GP010A_Control","build":{"commit":"a"*40,"id":"b"*64}}
             prev=self.prior.get(role)
             s=state_record(s,c,role,p.pid,ident["nonce"],prev)
@@ -118,6 +118,21 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):config_validate({**c,"profile":{**PROFILE,"display":"physical"}})
         with self.assertRaises(RuntimeError):config_validate({**c,"preprobes":{}})
         config_validate({**c,"preprobes":{}},"preprobe")
+        # Synthetic review only, no call into native launch/preprobe.
+        review={"version":1,"status":"APPROVED","stage":"game","run_id":c["run_id"],"commit":c["build"]["commit"],
+                "build_id":c["build"]["id"],"project":str(project),"engine":str(engine),"config_sha256":canonical_hash(c),
+                "reviewer":"fixture-only","slot_authorized":True,"no_desktop":True,"artifacts":{}}
+        for kind in ("early_gate_review","offscreen_launch_review","slot_and_resource_review","protected_baseline"):
+            f=root.parent/(kind+".json")
+            data={"saves":{},"writers":{},"metadata":{}} if kind=="protected_baseline" else {
+                "status":"REVIEWED","stage":"game","run_id":c["run_id"],"build_id":c["build"]["id"],
+                "config_sha256":canonical_hash(c),"findings":"Synthetic test review only, never actual native authorization."}
+            publish(f,data);review["artifacts"][kind]={"path":f.name,"sha256":digest(f)}
+        proof=root.parent/"approval.json";publish(proof,review)
+        approval_check(c,project,engine,root,proof,digest(proof))
+        with self.assertRaises(RuntimeError):approval_check({**c,"seed":1001},project,engine,root,proof,digest(proof))
+        (root.parent/"early_gate_review.json").write_text("tamper")
+        with self.assertRaises(RuntimeError):approval_check(c,project,engine,root,proof,digest(proof))
         a=role_args(c,project,engine,root,"host","c"*32)
         self.assertIn("-RenderOffScreen",a);self.assertIn("-PWGv3AutoNative",a)
         self.assertNotIn("-nullrhi",a);self.assertNotIn("-PWGv3Persistence",a);self.assertNotIn("-csvGpuStats",a)

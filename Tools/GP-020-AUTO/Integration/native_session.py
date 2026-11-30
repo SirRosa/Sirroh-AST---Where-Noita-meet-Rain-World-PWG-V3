@@ -15,13 +15,18 @@ SOURCE="Plugins/AST_PWGv3/Source/AST_PWGv3/"
 REQUIRED_SOURCE=[UI,SOURCE+"Private/PWGv3SandboxGameMode.cpp",SOURCE+"AST_PWGv3.Build.cs",
     SOURCE+"Private/Instrumentation/PWGv3AutoNative.inl",SOURCE+"Private/Instrumentation/PWGv3AutoProtocol.h"]
 PROJECT="AST_V1_18.uproject"
+TOOLS=Path(__file__).resolve().parents[2]
+RUNNER_PATHS=("GP-020-AUTO/Integration/native_session.py","GP-020-AUTO/Integration/preprobe.py","GP-020-AUTO/Integration/transport.py",
+    "GP-020-AUTO/Integration/win_contained.py","GP-020-AUTO/Runner/protocol.py","GP-020-AUTO/Runner/native_wire.py",
+    "GP-010-B/core.py","GP-010-B/b2_bridge.py","GP-010-B/b2_runtime.py","GP-010-B/harness.py","GP-010-B/win.py","GP-010-D/D2/probe_d2.py")
+def runner_hashes():return {rel:digest(child(TOOLS/rel,TOOLS)) for rel in RUNNER_PATHS}
 PROFILE={"input_backend":"native_key","display":"offscreen_rendered","evidence":"game_viewport","profile":"ephemeral"}
 REVIEW_KINDS={"early_gate_review","offscreen_launch_review","slot_and_resource_review","protected_baseline"}
 def canonical_hash(obj):
     return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
 def config_validate(c,stage="game"):
     require(set(c)=={"version","run_id","mode","map","seed","scenario","port","profile","build","engine_files",
-        "protected_paths","ready_timeout_s","session_timeout_s","max_private_bytes","min_available_bytes","max_processes",
+        "protected_paths","ready_timeout_s","session_timeout_s","max_private_bytes","min_available_bytes","max_processes","runner_files",
         "preprobes","cases"},"native config schema")
     require(type(c["version"]) is int and c["version"]==1 and c["mode"]=="mp" and c["profile"]==PROFILE,"MP ephemeral offscreen only")
     token(c["run_id"]);require(c["map"]==MAP and c["scenario"] in SCENARIOS and type(c["seed"]) is int and -(2**31)<=c["seed"]<2**31,"fixture config")
@@ -34,8 +39,10 @@ def config_validate(c,stage="game"):
     require(b["files"].get(DLL)==b["id"] and all(n in b["files"] for n in [PROJECT,*REQUIRED_SOURCE]) and
         any(n.endswith(".target") for n in b["files"]),"missing candidate source/receipt/DLL")
     require(set(c["engine_files"])=={"Engine/Binaries/Win64/UnrealEditor.exe","Engine/Binaries/Win64/UnrealEditor-Cmd.exe","Engine/Build/Build.version"},"engine identity")
-    for group in (b["files"],c["engine_files"]):
+    require(set(c["runner_files"])==set(RUNNER_PATHS),"runner manifest incomplete")
+    for group in (b["files"],c["engine_files"],c["runner_files"]):
         require(all(isinstance(k,str) and not Path(k).is_absolute() and ".." not in Path(k).parts and HEX.fullmatch(v) for k,v in group.items()),"hash manifest")
+    require(all(any(k.replace("\\","/").endswith(s) for k in b["files"]) for s in ("L_PWGv3_Sandbox.umap","BP_SirrohCharacter.uasset","IMC_Sandbox.uasset","IMC_AST.uasset","AST_GameInstance.uasset","AST_PWGv3.uplugin")),"critical runtime assets/descriptor not pinned")
     require(isinstance(c["protected_paths"],list) and "Config" in c["protected_paths"] and all(isinstance(x,str) for x in c["protected_paths"]),"protected Config required")
     require(set(c["preprobes"])==({"host:1","client:1"} if stage=="game" else set()),"fresh MP preprobes/stage")
     for v in c["preprobes"].values():
@@ -49,6 +56,7 @@ def paths(project,engine,c):
     return project,engine,run_root(project,c["run_id"])
 
 def build_check(project,engine,c):
+    require(runner_hashes()==c["runner_files"],"runner source hash mismatch")
     ver=read(engine/"Engine/Build/Build.version")
     require(tuple(ver[k] for k in ("MajorVersion","MinorVersion","PatchVersion","Changelist"))==(5,8,1,56057345),"actual engine version")
     for root,group in ((project,c["build"]["files"]),(engine,c["engine_files"])):
@@ -115,7 +123,7 @@ class NativeSession(B2Run):
         self.approval=approval;self.approval_sha=approval_sha
         self.scene=(c["seed"],c["scenario"]);self.epoch=0
         self.principals={};self.pending_reset=None;self.children={};self.attempts={}
-        self.status="PREFLIGHT";self.started=time.monotonic();self.deadline=self.started+c["session_timeout_s"]
+        self.status="PREFLIGHT";self.started_utc=utc();self.started=time.monotonic();self.deadline=self.started+c["session_timeout_s"]
         self.last_save=0.;self.last_full=0.;self.last_beat=0.;self.before=None
         self.nonce=secrets.token_hex(16);self.backend=None;self.owner=None;self.audit=None
         self.wires={};self.results=[];self.last_sample={};self.reserved=False;self.review=None
@@ -157,7 +165,11 @@ class NativeSession(B2Run):
             a=ev/"visibility-audit.json"
             require(digest(a)==spec["audit_sha256"],"preprobe visibility evidence hash")
             z=read(a)
-            require(z.get("owned_events")==[] and not z.get("fault") and z.get("thread_stopped") is True and z.get("poll_samples",0)>0,"preprobe visibility audit failed")
+            v=read(ev/"verified.json")
+            require(z.get("owned_events")==[] and not z.get("fault") and z.get("thread_stopped") is True and z.get("poll_samples",0)>0
+                and z.get("run_id")==self.c["run_id"] and z.get("role")==r and z.get("pid")==v["pid"]
+                and z.get("build_id")==self.c["build"]["id"] and z.get("result_sha256")==spec["result_sha256"]
+                and z.get("stage")=="preprobe" and z.get("approval_sha256")==v.get("preprobe_approval_sha256"),"preprobe visibility audit identity/failure")
         self.before={"saves":self.protected(False),"writers":self.protected(True),"metadata":metadata(self.project)}
         require(self.before==reviews["protected_baseline"],"approved protected baseline differs")
         self.prepare_root();self.reserved=True
@@ -191,7 +203,7 @@ class NativeSession(B2Run):
         publish(root/"approval-reference.json",{"approval_sha256":self.approval_sha,"config_sha256":canonical_hash(self.raw),
             "preprobe":self.c["preprobes"][role+":1"]})
         args=role_args(self.raw,self.project,self.engine,root,role,nonce);publish(root/"launch.json",args)
-        self.guard(full=True);t=time.monotonic()
+        self.guard(full=True);build_check(self.project,self.engine,self.raw);self.guard();t=time.monotonic()
         p=self.owner.launch(args,self.project,self.audit)
         self.children[role]={"process":p,"root":root,"nonce":nonce,"attempt":1,"hwnd":None,"start":t,
             "broker_seq":0,"last_state":None,"state_seq":-1,"writer":None,"paths":None,"full":None}
@@ -242,7 +254,9 @@ class NativeSession(B2Run):
             result={"scope":"UE_NATIVE_PILOT","status":self.status,"error":self.error,"cases":self.results,
                 "source_commit":self.c["build"]["commit"],"build_id":self.c["build"]["id"],"run_id":self.c["run_id"],
                 "approval_sha256":self.approval_sha,"profile":PROFILE,"release_observed":self.release_observed,
-                "runtime_attempted":bool(self.owner and self.owner.children)}
+                "runtime_attempted":bool(self.owner and self.owner.children),"started_utc":self.started_utc,
+                "gate_scope":{"G1":"candidate_runtime" if self.owner and self.owner.children else "NOT_RUN",
+                    "G4_animation":"NOT_RUN","G6_persistence":"NOT_RUN","G7_VRAM":"NOT_RUN","G8_physical":"NOT_RUN"}}
             if self.owner:
                 result.update(self.owner.stop(audit=self.audit))
             if self.reserved:
@@ -255,7 +269,7 @@ class NativeSession(B2Run):
                 except BaseException as e:result.update(protected_match=False,integrity_error=str(e))
                 if not result.get("protected_match") or result.get("owned_remaining") or result.get("cleanup_errors") or (result.get("visibility_audit") or {}).get("fault"):
                     result["status"]="FAIL"
-                result["wall_s"]=time.monotonic()-self.started
+                result["wall_s"]=time.monotonic()-self.started;result["finished_utc"]=utc()
                 publish(self.root/"auto-result.json",result);publish(self.root/"index.json",index(self.root));verify_index(self.root)
         return result
 

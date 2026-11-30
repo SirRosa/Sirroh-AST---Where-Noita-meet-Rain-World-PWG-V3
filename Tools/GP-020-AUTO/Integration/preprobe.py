@@ -78,6 +78,7 @@ def run(c,project,engine,approval,sha):
             require(protected()==before,"protected baseline changed in preprobe")
             require({x.name for x in rr.iterdir()}=={"Saved"},"preprobe wrote non-Saved artifacts")
             publish(ev/"resources.json",samples)
+            v["preprobe_approval_sha256"]=sha;v["preprobe_config_sha256"]=canonical_hash(c)
             rows.append((role,ev,v))
         build_check(project,engine,c)
         status="COMPLETE_SCOPED"
@@ -92,7 +93,9 @@ def run(c,project,engine,approval,sha):
         if status=="COMPLETE_SCOPED":
             # Publish verified marker only after BOTH clean exits, final audit and protection.
             for role,ev,v in rows:
-                publish(ev/"visibility-audit.json",vis);publish(ev/"verified.json",v)
+                publish(ev/"visibility-audit.json",{**vis,"stage":"preprobe","run_id":c["run_id"],"role":role,"pid":v["pid"],
+                    "build_id":c["build"]["id"],"approval_sha256":sha,"result_sha256":digest(ev/"probe-result-private.json")})
+                publish(ev/"verified.json",v)
                 manifest[role+":1"]={"directory":str(ev.relative_to(project)),
                     "verified_sha256":digest(ev/"verified.json"),"result_sha256":digest(ev/"probe-result-private.json"),
                     "audit_sha256":digest(ev/"visibility-audit.json")}
