@@ -8,7 +8,7 @@
 | D1/D2 | VERIFIED_SCOPED | real native persistence SP/MP, writer/reset; historical builds pinned, physical UI F2 |
 | F1/F2/F3 | VERIFIED_SCOPED | F-01..04 scoped physical SP/MP/persistence; intermittent IO_ERROR OPEN |
 | E1/E2 | VERIFIED_SCOPED / PARTIAL | E2 matrix, baseline benchmark, focus-loss and SP restart accepted scoped; mandatory gaps remain for user decision |
-| G | VERIFIED_SCOPED / PARTIAL — independent review completed | no material contradictory findings; representative CSV 6/6, runtime NOT_RUN justified, explicit user acceptance pending |
+| G | VERIFIED_SCOPED / PARTIAL — independent review completed | no material contradictory findings; representative CSV 6/6, runtime NOT_RUN justified; user accepted GP-010 under DEC-016 |
 Slot lokalnego UE: RESERVED FIX-001 after fresh preflight; all GP-010 allocations CLOSED, G released. No GP-020.
 ## Decyzje i ryzyka
 DEC-013 backup nietykalny; DEC-014 nie naprawiamy osobno v2. BUG-GP000-01 P0: crash po join, hipoteza null PromptPawn :1062 -> C; BUG-E1-02 P0: 16 błędów save, cave position reload FAIL -> D. RISK-004/005 izolacja i singletony -> A/C/D/E; RISK-001/002/003 traversal -> C scoped i przyszłe GP-020/040. E2 fizyczna izolacja PASS scoped, nie logiczna. Known path drift U+2014 identyczny SHA, nie naprawiać samowolnie. Licencje przed redystrybucją.
