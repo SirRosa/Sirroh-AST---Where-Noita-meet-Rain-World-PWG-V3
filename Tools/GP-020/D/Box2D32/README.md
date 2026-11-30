@@ -9,3 +9,6 @@ Not UE, not migration, not a network test. Official tag v3.2.0 resolved to 17849
 cmake -S Tools/GP-020/D/Box2D32 -B d32-build -DCMAKE_BUILD_TYPE=Release
 cmake --build d32-build --config Release --parallel 2
 ctest --test-dir d32-build -C Release -V
+
+## Run 02 correction and additional diagnostics (before rerun)
+Run 46366313978 Linux built and executed: 4 gate failures solely from cached manifold separation; Windows did not compile official sample because designated initializers require C++20 with MSVC. Upgrade only isolated probe compiler standard to C++20. Original criteria remain unchanged, including contact separation. Add fresh post-step local collision manifold computation from actual transforms for diagnosis (not a replacement oracle), log minimum in CSV and cases. Add actual sample jump gate: >5 air frames, positive vertical speed >1 m/s, reported horizontal force <=101 N while airborne; settled pogo force >0.5x weight and <=3x weight + 1 N. These new gates do not change existing outcomes. Keep raw initial CI evidence. The sample's permanent mover joint is connected to a separate static ground body; reciprocal dynamic-dynamic joint probe proves solver capability, NOT horizontal support-traction feedback in unmodified sample. That is an integration requirement.

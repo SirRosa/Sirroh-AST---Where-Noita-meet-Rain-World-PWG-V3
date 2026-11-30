@@ -1,5 +1,6 @@
 // GP-020-D Decision-01 isolated feasibility probe; not an AST integration.
 #include <box2d/box2d.h>
+#include <box2d/math_functions.h>
 #include "dynamic_mover.h"
 #include <algorithm>
 #include <chrono>
@@ -56,6 +57,16 @@ static Contact contact(b2BodyId a,b2BodyId b){
         }
     }return r;
 }
+// Fresh post-step collision manifold at the current transforms, distinct from
+// cached/recycled contact manifold. Diagnostic only: original scored gates unchanged.
+static float freshSeparation(b2BodyId pawn,b2BodyId other){
+    b2ShapeId a,b;if(b2Body_GetShapes(pawn,&a,1)!=1||b2Body_GetShapes(other,&b,1)!=1)return 0;
+    auto cap=b2Shape_GetCapsule(a);auto xa=b2Body_GetTransform(pawn),xb=b2Body_GetTransform(other);
+    b2LocalManifold m{};
+    if(b2Shape_GetType(b)==b2_polygonShape){auto poly=b2Shape_GetPolygon(b);m=b2CollidePolygonAndCapsule(&poly,&cap,b2InvMulTransforms(xb,xa));}
+    else if(b2Shape_GetType(b)==b2_circleShape){auto c=b2Shape_GetCircle(b);m=b2CollideCapsuleAndCircle(&cap,&c,b2InvMulTransforms(xa,xb));}
+    float sep=0;for(int i=0;i<m.pointCount;++i)sep=std::min(sep,m.points[i].separation);return sep;
+}
 static float len(b2Vec2 a){return std::sqrt(a.x*a.x+a.y*a.y);}
 struct Scene{
     b2WorldId w; DynamicMover m;
@@ -94,20 +105,20 @@ struct Scene{
 static void row(const char* phase,int frame,Scene& s,float input,float pre,b2BodyId other){
     auto p=b2Body_GetPosition(s.m.m_moverId);auto v=b2Body_GetLinearVelocity(s.m.m_moverId);
     auto q=b2Body_GetPosition(other);auto u=b2Body_GetLinearVelocity(other);auto c=contact(s.m.m_moverId,other);
-    trace<<phase<<','<<frame<<','<<input<<','<<pre<<','<<p.x<<','<<p.y<<','<<v.x<<','<<v.y<<','<<q.x<<','<<q.y<<','<<u.x<<','<<u.y<<','<<s.force()<<','<<c.impulse<<','<<c.minSep<<','<<s.jointError()<<','<<b2World_GetStateHash(s.w)<<'\n';
+    trace<<phase<<','<<frame<<','<<input<<','<<pre<<','<<p.x<<','<<p.y<<','<<v.x<<','<<v.y<<','<<q.x<<','<<q.y<<','<<u.x<<','<<u.y<<','<<s.force()<<','<<c.impulse<<','<<c.minSep<<','<<freshSeparation(s.m.m_moverId,other)<<','<<s.jointError()<<','<<b2World_GetStateHash(s.w)<<'\n';
 }
-struct Push{float dx30=0,peakForce=0,impulse=0,minSep=0;int hit=-1;};
+struct Push{float dx30=0,peakForce=0,impulse=0,minSep=0,freshMin=0;int hit=-1;};
 static Push freePush(float mass){
     Scene s;s.addBox(mass,false);s.settle();Push r;float atHit=0;
     for(int i=0;i<180;++i){
         float pre=b2Body_GetLinearVelocity(s.m.m_moverId).x;
         s.step(i<120?1:0);auto c=contact(s.m.m_moverId,s.obj);
-        r.peakForce=std::max(r.peakForce,s.force());r.impulse+=c.impulse;r.minSep=std::min(r.minSep,c.minSep);
+        r.peakForce=std::max(r.peakForce,s.force());r.impulse+=c.impulse;r.minSep=std::min(r.minSep,c.minSep);r.freshMin=std::min(r.freshMin,freshSeparation(s.m.m_moverId,s.obj));
         if(r.hit<0&&c.impulse>.01f){r.hit=i;atHit=b2Body_GetPosition(s.obj).x;}
         if(r.hit>=0&&i==r.hit+30)r.dx30=b2Body_GetPosition(s.obj).x-atHit;
         row(mass<50?"light":"heavy",i,s,i<120?1:0,pre,s.obj);
     }
-    std::cout<<"free mass="<<mass<<" first_hit="<<r.hit<<" dx_after_30="<<r.dx30<<" impulse="<<r.impulse<<" peak_force="<<r.peakForce<<" min_sep="<<r.minSep<<"\n";
+    std::cout<<"free mass="<<mass<<" first_hit="<<r.hit<<" dx_after_30="<<r.dx30<<" impulse="<<r.impulse<<" peak_force="<<r.peakForce<<" min_sep="<<r.minSep<<" fresh_poststep_min="<<r.freshMin<<"\n";
     gate("free body contacted and pushed",r.hit>=0&&r.dx30>.05f&&r.impulse>1);
     gate("free bounded drive/contact",r.peakForce<=forceGate&&r.minSep>=-penetrationGate);
     return r;
@@ -131,14 +142,26 @@ static bool reciprocal(float maxF){
 }
 static void reverse(){
     Scene s;s.settle();s.obj=body(s.w,b2_dynamicBody,2.2f,1.4f,false,0);circle(s.obj,.45f,120);
-    b2Body_SetLinearVelocity(s.obj,{-5,0});float minV=0,imp=0,minSep=0,peakF=0;
+    b2Body_SetLinearVelocity(s.obj,{-5,0});float minV=0,imp=0,minSep=0,peakF=0,freshMin=0;
     for(int i=0;i<90;++i){
         float pre=b2Body_GetLinearVelocity(s.m.m_moverId).x;s.step(0);auto c=contact(s.m.m_moverId,s.obj);
         minV=std::min(minV,b2Body_GetLinearVelocity(s.m.m_moverId).x);imp+=c.impulse;
-        minSep=std::min(minSep,c.minSep);peakF=std::max(peakF,s.force());row("reverse",i,s,0,pre,s.obj);
+        minSep=std::min(minSep,c.minSep);freshMin=std::min(freshMin,freshSeparation(s.m.m_moverId,s.obj));peakF=std::max(peakF,s.force());row("reverse",i,s,0,pre,s.obj);
     }
-    std::cout<<"reverse min_pawn_v="<<minV<<" impulse="<<imp<<" min_sep="<<minSep<<" force="<<peakF<<"\n";
+    std::cout<<"reverse min_pawn_v="<<minV<<" impulse="<<imp<<" min_sep="<<minSep<<" force="<<peakF<<" fresh_poststep_min="<<freshMin<<"\n";
     gate("reverse impact moves idle driven pawn",minV<-.1f&&imp>1&&minSep>=-penetrationGate&&peakF<=forceGate);
+}
+static void airBudget(){
+    Scene s;s.settle();float peakGround=0;for(int i=0;i<30;++i){s.step(0);if(b2Joint_IsValid(s.m.m_pogoJointId))peakGround=std::max(peakGround,len(b2Joint_GetConstraintForce(s.m.m_pogoJointId)));}
+    bool jumped=s.m.Jump();float peakAir=0,peakVy=0;int airFrames=0;
+    for(int i=0;i<90;++i){
+        s.step(1);peakVy=std::max(peakVy,b2Body_GetLinearVelocity(s.m.m_moverId).y);
+        if(!s.m.m_onGround){++airFrames;peakAir=std::max(peakAir,s.force());}
+    }
+    float mass=b2Body_GetMass(s.m.m_moverId);
+    std::cout<<"jump jumped="<<jumped<<" mass="<<mass<<" air_frames="<<airFrames<<" peak_air_force="<<peakAir<<" peak_vy="<<peakVy<<" settled_pogo_force="<<peakGround<<" weight="<<mass*9.81f<<"\n";
+    gate("actual sample jump and bounded air drive",jumped&&airFrames>5&&peakVy>1&&peakAir<=air+1);
+    gate("settled pogo supports pawn within configured compression cap",peakGround>mass*9.81f*.5f&&peakGround<=3*mass*9.81f+1);
 }
 static void pendulum(){
     Scene s;s.addBob(2.4f);s.settle();float err=0,imp=0,maxV=0,minSep=0,minClearance=100;
@@ -179,17 +202,17 @@ static std::vector<uint8_t> snapshot(b2WorldId w){
     std::vector<uint8_t> b(n);if(b2World_GetSnapshot(w,b.data(),n)!=n)return {};return b;
 }
 static void pinnedReplay(){
-    Scene s;s.addBox(100,true);s.addBob(12);s.settle();float minSep=0,wallPen=0,peakF=0,peakSpeed=0,imp=0,lastV=0;
+    Scene s;s.addBox(100,true);s.addBob(12);s.settle();float minSep=0,wallPen=0,peakF=0,peakSpeed=0,imp=0,lastV=0,freshMin=0;
     for(int i=0;i<180;++i){
         float pre=b2Body_GetLinearVelocity(s.m.m_moverId).x;s.step(1);
         auto c=contact(s.m.m_moverId,s.obj),cw=contact(s.obj,s.wall);
-        minSep=std::min(minSep,c.minSep);wallPen=std::min(wallPen,cw.minSep);imp+=c.impulse;
+        minSep=std::min(minSep,c.minSep);freshMin=std::min(freshMin,freshSeparation(s.m.m_moverId,s.obj));wallPen=std::min(wallPen,cw.minSep);imp+=c.impulse;
         peakF=std::max(peakF,s.force());peakSpeed=std::max(peakSpeed,len(b2Body_GetLinearVelocity(s.obj)));
         if(i>=150)lastV=std::max(lastV,absf(b2Body_GetLinearVelocity(s.m.m_moverId).x));
         row("pinned",i,s,1,pre,s.obj);
     }
     float edge=b2Body_GetPosition(s.obj).x+.45f;auto touching=contact(s.m.m_moverId,s.obj);
-    std::cout<<"pinned impulse="<<imp<<" sep="<<minSep<<" wall_sep="<<wallPen<<" edge="<<edge<<" peak_force="<<peakF<<" peak_box_speed="<<peakSpeed<<" last_pawn_v="<<lastV<<" live_contact="<<touching.impulse<<"\n";
+    std::cout<<"pinned impulse="<<imp<<" sep="<<minSep<<" wall_sep="<<wallPen<<" edge="<<edge<<" peak_force="<<peakF<<" peak_box_speed="<<peakSpeed<<" last_pawn_v="<<lastV<<" live_contact="<<touching.impulse<<" fresh_poststep_min="<<freshMin<<"\n";
     gate("pinned sustained contact blocks pawn without ejection",imp>1&&touching.impulse>0&&lastV<.15f&&edge<=3.25f+penetrationGate&&peakSpeed<2&&peakF<=forceGate&&minSep>=-penetrationGate&&wallPen>=-penetrationGate);
     int applicationTag=42;b2Body_SetUserData(s.obj,&applicationTag);b2Joint_SetUserData(s.hinge,&applicationTag);
     auto savedMover=s.m;auto savedWall=s.wall;auto savedChunk=s.chunk;auto original=state(s);
@@ -223,11 +246,11 @@ static void pinnedReplay(){
 }
 int main(){
     std::cout<<std::setprecision(9)<<"Box2D 3.2.0 pin 178495ba35695aefe9c321e569d2277f06db3b90; serial worker=1; float; 60Hz/4 substeps\n";
-    trace<<std::setprecision(9)<<"phase,frame,input,pre_vx,pawn_x,pawn_y,pawn_vx,pawn_vy,body_x,body_y,body_vx,body_vy,drive_force,contact_total_normal_impulse,min_separation,joint_error,world_hash\n";
+    trace<<std::setprecision(9)<<"phase,frame,input,pre_vx,pawn_x,pawn_y,pawn_vx,pawn_vy,body_x,body_y,body_vx,body_vy,drive_force,contact_total_normal_impulse,cached_min_separation,fresh_poststep_min_separation,joint_error,world_hash\n";
     gate("direct reciprocal mover joint with bounded motor",reciprocal(drive));
     gate("negative oracle zero-force rejects positive response",!reciprocal(0));
     auto l=freePush(35),h=freePush(100);
     gate("light moves farther than heavy after equal contact duration",l.dx30>h.dx30+.05f);
-    reverse();pendulum();pinnedReplay();
+    reverse();airBudget();pendulum();pinnedReplay();
     std::cout<<"RESULT failures="<<fails<<"\n";return fails?1:0;
 }
