@@ -82,8 +82,12 @@ bool FPWGv3PlanarSyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOu
 }
 bool FPWGv3PlanarSyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3PlanarSyncState&>(Other);
-    return bClockValid!=A.bClockValid||FMath::Abs(WorldOffsetMs-A.WorldOffsetMs)>20.||
-        Revision!=A.Revision||!Carry.Equals(A.Carry,.1)||SupportId!=A.SupportId||SupportRevision!=A.SupportRevision;
+    // Static geometry is independent of phase time. When the lift is moving,
+    // a 20 ms clock discrepancy represents up to .3 cm of platform motion.
+    // Offset to BaseSimTimeMs is diagnostic only: NP can remap frame times.
+    return bClockValid!=A.bClockValid||Revision!=A.Revision||
+        (Revision==2&&FMath::Abs(EndWorldMs-A.EndWorldMs)>20.)||
+        !Carry.Equals(A.Carry,.1)||SupportId!=A.SupportId||SupportRevision!=A.SupportRevision;
 }
 void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct){
     const auto& A=static_cast<const FPWGv3PlanarSyncState&>(From);
@@ -141,11 +145,16 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     const double BaseMs=Params.TimeStep.BaseSimTimeMs;
     if(Probe()&&!Clock.bClockValid){
         if(const auto* GS=GameState(*M);GS&&GS->bFixtureReady){
-            Clock.WorldOffsetMs=GS->GetServerWorldTimeSeconds()*1000.-BaseMs;
+            Clock.EndWorldMs=GS->GetServerWorldTimeSeconds()*1000.;
             Clock.bClockValid=true;
         }
     }
-    const double WorldTime=(BaseMs+Clock.WorldOffsetMs)*.001;
+    // The authoritative start pose and the authoritative geometry clock are
+    // one snapshot. On rollback NP may restore a prior state at a differently
+    // numbered/timed native frame (observed +2391 ms). Never advance geometry
+    // across that remapping; integrate from the restored state's end clock.
+    const double WorldTime=(Probe()&&Clock.bClockValid?Clock.EndWorldMs:BaseMs)*.001;
+    if(Clock.bClockValid)Clock.WorldOffsetMs=WorldTime*1000.-BaseMs;
     const double StartTime=Activation(*M);
     if(Probe()&&StartTime>0&&!Clock.bClockValid){Deny(TEXT("missing_clock"));return;}
     auto* Diag=LookupWrapper(*M,WrapperName);
