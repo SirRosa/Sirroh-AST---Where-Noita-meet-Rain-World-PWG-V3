@@ -1,0 +1,42 @@
+{
+  "task": "GP-020-AUTO-B",
+  "baseline": "c99349cb5d642d6718de5519e2a502340458ffee",
+  "branch": "work/gp-020-auto-b",
+  "scope": "unapplied patch and offline protocol source",
+  "status": "DELIVERED_SOURCE_ONLY_PASS_SCOPED_RUNTIME_BLOCKED",
+  "source_blobs": {
+    "sandbox_cpp": "42a5ea55d7b0ee95cd348a95d5ee1b00f8da3ceb",
+    "build_cs": "a133a9aa140a47325a3ec13a33b9846ef75549e0"
+  },
+  "patch": "Tools/GP-020-AUTO/Native/native-adapter.patch",
+  "test": "Tools/GP-020-AUTO/Native/protocol_test.cpp",
+  "runtime": "BLOCKED",
+  "local_mutation": false,
+  "merge": false,
+  "patch_commit": "f5a0b02c7d91c688510321d57a023b9c15c01b61",
+  "patch_blob": "381f1e186c793890e5d7bf92b8adaf78320b4223",
+  "patch_applied": false,
+  "offline": {
+    "compiler": "GCC 14.2.0",
+    "ubsan": true,
+    "exit": 0,
+    "assertions": 24,
+    "header_blob": "3ae2d20a5433a432179e32fa46df4d915cd9797a",
+    "test_blob": "332df93715ad9706bb602e86cd86efae14a4a542",
+    "baseline_hunk_check": "PASS 14/14",
+    "git_apply_cli": "NOT_RUN"
+  },
+  "ue_compile": "NOT_RUN",
+  "gates": {
+    "G1": "NOT_RUN",
+    "G2": "NOT_RUN",
+    "G3": "NOT_RUN",
+    "G4": "NOT_RUN",
+    "G5": "PASS_SCOPED_OFFLINE_RUNTIME_NOT_RUN",
+    "G6": "NOT_RUN",
+    "G7": "NOT_RUN",
+    "G8": "NOT_RUN"
+  },
+  "handoff": "Docs/Stages/GP-020-AUTO/B/Pilot.md",
+  "evidence": "Docs/Stages/GP-020-AUTO/B/TestResults.md"
+}
