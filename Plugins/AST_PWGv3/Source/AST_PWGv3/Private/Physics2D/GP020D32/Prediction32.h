@@ -37,6 +37,10 @@ class PredictionDomain {
     PredictionGeometry geometry;
     std::deque<PredictionSeed> history;
     uint64_t base=0;bool cold=false;
+    // Keep the accepted authority floor even if a local snapshot allocation
+    // fails. Only an explicit domain reset/disconnect clears this identity.
+    uint64_t authorityEpoch=0,authorityFrame=0,authorityRevision=0,authorityGeometry=0;
+    Key authorityOwn{};int64_t authorityNativeOrigin=-1;
     PredictionMetrics stats{};
     static bool eq(XZ a,XZ b){return a.x==b.x&&a.z==b.z;}
     static bool eq(Pose a,Pose b){return eq(a.p,b.p)&&eq(a.v,b.v)&&a.angle==b.angle&&a.omega==b.omega;}
@@ -85,6 +89,12 @@ class PredictionDomain {
         stats.applicationBytes=geometry.segments.capacity()*sizeof(PredictionSegment);
         for(auto& s:history)stats.applicationBytes+=sizeof(PredictionSeed)+s.bodies.capacity()*sizeof(PredictionBody);
     }
+    void clearCache(){world.reset();history.clear();geometry={};base=0;cold=false;measure();}
+    void acceptedAuthority(const PredictionSeed& s){
+        if(s.epoch>authorityEpoch){authorityEpoch=s.epoch;authorityFrame=0;}
+        authorityFrame=std::max(authorityFrame,s.frame);authorityRevision=s.revision;
+        authorityGeometry=s.geometryRevision;authorityOwn=s.own;authorityNativeOrigin=s.nativeOrigin;
+    }
     bool rebuild(const PredictionSeed& s,const PredictionGeometry& g){
         // Build replacement first. Failure cannot destroy the previous healthy cache.
         auto w=std::make_unique<World>(s.epoch,4,SnapshotBudget,MaxFrames);
@@ -102,12 +112,15 @@ public:
     const PredictionMetrics& metrics()const{return stats;}
     bool ready()const{return world&&world->healthy()&&!history.empty();}
     uint64_t frame()const{return ready()?history.back().frame:0;}
-    void reset(){world.reset();history.clear();geometry={};base=0;cold=false;measure();}
+    void reset(){clearCache();authorityEpoch=authorityFrame=authorityRevision=authorityGeometry=0;authorityOwn={};authorityNativeOrigin=-1;}
     // A changed/missing history state requires a trusted authority correction,
     // never a fabricated local seed. Old membership/geometry is not replayed
     // using the latest geometry. A fresh epoch is allowed only from authority.
     PredictionAlign align(const PredictionSeed& s,const PredictionGeometry& g,SeedOrigin source){
         if(!valid(s,g))return reject();
+        if(s.epoch<authorityEpoch||
+           (s.epoch==authorityEpoch&&(s.own!=authorityOwn||s.nativeOrigin!=authorityNativeOrigin||
+             s.revision<authorityRevision||s.geometryRevision<authorityGeometry)))return reject();
         if(ready()){
             const auto& latest=history.back();
             if(s.epoch<latest.epoch)return reject();
@@ -121,16 +134,25 @@ public:
                 if(s.revision>latest.revision&&s.frame<base)return reject();
                 auto it=std::find_if(history.begin(),history.end(),[&](const auto& h){return h.frame==s.frame&&samePhysical(s,h);});
                 if(it!=history.end()){
-                    if(s.frame==latest.frame)return PredictionAlign::Reused;
-                    if(s.frame<base||!world->restore(s.frame-base)){reset();return reject();}
+                    if(s.frame==latest.frame){
+                        if(source==SeedOrigin::AuthorityCorrection)acceptedAuthority(s);
+                        return PredictionAlign::Reused;
+                    }
+                    if(s.frame<base||!world->restore(s.frame-base)){clearCache();return reject();}
                     const size_t keep=size_t(std::distance(history.begin(),it))+1;
                     while(history.size()>keep)history.pop_back();
-                    cold=world->tick()==0;++stats.restores;measure();return PredictionAlign::Restored;
+                    cold=world->tick()==0;++stats.restores;measure();
+                    if(source==SeedOrigin::AuthorityCorrection)acceptedAuthority(s);
+                    return PredictionAlign::Restored;
                 }
             }
         }
         if(source!=SeedOrigin::AuthorityCorrection)return reject();
+        // A previously cached exact state may be replayed above; an unknown
+        // old authority packet must not replace a more recently accepted base.
+        if(s.epoch==authorityEpoch&&s.frame<authorityFrame)return reject();
         if(!rebuild(s,g))return reject();
+        acceptedAuthority(s);
         return PredictionAlign::Reseeded;
     }
     // Consume previous pending local command and bounded last remote command.
@@ -152,9 +174,10 @@ public:
             cmds.push_back({Command::Drive,b.key,input.targetX,{},{},input.active});
             cmds.push_back({Command::Jump,b.key,input.jump});
         }
-        if(!world->step(world->tick()+1,cmds,nullptr,nullptr,cold)||!world->capture()){reset();return false;}
+        if(!world->step(world->tick()+1,cmds,nullptr,nullptr,cold)||!world->capture()){clearCache();return false;}
         cold=false;
         for(auto& b:next.bodies)b.pose=world->pose(b.key);
+        if(!valid(next,geometry)){clearCache();return false;}
         ownGround=world->ground(prior.own);
         history.push_back(next);
         while(history.size()>MaxFrames||history.front().frame<base+world->oldestFrame())history.pop_front();
