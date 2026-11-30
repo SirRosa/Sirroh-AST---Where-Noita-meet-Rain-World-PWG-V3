@@ -47,6 +47,9 @@
 #include "Misc/ScopeExit.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "UObject/UObjectIterator.h"
+#include "UObject/UnrealType.h"
+#include "UObject/StructOnScope.h"
+#include "MovementMode.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include <bcrypt.h>
@@ -211,6 +214,54 @@ static int32 LegacyActors(UWorld* World)
             if (C->GetName() == TEXT("PWGv2Generator") || C->GetName() == TEXT("POIGenerator") ||
                 C->GetName() == TEXT("PWGGameMode") || C->GetName() == TEXT("PWGPlayerController")) { ++Count; break; }
     return Count;
+}
+// FIX-001 temporary probe, only in explicitly opted-in isolated gameplay.
+static bool Fix001Diagnostic()
+{
+    return FParse::Param(FCommandLine::Get(), TEXT("PWGv3Fix001Diagnostic"));
+}
+static UActorComponent* Fix001StateManager(APawn* Pawn)
+{
+    if (!IsValid(Pawn)) return nullptr;
+    for (UActorComponent* Component : Pawn->GetComponents())
+        if (IsValid(Component) && Component->ComponentHasTag(TEXT("StateManager"))) return Component;
+    return nullptr;
+}
+static FString Fix001ReadProperty(const UObject* Object, const TCHAR* Name)
+{
+    if (!IsValid(Object)) return TEXT("missing_object");
+    const FProperty* Property = FindFProperty<FProperty>(Object->GetClass(), FName(Name));
+    if (!Property) return TEXT("missing_property");
+    FString Value;
+    Property->ExportText_InContainer(0, Value, Object, Object, const_cast<UObject*>(Object), PPF_None);
+    return Value;
+}
+static FString Fix001Getter(UObject* Object, const TCHAR* Name)
+{
+    UFunction* Function = IsValid(Object) ? Object->FindFunction(FName(Name)) : nullptr;
+    const FProperty* Result = Function ? Function->GetReturnProperty() : nullptr;
+    if (!Result || Function->NumParms != 1 || !Function->HasAnyFunctionFlags(FUNC_BlueprintPure))
+        return TEXT("missing_or_unsupported_getter");
+    FStructOnScope Parameters(Function);
+    Object->ProcessEvent(Function, Parameters.GetStructMemory());
+    FString Value;
+    Result->ExportText_InContainer(0, Value, Parameters.GetStructMemory(), nullptr, Object, PPF_None);
+    return Value;
+}
+static void Fix001RefreshProbe(APawn* Pawn)
+{
+    UActorComponent* State = Fix001StateManager(Pawn);
+    UFunction* Refresh = State ? State->FindFunction(TEXT("Set Local Controlled")) : nullptr;
+    if (!Refresh || Refresh->NumParms != 0 || Refresh->ParmsSize != 0)
+    {
+        UE_LOG(LogPWGv3Sandbox, Warning, TEXT("FIX001_REFRESH unsupported signature"));
+        return;
+    }
+    const FString Before = Fix001Getter(State, TEXT("Get Is Local Controlled"));
+    State->ProcessEvent(Refresh, nullptr);
+    const FString After = Fix001Getter(State, TEXT("Get Is Local Controlled"));
+    UE_LOG(LogPWGv3Sandbox, Display, TEXT("FIX001_REFRESH local=%d cache_before=%s cache_after=%s"),
+        Pawn->IsLocallyControlled(), *Before, *After);
 }
 static void ConstrainPawn(APawn* Pawn)
 {
@@ -442,6 +493,12 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
+    if (Fix001Diagnostic() && GetNetMode() == NM_Standalone && Params.Key == EKeys::F10)
+    {
+        if (Params.Event == IE_Pressed && !bPanelOpen && GetPawn() && GetPawn()->GetController() == this)
+            Fix001RefreshProbe(GetPawn());
+        return true;
+    }
     auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD());
     if (Params.Key==EKeys::F8)
     {
@@ -796,6 +853,26 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             InputChain->SetNumberField(TEXT("mover_input_type"), int32(Cmd->GetMoveInputType()));
         }
     State->SetObjectField(TEXT("input_chain"), InputChain);
+    if (Fix001Diagnostic() && P && M)
+    {
+        auto Diagnostic = MakeShared<FJsonObject>();
+        UActorComponent* AST = Fix001StateManager(P);
+        Diagnostic->SetBoolField(TEXT("pawn_local"), P->IsLocallyControlled());
+        Diagnostic->SetStringField(TEXT("state_class"), AST ? AST->GetClass()->GetPathName() : TEXT("missing"));
+        Diagnostic->SetStringField(TEXT("local_cache"), Fix001Getter(AST, TEXT("Get Is Local Controlled")));
+        Diagnostic->SetStringField(TEXT("gait"), Fix001Getter(AST, TEXT("Get Gait State")));
+        Diagnostic->SetStringField(TEXT("wants_gait"), Fix001ReadProperty(AST, TEXT("WantsGait")));
+        UFunction* Refresh = AST ? AST->FindFunction(TEXT("Set Local Controlled")) : nullptr;
+        Diagnostic->SetBoolField(TEXT("refresh_signature_ok"), Refresh && Refresh->NumParms == 0 && Refresh->ParmsSize == 0);
+        const auto* Mode = M->GetMovementMode();
+        Diagnostic->SetStringField(TEXT("mode_class"), Mode ? Mode->GetClass()->GetPathName() : TEXT("missing"));
+        for (const TCHAR* Name : {TEXT("WalkSpeed"), TEXT("RunSpeed"), TEXT("SprintSpeed"), TEXT("MaxSpeedOverride")})
+            Diagnostic->SetStringField(Name, Fix001ReadProperty(Mode, Name));
+        if (const auto* Mesh = P->FindComponentByClass<USkeletalMeshComponent>())
+            if (const auto* Anim = Mesh->GetAnimInstance())
+                Diagnostic->SetStringField(TEXT("anim_gait"), Fix001ReadProperty(Anim, TEXT("Gait")));
+        State->SetObjectField(TEXT("fix001"), Diagnostic);
+    }
 
     State->SetStringField(TEXT("profile_id"), PS->ProfileId);
     State->SetStringField(TEXT("persistent_player_id"), PS->PersistentPlayerId);
