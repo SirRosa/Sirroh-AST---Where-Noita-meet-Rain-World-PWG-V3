@@ -24,7 +24,7 @@ constexpr float PawnMass=80.f;
 b2Vec2 Meters(P::V V){return {float(V.x*.01),float(V.z*.01)};}
 P::V Cm(b2Vec2 V){return {double(V.x)*100.,double(V.y)*100.};}
 b2Vec2 Meters(FVector V){return Meters(A::ToPlane(V));}
-FVector UE(b2Vec2 V){return A::FromPlane(Cm(V));}
+FVector ToUnreal(b2Vec2 V){return A::FromPlane(Cm(V));}
 void* Tag(int32 Id){return reinterpret_cast<void*>(UPTRINT(Id));}
 int32 Id(b2ShapeId S){return int32(reinterpret_cast<UPTRINT>(b2Shape_GetUserData(S)));}
 struct FBody {b2BodyId Body=b2_nullBodyId; int32 Key=0; float HX=0,HZ=0;bool bBall=false;};
@@ -157,7 +157,7 @@ struct FPWGv3DynamicWorld {
                 P.bGrounded=P.Ground.hit;
                 if(!P.bGrounded)P.bJumpLatched=false;
                 if(Seq%6==0||P.Impulse>10.f){
-                    const auto Pos=UE(b2Body_GetPosition(P.Body)),Vel=UE(b2Body_GetLinearVelocity(P.Body));
+                    const auto Pos=ToUnreal(b2Body_GetPosition(P.Body)),Vel=ToUnreal(b2Body_GetLinearVelocity(P.Body));
                     UE_LOG(LogGP020C,Display,TEXT("GP020C_PAWN_STEP seq=%d id=%d x=%.3f z=%.3f vx=%.3f vz=%.3f target=%.3f ground=%llu contacts=%d impulse=%.5f"),Seq,P.Key,Pos.X,Pos.Z,Vel.X,Vel.Z,P.TargetX*100,(unsigned long long)P.Ground.key.id,P.Contacts,P.Impulse);
                 }
             }
@@ -168,7 +168,7 @@ struct FPWGv3DynamicWorld {
         Contacts=0;Samples.Reset();
         for(const auto& B:Objects){
             FPWGv3DynamicSample S;S.Id=B.Key;S.HalfX=B.HX;S.HalfZ=B.HZ;S.bBall=B.bBall;
-            S.Position=UE(b2Body_GetPosition(B.Body));S.Velocity=UE(b2Body_GetLinearVelocity(B.Body));
+            S.Position=ToUnreal(b2Body_GetPosition(B.Body));S.Velocity=ToUnreal(b2Body_GetLinearVelocity(B.Body));
             S.Angle=b2Rot_GetAngle(b2Body_GetRotation(B.Body));S.AngularVelocity=b2Body_GetAngularVelocity(B.Body);S.Mass=b2Body_GetMass(B.Body);
             P::Hit Ignore;ReadContacts(B.Body,.7f,Ignore,S.Contacts,S.Impulse);Contacts+=S.Contacts;
             Samples.Add(S);
@@ -295,8 +295,8 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
     J->SetArrayField(TEXT("objects"),Rows);State.SetObjectField(TEXT("dynamic2d"),J);
 }
 void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){Physics.Reset();Super::EndPlay(Reason);}
-void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const{
-    Super::GetLifetimeReplicatedProps(Out);
+void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APWGv3DynamicPlayground,bActive);DOREPLIFETIME(APWGv3DynamicPlayground,Sequence);
     DOREPLIFETIME(APWGv3DynamicPlayground,Samples);DOREPLIFETIME(APWGv3DynamicPlayground,StepUs);
     DOREPLIFETIME(APWGv3DynamicPlayground,BacklogMs);DOREPLIFETIME(APWGv3DynamicPlayground,BodyCount);
