@@ -164,21 +164,25 @@ public:
         auto p=b2Body_GetPosition(b),v=b2Body_GetLinearVelocity(b);auto q=b2Body_GetRotation(b);
         return {cm(p),cm(v),std::atan2(q.s,q.c),b2Body_GetAngularVelocity(b)};
     }
-    bool box(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0){
-        if(poisoned||!newKey(k)||!validGeom(p,half,mass))return false;
+private:
+    bool createBox(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0){
+        if(poisoned||!newKey(k)||!validGeom(p,half,mass)||half.x<1||half.z<1||!std::isfinite(friction)||friction<0)return false;
         auto d=b2DefaultBodyDef();d.type=mass>0?b2_dynamicBody:b2_staticBody;d.position=meters(p);d.motionLocks.angularZ=lock;d.enableContactRecycling=false;d.enableSleep=false;
         auto b=b2CreateBody(w,&d);auto h=meters(half);auto s=b2DefaultShapeDef();s.density=mass/(4*h.x*h.y);s.material.friction=friction;s.enableContactEvents=true;
         auto g=b2MakeBox(h.x,h.y);auto sh=b2CreatePolygonShape(b,&s,&g);add({k,b,sh});return true;
     }
+public:
+    bool box(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0){return frame==0&&createBox(k,p,half,mass,lock,friction);}
+    std::vector<Event> pendingEvents()const{auto out=pending;std::sort(out.begin(),out.end());return out;}
     bool capsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){
-        if(poisoned||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||!std::isfinite(halfHeightCm)||!std::isfinite(mass)||radiusCm<=0||halfHeightCm<=radiusCm||mass<=0)return false;
+        if(poisoned||frame!=0||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||!std::isfinite(halfHeightCm)||!std::isfinite(mass)||radiusCm<1||halfHeightCm-radiusCm<1||mass<=0)return false;
         auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position=meters(p);d.motionLocks.angularZ=true;d.enableSleep=false;d.enableContactRecycling=false;
         auto b=b2CreateBody(w,&d);float r=radiusCm*.01f,h=(halfHeightCm-radiusCm)*.01f;
         b2Capsule c{{0,-h},{0,h},r};auto s=b2DefaultShapeDef();s.density=mass/(4*r*h+3.14159265358979323846f*r*r);s.material.friction=0;s.enableContactEvents=true;
         auto sh=b2CreateCapsuleShape(b,&s,&c);add({k,b,sh});return true;
     }
     bool hinge(Key k,Key a,Key b,XZ localA,XZ localB){
-        if(poisoned||!newKey(k)||a==b||!finite(localA)||!finite(localB)||!b2Body_IsValid(nativeBody(a))||!b2Body_IsValid(nativeBody(b)))return false;
+        if(poisoned||frame!=0||!newKey(k)||a==b||!finite(localA)||!finite(localB)||!b2Body_IsValid(nativeBody(a))||!b2Body_IsValid(nativeBody(b)))return false;
         auto d=b2DefaultRevoluteJointDef();d.base.bodyIdA=nativeBody(a);d.base.bodyIdB=nativeBody(b);d.base.localFrameA.p=meters(localA);d.base.localFrameB.p=meters(localB);
         auto j=b2CreateRevoluteJoint(w,&d);add({k,b2_nullBodyId,b2_nullShapeId,j,a,b});return true;
     }
@@ -198,11 +202,11 @@ public:
             else if(c.type==Command::Remove){if(!valid(c.key)||c.key==intent.pawn||std::find(removed.begin(),removed.end(),c.key)!=removed.end())return false;
                 // reject removing a joint and its endpoint in one batch; avoid partial application
                 auto* rr=find(c.key);for(auto q:removed){auto* qr=find(q);if(rr->a==q||rr->b==q||qr->a==c.key||qr->b==c.key)return false;}removed.push_back(c.key);}
-            else if(c.type==Command::StaticBox){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!validGeom(c.p,c.half,0))return false;h=c.key.id;}
+            else if(c.type==Command::StaticBox){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!validGeom(c.p,c.half,0)||c.half.x<1||c.half.z<1)return false;h=c.key.id;}
             else return false;
         }
         intent.relativeSpeedCm=0;
-        for(auto& c:commands){if(c.type==Command::Drive)intent.relativeSpeedCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(!box(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+        for(auto& c:commands){if(c.type==Command::Drive)intent.relativeSpeedCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
         if(samples)samples->clear();
         for(int i=0;i<refresh;++i){
             auto t=traction((1.f/60)/refresh);if(samples)samples->push_back(t);
