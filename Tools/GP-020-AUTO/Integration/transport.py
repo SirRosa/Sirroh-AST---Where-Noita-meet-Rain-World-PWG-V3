@@ -255,7 +255,7 @@ class Scenario:
         if c["capture"]:images.append(w.capture())
         remote=None
         if host:
-            assert_host(after)
+            assert_host(after);require(after["pawn_id"]==before["pawn_id"] and after["ready_epoch"]==before["ready_epoch"],"host post-release epoch changed")
         else:
             # Convergence within 1 second after the observed release/stop.
             deadline=time.monotonic()+1;error=None;remote=None
@@ -274,6 +274,7 @@ class Scenario:
             if kind=="lease":
                 cond("lease expired before cancel",len(samples),bool(samples) and auto_state(samples[-1])["held_count"]==0 and not key_down(samples[-1],c["keys"][0]))
         if kind=="negative":
+            if host:cond("no mapped action magnitude",len(samples),all(abs(s["state"]["input_chain"]["action_magnitudes"].get(action,0))<=.1 for s in [before,*samples,after]))
             cond("no displacement",dx,abs(dx)<=1)
             cond("no mapped movement",len(samples),all(stopped(s) and abs(s["state"]["input_chain"]["mover_world_input"]["x"])<=.1 for s in samples))
         elif kind in ("gait","move","contact","lease","impossible"):
@@ -319,6 +320,7 @@ class Scenario:
             **({"topology":"one_local_listen_host","release":release} if host else {}),
             "visual_status":"PASS_SCOPED" if c["capture"] and len(images)>=3 and all(i["status"]=="PASS_SCOPED" for i in images)
                 and len({i["sha256"] for i in images})>=2 else "NOT_RUN"}
+        if host and c["capture"] and result["visual_status"]!="PASS_SCOPED":result["visual_status"]="FAIL"
         publish(self.evidence/("case-"+c["id"]+".json"),result)
         return result
 

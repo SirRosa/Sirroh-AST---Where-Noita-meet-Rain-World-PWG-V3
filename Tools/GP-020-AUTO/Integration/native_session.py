@@ -270,7 +270,10 @@ class NativeSession(B2Run):
         self.event("native_launch",role=role,pid=p.pid,creation=self.owner.sample(p),argv=args,
             role_proof_sha256=digest(root/"auto-control/proof.json"))
         # Host can reach its C-scoped state before the client; no full input until pair.
-        self.wait_state(role,scoped,self.c["ready_timeout_s"])
+        s=self.wait_state(role,scoped,self.c["ready_timeout_s"])
+        if host_only(self.raw):
+            assert_host(s)
+            self.event("host_topology",peers=len(s["state"]["peers"]),player_id=s["player_id"],authority=s["state"]["authority"])
     def current(self,role,after=-1):
         after=max(after,self.last_sample.get(role,-1))
         s=self.wait_state(role,scoped,timeout=3,after=after)
