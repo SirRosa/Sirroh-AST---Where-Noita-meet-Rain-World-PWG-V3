@@ -1,0 +1,45 @@
+name: GP-020-D Decision-02
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/Box2D32/**', '.github/workflows/gp-020-d-decision02.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/Box2D32 -B d02-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build d02-build --config Release --parallel 2
+        id: build
+      - name: Matched reference (expected historical fail)
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ctest --test-dir d02-build -C Release -R '^d02_reference$' -V | tee d02-reference.txt
+      - name: Two collision refreshes sensitivity
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ctest --test-dir d02-build -C Release -R '^d02_refresh2$' -V | tee d02-refresh2.txt
+      - name: Four collision refreshes candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir d02-build -C Release -R '^d02_candidate$' -V | tee d02-candidate.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d02-${{ matrix.os }}
+          path: |
+            d02-*.txt
+            d02-build/d02-*.csv
+            d02-build/Testing/Temporary/LastTest.log
