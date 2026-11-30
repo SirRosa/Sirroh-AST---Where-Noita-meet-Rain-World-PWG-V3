@@ -62,7 +62,7 @@ def get_run(n):
         for m in re.finditer(r"GP020C_PAIR seq=(\d+) pawn=(\d+) other=(\d+) target=([-\d.]+) pre_vx=([-\d.]+) pre_vz=([-\d.]+) post_vx=([-\d.]+) post_vz=([-\d.]+) nx=([-\d.]+) nz=([-\d.]+) impulse=([-\d.]+) separation=([-\d.]+)",txt):
             ks=("seq","pawn","other","target","pre_vx","pre_vz","post_vx","post_vz","nx","nz","impulse","separation")
             row=dict(zip(ks,[int(x) if i<3 else float(x) for i,x in enumerate(m.groups())]));pairs.append(row)
-        reverse=[x for x in pairs if x["other"]==25 and abs(x["target"])<=.05 and x["impulse"]>.5 and abs(x["post_vx"]-x["pre_vx"])>.1 and (x["post_vx"]-x["pre_vx"])*x["nx"]>0]
+        reverse=[x for x in pairs if 21<=x["other"]<=25 and abs(x["target"])<=.05 and x["impulse"]>.5 and abs(x["post_vx"]-x["pre_vx"])>.1 and (x["post_vx"]-x["pre_vx"])*x["nx"]>0]
         result["native"][name]={"solver_us":q([float(x) for x in re.findall(r"GP020C_WORLD_STEP seq=\d+ us=([\d.]+)",txt)]),"adapter_us":q([float(x) for x in re.findall(r"GP020_C_TICK [^\n]*? us=([\d.]+)",txt)]),"rollback_cm":q([float(x) for x in re.findall(r"GP020_ROLLBACK matched=1 frame=\d+ error_cm=([\d.]+)",txt)]),"unmatched_rollbacks":len(re.findall("GP020_ROLLBACK matched=0",txt)),"native_pair_n":len(pairs),"reverse_impact_n":len(reverse),"strongest_reverse":sorted(reverse,key=lambda x:-x["impulse"])[:5],"strongest_pairs":sorted(pairs,key=lambda x:-x["impulse"])[:6],"jump_edges":re.findall(r"GP020C_JUMP pawn=\d+ proposed_z=[\d.]+",txt),"suspend":re.findall(r"GP020C_SUSPEND[^\n]*",txt),"world_closed":"GP020C_WORLD_CLOSED" in txt,"native_spawn":"GP020C_NATIVE_PENDULUM" in txt,"errors":re.findall(r"[^\n]*GP020[^\n]*(?:DENY|RESOLVE_FAIL|denied)[^\n]*",txt)[-20:]}
         result["evidence"].append(record_file(f))
     for f in out.glob("*"):
@@ -70,7 +70,7 @@ def get_run(n):
     for f in (base/"GP-010-F/preprobes").glob("*/verified.json"):result["evidence"].append(record_file(f))
     for f in (base/"GP-010-F").glob("*.py"):result["evidence"].append(record_file(f))
     return result
-report={"runs":[get_run(n) for n in (1,2)],"local_evidence":[record_file(f) for f in R.iterdir() if f.is_file() and (f.name.startswith("build-") or f.name.startswith("candidate-") or f.name.startswith("inspect-") or f.name.startswith("rollback-") or f.suffix==".json")],"production_saves":guard()}
+report={"runs":[get_run(n) for n in (1,2,3)],"local_evidence":[record_file(f) for f in R.iterdir() if f.is_file() and (f.name.startswith("build-") or f.name.startswith("candidate-") or f.name.startswith("inspect-") or f.name.startswith("rollback-") or f.suffix==".json") and f.name!="C-Evidence.json"],"production_saves":guard()}
 (R/"C-Evidence.json").write_text(json.dumps(report,indent=2))
 for r in report["runs"]:
  print("RUN",r["run_id"],"summary",r["summary"])
