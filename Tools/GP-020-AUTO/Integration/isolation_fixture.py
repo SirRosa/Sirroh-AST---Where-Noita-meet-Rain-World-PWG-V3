@@ -5,6 +5,8 @@ import ctypes as C
 from ctypes import wintypes as W
 import json, os, re, secrets, struct, subprocess, sys, time, traceback
 from pathlib import Path
+if len(sys.argv)==5 and os.environ.get("AUTO_S_FIXTURE")=="1":
+    Path(sys.argv[2],sys.argv[1]+"-entered.txt").write_text("Python entered before USER32 import",encoding="utf-8")
 from transport import gait_matches
 from protocol import require, publish, read
 from win_contained import OwnedNative, VisibilityAudit, Process
@@ -79,7 +81,7 @@ def token_info():
 SID,ELEVATED=token_info()
 # Explicit limited access, no clipboard, screen read, exit windows, desktop switch,
 # hooks, journal or WRITE_DAC/WRITE_OWNER. Owner can nevertheless modify own ACL.
-STATION=0x20000|0x1|0x2|0x8|0x10|0x100
+STATION=0x20000|0x1|0x2|0x8|0x20|0x100
 DESKTOP=0x20000|0x1|0x2|0x4|0x40|0x80
 def descriptor(mask):
     sddl="D:P"+"".join("(A;;0x%08x;;;%s)"%(mask,s) for s in sorted({SID,"S-1-5-18"}))
@@ -264,8 +266,14 @@ def main(root):
         require(owner.active()==0,"negative case created process")
         print("PASS default denial and invalid station",flush=True)
         helper=owner.launch(args_for(root,"helper",s,d),root,audit)
+        p=None
         def guard():
             audit.check()
+            for mode in ("child","descendant"):
+                if (root/(mode+"-error.json")).exists():raise RuntimeError(str(read(root/(mode+"-error.json"))))
+            if p is not None:
+                rc=p.poll()
+                require(rc is None,"private child exited early: "+str(rc)+" (hex "+hex(rc or 0)+")")
             if (root/"helper-error.json").exists():raise RuntimeError(str(read(root/"helper-error.json")))
             require(helper.poll() is None,"helper exited")
             require(identity()==original,"supervisor desktop changed")
