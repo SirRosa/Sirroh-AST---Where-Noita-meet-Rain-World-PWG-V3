@@ -33,7 +33,9 @@ bool Probe(){return !Dynamic()&&OptIn()&&FParse::Param(FCommandLine::Get(),TEXT(
 void Deny(const TCHAR* Reason);
 const P::IBackend* SelectBackend(){
     if(Dynamic()){
-#if PWGV3_WITH_BOX2D
+#if PWGV3_WITH_BOX2D32
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))&&!WantsK()&&!WantsS()?&P::SandboxK():nullptr;
+#elif PWGV3_WITH_BOX2D
         return !WantsK()&&!WantsS()?&P::SandboxK():nullptr;
 #else
         return nullptr;
@@ -231,7 +233,11 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             }
         }
     }
-    if(NativeFall&&R.Move.ground.hit){
+    if(NativeFall&&R.Move.ground.hit
+#if PWGV3_WITH_BOX2D32
+        &&!Params.TimeStep.bIsResimulating
+#endif
+    ){
         FFloorCheckResult Floor;
         if(M->GetSimBlackboard_Mutable()->TryGet(CommonBlackboard::LastFloorResult,Floor))
             const_cast<UFallingMode*>(NativeFall)->OnLanded.Broadcast(Settings->GroundMovementModeName,Floor.HitResult);

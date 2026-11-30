@@ -47,6 +47,7 @@ public:
         return true;
     }
     std::vector<Event> confirm(uint64_t t){if(t<confirmed||t>world.tick())throw std::invalid_argument("confirm");auto e=world.confirm(t);confirmed=t;return e;}
+    bool recordedInput(uint64_t t,Key pawn,Input& out)const{for(auto& f:journal)if(f.tick==t)for(auto& i:f.inputs)if(i.pawn==pawn){out=i;return true;}return false;}
     uint64_t tick()const{return world.tick();}
     uint64_t rev()const{return world.rev();}
     uint64_t hash()const{return world.stateHash();}

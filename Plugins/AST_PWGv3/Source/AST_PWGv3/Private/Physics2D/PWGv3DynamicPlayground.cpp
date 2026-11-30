@@ -18,7 +18,9 @@
 namespace P=PWGv3Physics2D;
 namespace A=PWGv3MoverPhysics2D;
 DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
-#if PWGV3_WITH_BOX2D
+#if PWGV3_WITH_BOX2D32
+#include "Physics2D/GP020D32/Runtime32.inl"
+#elif PWGV3_WITH_BOX2D
 namespace {
 constexpr float Step=1.f/60.f;
 constexpr float GroundToleranceM=.0075f;
@@ -309,7 +311,14 @@ APWGv3DynamicPlayground* APWGv3DynamicPlayground::Find(UWorld* W){
     return nullptr;
 }
 bool APWGv3DynamicPlayground::Activate(){
-#if PWGV3_WITH_BOX2D
+#if PWGV3_WITH_BOX2D32
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||!Requested()||!HasAuthority()||bActive||bReference)return false;
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<=0||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
+    try{Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->Init(*this,*GS)){Physics.Reset();return false;}Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}
+    catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_INIT %s"),UTF8_TO_TCHAR(E.what()));Physics.Reset();return false;}
+    bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();return true;
+#elif PWGV3_WITH_BOX2D
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
     if(!Requested()||!HasAuthority()||!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->PlayerArray.Num()!=2||bActive||bReference)return false;
@@ -349,7 +358,10 @@ bool APWGv3DynamicPlayground::SpawnNativeReference(){
     return true;
 }
 bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,A::FResolvedTick& R){
-#if PWGV3_WITH_BOX2D
+#if PWGV3_WITH_BOX2D32
+    if(!bActive||!HasAuthority()||!Physics||!IsInGameThread())return false;
+    try{return Physics->Resolve(M,Params,MinGroundNormal,R);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
+#elif PWGV3_WITH_BOX2D
     if(!bActive||!HasAuthority()||!Physics||Params.TimeStep.bIsResimulating||!IsInGameThread())return false;
     auto* Pawn=Cast<APawn>(M.GetOwner());
     auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
@@ -382,7 +394,15 @@ bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickPa
 }
 void APWGv3DynamicPlayground::Tick(float Dt){
     Super::Tick(Dt);
-#if PWGV3_WITH_BOX2D
+#if PWGV3_WITH_BOX2D32
+    if(HasAuthority()&&bActive&&Physics){
+        const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const double Start=FPlatformTime::Seconds();
+        bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&Physics->Advance(*GS,Dt,BacklogMs);if(Ok)Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_STEP %s"),UTF8_TO_TCHAR(E.what()));}
+        StepUs=float((FPlatformTime::Seconds()-Start)*1e6);
+        if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DENY common_frame_or_epoch"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020D32"));return;}
+    }
+#elif PWGV3_WITH_BOX2D
     if(HasAuthority()&&bActive&&Physics){
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         if(!GS||!GS->bFixtureReady||GS->ReadyEpoch!=ReadyEpoch){
@@ -427,6 +447,7 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
         R->SetNumberField(TEXT("angle_rad"),S.Angle);R->SetNumberField(TEXT("omega"),S.AngularVelocity);
         R->SetNumberField(TEXT("contacts"),S.Contacts);R->SetNumberField(TEXT("impulse_ns"),S.Impulse);R->SetNumberField(TEXT("mass_kg"),S.Mass);
         R->SetNumberField(TEXT("snapshot_sequence"),S.SnapshotSequence);R->SetBoolField(TEXT("pawn"),S.bPawn);
+        R->SetNumberField(TEXT("player_id"),S.PlayerId);R->SetNumberField(TEXT("world_frame"),S.WorldFrame);R->SetNumberField(TEXT("world_epoch"),S.WorldEpoch);R->SetNumberField(TEXT("world_revision"),S.WorldRevision);
         R->SetNumberField(TEXT("min_separation_m"),S.MinSeparation);R->SetNumberField(TEXT("joint_error_cm"),S.JointErrorCm);R->SetNumberField(TEXT("constraint_force_n"),S.ConstraintForceN);
         R->SetNumberField(TEXT("drive_ns"),S.DriveApplied);R->SetNumberField(TEXT("drive_budget_ns"),S.DriveBudget);R->SetNumberField(TEXT("pre_vx_mps"),S.PreVx);R->SetNumberField(TEXT("after_motor_vx_mps"),S.AfterMotorVx);R->SetNumberField(TEXT("target_x_mps"),S.TargetX);R->SetBoolField(TEXT("drive_intent"),S.bDriveIntent);
         Rows.Add(MakeShared<FJsonValueObject>(R));

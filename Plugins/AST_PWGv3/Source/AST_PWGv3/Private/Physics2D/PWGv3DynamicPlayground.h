@@ -24,6 +24,10 @@ struct FPWGv3DynamicSample
     UPROPERTY() float Mass=0;
     UPROPERTY() int32 SnapshotSequence=0;
     UPROPERTY() bool bPawn=false;
+    UPROPERTY() int32 PlayerId=INDEX_NONE;
+    UPROPERTY() int32 WorldFrame=0;
+    UPROPERTY() int32 WorldRevision=0;
+    UPROPERTY() int32 WorldEpoch=0;
     UPROPERTY() bool bDriveIntent=false;
     UPROPERTY() float MinSeparation=0;
     UPROPERTY() float JointErrorCm=0;
