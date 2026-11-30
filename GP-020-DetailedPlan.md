@@ -49,3 +49,6 @@ User requested external reference analysis of Physics Platformer Toolkit. See [A
 
 ## 10. D decision continuation — bounded Box2D 3.2 probe
 D delivered decision handoff, not verified D implementation. [Decision-01](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-01.md) authorizes narrow offline 3.2 snapshot/replay and dynamic mover joint feasibility, preserving 3.1.1/live C and existing WIP. No ChaosMover runtime/primary change; actual AST adapter compatibility and true 2D remain hard gates. D and E independent; D may continue 3.1.1 scoped work if probe inconclusive and must request actual dependency migration decision if promising. No shared AST edits, no GP-030.
+
+## 11. D Decision-02 — isolated migration and contact remediation
+Decision-01 rollback scope accepted; four contact FAILs preserved, overall CI red. [Decision-02](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-02.md) authorizes isolated versioned Box2D 3.2 development and contact fix with unchanged gates, app state/rollback contract and reviewable unapplied native AST hooks. Live 3.1.1 remains untouched, no local UE or shared asset edits, no ChaosMover switch. E preliminary graph-backed findings relayed without dependency. Exact final build evidence required before any proposed deployment. GP-020 OPEN; ragdoll gates remain.
