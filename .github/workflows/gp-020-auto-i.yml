@@ -1,0 +1,50 @@
+name: GP-020-AUTO-I integration
+on:
+  push:
+    branches: [work/gp-020-auto-i]
+    paths:
+      - 'Tools/GP-020-AUTO/Integration/**'
+      - '.github/workflows/gp-020-auto-i.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Patch assembly check (disposable checkout only)
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git apply --check Tools/GP-020-AUTO/Native/native-adapter.patch
+          git apply --check Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch
+          git apply Tools/GP-020-AUTO/Native/native-adapter.patch
+          git apply Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch
+          git diff --check
+      - name: Targeted real process native-wire fixture tests
+        shell: bash
+        env:
+          AUTO_I_ARTIFACTS: ${{ runner.temp }}/auto-i-evidence
+        run: |
+          set -o pipefail
+          mkdir -p "$AUTO_I_ARTIFACTS"
+          python --version
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          python -m py_compile Tools/GP-020-AUTO/Integration/*.py
+          python -m unittest discover -s Tools/GP-020-AUTO/Integration -p 'test_*.py' -v 2>&1 | tee "$AUTO_I_ARTIFACTS/tests.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-i-${{ matrix.os }}-${{ github.sha }}
+          path: ${{ runner.temp }}/auto-i-evidence
+          if-no-files-found: warn
+          retention-days: 7
