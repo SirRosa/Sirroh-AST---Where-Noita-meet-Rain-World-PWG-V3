@@ -1,0 +1,322 @@
+diff --git a/Source/Sirroh_Reimagineg_v3/Public/POI/POIPendulum.h b/Source/Sirroh_Reimagineg_v3/Public/POI/POIPendulum.h
+--- a/Source/Sirroh_Reimagineg_v3/Public/POI/POIPendulum.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/POI/POIPendulum.h
+@@ -4,6 +4,18 @@
+ #include "POIPendulum.generated.h"
+ class UStaticMeshComponent;
+ class UPhysicsConstraintComponent;
++class UPrimitiveComponent;
++USTRUCT()
++struct FPOIExternalPlanarPair
++{
++ GENERATED_BODY()
++ UPROPERTY() int64 Epoch=0;
++ UPROPERTY() int64 Sequence=0;
++ UPROPERTY() int64 Frame=0;
++ UPROPERTY() int64 Revision=0;
++ UPROPERTY() FTransform RodTransform=FTransform::Identity;
++ UPROPERTY() FTransform PayloadTransform=FTransform::Identity;
++};
+ UCLASS()
+ class SIRROH_REIMAGINEG_V3_API APOIPendulum : public AActor
+ {
+@@ -15,6 +27,11 @@
+  virtual void Tick(float Dt) override;
+  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+  virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
++ // Factory must register actual solver bodies before configuring deferred actor.
++ // Payload hook must have run before payload construction/BeginPlay on both roles.
++ UFUNCTION() bool ConfigureExternalPlanarPrepared(AActor* PreparedPayload,AActor* SolverOwner);
++ UFUNCTION() bool PublishExternalPlanarPose(int64 Epoch,int64 PairSequence,int64 SimFrame,int64 Revision,const FTransform& RodTransform,const FTransform& PayloadTransform);
++ bool IsExternalPlanar() const { return bExternalPlanar; }
+  UPROPERTY(EditAnywhere,Category="Pendulum",meta=(ClampMin="100",ClampMax="1000")) float Length=300;
+  UPROPERTY(EditAnywhere,Category="Pendulum",meta=(ClampMin="0",ClampMax="200")) float InitialSpeed=100;
+  UPROPERTY(EditAnywhere,Category="Pendulum") bool bTestMotor=false;
+@@ -25,6 +42,14 @@
+  UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> AnchorJoint;
+  UPROPERTY(VisibleAnywhere) TObjectPtr<UPhysicsConstraintComponent> PayloadJoint;
+ private:
++ UPROPERTY(Replicated) bool bExternalPlanar=false;
++ UPROPERTY(ReplicatedUsing=OnRep_ExternalPair) FPOIExternalPlanarPair ExternalPair;
++ UPROPERTY(Transient) TWeakObjectPtr<AActor> ExternalOwner;
++ int64 LastPairSequence=0,LastEpoch=0;
++ UFUNCTION() void OnRep_ExternalPair();
++ bool ApplyExternalPair();
++ void UpdateLinkPresentation();
++ bool IsExternalPayloadPrepared() const;
+  UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Links;
+  UPROPERTY(Replicated) FTransform RodPose;
+  bool bSpawnedPayload=false;
+diff --git a/Source/Sirroh_Reimagineg_v3/Private/POI/POIPendulum.cpp b/Source/Sirroh_Reimagineg_v3/Private/POI/POIPendulum.cpp
+--- a/Source/Sirroh_Reimagineg_v3/Private/POI/POIPendulum.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/POI/POIPendulum.cpp
+@@ -8,6 +8,8 @@
+ #include "Engine/World.h"
+ #include "EngineUtils.h"
+ #include "GameFramework/Pawn.h"
++#include "UObject/StructOnScope.h"
++#include "UObject/UnrealType.h"
+ APOIPendulum::APOIPendulum()
+ {
+  bReplicates=true;SetReplicateMovement(true);PrimaryActorTick.bCanEverTick=true;SetNetUpdateFrequency(20);
+@@ -26,9 +28,65 @@
+  for(int I=0;I<Links.Num();++I){Links[I]->SetRelativeLocation(FVector(0,0,-Length*(I+.5)/Links.Num()));Links[I]->SetRelativeScale3D(FVector(.1,.1,Length/Links.Num()/110));}
+  PayloadJoint->SetRelativeLocation(FVector(0,0,-Length));
+ }
++bool APOIPendulum::IsExternalPayloadPrepared() const
++{
++ const auto* Body=Payload?Cast<UPrimitiveComponent>(Payload->GetRootComponent()):nullptr;
++ if(!Body || Payload->IsReplicatingMovement())return false;
++ // Exact payload-side capability, not a post-BeginPlay SetSimulatePhysics(false).
++ UFunction* Fn=Payload->FindFunction(TEXT("IsExternalPlanarPayloadPrepared"));
++ auto* Ret=Fn?CastField<FBoolProperty>(Fn->GetReturnProperty()):nullptr;
++ if(!Fn||!Ret||Fn->NumParms!=1)return false;
++ FStructOnScope Params(Fn);Payload->ProcessEvent(Fn,Params.GetStructMemory());
++ if(!Ret->GetPropertyValue_InContainer(Params.GetStructMemory()))return false;
++ TArray<UPrimitiveComponent*> Parts;Payload->GetComponents(Parts);
++ for(const auto* Part:Parts)if(Part && (Part->IsSimulatingPhysics() ||
++  (Part->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly && Part->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) ||
++  (Part->GetCollisionEnabled()==ECollisionEnabled::QueryOnly && Part->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Ignore)))return false;
++ return true;
++}
++bool APOIPendulum::ConfigureExternalPlanarPrepared(AActor* PreparedPayload,AActor* SolverOwner)
++{
++ if(!HasAuthority()||HasActorBegunPlay()||bExternalPlanar||!IsValid(PreparedPayload)||!IsValid(SolverOwner)||
++  !SolverOwner->HasAuthority()||PreparedPayload->GetOwner()!=SolverOwner||GetOwner()!=SolverOwner)return false;
++ Payload=PreparedPayload;
++ if(!IsExternalPayloadPrepared()){Payload=nullptr;return false;}
++ bSpawnedPayload=true;bExternalPlanar=true;ExternalOwner=SolverOwner;SetReplicateMovement(false);return true;
++}
++bool APOIPendulum::PublishExternalPlanarPose(int64 Epoch,int64 PairSequence,int64 SimFrame,int64 Revision,const FTransform& RodTransform,const FTransform& PayloadTransform)
++{
++ if(!HasAuthority()||!ExternalOwner.IsValid()||!bExternalPlanar||Epoch<=0||PairSequence<=ExternalPair.Sequence||SimFrame<0||Revision<=0||
++  (ExternalPair.Epoch&&ExternalPair.Epoch!=Epoch)||RodTransform.ContainsNaN()||PayloadTransform.ContainsNaN())return false;
++ FPOIExternalPlanarPair Next;Next.Epoch=Epoch;Next.Sequence=PairSequence;Next.Frame=SimFrame;Next.Revision=Revision;
++ Next.RodTransform=RodTransform;Next.PayloadTransform=PayloadTransform;
++ const auto Prior=ExternalPair;ExternalPair=Next;
++ if(!ApplyExternalPair()){ExternalPair=Prior;return false;}ForceNetUpdate();return true;
++}
++bool APOIPendulum::ApplyExternalPair()
++{
++ if(!bExternalPlanar||!ExternalPair.Sequence||ExternalPair.Sequence<=LastPairSequence||!IsExternalPayloadPrepared()||
++  Rod->IsSimulatingPhysics()||ExternalPair.RodTransform.ContainsNaN()||ExternalPair.PayloadTransform.ContainsNaN()||
++  (LastEpoch&&LastEpoch!=ExternalPair.Epoch))return false;
++ const double Plane=GetActorLocation().Y;
++ if(!FMath::IsNearlyEqual(ExternalPair.RodTransform.GetLocation().Y,Plane,.1)||
++  !FMath::IsNearlyEqual(ExternalPair.PayloadTransform.GetLocation().Y,Plane,.1))return false;
++ // Query-only presentation from one authoritative pair. No native solver or independent smoothing.
++ Rod->SetWorldTransform(ExternalPair.RodTransform,false,nullptr,ETeleportType::None);
++ if(!Payload->SetActorTransform(ExternalPair.PayloadTransform,false,nullptr,ETeleportType::None))return false;
++ LastPairSequence=ExternalPair.Sequence;LastEpoch=ExternalPair.Epoch;UpdateLinkPresentation();return true;
++}
++void APOIPendulum::OnRep_ExternalPair(){ApplyExternalPair();}
+ void APOIPendulum::BeginPlay()
+ {
+  Super::BeginPlay();
++ if(bExternalPlanar)
++ {
++  Rod->SetSimulatePhysics(false);Rod->SetCollisionEnabled(ECollisionEnabled::NoCollision);
++  if(!HasAuthority())return; // clients never create solver or Chaos payloads here
++  if(!ExternalOwner.IsValid()||!IsExternalPayloadPrepared())
++  {UE_LOG(LogTemp,Error,TEXT("ExternalPlanar Pendulum preparation rejected"));Destroy();return;}
++  CastChecked<UPrimitiveComponent>(Payload->GetRootComponent())->ComponentTags.AddUnique(FName("AST_ExternalPlanarSupport"));
++  return;
++ }
+  if(!HasAuthority())return;
+  RodPose=Rod->GetComponentTransform();
+  const FVector Bottom=GetActorLocation()-FVector(0,0,Length);
+@@ -52,6 +110,17 @@
+ void APOIPendulum::Tick(float Dt)
+ {
+  Super::Tick(Dt);
++ if(bExternalPlanar)
++ {
++  // Payload pointer and pose pair can arrive separately; wait for adapter readiness.
++  // Never run native rod interpolation, test motor or artificial pawn weight.
++  if(IsExternalPayloadPrepared())
++  {
++   CastChecked<UPrimitiveComponent>(Payload->GetRootComponent())->ComponentTags.AddUnique(FName("AST_ExternalPlanarSupport"));
++   if(!HasAuthority()&&ExternalPair.Sequence>LastPairSequence)ApplyExternalPair();
++  }
++  return;
++ }
+  auto* Body=Payload?Cast<UPrimitiveComponent>(Payload->GetRootComponent()):nullptr;
+  if(HasAuthority())
+  {
+@@ -75,12 +144,23 @@
+   Smoothed.SetRotation(FQuat::Slerp(Rod->GetComponentQuat(),RodPose.GetRotation(),FMath::Clamp(Dt*20.f,0.f,1.f)));
+   Rod->SetWorldTransform(Smoothed,false,nullptr,ETeleportType::TeleportPhysics);
+  }
++ UpdateLinkPresentation();
++}
++void APOIPendulum::UpdateLinkPresentation()
++{
+  const FTransform T=Rod->GetComponentTransform();
+  for(int I=0;I<Links.Num();++I){Links[I]->SetWorldLocation(T.TransformPosition(FVector(0,0,50.-100.*(I+.5)/Links.Num())));Links[I]->SetWorldRotation(T.GetRotation());}
+ }
+ void APOIPendulum::EndPlay(const EEndPlayReason::Type Reason)
+ {
++ if(bExternalPlanar)
++ {
++  // Sandbox owner detects loss of either actor and aborts the entire scoped world;
++  // no solver body survives the pilot teardown. Payload remains actor-owned.
++  if(HasAuthority() && bSpawnedPayload && IsValid(Payload))Payload->Destroy();
++  Super::EndPlay(Reason);return;
++ }
+  AnchorJoint->BreakConstraint();PayloadJoint->BreakConstraint();if(HasAuthority() && bSpawnedPayload && IsValid(Payload))Payload->Destroy();Super::EndPlay(Reason);
+ }
+ void APOIPendulum::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+-{Super::GetLifetimeReplicatedProps(OutLifetimeProps);DOREPLIFETIME(APOIPendulum,Payload);DOREPLIFETIME(APOIPendulum,RodPose);}
++{Super::GetLifetimeReplicatedProps(OutLifetimeProps);DOREPLIFETIME(APOIPendulum,Payload);DOREPLIFETIME(APOIPendulum,RodPose);DOREPLIFETIME_CONDITION(APOIPendulum,bExternalPlanar,COND_InitialOnly);DOREPLIFETIME(APOIPendulum,ExternalPair);}
+diff --git a/Source/Sirroh_Reimagineg_v3/Public/POI/POIMovingTraversalComponent.h b/Source/Sirroh_Reimagineg_v3/Public/POI/POIMovingTraversalComponent.h
+--- a/Source/Sirroh_Reimagineg_v3/Public/POI/POIMovingTraversalComponent.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/POI/POIMovingTraversalComponent.h
+@@ -2,8 +2,17 @@
+ #include "CoreMinimal.h"
+ #include "Components/ActorComponent.h"
+ #include "MoverComponent.h"
++#include "Templates/Function.h"
+ #include "POIMovingTraversalComponent.generated.h"
+ 
++// Backend-neutral sample; provider returns the exact requested sim frame (nullptr:
++ // current adapter-owned traversal selection/warp frame). No presentation-derived physics.
++struct FPOIPlanarSupportSample
++{
++ FTransform Transform=FTransform::Identity;
++ FVector PointVelocity=FVector::ZeroVector;
++ uint64 Epoch=0,Frame=0,Revision=0;
++};
+ /** Keeps AST targets in the support's frame; Mover alone moves the pawn. */
+ UCLASS()
+ class SIRROH_REIMAGINEG_V3_API UPOIMovingTraversalComponent : public UActorComponent
+@@ -14,8 +23,15 @@
+  static void Track(AActor* Pawn,UPrimitiveComponent* Support,bool FreshSelection=false);
+  static void PrepareLedge(AActor* Pawn,AActor* Edge);
+  static void StopTracking(AActor* Pawn);
++ using FPlanarSupportProvider=TFunction<bool(const UPrimitiveComponent&,const FMoverTimeStep*,const FVector&,FPOIPlanarSupportSample&)>;
++ static bool InstallPlanarSupportProvider(AActor* Pawn,FPlanarSupportProvider Provider);
+  virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+ private:
++ static UPOIMovingTraversalComponent* GetOrCreate(AActor* Pawn);
++ bool SamplePlanar(const FMoverTimeStep* TimeStep,const FVector& Point,FPOIPlanarSupportSample& Out) const;
++ bool IsPlanarSupport() const;
++ FPlanarSupportProvider PlanarProvider;
++ TMap<FName,FTransform> PlanarLocalTargets;
+  UFUNCTION() void AfterMovement(const FMoverTimeStep& TimeStep,FMoverSyncState& State,FMoverAuxStateContext& Aux);
+  UFUNCTION() void BeforeWarp(class UMotionWarpingComponent* Warp);
+  bool IsActive() const;
+diff --git a/Source/Sirroh_Reimagineg_v3/Private/POI/POIMovingTraversalComponent.cpp b/Source/Sirroh_Reimagineg_v3/Private/POI/POIMovingTraversalComponent.cpp
+--- a/Source/Sirroh_Reimagineg_v3/Private/POI/POIMovingTraversalComponent.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/POI/POIMovingTraversalComponent.cpp
+@@ -5,6 +5,7 @@
+ #include "MotionWarpingComponent.h"
+ #include "MoverDataModelTypes.h"
+ #include "MoveLibrary/BasedMovementUtils.h"
++#include "MoveLibrary/MoverBlackboard.h"
+ #include "UObject/UnrealType.h"
+ 
+ void UPOIMovingTraversalComponent::StopTracking(AActor* Pawn)
+@@ -18,9 +19,9 @@
+   if(!Owner->GetParentActor() && !Owner->GetAttachParentActor())
+    if(auto* Body=Cast<UPrimitiveComponent>(Owner->GetRootComponent())){Track(Pawn,Body,true);return;}
+ }
+-void UPOIMovingTraversalComponent::Track(AActor* Pawn,UPrimitiveComponent* Support,bool FreshSelection)
++UPOIMovingTraversalComponent* UPOIMovingTraversalComponent::GetOrCreate(AActor* Pawn)
+ {
+- if(!Pawn || !Support || Support->Mobility!=EComponentMobility::Movable)return;
++ if(!Pawn)return nullptr;
+  auto* C=Pawn->FindComponentByClass<UPOIMovingTraversalComponent>();
+  if(!C)
+  {
+@@ -30,8 +31,36 @@
+   if(C->Mover.IsValid())C->Mover->OnPostMovement.AddDynamic(C,&UPOIMovingTraversalComponent::AfterMovement);
+   if(C->Warping.IsValid())C->Warping->OnPreUpdate.AddDynamic(C,&UPOIMovingTraversalComponent::BeforeWarp);
+  }
++ return C;
++}
++bool UPOIMovingTraversalComponent::InstallPlanarSupportProvider(AActor* Pawn,FPlanarSupportProvider Provider)
++{
++ if(!Provider)return false;
++ if(auto* C=GetOrCreate(Pawn)){C->PlanarProvider=MoveTemp(Provider);return true;}
++ return false;
++}
++bool UPOIMovingTraversalComponent::IsPlanarSupport() const
++{return Base.IsValid() && Base->ComponentHasTag(FName("AST_ExternalPlanarSupport"));}
++bool UPOIMovingTraversalComponent::SamplePlanar(const FMoverTimeStep* TimeStep,const FVector& Point,FPOIPlanarSupportSample& Out) const
++{
++ return IsPlanarSupport() && PlanarProvider && PlanarProvider(*Base.Get(),TimeStep,Point,Out)
++  && Out.Epoch && Out.Revision && !Out.Transform.ContainsNaN() && !Out.PointVelocity.ContainsNaN();
++}
++void UPOIMovingTraversalComponent::Track(AActor* Pawn,UPrimitiveComponent* Support,bool FreshSelection)
++{
++ if(!Pawn || !Support || Support->Mobility!=EComponentMobility::Movable)return;
++ auto* C=GetOrCreate(Pawn);if(!C)return;
+  if(FreshSelection || C->Base.Get()!=Support)
+- {C->ClearTargets();C->Base=Support;C->SelectionTransform=Support->GetComponentTransform();}
++ {
++  C->ClearTargets();C->Base=Support;
++  if(C->IsPlanarSupport())
++  {
++   FPOIPlanarSupportSample Sample;
++   if(!C->SamplePlanar(nullptr,Pawn->GetActorLocation(),Sample)){C->Base.Reset();return;}
++   C->SelectionTransform=Sample.Transform;
++  }
++  else C->SelectionTransform=Support->GetComponentTransform();
++ }
+  if(!FreshSelection && C->Warping.IsValid())C->BeforeWarp(C->Warping.Get());
+ }
+ bool UPOIMovingTraversalComponent::IsActive() const
+@@ -43,6 +72,21 @@
+ void UPOIMovingTraversalComponent::BeforeWarp(UMotionWarpingComponent* Warp)
+ {
+  if(!IsActive()){ClearTargets();Base.Reset();return;}
++ if(IsPlanarSupport())
++ {
++  FPOIPlanarSupportSample Sample;
++  if(!SamplePlanar(nullptr,GetOwner()->GetActorLocation(),Sample)){ClearTargets();Base.Reset();return;}
++  for(FName Name:{FName("FrontLedge"),FName("BackLedge"),FName("VaultLedge")})
++  {
++   const auto* Target=Warp->FindWarpTarget(Name);if(!Target)continue;
++   // Do not steal a native component-relative target: it must be adapted explicitly.
++   if(Target->Component.IsValid()){UE_LOG(LogTemp,Error,TEXT("External planar warp requires backend-relative target"));continue;}
++   auto* Local=PlanarLocalTargets.Find(Name);
++   if(!Local){PlanarLocalTargets.Add(Name,Target->GetTargetTrasform().GetRelativeTransform(SelectionTransform));Local=PlanarLocalTargets.Find(Name);}
++   Warp->AddOrUpdateWarpTargetFromTransform(Name,*Local*Sample.Transform);
++  }
++  return;
++ }
+  // BackFloor belongs to the landing floor, not necessarily to the obstacle.
+  // Keep it in AST's original world frame until AST supplies its own floor base.
+  for(FName Name:{FName("FrontLedge"),FName("BackLedge"),FName("VaultLedge")})
+@@ -64,6 +108,22 @@
+ }
+ void UPOIMovingTraversalComponent::AfterMovement(const FMoverTimeStep& TimeStep,FMoverSyncState& State,FMoverAuxStateContext& Aux)
+ {
++ if(IsPlanarSupport())
++ {
++  // The planar world/wrapper owns carry and releases at the correct frame.
++  // Never add Chaos point velocity or install a second native movement base.
++  FPOIPlanarSupportSample Sample;
++  auto* Sync=State.SyncStateCollection.FindMutableDataByType<FMoverDefaultSyncState>();
++  if(Mover.IsValid())if(auto* BB=Mover->GetSimBlackboard_Mutable())BB->Invalidate(CommonBlackboard::LastFoundDynamicMovementBase);
++  if(Sync&&Sync->GetMovementBase()==Base.Get())
++  {
++   UE_LOG(LogTemp,Error,TEXT("External planar support must not enter native based movement"));
++   Sync->SetTransforms_WorldSpace(Sync->GetLocation_WorldSpace(),Sync->GetOrientation_WorldSpace(),Sync->GetVelocity_WorldSpace());
++  }
++  if(!IsActive()||!Sync||!SamplePlanar(&TimeStep,Sync->GetLocation_WorldSpace(),Sample))
++  {ClearTargets();Base.Reset();return;}
++  return;
++ }
+  if(!IsActive())
+  {
+   if(auto* Sync=State.SyncStateCollection.FindMutableDataByType<FMoverDefaultSyncState>();Sync && Base.IsValid() && Sync->GetMovementBase()==Base.Get() && State.MovementMode!=TEXT("Walking"))
+@@ -91,6 +151,8 @@
+ }
+ void UPOIMovingTraversalComponent::ClearTargets()
+ {
++ // Planar targets already contain last resolved world transforms; release local ownership.
++ PlanarLocalTargets.Reset();
+  for(auto& Pair:Anchors)if(Pair.Value)
+  {
+   if(auto* Warp=Warping.Get())if(const auto* T=Warp->FindWarpTarget(Pair.Key);T && T->Component.Get()==Pair.Value)
