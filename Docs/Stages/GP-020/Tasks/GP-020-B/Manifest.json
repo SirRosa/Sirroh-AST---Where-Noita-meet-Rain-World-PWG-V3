@@ -1,0 +1,82 @@
+{
+  "task": "GP-020-B",
+  "status": "DELIVERED_OFFLINE_PASS_SCOPED",
+  "branch": "work/gp-020-b",
+  "base": "256ba275b1fbc9a6e8286ceec02f883d5fb30b50",
+  "tested_commit": "033023d7a5da841554c62039ad84e4616be98f54",
+  "upstream": {
+    "repository": "https://github.com/erincatto/box2d",
+    "tag": "v3.1.1",
+    "commit": "8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3",
+    "license": "MIT",
+    "source_strategy": "pinned clean Git checkout via FetchContent, no vendored binaries"
+  },
+  "ci": {
+    "run_id": 46342525410,
+    "run_attempt": 1,
+    "conclusion": "success",
+    "url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46342525410",
+    "platforms": {
+      "Win64": {
+        "job_id": 141597259233,
+        "artifact_id": 15342414185,
+        "artifact_digest_reported_by_github": "sha256:7b76e660f2321bef7c7c3c65ad6a071af23ef214a304dcc589fddf23ab70de76",
+        "checks": 31,
+        "pass": 31,
+        "metric_rows": 135,
+        "measurements_per_row": 240,
+        "metrics_file": "Evidence/Win64-metrics.csv",
+        "checks_file": "Evidence/Win64-checks.txt",
+        "max_step_p95_us": 47.2,
+        "observations": [
+          "REST_DRIFT_M,0.000000",
+          "FRICTION_END_SPEED,0.000000",
+          "CCD_X,2.651607",
+          "PLATFORM_CARRY_M,0.917191",
+          "GP020B_COMPLETE"
+        ]
+      },
+      "Linux": {
+        "job_id": 141597259457,
+        "artifact_id": 15342119019,
+        "artifact_digest_reported_by_github": "sha256:5e7b9295448d0de67dd52a089e11c1afbec9e92246a907bdecab3690b6a6228c",
+        "checks": 31,
+        "pass": 31,
+        "metric_rows": 135,
+        "measurements_per_row": 240,
+        "metrics_file": "Evidence/Linux-metrics.csv",
+        "checks_file": "Evidence/Linux-checks.txt",
+        "max_step_p95_us": 39.919,
+        "observations": [
+          "REST_DRIFT_M,0.000000",
+          "FRICTION_END_SPEED,0.000000",
+          "CCD_X,2.651607",
+          "PLATFORM_CARRY_M,0.917191",
+          "GP020B_COMPLETE"
+        ]
+      }
+    },
+    "prior_run": {
+      "id": 46342307048,
+      "commit": "d1c4e9daa54f7a5a84bd0b93b8222c3d928c8f23",
+      "status": "success",
+      "checks_per_platform": 25,
+      "scope": "superseded by final native proof"
+    }
+  },
+  "tested_blob_sha1": {
+    "Tools/GP-020/B/CMakeLists.txt": "577967b8aaf29d72f9f0859a6015a208c624d9bb",
+    "Tools/GP-020/B/bridge.h": "e20c4d3fc3407e966fbbee87a241a63e14c2f8e5",
+    "Tools/GP-020/B/bridge.cpp": "7f64034a436f2d7450c6a5c445cdc0d367476484",
+    "Tools/GP-020/B/tests.cpp": "e4a434164674e5bfd6a4e4b4841414199698d33f",
+    "Tools/GP-020/B/c_consumer.c": "933001f0e1d4145df8b1cdbc62ecfc80ea1a4fd9",
+    "Tools/GP-020/B/LICENSE.Box2D.txt": "e32198ea937cdcfb5028c149b97ea211d8064da6",
+    ".github/workflows/gp-020-b.yml": "2c0b11c5700a8ae52c455261c024510d1dea5cdb"
+  },
+  "unreal": "NOT_RUN",
+  "actual_AST": "NOT_RUN",
+  "multiplayer": "NOT_RUN",
+  "K_comparison": "NOT_RUN",
+  "local_device_access": false,
+  "main_merge": false
+}

@@ -1,0 +1,38 @@
+run=46342525410 job=141597259457 tested_commit=033023d7a5da841554c62039ad84e4616be98f54
+source=8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3
+TEST,C ABI,PASS
+TEST,gravity static contact ground,PASS
+TEST,explicit ground contract,PASS
+TEST,correction lifecycle,PASS
+TEST,60s rest stability,PASS
+TEST,jump intent,PASS
+TEST,landing,PASS
+TEST,friction deceleration,PASS
+TEST,ray hit normal fraction,PASS
+TEST,category miss,PASS
+TEST,fast capsule sweep,PASS
+TEST,bullet no tunneling,PASS
+TEST,overlap positive,PASS
+TEST,overlap negative,PASS
+TEST,narrow passage clear,PASS
+TEST,narrow passage blocked,PASS
+TEST,30 degree slope normal,PASS
+TEST,physical slope support,PASS
+TEST,physical narrow pass,PASS
+TEST,physical narrow obstruction,PASS
+TEST,kinematic platform contact carry,PASS
+TEST,moving local anchor,PASS
+TEST,anchor follows moving body,PASS
+TEST,dynamic body transfers momentum,PASS
+TEST,segment support,PASS
+TEST,revision stale rejection,PASS
+TEST,neighbor unaffected,PASS
+TEST,no old ray wall,PASS
+TEST,support falls onto replacement,PASS
+TEST,remove revision,PASS
+TEST,removed support falls,PASS
+REST_DRIFT_M,0.000000
+FRICTION_END_SPEED,0.000000
+CCD_X,2.651607
+PLATFORM_CARRY_M,0.917191
+GP020B_COMPLETE

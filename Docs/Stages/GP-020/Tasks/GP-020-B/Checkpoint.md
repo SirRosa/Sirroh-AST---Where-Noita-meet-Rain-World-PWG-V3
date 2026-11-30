@@ -1,3 +1,2 @@
-# GP-020-B checkpoint 01
-Run 20261130-GP020B-01. Branch work/gp-020-b, parent 256ba275b1fbc9a6e8286ceec02f883d5fb30b50.
-Box2D v3.1.1 upstream commit 8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3; upstream LICENSE and headers reviewed; MIT notice retained. Prototype and fixtures WIP until native CI passes. No local device access, UE/MP NOT_RUN by design. Next: verify CI run, fix failures, record raw results and integration contract. No main merge.
+# GP-020-B final checkpoint
+Run 20261130-GP020B-01, branch work/gp-020-b. Parent 256ba275b1fbc9a6e8286ceec02f883d5fb30b50; initial source d1c4e9daa54f7a5a84bd0b93b8222c3d928c8f23; final tested source 033023d7a5da841554c62039ad84e4616be98f54. Final CI 46342525410 completed SUCCESS, 31/31 per platform. This documentation commit contains final delivery, integration contract, manifest and compact raw result rows. No pending CI or processes, no local device access, A slot unaffected, no main merge. Next dependency: A consumes tested package and conducts native comparison. B complete offline; no continuation required unless A/Conductor identifies concrete defect.
