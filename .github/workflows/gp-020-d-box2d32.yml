@@ -24,13 +24,14 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ctest --test-dir d32-build -C Release -R '^gp020d32
+          ctest --test-dir d32-build -C Release -R '^gp020d32$' -V | tee gp020d32-results.txt
       - name: Targeted CCD diagnostic (not acceptance)
         if: ${{ always() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
-          ctest --test-dir d32-build -C Release -R '^gp020d32_ccd_diagnostic
+          ctest --test-dir d32-build -C Release -R '^gp020d32_ccd_diagnostic$' -V | tee gp020d32-ccd-results.txt
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gp020d32-${{ matrix.os }}
@@ -38,32 +39,5 @@ jobs:
             gp020d32-results.txt
             gp020d32-ccd-results.txt
             d32-build/gp020d32-ccd-frames.csv
-            d32-build/gp020d32-frames.csv
-            d32-build/Testing/Temporary/LastTest.log
- -V | tee gp020d32-results.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gp020d32-${{ matrix.os }}
-          path: |
-            gp020d32-results.txt
-            d32-build/gp020d32-frames.csv
-            d32-build/Testing/Temporary/LastTest.log
- -V | tee gp020d32-ccd-results.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gp020d32-${{ matrix.os }}
-          path: |
-            gp020d32-results.txt
-            d32-build/gp020d32-frames.csv
-            d32-build/Testing/Temporary/LastTest.log
- -V | tee gp020d32-results.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gp020d32-${{ matrix.os }}
-          path: |
-            gp020d32-results.txt
             d32-build/gp020d32-frames.csv
             d32-build/Testing/Temporary/LastTest.log
