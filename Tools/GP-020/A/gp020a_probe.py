@@ -403,6 +403,7 @@ def pair_samples(h,c,seconds,label,shot=False):
                     if hp and cp:
                         def xyz(v):return [v[k] for k in ("x","y","z")]
                         samples.append(dict(t=time.monotonic()-begin,h=hs,c=cs,skew=skew,herror=dist(xyz(hs["state"]["position_cm"]),xyz(hp["position_cm"])),cerror=dist(xyz(cs["state"]["position_cm"]),xyz(cp["position_cm"])),ping_ms=cp.get("ping_ms")))
+                        with (OUT/(label+".jsonl")).open("a",encoding="utf-8") as f:f.write(json.dumps(samples[-1])+"\n")
                         if shot and not seen and pdata(hs)["revision"]==2 and hs["state"]["position_cm"]["z"]>95:
                             focus(h);capture(h,a.backend+"-moving-support");seen=True
         time.sleep(.045)
@@ -442,6 +443,9 @@ def mp():
     scheduled=[wait(q,lambda s:full(q,s) and pdata(s).get("event_ms",0)>0,8) for q in (h,c)]
     event=pdata(scheduled[0])["event_ms"]
     require(pdata(scheduled[1])["event_ms"]==event,"event replication")
+    leads={q["role"]:event-pdata(v)["world_ms"] for q,v in zip((h,c),scheduled)}
+    record(a.backend+"-event-before-horizon",min(leads.values())>=500,leads_ms=leads)
+    require(min(leads.values())>=500,"event received inside prediction horizon")
     rows=pair_samples(h,c,15,a.backend+"-30hz-lift",True)
     for role,key in [("host","h"),("client","c")]:
         data=[x[key] for x in rows]
