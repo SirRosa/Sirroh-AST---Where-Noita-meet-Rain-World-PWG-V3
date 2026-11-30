@@ -1,0 +1,51 @@
+{
+  "task": "GP-020-AUTO-P",
+  "status": "BLOCKED_INDEPENDENT_SAFE_LAUNCH_REVIEW",
+  "assignment": "1cdbc778bca62f0746473feefae3c448466bcdd3",
+  "source_candidate": "02cd4a51d3e6e07336b57dc006e870653fddd763",
+  "runner_candidate": "cf9817fc35261e8090d5d09d570bf2b76162ece4",
+  "engine": "UE 5.8.1 CL56057345",
+  "candidate_dll_sha256": "6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a",
+  "receipt_sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+  "restored_C_dll_sha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+  "C_manifest_sha256": "9cd1494b916674f5cb55fdf8bd95db4d7a6d7d625cd8f90eceb07fa919c5b761",
+  "box2d_3_1_1_sha256": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+  "build_attempts": [
+    {
+      "exit": 6,
+      "seconds": 69.84
+    },
+    {
+      "exit": 0,
+      "seconds": 80.75
+    }
+  ],
+  "restore": {
+    "status": "PASS",
+    "original_count": 2984,
+    "C_count": 66,
+    "changed_count": 33,
+    "new_count": 2,
+    "missing_count": 0,
+    "protected_match": true,
+    "engine_match": true,
+    "owned_processes_remaining": 0
+  },
+  "preprobes": "NOT_RUN",
+  "MP": "NOT_RUN",
+  "desktop": "DENIED",
+  "visibility_audit": "NOT_RUN",
+  "slot": "RELEASED",
+  "evidence_root": "Saved/ChatGPT/PWGv3/GP-020-AUTO/20261130-AUTO-P01",
+  "evidence_sha256": {
+    "attempt02/build.log": "aa95ff3e63f1b20137aedd47dccd7cbe10a3b97935116814c10867049bba0c5a",
+    "attempt02/build-exit.json": "ec02972e9cda6bf0702616d17fbfde941edcfc934bd1958407a8d386ec2f798b",
+    "attempt02/candidate-manifest.json": "ec08ccf130657efd9cc4d06437f94422c8944d740a32c49b4b8c258fbb3e6daf",
+    "attempt02/restore.json": "06970366fdd66a4b4959c04d7fa3fffd6b62519631ae860f3e506f56ae518ac1",
+    "attempt02/transaction-result.json": "1d34f0bf4c3020583efe56b4c88bf789f8c277ca4348e0ad4983df633fa27d91",
+    "attempt02/candidate-generated-delta.json": "9b62fa39d5a47e683ba11fcc58643ee442bb8ca2012dd742c3e3fd7ff52e3ab7",
+    "protected-before.json": "50fe02389bdfb9ee9b91463ddffb6cdcddeac330733f13a6923175bef9355d88",
+    "engine-before.json": "d397325012fb842cd16b9b96e727d60cd3cbe578e86793efa8559804d4610928",
+    "stage/Tools/GP-020-AUTO/Integration/transport.py": "362651a0261b7adb9a3e01ec9241af8719e8f193aeee6b14984d92358ae40466"
+  }
+}

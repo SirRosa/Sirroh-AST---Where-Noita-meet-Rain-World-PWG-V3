@@ -1,0 +1,12 @@
+# Prelaunch review submission — NOT APPROVED
+Assignment requires independent safety review before any UE launch. Slot grant is not that review. Executor inspected installed UE 5.8.1 CL56057345 and project startup paths; independent conductor review outstanding.
+
+Observed local source:
+- LaunchEngineLoop.cpp lines 3107–3119: RenderOffScreen skips initial splash path. Lines 3500,3508–3513: commandlet skips regular early startup path, preearly module loading still relevant. Lines 3597–3601 platform splash call possible.
+- WindowsPlatformSplash.cpp line 706 tests NOSPLASH.
+- SlateApplication.cpp line 933 parses offscreen flag; 1983–1992 creates FGenericWindow and viewport instead of native OS window in offscreen non-null platform. GameEngine.cpp 697–721 and 2014–2022 skip normal window show.
+- WindowsPlatformMisc.cpp 2117+ conditional popup auto-cancel; not a universal proof against early UI/direct Win32 paths.
+- Project enables LudusAI by default; exact proposed runner disables it. Aura disabled. Inspected BlueprintAnalyzer startup/menu registration and DragonIK runtime/editor startup; no universal guarantee for all modules or installed binary paths.
+- Contained suspended launch + Job and passive audit are detection/containment, not prevention. No experimental launch to test focus. Exact argv, early writer/SaveGame isolation and pre-BeginPlay code, plugin coverage and commandlet separately require independent review. Meaningful limits: no observed actual runtime behavior, no comprehensive proof of absence of direct early OS UI. No proof file issued.
+- Candidate source 02cd4a51d3e6e07336b57dc006e870653fddd763; runner cf9817fc35261e8090d5d09d570bf2b76162ece4; candidate DLL SHA256 6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a. Exact evidence hashes in Manifest.json. Protected inventory captured before build, same after restore; must be rebound at next preflight.
+- Historical real binding evidence: /Game/Input/IA_Move.IA_Move, /Game/Input/IA_Jump.IA_Jump, /Game/Input/IA_Walk.IA_Walk, /Game/Input/IA_Sprint.IA_Sprint. Prior Walk LeftControl, Sprint LeftShift. Current fixture clearance and mapping require review before gameplay approval. Historical gait evidence SHA256 (walk/run/sprint): d9f02e35a0395c5d8c61e1e1ff44fa027e3fd49078063de4f04fc35df7c390d4; 633fd00e38ce71e304f2eda97310d2ef1bf34b7f8ea2c264d80859ad59cfcdac; ecd41fcee30ccab670be6ff970948a680a397b331c88376f1120663799a764ea. These are historical samples, not new gameplay.
