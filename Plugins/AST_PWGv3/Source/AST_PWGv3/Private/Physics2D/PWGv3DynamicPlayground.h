@@ -10,6 +10,8 @@ class APWGv3SandboxGameState;
 class AController;
 struct FPWGv3D32SyncState;
 struct FPWGv3DynamicWorld;
+struct FPWGv3D32Clock;
+struct FPWGv3D32ClockState;
 
 USTRUCT()
 struct FPWGv3DynamicSample
@@ -72,8 +74,15 @@ public:
     bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
     static bool PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
     void Observe(FJsonObject& State) const;
+    bool IsPendingD32Pawn(UMoverComponent& M) const;
+    void TickD32Domain(int32 NativeFrame,int32 StepMs);
+    // Driver state belongs only to the local NP scheduling model, not replicated physics.
+    void InitializeSimulationState(FPWGv3D32ClockState* State,void* Aux);
+    void FinalizeFrame(const FPWGv3D32ClockState*,const void*){}
+    void RestoreFrame(const FPWGv3D32ClockState*,const void*){}
 private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;
+    TSharedPtr<FPWGv3D32Clock> D32Clock;
     FDelegateHandle D32LogoutHandle;
     int32 D32ClosedReadyEpoch=INDEX_NONE;
     void OnD32Logout(AGameModeBase* Mode,AController* Exiting);

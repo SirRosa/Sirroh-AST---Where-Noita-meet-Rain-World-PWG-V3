@@ -23,7 +23,44 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "GameFramework/GameModeBase.h"
 #include "Backends/MoverNetworkPredictionLiaison.h"
 #include "NetworkPredictionWorldManager.h"
+#include "NetworkPredictionProxyInit.h"
+#include "NetworkPredictionModelDefRegistry.h"
+#include "NetworkPredictionSimulation.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
+
+// One local authority-only NP model per domain. It is not a second solver
+// or a replicated pawn. Priority 1 precedes the actual Mover model (50).
+struct FPWGv3D32ClockState {
+    int32 Frame=INDEX_NONE;
+    void NetSerialize(const FNetSerializeParams& P){P.Ar<<Frame;}
+    bool ShouldReconcile(const FPWGv3D32ClockState& A)const{return Frame!=A.Frame;}
+    void Interpolate(const FPWGv3D32ClockState* A,const FPWGv3D32ClockState* B,float Pct){*this=Pct<.5f?*A:*B;}
+    void ToString(FAnsiStringBuilderBase& B)const{B.Appendf("D32 native=%d",Frame);}
+};
+using FD32ClockStates=TNetworkPredictionStateTypes<void,FPWGv3D32ClockState,void>;
+struct FPWGv3D32Clock {
+    FNetworkPredictionProxy Proxy;
+    APWGv3DynamicPlayground* Owner=nullptr;
+    void SimulationTick(const FNetSimTimeStep& T,const TNetSimInput<FD32ClockStates>&,const TNetSimOutput<FD32ClockStates>& Out){
+        Out.Sync->Frame=T.Frame;
+        if(Owner)Owner->TickD32Domain(T.Frame,T.StepMS);
+    }
+};
+struct FPWGv3D32ClockDef : FNetworkPredictionModelDef {
+    NP_MODEL_BODY();
+    using StateTypes=FD32ClockStates;
+    using Simulation=FPWGv3D32Clock;
+    using Driver=APWGv3DynamicPlayground;
+    static const TCHAR* GetName(){return TEXT("PWGv3D32DomainClock");}
+    static constexpr int32 GetSortPriority(){return int32(ENetworkPredictionSortPriority::First);}
+};
+template<> struct FNetworkPredictionDriver<FPWGv3D32ClockDef>:FNetworkPredictionDriverBase<FPWGv3D32ClockDef>{
+    static constexpr FNetworkPredictionModelDefCapabilities GetCapabilities(){
+        FNetworkPredictionModelDefCapabilities C;C.SupportedTickingPolicies=ENetworkPredictionTickingPolicy::Fixed;return C;
+    }
+};
+NP_MODEL_REGISTER(FPWGv3D32ClockDef);
+void APWGv3DynamicPlayground::InitializeSimulationState(FPWGv3D32ClockState* State,void*){if(State)*State={};}
 #elif PWGV3_WITH_BOX2D
 namespace {
 constexpr float Step=1.f/60.f;
@@ -312,7 +349,12 @@ bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCo
 void APWGv3DynamicPlayground::BeginPlay(){
     Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}
 #if PWGV3_WITH_BOX2D32
-    if(HasAuthority()&&Requested()&&!NativeOnly())D32LogoutHandle=FGameModeEvents::OnGameModeLogoutEvent().AddUObject(this,&APWGv3DynamicPlayground::OnD32Logout);
+    if(HasAuthority()&&Requested()&&!NativeOnly()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))){
+        D32LogoutHandle=FGameModeEvents::OnGameModeLogoutEvent().AddUObject(this,&APWGv3DynamicPlayground::OnD32Logout);
+        D32Clock=MakeShared<FPWGv3D32Clock>();D32Clock->Owner=this;
+        D32Clock->Proxy.Init<FPWGv3D32ClockDef>(GetWorld(),FReplicationProxySet{},D32Clock.Get(),this);
+        D32Clock->Proxy.InitForNetworkRole(ROLE_Authority,false);
+    }
 #endif
 }
 void APWGv3DynamicPlayground::OnD32Logout(AGameModeBase* Mode,AController* Exiting){
@@ -348,7 +390,12 @@ bool APWGv3DynamicPlayground::Activate(){
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||!Requested()||!HasAuthority()||bActive||bReference)return false;
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
     if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
-    try{Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->Init(*this,*GS)){Physics.Reset();return false;}Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}
+    const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+    if(!D32Clock||!D32Clock->Proxy.ReadSyncState<FPWGv3D32ClockState>(ENetworkPredictionStateRead::Simulation)||!NP||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||NP->GetFixedTickState().Offset!=0||
+       !FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f))return false;
+    const int32 First=NP->GetFixedTickState().GetNextTimeStep().Frame;
+    try{Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->Init(*this,*GS,First)){Physics.Reset();return false;}Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}
     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_INIT %s"),UTF8_TO_TCHAR(E.what()));Physics.Reset();return false;}
     bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();return true;
 #elif PWGV3_WITH_BOX2D
@@ -440,15 +487,40 @@ bool APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,const FSimulationTic
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::IsPendingD32Pawn(UMoverComponent& M)const{
+#if PWGV3_WITH_BOX2D32
+    if(!HasAuthority()||!bActive||!Physics||!Physics->Clock||!Physics->Clock->healthy())return false;
+    auto* Pn=Cast<APawn>(M.GetOwner());auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
+    return Pn&&PS&&GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&GS->PlayerArray.Contains(PS)&&PS->GetPawn()==Pn&&Pn->HasAuthority()&&C&&!C->IsSimulatingPhysics()&&!Physics->IsMember(Pn);
+#else
+    return false;
+#endif
+}
+void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
+#if PWGV3_WITH_BOX2D32
+    if(!HasAuthority()||!bActive||!Physics)return;
+    const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    const double Start=FPlatformTime::Seconds();bool Ok=false;
+    try{Ok=NP&&GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
+        NP->GetFixedTickState().PendingFrame==NativeFrame&&FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f)&&
+        Physics->StepDomain(*GS,NativeFrame);}
+    catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DOMAIN_STEP %s"),UTF8_TO_TCHAR(E.what()));}
+    StepUs=float((FPlatformTime::Seconds()-Start)*1e6);
+    if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DENY domain_clock_or_ownership native_frame=%d"),NativeFrame);FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020D32"));}
+#endif
+}
 void APWGv3DynamicPlayground::Tick(float Dt){
     Super::Tick(Dt);
 #if PWGV3_WITH_BOX2D32
     if(HasAuthority()&&bActive&&Physics){
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
-        const double Start=FPlatformTime::Seconds();
-        bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&Physics->Advance(*GS,Dt,BacklogMs);if(Ok)Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_STEP %s"),UTF8_TO_TCHAR(E.what()));}
-        StepUs=float((FPlatformTime::Seconds()-Start)*1e6);
-        if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DENY common_frame_or_epoch"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020D32"));return;}
+        const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+        bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame;
+            if(Ok){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}}
+        catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PUBLISH %s"),UTF8_TO_TCHAR(E.what()));}
+        if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DENY domain_frame_or_epoch"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020D32"));return;}
     }
 #elif PWGV3_WITH_BOX2D
     if(HasAuthority()&&bActive&&Physics){
@@ -598,6 +670,7 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
 void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
 #if PWGV3_WITH_BOX2D32
     if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
+    if(D32Clock){D32Clock->Owner=nullptr;D32Clock->Proxy.EndPlay();D32Clock.Reset();}
 #endif
     Physics.Reset();Super::EndPlay(Reason);
 }

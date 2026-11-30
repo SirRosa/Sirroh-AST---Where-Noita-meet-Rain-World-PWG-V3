@@ -1,6 +1,6 @@
 // Included only in opt-in 3.2 build by PWGv3DynamicPlayground.cpp.
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
-#include "Physics2D/GP020D32/Session32.h"
+#include "Physics2D/GP020D32/Coordinator32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -11,9 +11,10 @@ namespace {
 d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
 FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
 struct FPawn32{
-    TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;bool bLocal=false;d32::Key Key{};int32 PlayerId=INDEX_NONE;
-    int32 FirstNativeFrame=INDEX_NONE,LastNativeFrame=INDEX_NONE;
-    uint64_t Submitted=0;d32::Input Input{},LastApplied{};
+    TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
+    bool bLocal=false;d32::Key Key{};int32 PlayerId=INDEX_NONE,PawnEpoch=INDEX_NONE;
+    float HX=0,HZ=0;int32 LastNativeFrame=INDEX_NONE;
+    int64_t LastUsedNativeFrame=-1;bool bMissing=true;d32::Input Input{},LastApplied{};
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
@@ -44,11 +45,10 @@ bool Descriptor32(AActor* A,FVector& Extent,float& Mass){
 }
 }
 struct FPWGv3DynamicWorld {
-    TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;
+    TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
-    uint64_t Epoch=0,NextId=0;double BarrierWait=0;bool bReplayDone=false;
-    int32 FirstSharedNativeFrame=INDEX_NONE;uint64_t LastObservedTick=0;
+    uint64_t Epoch=0,NextId=0;bool bReplayDone=false;
     // Native asset activation is conditional on reviewed shared hook/payload capability.
     // No unsafe post-BeginPlay switch. Default scoped fixture uses solver primitives.
     TWeakObjectPtr<AActor> Pendulum,Payload;
@@ -60,7 +60,22 @@ struct FPWGv3DynamicWorld {
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
         Objects.Add({K,HX,HZ,false});return true;
     }
-    bool Init(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS){
+    bool DescribePawn(APlayerState* PS,FPawn32& V,d32::PawnAdmission& Admission){
+        auto* Pn=PS?PS->GetPawn():nullptr;auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
+        const auto* SandboxPS=Cast<APWGv3SandboxPlayerState>(PS);
+        if(!Pn||!M||!C||!SandboxPS||SandboxPS->PawnEpoch<=0||SandboxPS->ConnectionId.IsEmpty()||!Pn->HasAuthority()||!Pn->GetController()||M->IsBackendAsync()||C->IsSimulatingPhysics()||FMath::Abs(Pn->GetActorLocation().Y)>.1||!C->GetUpVector().Equals(FVector::UpVector,.001)||!PWGv3PhysicsRuntime::IsInstalled(*M))return false;
+        const auto Mode=M->GetMovementModeName();if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false;
+        const auto* Native=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(!Native||Native->GetLocation_WorldSpace().ContainsNaN()||Native->GetVelocity_WorldSpace().ContainsNaN()||
+            !Native->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)||!Native->GetVelocity_WorldSpace().Equals(M->GetVelocity(),.1)||FMath::Abs(Native->GetVelocity_WorldSpace().Y)>.1){
+            UE_LOG(LogGP020C,Warning,TEXT("GP020D32_ACTIVATION_DENIED native_pose_or_identity pawn=%s epoch=%d sync_z=%.6f root_z=%.6f"),*GetNameSafe(Pn),SandboxPS->PawnEpoch,Native?Native->GetLocation_WorldSpace().Z:0.,C->GetComponentLocation().Z);return false;
+        }
+        V.Pawn=Pn;V.PlayerState=PS;V.Controller=Pn->GetController();V.bLocal=Pn->IsLocallyControlled();V.PlayerId=PS->GetPlayerId();V.PawnEpoch=SandboxPS->PawnEpoch;
+        V.HX=C->GetScaledCapsuleRadius();V.HZ=C->GetScaledCapsuleHalfHeight();V.Key={Epoch,NextId+1};V.Input.pawn=V.LastApplied.pawn=V.Key;
+        Admission={V.Key,Plane32(C->GetComponentLocation()),Plane32(Native->GetVelocity_WorldSpace()),V.HX,V.HZ,80};
+        return true;
+    }
+    bool Init(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS,int32 FirstNative){
         Epoch=uint64_t(GS.ReadyEpoch)+1;Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
         for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;Terrain.push_back(K);}
         if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
@@ -70,65 +85,66 @@ struct FPWGv3DynamicWorld {
         Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
         std::vector<d32::Key> Keys;
         for(auto* PS:Players){
-            auto* Pn=PS->GetPawn();auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
-            if(!Pn||!M||!C||!Pn->HasAuthority()||!Pn->GetController()||M->IsBackendAsync()||C->IsSimulatingPhysics()||FMath::Abs(Pn->GetActorLocation().Y)>.1||M->GetVelocity().Size()>3||!C->GetUpVector().Equals(FVector::UpVector,.001))return false;
-            const auto* Native=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
-            const auto* SandboxPS=Cast<APWGv3SandboxPlayerState>(PS);
-            if(!SandboxPS||SandboxPS->PawnEpoch<=0||!Native||Native->GetLocation_WorldSpace().ContainsNaN()||
-                !Native->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)){
-                UE_LOG(LogGP020C,Warning,TEXT("GP020D32_ACTIVATION_DENIED native_pose_or_identity pawn=%s epoch=%d sync_z=%.6f root_z=%.6f"),*GetNameSafe(Pn),SandboxPS?SandboxPS->PawnEpoch:INDEX_NONE,Native?Native->GetLocation_WorldSpace().Z:0.,C->GetComponentLocation().Z);
-                return false;
-            }
-            if(Pawns.ContainsByPredicate([&](const FPawn32& V){return V.PlayerId==PS->GetPlayerId();}))return false;
-            auto Key=NewKey();if(!Solver->capsule(Key,Plane32(C->GetComponentLocation()),C->GetScaledCapsuleRadius(),C->GetScaledCapsuleHalfHeight(),80)||!Solver->setPawn(Key))return false;
-            FPawn32 V;V.Pawn=Pn;V.PlayerState=PS;V.bLocal=Pn->IsLocallyControlled();V.Key=Key;V.PlayerId=PS->GetPlayerId();V.Input.pawn=Key;Pawns.Add(V);Keys.push_back(Key);
+            FPawn32 V;d32::PawnAdmission Admission;
+            if(!DescribePawn(PS,V,Admission)||std::hypot(Admission.velocity.x,Admission.velocity.z)>3||
+               Pawns.ContainsByPredicate([&](const FPawn32& X){return X.PlayerId==V.PlayerId;}))return false;
+            if(!Solver->capsule(V.Key,Admission.position,V.HX,V.HZ,Admission.mass)||!Solver->setPawn(V.Key)||!Solver->initialMotion(V.Key,Admission.velocity))return false;
+            ++NextId;Pawns.Add(V);Keys.push_back(V.Key);
         }
         // Gate real native asset until approved bridge is present; never silently
         // substitute a derivative in a native acceptance run.
         bNativeRequested=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"));
         if(bNativeRequested&&!PrepareNative(Owner))return false;
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
+        Clock=MakeUnique<d32::Coordinator>(*Session,Epoch,FirstNative);
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
         return true;
     }
-    // Only the authority GameMode logout event can queue a departure.
+    // Authority logout only enqueues; the next domain-owned NP frame commits.
     void QueueLogout(AController* Exiting){
-        auto* PS=Exiting?Exiting->GetPlayerState<APlayerState>():nullptr;
-        if(!PS)return;
-        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.PlayerState.Get()==PS&&X.PlayerId==PS->GetPlayerId();});
-        if(!V||V->bLocal||std::find(PendingRetire.begin(),PendingRetire.end(),V->Key)!=PendingRetire.end())return;
+        if(!Exiting||!Clock)return;
+        auto* PS=Exiting->GetPlayerState<APlayerState>();
+        auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting&&(!PS||X.PlayerState.Get()==PS);});
+        if(!V||std::find(PendingRetire.begin(),PendingRetire.end(),V->Key)!=PendingRetire.end())return;
+        if(!Clock->queueRetire(V->Key)){UE_LOG(LogGP020C,Warning,TEXT("GP020D32_LOGOUT_REFUSED final_member_or_closed"));return;}
         PendingRetire.push_back(V->Key);
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_LOGOUT_QUEUED player_id=%d frame=%llu"),V->PlayerId,(unsigned long long)Session->tick());
     }
-    bool ApplyPendingRetire(){
-        if(PendingRetire.empty())return true;
-        if(!Session||!Session->healthy())return false;
-        const auto At=Session->tick();
-        // Never invent a missing input or discard a partially committed NP frame.
-        for(const auto& V:Pawns)if(V.Submitted>At)return false;
-        std::vector<d32::Event> Events;
-        if(!Session->retire(At,PendingRetire,Events))return false;
-        Pawns.RemoveAll([&](const FPawn32& V){return std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end();});
-        PendingRetire.clear();DriveSamples.clear();PairSamples.clear();
-        UE_LOG(LogGP020C,Display,TEXT("GP020D32_LOGOUT_BOUNDARY frame=%llu revision=%llu players=%d confirmed_events=%d"),(unsigned long long)At,(unsigned long long)Session->rev(),Pawns.Num(),int32(Events.size()));
+    bool SealForFixtureReset(){
+        if(!Clock||!Clock->healthy())return false;
+        const auto At=Session->tick();std::vector<d32::Event> Events;
+        if(!Clock->seal(Events))return false;
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_RESET_SEAL epoch=%llu app_frame=%llu players=%d confirmed_events=%d"),(unsigned long long)Epoch,(unsigned long long)At,Pawns.Num(),int32(Events.size()));
         return true;
     }
-    bool SealForFixtureReset(){
-        if(!Session||!Session->healthy()||!PendingRetire.empty())return false;
-        const auto At=Session->tick();
-        for(const auto& V:Pawns)if(V.Submitted>At)return false;
-        std::vector<d32::Event> Events;
-        if(!Session->seal(At,Events))return false;
-        UE_LOG(LogGP020C,Display,TEXT("GP020D32_RESET_SEAL epoch=%llu app_frame=%llu players=%d confirmed_events=%d"),(unsigned long long)Epoch,(unsigned long long)At,Pawns.Num(),int32(Events.size()));
+    bool IsMember(APawn* Pawn)const{return Pawns.ContainsByPredicate([&](const FPawn32& V){return V.Pawn.Get()==Pawn;});}
+    // Only run on the domain NP clock before Mover. A late arrival is held
+    // unowned until its actual native pose and identity are valid; no guessed
+    // spawn and no K or Chaos substitute. A departing member is never reused.
+    bool AdmitReadyPlayers(const APWGv3SandboxGameState& GS){
+        if(!PendingRetire.empty())return true; // retirement barrier first
+        TArray<APlayerState*> Players;for(const auto& PS:GS.PlayerArray)if(PS)Players.Add(PS.Get());
+        Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
+        for(auto* PS:Players){
+            if(Pawns.ContainsByPredicate([&](const FPawn32& V){return V.PlayerState.Get()==PS;}))continue;
+            if(Pawns.Num()>=8||bNativeRequested)continue;
+            FPawn32 V;d32::PawnAdmission Admission;
+            if(!DescribePawn(PS,V,Admission)||Pawns.ContainsByPredicate([&](const FPawn32& X){return X.PlayerId==V.PlayerId;}))continue;
+            std::vector<d32::Event> Events;
+            if(!Clock->join(Admission,Events)){if(!Clock->healthy())return false;continue;}
+            ++NextId;Pawns.Add(V);
+            UE_LOG(LogGP020C,Display,TEXT("GP020D32_JOIN_BOUNDARY frame=%llu player_id=%d pawn_epoch=%d revision=%llu confirmed_events=%d"),(unsigned long long)Session->tick(),V.PlayerId,V.PawnEpoch,(unsigned long long)Session->rev(),int32(Events.size()));
+        }
         return true;
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
         if(bNativeRequested)return false; // no cold reconstruction of native joints
-        Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);
+        Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.NativeOrigin=int32(Clock->origin());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);
         Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
         auto Fill=[&](d32::Key K,FPWGv3D32BodySeed& B){auto V=Solver->pose(K);B.Id=int32(K.id);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Mass=b2Body_GetMass(Solver->nativeBody(K));B.Angle=V.angle;B.Omega=V.omega;};
         for(const auto& O:Objects){FPWGv3D32BodySeed B;Fill(O.Key,B);B.Kind=O.bBall?1:0;B.HX=O.HX;B.HZ=O.HZ;Seed.Bodies.Add(B);}
-        for(const auto& V:Pawns){auto* Pn=V.Pawn.Get();auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;if(!C)return false;
-            FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=C->GetScaledCapsuleRadius();B.HZ=C->GetScaledCapsuleHalfHeight();B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;Seed.Bodies.Add(B);}
+        for(const auto& V:Pawns){
+            FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=V.HX;B.HZ=V.HZ;B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;Seed.Bodies.Add(B);}
         Seed.Bodies.Sort([](const auto& L,const auto& R){return L.Id<R.Id;});return Seed.Valid();
     }
     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
@@ -138,9 +154,10 @@ struct FPWGv3DynamicWorld {
         auto Reject=[&](const TCHAR* Why){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE_DENY reason=%s pawn=%s native_frame=%d step_ms=%.3f app_frame=%llu resim=%d"),Why,*GetNameSafe(Pn),F,Params.TimeStep.StepMs,(unsigned long long)(Session?Session->tick():0),int32(Params.TimeStep.bIsResimulating));return false;};
         const auto* CurrentGS=M.GetWorld()->GetGameState<APWGv3SandboxGameState>();
         if(!CurrentGS||!CurrentGS->bFixtureReady||uint64_t(CurrentGS->ReadyEpoch)+1!=Epoch)return Reject(TEXT("stale_fixture_epoch"));
-        if(!ApplyPendingRetire())return Reject(TEXT("logout_boundary"));
         auto* Slot=Pawns.FindByPredicate([&](const FPawn32& V){return V.Pawn.Get()==Pn;});
-        if(!Slot||!C||!S||!Session||!Session->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0)return Reject(TEXT("context"));
+        if(!Slot||!C||!S||!Clock||!Clock->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0||int64_t(F)+1!=Clock->nextNative()||Session->tick()==0)return Reject(TEXT("context_or_native_clock"));
+        const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+        if(!PS||Slot->PlayerState.Get()!=PS||Slot->PawnEpoch!=PS->PawnEpoch||!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f))return Reject(TEXT("owner_identity_or_shape"));
         // NP fixed tick floors 1000/60 to 16 integer ms for its Mover command.
         // Its real clock accumulates 16.6667 ms. No variable-dt tolerance.
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||Params.TimeStep.StepMs!=16.)return Reject(TEXT("not_fixed_np_60"));
@@ -153,12 +170,11 @@ struct FPWGv3DynamicWorld {
         if(!bActive)Target=0;
         const float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
         d32::Input In{Slot->Key,Target,Jump,bActive};
-        const uint64_t Next=Session->tick()+1;
-        if(FirstSharedNativeFrame==INDEX_NONE)FirstSharedNativeFrame=F;
-        if(F<FirstSharedNativeFrame||uint64_t(F-FirstSharedNativeFrame+1)!=Next)return Reject(TEXT("not_common_native_frame"));
-        if(Slot->Submitted==Next)return Reject(TEXT("duplicate_native_callback"));
-        if(Slot->LastNativeFrame!=INDEX_NONE&&F!=Slot->LastNativeFrame+1)return Reject(TEXT("pawn_frame_gap"));
-        Slot->LastNativeFrame=F;Slot->Submitted=Next;Slot->Input=In;
+        // Mover sees the already committed current domain tick. Its AST
+        // intent is for the next NP output frame, regardless of pawn order.
+        const auto Status=Clock->submit(int64_t(F)+1,In);
+        if(Status!=d32::SubmitResult::Accepted&&Status!=d32::SubmitResult::Duplicate)return Reject(TEXT("input_rejected"));
+        Slot->LastNativeFrame=F;Slot->Input=In;
         const auto Pose=Solver->pose(Slot->Key);
         Slot->CommittedFrame=int32(Session->tick());Slot->CommittedPosition=Vector32(Pose.p);
         R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
@@ -168,34 +184,21 @@ struct FPWGv3DynamicWorld {
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
         if(!MakeSeed(*Slot,Seed))return Reject(TEXT("seed"));
-        // ALL callbacks return the last completed pose; only the last submitter
-        // advances the entire world AFTER constructing its own resolved tick.
-        // NP may execute multiple global frames per rendered frame.
-        bool Complete=true;for(const auto& V:Pawns)Complete&=V.Submitted==Next;
-        if(Complete){
-            const auto* GS=M.GetWorld()->GetGameState<APWGv3SandboxGameState>();
-            if(!GS||uint64_t(GS->ReadyEpoch)+1!=Epoch||!StepCommon(*GS))return Reject(TEXT("common_step"));
-        }
         return true;
     }
-    bool Advance(const APWGv3SandboxGameState& GS,float Dt,float& Backlog){
-        if(!ApplyPendingRetire()||!Session||!Session->healthy()||GS.PlayerArray.Num()!=Pawns.Num()){UE_LOG(LogGP020C,Error,TEXT("GP020D32_WATCHDOG healthy=%d actual_players=%d expected_players=%d"),Session&&Session->healthy(),GS.PlayerArray.Num(),Pawns.Num());return false;}
-        if(Session->tick()!=LastObservedTick){LastObservedTick=Session->tick();BarrierWait=0;}
-        else BarrierWait+=Dt;
-        Backlog=float(BarrierWait*1000);return BarrierWait<.25;
-    }
-    bool StepCommon(const APWGv3SandboxGameState& GS){
-        if(!Session||!Session->healthy()||GS.PlayerArray.Num()!=Pawns.Num())return false;
-        uint64_t Next=Session->tick()+1;bool Ready=true;
+    // Called by the independent authority-only NP model, before any Mover
+    // model at the same fixed output frame. Actor Tick never advances physics.
+    bool StepDomain(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+        if(!Clock||!Clock->healthy()||int64_t(NativeFrame)!=Clock->nextNative()||!GS.bFixtureReady||uint64_t(GS.ReadyEpoch)+1!=Epoch||!AdmitReadyPlayers(GS))return false;
+        const uint64_t Next=Session->tick()+1;
         for(auto& V:Pawns){
+            if(std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end())continue;
             auto* Pn=V.Pawn.Get();auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;
-            if(!Pn||!Pn->HasAuthority()||!Pn->GetController()||!M)return false;
+            const auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+            if(!Pn||!Pn->HasAuthority()||!Pn->GetController()||!M||!PS||PS!=V.PlayerState.Get()||PS->PawnEpoch!=V.PawnEpoch)return false;
             const auto Mode=M->GetMovementModeName();
-            if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // no dual authority; Ragdoll/traversal transfer remains explicit gate
-            Ready&=V.Submitted==Next;
+            if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // explicit ownership gate; no dual solver
         }
-        if(!Ready)return false;
-        d32::Frame Frame{Epoch,Next,Session->rev()};for(auto& V:Pawns)Frame.inputs.push_back(V.Input);
         // Bounded fixture telemetry: ordered pair list, no per-pawn solver step.
         PairSamples.clear();
         for(auto& Pn:Pawns){
@@ -204,9 +207,20 @@ struct FPWGv3DynamicWorld {
         }
         for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
-        if(!Session->advance(std::move(Frame),&DriveSamples,&PairSamples))return false;
-        for(auto& V:Pawns)V.LastApplied=V.Input;
-        UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d"),(unsigned long long)Next,FirstSharedNativeFrame+int32(Next)-1,Pawns.Num());
+        std::vector<d32::Event> MembershipEvents;
+        if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
+        if(!PendingRetire.empty()){
+            Pawns.RemoveAll([&](const FPawn32& V){return std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end();});
+            PendingRetire.clear();
+            UE_LOG(LogGP020C,Display,TEXT("GP020D32_LOGOUT_BOUNDARY frame=%llu revision=%llu players=%d confirmed_events=%d"),(unsigned long long)(Next-1),(unsigned long long)Session->rev(),Pawns.Num(),int32(MembershipEvents.size()));
+        }
+        int32 Missing=0;
+        for(auto& V:Pawns){
+            const auto& Used=Clock->lastUsed();auto It=std::find_if(Used.begin(),Used.end(),[&](const auto& U){return U.input.pawn==V.Key;});
+            if(It==Used.end())return false;
+            V.LastApplied=It->input;V.LastUsedNativeFrame=It->nativeFrame;V.bMissing=It->missing;Missing+=It->missing;
+        }
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d missing=%d total_missing=%llu"),(unsigned long long)Next,NativeFrame,Pawns.Num(),Missing,(unsigned long long)Clock->missing());
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
         // Real owner journal replay probe, same inputs, no client-controlled correction.
         if(!bReplayDone&&Next==120&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ReplayProbe"))){
@@ -227,7 +241,7 @@ struct FPWGv3DynamicWorld {
             for(auto& Pair:PairSamples)if(Pair.a==Key||Pair.b==Key){S.Contacts+=Pair.contact.points;S.Impulse+=Pair.contact.impulse;S.MinSeparation=FMath::Min(S.MinSeparation,Pair.contact.minSepCm*.01f);if(Pair.b==Key)S.PeakSpeedCm=FMath::Max(S.PeakSpeedCm,Pair.peakSpeedB);}
         };
         for(auto& V:Objects){FPWGv3DynamicSample S;Fill(V.Key,S);S.HalfX=V.HX;S.HalfZ=V.HZ;S.bBall=V.bBall;Samples.Add(S);}
-        for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.Input.active;S.TargetX=V.Input.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
+        for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
         Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
     }
     // Conditional factory. The parent asset hook is NOT currently available/proven.
@@ -307,7 +321,8 @@ namespace {
 bool PredictCold32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
     auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
     const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
-    if(!Prior.Valid()||!C||!Sync||!IsInGameThread()||M.GetOwner()->HasAuthority()||Params.TimeStep.StepMs!=16.)return false;
+    if(!Prior.Valid()||!C||!Sync||!IsInGameThread()||M.GetOwner()->HasAuthority()||Params.TimeStep.StepMs!=16.||
+       int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)return false;
     const FVector Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
     if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))return false;
     d32::World W(uint64_t(Prior.Epoch),4,1024*1024,1);uint64_t Id=0;
