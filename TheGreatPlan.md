@@ -386,3 +386,7 @@ AST compatibility invariant (conductor clarification of existing DEC-008 and Tra
 
 ## AST compatibility repair — FIX-001
 Restored native AST ownership contract in isolated Sandbox controller, causal A/B 165→375 cm/s, no substitute gait or shared changes. User confirmed repair. GP-010 remains accepted under DEC-016; FIX-001 scoped closed. See GP-010-ConductorHandoff.md for new pinned build and limitations. GP-020 NOT_STARTED.
+
+## Organizacja pracy od GP-020 — ustalenie użytkownika 2026-11-30
+
+GP-010 zamknięty, FIX-001 rozwiązany. Kolejne etapy mają być wyraźnie szybsze dzięki proporcjonalnej weryfikacji, samodzielności wykonawców, ograniczonej eskalacji i MP First. Obowiązujące szczegóły w AGENTS §20 i CONDUCTORS §10. Nie oznacza to rezygnacji z rzeczywistych testów i ochrony istniejącej gry. Użytkownik zleca nowemu Dyrygentowi zaplanowanie i rozdzielenie GP-020; wybór backendu pozostaje otwarty.
