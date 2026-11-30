@@ -1,4 +1,4 @@
-// WIP native seam, GP-020-A. Not installed or selected by the Sandbox yet.
+// GP-020-A native contact seam; only the opt-in Sandbox may register it.
 // Both candidates implement IBackend. AST's registered mode generates the
 // proposed move; this seam consumes it once in SimulationTick, never after
 // a native Chaos sweep. No input, gait, jump or animation replacement.
@@ -6,6 +6,8 @@
 #include "CoreMinimal.h"
 #include "Physics2D/PWGv3Physics2D.h"
 #include "MovementMode.h"
+#include "MoverSimulationTypes.h"
+#include "MoveLibrary/BasedMovementUtils.h"
 #include "MoverDataModelTypes.h"
 #include "Components/CapsuleComponent.h"
 #include "MoverComponent.h"
