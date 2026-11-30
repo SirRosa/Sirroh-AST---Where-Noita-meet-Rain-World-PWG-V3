@@ -103,7 +103,7 @@ bool PWGv3PhysicsRuntime::IsInstalled(const UMoverComponent& Mover){
 }
 bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     if(!OptIn())return true;
-    if(!Pawn||!IsInGameThread()||Mover.GetOwner()!=Pawn||Mover.IsAsyncMode())return false;
+    if(!Pawn||!IsInGameThread()||Mover.GetOwner()!=Pawn||Mover.IsBackendAsync())return false;
     if(IsInstalled(Mover))return true;
     // UE 5.8.1 exposes RegisterMovementMode on UMoverSimulation but not a
     // getter. Read the reflected owned Simulation pointer (exact type checked).
