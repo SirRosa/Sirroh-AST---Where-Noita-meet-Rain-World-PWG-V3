@@ -15,6 +15,39 @@ def preprobe_argv(project,engine,root,ev,script):
         "-stdout","-FullStdOutLogOutput","-abslog="+str(ev/"UE.log"),
         "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorLoadingSavingSettings]:bAutoSaveEnable=False,[/Script/UnrealEd.EditorLoadingSavingSettings]:bMonitorContentDirectories=False"]
 
+# Observed real UE5.8.1 commandlet startup files, private UserDir only.
+ALLOWED_INTERMEDIATE={
+    "PipInstall/extra_urls.txt","PipInstall/merged_requirements.in","PipInstall/pyreqs_plugins.list",
+    "PipInstall/Lib/site-packages/plugin_site_package.pth",
+    "ShaderAutogen/PCD3D_SM5/AutogenShaderHeaders.ush",
+    "ShaderAutogen/PCD3D_SM6/AutogenShaderHeaders.ush"}
+def wait_job_empty(owner,audit,deadline):
+    rows=[]
+    while True:
+        audit.check();n=owner.active();rows.append({"utc":utc(),"active":n})
+        if n==0:return rows
+        require(time.monotonic()<deadline,"commandlet descendants did not self-exit in bounded grace")
+        time.sleep(.05)
+def archive_intermediate(rr,ev):
+    rr=clean_path(rr);ev=clean_path(ev)
+    require(set(p.name for p in rr.iterdir())<= {"Saved","Intermediate"} and (rr/"Saved").is_dir(),"unexpected private preprobe artifacts")
+    src=child(rr/"Intermediate",rr);dst=child(ev/"startup-intermediate",ev)
+    rows=[]
+    if src.exists():
+        require(src.is_dir() and not dst.exists(),"private Intermediate archive path")
+        for f in sorted(src.rglob("*")):
+            child(f,src)
+            if f.is_file():
+                rel=f.relative_to(src).as_posix()
+                require(rel in ALLOWED_INTERMEDIATE,"unexpected private startup artifact: "+rel)
+                rows.append({"path":rel,"bytes":f.stat().st_size,"sha256":digest(f)})
+            else:require(f.is_dir(),"unexpected startup artifact type")
+        shutil.move(str(src),str(dst))
+        require(all(digest(child(dst/r["path"],dst))==r["sha256"] for r in rows),"archive changed")
+    publish(ev/"startup-intermediate.json",rows)
+    require({p.name for p in rr.iterdir()}=={"Saved"},"role root not fresh")
+    return digest(ev/"startup-intermediate.json")
+
 def run(c,project,engine,approval,sha):
     c=config_validate(c,"preprobe")
     project,engine,root=paths(project,engine,c)
@@ -68,7 +101,10 @@ def run(c,project,engine,approval,sha):
                 require(sample["private_commit_bytes"]<=c["max_private_bytes"],"probe memory budget")
                 time.sleep(.25)
             audit.check();require(p.returncode==0,"actual commandlet exit "+str(p.returncode))
-            require(owner.active()==0,"unexpected commandlet descendants remain")
+            # Process handle can signal before all Job accounting settles. No kill-to-pass.
+            publish(ev/"resources.json",samples)
+            drain=wait_job_empty(owner,audit,min(end,time.monotonic()+5))
+            publish(ev/"job-drain.json",drain);require(owner.active()==0,"unexpected commandlet descendants remain")
             q=read(ev/"probe-result-private.json")
             payload=ev/"probe-synthetic.sav"
             require(payload.stat().st_size==q["size"],"probe payload size")
@@ -77,8 +113,7 @@ def run(c,project,engine,approval,sha):
             # Existing real D2 validator (sample, temp world, actual saved file deletion, fresh root).
             probe_records(v,q,rr,c,role,1,digest(payload))
             require(protected()==before,"protected baseline changed in preprobe")
-            require({x.name for x in rr.iterdir()}=={"Saved"},"preprobe wrote non-Saved artifacts")
-            publish(ev/"resources.json",samples)
+            v["startup_intermediate_manifest_sha256"]=archive_intermediate(rr,ev)
             v["preprobe_approval_sha256"]=sha;v["preprobe_config_sha256"]=canonical_hash(c);v["focus_policy"]=config_policy(c)
             rows.append((role,ev,v))
         build_check(project,engine,c)
