@@ -1,4 +1,5 @@
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
 #if PWGV3_WITH_BOX2D
@@ -26,10 +27,18 @@ const FName Walk(TEXT("Walking")),Fall(TEXT("Falling")),Slide(TEXT("Sliding"));
 const FName WrapperName(TEXT("PWGv3Physics2D_Walking"));
 bool WantsK(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
 bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));}
-bool OptIn(){return WantsK()||WantsS();}
-bool Probe(){return OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
+bool Dynamic(){return APWGv3DynamicPlayground::Requested();}
+bool OptIn(){return WantsK()||WantsS()||Dynamic();}
+bool Probe(){return !Dynamic()&&OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
 void Deny(const TCHAR* Reason);
 const P::IBackend* SelectBackend(){
+    if(Dynamic()){
+#if PWGV3_WITH_BOX2D
+        return !WantsK()&&!WantsS()?&P::SandboxK():nullptr;
+#else
+        return nullptr;
+#endif
+    }
     if(WantsK()==WantsS())return nullptr; // exactly one immutable startup flag
     if(WantsK())return &P::SandboxK();
 #if PWGV3_WITH_BOX2D
@@ -159,7 +168,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(Probe()&&StartTime>0&&!Clock.bClockValid){Deny(TEXT("missing_clock"));return;}
     auto* Diag=LookupWrapper(*M,WrapperName);
     const auto* StartPose=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
-    if(Probe()&&Diag&&StartPose&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+    if((Probe()||Dynamic())&&Diag&&StartPose&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
         if(Diag->Predicted.Num()==0)Diag->Predicted.SetNum(256);
         if(Params.TimeStep.ServerFrame>=0){
             auto& Slot=Diag->Predicted[Params.TimeStep.ServerFrame%256];
@@ -182,8 +191,16 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         if(LeadMs<500.){Deny(TEXT("event_arrived_inside_prediction_horizon"));return;}
     }
     const double T0=FPlatformTime::Seconds();
-    auto R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
-        FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
+    A::FResolvedTick R;
+    auto* DynamicWorld=Dynamic()?APWGv3DynamicPlayground::Find(M->GetWorld()):nullptr;
+    const bool bAuthorityWorld=DynamicWorld&&DynamicWorld->IsActive()&&M->GetOwner()->HasAuthority();
+    if(bAuthorityWorld){
+        if(!DynamicWorld->Resolve(*M,Params,bWalking,Settings->MaxWalkSlopeCosine,R)){Deny(TEXT("dynamic_resolve_failed"));return;}
+    }else{
+        // Client K is speculative only; server switches atomically before any dynamic contact.
+        R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
+            FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
+    }
     const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
     if(!R.bReady){
         UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f world_ms=%.3f event_ms=%.3f prior_revision=%d prior_end_ms=%.3f frame=%d resim=%d start_z=%.6f"),
@@ -191,7 +208,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         Deny(TEXT("resolve_failed"));return;
     }
     const auto* NativeFall=Cast<UFallingMode>(Original);
-    if(NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
+    if(!bAuthorityWorld&&NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
     if(!A::Commit(*M,Params,Out,R,bWalking,Settings->GroundMovementModeName,Settings->AirMovementModeName)){
         Deny(TEXT("commit_failed"));return;
     }
@@ -222,7 +239,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     // Bounded telemetry, generated from actual contact and committed sync state.
     if(Params.TimeStep.ServerFrame%15==0){
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_%s_TICK pawn=%s role=%d frame=%d ms=%.2f x=%.3f z=%.3f vx=%.3f vz=%.3f inputvx=%.3f ground=%llu contacts=%u steps=%u us=%.3f revision=%d world_ms=%.3f carry_z=%.3f resim=%d"),
-            WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
+            Dynamic()?TEXT("C"):WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
             (unsigned long long)R.Move.ground.key.id,R.Move.count,R.Substeps,Us,R.Revision,WorldTime*1000.,Clock.Carry.Z,int32(Params.TimeStep.bIsResimulating));
     }
     // Visual reference only; collision is entirely planar data. Draw one

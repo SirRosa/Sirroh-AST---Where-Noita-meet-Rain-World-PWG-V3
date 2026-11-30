@@ -1,5 +1,6 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
@@ -535,7 +536,7 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
 void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
 {
     if(!HasAuthority()||IsLocalController()||bGP020DeniedOnce||!CanRunController(GetWorld())||
-        !PWGv3PhysicsRuntime::IsProbeRequested())return;
+        !(PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested()))return;
     auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     if(!GS||!GS->bFixtureReady)return;
     bGP020DeniedOnce=true;
@@ -547,12 +548,15 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
-    if(PWGv3PhysicsRuntime::IsProbeRequested()&&!bPanelOpen&&
+    if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
         if(Params.Event==IE_Pressed){
             if(Params.Key==EKeys::F9){
                 if(HasAuthority()){
-                    if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
+                    if(APWGv3DynamicPlayground::Requested()){
+                        auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                        if(!bWriterObservationValid||!P||!P->Activate())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020C_ACTIVATION_REFUSED"));
+                    }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
                 GP020FpsCap=GP020FpsCap==30?60:30;
@@ -845,6 +849,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
         State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
         State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        if(APWGv3DynamicPlayground::Requested()){
+            if(auto* Playground=APWGv3DynamicPlayground::Find(GetWorld()))Playground->Observe(*State);
+            State->SetNumberField(TEXT("dynamic_denied_requests"),GS?GS->PhysicsDeniedRequests:0);
+        }
         if(PWGv3PhysicsRuntime::IsProbeRequested()){
             PWGv3PhysicsRuntime::Observe(P,*M,*State,double(DeltaSeconds)*1000.);
             if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
@@ -1194,6 +1202,7 @@ void APWGv3SandboxGameMode::StartPlay()
     Super::StartPlay();
     if (!IsLegacyDiagnostic())
     {
+        if(APWGv3DynamicPlayground::Requested())GetWorld()->SpawnActor<APWGv3DynamicPlayground>();
         PersistenceRuntime = MakeShared<FPWGv3D2Runtime>(*this);
         SetActorTickEnabled(true);
     }
