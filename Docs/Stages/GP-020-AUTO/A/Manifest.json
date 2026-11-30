@@ -1,0 +1,87 @@
+{
+  "task": "GP-020-AUTO-A",
+  "status": "DELIVERED_PASS_SCOPED_FIXTURE",
+  "baseline": "c99349cb5d642d6718de5519e2a502340458ffee",
+  "tested_source_commit": "e1cde63c2800461ebd266d78449c30c740b34aa9",
+  "branch": "work/gp-020-auto-a",
+  "native_wire_reference": "619bf24f16afe729b347eb39ef309660c8079648",
+  "runtime": "NOT_RUN",
+  "native_launch": "BLOCKED",
+  "run_id": 46363136066,
+  "run_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46363136066",
+  "jobs": [
+    {
+      "os": "windows-latest",
+      "id": 141662624472,
+      "conclusion": "success",
+      "auto_pass": 11,
+      "b2_pass": 19,
+      "b2_skipped": 0
+    },
+    {
+      "os": "ubuntu-latest",
+      "id": 141662624795,
+      "conclusion": "success",
+      "auto_pass": 11,
+      "b2_pass": 18,
+      "b2_skipped": 1
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15351472044,
+      "name": "auto-a-windows-latest-e1cde63c2800461ebd266d78449c30c740b34aa9",
+      "size_in_bytes": 438754,
+      "digest": "sha256:48cfe93d1774ac6cd883a5bcd1dc3c37cc86f1955b2ef71fc24c313cdae9e3fa",
+      "expired": false
+    },
+    {
+      "id": 15350623853,
+      "name": "auto-a-ubuntu-latest-e1cde63c2800461ebd266d78449c30c740b34aa9",
+      "size_in_bytes": 415277,
+      "digest": "sha256:aba855ce641e4c3e179a837ae869f5600f9d5bc38d6b3e89f5ca516bdf37bb0e",
+      "expired": false
+    }
+  ],
+  "source_blobs": [
+    {
+      "path": ".github/workflows/gp-020-auto-a.yml",
+      "git_blob": "e1a34f4bf1f215489d63fea9da28e6bcd57f91db"
+    },
+    {
+      "path": "Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch",
+      "git_blob": "4af0858d225fb39f49f825045046068ac1f1aa58"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/fixture.py",
+      "git_blob": "69d39b674dc152709b2f37b5be34dda02b960fa9"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/native_wire.py",
+      "git_blob": "66838065715beb3a99cec46114bba51db7b44625"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/ownership.py",
+      "git_blob": "918f109fc2684f704f0bfa91bc6e61229299d77e"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/protocol.py",
+      "git_blob": "64ef3d59fab8d105a3908ce571223baacbbcc679"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/runner.py",
+      "git_blob": "89dcdcf3c749b7354948c85d19e75ce44b7b0a16"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/test_native_wire.py",
+      "git_blob": "be8cb75edffa7a8cdd2db0d11ffff892d4e4aba8"
+    },
+    {
+      "path": "Tools/GP-020-AUTO/Runner/test_runner.py",
+      "git_blob": "df98a2bc498d2ff25bf2354c66a6aeb780d46b60"
+    }
+  ],
+  "local_changes": false,
+  "shared_files_modified": false,
+  "main_merged": false
+}

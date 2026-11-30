@@ -1,0 +1,44 @@
+Selected unmodified raw job log lines; complete logs linked in FinalDelivery.md.
+## windows-latest / 141662624472
+2026-11-30T05:58:49.9832874Z test_native_launch_default_denied (test_native_wire.NativeCodec.test_native_launch_default_denied) ... ok
+2026-11-30T05:58:49.9833554Z test_wire_and_actual_ack (test_native_wire.NativeCodec.test_wire_and_actual_ack) ... ok
+2026-11-30T05:58:50.5670771Z test_cancel (test_runner.Tests.test_cancel) ... ok
+2026-11-30T05:58:51.2129510Z test_cli_exit_and_tamper (test_runner.Tests.test_cli_exit_and_tamper) ... {"UE_AST": "NOT_RUN", "cases": [{"id": "impossible", "negative_gate": "NOT_RUN", "raw_status": "FAIL"}], "cleanup_errors": [], "controller_cpu_s": 0.03125, "error": "oracle mismatch: impossible", "exit_codes": {"7292": 1, "8060": 1}, "finished_utc": "2026-11-30T05:58:51.143877+00:00", "manual_intervention_wait_s": 0, "native_profile": "BLOCKED", "owned_remaining": [], "plan": {"behaviors": {"client": "normal", "host": "normal"}, "cases": [{"action": "right", "expected": [{"at": "after", "from": "before", "max": 2000, "min": 1000, "op": "delta_range", "path": ["state", "position"]}], "expected_negative": false, "fault": "none", "id": "impossible", "role": "host"}], "commit": "e1cde63c2800461ebd266d78449c30c740b34aa9", "mode": "mp", "profile": {"display": "headless_logic", "evidence": "none", "input_backend": "fixture", "persistence": "disabled"}, "ready_timeout_s": 3, "run_id": "cli-negative", "schema_version": 1, "session_timeout_s": 20, "sp_reason": ""}, "protected_match": true, "roles": {"client": {"creation_id": "ca091c2b019f734f776678ab9cc65f2e", "launch_mono": 115.234, "os_creation_identity": {"creation_filetime": 134404919306479885}, "pid": 8060, "startup_s": 0.17200000000001125}, "host": {"creation_id": "2f1a069bc97c001d4a3930cd9e50c433", "launch_mono": 115.218, "os_creation_identity": {"creation_filetime": 134404919306423058}, "pid": 7292, "startup_s": 0.14099999999999113}}, "scope": "OS_PROCESS_FIXTURE_ONLY", "started_utc": "2026-11-30T05:58:50.634139+00:00", "status": "FAIL", "stop_s": 0.0, "wall_s": 0.5}
+2026-11-30T05:58:51.9689076Z test_descendant_and_nonowned_sentinel (test_runner.Tests.test_descendant_and_nonowned_sentinel) ... descendant PASS None {'8388': 0, '6884': 0}
+2026-11-30T05:58:52.5346704Z descendant-failure FAIL oracle mismatch: impossible {'6204': 1, '5664': 1}
+2026-11-30T05:58:55.1618965Z test_lost_heartbeat (test_runner.Tests.test_lost_heartbeat) ... ok
+2026-11-30T05:58:59.0528189Z test_mp_group_and_negative (test_runner.Tests.test_mp_group_and_negative) ... mp-group PASS None {'5936': 0, '7772': 0}
+2026-11-30T05:58:59.2115679Z expected-negative: FAIL PASS [{'actual': 3, 'match': False, 'rule': {'at': 'after', 'from': 'before', 'max': 2000, 'min': 1000, 'op': 'delta_range', 'path': ['state', 'position']}}]
+2026-11-30T05:58:59.2117568Z resource-sample: {'cpu_s': 0.0625, 'creation_filetime': 134404919351689968, 'elapsed_s': 0.828000000000003, 'kind': 'resource', 'private_commit_bytes': 10653696, 'role': 'host', 'rss_bytes': 17420288, 'utc': '2026-11-30T05:58:55.999507+00:00'}
+2026-11-30T05:58:59.5426512Z test_protected_mutation (test_runner.Tests.test_protected_mutation) ... protected-mutation FAIL protected fixture changed {'7292': 1, '2240': 1}
+2026-11-30T05:58:59.6687454Z test_real_exit (test_runner.Tests.test_real_exit) ... real-exit FAIL process exited: host code=17 {'8924': 17, '3944': 1}
+2026-11-30T05:59:03.4504083Z test_timeout_and_stale (test_runner.Tests.test_timeout_and_stale) ... ready-never FAIL watchdog timeout {'8552': 1, '6200': 1}
+2026-11-30T05:59:03.6243784Z ready-stale FAIL stale state {'8248': 1, '9084': 1}
+2026-11-30T05:59:03.7664625Z ready-wrong_nonce FAIL identity mismatch: nonce {'4212': 1, '7252': 1}
+2026-11-30T05:59:03.7822887Z Ran 11 tests in 13.795s
+2026-11-30T05:59:03.7823427Z OK
+2026-11-30T05:59:04.5065735Z Ran 19 tests in 0.075s
+2026-11-30T05:59:04.5065988Z OK
+2026-11-30T05:59:05.9542071Z SHA256 digest of uploaded artifact zip is 48cfe93d1774ac6cd883a5bcd1dc3c37cc86f1955b2ef71fc24c313cdae9e3fa
+
+## ubuntu-latest / 141662624795
+2026-11-30T05:58:43.3563520Z test_native_launch_default_denied (test_native_wire.NativeCodec.test_native_launch_default_denied) ... ok
+2026-11-30T05:58:43.3566788Z test_wire_and_actual_ack (test_native_wire.NativeCodec.test_wire_and_actual_ack) ... ok
+2026-11-30T05:58:43.9072772Z test_cancel (test_runner.Tests.test_cancel) ... ok
+2026-11-30T05:58:44.4923340Z test_cli_exit_and_tamper (test_runner.Tests.test_cli_exit_and_tamper) ... {"UE_AST": "NOT_RUN", "cases": [{"id": "impossible", "negative_gate": "NOT_RUN", "raw_status": "FAIL"}], "cleanup_errors": [], "controller_cpu_s": 0.042248762999999995, "error": "oracle mismatch: impossible", "exit_codes": {"2230": -9, "2231": -9}, "finished_utc": "2026-11-30T05:58:44.426312+00:00", "manual_intervention_wait_s": 0, "native_profile": "BLOCKED", "owned_remaining": [], "plan": {"behaviors": {"client": "normal", "host": "normal"}, "cases": [{"action": "right", "expected": [{"at": "after", "from": "before", "max": 2000, "min": 1000, "op": "delta_range", "path": ["state", "position"]}], "expected_negative": false, "fault": "none", "id": "impossible", "role": "host"}], "commit": "e1cde63c2800461ebd266d78449c30c740b34aa9", "mode": "mp", "profile": {"display": "headless_logic", "evidence": "none", "input_backend": "fixture", "persistence": "disabled"}, "ready_timeout_s": 3, "run_id": "cli-negative", "schema_version": 1, "session_timeout_s": 20, "sp_reason": ""}, "protected_match": true, "roles": {"client": {"creation_id": "e9662dc147eb29eba2f45577235b0bea", "launch_mono": 18.3290458, "os_creation_identity": {"creation_boot_ticks": 1832}, "pid": 2231, "startup_s": 0.13456362000000155}, "host": {"creation_id": "cf86adff26b4290bc2a4e2b2325054bd", "launch_mono": 18.327161574, "os_creation_identity": {"creation_boot_ticks": 1832}, "pid": 2230, "startup_s": 0.1067355550000002}}, "scope": "OS_PROCESS_FIXTURE_ONLY", "started_utc": "2026-11-30T05:58:43.949089+00:00", "status": "FAIL", "stop_s": 0.015739104999997977, "wall_s": 0.4772375530000019}
+2026-11-30T05:58:45.1582092Z test_descendant_and_nonowned_sentinel (test_runner.Tests.test_descendant_and_nonowned_sentinel) ... descendant PASS None {'2233': 0, '2234': 0}
+2026-11-30T05:58:45.6543721Z descendant-failure FAIL oracle mismatch: impossible {'2236': -9, '2237': -9}
+2026-11-30T05:58:48.2492846Z test_lost_heartbeat (test_runner.Tests.test_lost_heartbeat) ... ok
+2026-11-30T05:58:51.7473461Z test_mp_group_and_negative (test_runner.Tests.test_mp_group_and_negative) ... mp-group PASS None {'2242': 0, '2243': 0}
+2026-11-30T05:58:51.7917386Z expected-negative: FAIL PASS [{'actual': 3, 'match': False, 'rule': {'at': 'after', 'from': 'before', 'max': 2000, 'min': 1000, 'op': 'delta_range', 'path': ['state', 'position']}}]
+2026-11-30T05:58:51.7918872Z resource-sample: {'cpu_s': 0.02, 'creation_boot_ticks': 2261, 'elapsed_s': 0.7762094709999978, 'kind': 'resource', 'role': 'host', 'rss_bytes': 19120128, 'utc': '2026-11-30T05:58:49.025697+00:00'}
+2026-11-30T05:58:51.9911101Z test_protected_mutation (test_runner.Tests.test_protected_mutation) ... protected-mutation FAIL protected fixture changed {'2246': -9, '2247': -9}
+2026-11-30T05:58:52.0770531Z test_real_exit (test_runner.Tests.test_real_exit) ... real-exit FAIL process exited: host code=17 {'2248': 17, '2249': -9}
+2026-11-30T05:58:55.8527247Z test_timeout_and_stale (test_runner.Tests.test_timeout_and_stale) ... ready-never FAIL watchdog timeout {'2251': -9, '2252': -9}
+2026-11-30T05:58:56.0551970Z ready-stale FAIL stale state {'2257': -9, '2258': -9}
+2026-11-30T05:58:56.1438069Z ready-wrong_nonce FAIL identity mismatch: nonce {'2259': -9, '2260': -9}
+2026-11-30T05:58:56.1490465Z Ran 11 tests in 12.792s
+2026-11-30T05:58:56.1490796Z OK
+2026-11-30T05:58:56.2669470Z Ran 19 tests in 0.017s
+2026-11-30T05:58:56.2669758Z OK (skipped=1)
+2026-11-30T05:58:57.1870282Z SHA256 digest of uploaded artifact zip is aba855ce641e4c3e179a837ae869f5600f9d5bc38d6b3e89f5ca516bdf37bb0e
