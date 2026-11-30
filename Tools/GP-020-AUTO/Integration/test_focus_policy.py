@@ -96,13 +96,21 @@ class FocusPolicyTests(unittest.TestCase):
         self.assertGreater(z["observation_count"],0)
         if kind=="strict":
             self.assertEqual(z["focus_policy"],STRICT);self.assertIsNotNone(z["policy_violation"]);self.assertIsNone(z["fault"])
-            self.assertFalse(audit_ok(z,STRICT))
+            self.assertFalse(audit_ok(z,STRICT));self.assertTrue(audit_ok(z,STRICT,enforce_policy=False))
+            report=focus_report({**result,"status":"FAIL"},STRICT,True)
+            self.assertTrue(report["audit_healthy"]);self.assertFalse(report["policy_compliant"]);self.assertFalse(report["audit_gate_passed"])
+            self.assertIsNone(report["fault"]);self.assertEqual(report["continuity"],"NOT_VERIFIED_POLICY_VIOLATION")
+            output("strict-report",report)
         elif kind=="normal":
             self.assertIsNone(z["fault"]);self.assertIsNone(z["policy_violation"]);validate_audit(z,TOLERATED)
+            report=focus_report({**result,"status":"COMPLETE_SCOPED"},TOLERATED,True)
+            self.assertTrue(report["audit_healthy"]);self.assertTrue(report["policy_compliant"]);self.assertTrue(report["audit_gate_passed"])
         else:
             self.assertIsNone(z["policy_violation"])
             expected={"deadline":"watchdog timeout","cancel":"stop requested","resource":"resource guard","fault":"synthetic audit malfunction"}[kind]
             self.assertIn(expected,z["fault"]);self.assertFalse(audit_ok(z,TOLERATED))
+            report=focus_report({**result,"status":"FAIL"},TOLERATED,True)
+            self.assertFalse(report["audit_healthy"]);self.assertIsNone(report["policy_compliant"]);self.assertFalse(report["audit_gate_passed"])
     def test_bounded_dedup_and_schema(self):
         ledger=FocusLedger()
         for _ in range(200):ledger.record(4,8,"show_event")

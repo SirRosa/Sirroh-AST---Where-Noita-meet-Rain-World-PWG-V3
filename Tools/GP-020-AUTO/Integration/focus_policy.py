@@ -58,11 +58,12 @@ class FocusLedger:
             "event_counts":dict(self.counts),"observation_count":sum(self.counts.values()),"dropped_observations":self.dropped,
             "first_observed_utc":self.first,"last_observed_utc":self.last,
             "last_focus_loss":dict(self.last_loss) if self.last_loss else None}
-def validate_audit(z,mode):
+def validate_audit(z,mode,enforce_policy=True):
     mode=policy(mode)
     require(isinstance(z,dict) and z.get("schema_version")==2 and z.get("focus_policy")==mode,"audit schema/policy")
     require(z.get("thread_stopped") is True and type(z.get("poll_samples")) is int and z["poll_samples"]>0,"audit not healthy/stopped")
-    require(z.get("fault") is None and z.get("policy_violation") is None,"audit fault/policy violation")
+    require(z.get("fault") is None,"audit fault")
+    require("policy_violation" in z and (z["policy_violation"] is None or isinstance(z["policy_violation"],str) and bool(z["policy_violation"])),"audit policy violation schema")
     counts=z.get("event_counts");rows=z.get("owned_events")
     require(isinstance(counts,dict) and set(counts)==set(EVENTS) and all(type(n) is int and n>=0 for n in counts.values()),"audit counts")
     total=z.get("observation_count");dropped=z.get("dropped_observations")
@@ -85,10 +86,12 @@ def validate_audit(z,mode):
             and type(loss["owned_focus_count"]) is int and 0<loss["owned_focus_count"]<=counts["foreground_event"]+counts["foreground_poll"]
             and type(loss["unknown_samples"]) is int and loss["unknown_samples"]>=0,"focus-loss evidence")
     else:require(loss is None,"unexpected focus-loss evidence")
-    require(mode==TOLERATED or total==0,"strict policy observed exposure")
+    violation=z["policy_violation"]
+    require(bool(violation)==(mode==STRICT and total>0),"audit policy violation inconsistent")
+    if enforce_policy:require(violation is None,"strict policy observed exposure")
     return z
-def audit_ok(z,mode):
-    try:validate_audit(z,mode);return True
+def audit_ok(z,mode,enforce_policy=True):
+    try:validate_audit(z,mode,enforce_policy);return True
     except Exception:return False
 def preprobe_audit_check(z,v,c,role,spec):
     mode=config_policy(c);validate_audit(z,mode)
@@ -121,23 +124,25 @@ def case_focus(case,pid,before,after,raw):
     return {"id":case["id"],"role":case["role"],"kind":case["kind"],"pid":pid,"raw_status":raw,
         "before":before,"after":after,"continuity":"PASS_SCOPED_AFTER_OBSERVED_TRANSITION" if positive and raw=="PASS" and covered else "NOT_VERIFIED"}
 def focus_report(result,mode,gameplay=False):
-    z=result.get("visibility_audit") or {};healthy=audit_ok(z,mode)
+    z=result.get("visibility_audit") or {};healthy=audit_ok(z,mode,enforce_policy=False);gate=audit_ok(z,mode)
     counts=z.get("event_counts") or {};n=z.get("observation_count")
     cases=result.get("focus_cases",[])
     passed=[r["id"] for r in cases if r["continuity"]=="PASS_SCOPED_AFTER_OBSERVED_TRANSITION"]
     loss=counts.get("foreground_left_owned",0)
     if not gameplay:continuity="NOT_RUN_COMMANDLET"
     elif not healthy:continuity="NOT_VERIFIED_AUDIT_FAILED"
+    elif not gate:continuity="NOT_VERIFIED_POLICY_VIOLATION"
     elif passed:continuity="PASS_SCOPED_AFTER_OBSERVED_TRANSITION"
     elif not loss:continuity="NO_OBSERVED_FOCUS_TRANSITION"
     else:continuity="OBSERVED_TRANSITION_CONTINUITY_NOT_VERIFIED"
     visible=[r for r in z.get("owned_events",[]) if r.get("event")=="visible_top_level" and r.get("count",0)>1]
-    return {"policy":mode,"audit_healthy":healthy,"fault":z.get("fault"),"policy_violation":z.get("policy_violation"),
+    return {"policy":mode,"audit_healthy":healthy,"policy_compliant":gate if healthy else None,"audit_gate_passed":gate,
+        "fault":z.get("fault"),"policy_violation":z.get("policy_violation"),
         "exposure":"OBSERVED" if type(n) is int and n>0 else "NONE_OBSERVED" if healthy and n==0 else "UNKNOWN",
         "event_counts":counts,"observation_count":n,"dropped_observations":z.get("dropped_observations"),
         "repeated_visible_spans":[{"pid":r["pid"],"hwnd":r["hwnd"],"samples":r["count"],
             "observed_span_s":(r["last_ns"]-r["first_ns"])/1e9} for r in visible],
-        "continuity":continuity,"continuity_case_ids":passed if healthy else [],
+        "continuity":continuity,"continuity_case_ids":passed if gate else [],
         "failure_with_observations":result.get("status")=="FAIL" and type(n) is int and n>0,
         "cleanup_ok":result.get("owned_remaining")==[] and result.get("cleanup_errors")==[],
         "limits":"Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured."}
