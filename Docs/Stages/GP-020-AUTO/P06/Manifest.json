@@ -1,0 +1,1413 @@
+{
+  "MP": "NOT_RUN",
+  "P05_capture": "FAIL_NULL_RHI_TEXTURE (historical)",
+  "actual_pre_cancel_release": "OBSERVED_SCOPED; raw lease FAIL retained, no automatic stop before cancel proof",
+  "assignment": "9a4e445a24b069f448db38a3c06a6f0ac372cd35",
+  "delivery_summary_sha256": "edd56326171d479810945c531f5267f7e1f575ab7fbcce1e7cd4b205cef5eeba",
+  "desktop": "DENIED",
+  "dll": "72156e78f387e1204280a6756509a70a8c83a6db62a4c9fb04962aab68adc94b",
+  "evidence_sha256": {
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\case-deny.json": "b2910028ee7a230de5323ebf6166aea9c821e3ba6581309a8da570bac6658d2e",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\case-lease.json": "45c6d68b3e031b15d9253ce3c1376916c0be92c9efbc449fa5394bc1f5487bbe",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\case-move.json": "d1f53681d779494ca968fc4c5b06c6ea3d56528623031fd8efb08049a2eff990",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\events.jsonl": "c89a7febcce32e3c20ef06c2d33b7b4f65d88951a7aee4246a34992c4c55485c",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\index.json": "fa360770c162e1dc16b89754c3ae9d055cd230874a50d325958f974c05d0a0d3",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\UE.log": "3a2212a83e2870f67a8f74e76b7fa805373ebccf01eec134027b03108a813136",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000001.json": "17054007098d0d157054b3aa7ff589c81aff089a0eaa8129015d4d0c0965b9a8",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000002.json": "7288792f789257ec8589996c10fc69449fd17df3072f2a5ce6287aef73976af8",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000003.json": "60a2b68d8306c862be38794b7a03ad86bf326326cf82a6bcd5025b24baad7fe0",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000004.json": "e5d447b5b15c1e085d62e112d3b0ecdb7f7f3dc4be9e70811b7952fb1bd1b047",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000005.json": "e4cdde77c01d3eddf6b44a112fe264b023cae3e9fd4a7fabbdb3f9fb9b185fba",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000006.json": "a2f6d2360ee08b2fc110ba4374cc99e5a06a32de4939d3f3b143bcc9967be7f8",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000007.json": "317b65aad518206c2ee6151919257f9ed7dbf0fffbe6363e9533b20ab2ff5a09",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000008.json": "a9de784ac9719813df876e10f9148c89e93704ff305eb6acdfe8ee0ea57d0901",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000009.json": "595a7f97cd012e1317c427140cfc639ec6dd8d02d89e1439550f9915c55cf1d5",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000001.json": "3ac469f4446076d34cffe5fbddae36bbbaa95fb91c288713e1af1147a8bae263",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000002.json": "ea2009bdd66c6c230b27500cd28f2a28009fe1b2a53f439cd622bb804aea352a",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000003.json": "3fc12249312571306deec616eb9f3307326256eeaa378246f6f8cb2e559e6cb8",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000004.json": "4ada3689dc348fe9e8dfd4abc3a914050183b4dc309528f7ddb836299094bd2a",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000005.json": "bd7f6c6fe262b8956423bbd42df5f530ed2241649fff874d7a53f0acbf2c3b1c",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000006.json": "cfb8b149f11450c26677a2d741aeee371631e6bdc2831f7b0d09bdf70d3fa386",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000007.json": "9d6c8edbd00ea7488974359454d39417e84e76a59c07748757ce4e5c8f82ab49",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000008.json": "34e14d8332588fb3a60d7e68ed8782c04ec10e7dbebf64e600609e97562c3690",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000009.json": "4a6f975cb5fed5ee24b3fe496509b11dd184d7b4c40796d4e9745a0f97e9934c",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000001.json": "7256d75513f3b5dad9dc5f23f2927cf5571fd10fab5bdb03a830d5dc21e4de60",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000002.json": "61ab492f8ab19e2b504e0d11b820792497c3a1c48e3dfb4bcebbb157c826345b",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000003.json": "e4b0c4f1c5f6a00a063359871eeb03a9f74cdbe7736d7f3129e54c4bf30174b9",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000004.json": "aaebae0eee5bd3e6189669b6b8850d9e8af732b2c6ff1b20280a4520f4b71082",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000005.json": "cd619f80dbf8da5d6ead49e1b4155bde9b68c2a47165ae63cfb2c854f9cdb62b",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000006.json": "b11db8d17386e9a948e68086dd9cebc3e0947a3992f418e0eb22f3254d19a79c",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000007.json": "81a7d96faeabeba2c9de5edb28fade03413fbeef545cbb15c23bf4ec275fa853",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000008.json": "62d4af06831f698ec7067f4089de215607d6d9811ecb08df7382495802de8579",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\roles\\host\\1\\auto-control\\request-000009.json": "59e1f0077e85c036559ff695cb383a0119abb33633f68fbe4b94873ae0a3abc6",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-B\\stable-host.json": "be873eee8e5fa0d0043aa11c1053523769bebe833852bd97d9620fd16e0caebb",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-D\\preprobes\\host-1\\probe-result-private.json": "4ace1abe60a6d0c9f8596f5f453eb3590b837df5fec4f2ada54452fa4270fbbe",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-D\\preprobes\\host-1\\verified.json": "0a3a12de17112ba0fe57248caaeb0591b94ef3a875f59e6167d2fc9897a9e36d",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-D\\preprobes\\host-1\\visibility-audit.json": "4b269378ce44edd751a8f0c33aed8437ac5ebb9253ed2978f64890de053af651",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\GP-010-D\\preprobes\\index.json": "3f5ee0336458183ca69f89563cbc6238146a980b68aec7f0894caabbe6a2499e",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\game-review\\approval.json": "60a9ca53fbb73d39b2b50de49ba9ffdf0646a4e89b6d3eaac2de33d425690f3f",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\game-review\\config.json": "0b1ed1a7f6dc08692d789934c41497a34e871756ac3e983a3a67f48d9afc4326",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\preprobe-review\\approval.json": "480e94311192c66929ba11ea8380e9242af531fa7873500f440a25a2de5b2680",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P06\\preprobe-review\\config.json": "8dfb0f37900492d4f51a183dc5e22f1d7399e1e5c4921bfa1301d92ddf1186cc",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-tests.log": "56177d85110040240a43aad3a55d17e20e1a4ba600f0899faafb3de819c115a4",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-transaction\\game-request.json": "c3d0e4e782682a93744057dc488a2d1ecbfec3bc909bde3135889dd5b73c7d80",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-transaction\\game-summary.json": "199587a08274059d5be533ac18881c47f84dc2fd6f4abce586bd75ca79446823",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-transaction\\plan.json": "020975891470db6e1a73995e6d2ce0e713d2a90fd7236514c523492645d027e2",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-transaction\\preprobe-summary.json": "4acc3e76c58736419bec98d08b74df63c8b3b97691f2bad4c0656d02a7d46e33",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-transaction\\restore.json": "c2005841ce962f7697d95ca4b0354fae781d611825c8669ec7de2a869e14169e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P06-transaction\\result.json": "1799a200804ee20a45060a27ee49f86034126eb882bda472b4add377608a3c4f"
+  },
+  "game": {
+    "capture_requests": 0,
+    "case_details": {
+      "deny": {
+        "after": {
+          "action": 0,
+          "command_seq": 6,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4735,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 6,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 668,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4692,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 662,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "conditions": [
+          {
+            "actual": 0,
+            "match": true,
+            "name": "Y"
+          },
+          {
+            "actual": 0,
+            "match": true,
+            "name": "host stopped after release"
+          },
+          {
+            "actual": 1,
+            "match": true,
+            "name": "no mapped action magnitude"
+          },
+          {
+            "actual": 0,
+            "match": true,
+            "name": "no displacement"
+          },
+          {
+            "actual": 1,
+            "match": true,
+            "name": "no mapped movement"
+          }
+        ],
+        "last_sample": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4706,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 664,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "max_abs_vx": 0,
+        "sample_count": 1,
+        "sha256": "b2910028ee7a230de5323ebf6166aea9c821e3ba6581309a8da570bac6658d2e",
+        "status": "PASS"
+      },
+      "lease": {
+        "after": {
+          "action": 0,
+          "command_seq": 8,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5980,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 8,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -850.9636506088149,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 842,
+          "velocity": {
+            "x": -4.139592259019235,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 6,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5817,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 6,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 819,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "conditions": [
+          {
+            "actual": 0,
+            "match": true,
+            "name": "Y"
+          },
+          {
+            "actual": 4.139592259019235,
+            "match": true,
+            "name": "host stopped after release"
+          },
+          {
+            "actual": 12,
+            "match": false,
+            "name": "lease expired before cancel"
+          },
+          {
+            "actual": 12,
+            "match": true,
+            "name": "actual mapped key/action"
+          },
+          {
+            "actual": 12,
+            "match": true,
+            "name": "actual mover input"
+          },
+          {
+            "actual": -356.9634081033238,
+            "match": true,
+            "name": "directional displacement"
+          }
+        ],
+        "last_sample": {
+          "action": 1,
+          "command_seq": 7,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5924,
+          "held": 0,
+          "key_A": true,
+          "key_D": false,
+          "last_dispatch": 7,
+          "mover": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -742.7391361349988,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 834,
+          "velocity": {
+            "x": -374.9859099020196,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "max_abs_vx": 374.9859099020196,
+        "sample_count": 12,
+        "sha256": "45c6d68b3e031b15d9253ce3c1376916c0be92c9efbc449fa5394bc1f5487bbe",
+        "status": "FAIL"
+      },
+      "move": {
+        "after": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3609,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 513,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 0,
+          "controller_route": false,
+          "fault": false,
+          "frame": 3376,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 0,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -960,
+            "y": 0,
+            "z": 115
+          },
+          "seq": 479,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "conditions": [
+          {
+            "actual": 0,
+            "match": true,
+            "name": "Y"
+          },
+          {
+            "actual": 0,
+            "match": true,
+            "name": "host stopped after release"
+          },
+          {
+            "actual": true,
+            "match": true,
+            "name": "actual viewport/controller key up"
+          },
+          {
+            "actual": 20,
+            "match": true,
+            "name": "actual mapped key/action"
+          },
+          {
+            "actual": 20,
+            "match": true,
+            "name": "actual mover input"
+          },
+          {
+            "actual": 465.9997574945089,
+            "match": true,
+            "name": "directional displacement"
+          }
+        ],
+        "last_sample": {
+          "action": 0,
+          "command_seq": 4,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3589,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 4,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.00531844062715,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 510,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "max_abs_vx": 375,
+        "sample_count": 21,
+        "sha256": "d1f53681d779494ca968fc4c5b06c6ea3d56528623031fd8efb08049a2eff990",
+        "status": "PASS"
+      }
+    },
+    "guard_count": 119,
+    "guard_wall_ms": 85453.67649983382,
+    "min_available": 7135834112,
+    "min_headroom": 16612450304,
+    "native_log": [
+      "[2026.11.30-12.26.04:845][391]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=1 op=hold key=D accepted=1 frame=3391",
+      "[2026.11.30-12.26.05:699][469]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=2 op=hold key=D accepted=1 frame=3469",
+      "[2026.11.30-12.26.06:545][545]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=3 op=hold key=D accepted=1 frame=3545",
+      "[2026.11.30-12.26.06:944][583]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=4 op=release key=D accepted=1 frame=3583",
+      "[2026.11.30-12.26.07:129][600]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=5 op=cancel key= accepted=1 frame=3600",
+      "[2026.11.30-12.26.18:736][723]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=6 op=cancel key= accepted=1 frame=4723",
+      "[2026.11.30-12.26.30:305][828]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=7 op=hold key=A accepted=1 frame=5828",
+      "[2026.11.30-12.26.31:303][924]LogPWGv3Sandbox: Display: PWG_AUTO_EXPIRE key=A",
+      "[2026.11.30-12.26.31:431][935]LogPWGv3Sandbox: Display: PWG_AUTO_INPUT seq=8 op=cancel key= accepted=1 frame=5935"
+    ],
+    "observations": [
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 1,
+          "frame": 3391,
+          "reason": "dispatched",
+          "state_seq": 481,
+          "transport_seq": 1
+        },
+        "after": {
+          "action": 1,
+          "command_seq": 1,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3396,
+          "held": 1,
+          "key_A": false,
+          "key_D": true,
+          "last_dispatch": 1,
+          "mover": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -959.8680847710056,
+            "y": 0,
+            "z": 88.14999580383301
+          },
+          "seq": 482,
+          "velocity": {
+            "x": 5.754461210667442,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 0,
+          "controller_route": false,
+          "fault": false,
+          "frame": 3383,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 0,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -960,
+            "y": 0,
+            "z": 115
+          },
+          "seq": 480,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 1,
+          "key": "D",
+          "op": "hold",
+          "transport_seq": 1
+        },
+        "seconds": 0.139999999984866,
+        "sha256": "3ac469f4446076d34cffe5fbddae36bbbaa95fb91c288713e1af1147a8bae263"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 2,
+          "frame": 3469,
+          "reason": "lease_renewed",
+          "state_seq": 492,
+          "transport_seq": 2
+        },
+        "after": {
+          "action": 1,
+          "command_seq": 2,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3472,
+          "held": 1,
+          "key_A": false,
+          "key_D": true,
+          "last_dispatch": 2,
+          "mover": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -752.7939887568094,
+            "y": 0,
+            "z": 88.14999580383301
+          },
+          "seq": 493,
+          "velocity": {
+            "x": 374.8930368396935,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 1,
+          "command_seq": 1,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3465,
+          "held": 1,
+          "key_A": false,
+          "key_D": true,
+          "last_dispatch": 1,
+          "mover": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -784.2753190629417,
+            "y": 0,
+            "z": 88.14999580383301
+          },
+          "seq": 492,
+          "velocity": {
+            "x": 374.5200258745772,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 2,
+          "key": "D",
+          "op": "hold",
+          "transport_seq": 2
+        },
+        "seconds": 0.07899999999790452,
+        "sha256": "ea2009bdd66c6c230b27500cd28f2a28009fe1b2a53f439cd622bb804aea352a"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 3,
+          "frame": 3545,
+          "reason": "lease_renewed",
+          "state_seq": 503,
+          "transport_seq": 3
+        },
+        "after": {
+          "action": 1,
+          "command_seq": 3,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3545,
+          "held": 1,
+          "key_A": false,
+          "key_D": true,
+          "last_dispatch": 3,
+          "mover": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.1003540427549,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 504,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 1,
+          "command_seq": 2,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3539,
+          "held": 1,
+          "key_A": false,
+          "key_D": true,
+          "last_dispatch": 2,
+          "mover": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.1003540427549,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 503,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 3,
+          "key": "D",
+          "op": "hold",
+          "transport_seq": 3
+        },
+        "seconds": 0.09299999999348074,
+        "sha256": "3fc12249312571306deec616eb9f3307326256eeaa378246f6f8cb2e559e6cb8"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 4,
+          "frame": 3583,
+          "reason": "dispatched",
+          "state_seq": 509,
+          "transport_seq": 4
+        },
+        "after": {
+          "action": 0,
+          "command_seq": 4,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3589,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 4,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.00531844062715,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 510,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 1,
+          "command_seq": 3,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3575,
+          "held": 1,
+          "key_A": false,
+          "key_D": true,
+          "last_dispatch": 3,
+          "mover": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.00531844062715,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 508,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 4,
+          "key": "D",
+          "op": "release",
+          "transport_seq": 4
+        },
+        "seconds": 0.17199999999138527,
+        "sha256": "4ada3689dc348fe9e8dfd4abc3a914050183b4dc309528f7ddb836299094bd2a"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 5,
+          "frame": 3600,
+          "reason": "cancelled",
+          "state_seq": 511,
+          "transport_seq": 5
+        },
+        "after": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3602,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 512,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 4,
+          "controller_route": true,
+          "fault": false,
+          "frame": 3596,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 4,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 511,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 5,
+          "key": "",
+          "op": "cancel",
+          "transport_seq": 5
+        },
+        "seconds": 0.062000000005355105,
+        "sha256": "bd7f6c6fe262b8956423bbd42df5f530ed2241649fff874d7a53f0acbf2c3b1c"
+      },
+      {
+        "ack": {
+          "accepted": false,
+          "command_seq": 6,
+          "frame": 4706,
+          "reason": "identity",
+          "state_seq": 663,
+          "transport_seq": 6
+        },
+        "after": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4706,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 664,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4699,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 663,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 6,
+          "key": "D",
+          "op": "hold",
+          "transport_seq": 6
+        },
+        "seconds": 0.0629999999946449,
+        "sha256": "cfb8b149f11450c26677a2d741aeee371631e6bdc2831f7b0d09bdf70d3fa386"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 6,
+          "frame": 4723,
+          "reason": "cancelled",
+          "state_seq": 666,
+          "transport_seq": 7
+        },
+        "after": {
+          "action": 0,
+          "command_seq": 6,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4727,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 6,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 667,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 5,
+          "controller_route": true,
+          "fault": false,
+          "frame": 4713,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 5,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 665,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 6,
+          "key": "",
+          "op": "cancel",
+          "transport_seq": 7
+        },
+        "seconds": 0.15599999998812564,
+        "sha256": "9d6c8edbd00ea7488974359454d39417e84e76a59c07748757ce4e5c8f82ab49"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 7,
+          "frame": 5828,
+          "reason": "dispatched",
+          "state_seq": 820,
+          "transport_seq": 8
+        },
+        "after": {
+          "action": 1,
+          "command_seq": 7,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5830,
+          "held": 1,
+          "key_A": true,
+          "key_D": false,
+          "last_dispatch": 7,
+          "mover": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0022766014021,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 821,
+          "velocity": {
+            "x": -0.18491779543930784,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 6,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5823,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 6,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -494.0002425054911,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 820,
+          "velocity": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 7,
+          "key": "A",
+          "op": "hold",
+          "transport_seq": 8
+        },
+        "seconds": 0.15599999998812564,
+        "sha256": "34e14d8332588fb3a60d7e68ed8782c04ec10e7dbebf64e600609e97562c3690"
+      },
+      {
+        "ack": {
+          "accepted": true,
+          "command_seq": 8,
+          "frame": 5935,
+          "reason": "cancelled",
+          "state_seq": 835,
+          "transport_seq": 9
+        },
+        "after": {
+          "action": 0,
+          "command_seq": 8,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5944,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 8,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -816.6843364754578,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 837,
+          "velocity": {
+            "x": -254.85281484237214,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "before": {
+          "action": 0,
+          "command_seq": 7,
+          "controller_route": true,
+          "fault": false,
+          "frame": 5931,
+          "held": 0,
+          "key_A": false,
+          "key_D": false,
+          "last_dispatch": 7,
+          "mover": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": -770.6000981929949,
+            "y": 0,
+            "z": 88.15000170790358
+          },
+          "seq": 835,
+          "velocity": {
+            "x": -364.2335147675475,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "request": {
+          "command_seq": 8,
+          "key": "",
+          "op": "cancel",
+          "transport_seq": 9
+        },
+        "seconds": 0.14000000001396984,
+        "sha256": "4a6f975cb5fed5ee24b3fe496509b11dd184d7b4c40796d4e9745a0f97e9934c"
+      }
+    ],
+    "peak_private": 11449229312,
+    "peak_rss": 8871452672,
+    "raw": {
+      "approval_sha256": "60a9ca53fbb73d39b2b50de49ba9ffdf0646a4e89b6d3eaac2de33d425690f3f",
+      "build_id": "72156e78f387e1204280a6756509a70a8c83a6db62a4c9fb04962aab68adc94b",
+      "cases": [
+        {
+          "id": "move",
+          "kind": "move",
+          "negative_gate": "NOT_RUN",
+          "raw_status": "PASS",
+          "role": "host",
+          "visual_status": "NOT_RUN"
+        },
+        {
+          "id": "deny",
+          "kind": "negative",
+          "negative_gate": "NOT_RUN",
+          "raw_status": "PASS",
+          "role": "host",
+          "visual_status": "NOT_RUN"
+        },
+        {
+          "id": "lease",
+          "kind": "lease",
+          "negative_gate": "NOT_RUN",
+          "raw_status": "FAIL",
+          "role": "host",
+          "visual_status": "NOT_RUN"
+        }
+      ],
+      "cleanup_errors": [],
+      "error": "actual oracle failure: lease",
+      "exit_codes": {
+        "14928": 1
+      },
+      "finished_utc": "2026-11-30T12:26:42.614762+00:00",
+      "focus_cases": [
+        {
+          "after": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 180307500000000,
+            "ns": 180307546000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 1845,
+            "unknown_samples": 0
+          },
+          "before": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 180304875000000,
+            "ns": 180304921000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 1804,
+            "unknown_samples": 0
+          },
+          "continuity": "NOT_VERIFIED",
+          "id": "move",
+          "kind": "move",
+          "pid": 14928,
+          "raw_status": "PASS",
+          "role": "host"
+        },
+        {
+          "after": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 180319125000000,
+            "ns": 180319125000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 2027,
+            "unknown_samples": 0
+          },
+          "before": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 180318671000000,
+            "ns": 180318703000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 2020,
+            "unknown_samples": 0
+          },
+          "continuity": "NOT_VERIFIED",
+          "id": "deny",
+          "kind": "negative",
+          "pid": 14928,
+          "raw_status": "PASS",
+          "role": "host"
+        },
+        {
+          "after": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 180332156000000,
+            "ns": 180332187000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 2230,
+            "unknown_samples": 0
+          },
+          "before": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 180330437000000,
+            "ns": 180330453000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 2203,
+            "unknown_samples": 0
+          },
+          "continuity": "NOT_VERIFIED",
+          "id": "lease",
+          "kind": "lease",
+          "pid": 14928,
+          "raw_status": "FAIL",
+          "role": "host"
+        }
+      ],
+      "focus_policy": "observed_focus_tolerated",
+      "focus_report": {
+        "audit_gate_passed": true,
+        "audit_healthy": true,
+        "cleanup_ok": true,
+        "continuity": "NO_OBSERVED_FOCUS_TRANSITION",
+        "continuity_case_ids": [],
+        "dropped_observations": 0,
+        "event_counts": {
+          "foreground_event": 0,
+          "foreground_left_owned": 0,
+          "foreground_poll": 0,
+          "show_event": 0,
+          "visible_top_level": 0
+        },
+        "exposure": "NONE_OBSERVED",
+        "failure_with_observations": false,
+        "fault": null,
+        "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+        "observation_count": 0,
+        "policy": "observed_focus_tolerated",
+        "policy_compliant": true,
+        "policy_violation": null,
+        "repeated_visible_spans": []
+      },
+      "gates": {
+        "G1": {
+          "scope": "paired readiness; host readiness separate",
+          "status": "NOT_RUN"
+        },
+        "G2": {
+          "scope": "host-only actual local movement, key/action/Mover and release",
+          "status": "PASS_SCOPED"
+        },
+        "G3": {
+          "scope": "MP peer/authority/convergence",
+          "status": "NOT_RUN"
+        },
+        "G4": {
+          "scope": "host viewport before/during/after decoded changed PNG",
+          "status": "NOT_RUN"
+        },
+        "G5": {
+          "scope": "host negative and expiry",
+          "status": "FAIL"
+        },
+        "G6": {
+          "scope": "host writer/guard",
+          "status": "PASS_SCOPED"
+        },
+        "G7": {
+          "scope": "host only resource/cleanup; MP NOT_RUN",
+          "status": "PASS_SCOPED"
+        },
+        "G8": {
+          "scope": "physical runtime unchanged",
+          "status": "NOT_RUN"
+        },
+        "focus": {
+          "audit_gate_passed": true,
+          "audit_healthy": true,
+          "cleanup_ok": true,
+          "continuity": "NO_OBSERVED_FOCUS_TRANSITION",
+          "continuity_case_ids": [],
+          "dropped_observations": 0,
+          "event_counts": {
+            "foreground_event": 0,
+            "foreground_left_owned": 0,
+            "foreground_poll": 0,
+            "show_event": 0,
+            "visible_top_level": 0
+          },
+          "exposure": "NONE_OBSERVED",
+          "failure_with_observations": false,
+          "fault": null,
+          "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+          "observation_count": 0,
+          "policy": "observed_focus_tolerated",
+          "policy_compliant": true,
+          "policy_violation": null,
+          "repeated_visible_spans": []
+        },
+        "host_ready": {
+          "scope": "one actual host writer/full-ready and advancing draws",
+          "status": "PASS_SCOPED"
+        }
+      },
+      "owned_remaining": [],
+      "profile": {
+        "display": "offscreen_rendered",
+        "evidence": "game_viewport",
+        "input_backend": "native_key",
+        "profile": "ephemeral"
+      },
+      "protected_match": true,
+      "release_observed": false,
+      "run_id": "20261130-AUTO-P06",
+      "runtime_attempted": true,
+      "scope": "UE_NATIVE_HOST_INPUT_ONLY",
+      "source_commit": "80847f33dc045ce9f9f9e11822f05cb2b9a9ed49",
+      "started_utc": "2026-11-30T12:23:59.197802+00:00",
+      "status": "FAIL",
+      "termination": "job_terminate_after_native_release_or_on_failure",
+      "visibility_audit": {
+        "dropped_observations": 0,
+        "event_counts": {
+          "foreground_event": 0,
+          "foreground_left_owned": 0,
+          "foreground_poll": 0,
+          "show_event": 0,
+          "visible_top_level": 0
+        },
+        "fault": null,
+        "finished_utc": "2026-11-30T12:26:31.954044+00:00",
+        "first_observed_utc": null,
+        "focus_policy": "observed_focus_tolerated",
+        "last_focus_loss": null,
+        "last_observed_utc": null,
+        "observation_count": 0,
+        "owned_events": [],
+        "policy_violation": null,
+        "poll_samples": 2230,
+        "schema_version": 2,
+        "started_utc": "2026-11-30T12:24:09.643452+00:00",
+        "thread_stopped": true
+      },
+      "wall_s": 163.42199999999139
+    },
+    "ready": {
+      "auto": {
+        "attempt": 1,
+        "display": "offscreen_rendered",
+        "draw_count": 2274,
+        "fault": false,
+        "frame": 2275,
+        "held_count": 0,
+        "injection_layer": "game_viewport_fkey",
+        "input_backend": "native_key",
+        "last_command_seq": 0,
+        "last_controller_route_observed": false,
+        "last_dispatch_seq": 0,
+        "last_reason": "",
+        "last_viewport_handled": false,
+        "slate_offscreen": true
+      },
+      "counts": {
+        "host": 141
+      },
+      "peers": 1,
+      "position": {
+        "x": -960,
+        "y": 0,
+        "z": 115
+      },
+      "render": {
+        "r.DynamicRes.OperationMode": 0,
+        "r.ScreenPercentage": 100,
+        "scalability_resolution_quality": 100,
+        "settings": {
+          "max_fps": 0,
+          "quality": 3,
+          "resolution": "1280x720",
+          "rhi": "D3D12",
+          "vsync": 0
+        },
+        "window_mode": 2
+      },
+      "seconds": 12.09399999998277,
+      "seq": 328
+    },
+    "requests": 9,
+    "resource_samples": 185,
+    "resource_stop": false
+  },
+  "preprobe": {
+    "archive_count": 6,
+    "checks": {
+      "delete": true,
+      "load": true,
+      "payload": true,
+      "save": true
+    },
+    "drain": [
+      3,
+      0
+    ],
+    "exit": 0,
+    "payload_size": 2206,
+    "peak_private": 1829453824,
+    "pid": 11080,
+    "protected_match": true,
+    "seconds": 45.34299999999348,
+    "status": "COMPLETE_SCOPED"
+  },
+  "restore": {
+    "Box2D": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+    "C_count": 66,
+    "DLL": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "affected_count": 7,
+    "generated_metadata_diff": {},
+    "idle": true,
+    "protected_match": true,
+    "status": "PASS"
+  },
+  "slot": "RELEASED",
+  "source": "80847f33dc045ce9f9f9e11822f05cb2b9a9ed49",
+  "status": "PARTIAL_INPUT_MOVE_DENY_RELEASE_PASS_RAW_LEASE_FAIL",
+  "task": "GP-020-AUTO-P06",
+  "tested_runner": "bc66f0502798621c9aded2d84d17d45f2375610b"
+}
