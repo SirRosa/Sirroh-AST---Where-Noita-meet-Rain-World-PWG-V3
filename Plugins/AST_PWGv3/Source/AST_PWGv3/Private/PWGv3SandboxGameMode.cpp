@@ -795,7 +795,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         {
         const auto* AGS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* APS=GetPlayerState<APWGv3SandboxPlayerState>();
-        auto* AP=GetPawn();
+        APawn* AP=GetPawn();
         const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
         const auto* IMC1=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
         const auto* IMC2=FindObject<UInputMappingContext>(nullptr,TEXT("/AST_StateManager/Inputs/IMC_AST.IMC_AST"));
