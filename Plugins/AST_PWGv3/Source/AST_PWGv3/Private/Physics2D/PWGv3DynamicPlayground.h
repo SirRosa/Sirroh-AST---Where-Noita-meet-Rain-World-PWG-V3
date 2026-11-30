@@ -22,6 +22,17 @@ struct FPWGv3DynamicSample
     UPROPERTY() int32 Contacts=0;
     UPROPERTY() float Impulse=0;
     UPROPERTY() float Mass=0;
+    UPROPERTY() int32 SnapshotSequence=0;
+    UPROPERTY() bool bPawn=false;
+    UPROPERTY() bool bDriveIntent=false;
+    UPROPERTY() float MinSeparation=0;
+    UPROPERTY() float JointErrorCm=0;
+    UPROPERTY() float ConstraintForceN=0;
+    UPROPERTY() float DriveApplied=0;
+    UPROPERTY() float DriveBudget=0;
+    UPROPERTY() float PreVx=0;
+    UPROPERTY() float AfterMotorVx=0;
+    UPROPERTY() float TargetX=0;
 };
 UCLASS(Transient)
 class APWGv3DynamicPlayground : public AActor

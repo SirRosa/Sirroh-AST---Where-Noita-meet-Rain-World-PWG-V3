@@ -24,6 +24,11 @@ constexpr float Step=1.f/60.f;
 constexpr float GroundToleranceM=.0075f;
 constexpr float MotorAcceleration=22.f; // m/s^2; prototype bounded force, not gait.
 constexpr float PawnMass=80.f;
+// D is an isolated contact experiment; the C runtime and evidence remain intact.
+// The cap is a traction budget, not a velocity clamp. Solver contacts determine
+// the actual velocity. Air control cannot erase a free external impulse at idle.
+constexpr float TractionCoefficient=1.1f, AirAcceleration=3.f;
+bool ContactD(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DContactD"));}
 b2Vec2 Meters(P::V V){return {float(V.x*.01),float(V.z*.01)};}
 P::V Cm(b2Vec2 V){return {double(V.x)*100.,double(V.y)*100.};}
 b2Vec2 Meters(FVector V){return Meters(A::ToPlane(V));}
@@ -31,6 +36,7 @@ FVector ToUnreal(b2Vec2 V){return A::FromPlane(Cm(V));}
 void* Tag(int32 Id){return reinterpret_cast<void*>(UPTRINT(Id));}
 int32 Id(b2ShapeId S){return int32(reinterpret_cast<UPTRINT>(b2Shape_GetUserData(S)));}
 struct FBody {b2BodyId Body=b2_nullBodyId; int32 Key=0; float HX=0,HZ=0;bool bBall=false;};
+struct FJointProbe {b2JointId Joint=b2_nullJointId; b2BodyId A=b2_nullBodyId,B=b2_nullBodyId;int32 Key=0;};
 struct FPawnBody {
     b2BodyId Body=b2_nullBodyId;
     float TargetX=0,Jump=0,MinGround=.7f;
@@ -39,9 +45,15 @@ struct FPawnBody {
     P::Hit Ground;
     float Impulse=0;
     int32 Contacts=0;
+    bool bDriveIntent=false;
+    b2BodyId SupportBody=b2_nullBodyId;
+    b2Vec2 SupportPoint={0,0},SupportNormal={0,1};
+    float SupportImpulse=0,DriveBudget=0,DriveApplied=0,PreVx=0,AfterMotorVx=0,MinSeparation=0;
 };
-void ReadContacts(b2BodyId Body,float MinGround,P::Hit& Ground,int32& Count,float& Impulse){
+void ReadContacts(b2BodyId Body,float MinGround,P::Hit& Ground,int32& Count,float& Impulse,FPawnBody* Pawn=nullptr,float* MinSeparation=nullptr){
     Ground={};Count=0;Impulse=0;
+    if(Pawn){Pawn->SupportBody=b2_nullBodyId;Pawn->SupportImpulse=0;Pawn->MinSeparation=0;}
+    if(MinSeparation)*MinSeparation=0;
     TArray<b2ContactData> Data;
     Data.SetNum(b2Body_GetContactCapacity(Body));
     if(Data.IsEmpty())return;
@@ -55,13 +67,23 @@ void ReadContacts(b2BodyId Body,float MinGround,P::Hit& Ground,int32& Count,floa
         for(int32 J=0;J<C.manifold.pointCount;++J){
             const auto& Point=C.manifold.points[J];
             if(Point.separation>GroundToleranceM)continue;
-            ++Count;Impulse+=Point.normalImpulse;
+            ++Count;Impulse+=ContactD()?Point.totalNormalImpulse:Point.normalImpulse;
+            if(MinSeparation)*MinSeparation=FMath::Min(*MinSeparation,Point.separation);
+            if(Pawn){
+                Pawn->MinSeparation=FMath::Min(Pawn->MinSeparation,Point.separation);
+                if(Toward.z>=MinGround)
+                    Pawn->SupportImpulse+=FMath::Max(0.f,Point.totalNormalImpulse)*float(Toward.z);
+            }
             if(Toward.z>=MinGround&&(!Ground.hit||Toward.z>Ground.normal.z)){
                 Ground.hit=true;Ground.fraction=0;Ground.normal=Toward;
                 Ground.separation=double(Point.separation)*100.;
                 Ground.key={uint64_t(Id(Other)),1};
                 Ground.point=Cm(Point.point);
                 Ground.bodyVelocity=Cm(b2Body_GetLinearVelocity(b2Shape_GetBody(Other)));
+                if(Pawn){
+                    Pawn->SupportBody=b2Shape_GetBody(Other);Pawn->SupportPoint=Point.point;
+                    Pawn->SupportNormal={float(Toward.x),float(Toward.z)};
+                }
             }
         }
     }
@@ -70,6 +92,8 @@ void ReadContacts(b2BodyId Body,float MinGround,P::Hit& Ground,int32& Count,floa
 struct FPWGv3DynamicWorld {
     b2WorldId World=b2_nullWorldId;
     TArray<FBody> Objects;
+    TArray<FJointProbe> Joints;
+    b2BodyId StaticBody=b2_nullBodyId;
     TMap<TWeakObjectPtr<APawn>,FPawnBody> Pawns;
     double Accumulator=0;
     int32 NextPawn=100;
@@ -79,11 +103,35 @@ struct FPWGv3DynamicWorld {
         World=b2CreateWorld(&WD);
         if(B2_IS_NULL(World))return false;
         auto BD=b2DefaultBodyDef();
-        auto Static=b2CreateBody(World,&BD);
+        auto Static=b2CreateBody(World,&BD);StaticBody=Static;
         for(const auto& S:P::SandboxFixture()){
             auto SD=b2DefaultShapeDef();SD.material.friction=.7f;SD.userData=Tag(int32(S.key.id));
             const b2Segment Shape{Meters(S.a),Meters(S.b)};
             b2CreateSegmentShape(Static,&SD,&Shape);
+        }
+        // D uses the same terrain; no new actor-per-edge or divergent world.
+        if(ContactD()){
+            Spawn(21,-680,42,40,40,false,0,35.f);
+            Spawn(22,-430,52,52,50,false,0,100.f);
+            // Left-wall trap, 2 cm initial gap. Right-wall hinged object has
+            // 1 cm clearance; static terrain must still collide with it.
+            Spawn(26,-1556,42,42,42,false,0,70.f);
+            auto Fixed=Spawn(27,1007,42,42,42,false,0,85.f);
+            Hinge(27,Static,Fixed,{10.07f,.84f},{0,.42f},true);
+            // Two actual planar revolute joints, matching APOIPendulum's
+            // native topology (300 cm rod, 3 kg). This is a derivative test
+            // fixture, NOT a claim of native AST asset compatibility.
+            // Anchor 530cm, payload half-height 100cm, floor clearance 30cm.
+            auto Rod=Spawn(28,-1250,380,4,150,false,0,3.f,true);
+            auto Payload=Spawn(29,-1250,130,45,100,false,0,80.f);
+            Hinge(28,Static,Rod,{-12.5f,5.3f},{0,1.5f},false);
+            Hinge(29,Rod,Payload,{0,-1.5f},{0,1.f},false);
+            b2Body_SetLinearVelocity(Rod,{1.f,0});
+            b2Body_SetLinearVelocity(Payload,{1.f,0});
+            // Independent moving body for reverse impact; no pawn pose/velocity injection.
+            auto Reverse=Spawn(25,-1450,42,38,38,true,0,100.f);
+            b2Body_SetLinearVelocity(Reverse,{5.f,0});
+            return B2_IS_NON_NULL(World);
         }
         // Physical geometry in meters; spawn above floor and on the real A slope.
         Spawn(21,-680,215,40,40,false,.31f,35.f);
@@ -95,7 +143,11 @@ struct FPWGv3DynamicWorld {
         b2Body_SetLinearVelocity(Objects.Last().Body,{6.f,0.f});
         return B2_IS_NON_NULL(World);
     }
-    void Spawn(int32 Key,float X,float Z,float HX,float HZ,bool Ball,float Angle,float Mass){
+    void Hinge(int32 Key,b2BodyId A,b2BodyId B,b2Vec2 LocalA,b2Vec2 LocalB,bool Collide){
+        auto D=b2DefaultRevoluteJointDef();D.bodyIdA=A;D.bodyIdB=B;D.localAnchorA=LocalA;D.localAnchorB=LocalB;D.collideConnected=Collide;
+        Joints.Add({b2CreateRevoluteJoint(World,&D),A,B,Key});
+    }
+    b2BodyId Spawn(int32 Key,float X,float Z,float HX,float HZ,bool Ball,float Angle,float Mass,bool NoContacts=false){
         auto BD=b2DefaultBodyDef();BD.type=b2_dynamicBody;
         BD.position={X*.01f,Z*.01f};BD.rotation=b2MakeRot(Angle);BD.isBullet=true;
         const auto Body=b2CreateBody(World,&BD);
@@ -103,9 +155,10 @@ struct FPWGv3DynamicWorld {
         SD.material.restitution=.12f;SD.material.rollingResistance=Ball?.05f:0.f;
         const float Area=Ball?PI*FMath::Square(HX*.01f):4*HX*HZ*.0001f;
         SD.density=Mass/Area;
+        if(NoContacts)SD.filter.maskBits=0; // native rod is non-colliding; payload is solid
         if(Ball){const b2Circle Shape{{0,0},HX*.01f};b2CreateCircleShape(Body,&SD,&Shape);}
         else{const auto Shape=b2MakeBox(HX*.01f,HZ*.01f);b2CreatePolygonShape(Body,&SD,&Shape);}
-        Objects.Add({Body,Key,HX,HZ,Ball});
+        Objects.Add({Body,Key,HX,HZ,Ball});return Body;
     }
     FPawnBody* Add(APawn* Pawn,UMoverComponent& M,const UCapsuleComponent& C){
         if(!Pawn||!Pawn->HasAuthority()||!Pawn->GetController())return nullptr;
@@ -148,11 +201,38 @@ struct FPWGv3DynamicWorld {
                 auto& P=Pair.Value;
                 const auto V=b2Body_GetLinearVelocity(P.Body);
                 const float Mass=b2Body_GetMass(P.Body);
-                const float Dx=FMath::Clamp(P.TargetX-V.x,-MotorAcceleration*Step,MotorAcceleration*Step);
+                float Dx=FMath::Clamp(P.TargetX-V.x,-MotorAcceleration*Step,MotorAcceleration*Step);
+                P.PreVx=V.x;
+                if(ContactD()){
+                    const bool Supported=P.bGrounded&&B2_IS_NON_NULL(P.SupportBody);
+                    const b2Vec2 Tangent=Supported?b2Vec2{P.SupportNormal.y,-P.SupportNormal.x}:b2Vec2{1,0};
+                    const b2Vec2 SupportV=Supported?b2Body_GetWorldPointVelocity(P.SupportBody,P.SupportPoint):b2Vec2{0,0};
+                    const float CurrentAlong=V.x*Tangent.x+V.y*Tangent.y;
+                    // At idle on a moving support, brake relative to that support.
+                    // Preserve native deceleration proposal on fixed terrain.
+                    const float TargetAlong=!P.bDriveIntent&&FMath::Abs(P.TargetX)<.01f
+                        ?SupportV.x*Tangent.x+SupportV.y*Tangent.y
+                        :P.TargetX/FMath::Max(.7f,Tangent.x);
+                    // A previous step's measured load bounds this step's traction.
+                    // Clip impact spikes to twice nominal body weight. No load in
+                    // air means no ground traction and only bounded active air input.
+                    const float NominalLoad=Mass*9.81f*b2Body_GetGravityScale(P.Body)*Step;
+                    P.DriveBudget=Supported?FMath::Min(Mass*MotorAcceleration*Step,TractionCoefficient*FMath::Clamp(P.SupportImpulse,0.f,2.f*NominalLoad))
+                        :(P.bDriveIntent?Mass*AirAcceleration*Step:0.f);
+                    P.DriveApplied=FMath::Clamp(Mass*(TargetAlong-CurrentAlong),-P.DriveBudget,P.DriveBudget);
+                    const b2Vec2 J={P.DriveApplied*Tangent.x,P.DriveApplied*Tangent.y};
+                    if(FMath::Abs(P.DriveApplied)>1.e-5f){
+                        b2Body_ApplyLinearImpulseToCenter(P.Body,J,true);
+                        if(Supported&&b2Body_GetType(P.SupportBody)==b2_dynamicBody)
+                            b2Body_ApplyLinearImpulse(P.SupportBody,{-J.x,-J.y},P.SupportPoint,true);
+                    }
+                    Dx=0; // do not apply C's independent horizontal motor as well
+                }
                 // One gravity owner: Box2D. AST's vertical proposal is only
                 // consumed as a grounded jump edge, not gravity each tick.
                 const float Dz=P.Jump>0?FMath::Max(0.f,P.Jump-V.y):0.f;P.Jump=0;
                 if(FMath::Abs(Dx)>1.e-5||Dz>0)b2Body_ApplyLinearImpulseToCenter(P.Body,{Mass*Dx,Mass*Dz},true);
+                P.AfterMotorVx=b2Body_GetLinearVelocity(P.Body).x;
             }
             TMap<int32,b2Vec2> PreStep;
             for(const auto& Pair:Pawns)PreStep.Add(Pair.Value.Key,b2Body_GetLinearVelocity(Pair.Value.Body));
@@ -161,18 +241,19 @@ struct FPWGv3DynamicWorld {
             Us=float((FPlatformTime::Seconds()-T)*1.e6);
             ++Seq;++Steps;Accumulator-=Step;
             for(auto& Pair:Pawns){
-                auto& P=Pair.Value;ReadContacts(P.Body,P.MinGround,P.Ground,P.Contacts,P.Impulse);
+                auto& P=Pair.Value;ReadContacts(P.Body,P.MinGround,P.Ground,P.Contacts,P.Impulse,ContactD()?&P:nullptr);
                 P.bGrounded=P.Ground.hit;
                 TArray<b2ContactData> CD;CD.SetNum(b2Body_GetContactCapacity(P.Body));
                 const int32 N=CD.IsEmpty()?0:b2Body_GetContactData(P.Body,CD.GetData(),CD.Num());
                 for(int32 I=0;I<N;++I){
                     const auto& Contact=CD[I];const bool IsA=B2_ID_EQUALS(b2Shape_GetBody(Contact.shapeIdA),P.Body);
                     const int32 Other=Id(IsA?Contact.shapeIdB:Contact.shapeIdA);
-                    if(Other<21||Other>25)continue;
+                    if(!ContactD()&&(Other<21||Other>25))continue;
                     for(int32 J=0;J<Contact.manifold.pointCount;++J){
-                        const auto& Pt=Contact.manifold.points[J];if(Pt.normalImpulse<=0.01f)continue;
+                        const auto& Pt=Contact.manifold.points[J];if((ContactD()?Pt.totalNormalImpulse:Pt.normalImpulse)<=0.01f)continue;
                         const auto V=b2Body_GetLinearVelocity(P.Body),Before=PreStep[P.Key];
                         const float Nx=Contact.manifold.normal.x*(IsA?-1.f:1.f),Nz=Contact.manifold.normal.y*(IsA?-1.f:1.f);
+                        if(ContactD())UE_LOG(LogGP020C,Display,TEXT("GP020D_CONTACT seq=%d pawn=%d other=%d target=%.4f pre=%.4f motor=%.4f post=%.4f drive_ns=%.5f budget_ns=%.5f nx=%.5f nz=%.5f total_normal_ns=%.5f tangent_ns=%.5f separation_m=%.5f"),Seq,P.Key,Other,P.TargetX,P.PreVx,P.AfterMotorVx,V.x,P.DriveApplied,P.DriveBudget,Nx,Nz,Pt.totalNormalImpulse,Pt.tangentImpulse,Pt.separation);
                         UE_LOG(LogGP020C,Display,TEXT("GP020C_PAIR seq=%d pawn=%d other=%d target=%.4f pre_vx=%.4f pre_vz=%.4f post_vx=%.4f post_vz=%.4f nx=%.5f nz=%.5f impulse=%.5f separation=%.5f"),Seq,P.Key,Other,P.TargetX,Before.x,Before.y,V.x,V.y,Nx,Nz,Pt.normalImpulse,Pt.separation);
                     }
                 }
@@ -191,7 +272,23 @@ struct FPWGv3DynamicWorld {
             FPWGv3DynamicSample S;S.Id=B.Key;S.HalfX=B.HX;S.HalfZ=B.HZ;S.bBall=B.bBall;
             S.Position=ToUnreal(b2Body_GetPosition(B.Body));S.Velocity=ToUnreal(b2Body_GetLinearVelocity(B.Body));
             S.Angle=b2Rot_GetAngle(b2Body_GetRotation(B.Body));S.AngularVelocity=b2Body_GetAngularVelocity(B.Body);S.Mass=b2Body_GetMass(B.Body);
-            P::Hit Ignore;ReadContacts(B.Body,.7f,Ignore,S.Contacts,S.Impulse);Contacts+=S.Contacts;
+            P::Hit Ignore;ReadContacts(B.Body,.7f,Ignore,S.Contacts,S.Impulse,nullptr,&S.MinSeparation);Contacts+=S.Contacts;
+            S.SnapshotSequence=Seq;
+            if(ContactD())for(const auto& J:Joints)if(J.Key==B.Key){
+                const auto A=b2Body_GetWorldPoint(J.A,b2Joint_GetLocalAnchorA(J.Joint));
+                const auto Bp=b2Body_GetWorldPoint(J.B,b2Joint_GetLocalAnchorB(J.Joint));
+                const auto F=b2Joint_GetConstraintForce(J.Joint);
+                S.JointErrorCm=100.f*FMath::Sqrt(FMath::Square(A.x-Bp.x)+FMath::Square(A.y-Bp.y));
+                S.ConstraintForceN=FMath::Sqrt(F.x*F.x+F.y*F.y);
+            }
+            Samples.Add(S);
+        }
+        if(ContactD())for(const auto& Pair:Pawns){
+            const auto& B=Pair.Value;FPWGv3DynamicSample S;
+            S.Id=B.Key;S.bPawn=true;S.SnapshotSequence=Seq;
+            S.Position=ToUnreal(b2Body_GetPosition(B.Body));S.Velocity=ToUnreal(b2Body_GetLinearVelocity(B.Body));S.Mass=b2Body_GetMass(B.Body);
+            S.Contacts=B.Contacts;S.Impulse=B.Impulse;S.MinSeparation=B.MinSeparation;
+            S.DriveApplied=B.DriveApplied;S.DriveBudget=B.DriveBudget;S.PreVx=B.PreVx;S.AfterMotorVx=B.AfterMotorVx;S.TargetX=B.TargetX;S.bDriveIntent=B.bDriveIntent;
             Samples.Add(S);
         }
     }
@@ -265,6 +362,7 @@ bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickPa
     const FVector Proposed=Params.ProposedMove.LinearVelocity;
     if(Proposed.ContainsNaN())return false;
     B->TargetX=float(Proposed.X*.01);B->MinGround=float(MinGroundNormal);
+    B->bDriveIntent=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
     if(B->bGrounded&&!B->bJumpLatched&&Proposed.Z>50.){
         B->Jump=float(Proposed.Z*.01);B->bJumpLatched=true;
         UE_LOG(LogGP020C,Display,TEXT("GP020C_JUMP pawn=%d proposed_z=%.3f"),B->Key,Proposed.Z);
@@ -299,6 +397,7 @@ void APWGv3DynamicPlayground::Tick(float Dt){
 void APWGv3DynamicPlayground::Draw() const{
     // Rendering only, using authoritative samples. No UE collision components.
     for(const auto& S:Samples){
+        if(S.bPawn)continue;
         FVector P=S.Position;P.Y=-70;
         const float C=FMath::Cos(S.Angle),Q=FMath::Sin(S.Angle);
         auto At=[&](float X,float Z){return P+FVector(C*X-Q*Z,0,Q*X+C*Z);};
@@ -327,6 +426,9 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
         R->SetNumberField(TEXT("vx"),S.Velocity.X);R->SetNumberField(TEXT("vz"),S.Velocity.Z);
         R->SetNumberField(TEXT("angle_rad"),S.Angle);R->SetNumberField(TEXT("omega"),S.AngularVelocity);
         R->SetNumberField(TEXT("contacts"),S.Contacts);R->SetNumberField(TEXT("impulse_ns"),S.Impulse);R->SetNumberField(TEXT("mass_kg"),S.Mass);
+        R->SetNumberField(TEXT("snapshot_sequence"),S.SnapshotSequence);R->SetBoolField(TEXT("pawn"),S.bPawn);
+        R->SetNumberField(TEXT("min_separation_m"),S.MinSeparation);R->SetNumberField(TEXT("joint_error_cm"),S.JointErrorCm);R->SetNumberField(TEXT("constraint_force_n"),S.ConstraintForceN);
+        R->SetNumberField(TEXT("drive_ns"),S.DriveApplied);R->SetNumberField(TEXT("drive_budget_ns"),S.DriveBudget);R->SetNumberField(TEXT("pre_vx_mps"),S.PreVx);R->SetNumberField(TEXT("after_motor_vx_mps"),S.AfterMotorVx);R->SetNumberField(TEXT("target_x_mps"),S.TargetX);R->SetBoolField(TEXT("drive_intent"),S.bDriveIntent);
         Rows.Add(MakeShared<FJsonValueObject>(R));
     }
     J->SetArrayField(TEXT("objects"),Rows);State.SetObjectField(TEXT("dynamic2d"),J);
