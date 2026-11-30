@@ -1,4 +1,6 @@
 # GP-021 — D3 succession and independent Astra consultation
+
+**SUPERSEDED IN PART:** [GP021-Astra-Reset-Surgical](GP021-Astra-Reset-Surgical.md) replaces the broad Astra review and reset work ownership. Remaining D3 scope and protections retained. Do not dispatch the previous Astra review.
 2026-12-01 | Operator requested prompts for both tracks. D2 final handoff accepted scoped; P2 remains PARTIAL. D3 replaces D2 (same GP-020-D ownership, branch work/gp-020-d at 6be6e9509689503255457e8617e3198c31116d1c); D2 stops writing. Main policy 75c6d4b6337a4dd5295b733a8936b5bfb22cb4b4 applies. A/B/E closed, C protected, AUTO host-only scoped. No GP-030.
 Handoff: https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/blob/6be6e9509689503255457e8617e3198c31116d1c/Docs/Stages/GP-020/Tasks/GP-020-D/Decision04-D2-FinalHandoff.md
 
