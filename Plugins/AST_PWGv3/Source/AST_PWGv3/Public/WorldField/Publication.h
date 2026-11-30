@@ -1,0 +1,135 @@
+#pragma once
+#include "Contour.h"
+#include <atomic>
+
+namespace pwg::field {
+struct Limits {size_t chunks=256,editedChunks=16,unitEdgesPerChunk=65536,totalRuns=65536;};
+struct CellEdit {uint16_t x=0,z=0;MaterialId material=0;};
+struct Edit {Stamp expected;std::vector<CellEdit> cells;};
+enum class PublishError {None,Invalid,Conflict,WrongTick,AlreadyCommitted,MissingChunk,MissingHalo,Budget,Overflow,Topology};
+class Snapshot {
+    friend class FieldStore;
+    Config config_;std::shared_ptr<const Registry> registry_;
+    Chunks chunks_;std::map<Key,std::shared_ptr<const Contour>> derived_;
+    uint64_t tx_=0,tick_=0;
+public:
+    const Config& config()const{return config_;}
+    const Registry& registry()const{return *registry_;}
+    const Chunks& chunks()const{return chunks_;}
+    uint64_t transaction()const{return tx_;}
+    uint64_t tick()const{return tick_;}
+    std::shared_ptr<const Contour> derived(Key k)const{
+        auto i=derived_.find(k);return i==derived_.end()?nullptr:i->second;
+    }
+    bool derivedReady(Key k)const{return bool(derived(k));}
+};
+class Prepared {
+    friend class FieldStore;
+    std::shared_ptr<const Snapshot> base_,next_;
+    const void* owner_=nullptr;
+public:
+    Prepared()=default;
+    Prepared(const Prepared&)=delete;Prepared& operator=(const Prepared&)=delete;
+    Prepared(Prepared&&)=default;Prepared& operator=(Prepared&&)=default;
+    std::shared_ptr<const Snapshot> preview()const{return next_;} // never install in gameplay before commit
+};
+struct PrepareResult {PublishError error=PublishError::Invalid;Prepared prepared;};
+class FieldStore {
+    std::shared_ptr<const Snapshot> current_;
+    const Limits limits_;
+    FieldStore(std::shared_ptr<const Snapshot> initial,Limits l):current_(std::move(initial)),limits_(l){}
+    static bool validChunks(const Config& cfg,const Registry& r,const Chunks& chunks){
+        for(const auto& item:chunks){
+            const auto& c=item.second;
+            if(!c||c->stamp().key!=item.first||c->side()!=cfg.side)return false;
+            for(uint16_t z=0;z<cfg.side;++z)for(uint16_t x=0;x<cfg.side;++x)
+                if(!r.find(c->at(x,z)))return false;
+        }
+        return true;
+    }
+public:
+    static std::unique_ptr<FieldStore> create(Config cfg,std::shared_ptr<const Registry> registry,
+                                              Chunks data,Limits limits={}){
+        if(!cfg.valid()||!registry||data.empty()||data.size()>limits.chunks||
+           !limits.editedChunks||!limits.unitEdgesPerChunk||!limits.totalRuns||
+           !validChunks(cfg,*registry,data))return {};
+        auto s=std::make_shared<Snapshot>();s->config_=cfg;s->registry_=std::move(registry);s->chunks_=std::move(data);
+        // Initial chunks are DataReady, NOT implicitly collision-ready.
+        return std::unique_ptr<FieldStore>(new FieldStore(std::move(s),limits));
+    }
+    std::shared_ptr<const Snapshot> read()const{return std::atomic_load(&current_);}
+    // Worker-safe with an immutable captured snapshot; pure preparation, no publication.
+    PrepareResult prepare(std::shared_ptr<const Snapshot> base,uint64_t tx,uint64_t tick,
+                          const std::vector<Edit>& edits,const std::vector<Key>& activate={})const{
+        PrepareResult out;
+        if(!base||base.get()!=read().get()){out.error=PublishError::Conflict;return out;}
+        if(!tx||tx<=base->tx_||tick<=base->tick_||edits.size()>limits_.editedChunks||
+           activate.size()>limits_.chunks){out.error=PublishError::Invalid;return out;}
+        auto next=std::make_shared<Snapshot>(*base);
+        std::set<Key> changed,build;
+        for(const auto& e:edits){
+            if(!changed.insert(e.expected.key).second){out.error=PublishError::Invalid;return out;}
+            auto i=next->chunks_.find(e.expected.key);
+            if(i==next->chunks_.end()){out.error=PublishError::MissingChunk;return out;}
+            if(!(i->second->stamp()==e.expected)){out.error=PublishError::Conflict;return out;}
+            if(e.expected.revision==UINT64_MAX){out.error=PublishError::Overflow;return out;}
+            const auto n=base->config_.side;
+            if(e.cells.empty()||e.cells.size()>size_t(n)*n){out.error=PublishError::Invalid;return out;}
+            auto cells=i->second->copyCells();std::set<size_t> seen;
+            for(const auto& cell:e.cells){
+                if(cell.x>=n||cell.z>=n||!base->registry_->find(cell.material)){
+                    out.error=PublishError::Invalid;return out;
+                }
+                const size_t index=size_t(cell.z)*n+cell.x;
+                if(!seen.insert(index).second){out.error=PublishError::Invalid;return out;}
+                cells[index]=cell.material;
+            }
+            Stamp stamp=e.expected;++stamp.revision;
+            i->second=Chunk::create(stamp,n,std::move(cells),*base->registry_);
+            if(!i->second){out.error=PublishError::Invalid;return out;}
+        }
+        for(auto key:activate){
+            if(!next->chunks_.count(key)){out.error=PublishError::MissingChunk;return out;}
+            build.insert(key);
+        }
+        // Every published consumer whose halo changed is rebuilt in THIS transaction.
+        // Thus its own revision may stay unchanged while its dependency bundle changes.
+        for(const auto& item:base->derived_)
+            for(const auto& stamp:item.second->dependencies)
+                if(changed.count(stamp.key)){build.insert(item.first);break;}
+        for(auto key:build){
+            auto c=contours(next->chunks_,key,base->config_.side,*base->registry_,limits_.unitEdgesPerChunk);
+            if(c.error!=BuildError::None){
+                switch(c.error){
+                case BuildError::MissingHalo:out.error=PublishError::MissingHalo;break;
+                case BuildError::AddressOverflow:out.error=PublishError::Overflow;break;
+                case BuildError::EdgeBudget:out.error=PublishError::Budget;break;
+                case BuildError::Topology:out.error=PublishError::Topology;break;
+                default:out.error=PublishError::Invalid;break;
+                }
+                return out;
+            }
+            next->derived_[key]=std::move(c.value);
+        }
+        size_t runs=0;
+        for(const auto& item:next->derived_){
+            if(item.second->runs.size()>limits_.totalRuns-runs){out.error=PublishError::Budget;return out;}
+            runs+=item.second->runs.size();
+        }
+        next->tx_=tx;next->tick_=tick;
+        out.prepared.base_=std::move(base);out.prepared.next_=std::move(next);out.prepared.owner_=this;
+        out.error=PublishError::None;return out;
+    }
+    // Call ONLY at the coordinator's tick boundary, before any consumer steps.
+    // Atomicity here covers canonical data + derived descriptors, NOT external solver installation.
+    PublishError commit(const Prepared& p,uint64_t currentTick){
+        if(p.owner_!=this||!p.base_||!p.next_)return PublishError::Invalid;
+        auto expected=read();
+        if(expected==p.next_)return PublishError::AlreadyCommitted;
+        if(currentTick!=p.next_->tick_)return PublishError::WrongTick;
+        if(expected!=p.base_)return PublishError::Conflict;
+        return std::atomic_compare_exchange_strong(&current_,&expected,p.next_)?
+            PublishError::None:PublishError::Conflict;
+    }
+};
+} // namespace pwg::field

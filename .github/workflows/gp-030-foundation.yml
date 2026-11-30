@@ -1,0 +1,24 @@
+name: GP-030 portable foundation
+on:
+  push:
+    branches: [work/gp-030-astra]
+    paths:
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/**'
+      - 'Tools/GP-030/**'
+      - '.github/workflows/gp-030-foundation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-030 -B build-gp030 -DPWG030_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+      - run: cmake --build build-gp030 --config Debug --parallel 2
+      - run: ctest --test-dir build-gp030 -C Debug --output-on-failure
