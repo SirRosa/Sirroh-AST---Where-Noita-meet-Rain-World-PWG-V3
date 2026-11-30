@@ -1,24 +1,26 @@
 diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 --- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 +++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
-@@ -6,5 +6,9 @@
+@@ -6,5 +6,11 @@
  #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
  #include "SandboxPanel/PWGv3FixtureBlock.h"
  #include "InputKeyEventArgs.h"
 +#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
 +#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 +#include "ImageUtils.h"
++#include "Framework/Application/SlateApplication.h"
++#include "EnhancedActionKeyMapping.h"
 +#endif
  #include "Camera/CameraActor.h"
  #include "Components/CapsuleComponent.h"
-@@ -121,5 +125,6 @@
+@@ -121,5 +127,6 @@
  #endif
  }
  #include "Instrumentation/PWGv3Measurement.inl"
 +#include "Instrumentation/PWGv3AutoNative.inl"
  
  static bool IsLegacyDiagnostic()
-@@ -164,8 +169,16 @@
+@@ -164,8 +171,16 @@
          { Reason = TEXT("wrong_game_instance"); return false; }
      }
 +    if (FParse::Param(FCommandLine::Get(), TEXT("PWGv3AutoNative")))
@@ -35,7 +37,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
  // The server gate is stricter than the path-only predicate (net mode, probe, class).
  // On clients, never treat a server/standalone role flag as a local client context.
  static bool CanRunController(const UWorld* World)
-@@ -355,7 +368,14 @@
+@@ -355,7 +370,14 @@
      PrimaryActorTick.bCanEverTick = true;
  }
  void APWGv3SandboxController::BeginPlay()
@@ -50,7 +52,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
      Super::BeginPlay();
      if (!CanRunController(GetWorld()))
      {
-@@ -369,6 +389,9 @@
+@@ -369,6 +391,9 @@
      if (IsLocalController())
      {
 -        SetInputMode(FInputModeGameOnly());
@@ -61,7 +63,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
          SetControlRotation(FRotator(0,-90,0));
          AttachFixtureCamera();
          if (GetNetMode() == NM_Client) bClientProbe = PhysicalProbe();
-@@ -431,6 +454,9 @@
+@@ -431,6 +456,9 @@
      Super::SetPawn(InPawn);
  }
  void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -71,7 +73,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 +#endif
      PWGv3E::End(this);
      CloseSandboxPanel();
-@@ -438,6 +464,9 @@
+@@ -438,6 +466,9 @@
      Super::EndPlay(EndPlayReason);
  }
  void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged)
@@ -81,7 +83,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 +#endif
      bLoggedReady = false;
      bPilotReadyPublished = false;
-@@ -544,6 +573,13 @@
+@@ -544,6 +575,13 @@
      UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_REMOTE_MUTATION_DENIED count=%d"),GS->PhysicsDeniedRequests);
  }
  bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
@@ -95,7 +97,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 +#endif
      if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
          return Super::InputKey(Params);
-@@ -739,6 +775,31 @@
+@@ -739,6 +777,31 @@
          !IsLegacyDiagnostic() && CanRunController(GetWorld()))
          SetControlRotation(FRotator(0,-90,0));
 +#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
@@ -119,7 +121,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 +            PublishedReadyEpoch==AGS->ReadyEpoch&&ObservedWriterPawnEpoch==APS->PawnEpoch&&ObservedWriterReadyEpoch==AGS->ReadyEpoch&&
 +            APS->PawnEpoch>0&&!APS->ConnectionId.IsEmpty()&&LastState.IsValid()&&PWGv3Auto::Fresh(Sequence);
 +        PWGv3Auto::Tick(this,Ready,Sequence,APS?APS->ConnectionId+TEXT(":")+FString::FromInt(APS->PawnEpoch):FString(),
-+            APS?APS->PawnEpoch:0,AGS?AGS->ReadyEpoch:0);
++            APS?APS->PawnEpoch:0,AGS?AGS->ReadyEpoch:0,Cast<UEnhancedPlayerInput>(PlayerInput),EI);
 +        }
 +    }
 +#endif
@@ -127,7 +129,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
      if (!IsLocalController() || IsLegacyDiagnostic()) return;
      // E1: observe every active capture frame; revalidate the isolation gate at each request poll.
      if (PWGv3E::ShouldTick())
-@@ -923,5 +984,8 @@
+@@ -923,5 +986,8 @@
              InputChain->SetNumberField(TEXT("mover_input_type"), int32(Cmd->GetMoveInputType()));
          }
      State->SetObjectField(TEXT("input_chain"), InputChain);
@@ -136,7 +138,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
 +#endif
      if (Fix001Diagnostic() && P && M)
      {
-@@ -1030,4 +1094,7 @@
+@@ -1030,4 +1096,7 @@
      LastState = MakeShared<FJsonObject>(*J);
      const bool bStatePublished = AtomicJson(Dir, TEXT("state.json"), J);
 +#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
@@ -152,7 +154,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs b/Plugins/AST
          }
          PrivateDependencyModuleNames.AddRange(new[] { "Mover", "GameplayTags", "EnhancedInput", "Json", "InputCore", "RHI" });
 +        if (Target.bBuildEditor && Target.Platform == UnrealTargetPlatform.Win64)
-+            PrivateDependencyModuleNames.Add("ApplicationCore");
++            PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "Slate", "SlateCore" });
      }
  }
 diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoProtocol.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoProtocol.h
@@ -205,7 +207,7 @@ diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3Aut
 new file mode 100644
 --- /dev/null
 +++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoNative.inl
-@@ -0,0 +1,305 @@
+@@ -0,0 +1,320 @@
 +// Proposed development-only adapter. Included in SandboxGameMode.cpp.
 +#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
 +#include "PWGv3AutoProtocol.h"
@@ -252,6 +254,10 @@ new file mode 100644
 +           Attempt()<1||Attempt()>99||!NoReparse(Dir()))return false;
 +        if(!FParse::Param(FCommandLine::Get(),TEXT("RenderOffScreen"))||
 +           !FParse::Param(FCommandLine::Get(),TEXT("d3d12"))||
++           !FParse::Param(FCommandLine::Get(),TEXT("windowed"))||
++           !FParse::Param(FCommandLine::Get(),TEXT("unattended"))||
++           !FParse::Param(FCommandLine::Get(),TEXT("nosplash"))||
++           FParse::Param(FCommandLine::Get(),TEXT("fullscreen"))||
 +           FParse::Param(FCommandLine::Get(),TEXT("nullrhi")))return false;
 +        auto J=Read(Dir()/TEXT("proof.json"));
 +        return J&&Number(*J,TEXT("version"),1)&&Eq(*J,TEXT("status"),TEXT("PILOT_APPROVED"))&&
@@ -419,12 +425,12 @@ new file mode 100644
 +    }
 +    S.LastCapture=Finished;PublishAck(PC,T,J);
 +}
-+static void Tick(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,const FString& PawnId,int32 PawnEpoch,int32 ReadyEpoch){
++static void Tick(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,const FString& PawnId,int32 PawnEpoch,int32 ReadyEpoch,const UEnhancedPlayerInput* EP,const UEnhancedInputComponent* EI){
 +    if(!Requested()||!IsInGameThread()||!PC->IsLocalController())return;
 +    if(S.Owner.IsValid()&&S.Owner.Get()!=PC){Stop(S.Owner.Get(),TEXT("second_local_controller"),true);return;}
 +    if(!S.Owner.IsValid())S.Owner=PC;
 +    auto* LP=PC->GetLocalPlayer();auto* V=PC->GetWorld()?PC->GetWorld()->GetGameViewport():nullptr;
-+    Ready=Ready&&Proof()&&Fresh(StateSeq)&&GDynamicRHI&&FString(GDynamicRHI->GetName()).Equals(TEXT("D3D12"),ESearchCase::IgnoreCase)&&LP&&V&&V->Viewport&&PC->GetWorld()->GetGameInstance()&&PC->GetWorld()->GetGameInstance()->GetLocalPlayers().Num()==1;
++    Ready=Ready&&Proof()&&Fresh(StateSeq)&&FSlateApplication::IsInitialized()&&FSlateApplication::Get().IsRenderingOffScreen()&&GDynamicRHI&&FString(GDynamicRHI->GetName()).Equals(TEXT("D3D12"),ESearchCase::IgnoreCase)&&LP&&V&&V->Viewport&&PC->GetWorld()->GetGameInstance()&&PC->GetWorld()->GetGameInstance()->GetLocalPlayers().Num()==1;
 +    if(V&&S.View.Get()!=V){
 +        if(auto* Old=S.View.Get())Old->OnEndDraw().Remove(S.DrawHook);
 +        S.View=V;S.DrawHook=V->OnEndDraw().AddLambda([](){++S.DrawCount;S.DrawFrame=int64(GFrameCounter);});
@@ -470,11 +476,21 @@ new file mode 100644
 +    if(C.op=="cancel"){ReleaseAll(PC,TEXT("cancel"));Reason=TEXT("cancelled");}
 +    else{
 +        const FKey K=ToKey(C.key);
-+        if(C.op=="release"){
++        bool Bound=false;
++        if(EP&&EI)for(const auto& Mapping:EP->GetEnhancedActionMappingsView()){
++            if(Mapping.Key!=K||!Mapping.Action)continue;
++            for(const auto& Binding:EI->GetActionEventBindings()){
++                if(Binding&&Binding->GetAction()==Mapping.Action.Get()){Bound=true;break;}
++            }
++            if(Bound)break;
++        }
++        if(C.op!="release"&&!Bound){Accepted=false;Reason=TEXT("key_not_bound_to_pawn_action");Stop(PC,Reason,true);}
++        else if(C.op=="release"){
 +            if(auto* H=S.Held.Find(K)){
 +                Accepted=Event(PC,K,H->Device,false);
 +                if(!Accepted){Event(PC,K,H->Device,false,true);Reason=TEXT("viewport_release_rejected");S.bFatal=true;}
 +                S.Held.Remove(K);
++                if(!Accepted)ReleaseAll(PC,TEXT("viewport_release_rejected"));
 +            }else{Accepted=false;Reason=TEXT("not_held");}
 +        }else if(auto* H=S.Held.Find(K)){
 +            if(C.op=="press"){Accepted=false;Reason=TEXT("already_held");}
@@ -507,7 +523,8 @@ new file mode 100644
 +    J->SetNumberField(TEXT("frame"),double(GFrameCounter));J->SetNumberField(TEXT("draw_count"),S.DrawCount);
 +    J->SetBoolField(TEXT("fault"),S.bFatal);J->SetStringField(TEXT("last_reason"),S.LastReason);
 +    J->SetBoolField(TEXT("last_viewport_handled"),S.bViewportHandled);
-+    J->SetBoolField(TEXT("last_controller_route_observed"),S.bReachedController);return J;
++    J->SetBoolField(TEXT("last_controller_route_observed"),S.bReachedController);
++    J->SetBoolField(TEXT("slate_offscreen"),FSlateApplication::IsInitialized()&&FSlateApplication::Get().IsRenderingOffScreen());return J;
 +}
 +}
 +#endif
