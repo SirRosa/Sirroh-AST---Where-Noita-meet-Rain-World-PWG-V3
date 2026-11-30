@@ -40,6 +40,8 @@ struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relat
 struct PairContact{float minSepCm=0,impulse=0;int points=0;};
 struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
+// Authority-validated capsule admission descriptor; no native handles on the wire.
+struct PawnAdmission{Key key{};XZ position{},velocity{};float radius=0,halfHeight=0,mass=0;};
 struct Query{bool hit=false;XZ point{},normal{};float fraction=0;};
 inline Query castPair(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform xa,b2Transform xb,XZ delta){
     b2ShapeCastPairInput in{};in.proxyA=a;in.proxyB=b;in.transform=b2InvMulTransforms(xa,xb);
@@ -192,8 +194,10 @@ private:
 public:
     bool box(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0,bool noContacts=false){return frame==0&&createBox(k,p,half,mass,lock,friction,noContacts);}
     std::vector<Event> pendingEvents()const{auto out=pending;std::sort(out.begin(),out.end());return out;}
-    bool capsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){
-        if(poisoned||frame!=0||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||!std::isfinite(halfHeightCm)||!std::isfinite(mass)||radiusCm<1||halfHeightCm-radiusCm<1||mass<=0)return false;
+    bool capsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){return frame==0&&createCapsule(k,p,radiusCm,halfHeightCm,mass);}
+private:
+    bool createCapsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){
+        if(poisoned||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||!std::isfinite(halfHeightCm)||!std::isfinite(mass)||radiusCm<1||halfHeightCm-radiusCm<1||mass<=0)return false;
         auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position=meters(p);d.motionLocks.angularZ=true;d.enableSleep=false;d.enableContactRecycling=false;
         auto b=b2CreateBody(w,&d);float r=radiusCm*.01f,h=(halfHeightCm-radiusCm)*.01f;
         b2Capsule c{{0,-h},{0,h},r};auto s=b2DefaultShapeDef();s.density=mass/(4*r*h+3.14159265358979323846f*r*r);s.material.friction=0;s.enableContactEvents=true;
@@ -250,7 +254,10 @@ public:
     }
     ContactView ground(Key k)const{auto b=nativeBody(k);if(!b2Body_IsValid(b))return {};auto s=support(b);if(B2_IS_NULL(s.body))return {};return {s.key,cm(s.point),cm(b2Body_GetWorldPointVelocity(s.body,s.point)),s.normal.y,s.impulse,s.normal.x};}
     XZ pointVelocity(Key k,XZ worldPoint)const{return cm(b2Body_GetWorldPointVelocity(nativeBody(k),meters(worldPoint)));}
-    bool setPawn(Key k){auto b=nativeBody(k);if(poisoned||frame!=0||intents.size()>=8||intentFor(k)||!b2Body_IsValid(b)||b2Body_GetType(b)!=b2_dynamicBody||!b2Body_GetMotionLocks(b).angularZ)return false;intents.push_back({k});std::sort(intents.begin(),intents.end(),[](auto& a,auto& b){return a.pawn.id<b.pawn.id;});return true;}
+    bool setPawn(Key k){return frame==0&&attachPawn(k);}
+private:
+    bool attachPawn(Key k){auto b=nativeBody(k);if(poisoned||intents.size()>=8||intentFor(k)||!b2Body_IsValid(b)||b2Body_GetType(b)!=b2_dynamicBody||!b2Body_GetMotionLocks(b).angularZ)return false;intents.push_back({k});std::sort(intents.begin(),intents.end(),[](auto& a,auto& b){return a.pawn.id<b.pawn.id;});return true;}
+public:
     // Cold predictor restores the prior held bit from the frame-bound seed.
     // No position or velocity is altered by this initialization.
     bool seedJumpHeld(Key k,bool held){auto* i=intentFor(k);if(poisoned||frame!=0||!i)return false;i->jumpHeld=held;return true;}
@@ -293,6 +300,37 @@ public:
         auto ordered=keys;std::sort(ordered.begin(),ordered.end(),[](auto a,auto b){return a.id<b.id;});
         events=confirm(frame);
         for(auto k:ordered)if(!remove(k)){poisoned=true;return false;}
+        history.clear();bytes=0;
+        if(!capture()){poisoned=true;return false;}
+        return true;
+    }
+    // Late join is a topology/history boundary, not a step or a resurrection.
+    // Validate the actual requested pose against every supported body before
+    // mutation; reject penetrating, unknown or invalid shapes without changing state.
+    bool joinPawn(uint64_t at,const PawnAdmission& a,std::vector<Event>& events){
+        if(poisoned||at!=frame||intents.size()>=8||!newKey(a.key)||!finite(a.position)||!finite(a.velocity)||
+            !std::isfinite(a.radius)||!std::isfinite(a.halfHeight)||!std::isfinite(a.mass)||
+            a.radius<1||a.halfHeight-a.radius<1||a.halfHeight>1000||a.mass<=0||a.mass>500||
+            std::hypot(a.velocity.x,a.velocity.z)>10000)return false;
+        float r=a.radius*.01f,h=(a.halfHeight-a.radius)*.01f;
+        const b2Capsule c{{0,-h},{0,h},r};const b2Transform x{meters(a.position),b2MakeRot(0)};
+        for(const auto& record:records){
+            if(B2_IS_NULL(record.body))continue;
+            if(!b2Shape_IsValid(record.shape))return false;
+            const auto y=b2Body_GetTransform(record.body);const auto s=record.shape;
+            b2LocalManifold m{};
+            switch(b2Shape_GetType(s)){
+            case b2_polygonShape:{auto p=b2Shape_GetPolygon(s);m=b2CollidePolygonAndCapsule(&p,&c,b2InvMulTransforms(y,x));break;}
+            case b2_capsuleShape:{auto p=b2Shape_GetCapsule(s);m=b2CollideCapsules(&p,&c,b2InvMulTransforms(y,x));break;}
+            case b2_circleShape:{auto p=b2Shape_GetCircle(s);m=b2CollideCapsuleAndCircle(&c,&p,b2InvMulTransforms(x,y));break;}
+            case b2_segmentShape:{auto p=b2Shape_GetSegment(s);m=b2CollideSegmentAndCapsule(&p,&c,b2InvMulTransforms(y,x));break;}
+            default:return false;
+            }
+            for(int i=0;i<m.pointCount;++i)if(m.points[i].separation<-.005f)return false;
+        }
+        events=confirm(frame);
+        if(!createCapsule(a.key,a.position,a.radius,a.halfHeight,a.mass)||!attachPawn(a.key)){poisoned=true;return false;}
+        b2Body_SetLinearVelocity(nativeBody(a.key),meters(a.velocity));
         history.clear();bytes=0;
         if(!capture()){poisoned=true;return false;}
         return true;

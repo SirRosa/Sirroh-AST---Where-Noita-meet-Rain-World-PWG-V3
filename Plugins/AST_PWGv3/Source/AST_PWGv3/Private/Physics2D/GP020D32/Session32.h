@@ -55,6 +55,14 @@ public:
         std::erase_if(players,[&](auto k){return std::find(keys.begin(),keys.end(),k)!=keys.end();});
         confirmed=at;journal.clear();return true;
     }
+    bool join(uint64_t at,const PawnAdmission& a,std::vector<Event>& events){
+        if(!healthy()||at!=world.tick()||players.size()>=8||a.key.epoch!=epoch||
+            std::find(players.begin(),players.end(),a.key)!=players.end())return false;
+        if(!world.joinPawn(at,a,events)){if(!world.healthy())failed=true;return false;}
+        players.push_back(a.key);std::sort(players.begin(),players.end(),[](auto l,auto r){return l.id<r.id;});
+        confirmed=at;journal.clear();return true;
+    }
+    const std::vector<Key>& members()const{return players;}
     // An authorized fixture reset seals this session at the last completed
     // common frame. No integration step and no reuse of its command journal.
     bool seal(uint64_t at,std::vector<Event>& events){
