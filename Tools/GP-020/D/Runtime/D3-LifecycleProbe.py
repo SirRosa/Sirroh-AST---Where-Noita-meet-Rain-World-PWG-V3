@@ -114,6 +114,23 @@ def mp():
     close(h)
 '''
 src=src[:i]+scenario+src[j:]
+# Actual visible launch is the only point that may steal focus. Notify
+# immediately before Popen, not during staging/preprobes. No global input.
+needle='dst=F/"gp020p2_manual_probe.py";'
+assert src.count(needle)==1
+patch=r"""s=rep(s,'    with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))',
+'''    voice("GP zero dwadziescia D trzy. Teraz uruchamiam okno Unreal do testu polaczenia. Pusc klawiature i mysz.")
+    time.sleep(2)
+    require(idle_ms()>=1500,"operator input active before visible launch")
+    with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))''')
+s=rep(s,'    q["initial"]=wait(q,lambda s:c_ready(q,s),240)',
+'''    try:
+        q["initial"]=wait(q,lambda s:c_ready(q,s),240)
+    finally:
+        try:voice("GP zero dwadziescia D trzy. Nie przejmuje sterowania. Mozesz korzystac z komputera.")
+        except Exception as e:log("desktop_release_voice_failure",error=str(e))''')
+"""
+src=src.replace(needle,patch+needle)
 # Disable obsolete optional manual-only fallback; no numeric resource veto.
 assert '["physical_available"]<' not in src and '["commit_headroom"]<' not in src
 assert "reset(h,[h,c]" not in src
