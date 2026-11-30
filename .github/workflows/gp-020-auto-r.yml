@@ -1,0 +1,44 @@
+name: GP-020-AUTO-R focus-policy regression
+on:
+  push:
+    branches: [work/gp-020-auto-r]
+    paths:
+      - 'Tools/GP-020-AUTO/Integration/focus_policy.py'
+      - 'Tools/GP-020-AUTO/Integration/win_contained.py'
+      - 'Tools/GP-020-AUTO/Integration/native_session.py'
+      - 'Tools/GP-020-AUTO/Integration/preprobe.py'
+      - 'Tools/GP-020-AUTO/Integration/transport.py'
+      - 'Tools/GP-020-AUTO/Integration/test_focus_policy.py'
+      - '.github/workflows/gp-020-auto-r.yml'
+permissions:
+  contents: read
+jobs:
+  focus-policy:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: AUTO-R changed behavior only (synthetic window events; real owned Job)
+        shell: bash
+        env:
+          AUTO_R_ARTIFACTS: ${{ runner.temp }}/auto-r-evidence
+        run: |
+          set -o pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$AUTO_R_ARTIFACTS"
+          python -m py_compile Tools/GP-020-AUTO/Integration/{focus_policy,win_contained,native_session,preprobe,transport,test_focus_policy}.py
+          python -m unittest discover -s Tools/GP-020-AUTO/Integration -p 'test_focus_policy.py' -v 2>&1 | tee "$AUTO_R_ARTIFACTS/tests.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-r-${{ github.sha }}
+          path: ${{ runner.temp }}/auto-r-evidence
+          if-no-files-found: warn
+          retention-days: 7

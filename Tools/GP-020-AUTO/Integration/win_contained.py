@@ -227,7 +227,11 @@ class VisibilityAudit:
             try:self.owner.emergency()
             except Exception:pass
         finally:
-            for h in hooks:self.u.UnhookWinEvent(h)
+            for h in hooks:
+                if not self.u.UnhookWinEvent(h):
+                    if self.fault is None:self.fault="UnhookWinEvent failed"
+                    try:self.owner.emergency()
+                    except Exception:pass
             self.ready.set()
     def start(self):
         self.thread=threading.Thread(target=self._thread,daemon=True);self.thread.start()

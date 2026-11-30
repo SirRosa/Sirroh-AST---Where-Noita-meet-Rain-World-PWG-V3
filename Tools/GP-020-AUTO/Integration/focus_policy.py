@@ -30,7 +30,8 @@ class FocusLedger:
             self.rows[key]={"event":event,"pid":pid,"hwnd":hwnd,"count":1,
                 "first_utc":stamp,"last_utc":stamp,"first_ns":now,"last_ns":now}
         else:self.dropped+=1
-        if event=="foreground_left_owned":self.last_loss={"pid":pid,"hwnd":hwnd,"ns":now,"utc":stamp}
+        if event=="foreground_left_owned":self.last_loss={"pid":pid,"hwnd":hwnd,"ns":now,"utc":stamp,
+            "owned_focus_count":self.counts["foreground_event"]+self.counts["foreground_poll"],"unknown_samples":self.unknown}
     def record(self,pid,hwnd,event):
         with self.lock:self._record(pid,hwnd,event)
     def poll_foreground(self,owned,known):
@@ -78,7 +79,9 @@ def validate_audit(z,mode):
         require((isinstance(z.get(k),str) and bool(z[k])) if total else z.get(k) is None,"audit observation timestamps")
     loss=z.get("last_focus_loss")
     if counts["foreground_left_owned"]:
-        require(isinstance(loss,dict) and set(loss)=={"pid","hwnd","ns","utc"} and all(type(loss[k]) is int and loss[k]>0 for k in ("pid","hwnd","ns")) and isinstance(loss["utc"],str) and bool(loss["utc"]),"focus-loss evidence")
+        require(isinstance(loss,dict) and set(loss)=={"pid","hwnd","ns","utc","owned_focus_count","unknown_samples"} and all(type(loss[k]) is int and loss[k]>0 for k in ("pid","hwnd","ns")) and isinstance(loss["utc"],str) and bool(loss["utc"])
+            and type(loss["owned_focus_count"]) is int and 0<loss["owned_focus_count"]<=counts["foreground_event"]+counts["foreground_poll"]
+            and type(loss["unknown_samples"]) is int and loss["unknown_samples"]>=0,"focus-loss evidence")
     else:require(loss is None,"unexpected focus-loss evidence")
     require(mode==TOLERATED or total==0,"strict policy observed exposure")
     return z
@@ -96,6 +99,12 @@ def preprobe_audit_check(z,v,c,role,spec):
         and v.get("production_saves_match") is True,"preprobe audit identity/policy")
     for k in ("approval_sha256","config_sha256"):
         require(isinstance(z.get(k),str) and len(z[k])==64 and all(ch in "0123456789abcdef" for ch in z[k]),"preprobe approval/config hash")
+def preprobe_audit_record(vis,c,role,v,result_sha):
+    z={**vis,"stage":"preprobe","run_id":c["run_id"],"role":role,"pid":v["pid"],
+       "build_id":c["build"]["id"],"approval_sha256":v["preprobe_approval_sha256"],
+       "config_sha256":v["preprobe_config_sha256"],"observation_scope":"preprobe_pair_session","result_sha256":result_sha}
+    preprobe_audit_check(z,v,c,role,{"result_sha256":result_sha});return z
+
 def case_focus(case,pid,before,after,raw):
     # Conservative: a complete positive native oracle AFTER a sampled natural owned->foreign transition,
     # same role, fresh non-owned foreground polls, no observed re-entry/unknown sample.
@@ -103,6 +112,7 @@ def case_focus(case,pid,before,after,raw):
     loss=before["last_loss"];positive=case["kind"] in ("gait","move","jump","contact")
     covered=bool(loss and loss["pid"]==pid and loss==after["last_loss"] and loss["ns"]<=before["ns"]
         and before["foreground"]==after["foreground"]=="nonowned"
+        and before["owned_focus_count"]==loss["owned_focus_count"] and before["unknown_samples"]==loss["unknown_samples"]
         and before["ns"]-before["last_poll_ns"]<=250_000_000 and after["ns"]-after["last_poll_ns"]<=250_000_000
         and after["last_poll_ns"]>=before["ns"] and after["poll_samples"]>before["poll_samples"]
         and after["owned_focus_count"]==before["owned_focus_count"] and after["unknown_samples"]==before["unknown_samples"])

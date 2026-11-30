@@ -9,7 +9,7 @@ from b2_bridge import MAP, SCENARIOS, scoped, full_pair, probe_records, retry_re
 from b2_runtime import B2Run, UI, UI_BLOB
 from harness import Run
 from win_contained import PassiveFiles, OwnedNative, VisibilityAudit
-from focus_policy import config_policy, review_policy, preprobe_audit_check, case_focus, focus_report, audit_ok
+from focus_policy import config_policy, review_policy, preprobe_audit_check, preprobe_audit_record, case_focus, focus_report, audit_ok
 
 DLL="Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
 SOURCE="Plugins/AST_PWGv3/Source/AST_PWGv3/"

@@ -94,9 +94,7 @@ def run(c,project,engine,approval,sha):
         if status=="COMPLETE_SCOPED":
             # Publish verified marker only after BOTH clean exits, final audit and protection.
             for role,ev,v in rows:
-                publish(ev/"visibility-audit.json",{**vis,"stage":"preprobe","run_id":c["run_id"],"role":role,"pid":v["pid"],
-                    "build_id":c["build"]["id"],"approval_sha256":sha,"config_sha256":canonical_hash(c),
-                    "observation_scope":"preprobe_pair_session","result_sha256":digest(ev/"probe-result-private.json")})
+                publish(ev/"visibility-audit.json",preprobe_audit_record(vis,c,role,v,digest(ev/"probe-result-private.json")))
                 publish(ev/"verified.json",v)
                 manifest[role+":1"]={"directory":str(ev.relative_to(project)),
                     "verified_sha256":digest(ev/"verified.json"),"result_sha256":digest(ev/"probe-result-private.json"),
