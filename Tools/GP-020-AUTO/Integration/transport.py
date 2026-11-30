@@ -149,6 +149,11 @@ class Wire:
 
 def pos(s,axis="x"):return s["state"]["position_cm"][axis]
 def speed(s):return abs(s["state"]["velocity_cm_s"]["x"])
+# Observed in FIX-001 MP raw samples with exact pinned AST assets.
+# Named values remain accepted for the explicit wire fixture only.
+GAIT_ENUMS={"Walk":"NewEnumerator0","Run":"NewEnumerator1","Sprint":"NewEnumerator2"}
+def gait_matches(value,expected,scope):
+    return value==GAIT_ENUMS[expected] if scope=="UE_NATIVE_PILOT" else value==expected
 def key_down(s,key):return s["state"]["input_chain"]["key_"+key.lower()]
 def stopped(s):
     st=s["state"]
@@ -245,8 +250,8 @@ class Scenario:
             else:cond("directional displacement",dx,direction*dx>1)
             if kind=="gait":
                 target=c["target"];near=[s for s in active if s["state"]["grounded"] and abs(speed(s)-target)<=target*.05
-                    and c["gait"].lower() in s["state"]["fix001"]["gait"].lower()
-                    and c["gait"].lower() in s["state"]["fix001"]["anim_gait"].lower()]
+                    and gait_matches(s["state"]["fix001"]["gait"],c["gait"],self.scope)
+                    and gait_matches(s["state"]["fix001"]["anim_gait"],c["gait"],self.scope)]
                 distinct={s["seq"]:speed(s) for s in near}
                 cond("settled gait/anim samples +/-5%",list(distinct.values()),len(distinct)>=3)
                 overrides=[]
