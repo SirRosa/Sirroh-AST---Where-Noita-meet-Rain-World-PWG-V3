@@ -43,7 +43,7 @@ ReMCP read-only; final local time 2026-11-30T07:43:33+01:00. All assets listed b
 - E06 hanging: one-point no-arms exports11,19,20; two-point no-arms exports11/12,22-24; arms variant exports15-20 and 36-40; two-point arms exports17-26 and 50-58. Both WithArms EventGraph ReceiveBeginPlay -> IfThenElse -> else BreakConstraint on PC_ConstrainHorizontal; condition LimitToHorizontal. No force-triggered break verified. PunchingBag AttachChainEnds CallFunction_0/9, ChildActor export5, end joints38/39, bag51. SwingingRamp exports11/20. Ram exports19/20,32.
 - E07 springs: SpringPad exports21/30/31, construction location/rotation calls; SpringBoard exports11/19/20. Static template evidence, no gameplay.
 - E08 GrappleLatchAnchor CallFunction_18/6/3 sets limits, endpoints and frame; CallFunction_0 bSimulate=false. GrappleLaunchAnchor CallFunction_0 true,1 AddForce,5 attaches cable. GrappleReel CallFunction_3/18, signed speed and FrameDeltaSeonds; CableLength independent slack. Stop graph CallFunction_6 BreakConstraint, anchor simulation false. Component templates5/872/906. HangingLamp CableConstraint89, shade101, CableVisuals4; construction SetLinearLimits from CableLength, separate visual length offset; BeginPlay sets reference frames.
-- E09 source integrity: exact hashes re-read for 18 selected local assets; no write to PPT/AST. All diagnostic outputs private in %TEMP%/GP020E-20261130-PPT. No full proprietary graph on GitHub.
+- E09 source integrity: exact hashes re-read for 19 selected local assets; no write to PPT/AST. All diagnostic outputs private in %TEMP%/GP020E-20261130-PPT. No full proprietary graph on GitHub.
 
 ### Private diagnostic tool integrity
 - inspect.py C773A9C6CF17957CD837EAB658F65F066E0A9149FC980566C83CDE3F8F249F5B
