@@ -29,8 +29,8 @@ const P::IBackend* SelectBackend(){
     if(WantsK()==WantsS())return nullptr; // exactly one immutable startup flag
     if(WantsK())return &P::SandboxK();
 #if PWGV3_WITH_BOX2D
-    static const P::Box2DQueries S=[](){P::Box2DQueries X;check(X.Replace(1,P::SandboxFixture()));return X;}();
-    return &S;
+    static const P::Box2DQueries S=[](){P::Box2DQueries X;if(!X.Replace(1,P::SandboxFixture()))Deny(TEXT("invalid_fixture"));return X;}();
+    return S.IsCurrent({1,1})?&S:nullptr;
 #else
     return nullptr; // S must never silently fall back to K
 #endif
