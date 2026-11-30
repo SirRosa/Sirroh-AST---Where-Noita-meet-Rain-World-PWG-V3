@@ -142,3 +142,7 @@ Szczegóły audytu i propozycja architektury: TheGreatPlan.md, sekcja 10. Nie s�
 
 ## GP-010 — G independent closure review
 - REF-GP010-17 — G b2df4080bb4e37e8ee68c252ef2b57679c715eac VERIFIED_SCOPED/PARTIAL, representative read-only independent review: CSV 6/6 (26,888 frames), production save hashes 3/3, candidate hash samples 3/3; gameplay collision, MP reconnect, SP restore and actual focus-loss evidence consistent within stated scope. No material new discrepancies. No runtime replay; NOT_RUN, justified as duplication. T01/T09/T10 safety blockers and T05–T08 limitations remain, BUG04/06/09 OPEN. GP-010 awaits explicit user acceptance with limitations. FIX-001 locomotion separate; previous movement PASS does not verify expected movement speed.
+
+## GP-010 acceptance and FIX-001
+- DEC-016 — GP-010 ACCEPTED_WITH_LIMITATIONS by user, preserve all historical FAIL/BLOCKED/NOT_RUN and BUG04/06/09 OPEN.
+- FIX-001 — OPEN locomotion animation/travel mismatch, report c25bd021879fcd4307d6833bc99c63f8d7375553. Reported 55 plateau165 cm/s with full Mover X, 35 clear forward sweeps; exported Walk165 Run375 Sprint585. Conductor independently confirmed v2 RefreshASTPossession exists, v3 lifecycle lacks it. Actual gait/cache/effective speed and causality UNCONFIRMED, no fix yet. Isolated Sandbox uses real AST pawn, Mover, animations and IMCs, not legacy PWG controller. Explicitly preserve AST contract rather than replace movement; authorized targeted execution, no GP-010 reopen.
