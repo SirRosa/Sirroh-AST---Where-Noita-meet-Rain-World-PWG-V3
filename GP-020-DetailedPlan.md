@@ -52,3 +52,6 @@ D delivered decision handoff, not verified D implementation. [Decision-01](Docs/
 
 ## 11. D Decision-02 — isolated migration and contact remediation
 Decision-01 rollback scope accepted; four contact FAILs preserved, overall CI red. [Decision-02](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-02.md) authorizes isolated versioned Box2D 3.2 development and contact fix with unchanged gates, app state/rollback contract and reviewable unapplied native AST hooks. Live 3.1.1 remains untouched, no local UE or shared asset edits, no ChaosMover switch. E preliminary graph-backed findings relayed without dependency. Exact final build evidence required before any proposed deployment. GP-020 OPEN; ragdoll gates remain.
+
+## 12. D Decision-03 — consolidated AST integration candidate
+Decision-02 accepted offline scoped (19/19 sample, 17/17 adapter per platform), not stage pass. [Decision-03](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-03.md) authorizes consolidated intended controller tests, opt-in 3.2 AST wrapper and refined unapplied native hook preparation on D branch/CI. No local build/UE until AUTO releases and fresh grant; no shared patch application yet. Native MP/Pendulum/ragdoll gates remain. No production backend decision or GP-030.
