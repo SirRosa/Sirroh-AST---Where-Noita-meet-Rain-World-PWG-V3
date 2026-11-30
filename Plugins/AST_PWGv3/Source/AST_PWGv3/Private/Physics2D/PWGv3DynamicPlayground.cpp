@@ -314,7 +314,7 @@ bool APWGv3DynamicPlayground::Activate(){
 #if PWGV3_WITH_BOX2D32
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||!Requested()||!HasAuthority()||bActive||bReference)return false;
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
-    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<=0||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
+    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
     try{Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->Init(*this,*GS)){Physics.Reset();return false;}Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}
     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_INIT %s"),UTF8_TO_TCHAR(E.what()));Physics.Reset();return false;}
     bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();return true;
