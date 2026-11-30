@@ -1,0 +1,12 @@
+AUTO-S2 raw log excerpts + archive verification
+https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46376291899
+job 141704470155 / tested 53de2b941e720d990a94141133c1b14e27e81b4d
+2026-11-30T07:46:45.2327563Z KERNEL32.dll
+2026-11-30T07:46:47.7195329Z S2_ENV {"original":{"station":"WinSta0","desktop":"Default","pid":8112,"session":2,"visible":true,"inheritable":false,"token_elevated":true},"input":"Default","parent_in_job":true,"token":{"elevated":true,"elevation_type":1,"linked_query":false,"linked_error":1312,"linked_ordinary":false}}
+2026-11-30T07:46:47.9306315Z S2_STATION (selected raw fields): exit_code=20; stages={"before-user32.txt":"LOAD","kernel-entry.txt":"ENTRY","load-user32-error.txt":"0000045A","load-user32-result.txt":"00000000"}; station_released=true; status=DIAGNOSTIC_COMPLETE; owned_remaining=[], cleanup_errors=[], owned_events=[], poll_samples=5, fault=null, thread_stopped=true.
+2026-11-30T07:46:47.9316071Z S2_DESKTOP {"route":"inactive_desktop","status":"BLOCKED","parent_in_job":true,"blocker":"Supervisor already in Job; nested Jobs with UI limits unsupported"}
+2026-11-30T07:46:47.9981582Z Process completed with exit code 1.
+Artifact 15356168412 downloaded and SHA256 MATCH 23616c9f71023500d906a7c661bdbe20055d8bb56908909582e30fce327f7648, bytes=4261, CRC PASS.
+Archive inspected: kernel-entry.txt ENTRY, before-user32.txt LOAD, load-user32-result.txt 00000000, load-user32-error.txt 0000045A; no actual station/desktop child files. dumpbin /imports: sole imported DLL KERNEL32.dll, functions GetEnvironmentVariableW/CreateFileA/FlushFileBuffers/WriteFile/CloseHandle/GetLastError/SetLastError/SetErrorMode/ExitProcess/GetCurrentThreadId/GetProcAddress/LoadLibraryW.
+station/suspended-preassign.json: inherited_job=true; station/suspended.json job_member=true (PID 5636, exact lpDesktop).
+summary.json: {"desktop":"BLOCKED","ordinary_token":"NOT_RUN","original_input_unchanged":true,"production":"NOT_ENABLED","sentinel_survived":true,"station":"DIAGNOSTIC_COMPLETE"}

@@ -1,0 +1,83 @@
+{
+  "task": "GP-020-AUTO-S2",
+  "assignment": "f52c6757441edc8aa1c77d151570320aa1e5a75e",
+  "base": "b4296c2e723b56fbd48d09d47f5fdc278ff604e8",
+  "tested": "53de2b941e720d990a94141133c1b14e27e81b4d",
+  "status": "BLOCKED_DIAGNOSTIC_COMPLETE",
+  "ci_budget": {
+    "used": 1,
+    "max": 2,
+    "remaining_not_used": true
+  },
+  "ci": {
+    "run": 46376291899,
+    "job": 141704470155,
+    "attempt": 1,
+    "raw_conclusion": "failure",
+    "artifact": {
+      "id": 15356168412,
+      "bytes": 4261,
+      "sha256": "23616c9f71023500d906a7c661bdbe20055d8bb56908909582e30fce327f7648",
+      "downloaded": true,
+      "rehash_match": true,
+      "zip_crc_pass": true
+    }
+  },
+  "route_A": {
+    "imports": [
+      "KERNEL32.dll"
+    ],
+    "entry": "PASS",
+    "before_user32": "PASS",
+    "load_user32": "FAIL",
+    "win32_error": 1114,
+    "hex": "0x45a",
+    "exit": 20,
+    "actual_child_identity": "NOT_RUN",
+    "root_cause": "UNDETERMINED",
+    "unchanged_acl": [
+      "0x2012b",
+      "0x200c7"
+    ],
+    "cleanup": "PASS_SCOPED",
+    "original_owned_events": [],
+    "poll_samples": 5,
+    "station_released": true
+  },
+  "route_B": {
+    "parent_in_job": true,
+    "inherited_child_job_confirmed_in_A": true,
+    "status": "BLOCKED_HOSTED_NESTED_JOB_UI_LIMITS",
+    "ui_limits_candidate": "0xdf",
+    "desktop_create": "NOT_RUN",
+    "ui_limits_apply": "NOT_RUN",
+    "child": "NOT_RUN",
+    "descendant": "NOT_RUN",
+    "decoy_denial": "NOT_RUN",
+    "positive_control": "NOT_RUN",
+    "production": "NOT_ENABLED"
+  },
+  "token": {
+    "elevated": true,
+    "elevation_type": 1,
+    "linked_query": false,
+    "linked_error": 1312,
+    "ordinary": "NOT_RUN"
+  },
+  "input_unchanged_at_checked_points": true,
+  "sentinel_survived": true,
+  "UE_build": "NOT_RUN",
+  "UE_runtime": "NOT_RUN",
+  "D3D12": "NOT_RUN",
+  "commandlet": "NOT_RUN",
+  "slots": {
+    "UE_BUILD": "DENIED",
+    "DESKTOP": "DENIED",
+    "LOCAL_ACCESS": "NONE"
+  },
+  "P": {
+    "source": "02cd4a51d3e6e07336b57dc006e870653fddd763",
+    "dll_sha256": "6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a",
+    "unchanged": true
+  }
+}
