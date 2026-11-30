@@ -1,0 +1,254 @@
+{
+  "task": "GP-020-AUTO-P continuation 02",
+  "status": "BLOCKED_PREFLIGHT_RESOURCE_AND_REVIEW",
+  "assignment": "a04e0b64f590e682ccce6a4a7633058c1f785502",
+  "slot_grant": "23f111142fde99eaf9e5d3a62b852f9a29b9a72d",
+  "runner": "029b451034da08889e81c4b9ea1c0edfd9f940ce",
+  "runner_tested": "c5163718229d1f1b988a37963e0766363efb09cc",
+  "compiled_source": "02cd4a51d3e6e07336b57dc006e870653fddd763",
+  "candidate_dll": "6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a",
+  "candidate_manifest_matches": "68/68",
+  "C_matches": "66/66",
+  "archive_byte_matches": "33/33",
+  "archive_timestamp_drift": {
+    "Intermediate/Build/Win64/AST_V1_18Editor/AST_V1_18Editor.deps": {
+      "actual": {
+        "mtime_ns": 1796022753357000000,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      "expected": {
+        "mtime_ns": 1796022753357449500,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      }
+    }
+  },
+  "original_files": 2984,
+  "original_drift": {
+    "Intermediate/Build/BuildRules/AST_V1_18ModuleRules.dll": {
+      "actual": {
+        "mtime_ns": 1796027002373832200,
+        "sha256": "37ea5f30f3c06b272fcef7b0d5aa1d67c78290bceba7d80d03df902f92f1918b",
+        "size": 8192
+      },
+      "expected": {
+        "mtime_ns": 1796008900821721900,
+        "sha256": "76b8bbc0c92a531d370881df20319daf90c21def25c1c3f2f7319ae54e02c18f",
+        "size": 7680
+      }
+    },
+    "Intermediate/Build/BuildRules/AST_V1_18ModuleRules.pdb": {
+      "actual": {
+        "mtime_ns": 1796027002373832200,
+        "sha256": "e4acaa9ffb9183eaea26ff1d6b8c1373824db695fef71f1056f214bbd5963fbe",
+        "size": 4580
+      },
+      "expected": {
+        "mtime_ns": 1796008900821721900,
+        "sha256": "e137f97a470762c9c2f4a2814d2fe0c48760fa2fe4a158491bba4ad8db0ebdc7",
+        "size": 4496
+      }
+    },
+    "Intermediate/Build/BuildRules/AST_V1_18ModuleRulesManifest.json": {
+      "actual": {
+        "mtime_ns": 1796027002431847000,
+        "sha256": "fec3611e2ae5031db9b3f69be0176323f8644a955dda2a53afd1ef87ac7f4755",
+        "size": 1300
+      },
+      "expected": {
+        "mtime_ns": 1796008900869045500,
+        "sha256": "fec3611e2ae5031db9b3f69be0176323f8644a955dda2a53afd1ef87ac7f4755",
+        "size": 1300
+      }
+    },
+    "Intermediate/Build/Win64/AST_V1_18Editor/AST_V1_18Editor.deps": {
+      "actual": {
+        "mtime_ns": 1796027016656349000,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      "expected": {
+        "mtime_ns": 1796015948210505200,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      }
+    },
+    "Intermediate/Build/Win64/AST_V1_18Editor/AST_V1_18Editor.uhtpath": {
+      "actual": {
+        "mtime_ns": 1796027016661350000,
+        "sha256": "b9950866199f520084b297e16a8b327a010e2f716cde716adbca5370fa706c4f",
+        "size": 83
+      },
+      "expected": {
+        "mtime_ns": 1796015948214532000,
+        "sha256": "b9950866199f520084b297e16a8b327a010e2f716cde716adbca5370fa706c4f",
+        "size": 83
+      }
+    },
+    "Intermediate/Build/Win64/AST_V1_18Editor/AST_V1_18Editor.uhtsettings": {
+      "actual": {
+        "mtime_ns": 1796027016661350000,
+        "sha256": "f56bf34de7bf79edecb55a93b29b04e4888949cb214ed360efbddab06c0b0e69",
+        "size": 13
+      },
+      "expected": {
+        "mtime_ns": 1796015948216577800,
+        "sha256": "f56bf34de7bf79edecb55a93b29b04e4888949cb214ed360efbddab06c0b0e69",
+        "size": 13
+      }
+    },
+    "Plugins/ASTCharacterFireBounce/Binaries/Win64/UnrealEditor.modules": {
+      "actual": {
+        "mtime_ns": 1796027042289630700,
+        "sha256": "06a6045df7751ac7e800e8b274a75592eba8b97b5be2c056b8388be521b85b9b",
+        "size": 122
+      },
+      "expected": {
+        "mtime_ns": 1796015968019334100,
+        "sha256": "06a6045df7751ac7e800e8b274a75592eba8b97b5be2c056b8388be521b85b9b",
+        "size": 122
+      }
+    },
+    "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor.modules": {
+      "actual": {
+        "mtime_ns": 1796027042289630700,
+        "sha256": "02f56b39ae524a206fb416ac3ce7229491194dde349d1c7dd4a65e4909f4c0a3",
+        "size": 160
+      },
+      "expected": {
+        "mtime_ns": 1796015968020334300,
+        "sha256": "02f56b39ae524a206fb416ac3ce7229491194dde349d1c7dd4a65e4909f4c0a3",
+        "size": 160
+      }
+    },
+    "Plugins/BlueprintAnalyzer/Binaries/Win64/UnrealEditor.modules": {
+      "actual": {
+        "mtime_ns": 1796027042290631200,
+        "sha256": "81f7d9c8392c89f8c15da14e306099e0c1fbccae7e3f613af108a5a3ed01efa6",
+        "size": 112
+      },
+      "expected": {
+        "mtime_ns": 1796015968020334300,
+        "sha256": "81f7d9c8392c89f8c15da14e306099e0c1fbccae7e3f613af108a5a3ed01efa6",
+        "size": 112
+      }
+    },
+    "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor.modules": {
+      "actual": {
+        "mtime_ns": 1796027042290631200,
+        "sha256": "dc096deaccee61eba13de2696cfca0089a5b9f26ccb9b4c570e0b38c88f19314",
+        "size": 174
+      },
+      "expected": {
+        "mtime_ns": 1796015968021334800,
+        "sha256": "dc096deaccee61eba13de2696cfca0089a5b9f26ccb9b4c570e0b38c88f19314",
+        "size": 174
+      }
+    }
+  },
+  "metadata_drift_count": 4,
+  "proposed_runtime_only_files": [
+    {
+      "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll",
+      "mtime_ns": 1796022806955798500,
+      "sha256": "6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a",
+      "size": 1308160,
+      "original_drift": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.pdb",
+      "mtime_ns": 1796022806966802700,
+      "sha256": "7e7ccb582b1da97440e1b02a08975b685f856f4845e8129b2456bcbcc704a8c3",
+      "size": 73035776,
+      "original_drift": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules",
+      "mtime_ns": 1796022807547024100,
+      "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "size": 96,
+      "original_drift": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "mtime_ns": 1796022230106622200,
+      "sha256": "16b9ee5afaf2b57142438adfb055ca9bc9978d2946bd8255aa89722db37d2ad6",
+      "size": 1537,
+      "original_drift": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoNative.inl",
+      "mtime_ns": 1796022230107623400,
+      "sha256": "04b729488be81f9b4c50a427d290fbbca9485db9d3326ecded94e90b4cf5a22d",
+      "size": 20347,
+      "original_drift": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3AutoProtocol.h",
+      "mtime_ns": 1796022230106622200,
+      "sha256": "c65a4c80233373be9e5a4c25fa55fe2a5da11ab16abb5029ff6ed9205b93d397",
+      "size": 1802,
+      "original_drift": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "mtime_ns": 1796022685767382800,
+      "sha256": "a054252e14a4c208089880bd41f82537538ab4a1208c6a779913d36d0ce27587",
+      "size": 69316,
+      "original_drift": false
+    }
+  ],
+  "review_config_canonical_sha256": "afc830884fefb35b12dc22107b016c921b9c316e5dc12a99ca418ab9df9f985e",
+  "review_status": "NOT_APPROVED",
+  "memory": {
+    "available_mib": 12407,
+    "commit_limit_bytes": 47089512448,
+    "committed_bytes": 34598244352,
+    "commit_headroom_bytes": 12491268096,
+    "proposed_job_private_bytes": 12884901888,
+    "minimum_free_physical_bytes": 4294967296,
+    "prior_per_role_private_commit_approx_GB": 11.5,
+    "MP_budget": "BLOCKED_UNCONFIRMED_HEADROOM"
+  },
+  "dependency": {
+    "status": "PASS",
+    "python": "3.12.10 x64",
+    "pillow": "11.3.0",
+    "wheel_sha256": "a6444696fce635783440b7f7a9fc24b3ad10a9ea3f0ab66c5905be1c19ccf17d",
+    "private_venv": true,
+    "global_install": false
+  },
+  "preprobes": "NOT_RUN",
+  "MP": "NOT_RUN",
+  "release": {
+    "C_count": 66,
+    "C_mismatch": [],
+    "DLL": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "UE_launch": "NOT_RUN",
+    "affected_count": 33,
+    "affected_mismatch": [],
+    "box2d": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+    "candidate_deployed": false,
+    "engine_match": true,
+    "idle": true,
+    "metadata_match": true,
+    "protected_match": true,
+    "runner_match": true,
+    "save_match": true,
+    "status": "PASS",
+    "writer_match": true
+  },
+  "slot": "RELEASED",
+  "desktop": "DENIED",
+  "evidence_root": "Saved/ChatGPT/PWGv3/GP-020-AUTO/20261130-AUTO-P01",
+  "evidence_sha256": {
+    "P02-preflight.json": "3a8eca31e32f14a3ea56581e33630fde93c948113797f2fb782086b956086432",
+    "P02-staged-runner.json": "276124b054f085560cda0481052456d88475a0d250648bbc6905e1068eec3887",
+    "P02-review/preConfig.PROPOSED.json": "d41a3e7310915d000492095befab326a24e173045f6ca041de866b5a869417ad",
+    "P02-review/baseline-C-current.NOT_APPROVED.json": "3e8cec6d25f01f5c90182db610202c2c36188e49ef0d1e1c89271ecf314759f4",
+    "P02-review/review-request.json": "6e59043f1f7518576b140ee2a4625bd7cfbceaa8269e324681b0871bf5011e88",
+    "P02-review/dependency.json": "e3be2c50bd50526de835fe90c4d02dbfcc5efdcc2a5749bae70453eee1a9c420",
+    "P02-review/release.json": "8e536002177d6110e3f5fc461194c0dae0639dd1e8ccb8b4340255d2ed706fc4"
+  }
+}
