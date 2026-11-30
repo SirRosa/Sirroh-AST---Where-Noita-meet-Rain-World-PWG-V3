@@ -18,7 +18,9 @@ static bool Hex(const FString& S,int32 N){
     for(TCHAR C:S)if(!((C>='0'&&C<='9')||(C>='a'&&C<='f')))return false;
     return true;
 }
-static FString Root(){return Canonical(FPaths::GetPath(FPaths::ProjectSavedDir()));}
+// ProjectSavedDir() ends in a slash in UE 5.8.1. Normalize before GetPath,
+// otherwise the leaf remains Saved and Attempt() is zero.
+static FString Root(){return FPaths::GetPath(Canonical(FPaths::ProjectSavedDir()));}
 static FString Dir(){return Root()/TEXT("auto-control");}
 static int64 Attempt(){return FCString::Atoi(*FPaths::GetCleanFilename(Root()));}
 static int64 UtcMs(){const auto T=FDateTime::UtcNow();return T.ToUnixTimestamp()*1000+T.GetMillisecond();}
