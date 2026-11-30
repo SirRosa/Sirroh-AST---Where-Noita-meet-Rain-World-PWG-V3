@@ -25,18 +25,18 @@ int main(){
     m=k.Move(r);Require(m.center.z>98&&!m.ground.hit,"jump intent no snap");
     r.center={0,250};r.velocity={0,-5000};r.dt=.05;
     m=k.Move(r);Require(Near(m.center.z,90.1)&&m.ground.hit&&Near(m.velocity.z,0),"continuous landing");
-    auto slope=S(3,{-200,0},{200,200});
+    auto slope=S(3,{-200,0},{200,200},2);
     Require(k.Replace(2,{slope}),"publish slope");
     h=k.Sweep({0,300},{0,-400},c,f,0,0);
     Require(h.hit&&Near(h.normal.x,-.4472136)&&Near(h.normal.z,.894427),"slope normal");
-    r.center={0,300-400*h.fraction};r.velocity={100,0};r.dt=.05;r.allowGroundSnap=true;r.previousSupport={3,1};
+    r.center={0,300-400*h.fraction};r.velocity={100,0};r.dt=.05;r.allowGroundSnap=true;r.previousSupport={3,2};
     m=k.Move(r);Require(m.ground.hit&&m.center.x>4.9&&m.center.z>r.center.z+2.4&&!m.iterationLimit,"slope walking");
-    auto left=S(4,{-31,0},{-31,500}),right=S(5,{31,0},{31,500});
+    auto left=S(4,{-31,0},{-31,500},3),right=S(5,{31,0},{31,500},3);
     Require(k.Replace(3,{left,right}),"narrow geometry");
     Require(!k.Sweep({0,100},{0,200},c,f,0,.05).hit,"pass width 62");
     right.b.x=right.a.x=28;right.key.revision=4;
     Require(k.Replace(4,{left,right})&&k.Overlap({0,100},c,f,0).hit,"blocked narrow width 59");
-    Require(!k.IsCurrent({5,1})&&k.IsCurrent({4,1}),"local handle invalidation");
+    Require(!k.IsCurrent({5,3})&&k.IsCurrent({4,3}),"local handle invalidation");
     auto platform=S(6,{-100,0},{100,0},5);platform.kind=BodyKind::Kinematic;platform.velocity={50,20};
     Require(k.Replace(5,{platform}),"moving support publish");
     r.center={0,90.1};r.velocity={0,0};r.dt=.05;r.time=0;r.allowGroundSnap=true;r.previousSupport={6,5};
@@ -44,6 +44,8 @@ int main(){
     auto altered=platform;altered.a.x=-200;
     Require(!k.Replace(6,{altered})&&k.IsCurrent({6,5}),"reject changed unchanged revision");
     Require(k.Replace(6,{})&&!k.IsCurrent({6,5})&&!k.Ray({0,200},{0,-400},f,0).hit,"remove support no ghost");
+    Require(!k.Replace(7,{platform}),"reject ABA reinsert");
+    platform.key.revision=7;Require(k.Replace(7,{platform})&&!k.IsCurrent({6,5})&&k.IsCurrent({6,7}),"reinsert fresh revision");
     // Pure collision workloads, not runtime/frame-time benchmarks.
     for(int count:{100,1000,10000}){
         std::vector<Segment> many;for(int i=0;i<count;i++)many.push_back(S(uint64_t(i+1),{double(i)*120,0},{double(i)*120+100,0}));
