@@ -1,0 +1,29 @@
+# GP-020-AUTO-R — scoped delivery
+**DELIVERED / PASS_SCOPED (hosted targeted regression only).** Branch work/gp-020-auto-r from immutable P final cb5f42189b80aa90b9b298171f8fb33383c48f1a; policy input AUTO-08 0ef9401fd7ab0e7dc5825602b39035ea7d00ebbd. Exact tested source c5163718229d1f1b988a37963e0766363efb09cc. No local computer access, UE build or run, desktop operations, S/S2 experiments, main modifications or repeat of accepted A/B/I/P/S tests. P native compiled source 02cd4a51d3e6e07336b57dc006e870653fddd763 and candidate DLL SHA256 6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a unchanged. Existing gait fix retained.
+
+## Narrow implementation
+- focus_policy.py: explicit strict_zero_event default and opt-in observed_focus_tolerated; validator binds review, operator acceptance and canonical config/approval/artifact hashes; schema v2 bounded passive observation ledger (128 aggregated event/PID/HWND keys, counts including overflow, timestamps, sampled visible spans, focus loss tracked only from owned to known non-owned foreground poll). No foreign PID/HWND/title/capture persisted. No false zero event or claim continuous visibility.
+- win_contained.py: strict default policy violation still immediately aborts owned Job. Tolerated focus/show/visible observations only record; true audit failure, timeout, cancellation, budget and original Job cleanup remain fatal. Ownership query uses current owned Job PID list, not exited PID cache. Hook teardown failure is an audit fault. No activation/OS input/show/hide/minimize or fallback.
+- native_session.py / preprobe.py: both stage configs/reviews/approvals bind same policy; old strict default config still strict, old audit v1 denied. Actual preprobe writer proof and clean exits unchanged; pair-session audit explicitly labeled, binds role/PID/run/build/result/config/approval hashes. New audit reader accepts healthy observed exposure only under matching approved relaxed mode. Existing independent readiness/ACK/state/lease, game-thread/Mover/input/peer/Slate/D3D12 and writer/metadata/protected-state/resource gates unchanged. No re-press/renew on fault, no lowered oracle. No native binary changes.
+- transport.py: gate_summary separates exposure, audit health, policy compliance, cleanup, and continuity. Strict event produces healthy audit, noncompliant policy, failed audit gate; real watchdog fault distinct. Positive same-role native oracle case completed AFTER natural sampled loss of owned foreground, fresh nonowned polls with no observed reacquisition/unknown sample, may be classified PASS_SCOPED_AFTER_OBSERVED_TRANSITION. Failure with exposure is correlation only. No observation is not proof of unfocused input. During-transition held input, modal identification, continuous visibility and actual concurrent user work are not proven.
+- I templates and I/Pilot link updated; R/Pilot.md exact revised instructions, no authorization or rebuild. Both stage reviews must be fresh. No source changes outside runner/tests/docs/CI.
+
+## Actual CI
+First run 46379226605 raw FAIL (module import path; zero actual behavior tests); fixed direct focus-policy import and standalone config fixture. Second run 46379354538 10/10 PASS. Final run 46379679824 / job 141715509681 / attempt1, 10/10 PASS, 4.997s, revalidated changed audit health/policy gate and affected behavior. No old suite run. Three downloaded ZIP archives SHA256 matched Actions metadata and CRC verified; exact records in Manifest.json. Final artifact includes tests.log and ten JSON files (including strict-report). Six real contained sleeping/heartbeat process fixtures with synthetic window events, no deliberate window creation or physical focus operation. Actual owned process termination/cleanup and sentinel checks, not real Unreal.
+
+| Changed behavior | Result |
+|---|---|
+| Strict default abort on observed owned event, no actual audit fault | PASS |
+| Relaxed observations retained, process remains alive and tick advances | PASS |
+| Independent deadline / cancellation / resource predicate / audit malfunction | 4/4 PASS |
+| Two-stage config, approval and review policy/hash mismatch denial | PASS |
+| Preprobe writer / game reader audit identity, healthy relaxed exposure, strict denial | PASS |
+| Bounded dedup/schema and overflow: 348 observations, 128 rows, 21 dropped | PASS |
+| Synthetic continuity report: no transition vs successful post-transition oracle vs failure | PASS |
+| Owned cleanup / unowned sentinel | 6/6 PASS |
+| Actual UE preprobe / MP / focus-loss held input / user concurrency | NOT_RUN |
+
+Hosted test mode injects synthetic owned PID/fake HWND observations through record_owned and pure ledger samples; no actual Windows focus transition. Fault/cancel/deadline/resource test uses real watchdog termination, but resource threshold is a fixture predicate, not actual RAM pressure. Strict report audit_healthy=true, policy_compliant=false, audit_gate_passed=false, fault=null. Relaxed actual job survives observed events and continues heartbeat; final exit1 is explicit owned cleanup, not program exit0. All six final owned_remaining=[] and cleanup_errors=[], sentinel survived. No claim real D3D12/input behavior, no launch approval.
+
+## Handoff
+Read R/Pilot.md; independent conductor review must validate actual exact local baseline, resources, archived P binary, engine/source/assets/argv and writer gates with the revised operator criterion; request fresh slot only after acceptance. Verify actual interpreter/Pillow locally as separate authorized preflight; not done in R. New exact runner manifest including focus_policy.py, separate preprobe/game policy/hash approvals. No old proof reuse; no implicit operator risk opt-in. If baseline diverged (D may have changed C), coordinate and preserve the then-agreed exact baseline rather than overwrite it. No recompile solely for this Python change. No further work or slot request by executor.

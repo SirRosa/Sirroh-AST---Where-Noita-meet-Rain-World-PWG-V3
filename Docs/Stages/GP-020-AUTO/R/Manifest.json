@@ -1,0 +1,101 @@
+{
+  "task": "GP-020-AUTO-R",
+  "assignment": "0ef9401fd7ab0e7dc5825602b39035ea7d00ebbd",
+  "base": "cb5f42189b80aa90b9b298171f8fb33383c48f1a",
+  "tested": "c5163718229d1f1b988a37963e0766363efb09cc",
+  "status": "DELIVERED_PASS_SCOPED",
+  "policy_default": "strict_zero_event",
+  "policy_explicit": "observed_focus_tolerated",
+  "ci": [
+    {
+      "sha": "5efe96b3c3277a06880e78c05f1a6ddba9a78a7f",
+      "run": 46379226605,
+      "job": 141714036061,
+      "conclusion": "failure",
+      "detail": "Test module import failed before any behavior test: ModuleNotFoundError: protocol",
+      "artifact": {
+        "id": 15358006849,
+        "bytes": 586,
+        "sha256": "7ceb70ee802ddd414800fbd588b33aa954f31caf2d289961421e1a2043b1afca",
+        "downloaded": true,
+        "sha256_match": true,
+        "zip_crc_pass": true
+      }
+    },
+    {
+      "sha": "130eb9901d1aa152da6a56143cd0e82beb14bc9e",
+      "run": 46379354538,
+      "job": 141714452065,
+      "conclusion": "success",
+      "detail": "10/10 PASS; 5.102s",
+      "artifact": {
+        "id": 15357642785,
+        "bytes": 6760,
+        "sha256": "591649918daa38e9b3294acdfbe92a57ce52dd7b14b6759260547b561c5a6594",
+        "downloaded": true,
+        "sha256_match": true,
+        "zip_crc_pass": true
+      }
+    },
+    {
+      "sha": "c5163718229d1f1b988a37963e0766363efb09cc",
+      "run": 46379679824,
+      "job": 141715509681,
+      "conclusion": "success",
+      "detail": "10/10 PASS; 4.997s; distinct audit health vs strict policy compliance",
+      "artifact": {
+        "id": 15357508298,
+        "bytes": 7313,
+        "sha256": "de60a5bf3b4ce42fb2dcfe3f61e0389609a113a54531de53a05d3361296e3926",
+        "downloaded": true,
+        "sha256_match": true,
+        "zip_crc_pass": true
+      }
+    }
+  ],
+  "final_tests": {
+    "pass": 10,
+    "fail": 0,
+    "skip": 0,
+    "seconds": 4.997,
+    "actual_owned_process_cases": 6,
+    "owned_remaining": 0,
+    "cleanup_errors": 0,
+    "sentinel_survived": "6/6",
+    "synthetic_window_events": true,
+    "actual_UE": "NOT_RUN",
+    "actual_focus_transition": "NOT_RUN",
+    "actual_native_input_continuity": "NOT_RUN"
+  },
+  "ledger": {
+    "observations": 348,
+    "stored_keys": 128,
+    "dropped_observations": 21
+  },
+  "P": {
+    "compiled_source": "02cd4a51d3e6e07336b57dc006e870653fddd763",
+    "dll_sha256": "6da59c9ed5e3dfe6fb68c86982aaeea335ec8d49950715b8a7af87d22fd2cc6a",
+    "unchanged": true,
+    "gait_fix_retained": true
+  },
+  "slots": {
+    "UE_BUILD": "DENIED",
+    "DESKTOP": "DENIED",
+    "LOCAL_ACCESS": "NONE"
+  },
+  "changed_paths": [
+    ".github/workflows/gp-020-auto-r.yml",
+    "Docs/Stages/GP-020-AUTO/I/Approval.template.json",
+    "Docs/Stages/GP-020-AUTO/I/Pilot.md",
+    "Docs/Stages/GP-020-AUTO/I/PilotConfig.template.json",
+    "Docs/Stages/GP-020-AUTO/R/Pilot.md",
+    "Tools/GP-020-AUTO/Integration/focus_policy.py",
+    "Tools/GP-020-AUTO/Integration/native_session.py",
+    "Tools/GP-020-AUTO/Integration/preprobe.py",
+    "Tools/GP-020-AUTO/Integration/test_focus_policy.py",
+    "Tools/GP-020-AUTO/Integration/transport.py",
+    "Tools/GP-020-AUTO/Integration/win_contained.py"
+  ],
+  "production_authorization": "NOT_GRANTED",
+  "independent_review": "REQUIRED"
+}

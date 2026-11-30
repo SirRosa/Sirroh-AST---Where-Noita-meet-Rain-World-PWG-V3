@@ -1,0 +1,19 @@
+AUTO-R targeted CI evidence (raw log excerpts, verified archive index)
+Run 46379226605 | Job 141714036061 | 5efe96b3c3277a06880e78c05f1a6ddba9a78a7f | failure | Test module import failed before any behavior test: ModuleNotFoundError: protocol | artifact 15358006849 | 586 bytes | SHA256 7ceb70ee802ddd414800fbd588b33aa954f31caf2d289961421e1a2043b1afca | downloaded/rehash/CRC MATCH
+Run 46379354538 | Job 141714452065 | 130eb9901d1aa152da6a56143cd0e82beb14bc9e | success | 10/10 PASS; 5.102s | artifact 15357642785 | 6760 bytes | SHA256 591649918daa38e9b3294acdfbe92a57ce52dd7b14b6759260547b561c5a6594 | downloaded/rehash/CRC MATCH
+Run 46379679824 | Job 141715509681 | c5163718229d1f1b988a37963e0766363efb09cc | success | 10/10 PASS; 4.997s; distinct audit health vs strict policy compliance | artifact 15357508298 | 7313 bytes | SHA256 de60a5bf3b4ce42fb2dcfe3f61e0389609a113a54531de53a05d3361296e3926 | downloaded/rehash/CRC MATCH
+Final run https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46379679824
+2026-11-30T08:12:33.2974069Z test_bounded_dedup_and_schema ... ok
+2026-11-30T08:12:33.2976082Z test_continuity_report_not_ack_or_no_event ... ok
+2026-11-30T08:12:33.6285131Z test_explicit_relaxed_observation_continues ... ok
+2026-11-30T08:12:33.6424336Z test_preprobe_writer_and_game_reader_policy_schema ... ok
+2026-11-30T08:12:33.9864315Z test_relaxed_audit_malfunction_still_fatal ... ok
+2026-11-30T08:12:34.3339639Z test_relaxed_cancel_still_fatal ... ok
+2026-11-30T08:12:34.6835024Z test_relaxed_resource_still_fatal ... ok
+2026-11-30T08:12:37.7119744Z test_relaxed_watchdog_timeout_still_fatal ... ok
+2026-11-30T08:12:37.8077846Z test_strict_default_aborts_owned_not_sentinel ... ok
+2026-11-30T08:12:38.2814125Z test_two_stage_config_and_hash_bound_policy ... ok
+2026-11-30T08:12:38.2815549Z Ran 10 tests in 4.997s
+2026-11-30T08:12:38.2815993Z OK
+Actual final archive inspected: strict PID6276 exit1, 3 polls, foreground_event=1, policy_violation=owned visible/foreground event: foreground_event, fault=null; relaxed PID820 exit1, 7 polls, foreground_event/show_event/visible_top_level each=1, fault=null, policy_violation=null. Deadline PID9204 exit1 polls53 fault=independent session watchdog timeout; cancel PID5384 exit1 polls8 fault=independent stop requested; resource PID7048 exit1 polls7 fault=independent resource guard; fault PID5072 exit1 polls7 fault=synthetic audit malfunction. All six sentinel_survived=true, owned_remaining=[], cleanup_errors=[].
+Strict report audit_healthy=true, policy_compliant=false, audit_gate_passed=false, continuity=NOT_VERIFIED_POLICY_VIOLATION, exposure=OBSERVED. Ledger 128 records, observation_count=348, dropped_observations=21. Synthetic continuity no_event=NOT_VERIFIED, pass_after_loss=PASS_SCOPED_AFTER_OBSERVED_TRANSITION, failure=OBSERVED_TRANSITION_CONTINUITY_NOT_VERIFIED, G2=FAIL. No UE/actual focus event or held input test.
