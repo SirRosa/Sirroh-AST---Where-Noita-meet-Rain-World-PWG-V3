@@ -37,6 +37,13 @@ struct FPWGv3DynamicSample
     UPROPERTY() float PreVx=0;
     UPROPERTY() float AfterMotorVx=0;
     UPROPERTY() float TargetX=0;
+    UPROPERTY() float PeakForceN=0;
+    UPROPERTY() float PeakBudgetN=0;
+    UPROPERTY() float PeakSpeedCm=0;
+    UPROPERTY() int32 SupportId=0;
+    UPROPERTY() int32 CommittedWorldFrame=INDEX_NONE;
+    UPROPERTY() int32 NativeFrame=INDEX_NONE;
+    UPROPERTY() FVector CommittedPosition=FVector::ZeroVector;
 };
 UCLASS(Transient)
 class APWGv3DynamicPlayground : public AActor

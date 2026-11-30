@@ -85,4 +85,9 @@ static void rotating(){
     std::cout<<"two-joint err_cm="<<err<<" clearance_cm="<<clear<<" omega="<<angular<<'\n';
     gate("two-joint physical pendulum derivative",ok&&err<=5&&clear>25&&angular>.01f&&pointError<.1f);
 }
-int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}
+static void telemetry(){
+    World w(9);Key f{9,1},p{9,2},b{9,3};bool ok=w.segment(f,{-500,0},{500,0})&&w.capsule(p,{0,80},30,80,80)&&w.box(b,{250,50},{45,50},35)&&w.setPawn(p);Session sess(w,9,{p});
+    std::vector<DriveSample> d;std::vector<PairSample> q{{p,f},{p,b},{b,f}};float sep=0,force=0,imp=0,speed=0;for(int i=1;i<=120;++i){ok&=sess.advance({9,uint64_t(i),sess.rev(),{{p,400,0,true}},{}},&d,&q);ok&=d.size()==4;for(auto a:d)force=std::max(force,std::abs(a.impulse)*240);for(auto a:q){sep=std::min(sep,a.contact.minSepCm);speed=std::max(speed,a.peakSpeedB);}imp+=q[1].contact.impulse;}
+    std::cout<<"session telemetry force="<<force<<" sep_cm="<<sep<<" impulse="<<imp<<" speed_cmps="<<speed<<"\n";gate("common session reports microstep force pair and peak speed",ok&&force>0&&force<=701&&imp>1&&sep>=-2.5f&&speed>1);
+}
+int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();telemetry();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}

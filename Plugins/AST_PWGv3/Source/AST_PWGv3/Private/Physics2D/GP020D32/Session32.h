@@ -13,11 +13,11 @@ class Session{
         for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return false;}
         return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox||c.type==Command::DynamicCircle;});
     }
-    bool apply(const Frame& f){
+    bool apply(const Frame& f,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
         if(f.revision!=world.rev())return false;
         std::vector<Command> c=f.mutations;
         for(auto& in:f.inputs){c.push_back({Command::Drive,in.pawn,in.targetX,{},{},in.active});c.push_back({Command::Jump,in.pawn,in.jump});}
-        if(!world.step(f.tick,c)||!world.capture()){failed=true;return false;}return true;
+        if(!world.step(f.tick,c,samples,probes)||!world.capture()){failed=true;return false;}return true;
     }
 public:
     Session(World& w,uint64_t e,std::vector<Key> p):world(w),epoch(e),players(std::move(p)){
@@ -27,10 +27,10 @@ public:
         if(!world.capture())throw std::runtime_error("initial snapshot");
     }
     bool healthy()const{return !failed&&world.healthy();}
-    bool advance(Frame f){
+    bool advance(Frame f,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
         if(!healthy()||f.tick!=world.tick()+1)return false;
         std::sort(f.inputs.begin(),f.inputs.end(),[](auto a,auto b){return a.pawn.id<b.pawn.id;});
-        if(!valid(f)||!apply(f))return false;
+        if(!valid(f)||!apply(f,samples,probes))return false;
         journal.push_back(std::move(f));while(!journal.empty()&&(journal.size()>maxFrames||journal.front().tick<=world.oldestFrame()))journal.pop_front();return true;
     }
     // Authority-only bounded correction of one recorded player intent. No replay across

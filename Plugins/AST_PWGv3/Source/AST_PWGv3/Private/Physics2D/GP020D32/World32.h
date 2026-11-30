@@ -38,7 +38,7 @@ struct Command{
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
 struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};};
 struct PairContact{float minSepCm=0,impulse=0;int points=0;};
-struct PairSample{Key a{},b{};PairContact contact{};};
+struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
 struct Query{bool hit=false;XZ point{},normal{};float fraction=0;};
 inline Query castPair(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform xa,b2Transform xb,XZ delta){
@@ -232,6 +232,12 @@ public:
         else if(ta==b2_capsuleShape&&tb==b2_circleShape){auto c=b2Shape_GetCapsule(sa);auto p=b2Shape_GetCircle(sb);m=b2CollideCapsuleAndCircle(&c,&p,b2InvMulTransforms(xa,xb));}
         else if(ta==b2_polygonShape&&tb==b2_polygonShape){auto c=b2Shape_GetPolygon(sa),p=b2Shape_GetPolygon(sb);m=b2CollidePolygons(&c,&p,b2InvMulTransforms(xa,xb));}
         else if(ta==b2_capsuleShape&&tb==b2_capsuleShape){auto c=b2Shape_GetCapsule(sa),p=b2Shape_GetCapsule(sb);m=b2CollideCapsules(&c,&p,b2InvMulTransforms(xa,xb));}
+        else if(tb==b2_segmentShape&&ta==b2_capsuleShape){auto c=b2Shape_GetCapsule(sa);auto p=b2Shape_GetSegment(sb);m=b2CollideSegmentAndCapsule(&p,&c,b2InvMulTransforms(xb,xa));}
+        else if(tb==b2_segmentShape&&ta==b2_polygonShape){auto c=b2Shape_GetPolygon(sa);auto p=b2Shape_GetSegment(sb);m=b2CollideSegmentAndPolygon(&p,&c,b2InvMulTransforms(xb,xa));}
+        else if(tb==b2_segmentShape&&ta==b2_circleShape){auto c=b2Shape_GetCircle(sa);auto p=b2Shape_GetSegment(sb);m=b2CollideSegmentAndCircle(&p,&c,b2InvMulTransforms(xb,xa));}
+        else if(ta==b2_circleShape&&tb==b2_polygonShape){auto c=b2Shape_GetCircle(sa);auto p=b2Shape_GetPolygon(sb);m=b2CollidePolygonAndCircle(&p,&c,b2InvMulTransforms(xb,xa));}
+        else if(ta==b2_polygonShape&&tb==b2_circleShape){auto c=b2Shape_GetPolygon(sa);auto p=b2Shape_GetCircle(sb);m=b2CollidePolygonAndCircle(&c,&p,b2InvMulTransforms(xa,xb));}
+        else if(ta==b2_circleShape&&tb==b2_circleShape){auto c=b2Shape_GetCircle(sa);auto p=b2Shape_GetCircle(sb);m=b2CollideCircles(&c,&p,b2InvMulTransforms(xa,xb));}
         float s=0;for(int i=0;i<m.pointCount;++i)s=std::min(s,100*m.points[i].separation);return s;
     }
     bool hinge(Key k,Key a,Key b,XZ localA,XZ localB){
@@ -263,11 +269,11 @@ public:
         for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;}
         for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
         for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
-        if(samples)samples->clear();if(probes)for(auto& p:*probes)p.contact={};
+        if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
         for(int i=0;i<refresh;++i){
             for(auto& in:intents){auto t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
             b2World_Step(w,(1.f/60)/refresh,4/refresh);collect();
-            if(probes)for(auto& p:*probes){auto c=pair(p.a,p.b);p.contact.impulse+=c.impulse;p.contact.points=std::max(p.contact.points,c.points);p.contact.minSepCm=std::min({p.contact.minSepCm,c.minSepCm,freshPair(p.a,p.b)});}
+            if(probes)for(auto& p:*probes){auto c=pair(p.a,p.b);p.contact.impulse+=c.impulse;p.contact.points=std::max(p.contact.points,c.points);p.contact.minSepCm=std::min({p.contact.minSepCm,c.minSepCm,freshPair(p.a,p.b)});if(valid(p.b)){auto v=pose(p.b).v;p.peakSpeedB=std::max(p.peakSpeedB,std::hypot(v.x,v.z));}}
         }
         ++frame;return true;
     }

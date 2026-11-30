@@ -12,12 +12,14 @@ struct FPawn32{
     TWeakObjectPtr<APawn> Pawn;d32::Key Key{};int32 PlayerId=INDEX_NONE;
     int32 FirstNativeFrame=INDEX_NONE,LastNativeFrame=INDEX_NONE;
     uint64_t Submitted=0;d32::Input Input{};
+    int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
 }
 struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;
-    TArray<FPawn32> Pawns;TArray<FObject32> Objects;
+    TArray<FPawn32> Pawns;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
+    std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
     uint64_t Epoch=0,NextId=0;double BarrierWait=0;bool bReplayDone=false;
     // Native asset activation is conditional on reviewed shared hook/payload capability.
     // No unsafe post-BeginPlay switch. Default scoped fixture uses solver primitives.
@@ -30,7 +32,7 @@ struct FPWGv3DynamicWorld {
     }
     bool Init(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS){
         Epoch=uint64_t(GS.ReadyEpoch)+1;Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
-        for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;}
+        for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;Terrain.push_back(K);}
         if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
         auto K=NewKey();if(!Solver->circle(K,{-1450,45},45,120)||!Solver->initialMotion(K,{500,0}))return false;
         Objects.Add({K,45,45,true});
@@ -77,6 +79,7 @@ struct FPWGv3DynamicWorld {
             Slot->LastNativeFrame=F;Slot->Submitted=Next;Slot->Input=In;
         }
         const auto Pose=Solver->pose(Slot->Key);
+        Slot->CommittedFrame=int32(Session->tick());Slot->CommittedPosition=Vector32(Pose.p);
         R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
         if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Session->rev())};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
@@ -97,7 +100,16 @@ struct FPWGv3DynamicWorld {
         if(!Ready){BarrierWait+=Dt;Backlog=float(BarrierWait*1000);return BarrierWait<.25;}
         BarrierWait=0;Backlog=0;
         d32::Frame Frame{Epoch,Next,Session->rev()};for(auto& V:Pawns)Frame.inputs.push_back(V.Input);
-        if(!Session->advance(std::move(Frame)))return false;
+        // Bounded fixture telemetry: ordered pair list, no per-pawn solver step.
+        PairSamples.clear();
+        for(auto& Pn:Pawns){
+            for(auto& O:Objects)PairSamples.push_back({Pn.Key,O.Key});
+            for(auto T:Terrain)PairSamples.push_back({Pn.Key,T});
+        }
+        for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
+        for(auto& O:Objects)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
+        if(!Session->advance(std::move(Frame),&DriveSamples,&PairSamples))return false;
+        for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
         // Real owner journal replay probe, same inputs, no client-controlled correction.
         if(!bReplayDone&&Next==120&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ReplayProbe"))){
             d32::Input Input;auto Before=Session->hash();std::vector<uint64_t> Hashes;
@@ -110,10 +122,13 @@ struct FPWGv3DynamicWorld {
     }
     void Publish(int32& Seq,int32& Bodies,int32& Contacts,TArray<FPWGv3DynamicSample>& Samples){
         Seq=int32(Session->tick());Samples.Reset();Contacts=0;
-        auto Fill=[&](d32::Key Key,FPWGv3DynamicSample& S){auto P=Solver->pose(Key);S.Id=int32(Key.id);S.Position=Vector32(P.p);S.Velocity=Vector32(P.v);S.Angle=P.angle;S.AngularVelocity=P.omega;S.SnapshotSequence=Seq;S.WorldFrame=Seq;S.WorldRevision=int32(Session->rev());S.WorldEpoch=int32(Epoch);S.Mass=b2Body_GetMass(Solver->nativeBody(Key));};
+        auto Fill=[&](d32::Key Key,FPWGv3DynamicSample& S){auto P=Solver->pose(Key);S.Id=int32(Key.id);S.Position=Vector32(P.p);S.Velocity=Vector32(P.v);S.Angle=P.angle;S.AngularVelocity=P.omega;S.SnapshotSequence=Seq;S.WorldFrame=Seq;S.WorldRevision=int32(Session->rev());S.WorldEpoch=int32(Epoch);S.Mass=b2Body_GetMass(Solver->nativeBody(Key));auto G=Solver->ground(Key);S.SupportId=int32(G.support.id);
+            for(auto& D:DriveSamples)if(D.pawn==Key){S.PeakForceN=FMath::Max(S.PeakForceN,FMath::Abs(D.impulse)*240.f);S.PeakBudgetN=FMath::Max(S.PeakBudgetN,D.budget);S.DriveApplied+=D.impulse;S.DriveBudget+=D.budget/240.f;}
+            for(auto& P:PairSamples)if(P.a==Key||P.b==Key){S.Contacts+=P.contact.points;S.Impulse+=P.contact.impulse;S.MinSeparation=FMath::Min(S.MinSeparation,P.contact.minSepCm*.01f);if(P.b==Key)S.PeakSpeedCm=FMath::Max(S.PeakSpeedCm,P.peakSpeedB);}
+        };
         for(auto& V:Objects){FPWGv3DynamicSample S;Fill(V.Key,S);S.HalfX=V.HX;S.HalfZ=V.HZ;S.bBall=V.bBall;Samples.Add(S);}
-        for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.Input.active;S.TargetX=V.Input.targetX*.01f;Samples.Add(S);}
-        Bodies=Samples.Num();
+        for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.Input.active;S.TargetX=V.Input.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
+        Bodies=Samples.Num()+int32(Terrain.size());for(auto& P:PairSamples)Contacts+=P.contact.points;
     }
     // Reflection bridge avoids a plugin -> game-module link dependency. Exact
     // UFunction signatures are an unapplied native patch contract. No call when absent.

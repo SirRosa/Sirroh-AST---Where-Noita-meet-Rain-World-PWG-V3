@@ -448,11 +448,28 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
         R->SetNumberField(TEXT("contacts"),S.Contacts);R->SetNumberField(TEXT("impulse_ns"),S.Impulse);R->SetNumberField(TEXT("mass_kg"),S.Mass);
         R->SetNumberField(TEXT("snapshot_sequence"),S.SnapshotSequence);R->SetBoolField(TEXT("pawn"),S.bPawn);
         R->SetNumberField(TEXT("player_id"),S.PlayerId);R->SetNumberField(TEXT("world_frame"),S.WorldFrame);R->SetNumberField(TEXT("world_epoch"),S.WorldEpoch);R->SetNumberField(TEXT("world_revision"),S.WorldRevision);
+        R->SetNumberField(TEXT("peak_force_n"),S.PeakForceN);R->SetNumberField(TEXT("peak_budget_n"),S.PeakBudgetN);R->SetNumberField(TEXT("peak_speed_cmps"),S.PeakSpeedCm);R->SetNumberField(TEXT("support_id"),S.SupportId);R->SetNumberField(TEXT("committed_world_frame"),S.CommittedWorldFrame);R->SetNumberField(TEXT("native_frame"),S.NativeFrame);R->SetNumberField(TEXT("committed_x"),S.CommittedPosition.X);R->SetNumberField(TEXT("committed_z"),S.CommittedPosition.Z);
         R->SetNumberField(TEXT("min_separation_m"),S.MinSeparation);R->SetNumberField(TEXT("joint_error_cm"),S.JointErrorCm);R->SetNumberField(TEXT("constraint_force_n"),S.ConstraintForceN);
         R->SetNumberField(TEXT("drive_ns"),S.DriveApplied);R->SetNumberField(TEXT("drive_budget_ns"),S.DriveBudget);R->SetNumberField(TEXT("pre_vx_mps"),S.PreVx);R->SetNumberField(TEXT("after_motor_vx_mps"),S.AfterMotorVx);R->SetNumberField(TEXT("target_x_mps"),S.TargetX);R->SetBoolField(TEXT("drive_intent"),S.bDriveIntent);
         Rows.Add(MakeShared<FJsonValueObject>(R));
     }
-    J->SetArrayField(TEXT("objects"),Rows);State.SetObjectField(TEXT("dynamic2d"),J);
+    J->SetArrayField(TEXT("objects"),Rows);
+#if PWGV3_WITH_BOX2D32
+    // Actual peer-local roots: not the replicated solver sample. Record frame/age
+    // separately; do not call this a same-frame client prediction error.
+    TArray<TSharedPtr<FJsonValue>> Roots;
+    if(const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>())for(const auto& PS:GS->PlayerArray){
+        const auto* Pawn=PS?PS->GetPawn():nullptr;if(!Pawn)continue;
+        const auto* M=Pawn->FindComponentByClass<UMoverComponent>();
+        auto O=MakeShared<FJsonObject>();const FVector P=Pawn->GetActorLocation(),V=M?M->GetVelocity():Pawn->GetVelocity();
+        O->SetNumberField(TEXT("player_id"),PS->GetPlayerId());O->SetNumberField(TEXT("role"),int32(Pawn->GetLocalRole()));
+        O->SetNumberField(TEXT("x"),P.X);O->SetNumberField(TEXT("y"),P.Y);O->SetNumberField(TEXT("z"),P.Z);O->SetNumberField(TEXT("vx"),V.X);O->SetNumberField(TEXT("vz"),V.Z);
+        O->SetNumberField(TEXT("observed_rep_sequence"),Sequence);O->SetNumberField(TEXT("local_world_s"),GetWorld()->GetTimeSeconds());O->SetNumberField(TEXT("server_clock_s"),GS->GetServerWorldTimeSeconds());
+        Roots.Add(MakeShared<FJsonValueObject>(O));
+    }
+    J->SetArrayField(TEXT("actual_roots"),Roots);
+#endif
+    State.SetObjectField(TEXT("dynamic2d"),J);
     if(bReference){
         for(TActorIterator<AActor> It(GetWorld());It;++It){
             if(It->GetClass()->GetPathName()!=TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"))continue;
