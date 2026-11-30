@@ -18,7 +18,7 @@ assert "20261130-GP020D2-P2-02" in src and "85fe333e2be3a399918684bc883050aab71b
 # The supervisor's prior validated transaction, exact binary manifest, fresh
 # preprobes, process ownership and rollback stay unchanged.
 src=src.replace("20261130-GP020D2-P2-MP04",a.run)
-i=src.index("def mp():")
+i=src.index("\ndef mp():\n")+1
 j=src.index("'''+s[j:]",i)
 scenario=r'''def membership(s):
     d=dyn(s)
