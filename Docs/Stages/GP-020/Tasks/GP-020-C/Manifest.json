@@ -61,5 +61,18 @@
   "evidence": "C-Evidence.json",
   "capture_dir": "Evidence",
   "final_report": "FinalDelivery.md",
-  "recommendation": "single authoritative Box2D world; K query/intent/speculation only subject to consistency; conductor ADR required"
+  "recommendation": "single authoritative Box2D world; K query/intent/speculation only subject to consistency; conductor ADR required",
+  "post_delivery_correction": {
+    "date": "2026-11-30",
+    "user_reported": {
+      "message_delivery_limit_15min": "violated",
+      "manual_focus_requests": "unnecessary; ReMCP window_focus available and demonstrated",
+      "pendulum_mp": "FAILED_OBSERVED_USER_PUSH_DESYNC",
+      "pendulum_fixture": "INADEQUATE_SWING_CLEARANCE"
+    },
+    "automated_retest": "NOT_RUN",
+    "native_c3": "PARTIAL_2D_BLOCKED",
+    "native_mp_subtest": "FAILED_OBSERVED",
+    "scope": "documentation_only"
+  }
 }
