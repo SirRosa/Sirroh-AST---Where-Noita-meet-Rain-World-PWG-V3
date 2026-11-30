@@ -215,14 +215,14 @@ static int32 LegacyActors(UWorld* World)
                 C->GetName() == TEXT("PWGGameMode") || C->GetName() == TEXT("PWGPlayerController")) { ++Count; break; }
     return Count;
 }
-// FIX-001 temporary probe, only in explicitly opted-in isolated gameplay.
+// Read-only locomotion evidence is available only in the explicitly opted-in harness.
 static bool Fix001Diagnostic()
 {
     return FParse::Param(FCommandLine::Get(), TEXT("PWGv3Fix001Diagnostic"));
 }
 static UActorComponent* Fix001StateManager(APawn* Pawn)
 {
-    if (!IsValid(Pawn)) return nullptr;
+    if (!IsValid(Pawn) || Pawn->IsActorBeingDestroyed()) return nullptr;
     for (UActorComponent* Component : Pawn->GetComponents())
         if (IsValid(Component) && Component->ComponentHasTag(TEXT("StateManager"))) return Component;
     return nullptr;
@@ -245,23 +245,23 @@ static FString Fix001Getter(UObject* Object, const TCHAR* Name)
     FStructOnScope Parameters(Function);
     Object->ProcessEvent(Function, Parameters.GetStructMemory());
     FString Value;
-    Result->ExportText_InContainer(0, Value, Parameters.GetStructMemory(), nullptr, Object, PPF_None);
+    Result->ExportTextItem_Direct(Value, Result->ContainerPtrToValuePtr<void>(Parameters.GetStructMemory()), nullptr, Object, PPF_None);
     return Value;
 }
-static void Fix001RefreshProbe(APawn* Pawn)
+// Match the existing AST ownership contract: its StateManager caches local
+// control during BeginPlay, which can run before the actual possession.
+// Refresh that cache, not the gait, speed, animation or Mover input.
+static void RefreshASTPossession(APawn* Pawn)
 {
     UActorComponent* State = Fix001StateManager(Pawn);
     UFunction* Refresh = State ? State->FindFunction(TEXT("Set Local Controlled")) : nullptr;
     if (!Refresh || Refresh->NumParms != 0 || Refresh->ParmsSize != 0)
     {
-        UE_LOG(LogPWGv3Sandbox, Warning, TEXT("FIX001_REFRESH unsupported signature"));
+        if (IsValid(Pawn) && !Pawn->IsActorBeingDestroyed())
+            UE_LOG(LogPWGv3Sandbox, Warning, TEXT("FIX001_AST_OWNERSHIP_REFRESH_UNAVAILABLE pawn=%s"), *GetNameSafe(Pawn));
         return;
     }
-    const FString Before = Fix001Getter(State, TEXT("Get Is Local Controlled"));
     State->ProcessEvent(Refresh, nullptr);
-    const FString After = Fix001Getter(State, TEXT("Get Is Local Controlled"));
-    UE_LOG(LogPWGv3Sandbox, Display, TEXT("FIX001_REFRESH local=%d cache_before=%s cache_after=%s"),
-        Pawn->IsLocallyControlled(), *Before, *After);
 }
 static void ConstrainPawn(APawn* Pawn)
 {
@@ -380,6 +380,7 @@ void APWGv3SandboxController::OnPossess(APawn* InPawn)
     InvalidateReadiness(TEXT("possess"), true);
     Super::OnPossess(InPawn);
     if (!InPawn || GetPawn() != InPawn) return;
+    RefreshASTPossession(InPawn);
     ConstrainPawn(InPawn);
     if (auto* PS = GetPlayerState<APWGv3SandboxPlayerState>())
     {
@@ -394,6 +395,8 @@ void APWGv3SandboxController::AcknowledgePossession(APawn* InPawn)
 {
     if (!CanRunController(GetWorld())) return;
     Super::AcknowledgePossession(InPawn);
+    if (!InPawn || GetPawn() != InPawn || InPawn->GetController() != this) return;
+    RefreshASTPossession(InPawn);
     ConstrainPawn(InPawn);
     AttachFixtureCamera();
 }
@@ -401,7 +404,11 @@ void APWGv3SandboxController::OnUnPossess()
 {
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_UNPOSSESS pawn=%s"), *GetNameSafe(GetPawn()));
     InvalidateReadiness(TEXT("unpossess"), true);
+    APawn* PreviousPawn = GetPawn();
+    const bool bRefreshAST = CanRunController(GetWorld()) && !IsLegacyDiagnostic();
     Super::OnUnPossess();
+    if (bRefreshAST && IsValid(PreviousPawn) && PreviousPawn->GetController() != this)
+        RefreshASTPossession(PreviousPawn);
 }
 void APWGv3SandboxController::SetPawn(APawn* InPawn)
 {
@@ -493,12 +500,6 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
-    if (Fix001Diagnostic() && GetNetMode() == NM_Standalone && Params.Key == EKeys::F10)
-    {
-        if (Params.Event == IE_Pressed && !bPanelOpen && GetPawn() && GetPawn()->GetController() == this)
-            Fix001RefreshProbe(GetPawn());
-        return true;
-    }
     auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD());
     if (Params.Key==EKeys::F8)
     {
@@ -871,6 +872,12 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         if (const auto* Mesh = P->FindComponentByClass<USkeletalMeshComponent>())
             if (const auto* Anim = Mesh->GetAnimInstance())
                 Diagnostic->SetStringField(TEXT("anim_gait"), Fix001ReadProperty(Anim, TEXT("Gait")));
+        auto GaitKeys = MakeShared<FJsonObject>();
+        if (IMC1)
+            for (const auto& Mapping : IMC1->GetMappings())
+                if (Mapping.Action && (Mapping.Action->GetFName() == TEXT("IA_Walk") || Mapping.Action->GetFName() == TEXT("IA_Sprint")) && Mapping.Key.IsKeyboardKey())
+                    GaitKeys->SetStringField(Mapping.Action->GetName(), Mapping.Key.GetFName().ToString());
+        Diagnostic->SetObjectField(TEXT("gait_keys"), GaitKeys);
         State->SetObjectField(TEXT("fix001"), Diagnostic);
     }
 
