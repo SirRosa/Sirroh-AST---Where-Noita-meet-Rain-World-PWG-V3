@@ -1,0 +1,34 @@
+name: GP-020-D Box2D 3.2 offline
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/Box2D32/**', '.github/workflows/gp-020-d-box2d32.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure pinned source
+        run: cmake -S Tools/GP-020/D/Box2D32 -B d32-build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build d32-build --config Release --parallel 2
+      - name: Run scored probe
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir d32-build -C Release -V | tee gp020d32-results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gp020d32-${{ matrix.os }}
+          path: |
+            gp020d32-results.txt
+            d32-build/gp020d32-frames.csv
+            d32-build/Testing/Temporary/LastTest.log
