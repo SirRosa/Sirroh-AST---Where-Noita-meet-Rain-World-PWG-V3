@@ -133,30 +133,34 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
     EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
 }
 bool FPWGv3D32SyncState::Valid() const {
-    if(Epoch<=0||Frame<=0||NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||Revision<=0||OwnId<=0||Bodies.Num()<2||Bodies.Num()>16||!FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||!FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
+    if(ProtocolVersion!=2||GeometryRevision!=1||Epoch<=0||Frame<=0||NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||Revision<=0||OwnId<=0||Bodies.Num()<2||Bodies.Num()>16||!FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||!FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
     int32 Last=0;bool Own=false;
     for(const auto& B:Bodies){
         if(B.Id<=Last||B.Kind>2||B.Position.ContainsNaN()||B.Velocity.ContainsNaN()||FMath::Abs(B.Position.Y)>.1||FMath::Abs(B.Velocity.Y)>.1||B.Position.Size()>10000||B.Velocity.Size()>10000||
             !FMath::IsFinite(B.HX)||!FMath::IsFinite(B.HZ)||!FMath::IsFinite(B.Mass)||B.HX<1||B.HZ<1||B.HX>1000||B.HZ>1000||B.Mass<=0||B.Mass>500||
             !FMath::IsFinite(B.Angle)||!FMath::IsFinite(B.Omega)||!FMath::IsFinite(B.Target)||FMath::Abs(B.Target)>1000||!FMath::IsFinite(B.Jump)||B.Jump<0||B.Jump>700)return false;
+        if(B.LastCommandFrame<0||B.LastCommandFrame>Frame||(B.Kind!=2&&(B.LastCommandFrame!=0||B.Target!=0||B.Jump!=0||B.bActive)))return false;
         if(B.Id==OwnId){if(B.Kind!=2)return false;Own=true;}Last=B.Id;
     }
     return Own;
 }
 bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
-    Ar<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
+    Ar<<ProtocolVersion;
+    if(ProtocolVersion!=2){bOutSuccess=false;return false;}
+    Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
+    if(Ar.IsLoading())bColdReseed=false;
     uint8 Count=Ar.IsSaving()?uint8(Bodies.Num()):0;Ar<<Count;
     if(Count<2||Count>16){bOutSuccess=false;return false;}
     if(Ar.IsLoading())Bodies.SetNum(Count);
-    for(auto& B:Bodies)Ar<<B.Id<<B.Kind<<B.Position<<B.Velocity<<B.HX<<B.HZ<<B.Mass<<B.Angle<<B.Omega<<B.Target<<B.Jump<<B.bActive;
+    for(auto& B:Bodies)Ar<<B.Id<<B.Kind<<B.Position<<B.Velocity<<B.HX<<B.HZ<<B.Mass<<B.Angle<<B.Omega<<B.Target<<B.Jump<<B.LastCommandFrame<<B.bActive;
     bOutSuccess=!Ar.IsError()&&Valid();return bOutSuccess;
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
-    if(Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num()||bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)return true;
+    if(ProtocolVersion!=A.ProtocolVersion||GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num()||bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)return true;
     for(int32 I=0;I<Bodies.Num();++I){const auto& B=Bodies[I];const auto& C=A.Bodies[I];
-        if(B.Id!=C.Id||B.Kind!=C.Kind||B.HX!=C.HX||B.HZ!=C.HZ||B.Mass!=C.Mass||FMath::Abs(B.Jump-C.Jump)>1||!B.Position.Equals(C.Position,2.)||!B.Velocity.Equals(C.Velocity,20.)||FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)return true;}
+        if(B.Id!=C.Id||B.Kind!=C.Kind||B.HX!=C.HX||B.HZ!=C.HZ||B.Mass!=C.Mass||B.LastCommandFrame!=C.LastCommandFrame||FMath::Abs(B.Jump-C.Jump)>1||!B.Position.Equals(C.Position,2.)||!B.Velocity.Equals(C.Velocity,20.)||FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)return true;}
     return false;
 }
 void FPWGv3D32SyncState::Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct){
@@ -302,7 +306,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(bAuthorityWorld||bD32Prediction)Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
     if(DynamicWorld&&DynamicWorld->IsActive()){
         auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
-        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f seed_epoch=%d seed_frame=%d seed_bodies=%d resolve_us=%.3f cold=%d"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z,D32Seed.Epoch,D32Seed.Frame,D32Seed.Bodies.Num(),Us,int32(bD32Prediction));
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f seed_epoch=%d seed_frame=%d seed_bodies=%d resolve_us=%.3f cold=%d"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z,D32Seed.Epoch,D32Seed.Frame,D32Seed.Bodies.Num(),Us,int32(bD32Prediction&&D32Seed.bColdReseed));
     }
 #endif
     if(Probe()){

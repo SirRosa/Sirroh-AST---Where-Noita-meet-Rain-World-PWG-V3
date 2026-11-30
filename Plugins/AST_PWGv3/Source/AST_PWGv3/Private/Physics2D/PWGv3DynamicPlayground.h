@@ -11,6 +11,7 @@ class AController;
 struct FPWGv3D32SyncState;
 struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
+struct FPWGv3D32Prediction;
 struct FPWGv3D32ClockState;
 
 USTRUCT()
@@ -83,6 +84,7 @@ public:
 private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;
     TSharedPtr<FPWGv3D32Clock> D32Clock;
+    TSharedPtr<FPWGv3D32Prediction> D32Prediction;
     FDelegateHandle D32LogoutHandle;
     int32 D32ClosedReadyEpoch=INDEX_NONE;
     void OnD32Logout(AGameModeBase* Mode,AController* Exiting);

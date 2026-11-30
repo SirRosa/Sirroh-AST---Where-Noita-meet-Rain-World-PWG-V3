@@ -45,12 +45,17 @@ struct FPWGv3D32BodySeed
     UPROPERTY() float Omega=0;
     UPROPERTY() float Target=0;
     UPROPERTY() float Jump=0;
+    UPROPERTY() int32 LastCommandFrame=0;
     UPROPERTY() bool bActive=false;
 };
 USTRUCT()
 struct FPWGv3D32SyncState : public FMoverDataStructBase
 {
     GENERATED_BODY()
+    UPROPERTY() uint8 ProtocolVersion=2;
+    UPROPERTY() bool bAuthorityBundle=false;
+    bool bColdReseed=false; // local diagnostic only
+    UPROPERTY() int32 GeometryRevision=1;
     UPROPERTY() int32 Epoch=0;
     UPROPERTY() int32 Frame=0;
     UPROPERTY() int32 NativeOrigin=INDEX_NONE;

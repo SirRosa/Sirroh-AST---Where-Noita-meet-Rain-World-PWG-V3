@@ -1,6 +1,7 @@
 // Included only in opt-in 3.2 build by PWGv3DynamicPlayground.cpp.
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
+#include "Physics2D/GP020D32/Prediction32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -14,7 +15,7 @@ struct FPawn32{
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     bool bLocal=false;d32::Key Key{};int32 PlayerId=INDEX_NONE,PawnEpoch=INDEX_NONE;
     float HX=0,HZ=0;int32 LastNativeFrame=INDEX_NONE;
-    int64_t LastUsedNativeFrame=-1;bool bMissing=true;d32::Input Input{},LastApplied{};
+    int64_t LastUsedNativeFrame=-1;uint64_t LastCommandFrame=0;bool bMissing=true;d32::Input Input{},LastApplied{};
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
@@ -138,13 +139,13 @@ struct FPWGv3DynamicWorld {
         return true;
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
-        if(bNativeRequested)return false; // no cold reconstruction of native joints
-        Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.NativeOrigin=int32(Clock->origin());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);
+        if(bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
+        Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.NativeOrigin=int32(Clock->origin());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);Seed.GeometryRevision=1;Seed.bAuthorityBundle=true;
         Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
         auto Fill=[&](d32::Key K,FPWGv3D32BodySeed& B){auto V=Solver->pose(K);B.Id=int32(K.id);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Mass=b2Body_GetMass(Solver->nativeBody(K));B.Angle=V.angle;B.Omega=V.omega;};
         for(const auto& O:Objects){FPWGv3D32BodySeed B;Fill(O.Key,B);B.Kind=O.bBall?1:0;B.HX=O.HX;B.HZ=O.HZ;Seed.Bodies.Add(B);}
         for(const auto& V:Pawns){
-            FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=V.HX;B.HZ=V.HZ;B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;Seed.Bodies.Add(B);}
+            FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=V.HX;B.HZ=V.HZ;B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;B.LastCommandFrame=int32(V.LastCommandFrame);Seed.Bodies.Add(B);}
         Seed.Bodies.Sort([](const auto& L,const auto& R){return L.Id<R.Id;});return Seed.Valid();
     }
     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
@@ -219,6 +220,7 @@ struct FPWGv3DynamicWorld {
             const auto& Used=Clock->lastUsed();auto It=std::find_if(Used.begin(),Used.end(),[&](const auto& U){return U.input.pawn==V.Key;});
             if(It==Used.end())return false;
             V.LastApplied=It->input;V.LastUsedNativeFrame=It->nativeFrame;V.bMissing=It->missing;Missing+=It->missing;
+            if(!It->missing)V.LastCommandFrame=Next;
         }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d missing=%d total_missing=%llu"),(unsigned long long)Next,NativeFrame,Pawns.Num(),Missing,(unsigned long long)Clock->missing());
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
@@ -318,44 +320,68 @@ namespace {
 // Only the local player's new command is known; remote intent is held from
 // last completed frame, remote jumps are not invented. Full native snapshot
 // transport/cache replay is still outside this scoped pilot.
-bool PredictCold32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+bool PredictPersistent32(d32::PredictionDomain& Domain,UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
     auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
     const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
     if(!Prior.Valid()||!C||!Sync||!IsInGameThread()||M.GetOwner()->HasAuthority()||Params.TimeStep.StepMs!=16.||
        int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)return false;
     const FVector Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
     if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))return false;
-    d32::World W(uint64_t(Prior.Epoch),4,1024*1024,1);uint64_t Id=0;
-    for(const auto& S:P::SandboxFixture())if(!W.segment({uint64_t(Prior.Epoch),++Id},{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;
-    std::vector<d32::Command> Cmd;
+    d32::PredictionGeometry Geometry;Geometry.revision=uint64_t(Prior.GeometryRevision);
+    uint64_t Id=0;
+    for(const auto& S:P::SandboxFixture())Geometry.segments.push_back({++Id,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}});
     const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
-    for(const auto& B:Prior.Bodies){
-        const d32::Key K{uint64_t(Prior.Epoch),uint64_t(B.Id)};const bool Local=K==Own;
+    d32::PredictionSeed Input{uint64_t(Prior.Epoch),uint64_t(Prior.Frame),uint64_t(Prior.Revision),uint64_t(Prior.GeometryRevision),int64_t(Prior.NativeOrigin),Own};
+    Input.pending={Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};
+    Input.bodies.reserve(Prior.Bodies.Num());
+    // Four stable fixture props precede all Pawns. Both peers must use the
+    // exact pinned SandboxFixture. Reject partial closure or unknown native joints.
+    if(Prior.Bodies.Num()<5)return false;
+    for(int32 I=0;I<Prior.Bodies.Num();++I){
+        const auto& B=Prior.Bodies[I];const d32::Key K{uint64_t(Prior.Epoch),uint64_t(B.Id)};const bool Local=K==Own;
+        if(I<4){
+            if(K.id!=Id+uint64_t(I)+1||B.Kind!=(I==3?1:0))return false;
+        }else if(B.Kind!=2)return false;
         if(Local&&(!B.Position.Equals(Pos,.1)||!B.Velocity.Equals(Vel,.1)||!FMath::IsNearlyEqual(B.HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(B.HZ,C->GetScaledCapsuleHalfHeight(),.01f)))return false;
-        const auto P0=Plane32(Local?Pos:B.Position),V0=Plane32(Local?Vel:B.Velocity);
-        bool Ok=B.Kind==2?W.capsule(K,P0,B.HX,B.HZ,B.Mass):B.Kind==1?W.circle(K,P0,B.HX,B.Mass):W.box(K,P0,{B.HX,B.HZ},B.Mass,true,.25f);
-        if(!Ok||!W.initialMotion(K,V0,B.Angle,B.Omega))return false;
-        if(B.Kind==2){
-            if(!W.setPawn(K)||!W.seedJumpHeld(K,B.Jump>0))return false;
-            Cmd.push_back({d32::Command::Drive,K,Local?Prior.PendingTarget:B.Target,{},{},Local?Prior.bPendingActive:B.bActive});
-            Cmd.push_back({d32::Command::Jump,K,Local?Prior.PendingJump:0.f});
-        }
+        d32::PredictionBody Body{K,static_cast<d32::PredictionBody::Kind>(B.Kind),B.HX,B.HZ,B.Mass,{Plane32(B.Position),Plane32(B.Velocity),B.Angle,B.Omega}};
+        if(B.Kind==2){Body.applied={K,B.Target,B.Jump,B.bActive};Body.lastCommand=uint64_t(B.LastCommandFrame);}
+        Input.bodies.push_back(Body);
     }
-    if(!W.step(1,Cmd,nullptr,nullptr,true))return false;
-    auto Pose=W.pose(Own);auto G=W.ground(Own);
+    // Only the server-produced sync payload is marked authoritative; client
+    // outputs clear it. Resimulation alone does not authorize an arbitrary seed.
+    const auto Alignment=Domain.align(Input,Geometry,Prior.bAuthorityBundle?d32::SeedOrigin::AuthorityCorrection:d32::SeedOrigin::LocalHistory);
+    if(Alignment==d32::PredictionAlign::Rejected){
+        UE_LOG(LogGP020C,Warning,TEXT("GP020D32_PREDICT_RESYNC_REQUIRED epoch=%d frame=%d revision=%d authority_bundle=%d"),Prior.Epoch,Prior.Frame,Prior.Revision,int32(Prior.bAuthorityBundle));return false;
+    }
+    d32::PredictionSeed Next;d32::ContactView G;
+    if(!Domain.step(Input,Next,G))return false;
+    const auto It=std::find_if(Next.bodies.begin(),Next.bodies.end(),[&](const auto& B){return B.key==Own;});
+    if(It==Next.bodies.end())return false;
+    const auto Pose=It->pose;
     R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
     if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Prior.Revision)};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
     R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
     R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(Sync->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
     R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();R.Substeps=4;R.Revision=Prior.Revision;R.bReady=true;
-    Seed=Prior;++Seed.Frame;
-    for(auto& B:Seed.Bodies){
-        const d32::Key K{uint64_t(Prior.Epoch),uint64_t(B.Id)};auto V=W.pose(K);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Angle=V.angle;B.Omega=V.omega;
-        if(B.Kind==2){if(K==Own){B.Target=Prior.PendingTarget;B.Jump=Prior.PendingJump;B.bActive=Prior.bPendingActive;}else B.Jump=0;}
+    Seed=Prior;Seed.Frame=int32(Next.frame);Seed.bAuthorityBundle=false;Seed.bColdReseed=Alignment==d32::PredictionAlign::Reseeded;
+    if(size_t(Seed.Bodies.Num())!=Next.bodies.size())return false;
+    for(int32 I=0;I<Seed.Bodies.Num();++I){
+        auto& B=Seed.Bodies[I];const auto& V=Next.bodies[size_t(I)];
+        if(uint64_t(B.Id)!=V.key.id)return false;
+        B.Position=Vector32(V.pose.p);B.Velocity=Vector32(V.pose.v);B.Angle=V.pose.angle;B.Omega=V.pose.omega;
+        if(B.Kind==2){B.Target=V.applied.targetX;B.Jump=V.applied.jump;B.bActive=V.applied.active;B.LastCommandFrame=int32(V.lastCommand);}
     }
     Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
     Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;
     Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+    const auto& Stats=Domain.metrics();
+    if(Alignment!=d32::PredictionAlign::Reused||Params.TimeStep.ServerFrame%15==0)
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_PREDICT_CACHE epoch=%d frame=%d native=%d align=%d steps=%llu rebuilds=%llu restores=%llu history_frames=%llu snapshot_bytes=%llu application_bytes=%llu native_bytes=%llu"),Seed.Epoch,Seed.Frame,Params.TimeStep.ServerFrame,int32(Alignment),(unsigned long long)Stats.steps,(unsigned long long)Stats.rebuilds,(unsigned long long)Stats.restores,(unsigned long long)Stats.historyFrames,(unsigned long long)Stats.snapshotBytes,(unsigned long long)Stats.applicationBytes,(unsigned long long)Stats.nativeBytes);
     return Seed.Valid();
 }
 }
+struct FPWGv3D32Prediction{
+    d32::PredictionDomain Domain;
+    TWeakObjectPtr<APawn> LocalPawn;
+    int32 Epoch=INDEX_NONE;
+};

@@ -482,7 +482,23 @@ bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTic
 }
 bool APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
 #if PWGV3_WITH_BOX2D32
-    try{return PredictCold32(M,Params,MinGroundNormal,Prior,R,Seed);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PREDICT %s"),UTF8_TO_TCHAR(E.what()));return false;}
+    auto* Owner=Find(M.GetWorld());auto* Pawn=Cast<APawn>(M.GetOwner());
+    if(!IsInGameThread()||!Owner||Owner->HasAuthority()||!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||!Prior.Valid())return false;
+    try{
+        if(!Owner->D32Prediction){
+            if(!Prior.bAuthorityBundle)return false;
+            Owner->D32Prediction=MakeShared<FPWGv3D32Prediction>();
+        }
+        auto& Cache=*Owner->D32Prediction;
+        // Current fixture has exactly one local AP per world; do not create
+        // a second competing predictor. Same-epoch identity transfer needs
+        // explicit lifecycle admission; a fresh epoch must come from authority.
+        if(Cache.Epoch!=INDEX_NONE&&(Prior.Epoch<Cache.Epoch||
+           (Prior.Epoch==Cache.Epoch&&Cache.LocalPawn.Get()!=Pawn)||
+           (Prior.Epoch>Cache.Epoch&&!Prior.bAuthorityBundle)))return false;
+        if(!PredictPersistent32(Cache.Domain,M,Params,MinGroundNormal,Prior,R,Seed))return false;
+        Cache.LocalPawn=Pawn;Cache.Epoch=Prior.Epoch;return true;
+    }catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PREDICT %s"),UTF8_TO_TCHAR(E.what()));return false;}
 #else
     return false;
 #endif
@@ -671,6 +687,7 @@ void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
 #if PWGV3_WITH_BOX2D32
     if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
     if(D32Clock){D32Clock->Owner=nullptr;D32Clock->Proxy.EndPlay();D32Clock.Reset();}
+    D32Prediction.Reset();
 #endif
     Physics.Reset();Super::EndPlay(Reason);
 }
