@@ -116,7 +116,9 @@ public:
                    s.geometryRevision<latest.geometryRevision)return reject();
                 // Same revision cannot silently reinterpret geometry or topology.
                 if(s.revision==latest.revision&&(!sameTopology(s,latest)||!eq(g,geometry)))return reject();
-                if(s.revision>latest.revision&&s.frame<latest.frame)return reject();
+                // A real membership change can arrive at an authority frame earlier than
+                // the predicted head, but cannot predate the current authority baseline.
+                if(s.revision>latest.revision&&s.frame<base)return reject();
                 auto it=std::find_if(history.begin(),history.end(),[&](const auto& h){return h.frame==s.frame&&samePhysical(s,h);});
                 if(it!=history.end()){
                     if(s.frame==latest.frame)return PredictionAlign::Reused;
