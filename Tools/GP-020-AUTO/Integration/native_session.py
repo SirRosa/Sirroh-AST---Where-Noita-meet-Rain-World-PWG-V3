@@ -117,6 +117,33 @@ def available_memory():
     require(C.WinDLL("kernel32").GlobalMemoryStatusEx(C.byref(m)),"available memory query")
     return m.available
 
+COMMIT_RESERVE=3*1024**3
+def system_memory():
+    import ctypes as C
+    from ctypes import wintypes as W
+    class INFO(C.Structure):
+        _fields_=[("cb",W.DWORD)]+[(k,C.c_size_t) for k in ("commit_total","commit_limit","commit_peak",
+            "physical_total","physical_available","system_cache","kernel_total","kernel_paged","kernel_nonpaged","page_size")]+[
+            ("handles",W.DWORD),("processes",W.DWORD),("threads",W.DWORD)]
+    m=INFO();m.cb=C.sizeof(m)
+    f=C.WinDLL("psapi",use_last_error=True).GetPerformanceInfo
+    f.argtypes=[C.POINTER(INFO),W.DWORD];f.restype=W.BOOL
+    require(f(C.byref(m),m.cb),"system commit query failed")
+    require(m.page_size>0 and m.commit_limit>=m.commit_total,"invalid system commit counters")
+    return {"available_bytes":m.physical_available*m.page_size,"commit_limit_bytes":m.commit_limit*m.page_size,
+        "committed_bytes":m.commit_total*m.page_size,"commit_headroom_bytes":(m.commit_limit-m.commit_total)*m.page_size}
+def memory_ok(c,m):
+    return m["available_bytes"]>=c["min_available_bytes"] and m["commit_headroom_bytes"]>=COMMIT_RESERVE
+def admission_ok(c,m,already_owned=0):
+    require(type(already_owned) is int and 0<=already_owned<=c["max_private_bytes"],"owned commit accounting")
+    return memory_ok(c,m) and m["commit_headroom_bytes"]>=COMMIT_RESERVE+c["max_private_bytes"]-already_owned
+def resource_guard(c):
+    return memory_ok(c,system_memory())
+def admit_resources(c,already_owned=0):
+    m=system_memory()
+    require(admission_ok(c,m,already_owned),"system commit/physical admission failed: "+str(m))
+    return m
+
 class NativeSession(B2Run):
     def __init__(self,c,project,engine,approval,approval_sha):
         # Do not call physical Run/B2 constructor: it requires exclusive desktop,
@@ -146,16 +173,16 @@ class NativeSession(B2Run):
         now=time.monotonic()
         if self.owner and now-self.last_resource>=.25:
             self.last_resource=now
-            require(available_memory()>=self.raw["min_available_bytes"],"available RAM below reviewed budget")
+            m=system_memory();require(memory_ok(self.raw,m),"physical/commit reserve below reviewed budget")
             samples={r:self.owner.sample(x["process"]) for r,x in self.children.items() if x["process"].poll() is None}
             require(sum(s["private_commit_bytes"] for s in samples.values())<=self.raw["max_private_bytes"],"private memory budget")
-            self.event("resource",roles=samples,available_bytes=available_memory(),owned_processes=self.owner.active())
+            self.event("resource",roles=samples,**m,owned_processes=self.owner.active())
     def preflight(self):
         require(os.name=="nt","native launch Windows only")
         _,reviews=approval_check(self.raw,self.project,self.engine,self.root,self.approval,self.approval_sha)
         self.backend=PassiveFiles()
         require(not self.backend.busy(),"UE/build slot occupied")
-        require(shutil.disk_usage(self.project).free>=10*1024**3 and available_memory()>=self.raw["min_available_bytes"],"disk/RAM budget")
+        require(shutil.disk_usage(self.project).free>=10*1024**3,"disk budget");admit_resources(self.raw)
         from PIL import Image # dependency checked before launch
         build_check(self.project,self.engine,self.raw)
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as port:
@@ -177,7 +204,7 @@ class NativeSession(B2Run):
         self.last_full=time.monotonic()
         self.owner=OwnedNative(self.raw["max_private_bytes"],self.raw["max_processes"])
         self.audit=VisibilityAudit(self.owner,self.deadline,self.root/"stop.flag",
-            lambda:available_memory()>=self.raw["min_available_bytes"],focus_policy=config_policy(self.raw));self.audit.start()
+            lambda:resource_guard(self.raw),focus_policy=config_policy(self.raw));self.audit.start()
         self.event("native_preflight",approval_sha256=self.approval_sha,build_id=self.c["build"]["id"],profile=PROFILE,focus_policy=config_policy(self.raw))
     def launch(self,role):
         require(role in ("host","client") and role not in self.children,"role launch")
@@ -201,7 +228,9 @@ class NativeSession(B2Run):
         publish(root/"approval-reference.json",{"approval_sha256":self.approval_sha,"config_sha256":canonical_hash(self.raw),
             "preprobe":self.c["preprobes"][role+":1"],"focus_policy":config_policy(self.raw)})
         args=role_args(self.raw,self.project,self.engine,root,role,nonce);publish(root/"launch.json",args)
-        self.guard(full=True);build_check(self.project,self.engine,self.raw);self.guard();t=time.monotonic()
+        self.guard(full=True);build_check(self.project,self.engine,self.raw);self.guard()
+        used=sum(self.owner.sample(x["process"])["private_commit_bytes"] for x in self.children.values() if x["process"].poll() is None)
+        self.event("role_resource_admission",role=role,already_owned=used,**admit_resources(self.raw,used));t=time.monotonic()
         p=self.owner.launch(args,self.project,self.audit)
         self.children[role]={"process":p,"root":root,"nonce":nonce,"attempt":1,"hwnd":None,"start":t,
             "broker_seq":0,"last_state":None,"state_seq":-1,"writer":None,"paths":None,"full":None}

@@ -31,7 +31,7 @@ def run(c,project,engine,approval,sha):
     build_check(project,engine,c)
     backend=PassiveFiles()
     require(not backend.busy(),"UE/build slot occupied")
-    require(shutil.disk_usage(project).free>=10*1024**3 and available_memory()>=c["min_available_bytes"],"resource preflight")
+    require(shutil.disk_usage(project).free>=10*1024**3,"disk preflight");admit_resources(c)
     def protected():
         return {"saves":inventory(project,["Saved/SaveGames"],backend.shared_digest),
             "writers":inventory(project,set(KNOWN_WRITERS)|set(c["protected_paths"]),backend.shared_digest),
@@ -47,14 +47,14 @@ def run(c,project,engine,approval,sha):
     try:
         owner=OwnedNative(c["max_private_bytes"],c["max_processes"])
         audit=VisibilityAudit(owner,start+c["session_timeout_s"],evbase/"stop.flag",
-            lambda:available_memory()>=c["min_available_bytes"],focus_policy=config_policy(c));audit.start()
+            lambda:resource_guard(c),focus_policy=config_policy(c));audit.start()
         for role in ("host","client"):
-            require(not backend.busy(),"UE slot occupied before probe")
+            require(not backend.busy(),"UE slot occupied before probe");admission=admit_resources(c)
             rr=role_root(root,role,1);rr.parent.mkdir(parents=True)
             backend.private_acl(rr)
             ev=evbase/(role+"-1");backend.private_acl(ev)
             args=preprobe_argv(project,engine,rr,ev,script)
-            publish(ev/"launch.json",args)
+            publish(ev/"launch.json",args);publish(ev/"resource-admission.json",admission)
             env=dict(os.environ,PWGV3_EXPECTED_SAVED=str(rr/"Saved"),PWGV3_EVIDENCE=str(ev),PWGV3_RUN=c["run_id"])
             p=owner.launch(args,project,audit,env)
             end=min(start+c["session_timeout_s"],time.monotonic()+300)
@@ -62,9 +62,9 @@ def run(c,project,engine,approval,sha):
             while p.poll() is None:
                 audit.check()
                 require(time.monotonic()<end and not (evbase/"stop.flag").exists(),"preprobe timeout/cancel")
-                require(available_memory()>=c["min_available_bytes"],"preprobe RAM budget")
+                m=system_memory();require(memory_ok(c,m),"preprobe physical/commit reserve")
                 require(inventory(project,["Saved/SaveGames"],backend.shared_digest)==before["saves"],"production saves changed")
-                sample=owner.sample(p);samples.append(sample)
+                sample=owner.sample(p);samples.append({**sample,**m})
                 require(sample["private_commit_bytes"]<=c["max_private_bytes"],"probe memory budget")
                 time.sleep(.25)
             audit.check();require(p.returncode==0,"actual commandlet exit "+str(p.returncode))
