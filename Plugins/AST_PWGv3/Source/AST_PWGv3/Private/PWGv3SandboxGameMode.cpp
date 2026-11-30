@@ -1,5 +1,6 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
@@ -301,6 +302,8 @@ void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
     DOREPLIFETIME(APWGv3SandboxGameState, WorldId);
     DOREPLIFETIME(APWGv3SandboxGameState, SessionId);
     DOREPLIFETIME(APWGv3SandboxGameState, bPersistenceEnabled);
+    DOREPLIFETIME(APWGv3SandboxGameState, PhysicsFixtureStartMs);
+    DOREPLIFETIME(APWGv3SandboxGameState, PhysicsDeniedRequests);
 }
 bool APWGv3SandboxGameState::BeginFixtureReset()
 {
@@ -503,10 +506,60 @@ void APWGv3SandboxController::CloseSandboxPanel()
         SetInputMode(FInputModeGameOnly());
     }
 }
+bool APWGv3SandboxController::ScheduleGP020Fixture()
+{
+    if(!HasAuthority()||!IsLocalController()||!CanRunController(GetWorld())||
+        !PWGv3PhysicsRuntime::IsProbeRequested()||!bWriterObservationValid||bPanelOpen)return false;
+    auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!GS||!GS->bFixtureReady||GS->PhysicsFixtureStartMs!=0||GS->PlayerArray.Num()!=2)return false;
+    // One scoped mutation, both actual authoritative pawns on the flat
+    // runway away from all changed edges. No client-authorized geometry.
+    for(const auto* PS:GS->PlayerArray){
+        const auto* P=PS?PS->GetPawn():nullptr;
+        const auto* M=P?P->FindComponentByClass<UCharacterMoverComponent>():nullptr;
+        if(!P||!P->HasAuthority()||!M||!M->IsOnGround()||
+            P->GetActorLocation().X<-1250||P->GetActorLocation().X>-600||
+            FMath::Abs(P->GetActorLocation().Y)>.1||M->GetVelocity().Size()>3.)return false;
+    }
+    const double Now=GS->GetServerWorldTimeSeconds()*1000.;
+    if(!FMath::IsFinite(Now)||Now<0||Now>1000000000.)return false;
+    GS->PhysicsFixtureStartMs=FMath::CeilToInt(Now+2500.);
+    GS->ForceNetUpdate();
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_AUTH_EVENT start_ms=%d"),GS->PhysicsFixtureStartMs);
+    return true;
+}
+void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
+{
+    if(!HasAuthority()||IsLocalController()||bGP020DeniedOnce||!CanRunController(GetWorld())||
+        !PWGv3PhysicsRuntime::IsProbeRequested())return;
+    auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!GS||!GS->bFixtureReady)return;
+    bGP020DeniedOnce=true;
+    ++GS->PhysicsDeniedRequests;
+    GS->ForceNetUpdate();
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_REMOTE_MUTATION_DENIED count=%d"),GS->PhysicsDeniedRequests);
+}
 bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
+    if(PWGv3PhysicsRuntime::IsProbeRequested()&&!bPanelOpen&&
+        (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
+        if(Params.Event==IE_Pressed){
+            if(Params.Key==EKeys::F9){
+                if(HasAuthority()){
+                    if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
+                }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
+            }else{
+                GP020FpsCap=GP020FpsCap==30?60:30;
+                if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))){
+                    CVar->Set(float(GP020FpsCap),ECVF_SetByCode);
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_FRAME_CAP requested=%d actual=%.2f"),GP020FpsCap,CVar->GetFloat());
+                }
+            }
+        }
+        return true;
+    }
     auto* HUD=Cast<APWGv3SandboxPanelHUD>(GetHUD());
     if (Params.Key==EKeys::F8)
     {
@@ -788,6 +841,11 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
         State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
         State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        if(PWGv3PhysicsRuntime::IsProbeRequested()){
+            PWGv3PhysicsRuntime::Observe(P,*M,*State,double(DeltaSeconds)*1000.);
+            if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
+                State->SetNumberField(TEXT("physics_frame_cap"),CVar->GetFloat());
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("PWGv3F2CollisionProbe")))
         {
             // Read-only sweeps of the real capsule, using its current channel
