@@ -523,7 +523,11 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
     }
     const double Now=GS->GetServerWorldTimeSeconds()*1000.;
     if(!FMath::IsFinite(Now)||Now<0||Now>1000000000.)return false;
-    GS->PhysicsFixtureStartMs=FMath::CeilToInt(Now+2500.);
+    // Bounded isolated loopback experiment: the autonomous variable-step
+    // timeline was ~2.4 s ahead of the host's world clock after loading.
+    // Publish the immutable event well before either prediction horizon.
+    // This is a scoped lead-time budget, not arbitrary-latency support.
+    GS->PhysicsFixtureStartMs=FMath::CeilToInt(Now+8000.);
     GS->ForceNetUpdate();
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_AUTH_EVENT start_ms=%d"),GS->PhysicsFixtureStartMs);
     return true;
