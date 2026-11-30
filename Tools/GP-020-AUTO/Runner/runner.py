@@ -34,10 +34,17 @@ class Runner:
         self.start=time.monotonic(); self.deadline=self.start+plan["session_timeout_s"]
         self.processes={};self.prior={};self.slots={};self.events=0
         self.result={"scope":"OS_PROCESS_FIXTURE_ONLY","UE_AST":"NOT_RUN","native_profile":"BLOCKED","plan":plan,"cases":[],"status":"FAIL","roles":{},"started_utc":utc()}
-        self.owned=None
+        self.owned=None; self.last_heartbeat=0; self.heartbeat_seq=0
     def event(self,kind,**fields):
         self.events+=1;publish(self.root/("event-%06d.json"%self.events),{"kind":kind,"utc":utc(),"elapsed_s":time.monotonic()-self.start,**fields})
+    def heartbeat(self):
+        now=time.monotonic()
+        if now-self.last_heartbeat>=.2:
+            self.heartbeat_seq+=1
+            publish(self.root/("heartbeat-%06d.json"%self.heartbeat_seq),{"unix_ms":unix_ms(),"run_id":self.plan["run_id"]})
+            self.last_heartbeat=now
     def guard(self):
+        self.heartbeat()
         require(time.monotonic()<self.deadline,"session timeout")
         require(not (self.root/"cancel.request").exists(),"cancelled")
         for r,(p,_,_) in self.processes.items():
@@ -122,6 +129,7 @@ class Runner:
                 "roles":self.roles,"max_roles":2,"resource_policy":"fixed role count + bounded wall time; no native memory budget claimed",
                 "protected_before":prior,"native_early_gate":"NOT_RUN","D2":"NOT_RUN"})
             self.owned=Owned()
+            self.heartbeat()
             for r in self.roles:
                 rr=child(root/"roles"/r/"1",root);rr.mkdir(parents=True)
                 (rr/"auto-control").mkdir()
@@ -139,9 +147,22 @@ class Runner:
                 self.event("fixture_ready",role=r,seq=b["seq"])
             for c in self.plan["cases"]:
                 self.guard()
+                for r in self.roles:self.state(r)
                 require(inventory(root,["protected"])==prior,"protected fixture changed")
                 self.case(c)
                 for r,(p,_,_) in self.processes.items():self.event("resource",role=r,**self.owned.sample(p))
+            # Stop normal runs via private fixture request, not desktop or OS input.
+            for p,rr,ident in self.processes.values():
+                publish(rr/"auto-control/stop.request",{"run_id":ident["run_id"],"nonce":ident["nonce"]})
+            until=min(self.deadline,time.monotonic()+3)
+            codes=[]
+            while time.monotonic()<until:
+                self.heartbeat()
+                codes=[self.owned.exited(p) for p,_,_ in self.processes.values()]
+                if all(c is not None for c in codes):break
+                time.sleep(.025)
+            require(len(codes)==len(self.roles) and all(c==0 for c in codes),"graceful shutdown failed: "+str(codes))
+            self.result["graceful_shutdown"]=True
             self.result["status"]="PASS"
         except (Exception,KeyboardInterrupt) as e:
             self.result["error"]=str(e) or type(e).__name__

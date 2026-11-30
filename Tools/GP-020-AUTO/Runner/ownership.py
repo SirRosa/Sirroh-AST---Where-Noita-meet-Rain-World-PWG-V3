@@ -56,8 +56,23 @@ class Owned:
             try:
                 row=Path("/proc/%d/stat"%p.pid).read_text().rsplit(")",1)[1].split()
                 return {"rss_bytes":int(row[21])*os.sysconf("SC_PAGE_SIZE"),
-                        "cpu_s":(int(row[11])+int(row[12]))/os.sysconf("SC_CLK_TCK")}
+                        "cpu_s":(int(row[11])+int(row[12]))/os.sysconf("SC_CLK_TCK"),"creation_boot_ticks":int(row[19])}
             except (OSError,ValueError,IndexError): pass
+        if self.job:
+            try:
+                class PMC(C.Structure):
+                    _fields_=[("cb",W.DWORD),("faults",W.DWORD)]+[(n,C.c_size_t) for n in ("peak_ws","ws","quota_peak_paged","quota_paged","quota_peak_nonpaged","quota_nonpaged","pagefile","peak_pagefile","private_usage")]
+                f=C.WinDLL("psapi",use_last_error=True).GetProcessMemoryInfo
+                f.argtypes=[W.HANDLE,C.POINTER(PMC),W.DWORD];f.restype=W.BOOL
+                m=PMC();m.cb=C.sizeof(m)
+                require(f(int(p._handle),C.byref(m),m.cb),"memory query")
+                t=[W.FILETIME() for _ in range(4)]
+                q=self.job.k.GetProcessTimes;q.argtypes=[W.HANDLE]+[C.POINTER(W.FILETIME)]*4;q.restype=W.BOOL
+                require(q(int(p._handle),*(C.byref(x) for x in t)),"CPU query")
+                cpu=sum((x.dwHighDateTime<<32)+x.dwLowDateTime for x in t[2:])/1e7
+                return {"rss_bytes":m.ws,"private_commit_bytes":m.private_usage,"cpu_s":cpu,
+                        "creation_filetime":(t[0].dwHighDateTime<<32)+t[0].dwLowDateTime}
+            except Exception as e:return {"rss_bytes":None,"cpu_s":None,"reason":str(e)}
         return {"rss_bytes":None,"cpu_s":None,"reason":"OS metric unavailable; fixture process_cpu_s in state"}
     def stop(self):
         remaining=[]; errors=[]

@@ -39,6 +39,9 @@ class Tests(unittest.TestCase):
             case("intentional-negative",expected=rule(1000,2000),negative=True)])
         runner,r=self.run_plan(p)
         self.assertEqual(len(r["roles"]),2);self.assertEqual(len(r["cases"]),8)
+        self.assertTrue(r["graceful_shutdown"]);self.assertEqual(set(r["exit_codes"].values()),{0})
+        resources=[read(x) for x in runner.root.glob("event-*.json") if read(x)["kind"]=="resource"]
+        self.assertTrue(any(x.get("rss_bytes",0) for x in resources))
         self.assertGreaterEqual(r["roles"]["host"]["startup_s"],.35)
         self.assertEqual(r["cases"][-1]["raw_status"],"FAIL")
         self.assertEqual(r["cases"][-1]["negative_gate"],"PASS")

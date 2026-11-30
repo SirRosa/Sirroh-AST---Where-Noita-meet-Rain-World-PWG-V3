@@ -95,6 +95,12 @@ class NativeAdapter:
     def validate_full(self,full,state,config,role,pid,root,nonce,scene,epoch,paths,writer):
         # Actual B2 invariants retained for physical path; native needs reviewed
         # profile-aware scoped predicate and independently observed writer evidence.
-        raise RuntimeError("BLOCKED: native profile proof/full_pair adaptation not approved")
+        # No fixture identity is valid here. Only a conductor-reviewed native
+        # proof and real B2 records can pass the offline candidate validation.
+        require(config.get("auto_native_reviewed") is True,"native review missing")
+        require(config.get("input_backend") in ("native_key","native_action"),"native input profile")
+        require(config.get("display") in ("offscreen_rendered","headless_logic"),"native display profile")
+        require(config.get("persistence")=="disabled","persistence pilot not reviewed")
+        return full_pair(full,state,config,role,pid,root,nonce,scene,epoch,paths,writer)
     def launch(self,*args,**kwargs):
         raise RuntimeError("BLOCKED: native adapter not integrated")

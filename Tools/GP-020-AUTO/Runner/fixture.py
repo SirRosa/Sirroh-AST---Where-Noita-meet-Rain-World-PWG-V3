@@ -5,6 +5,7 @@ from protocol import *
 def main():
     if sys.stdin.buffer.read(1)!=b"G": return 90
     root=clean_path(sys.argv[1]); ctrl=root/"auto-control"
+    parent=os.getppid(); p=None
     spec=read(root/"launch.json"); ident={**spec["identity"],"pid":os.getpid()}
     behavior=spec["behavior"]
     if behavior=="exit": return 17
@@ -12,14 +13,25 @@ def main():
         p=subprocess.Popen([sys.executable,"-c","import time; time.sleep(120)"],stdin=subprocess.DEVNULL)
         publish(root/"descendant.json",{"pid":p.pid})
     if behavior=="delay": time.sleep(.35)
+    def supervisor_alive():
+        if os.name!="nt" and os.getppid()!=parent:return False
+        paths=sorted(root.parents[2].glob("heartbeat-*.json"))
+        return bool(paths) and -250<=unix_ms()-read(paths[-1])["unix_ms"]<=2500
     if behavior=="never":
-        time.sleep(120); return 91
+        while supervisor_alive() and not (ctrl/"stop.request").exists():time.sleep(.05)
+        return 91
     saved=root/"Saved"; saved.mkdir()
     (saved/"fixture.txt").write_text("fixture writer",encoding="utf-8")
     held=None; deadline=0; pos=0; seq=0; last=0; slot=0
     start=time.monotonic(); player=ident["role"]+"-fixture"
     while time.monotonic()-start<120:
         now=time.monotonic()
+        if not supervisor_alive() or (ctrl/"stop.request").exists():
+            if held:print("shutdown_release",held,flush=True)
+            if p is not None:
+                p.terminate();p.wait(timeout=3)
+            print("fixture_shutdown",flush=True)
+            return 0
         if held and now>=deadline:
             print("lease_expired",held,flush=True); held=None
         if held: pos+=1 if held=="right" else -1
