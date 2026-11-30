@@ -106,7 +106,7 @@ diff --git a/Source/Sirroh_Reimagineg_v3/Private/POI/POIPendulum.cpp b/Source/Si
 +  !FMath::IsNearlyEqual(ExternalPair.PayloadTransform.GetLocation().Y,Plane,.1))return false;
 + // Query-only presentation from one authoritative pair. No native solver or independent smoothing.
 + Rod->SetWorldTransform(ExternalPair.RodTransform,false,nullptr,ETeleportType::None);
-+ if(!Payload->SetActorTransform(ExternalPair.PayloadTransform,false,nullptr,ETeleportType::None))return false;
++ Payload->SetActorTransform(ExternalPair.PayloadTransform,false,nullptr,ETeleportType::None);if(!Payload->GetActorTransform().Equals(ExternalPair.PayloadTransform,.001))return false;
 + LastPairSequence=ExternalPair.Sequence;LastEpoch=ExternalPair.Epoch;UpdateLinkPresentation();return true;
 +}
 +void APOIPendulum::OnRep_ExternalPair(){ApplyExternalPair();}

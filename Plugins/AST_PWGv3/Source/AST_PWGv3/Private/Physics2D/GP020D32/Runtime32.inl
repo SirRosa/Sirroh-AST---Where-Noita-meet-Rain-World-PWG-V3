@@ -5,6 +5,8 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "UObject/StructOnScope.h"
+#include "Components/PrimitiveComponent.h"
 namespace {
 d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
 FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
@@ -15,6 +17,31 @@ struct FPawn32{
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
+// Strict reflected boundary: verify exact parameter count/type/name before invocation.
+struct FCall32{
+    UFunction* Fn;TUniquePtr<FStructOnScope> Args;
+    explicit FCall32(AActor* A,const TCHAR* Name,int32 Count):Fn(A?A->FindFunction(FName(Name)):nullptr){
+        if(Fn&&Fn->NumParms==Count&&CastField<FBoolProperty>(Fn->GetReturnProperty()))Args=MakeUnique<FStructOnScope>(Fn);
+    }
+    template<class P> P* Param(const TCHAR* Name){auto* F=Args?FindFProperty<P>(Fn,FName(Name)):nullptr;return F&&F->HasAnyPropertyFlags(CPF_Parm)&&!F->HasAnyPropertyFlags(CPF_ReturnParm)?F:nullptr;}
+    bool Actor(const TCHAR* Name,AActor* V){auto* P=Param<FObjectPropertyBase>(Name);if(!P||!V||!V->IsA(P->PropertyClass))return false;P->SetObjectPropertyValue_InContainer(Args->GetStructMemory(),V);return true;}
+    bool Int(const TCHAR* Name,int64 V){auto* P=Param<FInt64Property>(Name);if(!P)return false;P->SetPropertyValue_InContainer(Args->GetStructMemory(),V);return true;}
+    bool Transform(const TCHAR* Name,const FTransform& V){auto* P=Param<FStructProperty>(Name);if(!P||P->Struct!=TBaseStructure<FTransform>::Get())return false;*P->ContainerPtrToValuePtr<FTransform>(Args->GetStructMemory())=V;return true;}
+    bool Invoke(AActor* A){if(!Args||!IsValid(A))return false;A->ProcessEvent(Fn,Args->GetStructMemory());return CastFieldChecked<FBoolProperty>(Fn->GetReturnProperty())->GetPropertyValue_InContainer(Args->GetStructMemory());}
+};
+bool PreparedPayload32(AActor* A){
+    FCall32 Ready(A,TEXT("IsExternalPlanarPayloadPrepared"),1);if(!Ready.Invoke(A)||A->IsReplicatingMovement()||!A->GetIsReplicated())return false;
+    TArray<UPrimitiveComponent*> Parts;A->GetComponents(Parts);
+    for(auto* P:Parts)if(P&&(P->IsSimulatingPhysics()||(P->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly&&P->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)||(P->GetCollisionEnabled()==ECollisionEnabled::QueryOnly&&P->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Ignore)))return false;
+    return Cast<UPrimitiveComponent>(A->GetRootComponent())!=nullptr;
+}
+bool Descriptor32(AActor* A,FVector& Extent,float& Mass){
+    FCall32 D(A,TEXT("GetExternalPlanarBoxDescriptor"),3);
+    auto* E=D.Param<FStructProperty>(TEXT("HalfExtentCm"));auto* M=D.Param<FFloatProperty>(TEXT("MassKg"));
+    if(!E||E->Struct!=TBaseStructure<FVector>::Get()||!E->HasAnyPropertyFlags(CPF_OutParm)||!M||!M->HasAnyPropertyFlags(CPF_OutParm)||!D.Invoke(A))return false;
+    Extent=*E->ContainerPtrToValuePtr<FVector>(D.Args->GetStructMemory());Mass=M->GetPropertyValue_InContainer(D.Args->GetStructMemory());
+    return !Extent.ContainsNaN()&&Extent.X>=1&&Extent.Y>=1&&Extent.Z>=1&&Extent.X<150&&Extent.Z<200&&FMath::IsFinite(Mass)&&Mass>0&&Mass<=500;
+}
 }
 struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;
@@ -25,6 +52,8 @@ struct FPWGv3DynamicWorld {
     // No unsafe post-BeginPlay switch. Default scoped fixture uses solver primitives.
     TWeakObjectPtr<AActor> Pendulum,Payload;
     d32::Key Rod{},Bob{},HingeA{},HingeB{},Anchor{};
+    bool bNativeRequested=false;uint64_t PoseSequence=0;FVector RodScale=FVector::OneVector,PayloadScale=FVector::OneVector;
+    ~FPWGv3DynamicWorld(){if(auto* A=Pendulum.Get();IsValid(A)&&A->HasAuthority())A->Destroy();if(auto* A=Payload.Get();IsValid(A)&&A->HasAuthority())A->Destroy();}
     d32::Key NewKey(){return {Epoch,++NextId};}
     bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,bool Lock=true){
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
@@ -48,7 +77,8 @@ struct FPWGv3DynamicWorld {
         }
         // Gate real native asset until approved bridge is present; never silently
         // substitute a derivative in a native acceptance run.
-        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"))&&!PrepareNative(Owner))return false;
+        bNativeRequested=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"));
+        if(bNativeRequested&&!PrepareNative(Owner))return false;
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         return true;
     }
@@ -117,12 +147,12 @@ struct FPWGv3DynamicWorld {
             bReplayDone=true;UE_LOG(LogGP020C,Display,TEXT("GP020D32_REPLAY frames=30 match=1 epoch=%llu frame=%llu"),(unsigned long long)Epoch,(unsigned long long)Next);
         }
         if(Next>60){auto Events=Session->confirm(Next-60);if(!Events.empty())UE_LOG(LogGP020C,Display,TEXT("GP020D32_CONFIRMED events=%d through=%llu"),int32(Events.size()),(unsigned long long)(Next-60));}
-        if(Pendulum.IsValid()&&!PresentNative())return false;
+        if(bNativeRequested&&(!Pendulum.IsValid()||!Payload.IsValid()||!PresentNative()))return false;
         return true;
     }
     void Publish(int32& Seq,int32& Bodies,int32& Contacts,TArray<FPWGv3DynamicSample>& Samples){
         Seq=int32(Session->tick());Samples.Reset();Contacts=0;
-        auto Fill=[&](d32::Key Key,FPWGv3DynamicSample& S){auto P=Solver->pose(Key);S.Id=int32(Key.id);S.Position=Vector32(P.p);S.Velocity=Vector32(P.v);S.Angle=P.angle;S.AngularVelocity=P.omega;S.SnapshotSequence=Seq;S.WorldFrame=Seq;S.WorldRevision=int32(Session->rev());S.WorldEpoch=int32(Epoch);S.Mass=b2Body_GetMass(Solver->nativeBody(Key));auto G=Solver->ground(Key);S.SupportId=int32(G.support.id);
+        auto Fill=[&](d32::Key Key,FPWGv3DynamicSample& S){auto P=Solver->pose(Key);S.Id=int32(Key.id);S.Position=Vector32(P.p);S.Velocity=Vector32(P.v);S.Angle=P.angle;S.AngularVelocity=P.omega;S.SnapshotSequence=Seq;S.WorldFrame=Seq;S.WorldRevision=int32(Session->rev());S.WorldEpoch=int32(Epoch);S.Mass=b2Body_GetMass(Solver->nativeBody(Key));if(Key==Rod)S.JointErrorCm=Solver->jointErrorCm(HingeA);if(Key==Bob)S.JointErrorCm=Solver->jointErrorCm(HingeB);auto G=Solver->ground(Key);S.SupportId=int32(G.support.id);
             for(auto& D:DriveSamples)if(D.pawn==Key){S.PeakForceN=FMath::Max(S.PeakForceN,FMath::Abs(D.impulse)*240.f);S.PeakBudgetN=FMath::Max(S.PeakBudgetN,D.budget);S.DriveApplied+=D.impulse;S.DriveBudget+=D.budget/240.f;}
             for(auto& P:PairSamples)if(P.a==Key||P.b==Key){S.Contacts+=P.contact.points;S.Impulse+=P.contact.impulse;S.MinSeparation=FMath::Min(S.MinSeparation,P.contact.minSepCm*.01f);if(P.b==Key)S.PeakSpeedCm=FMath::Max(S.PeakSpeedCm,P.peakSpeedB);}
         };
@@ -130,21 +160,69 @@ struct FPWGv3DynamicWorld {
         for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.Input.active;S.TargetX=V.Input.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
         Bodies=Samples.Num()+int32(Terrain.size());for(auto& P:PairSamples)Contacts+=P.contact.points;
     }
-    // Reflection bridge avoids a plugin -> game-module link dependency. Exact
-    // UFunction signatures are an unapplied native patch contract. No call when absent.
+    // Conditional factory. The parent asset hook is NOT currently available/proven.
+    // The following branch is deliberately unreachable without the reviewed exact
+    // payload contract; no native default actor is spawned as a substitute.
     bool PrepareNative(APWGv3DynamicPlayground& Owner){
         auto* Cls=LoadClass<AActor>(nullptr,TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"));
-        if(!Cls||!Cls->FindFunctionByName(TEXT("ConfigureExternalPlanarPrepared"))||!Cls->FindFunctionByName(TEXT("ApplyExternalPlanarPose"))){UE_LOG(LogGP020C,Error,TEXT("GP020D32_NATIVE_HOOK_NOT_APPLIED"));return false;}
-        auto* PayloadProp=FindFProperty<FClassProperty>(Cls,TEXT("PayloadClass"));
-        auto* Default=Cls->GetDefaultObject<AActor>();auto* PayloadClass=PayloadProp?Cast<UClass>(PayloadProp->GetObjectPropertyValue_InContainer(Default)):nullptr;
-        // The parent PullPushObject lifecycle is not yet verified. Require a real
-        // pre-BeginPlay preparation hook on the actual class; do not spawn otherwise.
-        if(!PayloadClass||!PayloadClass->FindFunctionByName(TEXT("PrepareExternalPlanarPayload"))){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PAYLOAD_PREACTIVATION_MISSING"));return false;}
-        // This is a deliberately closed capability gate until reviewed asset hook
-        // and reflected parameter layout are proven on both roles. See exact patch
-        // contract and pilot inspection. Do not claim native asset is integrated.
-        UE_LOG(LogGP020C,Error,TEXT("GP020D32_NATIVE_FACTORY_REQUIRES_APPROVED_PAYLOAD_CONTRACT"));
-        return false;
+        if(!Cls||!Cls->FindFunctionByName(TEXT("ConfigureExternalPlanarPrepared"))||!Cls->FindFunctionByName(TEXT("PublishExternalPlanarPose"))){UE_LOG(LogGP020C,Error,TEXT("GP020D32_NATIVE_HOOK_NOT_APPLIED"));return false;}
+        auto* Def=Cls->GetDefaultObject<AActor>();auto* PayloadProp=FindFProperty<FClassProperty>(Cls,TEXT("PayloadClass"));
+        auto* LengthProp=FindFProperty<FFloatProperty>(Cls,TEXT("Length"));auto* SpeedProp=FindFProperty<FFloatProperty>(Cls,TEXT("InitialSpeed"));
+        auto* MotorProp=FindFProperty<FBoolProperty>(Cls,TEXT("bTestMotor"));
+        auto* PayloadClass=PayloadProp?Cast<UClass>(PayloadProp->GetObjectPropertyValue_InContainer(Def)):nullptr;
+        if(!PayloadClass||!PayloadClass->FindFunctionByName(TEXT("PrepareExternalPlanarPayload"))||!PayloadClass->FindFunctionByName(TEXT("IsExternalPlanarPayloadPrepared"))||!PayloadClass->FindFunctionByName(TEXT("GetExternalPlanarBoxDescriptor"))){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PAYLOAD_PREACTIVATION_MISSING"));return false;}
+        if(!LengthProp||!SpeedProp||!MotorProp||MotorProp->GetPropertyValue_InContainer(Def))return false;
+        float L=LengthProp->GetPropertyValue_InContainer(Def),Speed=SpeedProp->GetPropertyValue_InContainer(Def);
+        if(!FMath::IsFinite(L)||L<100||L>1000||!FMath::IsFinite(Speed)||Speed<0||Speed>200)return false;
+        const float X=-1050.f,Clearance=50.f;
+        FTransform Initial(FQuat::Identity,FVector(X,0,500));
+        auto* NativePayload=Owner.GetWorld()->SpawnActorDeferred<AActor>(PayloadClass,Initial,&Owner,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if(!NativePayload)return false;Payload=NativePayload;
+        FCall32 Prepare(NativePayload,TEXT("PrepareExternalPlanarPayload"),1);
+        FVector Extent;float Mass=0;
+        if(!Prepare.Invoke(NativePayload)||!Descriptor32(NativePayload,Extent,Mass))return false;
+        const float HX=float(Extent.X),HZ=float(Extent.Z),AnchorZ=L+2*HZ+Clearance;
+        FTransform BobT(FQuat::Identity,FVector(X,0,HZ+Clearance));NativePayload->FinishSpawning(BobT);
+        if(!IsValid(NativePayload)||!PreparedPayload32(NativePayload))return false;
+        FVector AfterExtent;float AfterMass=0;auto* Body=Cast<UPrimitiveComponent>(NativePayload->GetRootComponent());
+        if(!Body||!Descriptor32(NativePayload,AfterExtent,AfterMass)||!AfterExtent.Equals(Extent,.1)||!FMath::IsNearlyEqual(Mass,AfterMass,.01f)||
+           !Body->Bounds.Origin.Equals(NativePayload->GetActorLocation(),1.)||!Body->Bounds.BoxExtent.Equals(Extent,1.)||
+           !NativePayload->GetActorLocation().Equals(BobT.GetLocation(),.1))return false;
+        PayloadScale=NativePayload->GetActorScale3D();
+        // Atomic registration on the not-yet-active world. A failure destroys
+        // the entire new solver/actors, never leaves an orphan body in live world.
+        Anchor=NewKey();Rod=NewKey();Bob=NewKey();HingeA=NewKey();HingeB=NewKey();
+        if(!Solver->box(Anchor,{X,AnchorZ},{5,5},0,true,0,true)||
+           !Solver->box(Rod,{X,AnchorZ-L*.5f},{4,L*.5f},3,false,0,true)||
+           !Solver->box(Bob,{X,HZ+Clearance},{HX,HZ},Mass,false,.25f)||
+           !Solver->hinge(HingeA,Anchor,Rod,{0,0},{0,L*.5f})||
+           !Solver->hinge(HingeB,Rod,Bob,{0,-L*.5f},{0,HZ})||
+           !Solver->initialMotion(Rod,{Speed,0})||!Solver->initialMotion(Bob,{Speed,0}))return false;
+        for(auto& Pn:Pawns)if(Solver->freshPair(Pn.Key,Bob)<-.1f)return false;
+        for(auto& O:Objects)if(Solver->freshPair(O.Key,Bob)<-.1f)return false;
+        for(auto T:Terrain)if(Solver->freshPair(Bob,T)<-.1f)return false;
+        FTransform AnchorT(FQuat::Identity,FVector(X,0,AnchorZ));
+        auto* Native=Owner.GetWorld()->SpawnActorDeferred<AActor>(Cls,AnchorT,&Owner,nullptr,ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+        if(!Native)return false;Pendulum=Native;
+        FCall32 Configure(Native,TEXT("ConfigureExternalPlanarPrepared"),3);
+        if(!Configure.Actor(TEXT("PreparedPayload"),NativePayload)||!Configure.Actor(TEXT("SolverOwner"),&Owner)||!Configure.Invoke(Native))return false;
+        Native->FinishSpawning(AnchorT);
+        if(!IsValid(Native)||!PreparedPayload32(NativePayload))return false;
+        TArray<UStaticMeshComponent*> Meshes;Native->GetComponents(Meshes);bool Found=false;
+        for(auto* M:Meshes)if(M&&M->GetFName()==TEXT("PhysicsRod")){if(M->IsSimulatingPhysics()||M->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)return false;RodScale=M->GetComponentScale();Found=true;}
+        if(!Found)return false;
+        Objects.Add({Rod,4,L*.5f,false});Objects.Add({Bob,HX,HZ,false});
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_NATIVE_REGISTER rod=%llu bob=%llu mass=%.3f hx=%.3f hz=%.3f clearance=%.3f length=%.3f"),(unsigned long long)Rod.id,(unsigned long long)Bob.id,Mass,HX,HZ,Clearance,L);
+        return true;
     }
-    bool PresentNative(){return false;} // blocked until factory contract approved
+    bool PresentNative(){
+        auto* A=Pendulum.Get();auto* B=Payload.Get();
+        if(!IsValid(A)||!IsValid(B)||!PreparedPayload32(B))return false;
+        auto R=Solver->pose(Rod),P=Solver->pose(Bob);
+        // Positive Box2D X/Z rotation maps to negative UE rotation about world Y.
+        FTransform RT(FQuat(FVector(0,1,0),-R.angle),Vector32(R.p),RodScale);
+        FTransform PT(FQuat(FVector(0,1,0),-P.angle),Vector32(P.p),PayloadScale);
+        FCall32 Call(A,TEXT("PublishExternalPlanarPose"),7);
+        return Call.Int(TEXT("Epoch"),int64(Epoch))&&Call.Int(TEXT("PairSequence"),int64(++PoseSequence))&&Call.Int(TEXT("SimFrame"),int64(Session->tick()))&&Call.Int(TEXT("Revision"),int64(Session->rev()))&&Call.Transform(TEXT("RodTransform"),RT)&&Call.Transform(TEXT("PayloadTransform"),PT)&&Call.Invoke(A);
+    }
 };
