@@ -12,6 +12,8 @@
 #include "ImageUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "EnhancedActionKeyMapping.h"
+#include "RenderingThread.h"
+#include "RHICommandList.h"
 #endif
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"

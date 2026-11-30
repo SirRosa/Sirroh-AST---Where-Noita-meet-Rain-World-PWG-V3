@@ -20,11 +20,11 @@ def auto_state(s):
     return a
 
 class Wire:
-    def __init__(self,root,state,guard,read_record=read):
+    def __init__(self,root,state,guard,read_record=read,timed_state=None,require_texture=False):
         self.root=clean_path(root);self.ctrl=child(self.root/"auto-control",self.root)
         self.state=state;self.guard=guard;self.read_record=read_record
         self.t=0;self.q=0;self.held={};self.last_capture=0;self.last_draw=-1;self.camera=None
-        self.uncertain=False;self.capture_attempted=False
+        self.uncertain=False;self.capture_attempted=False;self.timed_state=timed_state;self.require_texture=require_texture
     def send(self,op,key="",lease=0,negative=None):
         require(not self.uncertain,"previous request unresolved; stop")
         self.guard();s=self.state();a0=auto_state(s)
@@ -52,6 +52,7 @@ class Wire:
         self.uncertain=True
         started=time.monotonic()
         publish(self.ctrl/("request-%06d.json"%self.t),req)
+        if op=="capture":self.capture_attempted=True
         path=self.ctrl/("ack-%06d.json"%self.t)
         deadline=started+(2.5 if op=="capture" else 1.5)
         ack=None
@@ -62,6 +63,7 @@ class Wire:
                 if ack is not None:break
             time.sleep(.025)
         require(ack is not None,"native ACK watchdog timeout")
+        ack_at=time.monotonic()
         validate_ack(ack,req,ident,s["seq"])
         require(ack["frame"]>=a0["frame"],"ACK frame regressed")
         # A dispatch ACK is never the action oracle. Wait for a later state.
@@ -90,7 +92,7 @@ class Wire:
             elif op=="cancel":
                 self.held.clear();require(a["held_count"]==0,"cancel not observed")
         self.uncertain=False
-        result={"request":req,"ack":ack,"before":s,"after":z,"ack_and_state_s":time.monotonic()-started}
+        result={"request":req,"ack":ack,"before":s,"after":z,"ack_and_state_s":time.monotonic()-started,"ack_observed_mono":ack_at}
         publish(self.ctrl/("observed-%06d.json"%self.t),result)
         return result
     def hold(self,keys,seconds,collect,capture=False):
@@ -106,12 +108,12 @@ class Wire:
             s=self.state();collect(s)
             if capture and not images and end-time.monotonic()>.25 and time.monotonic()-self.last_capture>=.55 and min(self.held.values())-time.monotonic()>=1.1:
                 images.append(self.capture())
+                require(images[-1]["status"]=="PASS_SCOPED","during-hold capture not verified")
         if capture and not images:images.append({"status":"NOT_RUN","reason":"no safe during-hold capture window"})
         return images
     def cancel(self):
         return self.send("cancel")
     def capture(self):
-        self.capture_attempted=True
         if time.monotonic()-self.last_capture<.55:
             # No sleep with a nearly-expired held chord.
             if self.held:return {"status":"NOT_RUN","reason":"capture rate with held lease"}
@@ -119,7 +121,12 @@ class Wire:
         if self.held and min(self.held.values())-time.monotonic()<1.1:
             return {"status":"NOT_RUN","reason":"insufficient lease margin"}
         z=self.send("capture");self.last_capture=time.monotonic();ack=z["ack"]
-        if not ack["accepted"]:return {"status":"NOT_RUN","reason":ack["reason"]}
+        if not ack["accepted"]:raise RuntimeError("actual capture rejected: "+ack["reason"]+" / "+str(ack.get("capture_diagnostic","unspecified")))
+        if self.require_texture:
+            require(ack.get("texture_valid") is True and ack.get("texture_source")=="viewport_rendered_shader_resource" and ack.get("texture_format") in ("PF_B8G8R8A8","PF_R8G8B8A8","PF_A2B10G10R10") and ack.get("texture_width")==ack.get("width")==1280 and ack.get("texture_height")==ack.get("height")==720 and ack.get("texture_frame")==ack.get("draw_frame"),"actual ordered texture metadata")
+            require(type(ack.get("readback_ms")) in (int,float) and 0<=ack["readback_ms"]<2000,"readback bound")
+            if self.held:
+                require(min(self.held.values())>time.monotonic() and auto_state(z["after"])["held_count"]==len(self.held) and all(key_down(z["before"],k) and key_down(z["after"],k) for k in self.held if k in ("A","D")),"capture crossed active lease")
         meta=capture_integrity(self.root,ack,z["request"])
         from PIL import Image,ImageStat
         path=self.ctrl/meta["path"]
@@ -138,16 +145,38 @@ class Wire:
         self.camera=ack["camera"];self.last_draw=ack["draw_frame"]
         return {**meta,"status":"PASS_SCOPED","scope":"decoded_pixels_and_frame_metadata_only","variance":variance,
                 "draw_frame":self.last_draw,"state_seq":ack["requested_state_seq"],"camera":self.camera,
-                "visual_animation":"NOT_RUN"}
-    def expire(self,key,collect):
-        self.send("hold",key,1000)
-        # no renew, observe actual expiry via state; controller stays alive.
-        until=time.monotonic()+2
-        while time.monotonic()<until:
-            s=self.state();collect(s)
-            if auto_state(s)["held_count"]==0:
-                self.held.clear();return s
-        raise RuntimeError("native lease did not expire")
+                "visual_animation":"NOT_RUN",**({"texture":{k:ack[k] for k in ("texture_valid","texture_source","texture_format","texture_width","texture_height","texture_frame","readback_ms")}} if self.require_texture else {})}
+    def expire(self,key,collect,action="/Game/Input/IA_Move.IA_Move"):
+        z=self.send("hold",key,1000)
+        anchor=z["after"];ident=native_identity(anchor);q=self.q
+        begin=z["ack_observed_mono"];expiry_deadline=begin+2
+        last=anchor["seq"];trace={"hold":z,"release_before_cancel":None,"stop_before_cancel":None,"samples":[]}
+        release_at=None;seen_zero=False
+        try:
+            require(auto_state(anchor)["held_count"]==1 and key_down(anchor,key),"lease hold not observed")
+            collect(anchor);trace["samples"].append({"elapsed_s":time.monotonic()-begin,"state":anchor})
+            while True:
+                deadline=expiry_deadline if release_at is None else release_at+1
+                self.guard();remaining=deadline-time.monotonic()
+                require(remaining>0,"natural lease release/stop deadline")
+                s=self.timed_state(last,remaining) if self.timed_state else self.state(after=last)
+                now=time.monotonic();a=auto_state(s)
+                trace["samples"].append({"elapsed_s":now-begin,"state":s})
+                require(now<=deadline,"natural lease observation arrived after deadline")
+                require(s["seq"]>last and native_identity(s)==ident and a["last_command_seq"]==q and a["last_dispatch_seq"]==q,"lease identity/watermark/freshness")
+                last=s["seq"];collect(s)
+                require(a["held_count"] in (0,1) and not (seen_zero and a["held_count"]!=0),"lease held re-entry")
+                seen_zero=seen_zero or a["held_count"]==0
+                i=s["state"]["input_chain"];m=i["mover_world_input"]
+                cleared=seen_zero and not key_down(s,"A") and not key_down(s,"D") and action in i["action_magnitudes"] and abs(i["action_magnitudes"][action])<=.1 and all(abs(m[k])<=.1 for k in ("x","y","z"))
+                if release_at is None and cleared:
+                    release_at=now;trace["release_before_cancel"]={"elapsed_s":now-begin,"state":s}
+                elif release_at is not None:require(cleared,"input re-entry after natural expiry")
+                if release_at is not None and stopped(s) and s["state"]["grounded"]:
+                    trace["stop_before_cancel"]={"elapsed_s":now-begin,"after_release_s":now-release_at,"state":s}
+                    self.held.clear();return trace
+        finally:
+            publish(self.ctrl/("expiry-%06d.json"%self.t),trace)
 
 def pos(s,axis="x"):return s["state"]["position_cm"][axis]
 def speed(s):return abs(s["state"]["velocity_cm_s"]["x"])
@@ -201,7 +230,12 @@ def validate_cases(cases):
         if c["kind"]=="toggle":require(c["keys"]==["LeftControl"] and c["action"].startswith("/"),"toggle binding")
     return cases
 
-def validate_host_cases(cases,input_only=False):
+def validate_host_cases(cases,input_only=False,targeted=False):
+    if targeted:
+        require([c["kind"] for c in cases]==["lease","move"] and all(c["role"]=="host" for c in cases),"P07 lease first, capture second")
+        require(cases[0]["keys"]==["A"] and cases[0]["capture"] is False and cases[1]["keys"]==["D"] and cases[1]["capture"] is True and cases[1]["seconds"]>=1.5,"P07 bounded A expiry and D capture")
+        require(all(c["action"]=="/Game/Input/IA_Move.IA_Move" for c in cases),"P07 actual action path")
+        return cases
     require(len(cases)==3 and {c["kind"] for c in cases}=={"move","negative","lease"} and all(c["role"]=="host" for c in cases),"host smoke requires exactly move, negative, lease")
     require(all(len(c["keys"])==1 and c["keys"][0] in ("A","D") for c in cases),"host smoke one movement key")
     require(all(c["capture"] is (not input_only and c["kind"]=="move") for c in cases),"host capture only movement")
@@ -221,7 +255,7 @@ class Scenario:
         raise RuntimeError("release/ground/stop not observed")
     def run(self,c):
         role=c["role"];w=self.wires[role];other="client" if role=="host" else "host"
-        host=self.scope in ("UE_NATIVE_HOST_SMOKE","UE_NATIVE_HOST_INPUT_ONLY")
+        host=self.scope in ("UE_NATIVE_HOST_SMOKE","UE_NATIVE_HOST_INPUT_ONLY","UE_NATIVE_HOST_LEASE_CAPTURE")
         if self.scope=="UE_NATIVE_HOST_INPUT_ONLY":require(c["capture"] is False,"input-only capture forbidden")
         before=self.states(role)
         if host:
@@ -240,21 +274,24 @@ class Scenario:
             if host:assert_host(s)
             samples.append(s)
         kind=c["kind"]
-        if c["capture"]:images.append(w.capture())
+        expiry=None
+        if c["capture"]:
+            images.append(w.capture());require(images[-1]["status"]=="PASS_SCOPED","idle capture not verified")
         if kind=="negative":
             require(not c["capture"],"negative input must not request capture")
             if c["negative"]=="replay" and w.q==0:w.cancel()
             z=w.send("hold",c["keys"][0],500,negative=c["negative"])
             collect(z["after"])
         elif kind=="lease":
-            w.expire(c["keys"][0],collect)
+            expiry=w.expire(c["keys"][0],collect,c["action"])
         else:
             images.extend(w.hold(c["keys"],c["seconds"],collect,c["capture"]))
         release=None
         if host and kind=="move":
             release=w.send("release",c["keys"][0]);collect(release["after"])
         w.cancel();after=self.settle(role)
-        if c["capture"]:images.append(w.capture())
+        if c["capture"]:
+            images.append(w.capture());require(images[-1]["status"]=="PASS_SCOPED","after capture not verified")
         remote=None
         if host:
             assert_host(after);require(after["pawn_id"]==before["pawn_id"] and after["ready_epoch"]==before["ready_epoch"],"host post-release epoch changed")
@@ -274,7 +311,8 @@ class Scenario:
             if kind=="move":
                 a=auto_state(release["after"]);cond("actual viewport/controller key up",release["ack"]["accepted"],release["ack"]["accepted"] is True and a["last_controller_route_observed"] is True and a["last_dispatch_seq"]==release["request"]["command_seq"] and not key_down(release["after"],c["keys"][0]))
             if kind=="lease":
-                cond("lease expired before cancel",len(samples),bool(samples) and auto_state(samples[-1])["held_count"]==0 and not key_down(samples[-1],c["keys"][0]))
+                cond("lease release before cancel",expiry["release_before_cancel"]["elapsed_s"],expiry["release_before_cancel"] is not None)
+                cond("natural stop before cancel",expiry["stop_before_cancel"]["after_release_s"],expiry["stop_before_cancel"] is not None)
         if kind=="negative":
             if host:cond("no mapped action magnitude",len(samples),all(abs(s["state"]["input_chain"]["action_magnitudes"].get(action,0))<=.1 for s in [before,*samples,after]))
             cond("no displacement",dx,abs(dx)<=1)
@@ -318,7 +356,7 @@ class Scenario:
             negative_gate="PASS" if all(x["match"] for x in conditions[:-1]) and not conditions[-1]["match"] else "FAIL"
         result={"id":c["id"],"scope":self.scope,"case":c,"raw_status":"PASS" if matches else "FAIL",
             "negative_gate":negative_gate,"conditions":conditions,"before":before,"samples":samples,"after":after,
-            "peer_before":ob,"peer_after":remote,"captures":images,
+            "peer_before":ob,"peer_after":remote,"captures":images,"expiry":expiry,
             **({"topology":"one_local_listen_host","release":release} if host else {}),
             "visual_status":"PASS_SCOPED" if c["capture"] and len(images)>=3 and all(i["status"]=="PASS_SCOPED" for i in images)
                 and len({i["sha256"] for i in images})>=2 else "NOT_RUN"}
@@ -350,7 +388,7 @@ def gate_summary(result,ready,planned):
 
 
 def host_gate_summary(result,ready,planned):
-    rows={r["kind"]:r for r in result["cases"]};clean=result.get("owned_remaining")==[] and result.get("cleanup_errors")==[] and audit_ok(result.get("visibility_audit"),config_policy(result))
+    rows={r["kind"]:r for r in result["cases"]};targeted=[c["kind"] for c in planned]==["lease","move"];clean=result.get("owned_remaining")==[] and result.get("cleanup_errors")==[] and audit_ok(result.get("visibility_audit"),config_policy(result))
     def gate(ok,ran,scope):
         return {"status":"PASS_SCOPED" if ok else "FAIL" if ran else "NOT_RUN","scope":scope}
     def passed(k):return rows.get(k,{}).get("raw_status")=="PASS"
@@ -360,7 +398,7 @@ def host_gate_summary(result,ready,planned):
         "G2":gate(passed("move"),"move" in rows,"host-only actual local movement, key/action/Mover and release"),
         "G3":{"status":"NOT_RUN","scope":"MP peer/authority/convergence"},
         "G4":gate(rows.get("move",{}).get("visual_status")=="PASS_SCOPED",any(c["capture"] for c in planned) and rows.get("move",{}).get("visual_status") in ("FAIL","PASS_SCOPED"),"host viewport before/during/after decoded changed PNG"),
-        "G5":gate(passed("negative") and passed("lease"),"negative" in rows or "lease" in rows,"host negative and expiry"),
+        "G5":gate(passed("lease") and (targeted or passed("negative")),"negative" in rows or "lease" in rows,"host lease only; negative NOT_RUN" if targeted else "host negative and expiry"),
         "G6":gate(ready and result.get("protected_match") is True,result["runtime_attempted"],"host writer/guard"),
         "G7":gate(ready and clean,result["runtime_attempted"],"host only resource/cleanup; MP NOT_RUN"),
         "G8":{"status":"NOT_RUN","scope":"physical runtime unchanged"}}

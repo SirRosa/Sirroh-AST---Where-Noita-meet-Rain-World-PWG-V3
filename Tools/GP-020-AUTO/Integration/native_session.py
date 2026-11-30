@@ -29,12 +29,12 @@ HOST_RSS_REFERENCE=8942084096
 PHYSICAL_MARGIN=1024**3
 def host_only(c):return c["mode"]=="host_smoke"
 def roles(c):return ("host",) if host_only(c) else ("host","client")
-def topology_scope(c):return ("UE_NATIVE_HOST_INPUT_ONLY" if c["version"]==3 else "UE_NATIVE_HOST_SMOKE") if host_only(c) else "UE_NATIVE_PILOT"
+def topology_scope(c):return ({2:"UE_NATIVE_HOST_SMOKE",3:"UE_NATIVE_HOST_INPUT_ONLY",4:"UE_NATIVE_HOST_LEASE_CAPTURE"}[c["version"]]) if host_only(c) else "UE_NATIVE_PILOT"
 def config_validate(c,stage="game"):
     require(set(c)-{"focus_policy"}=={"version","run_id","mode","map","seed","scenario","port","profile","build","engine_files",
         "protected_paths","ready_timeout_s","session_timeout_s","max_private_bytes","min_available_bytes","max_processes","runner_files",
         "preprobes","cases"},"native config schema")
-    require(type(c["version"]) is int and (c["version"],c["mode"]) in ((1,"mp"),(2,"host_smoke"),(3,"host_smoke")) and c["profile"]==PROFILE,"explicit MP v1 or host smoke v2 required")
+    require(type(c["version"]) is int and (c["version"],c["mode"]) in ((1,"mp"),(2,"host_smoke"),(3,"host_smoke"),(4,"host_smoke")) and c["profile"]==PROFILE,"explicit MP v1 or host smoke v2 required")
     token(c["run_id"]);require(c["map"]==MAP and c["scenario"] in SCENARIOS and type(c["seed"]) is int and -(2**31)<=c["seed"]<2**31,"fixture config")
     require(type(c["port"]) is int and 1024<=c["port"]<=65535,"port")
     require(type(c["ready_timeout_s"]) is int and 15<=c["ready_timeout_s"]<=600
@@ -57,7 +57,7 @@ def config_validate(c,stage="game"):
     if host_only(c):
         require(c["min_available_bytes"]>=4*1024**3,"host physical floor")
         require(11*1024**3<=c["max_private_bytes"]<=16*1024**3,"host Job budget")
-        validate_host_cases(c["cases"],input_only=c["version"]==3)
+        validate_host_cases(c["cases"],input_only=c["version"]==3,targeted=c["version"]==4)
     return c
 
 def paths(project,engine,c):
@@ -274,9 +274,9 @@ class NativeSession(B2Run):
         if host_only(self.raw):
             assert_host(s)
             self.event("host_topology",peers=len(s["state"]["peers"]),player_id=s["player_id"],authority=s["state"]["authority"])
-    def current(self,role,after=-1):
+    def current(self,role,after=-1,timeout=3):
         after=max(after,self.last_sample.get(role,-1))
-        s=self.wait_state(role,scoped,timeout=3,after=after)
+        s=self.wait_state(role,scoped,timeout=min(3,timeout),after=after)
         s=self.verify_full(role,s);require(s["seq"]>after,"fresh paired state required")
         a=auto_state(s)
         settings=s["state"]["render_profile"]["settings"]
@@ -305,11 +305,12 @@ class NativeSession(B2Run):
             self.sync_full();self.stable()
             for r in self.children:
                 self.wires[r]=Wire(self.children[r]["root"],lambda after=-1,r=r:self.current(r,after),
-                    self.guard,self.read_record)
+                    self.guard,self.read_record,timed_state=lambda after,timeout,r=r:self.current(r,after,timeout),require_texture=self.raw["version"]==4)
             sc=Scenario(self.wires,self.current,self.guard,self.root,topology_scope(self.raw))
             self.status="RUNNING"
             for c in self.raw["cases"]:
                 self.guard(full=True)
+                self.wires[c["role"]].capture_attempted=False
                 before_focus=self.audit.snapshot();raw="ERROR"
                 try:
                     z=sc.run(c);raw=z["raw_status"]

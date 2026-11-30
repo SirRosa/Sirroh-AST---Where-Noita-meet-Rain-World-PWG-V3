@@ -104,7 +104,7 @@ struct FHeld{FInputDeviceId Device=INPUTDEVICEID_NONE;double Until=0;};
 struct FSession{
     TWeakObjectPtr<APWGv3SandboxController> Owner;
     TWeakObjectPtr<UGameViewportClient> View;
-    FDelegateHandle DrawHook;
+    FDelegateHandle DrawHook, CaptureHook;
     TMap<FKey,FHeld> Held;
     int64 LastSeq=0,NextTransport=1,DrawCount=0,DrawFrame=0,LastDispatchSeq=0;
     double NextPoll=0,LastCapture=-100,LastPublishedAt=-100;
@@ -118,6 +118,10 @@ struct FSession{
     Identity Live;
     int64 CaptureTransport=0,CaptureSeq=0,CaptureDraw=0,CaptureStateSeq=0;
     double CaptureUntil=0;
+    bool bCaptureReady=false;
+    TWeakObjectPtr<APawn> CapturePawn;
+    FViewport* CaptureViewport=nullptr; // identity only; dereference only exact callback argument
+    Identity CaptureIdentity;
 };
 static FSession S;
 static bool Dispatching(){return S.bDispatch;}
@@ -157,7 +161,8 @@ static void End(APWGv3SandboxController* PC){
     if(S.Owner.Get()!=PC)return;
     Stop(PC,TEXT("teardown"),true);
     if(auto* V=S.View.Get())V->OnEndDraw().Remove(S.DrawHook);
-    S.DrawHook.Reset();S.View.Reset();S.Owner.Reset();
+    UGameViewportClient::OnViewportRendered().Remove(S.CaptureHook);
+    S.CaptureHook.Reset();S.DrawHook.Reset();S.View.Reset();S.Owner.Reset();
 }
 static TSharedPtr<FJsonObject> Ack(int64 T,int64 Seq,bool Accepted,const TCHAR* Reason,int64 StateSeq){
     auto J=MakeShared<FJsonObject>();
@@ -178,43 +183,101 @@ static bool PublishAck(APWGv3SandboxController* PC,int64 T,const TSharedPtr<FJso
     if(NewJson(Dir()/Name(TEXT("ack"),T,TEXT("json")),J))return true;
     Stop(PC,TEXT("ack_io"),true);return false;
 }
-static void Capture(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,double Now){
+static bool CaptureCurrent(APWGv3SandboxController* PC,FViewport* VP){
+    auto* V=S.View.Get();auto* W=PC?PC->GetWorld():nullptr;
+    auto* P=PC?PC->GetPawn():nullptr;
+    const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+    const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+    return IsInGameThread()&&PC&&PC==S.Owner.Get()&&PC->IsLocalController()&&V&&W&&W->GetGameViewport()==V&&VP&&VP==V->Viewport&&VP==S.CaptureViewport&&
+        P&&P==S.CapturePawn.Get()&&P->GetController()==PC&&P->IsLocallyControlled()&&!P->IsActorBeingDestroyed()&&!PC->IsMoveInputIgnored()&&
+        PS&&GS&&GS->bFixtureReady&&!GS->bPersistenceEnabled&&PS->PawnEpoch==S.CaptureIdentity.pawnEpoch&&GS->ReadyEpoch==S.CaptureIdentity.readyEpoch&&
+        Std(PS->ConnectionId+TEXT(":")+FString::FromInt(PS->PawnEpoch))==S.CaptureIdentity.pawn&&
+        S.Live.pawn==S.CaptureIdentity.pawn&&S.Live.pawnEpoch==S.CaptureIdentity.pawnEpoch&&S.Live.readyEpoch==S.CaptureIdentity.readyEpoch&&
+        S.LastSeq==S.CaptureSeq&&S.bCaptureReady&&!S.bFatal&&Proof()&&Fresh(S.LastPublishedSeq)&&
+        FSlateApplication::IsInitialized()&&FSlateApplication::Get().IsRenderingOffScreen()&&GDynamicRHI&&FString(GDynamicRHI->GetName()).Equals(TEXT("D3D12"),ESearchCase::IgnoreCase);
+}
+static void CaptureReject(APWGv3SandboxController* PC,int64 StateSeq,const TCHAR* Why,bool Fatal){
     if(!S.CaptureTransport)return;
-    if(Ready&&Now<S.CaptureUntil&&S.DrawCount<=S.CaptureDraw)return;
     const auto T=S.CaptureTransport,Q=S.CaptureSeq;S.CaptureTransport=0;
+    auto J=Ack(T,Q,false,Fatal?TEXT("readback_deadline_overrun"):TEXT("capture_unavailable"),StateSeq);
+    J->SetStringField(TEXT("capture_diagnostic"),Why);
+    if(Fatal)Stop(PC,Why,true);
+    S.LastCapture=FPlatformTime::Seconds();PublishAck(PC,T,J);
+}
+static void CaptureRendered(FViewport* VP){
+    // UE 5.8.1 FViewport::Draw: after Canvas.Flush_GameThread, before EnqueueEndRenderFrame.
+    // Static delegate may fire for unrelated viewports: never inspect their texture.
+    if(!S.CaptureTransport||!IsInGameThread()||VP!=S.CaptureViewport)return;
+    auto* PC=S.Owner.Get();if(!PC)return;
+    const double Now=FPlatformTime::Seconds();
+    if(Now>=S.CaptureUntil){CaptureReject(PC,S.LastPublishedSeq,TEXT("capture_deadline_before_readback"),true);return;}
+    if(!CaptureCurrent(PC,VP)||S.DrawCount<=S.CaptureDraw){CaptureReject(PC,S.LastPublishedSeq,TEXT("capture_identity_or_draw"),false);return;}
+    const auto T=S.CaptureTransport,Q=S.CaptureSeq;
+    const int64 Frame=int64(GFrameCounter),StateSeq=S.LastPublishedSeq;
+    const FIntPoint Size=VP->GetSizeXY();
     auto J=Ack(T,Q,false,TEXT("capture_unavailable"),StateSeq);
-    auto* V=S.View.Get();
-    if(Ready&&Now<S.CaptureUntil&&V&&V->Viewport&&GDynamicRHI&&S.DrawCount>S.CaptureDraw){
-        const FIntPoint Size=V->Viewport->GetSizeXY();
-        if(Size.X>=320&&Size.Y>=180&&Size.X<=1920&&Size.Y<=1080){
-            TArray<FColor> Pixels;
-            if(V->Viewport->ReadPixels(Pixels)&&Pixels.Num()==Size.X*Size.Y){
-                for(auto& Pixel:Pixels)Pixel.A=255;
+    const TCHAR* Why=TEXT("capture_size");
+    TArray<FColor> Pixels;
+    bool Valid=false;
+    FIntPoint ActualSize(0,0);
+    EPixelFormat Format=PF_Unknown;
+    if(Size.X>=320&&Size.Y>=180&&Size.X<=1920&&Size.Y<=1080){
+        // Strong texture acquired on the ordered RT command, before EndDrawingCommand.
+        // Synchronous flush keeps viewport and stack results alive; watchdog remains external.
+        ENQUEUE_RENDER_COMMAND(PWGAutoViewportReadback)([VP,Size,&Pixels,&Valid,&ActualSize,&Format](FRHICommandListImmediate& RHICmdList){
+            const FTextureRHIRef Texture=VP->GetShaderResourceTexture();
+            if(!Texture.IsValid())return;
+            Valid=true;
+            ActualSize=FIntPoint(Texture->GetSizeX(),Texture->GetSizeY());
+            Format=Texture->GetFormat();
+            if(ActualSize!=Size||Texture->GetNumSamples()!=1||
+                (Format!=PF_B8G8R8A8&&Format!=PF_R8G8B8A8&&Format!=PF_A2B10G10R10))return;
+            RHICmdList.ReadSurfaceData(Texture.GetReference(),FIntRect(0,0,Size.X,Size.Y),Pixels,FReadSurfaceDataFlags(RCM_UNorm));
+        });
+        FlushRenderingCommands();
+        Why=!Valid?TEXT("null_texture"):ActualSize!=Size?TEXT("texture_size_mismatch"):Pixels.Num()!=Size.X*Size.Y?TEXT("unsupported_or_readback_failed"):TEXT("blank_or_uniform");
+        J->SetBoolField(TEXT("texture_valid"),Valid);
+        J->SetNumberField(TEXT("texture_width"),ActualSize.X);J->SetNumberField(TEXT("texture_height"),ActualSize.Y);
+        J->SetStringField(TEXT("texture_format"),Format==PF_B8G8R8A8?TEXT("PF_B8G8R8A8"):Format==PF_R8G8B8A8?TEXT("PF_R8G8B8A8"):Format==PF_A2B10G10R10?TEXT("PF_A2B10G10R10"):TEXT("unsupported"));
+        J->SetNumberField(TEXT("texture_format_id"),int32(Format));J->SetNumberField(TEXT("texture_frame"),Frame);
+        J->SetStringField(TEXT("texture_source"),TEXT("viewport_rendered_shader_resource"));
+        if(Valid&&ActualSize==Size&&Pixels.Num()==Size.X*Size.Y){
+            int32 MinR=255,MinG=255,MinB=255,MaxR=0,MaxG=0,MaxB=0;
+            for(auto& Pixel:Pixels){
+                MinR=FMath::Min(MinR,int32(Pixel.R));MinG=FMath::Min(MinG,int32(Pixel.G));MinB=FMath::Min(MinB,int32(Pixel.B));
+                MaxR=FMath::Max(MaxR,int32(Pixel.R));MaxG=FMath::Max(MaxG,int32(Pixel.G));MaxB=FMath::Max(MaxB,int32(Pixel.B));Pixel.A=255;
+            }
+            if(FMath::Max3(MaxR,MaxG,MaxB)>8&&FMath::Max3(MaxR-MinR,MaxG-MinG,MaxB-MinB)>8){
+                Why=TEXT("encode_or_write_failed");
                 TArray64<uint8> Png;
-                FImageUtils::PNGCompressImageArray(Size.X,Size.Y,TArrayView64<const FColor>(Pixels.GetData(),Pixels.Num()),Png);
-                if(Png.Num()>0&&Png.Num()<=16*1024*1024){
-                    TArray<uint8> Bytes;Bytes.Append(Png.GetData(),int32(Png.Num()));
-                    const FString Hash=Sha(Bytes),File=Name(TEXT("frame"),T,TEXT("png"));
-                    if(!Hash.IsEmpty()&&NewBytes(Dir()/File,Bytes)){
-                        J->SetBoolField(TEXT("accepted"),true);J->SetStringField(TEXT("reason"),TEXT("viewport_readback"));
-                        J->SetStringField(TEXT("capture_kind"),TEXT("game_viewport"));J->SetStringField(TEXT("file"),File);
-                        J->SetStringField(TEXT("sha256"),Hash);J->SetNumberField(TEXT("bytes"),Bytes.Num());
-                        J->SetNumberField(TEXT("width"),Size.X);J->SetNumberField(TEXT("height"),Size.Y);
-                        J->SetNumberField(TEXT("draw_frame"),S.DrawFrame);J->SetNumberField(TEXT("requested_state_seq"),S.CaptureStateSeq);
-                        J->SetStringField(TEXT("camera"),GetPathNameSafe(PC->GetViewTarget()));
-                        J->SetStringField(TEXT("rhi"),GDynamicRHI->GetName());
+                if(FPlatformTime::Seconds()<S.CaptureUntil&&CaptureCurrent(PC,VP)){
+                    FImageUtils::PNGCompressImageArray(Size.X,Size.Y,TArrayView64<const FColor>(Pixels.GetData(),Pixels.Num()),Png);
+                    if(Png.Num()>0&&Png.Num()<=16*1024*1024){
+                        TArray<uint8> Bytes;Bytes.Append(Png.GetData(),int32(Png.Num()));
+                        const FString Hash=Sha(Bytes),File=Name(TEXT("frame"),T,TEXT("png"));
+                        if(FPlatformTime::Seconds()<S.CaptureUntil&&CaptureCurrent(PC,VP)&&!Hash.IsEmpty()&&NewBytes(Dir()/File,Bytes)){
+                            J->SetBoolField(TEXT("accepted"),true);J->SetStringField(TEXT("reason"),TEXT("viewport_readback"));Why=TEXT("ok");
+                            J->SetStringField(TEXT("capture_kind"),TEXT("game_viewport"));J->SetStringField(TEXT("file"),File);
+                            J->SetStringField(TEXT("sha256"),Hash);J->SetNumberField(TEXT("bytes"),Bytes.Num());
+                            J->SetNumberField(TEXT("width"),Size.X);J->SetNumberField(TEXT("height"),Size.Y);
+                            J->SetNumberField(TEXT("draw_frame"),Frame);J->SetNumberField(TEXT("requested_state_seq"),S.CaptureStateSeq);
+                            J->SetStringField(TEXT("camera"),GetPathNameSafe(PC->GetViewTarget()));J->SetStringField(TEXT("rhi"),GDynamicRHI->GetName());
+                        }
                     }
                 }
             }
         }
     }
-    const double Finished=FPlatformTime::Seconds();
+    const double Finished=FPlatformTime::Seconds();S.CaptureTransport=0;
     J->SetNumberField(TEXT("readback_ms"),(Finished-Now)*1000.);
     if(Finished>=S.CaptureUntil){
-        // Synchronous readback is experimental; never let a known overrun continue gameplay.
-        J->SetBoolField(TEXT("accepted"),false);J->SetStringField(TEXT("reason"),TEXT("readback_deadline_overrun"));
-        Stop(PC,TEXT("readback_deadline_overrun"),true);
+        J->SetBoolField(TEXT("accepted"),false);J->SetStringField(TEXT("reason"),TEXT("readback_deadline_overrun"));Why=TEXT("readback_deadline_overrun");
+        Stop(PC,Why,true);
+    }else if(!CaptureCurrent(PC,VP)){
+        J->SetBoolField(TEXT("accepted"),false);J->SetStringField(TEXT("reason"),TEXT("capture_unavailable"));Why=TEXT("capture_identity_after_readback");
     }
+    J->SetStringField(TEXT("capture_diagnostic"),Why);
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("PWG_AUTO_CAPTURE frame=%lld valid=%d format=%d size=%dx%d ms=%.3f result=%s"),static_cast<long long>(Frame),Valid,int32(Format),ActualSize.X,ActualSize.Y,(Finished-Now)*1000.,Why);
     S.LastCapture=Finished;PublishAck(PC,T,J);
 }
 static void Tick(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,const FString& PawnId,int32 PawnEpoch,int32 ReadyEpoch,const UEnhancedPlayerInput* EP,const UEnhancedInputComponent* EI){
@@ -225,7 +288,9 @@ static void Tick(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,const FSt
     Ready=Ready&&Proof()&&Fresh(StateSeq)&&FSlateApplication::IsInitialized()&&FSlateApplication::Get().IsRenderingOffScreen()&&GDynamicRHI&&FString(GDynamicRHI->GetName()).Equals(TEXT("D3D12"),ESearchCase::IgnoreCase)&&LP&&V&&V->Viewport&&PC->GetWorld()->GetGameInstance()&&PC->GetWorld()->GetGameInstance()->GetLocalPlayers().Num()==1;
     if(V&&S.View.Get()!=V){
         if(auto* Old=S.View.Get())Old->OnEndDraw().Remove(S.DrawHook);
+        UGameViewportClient::OnViewportRendered().Remove(S.CaptureHook);
         S.View=V;S.DrawHook=V->OnEndDraw().AddLambda([](){++S.DrawCount;S.DrawFrame=int64(GFrameCounter);});
+        S.CaptureHook=UGameViewportClient::OnViewportRendered().AddStatic(&CaptureRendered);
     }
     Identity Live{Std(Arg(TEXT("PWGv3Run="))),Std(Arg(TEXT("PWGv3Role="))),Std(Arg(TEXT("PWGv3Nonce="))),Std(PawnId),
         Attempt(),FPlatformProcess::GetCurrentProcessId(),PawnEpoch,ReadyEpoch};
@@ -243,7 +308,8 @@ static void Tick(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,const FSt
     for(const auto& H:S.Held)if(!PC->IsInputKeyDown(H.Key)){
         Stop(PC,TEXT("held_state_lost"),true);break;
     }
-    Capture(PC,Ready&&!S.bFatal,StateSeq,Now);
+    S.bCaptureReady=Ready&&!S.bFatal;
+    if(S.CaptureTransport&&(!S.bCaptureReady||Now>=S.CaptureUntil))CaptureReject(PC,StateSeq,Now>=S.CaptureUntil?TEXT("capture_deadline_no_draw"):TEXT("capture_not_ready"),Now>=S.CaptureUntil);
     if(S.bFatal||!Proof()||S.CaptureTransport||Now<S.NextPoll||S.NextTransport>MaxRequests)return;
     S.NextPoll=Now+.025;
     const int64 T=S.NextTransport;
@@ -262,7 +328,7 @@ static void Tick(APWGv3SandboxController* PC,bool Ready,int64 StateSeq,const FSt
             PublishAck(PC,T,Ack(T,C.seq,false,TEXT("capture_rate_or_held"),StateSeq));return;
         }
         S.CaptureTransport=T;S.CaptureSeq=C.seq;S.CaptureDraw=S.DrawCount;S.CaptureStateSeq=StateSeq;
-        S.CaptureUntil=CaptureDeadline;return;
+        S.CaptureUntil=CaptureDeadline;S.CaptureIdentity=Live;S.CapturePawn=PC->GetPawn();S.CaptureViewport=V->Viewport;return;
     }
     bool Accepted=true;const TCHAR* Reason=TEXT("dispatched");
     if(C.op=="cancel"){ReleaseAll(PC,TEXT("cancel"));Reason=TEXT("cancelled");}
