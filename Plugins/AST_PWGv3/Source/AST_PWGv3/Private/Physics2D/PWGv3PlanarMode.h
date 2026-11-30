@@ -94,6 +94,12 @@ public:
     double MaxCorrectionCm=0;
     double ObservedEventMs=0; // diagnostic receipt guard, not simulation state
     double D32AwaitSince=0; // watchdog only; never drives a solver tick
+#if PWGV3_WITH_BOX2D32
+    // Per-pawn native initialization receipt, not a D32 seed or a network correction.
+    TOptional<FMoverSyncState> D32NativeInitialState;
+    bool bD32NativeTickSeen=false;
+    bool bD32NativeBootstrapUsed=false;
+#endif
     virtual void OnRegistered(const FName Name,const FMoverSimContext& Context) override;
     virtual void OnUnregistered(const FMoverSimContext& Context) override;
     virtual void Activate(const FMoverEventContext& Context,FName Prev,const FMoverSimContext& SimContext,const FMoverTickStartData& Start,FMoverSyncState* Sync,FMoverAuxStateContext* Aux) override;

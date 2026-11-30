@@ -304,6 +304,41 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     }else
 #endif
     {
+#if PWGV3_WITH_BOX2D32
+        // UE fixed NP may reset the WORLD offset to zero on the replacement
+        // AP's first receipt (LastConsumedInputFrame==INDEX_NONE). A new
+        // instance can then read a default ring slot instead of its actual
+        // native initialized state. Preserve the observed initialization
+        // once, without solver step, forced root, or synthetic D32 state.
+        if(Dynamic()&&Diag&&!Diag->bD32NativeTickSeen&&!Diag->bD32NativeBootstrapUsed&&
+           Diag->D32NativeInitialState.IsSet()&&!D32Prior&&
+           M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy&&
+           !Params.TimeStep.bIsResimulating&&DynamicWorld&&!DynamicWorld->IsActive()){
+            const auto* Pawn=Cast<APawn>(M->GetOwner());
+            const auto* PS=Pawn?Pawn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+            const auto* GS=GameState(*M);
+            const auto* NP=M->GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+            const auto* Native=Diag->D32NativeInitialState->SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            const auto* Updated=M->GetUpdatedComponent();
+            const auto* Cached=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            if(PS&&PS->PawnEpoch>1&&GS&&GS->ReadyEpoch>0&&GS->bFixtureReady&&NP&&
+               NP->GetFixedTickState().Offset==0&&NP->GetFixedTickState().ConfirmedFrame>NP->GetFixedTickState().PendingFrame&&
+               !Cached&&StartPose&&StartPose->GetLocation_WorldSpace().IsNearlyZero(.01)&&StartPose->GetVelocity_WorldSpace().IsNearlyZero(.01)&&
+               Native&&Updated&&!Native->GetLocation_WorldSpace().IsNearlyZero(.01)&&
+               Native->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)&&
+               Native->GetVelocity_WorldSpace().IsNearlyZero(.1)){
+                Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
+                // Copy only the exact prior native initialized movement state.
+                // Keep the current mode and other StartData, no new authority.
+                Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>()=*Native;
+                Out.MovementEndState.RemainingMs=0;
+                Diag->bD32NativeBootstrapUsed=true;
+                UE_LOG(LogPWGv3Physics2D,Warning,TEXT("GP020D32_NATIVE_BOOTSTRAP_HOLD pawn_epoch=%d ready_epoch=%d local_frame=%d confirmed=%d"),
+                    PS->PawnEpoch,GS->ReadyEpoch,NP->GetFixedTickState().PendingFrame,NP->GetFixedTickState().ConfirmedFrame);
+                return;
+            }
+        }
+#endif
         // Client K is speculative only; server switches atomically before any dynamic contact.
         R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
             FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
@@ -323,6 +358,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         Deny(TEXT("commit_failed"));return;
     }
 #if PWGV3_WITH_BOX2D32
+    if(Diag){Diag->bD32NativeTickSeen=true;Diag->D32NativeInitialState.Reset();}
     if(bAuthorityWorld||bD32Prediction)Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
     if(DynamicWorld&&DynamicWorld->IsActive()){
         auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
@@ -417,6 +453,20 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_INSTALL backend=%s pawn=%s role=%d mode=%s original=%s"),WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),*Names[I].ToString(),*Originals[I]->GetClass()->GetPathName());
     }
 #if PWGV3_WITH_BOX2D32
+    if(Dynamic()&&Pawn->GetLocalRole()==ROLE_AutonomousProxy){
+        const auto* Updated=Mover.GetUpdatedComponent();
+        auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+        FMoverSyncState Pending;
+        const auto* Cached=Mover.GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(auto* D=LookupWrapper(Mover,WrapperName);D&&Updated&&Cached&&L&&L->ReadPendingSyncState(Pending)){
+            const auto* P=Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            if(P&&!Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>()&&
+               P->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)&&
+               Cached->GetLocation_WorldSpace().Equals(P->GetLocation_WorldSpace(),.1)&&
+               P->GetVelocity_WorldSpace().IsNearlyZero(.1))
+                D->D32NativeInitialState=MoveTemp(Pending);
+        }
+    }
     D32Bootstrap(TEXT("install"),Mover,nullptr,INDEX_NONE);
 #endif
     return IsInstalled(Mover);
