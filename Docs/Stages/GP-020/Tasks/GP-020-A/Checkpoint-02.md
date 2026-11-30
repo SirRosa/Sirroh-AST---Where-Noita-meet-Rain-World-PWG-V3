@@ -1,0 +1,39 @@
+# GP-020-A — checkpoint 02, 2026-11-30 04:05 CET
+WIP / PARTIAL, NOT DELIVERED. No conductor escalation; no main merge. A retains local UE slot; desktop free; no visible UE or physical input this iteration.
+
+## Actual results
+- Resume confirmed checkpoint 01 branch head, unchanged main at 256ba275b1fbc9a6e8286ceec02f883d5fb30b50 and baseline DLL. B delivered verified offline source 033023d7a5da841554c62039ad84e4616be98f54, Box2D v3.1.1 upstream 8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3 MIT. Read FinalDelivery, IntegrationContract, Manifest and license; all six consumed file blob IDs matched manifest. No B edits.
+- B source locally built from clean pinned public checkout with MSVC C17/C++17 /MD /O2, AVX2 off. CMake absent; manual equivalent build succeeded exit0, original B suite completed GP020B_COMPLETE. box2d.lib SHA256 76855E99A4B82C286A90E37CE14D09D3144C5073262EEBB93E141BED6B15F461; gp020b.lib B9633784A59CB03AFA76BD3B17EA03CC5BFD593DCB785321A60422D1A4E1E922. Libraries private, not committed. Keep MIT notice with source/distribution. No global installation.
+- Actual BP mode graph inspection isolated headless, exit0. Walking and Sliding override GenerateWalkMove (native BP logic uses gait, StateManager, MaxSpeedOverride and spring; slide queries floor). Falling overrides GenerateMove; no SimulationTick overrides in these three graphs. No asset edits. 
+- Native K candidate source commit fc5af4a09c2af43d068e7a044b24da3c40ed7ee5. New UPWGv3PlanarMode adapter uses original live mode instances via native Simulation RegisterMovementMode; reflected Simulation pointer type checked. Component's original mode map remains unchanged, BP GenerateMove, settings, transitions and activation/deactivation delegated, SmoothWalkingState copied via native struct collection. Contact solve only within SimulationTick, unswept MoveComponent with actual solved delta, native sync/blackboard, landing broadcast. Opt-in -PWGv3Physics2DK behind existing isolated Sandbox gate. Unsupported flying/traversal modes not adapted; no full AST gameplay or non-walk claim. Need actual runtime install verification; engine-private reflection dependency is explicit risk. Fixture is provisional authored contour visualized by debug lines, no per-edge actors. GP010 map/F blocks remain legacy visual/reference and guard checks, not candidate contact truth. Moving support runtime mutation/replay, peer collisions, true native clearance and actual query consumer remain unfinished.
+- Native UBT build 01 compiled C++ then link LNK2019 (GameplayTags). Added module dependency, build 02 exited 0. No asset, production config, engine, shared AST or v2 changes. Candidate DLL SHA256 a16b9b9e12e8b5e9cd8375972a4db38a77a3d01c83fa9350745bae770557a1d5. Candidate private manifest 55 files 8c5a98d33cbc21d14c121c5316252ba235ebb90995ed7ac8097345fc67cca6dc. 47/50 baseline manifest entries unchanged; differences only plugin Build.cs, SandboxGameMode.cpp and DLL; five new plugin files. 3/3 protected saves unchanged. Targeted originals preserved in NativePreimage, never touch full backup.
+- Fresh K01 host/client physical SaveGame preprobes verified (2206 byte synthetic, save/load/delete), both role roots fresh, driver exit0. No game launched or input sent. Prepared targeted MP smoke gp020a_k_smoke.py preserving actual writer observation, physical probe, DEC015, full ready, private ACL, protected manifest, input/focus/job/clean exit. Changed candidate flag, removed Chaos diagnostic influence, reduced duplicate gait matrix, best-effort foreground request with exact owner/foreground checks. No runtime results yet.
+- S native replay-friendly alternative staged, NOT integrated into UE: ae67ecc2e678564c2884d491aed2557158cb4d0d. Uses pinned Box2D GJK distance, shape cast, raycast, native b2ClipVector, cm->m and explicit slop compensation, revision checks. Avoids stepping dynamic world per pawn, double gravity or per-tick gpb_correct. B's dynamic world bridge remains offline only; not a claim of runtime rigid-body integration. S compiled and ran same portable K test suite with Box2DQueries substituted, exit0 28/28. S sweep p50/p95/p99 us: 100 0.7/0.8/1.0; 1000 3.0/4.9/5.1; 10000 25.8/35.1/41.3. Single provisional batch on same machine, not final matched workload or runtime comparison. Existing K previous batch 0.5/0.5/0.5, 2.5/2.8/4.7, 23.7/32.6/42.0. No backend selection. Dynamic world, authority mutations, network corrections, runtime benchmark, real traversal probe pending. 
+- T20-01..05 full gates NOT_RUN. No serious blocker, checkpoint only.
+
+## Private evidence
+Root Saved/ChatGPT/PWGv3/GP-020/20261130-GP020A-01.
+build-01.log DBA20F6F869AC290709233132CD39136C366ACCDF55B13F49E95A8082F83866D
+build-02.log 2BDA9FEA7D107EB5C44478FA56001C3C6BDCC2228DF39E67B672E796DD733D07
+native-k01-build.json BD6B240B24F364A521473F966972CE72AC7B163B65D79FE5A13EA0B9C7E2F6DB
+k01-preprobes.log 154E717853D5A1ED472A3866A16D94EAA0CD2E34E18B70FDE9ABBB55A5F128BD
+s01-offline.log 35F9EBA01983397F9378FFA7626630E615F73D56B47F2D50F5C159F71278AC05
+Box2D/manual-build.log E19E4837F1DA47D4CE59B3AE9E05C11E358769415518AD6ABCF1481FD58EDF4C
+Box2D/manual-tests.log FD5F7EAB19082FDBB3402BAD76A65273EBDFA0AF9268D3E331177E5AB0B21FF6
+BP_MovementMode_WalkingAST.json 9827685ADE75DF97186E22B40468E1E889754F57B3D35D88E0671B0D7CCAEDE7
+BP_MovementMode_Falling.json B781AA7DB56FCA6749B49B7FAD9F6B25FAEBEFC2E7027DB98980FF2148481F9C
+BP_MovementMode_Slide.json A05102C7B0B5AB3D346F7D6680422464EFC49DF9E84A1914AF030BB730DC9077
+K01 root Saved/ChatGPT/PWGv3/GP-010/20261130-GP020A-K01/GP-010-F:
+gp020a_k_smoke.py 6AD68614AF4293CE5C1F84743F51331A00F3DB2785CBC412CAE75070D5180E96
+candidate.json 8C5A98D33CBC21D14C121C5316252BA235EBB90995ED7AC8097345FC67CCA6DC
+preprobes/host-1/verified.json DCC5B2561F5E9F71E3A9B60F413002139A8546194D1F94F811F989231677A35A
+preprobes/client-1/verified.json 7E4E98BA6BF523061BE559A9D7DC0E1600B642DC1054C259A122D35646D4D555
+Local UE process check 04:05 none. No active build or tests; safe resume.
+
+## Resume immediately
+1. Verify K01 candidate SHA and role roots remain fresh. Start prepared MP smoke using original build commit, not newer documentation/Box2D header commit:
+python "<project>/Saved/ChatGPT/PWGv3/GP-010/20261130-GP020A-K01/GP-010-F/gp020a_k_smoke.py" --project "<project>" --engine "<engine>" --run 20261130-GP020A-K01 --commit fc5af4a09c2af43d068e7a044b24da3c40ed7ee5 --dll-sha a16b9b9e12e8b5e9cd8375972a4db38a77a3d01c83fa9350745bae770557a1d5 --mode mp --attempt 1
+The script performs voice before visible launch, idle check and actual writer proof. Check actual logs and GP020_INSTALL and GP020_K_TICK, do not claim readiness just from startup. Use ReMCP exact HWND/PID auto focus if FOCUS_NEEDED; no input without verified foreground, no unauthorized key release. Inspect real captures. Fix any runtime incompatibility, fresh root/build if required; do not loop tests or bypass guards. This is representative smoke, not full T20.
+2. Integrate S from NativeStage/Private/Physics2D/PWGv3Box2D.h after K proof (or both selectable in next build). Link pinned box2d.lib using plugin-local external lib/include boundary, preserve MIT, reproducible build recipe in Tools/GP-020/A; no binaries in Git. S uses native collision library, not independent dynamic world. Test same fixture + input/geometry revision, actual AST and MP; further dynamic-world support limitations honest.
+3. Extend fixture only as needed for real moving support, geometry mutation authority and stale handles, narrow/fast/slope/clearance and runtime telemetry; no GP030. Record corrections and role convergence, matched measured rates. Complete T20-01..05, final comparison and commit. No main merge.
+4. Rollback if needed: verify targeted preimages in NativePreimage, remove only new A-owned files after explicit path/hash check, restore source/Build.cs and matching baseline DLL/modules; rebuild if necessary, never access full backup.

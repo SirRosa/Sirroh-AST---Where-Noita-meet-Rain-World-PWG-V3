@@ -46,6 +46,9 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) FString WorldId;
     UPROPERTY(Replicated, BlueprintReadOnly) FString SessionId;
     UPROPERTY(Replicated, BlueprintReadOnly) bool bPersistenceEnabled = false;
+    // GP-020 bounded, authority-authored fixture event. Zero = unscheduled.
+    UPROPERTY(Replicated) int32 PhysicsFixtureStartMs = 0;
+    UPROPERTY(Replicated) int32 PhysicsDeniedRequests = 0;
     UFUNCTION(BlueprintCallable) bool BeginFixtureReset();
     UFUNCTION(BlueprintCallable) bool CommitFixtureReady(int32 Seed, const FString& Scenario);
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -76,6 +79,11 @@ public:
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
     UFUNCTION(Server, Reliable) void ServerD2SaveDenialProbe();
+    // No geometry/time payload is accepted from a remote player.
+    UFUNCTION(Server, Reliable) void ServerGP020MutationProbe();
+    bool bGP020DeniedOnce=false;
+    int32 GP020FpsCap=0;
+    bool ScheduleGP020Fixture();
     bool bD2SaveProbeSent = false;
     int32 ObservedWriterPawnEpoch = INDEX_NONE;
     int32 ObservedWriterReadyEpoch = INDEX_NONE;

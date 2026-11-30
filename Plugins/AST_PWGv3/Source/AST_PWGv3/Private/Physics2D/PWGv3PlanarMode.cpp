@@ -1,0 +1,337 @@
+#include "Physics2D/PWGv3PlanarMode.h"
+#include "Physics2D/PWGv3MoverPhysics2D.h"
+#include "Physics2D/PWGv3Fixture2D.h"
+#if PWGV3_WITH_BOX2D
+#include "Physics2D/PWGv3Box2D.h"
+#endif
+#include "MoverSimulation.h"
+#include "KinematicActorSimulation.h"
+#include "DefaultMovementSet/Modes/SmoothWalkingMode.h"
+#include "DefaultMovementSet/Modes/FallingMode.h"
+#include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
+#include "GameFramework/Pawn.h"
+#include "PWGv3SandboxGameMode.h"
+#include "Dom/JsonObject.h"
+#include "DrawDebugHelpers.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UObject/UnrealType.h"
+#include "HAL/PlatformTime.h"
+
+namespace P=PWGv3Physics2D;
+namespace A=PWGv3MoverPhysics2D;
+DEFINE_LOG_CATEGORY_STATIC(LogPWGv3Physics2D,Log,All);
+namespace {
+const FName Walk(TEXT("Walking")),Fall(TEXT("Falling")),Slide(TEXT("Sliding"));
+const FName WrapperName(TEXT("PWGv3Physics2D_Walking"));
+bool WantsK(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
+bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));}
+bool OptIn(){return WantsK()||WantsS();}
+bool Probe(){return OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
+void Deny(const TCHAR* Reason);
+const P::IBackend* SelectBackend(){
+    if(WantsK()==WantsS())return nullptr; // exactly one immutable startup flag
+    if(WantsK())return &P::SandboxK();
+#if PWGV3_WITH_BOX2D
+    static const P::Box2DQueries S=[](){P::Box2DQueries X;if(!X.Replace(1,P::SandboxFixture()))Deny(TEXT("invalid_fixture"));return X;}();
+    return S.IsCurrent({1,1})?&S:nullptr;
+#else
+    return nullptr; // S must never silently fall back to K
+#endif
+}
+P::GeometrySlice GeometryAt(double WorldTime,double Activation){
+    if(!Probe())return {SelectBackend(),WorldTime,1e9,1};
+    const bool bScheduled=Activation>0;
+    double Elapsed=WorldTime-Activation;
+    // Snap only machine-epsilon boundary arithmetic, never collision geometry.
+    if(FMath::Abs(Elapsed)<1e-8)Elapsed=0;
+    if(FMath::Abs(Elapsed-P::LiftDuration)<1e-8)Elapsed=P::LiftDuration;
+    if(WantsK()&&!WantsS()){
+        static const P::ProbeHistory<P::Kinematic> H;
+        return P::ProbeAt(H,Elapsed,bScheduled);
+    }
+#if PWGV3_WITH_BOX2D
+    if(WantsS()&&!WantsK()){
+        static const P::ProbeHistory<P::Box2DQueries> H;
+        return P::ProbeAt(H,Elapsed,bScheduled);
+    }
+#endif
+    return {};
+}
+const APWGv3SandboxGameState* GameState(const UMoverComponent& M){
+    return M.GetWorld()?M.GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+}
+double Activation(const UMoverComponent& M){
+    const auto* GS=GameState(M);return GS?GS->PhysicsFixtureStartMs*.001:0.;
+}
+void Deny(const TCHAR* Reason){
+    UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_DENY %s"),Reason);
+    FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020Physics2D"));
+}
+UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
+    return FindObjectFast<UPWGv3PlanarMode>(const_cast<UMoverComponent*>(&Mover),Name);
+}
+FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
+}
+bool FPWGv3PlanarSyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
+    FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
+    Ar<<bClockValid<<WorldOffsetMs<<EndWorldMs<<Revision<<Carry<<SupportId<<SupportRevision<<Anchor;
+    bOutSuccess=!Ar.IsError()&&FMath::IsFinite(WorldOffsetMs)&&FMath::IsFinite(EndWorldMs)&&
+        !Carry.ContainsNaN()&&!Anchor.ContainsNaN()&&Revision>=1&&Revision<=3;
+    return bOutSuccess;
+}
+bool FPWGv3PlanarSyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
+    const auto& A=static_cast<const FPWGv3PlanarSyncState&>(Other);
+    // Static geometry is independent of phase time. When the lift is moving,
+    // a 20 ms clock discrepancy represents up to .3 cm of platform motion.
+    // Offset to BaseSimTimeMs is diagnostic only: NP can remap frame times.
+    return bClockValid!=A.bClockValid||Revision!=A.Revision||
+        (Revision==2&&FMath::Abs(EndWorldMs-A.EndWorldMs)>20.)||
+        !Carry.Equals(A.Carry,.1)||SupportId!=A.SupportId||SupportRevision!=A.SupportRevision;
+}
+void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct){
+    const auto& A=static_cast<const FPWGv3PlanarSyncState&>(From);
+    const auto& B=static_cast<const FPWGv3PlanarSyncState&>(To);
+    *this=Pct<.5f?A:B;
+    EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
+}
+void UPWGv3PlanarMode::OnRegistered(const FName Name,const FMoverSimContext& Context){
+    ModeName=Name;
+    // Original was registered by the native component before the adapter. Do
+    // not double-register or reset its Blueprint events/shared settings.
+}
+void UPWGv3PlanarMode::OnUnregistered(const FMoverSimContext& Context){
+    if(Original)Original->OnUnregistered(Context);
+}
+void UPWGv3PlanarMode::Activate(const FMoverEventContext& Context,FName Prev,const FMoverSimContext& SimContext,const FMoverTickStartData& Start,FMoverSyncState* Sync,FMoverAuxStateContext* Aux){
+    if(Original)Original->Activate(Context,Prev,SimContext,Start,Sync,Aux);
+}
+void UPWGv3PlanarMode::Deactivate(const FMoverEventContext& Context,FName Next,const FMoverSimContext& SimContext){
+    if(Original)Original->Deactivate(Context,Next,SimContext);
+}
+void UPWGv3PlanarMode::Activate_External(const FMoverEventContext& Context){if(Original)Original->Activate_External(Context);}
+void UPWGv3PlanarMode::Deactivate_External(const FMoverEventContext& Context){if(Original)Original->Deactivate_External(Context);}
+bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return Original&&Original->HasGameplayTag(Tag,bExact);}
+void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
+void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
+    if(!Original)return;
+    const auto* Support=Start.SyncState.SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
+    // USimpleWalkingMode generates spring velocity from the starting world
+    // velocity. Present only support-relative velocity for this native call,
+    // preserving its actual spring-state edits; restore physical state before solve.
+    if(Probe()&&bWalking&&Support&&!Support->Carry.IsNearlyZero()){
+        auto* Sync=const_cast<FMoverTickStartData&>(Start).SyncState.SyncStateCollection.FindMutableDataByType<FMoverDefaultSyncState>();
+        if(Sync){
+            const auto Saved=*Sync;
+            Sync->SetTransforms_WorldSpace(Saved.GetLocation_WorldSpace(),Saved.GetOrientation_WorldSpace(),
+                Saved.GetVelocity_WorldSpace()-Support->Carry,Saved.GetAngularVelocityDegrees_WorldSpace(),nullptr);
+            Original->GenerateMove(Context,Start,Time,Out);
+            *Sync=Saved;
+            return;
+        }
+    }
+    Original->GenerateMove(Context,Start,Time,Out);
+}
+void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams& Params,FMoverTickEndData& Out){
+    auto* M=GetMoverComponent();
+    if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
+    const auto* Settings=M->FindSharedSettings<UCommonLegacyMovementSettings>();
+    if(!Settings){Deny(TEXT("missing_native_settings"));return;}
+    const auto* Backend=SelectBackend();
+    if(!Backend){Deny(TEXT("candidate_missing_or_ambiguous"));return;}
+    FPWGv3PlanarSyncState Clock;
+    const auto* Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
+    if(Prior)Clock=*Prior;
+    const double BaseMs=Params.TimeStep.BaseSimTimeMs;
+    if(Probe()&&!Clock.bClockValid){
+        if(const auto* GS=GameState(*M);GS&&GS->bFixtureReady){
+            Clock.EndWorldMs=GS->GetServerWorldTimeSeconds()*1000.;
+            Clock.bClockValid=true;
+        }
+    }
+    // The authoritative start pose and the authoritative geometry clock are
+    // one snapshot. On rollback NP may restore a prior state at a differently
+    // numbered/timed native frame (observed +2391 ms). Never advance geometry
+    // across that remapping; integrate from the restored state's end clock.
+    const double WorldTime=(Probe()&&Clock.bClockValid?Clock.EndWorldMs:BaseMs)*.001;
+    if(Clock.bClockValid)Clock.WorldOffsetMs=WorldTime*1000.-BaseMs;
+    const double StartTime=Activation(*M);
+    if(Probe()&&StartTime>0&&!Clock.bClockValid){Deny(TEXT("missing_clock"));return;}
+    auto* Diag=LookupWrapper(*M,WrapperName);
+    const auto* StartPose=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    if(Probe()&&Diag&&StartPose&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+        if(Diag->Predicted.Num()==0)Diag->Predicted.SetNum(256);
+        if(Params.TimeStep.ServerFrame>=0){
+            auto& Slot=Diag->Predicted[Params.TimeStep.ServerFrame%256];
+            if(Params.TimeStep.bIsResimulating)++Diag->ResimTicks;
+            if(Params.TimeStep.bIsFirstResimFrame){
+                ++Diag->RollbackCount;
+                if(Slot.Frame==Params.TimeStep.ServerFrame&&FMath::Abs(Slot.TimeMs-BaseMs)<.01){
+                    double Error=FVector::Dist(Slot.Position,StartPose->GetLocation_WorldSpace());
+                    ++Diag->MatchedCorrections;Diag->MaxCorrectionCm=FMath::Max(Diag->MaxCorrectionCm,Error);
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_ROLLBACK matched=1 frame=%d error_cm=%.6f"),Params.TimeStep.ServerFrame,Error);
+                }else UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_ROLLBACK matched=0 frame=%d"),Params.TimeStep.ServerFrame);
+            }
+            Slot={Params.TimeStep.ServerFrame,BaseMs,StartPose->GetLocation_WorldSpace()};
+        }
+    }
+    if(Probe()&&Diag&&StartTime>0&&Diag->ObservedEventMs==0){
+        Diag->ObservedEventMs=StartTime*1000.;
+        const double LeadMs=Diag->ObservedEventMs-WorldTime*1000.;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_EVENT_OBSERVED pawn=%s role=%d lead_ms=%.3f frame=%d resim=%d"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),LeadMs,Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating));
+        if(LeadMs<500.){Deny(TEXT("event_arrived_inside_prediction_horizon"));return;}
+    }
+    const double T0=FPlatformTime::Seconds();
+    auto R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
+        FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
+    const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
+    if(!R.bReady){
+        UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f world_ms=%.3f event_ms=%.3f prior_revision=%d prior_end_ms=%.3f frame=%d resim=%d start_z=%.6f"),
+            *ModeName.ToString(),R.Move.valid,R.Move.initialOverlap,R.Move.iterationLimit,Params.TimeStep.StepMs,WorldTime*1000.,StartTime*1000.,Clock.Revision,Clock.EndWorldMs,Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating),StartPose?StartPose->GetLocation_WorldSpace().Z:0.);
+        Deny(TEXT("resolve_failed"));return;
+    }
+    const auto* NativeFall=Cast<UFallingMode>(Original);
+    if(NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
+    if(!A::Commit(*M,Params,Out,R,bWalking,Settings->GroundMovementModeName,Settings->AirMovementModeName)){
+        Deny(TEXT("commit_failed"));return;
+    }
+    if(Probe()){
+        Clock.EndWorldMs=WorldTime*1000.+Params.TimeStep.StepMs;
+        Clock.Revision=R.Revision;
+        Clock.Carry=bWalking&&R.Move.ground.hit?A::FromPlane(R.Move.ground.bodyVelocity):FVector::ZeroVector;
+        Clock.SupportId=R.Move.ground.key.id;
+        Clock.SupportRevision=R.Move.ground.key.revision;
+        Clock.Anchor=A::FromPlane(R.Move.ground.localAnchor);
+        Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3PlanarSyncState>()=Clock;
+    }
+    // Preserve native SmoothWalking spring state without importing private
+    // engine headers or cloning its behavior. Native GenerateWalkMove produced it.
+    if(bWalking){
+        for(const auto& State:Params.StartState.SyncState.SyncStateCollection.GetDataArray()){
+            if(State&&State->GetScriptStruct()&&State->GetScriptStruct()->GetFName()==TEXT("SmoothWalkingState")){
+                Out.SyncState.SyncStateCollection.AddDataByCopy(State.Get());
+                break;
+            }
+        }
+    }
+    if(NativeFall&&R.Move.ground.hit){
+        FFloorCheckResult Floor;
+        if(M->GetSimBlackboard_Mutable()->TryGet(CommonBlackboard::LastFloorResult,Floor))
+            const_cast<UFallingMode*>(NativeFall)->OnLanded.Broadcast(Settings->GroundMovementModeName,Floor.HitResult);
+    }
+    // Bounded telemetry, generated from actual contact and committed sync state.
+    if(Params.TimeStep.ServerFrame%15==0){
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_%s_TICK pawn=%s role=%d frame=%d ms=%.2f x=%.3f z=%.3f vx=%.3f vz=%.3f inputvx=%.3f ground=%llu contacts=%u steps=%u us=%.3f revision=%d world_ms=%.3f carry_z=%.3f resim=%d"),
+            WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
+            (unsigned long long)R.Move.ground.key.id,R.Move.count,R.Substeps,Us,R.Revision,WorldTime*1000.,Clock.Carry.Z,int32(Params.TimeStep.bIsResimulating));
+    }
+    // Visual reference only; collision is entirely planar data. Draw one
+    // batch of lines, no per-edge actors. Existing map remains unchanged.
+    if(auto* Pawn=Cast<APawn>(M->GetOwner());Pawn&&Pawn->IsLocallyControlled()){
+        const auto Slice=GeometryAt(WorldTime,StartTime);
+        const auto Geometry=Probe()?P::ProbeFixture(Slice.revision):P::SandboxFixture();
+        for(const auto& S:Geometry){
+            const auto Shift=S.velocity*Slice.localTime;
+            DrawDebugLine(Pawn->GetWorld(),FVector(S.a.x+Shift.x,-42,S.a.z+Shift.z),FVector(S.b.x+Shift.x,-42,S.b.z+Shift.z),FColor::Cyan,false,.06f,0,3.f);
+        }
+        // Nonzero-Y visual-only decoy. No collision proxy, no backend segment.
+        if(Probe())DrawDebugLine(Pawn->GetWorld(),FVector(-950,200,0),FVector(-950,200,300),FColor::Magenta,false,.06f,0,6.f);
+    }
+}
+bool PWGv3PhysicsRuntime::IsRequested(){return OptIn();}
+bool PWGv3PhysicsRuntime::IsProbeRequested(){return Probe();}
+bool PWGv3PhysicsRuntime::IsInstalled(const UMoverComponent& Mover){
+    return LookupWrapper(Mover,WrapperName)&&LookupWrapper(Mover,Key(Fall))&&LookupWrapper(Mover,Key(Slide));
+}
+bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
+    if(!OptIn())return true;
+    if(!SelectBackend())return false;
+    if(!Pawn||!IsInGameThread()||Mover.GetOwner()!=Pawn||Mover.IsBackendAsync())return false;
+    if(IsInstalled(Mover))return true;
+    // UE 5.8.1 exposes RegisterMovementMode on UMoverSimulation but not a
+    // getter. Read the reflected owned Simulation pointer (exact type checked).
+    // We never alter class metadata, engine binaries, Blueprint assets or
+    // UMoverComponent::MovementModes; native BP lookups still see originals.
+    const FObjectPropertyBase* Prop=FindFProperty<FObjectPropertyBase>(UMoverComponent::StaticClass(),TEXT("Simulation"));
+    auto* Sim=Prop?Cast<UKinematicActorSimulation>(Prop->GetObjectPropertyValue_InContainer(&Mover)):nullptr;
+    if(!Sim)return false;
+    UBaseMovementMode* Originals[3]={Mover.FindMovementModeByName(Walk),Mover.FindMovementModeByName(Fall),Mover.FindMovementModeByName(Slide)};
+    const FName Names[3]={Walk,Fall,Slide};
+    for(int32 I=0;I<3;++I){
+        auto* Original=Originals[I];
+        if(!Original||Original->GetOuter()!=&Mover||Original->bSupportsAsync||
+           (I==1?!Original->IsA<UFallingMode>():!Original->IsA<USmoothWalkingMode>()))return false;
+        // Exact contract: none of these real AST blueprints override the contact tick.
+        const UFunction* Fn=Original->FindFunction(TEXT("SimulationTick"));
+        if(!Fn||!Fn->HasAnyFunctionFlags(FUNC_Native))return false;
+    }
+    if(Probe()){
+        if(!GeometryAt(0,0).backend)return false;
+        Mover.PersistentSyncStateDataTypes.Add(FMoverDataPersistence(FPWGv3PlanarSyncState::StaticStruct(),true));
+    }
+    for(int32 I=0;I<3;++I){
+        auto* Adapter=NewObject<UPWGv3PlanarMode>(&Mover,Key(Names[I]),RF_Transient);
+        Adapter->Original=Originals[I];Adapter->bWalking=I!=1;
+        Adapter->Transitions=Originals[I]->Transitions;
+        Adapter->SharedSettingsClasses=Originals[I]->SharedSettingsClasses;
+        Adapter->GameplayTags=Originals[I]->GameplayTags;
+        Sim->RegisterMovementMode({Names[I],Adapter,false});
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_INSTALL backend=%s pawn=%s role=%d mode=%s original=%s"),WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),*Names[I].ToString(),*Originals[I]->GetClass()->GetPathName());
+    }
+    return IsInstalled(Mover);
+}
+
+void PWGv3PhysicsRuntime::Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject& State,double FrameMs){
+    if(!Probe()||!Pawn||!IsInstalled(Mover))return;
+    const auto* Clock=Mover.GetSyncState().SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
+    const auto* Capsule=Pawn->FindComponentByClass<UCapsuleComponent>();
+    const auto* GS=GameState(Mover);
+    if(!Clock||!Capsule||!GS)return;
+    const auto Slice=GeometryAt(Clock->EndWorldMs*.001,Activation(Mover));
+    if(!Slice.backend)return;
+    const auto& B=*Slice.backend;
+    const P::Capsule Cap{Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight(),.1};
+    auto J=MakeShared<FJsonObject>();
+    J->SetBoolField(TEXT("clock_valid"),Clock->bClockValid);
+    J->SetNumberField(TEXT("world_ms"),Clock->EndWorldMs);
+    J->SetNumberField(TEXT("event_ms"),GS->PhysicsFixtureStartMs);
+    J->SetNumberField(TEXT("revision"),Slice.revision);
+    J->SetNumberField(TEXT("sync_revision"),Clock->Revision);
+    J->SetNumberField(TEXT("denied_requests"),GS->PhysicsDeniedRequests);
+    J->SetNumberField(TEXT("support_id"),Clock->SupportId);
+    J->SetNumberField(TEXT("support_revision"),Clock->SupportRevision);
+    J->SetNumberField(TEXT("carry_z"),Clock->Carry.Z);
+    J->SetNumberField(TEXT("anchor_x"),Clock->Anchor.X);
+    J->SetNumberField(TEXT("anchor_z"),Clock->Anchor.Z);
+    J->SetNumberField(TEXT("frame_ms"),FrameMs);
+    if(auto* D=LookupWrapper(Mover,WrapperName)){
+        J->SetNumberField(TEXT("rollbacks"),D->RollbackCount);
+        J->SetNumberField(TEXT("matched_corrections"),D->MatchedCorrections);
+        J->SetNumberField(TEXT("max_correction_cm"),D->MaxCorrectionCm);
+        J->SetNumberField(TEXT("resim_ticks"),D->ResimTicks);
+    }
+    auto HitJson=[](const P::Hit& H){
+        auto Q=MakeShared<FJsonObject>();Q->SetBoolField(TEXT("hit"),H.hit);
+        Q->SetNumberField(TEXT("id"),H.key.id);Q->SetNumberField(TEXT("revision"),H.key.revision);
+        Q->SetNumberField(TEXT("fraction"),H.fraction);Q->SetNumberField(TEXT("nx"),H.normal.x);
+        Q->SetNumberField(TEXT("nz"),H.normal.z);Q->SetNumberField(TEXT("anchor_x"),H.localAnchor.x);
+        Q->SetNumberField(TEXT("anchor_z"),H.localAnchor.z);return Q;
+    };
+    const double Start=FPlatformTime::Seconds();
+    const auto T=Slice.localTime;
+    const auto Pos=A::ToPlane(Capsule->GetComponentLocation());
+    const auto Floor=B.Sweep(Pos,{0,-5},Cap,{},T,0);
+    const auto Positive=B.Sweep({-1369,950},{0,-300},Cap,{},T,0);
+    const auto Negative=B.Sweep({-971,950},{0,-300},Cap,{},T,0);
+    const auto Removed=B.Ray({-125,350},{0,-100},{},T);
+    const auto Adjacent=B.Ray({330,300},{0,-300},{},T);
+    const auto Clearance=B.Sweep(Pos+P::V{0,2},{100,0},Cap,{},T,0);
+    const double Us=(FPlatformTime::Seconds()-Start)*1000000.;
+    J->SetObjectField(TEXT("floor"),HitJson(Floor));J->SetObjectField(TEXT("positive_clearance"),HitJson(Positive));
+    J->SetObjectField(TEXT("negative_clearance"),HitJson(Negative));J->SetObjectField(TEXT("removed_ray"),HitJson(Removed));
+    J->SetObjectField(TEXT("adjacent_ray"),HitJson(Adjacent));J->SetObjectField(TEXT("forward_clearance"),HitJson(Clearance));
+    J->SetBoolField(TEXT("old_handle_current"),B.IsCurrent({9,1}));J->SetBoolField(TEXT("adjacent_handle_current"),B.IsCurrent({2,1}));
+    J->SetBoolField(TEXT("old_floor_current"),B.IsCurrent({1,1}));
+    J->SetNumberField(TEXT("query_us"),Us);
+    State.SetObjectField(TEXT("physics2d"),J);
+}

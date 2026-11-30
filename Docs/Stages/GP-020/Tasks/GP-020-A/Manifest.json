@@ -1,0 +1,124 @@
+{
+  "task": "GP-020-A",
+  "status": "DELIVERED_VERIFIED_SCOPED",
+  "stage_acceptance": "CONDUCTOR_DECISION_REQUIRED",
+  "base": "256ba275b1fbc9a6e8286ceec02f883d5fb30b50",
+  "branch": "work/gp-020-a",
+  "native": {
+    "engine": "UE 5.8.1 CL56057345",
+    "testedSource": "608da23cac279da725abaa6d979ad8ca5881e1aa",
+    "dllSha256": "e1c49e2ac8325f254d0353b95909ad377f6514ac875e2d112b79a99e603f7ffc",
+    "candidateManifestSha256": "e1ed25067372beba81026e114b184d7c467f967277d752d3746a1d4cfa8af128",
+    "candidateFiles": 64,
+    "productionSavesMatched": 3,
+    "sourceTextMatch": "9/9 local to tested GitHub blobs (normalized line endings and trailing whitespace)",
+    "sourceBlobs": {
+      "AST_PWGv3.Build.cs": "a133a9aa140a47325a3ec13a33b9846ef75549e0",
+      "Private/PWGv3SandboxGameMode.cpp": "42a5ea55d7b0ee95cd348a95d5ee1b00f8da3ceb",
+      "Public/PWGv3SandboxGameMode.h": "84579767a3a28fc293a40a70fe8627a3195b5d0b",
+      "Private/Physics2D/PWGv3Box2D.h": "53f94386cc0bac6cc7434e3f57cda50057e1072e",
+      "Private/Physics2D/PWGv3MoverPhysics2D.h": "9ab60b6068f409c9047c654791df57357a792c6d",
+      "Private/Physics2D/PWGv3PlanarMode.cpp": "bf2611a36eba76b7f5b347557d660300cb54d5cf",
+      "Private/Physics2D/PWGv3PlanarMode.h": "1a4ff46c4276638277dc2fb021f093242ee2c6e8",
+      "Public/Physics2D/PWGv3Fixture2D.h": "d7ca98193748ec271e18fd51fab40374666ab5e3",
+      "Public/Physics2D/PWGv3Physics2D.h": "cc0745189a6ea78c06f28f043f77bde8d333cd57"
+    }
+  },
+  "dependency": {
+    "name": "Box2D",
+    "version": "3.1.1",
+    "upstream": "8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3",
+    "license": "MIT",
+    "bTestedSource": "033023d7a5da841554c62039ad84e4616be98f54",
+    "bDelivery": "d6a635773f7a3acba7d0f8bec44dce908adc59a3",
+    "bCI": 46342525410,
+    "libSha256": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+    "runtimeScope": "native collision/query + clipping; dynamic-world bridge NOT_RUN in UE"
+  },
+  "staticRuntime": {
+    "testedSource": "6f4b30fd2c665b0ea1bacdbd7270ff9e532549a7",
+    "dllSha256": "f30ee41dfaf48b2fae2fe8a54996954718399e218d6d92cf29e483c4d8150544",
+    "K": {
+      "run": "20261130-GP020A-K02",
+      "attempt": 1,
+      "pass": 13,
+      "total": 13
+    },
+    "S": {
+      "run": "20261130-GP020A-S02",
+      "attempt": 2,
+      "pass": 13,
+      "total": 13
+    },
+    "evidence": "Checkpoint-03.md and Checkpoint-04.md"
+  },
+  "finalRuntime": {
+    "runnerSha256": "b9d337fe7dc98c12d57bbb23dcb640964b1b833209610ec1e1b8fbc7f90f3538",
+    "seed": 848,
+    "scenario": "GP010A_Control",
+    "resolution": "920x720",
+    "physicsHz": "bounded <= 1/60 s substeps, split at revision boundaries",
+    "caps": [
+      30,
+      60
+    ],
+    "K": {
+      "run": "20261130-GP020A-K05",
+      "attempt": 1,
+      "pass": 11,
+      "total": 11,
+      "exit": 0,
+      "hostPid": 14800,
+      "clientPid": 18112,
+      "summarySha256": "19297ca1d5b0faf476fdf67145f487a6a91dbee39b38e7ee066319951c3c997d",
+      "hostLogSha256": "ecdf1e662dfe34d5957f5a61a1abb6555fc1317a4af401178d7a374784cb6481",
+      "clientLogSha256": "052f8cfe7b9f76679f6745fc8a65da56da5e2e28e5883eb358afb61929cf3c26",
+      "liftSamplesSha256": "318173c668b15ee9eb53a63b159cd8a274a2d7d67ffa372266869bcec46d8ff6",
+      "settledSamplesSha256": "9dafec0e66cc6b4e1e02edcead30bd19ca5b240f9651df896809575922fb63a4",
+      "preprobes": [
+        "17e2436c4511eb1aad6eae012b32e8a9a38b3812831c343763d3121fcfba3687",
+        "1bd6a9515fd6222801059fb67d1a662093261be9935d45ab1cc4f9dffd3b11fd"
+      ]
+    },
+    "S": {
+      "run": "20261130-GP020A-S05",
+      "attempt": 1,
+      "pass": 11,
+      "total": 11,
+      "exit": 0,
+      "hostPid": 13456,
+      "clientPid": 25452,
+      "summarySha256": "8eba59d8f721a958892879bcbf2d82c7699f204577699ec4c6f53283cd6bf742",
+      "hostLogSha256": "10a8449b4275da1c4ea5497a9a2533e433796c97bded0f96aa508c13440181c5",
+      "clientLogSha256": "26db6093958a82e3fb91815e1887579029ff07efa7d3ff6a50695c221585c7af",
+      "liftSamplesSha256": "d731ffffdf9419827608b1037c7dbdb7c6bf7da4b7386ca399bb7308fe264a21",
+      "settledSamplesSha256": "6db4ed566bc2e34f0a6d7b25bb17d524d29440ce477b4e4ed423ff5949c722c6",
+      "preprobes": [
+        "5de8c7d6d1d879465f27a09ba320ccf1af0ab38b01f891e0521c2ce6f2bdfdde",
+        "25d2b20e0962da57599a5d66aa3006bc903441a1835467983441d26f5bf45757"
+      ]
+    }
+  },
+  "evidence": {
+    "privateRoot": "Saved/ChatGPT/PWGv3/GP-020/20261130-GP020A-01",
+    "finalEvidence": "K05-S05-final-evidence.json",
+    "finalEvidenceSha256": "4619902f0a37ec02350ab3c0ed6d5eac5e89f859d55641707e05f05abc2dc88c",
+    "failureEvidence": "K03-K04-failure-evidence.json",
+    "failureEvidenceSha256": "ec09abe98b0be1d3f985de9ce7e2faa630c59c1737bdb0deb647ba2662f80b0d",
+    "runRootPattern": "Saved/ChatGPT/PWGv3/GP-010/{run}/GP-010-F/regression-mp-{attempt}",
+    "ueLogPattern": "Saved/ChatGPT/PWGv3/GP-010/{run}/GP-010-B/roles/{role}/{attempt}/UE.log",
+    "rawMatchedBench": "MatchedBench-01.csv",
+    "rawMatchedBenchSha256": "a00df49960e4f493def642e421a0bdda101e9296609a1d89b12f2bb7a51e7312",
+    "historyTestLogSha256": "28f252fa321a67ee5159b58230c063314b2ca37d0230495919238d47619bf2dc",
+    "build08LogSha256": "c16246d45d026e3a668dbbdd8aa30141dba93b4e0a43f006768fb493b878131d"
+  },
+  "recommendation": "K for scoped planar AST locomotion/query kernel; retain S comparator and B mature dynamic-world option. Not a general physics-world decision.",
+  "gates": {
+    "T20-01": "PASS_SCOPED / PARTIAL full matrix",
+    "T20-02": "PASS_SCOPED / PARTIAL traversal action",
+    "T20-03": "PASS_SCOPED loopback scheduled event; correction magnitudes incomplete",
+    "T20-04": "PASS_SCOPED / PARTIAL 60 FPS tail and stress/dynamic-world gaps",
+    "T20-05": "PASS_SCOPED; rollback preimages available, rollback not executed"
+  },
+  "slot": "released; no UE/build/harness processes; no merge to main"
+}
