@@ -35,12 +35,17 @@ public:
     static bool Requested();
     static APWGv3DynamicPlayground* Find(UWorld* World);
     bool Activate();
+    bool CloseForNativeReference();
+    bool SpawnNativeReference();
+    bool IsReference() const{return bReference;}
     bool IsActive() const{return bActive;}
     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
     void Observe(FJsonObject& State) const;
 private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;
     UPROPERTY(Replicated) bool bActive=false;
+    UPROPERTY(Replicated) bool bReference=false;
+    bool bSpawnedReference=false;
     UPROPERTY(Replicated) int32 Sequence=0;
     UPROPERTY(Replicated) TArray<FPWGv3DynamicSample> Samples;
     UPROPERTY(Replicated) float StepUs=0;

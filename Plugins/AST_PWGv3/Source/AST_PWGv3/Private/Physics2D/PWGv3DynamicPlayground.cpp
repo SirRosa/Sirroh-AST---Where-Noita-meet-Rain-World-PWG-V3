@@ -1,6 +1,9 @@
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "PWGv3SandboxGameMode.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "UObject/UnrealType.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Dom/JsonObject.h"
@@ -210,7 +213,7 @@ bool APWGv3DynamicPlayground::Activate(){
 #if PWGV3_WITH_BOX2D
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
-    if(!Requested()||!HasAuthority()||!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->PlayerArray.Num()!=2||bActive)return false;
+    if(!Requested()||!HasAuthority()||!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->PlayerArray.Num()!=2||bActive||bReference)return false;
     for(const auto& PS:GS->PlayerArray){
         const auto* Pawn=PS?PS->GetPawn():nullptr;
         const auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
@@ -233,6 +236,24 @@ bool APWGv3DynamicPlayground::Activate(){
 #else
     return false;
 #endif
+}
+bool APWGv3DynamicPlayground::CloseForNativeReference(){
+    if(!Requested()||!HasAuthority()||!bActive||bReference)return false;
+    Physics.Reset();Samples.Reset();bActive=false;bReference=true;ForceNetUpdate();
+    UE_LOG(LogGP020C,Display,TEXT("GP020C_WORLD_CLOSED native_reference_only=1"));
+    return true;
+}
+bool APWGv3DynamicPlayground::SpawnNativeReference(){
+    auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!Requested()||!HasAuthority()||bActive||!bReference||bSpawnedReference||!GS||!GS->bFixtureReady||GS->ReadyEpoch<=ReadyEpoch)return false;
+    auto* Class=LoadClass<AActor>(nullptr,TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"));
+    if(!Class)return false;
+    FActorSpawnParameters Params;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Native=GetWorld()->SpawnActor<AActor>(Class,FVector(-620,0,500),FRotator::ZeroRotator,Params);
+    if(!Native)return false;
+    bSpawnedReference=true;
+    UE_LOG(LogGP020C,Display,TEXT("GP020C_NATIVE_PENDULUM class=%s actor=%s"),*Native->GetClass()->GetPathName(),*Native->GetName());
+    return true;
 }
 bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,A::FResolvedTick& R){
 #if PWGV3_WITH_BOX2D
@@ -300,7 +321,7 @@ void APWGv3DynamicPlayground::Draw() const{
     }
 }
 void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
-    auto J=MakeShared<FJsonObject>();J->SetBoolField(TEXT("active"),bActive);J->SetBoolField(TEXT("authority"),HasAuthority());
+    auto J=MakeShared<FJsonObject>();J->SetBoolField(TEXT("active"),bActive);J->SetBoolField(TEXT("authority"),HasAuthority());J->SetBoolField(TEXT("native_reference"),bReference);
     J->SetNumberField(TEXT("sequence"),Sequence);J->SetNumberField(TEXT("step_us"),StepUs);J->SetNumberField(TEXT("backlog_ms"),BacklogMs);
     J->SetNumberField(TEXT("bodies"),BodyCount);J->SetNumberField(TEXT("contacts"),ContactCount);
     TArray<TSharedPtr<FJsonValue>> Rows;
@@ -313,11 +334,31 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
         Rows.Add(MakeShared<FJsonValueObject>(R));
     }
     J->SetArrayField(TEXT("objects"),Rows);State.SetObjectField(TEXT("dynamic2d"),J);
+    if(bReference){
+        for(TActorIterator<AActor> It(GetWorld());It;++It){
+            if(It->GetClass()->GetPathName()!=TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"))continue;
+            auto Ref=MakeShared<FJsonObject>();Ref->SetStringField(TEXT("class"),It->GetClass()->GetPathName());
+            const FVector Anchor=It->GetActorLocation();
+            const auto* Prop=FindFProperty<FObjectPropertyBase>(It->GetClass(),TEXT("Payload"));
+            auto* Payload=Prop?Cast<AActor>(Prop->GetObjectPropertyValue_InContainer(*It)):nullptr;
+            const auto* Body=Payload?Cast<UPrimitiveComponent>(Payload->GetRootComponent()):nullptr;
+            auto Vec=[](FVector V){auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("x"),V.X);O->SetNumberField(TEXT("y"),V.Y);O->SetNumberField(TEXT("z"),V.Z);return O;};
+            Ref->SetObjectField(TEXT("anchor"),Vec(Anchor));
+            if(Body){Ref->SetObjectField(TEXT("payload"),Vec(Body->GetComponentLocation()));Ref->SetObjectField(TEXT("payload_v"),Vec(Body->GetPhysicsLinearVelocity()));Ref->SetBoolField(TEXT("payload_sim"),Body->IsSimulatingPhysics());Ref->SetStringField(TEXT("payload_class"),Payload->GetClass()->GetPathName());}
+            TArray<UStaticMeshComponent*> Meshes;It->GetComponents(Meshes);
+            for(const auto* M:Meshes)if(M->GetFName()==TEXT("PhysicsRod")){
+                Ref->SetObjectField(TEXT("rod"),Vec(M->GetComponentLocation()));Ref->SetNumberField(TEXT("rod_anchor_cm"),FVector::Dist(Anchor,M->GetComponentLocation()));Ref->SetBoolField(TEXT("rod_sim"),M->IsSimulatingPhysics());
+            }
+            TArray<UPhysicsConstraintComponent*> Joints;It->GetComponents(Joints);
+            Ref->SetNumberField(TEXT("constraints"),Joints.Num());
+            State.SetObjectField(TEXT("native_pendulum"),Ref);break;
+        }
+    }
 }
 void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){Physics.Reset();Super::EndPlay(Reason);}
 void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME(APWGv3DynamicPlayground,bActive);DOREPLIFETIME(APWGv3DynamicPlayground,Sequence);
+    DOREPLIFETIME(APWGv3DynamicPlayground,bActive);DOREPLIFETIME(APWGv3DynamicPlayground,bReference);DOREPLIFETIME(APWGv3DynamicPlayground,Sequence);
     DOREPLIFETIME(APWGv3DynamicPlayground,Samples);DOREPLIFETIME(APWGv3DynamicPlayground,StepUs);
     DOREPLIFETIME(APWGv3DynamicPlayground,BacklogMs);DOREPLIFETIME(APWGv3DynamicPlayground,BodyCount);
     DOREPLIFETIME(APWGv3DynamicPlayground,ContactCount);DOREPLIFETIME(APWGv3DynamicPlayground,ReadyEpoch);

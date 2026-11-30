@@ -548,6 +548,20 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
+    if(APWGv3DynamicPlayground::Requested()&&!bPanelOpen&&(Params.Key==EKeys::F11||Params.Key==EKeys::F12||Params.Key==EKeys::F7)){
+        if(Params.Event==IE_Pressed&&bWriterObservationValid){
+            auto* Playground=APWGv3DynamicPlayground::Find(GetWorld());
+            if(Playground&&HasAuthority()&&Params.Key==EKeys::F11)Playground->CloseForNativeReference();
+            else if(Playground&&HasAuthority()&&Params.Key==EKeys::F12)Playground->SpawnNativeReference();
+            else if(Playground&&Playground->IsReference()&&Params.Key==EKeys::F7){
+                if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.CharacterPhysics.DefaultProfile"))){
+                    const int32 Next=CVar->GetInt()==0?1:0;CVar->Set(Next,ECVF_SetByCode);
+                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020C_NATIVE_PROFILE_CVAR requested=%d actual=%d"),Next,CVar->GetInt());
+                }
+            }
+        }
+        return true;
+    }
     if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
         if(Params.Event==IE_Pressed){
@@ -852,6 +866,32 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         if(APWGv3DynamicPlayground::Requested()){
             if(auto* Playground=APWGv3DynamicPlayground::Find(GetWorld()))Playground->Observe(*State);
             State->SetNumberField(TEXT("dynamic_denied_requests"),GS?GS->PhysicsDeniedRequests:0);
+            State->SetNumberField(TEXT("dynamic_frame_ms"),DeltaSeconds*1000.f);
+            auto Native=MakeShared<FJsonObject>();Native->SetStringField(TEXT("applied_profile"),Fix001ReadProperty(P,TEXT("AppliedPhysicsProfile")));
+            Native->SetStringField(TEXT("default_profile"),Fix001ReadProperty(P,TEXT("DefaultPhysicsProfile")));
+            Native->SetStringField(TEXT("ragdoll_state"),Fix001Getter(Fix001StateManager(P),TEXT("GetIsRagdoll")));
+            TArray<USkeletalMeshComponent*> NativeMeshes;P->GetComponents(NativeMeshes);
+            for(auto* Mesh:NativeMeshes)if(Mesh->GetBoneIndex(TEXT("pelvis"))!=INDEX_NONE){
+                int32 SimCount=0;double MaxY=0;double MinZ=1.e9;
+                for(int32 I=0;I<Mesh->GetNumBones();++I){
+                    const FName Bone=Mesh->GetBoneName(I);
+                    if(Mesh->IsSimulatingPhysics(Bone)){
+                        ++SimCount;const FVector L=Mesh->GetBoneLocation(Bone);MaxY=FMath::Max(MaxY,FMath::Abs(L.Y));MinZ=FMath::Min(MinZ,L.Z);
+                    }
+                }
+                Native->SetNumberField(TEXT("sim_bones"),SimCount);Native->SetNumberField(TEXT("max_sim_bone_y"),MaxY);
+                Native->SetNumberField(TEXT("min_sim_bone_z"),SimCount?MinZ:0);
+                Native->SetObjectField(TEXT("pelvis"),VectorJson(Mesh->GetBoneLocation(TEXT("pelvis"))));
+                Native->SetObjectField(TEXT("pelvis_velocity"),VectorJson(Mesh->GetPhysicsLinearVelocity(TEXT("pelvis"))));break;
+            }
+            for(const auto* Component:P->GetComponents())if(Component&&Component->GetClass()->GetName()==TEXT("PhysicsControlComponent"))Native->SetStringField(TEXT("physics_control"),Component->GetClass()->GetPathName());
+            TArray<TSharedPtr<FJsonValue>> RagKeys;
+            if(Sub&&EI)for(const auto& Binding:EI->GetActionEventBindings())if(Binding&&Binding->GetAction()&&Binding->GetAction()->GetFName()==TEXT("IA_TriggerRagdoll")){
+                for(const auto& Key:Sub->QueryKeysMappedToAction(Binding->GetAction()))if(!Key.IsGamepadKey()&&!Key.IsMouseButton())RagKeys.Add(MakeShared<FJsonValueString>(Key.GetFName().ToString()));
+                break;
+            }
+            Native->SetArrayField(TEXT("ragdoll_keys"),RagKeys);
+            State->SetObjectField(TEXT("native_ast"),Native);
         }
         if(PWGv3PhysicsRuntime::IsProbeRequested()){
             PWGv3PhysicsRuntime::Observe(P,*M,*State,double(DeltaSeconds)*1000.);
