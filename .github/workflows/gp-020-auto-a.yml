@@ -1,0 +1,46 @@
+name: GP-020-AUTO-A hosted fixture
+on:
+  push:
+    branches: [work/gp-020-auto-a]
+    paths:
+      - 'Tools/GP-020-AUTO/Runner/**'
+      - '.github/workflows/gp-020-auto-a.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact source and fixture lifecycle tests
+        shell: bash
+        env:
+          AUTO_ARTIFACTS: ${{ runner.temp }}/auto-evidence
+        run: |
+          set -o pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$AUTO_ARTIFACTS"
+          python --version
+          python -m py_compile Tools/GP-020-AUTO/Runner/*.py
+          python -m unittest discover -s Tools/GP-020-AUTO/Runner -p 'test_*.py' -v 2>&1 | tee "$AUTO_ARTIFACTS/tests.log"
+      - name: Existing B2 validation regression (offline only)
+        shell: bash
+        run: |
+          cd Tools/GP-010-B
+          python -m unittest test_b2 -v
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-a-${{ matrix.os }}-${{ github.sha }}
+          path: ${{ runner.temp }}/auto-evidence
+          if-no-files-found: error
+          retention-days: 7

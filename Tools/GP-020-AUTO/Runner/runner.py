@@ -41,7 +41,7 @@ class Runner:
         require(time.monotonic()<self.deadline,"session timeout")
         require(not (self.root/"cancel.request").exists(),"cancelled")
         for r,(p,_,_) in self.processes.items():
-            code=p.poll()
+            code=self.owned.exited(p)
             require(code is None,"process exited: %s code=%s"%(r,code))
     def wait(self,func,timeout):
         until=min(self.deadline,time.monotonic()+timeout)

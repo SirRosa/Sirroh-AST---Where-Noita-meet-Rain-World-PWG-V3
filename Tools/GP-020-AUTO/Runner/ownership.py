@@ -43,8 +43,15 @@ class Owned:
             if p.stdin and not p.stdin.closed: p.stdin.close()
             raise
         return p
+    def exited(self,p):
+        if self.job:return p.poll()
+        if p.returncode is not None:return p.returncode
+        r=os.waitid(os.P_PID,p.pid,os.WEXITED|os.WNOHANG|os.WNOWAIT)
+        if r is None:return None
+        return r.si_status if r.si_code==os.CLD_EXITED else -r.si_status
     def sample(self,p):
-        if p.poll() is not None: return {"exit_code":p.returncode}
+        rc=self.exited(p)
+        if rc is not None:return {"exit_code":rc}
         if os.name!="nt":
             try:
                 row=Path("/proc/%d/stat"%p.pid).read_text().rsplit(")",1)[1].split()
