@@ -8,6 +8,7 @@ import json, os, subprocess, threading, time
 from pathlib import Path
 from protocol import require, utc
 from win import Windows, OwnedJob, ExtendedLimit
+from focus_policy import STRICT, TOLERATED, policy, FocusLedger
 
 class PassiveFiles(Windows):
     # Reuse tested B2 shared-file operations, busy, loopback and memory.
@@ -81,7 +82,6 @@ class OwnedNative:
         require(self.k.IsProcessInJob(handle,self.job.h,C.byref(b)),"job membership query")
         return bool(b.value)
     def owns_pid(self,pid):
-        if any(p.pid==pid for p in self.children):return True
         if not pid or not self.job.h:return False
         # Query only the owned Job; no opening foreign process handles.
         class Pids(C.Structure):
@@ -153,9 +153,10 @@ class VisibilityAudit:
     Only owned PID/HWND events retained. Enumerate current top-level windows and
     foreground in addition; no claim that destroyed-before-delivery HWND is observable.
     """
-    def __init__(self,owner,deadline=None,stop_path=None,budget_check=None):
+    def __init__(self,owner,deadline=None,stop_path=None,budget_check=None,focus_policy=STRICT):
+        self.focus_policy=policy(focus_policy);self.ledger=FocusLedger();self.policy_violation=None
         self.deadline=deadline;self.stop_path=stop_path;self.budget_check=budget_check
-        self.owner=owner;self.events=[];self.fault=None;self.ready=threading.Event()
+        self.owner=owner;self.fault=None;self.ready=threading.Event()
         self.done=threading.Event();self.started_utc=utc();self.samples=0;self.thread=None
         self.u=C.WinDLL("user32",use_last_error=True)
         self.cbtype=C.WINFUNCTYPE(None,W.HANDLE,W.DWORD,W.HWND,C.c_long,C.c_long,W.DWORD,W.DWORD)
@@ -169,29 +170,44 @@ class VisibilityAudit:
             ("PeekMessageW",[C.POINTER(W.MSG),W.HWND,W.UINT,W.UINT,W.UINT],W.BOOL),
             ("TranslateMessage",[C.POINTER(W.MSG)],W.BOOL),("DispatchMessageW",[C.POINTER(W.MSG)],W.LPARAM)]:
             f=getattr(self.u,n);f.argtypes=args;f.restype=ret
+    def fail(self,reason):
+        if self.fault is None:self.fault=reason
+        self.owner.emergency()
+    def strict_observation(self,event):
+        if self.focus_policy==STRICT and self.policy_violation is None:
+            self.policy_violation="owned visible/foreground event: "+event
+            self.owner.emergency()
+    def record_owned(self,pid,hwnd,event):
+        # Called by WinEvent/scan and targeted synthetic tests; recheck current Job membership.
+        if self.owner.owns_pid(pid):
+            self.ledger.record(pid,hwnd,event);self.strict_observation(event)
     def observe(self,h,event):
         if not h:return
-        pid=W.DWORD();self.u.GetWindowThreadProcessId(h,C.byref(pid))
-        if self.owner.owns_pid(pid.value):
-            self.events.append({"utc":utc(),"pid":pid.value,"hwnd":int(h),"event":event})
-            self.fault="owned visible/foreground event: "+event
-            self.owner.emergency()
+        pid=W.DWORD()
+        if self.u.GetWindowThreadProcessId(h,C.byref(pid)):
+            self.record_owned(pid.value,int(h),event)
     def scan(self):
         @self.enumtype
         def cb(h,_):
             try:
                 if self.u.IsWindowVisible(h):self.observe(h,"visible_top_level")
-            except Exception as e:self.fault="window enumeration: "+str(e)
+            except Exception as e:self.fail("window enumeration: "+str(e))
             return True
         require(self.u.EnumWindows(cb,0),"EnumWindows failed")
-        self.observe(self.u.GetForegroundWindow(),"foreground_poll");self.samples+=1
+        h=self.u.GetForegroundWindow();pid=W.DWORD()
+        known=bool(h and self.u.GetWindowThreadProcessId(h,C.byref(pid)))
+        owned=(pid.value,int(h)) if known and self.owner.owns_pid(pid.value) else None
+        self.ledger.poll_foreground(owned,known)
+        if owned:self.strict_observation("foreground_poll")
+        self.samples+=1
+    def snapshot(self):return self.ledger.snapshot()
     def _thread(self):
         hooks=[]
         @self.cbtype
         def cb(hook,event,hwnd,obj,child,tid,ms):
             try:
                 if event==3 or (event==0x8002 and obj==0 and child==0):self.observe(hwnd,"foreground_event" if event==3 else "show_event")
-            except Exception as e:self.fault="audit callback: "+str(e)
+            except Exception as e:self.fail("audit callback: "+str(e))
         try:
             for event in (3,0x8002):
                 h=self.u.SetWinEventHook(event,event,None,cb,0,0,0)
@@ -201,13 +217,13 @@ class VisibilityAudit:
                 while self.u.PeekMessageW(C.byref(msg),None,0,0,1):
                     self.u.TranslateMessage(C.byref(msg));self.u.DispatchMessageW(C.byref(msg))
                 self.scan()
-                if self.deadline is not None and time.monotonic()>=self.deadline:self.fault="independent session watchdog timeout"
-                if self.stop_path is not None and self.stop_path.exists():self.fault="independent stop requested"
-                if self.budget_check is not None and not self.budget_check():self.fault="independent resource guard"
-                if self.fault: self.owner.emergency()
+                if self.deadline is not None and time.monotonic()>=self.deadline:self.fail("independent session watchdog timeout")
+                if self.stop_path is not None and self.stop_path.exists():self.fail("independent stop requested")
+                if self.budget_check is not None and not self.budget_check():self.fail("independent resource guard")
+                if self.fault or self.policy_violation:self.owner.emergency()
                 self.done.wait(.05)
         except Exception as e:
-            self.fault=str(e)
+            if self.fault is None:self.fault=str(e) or type(e).__name__
             try:self.owner.emergency()
             except Exception:pass
         finally:
@@ -216,10 +232,11 @@ class VisibilityAudit:
     def start(self):
         self.thread=threading.Thread(target=self._thread,daemon=True);self.thread.start()
         require(self.ready.wait(5) and self.alive(),"WinEvent audit failed to initialize")
-    def alive(self):return self.thread is not None and self.thread.is_alive() and self.ready.is_set() and not self.fault
-    def check(self):require(self.alive(),self.fault or "visibility audit not running")
+    def alive(self):return self.thread is not None and self.thread.is_alive() and self.ready.is_set() and not self.fault and not self.policy_violation
+    def check(self):require(self.alive(),self.fault or self.policy_violation or "visibility audit not running")
     def finish(self):
         self.done.set()
         if self.thread:self.thread.join(5)
-        return {"started_utc":self.started_utc,"finished_utc":utc(),"owned_events":self.events,
-                "poll_samples":self.samples,"fault":self.fault,"thread_stopped":not bool(self.thread and self.thread.is_alive())}
+        return {"schema_version":2,"focus_policy":self.focus_policy,"started_utc":self.started_utc,"finished_utc":utc(),
+                **self.ledger.evidence(),"poll_samples":self.samples,"fault":self.fault,"policy_violation":self.policy_violation,
+                "thread_stopped":not bool(self.thread and self.thread.is_alive())}

@@ -13,7 +13,7 @@
     "profile": "ephemeral"
   },
   "build": {
-    "commit": "c118c55fc2a456da11cf51bef04ec2b9d01d249a",
+    "commit": "02cd4a51d3e6e07336b57dc006e870653fddd763",
     "id": null,
     "files": {
       "AST_V1_18.uproject": null,
@@ -49,7 +49,8 @@
     "GP-010-B/b2_runtime.py": null,
     "GP-010-B/harness.py": null,
     "GP-010-B/win.py": null,
-    "GP-010-D/D2/probe_d2.py": null
+    "GP-010-D/D2/probe_d2.py": null,
+    "GP-020-AUTO/Integration/focus_policy.py": null
   },
   "protected_paths": [
     "Config"
@@ -357,5 +358,6 @@
       "negative": "role",
       "capture": false
     }
-  ]
+  ],
+  "focus_policy": "strict_zero_event"
 }

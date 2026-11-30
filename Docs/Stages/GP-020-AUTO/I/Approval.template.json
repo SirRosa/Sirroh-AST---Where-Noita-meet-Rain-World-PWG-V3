@@ -28,5 +28,7 @@
       "path": null,
       "sha256": null
     }
-  }
+  },
+  "focus_policy": "strict_zero_event",
+  "operator_focus_risk_accepted": false
 }

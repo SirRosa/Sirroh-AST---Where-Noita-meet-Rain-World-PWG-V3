@@ -5,6 +5,7 @@ import math, sys, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Runner"))
 from protocol import *
+from focus_policy import audit_ok, config_policy, focus_report
 from native_wire import request, validate_ack, capture_integrity, NATIVE_ID, KEYS
 
 def native_identity(s,attempt=1):
@@ -286,7 +287,7 @@ class Scenario:
 def gate_summary(result,ready,planned):
     """Scoped results only. Missing coverage remains NOT_RUN, not implied success."""
     attempted=result["runtime_attempted"];rows=result["cases"]
-    clean=not result.get("owned_remaining") and not result.get("cleanup_errors") and not (result.get("visibility_audit") or {}).get("fault")
+    clean=result.get("owned_remaining")==[] and result.get("cleanup_errors")==[] and audit_ok(result.get("visibility_audit"),config_policy(result))
     complete=result["status"]=="COMPLETE_SCOPED"
     def gate(ok,ran,scope):
         return {"status":"PASS_SCOPED" if ok else "FAIL" if ran else "NOT_RUN","scope":scope}
@@ -294,7 +295,8 @@ def gate_summary(result,ready,planned):
     neg=[r for r in rows if r["kind"] in ("negative","impossible","lease")]
     captured=[r for r in rows if r["visual_status"]=="PASS_SCOPED"]
     expected_capture=[c for c in planned if c["capture"]]
-    return {"G1":gate(ready and clean,attempted,"paired native readiness, passive audit and owned cleanup"),
+    return {"focus":focus_report(result,config_policy(result),gameplay=True),
+        "G1":gate(ready and clean,attempted,"paired native readiness, policy-aware passive audit and owned cleanup"),
         "G2":gate(bool(positives) and all(r["raw_status"]=="PASS" for r in positives),bool(positives),"selected observed AST cases only"),
         "G3":gate(complete and {r["role"] for r in positives}=={"host","client"},bool(positives),"selected MP peer/authority/convergence only"),
         "G4":gate(bool(expected_capture) and len(captured)==len(expected_capture),bool(captured),"decoded viewport frames/metadata; animation interpretation NOT_RUN"),

@@ -1,3 +1,5 @@
+> Historical AUTO-I assembly instructions below. AUTO-R uses the already compiled P candidate, not another build or patch application. For AUTO-08 focus policy, current pilot/approval/proof schema and stage handoff, follow [AUTO-R Pilot](../R/Pilot.md); the strict historical no-event clauses apply only to strict mode. No local authorization implied.
+
 # GP-020-AUTO-I — exact pilot handoff (not authorization)
 Status: source/hosted integration verified; actual Unreal build, preprobe and gameplay NOT_RUN. Do not start anything on user's PC before main conductor allocates the real UE/build slot and independent no-visible-launch review is satisfied. No desktop takeover or fallback.
 
