@@ -133,11 +133,11 @@ struct FPWGv3DynamicWorld {
         // Bounded fixture telemetry: ordered pair list, no per-pawn solver step.
         PairSamples.clear();
         for(auto& Pn:Pawns){
-            for(auto& O:Objects)PairSamples.push_back({Pn.Key,O.Key});
+            for(auto& O:Objects)if(O.Key!=Rod)PairSamples.push_back({Pn.Key,O.Key});
             for(auto T:Terrain)PairSamples.push_back({Pn.Key,T});
         }
         for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
-        for(auto& O:Objects)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
+        for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
         if(!Session->advance(std::move(Frame),&DriveSamples,&PairSamples))return false;
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
         // Real owner journal replay probe, same inputs, no client-controlled correction.
@@ -158,12 +158,13 @@ struct FPWGv3DynamicWorld {
         };
         for(auto& V:Objects){FPWGv3DynamicSample S;Fill(V.Key,S);S.HalfX=V.HX;S.HalfZ=V.HZ;S.bBall=V.bBall;Samples.Add(S);}
         for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.Input.active;S.TargetX=V.Input.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
-        Bodies=Samples.Num()+int32(Terrain.size());for(auto& P:PairSamples)Contacts+=P.contact.points;
+        Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
     }
     // Conditional factory. The parent asset hook is NOT currently available/proven.
     // The following branch is deliberately unreachable without the reviewed exact
     // payload contract; no native default actor is spawned as a substitute.
     bool PrepareNative(APWGv3DynamicPlayground& Owner){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePayloadApproved"))){UE_LOG(LogGP020C,Error,TEXT("GP020D32_NATIVE_PAYLOAD_APPROVAL_REQUIRED"));return false;}
         auto* Cls=LoadClass<AActor>(nullptr,TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"));
         if(!Cls||!Cls->FindFunctionByName(TEXT("ConfigureExternalPlanarPrepared"))||!Cls->FindFunctionByName(TEXT("PublishExternalPlanarPose"))){UE_LOG(LogGP020C,Error,TEXT("GP020D32_NATIVE_HOOK_NOT_APPLIED"));return false;}
         auto* Def=Cls->GetDefaultObject<AActor>();auto* PayloadProp=FindFProperty<FClassProperty>(Cls,TEXT("PayloadClass"));
@@ -209,7 +210,7 @@ struct FPWGv3DynamicWorld {
         Native->FinishSpawning(AnchorT);
         if(!IsValid(Native)||!PreparedPayload32(NativePayload))return false;
         TArray<UStaticMeshComponent*> Meshes;Native->GetComponents(Meshes);bool Found=false;
-        for(auto* M:Meshes)if(M&&M->GetFName()==TEXT("PhysicsRod")){if(M->IsSimulatingPhysics()||M->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)return false;RodScale=M->GetComponentScale();Found=true;}
+        for(auto* M:Meshes)if(M&&M->GetFName()==TEXT("PhysicsRod")){if(M->IsSimulatingPhysics()||M->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)return false;RodScale=M->GetComponentTransform().GetScale3D();Found=true;}
         if(!Found)return false;
         Objects.Add({Rod,4,L*.5f,false});Objects.Add({Bob,HX,HZ,false});
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_NATIVE_REGISTER rod=%llu bob=%llu mass=%.3f hx=%.3f hz=%.3f clearance=%.3f length=%.3f"),(unsigned long long)Rod.id,(unsigned long long)Bob.id,Mass,HX,HZ,Clearance,L);

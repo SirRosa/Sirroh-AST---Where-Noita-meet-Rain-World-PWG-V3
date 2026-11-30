@@ -11,6 +11,7 @@
 #include "DefaultMovementSet/Modes/FallingMode.h"
 #include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
 #include "PWGv3SandboxGameMode.h"
 #include "Dom/JsonObject.h"
 #include "DrawDebugHelpers.h"
@@ -214,6 +215,12 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(!A::Commit(*M,Params,Out,R,bWalking,Settings->GroundMovementModeName,Settings->AirMovementModeName)){
         Deny(TEXT("commit_failed"));return;
     }
+#if PWGV3_WITH_BOX2D32
+    if(DynamicWorld&&DynamicWorld->IsActive()){
+        auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z);
+    }
+#endif
     if(Probe()){
         Clock.EndWorldMs=WorldTime*1000.+Params.TimeStep.StepMs;
         Clock.Revision=R.Revision;

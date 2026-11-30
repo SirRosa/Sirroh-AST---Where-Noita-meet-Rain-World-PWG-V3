@@ -90,4 +90,19 @@ static void telemetry(){
     std::vector<DriveSample> d;std::vector<PairSample> q{{p,f},{p,b},{b,f}};float sep=0,force=0,imp=0,speed=0;for(int i=1;i<=120;++i){ok&=sess.advance({9,uint64_t(i),sess.rev(),{{p,400,0,true}},{}},&d,&q);ok&=d.size()==4;for(auto a:d)force=std::max(force,std::abs(a.impulse)*240);for(auto a:q){sep=std::min(sep,a.contact.minSepCm);speed=std::max(speed,a.peakSpeedB);}imp+=q[1].contact.impulse;}
     std::cout<<"session telemetry force="<<force<<" sep_cm="<<sep<<" impulse="<<imp<<" speed_cmps="<<speed<<"\n";gate("common session reports microstep force pair and peak speed",ok&&force>0&&force<=701&&imp>1&&sep>=-2.5f&&speed>1);
 }
-int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();telemetry();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}
+static void movingSupport(){
+    World w(12);Key floor{12,1},platform{12,2},p{12,3};
+    bool ok=w.box(floor,{0,-50},{5000,50},0)&&w.box(platform,{0,20},{600,20},120)&&w.capsule(p,{0,120},30,80,80)&&w.setPawn(p);
+    for(int i=1;i<=90;++i)ok&=w.step(i,{});
+    auto a0=w.pose(p),b0=w.pose(platform);float residual=0,peak=0,rel=0;std::vector<DriveSample> d;
+    for(int i=91;i<=150;++i){ok&=w.step(i,{{Command::Drive,p,400}},&d);for(auto s:d){ok&=s.support==platform&&std::abs(s.impulse)*240<=s.budget+.01f&&s.budget<=700.01f;peak=std::max(peak,std::abs(s.impulse)*240);}auto a=w.pose(p),b=w.pose(platform);residual=std::max(residual,std::abs(80*(a.v.x-a0.v.x)+120*(b.v.x-b0.v.x))*.01f);rel=std::max(rel,a.v.x-b.v.x);}
+    std::cout<<"integrated flat support residual="<<residual<<" peak="<<peak<<" rel="<<rel<<'\n';
+    gate("integrated reciprocal loaded moving support",ok&&residual<.05f&&peak>0&&rel>350&&w.pose(platform).v.x<-50);
+    World r(13);Key anchor{13,1},board{13,2},pawn{13,3},joint{13,4};
+    ok=r.box(anchor,{0,500},{5,5},0,true,0,true)&&r.box(board,{0,500},{300,20},300,false)&&r.capsule(pawn,{0,600},30,80,80)&&r.hinge(joint,anchor,board,{0,0},{0,0})&&r.initialMotion(board,{0,0},0,.15f)&&r.setPawn(pawn);
+    int supported=0;float omega=0,error=0,force=0;bool bound=true;
+    for(int i=1;i<=45;++i){ok&=r.step(i,{{Command::Drive,pawn,100}},&d);auto g=r.ground(pawn);auto b=r.pose(board);if(g.support==board){++supported;omega=std::max(omega,std::abs(b.omega));auto c=r.pointVelocity(board,b.p);error=std::max(error,std::abs(g.pointVelocity.z-c.z-b.omega*(g.point.x-b.p.x)));}for(auto q:d){force=std::max(force,std::abs(q.impulse)*240);bound&=std::abs(q.impulse)*240<=q.budget+.01f;}}
+    std::cout<<"rotating supported_frames="<<supported<<" omega="<<omega<<" point_error_cmps="<<error<<" force="<<force<<'\n';
+    gate("integrated rotating support actual contact and bounded drive",ok&&supported>=10&&omega>.01f&&error<.1f&&force<=701&&bound);
+}
+int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();telemetry();movingSupport();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}
