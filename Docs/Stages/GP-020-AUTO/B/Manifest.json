@@ -1,0 +1,16 @@
+{
+  "task": "GP-020-AUTO-B",
+  "baseline": "c99349cb5d642d6718de5519e2a502340458ffee",
+  "branch": "work/gp-020-auto-b",
+  "scope": "unapplied patch and offline protocol source",
+  "status": "PARTIAL_UNCOMPILED",
+  "source_blobs": {
+    "sandbox_cpp": "42a5ea55d7b0ee95cd348a95d5ee1b00f8da3ceb",
+    "build_cs": "a133a9aa140a47325a3ec13a33b9846ef75549e0"
+  },
+  "patch": "Tools/GP-020-AUTO/Native/native-adapter.patch",
+  "test": "Tools/GP-020-AUTO/Native/protocol_test.cpp",
+  "runtime": "NOT_RUN",
+  "local_mutation": false,
+  "merge": false
+}
