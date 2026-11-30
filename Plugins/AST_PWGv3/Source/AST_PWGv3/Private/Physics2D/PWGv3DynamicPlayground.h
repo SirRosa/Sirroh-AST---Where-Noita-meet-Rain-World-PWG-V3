@@ -13,6 +13,8 @@ struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
 struct FPWGv3D32Prediction;
 struct FPWGv3D32ClockState;
+// Waiting does not own a physics step; NP must supply an authoritative correction.
+enum class EPWGv3D32PredictResult : uint8 {Solved, AwaitAuthority, Rejected};
 
 USTRUCT()
 struct FPWGv3DynamicSample
@@ -73,7 +75,7 @@ public:
     bool IsActive() const{return bActive;}
     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
     bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
-    static bool PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+    static EPWGv3D32PredictResult PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
     void Observe(FJsonObject& State) const;
     bool IsPendingD32Pawn(UMoverComponent& M) const;
     void TickD32Domain(int32 NativeFrame,int32 StepMs);

@@ -149,7 +149,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     Ar<<ProtocolVersion;
     if(ProtocolVersion!=2){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
-    if(Ar.IsLoading())bColdReseed=false;
+    if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;}
     uint8 Count=Ar.IsSaving()?uint8(Bodies.Num()):0;Ar<<Count;
     if(Count<2||Count>16){bOutSuccess=false;return false;}
     if(Ar.IsLoading())Bodies.SetNum(Count);
@@ -158,6 +158,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
+    if(LocalResyncTicks>0||A.LocalResyncTicks>0)return true; // next authority receipt must reconcile a held prediction
     if(ProtocolVersion!=A.ProtocolVersion||GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num()||bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)return true;
     for(int32 I=0;I<Bodies.Num();++I){const auto& B=Bodies[I];const auto& C=A.Bodies[I];
         if(B.Id!=C.Id||B.Kind!=C.Kind||B.HX!=C.HX||B.HZ!=C.HZ||B.Mass!=C.Mass||B.LastCommandFrame!=C.LastCommandFrame||FMath::Abs(B.Jump-C.Jump)>1||!B.Position.Equals(C.Position,2.)||!B.Velocity.Equals(C.Velocity,20.)||FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)return true;}
@@ -276,7 +277,26 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed)){Deny(TEXT("dynamic_resolve_failed"));return;}
     }else if(Dynamic()&&D32Prior&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
         bD32Prediction=true;
-        if(!APWGv3DynamicPlayground::PredictD32(*M,Params,Settings->MaxWalkSlopeCosine,*D32Prior,R,D32Seed)){Deny(TEXT("d32_prediction_failed"));return;}
+        const auto Prediction=APWGv3DynamicPlayground::PredictD32(*M,Params,Settings->MaxWalkSlopeCosine,*D32Prior,R,D32Seed);
+        if(Prediction==EPWGv3D32PredictResult::Rejected){Deny(TEXT("d32_prediction_invalid"));return;}
+        if(Prediction==EPWGv3D32PredictResult::AwaitAuthority){
+            // Preserve the actual start pose/velocity and previous application
+            // tick. No K, no synthetic correction, no fabricated domain step.
+            const auto* Capsule=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+            if(!StartPose||!Capsule||StartPose->GetLocation_WorldSpace().ContainsNaN()||
+               !StartPose->GetLocation_WorldSpace().Equals(Capsule->GetComponentLocation(),.1)||!Diag){Deny(TEXT("d32_resync_invalid_pose"));return;}
+            const double Now=FPlatformTime::Seconds();
+            if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
+            if(D32Prior->LocalResyncTicks>=120||Now-Diag->D32AwaitSince>2.){Deny(TEXT("d32_authority_resync_timeout"));return;}
+            Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
+            auto& Held=Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>();
+            Held=*D32Prior;Held.bAuthorityBundle=false;Held.bColdReseed=false;Held.LocalResyncTicks=D32Prior->LocalResyncTicks+1;
+            Out.MovementEndState.RemainingMs=0;
+            if(Held.LocalResyncTicks==1||Held.LocalResyncTicks%15==0)
+                UE_LOG(LogPWGv3Physics2D,Warning,TEXT("GP020D32_AWAIT_AUTHORITY epoch=%d domain_frame=%d native_frame=%d held_ticks=%d"),Held.Epoch,Held.Frame,Params.TimeStep.ServerFrame,Held.LocalResyncTicks);
+            return;
+        }
+        if(Diag&&Diag->D32AwaitSince>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_RESYNC_SOLVED epoch=%d frame=%d"),D32Seed.Epoch,D32Seed.Frame);Diag->D32AwaitSince=0;}
     }else
 #else
     if(bAuthorityWorld){

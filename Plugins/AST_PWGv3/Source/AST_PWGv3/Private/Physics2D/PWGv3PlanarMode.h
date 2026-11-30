@@ -55,6 +55,7 @@ struct FPWGv3D32SyncState : public FMoverDataStructBase
     UPROPERTY() uint8 ProtocolVersion=2;
     UPROPERTY() bool bAuthorityBundle=false;
     bool bColdReseed=false; // local diagnostic only
+    int32 LocalResyncTicks=0; // local NP history; not a new physics frame or wire data
     UPROPERTY() int32 GeometryRevision=1;
     UPROPERTY() int32 Epoch=0;
     UPROPERTY() int32 Frame=0;
@@ -92,6 +93,7 @@ public:
     int32 RollbackCount=0,MatchedCorrections=0,ResimTicks=0;
     double MaxCorrectionCm=0;
     double ObservedEventMs=0; // diagnostic receipt guard, not simulation state
+    double D32AwaitSince=0; // watchdog only; never drives a solver tick
     virtual void OnRegistered(const FName Name,const FMoverSimContext& Context) override;
     virtual void OnUnregistered(const FMoverSimContext& Context) override;
     virtual void Activate(const FMoverEventContext& Context,FName Prev,const FMoverSimContext& SimContext,const FMoverTickStartData& Start,FMoverSyncState* Sync,FMoverAuxStateContext* Aux) override;
