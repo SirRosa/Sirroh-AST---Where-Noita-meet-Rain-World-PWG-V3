@@ -2,6 +2,15 @@
 
 Wersja 1.1, 2026-11-30. Obowiązuje każdego Dyrygenta etapów GP-xxx i wszystkich wykonawców PWG v3. Uzupełnia AGENTS.md i TheGreaterPlan.md. Najnowsza jawna decyzja użytkownika ma pierwszeństwo.
 
+
+## Nadrzędny autorytet architektoniczny ASTRA
+
+Przed rozpoczęciem zadania przeczytaj [ASTRA.md](ASTRA.md), zidentyfikuj w jego mapie dokumenty tematyczne dotyczące powierzonej pracy, przeczytaj odpowiednie dokumenty lub wskazane sekcje i przestrzegaj wszystkich mających zastosowanie wiążących decyzji. Dokumentacja ASTRA jest czytana selektywnie według zadania; wcześniejsze ogólne wymagania czytania dokumentacji nie oznaczają obowiązku wczytywania całego katalogu ASTRA.
+
+Hierarchia merytoryczna: **bezpośrednie decyzje i wymagania użytkownika → ASTRA.md wraz ze wskazanymi przez niego wiążącymi dokumentami/sekcjami → TheGreaterPlan.md oraz TheGreatPlan.md → plany etapów i decyzje Dyrygentów → decyzje implementacyjne wykonawców**. Umieszczenie wiążącej specyfikacji w osobnym pliku nie obniża jej autorytetu. ASTRA ma pierwszeństwo w sprawach architektonicznych przed sprzecznymi wcześniejszymi planami i decyzjami.
+
+Agent nie może samodzielnie zmieniać, reinterpretować, ignorować ani zastępować wiążących decyzji ASTRA. Rzeczywisty dowód błędu, sprzeczności lub ograniczenia realizacji należy udokumentować z ID decyzji i przekazać użytkownikowi; tylko użytkownik zatwierdza odstępstwo lub zmianę. Pozostałe zabezpieczenia danych, izolacja v2, zasady operacyjne, uzgodnione zakresy i współdzielenie zasobów pozostają w mocy.
+
 ## 1. Rozdzielenie odpowiedzialności
 
 - Jeden główny chat Dyrygenta dla danego etapu: planowanie szczegółowe, zależności, delegowanie, niezależna weryfikacja, decyzje, korekty, akceptacja techniczna i przygotowanie kolejnych zadań. Nie jest domyślnym wykonawcą prac technicznych.
