@@ -58,3 +58,6 @@ Decision-02 accepted offline scoped (19/19 sample, 17/17 adapter per platform), 
 
 ## 13. D Decision-04 — actual UE integration and MP
 D03 portable integrated candidate accepted offline, native/UE/MP not proven. [Decision-04](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-04.md) grants exclusive D slot after verified AUTO release and C DLL/idle check, full preflight pending. Actual opt-in UE build and grouped scoped MP even if native payload blocked, read-only parent graph inspection and precise shared hook proposal. Shared source/asset application remains approval gate. Restore C and 3.1.1 on release, no competing AUTO local operation. Native Pendulum, network replay and ragdoll remain open; no GP-030.
+
+## 14. Decision-04 handoff / AUTO next pilot
+[Continuation](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-04-Continuation.md): replacement D same task/branch, retained scoped actual MP/CI evidence, transient and lifecycle failures remain, native approval and ragdoll open. D offline while [AUTO slot 02](Docs/Stages/GP-020/Coordination/AUTO-RuntimeSlot-02.md) runs one bounded R pilot under revised incidental focus criterion, no desktop takeover. D next priority after explicit release/fresh allocation; no redundant testing, no backend decision or GP-030.
