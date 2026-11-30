@@ -1,0 +1,41 @@
+name: GP-020-AUTO-S isolated Windows fixture
+on:
+  push:
+    branches: [work/gp-020-auto-s]
+    paths:
+      - 'Tools/GP-020-AUTO/Integration/isolation_fixture.py'
+      - '.github/workflows/gp-020-auto-s.yml'
+permissions:
+  contents: read
+jobs:
+  isolation:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Targeted trusted Windows fixture only
+        shell: pwsh
+        env:
+          AUTO_S_FIXTURE: '1'
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          python -m pip install --disable-pip-version-check Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m py_compile Tools/GP-020-AUTO/Integration/isolation_fixture.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python Tools/GP-020-AUTO/Integration/isolation_fixture.py "$env:RUNNER_TEMP/auto-s-evidence"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-s-${{ github.sha }}
+          path: ${{ runner.temp }}/auto-s-evidence
+          if-no-files-found: warn
+          retention-days: 7
