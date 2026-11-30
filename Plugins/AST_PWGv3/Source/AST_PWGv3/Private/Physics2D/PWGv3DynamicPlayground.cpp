@@ -87,6 +87,9 @@ struct FPWGv3DynamicWorld {
         Spawn(22,-430,52,52,50,false,-.05f,100.f);
         Spawn(23,420,190,36,36,true,0.f,55.f);
         Spawn(24,-1280,190,32,32,true,0.f,20.f);
+        // Bounded initial condition for reverse-impact probe, not scripted knockback.
+        Spawn(25,-1520,42,42,42,true,0.f,180.f);
+        b2Body_SetLinearVelocity(Objects.Last().Body,{6.f,0.f});
         return B2_IS_NON_NULL(World);
     }
     void Spawn(int32 Key,float X,float Z,float HX,float HZ,bool Ball,float Angle,float Mass){
@@ -148,6 +151,8 @@ struct FPWGv3DynamicWorld {
                 const float Dz=P.Jump>0?FMath::Max(0.f,P.Jump-V.y):0.f;P.Jump=0;
                 if(FMath::Abs(Dx)>1.e-5||Dz>0)b2Body_ApplyLinearImpulseToCenter(P.Body,{Mass*Dx,Mass*Dz},true);
             }
+            TMap<int32,b2Vec2> PreStep;
+            for(const auto& Pair:Pawns)PreStep.Add(Pair.Value.Key,b2Body_GetLinearVelocity(Pair.Value.Body));
             const double T=FPlatformTime::Seconds();
             b2World_Step(World,Step,4);
             Us=float((FPlatformTime::Seconds()-T)*1.e6);
@@ -155,6 +160,19 @@ struct FPWGv3DynamicWorld {
             for(auto& Pair:Pawns){
                 auto& P=Pair.Value;ReadContacts(P.Body,P.MinGround,P.Ground,P.Contacts,P.Impulse);
                 P.bGrounded=P.Ground.hit;
+                TArray<b2ContactData> CD;CD.SetNum(b2Body_GetContactCapacity(P.Body));
+                const int32 N=CD.IsEmpty()?0:b2Body_GetContactData(P.Body,CD.GetData(),CD.Num());
+                for(int32 I=0;I<N;++I){
+                    const auto& Contact=CD[I];const bool IsA=B2_ID_EQUALS(b2Shape_GetBody(Contact.shapeIdA),P.Body);
+                    const int32 Other=Id(IsA?Contact.shapeIdB:Contact.shapeIdA);
+                    if(Other<21||Other>25)continue;
+                    for(int32 J=0;J<Contact.manifold.pointCount;++J){
+                        const auto& Pt=Contact.manifold.points[J];if(Pt.normalImpulse<=0.01f)continue;
+                        const auto V=b2Body_GetLinearVelocity(P.Body),Before=PreStep[P.Key];
+                        const float Nx=Contact.manifold.normal.x*(IsA?-1.f:1.f),Nz=Contact.manifold.normal.y*(IsA?-1.f:1.f);
+                        UE_LOG(LogGP020C,Display,TEXT("GP020C_PAIR seq=%d pawn=%d other=%d target=%.4f pre_vx=%.4f pre_vz=%.4f post_vx=%.4f post_vz=%.4f nx=%.5f nz=%.5f impulse=%.5f separation=%.5f"),Seq,P.Key,Other,P.TargetX,Before.x,Before.y,V.x,V.y,Nx,Nz,Pt.normalImpulse,Pt.separation);
+                    }
+                }
                 if(!P.bGrounded)P.bJumpLatched=false;
                 if(Seq%6==0||P.Impulse>10.f){
                     const auto Pos=ToUnreal(b2Body_GetPosition(P.Body)),Vel=ToUnreal(b2Body_GetLinearVelocity(P.Body));
@@ -232,10 +250,12 @@ bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickPa
     B->TargetX=float(Proposed.X*.01);B->MinGround=float(MinGroundNormal);
     if(B->bGrounded&&!B->bJumpLatched&&Proposed.Z>50.){
         B->Jump=float(Proposed.Z*.01);B->bJumpLatched=true;
+        UE_LOG(LogGP020C,Display,TEXT("GP020C_JUMP pawn=%d proposed_z=%.3f"),B->Key,Proposed.Z);
     }
     R.Start=A::ToPlane(Pos);
     R.Move.valid=true;R.Move.center=Cm(b2Body_GetPosition(B->Body));R.Move.velocity=Cm(b2Body_GetLinearVelocity(B->Body));
     R.Move.displacement=R.Move.center-R.Start;R.Move.ground=B->Ground;
+    R.Move.count=0; // contacts observed independently through native manifold telemetry
     // Before the initial native step do not fabricate contact data.
     R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
     R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
