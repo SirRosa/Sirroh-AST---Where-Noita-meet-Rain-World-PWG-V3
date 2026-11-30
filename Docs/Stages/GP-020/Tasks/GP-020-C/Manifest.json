@@ -1,0 +1,65 @@
+{
+  "task": "GP-020-C",
+  "status": "DELIVERED_VERIFIED_SCOPED_PARTIAL_NATIVE_COMPATIBILITY_BLOCKED",
+  "branch": "work/gp-020-c",
+  "base": "af2ab09ba550d64011ce04b83138b96b3f40ddd4",
+  "final_source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+  "final_dll_sha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+  "final_candidate_sha256": "9cd1494b916674f5cb55fdf8bd95db4d7a6d7d625cd8f90eceb07fa919c5b761",
+  "evidence_sha256": "77f2cf1aacca4668170a090546b7ddde431e8c357d5c5f13c4057f161a751b1e",
+  "runs": [
+    {
+      "id": "20261130-GP020C-MP01",
+      "source": "0e7b080462551feb0df892514a533d43fba83459",
+      "dll_sha256": "cbb39e0e0ec130a6de319b17fcc38c581a8be32b9de570910d6e23b36518bbfe",
+      "scope": "dynamic",
+      "harness_exit": 2,
+      "game_exit": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "20261130-GP020C-MP02",
+      "source": "8c1698706e9a5d91a72f6984625ab61a5e9069bc",
+      "dll_sha256": "57e1b20243ddab8ed7d68d794003bb8e958ad5dce56fca165a3f903eac9a386c",
+      "scope": "dynamic",
+      "harness_exit": 2,
+      "game_exit": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "20261130-GP020C-MP03",
+      "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+      "dll_sha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+      "scope": "exclusive_native_reference",
+      "harness_exit": 0,
+      "game_exit": [
+        0,
+        0
+      ]
+    }
+  ],
+  "gates": {
+    "C1": "PASS_SCOPED",
+    "C2": "PASS_SCOPED",
+    "C3": "PARTIAL_NATIVE_REFERENCE_ONLY_2D_BLOCKED",
+    "C4": "PARTIAL_NATIVE_REFERENCE_ONLY_ACTIVE_NOT_VERIFIED_2D_BLOCKED",
+    "C5": "VERIFIED_SCOPED_PARTIAL",
+    "C6": "VERIFIED_SCOPED_PARTIAL"
+  },
+  "safety": {
+    "baseline_A": "64/64",
+    "final_C": "66/66",
+    "production": "3/3 unchanged",
+    "rollback_A": "verified not executed",
+    "idle": "PASS",
+    "main_merge": false
+  },
+  "evidence": "C-Evidence.json",
+  "capture_dir": "Evidence",
+  "final_report": "FinalDelivery.md",
+  "recommendation": "single authoritative Box2D world; K query/intent/speculation only subject to consistency; conductor ADR required"
+}

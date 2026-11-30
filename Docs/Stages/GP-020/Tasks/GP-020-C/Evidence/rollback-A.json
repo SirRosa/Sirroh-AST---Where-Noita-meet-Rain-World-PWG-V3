@@ -1,0 +1,8 @@
+{
+  "Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\PWGv3SandboxGameMode.cpp": "994ba266b8f85b483f27840d5d3391130fe99d02954f9c18c389474201c3c1af",
+  "Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.cpp": null,
+  "Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.h": null,
+  "Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.cpp": "af7ddf45391c08c2fdb92b09029e019fd80fbafb213272041383064adf79ef9c",
+  "Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll": "e1c49e2ac8325f254d0353b95909ad377f6514ac875e2d112b79a99e603f7ffc",
+  "Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+}
