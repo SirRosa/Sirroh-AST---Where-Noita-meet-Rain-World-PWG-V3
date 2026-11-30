@@ -1,0 +1,32 @@
+# GP-020-D — Backend research before further implementation
+Date: 2026-11-30. Research / proposal, not ADR, acceptance, or conductor instruction. Existing D WIP preserved; no backend switch, engine/config modifications, or integration authorized by this document.
+
+## Why revisit the comparison
+C native reference used the existing kinematic AST Mover with Chaos-simulated payload, not the ChaosMover physical backend. C dynamic mode uses an authoritative Box2D 3.1.1 world and speculative client K without dynamic contact replay. Neither C reference nor D baseline proves ChaosMover inferior. Native Mover sweep/depenetration and its base OnHandleImpact TODO are static evidence of a separate contact architecture, not proof of the user's exact failure mechanism. D MP01 remains partial; the exact trapped-wall failure was not reproduced.
+
+## Confirmed on the actual UE 5.8.1 installation (read-only)
+ChaosMover plugin descriptor is Experimental. AST_V1_18.uproject explicitly enables Mover, NetworkPrediction, ChaosMover, MoverExamples. Local public headers include ChaosCompositeMovementMode, ChaosMoverBackend, ChaosCharacterMoverComponent, ChaosCharacterWalkingExecutor and SharedChaosCharacterMovementSettings. WalkingExecutor header defaults: RadialForceLimit 2000 N, SwingTorqueLimit 3000 Nm, FrictionForceLimit 100 N, FractionalRadialForceLimitScaling 1.0, FractionalGroundReaction 1.0. These are engine defaults, NOT actual AST configured values. Scaling can raise effective force limit, so its semantics and telemetry must be checked before interpreting the nominal limit as a hard cap. DefaultEngine.ini contains AsyncFixedTimeStepSize=0.016667; this alone does not establish that async or physics prediction is active at runtime. No UE launched for this research.
+
+## Networked physics comparison
+Epic's default physics replication, predictive interpolation and resimulation differ. Resimulation predicts the pawn and participating bodies, retains history and replays corrected state. It has additional CPU/memory costs. Epic's 5.7 tutorial cautions that mixed predictive interpolation/resimulation interacting objects were not yet reliable; verify the exact 5.8.1 runtime rather than extrapolate that limitation unconditionally. Coherent interacting islands and frame-indexed input/terrain mutations matter. ChaosMover separates generation and execution of desired motion, including physical ground constraint, limited drive and reaction. Air executor can write velocity directly; verify impacts, braking, support traction, jump and external impulses rather than assume finite force everywhere. Native Pendulum, physics constraints and PhysicsControl may have lower integration cost in Chaos, but client ownership, deterministic replay, ragdoll lifecycle and AST movement mode compatibility remain unproven. Chaos remains 3D internally even with all gameplay degrees restricted to X/Z, so it is only a candidate if the conductor/user allow testing it against the current true-2D requirement. No final backend selection.
+
+Box2D 3.1.1 remains a true planar solver with tested baseline; deterministic forward simulation alone is not rollback determinism. The official v3.2.0 release dated October 19 2026 introduces experimental world snapshots/replay and dynamic character mover with joints, plus contact recycling and major API changes. The author reports substantial solver speed improvements, not measurements of AST. 3.2 is a credible follow-up candidate: confirm snapshot/restore round-trip hash, replay divergence, CPU/memory, migration and contact correctness in isolated offline fixture before considering dependency changes. No automatic migration or repetition of accepted A/B suite. Network transport, authoritative world mutation, rollback integration and AST assets still need custom integration.
+
+## Recommended bounded decision probe (proposal only)
+1. Keep current D source/checkpoint intact. If conductor authorizes, run a small isolated ChaosMover example/derivative using actual physical pawn backend, not kinematic Mover, with fixed async step and confirmed network physics resimulation, planar constraints and no competing solver. Verify finite effective drive and torque, mass ratios, reverse impact, trap against wall and pendulum clearance, using host/client in a single MP session. Prove native AST mode/gait/input adapter viability before any shared changes; example-only pass is scoped.
+2. In parallel where no local UE slot required, inspect pinned Box2D 3.2 tag and run a focused offline migration/rollback/mover-joint feasibility test. Preserve 3.1.1 pin and C/D evidence.
+3. Compare exact builds, same geometry/masses/gaits/input, loopback and representative latency/loss, moving and settled error, max penetration, joint error, impulse budget, Y drift, client resim CPU/memory, correction distribution, integration cost, dynamic terrain update cost, and ragdoll compatibility. No arbitrary perf or multiplayer guarantees; thresholds before scoring, no duplicate full GP-010/A/B suites.
+4. Escalate only if true-2D rule, shared AST changes, or backend/dependency choice requires decision. Do not select axis-locked Chaos as the final architecture by default. Keep destructive cellular material simulation distinct from rigid-body backend; one authoritative contact path per interacting gameplay island.
+
+## Sources
+- Epic UE 5.8 Mover: https://dev.epicgames.com/documentation/en-us/unreal-engine/mover-in-unreal-engine
+- Networked Physics Overview: https://dev.epicgames.com/documentation/en-us/unreal-engine/networked-physics-overview
+- ChaosMover plugin: https://dev.epicgames.com/documentation/unreal-engine/API/PluginIndex/ChaosMover?lang=en-US
+- Walking executor and force scaling: https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosMover/UChaosCharacterWalkingExecutor?lang=en-US
+- Composite movement mode: https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosMover/UChaosCompositeMovementMode
+- Air executor: https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosMover/UChaosCharacterAirExecutor
+- Physics pawn tutorial (5.7): https://dev.epicgames.com/community/learning/tutorials/MoBq/unreal-engine-networked-physics-pawn-tutorial
+- Box2D determinism (2024): https://box2d.org/posts/2024/08/determinism/
+- Box2D official releases: https://github.com/erincatto/box2d/releases
+- Box2D 3.2 announcement (2026-10-18): https://box2d.org/posts/2026/10/box2d-3.2/
+- Box2D snapshot API: https://box2d.org/documentation/group__snapshot.html
