@@ -194,9 +194,10 @@ def launch_fixture(owner,audit,root,s,d,helper):
     target=verified_target(root,s,d,helper.pid)
     audit.check()
     si=SI();si.cb=C.sizeof(si);si.desktop=target
-    pi=PI();argv=args_for(root,"child",s,d)
+    pi=PI();exe=Path(__file__).with_name("auto_s_child.exe").resolve(strict=True)
+    argv=[str(exe),"child",str(root),s,d]
     cmd=C.create_unicode_buffer(subprocess.list2cmdline(argv))
-    ok(k.CreateProcessW(sys.executable,cmd,None,None,False,0x4|0x08000000,None,str(root),
+    ok(k.CreateProcessW(str(exe),cmd,None,None,False,0x4|0x08000000,None,str(root),
                        C.byref(si),C.byref(pi)),"CreateProcessW private suspended")
     p=Process(pi.process,pi.pid);owner.children.append(p)
     try:
@@ -211,25 +212,6 @@ def launch_fixture(owner,audit,root,s,d,helper):
         raise
     finally:k.CloseHandle(pi.thread)
     return p
-def child(root,s,d,desc=False):
-    v=identity();check_identity(v,s,d)
-    publish(root/("descendant.json" if desc else "child.json"),v)
-    if not desc:
-        # Descendant inherits job and station/desktop, no explicit desktop or breakaway.
-        p=subprocess.Popen(args_for(root,"descendant",s,d),cwd=root,creationflags=subprocess.CREATE_NO_WINDOW)
-        publish(root/"descendant-spawn.json",{"pid":p.pid})
-    end=time.monotonic()+25
-    while time.monotonic()<end:
-        if not desc and (root/"show.flag").exists():
-            # Positive test ONLY after both actual identities confirmed by supervisor.
-            check_identity(identity(),s,d)
-            hwnd=ok(u.CreateWindowExW(0,"STATIC","AUTO-S private fixture",0x10C00000,
-                                      0,0,120,60,None,None,None,None),"private WS_VISIBLE window")
-            publish(root/"child-window.json",{"pid":os.getpid(),"hwnd":int(hwnd)})
-            while time.monotonic()<end:time.sleep(.02)
-            return
-        time.sleep(.025)
-    raise RuntimeError("fixture child deadline")
 def wait_for(path,guard,seconds=12):
     end=time.monotonic()+seconds
     while time.monotonic()<end:
@@ -335,7 +317,6 @@ if __name__=="__main__":
         mode,root,s,d=sys.argv[1:];root=Path(root)
         try:
             if mode=="helper":station_helper(root,s,d)
-            elif mode in ("child","descendant"):child(root,s,d,mode=="descendant")
             else:raise ValueError("fixed fixture modes only")
         except BaseException:
             publish(root/(mode+"-error.json"),{"error":traceback.format_exc()})
