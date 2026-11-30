@@ -122,8 +122,8 @@ class OwnedNative:
         return a.active
     def emergency(self):
         if self.job.h:require(self.k.TerminateJobObject(self.job.h,1),"owned job termination failed")
-    def stop(self):
-        errors=[];remaining=[];exits={}
+    def stop(self,audit=None):
+        errors=[];remaining=[];exits={};visibility=None
         try:
             self.emergency();end=time.monotonic()+10
             while self.active() and time.monotonic()<end:time.sleep(.03)
@@ -131,6 +131,11 @@ class OwnedNative:
             if n:remaining.append("job-active:"+str(n))
         except Exception as e:errors.append(str(e));remaining.append("unknown")
         finally:
+            # Keep hooks active through owned process termination, then join
+            # before closing the Job handle used by the audit thread.
+            if audit:
+                visibility=audit.finish()
+                if not visibility['thread_stopped']:errors.append('audit thread did not stop')
             try:self.job.close()
             except Exception as e:errors.append(str(e))
             for p in self.children:
@@ -138,7 +143,7 @@ class OwnedNative:
                 except Exception as e:remaining.append(p.pid);errors.append(str(e))
                 finally:p.close()
         return {"owned_remaining":remaining,"cleanup_errors":errors,"exit_codes":exits,
-                "termination":"job_terminate_after_native_release_or_on_failure"}
+                "termination":"job_terminate_after_native_release_or_on_failure","visibility_audit":visibility}
 
 class VisibilityAudit:
     """Out-of-context foreground/show event hooks on dedicated message-pump thread.

@@ -92,8 +92,8 @@ class Wire:
         return result
     def hold(self,keys,seconds,collect,capture=False):
         require(0<seconds<=5 and 1<=len(keys)<=3 and len(set(keys))==len(keys) and set(keys)<=KEYS,"hold bounds")
-        end=time.monotonic()+seconds
         for key in keys:self.send("hold",key,2000)
+        end=time.monotonic()+seconds
         images=[]
         while time.monotonic()<end:
             self.guard()
@@ -157,7 +157,7 @@ def peer(s,other):
 def assert_pair(states):
     a,b=states["host"],states["client"]
     require(a["player_id"]!=b["player_id"] and a["state"]["authority"] is True and b["state"]["authority"] is False,"MP authority")
-    require(a["state"]["net_role"]=="Authority" and b["state"]["net_role"]=="AutonomousProxy","MP net role")
+    require(a["state"]["net_role"].split("::")[-1] in ("Authority","ROLE_Authority") and b["state"]["net_role"].split("::")[-1] in ("AutonomousProxy","ROLE_AutonomousProxy"),"MP net role")
     for s,o in ((a,b),(b,a)):peer(s,o)
 
 # Each scenario is bounded, validates actual states; no direct pawn writes.
