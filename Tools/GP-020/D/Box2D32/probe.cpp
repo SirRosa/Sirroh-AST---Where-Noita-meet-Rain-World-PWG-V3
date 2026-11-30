@@ -17,7 +17,8 @@ static constexpr float dt=1.f/60.f, drive=700.f, air=100.f;
 static constexpr int subs=4;
 static constexpr float penetrationGate=.025f, forceGate=drive+1.f;
 static int fails=0;
-static std::ofstream trace("gp020d32-frames.csv");
+static bool diagnosticCCD=false;
+static std::ofstream trace;
 using Clock=std::chrono::steady_clock;
 static double us(Clock::time_point a){return std::chrono::duration<double,std::micro>(Clock::now()-a).count();}
 static void gate(const char* label,bool ok){std::cout<<(ok?"PASS ":"FAIL ")<<label<<"\n";if(!ok)++fails;}
@@ -109,7 +110,7 @@ static void row(const char* phase,int frame,Scene& s,float input,float pre,b2Bod
 }
 struct Push{float dx30=0,peakForce=0,impulse=0,minSep=0,freshMin=0;int hit=-1;};
 static Push freePush(float mass){
-    Scene s;s.addBox(mass,false);s.settle();Push r;float atHit=0;
+    Scene s;s.addBox(mass,false);if(diagnosticCCD)b2Body_SetBullet(s.m.m_moverId,true);s.settle();Push r;float atHit=0;
     for(int i=0;i<180;++i){
         float pre=b2Body_GetLinearVelocity(s.m.m_moverId).x;
         s.step(i<120?1:0);auto c=contact(s.m.m_moverId,s.obj);
@@ -142,6 +143,7 @@ static bool reciprocal(float maxF){
 }
 static void reverse(){
     Scene s;s.settle();s.obj=body(s.w,b2_dynamicBody,2.2f,1.4f,false,0);circle(s.obj,.45f,120);
+    if(diagnosticCCD)b2Body_SetBullet(s.obj,true);
     b2Body_SetLinearVelocity(s.obj,{-5,0});float minV=0,imp=0,minSep=0,peakF=0,freshMin=0;
     for(int i=0;i<90;++i){
         float pre=b2Body_GetLinearVelocity(s.m.m_moverId).x;s.step(0);auto c=contact(s.m.m_moverId,s.obj);
@@ -202,7 +204,7 @@ static std::vector<uint8_t> snapshot(b2WorldId w){
     std::vector<uint8_t> b(n);if(b2World_GetSnapshot(w,b.data(),n)!=n)return {};return b;
 }
 static void pinnedReplay(){
-    Scene s;s.addBox(100,true);s.addBob(12);s.settle();float minSep=0,wallPen=0,peakF=0,peakSpeed=0,imp=0,lastV=0,freshMin=0;
+    Scene s;s.addBox(100,true);s.addBob(12);if(diagnosticCCD)b2Body_SetBullet(s.m.m_moverId,true);s.settle();float minSep=0,wallPen=0,peakF=0,peakSpeed=0,imp=0,lastV=0,freshMin=0;
     for(int i=0;i<180;++i){
         float pre=b2Body_GetLinearVelocity(s.m.m_moverId).x;s.step(1);
         auto c=contact(s.m.m_moverId,s.obj),cw=contact(s.obj,s.wall);
@@ -214,6 +216,7 @@ static void pinnedReplay(){
     float edge=b2Body_GetPosition(s.obj).x+.45f;auto touching=contact(s.m.m_moverId,s.obj);
     std::cout<<"pinned impulse="<<imp<<" sep="<<minSep<<" wall_sep="<<wallPen<<" edge="<<edge<<" peak_force="<<peakF<<" peak_box_speed="<<peakSpeed<<" last_pawn_v="<<lastV<<" live_contact="<<touching.impulse<<" fresh_poststep_min="<<freshMin<<"\n";
     gate("pinned sustained contact blocks pawn without ejection",imp>1&&touching.impulse>0&&lastV<.15f&&edge<=3.25f+penetrationGate&&peakSpeed<2&&peakF<=forceGate&&minSep>=-penetrationGate&&wallPen>=-penetrationGate);
+    if(diagnosticCCD)return; // targeted diagnostic only, no duplicate replay
     int applicationTag=42;b2Body_SetUserData(s.obj,&applicationTag);b2Joint_SetUserData(s.hinge,&applicationTag);
     auto savedMover=s.m;auto savedWall=s.wall;auto savedChunk=s.chunk;auto original=state(s);
     auto a=Clock::now();auto image=snapshot(s.w);double captureUs=us(a);
@@ -244,9 +247,19 @@ static void pinnedReplay(){
     std::cout<<"snapshot bytes="<<image.size()<<" capture_us="<<captureUs<<" restore_us="<<restoreUs<<" replay_120_us="<<replayUs<<" forward_step_p50_us="<<stepTimes[60]<<" forward_step_p95_us="<<stepTimes[113]<<" history_120_bytes="<<image.size()*120<<" mismatch_frames="<<mismatch<<" first="<<first<<"\n";
     gate("all 120 replay frames bitwise explicit state and deep world hash",mismatch==0);
 }
-int main(){
+int main(int argc,char** argv){
+    diagnosticCCD=argc==2&&std::strcmp(argv[1],"--ccd-diagnostic")==0;
+    if(argc>1&&!diagnosticCCD)return 2;
+    trace.open(diagnosticCCD?"gp020d32-ccd-frames.csv":"gp020d32-frames.csv");
+    if(!trace){std::cerr<<"cannot open trace\n";return 2;}
     std::cout<<std::setprecision(9)<<"Box2D 3.2.0 pin 178495ba35695aefe9c321e569d2277f06db3b90; serial worker=1; float; 60Hz/4 substeps\n";
     trace<<std::setprecision(9)<<"phase,frame,input,pre_vx,pawn_x,pawn_y,pawn_vx,pawn_vy,body_x,body_y,body_vx,body_vy,drive_force,contact_total_normal_impulse,cached_min_separation,fresh_poststep_min_separation,joint_error,world_hash\n";
+    if(diagnosticCCD){
+        std::cout<<"DIAGNOSTIC ONLY: active incoming body bullet CCD (pawn for push, ball for reverse); unchanged criteria; not acceptance\n";
+        auto l=freePush(35),h=freePush(100);
+        gate("light moves farther than heavy after equal contact duration",l.dx30>h.dx30+.05f);
+        reverse();pinnedReplay();std::cout<<"DIAGNOSTIC failures="<<fails<<"\n";return fails?1:0;
+    }
     gate("direct reciprocal mover joint with bounded motor",reciprocal(drive));
     gate("negative oracle zero-force rejects positive response",!reciprocal(0));
     auto l=freePush(35),h=freePush(100);
