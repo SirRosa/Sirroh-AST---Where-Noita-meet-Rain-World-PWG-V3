@@ -74,6 +74,7 @@ struct FPWGv3DynamicWorld {
     bool Init(){
         auto WD=b2DefaultWorldDef();WD.gravity={0,-9.81f};
         World=b2CreateWorld(&WD);
+        if(B2_IS_NULL(World))return false;
         auto BD=b2DefaultBodyDef();
         auto Static=b2CreateBody(World,&BD);
         for(const auto& S:P::SandboxFixture()){
@@ -104,7 +105,8 @@ struct FPWGv3DynamicWorld {
         if(!Pawn||!Pawn->HasAuthority()||!Pawn->GetController())return nullptr;
         if(auto* Old=Pawns.Find(Pawn))return Old;
         const FVector Pos=C.GetComponentLocation();
-        const float R=C.GetScaledCapsuleRadius()*.01f,H=C.GetScaledCapsuleHalfHeight()*.01f;
+        // Explicit 0.6 cm solver skin covers native 0.5 cm slop and A's 0.1 cm nominal skin.
+        const float R=C.GetScaledCapsuleRadius()*.01f+.006f,H=C.GetScaledCapsuleHalfHeight()*.01f+.006f;
         if(FMath::Abs(Pos.Y)>.1||H<=R)return nullptr;
         auto BD=b2DefaultBodyDef();BD.type=b2_dynamicBody;
         BD.position=Meters(Pos);BD.linearVelocity=Meters(M.GetVelocity());
@@ -116,7 +118,7 @@ struct FPWGv3DynamicWorld {
         FPawnBody V;V.Body=b2CreateBody(World,&BD);V.Key=NextPawn++;SD.userData=Tag(V.Key);
         const b2Capsule Shape{{0,-(H-R)},{0,H-R},R};
         b2CreateCapsuleShape(V.Body,&SD,&Shape);
-        V.bGrounded=true; // replaced by actual solver contact after first step.
+        V.bGrounded=false; // only post-step native contacts establish support.
         UE_LOG(LogGP020C,Display,TEXT("GP020C_PAWN id=%d pawn=%s gravity_scale=%.4f mass=%.3f"),V.Key,*GetNameSafe(Pawn),BD.gravityScale,b2Body_GetMass(V.Body));
         return &Pawns.Add(Pawn,V);
     }
@@ -199,6 +201,14 @@ bool APWGv3DynamicPlayground::Activate(){
     }
     Physics=MakeShared<FPWGv3DynamicWorld>();
     if(!Physics->Init()){Physics.Reset();return false;}
+    for(const auto& PS:GS->PlayerArray){
+        auto* Pawn=PS?PS->GetPawn():nullptr;
+        auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
+        auto* C=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+        if(!M||!C||!Physics->Add(Pawn,*M,*C)){Physics.Reset();return false;}
+    }
+    // Initial shared settling step, before enabling the authoritative seam.
+    Physics->Tick(Step,Sequence,StepUs,BacklogMs,BodyCount,ContactCount,Samples);
     bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();
     UE_LOG(LogGP020C,Display,TEXT("GP020C_ACTIVE epoch=%d world=Box2D_3.1.1 step_hz=60"),ReadyEpoch);
     return true;
