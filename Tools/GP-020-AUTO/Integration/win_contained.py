@@ -63,7 +63,7 @@ class Memory(C.Structure):
 class OwnedNative:
     def __init__(self,max_private_bytes,max_processes=16):
         require(os.name=="nt","native launch Windows only")
-        self.job=OwnedJob();self.k=self.job.k;self.children=[]
+        self.job=OwnedJob();self.k=self.job.k;self.children=[];self.max_processes=max_processes
         for name,args,ret in [
             ("TerminateJobObject",[W.HANDLE,W.UINT],W.BOOL),
             ("QueryInformationJobObject",[W.HANDLE,C.c_int,W.LPVOID,W.DWORD,C.POINTER(W.DWORD)],W.BOOL),
@@ -83,10 +83,13 @@ class OwnedNative:
     def owns_pid(self,pid):
         if any(p.pid==pid for p in self.children):return True
         if not pid or not self.job.h:return False
-        h=self.k.OpenProcess(0x1000,False,pid)
-        if not h:return False
-        try:return self.member(h)
-        finally:self.k.CloseHandle(h)
+        # Query only the owned Job; no opening foreign process handles.
+        class Pids(C.Structure):
+            _fields_=[("assigned",W.DWORD),("count",W.DWORD),("pids",C.c_size_t*self.max_processes)]
+        q=Pids()
+        require(self.k.QueryInformationJobObject(self.job.h,3,C.byref(q),C.sizeof(q),None),"job PID list query failed")
+        require(q.count<=self.max_processes,"job PID list overflow")
+        return pid in q.pids[:q.count]
     def launch(self,args,cwd,audit,env=None):
         import _winapi as w
         require(audit.alive(),"visibility audit not active")
@@ -150,7 +153,8 @@ class VisibilityAudit:
     Only owned PID/HWND events retained. Enumerate current top-level windows and
     foreground in addition; no claim that destroyed-before-delivery HWND is observable.
     """
-    def __init__(self,owner):
+    def __init__(self,owner,deadline=None,stop_path=None,budget_check=None):
+        self.deadline=deadline;self.stop_path=stop_path;self.budget_check=budget_check
         self.owner=owner;self.events=[];self.fault=None;self.ready=threading.Event()
         self.done=threading.Event();self.started_utc=utc();self.samples=0;self.thread=None
         self.u=C.WinDLL("user32",use_last_error=True)
@@ -175,7 +179,9 @@ class VisibilityAudit:
     def scan(self):
         @self.enumtype
         def cb(h,_):
-            if self.u.IsWindowVisible(h):self.observe(h,"visible_top_level")
+            try:
+                if self.u.IsWindowVisible(h):self.observe(h,"visible_top_level")
+            except Exception as e:self.fault="window enumeration: "+str(e)
             return True
         require(self.u.EnumWindows(cb,0),"EnumWindows failed")
         self.observe(self.u.GetForegroundWindow(),"foreground_poll");self.samples+=1
@@ -195,9 +201,15 @@ class VisibilityAudit:
                 while self.u.PeekMessageW(C.byref(msg),None,0,0,1):
                     self.u.TranslateMessage(C.byref(msg));self.u.DispatchMessageW(C.byref(msg))
                 self.scan()
+                if self.deadline is not None and time.monotonic()>=self.deadline:self.fault="independent session watchdog timeout"
+                if self.stop_path is not None and self.stop_path.exists():self.fault="independent stop requested"
+                if self.budget_check is not None and not self.budget_check():self.fault="independent resource guard"
                 if self.fault: self.owner.emergency()
                 self.done.wait(.05)
-        except Exception as e:self.fault=str(e)
+        except Exception as e:
+            self.fault=str(e)
+            try:self.owner.emergency()
+            except Exception:pass
         finally:
             for h in hooks:self.u.UnhookWinEvent(h)
             self.ready.set()

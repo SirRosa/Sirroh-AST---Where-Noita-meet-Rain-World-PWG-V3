@@ -127,7 +127,7 @@ class NativeSession(B2Run):
         self.last_save=0.;self.last_full=0.;self.last_beat=0.;self.before=None
         self.nonce=secrets.token_hex(16);self.backend=None;self.owner=None;self.audit=None
         self.wires={};self.results=[];self.last_sample={};self.reserved=False;self.review=None
-        self.last_resource=0.;self.resources=[];self.error=None;self.release_observed=False
+        self.last_resource=0.;self.resources=[];self.error=None;self.release_observed=False;self.ready_verified=False
     def proof(self):
         v,r=approval_check(self.raw,self.project,self.engine,self.root,self.approval,self.approval_sha)
         return v
@@ -176,19 +176,17 @@ class NativeSession(B2Run):
         publish(self.root/"auto-config.json",self.raw);publish(self.root/"before-private.json",self.before)
         self.last_full=time.monotonic()
         self.owner=OwnedNative(self.raw["max_private_bytes"],self.raw["max_processes"])
-        self.audit=VisibilityAudit(self.owner);self.audit.start()
+        self.audit=VisibilityAudit(self.owner,self.deadline,self.root/"stop.flag",
+            lambda:available_memory()>=self.raw["min_available_bytes"]);self.audit.start()
         self.event("native_preflight",approval_sha256=self.approval_sha,build_id=self.c["build"]["id"],profile=PROFILE)
     def launch(self,role):
         require(role in ("host","client") and role not in self.children,"role launch")
         self.guard(full=True)
         if role=="client":
             # Actual host UDP loopback only, verified by B2 backend.
-            end=time.monotonic()+self.c["ready_timeout_s"]
-            while True:
-                self.guard()
-                try:self.backend.loopback(self.children["host"]["process"].pid,self.c["port"]);break
-                except (RuntimeError,ValueError,subprocess_error()):
-                    require(time.monotonic()<end,"host loopback readiness timeout");time.sleep(.25)
+            self.guard()
+            endpoints=self.backend.loopback(self.children["host"]["process"].pid,self.c["port"])
+            publish(self.children["host"]["root"]/"loopback.json",endpoints)
         else:require(not self.backend.busy(),"UE slot occupied before host")
         self.proof()
         root=self.check_preprobe(role,1);self.attempts[role]=1
@@ -215,17 +213,23 @@ class NativeSession(B2Run):
         after=max(after,self.last_sample.get(role,-1))
         s=self.wait_state(role,scoped,timeout=3,after=after)
         s=self.verify_full(role,s);require(s["seq"]>after,"fresh paired state required")
-        auto_state(s)
+        a=auto_state(s)
+        settings=s["state"]["render_profile"]["settings"]
+        require(settings["rhi"].lower()=="d3d12" and settings["resolution"]=="1280x720","actual RHI/viewport mismatch")
         require(s["state"]["fix001"]["pawn_local"] is True and s["state"]["persistence_enabled"] is False,"local pawn/persistence")
         self.last_sample[role]=s["seq"]
         return s
     def stable(self):
-        start=time.monotonic();counts={"host":0,"client":0}
+        start=time.monotonic();counts={"host":0,"client":0};first={}
         while time.monotonic()-start<12 or min(counts.values())<6:
             pair={r:self.current(r) for r in counts};assert_pair(pair)
-            for r in counts:counts[r]+=1
+            for r in counts:
+                if r not in first:first[r]=auto_state(pair[r])["draw_count"]
+                counts[r]+=1
             self.guard()
+        require(all(auto_state(pair[r])["draw_count"]>first[r] for r in counts),"no advancing native viewport draws")
         publish(self.root/"stable-pair.json",{"counts":counts,"seconds":time.monotonic()-start,"states":pair})
+        self.ready_verified=True
     def execute_native(self):
         try:
             self.preflight()
@@ -238,7 +242,7 @@ class NativeSession(B2Run):
             self.status="RUNNING"
             for c in self.raw["cases"]:
                 self.guard(full=True)
-                z=sc.run(c);self.results.append({"id":c["id"],"raw_status":z["raw_status"],"negative_gate":z["negative_gate"],"visual_status":z["visual_status"]})
+                z=sc.run(c);self.results.append({"id":c["id"],"kind":c["kind"],"role":c["role"],"raw_status":z["raw_status"],"negative_gate":z["negative_gate"],"visual_status":z["visual_status"]})
                 require(z["negative_gate"]=="PASS" if c["kind"]=="impossible" else z["raw_status"]=="PASS","actual oracle failure: "+c["id"])
             # No native shutdown command in B; release all and observe stop then
             # contained termination, never PostMessage/foreground. Exit code preserved.
@@ -248,15 +252,13 @@ class NativeSession(B2Run):
             self.status="COMPLETE_SCOPED"
         except BaseException as e:
             self.error=str(e) or type(e).__name__
-            self.status="FAIL" if self.owner else "BLOCKED"
+            self.status="FAIL" if self.owner and self.owner.children else "BLOCKED"
             if self.reserved:self.event("failure",message=self.error,traceback=traceback.format_exc())
         finally:
             result={"scope":"UE_NATIVE_PILOT","status":self.status,"error":self.error,"cases":self.results,
                 "source_commit":self.c["build"]["commit"],"build_id":self.c["build"]["id"],"run_id":self.c["run_id"],
                 "approval_sha256":self.approval_sha,"profile":PROFILE,"release_observed":self.release_observed,
-                "runtime_attempted":bool(self.owner and self.owner.children),"started_utc":self.started_utc,
-                "gate_scope":{"G1":"candidate_runtime" if self.owner and self.owner.children else "NOT_RUN",
-                    "G4_animation":"NOT_RUN","G6_persistence":"NOT_RUN","G7_VRAM":"NOT_RUN","G8_physical":"NOT_RUN"}}
+                "runtime_attempted":bool(self.owner and self.owner.children),"started_utc":self.started_utc}
             if self.owner:
                 result.update(self.owner.stop(audit=self.audit))
             if self.reserved:
@@ -270,12 +272,9 @@ class NativeSession(B2Run):
                 if not result.get("protected_match") or result.get("owned_remaining") or result.get("cleanup_errors") or (result.get("visibility_audit") or {}).get("fault"):
                     result["status"]="FAIL"
                 result["wall_s"]=time.monotonic()-self.started;result["finished_utc"]=utc()
+                result["gates"]=gate_summary(result,self.ready_verified,self.raw["cases"])
                 publish(self.root/"auto-result.json",result);publish(self.root/"index.json",index(self.root));verify_index(self.root)
         return result
-
-def subprocess_error():
-    import subprocess
-    return subprocess.SubprocessError
 
 def main():
     p=argparse.ArgumentParser(description="Explicit approved native MP pilot; no implicit launch.")

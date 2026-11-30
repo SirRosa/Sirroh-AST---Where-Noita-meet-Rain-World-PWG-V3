@@ -31,7 +31,7 @@ def main(root):
         seq+=1;draw+=1
         st={"position_cm":{"x":x,"y":0.,"z":z},"velocity_cm_s":{"x":velocity,"y":0.,"z":0.},
             "grounded":z==0.,"authority":ident["role"]=="host","net_role":"ROLE_Authority" if ident["role"]=="host" else "ROLE_AutonomousProxy",
-            "fix001":{"pawn_local":True,"gait":gait,"anim_gait":gait},
+            "fix001":{"pawn_local":True,"gait":gait,"anim_gait":gait,"MaxSpeedOverride":str({"Walk":165,"Run":375,"Sprint":585}[gait])},
             "input_chain":{"key_a":"A" in held,"key_d":"D" in held,"action_magnitudes":{MOVE:abs(direction),JUMP:int("SpaceBar" in held),WALK:int("LeftControl" in held)},
                 "mover_world_input":{"x":direction,"y":0,"z":0}},
             "auto_native":{"attempt":1,"input_backend":"native_key","display":"offscreen_rendered","injection_layer":"game_viewport_fkey",

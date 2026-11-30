@@ -140,6 +140,18 @@ class IntegrationTests(unittest.TestCase):
             "--project","missing","--engine","missing","--approval","missing","--approval-sha256","a"*64],
             capture_output=True,text=True,timeout=10)
         self.assertEqual(p.returncode,1);self.assertEqual(json.loads(p.stdout)["status"],"BLOCKED")
+    @unittest.skipUnless(os.name=="nt","Windows independent watchdog ABI")
+    def test_independent_watchdog(self):
+        r=self.base/"watchdog";r.mkdir()
+        owner=OwnedNative(1024**3,4);audit=VisibilityAudit(owner,time.monotonic()+1.0);audit.start()
+        try:
+            p=owner.launch([sys.executable,"-c","import time;time.sleep(30)"],r,audit)
+            # Deliberately do not poll guard: watchdog must terminate independently.
+            time.sleep(1.5)
+            self.assertIsNotNone(p.poll());self.assertIn("watchdog timeout",audit.fault)
+        finally:z=owner.stop(audit=audit)
+        self.assertEqual(z["owned_remaining"],[]);self.assertEqual(z["cleanup_errors"],[])
+        publish(r/"result.json",z)
     @unittest.skipUnless(os.name=="nt","Windows suspended containment ABI")
     def test_suspended_containment(self):
         r=self.base/"suspended";r.mkdir();marker=r/"marker"

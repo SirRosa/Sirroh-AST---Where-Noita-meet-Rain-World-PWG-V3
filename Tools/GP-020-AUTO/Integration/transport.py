@@ -28,6 +28,8 @@ class Wire:
         require(not self.uncertain,"previous request unresolved; stop")
         self.guard();s=self.state();a0=auto_state(s)
         require(a0["last_command_seq"]==self.q,"unexpected command watermark")
+        require(a0["held_count"]==len(self.held),"native held set diverged")
+        require(not self.held or min(self.held.values())>time.monotonic(),"lease already expired before request")
         require(self.t<512 and self.q<512,"native sequence exhausted")
         self.t+=1
         q=self.q+1;ident=native_identity(s)
@@ -247,6 +249,11 @@ class Scenario:
                     and c["gait"].lower() in s["state"]["fix001"]["anim_gait"].lower()]
                 distinct={s["seq"]:speed(s) for s in near}
                 cond("settled gait/anim samples +/-5%",list(distinct.values()),len(distinct)>=3)
+                overrides=[]
+                for s in near:
+                    try:overrides.append(float(s["state"]["fix001"]["MaxSpeedOverride"]))
+                    except (ValueError,TypeError,KeyError):pass
+                cond("actual effective override +/-5%",overrides,len(overrides)>=3 and all(math.isfinite(v) and abs(v-target)<=target*.05 for v in overrides))
             if kind=="impossible":
                 # Keep the actual independent oracle mismatch, not a fake status.
                 rule=[{"at":"after","from":"before","path":["state","position_cm","x"],"op":"delta_range","min":1000000,"max":1000001}]
@@ -270,3 +277,24 @@ class Scenario:
                 and len({i["sha256"] for i in images})>=2 else "NOT_RUN"}
         publish(self.evidence/("case-"+c["id"]+".json"),result)
         return result
+
+def gate_summary(result,ready,planned):
+    """Scoped results only. Missing coverage remains NOT_RUN, not implied success."""
+    attempted=result["runtime_attempted"];rows=result["cases"]
+    clean=not result.get("owned_remaining") and not result.get("cleanup_errors") and not (result.get("visibility_audit") or {}).get("fault")
+    complete=result["status"]=="COMPLETE_SCOPED"
+    def gate(ok,ran,scope):
+        return {"status":"PASS_SCOPED" if ok else "FAIL" if ran else "NOT_RUN","scope":scope}
+    positives=[r for r in rows if r["kind"] not in ("negative","impossible","lease")]
+    neg=[r for r in rows if r["kind"] in ("negative","impossible","lease")]
+    captured=[r for r in rows if r["visual_status"]=="PASS_SCOPED"]
+    expected_capture=[c for c in planned if c["capture"]]
+    return {"G1":gate(ready and clean,attempted,"paired native readiness, passive audit and owned cleanup"),
+        "G2":gate(bool(positives) and all(r["raw_status"]=="PASS" for r in positives),bool(positives),"selected observed AST cases only"),
+        "G3":gate(complete and {r["role"] for r in positives}=={"host","client"},bool(positives),"selected MP peer/authority/convergence only"),
+        "G4":gate(bool(expected_capture) and len(captured)==len(expected_capture),bool(captured),"decoded viewport frames/metadata; animation interpretation NOT_RUN"),
+        "G5":gate(bool(neg) and all(r["negative_gate"]=="PASS" if r["kind"]=="impossible" else r["raw_status"]=="PASS" for r in neg),
+            bool(neg),"selected negative and lease cases, forced termination distinct"),
+        "G6":gate(ready and result.get("protected_match") is True,attempted,"actual B2 writer guard and protected inventory; persistence NOT_RUN"),
+        "G7":gate(ready and clean,attempted,"process CPU/RAM/private commit and timing; VRAM/native frame p95 NOT_RUN"),
+        "G8":{"status":"NOT_RUN","scope":"physical runtime unchanged/not re-run"}}

@@ -46,7 +46,8 @@ def run(c,project,engine,approval,sha):
     start=time.monotonic()
     try:
         owner=OwnedNative(c["max_private_bytes"],c["max_processes"])
-        audit=VisibilityAudit(owner);audit.start()
+        audit=VisibilityAudit(owner,start+c["session_timeout_s"],evbase/"stop.flag",
+            lambda:available_memory()>=c["min_available_bytes"]);audit.start()
         for role in ("host","client"):
             require(not backend.busy(),"UE slot occupied before probe")
             rr=role_root(root,role,1);rr.parent.mkdir(parents=True)
