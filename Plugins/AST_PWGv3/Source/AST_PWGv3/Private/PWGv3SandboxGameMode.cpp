@@ -875,7 +875,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         auto GaitKeys = MakeShared<FJsonObject>();
         if (IMC1)
             for (const auto& Mapping : IMC1->GetMappings())
-                if (Mapping.Action && (Mapping.Action->GetFName() == TEXT("IA_Walk") || Mapping.Action->GetFName() == TEXT("IA_Sprint")) && Mapping.Key.IsKeyboardKey())
+                if (Mapping.Action && (Mapping.Action->GetFName() == TEXT("IA_Walk") || Mapping.Action->GetFName() == TEXT("IA_Sprint")) && !Mapping.Key.IsGamepadKey() && !Mapping.Key.IsMouseButton())
                     GaitKeys->SetStringField(Mapping.Action->GetName(), Mapping.Key.GetFName().ToString());
         Diagnostic->SetObjectField(TEXT("gait_keys"), GaitKeys);
         State->SetObjectField(TEXT("fix001"), Diagnostic);
