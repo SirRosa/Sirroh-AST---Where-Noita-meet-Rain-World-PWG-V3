@@ -80,8 +80,8 @@ def run(c,project,engine,approval,sha):
     try:
         owner=OwnedNative(c["max_private_bytes"],c["max_processes"])
         audit=VisibilityAudit(owner,start+c["session_timeout_s"],evbase/"stop.flag",
-            lambda:resource_guard(c),focus_policy=config_policy(c));audit.start()
-        for role in ("host","client"):
+            lambda:resource_guard(c,evbase/"resource-stop.json"),focus_policy=config_policy(c));audit.start()
+        for role in roles(c):
             require(not backend.busy(),"UE slot occupied before probe");admission=admit_resources(c)
             rr=role_root(root,role,1);rr.parent.mkdir(parents=True)
             backend.private_acl(rr)
@@ -127,14 +127,14 @@ def run(c,project,engine,approval,sha):
         if not match or cleanup.get("owned_remaining") or cleanup.get("cleanup_errors") or not audit_ok(vis,config_policy(c)):
             status="FAIL"
         if status=="COMPLETE_SCOPED":
-            # Publish verified marker only after BOTH clean exits, final audit and protection.
+            # Publish verified marker only after ALL planned clean exits, final audit and protection.
             for role,ev,v in rows:
                 publish(ev/"visibility-audit.json",preprobe_audit_record(vis,c,role,v,digest(ev/"probe-result-private.json")))
                 publish(ev/"verified.json",v)
                 manifest[role+":1"]={"directory":str(ev.relative_to(project)),
                     "verified_sha256":digest(ev/"verified.json"),"result_sha256":digest(ev/"probe-result-private.json"),
                     "audit_sha256":digest(ev/"visibility-audit.json")}
-        result={"status":status,"error":error,"scope":"REAL_D2_COMMANDLET_ONLY","UE_GAMEPLAY":"NOT_RUN",
+        result={"status":status,"error":error,"scope":"REAL_D2_HOST_COMMANDLET_ONLY" if host_only(c) else "REAL_D2_COMMANDLET_ONLY","UE_GAMEPLAY":"NOT_RUN",
             "protected_match":match,"preprobes":manifest,"focus_policy":config_policy(c),**cleanup}
         result["focus_report"]=focus_report(result,config_policy(c))
         publish(evbase/"result.json",result);publish(evbase/"index.json",index(evbase));verify_index(evbase)

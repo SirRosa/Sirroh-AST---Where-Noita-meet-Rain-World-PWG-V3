@@ -25,11 +25,16 @@ PROFILE={"input_backend":"native_key","display":"offscreen_rendered","evidence":
 REVIEW_KINDS={"early_gate_review","offscreen_launch_review","slot_and_resource_review","protected_baseline"}
 def canonical_hash(obj):
     return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+HOST_RSS_REFERENCE=8942084096
+PHYSICAL_MARGIN=1024**3
+def host_only(c):return c["mode"]=="host_smoke"
+def roles(c):return ("host",) if host_only(c) else ("host","client")
+def topology_scope(c):return "UE_NATIVE_HOST_SMOKE" if host_only(c) else "UE_NATIVE_PILOT"
 def config_validate(c,stage="game"):
     require(set(c)-{"focus_policy"}=={"version","run_id","mode","map","seed","scenario","port","profile","build","engine_files",
         "protected_paths","ready_timeout_s","session_timeout_s","max_private_bytes","min_available_bytes","max_processes","runner_files",
         "preprobes","cases"},"native config schema")
-    require(type(c["version"]) is int and c["version"]==1 and c["mode"]=="mp" and c["profile"]==PROFILE,"MP ephemeral offscreen only")
+    require(type(c["version"]) is int and (c["version"],c["mode"]) in ((1,"mp"),(2,"host_smoke")) and c["profile"]==PROFILE,"explicit MP v1 or host smoke v2 required")
     token(c["run_id"]);require(c["map"]==MAP and c["scenario"] in SCENARIOS and type(c["seed"]) is int and -(2**31)<=c["seed"]<2**31,"fixture config")
     require(type(c["port"]) is int and 1024<=c["port"]<=65535,"port")
     require(type(c["ready_timeout_s"]) is int and 15<=c["ready_timeout_s"]<=600
@@ -45,10 +50,15 @@ def config_validate(c,stage="game"):
         require(all(isinstance(k,str) and not Path(k).is_absolute() and ".." not in Path(k).parts and HEX.fullmatch(v) for k,v in group.items()),"hash manifest")
     require(all(any(k.replace("\\","/").endswith(s) for k in b["files"]) for s in ("L_PWGv3_Sandbox.umap","BP_SirrohCharacter.uasset","IMC_Sandbox.uasset","IMC_AST.uasset","AST_GameInstance.uasset","AST_PWGv3.uplugin")),"critical runtime assets/descriptor not pinned")
     require(isinstance(c["protected_paths"],list) and "Config" in c["protected_paths"] and all(isinstance(x,str) for x in c["protected_paths"]),"protected Config required")
-    require(set(c["preprobes"])==({"host:1","client:1"} if stage=="game" else set()),"fresh MP preprobes/stage")
+    require(set(c["preprobes"])==({r+":1" for r in roles(c)} if stage=="game" else set()),"fresh MP preprobes/stage")
     for v in c["preprobes"].values():
         require(set(v)=={"directory","verified_sha256","result_sha256","audit_sha256"} and all(HEX.fullmatch(v[k]) for k in ("verified_sha256","result_sha256","audit_sha256")),"preprobe manifest")
-    config_policy(c);validate_cases(c["cases"]);return c
+    config_policy(c);validate_cases(c["cases"])
+    if host_only(c):
+        require(c["min_available_bytes"]>=4*1024**3,"host physical floor")
+        require(11*1024**3<=c["max_private_bytes"]<=16*1024**3,"host Job budget")
+        validate_host_cases(c["cases"])
+    return c
 
 def paths(project,engine,c):
     project,engine=clean_path(project),clean_path(engine)
@@ -76,6 +86,8 @@ def approval_check(c,project,engine,root,approval,sha,stage="game"):
     mode=config_policy(c);review_policy(v,mode,risk=True)
     expected={"version":1,"status":"APPROVED","stage":stage,"run_id":c["run_id"],"commit":c["build"]["commit"],
         "build_id":c["build"]["id"],"project":str(project),"engine":str(engine),"config_sha256":canonical_hash(c)}
+    if host_only(c):expected["topology_scope"]=topology_scope(c)
+    else:require(v.get("topology_scope","UE_NATIVE_PILOT")=="UE_NATIVE_PILOT","MP approval scope")
     require(all(type(v.get(k)) is type(x) and v[k]==x for k,x in expected.items()),"approval does not bind exact config/build/paths")
     require(isinstance(v.get("reviewer"),str) and v["reviewer"].strip() and v.get("slot_authorized") is True
         and v.get("no_desktop") is True,"reviewer/slot approval absent")
@@ -94,7 +106,9 @@ def approval_check(c,project,engine,root,approval,sha,stage="game"):
             require(data.get("status")=="REVIEWED" and data.get("stage")==stage and data.get("run_id")==c["run_id"]
                 and data.get("build_id")==c["build"]["id"] and data.get("config_sha256")==canonical_hash(c)
                 and isinstance(data.get("findings"),str) and len(data["findings"].strip())>=40,"review record incomplete: "+k)
-        if k!="protected_baseline":review_policy(data,mode,risk=k=="offscreen_launch_review")
+        if k!="protected_baseline":
+            review_policy(data,mode,risk=k=="offscreen_launch_review")
+            require(data.get("topology_scope","UE_NATIVE_PILOT")==topology_scope(c),"review topology scope")
         out[k]=data
     require(set(out["protected_baseline"])=={"saves","writers","metadata"},"protected baseline schema")
     return v,out
@@ -137,8 +151,24 @@ def memory_ok(c,m):
 def admission_ok(c,m,already_owned=0):
     require(type(already_owned) is int and 0<=already_owned<=c["max_private_bytes"],"owned commit accounting")
     return memory_ok(c,m) and m["commit_headroom_bytes"]>=COMMIT_RESERVE+c["max_private_bytes"]-already_owned
-def resource_guard(c):
-    return memory_ok(c,system_memory())
+def resource_reason(c,m):
+    failures=[]
+    if m["available_bytes"]<c["min_available_bytes"]:failures.append("physical_floor")
+    if m["commit_headroom_bytes"]<COMMIT_RESERVE:failures.append("commit_reserve")
+    return failures
+def resource_guard(c,evidence=None):
+    m=system_memory();failures=resource_reason(c,m)
+    if failures and evidence is not None and not evidence.exists():
+        publish(evidence,{"utc":utc(),"sample":m,"reasons":failures,
+            "physical_floor":c["min_available_bytes"],"commit_reserve":COMMIT_RESERVE})
+    return not failures
+def physical_forecast(c,m,role):
+    # Observed P04 host RSS, conservative planning estimate for second role, not a measured client peak.
+    require(role in roles(c),"forecast role")
+    needed=c["min_available_bytes"]+HOST_RSS_REFERENCE+PHYSICAL_MARGIN
+    return {"role":role,"available_bytes":m["available_bytes"],"required_bytes":needed,
+        "reference_rss":HOST_RSS_REFERENCE,"margin_bytes":PHYSICAL_MARGIN,"admitted":m["available_bytes"]>=needed}
+
 def admit_resources(c,already_owned=0):
     m=system_memory()
     require(admission_ok(c,m,already_owned),"system commit/physical admission failed: "+str(m))
@@ -189,7 +219,7 @@ class NativeSession(B2Run):
             if hasattr(socket,"SO_EXCLUSIVEADDRUSE"):port.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
             port.bind(("127.0.0.1",self.raw["port"]))
         # Reuse exact B2 probe verification incl payload, actual role root, emptiness and hashes.
-        for r in ("host","client"):
+        for r in roles(self.raw):
             self.check_preprobe(r,1)
             spec=self.c["preprobes"][r+":1"];ev=child(self.project/spec["directory"],self.root.parent)
             a=ev/"visibility-audit.json"
@@ -204,10 +234,10 @@ class NativeSession(B2Run):
         self.last_full=time.monotonic()
         self.owner=OwnedNative(self.raw["max_private_bytes"],self.raw["max_processes"])
         self.audit=VisibilityAudit(self.owner,self.deadline,self.root/"stop.flag",
-            lambda:resource_guard(self.raw),focus_policy=config_policy(self.raw));self.audit.start()
+            lambda:resource_guard(self.raw,self.root/"resource-stop.json"),focus_policy=config_policy(self.raw));self.audit.start()
         self.event("native_preflight",approval_sha256=self.approval_sha,build_id=self.c["build"]["id"],profile=PROFILE,focus_policy=config_policy(self.raw))
     def launch(self,role):
-        require(role in ("host","client") and role not in self.children,"role launch")
+        require(role in roles(self.raw) and role not in self.children,"role launch")
         self.guard(full=True)
         if role=="client":
             # Actual host UDP loopback only, verified by B2 backend.
@@ -230,7 +260,10 @@ class NativeSession(B2Run):
         args=role_args(self.raw,self.project,self.engine,root,role,nonce);publish(root/"launch.json",args)
         self.guard(full=True);build_check(self.project,self.engine,self.raw);self.guard()
         used=sum(self.owner.sample(x["process"])["private_commit_bytes"] for x in self.children.values() if x["process"].poll() is None)
-        self.event("role_resource_admission",role=role,already_owned=used,**admit_resources(self.raw,used));t=time.monotonic()
+        m=admit_resources(self.raw,used)
+        forecast=physical_forecast(self.raw,m,role)
+        self.event("role_resource_admission",role=role,already_owned=used,**m,physical_forecast=forecast)
+        require(forecast["admitted"],"physical admission forecast: "+str(forecast));t=time.monotonic()
         p=self.owner.launch(args,self.project,self.audit)
         self.children[role]={"process":p,"root":root,"nonce":nonce,"attempt":1,"hwnd":None,"start":t,
             "broker_seq":0,"last_state":None,"state_seq":-1,"writer":None,"paths":None,"full":None}
@@ -246,28 +279,31 @@ class NativeSession(B2Run):
         settings=s["state"]["render_profile"]["settings"]
         require(settings["rhi"].lower()=="d3d12" and settings["resolution"]=="1280x720","actual RHI/viewport mismatch")
         require(s["state"]["fix001"]["pawn_local"] is True and s["state"]["persistence_enabled"] is False,"local pawn/persistence")
+        if host_only(self.raw):assert_host(s)
         self.last_sample[role]=s["seq"]
         return s
     def stable(self):
-        start=time.monotonic();counts={"host":0,"client":0};first={}
+        start=time.monotonic();counts={r:0 for r in roles(self.raw)};first={}
         while time.monotonic()-start<12 or min(counts.values())<6:
-            pair={r:self.current(r) for r in counts};assert_pair(pair)
+            pair={r:self.current(r) for r in counts}
+            if host_only(self.raw):assert_host(pair["host"])
+            else:assert_pair(pair)
             for r in counts:
                 if r not in first:first[r]=auto_state(pair[r])["draw_count"]
                 counts[r]+=1
             self.guard()
         require(all(auto_state(pair[r])["draw_count"]>first[r] for r in counts),"no advancing native viewport draws")
-        publish(self.root/"stable-pair.json",{"counts":counts,"seconds":time.monotonic()-start,"states":pair})
+        publish(self.root/("stable-host.json" if host_only(self.raw) else "stable-pair.json"),{"counts":counts,"seconds":time.monotonic()-start,"states":pair})
         self.ready_verified=True
     def execute_native(self):
         try:
             self.preflight()
-            for r in ("host","client"):self.launch(r)
+            for r in roles(self.raw):self.launch(r)
             self.sync_full();self.stable()
             for r in self.children:
                 self.wires[r]=Wire(self.children[r]["root"],lambda after=-1,r=r:self.current(r,after),
                     self.guard,self.read_record)
-            sc=Scenario(self.wires,self.current,self.guard,self.root,"UE_NATIVE_PILOT")
+            sc=Scenario(self.wires,self.current,self.guard,self.root,topology_scope(self.raw))
             self.status="RUNNING"
             for c in self.raw["cases"]:
                 self.guard(full=True)
@@ -284,13 +320,14 @@ class NativeSession(B2Run):
             for r,w in self.wires.items():
                 w.cancel();sc.settle(r)
             self.release_observed=True
+            if host_only(self.raw):require(all(z["visual_status"]=="PASS_SCOPED" for z in self.results if z["id"] in {c["id"] for c in self.raw["cases"] if c["capture"]}),"host capture not verified")
             self.status="COMPLETE_SCOPED"
         except BaseException as e:
             self.error=str(e) or type(e).__name__
             self.status="FAIL" if self.owner and self.owner.children else "BLOCKED"
             if self.reserved:self.event("failure",message=self.error,traceback=traceback.format_exc())
         finally:
-            result={"scope":"UE_NATIVE_PILOT","status":self.status,"error":self.error,"cases":self.results,
+            result={"scope":topology_scope(self.raw),"status":self.status,"error":self.error,"cases":self.results,
                 "source_commit":self.c["build"]["commit"],"build_id":self.c["build"]["id"],"run_id":self.c["run_id"],
                 "approval_sha256":self.approval_sha,"profile":PROFILE,"focus_policy":config_policy(self.raw),
                 "focus_cases":self.focus_cases,"release_observed":self.release_observed,
@@ -309,7 +346,7 @@ class NativeSession(B2Run):
                     result["status"]="FAIL"
                 result["wall_s"]=time.monotonic()-self.started;result["finished_utc"]=utc()
                 result["focus_report"]=focus_report(result,config_policy(self.raw),gameplay=True)
-                result["gates"]=gate_summary(result,self.ready_verified,self.raw["cases"])
+                result["gates"]=(host_gate_summary if host_only(self.raw) else gate_summary)(result,self.ready_verified,self.raw["cases"])
                 publish(self.root/"auto-result.json",result);publish(self.root/"index.json",index(self.root));verify_index(self.root)
         return result
 

@@ -163,7 +163,13 @@ def peer(s,other):
     matches=[p for p in s["state"]["peers"] if p["player_id"]==other["player_id"] and p["pawn_epoch"]==other["pawn_epoch"]]
     require(len(matches)==1,"peer identity/epoch missing")
     return matches[0]
+def assert_host(s):
+    st=s["state"];require(s["role"]=="host" and st["authority"] is True and st["net_role"].split("::")[-1] in ("Authority","ROLE_Authority"),"host authority")
+    require(len(st["peers"])==1,"unexpected host connection")
+    peer(s,s)
+
 def assert_pair(states):
+    require(set(states)=={"host","client"},"MP requires real pair")
     a,b=states["host"],states["client"]
     require(a["player_id"]!=b["player_id"] and a["state"]["authority"] is True and b["state"]["authority"] is False,"MP authority")
     require(a["state"]["net_role"].split("::")[-1] in ("Authority","ROLE_Authority") and b["state"]["net_role"].split("::")[-1] in ("AutonomousProxy","ROLE_AutonomousProxy"),"MP net role")
@@ -194,6 +200,14 @@ def validate_cases(cases):
         if c["kind"]=="toggle":require(c["keys"]==["LeftControl"] and c["action"].startswith("/"),"toggle binding")
     return cases
 
+def validate_host_cases(cases):
+    require(len(cases)==3 and {c["kind"] for c in cases}=={"move","negative","lease"} and all(c["role"]=="host" for c in cases),"host smoke requires exactly move, negative, lease")
+    require(all(len(c["keys"])==1 and c["keys"][0] in ("A","D") for c in cases),"host smoke one movement key")
+    require(all(c["capture"] is (c["kind"]=="move") for c in cases),"host capture only movement")
+    require(all(c["action"]=="/Game/Input/IA_Move.IA_Move" for c in cases),"host actual action path")
+    require(next(c for c in cases if c["kind"]=="move")["seconds"]>=1.5,"host capture duration")
+    return cases
+
 class Scenario:
     def __init__(self,wires,states,guard,evidence,scope):
         self.wires=wires;self.states=states;self.guard=guard;self.evidence=evidence;self.scope=scope
@@ -206,12 +220,22 @@ class Scenario:
         raise RuntimeError("release/ground/stop not observed")
     def run(self,c):
         role=c["role"];w=self.wires[role];other="client" if role=="host" else "host"
-        before=self.states(role);ob=self.states(other);assert_pair({role:before,other:ob})
+        host=self.scope=="UE_NATIVE_HOST_SMOKE"
+        before=self.states(role)
+        if host:
+            require(set(self.wires)=={"host"} and role=="host","host-only wire topology");assert_host(before)
+            ob=None
+            require(c["action"] in before["state"]["bound_actions"],"host actual action unbound")
+            if c["kind"] in ("move","lease"):
+                axis="plus_x" if c["keys"][0]=="D" else "minus_x"
+                require(before["state"]["capsule_clearance_100cm_lift2cm"][axis]["blocked"] is False,"host movement clearance blocked")
+        else:ob=self.states(other);assert_pair({role:before,other:ob})
         require(stopped(before),"case begins with active input")
         samples=[];images=[];conditions=[]
         def collect(s):
             require(abs(pos(s,"y"))<=.1,"Y plane drift")
             require(s["pawn_id"]==before["pawn_id"] and s["ready_epoch"]==before["ready_epoch"],"case epoch changed")
+            if host:assert_host(s)
             samples.append(s)
         kind=c["kind"]
         if c["capture"]:images.append(w.capture())
@@ -224,18 +248,31 @@ class Scenario:
             w.expire(c["keys"][0],collect)
         else:
             images.extend(w.hold(c["keys"],c["seconds"],collect,c["capture"]))
+        release=None
+        if host and kind=="move":
+            release=w.send("release",c["keys"][0]);collect(release["after"])
         w.cancel();after=self.settle(role)
         if c["capture"]:images.append(w.capture())
-        # Convergence within 1 second after the observed release/stop.
-        deadline=time.monotonic()+1;error=None;remote=None
-        while time.monotonic()<deadline:
-            local=self.states(role);remote=self.states(other)
-            p=peer(remote,local);error=math.hypot(p["position_cm"]["x"]-pos(local),p["position_cm"]["z"]-pos(local,"z"))
-            if error<=5 and abs(p["position_cm"]["y"])<=.1:break
-        conditions.append({"name":"peer_settled_cm","actual":error,"match":error is not None and error<=5 and abs(p["position_cm"]["y"])<=.1})
+        remote=None
+        if host:
+            assert_host(after)
+        else:
+            # Convergence within 1 second after the observed release/stop.
+            deadline=time.monotonic()+1;error=None;remote=None
+            while time.monotonic()<deadline:
+                local=self.states(role);remote=self.states(other)
+                p=peer(remote,local);error=math.hypot(p["position_cm"]["x"]-pos(local),p["position_cm"]["z"]-pos(local,"z"))
+                if error<=5 and abs(p["position_cm"]["y"])<=.1:break
+            conditions.append({"name":"peer_settled_cm","actual":error,"match":error is not None and error<=5 and abs(p["position_cm"]["y"])<=.1})
         conditions.append({"name":"Y","actual":pos(after,"y"),"match":abs(pos(after,"y"))<=.1})
         dx=pos(after)-pos(before);action=c["action"]
         def cond(name,value,ok):conditions.append({"name":name,"actual":value,"match":bool(ok)})
+        if host:
+            cond("host stopped after release",speed(after),stopped(after) and after["state"]["grounded"] and abs(after["state"]["input_chain"]["mover_world_input"]["x"])<=.1)
+            if kind=="move":
+                a=auto_state(release["after"]);cond("actual viewport/controller key up",release["ack"]["accepted"],release["ack"]["accepted"] is True and a["last_controller_route_observed"] is True and a["last_dispatch_seq"]==release["request"]["command_seq"] and not key_down(release["after"],c["keys"][0]))
+            if kind=="lease":
+                cond("lease expired before cancel",len(samples),bool(samples) and auto_state(samples[-1])["held_count"]==0 and not key_down(samples[-1],c["keys"][0]))
         if kind=="negative":
             cond("no displacement",dx,abs(dx)<=1)
             cond("no mapped movement",len(samples),all(stopped(s) and abs(s["state"]["input_chain"]["mover_world_input"]["x"])<=.1 for s in samples))
@@ -279,6 +316,7 @@ class Scenario:
         result={"id":c["id"],"scope":self.scope,"case":c,"raw_status":"PASS" if matches else "FAIL",
             "negative_gate":negative_gate,"conditions":conditions,"before":before,"samples":samples,"after":after,
             "peer_before":ob,"peer_after":remote,"captures":images,
+            **({"topology":"one_local_listen_host","release":release} if host else {}),
             "visual_status":"PASS_SCOPED" if c["capture"] and len(images)>=3 and all(i["status"]=="PASS_SCOPED" for i in images)
                 and len({i["sha256"] for i in images})>=2 else "NOT_RUN"}
         publish(self.evidence/("case-"+c["id"]+".json"),result)
@@ -305,3 +343,20 @@ def gate_summary(result,ready,planned):
         "G6":gate(ready and result.get("protected_match") is True,attempted,"actual B2 writer guard and protected inventory; persistence NOT_RUN"),
         "G7":gate(ready and clean,attempted,"process CPU/RAM/private commit and timing; VRAM/native frame p95 NOT_RUN"),
         "G8":{"status":"NOT_RUN","scope":"physical runtime unchanged/not re-run"}}
+
+
+def host_gate_summary(result,ready,planned):
+    rows={r["kind"]:r for r in result["cases"]};clean=result.get("owned_remaining")==[] and result.get("cleanup_errors")==[] and audit_ok(result.get("visibility_audit"),config_policy(result))
+    def gate(ok,ran,scope):
+        return {"status":"PASS_SCOPED" if ok else "FAIL" if ran else "NOT_RUN","scope":scope}
+    def passed(k):return rows.get(k,{}).get("raw_status")=="PASS"
+    return {"focus":focus_report(result,config_policy(result),gameplay=True),
+        "G1":{"status":"NOT_RUN","scope":"paired readiness; host readiness separate"},
+        "host_ready":gate(ready,result["runtime_attempted"],"one actual host writer/full-ready and advancing draws"),
+        "G2":gate(passed("move"),"move" in rows,"host-only actual local movement, key/action/Mover and release"),
+        "G3":{"status":"NOT_RUN","scope":"MP peer/authority/convergence"},
+        "G4":gate(rows.get("move",{}).get("visual_status")=="PASS_SCOPED","move" in rows,"host viewport before/during/after decoded changed PNG"),
+        "G5":gate(passed("negative") and passed("lease"),"negative" in rows or "lease" in rows,"host negative and expiry"),
+        "G6":gate(ready and result.get("protected_match") is True,result["runtime_attempted"],"host writer/guard"),
+        "G7":gate(ready and clean,result["runtime_attempted"],"host only resource/cleanup; MP NOT_RUN"),
+        "G8":{"status":"NOT_RUN","scope":"physical runtime unchanged"}}

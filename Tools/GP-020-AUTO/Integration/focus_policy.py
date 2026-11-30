@@ -95,7 +95,7 @@ def audit_ok(z,mode,enforce_policy=True):
     except Exception:return False
 def preprobe_audit_check(z,v,c,role,spec):
     mode=config_policy(c);validate_audit(z,mode)
-    require(z.get("stage")=="preprobe" and z.get("observation_scope")=="preprobe_pair_session"
+    require(z.get("stage")=="preprobe" and z.get("observation_scope")==("preprobe_host_session" if c.get("mode")=="host_smoke" else "preprobe_pair_session")
         and z.get("run_id")==c["run_id"] and z.get("role")==role and z.get("pid")==v["pid"]
         and z.get("build_id")==c["build"]["id"] and z.get("result_sha256")==spec["result_sha256"]
         and z.get("approval_sha256")==v.get("preprobe_approval_sha256")
@@ -107,7 +107,7 @@ def preprobe_audit_check(z,v,c,role,spec):
 def preprobe_audit_record(vis,c,role,v,result_sha):
     z={**vis,"stage":"preprobe","run_id":c["run_id"],"role":role,"pid":v["pid"],
        "build_id":c["build"]["id"],"approval_sha256":v["preprobe_approval_sha256"],
-       "config_sha256":v["preprobe_config_sha256"],"observation_scope":"preprobe_pair_session","result_sha256":result_sha}
+       "config_sha256":v["preprobe_config_sha256"],"observation_scope":("preprobe_host_session" if c.get("mode")=="host_smoke" else "preprobe_pair_session"),"result_sha256":result_sha}
     preprobe_audit_check(z,v,c,role,{"result_sha256":result_sha});return z
 
 def case_focus(case,pid,before,after,raw):
