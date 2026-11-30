@@ -166,13 +166,19 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             Slot={Params.TimeStep.ServerFrame,BaseMs,StartPose->GetLocation_WorldSpace()};
         }
     }
+    if(Probe()&&Diag&&StartTime>0&&Diag->ObservedEventMs==0){
+        Diag->ObservedEventMs=StartTime*1000.;
+        const double LeadMs=Diag->ObservedEventMs-WorldTime*1000.;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_EVENT_OBSERVED pawn=%s role=%d lead_ms=%.3f frame=%d resim=%d"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),LeadMs,Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating));
+        if(LeadMs<500.){Deny(TEXT("event_arrived_inside_prediction_horizon"));return;}
+    }
     const double T0=FPlatformTime::Seconds();
     auto R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
         FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
     const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
     if(!R.bReady){
-        UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f"),
-            *ModeName.ToString(),R.Move.valid,R.Move.initialOverlap,R.Move.iterationLimit,Params.TimeStep.StepMs);
+        UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f world_ms=%.3f event_ms=%.3f prior_revision=%d prior_end_ms=%.3f frame=%d resim=%d start_z=%.6f"),
+            *ModeName.ToString(),R.Move.valid,R.Move.initialOverlap,R.Move.iterationLimit,Params.TimeStep.StepMs,WorldTime*1000.,StartTime*1000.,Clock.Revision,Clock.EndWorldMs,Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating),StartPose?StartPose->GetLocation_WorldSpace().Z:0.);
         Deny(TEXT("resolve_failed"));return;
     }
     const auto* NativeFall=Cast<UFallingMode>(Original);
