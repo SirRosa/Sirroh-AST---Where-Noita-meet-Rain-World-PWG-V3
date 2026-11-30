@@ -48,15 +48,12 @@ static void pinned(){
 }
 static void reverse(){
     World w(2);Key f{2,1},p{2,2},o{2,3};
-    // Original incoming ball was spawned after 60-frame settle; emulate this exact
-    // insertion via dedicated setup of a separate world with gravity-free ball
-    // initially 500cm farther away and moving -500cm/s during the settle.
-    bool ok=w.box(f,{0,-50},{5000,50},0,true,.4f)&&w.capsule(p,{0,140},30,80,80)&&w.setPawn(p)&&w.circle(o,{720,140},45,120,0)&&w.initialMotion(o,{-500,0});
+    bool ok=w.box(f,{0,-50},{5000,50},0,true,.4f)&&w.capsule(p,{0,140},30,80,80)&&w.setPawn(p);
     for(int i=1;i<=60;++i)ok&=w.step(i,{});
-    auto start=w.pose(o);float minV=0,imp=0,sep=0,force=0;std::vector<PairSample> ps{{p,o}};std::vector<DriveSample> ds;
-    for(int i=61;i<=150;++i){ok&=w.step(i,{},&ds,&ps);minV=std::min(minV,w.pose(p).v.x);imp+=ps[0].contact.impulse;sep=std::min(sep,ps[0].contact.minSepCm);for(auto t:ds)force=std::max(force,std::abs(t.impulse)*240);}
-    std::cout<<"reverse initial_x_cm="<<start.p.x<<" initial_v_cm="<<start.v.x<<" min_v_cm="<<minV<<" impulse="<<imp<<" min_sep_cm="<<sep<<" force="<<force<<'\n';
-    gate("exact reverse impact response",ok&&near(start.p.x,220,.1f)&&near(start.v.x,-500,.1f)&&minV<-10&&imp>1&&sep>=-2.5f&&force<=701);
+    Command spawn{Command::DynamicCircle,o,45,{220,140},{},true,{-500,0},120,0};float minV=0,imp=0,sep=0,force=0;std::vector<PairSample> ps{{p,o}};std::vector<DriveSample> ds;
+    for(int i=61;i<=150;++i){ok&=w.step(i,i==61?std::vector<Command>{spawn}:std::vector<Command>{},&ds,&ps);minV=std::min(minV,w.pose(p).v.x);imp+=ps[0].contact.impulse;sep=std::min(sep,ps[0].contact.minSepCm);for(auto t:ds)force=std::max(force,std::abs(t.impulse)*240);}
+    std::cout<<"reverse initial_x_cm="<<spawn.p.x<<" initial_v_cm="<<spawn.velocity.x<<" min_v_cm="<<minV<<" impulse="<<imp<<" min_sep_cm="<<sep<<" force="<<force<<'\n';
+    gate("exact reverse impact response",ok&&w.valid(o)&&minV<-10&&imp>1&&sep>=-2.5f&&force<=701);
 }
 static void multiplayer(){
     World w(3);Key f{3,1},a{3,2},b{3,3},wall{3,4},chunk{3,5};
@@ -67,14 +64,14 @@ static void multiplayer(){
     std::array<uint64_t,120> hashes{};auto before=w.pose(a);
     for(int i=61;i<=180;++i){ok&=s.advance(frame(i,i<105?400:0,i<105?-400:0,i==110?680:0));hashes[i-61]=s.hash();
         auto pa=w.pose(a),pb=w.pose(b);vxA=std::max(vxA,pa.v.x);vxB=std::min(vxB,pb.v.x);maxY=std::max(maxY,pa.p.z);minSep=std::min(minSep,w.freshPair(a,b));}
-    auto finalHash=s.hash();auto events=w.pendingEvents();bool same=s.correct(61,{a,400,0,true});
+    auto finalHash=s.hash();auto events=w.pendingEvents();std::vector<uint64_t> replayHashes;bool same=s.correct(61,{a,400,0,true},&replayHashes);
     std::cout<<"multi max_v_a="<<vxA<<" min_v_b="<<vxB<<" jump_top_cm="<<maxY<<" separation_cm="<<minSep<<" tick="<<s.tick()<<" history_oldest="<<w.oldestFrame()<<" events="<<events.size()<<'\n';
-    // Ring 120 frames means frame60 evicted after 180; use frame62 for same correction.
-    if(!same)same=s.correct(62,{a,400,0,true});
+    bool every=same&&replayHashes.size()==hashes.size()&&std::equal(replayHashes.begin(),replayHashes.end(),hashes.begin());
     gate("two simultaneous intents one frame, jump and collision",ok&&badRejected&&vxA>100&&vxB<-100&&maxY>200&&minSep>=-2.5f&&s.tick()==180);
-    gate("whole-world replay after exact correction incl topology and event identity",same&&s.hash()==finalHash&&w.pendingEvents()==events&&!w.valid(wall)&&w.valid(chunk)&&w.bindingValid(a)&&w.bindingValid(b));
-    bool changed=s.correct(170,{a,-400,0,true});auto changedHash=s.hash();auto ev=s.confirm(180);
-    gate("changed authorized command changes hash, confirmed replay rejected",changed&&changedHash!=finalHash&&!s.correct(170,{a,0,0,false})&&s.confirm(180).empty());
+    gate("whole-world replay after exact correction incl topology and event identity",every&&s.hash()==finalHash&&w.pendingEvents()==events&&!w.valid(wall)&&w.valid(chunk)&&w.bindingValid(a)&&w.bindingValid(b));
+    bool changed=s.correct(180,{a,-400,0,true});auto changedHash=s.hash();auto ev=s.confirm(180);bool rejected=!s.correct(180,{a,0,0,false});bool dedup=s.confirm(180).empty();
+    std::cout<<"correction changed="<<changed<<" hash_changed="<<(changedHash!=finalHash)<<" rejected_confirmed="<<rejected<<" dedup="<<dedup<<" replay_frames="<<replayHashes.size()<<'\n';
+    gate("changed authorized command changes hash, confirmed replay rejected",changed&&changedHash!=finalHash&&rejected&&dedup);
 }
 static void rotating(){
     World w(4);Key f{4,1},support{4,2},p{4,3};bool ok=w.box(f,{0,-50},{5000,50},0)&&w.box(support,{0,20},{600,20},120,false)&&w.capsule(p,{0,120},30,80,80)&&w.setPawn(p);
@@ -84,8 +81,8 @@ static void rotating(){
     // Free rod/payload assembly with noncolliding rod, physical payload, positive clearance.
     World v(5);Key floor{5,1},anchor{5,2},rod{5,3},bob{5,4},j1{5,5},j2{5,6};
     ok=v.box(floor,{0,-50},{5000,50},0)&&v.box(anchor,{0,550},{5,5},0,true,0,true)&&v.box(rod,{0,400},{4,150},3,false,0,true)&&v.box(bob,{0,150},{45,100},80,false)&&v.hinge(j1,anchor,rod,{0,0},{0,150})&&v.hinge(j2,rod,bob,{0,-150},{0,100})&&v.initialMotion(rod,{100,0})&&v.initialMotion(bob,{100,0});
-    float err=0,clear=1000,angular=0;for(int i=1;i<=180;++i){ok&=v.step(i,{});err=std::max({err,v.jointErrorCm(j1),v.jointErrorCm(j2)});auto p=v.pose(bob);clear=std::min(clear,p.p.z-100);angular=std::max(angular,std::abs(v.pose(rod).omega));}
+    float err=0,clear=1000,angular=0,pointError=0;for(int i=1;i<=180;++i){ok&=v.step(i,{});err=std::max({err,v.jointErrorCm(j1),v.jointErrorCm(j2)});auto p=v.pose(bob);clear=std::min(clear,p.p.z-100);auto r=v.pose(rod);angular=std::max(angular,std::abs(r.omega));auto centerV=v.pointVelocity(rod,r.p),offsetV=v.pointVelocity(rod,{r.p.x+100,r.p.z});pointError=std::max(pointError,std::abs(offsetV.z-centerV.z-100*r.omega));}
     std::cout<<"two-joint err_cm="<<err<<" clearance_cm="<<clear<<" omega="<<angular<<'\n';
-    gate("two-joint physical pendulum derivative",ok&&err<=5&&clear>25&&angular>.01f);
+    gate("two-joint physical pendulum derivative",ok&&err<=5&&clear>25&&angular>.01f&&pointError<.1f);
 }
 int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}

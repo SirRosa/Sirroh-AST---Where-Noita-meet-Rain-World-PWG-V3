@@ -11,7 +11,7 @@ class Session{
     bool valid(const Frame& f)const{
         if(f.epoch!=epoch||f.inputs.size()!=players.size()||f.mutations.size()>48)return false;
         for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return false;}
-        return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox;});
+        return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox||c.type==Command::DynamicCircle;});
     }
     bool apply(const Frame& f){
         if(f.revision!=world.rev())return false;
@@ -35,14 +35,15 @@ public:
     }
     // Authority-only bounded correction of one recorded player intent. No replay across
     // confirmed frames or expired history, no transport of native snapshots/handles.
-    bool correct(uint64_t tick,Input input){
+    bool correct(uint64_t tick,Input input,std::vector<uint64_t>* replayHashes=nullptr){
         if(!healthy()||tick<=confirmed||tick==0||tick-1<world.oldestFrame())return false;
         auto it=std::find_if(journal.begin(),journal.end(),[&](auto& f){return f.tick==tick;});if(it==journal.end())return false;
         auto modified=*it;auto in=std::find_if(modified.inputs.begin(),modified.inputs.end(),[&](auto& x){return x.pawn==input.pawn;});if(in==modified.inputs.end())return false;
         *in=input;if(!valid(modified))return false;
         if(!world.restore(tick-1)){failed=true;return false;}
         *it=std::move(modified);
-        for(;it!=journal.end();++it){if(!apply(*it)){failed=true;return false;}}
+        if(replayHashes)replayHashes->clear();
+        for(;it!=journal.end();++it){if(!apply(*it)){failed=true;return false;}if(replayHashes)replayHashes->push_back(world.stateHash());}
         return true;
     }
     std::vector<Event> confirm(uint64_t t){if(t<confirmed||t>world.tick())throw std::invalid_argument("confirm");auto e=world.confirm(t);confirmed=t;return e;}

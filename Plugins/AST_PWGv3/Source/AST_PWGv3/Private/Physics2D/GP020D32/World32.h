@@ -32,8 +32,8 @@ struct Event{
 };
 struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;};
 struct Command{
-    enum Type{Drive,Remove,StaticBox,Jump} type=Drive;Key key{};
-    float value=0;XZ p{},half{};bool active=true;
+    enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle} type=Drive;Key key{};
+    float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;
 };
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
 struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};};
@@ -160,7 +160,7 @@ class World{
         if(j>0){b2Body_ApplyLinearImpulse(b,{0,j},s.point,true);if(b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,{0,-j},s.point,true);i.jumpThisFrame=true;}
     }
 public:
-    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=120):epoch(e),refresh(r),limit(cap),maxFrames(frames){
+    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=121):epoch(e),refresh(r),limit(cap),maxFrames(frames){
         if(!e||(r!=1&&r!=2&&r!=4)||!cap||!frames||frames>240)throw std::invalid_argument("world config");
         auto d=b2DefaultWorldDef();d.gravity={0,-9.81f};d.workerCount=1;w=b2CreateWorld(&d);
         records.reserve(maxRecords);pending.reserve(maxPending);
@@ -199,12 +199,15 @@ public:
         b2Capsule c{{0,-h},{0,h},r};auto s=b2DefaultShapeDef();s.density=mass/(4*r*h+3.14159265358979323846f*r*r);s.material.friction=0;s.enableContactEvents=true;
         auto sh=b2CreateCapsuleShape(b,&s,&c);add({k,b,sh});return true;
     }
-    bool circle(Key k,XZ p,float radiusCm,float mass,float gravity=1){
-        if(poisoned||frame!=0||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||radiusCm<1||!std::isfinite(mass)||mass<=0||!std::isfinite(gravity))return false;
-        auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position=meters(p);d.gravityScale=gravity;d.enableSleep=false;d.enableContactRecycling=false;
+private:
+    bool createCircle(Key k,XZ p,float radiusCm,float mass,float gravity=1,XZ velocity={}){
+        if(poisoned||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||radiusCm<1||!std::isfinite(mass)||mass<=0||!std::isfinite(gravity)||!finite(velocity))return false;
+        auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position=meters(p);d.linearVelocity=meters(velocity);d.gravityScale=gravity;d.enableSleep=false;d.enableContactRecycling=false;
         auto b=b2CreateBody(w,&d);float r=radiusCm*.01f;b2Circle c{{0,0},r};auto s=b2DefaultShapeDef();s.density=mass/(3.14159265358979323846f*r*r);s.material.friction=0;s.enableContactEvents=true;
         auto sh=b2CreateCircleShape(b,&s,&c);add({k,b,sh});return true;
     }
+public:
+    bool circle(Key k,XZ p,float radiusCm,float mass,float gravity=1){return frame==0&&createCircle(k,p,radiusCm,mass,gravity);}
     bool segment(Key k,XZ a,XZ b,float friction=.7f){
         if(poisoned||frame!=0||!newKey(k)||!finite(a)||!finite(b)||b2Length(b2Sub(meters(a),meters(b)))<.01f)return false;
         auto d=b2DefaultBodyDef();auto id=b2CreateBody(w,&d);auto s=b2DefaultShapeDef();s.material.friction=friction;s.enableContactEvents=true;
@@ -254,10 +257,11 @@ public:
                 // reject removing a joint and its endpoint in one batch; avoid partial application
                 auto* rr=find(c.key);for(auto q:removed){auto* qr=find(q);if(rr->a==q||rr->b==q||qr->a==c.key||qr->b==c.key)return false;}removed.push_back(c.key);}
             else if(c.type==Command::StaticBox){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!validGeom(c.p,c.half,0)||c.half.x<1||c.half.z<1)return false;h=c.key.id;}
+            else if(c.type==Command::DynamicCircle){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!finite(c.p)||!finite(c.velocity)||!std::isfinite(c.value)||c.value<1||!std::isfinite(c.mass)||c.mass<=0||!std::isfinite(c.gravity))return false;h=c.key.id;}
             else return false;
         }
         for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;}
-        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
         for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes)p.contact={};
         for(int i=0;i<refresh;++i){
