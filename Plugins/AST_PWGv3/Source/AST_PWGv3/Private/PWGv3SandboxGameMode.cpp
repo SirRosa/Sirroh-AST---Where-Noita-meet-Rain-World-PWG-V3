@@ -1,4 +1,5 @@
 #include "PWGv3SandboxGameMode.h"
+#include "Physics2D/PWGv3PlanarMode.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
@@ -272,6 +273,12 @@ static void ConstrainPawn(APawn* Pawn)
         Plane.PlaneConstraintNormal = FVector(0,1,0);
         Plane.PlaneConstraintOrigin = FVector::ZeroVector;
         Mover->SetPlanarConstraint(Plane);
+        if (PWGv3PhysicsRuntime::IsRequested() && !IsLegacyDiagnostic() && CanRunController(Pawn->GetWorld()) &&
+            !PWGv3PhysicsRuntime::Install(Pawn,*Mover))
+        {
+            UE_LOG(LogPWGv3Sandbox, Error, TEXT("GP020_INSTALL_FAILED pawn=%s"), *GetNameSafe(Pawn));
+            RequestControlledDenyExit(Pawn->GetWorld());
+        }
     }
 }
 void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
