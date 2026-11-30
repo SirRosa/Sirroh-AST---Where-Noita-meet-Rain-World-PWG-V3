@@ -548,20 +548,6 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
-    if(APWGv3DynamicPlayground::Requested()&&!bPanelOpen&&(Params.Key==EKeys::F11||Params.Key==EKeys::F12||Params.Key==EKeys::F7)){
-        if(Params.Event==IE_Pressed&&bWriterObservationValid){
-            auto* Playground=APWGv3DynamicPlayground::Find(GetWorld());
-            if(Playground&&HasAuthority()&&Params.Key==EKeys::F11)Playground->CloseForNativeReference();
-            else if(Playground&&HasAuthority()&&Params.Key==EKeys::F12)Playground->SpawnNativeReference();
-            else if(Playground&&Playground->IsReference()&&Params.Key==EKeys::F7){
-                if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.CharacterPhysics.DefaultProfile"))){
-                    const int32 Next=CVar->GetInt()==0?1:0;CVar->Set(Next,ECVF_SetByCode);
-                    UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020C_NATIVE_PROFILE_CVAR requested=%d actual=%d"),Next,CVar->GetInt());
-                }
-            }
-        }
-        return true;
-    }
     if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
         if(Params.Event==IE_Pressed){
@@ -569,10 +555,17 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                 if(HasAuthority()){
                     if(APWGv3DynamicPlayground::Requested()){
                         auto* P=APWGv3DynamicPlayground::Find(GetWorld());
-                        if(!bWriterObservationValid||!P||!P->Activate())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020C_ACTIVATION_REFUSED"));
+                        if(!bWriterObservationValid||!P||(P->IsReference()?!P->SpawnNativeReference():!P->Activate()))UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020C_ACTIVATION_REFUSED"));
                     }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
+                if(APWGv3DynamicPlayground::NativeOnly()){
+                    if(bWriterObservationValid)if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.CharacterPhysics.DefaultProfile"))){
+                        const int32 Next=CVar->GetInt()==0?1:0;CVar->Set(Next,ECVF_SetByCode);
+                        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020C_NATIVE_PROFILE_CVAR requested=%d actual=%d"),Next,CVar->GetInt());
+                    }
+                    return true;
+                }
                 GP020FpsCap=GP020FpsCap==30?60:30;
                 if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))){
                     CVar->Set(float(GP020FpsCap),ECVF_SetByCode);

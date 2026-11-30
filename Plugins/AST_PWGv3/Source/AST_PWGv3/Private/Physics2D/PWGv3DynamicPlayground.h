@@ -29,13 +29,14 @@ class APWGv3DynamicPlayground : public AActor
     GENERATED_BODY()
 public:
     APWGv3DynamicPlayground();
+    virtual void BeginPlay() override;
     virtual void Tick(float Dt) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     static bool Requested();
+    static bool NativeOnly();
     static APWGv3DynamicPlayground* Find(UWorld* World);
     bool Activate();
-    bool CloseForNativeReference();
     bool SpawnNativeReference();
     bool IsReference() const{return bReference;}
     bool IsActive() const{return bActive;}

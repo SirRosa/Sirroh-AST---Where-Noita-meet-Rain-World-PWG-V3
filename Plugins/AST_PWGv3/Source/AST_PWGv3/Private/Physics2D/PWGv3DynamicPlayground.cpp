@@ -204,7 +204,9 @@ APWGv3DynamicPlayground::APWGv3DynamicPlayground(){
     bReplicates=true;bAlwaysRelevant=true;SetReplicateMovement(false);SetNetUpdateFrequency(30);
     PrimaryActorTick.bCanEverTick=true;PrimaryActorTick.TickGroup=TG_PrePhysics;
 }
-bool APWGv3DynamicPlayground::Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DNativeRef"))&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+void APWGv3DynamicPlayground::BeginPlay(){Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}}
 APWGv3DynamicPlayground* APWGv3DynamicPlayground::Find(UWorld* W){
     if(W)for(TActorIterator<APWGv3DynamicPlayground> It(W);It;++It)return *It;
     return nullptr;
@@ -237,15 +239,9 @@ bool APWGv3DynamicPlayground::Activate(){
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::CloseForNativeReference(){
-    if(!Requested()||!HasAuthority()||!bActive||bReference)return false;
-    Physics.Reset();Samples.Reset();bActive=false;bReference=true;ForceNetUpdate();
-    UE_LOG(LogGP020C,Display,TEXT("GP020C_WORLD_CLOSED native_reference_only=1"));
-    return true;
-}
 bool APWGv3DynamicPlayground::SpawnNativeReference(){
     auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
-    if(!Requested()||!HasAuthority()||bActive||!bReference||bSpawnedReference||!GS||!GS->bFixtureReady||GS->ReadyEpoch<=ReadyEpoch)return false;
+    if(!NativeOnly()||!HasAuthority()||bActive||!bReference||bSpawnedReference||!GS||!GS->bFixtureReady||GS->ReadyEpoch<=ReadyEpoch)return false;
     auto* Class=LoadClass<AActor>(nullptr,TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"));
     if(!Class)return false;
     FActorSpawnParameters Params;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

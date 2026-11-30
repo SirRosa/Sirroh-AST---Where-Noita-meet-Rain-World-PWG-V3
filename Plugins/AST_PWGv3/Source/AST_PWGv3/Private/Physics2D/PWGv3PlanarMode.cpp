@@ -27,7 +27,7 @@ const FName Walk(TEXT("Walking")),Fall(TEXT("Falling")),Slide(TEXT("Sliding"));
 const FName WrapperName(TEXT("PWGv3Physics2D_Walking"));
 bool WantsK(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
 bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));}
-bool Dynamic(){return APWGv3DynamicPlayground::Requested();}
+bool Dynamic(){return APWGv3DynamicPlayground::Requested()&&!APWGv3DynamicPlayground::NativeOnly();}
 bool OptIn(){return WantsK()||WantsS()||Dynamic();}
 bool Probe(){return !Dynamic()&&OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
 void Deny(const TCHAR* Reason);
