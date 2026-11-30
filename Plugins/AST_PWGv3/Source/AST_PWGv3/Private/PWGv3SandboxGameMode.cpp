@@ -1,11 +1,18 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "InputKeyEventArgs.h"
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
+#include "ImageUtils.h"
+#include "Framework/Application/SlateApplication.h"
+#include "EnhancedActionKeyMapping.h"
+#endif
 #include "Camera/CameraActor.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -121,6 +128,7 @@ static bool AtomicJson(const FString& Dir, const FString& Name, const TSharedPtr
 #endif
 }
 #include "Instrumentation/PWGv3Measurement.inl"
+#include "Instrumentation/PWGv3AutoNative.inl"
 
 static bool IsLegacyDiagnostic()
 {
@@ -162,6 +170,14 @@ bool APWGv3SandboxGameMode::IsIsolatedSandbox(const UWorld* World, FString& Reas
         { Reason = TEXT("bridge_root_mismatch"); return false; }
         if (!World->GetGameInstance() || World->GetGameInstance()->GetClass()->GetPathName() != GIClassPath)
         { Reason = TEXT("wrong_game_instance"); return false; }
+    }
+    if (FParse::Param(FCommandLine::Get(), TEXT("PWGv3AutoNative")))
+    {
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+        if (!PWGv3Auto::Proof()) { Reason=TEXT("auto_native_proof_missing"); return false; }
+#else
+        Reason=TEXT("auto_native_not_development_editor"); return false;
+#endif
     }
     Reason = TEXT("ok");
     return true;
@@ -356,6 +372,13 @@ APWGv3SandboxController::APWGv3SandboxController()
 }
 void APWGv3SandboxController::BeginPlay()
 {
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    if (PWGv3Auto::Requested() && IsLocalController() && !CanRunController(GetWorld()))
+    {
+        RequestControlledDenyExit(GetWorld());
+        return;
+    }
+#endif
     Super::BeginPlay();
     if (!CanRunController(GetWorld()))
     {
@@ -368,7 +391,10 @@ void APWGv3SandboxController::BeginPlay()
     }
     if (IsLocalController())
     {
-        SetInputMode(FInputModeGameOnly());
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+        if (!PWGv3Auto::Requested())
+#endif
+            SetInputMode(FInputModeGameOnly());
         SetControlRotation(FRotator(0,-90,0));
         AttachFixtureCamera();
         if (GetNetMode() == NM_Client) bClientProbe = PhysicalProbe();
@@ -432,6 +458,9 @@ void APWGv3SandboxController::SetPawn(APawn* InPawn)
 }
 void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    PWGv3Auto::End(this);
+#endif
     PWGv3E::End(this);
     CloseSandboxPanel();
     InvalidateReadiness(TEXT("teardown"), true);
@@ -439,6 +468,9 @@ void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 }
 void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged)
 {
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    PWGv3Auto::Stop(this,Reason);
+#endif
     bLoggedReady = false;
     bPilotReadyPublished = false;
     PublishedReadyEpoch = INDEX_NONE;
@@ -535,7 +567,7 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
 void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
 {
     if(!HasAuthority()||IsLocalController()||bGP020DeniedOnce||!CanRunController(GetWorld())||
-        !PWGv3PhysicsRuntime::IsProbeRequested())return;
+        !(PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested()))return;
     auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     if(!GS||!GS->bFixtureReady)return;
     bGP020DeniedOnce=true;
@@ -545,16 +577,33 @@ void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
 }
 bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    if (PWGv3Auto::Requested() && IsLocalController() && CanRunController(GetWorld()))
+    {
+        if (!PWGv3Auto::Dispatching()) return false;
+        PWGv3Auto::NoteControllerEvent(this,Params);
+    }
+#endif
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
-    if(PWGv3PhysicsRuntime::IsProbeRequested()&&!bPanelOpen&&
+    if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
         if(Params.Event==IE_Pressed){
             if(Params.Key==EKeys::F9){
                 if(HasAuthority()){
-                    if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
+                    if(APWGv3DynamicPlayground::Requested()){
+                        auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                        if(!bWriterObservationValid||!P||(P->IsReference()?!P->SpawnNativeReference():!P->Activate()))UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020C_ACTIVATION_REFUSED"));
+                    }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
+                if(APWGv3DynamicPlayground::NativeOnly()){
+                    if(bWriterObservationValid)if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.CharacterPhysics.DefaultProfile"))){
+                        const int32 Next=CVar->GetInt()==0?1:0;CVar->Set(Next,ECVF_SetByCode);
+                        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020C_NATIVE_PROFILE_CVAR requested=%d actual=%d"),Next,CVar->GetInt());
+                    }
+                    return true;
+                }
                 GP020FpsCap=GP020FpsCap==30?60:30;
                 if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))){
                     CVar->Set(float(GP020FpsCap),ECVF_SetByCode);
@@ -738,6 +787,31 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     if (IsLocalController() && !GetControlRotation().Equals(FRotator(0,-90,0),0.05f) &&
         !IsLegacyDiagnostic() && CanRunController(GetWorld()))
         SetControlRotation(FRotator(0,-90,0));
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    if (PWGv3Auto::Requested() && IsLocalController() && GetWorld())
+    {
+        if (!CanRunController(GetWorld())) PWGv3Auto::Stop(this,TEXT("gate_closed"),true);
+        else
+        {
+        const auto* AGS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const auto* APS=GetPlayerState<APWGv3SandboxPlayerState>();
+        auto* AP=GetPawn();
+        const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+        const auto* IMC1=FindObject<UInputMappingContext>(nullptr,TEXT("/Game/Input/IMC_Sandbox.IMC_Sandbox"));
+        const auto* IMC2=FindObject<UInputMappingContext>(nullptr,TEXT("/AST_StateManager/Inputs/IMC_AST.IMC_AST"));
+        const auto* EI=AP?Cast<UEnhancedInputComponent>(AP->InputComponent):nullptr;
+        const bool Ready=Cast<UEnhancedPlayerInput>(PlayerInput)&&AGS&&APS&&AP&&AP->GetController()==this&&AP->IsLocallyControlled()&&
+            !AP->IsActorBeingDestroyed()&&!IsMoveInputIgnored()&&!bPanelOpen&&!bAwaitingPawnEpoch&&
+            Sub&&IMC1&&IMC2&&Sub->HasMappingContext(IMC1)&&Sub->HasMappingContext(IMC2)&&EI&&!EI->GetActionEventBindings().IsEmpty()&&
+            AP->FindComponentByClass<UCharacterMoverComponent>()&&AP->FindComponentByClass<UCapsuleComponent>()&&
+            AGS->bFixtureReady&&!AGS->bPersistenceEnabled&&bWriterObservationValid&&!bLegacyWritersActive&&
+            PublishedReadyEpoch==AGS->ReadyEpoch&&ObservedWriterPawnEpoch==APS->PawnEpoch&&ObservedWriterReadyEpoch==AGS->ReadyEpoch&&
+            APS->PawnEpoch>0&&!APS->ConnectionId.IsEmpty()&&LastState.IsValid()&&PWGv3Auto::Fresh(Sequence);
+        PWGv3Auto::Tick(this,Ready,Sequence,APS?APS->ConnectionId+TEXT(":")+FString::FromInt(APS->PawnEpoch):FString(),
+            APS?APS->PawnEpoch:0,AGS?AGS->ReadyEpoch:0,Cast<UEnhancedPlayerInput>(PlayerInput),EI);
+        }
+    }
+#endif
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
     // E1: observe every active capture frame; revalidate the isolation gate at each request poll.
@@ -845,6 +919,36 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
         State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
         State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        if(APWGv3DynamicPlayground::Requested()){
+            if(auto* Playground=APWGv3DynamicPlayground::Find(GetWorld()))Playground->Observe(*State);
+            State->SetNumberField(TEXT("dynamic_denied_requests"),GS?GS->PhysicsDeniedRequests:0);
+            State->SetNumberField(TEXT("dynamic_frame_ms"),DeltaSeconds*1000.f);
+            auto Native=MakeShared<FJsonObject>();Native->SetStringField(TEXT("applied_profile"),Fix001ReadProperty(P,TEXT("AppliedPhysicsProfile")));
+            Native->SetStringField(TEXT("default_profile"),Fix001ReadProperty(P,TEXT("DefaultPhysicsProfile")));
+            Native->SetStringField(TEXT("ragdoll_state"),Fix001Getter(Fix001StateManager(P),TEXT("GetIsRagdoll")));
+            TArray<USkeletalMeshComponent*> NativeMeshes;P->GetComponents(NativeMeshes);
+            for(auto* Mesh:NativeMeshes)if(Mesh->GetBoneIndex(TEXT("pelvis"))!=INDEX_NONE){
+                int32 SimCount=0;double MaxY=0;double MinZ=1.e9;
+                for(int32 I=0;I<Mesh->GetNumBones();++I){
+                    const FName Bone=Mesh->GetBoneName(I);
+                    if(Mesh->IsSimulatingPhysics(Bone)){
+                        ++SimCount;const FVector L=Mesh->GetBoneLocation(Bone);MaxY=FMath::Max(MaxY,FMath::Abs(L.Y));MinZ=FMath::Min(MinZ,L.Z);
+                    }
+                }
+                Native->SetNumberField(TEXT("sim_bones"),SimCount);Native->SetNumberField(TEXT("max_sim_bone_y"),MaxY);
+                Native->SetNumberField(TEXT("min_sim_bone_z"),SimCount?MinZ:0);
+                Native->SetObjectField(TEXT("pelvis"),VectorJson(Mesh->GetBoneLocation(TEXT("pelvis"))));
+                Native->SetObjectField(TEXT("pelvis_velocity"),VectorJson(Mesh->GetPhysicsLinearVelocity(TEXT("pelvis"))));break;
+            }
+            for(const auto* Component:P->GetComponents())if(Component&&Component->GetClass()->GetName()==TEXT("PhysicsControlComponent"))Native->SetStringField(TEXT("physics_control"),Component->GetClass()->GetPathName());
+            TArray<TSharedPtr<FJsonValue>> RagKeys;
+            if(Sub&&EI)for(const auto& Binding:EI->GetActionEventBindings())if(Binding&&Binding->GetAction()&&Binding->GetAction()->GetFName()==TEXT("IA_TriggerRagdoll")){
+                for(const auto& Key:Sub->QueryKeysMappedToAction(Binding->GetAction()))if(!Key.IsGamepadKey()&&!Key.IsMouseButton())RagKeys.Add(MakeShared<FJsonValueString>(Key.GetFName().ToString()));
+                break;
+            }
+            Native->SetArrayField(TEXT("ragdoll_keys"),RagKeys);
+            State->SetObjectField(TEXT("native_ast"),Native);
+        }
         if(PWGv3PhysicsRuntime::IsProbeRequested()){
             PWGv3PhysicsRuntime::Observe(P,*M,*State,double(DeltaSeconds)*1000.);
             if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
@@ -923,6 +1027,9 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
             InputChain->SetNumberField(TEXT("mover_input_type"), int32(Cmd->GetMoveInputType()));
         }
     State->SetObjectField(TEXT("input_chain"), InputChain);
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    if (PWGv3Auto::Requested()) State->SetObjectField(TEXT("auto_native"),PWGv3Auto::Observation());
+#endif
     if (Fix001Diagnostic() && P && M)
     {
         auto Diagnostic = MakeShared<FJsonObject>();
@@ -1029,6 +1136,9 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     const FString& Dir = BridgeDir;
     LastState = MakeShared<FJsonObject>(*J);
     const bool bStatePublished = AtomicJson(Dir, TEXT("state.json"), J);
+#if WITH_EDITOR && !UE_BUILD_SHIPPING && !UE_BUILD_TEST && PLATFORM_WINDOWS
+    if (bStatePublished && PWGv3Auto::Requested()) PWGv3Auto::Published(Sequence);
+#endif
     if (!bStatePublished) ++PublicationFailures;
     const FString Saved = Canonical(FPaths::ProjectSavedDir()), Root = FPaths::GetPath(Saved);
     const FString ActualLog = Canonical(FPlatformOutputDevices::GetAbsoluteLogFilename());
@@ -1194,6 +1304,7 @@ void APWGv3SandboxGameMode::StartPlay()
     Super::StartPlay();
     if (!IsLegacyDiagnostic())
     {
+        if(APWGv3DynamicPlayground::Requested())GetWorld()->SpawnActor<APWGv3DynamicPlayground>();
         PersistenceRuntime = MakeShared<FPWGv3D2Runtime>(*this);
         SetActorTickEnabled(true);
     }

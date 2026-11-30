@@ -1,0 +1,58 @@
+// GP-020-C: one authoritative Box2D world, opt-in sandbox only.
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Physics2D/PWGv3MoverPhysics2D.h"
+#include "PWGv3DynamicPlayground.generated.h"
+class FJsonObject;
+struct FPWGv3DynamicWorld;
+
+USTRUCT()
+struct FPWGv3DynamicSample
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Id=0;
+    UPROPERTY() FVector Position=FVector::ZeroVector;
+    UPROPERTY() FVector Velocity=FVector::ZeroVector;
+    UPROPERTY() float Angle=0;
+    UPROPERTY() float AngularVelocity=0;
+    UPROPERTY() float HalfX=0;
+    UPROPERTY() float HalfZ=0;
+    UPROPERTY() bool bBall=false;
+    UPROPERTY() int32 Contacts=0;
+    UPROPERTY() float Impulse=0;
+    UPROPERTY() float Mass=0;
+};
+UCLASS(Transient)
+class APWGv3DynamicPlayground : public AActor
+{
+    GENERATED_BODY()
+public:
+    APWGv3DynamicPlayground();
+    virtual void BeginPlay() override;
+    virtual void Tick(float Dt) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+    static bool Requested();
+    static bool NativeOnly();
+    static APWGv3DynamicPlayground* Find(UWorld* World);
+    bool Activate();
+    bool SpawnNativeReference();
+    bool IsReference() const{return bReference;}
+    bool IsActive() const{return bActive;}
+    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
+    void Observe(FJsonObject& State) const;
+private:
+    TSharedPtr<FPWGv3DynamicWorld> Physics;
+    UPROPERTY(Replicated) bool bActive=false;
+    UPROPERTY(Replicated) bool bReference=false;
+    bool bSpawnedReference=false;
+    UPROPERTY(Replicated) int32 Sequence=0;
+    UPROPERTY(Replicated) TArray<FPWGv3DynamicSample> Samples;
+    UPROPERTY(Replicated) float StepUs=0;
+    UPROPERTY(Replicated) float BacklogMs=0;
+    UPROPERTY(Replicated) int32 BodyCount=0;
+    UPROPERTY(Replicated) int32 ContactCount=0;
+    UPROPERTY(Replicated) int32 ReadyEpoch=0;
+    void Draw() const;
+};

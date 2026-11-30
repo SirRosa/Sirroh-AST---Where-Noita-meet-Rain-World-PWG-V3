@@ -21,5 +21,7 @@ public class AST_PWGv3 : ModuleRules
             PublicAdditionalLibraries.Add(BoxLib);
         }
         PrivateDependencyModuleNames.AddRange(new[] { "Mover", "GameplayTags", "EnhancedInput", "Json", "InputCore", "RHI" });
+        if (Target.bBuildEditor && Target.Platform == UnrealTargetPlatform.Win64)
+            PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "Slate", "SlateCore" });
     }
 }

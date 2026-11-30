@@ -366,6 +366,12 @@ class B2Run(Run):
             time.sleep(.25)
         raise RuntimeError("missing actual native probe/DEC-015 log: "+role)
 
+    def validate_ready_pair(self,full,state,role,paths,writer):
+        # Extension seam only: existing B2 validation remains mandatory.
+        x=self.children[role]
+        return full_pair(full,state,self.c,role,x["process"].pid,x["root"],x["nonce"],
+                         self.scene,self.epoch,paths,writer)
+
     def verify_full(self,role,s=None):
         x=self.children[role];s=s or self.read_state(role)
         require(s is not None and x["writer"] is not None and x["paths"] is not None,"no current writer/full-ready observation")
@@ -374,7 +380,7 @@ class B2Run(Run):
         # If publication raced ahead of state, take a fresh state again.
         if type(full.get("seq")) is int and full["seq"]>s["seq"]:s=self.read_state(role)
         require(s is not None,"full-ready state unavailable")
-        full_pair(full,s,self.c,role,x["process"].pid,x["root"],x["nonce"],self.scene,self.epoch,x["paths"],x["writer"])
+        self.validate_ready_pair(full,s,role,x["paths"],x["writer"])
         require(full["seq"]>=x["writer"]["min_seq"],"old full-ready publication")
         require(clean_path(full["actual_log"])==clean_path(x["root"]/"UE.log"),"native log path mismatch")
         if self.c["profile"]=="persistence":
@@ -430,7 +436,7 @@ class B2Run(Run):
                 require(full.get("ready_epoch",-1)<=self.epoch,"unexpected future full-ready epoch")
                 if full.get("ready_epoch")==self.epoch and full.get("pawn_epoch")==s["pawn_epoch"] and full.get("seq",-1)>=x["writer"]["min_seq"]:
                     z=self.wait_state(role,lambda z:scoped(z),3,after=full["seq"]-1)
-                    full_pair(full,z,self.c,role,x["process"].pid,root,x["nonce"],self.scene,self.epoch,paths,x["writer"])
+                    self.validate_ready_pair(full,z,role,paths,x["writer"])
                     require(clean_path(full["actual_log"])==clean_path(root/"UE.log"),"native log path mismatch")
                     unique_json(root/("full-ready-%d-%d-%d.json"%(self.epoch,z["pawn_epoch"],full["seq"])),full)
                     x["full"]=full

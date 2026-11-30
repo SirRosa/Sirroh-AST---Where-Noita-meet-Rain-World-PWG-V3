@@ -1,0 +1,361 @@
+#include "Physics2D/PWGv3DynamicPlayground.h"
+#include "PWGv3SandboxGameMode.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "UObject/UnrealType.h"
+#include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+#include "Dom/JsonObject.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Net/UnrealNetwork.h"
+#include "HAL/PlatformTime.h"
+#include "GameFramework/Pawn.h"
+#if PWGV3_WITH_BOX2D
+#include <box2d/box2d.h>
+#endif
+namespace P=PWGv3Physics2D;
+namespace A=PWGv3MoverPhysics2D;
+DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
+#if PWGV3_WITH_BOX2D
+namespace {
+constexpr float Step=1.f/60.f;
+constexpr float GroundToleranceM=.0075f;
+constexpr float MotorAcceleration=22.f; // m/s^2; prototype bounded force, not gait.
+constexpr float PawnMass=80.f;
+b2Vec2 Meters(P::V V){return {float(V.x*.01),float(V.z*.01)};}
+P::V Cm(b2Vec2 V){return {double(V.x)*100.,double(V.y)*100.};}
+b2Vec2 Meters(FVector V){return Meters(A::ToPlane(V));}
+FVector ToUnreal(b2Vec2 V){return A::FromPlane(Cm(V));}
+void* Tag(int32 Id){return reinterpret_cast<void*>(UPTRINT(Id));}
+int32 Id(b2ShapeId S){return int32(reinterpret_cast<UPTRINT>(b2Shape_GetUserData(S)));}
+struct FBody {b2BodyId Body=b2_nullBodyId; int32 Key=0; float HX=0,HZ=0;bool bBall=false;};
+struct FPawnBody {
+    b2BodyId Body=b2_nullBodyId;
+    float TargetX=0,Jump=0,MinGround=.7f;
+    bool bGrounded=false,bJumpLatched=false;
+    int32 Key=0;
+    P::Hit Ground;
+    float Impulse=0;
+    int32 Contacts=0;
+};
+void ReadContacts(b2BodyId Body,float MinGround,P::Hit& Ground,int32& Count,float& Impulse){
+    Ground={};Count=0;Impulse=0;
+    TArray<b2ContactData> Data;
+    Data.SetNum(b2Body_GetContactCapacity(Body));
+    if(Data.IsEmpty())return;
+    const int32 N=b2Body_GetContactData(Body,Data.GetData(),Data.Num());
+    for(int32 I=0;I<N;++I){
+        const auto& C=Data[I];
+        const bool bA=B2_ID_EQUALS(b2Shape_GetBody(C.shapeIdA),Body);
+        const b2ShapeId Other=bA?C.shapeIdB:C.shapeIdA;
+        const auto Normal=C.manifold.normal;
+        const P::V Toward{bA?-Normal.x:Normal.x,bA?-Normal.y:Normal.y};
+        for(int32 J=0;J<C.manifold.pointCount;++J){
+            const auto& Point=C.manifold.points[J];
+            if(Point.separation>GroundToleranceM)continue;
+            ++Count;Impulse+=Point.normalImpulse;
+            if(Toward.z>=MinGround&&(!Ground.hit||Toward.z>Ground.normal.z)){
+                Ground.hit=true;Ground.fraction=0;Ground.normal=Toward;
+                Ground.separation=double(Point.separation)*100.;
+                Ground.key={uint64_t(Id(Other)),1};
+                Ground.point=Cm(Point.point);
+                Ground.bodyVelocity=Cm(b2Body_GetLinearVelocity(b2Shape_GetBody(Other)));
+            }
+        }
+    }
+}
+}
+struct FPWGv3DynamicWorld {
+    b2WorldId World=b2_nullWorldId;
+    TArray<FBody> Objects;
+    TMap<TWeakObjectPtr<APawn>,FPawnBody> Pawns;
+    double Accumulator=0;
+    int32 NextPawn=100;
+    ~FPWGv3DynamicWorld(){if(B2_IS_NON_NULL(World))b2DestroyWorld(World);}
+    bool Init(){
+        auto WD=b2DefaultWorldDef();WD.gravity={0,-9.81f};
+        World=b2CreateWorld(&WD);
+        if(B2_IS_NULL(World))return false;
+        auto BD=b2DefaultBodyDef();
+        auto Static=b2CreateBody(World,&BD);
+        for(const auto& S:P::SandboxFixture()){
+            auto SD=b2DefaultShapeDef();SD.material.friction=.7f;SD.userData=Tag(int32(S.key.id));
+            const b2Segment Shape{Meters(S.a),Meters(S.b)};
+            b2CreateSegmentShape(Static,&SD,&Shape);
+        }
+        // Physical geometry in meters; spawn above floor and on the real A slope.
+        Spawn(21,-680,215,40,40,false,.31f,35.f);
+        Spawn(22,-430,52,52,50,false,-.05f,100.f);
+        Spawn(23,420,190,36,36,true,0.f,55.f);
+        Spawn(24,-1280,190,32,32,true,0.f,20.f);
+        // Bounded initial condition for reverse-impact probe, not scripted knockback.
+        Spawn(25,-1520,42,42,42,true,0.f,180.f);
+        b2Body_SetLinearVelocity(Objects.Last().Body,{6.f,0.f});
+        return B2_IS_NON_NULL(World);
+    }
+    void Spawn(int32 Key,float X,float Z,float HX,float HZ,bool Ball,float Angle,float Mass){
+        auto BD=b2DefaultBodyDef();BD.type=b2_dynamicBody;
+        BD.position={X*.01f,Z*.01f};BD.rotation=b2MakeRot(Angle);BD.isBullet=true;
+        const auto Body=b2CreateBody(World,&BD);
+        auto SD=b2DefaultShapeDef();SD.userData=Tag(Key);SD.material.friction=.65f;
+        SD.material.restitution=.12f;SD.material.rollingResistance=Ball?.05f:0.f;
+        const float Area=Ball?PI*FMath::Square(HX*.01f):4*HX*HZ*.0001f;
+        SD.density=Mass/Area;
+        if(Ball){const b2Circle Shape{{0,0},HX*.01f};b2CreateCircleShape(Body,&SD,&Shape);}
+        else{const auto Shape=b2MakeBox(HX*.01f,HZ*.01f);b2CreatePolygonShape(Body,&SD,&Shape);}
+        Objects.Add({Body,Key,HX,HZ,Ball});
+    }
+    FPawnBody* Add(APawn* Pawn,UMoverComponent& M,const UCapsuleComponent& C){
+        if(!Pawn||!Pawn->HasAuthority()||!Pawn->GetController())return nullptr;
+        if(auto* Old=Pawns.Find(Pawn))return Old;
+        const FVector Pos=C.GetComponentLocation();
+        // Explicit 0.6 cm solver skin covers native 0.5 cm slop and A's 0.1 cm nominal skin.
+        const float R=C.GetScaledCapsuleRadius()*.01f+.006f,H=C.GetScaledCapsuleHalfHeight()*.01f+.006f;
+        if(FMath::Abs(Pos.Y)>.1||H<=R)return nullptr;
+        auto BD=b2DefaultBodyDef();BD.type=b2_dynamicBody;
+        BD.position=Meters(Pos);BD.linearVelocity=Meters(M.GetVelocity());
+        BD.fixedRotation=true;BD.isBullet=true;BD.enableSleep=false;
+        BD.gravityScale=float(-M.GetGravityAcceleration().Z/981.);
+        if(!FMath::IsFinite(BD.gravityScale)||BD.gravityScale<0)return nullptr;
+        auto SD=b2DefaultShapeDef();SD.material.friction=0;SD.material.restitution=0;
+        SD.density=PawnMass/(4*R*(H-R)+PI*R*R);
+        FPawnBody V;V.Body=b2CreateBody(World,&BD);V.Key=NextPawn++;SD.userData=Tag(V.Key);
+        const b2Capsule Shape{{0,-(H-R)},{0,H-R},R};
+        b2CreateCapsuleShape(V.Body,&SD,&Shape);
+        V.bGrounded=false; // only post-step native contacts establish support.
+        UE_LOG(LogGP020C,Display,TEXT("GP020C_PAWN id=%d pawn=%s gravity_scale=%.4f mass=%.3f"),V.Key,*GetNameSafe(Pawn),BD.gravityScale,b2Body_GetMass(V.Body));
+        return &Pawns.Add(Pawn,V);
+    }
+    void Tick(float Dt,int32& Seq,float& Us,float& Backlog,int32& Bodies,int32& Contacts,TArray<FPWGv3DynamicSample>& Samples){
+        for(auto It=Pawns.CreateIterator();It;++It){
+            APawn* Pawn=It.Key().Get();
+            // The unwrapped native ragdoll/traversal mode must never coexist
+            // with an active solver capsule. Stop participating; a re-entry
+            // needs a separate authorized lifecycle/pose transfer.
+            const auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
+            const FName Mode=M?M->GetMovementModeName():NAME_None;
+            if(!Pawn||!Pawn->GetController()||!M||(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))){
+                UE_LOG(LogGP020C,Warning,TEXT("GP020C_SUSPEND pawn=%s mode=%s"),*GetNameSafe(Pawn),*Mode.ToString());
+                b2DestroyBody(It.Value().Body);It.RemoveCurrent();
+            }
+        }
+        Accumulator+=Dt;
+        int32 Steps=0;
+        while(Accumulator+1.e-7>=Step&&Steps<4){
+            for(auto& Pair:Pawns){
+                auto& P=Pair.Value;
+                const auto V=b2Body_GetLinearVelocity(P.Body);
+                const float Mass=b2Body_GetMass(P.Body);
+                const float Dx=FMath::Clamp(P.TargetX-V.x,-MotorAcceleration*Step,MotorAcceleration*Step);
+                // One gravity owner: Box2D. AST's vertical proposal is only
+                // consumed as a grounded jump edge, not gravity each tick.
+                const float Dz=P.Jump>0?FMath::Max(0.f,P.Jump-V.y):0.f;P.Jump=0;
+                if(FMath::Abs(Dx)>1.e-5||Dz>0)b2Body_ApplyLinearImpulseToCenter(P.Body,{Mass*Dx,Mass*Dz},true);
+            }
+            TMap<int32,b2Vec2> PreStep;
+            for(const auto& Pair:Pawns)PreStep.Add(Pair.Value.Key,b2Body_GetLinearVelocity(Pair.Value.Body));
+            const double T=FPlatformTime::Seconds();
+            b2World_Step(World,Step,4);
+            Us=float((FPlatformTime::Seconds()-T)*1.e6);
+            ++Seq;++Steps;Accumulator-=Step;
+            for(auto& Pair:Pawns){
+                auto& P=Pair.Value;ReadContacts(P.Body,P.MinGround,P.Ground,P.Contacts,P.Impulse);
+                P.bGrounded=P.Ground.hit;
+                TArray<b2ContactData> CD;CD.SetNum(b2Body_GetContactCapacity(P.Body));
+                const int32 N=CD.IsEmpty()?0:b2Body_GetContactData(P.Body,CD.GetData(),CD.Num());
+                for(int32 I=0;I<N;++I){
+                    const auto& Contact=CD[I];const bool IsA=B2_ID_EQUALS(b2Shape_GetBody(Contact.shapeIdA),P.Body);
+                    const int32 Other=Id(IsA?Contact.shapeIdB:Contact.shapeIdA);
+                    if(Other<21||Other>25)continue;
+                    for(int32 J=0;J<Contact.manifold.pointCount;++J){
+                        const auto& Pt=Contact.manifold.points[J];if(Pt.normalImpulse<=0.01f)continue;
+                        const auto V=b2Body_GetLinearVelocity(P.Body),Before=PreStep[P.Key];
+                        const float Nx=Contact.manifold.normal.x*(IsA?-1.f:1.f),Nz=Contact.manifold.normal.y*(IsA?-1.f:1.f);
+                        UE_LOG(LogGP020C,Display,TEXT("GP020C_PAIR seq=%d pawn=%d other=%d target=%.4f pre_vx=%.4f pre_vz=%.4f post_vx=%.4f post_vz=%.4f nx=%.5f nz=%.5f impulse=%.5f separation=%.5f"),Seq,P.Key,Other,P.TargetX,Before.x,Before.y,V.x,V.y,Nx,Nz,Pt.normalImpulse,Pt.separation);
+                    }
+                }
+                if(!P.bGrounded)P.bJumpLatched=false;
+                if(Seq%6==0||P.Impulse>10.f){
+                    const auto Pos=ToUnreal(b2Body_GetPosition(P.Body)),Vel=ToUnreal(b2Body_GetLinearVelocity(P.Body));
+                    UE_LOG(LogGP020C,Display,TEXT("GP020C_PAWN_STEP seq=%d id=%d x=%.3f z=%.3f vx=%.3f vz=%.3f target=%.3f ground=%llu contacts=%d impulse=%.5f"),Seq,P.Key,Pos.X,Pos.Z,Vel.X,Vel.Z,P.TargetX*100,(unsigned long long)P.Ground.key.id,P.Contacts,P.Impulse);
+                }
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP020C_WORLD_STEP seq=%d us=%.3f"),Seq,Us);
+        }
+        Backlog=float(Accumulator*1000.);
+        Bodies=1+Objects.Num()+Pawns.Num();
+        Contacts=0;Samples.Reset();
+        for(const auto& B:Objects){
+            FPWGv3DynamicSample S;S.Id=B.Key;S.HalfX=B.HX;S.HalfZ=B.HZ;S.bBall=B.bBall;
+            S.Position=ToUnreal(b2Body_GetPosition(B.Body));S.Velocity=ToUnreal(b2Body_GetLinearVelocity(B.Body));
+            S.Angle=b2Rot_GetAngle(b2Body_GetRotation(B.Body));S.AngularVelocity=b2Body_GetAngularVelocity(B.Body);S.Mass=b2Body_GetMass(B.Body);
+            P::Hit Ignore;ReadContacts(B.Body,.7f,Ignore,S.Contacts,S.Impulse);Contacts+=S.Contacts;
+            Samples.Add(S);
+        }
+    }
+};
+#else
+struct FPWGv3DynamicWorld {};
+#endif
+
+APWGv3DynamicPlayground::APWGv3DynamicPlayground(){
+    bReplicates=true;bAlwaysRelevant=true;SetReplicateMovement(false);SetNetUpdateFrequency(30);
+    PrimaryActorTick.bCanEverTick=true;PrimaryActorTick.TickGroup=TG_PrePhysics;
+}
+bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DNativeRef"))&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+void APWGv3DynamicPlayground::BeginPlay(){Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}}
+APWGv3DynamicPlayground* APWGv3DynamicPlayground::Find(UWorld* W){
+    if(W)for(TActorIterator<APWGv3DynamicPlayground> It(W);It;++It)return *It;
+    return nullptr;
+}
+bool APWGv3DynamicPlayground::Activate(){
+#if PWGV3_WITH_BOX2D
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+    if(!Requested()||!HasAuthority()||!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->PlayerArray.Num()!=2||bActive||bReference)return false;
+    for(const auto& PS:GS->PlayerArray){
+        const auto* Pawn=PS?PS->GetPawn():nullptr;
+        const auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
+        if(!Pawn||!M||!Pawn->HasAuthority()||FMath::Abs(Pawn->GetActorLocation().Y)>.1||
+            Pawn->GetActorLocation().X<-1250||Pawn->GetActorLocation().X>-750||M->GetVelocity().Size()>3.)return false;
+    }
+    Physics=MakeShared<FPWGv3DynamicWorld>();
+    if(!Physics->Init()){Physics.Reset();return false;}
+    for(const auto& PS:GS->PlayerArray){
+        auto* Pawn=PS?PS->GetPawn():nullptr;
+        auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
+        auto* C=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+        if(!M||!C||!Physics->Add(Pawn,*M,*C)){Physics.Reset();return false;}
+    }
+    // Initial shared settling step, before enabling the authoritative seam.
+    Physics->Tick(Step,Sequence,StepUs,BacklogMs,BodyCount,ContactCount,Samples);
+    bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();
+    UE_LOG(LogGP020C,Display,TEXT("GP020C_ACTIVE epoch=%d world=Box2D_3.1.1 step_hz=60"),ReadyEpoch);
+    return true;
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::SpawnNativeReference(){
+    auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!NativeOnly()||!HasAuthority()||bActive||!bReference||bSpawnedReference||!GS||!GS->bFixtureReady||GS->ReadyEpoch<=ReadyEpoch)return false;
+    auto* Class=LoadClass<AActor>(nullptr,TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"));
+    if(!Class)return false;
+    FActorSpawnParameters Params;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Native=GetWorld()->SpawnActor<AActor>(Class,FVector(-620,0,500),FRotator::ZeroRotator,Params);
+    if(!Native)return false;
+    bSpawnedReference=true;
+    UE_LOG(LogGP020C,Display,TEXT("GP020C_NATIVE_PENDULUM class=%s actor=%s"),*Native->GetClass()->GetPathName(),*Native->GetName());
+    return true;
+}
+bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,A::FResolvedTick& R){
+#if PWGV3_WITH_BOX2D
+    if(!bActive||!HasAuthority()||!Physics||Params.TimeStep.bIsResimulating||!IsInGameThread())return false;
+    auto* Pawn=Cast<APawn>(M.GetOwner());
+    auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+    const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    if(!C||!S||!Pawn||!Pawn->HasAuthority())return false;
+    const FVector Pos=S->GetLocation_WorldSpace();
+    if(Pos.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))return false;
+    auto* B=Physics->Add(Pawn,M,*C);
+    if(!B)return false;
+    const FVector Proposed=Params.ProposedMove.LinearVelocity;
+    if(Proposed.ContainsNaN())return false;
+    B->TargetX=float(Proposed.X*.01);B->MinGround=float(MinGroundNormal);
+    if(B->bGrounded&&!B->bJumpLatched&&Proposed.Z>50.){
+        B->Jump=float(Proposed.Z*.01);B->bJumpLatched=true;
+        UE_LOG(LogGP020C,Display,TEXT("GP020C_JUMP pawn=%d proposed_z=%.3f"),B->Key,Proposed.Z);
+    }
+    R.Start=A::ToPlane(Pos);
+    R.Move.valid=true;R.Move.center=Cm(b2Body_GetPosition(B->Body));R.Move.velocity=Cm(b2Body_GetLinearVelocity(B->Body));
+    R.Move.displacement=R.Move.center-R.Start;R.Move.ground=B->Ground;
+    R.Move.count=0; // contacts observed independently through native manifold telemetry
+    // Before the initial native step do not fabricate contact data.
+    R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
+    R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
+    R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
+    R.bReady=true;return true;
+#else
+    return false;
+#endif
+}
+void APWGv3DynamicPlayground::Tick(float Dt){
+    Super::Tick(Dt);
+#if PWGV3_WITH_BOX2D
+    if(HasAuthority()&&bActive&&Physics){
+        const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        if(!GS||!GS->bFixtureReady||GS->ReadyEpoch!=ReadyEpoch){
+            UE_LOG(LogGP020C,Error,TEXT("GP020C_DENY fixture_epoch_changed"));
+            FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020C"));return;
+        }
+        Physics->Tick(Dt,Sequence,StepUs,BacklogMs,BodyCount,ContactCount,Samples);
+    }
+#endif
+    if(bActive)Draw();
+}
+void APWGv3DynamicPlayground::Draw() const{
+    // Rendering only, using authoritative samples. No UE collision components.
+    for(const auto& S:Samples){
+        FVector P=S.Position;P.Y=-70;
+        const float C=FMath::Cos(S.Angle),Q=FMath::Sin(S.Angle);
+        auto At=[&](float X,float Z){return P+FVector(C*X-Q*Z,0,Q*X+C*Z);};
+        const FColor Color=S.bBall?FColor::Yellow:FColor::Orange;
+        if(S.bBall){
+            for(int32 I=0;I<24;++I){
+                const float A=2*PI*I/24,B=2*PI*(I+1)/24;
+                DrawDebugLine(GetWorld(),At(S.HalfX*FMath::Cos(A),S.HalfX*FMath::Sin(A)),At(S.HalfX*FMath::Cos(B),S.HalfX*FMath::Sin(B)),Color,false,.05f,0,4.f);
+            }
+            DrawDebugLine(GetWorld(),P,At(S.HalfX,0),FColor::White,false,.05f,0,4.f);
+        }else{
+            const FVector Corners[]={At(-S.HalfX,-S.HalfZ),At(S.HalfX,-S.HalfZ),At(S.HalfX,S.HalfZ),At(-S.HalfX,S.HalfZ)};
+            for(int32 I=0;I<4;++I)DrawDebugLine(GetWorld(),Corners[I],Corners[(I+1)%4],Color,false,.05f,0,5.f);
+            DrawDebugLine(GetWorld(),Corners[0],Corners[2],Color,false,.05f,0,3.f);
+        }
+    }
+}
+void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
+    auto J=MakeShared<FJsonObject>();J->SetBoolField(TEXT("active"),bActive);J->SetBoolField(TEXT("authority"),HasAuthority());J->SetBoolField(TEXT("native_reference"),bReference);
+    J->SetNumberField(TEXT("sequence"),Sequence);J->SetNumberField(TEXT("step_us"),StepUs);J->SetNumberField(TEXT("backlog_ms"),BacklogMs);
+    J->SetNumberField(TEXT("bodies"),BodyCount);J->SetNumberField(TEXT("contacts"),ContactCount);
+    TArray<TSharedPtr<FJsonValue>> Rows;
+    for(const auto& S:Samples){
+        auto R=MakeShared<FJsonObject>();R->SetNumberField(TEXT("id"),S.Id);
+        R->SetNumberField(TEXT("x"),S.Position.X);R->SetNumberField(TEXT("y"),S.Position.Y);R->SetNumberField(TEXT("z"),S.Position.Z);
+        R->SetNumberField(TEXT("vx"),S.Velocity.X);R->SetNumberField(TEXT("vz"),S.Velocity.Z);
+        R->SetNumberField(TEXT("angle_rad"),S.Angle);R->SetNumberField(TEXT("omega"),S.AngularVelocity);
+        R->SetNumberField(TEXT("contacts"),S.Contacts);R->SetNumberField(TEXT("impulse_ns"),S.Impulse);R->SetNumberField(TEXT("mass_kg"),S.Mass);
+        Rows.Add(MakeShared<FJsonValueObject>(R));
+    }
+    J->SetArrayField(TEXT("objects"),Rows);State.SetObjectField(TEXT("dynamic2d"),J);
+    if(bReference){
+        for(TActorIterator<AActor> It(GetWorld());It;++It){
+            if(It->GetClass()->GetPathName()!=TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C"))continue;
+            auto Ref=MakeShared<FJsonObject>();Ref->SetStringField(TEXT("class"),It->GetClass()->GetPathName());
+            const FVector Anchor=It->GetActorLocation();
+            const auto* Prop=FindFProperty<FObjectPropertyBase>(It->GetClass(),TEXT("Payload"));
+            auto* Payload=Prop?Cast<AActor>(Prop->GetObjectPropertyValue_InContainer(*It)):nullptr;
+            const auto* Body=Payload?Cast<UPrimitiveComponent>(Payload->GetRootComponent()):nullptr;
+            auto Vec=[](FVector V){auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("x"),V.X);O->SetNumberField(TEXT("y"),V.Y);O->SetNumberField(TEXT("z"),V.Z);return O;};
+            Ref->SetObjectField(TEXT("anchor"),Vec(Anchor));
+            if(Body){Ref->SetObjectField(TEXT("payload"),Vec(Body->GetComponentLocation()));Ref->SetObjectField(TEXT("payload_v"),Vec(Body->GetPhysicsLinearVelocity()));Ref->SetBoolField(TEXT("payload_sim"),Body->IsSimulatingPhysics());Ref->SetStringField(TEXT("payload_class"),Payload->GetClass()->GetPathName());}
+            TArray<UStaticMeshComponent*> Meshes;It->GetComponents(Meshes);
+            for(const auto* M:Meshes)if(M->GetFName()==TEXT("PhysicsRod")){
+                Ref->SetObjectField(TEXT("rod"),Vec(M->GetComponentLocation()));Ref->SetNumberField(TEXT("rod_anchor_cm"),FVector::Dist(Anchor,M->GetComponentLocation()));Ref->SetBoolField(TEXT("rod_sim"),M->IsSimulatingPhysics());
+            }
+            TArray<UPhysicsConstraintComponent*> Joints;It->GetComponents(Joints);
+            Ref->SetNumberField(TEXT("constraints"),Joints.Num());
+            State.SetObjectField(TEXT("native_pendulum"),Ref);break;
+        }
+    }
+}
+void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){Physics.Reset();Super::EndPlay(Reason);}
+void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(APWGv3DynamicPlayground,bActive);DOREPLIFETIME(APWGv3DynamicPlayground,bReference);DOREPLIFETIME(APWGv3DynamicPlayground,Sequence);
+    DOREPLIFETIME(APWGv3DynamicPlayground,Samples);DOREPLIFETIME(APWGv3DynamicPlayground,StepUs);
+    DOREPLIFETIME(APWGv3DynamicPlayground,BacklogMs);DOREPLIFETIME(APWGv3DynamicPlayground,BodyCount);
+    DOREPLIFETIME(APWGv3DynamicPlayground,ContactCount);DOREPLIFETIME(APWGv3DynamicPlayground,ReadyEpoch);
+}
