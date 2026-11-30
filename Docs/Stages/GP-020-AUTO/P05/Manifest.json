@@ -1,0 +1,353 @@
+{
+  "desktop": "DENIED",
+  "dll": "72156e78f387e1204280a6756509a70a8c83a6db62a4c9fb04962aab68adc94b",
+  "evidence_sha256": {
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\events.jsonl": "476a170655066b5dbf27ccf8702e2a1425d620bf5c270456f67cb6785bab0a48",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\index.json": "05de34fe0942cc11a99bb85af65d36cbc89b5581aaea32d01312f354b3c76403",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\roles\\host\\1\\UE.log": "9933debe37ad8e11292153462b3a0b6cf46ec3f91629df0d206df506f6fd4538",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\roles\\host\\1\\auto-control\\ack-000001.json": "9b1e7220d139b1edd9a693e4160cdebdbdfdba075f653a8975bf7d0333ea9048",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\roles\\host\\1\\auto-control\\frame-000001.png": "29b9ad2843a8943aabe17884ac1482e19b7ab7e7c038186e4cb5e7c6e14fcfc4",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\roles\\host\\1\\auto-control\\observed-000001.json": "819a6e41e92b850b58d0b1ae3627b2c99790f255e642a7a482461bb36361fa46",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\roles\\host\\1\\auto-control\\request-000001.json": "c8ab44c7a0108fbe9ecae25daed529e85c7f68b47a64a4eff7f24e3f945e1388",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-B\\stable-host.json": "c18bb579d0ec391800000abaa14cc17cb97082384944e2d7f89a170bfa72ae9d",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-D\\preprobes\\host-1\\probe-result-private.json": "fbe85ab53500f796a4d81181b8761ba75ac55ea47a0a1a131cbe546a7d1ae1e0",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-D\\preprobes\\host-1\\verified.json": "a24a2701c9eb7d2860235493e7ab944fd2b7fe3e079cb13c3ff428b7b53c7e28",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-D\\preprobes\\host-1\\visibility-audit.json": "8644c079084f7aed762e670967da1eba06aedb978bfc323716df0841ec239d3a",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\GP-010-D\\preprobes\\index.json": "c4680ec6f82304855621d02d9446805f4241b69a501b748d78c2019cb21d9a97",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\game-review\\approval.json": "8919bebce3afd936aa211c0f168de9849f32f826f7608c7bd4fc63bf8216ed52",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\game-review\\config.json": "6b6c16dcbc24453d4ecf4abb682acae428c6fcb8bf4d78c7dd6ecca9c9edf3c2",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\preprobe-review\\approval.json": "6374c4f76e7b2782d26acbd538c7857c0e5b0e1fdc5c17dd0c06dc589c218554",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P05\\preprobe-review\\config.json": "e28420b7ea7ab272898f99a17df7701fe7bc8dc525307f1e88e1b885d17d6662",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-tests.log": "ec40de0d2debd7a0a1b16851a8f553d6edb18a80fb98700e8a9837ce8f42ad19",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-transaction\\game-request.json": "e09e61b068d2a0321faa6479f683e8fc8d06abc53f8da4dda911cd7dd9328c67",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-transaction\\game-summary.json": "c37ed73aab017c01ed35b8e5d74fb7e20127c9e43447f9547bba95fe16352154",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-transaction\\plan.json": "c80731bf9c56d26481e673de1490e2bbd5c9ca6eead7417c5c8daa84725fff40",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-transaction\\preprobe-summary.json": "9770460e5a08e1c0163624aa21786a922cbc28a11d5e018b58b53e4aeb57c3db",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-transaction\\restore.json": "c2005841ce962f7697d95ca4b0354fae781d611825c8669ec7de2a869e14169e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P05-transaction\\result.json": "140d338cbd8185ef10c8ed2f1358c88cf73c3d7c4b65c1fcc64b247742f15751"
+  },
+  "game": {
+    "capture": {
+      "ack": {
+        "accepted": true,
+        "attempt": 1,
+        "bytes": 17709,
+        "camera": "/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.CameraActor_0",
+        "capture_kind": "game_viewport",
+        "command_seq": 1,
+        "draw_frame": 3444,
+        "file": "frame-000001.png",
+        "frame": 3445,
+        "height": 720,
+        "injection_layer": "game_viewport_fkey",
+        "nonce": "fdac96f34cc5040f3b570bf027691e77",
+        "pawn_epoch": 2,
+        "pawn_id": "886F6B684EE0AD96E5F133BBF8D971E2:2",
+        "pid": 21636,
+        "readback_ms": 1777.131799608469,
+        "ready_epoch": 0,
+        "reason": "viewport_readback",
+        "requested_state_seq": 468,
+        "rhi": "D3D12",
+        "role": "host",
+        "run_id": "20261130-AUTO-P05",
+        "sha256": "29b9ad2843a8943aabe17884ac1482e19b7ab7e7c038186e4cb5e7c6e14fcfc4",
+        "state_seq": 468,
+        "transport_seq": 1,
+        "utc_ms": 1796039735244,
+        "version": 1,
+        "width": 1280
+      },
+      "ensure": [
+        "[2026.11.30-11.55.35:287][445]LogOutputDevice: Error: Ensure condition failed: InRHITexture  [File:D:\\build\\++UE5\\Sync\\Engine\\Source\\Runtime\\D3D12RHI\\Private\\D3D12RenderTarget.cpp] [Line: 599] "
+      ],
+      "input_commands": 0,
+      "pixels": {
+        "bytes": 17709,
+        "extrema": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "sha256": "29b9ad2843a8943aabe17884ac1482e19b7ab7e7c038186e4cb5e7c6e14fcfc4",
+        "size": [
+          1280,
+          720
+        ],
+        "variance": [
+          0,
+          0,
+          0
+        ]
+      },
+      "request_count": 1,
+      "status": "FAIL"
+    },
+    "guard_count": 108,
+    "guard_wall_ms": 61604.8499000608,
+    "min_available": 7730954240,
+    "min_headroom": 16985587712,
+    "peak_private": 11476631552,
+    "peak_rss": 8934416384,
+    "raw": {
+      "approval_sha256": "8919bebce3afd936aa211c0f168de9849f32f826f7608c7bd4fc63bf8216ed52",
+      "build_id": "72156e78f387e1204280a6756509a70a8c83a6db62a4c9fb04962aab68adc94b",
+      "cases": [],
+      "cleanup_errors": [],
+      "error": "black/uniform capture",
+      "exit_codes": {
+        "21636": 1
+      },
+      "finished_utc": "2026-11-30T11:55:47.726382+00:00",
+      "focus_cases": [
+        {
+          "after": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 178477343000000,
+            "ns": 178477375000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 1824,
+            "unknown_samples": 0
+          },
+          "before": {
+            "foreground": "nonowned",
+            "last_loss": null,
+            "last_poll_ns": 178475375000000,
+            "ns": 178475390000000,
+            "observation_count": 0,
+            "owned_focus_count": 0,
+            "poll_samples": 1793,
+            "unknown_samples": 0
+          },
+          "continuity": "NOT_VERIFIED",
+          "id": "move",
+          "kind": "move",
+          "pid": 21636,
+          "raw_status": "ERROR",
+          "role": "host"
+        }
+      ],
+      "focus_policy": "observed_focus_tolerated",
+      "focus_report": {
+        "audit_gate_passed": true,
+        "audit_healthy": true,
+        "cleanup_ok": true,
+        "continuity": "NO_OBSERVED_FOCUS_TRANSITION",
+        "continuity_case_ids": [],
+        "dropped_observations": 0,
+        "event_counts": {
+          "foreground_event": 0,
+          "foreground_left_owned": 0,
+          "foreground_poll": 0,
+          "show_event": 0,
+          "visible_top_level": 0
+        },
+        "exposure": "NONE_OBSERVED",
+        "failure_with_observations": false,
+        "fault": null,
+        "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+        "observation_count": 0,
+        "policy": "observed_focus_tolerated",
+        "policy_compliant": true,
+        "policy_violation": null,
+        "repeated_visible_spans": []
+      },
+      "gates": {
+        "G1": {
+          "scope": "paired readiness; host readiness separate",
+          "status": "NOT_RUN"
+        },
+        "G2": {
+          "scope": "host-only actual local movement, key/action/Mover and release",
+          "status": "NOT_RUN"
+        },
+        "G3": {
+          "scope": "MP peer/authority/convergence",
+          "status": "NOT_RUN"
+        },
+        "G4": {
+          "scope": "host viewport before/during/after decoded changed PNG",
+          "status": "NOT_RUN"
+        },
+        "G5": {
+          "scope": "host negative and expiry",
+          "status": "NOT_RUN"
+        },
+        "G6": {
+          "scope": "host writer/guard",
+          "status": "PASS_SCOPED"
+        },
+        "G7": {
+          "scope": "host only resource/cleanup; MP NOT_RUN",
+          "status": "PASS_SCOPED"
+        },
+        "G8": {
+          "scope": "physical runtime unchanged",
+          "status": "NOT_RUN"
+        },
+        "focus": {
+          "audit_gate_passed": true,
+          "audit_healthy": true,
+          "cleanup_ok": true,
+          "continuity": "NO_OBSERVED_FOCUS_TRANSITION",
+          "continuity_case_ids": [],
+          "dropped_observations": 0,
+          "event_counts": {
+            "foreground_event": 0,
+            "foreground_left_owned": 0,
+            "foreground_poll": 0,
+            "show_event": 0,
+            "visible_top_level": 0
+          },
+          "exposure": "NONE_OBSERVED",
+          "failure_with_observations": false,
+          "fault": null,
+          "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+          "observation_count": 0,
+          "policy": "observed_focus_tolerated",
+          "policy_compliant": true,
+          "policy_violation": null,
+          "repeated_visible_spans": []
+        },
+        "host_ready": {
+          "scope": "one actual host writer/full-ready and advancing draws",
+          "status": "PASS_SCOPED"
+        }
+      },
+      "owned_remaining": [],
+      "profile": {
+        "display": "offscreen_rendered",
+        "evidence": "game_viewport",
+        "input_backend": "native_key",
+        "profile": "ephemeral"
+      },
+      "protected_match": true,
+      "release_observed": false,
+      "run_id": "20261130-AUTO-P05",
+      "runtime_attempted": true,
+      "scope": "UE_NATIVE_HOST_SMOKE",
+      "source_commit": "80847f33dc045ce9f9f9e11822f05cb2b9a9ed49",
+      "started_utc": "2026-11-30T11:53:30.638342+00:00",
+      "status": "FAIL",
+      "termination": "job_terminate_after_native_release_or_on_failure",
+      "visibility_audit": {
+        "dropped_observations": 0,
+        "event_counts": {
+          "foreground_event": 0,
+          "foreground_left_owned": 0,
+          "foreground_poll": 0,
+          "show_event": 0,
+          "visible_top_level": 0
+        },
+        "fault": null,
+        "finished_utc": "2026-11-30T11:55:37.143502+00:00",
+        "first_observed_utc": null,
+        "focus_policy": "observed_focus_tolerated",
+        "last_focus_loss": null,
+        "last_observed_utc": null,
+        "observation_count": 0,
+        "owned_events": [],
+        "policy_violation": null,
+        "poll_samples": 1824,
+        "schema_version": 2,
+        "started_utc": "2026-11-30T11:53:40.930733+00:00",
+        "thread_stopped": true
+      },
+      "wall_s": 137.09299999999348
+    },
+    "ready": {
+      "auto": {
+        "attempt": 1,
+        "display": "offscreen_rendered",
+        "draw_count": 2335,
+        "fault": false,
+        "frame": 2336,
+        "held_count": 0,
+        "injection_layer": "game_viewport_fkey",
+        "input_backend": "native_key",
+        "last_command_seq": 0,
+        "last_controller_route_observed": false,
+        "last_dispatch_seq": 0,
+        "last_reason": "",
+        "last_viewport_handled": false,
+        "slate_offscreen": true
+      },
+      "counts": {
+        "host": 143
+      },
+      "peers": 1,
+      "position": {
+        "x": -960,
+        "y": 0,
+        "z": 115
+      },
+      "render": {
+        "r.DynamicRes.OperationMode": 0,
+        "r.ScreenPercentage": 100,
+        "scalability_resolution_quality": 100,
+        "settings": {
+          "max_fps": 0,
+          "quality": 3,
+          "resolution": "1280x720",
+          "rhi": "D3D12",
+          "vsync": 0
+        },
+        "window_mode": 2
+      },
+      "seconds": 12.094000000011874,
+      "seq": 320
+    },
+    "resource_samples": 176,
+    "resource_stop": false
+  },
+  "preprobe": {
+    "archive_count": 6,
+    "checks": {
+      "delete": true,
+      "load": true,
+      "payload": true,
+      "save": true
+    },
+    "drain": [
+      3,
+      0
+    ],
+    "exit": 0,
+    "payload_size": 2206,
+    "peak_private": 1845104640,
+    "pid": 14928,
+    "protected_match": true,
+    "seconds": 46.234000000025844,
+    "status": "COMPLETE_SCOPED"
+  },
+  "restore": {
+    "Box2D": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+    "C_count": 66,
+    "DLL": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "affected_count": 7,
+    "generated_metadata_diff": {},
+    "idle": true,
+    "protected_match": true,
+    "status": "PASS"
+  },
+  "slot": "RELEASED",
+  "source": "80847f33dc045ce9f9f9e11822f05cb2b9a9ed49",
+  "status": "PARTIAL_CAPTURE_FAIL_INPUT_NOT_RUN",
+  "task": "GP-020-AUTO-P05",
+  "tested_runner": "44d9905bc2bbe6125b31c6319dde1f540ac2fb31",
+  "delivery_summary_sha256": "9629a379783eda0b0d234696580d3538e2e225bf255fe809a02738fbcdd1f541",
+  "assignment": "de39548c4c557c82fa12ffee27fbca4a6e0cd9d6",
+  "capture_gate_corrected": "FAIL (raw gate summary erroneously NOT_RUN because exception preceded case publication; raw retained)",
+  "MP": "NOT_RUN"
+}
