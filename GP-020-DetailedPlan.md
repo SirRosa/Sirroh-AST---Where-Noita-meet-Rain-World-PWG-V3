@@ -55,3 +55,6 @@ Decision-01 rollback scope accepted; four contact FAILs preserved, overall CI re
 
 ## 12. D Decision-03 — consolidated AST integration candidate
 Decision-02 accepted offline scoped (19/19 sample, 17/17 adapter per platform), not stage pass. [Decision-03](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-03.md) authorizes consolidated intended controller tests, opt-in 3.2 AST wrapper and refined unapplied native hook preparation on D branch/CI. No local build/UE until AUTO releases and fresh grant; no shared patch application yet. Native MP/Pendulum/ragdoll gates remain. No production backend decision or GP-030.
+
+## 13. D Decision-04 — actual UE integration and MP
+D03 portable integrated candidate accepted offline, native/UE/MP not proven. [Decision-04](Docs/Stages/GP-020/Tasks/GP-020-D/Decision-04.md) grants exclusive D slot after verified AUTO release and C DLL/idle check, full preflight pending. Actual opt-in UE build and grouped scoped MP even if native payload blocked, read-only parent graph inspection and precise shared hook proposal. Shared source/asset application remains approval gate. Restore C and 3.1.1 on release, no competing AUTO local operation. Native Pendulum, network replay and ragdoll remain open; no GP-030.
