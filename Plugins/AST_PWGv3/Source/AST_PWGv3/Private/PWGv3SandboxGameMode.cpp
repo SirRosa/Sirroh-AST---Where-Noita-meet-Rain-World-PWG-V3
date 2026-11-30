@@ -380,7 +380,7 @@ void APWGv3SandboxController::OnPossess(APawn* InPawn)
     InvalidateReadiness(TEXT("possess"), true);
     Super::OnPossess(InPawn);
     if (!InPawn || GetPawn() != InPawn) return;
-    RefreshASTPossession(InPawn);
+    if (!IsLegacyDiagnostic()) RefreshASTPossession(InPawn);
     ConstrainPawn(InPawn);
     if (auto* PS = GetPlayerState<APWGv3SandboxPlayerState>())
     {
@@ -396,7 +396,7 @@ void APWGv3SandboxController::AcknowledgePossession(APawn* InPawn)
     if (!CanRunController(GetWorld())) return;
     Super::AcknowledgePossession(InPawn);
     if (!InPawn || GetPawn() != InPawn || InPawn->GetController() != this) return;
-    RefreshASTPossession(InPawn);
+    if (!IsLegacyDiagnostic()) RefreshASTPossession(InPawn);
     ConstrainPawn(InPawn);
     AttachFixtureCamera();
 }
