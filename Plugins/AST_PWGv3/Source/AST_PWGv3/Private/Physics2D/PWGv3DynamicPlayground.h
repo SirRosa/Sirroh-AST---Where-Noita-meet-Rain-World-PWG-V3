@@ -5,6 +5,8 @@
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "PWGv3DynamicPlayground.generated.h"
 class FJsonObject;
+class AGameModeBase;
+class AController;
 struct FPWGv3D32SyncState;
 struct FPWGv3DynamicWorld;
 
@@ -69,6 +71,8 @@ public:
     void Observe(FJsonObject& State) const;
 private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;
+    FDelegateHandle D32LogoutHandle;
+    void OnD32Logout(AGameModeBase* Mode,AController* Exiting);
     UPROPERTY(Replicated) bool bActive=false;
     UPROPERTY(Replicated) bool bReference=false;
     bool bSpawnedReference=false;

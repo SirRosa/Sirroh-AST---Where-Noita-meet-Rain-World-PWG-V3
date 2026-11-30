@@ -26,3 +26,8 @@ else()
 endif()
 enable_testing()
 add_test(NAME integrated COMMAND candidate)
+
+add_executable(lifecycle lifecycle.cpp)
+target_include_directories(lifecycle PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32")
+target_link_libraries(lifecycle PRIVATE box2d::box2d)
+add_test(NAME lifecycle COMMAND lifecycle)

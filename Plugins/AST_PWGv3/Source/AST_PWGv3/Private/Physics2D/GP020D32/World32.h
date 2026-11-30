@@ -284,6 +284,19 @@ public:
         }
         ++frame;return true;
     }
+    // Authority membership boundary at an already completed tick. No time advance.
+    // Commit preceding events and invalidate rollback across the retired membership.
+    bool retirePawns(uint64_t at,const std::vector<Key>& keys,std::vector<Event>& events){
+        if(poisoned||at!=frame||keys.empty()||keys.size()>=intents.size())return false;
+        for(size_t i=0;i<keys.size();++i)
+            if(!valid(keys[i])||!intentFor(keys[i])||std::find(keys.begin(),keys.begin()+i,keys[i])!=keys.begin()+i)return false;
+        auto ordered=keys;std::sort(ordered.begin(),ordered.end(),[](auto a,auto b){return a.id<b.id;});
+        events=confirm(frame);
+        for(auto k:ordered)if(!remove(k)){poisoned=true;return false;}
+        history.clear();bytes=0;
+        if(!capture()){poisoned=true;return false;}
+        return true;
+    }
     uint64_t confirmedFrame()const{return confirmed;}
     uint64_t oldestFrame()const{return history.empty()?frame:history.front().frame;}
     bool capture(){

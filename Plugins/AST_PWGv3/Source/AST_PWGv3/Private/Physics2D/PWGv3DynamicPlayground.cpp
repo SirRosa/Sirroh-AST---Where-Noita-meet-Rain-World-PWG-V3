@@ -20,6 +20,7 @@ namespace P=PWGv3Physics2D;
 namespace A=PWGv3MoverPhysics2D;
 DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #if PWGV3_WITH_BOX2D32
+#include "GameFramework/GameModeBase.h"
 #include "Backends/MoverNetworkPredictionLiaison.h"
 #include "NetworkPredictionWorldManager.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
@@ -308,7 +309,17 @@ APWGv3DynamicPlayground::APWGv3DynamicPlayground(){
 }
 bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DNativeRef"))&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
 bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
-void APWGv3DynamicPlayground::BeginPlay(){Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}}
+void APWGv3DynamicPlayground::BeginPlay(){
+    Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}
+#if PWGV3_WITH_BOX2D32
+    if(HasAuthority()&&Requested()&&!NativeOnly())D32LogoutHandle=FGameModeEvents::OnGameModeLogoutEvent().AddUObject(this,&APWGv3DynamicPlayground::OnD32Logout);
+#endif
+}
+void APWGv3DynamicPlayground::OnD32Logout(AGameModeBase* Mode,AController* Exiting){
+#if PWGV3_WITH_BOX2D32
+    if(HasAuthority()&&bActive&&Physics&&Mode&&Mode->GetWorld()==GetWorld())Physics->QueueLogout(Exiting);
+#endif
+}
 APWGv3DynamicPlayground* APWGv3DynamicPlayground::Find(UWorld* W){
     if(W)for(TActorIterator<APWGv3DynamicPlayground> It(W);It;++It)return *It;
     return nullptr;
@@ -565,7 +576,12 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
         }
     }
 }
-void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){Physics.Reset();Super::EndPlay(Reason);}
+void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
+#if PWGV3_WITH_BOX2D32
+    if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
+#endif
+    Physics.Reset();Super::EndPlay(Reason);
+}
 void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(APWGv3DynamicPlayground,bActive);DOREPLIFETIME(APWGv3DynamicPlayground,bReference);DOREPLIFETIME(APWGv3DynamicPlayground,Sequence);

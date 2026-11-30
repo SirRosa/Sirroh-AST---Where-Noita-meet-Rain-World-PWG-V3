@@ -47,6 +47,14 @@ public:
         return true;
     }
     std::vector<Event> confirm(uint64_t t){if(t<confirmed||t>world.tick())throw std::invalid_argument("confirm");auto e=world.confirm(t);confirmed=t;return e;}
+    bool retire(uint64_t at,const std::vector<Key>& keys,std::vector<Event>& events){
+        if(!healthy()||at!=world.tick()||keys.empty()||keys.size()>=players.size())return false;
+        for(auto k:keys)if(std::find(players.begin(),players.end(),k)==players.end())return false;
+        if(!world.retirePawns(at,keys,events)){if(!world.healthy())failed=true;return false;}
+        std::erase_if(players,[&](auto k){return std::find(keys.begin(),keys.end(),k)!=keys.end();});
+        confirmed=at;journal.clear();return true;
+    }
+    uint64_t confirmedTick()const{return confirmed;}
     bool recordedInput(uint64_t t,Key pawn,Input& out)const{for(auto& f:journal)if(f.tick==t)for(auto& i:f.inputs)if(i.pawn==pawn){out=i;return true;}return false;}
     uint64_t tick()const{return world.tick();}
     uint64_t rev()const{return world.rev();}

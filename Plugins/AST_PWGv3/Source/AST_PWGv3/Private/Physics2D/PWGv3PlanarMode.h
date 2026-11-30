@@ -53,6 +53,7 @@ struct FPWGv3D32SyncState : public FMoverDataStructBase
     GENERATED_BODY()
     UPROPERTY() int32 Epoch=0;
     UPROPERTY() int32 Frame=0;
+    UPROPERTY() int32 Revision=0;
     UPROPERTY() int32 OwnId=0;
     UPROPERTY() float PendingTarget=0;
     UPROPERTY() float PendingJump=0;
