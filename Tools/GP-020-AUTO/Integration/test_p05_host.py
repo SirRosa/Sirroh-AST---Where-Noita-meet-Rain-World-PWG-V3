@@ -28,8 +28,8 @@ class FakeWire:
         else:self.s=state(100,seq=3,route=not self.fail_route)
         return {"after":self.s,"ack":{"accepted":not bool(negative)},"request":{"command_seq":1}}
     def cancel(self):pass
-    def expire(self,key,collect):
-        self.s=state(50,"A",1,4,mover=-1,action=1,vy=-375);collect(self.s);self.s=state(0,seq=5);collect(self.s)
+    def expire(self,key,collect,action=ACTION):
+        self.s=state(50,"A",1,4,mover=-1,action=1,vy=-375);collect(self.s);self.s=state(0,seq=5);collect(self.s);return {"release_before_cancel":{"elapsed_s":1.0,"state":self.s},"stop_before_cancel":{"after_release_s":0.0,"state":self.s}}
 class Tests(unittest.TestCase):
     def test_schema(self):
         c=json.loads(Path(os.environ["P05_FIXTURE_CONFIG"]).read_text())

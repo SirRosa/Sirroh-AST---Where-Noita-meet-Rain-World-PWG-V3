@@ -185,7 +185,7 @@ static bool PublishAck(APWGv3SandboxController* PC,int64 T,const TSharedPtr<FJso
 }
 static bool CaptureCurrent(APWGv3SandboxController* PC,FViewport* VP){
     auto* V=S.View.Get();auto* W=PC?PC->GetWorld():nullptr;
-    auto* P=PC?PC->GetPawn():nullptr;
+    APawn* P=PC?PC->GetPawn():nullptr;
     const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
     const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
     return IsInGameThread()&&PC&&PC==S.Owner.Get()&&PC->IsLocalController()&&V&&W&&W->GetGameViewport()==V&&VP&&VP==V->Viewport&&VP==S.CaptureViewport&&
