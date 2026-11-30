@@ -29,12 +29,12 @@ HOST_RSS_REFERENCE=8942084096
 PHYSICAL_MARGIN=1024**3
 def host_only(c):return c["mode"]=="host_smoke"
 def roles(c):return ("host",) if host_only(c) else ("host","client")
-def topology_scope(c):return "UE_NATIVE_HOST_SMOKE" if host_only(c) else "UE_NATIVE_PILOT"
+def topology_scope(c):return ("UE_NATIVE_HOST_INPUT_ONLY" if c["version"]==3 else "UE_NATIVE_HOST_SMOKE") if host_only(c) else "UE_NATIVE_PILOT"
 def config_validate(c,stage="game"):
     require(set(c)-{"focus_policy"}=={"version","run_id","mode","map","seed","scenario","port","profile","build","engine_files",
         "protected_paths","ready_timeout_s","session_timeout_s","max_private_bytes","min_available_bytes","max_processes","runner_files",
         "preprobes","cases"},"native config schema")
-    require(type(c["version"]) is int and (c["version"],c["mode"]) in ((1,"mp"),(2,"host_smoke")) and c["profile"]==PROFILE,"explicit MP v1 or host smoke v2 required")
+    require(type(c["version"]) is int and (c["version"],c["mode"]) in ((1,"mp"),(2,"host_smoke"),(3,"host_smoke")) and c["profile"]==PROFILE,"explicit MP v1 or host smoke v2 required")
     token(c["run_id"]);require(c["map"]==MAP and c["scenario"] in SCENARIOS and type(c["seed"]) is int and -(2**31)<=c["seed"]<2**31,"fixture config")
     require(type(c["port"]) is int and 1024<=c["port"]<=65535,"port")
     require(type(c["ready_timeout_s"]) is int and 15<=c["ready_timeout_s"]<=600
@@ -57,7 +57,7 @@ def config_validate(c,stage="game"):
     if host_only(c):
         require(c["min_available_bytes"]>=4*1024**3,"host physical floor")
         require(11*1024**3<=c["max_private_bytes"]<=16*1024**3,"host Job budget")
-        validate_host_cases(c["cases"])
+        validate_host_cases(c["cases"],input_only=c["version"]==3)
     return c
 
 def paths(project,engine,c):
@@ -313,6 +313,11 @@ class NativeSession(B2Run):
                 before_focus=self.audit.snapshot();raw="ERROR"
                 try:
                     z=sc.run(c);raw=z["raw_status"]
+                except BaseException as e:
+                    if host_only(self.raw):
+                        raw="ERROR"
+                        self.results.append({"id":c["id"],"kind":c["kind"],"role":c["role"],"raw_status":"FAIL","negative_gate":"NOT_RUN","visual_status":"FAIL" if c["capture"] and self.wires[c["role"]].capture_attempted else "NOT_RUN","error":str(e),"attempted":True})
+                    raise
                 finally:
                     self.focus_cases.append(case_focus(c,self.children[c["role"]]["process"].pid,
                         before_focus,self.audit.snapshot(),raw))

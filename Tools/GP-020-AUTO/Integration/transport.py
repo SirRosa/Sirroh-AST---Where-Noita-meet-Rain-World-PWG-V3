@@ -24,7 +24,7 @@ class Wire:
         self.root=clean_path(root);self.ctrl=child(self.root/"auto-control",self.root)
         self.state=state;self.guard=guard;self.read_record=read_record
         self.t=0;self.q=0;self.held={};self.last_capture=0;self.last_draw=-1;self.camera=None
-        self.uncertain=False
+        self.uncertain=False;self.capture_attempted=False
     def send(self,op,key="",lease=0,negative=None):
         require(not self.uncertain,"previous request unresolved; stop")
         self.guard();s=self.state();a0=auto_state(s)
@@ -111,6 +111,7 @@ class Wire:
     def cancel(self):
         return self.send("cancel")
     def capture(self):
+        self.capture_attempted=True
         if time.monotonic()-self.last_capture<.55:
             # No sleep with a nearly-expired held chord.
             if self.held:return {"status":"NOT_RUN","reason":"capture rate with held lease"}
@@ -200,10 +201,10 @@ def validate_cases(cases):
         if c["kind"]=="toggle":require(c["keys"]==["LeftControl"] and c["action"].startswith("/"),"toggle binding")
     return cases
 
-def validate_host_cases(cases):
+def validate_host_cases(cases,input_only=False):
     require(len(cases)==3 and {c["kind"] for c in cases}=={"move","negative","lease"} and all(c["role"]=="host" for c in cases),"host smoke requires exactly move, negative, lease")
     require(all(len(c["keys"])==1 and c["keys"][0] in ("A","D") for c in cases),"host smoke one movement key")
-    require(all(c["capture"] is (c["kind"]=="move") for c in cases),"host capture only movement")
+    require(all(c["capture"] is (not input_only and c["kind"]=="move") for c in cases),"host capture only movement")
     require(all(c["action"]=="/Game/Input/IA_Move.IA_Move" for c in cases),"host actual action path")
     require(next(c for c in cases if c["kind"]=="move")["seconds"]>=1.5,"host capture duration")
     return cases
@@ -220,7 +221,8 @@ class Scenario:
         raise RuntimeError("release/ground/stop not observed")
     def run(self,c):
         role=c["role"];w=self.wires[role];other="client" if role=="host" else "host"
-        host=self.scope=="UE_NATIVE_HOST_SMOKE"
+        host=self.scope in ("UE_NATIVE_HOST_SMOKE","UE_NATIVE_HOST_INPUT_ONLY")
+        if self.scope=="UE_NATIVE_HOST_INPUT_ONLY":require(c["capture"] is False,"input-only capture forbidden")
         before=self.states(role)
         if host:
             require(set(self.wires)=={"host"} and role=="host","host-only wire topology");assert_host(before)
@@ -357,7 +359,7 @@ def host_gate_summary(result,ready,planned):
         "host_ready":gate(ready,result["runtime_attempted"],"one actual host writer/full-ready and advancing draws"),
         "G2":gate(passed("move"),"move" in rows,"host-only actual local movement, key/action/Mover and release"),
         "G3":{"status":"NOT_RUN","scope":"MP peer/authority/convergence"},
-        "G4":gate(rows.get("move",{}).get("visual_status")=="PASS_SCOPED","move" in rows,"host viewport before/during/after decoded changed PNG"),
+        "G4":gate(rows.get("move",{}).get("visual_status")=="PASS_SCOPED",any(c["capture"] for c in planned) and rows.get("move",{}).get("visual_status") in ("FAIL","PASS_SCOPED"),"host viewport before/during/after decoded changed PNG"),
         "G5":gate(passed("negative") and passed("lease"),"negative" in rows or "lease" in rows,"host negative and expiry"),
         "G6":gate(ready and result.get("protected_match") is True,result["runtime_attempted"],"host writer/guard"),
         "G7":gate(ready and clean,result["runtime_attempted"],"host only resource/cleanup; MP NOT_RUN"),
