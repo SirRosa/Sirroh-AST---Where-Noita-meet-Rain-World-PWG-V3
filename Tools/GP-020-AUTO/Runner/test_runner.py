@@ -45,7 +45,11 @@ class Tests(unittest.TestCase):
         self.assertGreaterEqual(r["roles"]["host"]["startup_s"],.35)
         self.assertEqual(r["cases"][-1]["raw_status"],"FAIL")
         self.assertEqual(r["cases"][-1]["negative_gate"],"PASS")
-        self.assertEqual(read(runner.root/"case-intentional-negative.json")["oracle"]["oracle"],"MISMATCH")
+        negative=read(runner.root/"case-intentional-negative.json")
+        self.assertEqual(negative["oracle"]["oracle"],"MISMATCH")
+        print("expected-negative:",negative["raw_status"],negative["negative_gate"],negative["oracle"]["conditions"],flush=True)
+        print("resource-sample:",resources[0],flush=True)
+        self.assertTrue(all(x["os_creation_identity"] for x in r["roles"].values()))
         self.assertTrue(r["protected_match"])
     def test_real_exit(self):
         _,r=self.run_plan(plan("real-exit",{"host":"exit","client":"normal"}), "FAIL")
@@ -60,7 +64,29 @@ class Tests(unittest.TestCase):
             root,r=self.run_plan(plan("descendant",{"host":"descendant","client":"normal"}))
             self.assertTrue((root.root/"roles/host/1/descendant.json").is_file())
             self.assertIsNone(s.poll(),"unowned process killed")
+            _,failed=self.run_plan(plan("descendant-failure",{"host":"descendant","client":"normal"},[case("impossible",expected=rule(1000,2000))]),"FAIL")
+            self.assertIn("oracle mismatch",failed["error"]); self.assertIsNone(s.poll(),"unowned process killed during failure cleanup")
         finally:s.terminate();s.wait(timeout=5)
+    def test_lost_heartbeat(self):
+        # Actual fixture process, supervisor stops publishing after one heartbeat.
+        from ownership import Owned
+        run=self.base/"heartbeat-expiry";run.mkdir()
+        rr=run/"roles/host/1";rr.mkdir(parents=True);(rr/"auto-control").mkdir()
+        ident={"schema_version":1,"run_id":"heartbeat-expiry","attempt":1,"role":"host","nonce":"fixture-nonce","creation_id":"fixture-creation","commit":"a"*40,"build_id":"fixture","map":"fixture-only","seed":1,"scenario":"fixture"}
+        publish(rr/"launch.json",{"identity":ident,"behavior":"descendant"})
+        publish(run/"heartbeat-000001.json",{"run_id":ident["run_id"],"unix_ms":unix_ms()})
+        owner=Owned()
+        try:
+            proc=owner.launch(rr)
+            deadline=time.monotonic()+7
+            while owner.exited(proc) is None and time.monotonic()<deadline:time.sleep(.05)
+            self.assertEqual(owner.exited(proc),0)
+            self.assertIn("fixture_shutdown",(rr/"role.log").read_text())
+        finally:
+            result=owner.stop()
+        self.assertEqual(result["owned_remaining"],[]);self.assertEqual(result["cleanup_errors"],[])
+        publish(run/"result.json",{"scope":"fixture-heartbeat-expiry","status":"PASS",**result})
+        publish(run/"index.json",index(run));self.assertTrue(verify_index(run))
     def test_cancel(self):
         runner=Runner(plan("cancel-watchdog",{"host":"never","client":"normal"}),self.base)
         t=threading.Timer(.5,lambda:publish(runner.root/"cancel.request",{"cancel":True}))

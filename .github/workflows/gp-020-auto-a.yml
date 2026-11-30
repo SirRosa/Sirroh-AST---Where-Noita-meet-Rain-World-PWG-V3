@@ -29,6 +29,7 @@ jobs:
           set -o pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p "$AUTO_ARTIFACTS"
+          git apply --check Docs/Stages/GP-020-AUTO/A/B2-Ready-Seam.patch
           python --version
           python -m py_compile Tools/GP-020-AUTO/Runner/*.py
           python -m unittest discover -s Tools/GP-020-AUTO/Runner -p 'test_*.py' -v 2>&1 | tee "$AUTO_ARTIFACTS/tests.log"

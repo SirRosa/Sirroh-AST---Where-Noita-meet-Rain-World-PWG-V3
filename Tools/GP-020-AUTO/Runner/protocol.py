@@ -40,7 +40,7 @@ def match(record, identity):
 
 def state_validate(s,ident,root,prior=None):
     match(s,ident)
-    require(-250<=unix_ms()-s["unix_ms"]<=2000,"stale state")
+    require(type(s["unix_ms"]) is int and -250<=unix_ms()-s["unix_ms"]<=2000,"stale state")
     require(all(type(s.get(k)) is int and s[k]>=0 for k in ("seq","tick","pawn_epoch","ready_epoch")),"state counters")
     require(s["phase"]=="gameplay" and all(s.get(k) is True for k in ("possessed","input_enabled","local_owned","mapping_ready")),"not ready")
     require(s["player_id"]==ident["role"]+"-fixture" and s["pawn_id"]==s["player_id"]+":"+str(s["pawn_epoch"]),"pawn identity")
@@ -60,7 +60,7 @@ def command_reason(c,ident,s,last):
     try:
         match(c,ident)
         require(type(c.get("command_seq")) is int and c["command_seq"]>last,"replay")
-        require(c["expected_phase"]==s["phase"] and all(c[k]==s[k] for k in ("pawn_id","pawn_epoch","ready_epoch")),"stale epoch/phase")
+        require(c["expected_phase"]==s["phase"] and all(type(c[k]) is type(s[k]) and c[k]==s[k] for k in ("pawn_id","pawn_epoch","ready_epoch")),"stale epoch/phase")
         require(type(c["issued_unix_ms"]) is int and type(c["ttl_ms"]) is int and 0<c["ttl_ms"]<=MAX_TTL,"TTL bounds")
         require(-250<=unix_ms()-c["issued_unix_ms"]<=c["ttl_ms"],"expired")
         require(type(c["lease_ms"]) is int and 0<c["lease_ms"]<=MAX_LEASE,"lease bounds")
@@ -72,7 +72,7 @@ def command_reason(c,ident,s,last):
 
 def ack_validate(a,c,ident,s,slot):
     match(a,ident)
-    require(a["file_seq"]==slot and a["command_seq"]==c["command_seq"],"ACK sequence")
+    require(type(a["file_seq"]) is int and a["file_seq"]==slot and type(a["command_seq"]) is int and a["command_seq"]==c["command_seq"],"ACK sequence")
     require(all(a[k]==s[k] for k in ("pawn_id","pawn_epoch","ready_epoch")),"ACK epoch")
     require(type(a["accepted"]) is bool and isinstance(a["reason"],str) and type(a["observed_tick"]) is int and a["observed_tick"]>=s["tick"],"ACK schema")
     return a

@@ -7,12 +7,12 @@ from ownership import Owned
 BEHAVIORS={"normal","delay","exit","never","stale","wrong_nonce","descendant","mutate"}
 def validate(plan):
     require(set(plan)=={"schema_version","run_id","mode","sp_reason","profile","commit","ready_timeout_s","session_timeout_s","behaviors","cases"},"plan schema")
-    require(plan["schema_version"]==1 and plan["profile"]=={"input_backend":"fixture","display":"headless_logic","evidence":"none","persistence":"disabled"},"unsupported profile; native/physical denied")
+    require(type(plan["schema_version"]) is int and plan["schema_version"]==1 and plan["profile"]=={"input_backend":"fixture","display":"headless_logic","evidence":"none","persistence":"disabled"},"unsupported profile; native/physical denied")
     token(plan["run_id"]); require(re.fullmatch("[a-f0-9]{40}",plan["commit"]),"commit")
     roles=("host","client") if plan["mode"]=="mp" else ("standalone",)
     require(plan["mode"] in ("mp","sp") and (plan["mode"]=="mp" or bool(plan["sp_reason"])),"SP justification required")
     require(set(plan["behaviors"])==set(roles) and set(plan["behaviors"].values())<=BEHAVIORS,"role behavior")
-    require(0<plan["ready_timeout_s"]<=10 and plan["ready_timeout_s"]<plan["session_timeout_s"]<=60,"bounded timeout")
+    require(all(type(plan[k]) in (int,float) for k in ("ready_timeout_s","session_timeout_s")) and 0<plan["ready_timeout_s"]<=10 and plan["ready_timeout_s"]<plan["session_timeout_s"]<=60,"bounded timeout")
     require(isinstance(plan["cases"],list) and 1<=len(plan["cases"])<=16,"bounded cases")
     names=set()
     for c in plan["cases"]:
@@ -31,7 +31,7 @@ class Runner:
         self.roles=validate(plan); self.plan=plan
         base=clean_path(base); require(base.is_dir(),"existing disposable output parent required")
         self.root=child(base/token(plan["run_id"]),base); self.root.mkdir()
-        self.start=time.monotonic(); self.deadline=self.start+plan["session_timeout_s"]
+        self.start=time.monotonic(); self.cpu_start=time.process_time(); self.deadline=self.start+plan["session_timeout_s"]
         self.processes={};self.prior={};self.slots={};self.events=0
         self.result={"scope":"OS_PROCESS_FIXTURE_ONLY","UE_AST":"NOT_RUN","native_profile":"BLOCKED","plan":plan,"cases":[],"status":"FAIL","roles":{},"started_utc":utc()}
         self.owned=None; self.last_heartbeat=0; self.heartbeat_seq=0
@@ -63,7 +63,7 @@ class Runner:
         def attempt():
             paths=sorted((root/"auto-control").glob("state-*.json"))
             if not paths:return None
-            s=read(paths[-1]); prev=self.prior.get(r)
+            s=read(paths[-1]); require(paths[-1].name=="state-%06d.json"%s["seq"],"state filename sequence mismatch"); prev=self.prior.get(r)
             # Identity and freshness checked even for same sequence.
             state_validate(s,ident,root,None)
             if prev and s["seq"]==prev["seq"]:
@@ -125,7 +125,8 @@ class Runner:
             paths=[src/n for n in ("runner.py","fixture.py","protocol.py","ownership.py")]+[shared/n for n in ("core.py","b2_bridge.py","win.py")]
             hashes={p.name:digest(p) for p in paths}
             build_id=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()
-            publish(root/"preflight.json",{"scope":"fixture","source_commit":self.plan["commit"],"source_hashes":hashes,"build_id":build_id,
+            require(not os.environ.get("GITHUB_SHA") or os.environ["GITHUB_SHA"]==self.plan["commit"],"CI source commit mismatch")
+            publish(root/"preflight.json",{"scope":"fixture","source_commit":self.plan["commit"],"commit_provenance":"CI checkout verified by workflow" if os.environ.get("GITHUB_SHA") else "declared ref; verify checkout independently","source_hashes":hashes,"build_id":build_id,
                 "roles":self.roles,"max_roles":2,"resource_policy":"fixed role count + bounded wall time; no native memory budget claimed",
                 "protected_before":prior,"native_early_gate":"NOT_RUN","D2":"NOT_RUN"})
             self.owned=Owned()
@@ -140,10 +141,22 @@ class Runner:
                 started=time.monotonic();p=self.owned.launch(rr);ident["pid"]=p.pid
                 self.processes[r]=(p,rr,ident);self.slots[r]=0
                 self.result["roles"][r]={"pid":p.pid,"launch_mono":started,"creation_id":ident["creation_id"]}
-                publish(rr/"manifest.json",{**ident,"role_root":str(rr),"actual_creation_time":"NOT_RUN","scope":"fixture"})
+                # Exit-before-ready is evidence too; do not mask actual exit code
+                # by requiring OS creation metrics from a process that already exited.
+                sample=self.owned.sample(p)
+                identity={k:sample[k] for k in ("creation_filetime","creation_boot_ticks") if k in sample}
+                self.result["roles"][r]["os_creation_identity"]=identity or None
+                publish(rr/"manifest.json",{**ident,"role_root":str(rr),"os_creation_identity":identity or None,
+                    "expected_saved":str(rr/"Saved"),"expected_log":str(rr/"role.log"),"scope":"fixture"})
             for r in self.roles:
                 a=self.state(r);b=self.state(r,after_tick=a["tick"])
                 self.result["roles"][r]["startup_s"]=time.monotonic()-self.result["roles"][r]["launch_mono"]
+                sample=self.owned.sample(self.processes[r][0]); identity={k:sample[k] for k in ("creation_filetime","creation_boot_ticks") if k in sample}
+                require(bool(identity),"OS process creation identity unavailable")
+                prior_identity=self.result["roles"][r]["os_creation_identity"]
+                require(prior_identity is None or prior_identity==identity,"OS process identity changed")
+                self.result["roles"][r]["os_creation_identity"]=identity
+                publish(self.processes[r][1]/"ready-observed.json",{"os_creation_identity":identity,"state":b})
                 self.event("fixture_ready",role=r,seq=b["seq"])
             for c in self.plan["cases"]:
                 self.guard()
@@ -179,7 +192,7 @@ class Runner:
             except Exception as e:self.result.update(protected_match=False,integrity_error=str(e))
             if self.result["owned_remaining"] or self.result["cleanup_errors"] or not self.result["protected_match"]:
                 self.result["status"]="FAIL"
-            self.result.update(finished_utc=utc(),wall_s=time.monotonic()-self.start,controller_cpu_s=time.process_time(),manual_intervention_wait_s=0)
+            self.result.update(finished_utc=utc(),wall_s=time.monotonic()-self.start,controller_cpu_s=time.process_time()-self.cpu_start,manual_intervention_wait_s=0)
             publish(root/"result.json",self.result)
             publish(root/"index.json",index(root));verify_index(root)
         return self.result

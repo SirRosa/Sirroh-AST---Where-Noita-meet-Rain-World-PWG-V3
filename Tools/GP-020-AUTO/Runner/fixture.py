@@ -16,9 +16,13 @@ def main():
     def supervisor_alive():
         if os.name!="nt" and os.getppid()!=parent:return False
         paths=sorted(root.parents[2].glob("heartbeat-*.json"))
-        return bool(paths) and -250<=unix_ms()-read(paths[-1])["unix_ms"]<=2500
+        if not paths:return False
+        hb=read(paths[-1]);return hb["run_id"]==ident["run_id"] and -250<=unix_ms()-hb["unix_ms"]<=2500
+    def stop_requested():
+        path=ctrl/"stop.request"
+        return path.exists() and read(path)=={"run_id":ident["run_id"],"nonce":ident["nonce"]}
     if behavior=="never":
-        while supervisor_alive() and not (ctrl/"stop.request").exists():time.sleep(.05)
+        while supervisor_alive() and not stop_requested():time.sleep(.05)
         return 91
     saved=root/"Saved"; saved.mkdir()
     (saved/"fixture.txt").write_text("fixture writer",encoding="utf-8")
@@ -26,7 +30,7 @@ def main():
     start=time.monotonic(); player=ident["role"]+"-fixture"
     while time.monotonic()-start<120:
         now=time.monotonic()
-        if not supervisor_alive() or (ctrl/"stop.request").exists():
+        if not supervisor_alive() or stop_requested():
             if held:print("shutdown_release",held,flush=True)
             if p is not None:
                 p.terminate();p.wait(timeout=3)
