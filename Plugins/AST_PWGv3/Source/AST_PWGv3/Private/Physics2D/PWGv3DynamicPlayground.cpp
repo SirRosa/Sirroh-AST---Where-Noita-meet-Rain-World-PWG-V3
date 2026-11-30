@@ -20,6 +20,8 @@ namespace P=PWGv3Physics2D;
 namespace A=PWGv3MoverPhysics2D;
 DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #if PWGV3_WITH_BOX2D32
+#include "Backends/MoverNetworkPredictionLiaison.h"
+#include "NetworkPredictionWorldManager.h"
 #include "Physics2D/GP020D32/Runtime32.inl"
 #elif PWGV3_WITH_BOX2D
 namespace {
@@ -474,6 +476,28 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
     // Actual peer-local roots: not the replicated solver sample. Record frame/age
     // separately; do not call this a same-frame client prediction error.
     TArray<TSharedPtr<FJsonValue>> Roots;
+    const bool bDiag=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32Diagnostics"));
+    if(bDiag){
+        J->SetStringField(TEXT("np_observation_utc"),FDateTime::UtcNow().ToIso8601());
+        J->SetNumberField(TEXT("np_observation_monotonic_s"),FPlatformTime::Seconds());
+        if(const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>()){
+            const auto& T=NP->GetFixedTickState();const auto& I=T.Interpolation;
+            auto N=MakeShared<FJsonObject>();
+            N->SetNumberField(TEXT("pending_local_frame"),T.PendingFrame);
+            N->SetNumberField(TEXT("server_frame_offset"),T.Offset);
+            N->SetNumberField(TEXT("confirmed_local_frame"),T.ConfirmedFrame);
+            N->SetNumberField(TEXT("step_ms"),T.FixedStepMS);
+            N->SetNumberField(TEXT("step_real_ms"),T.FixedStepRealTimeMS);
+            N->SetNumberField(TEXT("interp_to_frame"),I.ToFrame);
+            N->SetNumberField(TEXT("interp_pct"),I.PCT);
+            N->SetNumberField(TEXT("interp_time_ms"),I.InterpolatedTimeMS);
+            N->SetNumberField(TEXT("latest_recv_ap_global_frame"),I.LatestRecvFrameAP);
+            N->SetNumberField(TEXT("latest_recv_sp_global_frame"),I.LatestRecvFrameSP);
+            N->SetNumberField(TEXT("configured_buffer_ms"),NP->GetSettings().FixedTickInterpolationBufferedMS);
+            N->SetNumberField(TEXT("configured_sim_proxy_lod"),int32(NP->GetSettings().SimulatedProxyNetworkLOD));
+            J->SetObjectField(TEXT("np_global"),N);
+        }
+    }
     if(const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>())for(const auto& PS:GS->PlayerArray){
         const auto* Pawn=PS?PS->GetPawn():nullptr;if(!Pawn)continue;
         const auto* M=Pawn->FindComponentByClass<UMoverComponent>();
@@ -481,6 +505,40 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
         O->SetNumberField(TEXT("player_id"),PS->GetPlayerId());O->SetNumberField(TEXT("role"),int32(Pawn->GetLocalRole()));
         O->SetNumberField(TEXT("x"),P.X);O->SetNumberField(TEXT("y"),P.Y);O->SetNumberField(TEXT("z"),P.Z);O->SetNumberField(TEXT("vx"),V.X);O->SetNumberField(TEXT("vz"),V.Z);
         O->SetNumberField(TEXT("observed_rep_sequence"),Sequence);O->SetNumberField(TEXT("local_world_s"),GetWorld()->GetTimeSeconds());O->SetNumberField(TEXT("server_clock_s"),GS->GetServerWorldTimeSeconds());
+        if(bDiag){
+            O->SetNumberField(TEXT("playerstate_ping_ms"),PS->GetPingInMilliseconds());
+            auto PutPose=[&](const TCHAR* Name,const FMoverSyncState& Sync){
+                auto N=MakeShared<FJsonObject>();
+                if(const auto* S=Sync.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>()){
+                    const FVector Q=S->GetLocation_WorldSpace();
+                    N->SetNumberField(TEXT("x"),Q.X);N->SetNumberField(TEXT("y"),Q.Y);N->SetNumberField(TEXT("z"),Q.Z);
+                }
+                if(const auto* Seed=Sync.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>()){
+                    N->SetNumberField(TEXT("seed_epoch"),Seed->Epoch);N->SetNumberField(TEXT("seed_world_frame"),Seed->Frame);
+                    N->SetNumberField(TEXT("seed_own_id"),Seed->OwnId);N->SetNumberField(TEXT("seed_body_count"),Seed->Bodies.Num());
+                }
+                O->SetObjectField(Name,N);
+            };
+            if(M){
+                PutPose(TEXT("mover_cached_sync"),M->GetSyncState());
+                O->SetNumberField(TEXT("mover_last_tick_frame"),M->GetLastTimeStep().ServerFrame);
+                if(const auto* C=M->GetUpdatedComponent()){
+                    const FVector Q=C->GetComponentLocation();
+                    O->SetNumberField(TEXT("updated_x"),Q.X);O->SetNumberField(TEXT("updated_y"),Q.Y);O->SetNumberField(TEXT("updated_z"),Q.Z);
+                }
+                if(const auto* C=M->GetPrimaryVisualComponent()){
+                    const FVector Q=C->GetComponentLocation();
+                    O->SetNumberField(TEXT("visual_x"),Q.X);O->SetNumberField(TEXT("visual_y"),Q.Y);O->SetNumberField(TEXT("visual_z"),Q.Z);
+                }
+            }
+            if(auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>()){
+                O->SetNumberField(TEXT("np_view_frame"),L->GetCurrentSimFrame());
+                O->SetNumberField(TEXT("np_view_time_ms"),L->GetCurrentSimTimeMs());
+                FMoverSyncState Pending,Presentation;
+                if(L->ReadPendingSyncState(Pending))PutPose(TEXT("np_pending_sync"),Pending);
+                if(L->ReadPresentationSyncState(Presentation))PutPose(TEXT("np_presentation_sync"),Presentation);
+            }
+        }
         Roots.Add(MakeShared<FJsonValueObject>(O));
     }
     J->SetArrayField(TEXT("actual_roots"),Roots);
