@@ -48,6 +48,7 @@ struct FPWGv3DynamicWorld {
     TArray<FPawn32> Pawns;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
     uint64_t Epoch=0,NextId=0;double BarrierWait=0;bool bReplayDone=false;
+    int32 FirstSharedNativeFrame=INDEX_NONE;uint64_t LastObservedTick=0;
     // Native asset activation is conditional on reviewed shared hook/payload capability.
     // No unsafe post-BeginPlay switch. Default scoped fixture uses solver primitives.
     TWeakObjectPtr<AActor> Pendulum,Payload;
@@ -87,9 +88,13 @@ struct FPWGv3DynamicWorld {
         const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         auto* Slot=Pawns.FindByPredicate([&](const FPawn32& V){return V.Pawn.Get()==Pn;});
         const int32 F=Params.TimeStep.ServerFrame;
-        if(!Slot||!C||!S||!Session||!Session->healthy()||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0||FMath::Abs(Params.TimeStep.StepMs-1000./60.)>1.2)return false;
+        auto Reject=[&](const TCHAR* Why){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE_DENY reason=%s pawn=%s native_frame=%d step_ms=%.3f app_frame=%llu resim=%d"),Why,*GetNameSafe(Pn),F,Params.TimeStep.StepMs,(unsigned long long)(Session?Session->tick():0),int32(Params.TimeStep.bIsResimulating));return false;};
+        if(!Slot||!C||!S||!Session||!Session->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0)return Reject(TEXT("context"));
+        // NP fixed tick floors 1000/60 to 16 integer ms for its Mover command.
+        // Its real clock accumulates 16.6667 ms. No variable-dt tolerance.
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||Params.TimeStep.StepMs!=16.)return Reject(TEXT("not_fixed_np_60"));
         const FVector Pos=S->GetLocation_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
-        if(Pos.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))return false;
+        if(Pos.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))return Reject(TEXT("pose_or_intent"));
         auto G=Solver->ground(Slot->Key);
         // Original GenerateMove owns proposed velocity. The adapter receives
         // support-relative intent; do not add support carry a second time.
@@ -97,17 +102,12 @@ struct FPWGv3DynamicWorld {
         if(!bActive)Target=0;
         const float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
         d32::Input In{Slot->Key,Target,Jump,bActive};
-        if(Slot->FirstNativeFrame==INDEX_NONE)Slot->FirstNativeFrame=F;
         const uint64_t Next=Session->tick()+1;
-        if(Slot->Submitted==Next){if(Slot->LastNativeFrame!=F||!(Slot->Input==In))return false;}
-        else{
-            if(Slot->LastNativeFrame!=INDEX_NONE&&F!=Slot->LastNativeFrame+1)return false;
-            // Each pawn's native frame numbering may have a different origin.
-            // Common activation fixes offset; every subsequent callback must
-            // produce exactly one input for the same shared application frame.
-            if(uint64_t(F-Slot->FirstNativeFrame+1)!=Next)return false;
-            Slot->LastNativeFrame=F;Slot->Submitted=Next;Slot->Input=In;
-        }
+        if(FirstSharedNativeFrame==INDEX_NONE)FirstSharedNativeFrame=F;
+        if(F<FirstSharedNativeFrame||uint64_t(F-FirstSharedNativeFrame+1)!=Next)return Reject(TEXT("not_common_native_frame"));
+        if(Slot->Submitted==Next)return Reject(TEXT("duplicate_native_callback"));
+        if(Slot->LastNativeFrame!=INDEX_NONE&&F!=Slot->LastNativeFrame+1)return Reject(TEXT("pawn_frame_gap"));
+        Slot->LastNativeFrame=F;Slot->Submitted=Next;Slot->Input=In;
         const auto Pose=Solver->pose(Slot->Key);
         Slot->CommittedFrame=int32(Session->tick());Slot->CommittedPosition=Vector32(Pose.p);
         R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
@@ -115,9 +115,24 @@ struct FPWGv3DynamicWorld {
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
-        R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;return true;
+        R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
+        // ALL callbacks return the last completed pose; only the last submitter
+        // advances the entire world AFTER constructing its own resolved tick.
+        // NP may execute multiple global frames per rendered frame.
+        bool Complete=true;for(const auto& V:Pawns)Complete&=V.Submitted==Next;
+        if(Complete){
+            const auto* GS=M.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+            if(!GS||uint64_t(GS->ReadyEpoch)+1!=Epoch||!StepCommon(*GS))return Reject(TEXT("common_step"));
+        }
+        return true;
     }
     bool Advance(const APWGv3SandboxGameState& GS,float Dt,float& Backlog){
+        if(!Session||!Session->healthy()||GS.PlayerArray.Num()!=Pawns.Num())return false;
+        if(Session->tick()!=LastObservedTick){LastObservedTick=Session->tick();BarrierWait=0;}
+        else BarrierWait+=Dt;
+        Backlog=float(BarrierWait*1000);return BarrierWait<.25;
+    }
+    bool StepCommon(const APWGv3SandboxGameState& GS){
         if(!Session||!Session->healthy()||GS.PlayerArray.Num()!=Pawns.Num())return false;
         uint64_t Next=Session->tick()+1;bool Ready=true;
         for(auto& V:Pawns){
@@ -127,8 +142,7 @@ struct FPWGv3DynamicWorld {
             if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // no dual authority; Ragdoll/traversal transfer remains explicit gate
             Ready&=V.Submitted==Next;
         }
-        if(!Ready){BarrierWait+=Dt;Backlog=float(BarrierWait*1000);return BarrierWait<.25;}
-        BarrierWait=0;Backlog=0;
+        if(!Ready)return false;
         d32::Frame Frame{Epoch,Next,Session->rev()};for(auto& V:Pawns)Frame.inputs.push_back(V.Input);
         // Bounded fixture telemetry: ordered pair list, no per-pawn solver step.
         PairSamples.clear();
@@ -139,6 +153,7 @@ struct FPWGv3DynamicWorld {
         for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
         if(!Session->advance(std::move(Frame),&DriveSamples,&PairSamples))return false;
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d"),(unsigned long long)Next,FirstSharedNativeFrame+int32(Next)-1,Pawns.Num());
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
         // Real owner journal replay probe, same inputs, no client-controlled correction.
         if(!bReplayDone&&Next==120&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ReplayProbe"))){
