@@ -1,6 +1,9 @@
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
+#if PWGV3_WITH_BOX2D
+#include "Physics2D/PWGv3Box2D.h"
+#endif
 #include "MoverSimulation.h"
 #include "KinematicActorSimulation.h"
 #include "DefaultMovementSet/Modes/SmoothWalkingMode.h"
@@ -19,7 +22,19 @@ DEFINE_LOG_CATEGORY_STATIC(LogPWGv3Physics2D,Log,All);
 namespace {
 const FName Walk(TEXT("Walking")),Fall(TEXT("Falling")),Slide(TEXT("Sliding"));
 const FName WrapperName(TEXT("PWGv3Physics2D_Walking"));
-bool OptIn(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
+bool WantsK(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
+bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));}
+bool OptIn(){return WantsK()||WantsS();}
+const P::IBackend* SelectBackend(){
+    if(WantsK()==WantsS())return nullptr; // exactly one immutable startup flag
+    if(WantsK())return &P::SandboxK();
+#if PWGV3_WITH_BOX2D
+    static const P::Box2DQueries S=[](){P::Box2DQueries X;check(X.Replace(1,P::SandboxFixture()));return X;}();
+    return &S;
+#else
+    return nullptr; // S must never silently fall back to K
+#endif
+}
 void Deny(const TCHAR* Reason){
     UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_DENY %s"),Reason);
     FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020Physics2D"));
@@ -55,9 +70,10 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
     const auto* Settings=M->FindSharedSettings<UCommonLegacyMovementSettings>();
     if(!Settings){Deny(TEXT("missing_native_settings"));return;}
-    const auto& Backend=P::SandboxK();
+    const auto* Backend=SelectBackend();
+    if(!Backend){Deny(TEXT("candidate_missing_or_ambiguous"));return;}
     const double T0=FPlatformTime::Seconds();
-    auto R=A::Resolve(Backend,Params,bWalking,FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1);
+    auto R=A::Resolve(*Backend,Params,bWalking,FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1);
     const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
     if(!R.bReady){
         UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f"),
@@ -86,8 +102,8 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     }
     // Bounded telemetry, generated from actual contact and committed sync state.
     if(Params.TimeStep.ServerFrame%15==0){
-        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_K_TICK pawn=%s role=%d frame=%d ms=%.2f x=%.3f z=%.3f vx=%.3f vz=%.3f inputvx=%.3f ground=%llu contacts=%u steps=%u us=%.3f"),
-            *GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_%s_TICK pawn=%s role=%d frame=%d ms=%.2f x=%.3f z=%.3f vx=%.3f vz=%.3f inputvx=%.3f ground=%llu contacts=%u steps=%u us=%.3f"),
+            WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
             (unsigned long long)R.Move.ground.key.id,R.Move.count,R.Substeps,Us);
     }
     // Visual reference only; collision is entirely planar data. Draw one
@@ -103,6 +119,7 @@ bool PWGv3PhysicsRuntime::IsInstalled(const UMoverComponent& Mover){
 }
 bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     if(!OptIn())return true;
+    if(!SelectBackend())return false;
     if(!Pawn||!IsInGameThread()||Mover.GetOwner()!=Pawn||Mover.IsBackendAsync())return false;
     if(IsInstalled(Mover))return true;
     // UE 5.8.1 exposes RegisterMovementMode on UMoverSimulation but not a
@@ -129,7 +146,7 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
         Adapter->SharedSettingsClasses=Originals[I]->SharedSettingsClasses;
         Adapter->GameplayTags=Originals[I]->GameplayTags;
         Sim->RegisterMovementMode({Names[I],Adapter,false});
-        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_INSTALL pawn=%s role=%d mode=%s original=%s"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),*Names[I].ToString(),*Originals[I]->GetClass()->GetPathName());
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_INSTALL backend=%s pawn=%s role=%d mode=%s original=%s"),WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),*Names[I].ToString(),*Originals[I]->GetClass()->GetPathName());
     }
     return IsInstalled(Mover);
 }
