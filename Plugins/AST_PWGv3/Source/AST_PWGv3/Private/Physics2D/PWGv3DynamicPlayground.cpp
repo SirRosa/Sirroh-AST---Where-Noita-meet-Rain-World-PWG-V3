@@ -324,11 +324,30 @@ APWGv3DynamicPlayground* APWGv3DynamicPlayground::Find(UWorld* W){
     if(W)for(TActorIterator<APWGv3DynamicPlayground> It(W);It;++It)return *It;
     return nullptr;
 }
+bool APWGv3DynamicPlayground::PrepareD32FixtureReset(const APWGv3SandboxGameState& GS){
+#if PWGV3_WITH_BOX2D32
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||NativeOnly()||!Requested())return true;
+    const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+    if(!IsInGameThread()||!HasAuthority()||!GS.HasAuthority()||GS.GetWorld()!=GetWorld()||!GM||!GM->IsGateOpen()||!GS.bFixtureReady)return false;
+    if(!bActive)return !Physics;
+    if(!Physics||ReadyEpoch!=GS.ReadyEpoch)return false;
+    try{if(!Physics->SealForFixtureReset())return false;}
+    catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESET_SEAL_FAIL %s"),UTF8_TO_TCHAR(E.what()));return false;}
+    // No more authoritative solver callbacks from this generation. The
+    // caller synchronously destroys/recreates pawns before another NP tick.
+    D32ClosedReadyEpoch=ReadyEpoch;bActive=false;Physics.Reset();
+    Samples.Reset();Sequence=BodyCount=ContactCount=0;StepUs=BacklogMs=0;
+    ForceNetUpdate();
+    return true;
+#else
+    return true; // unchanged K / 3.1.1 fixture lifecycle
+#endif
+}
 bool APWGv3DynamicPlayground::Activate(){
 #if PWGV3_WITH_BOX2D32
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||!Requested()||!HasAuthority()||bActive||bReference)return false;
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
-    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
+    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
     try{Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->Init(*this,*GS)){Physics.Reset();return false;}Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}
     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_INIT %s"),UTF8_TO_TCHAR(E.what()));Physics.Reset();return false;}
     bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();return true;

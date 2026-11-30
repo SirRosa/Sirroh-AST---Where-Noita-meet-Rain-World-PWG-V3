@@ -311,6 +311,14 @@ bool APWGv3SandboxGameState::BeginFixtureReset()
     FString Reason;
     if (!HasAuthority() || !bFixtureReady || bResetPending ||
         !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return false;
+#if PWGV3_WITH_BOX2D32
+    if (FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32")) &&
+        APWGv3DynamicPlayground::Requested() && !APWGv3DynamicPlayground::NativeOnly())
+    {
+        auto* Dynamic=APWGv3DynamicPlayground::Find(GetWorld());
+        if (!Dynamic || !Dynamic->PrepareD32FixtureReset(*this)) return false;
+    }
+#endif
     bFixtureReady = false;
     bResetPending = true;
     ForceNetUpdate();

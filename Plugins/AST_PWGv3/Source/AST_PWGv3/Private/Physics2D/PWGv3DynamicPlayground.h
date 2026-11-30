@@ -6,6 +6,7 @@
 #include "PWGv3DynamicPlayground.generated.h"
 class FJsonObject;
 class AGameModeBase;
+class APWGv3SandboxGameState;
 class AController;
 struct FPWGv3D32SyncState;
 struct FPWGv3DynamicWorld;
@@ -62,6 +63,8 @@ public:
     static bool NativeOnly();
     static APWGv3DynamicPlayground* Find(UWorld* World);
     bool Activate();
+    // Called only by the authority Sandbox reset admission, before pawn destruction.
+    bool PrepareD32FixtureReset(const APWGv3SandboxGameState& GS);
     bool SpawnNativeReference();
     bool IsReference() const{return bReference;}
     bool IsActive() const{return bActive;}
@@ -72,6 +75,7 @@ public:
 private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;
     FDelegateHandle D32LogoutHandle;
+    int32 D32ClosedReadyEpoch=INDEX_NONE;
     void OnD32Logout(AGameModeBase* Mode,AController* Exiting);
     UPROPERTY(Replicated) bool bActive=false;
     UPROPERTY(Replicated) bool bReference=false;

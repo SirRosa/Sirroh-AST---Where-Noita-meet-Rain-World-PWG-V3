@@ -15,5 +15,19 @@ int main(){
     auto after=s.hash();std::vector<uint64_t> hashes;bool replay=s.correct(31,{a,200,0,true},&hashes);
     gate("survivor continues and deterministic replay from new boundary",ok&&replay&&hashes.size()==35&&s.hash()==after&&w.bindingValid(a)&&w.bindingValid(prop));
     gate("no id resurrection",!s.advance({11,66,s.rev(),{{a,0,0,false}},{{Command::DynamicCircle,b,45,{0,0},{},true,{},50,1}}}));
+    auto sealHash=s.hash();std::vector<Event> closedEvents;
+    gate("reset rejects non-boundary without mutation",!s.seal(64,closedEvents)&&s.healthy()&&!s.closed()&&s.hash()==sealHash);
+    gate("reset seals completed generation without integrating",s.seal(65,closedEvents)&&s.closed()&&!s.healthy()&&s.tick()==65&&s.hash()==sealHash&&s.confirmedTick()==65);
+    Input old{};std::vector<Event> rejectedEvents;bool confirmRejected=false;
+    try{s.confirm(65);}catch(const std::invalid_argument&){confirmRejected=true;}
+    gate("sealed generation cannot advance, replay, retire, confirm or re-seal",
+        !s.advance({11,66,s.rev(),{{a,200,0,true}}, {}})&&!s.correct(65,{a,0,0,false})&&!s.recordedInput(65,a,old)&&!s.retire(65,{a},rejectedEvents)&&!s.seal(65,rejectedEvents)&&confirmRejected);
+    World fresh(12);Key freshFloor{12,1},freshPawn{12,2};
+    if(!fresh.box(freshFloor,{0,-50},{5000,50},0)||!fresh.capsule(freshPawn,{-400,140},30,80,80)||!fresh.setPawn(freshPawn))return 4;
+    Session next(fresh,12,{freshPawn});
+    gate("fresh generation rejects old epoch and recycled numeric identity",
+        !next.advance({11,1,next.rev(),{{a,200,0,true}}, {}})&&!next.advance({12,1,next.rev(),{{a,200,0,true}}, {}})&&next.tick()==0&&!fresh.valid(a)&&fresh.valid(freshPawn));
+    gate("fresh valid input advances only new generation",
+        next.advance({12,1,next.rev(),{{freshPawn,200,0,true}}, {}})&&next.tick()==1&&s.tick()==65);
     return fails?1:0;
 }

@@ -7,7 +7,7 @@ struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;bool operator==
 struct Frame{uint64_t epoch=0,tick=0,revision=0;std::vector<Input> inputs;std::vector<Command> mutations;};
 class Session{
     World& world;uint64_t epoch;std::vector<Key> players;std::deque<Frame> journal;
-    uint64_t confirmed=0;bool failed=false;size_t maxFrames=120;
+    uint64_t confirmed=0;bool failed=false,sealed=false;size_t maxFrames=120;
     bool valid(const Frame& f)const{
         if(f.epoch!=epoch||f.inputs.size()!=players.size()||f.mutations.size()>48)return false;
         for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return false;}
@@ -26,7 +26,8 @@ public:
         for(auto k:players)if(k.epoch!=epoch||!world.valid(k))throw std::invalid_argument("player key");
         if(!world.capture())throw std::runtime_error("initial snapshot");
     }
-    bool healthy()const{return !failed&&world.healthy();}
+    bool healthy()const{return !failed&&!sealed&&world.healthy();}
+    bool closed()const{return sealed;}
     bool advance(Frame f,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
         if(!healthy()||f.tick!=world.tick()+1)return false;
         std::sort(f.inputs.begin(),f.inputs.end(),[](auto a,auto b){return a.pawn.id<b.pawn.id;});
@@ -46,13 +47,21 @@ public:
         for(;it!=journal.end();++it){if(!apply(*it)){failed=true;return false;}if(replayHashes)replayHashes->push_back(world.stateHash());}
         return true;
     }
-    std::vector<Event> confirm(uint64_t t){if(t<confirmed||t>world.tick())throw std::invalid_argument("confirm");auto e=world.confirm(t);confirmed=t;return e;}
+    std::vector<Event> confirm(uint64_t t){if(sealed||t<confirmed||t>world.tick())throw std::invalid_argument("confirm");auto e=world.confirm(t);confirmed=t;return e;}
     bool retire(uint64_t at,const std::vector<Key>& keys,std::vector<Event>& events){
         if(!healthy()||at!=world.tick()||keys.empty()||keys.size()>=players.size())return false;
         for(auto k:keys)if(std::find(players.begin(),players.end(),k)==players.end())return false;
         if(!world.retirePawns(at,keys,events)){if(!world.healthy())failed=true;return false;}
         std::erase_if(players,[&](auto k){return std::find(keys.begin(),keys.end(),k)!=keys.end();});
         confirmed=at;journal.clear();return true;
+    }
+    // An authorized fixture reset seals this session at the last completed
+    // common frame. No integration step and no reuse of its command journal.
+    bool seal(uint64_t at,std::vector<Event>& events){
+        if(!healthy()||at!=world.tick())return false;
+        events=confirm(at);
+        journal.clear();sealed=true;
+        return true;
     }
     uint64_t confirmedTick()const{return confirmed;}
     bool recordedInput(uint64_t t,Key pawn,Input& out)const{for(auto& f:journal)if(f.tick==t)for(auto& i:f.inputs)if(i.pawn==pawn){out=i;return true;}return false;}

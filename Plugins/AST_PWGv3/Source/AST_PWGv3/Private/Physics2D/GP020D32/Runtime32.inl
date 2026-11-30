@@ -72,6 +72,13 @@ struct FPWGv3DynamicWorld {
         for(auto* PS:Players){
             auto* Pn=PS->GetPawn();auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
             if(!Pn||!M||!C||!Pn->HasAuthority()||!Pn->GetController()||M->IsBackendAsync()||C->IsSimulatingPhysics()||FMath::Abs(Pn->GetActorLocation().Y)>.1||M->GetVelocity().Size()>3||!C->GetUpVector().Equals(FVector::UpVector,.001))return false;
+            const auto* Native=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            const auto* SandboxPS=Cast<APWGv3SandboxPlayerState>(PS);
+            if(!SandboxPS||SandboxPS->PawnEpoch<=0||!Native||Native->GetLocation_WorldSpace().ContainsNaN()||
+                !Native->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)){
+                UE_LOG(LogGP020C,Warning,TEXT("GP020D32_ACTIVATION_DENIED native_pose_or_identity pawn=%s epoch=%d sync_z=%.6f root_z=%.6f"),*GetNameSafe(Pn),SandboxPS?SandboxPS->PawnEpoch:INDEX_NONE,Native?Native->GetLocation_WorldSpace().Z:0.,C->GetComponentLocation().Z);
+                return false;
+            }
             if(Pawns.ContainsByPredicate([&](const FPawn32& V){return V.PlayerId==PS->GetPlayerId();}))return false;
             auto Key=NewKey();if(!Solver->capsule(Key,Plane32(C->GetComponentLocation()),C->GetScaledCapsuleRadius(),C->GetScaledCapsuleHalfHeight(),80)||!Solver->setPawn(Key))return false;
             FPawn32 V;V.Pawn=Pn;V.PlayerState=PS;V.bLocal=Pn->IsLocallyControlled();V.Key=Key;V.PlayerId=PS->GetPlayerId();V.Input.pawn=Key;Pawns.Add(V);Keys.push_back(Key);
@@ -105,6 +112,15 @@ struct FPWGv3DynamicWorld {
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_LOGOUT_BOUNDARY frame=%llu revision=%llu players=%d confirmed_events=%d"),(unsigned long long)At,(unsigned long long)Session->rev(),Pawns.Num(),int32(Events.size()));
         return true;
     }
+    bool SealForFixtureReset(){
+        if(!Session||!Session->healthy()||!PendingRetire.empty())return false;
+        const auto At=Session->tick();
+        for(const auto& V:Pawns)if(V.Submitted>At)return false;
+        std::vector<d32::Event> Events;
+        if(!Session->seal(At,Events))return false;
+        UE_LOG(LogGP020C,Display,TEXT("GP020D32_RESET_SEAL epoch=%llu app_frame=%llu players=%d confirmed_events=%d"),(unsigned long long)Epoch,(unsigned long long)At,Pawns.Num(),int32(Events.size()));
+        return true;
+    }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
         if(bNativeRequested)return false; // no cold reconstruction of native joints
         Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);
@@ -120,6 +136,8 @@ struct FPWGv3DynamicWorld {
         const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         const int32 F=Params.TimeStep.ServerFrame;
         auto Reject=[&](const TCHAR* Why){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE_DENY reason=%s pawn=%s native_frame=%d step_ms=%.3f app_frame=%llu resim=%d"),Why,*GetNameSafe(Pn),F,Params.TimeStep.StepMs,(unsigned long long)(Session?Session->tick():0),int32(Params.TimeStep.bIsResimulating));return false;};
+        const auto* CurrentGS=M.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        if(!CurrentGS||!CurrentGS->bFixtureReady||uint64_t(CurrentGS->ReadyEpoch)+1!=Epoch)return Reject(TEXT("stale_fixture_epoch"));
         if(!ApplyPendingRetire())return Reject(TEXT("logout_boundary"));
         auto* Slot=Pawns.FindByPredicate([&](const FPawn32& V){return V.Pawn.Get()==Pn;});
         if(!Slot||!C||!S||!Session||!Session->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0)return Reject(TEXT("context"));

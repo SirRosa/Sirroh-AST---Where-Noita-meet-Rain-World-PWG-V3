@@ -19,6 +19,10 @@
 #include "Misc/Parse.h"
 #include "UObject/UnrealType.h"
 #include "HAL/PlatformTime.h"
+#if PWGV3_WITH_BOX2D32
+#include "Backends/MoverNetworkPredictionLiaison.h"
+#include "NetworkPredictionWorldManager.h"
+#endif
 
 namespace P=PWGv3Physics2D;
 namespace A=PWGv3MoverPhysics2D;
@@ -84,6 +88,27 @@ UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
     return FindObjectFast<UPWGv3PlanarMode>(const_cast<UMoverComponent*>(&Mover),Name);
 }
 FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
+#if PWGV3_WITH_BOX2D32
+// Log actual native initialization and NP views. Read-only; never manufacture a
+// spawn transform or overwrite a pending state to make the physics gate pass.
+void D32Bootstrap(const TCHAR* Where,UMoverComponent& M,const FMoverDefaultSyncState* Start,int32 Frame){
+    if(!Dynamic()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32Diagnostics")))return;
+    auto* Pn=Cast<APawn>(M.GetOwner());if(!Pn)return;
+    const auto* GS=GameState(M);const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+    auto* L=Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+    FMoverSyncState Pending,Presentation;
+    const auto* Cached=M.GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const bool bPending=L&&L->ReadPendingSyncState(Pending),bPresentation=L&&L->ReadPresentationSyncState(Presentation);
+    const auto* P=bPending?Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* V=bPresentation?Presentation.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* NP=M.GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+    const auto* T=NP?&NP->GetFixedTickState():nullptr;
+    auto Pose=[](const FMoverDefaultSyncState* S){return S?S->GetLocation_WorldSpace().ToString():FString(TEXT("missing"));};
+    const FString Root=Pn->GetActorLocation().ToString(),Updated=M.GetUpdatedComponent()?M.GetUpdatedComponent()->GetComponentLocation().ToString():FString(TEXT("missing"));
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_BOOT where=%s pawn=%s role=%d player=%d pawn_epoch=%d ready_epoch=%d ready=%d frame=%d view=%d pending=%d offset=%d confirmed=%d latest_ap=%d latest_sp=%d interp=%d root=(%s) updated=(%s) start=(%s) cached=(%s) pending_pose=(%s) presentation=(%s)"),
+        Where,*GetNameSafe(Pn),int32(Pn->GetLocalRole()),PS?PS->GetPlayerId():INDEX_NONE,PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,GS&&GS->bFixtureReady,Frame,L?L->GetCurrentSimFrame():INDEX_NONE,T?T->PendingFrame:INDEX_NONE,T?T->Offset:INDEX_NONE,T?T->ConfirmedFrame:INDEX_NONE,T?T->Interpolation.LatestRecvFrameAP:INDEX_NONE,T?T->Interpolation.LatestRecvFrameSP:INDEX_NONE,T?T->Interpolation.ToFrame:INDEX_NONE,*Root,*Updated,*Pose(Start),*Pose(Cached),*Pose(P),*Pose(V));
+}
+#endif
 }
 bool FPWGv3PlanarSyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
@@ -231,6 +256,9 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
 #if PWGV3_WITH_BOX2D32
     FPWGv3D32SyncState D32Seed;
     const auto* D32Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+    // A closed generation may not silently turn an old authoritative D32
+    // sync state into a speculative K tick, including after a failed reset.
+    if(Dynamic()&&D32Prior&&M->GetOwner()->HasAuthority()&&!bAuthorityWorld){Deny(TEXT("retired_authority_seed"));return;}
     if(bAuthorityWorld){
         if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed)){Deny(TEXT("dynamic_resolve_failed"));return;}
     }else if(Dynamic()&&D32Prior&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
@@ -249,6 +277,9 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     }
     const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
     if(!R.bReady){
+#if PWGV3_WITH_BOX2D32
+        D32Bootstrap(TEXT("resolve_fail"),*M,StartPose,Params.TimeStep.ServerFrame);
+#endif
         UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f world_ms=%.3f event_ms=%.3f prior_revision=%d prior_end_ms=%.3f frame=%d resim=%d start_z=%.6f"),
             *ModeName.ToString(),R.Move.valid,R.Move.initialOverlap,R.Move.iterationLimit,Params.TimeStep.StepMs,WorldTime*1000.,StartTime*1000.,Clock.Revision,Clock.EndWorldMs,Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating),StartPose?StartPose->GetLocation_WorldSpace().Z:0.);
         Deny(TEXT("resolve_failed"));return;
@@ -352,6 +383,9 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
         Sim->RegisterMovementMode({Names[I],Adapter,false});
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_INSTALL backend=%s pawn=%s role=%d mode=%s original=%s"),WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),*Names[I].ToString(),*Originals[I]->GetClass()->GetPathName());
     }
+#if PWGV3_WITH_BOX2D32
+    D32Bootstrap(TEXT("install"),Mover,nullptr,INDEX_NONE);
+#endif
     return IsInstalled(Mover);
 }
 
