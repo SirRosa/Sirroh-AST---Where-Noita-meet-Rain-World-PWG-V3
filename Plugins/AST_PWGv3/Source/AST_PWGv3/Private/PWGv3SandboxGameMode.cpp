@@ -514,7 +514,7 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
     if(!GS||!GS->bFixtureReady||GS->PhysicsFixtureStartMs!=0||GS->PlayerArray.Num()!=2)return false;
     // One scoped mutation, both actual authoritative pawns on the flat
     // runway away from all changed edges. No client-authorized geometry.
-    for(const auto* PS:GS->PlayerArray){
+    for(const auto& PS:GS->PlayerArray){
         const auto* P=PS?PS->GetPawn():nullptr;
         const auto* M=P?P->FindComponentByClass<UCharacterMoverComponent>():nullptr;
         if(!P||!P->HasAuthority()||!M||!M->IsOnGround()||
