@@ -1,0 +1,349 @@
+{
+  "build": {
+    "candidate_count": 68,
+    "delta_count": 33,
+    "dll": "72156e78f387e1204280a6756509a70a8c83a6db62a4c9fb04962aab68adc94b",
+    "error": null,
+    "exit": 0,
+    "receipt": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+    "restore": {
+      "C": 66,
+      "changed": 33,
+      "dll": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+      "idle": true,
+      "missing": 0,
+      "new": 2,
+      "originals": 2984,
+      "protected_match": true,
+      "status": "PASS"
+    },
+    "rules_refresh": {
+      "rules_before_mtime": 1796030658417057000,
+      "source_mtime": 1796036997687404300,
+      "source_sha256": "16b9ee5afaf2b57142438adfb055ca9bc9978d2946bd8255aa89722db37d2ad6"
+    },
+    "seconds": 20.703000000008615,
+    "source_fix_sha256": "2dc0f8da0cf37488a27c0a917f1ed26a0cf3c44c431a12889017cf38ea6cb9bf"
+  },
+  "evidence_sha256": {
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\GP-010-B\\events.jsonl": "6fdacc7b81ba55ac0d398e30395978f88469d07e84d55b4a475fff77665c9bbe",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\GP-010-B\\index.json": "85cdb3386fbe130e2bfa80c53208ca72c4359ab840698d524546b033cc39f8d9",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\GP-010-B\\roles\\client\\1\\UE.log": "49870171b16eb4c4c6668384e739c9e070dc36f5c86f7158ecb52fcaff9867bd",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\GP-010-B\\roles\\host\\1\\UE.log": "7dbdd894a911c61c1711011910b814cb99913e68901b860871517c260d3f5c93",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\GP-010-B\\roles\\host\\1\\auto-control\\proof.json": "b9048db56fdebc46056c5e7d664d20b2a5f7d2146228af241c3f46020773bf26",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\GP-010-D\\preprobes\\index.json": "4904e4098ffe6285a24a3b53bb5553f5619313451f45c4cf47ac8927251c02bf",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\game-review\\approval.json": "77feb89b7d15c09826010e5f02453e4b3e3738fe89942b906c397b1916fb1148",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\game-review\\config.json": "852b246d804ed0effaad7ab918434d605400be558260545ec926daf5187a10a9",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\preprobe-review\\approval.json": "d97dff2be1c51a4b98310eaf2fb4ce317d9217b009ff461c5c7d4b24aeae9279",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P04\\preprobe-review\\config.json": "4915892047b4f2888ab4a20d82d490b60616c9321c259e1e5c36c2fe440170f3",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-build\\build.log": "f4db1356670e1e584950408f398e3ff66cde12978d45c2b1e19780a68bedab9e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-build\\restore.json": "a3e841876d53c6456e128c52b507b63ec08842957ab2bf91c119349ac342c10c",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-build\\result.json": "7379b28bf85c82eb9e84e850adc745b9fba319b3f3fffe57e385c92f728e1b30",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-transaction\\game-request.json": "a33c7fbca20e2807f39443efcd7f388965e92e0afed332d473a6fa0920158118",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-transaction\\game-summary.json": "81e9f8bb119c5df04cf0c743398da5b82bf522f6e16fbccef6f93c8c8b99cee0",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-transaction\\preprobe-summary.json": "da927ac2bd7d190d852135dc8b7f7cf83ef90704be5d961a4a45f909f5c56581",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-transaction\\restore.json": "c2005841ce962f7697d95ca4b0354fae781d611825c8669ec7de2a869e14169e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04-transaction\\result.json": "2181d983c54dc1b05a08ff74839f40f7f808583626e322ac773573e39f0400e4",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\backup-paths.json": "b6a826eec3fb684bf77b08ffa3e8b8778f9f2d94790891c92828446cc03d819d",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\build.log": "5e72a4c399bdbec615941a0ad06b79893f9be7d56380e213c80d4bb66d33543a",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\candidate-manifest.json": "8ae7a3aff8149024988f41571860f37a17ec66ea958552fb4ae0351c6dd6b11f",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\delta.json": "732d8a54e0066e5efa4375a4dbc69a10bada46e0b76b19cdd4e8eab3327b8730",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\preimages.json": "f5af8683a17ba5d90537f074108ab12562c011ce20f7f67d2a7105c5355e741f",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\restore.json": "163a959f1078841bd919d9f11ac445d253d65211b67d4e69001289d41750616e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\result.json": "f4f8e65fe471e928bf3eadf6710ade41a2c09cb57a945941ecdf3819ac589cd1",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P04B-build\\rules-refresh.json": "ce76b806357bd6cd7241c80d4fef64ac69b5abdcddba9ab3932fe684a3c7c14c"
+  },
+  "first_build": {
+    "error": "build exit 6",
+    "exit": 6,
+    "restore": {
+      "C": 66,
+      "changed": 51,
+      "dll": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+      "idle": true,
+      "missing": 1,
+      "new": 2,
+      "originals": 2984,
+      "protected_match": true,
+      "status": "PASS"
+    }
+  },
+  "game": {
+    "admission": [
+      {
+        "already_owned": 0,
+        "available_bytes": 18187206656,
+        "commit_headroom_bytes": 28606099456,
+        "commit_limit_bytes": 47089512448,
+        "committed_bytes": 18483412992,
+        "role": "host"
+      },
+      {
+        "already_owned": 11496153088,
+        "available_bytes": 7555072000,
+        "commit_headroom_bytes": 16778952704,
+        "commit_limit_bytes": 47089512448,
+        "committed_bytes": 30310559744,
+        "role": "client"
+      }
+    ],
+    "cases": 0,
+    "error": "owned process exited: host 1",
+    "exit_codes": {
+      "988": 1,
+      "4452": 1
+    },
+    "focus": {
+      "audit_gate_passed": false,
+      "audit_healthy": false,
+      "cleanup_ok": true,
+      "continuity": "NOT_VERIFIED_AUDIT_FAILED",
+      "continuity_case_ids": [],
+      "dropped_observations": 0,
+      "event_counts": {
+        "foreground_event": 0,
+        "foreground_left_owned": 0,
+        "foreground_poll": 0,
+        "show_event": 0,
+        "visible_top_level": 0
+      },
+      "exposure": "UNKNOWN",
+      "failure_with_observations": false,
+      "fault": "independent resource guard",
+      "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+      "observation_count": 0,
+      "policy": "observed_focus_tolerated",
+      "policy_compliant": null,
+      "policy_violation": null,
+      "repeated_visible_spans": []
+    },
+    "gate_open": true,
+    "gates": {
+      "G1": {
+        "scope": "paired native readiness, policy-aware passive audit and owned cleanup",
+        "status": "FAIL"
+      },
+      "G2": {
+        "scope": "selected observed AST cases only",
+        "status": "NOT_RUN"
+      },
+      "G3": {
+        "scope": "selected MP peer/authority/convergence only",
+        "status": "NOT_RUN"
+      },
+      "G4": {
+        "scope": "decoded viewport frames/metadata; animation interpretation NOT_RUN",
+        "status": "NOT_RUN"
+      },
+      "G5": {
+        "scope": "selected negative and lease cases, forced termination distinct",
+        "status": "NOT_RUN"
+      },
+      "G6": {
+        "scope": "actual B2 writer guard and protected inventory; persistence NOT_RUN",
+        "status": "FAIL"
+      },
+      "G7": {
+        "scope": "process CPU/RAM/private commit and timing; VRAM/native frame p95 NOT_RUN",
+        "status": "FAIL"
+      },
+      "G8": {
+        "scope": "physical runtime unchanged/not re-run",
+        "status": "NOT_RUN"
+      },
+      "focus": {
+        "audit_gate_passed": false,
+        "audit_healthy": false,
+        "cleanup_ok": true,
+        "continuity": "NOT_VERIFIED_AUDIT_FAILED",
+        "continuity_case_ids": [],
+        "dropped_observations": 0,
+        "event_counts": {
+          "foreground_event": 0,
+          "foreground_left_owned": 0,
+          "foreground_poll": 0,
+          "show_event": 0,
+          "visible_top_level": 0
+        },
+        "exposure": "UNKNOWN",
+        "failure_with_observations": false,
+        "fault": "independent resource guard",
+        "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+        "observation_count": 0,
+        "policy": "observed_focus_tolerated",
+        "policy_compliant": null,
+        "policy_violation": null,
+        "repeated_visible_spans": []
+      }
+    },
+    "guard_cpu_sum_ms": 88187.5,
+    "guard_samples": 139,
+    "guard_wall_sum_ms": 82372.2795000067,
+    "min_commit_headroom_sampled": 13485314048,
+    "min_physical_available_sampled": 4878442496,
+    "owned_remaining": [],
+    "peak_aggregate_root_private": 14665572352,
+    "peak_private_by_role": {
+      "client": 3169415168,
+      "host": 11496607744
+    },
+    "peak_rss_by_role": {
+      "client": 3018993664,
+      "host": 8942084096
+    },
+    "protected_match": true,
+    "resource_samples": 215,
+    "states": {
+      "client": {
+        "state": "NOT_PUBLISHED"
+      },
+      "host": {
+        "auto_native": {
+          "attempt": 1,
+          "display": "offscreen_rendered",
+          "draw_count": 4162,
+          "fault": false,
+          "frame": 4163,
+          "held_count": 0,
+          "injection_layer": "game_viewport_fkey",
+          "input_backend": "native_key",
+          "last_command_seq": 0,
+          "last_controller_route_observed": false,
+          "last_dispatch_seq": 0,
+          "last_reason": "",
+          "last_viewport_handled": false,
+          "slate_offscreen": true
+        },
+        "fixture_ready": true,
+        "game_instance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C",
+        "grounded": true,
+        "imc_active": true,
+        "input_enabled": true,
+        "legacy_actor_count": 0,
+        "pawn_class": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "peers": 1,
+        "phase": "gameplay",
+        "physical_probe": true,
+        "position_cm": {
+          "x": -960,
+          "y": 0,
+          "z": 115
+        },
+        "possessed": true,
+        "render_profile": {
+          "r.DynamicRes.OperationMode": 0,
+          "r.ScreenPercentage": 100,
+          "scalability_resolution_quality": 100,
+          "settings": {
+            "max_fps": 0,
+            "quality": 3,
+            "resolution": "1280x720",
+            "rhi": "D3D12",
+            "vsync": 0
+          },
+          "window_mode": 2
+        },
+        "seq": 586,
+        "sha256": "8f61946a9bec2a6a6214e4551865c0ec82f48fe6c3392a19620a7c4e1f79d34f"
+      }
+    },
+    "status": "FAIL",
+    "wall_s": 175.5
+  },
+  "preprobe": {
+    "audit": {
+      "audit_gate_passed": true,
+      "audit_healthy": true,
+      "cleanup_ok": true,
+      "continuity": "NOT_RUN_COMMANDLET",
+      "continuity_case_ids": [],
+      "dropped_observations": 0,
+      "event_counts": {
+        "foreground_event": 0,
+        "foreground_left_owned": 0,
+        "foreground_poll": 0,
+        "show_event": 0,
+        "visible_top_level": 0
+      },
+      "exposure": "NONE_OBSERVED",
+      "failure_with_observations": false,
+      "fault": null,
+      "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+      "observation_count": 0,
+      "policy": "observed_focus_tolerated",
+      "policy_compliant": true,
+      "policy_violation": null,
+      "repeated_visible_spans": []
+    },
+    "protected_match": true,
+    "roles": {
+      "client": {
+        "archive_count": 6,
+        "audit_sha256": "be12cbd99cccf8df78efe747474d4b15f82a5888278d41ac2ada39a18accc790",
+        "checks": {
+          "delete": true,
+          "load": true,
+          "payload": true,
+          "save": true
+        },
+        "drain_final": 0,
+        "drain_first": 3,
+        "drain_samples": 22,
+        "exit": 0,
+        "min_commit_headroom": 26625421312,
+        "payload_sha256": "453e3f9a44b0b47c2a408c8e74a7850e51185f533d2ceb55beda5c231f3a68e5",
+        "payload_size": 2206,
+        "peak_private": 1843417088,
+        "peak_rss": 2021752832,
+        "pid": 26608,
+        "result_sha256": "7f3a152f89aa751c2df9fc685be7d882cb148063a366c8826afdf9dba1be0149",
+        "samples": 49,
+        "verified_sha256": "7cac9ecaf1f47d36ba9e76032ec910419de5eae8daf89d8fc94f1a37dfa8523d"
+      },
+      "host": {
+        "archive_count": 6,
+        "audit_sha256": "bbd7e0596e39ed3712d12dbef516fc9816d166fb22f74e0fcee7c003b3683b69",
+        "checks": {
+          "delete": true,
+          "load": true,
+          "payload": true,
+          "save": true
+        },
+        "drain_final": 0,
+        "drain_first": 3,
+        "drain_samples": 21,
+        "exit": 0,
+        "min_commit_headroom": 26681458688,
+        "payload_sha256": "81cd384cb554c0caf1d0e4d0e037d06308383140a18d2e4f47e60e6346f65c76",
+        "payload_size": 2206,
+        "peak_private": 1837531136,
+        "peak_rss": 2016555008,
+        "pid": 7820,
+        "result_sha256": "44d473b316635c05fe72d51c365817a7ce4af8ec22d972323669db194bf327dd",
+        "samples": 220,
+        "verified_sha256": "06fd1294dd4de44f99be2aba60f3cb96cc8d1aae87a74964e0a16231778f7a31"
+      }
+    },
+    "seconds": 115.31299999999464,
+    "status": "COMPLETE_SCOPED"
+  },
+  "restore": {
+    "Box2D": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+    "C_count": 66,
+    "DLL": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "affected_count": 7,
+    "generated_metadata_diff": {},
+    "idle": true,
+    "protected_match": true,
+    "status": "PASS"
+  },
+  "task": "GP-020-AUTO-P04",
+  "status": "PARTIAL_BLOCKED_RUNTIME_RESOURCE",
+  "compiled_source": "80847f33dc045ce9f9f9e11822f05cb2b9a9ed49",
+  "tested_runner": "eeeda0cffb6274a1b52d15592a8da4dd5d0d2c82",
+  "assignment": "10abc9ff6d92fe14867e7de2ca7cc9b1977bd7f9",
+  "slot": "RELEASED",
+  "desktop": "DENIED",
+  "delivery_summary_sha256": "e587ca7e7e5d9cfd385eca25eebd023fbb9fb539e7e28590df46639823bd7e3e",
+  "native_fix_gate_verified": true
+}
