@@ -1,0 +1,21 @@
+AUTO-S — redacted raw CI log excerpts and independently rehashed archive index
+Run 46374278498 / job 141698017811 / tested 8a99cfa4fa674d676384f9447a592adde6e3092a
+2026-11-30T07:30:58.5269653Z PASS gait exact 12 assertions; Python 3.12.10 Pillow 11.3.0
+2026-11-30T07:30:58.5306490Z PASS default denial and invalid station
+2026-11-30T07:31:10.6392466Z PASS owned cleanup, station released, unowned sentinel survives
+TimeoutError: child.json
+Run 46374441742 / job 141698550944 / tested dd65588319e223f622d40f828cf9a502e1485a33
+2026-11-30T07:32:13.8593069Z PASS gait exact 12 assertions; Python 3.12.10 Pillow 11.3.0
+2026-11-30T07:32:13.8632549Z PASS default denial and invalid station
+2026-11-30T07:32:14.0303968Z PASS owned cleanup, station released, unowned sentinel survives
+RuntimeError: private child exited early: 1 (hex 0x1)
+Run 46374765928 / job 141699593706 / tested 501c6044bb1653eaae67af12562eb0c99b38328b
+2026-11-30T07:34:44.6330338Z auto_s_child.cpp
+2026-11-30T07:35:00.9758906Z PASS gait exact 12 assertions; Python 3.12.10 Pillow 11.3.0
+2026-11-30T07:35:00.9803816Z PASS default denial and invalid station
+2026-11-30T07:35:01.1249366Z PASS owned cleanup, station released, unowned sentinel survives
+RuntimeError: private child exited early: 3221225794 (hex 0xc0000142)
+Final raw result: original WinSta0/Default visible=true, session=2, token_elevated=true; helper AST_AUTO_S_d0ab81ab1a851380e4bc1a53/Desk_92e9f37661348909bd38da1f visible=false, noninheritable; station ACL protected exact 2 ACE mask 0x2012b, desktop mask 0x200c7; suspended.json job_member=true exact lpDesktop; child pid=4216 exit=3221225794; helper exit=1 by owned Job cleanup; cleanup_errors=[], owned_remaining=[], owned_events=[], audit fault=null, poll_samples=4, thread_stopped=true; station_released=true, sentinel_survived=true; status=FAIL. Archive contains no child/descendant identity or child-window/private-event files. No deliberate window attempt.
+Run 46374278498 | artifact 15355154320 | 1735 bytes | sha256 dc728b04962a696d87aae62077c64009611ea92d13b524929569ba677443e2db | downloaded and rehashed MATCH | https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46374278498
+Run 46374441742 | artifact 15356795153 | 1988 bytes | sha256 5a79203bea9fabeba4c14f7f77a50226ac3947637f71e11bfea20f4042cbc209 | downloaded and rehashed MATCH | https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46374441742
+Run 46374765928 | artifact 15356311106 | 1999 bytes | sha256 533420dd7543cc77f18fc74b1c762b457d30c0fceeaaab98f76bc781d4259d5d | downloaded and rehashed MATCH | https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46374765928
