@@ -60,7 +60,7 @@ GPBRef gpb_capsule(GPBWorld*w,uint64_t id,GPBVec c,float r,float h,float frictio
 }
 GPBRef gpb_replace_segment(GPBWorld*w,GPBRef r,GPBVec a,GPBVec b){
  auto s=shape(w,r);if(!s||!s->segment||!segment_ok(a,b)||r.revision==UINT32_MAX)return {};
- b2Segment seg{v(a),v(b)};b2Shape_SetSegment(s->native,&seg);return ++s->ref.revision,s->ref;
+ b2Segment seg{v(a),v(b)};b2Shape_SetSegment(s->native,&seg);++s->ref.revision;return s->ref;
 }
 int gpb_remove(GPBWorld*w,GPBRef r){auto s=shape(w,r);if(!s)return 0;b2DestroyShape(s->native,true);w->shapes.erase(r.id);return 1;}
 int gpb_valid(GPBWorld*w,GPBRef r){return shape(w,r)!=nullptr;}
@@ -103,5 +103,19 @@ int gpb_contacts(GPBWorld*w,uint64_t id,GPBContact*out,int cap){
  for(int i=0;i<n;++i){auto& c=data[i];bool a=meta(c.shapeIdA)->body==id;auto other=a?c.shapeIdB:c.shapeIdA;auto norm=c.manifold.normal;if(a)norm={-norm.x,-norm.y};
  for(int j=0;j<c.manifold.pointCount;++j){auto& mp=c.manifold.points[j];if(count<cap)out[count]={hit(other,mp.point,norm,0),mp.separation};++count;}}
  return count;
+}
+GPBHit gpb_ground(GPBWorld*w,uint64_t id,float min_up,float max_sep){
+ GPBHit result{};auto b=body(w,id);if(!b||!std::isfinite(min_up)||min_up<0||min_up>1||!std::isfinite(max_sep)||max_sep<0)return result;
+ std::vector<GPBContact> cs(gpb_contacts(w,id,nullptr,0));int n=gpb_contacts(w,id,cs.data(),(int)cs.size());float best=0;
+ for(int i=0;i<n;++i){auto& c=cs[i];if(c.hit.normal.z<min_up||c.separation>max_sep)continue;
+ if(!result.hit||c.hit.normal.z>result.normal.z||(c.hit.normal.z==result.normal.z&&(c.separation<best||(c.separation==best&&c.hit.shape.id<result.shape.id)))){result=c.hit;best=c.separation;}}
+ return result;
+}
+int gpb_world_anchor(GPBWorld*w,GPBRef r,GPBVec local,GPBVec*out){
+ auto s=shape(w,r);if(!s||!out||!finite(local))return 0;*out=p(b2Body_GetWorldPoint(b2Shape_GetBody(s->native),v(local)));return 1;
+}
+int gpb_correct(GPBWorld*w,uint64_t id,GPBVec position,float angle,GPBVec velocity){
+ auto b=body(w,id);if(!b||!finite(position)||!finite(velocity)||!std::isfinite(angle)||b2Body_GetType(b->native)==b2_staticBody)return 0;
+ b2Body_SetTransform(b->native,v(position),b2MakeRot(angle));b2Body_SetLinearVelocity(b->native,v(velocity));b2Body_SetAngularVelocity(b->native,0);b2Body_SetAwake(b->native,true);b->before=position;return 1;
 }
 GPBCounters gpb_counters(GPBWorld*w){if(!w)return {};auto c=b2World_GetCounters(w->native);return {c.bodyCount,c.shapeCount,c.contactCount,c.byteCount};}

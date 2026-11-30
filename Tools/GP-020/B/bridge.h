@@ -33,6 +33,13 @@ GPBHit gpb_ray(GPBWorld*,GPBVec origin,GPBVec delta,GPBFilter,uint64_t ignore_bo
 GPBHit gpb_sweep(GPBWorld*,GPBVec center,float radius,float half_height,GPBVec delta,GPBFilter,uint64_t ignore_body);
 int gpb_overlap(GPBWorld*,GPBVec center,float radius,float half_height,GPBFilter,uint64_t ignore_body,GPBRef* out,int capacity);
 int gpb_contacts(GPBWorld*,uint64_t body,GPBContact* out,int capacity);
+/* Select a supporting contact using caller-owned max slope (min upward normal)
+   and separation tolerance; returns hit=0 if unsupported. */
+GPBHit gpb_ground(GPBWorld*,uint64_t body,float min_up,float max_separation);
+/* Resolve a local anchor only while the exact shape revision is current. */
+int gpb_world_anchor(GPBWorld*,GPBRef,GPBVec local,GPBVec* world);
+/* Authoritative lifecycle/correction only, not a per-tick movement solve. */
+int gpb_correct(GPBWorld*,uint64_t body,GPBVec position,float angle,GPBVec velocity);
 GPBCounters gpb_counters(GPBWorld*);
 #ifdef __cplusplus
 }

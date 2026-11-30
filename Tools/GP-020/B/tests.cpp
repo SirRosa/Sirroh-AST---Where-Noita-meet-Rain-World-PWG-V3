@@ -29,9 +29,12 @@ static void fixtures(){
  {auto w=world();auto b=box(w.get(),GPB_STATIC,{0,-.25f},{10,.25f});auto c=capsule(w.get(),{0,3});steps(w.get(),180);auto s=state(w.get(),c);GPBContact contacts[16];int n=gpb_contacts(w.get(),c,contacts,16);bool grounded=false;
  for(int i=0;i<std::min(n,16);++i)grounded|=contacts[i].hit.body==b&&contacts[i].hit.normal.z>.9f&&contacts[i].separation>-.05f;
  check("gravity static contact ground",grounded&&std::abs(s.position.z-.8f)<.05f);
+ check("explicit ground contract",gpb_ground(w.get(),c,.7f,.01f).body==b);
+ check("correction lifecycle",gpb_correct(w.get(),c,{0,2},0,{0,0})&&std::abs(state(w.get(),c).position.z-2)<.0001f&&std::abs(state(w.get(),c).displacement.z)<.0001f);
+ steps(w.get(),120);s=state(w.get(),c);
  float lo=s.position.z,hi=lo;for(int i=0;i<3600;++i){gpb_step(w.get());float z=state(w.get(),c).position.z;lo=std::min(lo,z);hi=std::max(hi,z);}
  std::cout<<"REST_DRIFT_M,"<<hi-lo<<"\n";check("60s rest stability",hi-lo<.02f);
- gpb_velocity(w.get(),c,{0,5});steps(w.get(),15);check("jump intent",state(w.get(),c).position.z>1.3f);steps(w.get(),120);check("landing",std::abs(state(w.get(),c).position.z-.8f)<.05f);
+ gpb_velocity(w.get(),c,{0,5});steps(w.get(),15);check("jump intent",state(w.get(),c).position.z>1.3f&&!gpb_ground(w.get(),c,.7f,.01f).hit);steps(w.get(),120);check("landing",std::abs(state(w.get(),c).position.z-.8f)<.05f);
  gpb_velocity(w.get(),c,{4,0});steps(w.get(),60);std::cout<<"FRICTION_END_SPEED,"<<state(w.get(),c).velocity.x<<"\n";check("friction deceleration",std::abs(state(w.get(),c).velocity.x)<1.0f);
  auto ray=gpb_ray(w.get(),{0,2},{0,-4},all,c);check("ray hit normal fraction",ray.hit&&ray.body==b&&std::abs(ray.fraction-.5f)<.01f&&ray.normal.z>.99f);
  check("category miss",!gpb_ray(w.get(),{0,2},{0,-4},{1,8},0).hit);
@@ -42,11 +45,16 @@ static void fixtures(){
  }
  {auto w=world(0);box(w.get(),GPB_STATIC,{-.4f,0},{.05f,3});box(w.get(),GPB_STATIC,{.4f,0},{.05f,3});check("narrow passage clear",!gpb_sweep(w.get(),{0,-5},.3f,.8f,{0,10},all,0).hit);box(w.get(),GPB_STATIC,{.25f,0},{.03f,3});check("narrow passage blocked",gpb_sweep(w.get(),{0,-5},.3f,.8f,{0,10},all,0).hit);}
  {auto w=world(0);box(w.get(),GPB_STATIC,{0,0},{4,.1f},.5235988f);auto h=gpb_sweep(w.get(),{0,3},.3f,.8f,{0,-6},all,0);check("30 degree slope normal",h.hit&&std::abs(h.normal.x+.5f)<.03f&&std::abs(h.normal.z-.866f)<.03f);}
+ {auto w=world();auto b=box(w.get(),GPB_STATIC,{0,0},{4,.1f},.5235988f,1);auto c=capsule(w.get(),{0,2},1);steps(w.get(),180);auto ground=gpb_ground(w.get(),c,.7f,.025f);
+ check("physical slope support",ground.body==b&&std::abs(ground.normal.z-.866f)<.04f&&!gpb_ground(w.get(),c,.95f,.025f).hit);}
+ {auto w=world(0);box(w.get(),GPB_STATIC,{-.4f,0},{.05f,3});box(w.get(),GPB_STATIC,{.4f,0},{.05f,3});auto c=capsule(w.get(),{0,-5},0,1);gpb_velocity(w.get(),c,{0,5});steps(w.get(),120);check("physical narrow pass",state(w.get(),c).position.z>4.5f);
+ gpb_correct(w.get(),c,{0,-5},0,{0,5});box(w.get(),GPB_STATIC,{.25f,0},{.03f,3});steps(w.get(),120);check("physical narrow obstruction",state(w.get(),c).position.z<-3.3f);}
+
  {auto w=world();auto platform=box(w.get(),GPB_KINEMATIC,{0,0},{2,.25f});auto c=capsule(w.get(),{0,2});steps(w.get(),90);auto start=state(w.get(),c).position.x;gpb_velocity(w.get(),platform,{1,0});steps(w.get(),60);GPBContact cs[16];int n=gpb_contacts(w.get(),c,cs,16);bool support=false;for(int i=0;i<std::min(n,16);++i)support|=cs[i].hit.body==platform&&cs[i].hit.normal.z>.9f;
- std::cout<<"PLATFORM_CARRY_M,"<<state(w.get(),c).position.x-start<<"\n";check("kinematic platform contact carry",support&&state(w.get(),c).position.x-start>.2f);auto ray=gpb_ray(w.get(),{1,2},{0,-4},all,c);check("moving local anchor",ray.hit&&ray.body==platform&&std::abs(ray.local_anchor.x)<.1f);}
+ std::cout<<"PLATFORM_CARRY_M,"<<state(w.get(),c).position.x-start<<"\n";check("kinematic platform contact carry",support&&state(w.get(),c).position.x-start>.2f);auto ray=gpb_ray(w.get(),{1,2},{0,-4},all,c);check("moving local anchor",ray.hit&&ray.body==platform&&std::abs(ray.local_anchor.x)<.1f);GPBVec anchor{};steps(w.get(),30);check("anchor follows moving body",gpb_world_anchor(w.get(),ray.shape,ray.local_anchor,&anchor)&&std::abs(anchor.x-ray.point.x-.5f)<.02f);}
  {auto w=world(0);auto a=box(w.get(),GPB_DYNAMIC,{-2,0},{.3f,.3f},0,0);auto b=box(w.get(),GPB_DYNAMIC,{0,0},{.3f,.3f},0,0);gpb_velocity(w.get(),a,{5,0});steps(w.get(),60);check("dynamic body transfers momentum",state(w.get(),b).position.x>.5f&&state(w.get(),a).position.x<state(w.get(),b).position.x);}
  {auto w=world();auto b=gpb_body(w.get(),GPB_STATIC,{0,0},0,0,0,1);auto r=gpb_segment(w.get(),b,{-2,0},{2,0},.6f,terrain);auto neighbor=gpb_segment(w.get(),b,{3,0},{5,0},.6f,terrain);auto c=capsule(w.get(),{0,2});steps(w.get(),120);check("segment support",std::abs(state(w.get(),c).position.z-.8f)<.05f);
- auto q=gpb_replace_segment(w.get(),r,{-2,-2},{2,-2});check("revision stale rejection",q.id==r.id&&q.revision==2&&!gpb_valid(w.get(),r)&&!gpb_remove(w.get(),r));
+ auto q=gpb_replace_segment(w.get(),r,{-2,-2},{2,-2});GPBVec oldAnchor{};check("revision stale rejection",q.id==r.id&&q.revision==2&&!gpb_valid(w.get(),r)&&!gpb_remove(w.get(),r)&&!gpb_world_anchor(w.get(),r,{0,0},&oldAnchor));
  check("neighbor unaffected",gpb_valid(w.get(),neighbor)&&gpb_ray(w.get(),{4,1},{0,-2},all,0).shape.id==neighbor.id);
  check("no old ray wall",!gpb_ray(w.get(),{0,.5f},{0,-1},all,c).hit);steps(w.get(),90);check("support falls onto replacement",std::abs(state(w.get(),c).position.z+1.2f)<.06f);
  check("remove revision",gpb_remove(w.get(),q)&&!gpb_valid(w.get(),q));steps(w.get(),30);check("removed support falls",state(w.get(),c).position.z<-1.5f);

@@ -12,6 +12,17 @@ include(FetchContent)
 FetchContent_Declare(box2d GIT_REPOSITORY https://github.com/erincatto/box2d.git
  GIT_TAG 8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3)
 FetchContent_MakeAvailable(box2d)
+find_package(Git REQUIRED)
+execute_process(COMMAND ${GIT_EXECUTABLE} -C "${box2d_SOURCE_DIR}" rev-parse HEAD
+ OUTPUT_VARIABLE GPB_ACTUAL_PIN OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE GPB_GIT_STATUS)
+if(NOT GPB_GIT_STATUS EQUAL 0 OR NOT GPB_ACTUAL_PIN STREQUAL "8c661469c9507d3ad6fbd2fea3f1aa71669c2fe3")
+ message(FATAL_ERROR "Box2D source checkout must match pinned commit: ${GPB_ACTUAL_PIN}")
+endif()
+execute_process(COMMAND ${GIT_EXECUTABLE} -C "${box2d_SOURCE_DIR}" status --porcelain --untracked-files=no
+ OUTPUT_VARIABLE GPB_DIRTY OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE GPB_STATUS_RESULT)
+if(NOT GPB_STATUS_RESULT EQUAL 0 OR NOT GPB_DIRTY STREQUAL "")
+ message(FATAL_ERROR "Box2D pinned source contains modified tracked files")
+endif()
 add_library(gp020b STATIC bridge.cpp)
 target_include_directories(gp020b PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gp020b PRIVATE box2d::box2d)
