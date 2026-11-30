@@ -1,0 +1,31 @@
+name: GP-020-D Decision-02 adapter
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/Box2D32Adapter/**', '.github/workflows/gp-020-d-adapter.yml']
+permissions:
+  contents: read
+jobs:
+  adapter:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/Box2D32Adapter -B adapter-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build adapter-build --config Release --parallel 2
+      - name: Run adapter tests
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir adapter-build -C Release -V | tee adapter-results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d02-adapter-${{ matrix.os }}
+          path: |
+            adapter-results.txt
+            adapter-build/Testing/Temporary/LastTest.log
