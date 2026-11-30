@@ -86,7 +86,7 @@ class IntegrationTests(unittest.TestCase):
         r=PeerRun(self.base/"roundtrip")
         try:
             r.launch();sc=Scenario(r.wires,r.state,r.guard,r.root,"WIRE_FIXTURE_ONLY")
-            cases=[case("host-run",seconds=.7,gait="Run",target=375,kind="gait",capture=True),
+            cases=[case("host-run",seconds=1.35,gait="Run",target=375,kind="gait",capture=True),
                    case("client-sprint",role="client",keys=["A","LeftShift"],seconds=.7,gait="Sprint",target=585,kind="gait"),
                    case("lease",kind="lease"),case("impossible",kind="impossible")]
             cases.extend(case("negative-"+n,kind="negative",negative=n) for n in sorted(NEGATIVES))

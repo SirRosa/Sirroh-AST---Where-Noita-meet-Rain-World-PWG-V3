@@ -101,8 +101,9 @@ class Wire:
             for key in keys:
                 if self.held[key]-time.monotonic()<1.25:self.send("hold",key,2000)
             s=self.state();collect(s)
-            if capture and not images and end-time.monotonic()>.25 and min(self.held.values())-time.monotonic()>=1.1:
+            if capture and not images and end-time.monotonic()>.25 and time.monotonic()-self.last_capture>=.55 and min(self.held.values())-time.monotonic()>=1.1:
                 images.append(self.capture())
+        if capture and not images:images.append({"status":"NOT_RUN","reason":"no safe during-hold capture window"})
         return images
     def cancel(self):
         return self.send("cancel")
@@ -177,7 +178,7 @@ def validate_cases(cases):
         if c["kind"]=="gait":
             require(c["gait"] in ("Walk","Run","Sprint") and c["target"]=={"Walk":165,"Run":375,"Sprint":585}[c["gait"]],"FIX001 target")
         else:require(c["gait"]=="" and c["target"]==0,"unexpected gait target")
-        if c["kind"]=="negative":require(c["negative"] in NEGATIVES and len(c["keys"])==1 and c["keys"][0] in ("A","D"),"negative schema")
+        if c["kind"]=="negative":require(c["negative"] in NEGATIVES and len(c["keys"])==1 and c["keys"][0] in ("A","D") and not c["capture"],"negative schema")
         else:require(c["negative"]=="","unexpected negative")
         if c["kind"] in ("gait","move","contact","impossible","lease"):
             require(len(set(c["keys"])&{"A","D"})==1 and c["action"].startswith("/"),"actual movement action required")
@@ -207,6 +208,7 @@ class Scenario:
         kind=c["kind"]
         if c["capture"]:images.append(w.capture())
         if kind=="negative":
+            require(not c["capture"],"negative input must not request capture")
             if c["negative"]=="replay" and w.q==0:w.cancel()
             z=w.send("hold",c["keys"][0],500,negative=c["negative"])
             collect(z["after"])
@@ -228,6 +230,7 @@ class Scenario:
         def cond(name,value,ok):conditions.append({"name":name,"actual":value,"match":bool(ok)})
         if kind=="negative":
             cond("no displacement",dx,abs(dx)<=1)
+            cond("no mapped movement",len(samples),all(stopped(s) and abs(s["state"]["input_chain"]["mover_world_input"]["x"])<=.1 for s in samples))
         elif kind in ("gait","move","contact","lease","impossible"):
             key=next(k for k in c["keys"] if k in ("A","D"));direction=1 if key=="D" else -1
             active=[s for s in samples if key_down(s,key) and s["state"]["input_chain"]["action_magnitudes"].get(action,0)>.1]
