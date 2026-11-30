@@ -105,4 +105,18 @@ static void movingSupport(){
     std::cout<<"rotating supported_frames="<<supported<<" omega="<<omega<<" point_error_cmps="<<error<<" force="<<force<<'\n';
     gate("integrated rotating support actual contact and bounded drive",ok&&supported>=10&&omega>.01f&&error<.1f&&force<=701&&bound);
 }
-int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();telemetry();movingSupport();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}
+static void coldPrediction(){
+    // Actual quantized correction from MP03: 85.99 cm with 86 cm half-height.
+    World w(14);Key floor{14,1},p{14,2},b{14,3};
+    bool ok=w.segment(floor,{-500,0},{500,0})&&w.capsule(p,{0,85.99f},30,86,80)&&w.box(b,{76,50},{45,50},35)&&w.setPawn(p)&&w.seedJumpHeld(p,false);
+    std::vector<DriveSample> d;std::vector<PairSample> q{{p,floor},{p,b}};
+    ok&=w.step(1,{{Command::Drive,p,375}},&d,&q,true);
+    auto pose=w.pose(p);float sep=std::min(q[0].contact.minSepCm,q[1].contact.minSepCm),peak=0;for(auto a:d)peak=std::max(peak,std::abs(a.impulse)*240);
+    std::cout<<"cold correction z="<<pose.p.z<<" sep="<<sep<<" peak="<<peak<<" steps="<<d.size()<<'\n';
+    gate("cold MP03 quantized contact accepts physical seed",ok&&d.size()==4&&sep>=-2.5f&&peak<=701&&w.ground(p).support==floor);
+    World j(15);Key f{15,1},k{15,2};ok=j.segment(f,{-500,0},{500,0})&&j.capsule(k,{0,85.99f},30,86,80)&&j.setPawn(k)&&j.seedJumpHeld(k,false);
+    ok&=j.step(1,{{Command::Jump,k,500}},nullptr,nullptr,true);
+    auto v=j.pose(k);std::cout<<"cold jump vz="<<v.v.z<<" z="<<v.p.z<<'\n';
+    gate("cold grounded jump after real microstep, no additional time",ok&&v.v.z>400&&v.v.z<=500&&v.p.z>85.99f&&v.p.z<95);
+}
+int main(){std::cout<<std::setprecision(9);auto a=push(35),b=push(100);gate("mass response",a>b+5);pinned();reverse();multiplayer();rotating();telemetry();movingSupport();coldPrediction();std::cout<<"RESULT failures="<<fails<<'\n';return fails?1:0;}
