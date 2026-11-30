@@ -1,0 +1,58 @@
+name: GP-020-AUTO-S2 bounded isolation diagnostics
+on:
+  push:
+    branches: [work/gp-020-auto-s2]
+    paths:
+      - 'Tools/GP-020-AUTO/Integration/s2_*.cpp'
+      - 'Tools/GP-020-AUTO/Integration/isolation_s2.py'
+      - '.github/workflows/gp-020-auto-s2.yml'
+permissions:
+  contents: read
+jobs:
+  feasibility:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Compile only native diagnostics and verify actual import table
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'checkout mismatch' }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC not found' }
+          $dev = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $prefix = 'call "' + $dev + '" -arch=x64 -host_arch=x64 >nul && '
+          $d = 'Tools/GP-020-AUTO/Integration'
+          $command = $prefix + "cl /nologo /c /GS- /Zl /O1 /Fo:$d/s2_kernel.obj $d/s2_kernel.cpp && link /nologo /NODEFAULTLIB /ENTRY:probe_entry /SUBSYSTEM:CONSOLE /INCREMENTAL:NO /OUT:$d/s2_kernel.exe $d/s2_kernel.obj kernel32.lib && cl /nologo /std:c++17 /EHsc /W4 /Fe:$d/s2_desktop.exe $d/s2_desktop.cpp user32.lib advapi32.lib"
+          cmd /d /c $command
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $imports = cmd /d /c ($prefix + "dumpbin /imports $d/s2_kernel.exe")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $imports | Set-Content "$env:RUNNER_TEMP/s2-imports.txt"
+          $imports | Write-Output
+          $dlls = @($imports | ForEach-Object { if ($_ -match '^\s+([A-Za-z0-9_.-]+\.dll)\s*$') { $Matches[1].ToLowerInvariant() } })
+          if ($dlls.Count -ne 1 -or $dlls[0] -ne 'kernel32.dll') { throw "Non-kernel imports: $dlls" }
+      - name: Two new feasibility routes only
+        shell: pwsh
+        env:
+          AUTO_S_FIXTURE: '1'
+        run: |
+          python Tools/GP-020-AUTO/Integration/isolation_s2.py "$env:RUNNER_TEMP/auto-s2-evidence"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: auto-s2-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/auto-s2-evidence
+            ${{ runner.temp }}/s2-imports.txt
+          if-no-files-found: warn
+          retention-days: 7
