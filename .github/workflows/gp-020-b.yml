@@ -1,0 +1,34 @@
+name: GP-020-B native Box2D
+on:
+  push:
+    branches: [work/gp-020-b]
+    paths: ['Tools/GP-020/B/**', '.github/workflows/gp-020-b.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure pinned solver
+        run: cmake -S Tools/GP-020/B -B gp020b-build -DCMAKE_BUILD_TYPE=Release
+      - name: Verify source pin
+        run: git -C gp020b-build/_deps/box2d-src rev-parse HEAD
+      - name: Build native
+        run: cmake --build gp020b-build --config Release --parallel 2
+      - name: Run fixtures and benchmark
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir gp020b-build -C Release -V | tee gp020b-results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gp020b-${{ matrix.os }}
+          path: gp020b-results.txt
