@@ -45,6 +45,7 @@ public:
     TArray<FPredictedPose> Predicted;
     int32 RollbackCount=0,MatchedCorrections=0,ResimTicks=0;
     double MaxCorrectionCm=0;
+    double ObservedEventMs=0; // diagnostic receipt guard, not simulation state
     virtual void OnRegistered(const FName Name,const FMoverSimContext& Context) override;
     virtual void OnUnregistered(const FMoverSimContext& Context) override;
     virtual void Activate(const FMoverEventContext& Context,FName Prev,const FMoverSimContext& SimContext,const FMoverTickStartData& Start,FMoverSyncState* Sync,FMoverAuxStateContext* Aux) override;
