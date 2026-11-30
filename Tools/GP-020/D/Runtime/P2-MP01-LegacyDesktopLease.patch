@@ -1,0 +1,141 @@
+--- gp020p1_probe.py
++++ gp020p2_probe.py
+@@ -28,7 +28,7 @@
+ candidate=json.loads((R/"candidate.json").read_text())
+ before={x["path"]:x["sha256"].lower() for x in json.loads((R/"production-before.json").read_text())}
+ def guard():
+-    require(not Path(r"D:\0 Sirro\Unreal Projects\AST_V1_18\Saved\ChatGPT\PWGv3\GP-020\20261130-GP020D2-P1-MP01\resource.stop").exists(),"resource guard requested stop")
++    require(not Path(r"D:\0 Sirro\Unreal Projects\AST_V1_18\Saved\ChatGPT\PWGv3\GP-020\20261130-GP020D2-P2-MP01\resource.stop").exists(),"resource guard requested stop")
+     now={str(x.relative_to(P)):w.shared_digest(x) for x in (P/"Saved"/"SaveGames").rglob("*") if x.is_file()}
+     require(len(before)==3 and now==before,"production save drift")
+ def protected():
+@@ -151,19 +151,10 @@
+     else:require(any(q["role"]=="host" and q["p"].poll() is None for q in owned),"no owned host")
+     bridge=root/"bridge";bridge.mkdir();private=root/"d2-private";protect(private)
+     nonce=uuid.uuid4().hex;dest=MAP+("?listen" if role=="host" else "") if role!="client" else "127.0.0.1:17785"
+-    width=920 if a.mode=="mp" else 1280;height=720
+-    args=[str(EXE),str(P/"AST_V1_18.uproject"),dest,"-game","-UserDir="+str(root),"-PWGv3Harness","-PWGv3Sandbox","-PWGv3Physics2DDynamic","-PWGv3D32","-PWGv3D32Diagnostics","-PWGv3D32FixedNP","-ini:NetworkPrediction:[/Script/NetworkPrediction.NetworkPredictionSettingsObject]:Settings=(PreferredTickingPolicy=Fixed,ReplicatedManagerClassOverride=None,FixedTickFrameRate=60,bForceEngineFixTickForcePhysics=True,SimulatedProxyNetworkLOD=Interpolated,FixedTickInterpolationBufferedMS=100,IndependentTickInterpolationBufferedMS=100,IndependentTickInterpolationMaxBufferedMS=250,FixedTickInputSendCount=6,IndependentTickInputSendCount=6,MaximumRemoteInputFaultLimit=6)","-PWGv3Fix001Diagnostic","-PWGv3D2WriterPilot","-PWGv3ExpectedSavedDir="+str(root/"Saved"),"-PWGv3Run="+a.run,"-PWGv3Role="+role,"-PWGv3Evidence="+str(bridge),"-PWGv3Nonce="+nonce,"-PWGv3Commit="+a.commit,"-PWGv3Build="+a.dll_sha,"-DisablePlugins=LudusAI","-windowed","-ResX="+str(width),"-ResY="+str(height),"-WinX="+("960" if role=="client" else "10"),"-WinY=40","-d3d12","-nosplash","-nosound","-SCCProvider=None","-MULTIHOME=127.0.0.1","-Port=17785","-abslog="+str(root/"UE.log")]
++    width=640;height=480
++    args=[str(EXE),str(P/"AST_V1_18.uproject"),dest,"-game","-UserDir="+str(root),"-PWGv3Harness","-PWGv3Sandbox","-PWGv3Physics2DDynamic","-PWGv3D32","-PWGv3D32Diagnostics","-PWGv3D32FixedNP","-ini:NetworkPrediction:[/Script/NetworkPrediction.NetworkPredictionSettingsObject]:Settings=(PreferredTickingPolicy=Fixed,ReplicatedManagerClassOverride=None,FixedTickFrameRate=60,bForceEngineFixTickForcePhysics=True,SimulatedProxyNetworkLOD=Interpolated,FixedTickInterpolationBufferedMS=100,IndependentTickInterpolationBufferedMS=100,IndependentTickInterpolationMaxBufferedMS=250,FixedTickInputSendCount=6,IndependentTickInputSendCount=6,MaximumRemoteInputFaultLimit=6)","-PWGv3Fix001Diagnostic","-PWGv3D2WriterPilot","-PWGv3ExpectedSavedDir="+str(root/"Saved"),"-PWGv3Run="+a.run,"-PWGv3Role="+role,"-PWGv3Evidence="+str(bridge),"-PWGv3Nonce="+nonce,"-PWGv3Commit="+a.commit,"-PWGv3Build="+a.dll_sha,"-DisablePlugins=LudusAI","-windowed","-ResX="+str(width),"-ResY="+str(height),"-WinX="+("680" if role=="client" else "10"),"-WinY=40","-d3d12","-nosplash","-nosound","-ini:Engine:[SystemSettings]:r.Streaming.PoolSize=256,r.Streaming.LimitPoolSizeToVRAM=1,r.ScreenPercentage=50,r.ShadowQuality=0,r.Lumen.DiffuseIndirect.Allow=0,r.Lumen.Reflections.Allow=0","-trace=net,NetworkPrediction","-NetTrace=1","-tracefile="+str(root/"NPNet.utrace"),"-SCCProvider=None","-MULTIHOME=127.0.0.1","-Port=17785","-abslog="+str(root/"UE.log")]
+     if role!="client":args+=["-PWGv3D2Pilot"]
+     (root/"launch.json").write_text(json.dumps(args,indent=2))
+-    if not owned:
+-        voice("GP zero dwadzieścia D. Uruchamiam test fizyki dwa D. Puść klawiaturę i mysz.")
+-        end=time.monotonic()+25
+-        while time.monotonic()<end:
+-            guard()
+-            if idle_ms()>=1800:break
+-            time.sleep(.25)
+-        else:raise RuntimeError("user input active; no launch")
+-        for key in ["F7","F8","F9","F10","F11","F12","A","D","SPACE","W","S","SHIFT","CTRL","ALT"]:w.pre_down(key)
+     from ctypes import wintypes as W2
+     class Perf(C.Structure):
+         _fields_=[("cb",W2.DWORD)]+[(n,C.c_size_t) for n in ("CommitTotal","CommitLimit","CommitPeak","PhysicalTotal","PhysicalAvailable","SystemCache","KernelTotal","KernelPaged","KernelNonpaged","PageSize")]+[(n,W2.DWORD) for n in ("HandleCount","ProcessCount","ThreadCount")]
+@@ -176,7 +167,35 @@
+     q["initial"]=wait(q,lambda s:c_ready(q,s),240)
+     require(q["initial"]["state"]["pawn_class"]=="/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C","wrong pawn class")
+     return q
++lease={"active":False,"previous":0,"previous_pid":0}
++def claim_desktop():
++    if lease["active"]:return
++    guard()
++    prev=w.foreground()
++    lease.update(active=True,previous=prev,previous_pid=w.owner(prev))
++    voice("GP zero dwadziescia D. Rozpoczynam krotka probe wejscia. Pusc klawiature i mysz.")
++    end=time.monotonic()+25
++    while time.monotonic()<end:
++        guard()
++        if idle_ms()>=1800:break
++        time.sleep(.25)
++    else:raise RuntimeError("operator input active; no injection")
++    for key in ["F7","F8","F9","F10","F11","F12","A","D","SPACE","W","S","SHIFT","CTRL","ALT"]:w.pre_down(key)
++    log("desktop_claim",previous_pid=lease["previous_pid"])
++def release_desktop():
++    if not lease["active"]:return
++    for q in owned:
++        if q.get("inp"):q["inp"].release()
++    prev=lease["previous"];pid=lease["previous_pid"]
++    # Restore the previously foregrounded window only if the current
++    # foreground is still one of our UE instances. Never override user focus.
++    if prev and pid and w.owner(prev)==pid and any(w.owner(w.foreground())==q["p"].pid for q in owned):
++        u.SetForegroundWindow(prev)
++    lease.update(active=False,previous=0,previous_pid=0)
++    log("desktop_release")
++    voice("GP zero dwadziescia D. Zwolnilem pulpit.")
+ def focus(q):
++    claim_desktop()
+     h=w.target(q["p"].pid);q["h"]=h
+     require(w.owner(h)==q["p"].pid,"wrong HWND")
+     if w.foreground()!=h:
+@@ -322,7 +341,7 @@
+     p=q["p"]
+     if p.poll() is None:
+         w.close(p)
+-        try:p.wait(35)
++        try:p.wait(3 if Path(r"D:\0 Sirro\Unreal Projects\AST_V1_18\Saved\ChatGPT\PWGv3\GP-020\20261130-GP020D2-P2-MP01\resource.stop").exists() else 35)
+         except subprocess.TimeoutExpired:log("forced_stop",pid=p.pid);p.kill();p.wait(10)
+     q["closed"]=dict(role=q["role"],attempt=q["attempt"],pid=p.pid,exit=p.returncode,held=q.get("inp").held if q.get("inp") else [],ready_remains=(q["bridge"]/"input-ready.json").exists(),c_ready_remains=(q["bridge"]/"c-input-ready.json").exists(),role_saves=[str(x) for x in (q["root"]/"Saved"/"SaveGames").glob("*.sav")],persistence=(q["root"]/"Saved"/"PWGv3Persistence").exists())
+     log("closed",**q["closed"])
+@@ -444,11 +463,13 @@
+         while time.monotonic()-begin<seconds:
+             guard()
+             require(all(q["p"].poll() is None for q in (h,c)),"UE exited during probe")
+-            if inp:inp.focus()
++            if inp and held:inp.focus()
+             elapsed=time.monotonic()-begin
+             if held and elapsed>=(hold if hold is not None else seconds):
+                 inp.emit(key,False);held=False
+                 if modifier:inp.emit(modifier,False)
++                release_desktop()
++                inp=None
+             hs,cs=state(h),state(c)
+             if hs and cs and (reference or (full(h,hs) and full(c,cs))) and (hs["seq"],cs["seq"])!=last:
+                 last=hs["seq"],cs["seq"];row=dict(t=elapsed,h=hs,c=cs);rows.append(row)
+@@ -458,11 +479,13 @@
+             time.sleep(.025)
+     finally:
+         if inp:inp.release()
++        release_desktop()
+     require(bool(rows),"no samples "+label)
+     log("observed",label=label,rows=len(rows),first={r:rows[0][r]["state"]["position_cm"] for r in ("h","c")},last={r:rows[-1][r]["state"]["position_cm"] for r in ("h","c")})
+     return rows
+ def take(q,label):
+-    focus(q);capture(q,label)
++    try:focus(q);capture(q,label)
++    finally:release_desktop()
+ def wait_reference(q):
+     return wait(q,lambda s:full(q,s) and dyn(s).get("native_reference") and not dyn(s).get("active"),12)
+ def mp():
+@@ -474,7 +497,6 @@
+     wait(h,lambda s:peer(s,c["initial"]["player_id"]) is not None,30)
+     writer(c,"MP-client-initial")
+     for q in (h,c):stationary(q)
+-    take(h,"before-activation")
+     rows=observe(h,c,"01-activate",3.0,"F9",h,hold=.12,shot=lambda r:dyn(r["h"]).get("active"))
+     require(any(dyn(r["h"]).get("active") for r in rows),"activation not observed")
+     for q in (h,c):wait(q,lambda s:full(q,s) and dyn(s).get("active"),10)
+@@ -492,7 +514,8 @@
+     close(c)
+     hs=wait(h,lambda s:full(h,s) and dyn(s).get("active") and peer(s,c["initial"]["player_id"]) is None,20)
+     record("disconnect_host_alive",True,host_state=hs)
+-    inp=focus(h);inp.hold(["D"],.75)
++    try:inp=focus(h);inp.hold(["D"],.75)
++    finally:release_desktop()
+     hs2=wait(h,lambda s:full(h,s) and dyn(s).get("active"),5)
+     record("disconnect_host_continues",hs2["seq"]>hs["seq"],before=hs,after=hs2)
+     c2=launch("client",2)
+@@ -510,11 +533,12 @@
+         if "closed" not in q:
+             try:close(q)
+             except Exception as e:log("close_failure",error=str(e));failure=failure or str(e)
++    release_desktop()
+     job.close()
+-    if Path(r"D:\0 Sirro\Unreal Projects\AST_V1_18\Saved\ChatGPT\PWGv3\GP-020\20261130-GP020D2-P1-MP01\resource.stop").exists():
++    if Path(r"D:\0 Sirro\Unreal Projects\AST_V1_18\Saved\ChatGPT\PWGv3\GP-020\20261130-GP020D2-P2-MP01\resource.stop").exists():
+         log("resource_stop_observed")
+     else:guard();protected()
+     summary=dict(mode=a.mode,commit=a.commit,build=a.dll_sha,results=results,closed=[q.get("closed") for q in owned],production_saves_match=True,protected_files=len(candidate),failure=failure)
+     (OUT/"summary.json").write_text(json.dumps(summary,indent=2));log("final",**summary)
+-    if owned:voice("GP zero dwadzieścia D. Zwolniłem pulpit. Możesz korzystać z komputera.")
++
+ if failure:raise SystemExit(2)
