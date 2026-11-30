@@ -19,7 +19,7 @@ PROFILE={"input_backend":"native_key","display":"offscreen_rendered","evidence":
 REVIEW_KINDS={"early_gate_review","offscreen_launch_review","slot_and_resource_review","protected_baseline"}
 def canonical_hash(obj):
     return hashlib.sha256(json.dumps(obj,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
-def config_validate(c):
+def config_validate(c,stage="game"):
     require(set(c)=={"version","run_id","mode","map","seed","scenario","port","profile","build","engine_files",
         "protected_paths","ready_timeout_s","session_timeout_s","max_private_bytes","min_available_bytes","max_processes",
         "preprobes","cases"},"native config schema")
@@ -37,7 +37,7 @@ def config_validate(c):
     for group in (b["files"],c["engine_files"]):
         require(all(isinstance(k,str) and not Path(k).is_absolute() and ".." not in Path(k).parts and HEX.fullmatch(v) for k,v in group.items()),"hash manifest")
     require(isinstance(c["protected_paths"],list) and "Config" in c["protected_paths"] and all(isinstance(x,str) for x in c["protected_paths"]),"protected Config required")
-    require(set(c["preprobes"])=={"host:1","client:1"},"fresh MP preprobes")
+    require(set(c["preprobes"])==({"host:1","client:1"} if stage=="game" else set()),"fresh MP preprobes/stage")
     for v in c["preprobes"].values():
         require(set(v)=={"directory","verified_sha256","result_sha256","audit_sha256"} and all(HEX.fullmatch(v[k]) for k in ("verified_sha256","result_sha256","audit_sha256")),"preprobe manifest")
     validate_cases(c["cases"]);return c
@@ -75,7 +75,11 @@ def approval_check(c,project,engine,root,approval,sha,stage="game"):
         require(set(ref)=={"path","sha256"} and HEX.fullmatch(ref["sha256"]),"review artifact schema")
         f=child(root.parent/ref["path"],root.parent)
         require(not f.is_relative_to(root) and f.is_file() and digest(f)==ref["sha256"],"review artifact hash: "+k)
-        data=read(f)
+        # Metadata inventories can be large; reviewed digest is checked first.
+        if k=="protected_baseline":
+            require(f.stat().st_size<=64*1024*1024,"protected inventory too large")
+            data=json.loads(f.read_text(encoding="utf-8-sig"))
+        else:data=read(f)
         if k!="protected_baseline":
             require(data.get("status")=="REVIEWED" and data.get("stage")==stage and data.get("run_id")==c["run_id"]
                 and data.get("build_id")==c["build"]["id"] and data.get("config_sha256")==canonical_hash(c)
@@ -184,6 +188,8 @@ class NativeSession(B2Run):
             "commit":self.c["build"]["commit"],"build_id":self.c["build"]["id"],"map":MAP,**PROFILE,
             "role_root":root.as_posix(),"writer_preprobe_reviewed":True,"isolated_launch_reviewed":True,"background_launch_reviewed":True}
         publish(root/"auto-control/proof.json",proof)
+        publish(root/"approval-reference.json",{"approval_sha256":self.approval_sha,"config_sha256":canonical_hash(self.raw),
+            "preprobe":self.c["preprobes"][role+":1"]})
         args=role_args(self.raw,self.project,self.engine,root,role,nonce);publish(root/"launch.json",args)
         self.guard(full=True);t=time.monotonic()
         p=self.owner.launch(args,self.project,self.audit)
@@ -247,7 +253,7 @@ class NativeSession(B2Run):
                         self.writer_paths(r,x.get("last_state") or {})
                     build_check(self.project,self.engine,self.raw)
                 except BaseException as e:result.update(protected_match=False,integrity_error=str(e))
-                if not result.get("protected_match") or result.get("owned_remaining") or result.get("cleanup_errors") or result.get("visibility_audit",{}).get("fault"):
+                if not result.get("protected_match") or result.get("owned_remaining") or result.get("cleanup_errors") or (result.get("visibility_audit") or {}).get("fault"):
                     result["status"]="FAIL"
                 result["wall_s"]=time.monotonic()-self.started
                 publish(self.root/"auto-result.json",result);publish(self.root/"index.json",index(self.root));verify_index(self.root)
