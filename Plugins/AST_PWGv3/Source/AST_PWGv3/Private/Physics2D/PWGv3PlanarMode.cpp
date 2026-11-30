@@ -25,6 +25,7 @@ const FName WrapperName(TEXT("PWGv3Physics2D_Walking"));
 bool WantsK(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
 bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));}
 bool OptIn(){return WantsK()||WantsS();}
+void Deny(const TCHAR* Reason);
 const P::IBackend* SelectBackend(){
     if(WantsK()==WantsS())return nullptr; // exactly one immutable startup flag
     if(WantsK())return &P::SandboxK();
