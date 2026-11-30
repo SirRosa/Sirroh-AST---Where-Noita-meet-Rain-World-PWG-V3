@@ -116,12 +116,10 @@ class Kinematic final : public IBackend {
             normal=Len(e)>Eps?Unit(V{-e.z,e.x}):V{0,1};
         }
         // Witness on real terrain, not inflated hull.
-        V centerOnBoundary=p-normal*dist;
-        V point=Nearest(centerOnBoundary,a,b);
-        // For tall capsules use the closest point on the original segment
-        // to the capsule spine; this preserves the local anchor along slopes.
-        V axisPoint=Nearest(point,p+low,p+high);
-        point=Nearest(axisPoint,a,b);
+        V witness=p-normal*c.radius;
+        if(normal.z>Eps) witness.z-=spine;
+        else if(normal.z<-Eps) witness.z+=spine;
+        V point=Nearest(witness,a,b);
         return {dist-c.radius,normal,point};
     }
     static bool Eligible(const Segment& s,Filter f){return (s.category&f.mask)&&(f.category&s.mask);}
@@ -157,8 +155,9 @@ class Kinematic final : public IBackend {
         return MakeHit(s,dist,t,time+dt*t,false);
     }
     const Segment* Find(Handle k) const{
-        for(const auto& s:segments_) if(s.key==k)return &s;
-        return nullptr;
+        auto it=std::lower_bound(segments_.begin(),segments_.end(),k.id,
+            [](const Segment& s,uint64_t id){return s.key.id<id;});
+        return it!=segments_.end()&&it->key==k?&*it:nullptr;
     }
 public:
     // Atomic from the caller's perspective: failed replacement preserves the old
@@ -173,12 +172,16 @@ public:
                !std::isfinite(s.epochSeconds)||Len(s.b-s.a)<=Eps||
                s.kind==BodyKind::Dynamic||(s.kind==BodyKind::Static&&Len(s.velocity)>Eps)||
                (i&&next[i-1].key.id==s.key.id))return false;
-            for(const auto& old:segments_) if(old.key.id==s.key.id){
-                if(s.key.revision<old.key.revision)return false;
-                if(s.key.revision==old.key.revision&&
-                  (Len(s.a-old.a)>Eps||Len(s.b-old.b)>Eps||Len(s.velocity-old.velocity)>Eps||
-                   s.epochSeconds!=old.epochSeconds||s.category!=old.category||s.mask!=old.mask||s.kind!=old.kind))return false;
-            }
+            const auto old=std::lower_bound(segments_.begin(),segments_.end(),s.key.id,
+                [](const Segment& item,uint64_t id){return item.key.id<id;});
+            if(old==segments_.end()||old->key.id!=s.key.id){
+                // Even a reinserted ID must receive the new world revision.
+                // Prevent a removed contact from becoming valid again (ABA).
+                if(s.key.revision!=revision)return false;
+            }else if(s.key.revision==old->key.revision){
+                if(Len(s.a-old->a)>Eps||Len(s.b-old->b)>Eps||Len(s.velocity-old->velocity)>Eps||
+                   s.epochSeconds!=old->epochSeconds||s.category!=old->category||s.mask!=old->mask||s.kind!=old->kind)return false;
+            }else if(s.key.revision!=revision)return false;
         }
         segments_=std::move(next);revision_=revision;return true;
     }
