@@ -1,5 +1,7 @@
 """AUTO-08 policy and bounded passive evidence; no Win32 or input operations."""
-import threading,time
+import threading,time,sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Runner"))
 from protocol import require,utc
 STRICT="strict_zero_event"
 TOLERATED="observed_focus_tolerated"

@@ -4,8 +4,18 @@ from pathlib import Path
 from unittest.mock import patch
 from focus_policy import *
 from win_contained import OwnedNative, VisibilityAudit
-from native_session import config_validate, approval_check, canonical_hash, REVIEW_KINDS
-from test_integration import cfg # config builder only; no prior tests collected
+from native_session import config_validate, approval_check, canonical_hash, REVIEW_KINDS, MAP, PROFILE, PROJECT, REQUIRED_SOURCE, DLL, RUNNER_PATHS
+def case(name,role="host",kind="move",keys=None,seconds=.45,action="/Fixture/Move",negative="",capture=False,gait="",target=0):
+    return {"id":name,"role":role,"kind":kind,"keys":keys or ["D"],"seconds":seconds,"gait":gait,"target":target,
+        "action":action,"negative":negative,"capture":capture}
+def cfg():
+    return {"version":1,"run_id":"fixture-proof","mode":"mp","map":MAP,"seed":1000,"scenario":"GP010A_Control","port":17785,
+        "profile":PROFILE.copy(),"build":{"commit":"a"*40,"id":"b"*64,"files":{**{k:"b"*64 for k in [PROJECT,*REQUIRED_SOURCE,DLL]},"Binaries/Win64/test.target":"b"*64,**{n:"b"*64 for n in ("L_PWGv3_Sandbox.umap","BP_SirrohCharacter.uasset","IMC_Sandbox.uasset","IMC_AST.uasset","AST_GameInstance.uasset","AST_PWGv3.uplugin")}}},
+        "engine_files":{k:"b"*64 for k in ("Engine/Binaries/Win64/UnrealEditor.exe","Engine/Binaries/Win64/UnrealEditor-Cmd.exe","Engine/Build/Build.version")},
+        "runner_files":{k:"b"*64 for k in RUNNER_PATHS},"protected_paths":["Config"],"ready_timeout_s":30,"session_timeout_s":120,"max_private_bytes":2*1024**3,
+        "min_available_bytes":1024**3,"max_processes":8,"preprobes":{k:{"directory":"placeholder","verified_sha256":"a"*64,"result_sha256":"a"*64,"audit_sha256":"a"*64} for k in ("host:1","client:1")},
+        "cases":[case("move")]}
+
 from protocol import publish, digest
 from transport import gate_summary
 BASE=Path(os.environ["AUTO_R_ARTIFACTS"])
