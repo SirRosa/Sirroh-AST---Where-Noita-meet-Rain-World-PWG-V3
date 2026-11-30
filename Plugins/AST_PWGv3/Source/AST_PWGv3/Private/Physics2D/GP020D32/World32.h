@@ -1,0 +1,297 @@
+// GP-020-D: isolated Box2D 3.2 portable contract prototype. No UE/AST dependency.
+// Single precision, SI solver, application X/Z centimeters. One authoritative world.
+#pragma once
+#include <box2d/box2d.h>
+#include <box2d/math_functions.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <deque>
+#include <limits>
+#include <stdexcept>
+#include <tuple>
+#include <vector>
+#include <array>
+
+namespace d32 {
+struct XZ {float x=0,z=0;};
+inline b2Vec2 meters(XZ p){return {p.x*.01f,p.z*.01f};}
+inline XZ cm(b2Vec2 p){return {p.x*100.f,p.y*100.f};}
+inline bool finite(XZ p){return std::isfinite(p.x)&&std::isfinite(p.z);}
+inline float dot(b2Vec2 a,b2Vec2 b){return a.x*b.x+a.y*b.y;}
+inline float cross(b2Vec2 a,b2Vec2 b){return a.x*b.y-a.y*b.x;}
+struct Key{uint64_t epoch=0,id=0;bool operator==(const Key&)const=default;};
+struct Record{
+    Key key{};b2BodyId body=b2_nullBodyId;b2ShapeId shape=b2_nullShapeId;b2JointId joint=b2_nullJointId;
+    Key a{},b{}; // joints' app endpoints
+};
+struct Event{
+    uint64_t frame=0,a=0,b=0; // coalesced contact BEGIN pair once per application frame
+    bool operator==(const Event&)const=default;
+    bool operator<(const Event& x)const{return std::tie(frame,a,b)<std::tie(x.frame,x.a,x.b);}
+};
+struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;};
+struct Command{
+    enum Type{Drive,Remove,StaticBox,Jump} type=Drive;Key key{};
+    float value=0;XZ p{},half{};bool active=true;
+};
+struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
+struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};};
+struct PairContact{float minSepCm=0,impulse=0;int points=0;};
+struct PairSample{Key a{},b{};PairContact contact{};};
+struct Pose{XZ p{},v{};float angle=0,omega=0;};
+struct Query{bool hit=false;XZ point{},normal{};float fraction=0;};
+inline Query castPair(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform xa,b2Transform xb,XZ delta){
+    b2ShapeCastPairInput in{};in.proxyA=a;in.proxyB=b;in.transform=b2InvMulTransforms(xa,xb);
+    in.translationB=b2InvRotateVector(xa.q,meters(delta));in.maxFraction=1;
+    auto h=b2CastShape(&in);if(!h.hit)return {};
+    auto n=b2RotateVector(xa.q,h.normal);return {true,cm(b2TransformPoint(xa,h.point)),{n.x,n.y},h.fraction};
+}
+inline XZ distancePoint(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform xa,b2Transform xb){
+    b2DistanceInput in{};in.proxyA=a;in.proxyB=b;in.transform=b2InvMulTransforms(xa,xb);in.useRadii=true;
+    b2SimplexCache cache{};auto h=b2ComputeShapeDistance(&in,&cache,nullptr,0);
+    return cm(b2TransformPoint(xa,h.pointA));
+}
+class World{
+    static constexpr size_t maxRecords=2048,maxPending=8192;
+    b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
+    bool poisoned=false;int refresh;
+    std::vector<Record> records;std::vector<Event> pending;
+    std::vector<Intent> intents;
+    struct Entry{
+        uint64_t epoch=0,frame=0,revision=0,high=0;std::vector<Intent> intents;
+        std::vector<uint8_t> image;std::vector<Record> records;std::vector<Event> pending;
+        size_t bytes()const{return sizeof(Entry)+image.capacity()+records.capacity()*sizeof(Record)+pending.capacity()*sizeof(Event)+intents.capacity()*sizeof(Intent);}
+    };
+    std::deque<Entry> history;size_t bytes=0,limit,maxFrames;
+    Record* find(Key k){if(k.epoch!=epoch||!k.id)return nullptr;auto it=std::find_if(records.begin(),records.end(),[&](const Record& r){return r.key==k;});return it==records.end()?nullptr:&*it;}
+    const Record* find(Key k)const{return const_cast<World*>(this)->find(k);}
+    bool newKey(Key k)const{return k.epoch==epoch&&k.id>high&&records.size()<maxRecords;}
+    void rebind(){
+        for(auto& r:records){
+            if(B2_IS_NON_NULL(r.body)){if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape))throw std::runtime_error("invalid restored body/shape");b2Body_SetUserData(r.body,&r);b2Shape_SetUserData(r.shape,&r);}
+            else{if(!b2Joint_IsValid(r.joint))throw std::runtime_error("invalid restored joint");b2Joint_SetUserData(r.joint,&r);}
+        }
+    }
+    void add(Record r){high=r.key.id;records.push_back(r);++revision;rebind();}
+    bool validGeom(XZ p,XZ h,float mass)const{return finite(p)&&finite(h)&&h.x>0&&h.z>0&&std::isfinite(mass)&&mass>=0;}
+    void collect(){
+        auto ev=b2World_GetContactEvents(w);
+        for(int i=0;i<ev.beginCount;++i){
+            const auto& e=ev.beginEvents[i];if(!b2Shape_IsValid(e.shapeIdA)||!b2Shape_IsValid(e.shapeIdB))continue;
+            auto* a=static_cast<Record*>(b2Shape_GetUserData(e.shapeIdA));auto* b=static_cast<Record*>(b2Shape_GetUserData(e.shapeIdB));
+            if(!a||!b)continue;Event x{frame+1,std::min(a->key.id,b->key.id),std::max(a->key.id,b->key.id)};
+            if(x.frame<=confirmed||std::find(pending.begin(),pending.end(),x)!=pending.end())continue;
+            if(pending.size()>=maxPending){poisoned=true;throw std::runtime_error("unconfirmed event capacity exhausted");}
+            pending.push_back(x);
+        }
+    }
+    bool remove(Key k){
+        auto* r=find(k);if(!r)return false;auto copy=*r;
+        if(B2_IS_NON_NULL(copy.body)){
+            b2DestroyBody(copy.body);
+            std::erase_if(records,[&](const Record& x){return x.key==k||x.a==k||x.b==k;});
+            std::erase_if(intents,[&](const Intent& i){return i.pawn==k;});
+        }else{b2DestroyJoint(copy.joint);std::erase_if(records,[&](const Record& x){return x.key==k;});}
+        ++revision;rebind();return true;
+    }
+    struct Support{Key key{};b2BodyId body=b2_nullBodyId;b2Vec2 point{},normal{};float impulse=0;};
+    Support support(b2BodyId pawn)const{
+        int count=b2Body_GetContactCapacity(pawn);std::vector<b2ContactData> cs(count);
+        if(count)cs.resize(b2Body_GetContactData(pawn,cs.data(),count));
+        Support best{};
+        for(auto& c:cs){
+            bool a=B2_ID_EQUALS(b2Shape_GetBody(c.shapeIdA),pawn);
+            auto other=b2Shape_GetBody(a?c.shapeIdB:c.shapeIdA);
+            auto* r=static_cast<Record*>(b2Body_GetUserData(other));if(!r)continue;
+            auto n=a?b2Neg(c.manifold.normal):c.manifold.normal;if(n.y<.7f)continue;
+            float total=0; b2Vec2 weighted{};
+            for(int i=0;i<c.manifold.pointCount;++i){
+                auto p=c.manifold.points[i];
+                // Previous-step total actual impulse includes warm start; use as conservative load estimate, not new impulse.
+                if(p.separation>.005f||p.totalNormalImpulse<=0)continue;
+                auto q=b2OffsetPos(b2Body_GetWorldCenter(other),a?p.anchorB:p.anchorA);
+                total+=p.totalNormalImpulse;weighted=b2Add(weighted,b2MulSV(p.totalNormalImpulse,q));
+            }
+            if(total>0&&(total>best.impulse||(total==best.impulse&&r->key.id<best.key.id))){
+                best={r->key,other,b2MulSV(1.f/total,weighted),n,total};
+            }
+        }
+        return best;
+    }
+    Intent* intentFor(Key k){auto it=std::find_if(intents.begin(),intents.end(),[&](const Intent& i){return i.pawn==k;});return it==intents.end()?nullptr:&*it;}
+    DriveSample traction(Intent& intent,float h){
+        DriveSample t{};t.pawn=intent.pawn;auto* r=find(intent.pawn);if(!r||B2_IS_NULL(r->body))return t;
+        auto pawn=r->body;float mass=b2Body_GetMass(pawn);if(mass<=0)return t;
+        auto s=intent.jumpThisFrame?Support{}:support(pawn);auto vel=b2Body_GetLinearVelocity(pawn);
+        b2Vec2 tangent{1,0},point=b2Body_GetWorldCenter(pawn),otherV{};float inv=1/mass;
+        if(B2_IS_NON_NULL(s.body)){
+            t.support=s.key;t.supportLoad=std::min(s.impulse/h,2.f*mass*9.81f);
+            t.budget=std::min(intent.groundForce,intent.mu*t.supportLoad);
+            tangent={s.normal.y,-s.normal.x};point=s.point;otherV=b2Body_GetWorldPointVelocity(s.body,point);
+            if(b2Body_GetType(s.body)==b2_dynamicBody){
+                float m=b2Body_GetMass(s.body),I=b2Body_GetRotationalInertia(s.body);
+                float lever=cross(b2Sub(point,b2Body_GetWorldCenter(s.body)),tangent);
+                inv+=1/m;if(I>0)inv+=lever*lever/I;
+            }
+        }else t.budget=intent.active?intent.airForce:0;
+        t.relativeBefore=dot(b2Sub(vel,otherV),tangent);
+        float j=std::clamp((intent.relativeSpeedCm*.01f-t.relativeBefore)/inv,-t.budget*h,t.budget*h);
+        auto impulse=b2MulSV(j,tangent);
+        if(j!=0){
+            b2Body_ApplyLinearImpulse(pawn,impulse,point,true);
+            if(B2_IS_NON_NULL(s.body)&&b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,b2Neg(impulse),point,true);
+        }
+        t.impulse=j;t.relativeAfter=dot(b2Sub(b2Body_GetLinearVelocity(pawn),B2_IS_NON_NULL(s.body)?b2Body_GetWorldPointVelocity(s.body,point):b2Vec2_zero),tangent);
+        return t;
+    }
+    void jump(Intent& i){
+        if(i.jumpCm<=0||i.jumpHeld)return;
+        auto b=nativeBody(i.pawn);auto s=support(b);if(B2_IS_NULL(s.body))return;
+        const float mass=b2Body_GetMass(b);if(mass<=0)return;
+        auto v=b2Body_GetLinearVelocity(b);auto u=b2Body_GetWorldPointVelocity(s.body,s.point);
+        // Vertical intent is a bounded relative impulse, not a velocity override.
+        float inv=1/mass;
+        if(b2Body_GetType(s.body)==b2_dynamicBody){
+            auto d=b2Sub(s.point,b2Body_GetWorldCenter(s.body));float I=b2Body_GetRotationalInertia(s.body);
+            inv+=1/b2Body_GetMass(s.body);if(I>0)inv+=d.x*d.x/I;
+        }
+        float j=std::clamp((i.jumpCm*.01f-(v.y-u.y))/inv,0.f,mass*7.f);
+        if(j>0){b2Body_ApplyLinearImpulse(b,{0,j},s.point,true);if(b2Body_GetType(s.body)==b2_dynamicBody)b2Body_ApplyLinearImpulse(s.body,{0,-j},s.point,true);i.jumpThisFrame=true;}
+    }
+public:
+    explicit World(uint64_t e,int r=4,size_t cap=16*1024*1024,size_t frames=120):epoch(e),refresh(r),limit(cap),maxFrames(frames){
+        if(!e||(r!=1&&r!=2&&r!=4)||!cap||!frames||frames>240)throw std::invalid_argument("world config");
+        auto d=b2DefaultWorldDef();d.gravity={0,-9.81f};d.workerCount=1;w=b2CreateWorld(&d);
+        records.reserve(maxRecords);pending.reserve(maxPending);
+    }
+    ~World(){if(B2_IS_NON_NULL(w))b2DestroyWorld(w);}
+    World(const World&)=delete;World& operator=(const World&)=delete;
+    bool healthy()const{return !poisoned;}
+    uint64_t tick()const{return frame;}
+    uint64_t rev()const{return revision;}
+    uint64_t stateHash()const{if(poisoned)throw std::runtime_error("poisoned");return b2World_GetStateHash(w);}
+    bool valid(Key k)const{return !poisoned&&find(k)!=nullptr;}
+    size_t historyBytes()const{return bytes;}
+    size_t historyCount()const{return history.size();}
+    size_t nativeBytes()const{return b2World_GetCounters(w).byteCount;}
+    b2BodyId nativeBody(Key k)const{auto* r=find(k);return r?r->body:b2_nullBodyId;}
+    b2JointId nativeJoint(Key k)const{auto* r=find(k);return r?r->joint:b2_nullJointId;}
+    bool bindingValid(Key k)const{auto* r=find(k);if(!r)return false;return B2_IS_NON_NULL(r->body)?b2Body_GetUserData(r->body)==r&&b2Shape_GetUserData(r->shape)==r:b2Joint_GetUserData(r->joint)==r;}
+    Pose pose(Key k)const{auto b=nativeBody(k);if(poisoned||!b2Body_IsValid(b))throw std::runtime_error("invalid pose key");
+        auto p=b2Body_GetPosition(b),v=b2Body_GetLinearVelocity(b);auto q=b2Body_GetRotation(b);
+        return {cm(p),cm(v),std::atan2(q.s,q.c),b2Body_GetAngularVelocity(b)};
+    }
+private:
+    bool createBox(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0,bool noContacts=false){
+        if(poisoned||!newKey(k)||!validGeom(p,half,mass)||half.x<1||half.z<1||!std::isfinite(friction)||friction<0)return false;
+        auto d=b2DefaultBodyDef();d.type=mass>0?b2_dynamicBody:b2_staticBody;d.position=meters(p);d.motionLocks.angularZ=lock;d.enableContactRecycling=false;d.enableSleep=false;
+        auto b=b2CreateBody(w,&d);auto h=meters(half);auto s=b2DefaultShapeDef();s.density=mass/(4*h.x*h.y);s.material.friction=friction;s.enableContactEvents=true;if(noContacts)s.filter.maskBits=0;
+        auto g=b2MakeBox(h.x,h.y);auto sh=b2CreatePolygonShape(b,&s,&g);add({k,b,sh});return true;
+    }
+public:
+    bool box(Key k,XZ p,XZ half,float mass,bool lock=true,float friction=0,bool noContacts=false){return frame==0&&createBox(k,p,half,mass,lock,friction,noContacts);}
+    std::vector<Event> pendingEvents()const{auto out=pending;std::sort(out.begin(),out.end());return out;}
+    bool capsule(Key k,XZ p,float radiusCm,float halfHeightCm,float mass){
+        if(poisoned||frame!=0||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||!std::isfinite(halfHeightCm)||!std::isfinite(mass)||radiusCm<1||halfHeightCm-radiusCm<1||mass<=0)return false;
+        auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position=meters(p);d.motionLocks.angularZ=true;d.enableSleep=false;d.enableContactRecycling=false;
+        auto b=b2CreateBody(w,&d);float r=radiusCm*.01f,h=(halfHeightCm-radiusCm)*.01f;
+        b2Capsule c{{0,-h},{0,h},r};auto s=b2DefaultShapeDef();s.density=mass/(4*r*h+3.14159265358979323846f*r*r);s.material.friction=0;s.enableContactEvents=true;
+        auto sh=b2CreateCapsuleShape(b,&s,&c);add({k,b,sh});return true;
+    }
+    bool circle(Key k,XZ p,float radiusCm,float mass,float gravity=1){
+        if(poisoned||frame!=0||!newKey(k)||!finite(p)||!std::isfinite(radiusCm)||radiusCm<1||!std::isfinite(mass)||mass<=0||!std::isfinite(gravity))return false;
+        auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position=meters(p);d.gravityScale=gravity;d.enableSleep=false;d.enableContactRecycling=false;
+        auto b=b2CreateBody(w,&d);float r=radiusCm*.01f;b2Circle c{{0,0},r};auto s=b2DefaultShapeDef();s.density=mass/(3.14159265358979323846f*r*r);s.material.friction=0;s.enableContactEvents=true;
+        auto sh=b2CreateCircleShape(b,&s,&c);add({k,b,sh});return true;
+    }
+    bool segment(Key k,XZ a,XZ b,float friction=.7f){
+        if(poisoned||frame!=0||!newKey(k)||!finite(a)||!finite(b)||b2Length(b2Sub(meters(a),meters(b)))<.01f)return false;
+        auto d=b2DefaultBodyDef();auto id=b2CreateBody(w,&d);auto s=b2DefaultShapeDef();s.material.friction=friction;s.enableContactEvents=true;
+        b2Segment shape{meters(a),meters(b)};auto sh=b2CreateSegmentShape(id,&s,&shape);add({k,id,sh});return true;
+    }
+    bool initialMotion(Key k,XZ v,float angle=0,float omega=0){
+        auto b=nativeBody(k);if(poisoned||frame!=0||!b2Body_IsValid(b)||!finite(v)||!std::isfinite(angle)||!std::isfinite(omega))return false;
+        b2Body_SetTransform(b,b2Body_GetPosition(b),b2MakeRot(angle));b2Body_SetLinearVelocity(b,meters(v));b2Body_SetAngularVelocity(b,omega);return true;
+    }
+    PairContact pair(Key a,Key b)const{
+        PairContact r;auto ba=nativeBody(a),bb=nativeBody(b);if(!b2Body_IsValid(ba)||!b2Body_IsValid(bb))return r;
+        int n=b2Body_GetContactCapacity(ba);std::vector<b2ContactData> data(n);if(n)data.resize(b2Body_GetContactData(ba,data.data(),n));
+        for(auto& c:data){auto A=b2Shape_GetBody(c.shapeIdA),B=b2Shape_GetBody(c.shapeIdB);if(!B2_ID_EQUALS(A,bb)&&!B2_ID_EQUALS(B,bb))continue;
+            for(int i=0;i<c.manifold.pointCount;++i){auto& p=c.manifold.points[i];r.minSepCm=std::min(r.minSepCm,100*p.separation);r.impulse+=p.totalNormalImpulse;++r.points;}}
+        return r;
+    }
+    float freshPair(Key a,Key b)const{
+        auto ba=nativeBody(a),bb=nativeBody(b);if(!b2Body_IsValid(ba)||!b2Body_IsValid(bb))return 0;
+        b2ShapeId sa,sb;if(b2Body_GetShapes(ba,&sa,1)!=1||b2Body_GetShapes(bb,&sb,1)!=1)return 0;
+        auto ta=b2Shape_GetType(sa),tb=b2Shape_GetType(sb);auto xa=b2Body_GetTransform(ba),xb=b2Body_GetTransform(bb);b2LocalManifold m{};
+        if(ta==b2_capsuleShape&&tb==b2_polygonShape){auto c=b2Shape_GetCapsule(sa);auto p=b2Shape_GetPolygon(sb);m=b2CollidePolygonAndCapsule(&p,&c,b2InvMulTransforms(xb,xa));}
+        else if(ta==b2_capsuleShape&&tb==b2_circleShape){auto c=b2Shape_GetCapsule(sa);auto p=b2Shape_GetCircle(sb);m=b2CollideCapsuleAndCircle(&c,&p,b2InvMulTransforms(xa,xb));}
+        else if(ta==b2_polygonShape&&tb==b2_polygonShape){auto c=b2Shape_GetPolygon(sa),p=b2Shape_GetPolygon(sb);m=b2CollidePolygons(&c,&p,b2InvMulTransforms(xa,xb));}
+        else if(ta==b2_capsuleShape&&tb==b2_capsuleShape){auto c=b2Shape_GetCapsule(sa),p=b2Shape_GetCapsule(sb);m=b2CollideCapsules(&c,&p,b2InvMulTransforms(xa,xb));}
+        float s=0;for(int i=0;i<m.pointCount;++i)s=std::min(s,100*m.points[i].separation);return s;
+    }
+    bool hinge(Key k,Key a,Key b,XZ localA,XZ localB){
+        if(poisoned||frame!=0||!newKey(k)||a==b||!finite(localA)||!finite(localB)||!b2Body_IsValid(nativeBody(a))||!b2Body_IsValid(nativeBody(b)))return false;
+        auto d=b2DefaultRevoluteJointDef();d.base.bodyIdA=nativeBody(a);d.base.bodyIdB=nativeBody(b);d.base.localFrameA.p=meters(localA);d.base.localFrameB.p=meters(localB);
+        auto j=b2CreateRevoluteJoint(w,&d);add({k,b2_nullBodyId,b2_nullShapeId,j,a,b});return true;
+    }
+    float jointErrorCm(Key k)const{auto j=nativeJoint(k);if(!b2Joint_IsValid(j))throw std::runtime_error("invalid joint");
+        auto a=b2Body_GetWorldPoint(b2Joint_GetBodyA(j),b2Joint_GetLocalFrameA(j).p),b=b2Body_GetWorldPoint(b2Joint_GetBodyB(j),b2Joint_GetLocalFrameB(j).p);return 100*b2Length(b2Sub(a,b));
+    }
+    ContactView ground(Key k)const{auto b=nativeBody(k);if(!b2Body_IsValid(b))return {};auto s=support(b);if(B2_IS_NULL(s.body))return {};return {s.key,cm(s.point),cm(b2Body_GetWorldPointVelocity(s.body,s.point)),s.normal.y,s.impulse,s.normal.x};}
+    XZ pointVelocity(Key k,XZ worldPoint)const{return cm(b2Body_GetWorldPointVelocity(nativeBody(k),meters(worldPoint)));}
+    bool setPawn(Key k){auto b=nativeBody(k);if(poisoned||frame!=0||intents.size()>=8||intentFor(k)||!b2Body_IsValid(b)||b2Body_GetType(b)!=b2_dynamicBody||!b2Body_GetMotionLocks(b).angularZ)return false;intents.push_back({k});std::sort(intents.begin(),intents.end(),[](auto& a,auto& b){return a.pawn.id<b.pawn.id;});return true;}
+    // One world frame; inputs are absolute commands, one per frame; validate the entire batch before mutation.
+    // Structural commands strictly increasing app IDs, no resurrection of retired ID in a timeline.
+    bool step(uint64_t next,const std::vector<Command>& commands,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
+        if(poisoned||next!=frame+1||commands.size()>64)return false;
+        uint64_t h=high;size_t num=records.size();std::vector<Key> drove,jumped,removed;
+        for(auto& c:commands){
+            if(c.type==Command::Drive){if(std::find(drove.begin(),drove.end(),c.key)!=drove.end()||!intentFor(c.key)||!valid(c.key)||!std::isfinite(c.value)||std::abs(c.value)>1000)return false;drove.push_back(c.key);}
+            else if(c.type==Command::Jump){if(std::find(jumped.begin(),jumped.end(),c.key)!=jumped.end()||!intentFor(c.key)||!std::isfinite(c.value)||c.value<0||c.value>700)return false;jumped.push_back(c.key);}
+            else if(c.type==Command::Remove){if(!valid(c.key)||intentFor(c.key)||std::find(removed.begin(),removed.end(),c.key)!=removed.end())return false;
+                // reject removing a joint and its endpoint in one batch; avoid partial application
+                auto* rr=find(c.key);for(auto q:removed){auto* qr=find(q);if(rr->a==q||rr->b==q||qr->a==c.key||qr->b==c.key)return false;}removed.push_back(c.key);}
+            else if(c.type==Command::StaticBox){if(c.key.epoch!=epoch||c.key.id<=h||++num>maxRecords||!validGeom(c.p,c.half,0)||c.half.x<1||c.half.z<1)return false;h=c.key.id;}
+            else return false;
+        }
+        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;}
+        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+        for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
+        if(samples)samples->clear();if(probes)for(auto& p:*probes)p.contact={};
+        for(int i=0;i<refresh;++i){
+            for(auto& in:intents){auto t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
+            b2World_Step(w,(1.f/60)/refresh,4/refresh);collect();
+            if(probes)for(auto& p:*probes){auto c=pair(p.a,p.b);p.contact.impulse+=c.impulse;p.contact.points=std::max(p.contact.points,c.points);p.contact.minSepCm=std::min({p.contact.minSepCm,c.minSepCm,freshPair(p.a,p.b)});}
+        }
+        ++frame;return true;
+    }
+    uint64_t confirmedFrame()const{return confirmed;}
+    uint64_t oldestFrame()const{return history.empty()?frame:history.front().frame;}
+    bool capture(){
+        if(poisoned||(!history.empty()&&history.back().frame>=frame))return false;
+        int n=b2World_GetSnapshot(w,nullptr,0);if(n<=0||size_t(n)+sizeof(Entry)>limit)return false;
+        Entry e;e.epoch=epoch;e.frame=frame;e.revision=revision;e.high=high;e.intents=intents;e.records=records;e.pending=pending;
+        e.image.resize(n);if(e.bytes()>limit||b2World_GetSnapshot(w,e.image.data(),n)!=n)return false;
+        while(!history.empty()&&(history.size()>=maxFrames||bytes+e.bytes()>limit)){bytes-=history.front().bytes();history.pop_front();}
+        bytes+=e.bytes();history.push_back(std::move(e));return true;
+    }
+    bool restore(uint64_t at){
+        if(poisoned||at<confirmed)return false;
+        auto it=std::find_if(history.begin(),history.end(),[&](auto& e){return e.frame==at&&e.epoch==epoch;});if(it==history.end())return false;
+        if(!b2World_RestoreFromSnapshot(w,it->image.data(),int(it->image.size()))){poisoned=true;return false;}
+        frame=it->frame;revision=it->revision;high=it->high;intents=it->intents;records=it->records;pending=it->pending;
+        std::erase_if(pending,[&](const Event& e){return e.frame<=confirmed;});
+        try{rebind();}catch(...){poisoned=true;return false;}
+        while(!history.empty()&&history.back().frame>at){bytes-=history.back().bytes();history.pop_back();}
+        return true;
+    }
+    std::vector<Event> confirm(uint64_t through){
+        if(poisoned||through<confirmed||through>frame)throw std::invalid_argument("confirmation watermark");
+        std::vector<Event> out;for(auto e:pending)if(e.frame>confirmed&&e.frame<=through)out.push_back(e);
+        std::sort(out.begin(),out.end());out.erase(std::unique(out.begin(),out.end()),out.end());
+        confirmed=through;std::erase_if(pending,[&](const Event& e){return e.frame<=confirmed;});return out;
+    }
+};
+} // namespace d32

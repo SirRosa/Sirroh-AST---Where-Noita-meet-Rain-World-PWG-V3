@@ -1,0 +1,53 @@
+// GP-020-D candidate: portable shared frame coordinator; one owner per world.
+#pragma once
+#include "World32.h"
+#include <map>
+namespace d32 {
+struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;bool operator==(const Input&)const=default;};
+struct Frame{uint64_t epoch=0,tick=0,revision=0;std::vector<Input> inputs;std::vector<Command> mutations;};
+class Session{
+    World& world;uint64_t epoch;std::vector<Key> players;std::deque<Frame> journal;
+    uint64_t confirmed=0;bool failed=false;size_t maxFrames=120;
+    bool valid(const Frame& f)const{
+        if(f.epoch!=epoch||f.inputs.size()!=players.size()||f.mutations.size()>48)return false;
+        for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return false;}
+        return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox;});
+    }
+    bool apply(const Frame& f){
+        if(f.revision!=world.rev())return false;
+        std::vector<Command> c=f.mutations;
+        for(auto& in:f.inputs){c.push_back({Command::Drive,in.pawn,in.targetX,{},{},in.active});c.push_back({Command::Jump,in.pawn,in.jump});}
+        if(!world.step(f.tick,c)||!world.capture()){failed=true;return false;}return true;
+    }
+public:
+    Session(World& w,uint64_t e,std::vector<Key> p):world(w),epoch(e),players(std::move(p)){
+        std::sort(players.begin(),players.end(),[](auto a,auto b){return a.id<b.id;});
+        if(players.empty()||players.size()>8||std::adjacent_find(players.begin(),players.end())!=players.end())throw std::invalid_argument("players");
+        for(auto k:players)if(k.epoch!=epoch||!world.valid(k))throw std::invalid_argument("player key");
+        if(!world.capture())throw std::runtime_error("initial snapshot");
+    }
+    bool healthy()const{return !failed&&world.healthy();}
+    bool advance(Frame f){
+        if(!healthy()||f.tick!=world.tick()+1)return false;
+        std::sort(f.inputs.begin(),f.inputs.end(),[](auto a,auto b){return a.pawn.id<b.pawn.id;});
+        if(!valid(f)||!apply(f))return false;
+        journal.push_back(std::move(f));while(!journal.empty()&&(journal.size()>maxFrames||journal.front().tick<=world.oldestFrame()))journal.pop_front();return true;
+    }
+    // Authority-only bounded correction of one recorded player intent. No replay across
+    // confirmed frames or expired history, no transport of native snapshots/handles.
+    bool correct(uint64_t tick,Input input){
+        if(!healthy()||tick<=confirmed||tick==0||tick-1<world.oldestFrame())return false;
+        auto it=std::find_if(journal.begin(),journal.end(),[&](auto& f){return f.tick==tick;});if(it==journal.end())return false;
+        auto modified=*it;auto in=std::find_if(modified.inputs.begin(),modified.inputs.end(),[&](auto& x){return x.pawn==input.pawn;});if(in==modified.inputs.end())return false;
+        *in=input;if(!valid(modified))return false;
+        if(!world.restore(tick-1)){failed=true;return false;}
+        *it=std::move(modified);
+        for(;it!=journal.end();++it){if(!apply(*it)){failed=true;return false;}}
+        return true;
+    }
+    std::vector<Event> confirm(uint64_t t){if(t<confirmed||t>world.tick())throw std::invalid_argument("confirm");auto e=world.confirm(t);confirmed=t;return e;}
+    uint64_t tick()const{return world.tick();}
+    uint64_t rev()const{return world.rev();}
+    uint64_t hash()const{return world.stateHash();}
+};
+}

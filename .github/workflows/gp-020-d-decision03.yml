@@ -1,0 +1,31 @@
+name: GP-020-D Decision-03 candidate
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/Integrated32/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/**', '.github/workflows/gp-020-d-decision03.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/Integrated32 -B d03-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build d03-build --config Release --parallel 2
+      - name: Scored integrated candidate
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir d03-build -C Release -V | tee d03-results.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d03-${{ matrix.os }}
+          path: |
+            d03-results.txt
+            d03-build/Testing/Temporary/LastTest.log
