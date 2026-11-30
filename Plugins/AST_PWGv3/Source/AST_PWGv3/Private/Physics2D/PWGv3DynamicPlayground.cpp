@@ -1,4 +1,5 @@
 #include "Physics2D/PWGv3DynamicPlayground.h"
+#include "Physics2D/PWGv3PlanarMode.h"
 #include "PWGv3SandboxGameMode.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -360,7 +361,7 @@ bool APWGv3DynamicPlayground::SpawnNativeReference(){
 bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,A::FResolvedTick& R){
 #if PWGV3_WITH_BOX2D32
     if(!bActive||!HasAuthority()||!Physics||!IsInGameThread())return false;
-    try{return Physics->Resolve(M,Params,MinGroundNormal,R);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
+    FPWGv3D32SyncState Seed;try{return Physics->Resolve(M,Params,MinGroundNormal,R,Seed);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
 #elif PWGV3_WITH_BOX2D
     if(!bActive||!HasAuthority()||!Physics||Params.TimeStep.bIsResimulating||!IsInGameThread())return false;
     auto* Pawn=Cast<APawn>(M.GetOwner());
@@ -388,6 +389,21 @@ bool APWGv3DynamicPlayground::Resolve(UMoverComponent& M,const FSimulationTickPa
     R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
     R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
     R.bReady=true;return true;
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+#if PWGV3_WITH_BOX2D32
+    if(!bActive||!HasAuthority()||!Physics||!IsInGameThread())return false;
+    try{return Physics->Resolve(M,Params,MinGroundNormal,R,Seed);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+#if PWGV3_WITH_BOX2D32
+    try{return PredictCold32(M,Params,MinGroundNormal,Prior,R,Seed);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PREDICT %s"),UTF8_TO_TCHAR(E.what()));return false;}
 #else
     return false;
 #endif

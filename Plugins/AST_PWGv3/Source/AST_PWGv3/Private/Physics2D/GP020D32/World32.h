@@ -251,9 +251,13 @@ public:
     ContactView ground(Key k)const{auto b=nativeBody(k);if(!b2Body_IsValid(b))return {};auto s=support(b);if(B2_IS_NULL(s.body))return {};return {s.key,cm(s.point),cm(b2Body_GetWorldPointVelocity(s.body,s.point)),s.normal.y,s.impulse,s.normal.x};}
     XZ pointVelocity(Key k,XZ worldPoint)const{return cm(b2Body_GetWorldPointVelocity(nativeBody(k),meters(worldPoint)));}
     bool setPawn(Key k){auto b=nativeBody(k);if(poisoned||frame!=0||intents.size()>=8||intentFor(k)||!b2Body_IsValid(b)||b2Body_GetType(b)!=b2_dynamicBody||!b2Body_GetMotionLocks(b).angularZ)return false;intents.push_back({k});std::sort(intents.begin(),intents.end(),[](auto& a,auto& b){return a.pawn.id<b.pawn.id;});return true;}
+    // Cold predictor restores the prior held bit from the frame-bound seed.
+    // No position or velocity is altered by this initialization.
+    bool seedJumpHeld(Key k,bool held){auto* i=intentFor(k);if(poisoned||frame!=0||!i)return false;i->jumpHeld=held;return true;}
     // One world frame; inputs are absolute commands, one per frame; validate the entire batch before mutation.
     // Structural commands strictly increasing app IDs, no resurrection of retired ID in a timeline.
-    bool step(uint64_t next,const std::vector<Command>& commands,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
+    bool step(uint64_t next,const std::vector<Command>& commands,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool cold=false){
+        if(cold&&frame!=0)return false;
         if(poisoned||next!=frame+1||commands.size()>64)return false;
         uint64_t h=high;size_t num=records.size();std::vector<Key> drove,jumped,removed;
         for(auto& c:commands){
@@ -268,11 +272,14 @@ public:
         }
         for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;}
         for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
-        for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
+        if(!cold)for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
         for(int i=0;i<refresh;++i){
             for(auto& in:intents){auto t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
             b2World_Step(w,(1.f/60)/refresh,4/refresh);collect();
+            // Cold reconstruction has no cached contacts. The first REAL microstep
+            // establishes them; apply the bounded jump afterward, with no extra dt.
+            if(cold&&i==0)for(auto& in:intents){jump(in);in.jumpHeld=in.jumpCm>0;}
             if(probes)for(auto& p:*probes){auto c=pair(p.a,p.b);p.contact.impulse+=c.impulse;p.contact.points=std::max(p.contact.points,c.points);p.contact.minSepCm=std::min({p.contact.minSepCm,c.minSepCm,freshPair(p.a,p.b)});if(valid(p.b)){auto v=pose(p.b).v;p.peakSpeedB=std::max(p.peakSpeedB,std::hypot(v.x,v.z));}}
         }
         ++frame;return true;

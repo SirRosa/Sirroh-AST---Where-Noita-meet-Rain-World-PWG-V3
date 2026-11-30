@@ -107,6 +107,36 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
     *this=Pct<.5f?A:B;
     EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
 }
+bool FPWGv3D32SyncState::Valid() const {
+    if(Epoch<=0||Frame<0||OwnId<=0||Bodies.Num()<2||Bodies.Num()>16||!FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||!FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
+    int32 Last=0;bool Own=false;
+    for(const auto& B:Bodies){
+        if(B.Id<=Last||B.Kind>2||B.Position.ContainsNaN()||B.Velocity.ContainsNaN()||FMath::Abs(B.Position.Y)>.1||FMath::Abs(B.Velocity.Y)>.1||B.Position.Size()>10000||B.Velocity.Size()>10000||
+            !FMath::IsFinite(B.HX)||!FMath::IsFinite(B.HZ)||!FMath::IsFinite(B.Mass)||B.HX<1||B.HZ<1||B.HX>1000||B.HZ>1000||B.Mass<=0||B.Mass>500||
+            !FMath::IsFinite(B.Angle)||!FMath::IsFinite(B.Omega)||!FMath::IsFinite(B.Target)||FMath::Abs(B.Target)>1000||!FMath::IsFinite(B.Jump)||B.Jump<0||B.Jump>700)return false;
+        if(B.Id==OwnId){if(B.Kind!=2)return false;Own=true;}Last=B.Id;
+    }
+    return Own;
+}
+bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
+    FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
+    Ar<<Epoch<<Frame<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
+    uint8 Count=Ar.IsSaving()?uint8(Bodies.Num()):0;Ar<<Count;
+    if(Count<2||Count>16){bOutSuccess=false;return false;}
+    if(Ar.IsLoading())Bodies.SetNum(Count);
+    for(auto& B:Bodies)Ar<<B.Id<<B.Kind<<B.Position<<B.Velocity<<B.HX<<B.HZ<<B.Mass<<B.Angle<<B.Omega<<B.Target<<B.Jump<<B.bActive;
+    bOutSuccess=!Ar.IsError()&&Valid();return bOutSuccess;
+}
+bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
+    const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
+    if(Epoch!=A.Epoch||Frame!=A.Frame||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num()||bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)return true;
+    for(int32 I=0;I<Bodies.Num();++I){const auto& B=Bodies[I];const auto& C=A.Bodies[I];
+        if(B.Id!=C.Id||B.Kind!=C.Kind||!B.Position.Equals(C.Position,2.)||!B.Velocity.Equals(C.Velocity,20.)||FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)return true;}
+    return false;
+}
+void FPWGv3D32SyncState::Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct){
+    *this=static_cast<const FPWGv3D32SyncState&>(Pct<.5f?From:To);
+}
 void UPWGv3PlanarMode::OnRegistered(const FName Name,const FMoverSimContext& Context){
     ModeName=Name;
     // Original was registered by the native component before the adapter. Do
@@ -197,9 +227,22 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     A::FResolvedTick R;
     auto* DynamicWorld=Dynamic()?APWGv3DynamicPlayground::Find(M->GetWorld()):nullptr;
     const bool bAuthorityWorld=DynamicWorld&&DynamicWorld->IsActive()&&M->GetOwner()->HasAuthority();
+    bool bD32Prediction=false;
+#if PWGV3_WITH_BOX2D32
+    FPWGv3D32SyncState D32Seed;
+    const auto* D32Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+    if(bAuthorityWorld){
+        if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed)){Deny(TEXT("dynamic_resolve_failed"));return;}
+    }else if(Dynamic()&&D32Prior&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+        bD32Prediction=true;
+        if(!APWGv3DynamicPlayground::PredictD32(*M,Params,Settings->MaxWalkSlopeCosine,*D32Prior,R,D32Seed)){Deny(TEXT("d32_prediction_failed"));return;}
+    }else
+#else
     if(bAuthorityWorld){
         if(!DynamicWorld->Resolve(*M,Params,bWalking,Settings->MaxWalkSlopeCosine,R)){Deny(TEXT("dynamic_resolve_failed"));return;}
-    }else{
+    }else
+#endif
+    {
         // Client K is speculative only; server switches atomically before any dynamic contact.
         R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
             FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
@@ -211,11 +254,12 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         Deny(TEXT("resolve_failed"));return;
     }
     const auto* NativeFall=Cast<UFallingMode>(Original);
-    if(!bAuthorityWorld&&NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
+    if(!bAuthorityWorld&&!bD32Prediction&&NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
     if(!A::Commit(*M,Params,Out,R,bWalking,Settings->GroundMovementModeName,Settings->AirMovementModeName)){
         Deny(TEXT("commit_failed"));return;
     }
 #if PWGV3_WITH_BOX2D32
+    if(bAuthorityWorld||bD32Prediction)Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
     if(DynamicWorld&&DynamicWorld->IsActive()){
         auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z);

@@ -5,6 +5,7 @@
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "PWGv3DynamicPlayground.generated.h"
 class FJsonObject;
+struct FPWGv3D32SyncState;
 struct FPWGv3DynamicWorld;
 
 USTRUCT()
@@ -63,6 +64,8 @@ public:
     bool IsReference() const{return bReference;}
     bool IsActive() const{return bActive;}
     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
+    bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+    static bool PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
     void Observe(FJsonObject& State) const;
 private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;

@@ -13,7 +13,7 @@ FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
 struct FPawn32{
     TWeakObjectPtr<APawn> Pawn;d32::Key Key{};int32 PlayerId=INDEX_NONE;
     int32 FirstNativeFrame=INDEX_NONE,LastNativeFrame=INDEX_NONE;
-    uint64_t Submitted=0;d32::Input Input{};
+    uint64_t Submitted=0;d32::Input Input{},LastApplied{};
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
@@ -83,7 +83,17 @@ struct FPWGv3DynamicWorld {
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         return true;
     }
-    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R){
+    bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
+        if(bNativeRequested)return false; // no cold reconstruction of native joints
+        Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.OwnId=int32(Own.Key.id);
+        Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
+        auto Fill=[&](d32::Key K,FPWGv3D32BodySeed& B){auto V=Solver->pose(K);B.Id=int32(K.id);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Mass=b2Body_GetMass(Solver->nativeBody(K));B.Angle=V.angle;B.Omega=V.omega;};
+        for(const auto& O:Objects){FPWGv3D32BodySeed B;Fill(O.Key,B);B.Kind=O.bBall?1:0;B.HX=O.HX;B.HZ=O.HZ;Seed.Bodies.Add(B);}
+        for(const auto& V:Pawns){auto* Pn=V.Pawn.Get();auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;if(!C)return false;
+            FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=C->GetScaledCapsuleRadius();B.HZ=C->GetScaledCapsuleHalfHeight();B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;Seed.Bodies.Add(B);}
+        Seed.Bodies.Sort([](const auto& L,const auto& R){return L.Id<R.Id;});return Seed.Valid();
+    }
+    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
         auto* Pn=Cast<APawn>(M.GetOwner());auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
         const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
         auto* Slot=Pawns.FindByPredicate([&](const FPawn32& V){return V.Pawn.Get()==Pn;});
@@ -116,6 +126,7 @@ struct FPWGv3DynamicWorld {
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
+        if(!MakeSeed(*Slot,Seed))return Reject(TEXT("seed"));
         // ALL callbacks return the last completed pose; only the last submitter
         // advances the entire world AFTER constructing its own resolved tick.
         // NP may execute multiple global frames per rendered frame.
@@ -127,7 +138,7 @@ struct FPWGv3DynamicWorld {
         return true;
     }
     bool Advance(const APWGv3SandboxGameState& GS,float Dt,float& Backlog){
-        if(!Session||!Session->healthy()||GS.PlayerArray.Num()!=Pawns.Num())return false;
+        if(!Session||!Session->healthy()||GS.PlayerArray.Num()!=Pawns.Num()){UE_LOG(LogGP020C,Error,TEXT("GP020D32_WATCHDOG healthy=%d actual_players=%d expected_players=%d"),Session&&Session->healthy(),GS.PlayerArray.Num(),Pawns.Num());return false;}
         if(Session->tick()!=LastObservedTick){LastObservedTick=Session->tick();BarrierWait=0;}
         else BarrierWait+=Dt;
         Backlog=float(BarrierWait*1000);return BarrierWait<.25;
@@ -153,6 +164,7 @@ struct FPWGv3DynamicWorld {
         for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
         if(!Session->advance(std::move(Frame),&DriveSamples,&PairSamples))return false;
+        for(auto& V:Pawns)V.LastApplied=V.Input;
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d"),(unsigned long long)Next,FirstSharedNativeFrame+int32(Next)-1,Pawns.Num());
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
         // Real owner journal replay probe, same inputs, no client-controlled correction.
@@ -242,3 +254,50 @@ struct FPWGv3DynamicWorld {
         return Call.Int(TEXT("Epoch"),int64(Epoch))&&Call.Int(TEXT("PairSequence"),int64(++PoseSequence))&&Call.Int(TEXT("SimFrame"),int64(Session->tick()))&&Call.Int(TEXT("Revision"),int64(Session->rev()))&&Call.Transform(TEXT("RodTransform"),RT)&&Call.Transform(TEXT("PayloadTransform"),PT)&&Call.Invoke(A);
     }
 };
+
+namespace {
+// Frame-bound cold client reconstruction. No async actor sample is read,
+// no authority mutation, no teleport, no extra substep, no shared cache.
+// Only the local player's new command is known; remote intent is held from
+// last completed frame, remote jumps are not invented. Full native snapshot
+// transport/cache replay is still outside this scoped pilot.
+bool PredictCold32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+    auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+    const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    if(!Prior.Valid()||!C||!Sync||!IsInGameThread()||M.GetOwner()->HasAuthority()||Params.TimeStep.StepMs!=16.)return false;
+    const FVector Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
+    if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||!Pos.Equals(C->GetComponentLocation(),.1))return false;
+    d32::World W(uint64_t(Prior.Epoch),4,1024*1024,1);uint64_t Id=0;
+    for(const auto& S:P::SandboxFixture())if(!W.segment({uint64_t(Prior.Epoch),++Id},{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;
+    std::vector<d32::Command> Cmd;
+    const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
+    for(const auto& B:Prior.Bodies){
+        const d32::Key K{uint64_t(Prior.Epoch),uint64_t(B.Id)};const bool Local=K==Own;
+        if(Local&&(!B.Position.Equals(Pos,.1)||!B.Velocity.Equals(Vel,.1)||!FMath::IsNearlyEqual(B.HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(B.HZ,C->GetScaledCapsuleHalfHeight(),.01f)))return false;
+        const auto P0=Plane32(Local?Pos:B.Position),V0=Plane32(Local?Vel:B.Velocity);
+        bool Ok=B.Kind==2?W.capsule(K,P0,B.HX,B.HZ,B.Mass):B.Kind==1?W.circle(K,P0,B.HX,B.Mass):W.box(K,P0,{B.HX,B.HZ},B.Mass,true,.25f);
+        if(!Ok||!W.initialMotion(K,V0,B.Angle,B.Omega))return false;
+        if(B.Kind==2){
+            if(!W.setPawn(K)||!W.seedJumpHeld(K,B.Jump>0))return false;
+            Cmd.push_back({d32::Command::Drive,K,Local?Prior.PendingTarget:B.Target,{},{},Local?Prior.bPendingActive:B.bActive});
+            Cmd.push_back({d32::Command::Jump,K,Local?Prior.PendingJump:0.f});
+        }
+    }
+    if(!W.step(1,Cmd,nullptr,nullptr,true))return false;
+    auto Pose=W.pose(Own);auto G=W.ground(Own);
+    R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
+    if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,1};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
+    R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
+    R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(Sync->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
+    R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();R.Substeps=4;R.Revision=1;R.bReady=true;
+    Seed=Prior;++Seed.Frame;
+    for(auto& B:Seed.Bodies){
+        const d32::Key K{uint64_t(Prior.Epoch),uint64_t(B.Id)};auto V=W.pose(K);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Angle=V.angle;B.Omega=V.omega;
+        if(B.Kind==2){if(K==Own){B.Target=Prior.PendingTarget;B.Jump=Prior.PendingJump;B.bActive=Prior.bPendingActive;}else B.Jump=0;}
+    }
+    Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
+    Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;
+    Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+    return Seed.Valid();
+}
+}

@@ -28,6 +28,36 @@ struct FPWGv3PlanarSyncState : public FMoverDataStructBase
 };
 template<> struct TStructOpsTypeTraits<FPWGv3PlanarSyncState>:TStructOpsTypeTraitsBase2<FPWGv3PlanarSyncState>{enum{WithNetSerializer=true,WithCopy=true};};
 
+// Compact, frame-bound dynamic world seed, only emitted by the opt-in D32 pilot.
+// This is a portable pose/command reconstruction, NOT a native Box2D snapshot.
+USTRUCT()
+struct FPWGv3D32BodySeed
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Id=0;
+    UPROPERTY() uint8 Kind=0; // 0 box, 1 sphere, 2 pawn
+    UPROPERTY() FVector Position=FVector::ZeroVector;
+    UPROPERTY() FVector Velocity=FVector::ZeroVector;
+    UPROPERTY() float HX=0,HZ=0,Mass=0,Angle=0,Omega=0,Target=0,Jump=0;
+    UPROPERTY() bool bActive=false;
+};
+USTRUCT()
+struct FPWGv3D32SyncState : public FMoverDataStructBase
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Epoch=0,Frame=0,OwnId=0;
+    UPROPERTY() float PendingTarget=0,PendingJump=0;
+    UPROPERTY() bool bPendingActive=false;
+    UPROPERTY() TArray<FPWGv3D32BodySeed> Bodies;
+    bool Valid() const;
+    virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
+    virtual FMoverDataStructBase* Clone() const override{return new FPWGv3D32SyncState(*this);}
+    virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
+    virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override;
+    virtual void Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct)override;
+};
+template<> struct TStructOpsTypeTraits<FPWGv3D32SyncState>:TStructOpsTypeTraitsBase2<FPWGv3D32SyncState>{enum{WithNetSerializer=true,WithCopy=true};};
+
 // Adapter registered only in the opt-in Sandbox simulation FSM.
 // The real AST mode instances stay in UMoverComponent::MovementModes and
 // remain the owner of all BP settings, speed/gait, transition and intent logic.
