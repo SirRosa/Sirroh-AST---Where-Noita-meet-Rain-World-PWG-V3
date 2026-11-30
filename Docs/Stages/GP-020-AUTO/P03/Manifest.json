@@ -1,0 +1,240 @@
+{
+  "evidence_sha256": {
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\GP-010-B\\events.jsonl": "ce1844c16208898070bc0a02688b2e5c6a0fa3964ba4c19483b5dacff94054ee",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\GP-010-B\\index.json": "0c5fd3fc02617bb85b298c1a89d8eb728d50113dfdbbe603889de63e2d289522",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\GP-010-B\\roles\\host\\1\\UE.log": "8788712c67e6936e1da860a74ee0c10fac12be97f5a1625d0811c7bfce3cc0dc",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\GP-010-B\\roles\\host\\1\\auto-control\\proof.json": "f2170f0527bbb0a93c3fa3a74fe2d983f799e90a8a7f59d7d6381623f2569c22",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\GP-010-D\\preprobes\\index.json": "96eac37d97dac300d16ffd0601c8e47d492448fc897b932f7ac035aaad15d21d",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\game-review\\approval.json": "0d52077927c813ee4f6318d9cb3c10bd01fb49ae61e2038f7d5c98051e466a64",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\game-review\\config.json": "17a48aa955ae1abc0e764bda96cd67842a68ffd121aff30021d98ba64d5712a4",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\preprobe-review\\approval.json": "8f645350f20005f2d528d41b935c2a8787a88ff32a1f0bc77b5c504d03be3efa",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03B\\preprobe-review\\config.json": "518b62b6c5376325dd01365a7a7f1cb48b7973e4bc9a4f8a9afb96d189fa404d",
+    "Saved\\ChatGPT\\PWGv3\\GP-010\\20261130-AUTO-P03\\GP-010-D\\preprobes\\host-1\\probe-result-private.json": "0bac2ebda1edd3f786e01dc5f42f103fcbe60d0ccb528bb5abda580b44897594",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03-transaction\\preprobe-summary.json": "80a6febcd7c2fb7c20a7b2aa777966c2818de2baddbd02bf70262df17dba506a",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03-transaction\\restore.json": "c2005841ce962f7697d95ca4b0354fae781d611825c8669ec7de2a869e14169e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03-transaction\\result.json": "31b2b431cbde9be3475983abfda33ac20c571006f46e1ec66983b4b75820acc3",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03B-transaction\\game-request.json": "7c764c0ad8fff367185671345d8234b768e8f117d5ccac218c1a47e8c59f8c54",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03B-transaction\\game-summary.json": "0f3e7193ddfa978457a9ae51c6fbf590defc8f1a3298fa730f06a90b292b6d23",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03B-transaction\\preprobe-summary.json": "94a8624bc86e23113d6c7c788cb4e70fafa5a280a9d62b54256621e3b5a6cfca",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03B-transaction\\restore.json": "c2005841ce962f7697d95ca4b0354fae781d611825c8669ec7de2a869e14169e",
+    "Saved\\ChatGPT\\PWGv3\\GP-020-AUTO\\20261130-AUTO-P01\\P03B-transaction\\result.json": "21b058b26d8a7b6fb9507b232e4f9483590c65808aef272d00e2b75726f6484d"
+  },
+  "first": {
+    "error": "unexpected commandlet descendants remain",
+    "exit_codes": {
+      "26928": 0
+    },
+    "owned_remaining": [],
+    "protected_match": true,
+    "raw_checks": {
+      "delete": true,
+      "load": true,
+      "payload": true,
+      "save": true
+    },
+    "status": "FAIL"
+  },
+  "game": {
+    "cases": 0,
+    "error": "owned process exited: host 0",
+    "exit_codes": {
+      "8572": 0
+    },
+    "focus": {
+      "audit_gate_passed": true,
+      "audit_healthy": true,
+      "cleanup_ok": true,
+      "continuity": "NO_OBSERVED_FOCUS_TRANSITION",
+      "continuity_case_ids": [],
+      "dropped_observations": 0,
+      "event_counts": {
+        "foreground_event": 0,
+        "foreground_left_owned": 0,
+        "foreground_poll": 0,
+        "show_event": 0,
+        "visible_top_level": 0
+      },
+      "exposure": "NONE_OBSERVED",
+      "failure_with_observations": false,
+      "fault": null,
+      "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+      "observation_count": 0,
+      "policy": "observed_focus_tolerated",
+      "policy_compliant": true,
+      "policy_violation": null,
+      "repeated_visible_spans": []
+    },
+    "gates": {
+      "G1": {
+        "scope": "paired native readiness, policy-aware passive audit and owned cleanup",
+        "status": "FAIL"
+      },
+      "G2": {
+        "scope": "selected observed AST cases only",
+        "status": "NOT_RUN"
+      },
+      "G3": {
+        "scope": "selected MP peer/authority/convergence only",
+        "status": "NOT_RUN"
+      },
+      "G4": {
+        "scope": "decoded viewport frames/metadata; animation interpretation NOT_RUN",
+        "status": "NOT_RUN"
+      },
+      "G5": {
+        "scope": "selected negative and lease cases, forced termination distinct",
+        "status": "NOT_RUN"
+      },
+      "G6": {
+        "scope": "actual B2 writer guard and protected inventory; persistence NOT_RUN",
+        "status": "FAIL"
+      },
+      "G7": {
+        "scope": "process CPU/RAM/private commit and timing; VRAM/native frame p95 NOT_RUN",
+        "status": "FAIL"
+      },
+      "G8": {
+        "scope": "physical runtime unchanged/not re-run",
+        "status": "NOT_RUN"
+      },
+      "focus": {
+        "audit_gate_passed": true,
+        "audit_healthy": true,
+        "cleanup_ok": true,
+        "continuity": "NO_OBSERVED_FOCUS_TRANSITION",
+        "continuity_case_ids": [],
+        "dropped_observations": 0,
+        "event_counts": {
+          "foreground_event": 0,
+          "foreground_left_owned": 0,
+          "foreground_poll": 0,
+          "show_event": 0,
+          "visible_top_level": 0
+        },
+        "exposure": "NONE_OBSERVED",
+        "failure_with_observations": false,
+        "fault": null,
+        "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+        "observation_count": 0,
+        "policy": "observed_focus_tolerated",
+        "policy_compliant": true,
+        "policy_violation": null,
+        "repeated_visible_spans": []
+      }
+    },
+    "guard_cpu_sum_ms": 54609.375,
+    "guard_samples": 98,
+    "guard_wall_sum_ms": 50925.91639995226,
+    "integrity_error": null,
+    "min_commit_headroom": 19646271488,
+    "min_physical_available": 8154619904,
+    "owned_remaining": [],
+    "peak_aggregate_root_private": 8461955072,
+    "peak_private_by_role": {
+      "client": 0,
+      "host": 8461955072
+    },
+    "protected_match": true,
+    "resource_samples": 145,
+    "status": "FAIL",
+    "wall_s": 120.14100000000326
+  },
+  "preprobe": {
+    "audit": {
+      "audit_gate_passed": true,
+      "audit_healthy": true,
+      "cleanup_ok": true,
+      "continuity": "NOT_RUN_COMMANDLET",
+      "continuity_case_ids": [],
+      "dropped_observations": 0,
+      "event_counts": {
+        "foreground_event": 0,
+        "foreground_left_owned": 0,
+        "foreground_poll": 0,
+        "show_event": 0,
+        "visible_top_level": 0
+      },
+      "exposure": "NONE_OBSERVED",
+      "failure_with_observations": false,
+      "fault": null,
+      "limits": "Passive sampled observations, not proof of invisibility, continuous focus, dialog classification or causal attribution. No user HWND/title captured.",
+      "observation_count": 0,
+      "policy": "observed_focus_tolerated",
+      "policy_compliant": true,
+      "policy_violation": null,
+      "repeated_visible_spans": []
+    },
+    "protected_match": true,
+    "roles": {
+      "client": {
+        "archive_count": 6,
+        "audit_sha256": "22f632ba64fe641ffb9165020f2b7a8358e629449760755a24bbfb2aca0e6cec",
+        "checks": {
+          "delete": true,
+          "load": true,
+          "payload": true,
+          "save": true
+        },
+        "drain_final": 0,
+        "drain_first": 3,
+        "drain_samples": 18,
+        "exit": 0,
+        "min_commit_headroom": 26478723072,
+        "payload_sha256": "56b87f1d35e54143c4f7b580c533c455ae905ca9217ccebcee86cfad664038ea",
+        "payload_size": 2206,
+        "peak_private": 1838080000,
+        "peak_rss": 2024656896,
+        "pid": 6704,
+        "result_sha256": "947655dc3a515d4e13ea7de512c6ecf4c1075d446e8a79c13abcc5ce82d51247",
+        "samples": 50,
+        "verified_sha256": "cca1b63d91bb6df0b5eaf8a49cd2a2cd4309ccf4290b7801d815534f44b3e9d4"
+      },
+      "host": {
+        "archive_count": 6,
+        "audit_sha256": "4870eb50702cc0bf457922bca768b459b2a67eb7529884dd096b314bd518ea30",
+        "checks": {
+          "delete": true,
+          "load": true,
+          "payload": true,
+          "save": true
+        },
+        "drain_final": 0,
+        "drain_first": 3,
+        "drain_samples": 25,
+        "exit": 0,
+        "min_commit_headroom": 26377031680,
+        "payload_sha256": "22f3f15b489be4b1cda9cedab25cf3cb0d59e49a763aa8a500998a009b5ffd51",
+        "payload_size": 2206,
+        "peak_private": 1833910272,
+        "peak_rss": 2020814848,
+        "pid": 27996,
+        "result_sha256": "6340e003ad6f548eaaeda02de2903c1b7bf5fd7f6454fc33bd5244c47888cd16",
+        "samples": 49,
+        "verified_sha256": "2421ec7da9191eb067f6231f8a130ee846e731a0035e4a103158f257b02bbc95"
+      }
+    },
+    "seconds": 70.46900000001187,
+    "status": "COMPLETE_SCOPED"
+  },
+  "restore": {
+    "Box2D": "76855e99a4b82c286a90e37ce14d09d3144c5073262eebb93e141bed6b15f461",
+    "C_count": 66,
+    "DLL": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "affected_count": 7,
+    "generated_metadata_diff": {},
+    "idle": true,
+    "protected_match": true,
+    "status": "PASS"
+  },
+  "task": "GP-020-AUTO-P03",
+  "status": "PARTIAL_RUNTIME_HOST_GATE_FAIL",
+  "assignment": "10abc9ff6d92fe14867e7de2ca7cc9b1977bd7f9",
+  "astra": "c972325797ea044c10df8034bfa288e377c09e23",
+  "compiled_source": "02cd4a51d3e6e07336b57dc006e870653fddd763",
+  "tested_runner": "eeeda0cffb6274a1b52d15592a8da4dd5d0d2c82",
+  "unbuilt_native_fix": "80847f33dc045ce9f9f9e11822f05cb2b9a9ed49",
+  "slot": "RELEASED",
+  "desktop": "DENIED",
+  "delivery_summary_sha256": "a6a45b23f8be159ee5b0893cfc23b84dfe3ec9e6195e9223d69243f0dd8c4526",
+  "native_fix_runtime_verified": false
+}
