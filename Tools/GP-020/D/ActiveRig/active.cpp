@@ -187,15 +187,16 @@ static bool fieldRecovery(){
     }
     auto field=f::FieldStore::create(cfg,reg,std::move(chunks));if(!field)return false;
     World w(9,4,16*1024*1024,121);
-    if(!w.capsule(k(1),{1280,80.3f},30,80,80)||!w.capsule(k(2),{400,80.3f},30,80,80)||
+    if(!w.capsule(k(1),{1280,105},30,80,80)||!w.capsule(k(2),{400,120},30,80,80)||
        !w.circle(k(3),{1315,210},8,5)||!w.setPawn(k(1))||!w.setPawn(k(2)))return false;
     Session session(w,9,{k(1),k(2)});Coordinator clock(session,9,500);
     terrain::Boundary terrain(clock,*field,{{0,0},1,2});
     std::vector<Event> ev;
     auto init=field->prepare(field->read(),1,1,{},{{0,-1},{1,-1},{0,0},{1,0}});
-    if(init.error!=f::PublishError::None||!terrain.install(init.prepared,1,ev))return false;
+    if(init.error!=f::PublishError::None||!terrain.install(init.prepared,1,ev)){std::cout<<"FIELD_RECOVERY initial install rejected\n";return false;}
     RigBoundary rig(clock,256,1,k(1),&terrain);auto s=rig.member();
-    if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::StandingFixture))return false;
+    if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::StandingFixture)){std::cout<<"FIELD_RECOVERY entry rejected\n";return false;}
+    std::cout<<"FIELD_RECOVERY initial install and entry accepted\n";
     int contacts=0;bool blocked=false;
     for(int i=0;i<100;++i){
         if(!clock.advance(clock.nextNative(),ev))return false;
