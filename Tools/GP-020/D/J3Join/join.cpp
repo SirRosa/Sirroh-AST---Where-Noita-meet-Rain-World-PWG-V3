@@ -642,12 +642,27 @@ static void nativeJoinOwner(){
     check("old rejected actor handles stay tombstoned",
           owner.admit(res->connection,N{{8},{70},{71},{72}},h,singleton(f,m),*expected,shape,f.ev,t+seconds(35))==JR::Rejected);
     expected=JA::expect(*f.runtime);
+    auto oversized=shape;oversized.key.id=c::ProjectionKeyMax+1;
+    check("unrepresentable capsule never attaches or mutates native world",
+          !owner.bindingProjection(res->connection,next,h,t+seconds(36))&&
+          owner.admit(res->connection,next,h,singleton(f,m),*expected,oversized,f.ev,t+seconds(36))==JR::Rejected&&
+          m.phase()==Phase::HostOnly&&!owner.connectionForController(next.controller));
     check("new exact actual attachment creates dormant native member",
           expected&&owner.admit(res->connection,next,h,singleton(f,m),*expected,shape,f.ev,t+seconds(36))==JR::Admitted&&
           f.step(1)&&f.clock->admissionPending(shape.key)&&!owner.gameplayIdentity(res->connection,next,h));
     const c::Participant p{old.player,res->generation,shape.key,shape.radius,shape.halfHeight,shape.mass};
     const c::Roster pair{host,p};
     auto stale=next;stale.playerState={71};
+    auto dormantProjection=owner.bindingProjection(res->connection,next,h,t+seconds(37));
+    check("owner projects exact logical successor only while observed dormant",
+          dormantProjection&&dormantProjection->remoteStage==c::ActorAdmissionStage::Dormant&&
+          dormantProjection->remote.player==int32_t(old.player)&&dormantProjection->remote.generation==int32_t(res->generation)&&
+          dormantProjection->remote.capsule==int64_t(shape.key.id)&&!owner.bindingProjection(res->connection,stale,h,t+seconds(37))&&
+          !owner.bindingProjection(res->connection,next,staleHost,t+seconds(37)));
+    c::ClientAdmissionWitness<O> witness{
+        {dormantProjection->domainEpoch,dormantProjection->host,c::ActorAdmissionStage::Active,h.playerState,h.pawn,false},
+        {dormantProjection->domainEpoch,dormantProjection->remote,c::ActorAdmissionStage::Dormant,next.playerState,next.pawn,true}};
+    check("independent exact actor binding matches owner dormant descriptor",witness.matches(*dormantProjection));
     check("stale host cannot allow offer or install despite exact successor",
           !owner.offer(res->connection,next,staleHost,live(f,pair),1,t+seconds(37))&&
           !owner.install(res->connection,next,staleHost,live(f,pair),1,1,t+seconds(37))&&f.clock->admissionPending(shape.key));
@@ -660,6 +675,14 @@ static void nativeJoinOwner(){
           !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
           !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(39))&&
           owner.install(res->connection,next,h,live(f,pair),2,1,t+seconds(40)));
+    auto activeProjection=owner.bindingProjection(res->connection,next,h,t+seconds(40));
+    auto activeWitness=witness;activeWitness.remote.stage=c::ActorAdmissionStage::Active;
+    check("owner activation projection cannot be inferred from dormant replica observation",
+          activeProjection&&activeProjection->remoteStage==c::ActorAdmissionStage::Active&&
+          !witness.matches(*activeProjection)&&activeWitness.matches(*activeProjection)&&witness.sameActors(activeWitness));
+    activeWitness.remote.pawn={83};
+    check("changed actual actor cannot inherit existing pinned replica despite matching binding tuple",
+          activeWitness.matches(*activeProjection)&&!witness.sameActors(activeWitness));
     const auto id=owner.gameplayIdentity(res->connection,next,h);
     check("logical identity stable, exact successor native key and generation active",
           id&&id->player==old.player&&id->generation==res->generation&&id->capsule==shape.key&&
@@ -703,6 +726,31 @@ static void nativeHostLoss(){
 }
 
 
+static void admissionProjectionLimits(){
+    using O=TestNativeObject;
+    const c::RemovalIdentity h{256,1,{9,1}},r{257,2,{9,2}};
+    auto p=c::projectAdmission(h,r,c::ActorAdmissionStage::Dormant);
+    check("projection rejects epoch and member aliases",p&&
+          !c::projectAdmission(h,{r.player,r.generation,{10,2}},c::ActorAdmissionStage::Dormant)&&
+          !c::projectAdmission(h,{h.player,2,{9,2}},c::ActorAdmissionStage::Dormant)&&
+          !c::projectAdmission(h,{r.player,2,h.capsule},c::ActorAdmissionStage::Dormant));
+    check("projection checked signed transport limits before narrowing",
+          c::projectMember({c::ProjectionIdMax,c::ProjectionIdMax,{c::ProjectionIdMax,c::ProjectionKeyMax}})&&
+          !c::projectMember({c::ProjectionIdMax+1,1,{9,2}})&&!c::projectMember({257,c::ProjectionIdMax+1,{9,2}})&&
+          !c::projectMember({257,1,{c::ProjectionIdMax+1,2}})&&!c::projectMember({257,1,{9,c::ProjectionKeyMax+1}}));
+    c::ClientAdmissionWitness<O> w{{9,p->host,c::ActorAdmissionStage::Active,{11},{12},false},
+                                  {9,p->remote,c::ActorAdmissionStage::Dormant,{21},{22},true}};
+    auto wrong=w;wrong.remote.binding.generation=1;
+    check("independent old actor binding cannot validate fresh logical generation",w.matches(*p)&&!wrong.matches(*p));
+    wrong=w;wrong.remote.binding.capsule=3;
+    check("independent wrong capsule cannot validate logical roster",!wrong.matches(*p));
+    wrong=w;wrong.remote.epoch=8;
+    check("independent wrong epoch cannot validate logical roster",!wrong.matches(*p));
+    wrong=w;wrong.remote.playerState=wrong.host.pawn;
+    check("cross-role replicated actor alias denied",!wrong.matches(*p));
+    wrong=w;wrong.remote.local=false;
+    check("recipient must be actual local pawn",!wrong.matches(*p));
+}
 static void clientNativePins(){
     using O=TestNativeObject;
     using View=c::ClientRosterObservation<O>;
@@ -727,4 +775,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}

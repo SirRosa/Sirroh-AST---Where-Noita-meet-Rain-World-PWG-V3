@@ -5,6 +5,7 @@
 #pragma once
 #include "J3NativeRegistry32.h"
 #include "J3PeerBinding32.h"
+#include "J3AdmissionProjection32.h"
 #include <memory>
 namespace d32::terrain::j3 {
 template<class Handle> class NativeJoinOwner final {
@@ -49,6 +50,9 @@ public:
                     topology::Registry canonical,const Proof& hostProof,const Objects& host,
                     const Proof& remoteProof,const Objects& remote,size_t capacity):
         membership_(m),runtime_(rt),registry_(m.host().capsule.epoch,capacity){
+        const auto& hm=m.host();const auto& rm=m.remote();
+        if(!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active))
+            throw std::invalid_argument("J3 owner logical projection range");
         // Provider results must be in monotonically issued order for this
         // epoch. Bootstrap only on the already admitted canonical pair.
         auto h=registry_.reserve(hostProof);
@@ -59,7 +63,7 @@ public:
         if(!hp||!rp)throw std::invalid_argument("J3 owner bootstrap possession");
         host_=BoundConnection{*h,hostProof.connection};
         remote_=BoundConnection{*r,remoteProof.connection};
-        binding_=std::make_unique<PeerBinding>(m,rt,clock,removal,std::move(canonical),*hp,*rp);
+        binding_=std::make_unique<PeerBinding>(m,rt,clock,removal,std::move(canonical),*hp,*rp,ProjectionIdMax);
     }
     NativeJoinOwner(const NativeJoinOwner&)=delete;
     NativeJoinOwner& operator=(const NativeJoinOwner&)=delete;
@@ -82,6 +86,17 @@ public:
     std::optional<RemovalIdentity> gameplayIdentity(const PeerConnection& id,const Objects& actual,const Objects& actualHost)const{
         auto p=observe(id,actual,actualHost);
         return p?binding_->gameplayIdentity(*p):std::nullopt;
+    }
+    // Project only from both actual observations and existing membership.
+    // No application ID or key from a peer can influence this descriptor.
+    std::optional<AdmissionProjection> bindingProjection(const PeerConnection& id,const Objects& actual,
+            const Objects& actualHost,Clock::time_point now=Clock::now())const{
+        auto p=observe(id,actual,actualHost);if(!p)return {};
+        const auto& hm=membership_.host();
+        const RemovalIdentity host{hm.player,hm.generation,hm.capsule};
+        if(auto active=binding_->gameplayIdentity(*p))return projectAdmission(host,*active,ActorAdmissionStage::Active);
+        if(auto dormant=binding_->dormantIdentity(*p,now))return projectAdmission(host,*dormant,ActorAdmissionStage::Dormant);
+        return {};
     }
     // Native owner obtains this from actual connection callback, not RPC data.
     std::optional<PeerConnection> connectionForController(const Handle& controller)const{
@@ -120,6 +135,7 @@ public:
                      const JoinExpectation& expected,const PawnAdmission& shape,
                      std::vector<Event>& events,Clock::time_point now=Clock::now()){
         if(!hostMatches(actualHost)||!remote_||remote_->id!=id||!binding_->pendingFor(id))return JoinResult::Rejected;
+        if(!shape.key.id||shape.key.id>ProjectionKeyMax||shape.key.epoch!=membership_.host().capsule.epoch)return JoinResult::Rejected;
         auto p=registry_.attach(id,actual);
         if(!p)return JoinResult::Rejected;
         auto result=binding_->admit(*p,std::move(canonical),expected,shape,events,now);

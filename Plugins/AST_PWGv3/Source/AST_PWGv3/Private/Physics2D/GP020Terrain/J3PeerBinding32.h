@@ -16,7 +16,7 @@ class PeerBinding final{
     RemovalAuthority& removal_;
     const Participant hostMember_;
     const PeerPrincipal principal_;
-    const uint64_t logicalPlayer_,epoch_;
+    const uint64_t logicalPlayer_,epoch_,generationLimit_;
     struct Bound{
         PeerPossession actual;
         Participant participant;
@@ -58,14 +58,14 @@ public:
     // principals and distinct actual actor identities. The trusted adapter
     // owns allocation and revalidation of all incarnation IDs for this epoch.
     PeerBinding(Membership& m,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
-                topology::Registry registry,const PeerPossession& host,const PeerPossession& remote):
+                topology::Registry registry,const PeerPossession& host,const PeerPossession& remote,uint64_t generationLimit=UINT64_MAX):
         membership_(m),runtime_(runtime),clock_(clock),removal_(removal),hostMember_(m.host()),
-        principal_(remote.connection.principal),logicalPlayer_(m.remote().player),epoch_(m.host().capsule.epoch),
+        principal_(remote.connection.principal),logicalPlayer_(m.remote().player),epoch_(m.host().capsule.epoch),generationLimit_(generationLimit),
         active_(Bound{remote,m.remote()}),generationHigh_(m.remote().generation),
         connectionHigh_(std::max(host.connection.incarnation,remote.connection.incarnation)),
         controllerHigh_(std::max(host.controller,remote.controller)),stateHigh_(std::max(host.playerState,remote.playerState)),
         pawnHigh_(std::max(host.pawn,remote.pawn)){
-        if(runtime_.peerBindingClaimed_||&removal_.runtime_!=&runtime_||removal_.closed_||removal_.retired_||removal_.joining_||
+        if(!generationLimit_||m.remote().generation>generationLimit_||runtime_.peerBindingClaimed_||&removal_.runtime_!=&runtime_||removal_.closed_||removal_.retired_||removal_.joining_||
            !runtimeValid()||m.phase()!=MembershipPhase::Pair||!host.valid()||!remote.valid()||
            host.connection.epoch!=epoch_||remote.connection.epoch!=epoch_||
            host.connection.principal==remote.connection.principal||host.connection.incarnation==remote.connection.incarnation||
@@ -111,7 +111,7 @@ public:
            !actual.valid()||actual.epoch!=epoch_||actual.principal!=principal_||
            actual.incarnation<=connectionHigh_||runtime_.authorityWorld()->valid(membership_.remote().capsule))return {};
         const auto high=std::max(generationHigh_,membership_.remote().generation);
-        if(high==UINT64_MAX)return {};
+        if(high>=generationLimit_)return {};
         generationHigh_=high+1;connectionHigh_=actual.incarnation;
         pending_=Pending{actual,generationHigh_,now,{}};
         return generationHigh_;
@@ -120,6 +120,11 @@ public:
     // pending receipt rights; the caller must still observe the exact actor.
     bool pendingFor(const PeerConnection& actual)const noexcept{
         return pending_&&pending_->connection==actual;
+    }
+    // Read-only observation of the exact dormant native participant, for
+    // separately replicated owner binding. This is not gameplay admission.
+    std::optional<RemovalIdentity> dormantIdentity(const PeerPossession& actual,Clock::time_point now=Clock::now())const noexcept{
+        return pendingIdentity(actual,now);
     }
     // Actual server-side possession/shape, not client-proposed identity.
     // The native join uses the original reservation start; no reset of the
