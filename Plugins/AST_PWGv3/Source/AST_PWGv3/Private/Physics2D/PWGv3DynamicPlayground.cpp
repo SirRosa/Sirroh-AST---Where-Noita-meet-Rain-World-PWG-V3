@@ -572,6 +572,7 @@ void APWGv3DynamicPlayground::Tick(float Dt){
         if(!Activate()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY initial_owner_or_clock"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));}return;
     }
     if(HasAuthority()&&bActive&&Physics){
+        if(Physics->Joint&&!Physics->Joint->interactive())for(auto& V:Physics->Pawns)if(auto* PC=Cast<APlayerController>(V.Controller.Get()))PC->FlushPressedKeys();
         if(Physics->Joint&&!Physics->PumpJoint()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY presentation_or_owner_timeout"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));return;}
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();

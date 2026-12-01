@@ -556,6 +556,10 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
+    if(APWGv3DynamicPlayground::J1Requested()&&Params.Key!=EKeys::F9){
+        const auto* J1=APWGv3DynamicPlayground::Find(GetWorld());
+        if(!J1||!J1->J1Interactive())return true; // no native interaction while presentation is unobserved
+    }
     if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
         if(Params.Event==IE_Pressed){

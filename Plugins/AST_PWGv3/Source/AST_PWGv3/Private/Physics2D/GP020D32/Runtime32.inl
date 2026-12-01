@@ -7,6 +7,7 @@
 #include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
 #include "Physics2D/GP020Terrain/JointContentDigest32.h"
+#include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -53,6 +54,8 @@ bool Descriptor32(AActor* A,FVector& Extent,float& Mass){
 struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
+    std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
+    bool bJ2RejectNext=false,bJ2RejectionUsed=false;
     uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0;
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
@@ -74,7 +77,7 @@ struct FPWGv3DynamicWorld {
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),Bottom)||Bottom<=0||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorThickness="),Thickness)||Thickness<=0||
            Bottom>=128||Thickness>=128||Bottom+Thickness>=128||
-           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),Half)||Half<=0||Half>=128)return false;
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),Half)||Half<6||Half>122)return false;
         if(!Owner.GetRootComponent()){
             auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
             if(!Root)return false;Owner.SetRootComponent(Root);Owner.AddInstanceComponent(Root);Root->RegisterComponent();
@@ -93,15 +96,19 @@ struct FPWGv3DynamicWorld {
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
             [](const J::ContentView& V){return d32::terrain::digest::verify(V);});
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
+        J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
-    bool PumpJoint(){if(!Joint)return false;Joint->pump();return Joint->healthy();}
+    bool PumpJoint(){if(!Joint||!J2Viewport)return false;Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);return Joint->healthy();}
     bool RequestJointRemoval(AController* Controller){
         if(!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Controller&&X.bLocal;});
         auto Active=Joint->bundle();if(!V||V->PlayerId<=0||!Active)return false;
         auto Root=Active->bound->finalRoot;
+        auto Pose=Solver->pose(V->Key);auto Ground=Solver->ground(V->Key);
+        // Test removal only from actual support centered inside declared gap.
+        if(!Ground.support.id||std::abs(Pose.p.x)+V->HX+1.>=double(J1RemovalHalf)*10.||std::abs(Pose.v.x)>3.)return false;
         pwg::j1::Request Req;Req.key=Active->bound->id.content.request;Req.key.id=J1RequestId+1;
         Req.authorityPlayer=uint64_t(V->PlayerId);Req.intentTick=Clock->tick();Req.baseTransaction=Root->transaction();
         for(int X=-1;X<=0;++X){
@@ -114,7 +121,9 @@ struct FPWGv3DynamicWorld {
         }
         auto Result=Joint->submit(Req);
         if(Result.code!=pwg::j1::Code::Pending)return false;
-        J1RequestId=Req.key.id;return true;
+        J1RequestId=Req.key.id;
+        bJ2RejectNext=!bJ2RejectionUsed&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J2RejectFirstRemoval"));
+        return true;
     }
     bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,bool Lock=true){
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
@@ -156,7 +165,7 @@ struct FPWGv3DynamicWorld {
             if(!Solver->capsule(V.Key,Admission.position,V.HX,V.HZ,Admission.mass)||!Solver->setPawn(V.Key)||!Solver->initialMotion(V.Key,Admission.velocity))return false;
             if(Joint){
                 const double Top=double(J1FloorBottom+J1FloorThickness)*10.;
-                if(Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
+                if(double(J1RemovalHalf)*10.<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
@@ -311,7 +320,12 @@ struct FPWGv3DynamicWorld {
         std::vector<d32::Event> MembershipEvents;
         bool bJointChanged=false;
         if(Joint){
-            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples);
+            const bool Inject=bJ2RejectNext&&Joint->readyForCommit();
+            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject);
+            if(Inject){bJ2RejectNext=false;bJ2RejectionUsed=true;
+                UE_LOG(LogGP020C,Display,TEXT("J2_NEGATIVE_REMOVAL frame=%llu code=%d committed=%d stepped=%d"),(unsigned long long)Next,int32(Step.code),int32(Step.committed),int32(Step.stepped));
+                if(Step.committed||Step.code!=pwg::j1::Code::Invalid)return false;
+            }
             if(!Step.stepped||!Joint->healthy())return false;
             auto Active=Joint->bundle();if(!Active)return false;
             Terrain=Active->keys;bJointChanged=Step.committed;
