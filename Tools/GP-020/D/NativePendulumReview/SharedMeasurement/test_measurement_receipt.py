@@ -52,7 +52,7 @@ def rig():
     p.update({"pawn":P,"mesh_component":M,"mesh":SPEC["assets"]["mesh"],"skeleton":SPEC["assets"]["skeleton"],
               "physics_asset":SPEC["assets"]["physicsAsset"],"animation_class":SPEC["assets"]["animationClass"],
               "mesh_template_verified":SPEC["assets"]["meshTemplate"]})
-    p["components"]=[component(M)]
+    p["components"]=[{**component(M),"owner":P}]
     for i,b in enumerate(SPEC["bodyIds"]):
         q=body(b["bone"],M,"h"+str(i),b["bone"])
         q["original_body_setup"]=SPEC["assets"]["physicsAsset"]+":"+b["setup"];p["bodies"].append(q)
@@ -157,6 +157,41 @@ class TestReceipt(unittest.TestCase):
         with self.assertRaises(ValueError):normalize_rig(p,SPEC,ident("RIG"),e)
     def test_rig_missing_rows_explicit(self):
         p,e=rig();p["bodies"].pop();p["constraints"].pop()
-        n=normalize_rig(p,SPEC,ident("RIG"),e);self.assertEqual(n["bodies"][-1]["state"],"ABSENT")
+        n=normalize_rig(p,SPEC,ident("RIG"),e);self.assertEqual(n["bodies"][-1]["state"],"UNKNOWN");self.assertEqual(n["bodies"][-1]["bodyInstanceId"]["status"],"NOT_RUN")
+        self.assertFalse(rig_validate(n,SPEC,e)["parameterFieldsComplete"])
+    def test_rig_no_numeric_without_actual_binding(self):
+        for k,v in [("original_body_setup",None),("original_component_matches",False),
+                    ("body_instance_id","wrong"),("original_handle_present",False),
+                    ("welded",True),("weld_root_id","foreign"),("original_instance_present",False)]:
+            p,e=rig();p["bodies"][0][k]=v
+            n=normalize_rig(p,SPEC,ident("RIG"),e);b=n["bodies"][0]
+            self.assertIsNone(b["massKg"]["value"],k);self.assertIsNone(b["actorId"]["value"],k)
+            self.assertNotEqual(b["state"],"ABSENT",k)
+            self.assertFalse(rig_validate(n,SPEC,e)["parameterFieldsComplete"])
+    def test_rig_actual_alias_retains_evidence_no_independent_mass(self):
+        p,e=rig();b=p["bodies"][1]
+        for k in ("mass_kg","principal_inertia_kg_cm2","mass_world","mass_local","body_world","linear_velocity_cm_s","angular_velocity_rad_s","shapes"):b.pop(k)
+        b["snapshot_handle_id"]="h0";b["measurement_gap"]="ALIASED_OR_WELDED_NOT_INDEPENDENT";b["welded"]=True
+        n=normalize_rig(p,SPEC,ident("RIG"),e)
+        for q in n["bodies"][:2]:
+            self.assertIsNone(q["massKg"]["value"]);self.assertEqual(q["rawOwnership"]["actualHandleId"],"h0")
+            self.assertTrue(q["rawOwnership"]["handleAlias"]);self.assertEqual(q["state"],"UNKNOWN")
+        self.assertFalse(rig_validate(n,SPEC,e)["parameterFieldsComplete"])
+    def test_rig_no_extra_body_or_joint(self):
+        p,e=rig();p["bodies"].append(body("unexpected",M,"h100","unexpected"))
+        with self.assertRaises(ValueError):normalize_rig(p,SPEC,ident("RIG"),e)
+        p,e=rig();p["constraints"].append({"id":"unexpected"})
+        with self.assertRaises(ValueError):normalize_rig(p,SPEC,ident("RIG"),e)
+    def test_rig_exact_owner_and_setup_prefix(self):
+        p,e=rig();p["components"][0]["owner"]=P+"_other"
+        with self.assertRaises(ValueError):normalize_rig(p,SPEC,ident("RIG"),e)
+        p,e=rig();p["bodies"][0]["original_body_setup"]="/Other.Asset:"+SPEC["bodyIds"][0]["setup"]
+        with self.assertRaises(ValueError):normalize_rig(p,SPEC,ident("RIG"),e)
+    def test_rig_observed_absent_distinct_from_missing(self):
+        p,e=rig();b=p["bodies"][0]
+        for k in ("mass_kg","principal_inertia_kg_cm2","mass_world","mass_local","body_world","linear_velocity_cm_s","angular_velocity_rad_s","shapes","snapshot_handle_id"):b.pop(k)
+        b["valid_body"]=False;b["original_instance_present"]=False;b["original_handle_present"]=False
+        n=normalize_rig(p,SPEC,ident("RIG"),e);q=n["bodies"][0]
+        self.assertEqual(q["state"],"ABSENT");self.assertTrue(q["rawOwnership"]["rowObserved"])
         self.assertFalse(rig_validate(n,SPEC,e)["parameterFieldsComplete"])
 if __name__=="__main__":unittest.main(verbosity=2)
