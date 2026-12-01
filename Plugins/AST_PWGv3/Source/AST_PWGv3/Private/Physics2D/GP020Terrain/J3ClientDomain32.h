@@ -139,9 +139,30 @@ class ClientDomain final {
     std::shared_ptr<const GeometryClosure> geometry_;
     struct Pending{wire::GeometryStamp stamp;uint64_t revision=0,frame=0,epoch=0,origin=0;int64_t nativeOrigin=-1;};
     std::optional<Pending> pending_;
-    bool blocked_=true;
+    bool blocked_=true, membershipClosed_=false;
     uint64_t recipient_=0;
     static constexpr uint64_t RemoteHold=2;
+    // Pilot bound, not a production latency target; below the 61-frame history.
+    static constexpr uint64_t MaxLead=30;
+    static bool fixedMembers(const topology::Seed& a,const topology::Seed& b){
+        if(a.members.size()!=b.members.size())return false;
+        for(size_t i=0;i<a.members.size();++i){
+            const auto& x=a.members[i];const auto& y=b.members[i];
+            if(x.player!=y.player||x.generation!=y.generation||x.capsule!=y.capsule||x.rig!=y.rig)return false;
+        }
+        return true;
+    }
+    bool checkLocal(const Roster& roster,const InstalledField& installed){
+        const auto* old=gate_.receipt();
+        if(membershipClosed_)return false;
+        if(old&&!matchesRoster(old->seed,roster,recipient_)){
+            membershipClosed_=true;blocked_=true;return false;
+        }
+        if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound())){
+            blocked_=true;return false;
+        }
+        return ready();
+    }
     static bool sameSession(const wire::Packet& a,const wire::Packet& b){
         return a.geometry.world==b.geometry.world&&a.geometry.fieldEpoch==b.geometry.fieldEpoch&&
             a.seed.epoch==b.seed.epoch&&a.seed.ownPlayer==b.seed.ownPlayer&&
@@ -161,19 +182,29 @@ class ClientDomain final {
     }
 public:
     explicit ClientDomain(uint64_t recipient):recipient_(recipient){}
-    bool ready()const noexcept{return !blocked_&&world_&&geometry_&&gate_.receipt();}
+    bool ready()const noexcept{return !membershipClosed_&&!blocked_&&world_&&geometry_&&gate_.receipt();}
+    // Diagnostics only; gameplay must use the live owner view below.
     const topology::Seed* receipt()const noexcept{return ready()?&world_->receipt():nullptr;}
+    const topology::Seed* gameplay(const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?&world_->receipt():nullptr;}
+    static constexpr uint64_t maxLead()noexcept{return MaxLead;}
     const wire::Packet* authority()const noexcept{return gate_.receipt();}
     size_t frames()const noexcept{return ready()?world_->frames():0;}
-    void reset(){world_.reset();geometry_.reset();gate_.reset();pending_.reset();blocked_=true;}
+    void reset(){world_.reset();geometry_.reset();gate_.reset();pending_.reset();blocked_=true;membershipClosed_=false;}
     // Called with bytes from authenticated server only. No queue of incoming
     // packets: retain one newest pending identity; request a fresh receipt
     // after field installation, never replay a receipt against newer geometry.
     Receive receive(std::span<const uint8_t> data,const Roster& roster,const InstalledField& installed){
         try{
-            auto p=wire::decode(data);
-            if(!p||!matchesRoster(p->seed,roster,recipient_))return Receive::Rejected;
             const auto* old=gate_.receipt();
+            if(membershipClosed_)return Receive::Rejected;
+            if(old&&!matchesRoster(old->seed,roster,recipient_)){
+                membershipClosed_=true;blocked_=true;return Receive::Rejected;
+            }
+            // Even malformed/stale incoming data cannot leave prediction open
+            // when the independently supplied current local field has changed.
+            if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound()))blocked_=true;
+            auto p=wire::decode(data);
+            if(!p||!matchesRoster(p->seed,roster,recipient_)||(old&&!fixedMembers(p->seed,old->seed)))return Receive::Rejected;
             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
                p->seed.revision<old->seed.revision||p->seed.geometryRevision<old->seed.geometryRevision||
                p->geometry.transaction<old->geometry.transaction||p->geometry.job<old->geometry.job||
@@ -229,9 +260,10 @@ public:
     }
     // Local AST input + at most two ticks of last AUTHORITATIVE remote input,
     // never extrapolate remote jump. No durable events emitted by prediction.
-    bool advance(const Input& local){
-        if(!ready())return false;
+    bool advance(const Input& local,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed))return false;
         const auto& s=world_->receipt();const auto& auth=gate_.receipt()->seed;
+        if(s.frame<auth.frame||s.frame-auth.frame>=MaxLead)return false;
         const auto own=std::find_if(s.members.begin(),s.members.end(),[&](const auto& m){return m.player==recipient_;});
         if(own==s.members.end()||!topology::validInput(local,own->capsule))return false;
         std::vector<Input> inputs;inputs.reserve(2);
@@ -246,12 +278,12 @@ public:
         if(!world_->step(s.frame+1,std::move(inputs))){blocked_=true;return false;}
         return true;
     }
-    bool restoreLocal(uint64_t frame,const wire::GeometryStamp& expected){
-        if(!ready()||geometry_->stamp()!=expected||frame<gate_.receipt()->seed.frame||
+    bool restoreLocal(uint64_t frame,const wire::GeometryStamp& expected,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||geometry_->stamp()!=expected||frame<gate_.receipt()->seed.frame||
            !world_->receiptAt(frame))return false;
         if(!world_->restore(frame)){blocked_=true;return false;}
         return true;
     }
-    ContactView ground(Key k)const{return ready()?world_->ground(k):ContactView{};}
+    ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
 };
 } // namespace d32::terrain::j3
