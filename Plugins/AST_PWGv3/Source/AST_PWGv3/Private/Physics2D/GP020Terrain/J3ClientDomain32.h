@@ -303,6 +303,25 @@ public:
             return result;
         }catch(...){blocked_=true;return Receive::Rejected;}
     }
+    // A matched NP authority receipt need not rewind a still-exact local
+    // history. Advance the authenticated watermark only after independent
+    // closure and retained native snapshot equality. Never reconstruct,
+    // extrapolate, or reopen a suspended/retired domain here.
+    bool confirmExact(std::span<const uint8_t> data,const Roster& roster,const InstalledField& installed){
+        try{
+            if(!checkLocal(roster,installed))return false;
+            auto p=wire::decode(data);const auto* old=gate_.receipt();
+            if(!p||!old||!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
+               !matchesRoster(p->seed,roster,recipient_)||!geometry_->matches(*p)||
+               p->seed.frame<old->seed.frame||p->seed.frame>world_->receipt().frame)return false;
+            const auto* at=world_->receiptAt(p->seed.frame);
+            auto exact=at?wire::encode({p->geometry,*at}):std::nullopt;
+            if(!exact||exact->size()!=data.size()||!std::equal(data.begin(),data.end(),exact->begin()))return false;
+            const auto admission=gate_.inspect(data,*p);
+            if(admission==wire::Admission::Rejected)return false;
+            return gate_.commit(data,*p,admission);
+        }catch(...){return false;}
+    }
     // Local AST input + at most two ticks of last AUTHORITATIVE remote input,
     // never extrapolate remote jump. No durable events emitted by prediction.
     bool advance(const Input& local,const Roster& roster,const InstalledField& installed){
