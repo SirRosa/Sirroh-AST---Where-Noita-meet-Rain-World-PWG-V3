@@ -1,8 +1,8 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
-State: B017_CP79_PREFLIGHT
+State: B017_CP79_BUILD_SUPERVISOR_RUNNING
 B016 F6 complete PARTIAL_PERF / native SP 24/24 cases PASS,48 actual PNGs/600 pixel checks, rejection+cleanup PASS, exact B015 DLL reused, no recompile; result a64956cc3e43dc5b821f8ff28e0c26c5bb4d5e23 verified. Supervisor25352 exit0 and independent21836 exit0 EMPTY; exact C restore and all slots released.
-B017 GP-020-D8-CP79COMPILE-e8ebe8290224-R01, source e8ebe82902242e8720fb030a90ebea9c6c9b3efd, manifest52a63e529b5300fd9849dc4fb6e4f584d90843fe; 79 files, 12 changed vs B014. AGENTS §25/26 compile-only exact scope. CI original CP77 34/34 each, CP78 29/29 each + portable object, CP79 79/79 manifest rows each, independent complete Git trees C/CP69/source all pins match. No native activation or launch. Local run root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B017-CP79Compile; next generate in detached disposable checkout, fresh protected preflight and absence checks (10 C-absent directories), backup/build/restore. No live staging yet.
+B017 GP-020-D8-CP79COMPILE-e8ebe8290224-R01, source e8ebe82902242e8720fb030a90ebea9c6c9b3efd, manifest52a63e529b5300fd9849dc4fb6e4f584d90843fe; 79 files, 12 changed vs B014. AGENTS §25/26 compile-only exact scope. CI original CP77 34/34 each, CP78 29/29 each + portable object, CP79 79/79 manifest rows each, independent complete Git trees C/CP69/source all pins match. No native activation or launch. Local run root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B017-CP79Compile; next generate in detached disposable checkout, fresh protected preflight and absence checks (10 C-absent directories), backup/build/restore. Actual generator21628 exit0,79/79 generated rows/bytes verified in exact detached checkouts, log SHA256 8886d833e6ed8396f29e6a0d30e9f0ae071d12ad24479dda027007faf136743a. Supervisor ReMCP13332 started exact preflight/build/restore; do not start parallel build; poll only this PID.
 
 ---
 
