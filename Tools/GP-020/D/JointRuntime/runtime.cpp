@@ -16,7 +16,7 @@ struct Backend final:R::Backend{
     struct B final:R::Batch{uint64_t tx;explicit B(uint64_t t):tx(t){}};
     bool upload=true,presentation=true,failPresentation=false;
     uint64_t visible=0;int builds=0,submits=0,retired=0;
-    j::RenderEvidence evidence()const noexcept override{return j::RenderEvidence::ResourcesReady; // explicit synthetic test backend; never a UE capture claim}
+    j::RenderEvidence evidence()const noexcept override{return j::RenderEvidence::ResourcesReady;} // explicit synthetic test backend; never a UE capture claim
     R::Build buildHidden(const j::ContentLease& c)override{++builds;return {j::Code::Ok,std::make_unique<B>(c->id.nextTx)};}
     j::Code pollUpload(R::Batch&)override{return upload?j::Code::Ok:j::Code::Pending;}
     j::Code submitVisibility(R::Batch& b,R::Batch*,uint64_t& frame)override{
