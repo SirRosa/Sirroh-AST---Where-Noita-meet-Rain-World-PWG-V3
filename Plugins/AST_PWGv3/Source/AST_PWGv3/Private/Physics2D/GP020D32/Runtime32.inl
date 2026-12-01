@@ -10,6 +10,7 @@
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
+#include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
 #include "Physics2D/GP020Terrain/J3RemovalAuthority32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
@@ -661,6 +662,8 @@ struct FPWGv3J3Client {
     TWeakObjectPtr<APWGv3SandboxController> Owner;
     TWeakObjectPtr<APawn> LocalPawn;
     std::unique_ptr<PWGv3J3UE::FReplica> Replica;
+    TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>();
+    uint64_t ExactConfirmed=0;
     uint64_t AckedSerial=0,RequestedResyncSerial=0;
     bool bClosed=false;
     static std::optional<Roster> Describe(APWGv3SandboxController& PC,const FPWGv3J3Admission& A){
@@ -713,7 +716,8 @@ struct FPWGv3J3Client {
     bool RequestResync(){
         auto* PC=Owner.Get();const auto S=Replica->Serial();
         if(!PC||!S||S==RequestedResyncSerial||S>uint64_t(MAX_int64))return false;
-        RequestedResyncSerial=S;Replica->PermitSnapshot();PC->ServerJ3Resync(int64(S));return true;
+        if(!Replica->PermitSnapshot())return false;
+        RequestedResyncSerial=S;PC->ServerJ3Resync(int64(S));return true;
     }
     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
         namespace C=d32::terrain::j3;
@@ -727,6 +731,7 @@ struct FPWGv3J3Client {
         if(S==C::PartStatus::Pending||S==C::PartStatus::Complete||S==C::PartStatus::Duplicate){
             PC.ServerJ3PartAck(P.Serial,P.Index);return true;
         }
+        if(S==C::PartStatus::Stale)return true; // retired reliable parts drain without ACK or new allocation
         return RequestResync();
     }
     bool Pump(){
@@ -740,7 +745,7 @@ struct FPWGv3J3Client {
         if(S&&S>AckedSerial&&Bound){
             FString Digest;for(auto Byte:Bound->id.content.digest)Digest+=FString::Printf(TEXT("%02x"),uint32(Byte));
             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_CONTENT tx=%llu digest=%s"),(unsigned long long)Bound->id.content.nextTx,*Digest);
-            AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));
+            Replica->MarkInstalled();AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));
             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_INSTALLED tx=%llu geometry=%llu activation=%llu serial=%llu"),
                 (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Bound->id.content.geometryRevision,
                 (unsigned long long)Bound->id.activationTick,(unsigned long long)S);
@@ -768,8 +773,20 @@ struct FPWGv3J3Client {
            !Pos.Equals(C->GetComponentLocation(),.1))return Result::Rejected;
         const auto body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
         if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1))return Result::AwaitAuthority;
-        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)||
-           !Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
+        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle))return Result::AwaitAuthority;
+        // Never advance the watermark during resimulation: a later observed
+        // match must not invalidate earlier history the NP rollback is using.
+        if(!Params.TimeStep.bIsResimulating&&!Prior.bAuthorityBundle){
+            if(auto Observed=ExactInbox->takeThrough(uint64_t(Prior.Frame))){
+                if(Replica->ConfirmExact(*Observed,*roster)){
+                    ++ExactConfirmed;
+                    if(ExactConfirmed==1||ExactConfirmed%60==0)
+                        UE_LOG(LogGP020C,Display,TEXT("J3_EXACT_CONFIRMED count=%llu authority=%llu predicted=%d"),
+                            (unsigned long long)ExactConfirmed,(unsigned long long)Replica->ConfirmedFrame(),Prior.Frame);
+                }
+            }
+        }
+        if(!Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
         const auto* Next=Replica->Gameplay(*roster);
         if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
         const auto own=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==Own;});
@@ -783,7 +800,7 @@ struct FPWGv3J3Client {
         R.Substeps=4;R.Revision=int32(Next->revision);R.bReady=true;
         const auto Encoded=d32::wire::encode({Packet->geometry,*Next});if(!Encoded)return Result::Rejected;
         Seed=Prior;Seed.Frame=int32(Next->frame);Seed.bAuthorityBundle=false;Seed.LocalResyncTicks=0;Seed.bColdReseed=false;
-        Seed.J3LastAuthorityFrame=Prior.bAuthorityBundle?Prior.Frame:Prior.J3LastAuthorityFrame;
+        Seed.J3LastAuthorityFrame=int32(Replica->ConfirmedFrame());Seed.J3ExactInbox=ExactInbox;
         Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
         Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
