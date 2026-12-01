@@ -1,0 +1,31 @@
+name: J3 client geometry and prediction review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3Client/**'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h'
+      - '.github/workflows/j3-client-review.yml'
+permissions:
+  contents: read
+jobs:
+  j3client:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-020/D/J3Client -B j3-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build j3-build --config Debug --target j3client --parallel 2
+      - run: ctest --test-dir j3-build -C Debug -V
