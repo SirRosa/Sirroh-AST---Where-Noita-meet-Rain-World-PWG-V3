@@ -5,6 +5,7 @@
 #include "J3AttachedFixture32.h"
 #include "J3FixedProfile32.h"
 #include "NPCompact32.h"
+#include "Physics2D/GP020HybridPendulum/Presentation32.h"
 using P=wire::Profile;
 using namespace d32::topology;
 static c::NPStamp stamp(const wire::Packet& p,bool authority=true){
@@ -98,14 +99,58 @@ int main(){try{
     float impulses[2]={},maxBobSpeed=0,maxBobOmega=0;
     bool roundTrip=true;
     const auto rod=k(11),bob=k(12);
+    // Independent portable receiver / presentation coherence measurement.
+    // The UE H2 visual path uses latest admitted authority, not speculative
+    // body state. A 12-tick sample is a deliberate sensitivity probe, NOT
+    // measured network latency or a proposed gameplay error tolerance.
+    std::unique_ptr<c::ClientReplica> replica;
+    std::optional<hybrid::PresentationPair> displayed;
+    wire::Bytes displayedBytes;
+    uint64_t startFrame=0;
+    int phaseRole=-1,leadSamples=0;
+    bool projectedAll=true,finishedLead=false;
+    float maxPredRodError=0,maxPredBobError=0,maxDisplayBobGap=0,maxDisplayRodGap=0;
+    float maxSupportVelocityError=0;
+    int supportSamples=0;
+    auto ownerIdentity=[&](uint64_t player){
+        const auto bound=h.runtime->bundle()->bound;
+        return hybrid::CommittedIdentity{a->descriptor.epoch,h.w.tick(),h.w.rev(),bound->id.content.geometryRevision,
+            bound->id.content.origin.revision,expected->group.id,expected->binding.generation,
+            expected->semanticFeature,player,h.clock->origin()};
+    };
+    auto poseIn=[](const topology::Seed& seed,Key body)->std::optional<Pose>{
+        auto it=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& b){return b.key==body;});
+        return it==seed.bodies.end()?std::nullopt:std::optional<Pose>(it->pose);
+    };
+    auto distance=[](XZ a,XZ b){return std::hypot(a.x-b.x,a.z-b.z);};
     auto stepMotion=[&](Input host,Input client){
+        std::optional<Pose> predRod,predBob;
+        if(replica&&!finishedLead){
+            if(!replica->advance(client,roster))throw std::runtime_error("portable client next prediction");
+            const auto* pred=replica->gameplay(roster);
+            if(!pred||pred->frame!=h.w.tick()+1)throw std::runtime_error("prediction common frame");
+            predRod=poseIn(*pred,rod);predBob=poseIn(*pred,bob);
+            if(!predRod||!predBob)throw std::runtime_error("predicted bodies");
+            auto ground=replica->ground(k(2),roster);
+            if(ground.support==rod||ground.support==bob){
+                const auto& q=ground.support==rod?*predRod:*predBob;
+                const XZ offset{ground.point.x-q.p.x,ground.point.z-q.p.z};
+                const XZ velocity{q.v.x-q.omega*offset.z,q.v.z+q.omega*offset.x};
+                maxSupportVelocityError=std::max(maxSupportVelocityError,distance(velocity,ground.pointVelocity));
+                ++supportSamples;
+            }
+        }
         const auto n=h.clock->nextNative();
         if(h.clock->submit(n,host)!=SubmitResult::Accepted||h.clock->submit(n,client)!=SubmitResult::Accepted)
             throw std::runtime_error("motion input admission");
         std::vector<PairSample> pairs{{k(1),rod},{k(1),bob},{k(2),rod},{k(2),bob}};
         if(!h.runtime->step(n,h.ev,nullptr,&pairs).stepped)throw std::runtime_error("motion common step");
-        bool contact=false;
-        for(size_t i=0;i<pairs.size();++i){impulses[i/2]+=pairs[i].contact.impulse;contact|=pairs[i].contact.points>0&&pairs[i].contact.impulse>0;}
+        bool contact=false,clientContact=false;
+        for(size_t i=0;i<pairs.size();++i){
+            impulses[i/2]+=pairs[i].contact.impulse;
+            const bool hit=pairs[i].contact.points>0&&pairs[i].contact.impulse>0;
+            contact|=hit;clientContact|=i>=2&&hit;
+        }
         auto body=h.w.pose(bob);
         maxBobSpeed=std::max(maxBobSpeed,std::hypot(body.v.x,body.v.z));
         maxBobOmega=std::max(maxBobOmega,std::abs(body.omega));
@@ -120,6 +165,50 @@ int main(){try{
                (player==257&&!contract.decodeNP(*unpacked,c::AttachedNP,stamp(*packet),roster))){roundTrip=false;continue;}
             minPacked=std::min(minPacked,packed->size());maxPacked=std::max(maxPacked,packed->size());++packedSamples;
             if(contact)maxContactPacked=std::max(maxContactPacked,packed->size());
+            const auto current=ownerIdentity(player);
+            auto view=hybrid::projectCommitted(a->descriptor,packet->seed,current,Assembly::HybridPendulum);
+            projectedAll &= view&&hybrid::nearXZ(view->rod.p,h.w.pose(rod).p)&&hybrid::nearXZ(view->payload.p,body.p)&&
+                            hybrid::nearXZ(view->payload.v,body.v)&&hybrid::nearScalar(view->payload.angle,body.angle);
+            if(player!=257)continue;
+            if(!replica&&phaseRole==1&&clientContact&&std::hypot(body.v.x,body.v.z)>20){
+                using Codec=f::a2::J3FieldCodec;using Kind=f::a2::j3wire::Kind;
+                auto bound=h.runtime->bundle()->bound;
+                auto snap=Codec::encode(bound,Kind::Snapshot);
+                f::a2::j3wire::Identity identity{bound->finalRoot->config(),reg,1,9,{{0,0},1,2}};
+                auto verified=snap?Codec::decode(*snap,identity,{},true):Codec::Decoded{};
+                replica=std::make_unique<c::ClientReplica>(257,std::make_unique<R>(std::make_unique<Mock>()),true,true,
+                    contract.attached(),P::Attached,P::Attached);
+                check("actual moving compressed receipt stages independent canonical client replica",verified.value&&view&&
+                    replica->stage(verified.value,*unpacked,roster)==j::Code::Pending&&
+                    replica->pump(roster)==j::Code::Pending&&replica->pump(roster)==j::Code::Ok&&replica->presentationReady());
+                check("display readiness alone does not permit client prediction or ground query",
+                    !replica->interactive()&&!replica->gameplay(roster)&&!replica->ground(k(2),roster).support.id);
+                check("actual moving receipt admits explicit portable NP alignment",replica->matchesCommittedAuthority(*packet,roster)&&
+                    replica->alignAuthority(*unpacked,roster)&&replica->interactive()&&replica->confirmedFrame()==h.w.tick());
+                displayed=*view;displayedBytes=*unpacked;startFrame=h.w.tick();
+            }else if(predBob&&predRod&&!finishedLead){
+                ++leadSamples;
+                maxPredRodError=std::max(maxPredRodError,distance(predRod->p,h.w.pose(rod).p));
+                maxPredBobError=std::max(maxPredBobError,distance(predBob->p,body.p));
+                maxDisplayRodGap=std::max(maxDisplayRodGap,distance(predRod->p,displayed->rod.p));
+                maxDisplayBobGap=std::max(maxDisplayBobGap,distance(predBob->p,displayed->payload.p));
+                if(leadSamples==12){
+                    auto oldPacket=contract.decode(displayedBytes,roster);
+                    check("retained historical presentation cannot satisfy current owner frame",oldPacket&&
+                        !hybrid::projectCommitted(a->descriptor,oldPacket->seed,current,Assembly::HybridPendulum));
+                    check("real later compressed authority realigns existing replica",replica->alignAuthority(*unpacked,roster)&&
+                        replica->confirmedFrame()==h.w.tick()&&replica->interactive());
+                    const auto* at=replica->gameplay(roster);
+                    auto now=at?poseIn(*at,bob):std::nullopt;
+                    check("post-correction predicted body agrees with fresh actual authority presentation",
+                        view&&at&&at->frame==h.w.tick()&&now&&hybrid::nearXZ(now->p,view->payload.p));
+                    replica->closeMembership();
+                    check("closed membership disables portable motion and support",
+                        !replica->interactive()&&!replica->gameplay(roster)&&!replica->advance(client,roster)&&
+                        !replica->ground(k(2),roster).support.id);
+                    finishedLead=true;
+                }
+            }
         }
     };
     auto neutral=[](Key who){return Input{who,0,0,false};};
@@ -129,7 +218,7 @@ int main(){try{
         return Input{who,std::abs(dx)>2?speed:0.f,jump,std::abs(dx)>2};
     };
     auto act=[&](int role,int frames,bool approach,bool doJump){
-        auto who=k(role+1);bool jumped=false;
+        phaseRole=role;auto who=k(role+1);bool jumped=false;
         for(int i=0;i<frames;++i){
             auto target=approach?h.w.pose(bob).p.x+40.f:-1070.f;
             const auto pose=h.w.pose(who);
@@ -154,5 +243,15 @@ int main(){try{
              <<" packed_max="<<maxPacked<<" contact_packed_max="<<maxContactPacked
              <<" host_impulse_ns="<<impulses[0]<<" client_impulse_ns="<<impulses[1]
              <<" max_bob_speed_cmps="<<maxBobSpeed<<" max_bob_omega="<<maxBobOmega<<"\\n";
+    check("all actual authority receipts project exact owned rod/payload poses",projectedAll);
+    check("completed 12 actual predictive forward samples and real correction",finishedLead&&leadSamples==12&&startFrame>0&&
+        std::isfinite(maxPredRodError)&&std::isfinite(maxPredBobError)&&std::isfinite(maxDisplayBobGap)&&std::isfinite(maxDisplayRodGap));
+    // No fabricated H02/H03 acceptance: presentation offset is measured
+    // without setting a tolerance. Support samples may be absent.
+    if(supportSamples)check("predicted support point velocity comes from actual retained body state",maxSupportVelocityError<=.01f);
+    std::cout<<"H_PRESENTATION_LEAD start_frame="<<startFrame<<" samples="<<leadSamples
+             <<" max_pred_rod_error_cm="<<maxPredRodError<<" max_pred_bob_error_cm="<<maxPredBobError
+             <<" max_stale_visual_rod_gap_cm="<<maxDisplayRodGap<<" max_stale_visual_bob_gap_cm="<<maxDisplayBobGap
+             <<" support_samples="<<supportSamples<<" max_support_velocity_error_cmps="<<maxSupportVelocityError<<"\n";
     std::cout<<"HYBRID_NP5_REVIEW_RESULT "<<total<<"/"<<total<<" PASS\n";return 0;
 }catch(const std::exception& e){std::cerr<<"HYBRID_NP5_REVIEW_ABORT "<<e.what()<<"\n";return 1;}}
