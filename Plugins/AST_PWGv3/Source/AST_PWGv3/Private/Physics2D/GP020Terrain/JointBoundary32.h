@@ -103,9 +103,19 @@ class JointBoundary final {
         }else if(id.request.id||id.geometryRevision!=1||w.frame!=0)return false;
         if(next->config().side!=128||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
            !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next))return false;
-        size_t ownerIndex=0,cellCount=0;
+        size_t ownerIndex=0,cellCount=0,residentCells=0;
+        std::map<field::MaterialId,uint64_t> removed;
         for(auto& [key,chunk]:next->chunks()){
             if(chunk->stamp().epoch!=id.request.fieldEpoch)return false;
+            residentCells+=size_t(chunk->side())*chunk->side();
+            const auto prior=c->base->chunks().find(key);if(prior==c->base->chunks().end())return false;
+            for(uint16_t z=0;z<chunk->side();++z)for(uint16_t x=0;x<chunk->side();++x){
+                const auto before=prior->second->at(x,z),after=chunk->at(x,z);
+                if(before==after)continue;
+                const auto* material=c->base->registry().find(before);
+                if(!active_||!material||!material->solid||after!=0)return false;
+                ++removed[before];
+            }
             auto contour=next->derived(key);if(!contour)continue;
             if(ownerIndex>=c->owners.size())return false;
             const auto& owner=c->owners[ownerIndex];const auto& gp=c->geometry[ownerIndex];const auto& rp=c->render[ownerIndex++];
@@ -135,7 +145,10 @@ class JointBoundary final {
                 out.push_back(p);
             }
         }
-        if(ownerIndex!=c->owners.size()||cellCount!=c->totalCells||out.size()!=c->totalRuns)return false;
+        if(ownerIndex!=c->owners.size()||residentCells!=c->totalCells||residentCells>limits.maxCells||
+           cellCount>residentCells||out.size()!=c->totalRuns||removed.size()!=c->sink.size()||
+           (active_&&removed.empty()))return false;
+        size_t si=0;for(auto& [id,count]:removed){if(c->sink[si].id!=id||c->sink[si++].removed!=count)return false;}
         if(active_){
             for(auto& prev:active_->features){
                 if(std::none_of(out.begin(),out.end(),[&](const auto& p){return p.binding.key==prev.key;})){

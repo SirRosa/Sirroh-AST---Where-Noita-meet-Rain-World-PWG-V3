@@ -30,9 +30,12 @@ struct Field final:j::IFieldOwner{
             auto gp=a::geometry(c->unboundPreview,key,c->id.origin,c->id.job,128);
             auto rp=a::render(c->unboundPreview,key,c->id.origin,c->id.job,512*1024,65535);
             if(!gp.value||!rp.value)return {};
-            c->totalRuns+=gp.value->runs.size();c->totalCells+=rp.value->channels.size();
+            c->totalRuns+=gp.value->runs.size();
             c->geometry.push_back(std::move(*gp.value));c->render.push_back(std::move(*rp.value));
         }
+        c->totalCells=c->unboundPreview->chunks().size()*size_t(128)*128;
+        std::map<f::MaterialId,uint64_t> sink;for(auto& edit:edits){auto ch=base->chunks().at(edit.expected.key);for(auto& cell:edit.cells)++sink[ch->at(cell.x,cell.z)];}
+        for(auto& [id,count]:sink)c->sink.push_back({id,count});
         if(old)for(auto& x:old->features){
             auto d=c->unboundPreview->derived(x.feature.owner);
             if(!d||d->dependencies!=x.feature.halo)c->invalidated.push_back(x.feature);
