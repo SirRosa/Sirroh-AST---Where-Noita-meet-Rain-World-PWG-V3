@@ -4,6 +4,7 @@
 #pragma once
 #include "J3ClientDomain32.h"
 #include "JointBoundary32.h"
+#include "WorldField/J3ReplicaOwnerA.h"
 namespace d32::terrain::j3 {
 template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease>
 class ReplicaDomain final {
@@ -20,7 +21,6 @@ class ReplicaDomain final {
     Clock::time_point deadline_{};
     std::optional<viewport::Receipt> display_;
     bool closed_=false,waitingDisplay_=false,allowMock_=false;
-    FieldInstall stagedKind_=FieldInstall::Snapshot;
     void discard()noexcept{
         if(token_)renderer_->discard(*token_);
         token_.reset();if(field_)field_->discard();
@@ -53,15 +53,17 @@ public:
     bool interactive()const noexcept{return healthy()&&!busy()&&active_->ready()&&installed().coherent();}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
+    j::Code inspectField(std::span<const uint8_t> bytes)const noexcept{return !healthy()?j::Code::Poisoned:field_?field_->inspect(bytes):j::Code::Ok;}
     // New network geometry closes the old game path immediately. Receipt may
     // arrive before field bytes. Only one bounded verified transition retained.
     void suspend()noexcept{active_->closeForCutover();}
-    j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster,FieldInstall kind){
+    j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
         if(!healthy())return j::Code::Poisoned;
         if(busy())return j::Code::Busy;
         suspend();
         try{
             if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::MaxPacket)return j::Code::Invalid;
+            const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
             auto next=GeometryClosure::verify(v->bound());
             if(!next)return j::Code::Invalid;
             auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind);
@@ -80,7 +82,7 @@ public:
                 return render.code==j::Code::Ok?j::Code::Invalid:render.code;
             }
             token_=std::move(render.token);prepared_=std::move(replacement);stagedClosure_=std::move(next);
-            verified_=std::move(v);stagedKind_=kind;receipt_.assign(topologyBytes.begin(),topologyBytes.end());
+            verified_=std::move(v);receipt_.assign(topologyBytes.begin(),topologyBytes.end());
             deadline_=Clock::now()+std::chrono::seconds(10);
             return j::Code::Pending;
         }catch(...){discard();if(field_&&!field_->committedRoot())field_.reset();return j::Code::Invalid;}
@@ -162,4 +164,5 @@ public:
     }
     ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()?active_->ground(key,roster,installed()):ContactView{};}
 };
+using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;
 } // namespace d32::terrain::j3
