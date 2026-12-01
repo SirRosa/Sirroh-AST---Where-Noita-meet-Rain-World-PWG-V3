@@ -146,23 +146,34 @@ void fit(){
 using namespace role_review;
 RoleSpec spec(Role role){
     // Synthetic external identities, not actual asset paths/approved templates.
-    RoleSpec s{role,2,77,"fixture.ExternalPayload","fixture-policy-v2",true,{}};
+    RoleSpec s{role,2,77,"fixture.ExternalPayload","fixture-policy-v2",ClientActionPolicy::AuthorityOnlyChildren,{}};
     bool a=role==Role::Authority;
     auto add=[&](std::string slot,std::string parent,Kind k,uint8_t ch=0,uint32_t block=0,uint32_t overlap=0,bool ev=false,bool local=false){
         s.parts.push_back({slot,parent,"fixture."+slot,"template."+slot,k,ch,block,overlap,ev,local});
     };
     add("payload","",Kind::Actor,0,0,0,false,a);
+    s.parts.back().exactClass=s.approvedClass;
     add("payload/root","payload",Kind::Root,0,0,0,false,a);
+    add("payload/traversal","payload",Kind::Inert);
     for(auto d:Directions){
         std::string dir=d,park="payload/parkour/"+dir;
         add("payload/trigger/"+dir,"payload",Kind::Trigger,1,0,Pawn,true,a);
+        add("payload/parkour-slot/"+dir,"payload",Kind::Inert);
+        add("payload/interaction-slot/"+dir,"payload",Kind::Inert);
+        add("payload/warp/"+dir,"payload",Kind::Inert);
         add(park,"payload",Kind::Actor,0,0,0,false,true);
+        add(park+"/scene",park,Kind::Inert);
         add(park+"/spline",park,Kind::Inert);
         add(park+"/generated/0",park,Kind::Inert);
         add(park+"/generated/1",park,Kind::Inert);
         add(park+"/grip",park,Kind::Grip,17,Parkour);
-        if(a){std::string p="payload/interaction/"+dir;add(p,"payload",Kind::Actor,0,0,0,false,true);add(p+"/sphere",p,Kind::Inert);add(p+"/widget",p,Kind::Inert);}
+        if(a){std::string p="payload/interaction/"+dir;add(p,"payload",Kind::Actor,0,0,0,false,true);
+            for(auto name:{"scene","sphere","skeletal","staticmesh","widget"})add(p+"/"+name,p,Kind::Inert);
+        }
     }
+    add("pendulum","",Kind::Actor,0,0,0,false,a);
+    for(auto n:{"anchor","rod","joint/anchor","joint/payload","link/0","link/1","link/2","link/3","link/4","link/5"})
+        add(std::string("pendulum/")+n,"pendulum",Kind::Inert);
     return s;
 }
 RoleObservation observed(const RoleSpec& s){
@@ -177,8 +188,17 @@ void roles(){
     const Permit permit{true,true,true,true,true};const Stamp g{9,3,10,77};
     auto make=[&](){return Gate(a,c,p,permit,g);};
     check("distinct explicit role-specific manifests valid",validSpec(a)&&validSpec(c)&&a.parts.size()!=c.parts.size());
-    check("observed native role asymmetry alone does not authorize omitted client policy",[]{auto s=spec(Role::Proxy);s.explicitClientActionPolicy=false;return !validSpec(s);}());
-    auto missing=cc;missing.parts.pop_back();check("missing client grip rejected",!make().stage(aa,missing,p));
+    check("observed native role asymmetry alone does not authorize omitted client policy",[]{auto s=spec(Role::Proxy);s.clientActionPolicy=ClientActionPolicy::Unreviewed;return !validSpec(s);}());
+    auto missing=cc;missing.parts.pop_back();check("missing client pendulum link rejected",!make().stage(aa,missing,p));
+    auto eraseSlot=[](RoleSpec s,const std::string& slot){
+        s.parts.erase(std::remove_if(s.parts.begin(),s.parts.end(),[&](const SpecPart& p){return p.slot==slot;}),s.parts.end());
+        return s;
+    };
+    check("trusted manifest cannot omit rod or joint",!validSpec(eraseSlot(a,"pendulum/rod"))&&!validSpec(eraseSlot(c,"pendulum/joint/payload")));
+    check("trusted manifest cannot omit grip or generated mesh",!validSpec(eraseSlot(c,"payload/parkour/back/grip"))&&!validSpec(eraseSlot(a,"payload/parkour/front/generated/1")));
+    check("authority manifest cannot omit interaction static mesh",!validSpec(eraseSlot(a,"payload/interaction/left/staticmesh")));
+    auto unreviewedMirror=c;unreviewedMirror.clientActionPolicy=ClientActionPolicy::MirroredChildren;
+    check("mirrored client policy needs actual full reviewed closure",!validSpec(unreviewedMirror));
     auto extra=cc;extra.parts.push_back({{"extra","payload","wrong","wrong",Kind::Inert}});check("unreviewed generated collider rejected",!make().stage(aa,extra,p));
     auto wrong=cc;wrong.parts[0].identityAndFilter.templateFingerprint="other";check("class/template identity exact",!make().stage(aa,wrong,p));
     wrong=cc;wrong.role=Role::Authority;check("wrong actual world role denied",!make().stage(aa,wrong,p));
@@ -187,6 +207,10 @@ void roles(){
     wrong=cc;wrong.parts[1].collision=Collision::Physics;check("proxy physics collision denied before stage",!make().stage(aa,wrong,p));
     wrong=cc;wrong.parts[1].nativeSim=true;check("native client payload sim denied",!make().stage(aa,wrong,p));
     wrong=cc;wrong.parts[1].nativeConstraint=true;check("native joint activation denied",!make().stage(aa,wrong,p));
+    wrong=cc;auto rodPart=std::find_if(wrong.parts.begin(),wrong.parts.end(),[](auto& p){return p.identityAndFilter.slot=="pendulum/rod";});rodPart->nativeSim=true;
+    check("actual pendulum rod simulation denied on proxy",!make().stage(aa,wrong,p));
+    wrong=aa;auto jPart=std::find_if(wrong.parts.begin(),wrong.parts.end(),[](auto& p){return p.identityAndFilter.slot=="pendulum/joint/anchor";});jPart->nativeConstraint=true;
+    check("actual pendulum native joint denied on authority",!make().stage(wrong,cc,p));
     wrong=cc;wrong.parts[0].movementWriter=true;check("native movement replication writer denied",!make().stage(aa,wrong,p));
     wrong=aa;wrong.parts[2].registeredBeforeGuard=true;check("late filter configuration denied",!make().stage(wrong,cc,p));
     wrong=aa;wrong.parts[2].legacyCallback=true;check("legacy callbacks during staging denied",!make().stage(wrong,cc,p));
@@ -209,7 +233,7 @@ void roles(){
     auto conflict=f;conflict.bob[0]+=1;check("conflicting duplicate denied",gate.publish(Role::Authority,conflict)==Publish::Denied);
     auto future=f;future.sequence=2;future.stamp.frame++;future.rod[0]=std::numeric_limits<double>::quiet_NaN();check("nonfinite pair denied",gate.publish(Role::Authority,future)==Publish::Denied);
     const std::string grip="payload/parkour/back/grip";
-    check("exact tick client query only",gate.query(Role::Proxy,grip,f.stamp,QueryUse::LocalPredict)&&!gate.query(Role::Proxy,grip,f.stamp,QueryUse::AuthorityEffect));
+    check("exact tick client query only",gate.query(Role::Proxy,grip,f.stamp,QueryUse::LocalPredict)&&!gate.query(Role::Proxy,grip,f.stamp,QueryUse::AuthorityCandidate));
     Stamp stale=f.stamp;stale.frame--;check("stale render frame cannot answer gameplay query",!gate.query(Role::Proxy,grip,stale,QueryUse::Inspect));
     stale=f.stamp;stale.owner++;check("wrong owner rejected",!gate.query(Role::Authority,grip,stale,QueryUse::AuthorityEffect));
     check("inert generated mesh cannot be a support",!gate.query(Role::Proxy,"payload/parkour/back/generated/0",f.stamp,QueryUse::Inspect));

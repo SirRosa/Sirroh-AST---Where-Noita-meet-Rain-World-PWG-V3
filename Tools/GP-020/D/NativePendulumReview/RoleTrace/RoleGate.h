@@ -12,7 +12,8 @@ namespace role_review {
 enum class Role : uint8_t { Authority, Proxy };
 enum class Kind : uint8_t { Actor, Inert, Root, Trigger, Grip };
 enum class Collision : uint8_t { None, Query, Physics };
-enum class QueryUse : uint8_t { Inspect, LocalPredict, AuthorityEffect };
+enum class QueryUse : uint8_t { Inspect, LocalPredict, AuthorityCandidate };
+enum class ClientActionPolicy : uint8_t { Unreviewed, AuthorityOnlyChildren, MirroredChildren };
 constexpr uint32_t Pawn=1u<<2, PhysicsBody=1u<<5, Parkour=1u<<17;
 constexpr std::array<const char*,4> Directions{"back","front","right","left"};
 struct Stamp {
@@ -40,7 +41,7 @@ struct RoleSpec {
     Role role=Role::Authority;
     uint64_t version=0,owner=0;
     std::string approvedClass, immutablePolicyDigest;
-    bool explicitClientActionPolicy=false;
+    ClientActionPolicy clientActionPolicy=ClientActionPolicy::Unreviewed;
     std::vector<SpecPart> parts;
 };
 struct RoleObservation {
@@ -55,14 +56,18 @@ struct RoleObservation {
 // inferred to be safe merely because native B001 observed it.
 inline bool validSpec(const RoleSpec& s){
     if(!s.version||!s.owner||s.approvedClass.empty()||s.immutablePolicyDigest.empty()||
-       s.parts.empty()||s.parts.size()>128||!s.explicitClientActionPolicy)return false;
-    std::set<std::string> seen,triggers,grips;size_t roots=0,top=0;
+       s.parts.empty()||s.parts.size()>128||
+       (s.role!=Role::Authority&&s.role!=Role::Proxy)||
+       (s.clientActionPolicy!=ClientActionPolicy::AuthorityOnlyChildren&&s.clientActionPolicy!=ClientActionPolicy::MirroredChildren))return false;
+    std::set<std::string> seen,triggers,grips;size_t roots=0;std::set<std::string> top;
     for(const auto& p:s.parts){
         if(p.slot.empty()||p.exactClass.empty()||p.templateFingerprint.empty()||
            p.objectChannel>=32||!seen.insert(p.slot).second||
            (p.blocks&p.overlaps))return false;
         if(p.parent.empty()){
-            if(p.kind!=Kind::Actor||p.slot!="payload"||++top!=1)return false;
+            if(p.kind!=Kind::Actor||(p.slot!="payload"&&p.slot!="pendulum")||
+               !top.insert(p.slot).second||
+               (p.slot=="payload"&&p.exactClass!=s.approvedClass))return false;
         }else if(p.parent==p.slot||!seen.contains(p.parent))return false;
         if(p.kind==Kind::Actor||p.kind==Kind::Inert){
             if(p.blocks||p.overlaps||p.generateOverlap)return false;
@@ -77,10 +82,32 @@ inline bool validSpec(const RoleSpec& s){
                !grips.insert(p.slot).second)return false;
         }else return false;
     }
-    if(top!=1||roots!=1||triggers.size()!=4||grips.size()!=4)return false;
+    if(top!=std::set<std::string>{"payload","pendulum"}||roots!=1||triggers.size()!=4||grips.size()!=4)return false;
+    auto mandatory=[&](const std::string& slot,const std::string& parent,Kind k){
+        auto it=std::find_if(s.parts.begin(),s.parts.end(),[&](const SpecPart& p){return p.slot==slot;});
+        return it!=s.parts.end()&&it->parent==parent&&it->kind==k;
+    };
+    for(auto n:{"anchor","rod","joint/anchor","joint/payload","link/0","link/1","link/2","link/3","link/4","link/5"})
+        if(!mandatory(std::string("pendulum/")+n,"pendulum",Kind::Inert))return false;
+    if(!mandatory("payload/traversal","payload",Kind::Inert))return false;
     for(auto d:Directions){
         if(!triggers.contains(std::string("payload/trigger/")+d)||
            !grips.contains(std::string("payload/parkour/")+d+"/grip"))return false;
+        const std::string direction=d, park="payload/parkour/"+direction, child="payload/interaction/"+direction;
+        if(!mandatory("payload/parkour-slot/"+direction,"payload",Kind::Inert)||
+           !mandatory("payload/interaction-slot/"+direction,"payload",Kind::Inert)||
+           !mandatory("payload/warp/"+direction,"payload",Kind::Inert)||
+           !mandatory(park,"payload",Kind::Actor))return false;
+        for(auto name:{"scene","spline","generated/0","generated/1"})
+            if(!mandatory(park+"/"+name,park,Kind::Inert))return false;
+        if(!mandatory(park+"/grip",park,Kind::Grip))return false;
+        bool want=s.role==Role::Authority||s.clientActionPolicy==ClientActionPolicy::MirroredChildren;
+        if(want){
+            if(!mandatory(child,"payload",Kind::Actor))return false;
+            for(auto name:{"scene","sphere","skeletal","staticmesh","widget"})
+                if(!mandatory(child+"/"+name,child,Kind::Inert))return false;
+        }else for(const auto& part:s.parts)
+            if(part.slot==child||part.slot.starts_with(child+"/"))return false;
     }
     return true;
 }
@@ -140,6 +167,7 @@ public:
            authority.role!=Role::Authority||proxy.role!=Role::Proxy||authority.owner!=generation.owner||
            proxy.owner!=generation.owner||trusted.owner!=generation.owner||
            authority.version!=trusted.version||proxy.version!=trusted.version||
+           authority.clientActionPolicy!=proxy.clientActionPolicy||
            !stageMatches(authority,a)||!stageMatches(proxy,c))return false;
         admitted=true;return true;
     }
@@ -156,7 +184,10 @@ public:
     }
     bool query(Role role,const std::string& slot,Stamp requested,QueryUse use)const{
         if(!admitted||retired||!hasPair||!(requested==pair.stamp))return false;
-        if(use==QueryUse::AuthorityEffect&&role!=Role::Authority)return false;
+        if(role!=Role::Authority&&role!=Role::Proxy)return false;
+        if(use!=QueryUse::Inspect&&use!=QueryUse::LocalPredict&&use!=QueryUse::AuthorityCandidate)return false;
+        if(use==QueryUse::AuthorityCandidate&&role!=Role::Authority)return false;
+        // This authorizes only a candidate lookup, never an action or side effect.
         // Actual overlap dispatch and owner intent token validation remain integration gates.
         const auto& s=role==Role::Authority?authority:proxy;
         auto p=std::find_if(s.parts.begin(),s.parts.end(),[&](const auto& x){return x.slot==slot;});
