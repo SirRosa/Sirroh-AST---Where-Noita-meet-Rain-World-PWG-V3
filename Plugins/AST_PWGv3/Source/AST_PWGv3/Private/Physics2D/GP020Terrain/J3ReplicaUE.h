@@ -63,6 +63,9 @@ public:
         auto p=d32::wire::decode(Bytes);
         if(!p||p->geometry.world!=Channel.world||p->geometry.fieldEpoch!=Channel.fieldEpoch||
            p->seed.epoch!=Channel.domainEpoch||!C::matchesRoster(p->seed,Roster,Channel.player))return false;
+        // A retired revision cannot update the actual AP watermark, even
+        // while the fresh field is already displayed and NP has not aligned.
+        if(Bound()&&p->geometry.transaction<Bound()->id.content.nextTx)return false;
         // Historical NP corrections are not the newest transfer receipt.
         if(p->seed.frame<LatestFrame)return p->geometry.transaction<=LatestTx;
         if(p->geometry.transaction<LatestTx)return false;
