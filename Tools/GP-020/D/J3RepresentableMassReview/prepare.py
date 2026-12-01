@@ -22,6 +22,10 @@ s=s.replace(old,"""#if !defined(PWG_CP84_BASELINE_OBSERVATION_ONLY)
            !std::isfinite(actual.mass)||!std::isfinite(actual.rotationalInertia))return {};
         if(type==b2_staticBody){
             if(actual.mass!=0||actual.rotationalInertia!=0)return {};
+        }else if(b.lock){
+            // Pinned b2UpdateBodyMassData explicitly zeros the inertia
+            // of fixed-rotation bodies, independently of their shape.
+            if(!(actual.mass>0)||actual.rotationalInertia!=0)return {};
         }else{
             // Reconstruct from the exact SERIALIZED dimensions, not density
             // or custom shape state omitted by the existing FrozenDomain.
