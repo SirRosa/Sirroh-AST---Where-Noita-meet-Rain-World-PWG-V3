@@ -24,8 +24,8 @@ class J3ReplicaOwner final {
     j1::Digest packet_{};
     uint64_t lastSerial_=0;
     bool poisoned_=false;
-    // Keep creation/first verified proof pinned until first successful CAS.
-    Lease initial_;
+    // Initial proof identity is weak until stage has charged the full lease.
+    std::weak_ptr<const J3FieldCodec::Verified> initial_;
     explicit J3ReplicaOwner(std::unique_ptr<J1FieldOwner> owner,Lease initial):
         owner_(std::move(owner)),initial_(std::move(initial)){}
     bool permit(const j1::CommitPermit& p)const noexcept{
@@ -80,6 +80,33 @@ public:
     bool duplicate(std::span<const uint8_t> bytes)const noexcept{
         return healthy()&&owner_->active_&&bytes.size()<=j3wire::MaxMessage&&j3wire::hash(bytes)==packet_;
     }
+    // Header-only pre-admission; complete message is required. Actual framing
+    // and authenticated recipient/generation validation belong to D5. No
+    // hash of unseen forward message until the bounded decode worker.
+    Code inspect(std::span<const uint8_t> bytes)const noexcept{
+        if(!healthy())return Code::Poisoned;
+        if(bytes.size()>j3wire::MaxMessage)return Code::Backpressure;
+        if(bytes.size()<228)return Code::Invalid;
+        j3wire::Reader r{bytes};
+        if(r.u(4)!=0x33465750u||r.u(2)!=j3wire::Version)return Code::Invalid;
+        const auto kind=j3wire::Kind(uint8_t(r.u(1)));
+        if((kind!=j3wire::Kind::Snapshot&&kind!=j3wire::Kind::Delta)||r.u(1))return Code::Invalid;
+        const auto a=j3wire::activation(r);const auto& c=a.content;
+        if(!r.ok||c.request.world!=owner_->field_->read()->config().world||
+           c.request.fieldEpoch!=owner_->fieldEpoch_||c.request.domainEpoch!=owner_->domainEpoch_||
+           c.origin!=owner_->origin_)return Code::Invalid;
+        if(owner_->active_){
+            const auto& old=owner_->active_->id.content;
+            if(c.nextTx<old.nextTx)return Code::Stale;
+            if(c.nextTx==old.nextTx)return duplicate(bytes)?Code::DuplicateCommitted:Code::Conflict;
+        }
+        if(pending_){
+            if(c.nextTx==pending_->verified->bound()->id.content.nextTx)
+                return j3wire::hash(bytes)==pending_->verified->packetHash()?Code::Pending:Code::Conflict;
+            return Code::Busy;
+        }
+        return Code::Ok;
+    }
     Code stage(const Lease& verified){
         try{
             if(!healthy())return Code::Poisoned;
@@ -102,13 +129,15 @@ public:
                    id.request.id<=old.request.id||b->id.activationTick<=owner_->active_->id.activationTick||
                    b->id.nativeOutputFrame<=owner_->active_->id.nativeOutputFrame)return Code::Stale;
                 if(verified->kind()==j3wire::Kind::Delta&&c->base!=local)return Code::Stale;
-            }else if(verified!=initial_||verified->expectedLocal()||local!=c->base)return Code::Stale;
+            }else if(verified!=initial_.lock()||verified->expectedLocal()||local!=c->base)return Code::Stale;
             // Conservative lease charges, including detached prior proof and
             // actual local root. External readers must retain charged leases,
             // not unmetered individual chunk/contour aliases.
-            if(c->chargedBytes>owner_->availableContent()||
+            const bool known=std::any_of(owner_->contents_.begin(),owner_->contents_.end(),
+                [&](const auto& entry){return entry.weak.lock()==c;});
+            if((!known&&c->chargedBytes>owner_->availableContent())||
                !track(c->base)||!track(c->unboundPreview)||!track(b->finalRoot))return Code::Backpressure;
-            owner_->contents_.reserve(owner_->contents_.size()+1);
+            if(!known)owner_->contents_.reserve(owner_->contents_.size()+1);
             auto entries=owner_->field_->entries_;
             for(const auto& [key,ch]:b->finalRoot->chunks()){
                 auto at=entries.find(key);if(at==entries.end()||at->second.retiring||at->second.generation)return Code::Stale;
@@ -120,7 +149,7 @@ public:
             next.prepared.base_=local;next.prepared.next_=b->finalRoot;
             next.prepared.owner_=owner_->field_->store_.get();
             next.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
-            owner_->contents_.push_back({c,c->chargedBytes});
+            if(!known)owner_->contents_.push_back({c,c->chargedBytes});
             pending_.emplace(std::move(next));return Code::Ok;
         }catch(const std::bad_alloc&){return Code::Backpressure;}
         catch(...){return Code::Invalid;}

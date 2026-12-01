@@ -123,6 +123,10 @@ int main(){
     CHECK(replica->stage(late.value)==J::Code::Ok&&replica->stagedBound()==late.value->bound());
     CHECK(replica->expectedLocal()==late.value->bound()->source->base&&!replica->committedRoot());
     CHECK(replica->stage(late.value)==J::Code::Pending&&replica->stage(first.value)==J::Code::Busy);
+    CHECK(replica->inspect(*snap3)==J::Code::Pending);
+    bad=*snap3;bad.back()^=1;CHECK(replica->inspect(bad)==J::Code::Conflict);
+    CHECK(replica->inspect(*snap)==J::Code::Busy);
+    CHECK(replica->inspect(std::span<const uint8_t>(snap3->data(),200))==J::Code::Invalid);
     auto backend=std::make_unique<Backend>();auto* observed=backend.get();R render(std::move(backend));
     CHECK(render.stage(late.value->bound()->source).code==J::Code::Stale);
     CHECK(render.stageReplica(late.value,root1).code==J::Code::Stale);
@@ -132,6 +136,7 @@ int main(){
     render.discard(*rt.token);replica->discard();
     CHECK(render.pollRetirement()==J::Code::Ok&&observed->retired==1&&observed->presented==0);
     CHECK(!replica->stagedBound()&&!replica->committedRoot());
+    for(int i=0;i<16;++i){CHECK(replica->stage(late.value)==J::Code::Ok);replica->discard();}
     CHECK(replica->stage(late.value)==J::Code::Ok);
     rt=render.stageReplica(late.value,replica->expectedLocal());CHECK(rt.token);
     observed->fail=true;CHECK(render.pollReady(*rt.token)==J::Code::Invalid);

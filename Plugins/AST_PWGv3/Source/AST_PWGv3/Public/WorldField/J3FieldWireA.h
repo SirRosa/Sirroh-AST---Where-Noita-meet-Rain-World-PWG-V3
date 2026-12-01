@@ -19,7 +19,8 @@ struct Identity {
     uint64_t fieldEpoch=0,domainEpoch=0;
     j1::Origin origin;
     bool valid()const noexcept{
-        return j1prep::validConfig(config)&&registry&&registry->materials().size()==3&&
+        return j1prep::validConfig(config)&&config.cellCmNumerator==10&&config.cellCmDenominator==1&&
+            registry&&registry->materials().size()==3&&
             registry->find(0)&&registry->find(7)&&registry->find(42)&&
             registry->find(7)->solid&&registry->find(42)->solid&&fieldEpoch&&domainEpoch&&j1prep::validOrigin(origin);
     }

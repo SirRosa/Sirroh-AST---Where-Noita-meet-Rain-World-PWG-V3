@@ -152,6 +152,7 @@ public:
     // Replica resync may jump over missing local revisions. The verified
     // historical proof root is NOT the actual local root being replaced.
     j1::RenderStageResult stageReplica(const J3FieldCodec::Lease& v,const j1::Root& localBase){
+        if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};
         if(!v||!v->bound()||!v->bound()->source||
            (v->expectedLocal()?v->expectedLocal()!=localBase:v->bound()->source->base!=localBase))
             return {Code::Stale,{}};
