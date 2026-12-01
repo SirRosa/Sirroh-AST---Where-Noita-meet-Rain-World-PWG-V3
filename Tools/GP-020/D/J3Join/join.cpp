@@ -740,9 +740,9 @@ static void nativeJoinOwner(){
     auto receiptBytes=wire::encode(*receipt);
     const c::RejoinWorld actualWorld{int32_t(channel.world),int32_t(channel.fieldEpoch),int32_t(channel.domainEpoch)};
     auto versioned=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*dormantProjection);
-    auto gate=c::RejoinAdmissionGate<O>::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*versioned,actualWorld,witness);
-    check("versioned independent world and actor preflight before dormant client creation",bool(gate));
-    c::ClientJoinReplica<O> joining(*gate,actualWorld,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
+    auto admissionGate=c::RejoinAdmissionGate<O>::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*versioned,actualWorld,witness);
+    check("versioned independent world and actor preflight before dormant client creation",bool(admissionGate));
+    c::ClientJoinReplica<O> joining(*admissionGate,actualWorld,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
     check("independent dormant client stages and displays exact canonical snapshot",
           decoded.value&&receiptBytes&&joining.stage(decoded.value,*receiptBytes,actualWorld,witness,pair)==j::Code::Pending&&
           joining.pump(actualWorld,witness,pair)==j::Code::Pending&&joining.pump(actualWorld,witness,pair)==j::Code::Ok&&
