@@ -69,8 +69,13 @@ public:
     NativePeerRegistry& operator=(NativePeerRegistry&&)=delete;
     std::optional<PeerConnection> reserve(const VerifiedConnection<Handle>& proof){
         if(proof.epoch!=epoch_||!proof.principal.valid()||!proof.connection.valid()||
-           !proof.proofSequence||proof.proofSequence<=proofHigh_||rows_.size()>=limit_||
-           high_==(std::numeric_limits<uint64_t>::max)()||seen(proof.connection))return {};
+           !proof.proofSequence||proof.proofSequence<=proofHigh_)return {};
+        // Consume a fresh well-formed verified attempt even on policy denial.
+        // Otherwise an old denied proof could become valid after logout.
+        // The upstream provider still owns authenticity, expiry and revocation.
+        proofHigh_=proof.proofSequence;
+        if(rows_.size()>=limit_||high_==(std::numeric_limits<uint64_t>::max)()||
+           seen(proof.connection))return {};
         size_t active=0;
         for(const auto& r:rows_)if(r.open){
             if(r.id.principal==proof.principal)return {};
@@ -79,7 +84,7 @@ public:
         if(active>=2)return {}; // fixed two-role J3 pilot, not production
         const PeerConnection id{epoch_,proof.principal,high_+1};
         rows_.push_back(Row{id,proof.connection,true,{},{}});
-        high_=id.incarnation;proofHigh_=proof.proofSequence;
+        high_=id.incarnation;
         return id;
     }
     // A possession is attached only once, AFTER actual trusted observation.

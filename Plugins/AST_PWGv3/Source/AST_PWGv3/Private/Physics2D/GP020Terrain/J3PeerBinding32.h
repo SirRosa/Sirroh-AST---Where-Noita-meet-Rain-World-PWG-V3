@@ -116,6 +116,11 @@ public:
         pending_=Pending{actual,generationHigh_,now,{}};
         return generationHigh_;
     }
+    // Owner-side lifecycle coordination only. This confers no gameplay or
+    // pending receipt rights; the caller must still observe the exact actor.
+    bool pendingFor(const PeerConnection& actual)const noexcept{
+        return pending_&&pending_->connection==actual;
+    }
     // Actual server-side possession/shape, not client-proposed identity.
     // The native join uses the original reservation start; no reset of the
     // absolute portable admission budget at this second phase.

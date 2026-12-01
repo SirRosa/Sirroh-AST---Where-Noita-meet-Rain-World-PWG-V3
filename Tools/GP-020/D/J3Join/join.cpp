@@ -2,6 +2,7 @@
 #include "J3JoinAdmission32.h"
 #include "J3PeerBinding32.h"
 #include "J3NativeRegistry32.h"
+#include "J3NativeJoinOwner32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
 using JA=c::JoinAdmission;
@@ -460,7 +461,7 @@ static void nativeRegistry(){
     auto r=reg.reserve(V{77,remote,2,{2}});
     check("two trusted observations receive distinct monotonic native connections",h&&r&&h->incarnation<r->incarnation);
     check("pending observations confer no possession and duplicate principal/third role refused",
-          !reg.observe(*r,N{{2},{3},{4},{5}})&&!reg.reserve(V{77,remote,3,{3}})&&!reg.reserve(V{77,{1,3},3,{3}}));
+          !reg.observe(*r,N{{2},{3},{4},{5}})&&!reg.reserve(V{77,remote,3,{3}})&&!reg.reserve(V{77,{1,3},4,{3}}));
     const N ho{{1},{10},{11},{12}},ro{{2},{20},{21},{22}};
     check("mixed connection and partial possession refuse",!reg.attach(*r,ho)&&!reg.attach(*r,N{{2},{20},{21},{0}}));
     auto hp=reg.attach(*h,ho),rp=reg.attach(*r,ro);
@@ -475,8 +476,8 @@ static void nativeRegistry(){
     check("foreign or mismatched logout cannot revoke actual binding",
           !reg.close(*r,{1})&&!reg.close(*h,{2})&&!reg.closePossession(*r,{10})&&reg.observe(*r,ro)==rp);
     check("exact destroyed channel revokes; old object and proof cannot reenter",
-          reg.connectionForController({20,false})==r&&reg.closePossession(*r,{20,false})&&!reg.connectionForController({20})&&!reg.observe(*r,ro)&&!reg.reserve(V{77,remote,3,{2}})&&!reg.reserve(V{77,remote,2,{3}}));
-    auto r2=reg.reserve(V{77,remote,3,{3}});
+          reg.connectionForController({20,false})==r&&reg.closePossession(*r,{20,false})&&!reg.connectionForController({20})&&!reg.observe(*r,ro)&&!reg.reserve(V{77,remote,5,{2}})&&!reg.reserve(V{77,remote,2,{3}})&&!reg.reserve(V{77,remote,3,{3}})&&!reg.reserve(V{77,remote,4,{3}})&&!reg.reserve(V{77,remote,5,{3}}));
+    auto r2=reg.reserve(V{77,remote,6,{3}});
     check("fresh channel receives fresh connection incarnation",r2&&r2->incarnation>rp->pawn);
     check("old controller, state and pawn tombstones remain denied independently",
           !reg.attach(*r2,N{{3},{20},{31},{32}})&&!reg.attach(*r2,N{{3},{30},{21},{32}})&&!reg.attach(*r2,N{{3},{30},{31},{22}}));
@@ -487,11 +488,11 @@ static void nativeRegistry(){
     check("old possession cannot resolve successor and cross-role object alias refuses",
           !reg.observe(*r2,ro)&&!reg.observe(*r2,ho)&&!reg.attach(*r2,N{{3},{30},{30},{32}}));
     check("reservation cancellation also burns native channel",reg.close(*r2,{3}));
-    auto r3=reg.reserve(V{77,remote,4,{4}});
-    check("pre-possession cancellation denies reused object even with higher proof",r3&&reg.close(*r3,{4})&&!reg.reserve(V{77,remote,5,{4}}));
-    auto r4=reg.reserve(V{77,remote,5,{5}});
+    auto r3=reg.reserve(V{77,remote,7,{4}});
+    check("pre-possession cancellation denies reused object even with higher proof",r3&&reg.close(*r3,{4})&&!reg.reserve(V{77,remote,8,{4}}));
+    auto r4=reg.reserve(V{77,remote,9,{5}});
     check("bounded exhausted registry refuses new admission without revoking host",
-          r4&&reg.close(*r4,{5})&&!reg.reserve(V{77,remote,6,{6}})&&reg.observe(*h,ho)==hp);
+          r4&&reg.close(*r4,{5})&&!reg.reserve(V{77,remote,10,{6}})&&reg.observe(*h,ho)==hp);
 }
 
 
@@ -559,4 +560,96 @@ static void nativeRegistryLifecycle(){
           f.runtime->bundle()->bound==expected->bound&&reg.observe(*h,ho)==hp);
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+
+// Native owner wrapper automatically resolves both registry and binding.
+// No provider implementation or UE network is simulated by these inputs.
+static void nativeJoinOwner(){
+    using O=TestNativeObject;
+    using V=c::VerifiedConnection<O>;
+    using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;
+    check("owner adapter canonical fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();
+    const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,gate,live(f,roster),V{epoch,hp,1,h.connection},h,
+                               V{epoch,rp,2,r.connection},r,16);
+    const auto t=steady_clock::now();
+    auto oldId=owner.connectionForController(r.controller);
+    check("initial exact remote binding and unrelated host controller refusal",
+          oldId&&owner.gameplayIdentity(*oldId,r)&&!owner.connectionForController(h.controller)&&!owner.disconnectController(h.controller));
+    check("duplicate verified remote proof denied while pair active",
+          !owner.reserve(V{epoch,rp,3,{3}},t));
+    check("destroyed exact controller revokes both identity layers, then one native retirement",
+          owner.disconnectController({20,false})&&!owner.gameplayIdentity(*oldId,r)&&!owner.connectionForController({20,false})&&
+          f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    check("denied proof cannot become valid after original remote departure",
+          !owner.reserve(V{epoch,rp,3,{3}},t)&&!owner.reserve(V{epoch,{1,3},4,{4}},t)&&
+          !owner.reserve(V{epoch,rp,4,{4}},t));
+    auto res=owner.reserve(V{epoch,rp,5,{5}},t);
+    check("wrong principal row automatically released; fresh exact reservation",res&&res->generation==old.generation+1);
+    check("unrelated connection cannot cancel pending native reservation",
+          !owner.disconnectConnection(res->connection,{6})&&!owner.disconnectConnection(*oldId,{2,false}));
+    check("pre-possession timeout releases native row and burns generation",
+          owner.expire(t+seconds(30))==c::PeerExpiry::ReservationExpired&&m.phase()==Phase::HostOnly&&
+          !owner.reserve(V{epoch,rp,6,{5}},t+seconds(31)));
+    res=owner.reserve(V{epoch,rp,7,{7}},t+seconds(31));
+    check("successor reservation after timeout",res&&res->generation==old.generation+2);
+    const N a{{7},{70},{71},{72}};
+    auto expected=JA::expect(*f.runtime);
+    PawnAdmission shape{k(f.w.highWater()+1),{400,126},{},30,80,80};
+    auto wrong=a;wrong.connection={8};
+    check("mismatched observation cannot consume exact reservation or mutate physics",
+          expected&&owner.admit(res->connection,wrong,singleton(f,m),*expected,shape,f.ev,t+seconds(32))==JR::Rejected&&
+          m.phase()==Phase::HostOnly&&!f.w.valid(shape.key));
+    auto badShape=shape;badShape.position={0,126};
+    check("actual native overlap refusal cleans both layers",
+          owner.admit(res->connection,a,singleton(f,m),*expected,badShape,f.ev,t+seconds(33))==JR::NativeRejected&&
+          !owner.connectionForController(a.controller)&&!f.w.valid(shape.key)&&m.phase()==Phase::HostOnly);
+    res=owner.reserve(V{epoch,rp,8,{8}},t+seconds(34));
+    check("new generation after native refusal",res&&res->generation==old.generation+3);
+    const N next{{8},{80},{81},{82}};
+    check("old rejected actor handles stay tombstoned",
+          owner.admit(res->connection,N{{8},{70},{71},{72}},singleton(f,m),*expected,shape,f.ev,t+seconds(35))==JR::Rejected);
+    expected=JA::expect(*f.runtime);
+    check("new exact actual attachment creates dormant native member",
+          expected&&owner.admit(res->connection,next,singleton(f,m),*expected,shape,f.ev,t+seconds(36))==JR::Admitted&&
+          f.step(1)&&f.clock->admissionPending(shape.key)&&!owner.gameplayIdentity(res->connection,next));
+    const c::Participant p{old.player,res->generation,shape.key,shape.radius,shape.halfHeight,shape.mass};
+    const c::Roster pair{host,p};
+    auto stale=next;stale.playerState={71};
+    check("fresh observation mandatory for all transfer operations",
+          !owner.offer(res->connection,stale,live(f,pair),1,t+seconds(37))&&
+          owner.offer(res->connection,next,live(f,pair),1,t+seconds(37))&&
+          !owner.retry(res->connection,stale,live(f,pair),1,2,t+seconds(38))&&
+          owner.retry(res->connection,next,live(f,pair),1,2,t+seconds(38)));
+    check("stale receipt denied; exact owner ACK activates existing physics only",
+          !owner.install(res->connection,stale,live(f,pair),2,1,t+seconds(39))&&
+          !owner.install(res->connection,next,live(f,pair),1,1,t+seconds(39))&&
+          owner.install(res->connection,next,live(f,pair),2,1,t+seconds(40)));
+    const auto id=owner.gameplayIdentity(res->connection,next);
+    check("logical identity stable, exact successor native key and generation active",
+          id&&id->player==old.player&&id->generation==res->generation&&id->capsule==shape.key&&
+          !owner.gameplayIdentity(*oldId,r)&&!owner.disconnectController({20,false}));
+    check("active successor disconnect preserves sole host and field",
+          owner.disconnectController({80,false})&&!owner.gameplayIdentity(res->connection,next)&&
+          f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({p.player,p.generation,p.capsule},singleton(f,m))&&
+          f.runtime->bundle()->bound==expected->bound);
+    res=owner.reserve(V{epoch,rp,9,{9}},t+seconds(41));
+    check("pending native attempt can expire after admission",res&&res->generation==old.generation+4);
+    expected=JA::expect(*f.runtime);shape.key=k(f.w.highWater()+1);
+    const N late{{9},{90},{91},{92}};
+    check("native dormancy before original absolute deadline",
+          expected&&owner.admit(res->connection,late,singleton(f,m),*expected,shape,f.ev,t+seconds(70))==JR::Admitted&&f.step(1));
+    check("timeout retires dormant key and closes exact native row",
+          owner.expire(t+seconds(71))==c::PeerExpiry::Retiring&&!owner.connectionForController(late.controller)&&
+          !owner.gameplayIdentity(res->connection,late)&&f.step(1)&&m.finish(*f.clock,*f.runtime)&&!f.w.valid(shape.key));
+    check("timeout tombstone and stale proof cannot reopen original connection",
+          !owner.reserve(V{epoch,rp,10,{9}},t+seconds(72))&&!owner.disconnectController({90,false}));
+}
+
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
