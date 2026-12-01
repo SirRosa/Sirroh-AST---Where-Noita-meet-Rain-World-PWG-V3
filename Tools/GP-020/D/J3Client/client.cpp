@@ -1,4 +1,5 @@
 #include "J3ClientDomain32.h"
+#include "J3RemovalAuthority32.h"
 #include "JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
@@ -59,12 +60,13 @@ struct Fixture {
         return first.committed&&first.stepped&&present();
     }
     bool step(int n){for(int i=0;i<n;++i)if(!runtime->step(clock->nextNative(),ev).stepped)return false;return true;}
-    std::optional<wire::Packet> packet(uint64_t recipient=257){
+    topology::Registry registry(){
         topology::Registry r;r.bodies={k(1),k(2)};
         const auto& used=clock->lastUsed();if(used.size()!=2)return {};
         for(size_t i=0;i<2;++i)r.members.push_back({256+i,1,used[i].input.pawn,0,used[i].input,0});
-        return runtime->capture(std::move(r),recipient);
+        return r;
     }
+    std::optional<wire::Packet> packet(uint64_t recipient=257){return runtime->capture(registry(),recipient);}
     c::InstalledField installed(c::FieldInstall kind){
         auto b=runtime->bundle();auto lease=b?b->bound:j::BoundLease{};
         return {c::GeometryClosure::verify(lease),owner->diagnosticRoot(),runtime->interactive()?lease:j::BoundLease{},kind};
@@ -194,6 +196,48 @@ int run(){
     check("fresh authority after hold reopens bounded domain",catchBytes&&
         bounded.receive(*catchBytes,roster,q3)==c::Receive::Reseeded&&
         bounded.receipt()->frame==catchup->seed.frame&&bounded.advance({k(2),0,0,false},roster,q3));
+    Fixture authority;
+    check("removal authority actual native two-member fixture",authority.init()&&authority.step(60));
+    c::RemovalAuthority gate(*authority.runtime,roster,2,1,20);
+    const c::RemovalIdentity remote{256,1,k(1)},peer{257,1,k(2)},unbound{256,2,k(1)};
+    auto intent=c::RemovalIntent{17,1,9,1,authority.w.tick(),1};
+    auto submit=[&](const c::RemovalIdentity& who,const c::RemovalIntent& req){return gate.submit(who,req,authority.registry());};
+    using RS=c::RemovalStatus;
+    auto original=authority.owner->diagnosticRoot();
+    auto oldKey=authority.w.ground(k(1)).support;
+    auto oldZ=authority.w.pose(k(1)).p.z,peerZ=authority.w.pose(k(2)).p.z;
+    check("no client self-asserted or stale identity admitted",submit(unbound,intent).status==RS::Denied&&authority.owner->diagnosticRoot()==original);
+    auto wrongEpoch=intent;wrongEpoch.domainEpoch++;
+    auto future=intent;future.clientTick++;
+    auto ancient=intent;ancient.clientTick-=31;
+    auto wrongBase=intent;wrongBase.baseTx++;
+    check("wrong epoch base future and expired intent denied",submit(remote,wrongEpoch).status==RS::Stale&&
+        submit(remote,future).status==RS::Stale&&submit(remote,ancient).status==RS::Stale&&submit(remote,wrongBase).status==RS::Stale);
+    check("authenticated peer outside removal reach denied",submit(peer,intent).status==RS::Denied&&!authority.runtime->busy());
+    auto accepted=submit(remote,intent);
+    check("authenticated remote member admitted once without client cells",accepted.status==RS::Pending&&accepted.request==1&&authority.runtime->busy()&&authority.owner->diagnosticRoot()==original);
+    check("exact retransmission does not dispatch another operation",submit(remote,intent).status==RS::Pending&&submit(remote,intent).request==accepted.request);
+    auto conflict=intent;conflict.clientTick--;
+    auto next=intent;next.nonce++;
+    check("conflicting duplicate and cooldown denied",submit(remote,conflict).status==RS::Conflict&&submit(remote,next).status==RS::Cooldown);
+    check("concurrent peer intent bounded to one pending request",submit(peer,intent).status==RS::Busy);
+    check("server worker prepares exact canonical edit",authority.drain()&&authority.runtime->pump()==j::Code::Ok);
+    auto activation=authority.w.tick()+1;
+    auto commit=authority.runtime->step(authority.clock->nextNative(),authority.ev);
+    check("single canonical commit at N+1",commit.committed&&commit.stepped&&authority.present()&&authority.owner->diagnosticRoot()->transaction()==2&&authority.owner->diagnosticRoot()->tick()==activation);
+    auto reply=submit(remote,intent);
+    check("committed retransmission returns exact original activation",reply.status==RS::Committed&&reply.request==1&&reply.committed&&reply.committed->activationTick==activation);
+    auto finalRoot=authority.owner->diagnosticRoot();
+    size_t removed=0;bool exactCells=true;
+    for(const auto& [key,chunk]:original->chunks())for(uint16_t z=0;z<128;++z)for(uint16_t x=0;x<128;++x){
+        bool expected=key.z==0&&z==2&&((key.x==-1&&x>=108)||(key.x==0&&x<20));
+        auto old=chunk->at(x,z),now=finalRoot->chunks().at(key)->at(x,z);
+        removed+=old!=now;
+        exactCells&=expected?(old!=0&&now==0):(old==now);
+    }
+    check("server removes exactly forty canonical cells across two owners",exactCells&&removed==40&&!authority.w.valid(oldKey));
+    check("actual authorized removal falls only affected capsule",authority.step(20)&&authority.w.pose(k(1)).p.z<oldZ-30&&std::abs(authority.w.pose(k(2)).p.z-peerZ)<2);
+    check("replayed committed nonce after elapsed ticks stays idempotent",submit(remote,intent).status==RS::Committed&&authority.owner->diagnosticRoot()==finalRoot&&!authority.runtime->busy());
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
