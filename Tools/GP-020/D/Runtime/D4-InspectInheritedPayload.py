@@ -35,6 +35,8 @@ def geom(mesh):
         keys={"box_elems":["center","rotation","x","y","z"],"sphere_elems":["center","radius"],"sphyl_elems":["center","rotation","radius","length"],"convex_elems":["vertex_data","elem_box","transform"],"tapered_capsule_elems":["center","rotation","radius0","radius1","length"],"level_set_elems":[]}
         for k,fields in keys.items():
             result["geometry"][k]=safe(lambda k=k,fields=fields:[props(elem,fields) for elem in g.get_editor_property(k)])
+        result["convex_export"]=safe(lambda:[elem.export_text() for elem in g.get_editor_property("convex_elems")])
+        result["box_export"]=safe(lambda:[elem.export_text() for elem in g.get_editor_property("box_elems")])
         return result
     return safe(inspect)
 sub=u.get_engine_subsystem(u.SubobjectDataSubsystem)
@@ -48,7 +50,7 @@ for path in paths:
     name=path.rsplit("/",1)[1]
     cl=u.load_class(None,path+"."+name+"_C");assert cl,path
     cdo=u.get_default_object(cl)
-    row={"asset":path,"class":cl.get_path_name(),"cdo":props(cdo,["replicates","replicate_movement","net_update_frequency","payload_class","length","initial_speed","b_test_motor"]),"components":[]}
+    row={"asset":path,"class":cl.get_path_name(),"cdo":props(cdo,["replicates","replicate_movement","net_update_frequency","payload_class","length","initial_speed","b_test_motor","test_motor"]),"components":[]}
     handles=sub.k2_gather_subobject_data_for_blueprint(bp)
     row["handle_count"]=len(handles)
     for h in handles:
@@ -70,6 +72,8 @@ for path in paths:
                 bi=obj.get_editor_property("body_instance")
                 item["body_properties"]=props(bi,["mass_in_kg_override","override_mass","mass_scale","com_nudge","simulate_physics","enable_gravity","auto_weld","linear_damping","angular_damping","phys_material_override","collision_profile_name","collision_enabled"])
             except Exception as e:item["body_error"]=str(e)
+        if isinstance(obj,u.ChildActorComponent):item["child_actor_class"]=prop(obj,"child_actor_class")
+        if isinstance(obj,u.PrimitiveComponent):item["pawn_response"]=call(obj,"get_collision_response_to_channel",u.CollisionChannel.ECC_PAWN)
         if isinstance(obj,u.StaticMeshComponent):
             mesh=obj.get_editor_property("static_mesh")
             item["mesh"]=encode(mesh)
