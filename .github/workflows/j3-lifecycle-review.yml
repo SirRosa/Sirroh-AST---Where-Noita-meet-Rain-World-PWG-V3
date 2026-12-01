@@ -1,0 +1,29 @@
+name: J3 lifecycle changed-risk review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3Lifecycle/**'
+      - '.github/workflows/j3-lifecycle-review.yml'
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-020/D/J3Lifecycle -B j3-lifecycle-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build j3-lifecycle-build --config Debug --target j3lifecycle --parallel 2
+      - run: ctest --test-dir j3-lifecycle-build -C Debug -V
