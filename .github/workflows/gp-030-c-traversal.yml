@@ -1,0 +1,25 @@
+name: GP-030-C traversal query
+on:
+  push:
+    branches: [work/gp-030-c-traversal]
+    paths:
+      - '.github/workflows/gp-030-c-traversal.yml'
+      - 'Tools/GP-030/Traversal/**'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Traversal/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  targeted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-030/Traversal -B build-traversal -DTRAVERSAL_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+      - run: cmake --build build-traversal --config Debug --parallel 2
+      - run: ctest --test-dir build-traversal -C Debug --output-on-failure -V
