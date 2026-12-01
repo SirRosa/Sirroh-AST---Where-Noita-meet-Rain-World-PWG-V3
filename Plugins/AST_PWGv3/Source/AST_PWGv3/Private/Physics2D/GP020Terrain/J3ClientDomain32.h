@@ -28,7 +28,7 @@ class GeometryClosure final {
             wire::eq(a.ghostBefore,b.ghostBefore)&&wire::eq(a.ghostAfter,b.ghostAfter);
     }
 public:
-    static std::shared_ptr<const GeometryClosure> verify(const j::BoundLease& b){
+    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b){
         try{
             if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview)return {};
             const auto& c=*b->source;const auto& id=b->id.content;
