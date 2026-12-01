@@ -1,5 +1,7 @@
 #include "J3ClientDomain32.h"
 #include "J3RemovalAuthority32.h"
+#include "J3FieldFraming32.h"
+#include "J3ReplicaDomain32.h"
 #include "JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
@@ -238,6 +240,54 @@ int run(){
     check("server removes exactly forty canonical cells across two owners",exactCells&&removed==40&&!authority.w.valid(oldKey));
     check("actual authorized removal falls only affected capsule",authority.step(20)&&authority.w.pose(k(1)).p.z<oldZ-30&&std::abs(authority.w.pose(k(2)).p.z-peerZ)<2);
     check("replayed committed nonce after elapsed ticks stays idempotent",submit(remote,intent).status==RS::Committed&&authority.owner->diagnosticRoot()==finalRoot&&!authority.runtime->busy());
+    // New staged closure cannot be used before the actual owner commit
+    // and display; this test exercises the D-only preallocation path.
+    c::ClientDomain beforeCas(257);
+    auto staged=beforeCas.prepareCutover(*b1,roster,q1.closure,c::FieldInstall::Snapshot);
+    check("replacement physics preallocated but unavailable before CAS",staged&&!staged->ready()&&
+        !staged->gameplay(roster,q1)&&!staged->advance({k(2),0,0,false},roster,q1));
+    check("staged replacement cannot open without exact local root/display",!staged->openCutover(roster,{}));
+    check("exact local owner view opens preallocated domain",staged->openCutover(roster,q1)&&staged->gameplay(roster,q1));
+    auto newer=staged->prepareCutover(*b2,roster,q2.closure,c::FieldInstall::Delta);
+    check("pre-CAS next revision seals old and staged gameplay",newer&&!staged->ready()&&!newer->ready());
+    check("new staged revision cannot open against old root",!newer->openCutover(roster,q1));
+    check("new staged revision opens only after exact owner view",newer->openCutover(roster,q2)&&newer->frames()==1);
+    check("staged full gap requires snapshot",!staged->prepareCutover(*b3,roster,q3.closure,c::FieldInstall::Delta));
+    // Bounded framing uses full payload bytes with independently checked digest.
+    c::TransferId tid{17,1,9,257,1,1,1};
+    std::vector<uint8_t> payload(c::PartMax*2+37);
+    for(size_t i=0;i<payload.size();++i)payload[i]=uint8_t(i*17+3);
+    std::vector<std::pair<c::PartHeader,std::vector<uint8_t>>> parts;
+    check("frame payload into exact bounded parts",c::emitField(tid,payload,[&](auto h,auto b){
+        parts.push_back({h,{b.begin(),b.end()}});return true;})&&parts.size()==3);
+    c::FieldAssembler assembly(tid);
+    using PS=c::PartStatus;
+    auto push=[&](size_t i){return assembly.accept(parts[i].first,parts[i].second);};
+    auto alien=parts[0].first;alien.id.player++;
+    auto oversized=parts[0].first;oversized.total=c::FieldMax+1;
+    check("reject foreign recipient and excessive sizes before allocation",
+        assembly.accept(alien,parts[0].second)==PS::Rejected&&
+        assembly.accept(oversized,parts[0].second)==PS::Rejected);
+    check("out-of-order and duplicate parts remain pending",push(2)==PS::Pending&&push(0)==PS::Pending&&push(0)==PS::Duplicate&&!assembly.take());
+    auto futurePart=parts[1].first;futurePart.id.serial++;
+    check("no second concurrent generation allocated",assembly.accept(futurePart,parts[1].second)==PS::Busy);
+    check("full exact reassembly validates digest",push(1)==PS::Complete&&assembly.take()==std::optional<std::vector<uint8_t>>(payload));
+    check("consumed generation cannot be replayed",push(0)==PS::Stale);
+    c::FieldAssembler conflictAssembly(tid);
+    auto corrupt=parts[0].second;corrupt[1]^=1;
+    check("conflicting duplicate discards generation",
+        conflictAssembly.accept(parts[0].first,parts[0].second)==PS::Pending&&
+        conflictAssembly.accept(parts[0].first,corrupt)==PS::Conflict&&!conflictAssembly.take());
+    c::FieldAssembler digestAssembly(tid);
+    check("corrupted payload fails final digest",
+        digestAssembly.accept(parts[0].first,corrupt)==PS::Pending&&
+        digestAssembly.accept(parts[1].first,parts[1].second)==PS::Pending&&
+        digestAssembly.accept(parts[2].first,parts[2].second)==PS::Conflict&&!digestAssembly.take());
+    c::FieldAssembler timed(tid);auto time=std::chrono::steady_clock::now();
+    check("partial generation expires and cannot be revived",
+        timed.accept(parts[0].first,parts[0].second,time)==PS::Pending&&
+        timed.expire(time+std::chrono::seconds(11))&&
+        timed.accept(parts[1].first,parts[1].second,time+std::chrono::seconds(11))==PS::Stale);
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
