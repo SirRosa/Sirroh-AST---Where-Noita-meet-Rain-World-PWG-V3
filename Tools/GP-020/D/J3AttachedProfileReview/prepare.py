@@ -166,7 +166,7 @@ s=replace(s,"auto p=wire::decode(bytes);","auto p=wire::decode(bytes,profile_);"
 s=replace(s,"wire::encode({p->geometry,*at})","wire::encode({p->geometry,*at,p->assembly},profile_)",3)
 s=replace(s,"    explicit ClientDomain(uint64_t recipient):recipient_(recipient){}", """    explicit ClientDomain(uint64_t recipient,std::shared_ptr<const AttachedAdmission> attached={},
                           wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy):
-        attached_(std::move(attached)),profile_(selected),gate_(profile_),recipient_(recipient){
+        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),gate_(profile_),recipient_(recipient){
         if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("topology profile negotiation");
     }
@@ -193,6 +193,7 @@ save(p,s)
 
 p,s=read("GP020Terrain/JointRuntime32.h","7f97d2bddae5d247cd6103cf90c1532acd2702f0")
 s=replace(s,'#include "JointBoundary32.h"','#include "JointBoundary32.h"\n#include "J3ClientDomain32.h"')
+s=replace(s,"    bool peerBindingClaimed_=false;","    bool peerBindingClaimed_=false;\n    std::shared_ptr<const j3::AttachedAdmission> attachedProfile_;")
 s=replace(s,"    std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player)const{", """private:
     std::optional<wire::Packet> captureRaw(topology::Registry registry,uint64_t player)const{""")
 s=replace(s,"        if(!wire::encode(p))return {};\n        return p;\n    }\n    void stop()", """        return p;
@@ -202,9 +203,9 @@ public:
         auto p=captureRaw(std::move(registry),player);
         return p&&wire::encode(*p)?p:std::nullopt;
     }
-    std::optional<wire::Packet> captureAttached(topology::Registry registry,uint64_t player,
-          const j3::AttachedAdmission& admitted,const j3::Roster& roster,wire::Profile selected,wire::Profile peer)const{
-        if(selected!=wire::Profile::Attached||!wire::compatibleProfile(selected,peer))return {};
+private:
+    std::optional<wire::Packet> checkedAttached(topology::Registry registry,uint64_t player,
+          const j3::AttachedAdmission& admitted,const j3::Roster& roster)const{
         const auto active=bundle();
         if(!active||support(admitted.feature,active)!=admitted.binding.anchorFeature)return {};
         auto p=captureRaw(std::move(registry),player);
@@ -212,8 +213,22 @@ public:
         p->assembly=admitted.binding;
         const auto geometry=j3::GeometryClosure::deriveVerified(active->bound);
         if(!geometry||!admitted.descriptor(*p,roster,player)||!admitted.geometry(*p,*geometry)||
-           !wire::encode(*p,selected))return {};
+           !wire::encode(*p,wire::Profile::Attached))return {};
         return p;
+    }
+public:
+    // Only the trusted common owner may select an immutable attached profile.
+    // The test seam does not implement a native negotiation or admission RPC.
+    bool admitAttached(topology::Registry registry,uint64_t player,const j3::AttachedAdmission& admitted,
+                       const j3::Roster& roster,wire::Profile selected,wire::Profile peer){
+        if(attachedProfile_||selected!=wire::Profile::Attached||!wire::compatibleProfile(selected,peer)||
+           !checkedAttached(std::move(registry),player,admitted,roster))return false;
+        attachedProfile_=std::make_shared<const j3::AttachedAdmission>(admitted);return true;
+    }
+    std::optional<wire::Packet> captureAttached(topology::Registry registry,uint64_t player,
+          const j3::Roster& roster,wire::Profile selected,wire::Profile peer)const{
+        if(!attachedProfile_||selected!=wire::Profile::Attached||!wire::compatibleProfile(selected,peer))return {};
+        return checkedAttached(std::move(registry),player,*attachedProfile_,roster);
     }
     void stop()""")
 save(p,s)
