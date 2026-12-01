@@ -1,5 +1,14 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B016_F6_RUNTIME_PREFLIGHT
+Authority: main c713621b507b367851e7c570e238aed7aa776e82 AGENTS §26 / TESTER §4.1 RUNTIME_DEFAULT_GRANTED, supersedes B015 administrative runtime block. No explicit current F6 prohibition identified, no production/desktop/login.
+Queue GP02021/0 pending; GP0301/1 pending F6 exact request GP-030-A2-F6RENDER-8a89d14e08f3-R01. B015 compile16/16 already PASS, reuse exact retained DLL ec4ff2fde7f6cc5081f5e2bb545348d3cce131ae7a1bd88a56cdb7519044e17f and module6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685, no recompile. Fresh host census25744 exit0 EMPTY. Compatibility26408 exit0: existing Python3.10/Pillow12.3.0, exact original source/tools/payload, 4/4 independent digest cases and 4/4 invalid payloads, original synthetic parser/pixel selftest PASS, Windows native process-memory API PASS. Explicit only shim review.sha streaming SHA256 replacing Python3.11-specific hashlib.file_digest; original thresholds/oracle/runner unchanged, exact build/module/BuildId proof. No install or system change. B016 run root Saved/ChatGPT/PWGv3/GP-030/20261201-TESTER02-B016-F6Runtime.
+Next: exact retained B015 DLL staged only after fresh full protected preflight+backup; original runner 4 isolated actual SP preview cases, native captures+review, no desktop takeover. Full rollback and census mandatory. No launch yet at this checkpoint.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B015_BUILD_COMPLETE_SCOPED / NO_ACTIVE_PROCESS / F6_RUNTIME_BLOCKED
 Ownership: EXCLUSIVE_TESTER_CLAIMED; Tester01 retired, D8 sole common integration writer.
 B014 CP76 complete native20/20 PASS_SCOPED, generator78/78, rollback PASS, supervisor22856 exit0 census EMPTY. Result e0ed84494c40caa317893fb8f5e996d71375ba2b verified.
