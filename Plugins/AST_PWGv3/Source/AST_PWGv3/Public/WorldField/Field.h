@@ -86,6 +86,8 @@ public:
         return r;
     }
     const Material* find(MaterialId id)const{auto i=values_.find(id);return i==values_.end()?nullptr:&i->second;}
+    // Canonical sorted read-only registry for J1 content identity.
+    const std::map<MaterialId,Material>& materials()const noexcept{return values_;}
     uint64_t hash()const{return hash_;}
 };
 struct Config {
