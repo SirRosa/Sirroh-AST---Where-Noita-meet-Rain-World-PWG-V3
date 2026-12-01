@@ -182,6 +182,51 @@ class ClientDomain final {
     }
 public:
     explicit ClientDomain(uint64_t recipient):recipient_(recipient){}
+    // Prepare a new physics/history closure while the real field and renderer
+    // are still staged. NO gameplay is exposed until the actual CAS and
+    // matching local presentation. Allocation and native binding validation
+    // finish before the field owner commits.
+    std::unique_ptr<ClientDomain> prepareCutover(std::span<const uint8_t> data,const Roster& roster,
+            const std::shared_ptr<const GeometryClosure>& target,FieldInstall kind){
+        blocked_=true;
+        try{
+            if(membershipClosed_||!target)return {};
+            const auto* old=gate_.receipt();
+            if(old&&!matchesRoster(old->seed,roster,recipient_)){membershipClosed_=true;return {};}
+            auto p=wire::decode(data);
+            if(!p||!matchesRoster(p->seed,roster,recipient_)||!target->matches(*p))return {};
+            if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
+               p->seed.geometryRevision<=old->seed.geometryRevision||
+               p->geometry.transaction<=old->geometry.transaction||p->geometry.job<=old->geometry.job||
+               p->geometry.activationTick<=old->seed.frame))return {};
+            const bool gap=!old||p->geometry.transaction-old->geometry.transaction!=1||
+                p->seed.geometryRevision-old->seed.geometryRevision!=1;
+            if(gap&&kind!=FieldInstall::Snapshot)return {};
+            if(old&&kind==FieldInstall::Delta&&target->bound()->id.content.baseTx!=old->geometry.transaction)return {};
+            if(!remember(*p))return {};
+            auto admission=gate_.inspect(data,*p);
+            if(admission==wire::Admission::Rejected||admission==wire::Admission::Duplicate)return {};
+            auto replacement=topology::FrozenDomain::fromAuthority(p->seed);
+            if(!replacement)return {};
+            for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
+            for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
+            auto out=std::make_unique<ClientDomain>(recipient_);
+            out->gate_=gate_;
+            if(!out->gate_.commit(data,*p,admission))return {};
+            out->geometry_=target;out->world_=std::move(replacement);
+            out->pending_=pending_;out->blocked_=true;
+            return out;
+        }catch(...){return {};}
+    }
+    // Only the coordinator calls after the actual local CAS and exact render
+    // observation. No allocation, no physics advance, no artificial witness.
+    bool openCutover(const Roster& roster,const InstalledField& installed){
+        if(membershipClosed_||!geometry_||!world_||!gate_.receipt()||
+           !installed.coherent()||installed.closure->bound()!=geometry_->bound()||
+           !matchesRoster(gate_.receipt()->seed,roster,recipient_))return false;
+        pending_.reset();blocked_=false;return true;
+    }
+    void closeForCutover()noexcept{blocked_=true;}
     bool ready()const noexcept{return !membershipClosed_&&!blocked_&&world_&&geometry_&&gate_.receipt();}
     // Diagnostics only; gameplay must use the live owner view below.
     const topology::Seed* receipt()const noexcept{return ready()?&world_->receipt():nullptr;}
