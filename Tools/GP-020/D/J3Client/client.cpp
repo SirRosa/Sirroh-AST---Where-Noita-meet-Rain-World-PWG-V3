@@ -288,6 +288,61 @@ int run(){
         timed.accept(parts[0].first,parts[0].second,time)==PS::Pending&&
         timed.expire(time+std::chrono::seconds(11))&&
         timed.accept(parts[1].first,parts[1].second,time+std::chrono::seconds(11))==PS::Stale);
+    // Real A codec -> byte framing -> worker decode -> D5 native staged
+    // replacement -> A single-store CAS and exact local render identity.
+    namespace FA=pwg::field::a2;
+    using Codec=FA::J3FieldCodec;using Kind=FA::j3wire::Kind;
+    Fixture source;
+    check("combined actual authority fixture",source.init()&&source.step(60));
+    auto initial=source.runtime->bundle()->bound;
+    auto firstPacket=source.packet();auto firstBytes=firstPacket?wire::encode(*firstPacket):std::nullopt;
+    auto snap=Codec::encode(initial,Kind::Snapshot);
+    FA::j3wire::Identity identity{initial->finalRoot->config(),
+        f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}}),
+        1,9,{{0,0},1,2}};
+    auto render=std::make_unique<R>(std::make_unique<Mock>());
+    c::ClientReplica replica(257,std::move(render),true);
+    auto decodeWorker=[&](const std::vector<uint8_t>& data,j::Root local,bool full){
+        Codec::Decoded result;
+        std::thread worker([&]{result=Codec::decode(data,identity,local,full);});worker.join();return result;
+    };
+    c::FieldAssembler combinedAssembler(tid);
+    check("actual authoritative field snapshot fragments reassemble",snap&&c::emitField(tid,*snap,[&](auto h,auto b){
+        auto status=combinedAssembler.accept(h,b);return status==PS::Pending||status==PS::Complete;})&&combinedAssembler.take()==snap);
+    auto v1=decodeWorker(*snap,{},true);
+    check("A independently decodes actual authority field",v1.value&&v1.value->bound()->id==initial->id&&v1.value->bound()->finalRoot!=initial->finalRoot);
+    check("real replica staging keeps unadmitted root and domain hidden",firstBytes&&replica.stage(v1.value,*firstBytes,roster)==j::Code::Pending&&!replica.committedRoot()&&!replica.gameplay(roster));
+    check("actual first coordinated CAS publishes but still holds gameplay",replica.pump(roster)==j::Code::Pending&&replica.committedRoot()==v1.value->bound()->finalRoot&&!replica.gameplay(roster));
+    check("matching mock presentation opens exact local closure",replica.pump(roster)==j::Code::Ok&&replica.interactive()&&replica.gameplay(roster));
+    check("current exact payload replay classified without a second CAS",replica.inspectField(*snap)==j::Code::DuplicateCommitted);
+    auto altered=*snap;altered.back()^=1;
+    check("conflicting same transaction payload rejected",replica.inspectField(altered)==j::Code::Conflict);
+    auto local1=replica.committedRoot();
+    check("combined authority executes real deletion",source.remove(1));
+    auto second=source.runtime->bundle()->bound;auto secondPacket=source.packet();
+    auto secondBytes=secondPacket?wire::encode(*secondPacket):std::nullopt;
+    auto actualDelta=Codec::encode(second,Kind::Delta);
+    check("actual delta encodes successor",actualDelta&&secondBytes&&replica.inspectField(*actualDelta)==j::Code::Ok);
+    auto v2=decodeWorker(*actualDelta,local1,false);
+    check("decoded delta uses real previous client root",v2.value&&v2.value->expectedLocal()==local1&&v2.value->bound()->id==second->id);
+    auto wrongPacket=*secondPacket;wrongPacket.seed.segments.front().a.x+=1;
+    auto wrongBytes=wire::encode(wrongPacket);
+    check("bad topology cannot publish verified field",(!wrongBytes||replica.stage(v2.value,*wrongBytes,roster)==j::Code::Stale)&&replica.committedRoot()==local1);
+    check("actual replica delta stages without changing root",replica.stage(v2.value,*secondBytes,roster)==j::Code::Pending&&replica.committedRoot()==local1&&!replica.gameplay(roster));
+    check("second actual CAS and presentation",replica.pump(roster)==j::Code::Pending&&replica.committedRoot()==v2.value->bound()->finalRoot&&!replica.gameplay(roster)&&replica.pump(roster)==j::Code::Ok&&replica.interactive());
+    check("actual combined prediction advances on independently decoded geometry",replica.advance({k(2),0,0,false},roster)&&replica.gameplay(roster)->geometryRevision==2);
+    auto local2=replica.committedRoot();
+    // Fresh late replica receives an edited snapshot using authentic prior
+    // occupancy, never an invented tx0, and a per-recipient packet.
+    auto lateSnapshot=Codec::encode(second,Kind::Snapshot);
+    auto lateVerified=lateSnapshot?decodeWorker(*lateSnapshot,{},true):Codec::Decoded{};
+    auto lateR=std::make_unique<R>(std::make_unique<Mock>());
+    c::ClientReplica late(257,std::move(lateR),true);
+    check("edited late snapshot retains authentic prior transaction",
+        lateVerified.value&&lateVerified.value->bound()->source->base->transaction()==1&&
+        late.stage(lateVerified.value,*secondBytes,roster)==j::Code::Pending&&
+        late.pump(roster)==j::Code::Pending&&late.pump(roster)==j::Code::Ok&&late.interactive()&&
+        late.committedRoot()->transaction()==2&&late.committedRoot()!=local2);
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
