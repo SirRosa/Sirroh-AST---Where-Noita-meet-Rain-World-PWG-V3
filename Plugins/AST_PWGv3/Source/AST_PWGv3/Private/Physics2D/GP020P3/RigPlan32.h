@@ -7,6 +7,8 @@
 
 namespace d32::p3 {
 enum class Owner : uint8_t { Capsule, Rig };
+// Test geometry only: no inferred AST dimensions or mass fractions.
+enum class EntryProfile : uint8_t { LegacyFixture, StandingFixture };
 struct Stamp {
     uint64_t epoch=0,tick=0,revision=0,player=0,pawnGeneration=0,sequence=0;
     bool operator==(const Stamp&) const=default;
@@ -53,14 +55,18 @@ inline bool canTransition(const State& s,const Stamp& expected,bool authority,ui
     return authority&&validState(s)&&s.stamp==expected&&s.high<=max-ids&&
         s.stamp.sequence<max&&s.stamp.revision<max;
 }
-inline std::optional<EnterPlan> enter(const State& s,const Stamp& expected,bool authority,const Pose& capsule) {
+inline std::optional<EnterPlan> enter(const State& s,const Stamp& expected,bool authority,const Pose& capsule,EntryProfile profile=EntryProfile::LegacyFixture) {
     if(!canTransition(s,expected,authority,5)||s.owner!=Owner::Capsule||!validPose(capsule)||
        std::abs(capsule.angle)>.001f||std::abs(capsule.omega)>.001f)return {};
     EnterPlan p; p.before=p.after=s; p.after.owner=Owner::Rig;p.after.capsule={};
     ++p.after.stamp.revision;++p.after.stamp.sequence;
-    const std::array<float,3> fraction{.35f,.50f,.15f};
-    const std::array<float,3> hh{s.halfHeight*.21f,s.halfHeight*.28f,s.halfHeight*.18f};
-    const std::array<float,3> hw{s.radius*.65f,s.radius*.75f,s.radius*.55f};
+    if(profile!=EntryProfile::LegacyFixture&&profile!=EntryProfile::StandingFixture)return {};
+    const bool standing=profile==EntryProfile::StandingFixture;
+    // Symmetric candidate spans the capsule height with its COM at capsule center.
+    // Legacy compact fixture remains byte-for-byte equivalent in its geometry.
+    const std::array<float,3> fraction=standing?std::array<float,3>{.30f,.40f,.30f}:std::array<float,3>{.35f,.50f,.15f};
+    const std::array<float,3> hh=standing?std::array<float,3>{s.halfHeight*.35f,s.halfHeight*.30f,s.halfHeight*.35f}:std::array<float,3>{s.halfHeight*.21f,s.halfHeight*.28f,s.halfHeight*.18f};
+    const std::array<float,3> hw=standing?std::array<float,3>{s.radius*.55f,s.radius*.75f,s.radius*.55f}:std::array<float,3>{s.radius*.65f,s.radius*.75f,s.radius*.55f};
     std::array<float,3> z{0,hh[0]+hh[1],hh[0]+2*hh[1]+hh[2]};
     float center=0;for(size_t i=0;i<3;++i)center+=z[i]*fraction[i];
     for(size_t i=0;i<3;++i){

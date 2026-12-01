@@ -3,6 +3,7 @@
 // Not yet wired to UE ownership, wire schema or runtime lifecycle.
 #pragma once
 #include "RigPlan32.h"
+#include "ActiveRig32.h"
 #include "../GP020D32/Coordinator32.h"
 
 namespace d32::p3 {
@@ -137,10 +138,10 @@ public:
         return out;
     }
     // Injection is portable verification only, never a network option.
-    bool enterRig(const Stamp& expected,bool authority,std::vector<Event>& events,bool injectFailure=false){
+    bool enterRig(const Stamp& expected,bool authority,std::vector<Event>& events,bool injectFailure=false,EntryProfile profile=EntryProfile::LegacyFixture){
         auto s=member();if(!s||s->owner!=Owner::Capsule||session.players.size()<2||w.records.size()+4>World::maxRecords||
             w.revision>UINT64_MAX-6||foreign({s->capsule},{}))return false;
-        auto p=enter(*s,expected,authority,w.pose(s->capsule));if(!p)return false;
+        auto p=enter(*s,expected,authority,w.pose(s->capsule),profile);if(!p)return false;
         for(auto& b:p->parts)if(!boxClear(b,s->capsule))return false;
         auto before=snapshot();if(!before)return false;
         auto caps=session.players;std::erase(caps,s->capsule);
@@ -150,6 +151,7 @@ public:
                 auto id=w.nativeBody(b.key);if(!b2Body_IsValid(id))return rollback(*before);b2Body_SetLinearVelocity(id,meters(b.pose.v));}
             for(auto& h:p->hinges){auto d=b2DefaultRevoluteJointDef();d.base.bodyIdA=w.nativeBody(h.a);d.base.bodyIdB=w.nativeBody(h.b);
                 d.base.localFrameA.p=meters(h.localA);d.base.localFrameB.p=meters(h.localB);
+                if(profile==EntryProfile::StandingFixture){d.enableLimit=true;d.lowerAngle=-1.1f;d.upperAngle=1.1f;}
                 auto j=b2CreateRevoluteJoint(w.w,&d);if(!b2Joint_IsValid(j))return rollback(*before);
                 w.add({h.key,b2_nullBodyId,b2_nullShapeId,j,h.a,h.b});}
             if(w.valid(s->capsule))return rollback(*before);
@@ -158,6 +160,61 @@ public:
             if(!publish(p->after,std::move(caps),s->capsule,events))return rollback(*before);
             return true;
         }catch(...){return rollback(*before);}
+    }
+    // Authority-only active tick through the EXISTING coordinator. The
+    // commands are not in Frame/Wire yet: confirm and rebase history at each
+    // successful active tick; replay cannot cross it. Explicitly refuse
+    // unconfirmed preceding frames rather than silently confirming speculation.
+    bool advanceActive(const ActiveCommand& cmd,bool authority,std::vector<Event>& events,
+                       ActiveSample& sample,std::vector<PairSample>* probes=nullptr){
+        auto s=member();auto parts=actual();
+        if(!authority||!s||!parts||s->owner!=Owner::Rig||cmd.completed!=s->stamp||
+           session.confirmed!=w.frame||w.confirmed!=w.frame||
+           w.frame==UINT64_MAX||foreign({s->links[0],s->links[1],s->links[2]},{s->joints[0],s->joints[1]}))return false;
+        std::array<b2BodyId,3> ids{};std::array<double,3> inertia{},omega{},original{};
+        for(size_t i=0;i<3;++i){
+            ids[i]=w.nativeBody(s->links[i]);
+            const auto& p=(*parts)[i];
+            if(!b2Body_IsValid(ids[i])||b2Body_GetType(ids[i])!=b2_dynamicBody||
+               b2Body_GetMotionLocks(ids[i]).angularZ||!validPose(p.pose)||
+               !std::isfinite(p.inertia)||p.inertia<=0)return false;
+            inertia[i]=p.inertia;original[i]=omega[i]=p.pose.omega;
+        }
+        ActiveSample next{};
+        // Preflight both joints before touching either. Fixed stable key order;
+        // the middle body's velocity after pair 0 is included in pair 1 budget.
+        for(size_t i=0;i<2;++i){
+            auto* rec=w.find(s->joints[i]);
+            if(!rec||rec->a!=s->links[i]||rec->b!=s->links[i+1]||
+               !b2Joint_IsValid(rec->joint)||b2RevoluteJoint_IsMotorEnabled(rec->joint))return false;
+            const auto rel=std::remainder((*parts)[i+1].pose.angle-(*parts)[i].pose.angle,6.283185307179586f);
+            auto q=planImpulse(cmd.targets[i],rel,omega[i+1]-omega[i],1/inertia[i]+1/inertia[i+1]);
+            if(!q)return false;
+            next.impulses[i]=q->impulse;next.torques[i]=float(q->impulse/activeDt);next.workBounds[i]=q->workBound;
+            omega[i]-=q->impulse/inertia[i];omega[i+1]+=q->impulse/inertia[i+1];
+        }
+        // No normal failure after native mutation may be presented as a
+        // successful transaction. Unexpected step/capture error poisons domain;
+        // production integration must journal commands and stage failure recovery.
+        try{
+            for(size_t i=0;i<2;++i){
+                const float j=next.impulses[i];
+                if(j!=0){b2Body_ApplyAngularImpulse(ids[i],-j,true);b2Body_ApplyAngularImpulse(ids[i+1],j,true);}
+            }
+            double reaction=0;
+            for(size_t i=0;i<3;++i)reaction+=inertia[i]*(b2Body_GetAngularVelocity(ids[i])-original[i]);
+            next.reactionError=float(std::abs(reaction));
+            if(!clock.advance(clock.nextNative(),events,nullptr,probes)){
+                w.poisoned=true;session.failed=true;return false;
+            }
+            auto confirmed=session.confirm(w.frame);
+            while(w.history.size()>1){w.bytes-=w.history.front().bytes();w.history.pop_front();}
+            // Existing capture has the actual post-step image. Remove
+            // confirmed events from the retained entry without replacing its image.
+            std::erase_if(w.history.back().pending,[&](auto e){return e.frame<=w.frame;});
+            session.journal.clear();
+            events.swap(confirmed);sample=next;return true;
+        }catch(...){w.poisoned=true;session.failed=true;return false;}
     }
     bool recoverCapsule(const Stamp& expected,bool authority,double maxL,std::vector<Event>& events,bool injectFailure=false){
         auto s=member();auto parts=actual();if(!s||!parts||session.players.size()>=8||w.revision>UINT64_MAX-6||
