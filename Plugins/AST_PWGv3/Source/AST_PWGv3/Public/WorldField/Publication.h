@@ -3,6 +3,7 @@
 #include <atomic>
 
 namespace pwg::field {
+namespace a2 { class Lifecycle; }
 struct Limits {size_t chunks=256,editedChunks=16,unitEdgesPerChunk=65536,totalRuns=65536;};
 struct CellEdit {uint16_t x=0,z=0;MaterialId material=0;};
 struct Edit {Stamp expected;std::vector<CellEdit> cells;};
@@ -54,6 +55,7 @@ public:
 };
 struct PrepareResult {PublishError error=PublishError::Invalid;Prepared prepared;};
 class FieldStore {
+    friend class a2::Lifecycle;
     std::shared_ptr<const Snapshot> current_;
     const Limits limits_;
     FieldStore(std::shared_ptr<const Snapshot> initial,Limits l):current_(std::move(initial)),limits_(l){}
@@ -66,6 +68,21 @@ class FieldStore {
         }
         return true;
     }
+    // J1 owner-only precommit tick bind: no geometry rebuild, no publication.
+    // The source is still immutable and retains its provisional tick.
+    PrepareResult bindPreparedTick(const Prepared& source,uint64_t actualTick)const{
+        PrepareResult out;
+        if(source.owner_!=this||!source.base_||!source.next_)return out;
+        if(source.base_!=read()){out.error=PublishError::Conflict;return out;}
+        if(actualTick<=source.base_->tick_){out.error=PublishError::WrongTick;return out;}
+        auto next=std::make_shared<Snapshot>(*source.next_);
+        next->tick_=actualTick;
+        out.prepared.base_=source.base_;
+        out.prepared.next_=std::move(next);
+        out.prepared.owner_=this;
+        out.error=PublishError::None;
+        return out;
+    }
 public:
     static std::unique_ptr<FieldStore> create(Config cfg,std::shared_ptr<const Registry> registry,
                                               Chunks data,Limits limits={}){
@@ -76,7 +93,7 @@ public:
         // Initial chunks are DataReady, NOT implicitly collision-ready.
         return std::unique_ptr<FieldStore>(new FieldStore(std::move(s),limits));
     }
-    std::shared_ptr<const Snapshot> read()const{return std::atomic_load(&current_);}
+    std::shared_ptr<const Snapshot> read()const noexcept{return std::atomic_load(&current_);}
     // Worker-safe with an immutable captured snapshot; pure preparation, no publication.
     PrepareResult prepare(std::shared_ptr<const Snapshot> base,uint64_t tx,uint64_t tick,
                           const std::vector<Edit>& edits,const std::vector<Key>& activate={})const{
@@ -205,7 +222,7 @@ public:
     }
     // Call ONLY at the coordinator's tick boundary, before any consumer steps.
     // Atomicity here covers canonical data + derived descriptors, NOT external solver installation.
-    PublishError commit(const Prepared& p,uint64_t currentTick){
+    PublishError commit(const Prepared& p,uint64_t currentTick)noexcept{
         if(p.owner_!=this||!p.base_||!p.next_)return PublishError::Invalid;
         auto expected=read();
         if(expected==p.next_)return PublishError::AlreadyCommitted;
