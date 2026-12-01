@@ -259,6 +259,7 @@ public:
            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
     }
     bool healthy()const noexcept{return !closed&&clock.healthy();}
+    void stop()noexcept{poison();}
     // Only the coordinator may use this for physics diagnostics; gameplay
     // must use activeForGameplay(), not raw mutable native-world access.
     std::shared_ptr<const ActiveBundle> committed()const noexcept{return !staging&&!closed?active_:nullptr;}
@@ -285,7 +286,7 @@ public:
     // preparation does not stop an already active world. Initial activation
     // is mandatory before the first playable step. No retry of a native tick.
     JointStep step(int64_t native,const j::ContentLease& candidate,j::RenderToken* render,std::vector<Event>& events,
-                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false){
+                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false){
         if(!ready()||native!=clock.nextNative())return {j::Code::Invalid};
         j::Code code=j::Code::Pending;bool changed=false;
         try{
@@ -293,12 +294,17 @@ public:
                 auto status=renderOwner.pollReady(*render);
                 if(status==j::Code::Ok){
                     code=transact(candidate,*render,native,events,inject,changed);
-                    if(!changed){renderOwner.discard(*render);if(!closed)fieldOwner.cancel(candidate->id.request);}
+                    if(!changed){renderOwner.discard(*render);if(!closed)fieldOwner.cancel(candidate->id.request);
+                        if(code==j::Code::Pending||code==j::Code::NotReady)code=j::Code::Cancelled;}
                 }else if(status!=j::Code::Pending&&status!=j::Code::NotReady){code=status;renderOwner.discard(*render);fieldOwner.cancel(candidate->id.request);}
             }
             if(closed)return {j::Code::Poisoned,false,changed,false};
             if(!active_)return {code,false,false,false};
             if(probes)std::erase_if(*probes,[&](const auto& p){return !w.valid(p.a)||!w.valid(p.b);});
+            // A previously admitted command may have been queued before a
+            // successful cutover closed the visibility gate. Neutralize ONLY
+            // the actual current tick; rejection with old visible field keeps it.
+            if(neutralWhenHidden&&!activeForGameplay())clock.inbox.erase(native);
             if(!clock.advance(native,events,samples,probes)){poison();return {j::Code::Poisoned,false,changed,false};}
             return {code,true,changed,bool(activeForGameplay())};
         }catch(...){poison();return {j::Code::Poisoned,false,changed,false};}
