@@ -25,8 +25,12 @@ public:
     // Coordinator calls after field/origin changes, before drawing the next frame.
     bool IsCurrent(const pwg::field::a2::Lifecycle& Field) const;
     void InvalidateIfStale(const pwg::field::a2::Lifecycle& Field);
+    // Bounded weak-only probe; never extends resource lifetime.
+    const TArray<TWeakObjectPtr<UObject>>& GetCurrentResources() const { return CurrentResources; }
+    const TArray<TWeakObjectPtr<UObject>>& GetRejectedResources() const { return RejectedResources; }
 private:
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Components;
+    TArray<TWeakObjectPtr<UObject>> CurrentResources,RejectedResources;
     TWeakObjectPtr<AActor> BoundOwner;
     std::weak_ptr<const pwg::field::Snapshot> PublishedRoot;
     std::optional<pwg::field::a1::Origin> PublishedOrigin;

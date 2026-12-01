@@ -16,6 +16,8 @@ void FPWGv3TerrainPreviewA2::Clear()
     for (const auto& Item : Components)
         if (auto* C = Item.Get()) { if (auto* A=C->GetOwner()) A->RemoveInstanceComponent(C); C->DestroyComponent(); }
     Components.Reset();
+    CurrentResources.Reset();
+    RejectedResources.Reset();
     BoundOwner.Reset();
     PublishedRoot.reset();
     PublishedOrigin.reset();
@@ -67,10 +69,13 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     // Palette prototype: muted rock and ochre material, transparent air.
     const std::vector<a2::Tint> Colors{{7,{48,58,66,255}},{42,{43,91,137,255}}};
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Staged;
+    TArray<TWeakObjectPtr<UObject>> StagedResources;
+    RejectedResources.Reset();
     auto Reject=[&](const TCHAR* Why)
     {
         for (const auto& Item : Staged)
             if (auto* C=Item.Get()) C->DestroyComponent();
+        RejectedResources=MoveTemp(StagedResources);
         Reason=Why;
         return false;
     };
@@ -87,6 +92,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
         UTexture2D* Texture=UTexture2D::CreateTransient(Config.side,Config.side,PF_B8G8R8A8);
         if (!Texture || !Texture->GetPlatformData() || Texture->GetPlatformData()->Mips.Num()!=1)
             return Reject(TEXT("texture_allocation"));
+        StagedResources.Add(Texture);
         auto& Bulk=Texture->GetPlatformData()->Mips[0].BulkData;
         const int64 Bytes=int64(PerChunk*sizeof(a2::Pixel));
         if (Bulk.GetBulkDataSize()!=Bytes) return Reject(TEXT("texture_size"));
@@ -104,6 +110,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
         if (!C) return Reject(TEXT("component_allocation"));
         Owner.AddInstanceComponent(C);
         Staged.Add(C);
+        StagedResources.Add(C);
         C->SetupAttachment(Owner.GetRootComponent());
         C->SetMobility(EComponentMobility::Movable);
         C->SetStaticMesh(&Plane);
@@ -121,6 +128,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
                                      Span/(2*MeshBounds.BoxExtent.Y),1));
         auto* MID=UMaterialInstanceDynamic::Create(&Material,C);
         if (!MID) return Reject(TEXT("material_allocation"));
+        StagedResources.Add(MID);
         MID->SetTextureParameterValue(TEXT("TerrainColor"),Texture);
         C->SetMaterial(0,MID);
         C->RegisterComponent();
@@ -131,6 +139,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     if (Field.read()!=Root || !(Field.currentOrigin()==Origin)) return Reject(TEXT("root_changed"));
     Clear();
     Components=MoveTemp(Staged);
+    CurrentResources=MoveTemp(StagedResources);
     BoundOwner=&Owner;
     PublishedRoot=Root;
     PublishedOrigin=Origin;

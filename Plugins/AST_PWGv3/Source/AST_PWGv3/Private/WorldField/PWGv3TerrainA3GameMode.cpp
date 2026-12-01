@@ -5,6 +5,8 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -29,7 +31,11 @@ public:
     TWeakObjectPtr<UMaterialInterface> Material;
     int Phase=0;
     double Next=0;
-    bool Failed=false;
+    bool Failed=false,FirstTick=false;
+    TArray<TWeakObjectPtr<UObject>> OldResources;
+    void Remember(){OldResources.Append(Preview.GetCurrentResources());}
+    bool ResourcesGone(const TArray<TWeakObjectPtr<UObject>>& List) const
+    {for(const auto& Item:List)if(Item.IsValid())return false;return true;}
     const Key Left{-1,0},Right{0,0},Edge{-2,-1};
     std::vector<Key> Keys{Left,Right};
     bool Check(bool Value,const TCHAR* Label)
@@ -120,18 +126,41 @@ void APWGv3TerrainA3GameMode::StartPlay()
     S.Anchor=A;
     S.Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
     S.Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3"));
+    // Separate fixture-only opaque backing plane, behind the field, to prove masking.
+    auto* Back=GetWorld()->SpawnActor<AActor>();
+    auto* BackPlane=NewObject<UStaticMeshComponent>(Back);Back->SetRootComponent(BackPlane);
+    BackPlane->SetStaticMesh(S.Plane.Get());BackPlane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    BackPlane->SetGenerateOverlapEvents(false);BackPlane->SetCanEverAffectNavigation(false);
+    BackPlane->SetCastShadow(false);
+    BackPlane->SetWorldLocation(FVector(0,-20,160));
+    BackPlane->SetWorldRotation(FRotator(0,0,90));
+    BackPlane->SetWorldScale3D(FVector(8,5,1));
+    auto* BackTexture=UTexture2D::CreateTransient(1,1,PF_B8G8R8A8);
+    if(!BackTexture||!BackTexture->GetPlatformData()){S.Check(false,TEXT("background_texture"));FPlatformMisc::RequestExit(false);return;}
+    auto& Bulk=BackTexture->GetPlatformData()->Mips[0].BulkData;
+    if(Bulk.GetBulkDataSize()!=4){S.Check(false,TEXT("background_size"));FPlatformMisc::RequestExit(false);return;}
+    const uint8 Color[4]={65,33,12,255};
+    auto* Data=Bulk.Lock(LOCK_READ_WRITE);FMemory::Memcpy(Data,Color,4);Bulk.Unlock();
+    BackTexture->NeverStream=true;BackTexture->SRGB=true;BackTexture->Filter=TF_Nearest;BackTexture->UpdateResource();
+    auto* BackMaterial=UMaterialInstanceDynamic::Create(S.Material.Get(),BackPlane);
+    if(!BackMaterial){S.Check(false,TEXT("background_material"));FPlatformMisc::RequestExit(false);return;}
+    BackMaterial->SetTextureParameterValue(TEXT("TerrainColor"),BackTexture);
+    BackPlane->SetMaterial(0,BackMaterial);BackPlane->RegisterComponent();
     auto* Camera=GetWorld()->SpawnActor<ACameraActor>(FVector(0,1000,160),FRotator(0,-90,0));
     Camera->GetCameraComponent()->SetProjectionMode(ECameraProjectionMode::Orthographic);
     Camera->GetCameraComponent()->SetOrthoWidth(760);
     if(auto* PC=GetWorld()->GetFirstPlayerController())PC->SetViewTarget(Camera);
     if(!S.Check(S.Apply()&&S.Count()==2&&S.Preview.IsCurrent(*S.Field),TEXT("initial_render"))){FPlatformMisc::RequestExit(false);return;}
-    S.Next=FPlatformTime::Seconds()+5.0;
+    // Start the delay at the first actual game tick, not StartPlay during engine init.
+    S.Next=0;
 }
 void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if(!State||FPlatformTime::Seconds()<State->Next)return;
+    if(!State)return;
     auto& S=*State;
+    if(!S.FirstTick){S.FirstTick=true;S.Next=FPlatformTime::Seconds()+5.0;return;}
+    if(FPlatformTime::Seconds()<S.Next)return;
     S.Next=FPlatformTime::Seconds()+3.0;
     switch(S.Phase++){
     case 0:
@@ -145,11 +174,13 @@ void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
         Edit E2{StampRight,{}};
         for(uint16_t z=0;z<33;++z)for(uint16_t x=0;x<10;++x)E2.cells.push_back({x,z,0});
         S.Check(S.Field->editOffline({E,E2},Old->tick()+1)==a2::Code::Ok,TEXT("seam_edit"));
+        S.Remember();
         S.Check(!S.Preview.IsCurrent(*S.Field),TEXT("stale_root"));S.Preview.InvalidateIfStale(*S.Field);
         S.Check(S.Count()==0&&S.Apply()&&S.Count()==2,TEXT("rebuild_after_edit"));break;}
     case 2:S.Capture(TEXT("02-edited.png"));break;
     case 3:{
         S.Field->setOrigin({{-1,0},2,2});
+        S.Remember();
         S.Check(!S.Preview.IsCurrent(*S.Field),TEXT("stale_origin"));
         S.Preview.InvalidateIfStale(*S.Field);
         S.Anchor->SetActorLocation(FVector(-320,0,0));
@@ -158,13 +189,18 @@ void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
         // Budget permits first chunk then rejects missing third; old valid presentation remains.
         S.Check(!S.Preview.Apply(*S.Anchor.Get(),*S.Field,{{-1,0},{99,99}},S.Field->currentOrigin(),
             1,*S.Plane.Get(),*S.Material.Get(),0,2,32768,Why)&&S.Count()==2,TEXT("negative_staging_cleanup"));
+        auto Rejected=S.Preview.GetRejectedResources();
+        S.Check(Rejected.Num()==3,TEXT("negative_resource_count"));
+        CollectGarbage(RF_NoFlags);
+        S.Check(S.ResourcesGone(Rejected),TEXT("negative_resource_gc"));
+        S.Check(S.Preview.GetCurrentResources().Num()==6&&S.Preview.IsCurrent(*S.Field),TEXT("valid_resources_survive_gc"));
         break;}
     case 4:S.Capture(TEXT("03-rebase.png"));break;
     case 5:{
         auto& F=*S.Field;
         S.Check(F.beginRetire(S.Edge)==a2::Code::Referenced,TEXT("halo_retire_rejected"));
         S.Check(F.dropDerived(S.Left,F.read()->tick()+1)==a2::Code::Ok,TEXT("drop_derived"));
-        S.Preview.InvalidateIfStale(F);S.Keys={S.Right};
+        S.Remember();S.Preview.InvalidateIfStale(F);S.Keys={S.Right};
         auto Old=F.read();auto C=Old->chunks().at(S.Edge);
         S.Check(F.recordDurableReceipt({C->stamp(),C->contentHash(),1})==a2::Code::Ok,TEXT("modeled_receipt"));
         S.Check(F.beginRetire(S.Edge)==a2::Code::Ok&&F.finishRetire(S.Edge,F.read()->tick()+1)==a2::Code::Ok,TEXT("retire"));
@@ -177,10 +213,11 @@ void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
         if(F.request(St)==a2::Code::Ok){auto W=F.take();if(W){auto Id=W->generation;W.reset();
             S.Check(F.complete({Id,BuildError::None,std::move(C),{}})==a2::Code::Ok&&F.commit(Id,F.read()->tick()+1)==a2::Code::Ok,TEXT("reload"));}}
         S.Check(S.Derive(S.Left),TEXT("derive_reloaded"));
-        S.Keys={S.Left,S.Right};S.Check(S.Apply()&&S.Count()==2,TEXT("reload_render"));break;}
+        S.Remember();S.Keys={S.Left,S.Right};S.Check(S.Apply()&&S.Count()==2,TEXT("reload_render"));break;}
     case 8:S.Capture(TEXT("05-reloaded.png"));break;
     case 9:
-        S.Preview.Clear();CollectGarbage(RF_NoFlags);
+        S.Remember();S.Preview.Clear();CollectGarbage(RF_NoFlags);
+        S.Check(S.ResourcesGone(S.OldResources),TEXT("teardown_texture_mid_component_gc"));
         S.Check(S.Count()==0&&S.Anchor->GetInstanceComponents().Num()==0,TEXT("teardown_components"));
         UE_LOG(LogTemp,Display,TEXT("GP030A3 FINAL %s"),S.Failed?TEXT("FAIL"):TEXT("PASS"));
         FPlatformMisc::RequestExit(false);break;

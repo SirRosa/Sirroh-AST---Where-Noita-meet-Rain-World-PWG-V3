@@ -164,7 +164,7 @@ if __name__=="__main__":
     payload=json.loads((R/"source-payload.json").read_text(encoding="utf-8-sig"))
     m=prepare(payload);code=99
     try:
-        stage(payload);code=execute(m)
+        stage(payload);code=original_build(m)
     except Exception:traceback.print_exc()
     finally:
         if (R/"transaction.started").exists():restore(m)
