@@ -1,5 +1,14 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B011_PREFLIGHT_BUILD_ONLY
+Batch: TESTER02-B011; request GP-020-D8-CP70COMPILE-660aa21e4af4-R01. Exact CP69 source 2874d2df7151b83ac1e9716756e2fec61b4ec849 + probe 660aa21e4af40d4b924dc4f5e8233f0631f80f66; manifest ea944c6f1b5de414bf9cd7043f4f8409f07f53c7. DEC-022 / AGENTS §25 conditional build-only grant; no gameplay, v4, login or desktop.
+Queue GP-020 18 requests, 1 pending; GP-030 0. Original CI jobs142722417189/142722417599 exact checkout and object compile markers verified. ReMCP census22356 exit0 EMPTY 2026-12-01T15:05:15.6547229Z. B009 transaction wrapper SHA256 verified 4d53b146f05cb19a30415e3e311c81affead64e20f1568a99db9659d7b091c40. Preparing independent stage 73 paths; no live source mutation/build yet. UE/BUILD reserved conditionally for B011 only; actual fresh preflight required; DESKTOP unused.
+Local evidence directory Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B011-CP70Compile. Next verify exact manifest/tree and local protected baseline, prepare transaction, execute UHT/UBT with proof of probe TU and restore C. No accepted gameplay repeated.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: IDLE_NO_READY_RUNTIME
 Ownership: EXCLUSIVE_TESTER_CLAIMED; Tester 01 retired per user activation. Scope GP-020/GP-030, original and hybrid Pendulum. D8 sole common integration writer per DEC-020 (supersedes D7).
 Handoff: b137ef3c03c9b217a7877539c95ce9812b131c93; preserved below. Main at activation: 1616613b4d63429b3aa825c80c7a4ed4f36aff48; latest reviewed DEC-015/018/019/020, GP024 conductor handoff, comparison F01–F09/P01, AGENTS/TESTER §7.
