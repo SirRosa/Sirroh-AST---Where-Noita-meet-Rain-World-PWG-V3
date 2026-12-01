@@ -13,7 +13,7 @@ int main(){
     Descriptor d;d.epoch=9;d.first=10;d.group=10;d.generation=3;d.feature=42;d.geometryRevision=2;d.anchor={0,450};
     World w(9,4,16*1024*1024,121);
     if(!w.segment(k(1),{-5000,0},{5000,0})||!w.capsule(k(2),{-180,81},30,80,80)||!w.setPawn(k(2))||
-       !w.capsule(k(3),{180,81},30,80,80)||!stage(w,d,9))return 2;
+       !w.capsule(k(3),{180,81},30,80,80)||!w.setPawn(k(3))||!stage(w,d,9))return 2;
     Session session(w,9,{k(2),k(3)});Coordinator clock(session,9,500);
     Registry reg;reg.geometryRevision=d.geometryRevision;reg.originId=1;reg.terrain={k(1)};
     reg.bodies={k(2),k(3),k(10),k(11),k(12)};reg.joints={k(13),k(14)};
