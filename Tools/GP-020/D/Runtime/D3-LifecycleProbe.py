@@ -5,7 +5,7 @@ from pathlib import Path
 import argparse, ast, hashlib, subprocess, sys
 ap=argparse.ArgumentParser()
 ap.add_argument("--root",type=Path,required=True,help="GP-020 evidence parent")
-ap.add_argument("--run",default="20261201-GP020D3-LC02")
+ap.add_argument("--run",default="20261201-GP020D3-LC03")
 ap.add_argument("--execute",action="store_true")
 a=ap.parse_args()
 # Child processes inherit the same executable through sys.executable.
@@ -128,9 +128,19 @@ needle='dst=F/"gp020p2_manual_probe.py";'
 assert src.count(needle)==1
 patch=r"""s=rep(s,'    with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))',
 '''    voice("GP zero dwadziescia D trzy. Teraz uruchamiam okno Unreal do testu polaczenia. Pusc klawiature i mysz.")
-    time.sleep(2)
-    require(idle_ms()>=1500,"operator input active before visible launch")
-    with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))''')
+    try:
+        # Give the operator a bounded opportunity to finish their input.
+        # Never inject physical input or launch while input remains active.
+        end=time.monotonic()+25
+        time.sleep(2)
+        while idle_ms()<1500 and time.monotonic()<end:
+            guard();time.sleep(.25)
+        require(idle_ms()>=1500,"operator input active before visible launch")
+        with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))
+    except BaseException:
+        try:voice("GP zero dwadziescia D trzy. Test okna wstrzymany. Mozesz korzystac z komputera.")
+        except Exception as e:log("desktop_release_voice_failure",error=str(e))
+        raise''')
 s=rep(s,'    q["initial"]=wait(q,lambda s:c_ready(q,s),240)',
 '''    try:
         q["initial"]=wait(q,lambda s:c_ready(q,s),240)
