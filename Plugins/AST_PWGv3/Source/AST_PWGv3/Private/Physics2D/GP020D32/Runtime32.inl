@@ -300,7 +300,20 @@ struct FPWGv3DynamicWorld {
     // Authority logout only enqueues; the next domain-owned NP frame commits.
     void QueueLogout(AController* Exiting){
         if(!Exiting||!Clock)return;
-        if(Joint){Joint->stop();return;} // J1 standalone only
+        if(Joint){
+            // Fixed roster: only the actual admitted member can terminate it.
+            // No host continuity claim until a topology/NP membership cutover
+            // protocol exists; this is a terminal close, not a fake retirement.
+            if(bJ3){
+                const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting;});
+                if(!V)return;
+                UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_CLOSED player=%d generation=%d frame=%llu"),
+                    V->PlayerId,V->PawnEpoch,(unsigned long long)Session->tick());
+                if(J3Peer)J3Peer->Close();
+                J3RemovalGate.reset();
+            }
+            Joint->stop();return;
+        }
         auto* PS=Exiting->GetPlayerState<APlayerState>();
         auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting&&(!PS||X.PlayerState.Get()==PS);});
         if(!V||std::find(PendingRetire.begin(),PendingRetire.end(),V->Key)!=PendingRetire.end())return;
@@ -706,7 +719,9 @@ struct FPWGv3J3Client {
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         C::TransferId Channel{uint64_t(Admission.World),uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),uint64_t(M.Player),uint64_t(M.Generation),0,0};
         F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2}};
-        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom),uint16_t(Admission.Thickness),uint16_t(Admission.Half));
+        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom),uint16_t(Admission.Thickness),uint16_t(Admission.Half),
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")));
     }
     std::optional<Roster> CurrentRoster()const{
         auto* PC=Owner.Get();
@@ -736,10 +751,12 @@ struct FPWGv3J3Client {
     }
     bool Pump(){
         auto R=CurrentRoster();auto* PC=Owner.Get();
-        if(!R||!PC||!Replica->Healthy()){bClosed=true;return false;}
+        if(!R||!PC||!Replica->Healthy()){
+            bClosed=true;Replica->CloseMembership();ExactInbox.Reset();return false;
+        }
         using J=pwg::j1::Code;
         const auto C=Replica->Pump(*R);
-        if(C==J::Poisoned){bClosed=true;return false;}
+        if(C==J::Poisoned){bClosed=true;Replica->CloseMembership();ExactInbox.Reset();return false;}
         if(C!=J::Ok&&C!=J::Pending&&C!=J::NotReady)return RequestResync();
         const auto S=Replica->InstalledSerial();auto Bound=Replica->Bound();
         if(S&&S>AckedSerial&&Bound){
