@@ -146,9 +146,9 @@ void fit(){
 using namespace role_review;
 RoleSpec spec(Role role){
     // Synthetic external identities, not actual asset paths/approved templates.
-    RoleSpec s{role,2,77,"fixture.ExternalPayload","fixture-policy-v2",ClientActionPolicy::AuthorityOnlyChildren,{}};
+    RoleSpec s{role,3,77,"fixture.ExternalPayload","fixture-policy-v3-64",ClientActionPolicy::AuthorityOnlyChildren,{},FilterLayout::UE58_Channel64};
     bool a=role==Role::Authority;
-    auto add=[&](std::string slot,std::string parent,Kind k,uint8_t ch=0,uint32_t block=0,uint32_t overlap=0,bool ev=false,bool local=false){
+    auto add=[&](std::string slot,std::string parent,Kind k,uint32_t ch=0,ChannelMask block=0,ChannelMask overlap=0,bool ev=false,bool local=false){
         s.parts.push_back({slot,parent,"fixture."+slot,"template."+slot,k,ch,block,overlap,ev,local});
     };
     add("payload","",Kind::Actor,0,0,0,false,a);
@@ -177,11 +177,12 @@ RoleSpec spec(Role role){
     return s;
 }
 RoleObservation observed(const RoleSpec& s){
-    RoleObservation o{s.role,s.version,s.owner,s.approvedClass,s.immutablePolicyDigest,{}};
-    for(auto p:s.parts)o.parts.push_back({p});
+    RoleObservation o{s.role,s.version,s.owner,s.approvedClass,s.immutablePolicyDigest,{},FilterLayout::UE58_Channel64};
+    // Synthetic complete readback only. No live evidence is generated here.
+    for(auto p:s.parts){ObservedPart row{p};row.observedChannels=AllChannels;o.parts.push_back(row);}
     return o;
 }
-TrustedPhysical physical(){return {2,77,"fixture-authority-hash","fixture-shape","fixture-calibration",true,true,true,3,60,2.251600195,40.04343125,0,0,0,2.086315796e-5};}
+TrustedPhysical physical(){return {3,77,"fixture-authority-hash","fixture-shape","fixture-calibration",true,true,true,3,60,2.251600195,40.04343125,0,0,0,2.086315796e-5};}
 void roles(){
     const auto a=spec(Role::Authority),c=spec(Role::Proxy);
     const auto aa=observed(a),cc=observed(c);const auto p=physical();
@@ -217,6 +218,36 @@ void roles(){
     wrong=aa;wrong.parts[2].nativeIntent=true;check("legacy intent denied",!make().stage(wrong,cc,p));
     wrong=cc;wrong.parts[2].collision=Collision::Query;check("query exposure during stage denied",!make().stage(aa,wrong,p));
     wrong=cc;wrong.parts[2].identityAndFilter.blocks=Pawn;check("unreviewed Pawn block denied",!make().stage(aa,wrong,p));
+    constexpr ChannelMask High=ChannelMask{1}<<63;
+    static_assert(sizeof(ChannelMask)==8 && ChannelCount==64);
+    auto highA=a,highC=c;highA.parts[1].objectChannel=63;highA.parts[1].blocks=High;
+    highC.parts[1].objectChannel=63;highC.parts[1].blocks=High;
+    check("explicit independently reviewed channel63 root policy survives 64-bit oracle",
+          validSpec(highA)&&validSpec(highC)&&Gate(highA,highC,p,permit,g).stage(observed(highA),observed(highC),p));
+    auto outOfRange=highA;outOfRange.parts[1].objectChannel=64;
+    auto truncatedIndex=highA;truncatedIndex.parts[1].objectChannel=256;
+    check("channel64 and narrowing-to-zero channel256 denied",!validSpec(outOfRange)&&!validSpec(truncatedIndex));
+    auto unproved=c;unproved.filterLayout=FilterLayout::Unverified;
+    check("unverified filter layout denied",!validSpec(unproved));
+    wrong=cc;wrong.filterLayout=FilterLayout::Unverified;
+    check("actual unverified filter layout denied",!make().stage(aa,wrong,p));
+    wrong=cc;wrong.parts[1].observedChannels=0xffffffffULL;
+    check("legacy lower32 observations cannot stand in for all64",!make().stage(aa,wrong,p));
+    wrong=cc;wrong.parts[1].observedChannels=AllChannels^High;
+    check("missing channel63 readback denied even for all-ignore spec",!make().stage(aa,wrong,p));
+    wrong=cc;wrong.parts[1].observedChannels=0;
+    check("unobserved all-zero response cannot be admitted",!make().stage(aa,wrong,p));
+    wrong=cc;wrong.parts[1].identityAndFilter.blocks=High;
+    check("unreviewed channel63 root block rejected",!make().stage(aa,wrong,p));
+    wrong=observed(highC);wrong.parts[1].identityAndFilter.blocks=0;
+    check("truncated high mask rejected despite complete64 claim",!Gate(highA,highC,p,permit,g).stage(observed(highA),wrong,p));
+    auto highOverlap=highA;highOverlap.parts[1].overlaps=High;
+    check("conflicting high block/overlap denied",!validSpec(highOverlap));
+    auto highInert=a;highInert.parts[2].blocks=High;
+    auto highTrigger=a;auto highGrip=a;
+    for(auto& row:highTrigger.parts)if(row.kind==Kind::Trigger){row.overlaps|=High;break;}
+    for(auto& row:highGrip.parts)if(row.kind==Kind::Grip){row.blocks|=High;break;}
+    check("high bits cannot broaden inert trigger or grip policy",!validSpec(highInert)&&!validSpec(highTrigger)&&!validSpec(highGrip));
     auto cp=p;cp.fromAuthority=false;cp.rodMass=177.8279266357422;cp.rodI=29.6379875;
     check("B001 proxy rod getter cannot seed physical descriptor",!make().stage(aa,cc,cp));
     cp=p;cp.bobCz=0;check("zeroing measured COM denied",!make().stage(aa,cc,cp));
