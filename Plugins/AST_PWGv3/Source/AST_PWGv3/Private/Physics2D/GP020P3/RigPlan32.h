@@ -22,8 +22,13 @@ struct State {
     std::array<Key,2> joints{};
     uint64_t high=0;
     float radius=0,halfHeight=0,mass=0;
+    // Opt-in support fixture only. Legacy three-link public layout retained.
+    std::array<Key,2> supportLinks{},supportJoints{}; // foot, arm; ankle, shoulder
     bool operator==(const State&) const=default;
 };
+inline bool supportRig(const State& s){return s.supportLinks!=std::array<Key,2>{}||s.supportJoints!=std::array<Key,2>{};}
+inline std::vector<Key> bodyKeys(const State& s){std::vector<Key> k(s.links.begin(),s.links.end());if(supportRig(s))k.insert(k.end(),s.supportLinks.begin(),s.supportLinks.end());return k;}
+inline std::vector<Key> jointKeys(const State& s){std::vector<Key> k(s.joints.begin(),s.joints.end());if(supportRig(s))k.insert(k.end(),s.supportJoints.begin(),s.supportJoints.end());return k;}
 struct Part {
     Key key{}; Pose pose{}; XZ half{}; float mass=0,inertia=0;
 };
@@ -44,11 +49,16 @@ inline bool validState(const State& s) {
        s.mass<=0||s.mass>500||s.radius<10||s.halfHeight<s.radius+10||s.halfHeight>200) return false;
     auto validKey=[&](Key k){return k.epoch==s.stamp.epoch&&k.id>0&&k.id<=s.high;};
     if(s.owner==Owner::Capsule)
-        return validKey(s.capsule)&&s.links==std::array<Key,3>{}&&s.joints==std::array<Key,2>{};
+        return validKey(s.capsule)&&s.links==std::array<Key,3>{}&&s.joints==std::array<Key,2>{}&&!supportRig(s);
     if(s.owner!=Owner::Rig||s.capsule!=Key{})return false;
     std::array<Key,5> all{s.links[0],s.links[1],s.links[2],s.joints[0],s.joints[1]};
     for(size_t i=0;i<all.size();++i)
         if(!validKey(all[i])||(i&&all[i].id<=all[i-1].id))return false;
+    if(supportRig(s)){
+        const std::array<Key,9> complete{s.links[0],s.links[1],s.links[2],s.supportLinks[0],s.supportLinks[1],s.joints[0],s.joints[1],s.supportJoints[0],s.supportJoints[1]};
+        for(size_t i=0;i<complete.size();++i)
+            if(!validKey(complete[i])||(i&&complete[i].id<=complete[i-1].id))return false;
+    }
     return true;
 }
 inline bool canTransition(const State& s,const Stamp& expected,bool authority,uint64_t ids) {
@@ -90,7 +100,7 @@ inline std::optional<EnterPlan> enter(const State& s,const Stamp& expected,bool 
 }
 struct MassState { XZ center{},velocity{}; double mass=0,angular=0; };
 inline std::optional<MassState> massState(const State& s,const std::array<Part,3>& actual) {
-    if(!validState(s)||s.owner!=Owner::Rig)return {};
+    if(!validState(s)||s.owner!=Owner::Rig||supportRig(s))return {};
     double mass=0,x=0,z=0,vx=0,vz=0;
     for(size_t i=0;i<3;++i){
         const auto& b=actual[i];

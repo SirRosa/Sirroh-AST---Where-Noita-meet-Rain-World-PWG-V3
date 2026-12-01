@@ -4,6 +4,7 @@
 #pragma once
 #include "RigPlan32.h"
 #include "ActiveRig32.h"
+#include "SupportRig32.h"
 #include "../GP020D32/Coordinator32.h"
 
 namespace d32::p3 {
@@ -28,8 +29,8 @@ class RigBoundary {
            w.history.back().revision!=w.revision||session.confirmed!=w.confirmed)return false;
         if(state.owner==Owner::Capsule)return w.intentFor(state.capsule)&&w.bindingValid(state.capsule)&&
             std::find(session.players.begin(),session.players.end(),state.capsule)!=session.players.end();
-        for(auto k:state.links)if(!w.bindingValid(k)||w.intentFor(k))return false;
-        for(auto k:state.joints)if(!w.bindingValid(k))return false;
+        for(auto k:bodyKeys(state))if(!w.bindingValid(k)||w.intentFor(k))return false;
+        for(auto k:jointKeys(state))if(!w.bindingValid(k))return false;
         return !session.players.empty();
     }
     std::optional<World::Entry> snapshot()const{
@@ -105,7 +106,7 @@ class RigBoundary {
         if(terrain&&!terrain->clearAabb(w,s.stamp,center,{s.radius,s.halfHeight}))return false;
         float r=s.radius*.01f,h=(s.halfHeight-s.radius)*.01f;
         b2Capsule cap{{0,-h},{0,h},r};b2Transform x{meters(center),b2MakeRot(0)};
-        return clear({s.links[0],s.links[1],s.links[2]},[&](b2ShapeId sh,b2Transform y)->std::optional<b2LocalManifold>{
+        return clear(bodyKeys(s),[&](b2ShapeId sh,b2Transform y)->std::optional<b2LocalManifold>{
             switch(b2Shape_GetType(sh)){
             case b2_polygonShape:{auto g=b2Shape_GetPolygon(sh);return b2CollidePolygonAndCapsule(&g,&cap,b2InvMulTransforms(y,x));}
             case b2_circleShape:{auto g=b2Shape_GetCircle(sh);return b2CollideCapsuleAndCircle(&cap,&g,b2InvMulTransforms(x,y));}
@@ -131,11 +132,45 @@ public:
     }
     std::optional<State> member()const{return ready()?std::optional<State>(observed()):std::nullopt;}
     std::optional<std::array<Part,3>> actual()const{
-        auto s=member();if(!s||s->owner!=Owner::Rig)return {};
+        auto s=member();if(!s||s->owner!=Owner::Rig||supportRig(*s))return {};
         std::array<Part,3> out{};
         for(size_t i=0;i<3;++i){auto* r=w.find(s->links[i]);if(!r||!b2Body_IsValid(r->body)||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_polygonShape)return {};
             out[i]={r->key,w.pose(r->key),{},b2Body_GetMass(r->body),b2Body_GetRotationalInertia(r->body)};}
         return out;
+    }
+    std::optional<std::array<Part,5>> actualSupport()const{
+        auto s=member();if(!s||s->owner!=Owner::Rig||!supportRig(*s))return {};
+        const auto keys=bodyKeys(*s);std::array<Part,5> out{};
+        for(size_t i=0;i<5;++i){auto* r=w.find(keys[i]);if(!r||!b2Body_IsValid(r->body)||!b2Shape_IsValid(r->shape)||b2Shape_GetType(r->shape)!=b2_polygonShape)return {};
+            out[i]={r->key,w.pose(r->key),{},b2Body_GetMass(r->body),b2Body_GetRotationalInertia(r->body)};}
+        return out;
+    }
+    // Same transaction/ownership, with all additional mass-bearing bodies
+    // created at entry, all shapes collidable except native adjacent joint rule.
+    bool enterSupportRig(const Stamp& expected,bool authority,std::vector<Event>& events,bool injectFailure=false){
+        auto s=member();if(!s||s->owner!=Owner::Capsule||session.players.size()<2||w.records.size()+8>World::maxRecords||
+            w.revision>UINT64_MAX-10||foreign({s->capsule},{}))return false;
+        auto p=enterSupport(*s,expected,authority,w.pose(s->capsule));if(!p)return false;
+        for(auto& b:p->parts)if(!boxClear(b,s->capsule))return false;
+        auto before=snapshot();if(!before)return false;
+        auto caps=session.players;std::erase(caps,s->capsule);
+        try{
+            if(!w.remove(s->capsule))return rollback(*before);
+            for(size_t i=0;i<5;++i){auto& b=p->parts[i];
+                if(!w.createBox(b.key,b.pose.p,b.half,b.mass,false,i==3?.85f:i==4?.55f:.35f))return rollback(*before);
+                auto id=w.nativeBody(b.key);if(!b2Body_IsValid(id))return rollback(*before);b2Body_SetLinearVelocity(id,meters(b.pose.v));}
+            if(injectFailure)return rollback(*before);
+            for(size_t i=0;i<4;++i){auto& h=p->hinges[i];auto d=b2DefaultRevoluteJointDef();d.base.bodyIdA=w.nativeBody(h.a);d.base.bodyIdB=w.nativeBody(h.b);
+                d.base.localFrameA.p=meters(h.localA);d.base.localFrameB.p=meters(h.localB);
+                d.enableLimit=true;d.lowerAngle=-supportLimits[i];d.upperAngle=supportLimits[i];
+                auto j=b2CreateRevoluteJoint(w.w,&d);if(!b2Joint_IsValid(j))return rollback(*before);
+                w.add({h.key,b2_nullBodyId,b2_nullShapeId,j,h.a,h.b});}
+            if(w.valid(s->capsule))return rollback(*before);
+            for(auto k:bodyKeys(p->after))if(!w.bindingValid(k))return rollback(*before);
+            for(auto k:jointKeys(p->after))if(!w.bindingValid(k)||w.jointErrorCm(k)>.05f)return rollback(*before);
+            if(!publish(p->after,std::move(caps),s->capsule,events))return rollback(*before);
+            return true;
+        }catch(...){return rollback(*before);}
     }
     // Injection is portable verification only, never a network option.
     bool enterRig(const Stamp& expected,bool authority,std::vector<Event>& events,bool injectFailure=false,EntryProfile profile=EntryProfile::LegacyFixture){
@@ -228,24 +263,72 @@ public:
             events.swap(confirmed);sample=next;return true;
         }catch(...){w.poisoned=true;session.failed=true;return false;}
     }
+    // All four internal actuators planned before native mutation. Pairs
+    // ordered by stable joint key; shared angular velocities updated in plan.
+    // Same authority-only history barrier as the three-link fixture.
+    bool advanceSupport(const SupportCommand& cmd,bool authority,std::vector<Event>& events,SupportSample& sample,std::vector<PairSample>* probes=nullptr){
+        auto s=member();auto parts=actualSupport();
+        if(!authority||!s||!parts||cmd.completed!=s->stamp||session.confirmed!=w.frame||w.confirmed!=w.frame||
+           w.frame==UINT64_MAX||foreign(bodyKeys(*s),jointKeys(*s)))return false;
+        const auto keys=bodyKeys(*s),joints=jointKeys(*s);
+        std::array<b2BodyId,5> ids{};std::array<double,5> inertia{},omega{},original{};
+        for(size_t i=0;i<5;++i){ids[i]=w.nativeBody(keys[i]);const auto& p=(*parts)[i];
+            if(!b2Body_IsValid(ids[i])||b2Body_GetType(ids[i])!=b2_dynamicBody||b2Body_GetMotionLocks(ids[i]).angularZ||
+               !validPose(p.pose)||!std::isfinite(p.inertia)||p.inertia<=0)return false;
+            inertia[i]=p.inertia;original[i]=omega[i]=p.pose.omega;}
+        SupportSample next{};std::array<float,4> impulses{};
+        for(size_t i=0;i<4;++i){auto a=supportPairs[i][0],b=supportPairs[i][1];auto* rec=w.find(joints[i]);
+            if(!rec||rec->a!=keys[a]||rec->b!=keys[b]||!b2Joint_IsValid(rec->joint)||b2Joint_GetType(rec->joint)!=b2_revoluteJoint||
+               b2RevoluteJoint_IsMotorEnabled(rec->joint)||b2RevoluteJoint_IsSpringEnabled(rec->joint)||!b2RevoluteJoint_IsLimitEnabled(rec->joint)||
+               std::abs(b2RevoluteJoint_GetLowerLimit(rec->joint)+supportLimits[i])>.0001f||
+               std::abs(b2RevoluteJoint_GetUpperLimit(rec->joint)-supportLimits[i])>.0001f||
+               std::abs(cmd.targets[i].angle)>supportLimits[i]-.10f)return false;
+            const auto rel=std::remainder((*parts)[b].pose.angle-(*parts)[a].pose.angle,6.283185307179586f);
+            auto q=planImpulse(cmd.targets[i],rel,omega[b]-omega[a],1/inertia[a]+1/inertia[b],DriveEnvelope::GetUp);
+            if(!q)return false;
+            impulses[i]=q->impulse;next.torques[i]=float(q->impulse/activeDt);next.workBounds[i]=q->workBound;
+            omega[a]-=q->impulse/inertia[a];omega[b]+=q->impulse/inertia[b];
+        }
+        try{
+            for(size_t i=0;i<4;++i){auto a=supportPairs[i][0],b=supportPairs[i][1];const float j=impulses[i];
+                if(j!=0){b2Body_ApplyAngularImpulse(ids[a],-j,true);b2Body_ApplyAngularImpulse(ids[b],j,true);}}
+            double reaction=0;for(size_t i=0;i<5;++i)reaction+=inertia[i]*(b2Body_GetAngularVelocity(ids[i])-original[i]);
+            next.reactionError=float(std::abs(reaction));
+            if(!clock.advance(clock.nextNative(),events,nullptr,probes)){w.poisoned=true;session.failed=true;return false;}
+            auto confirmed=session.confirm(w.frame);
+            while(w.history.size()>1){w.bytes-=w.history.front().bytes();w.history.pop_front();}
+            std::erase_if(w.history.back().pending,[&](auto e){return e.frame<=w.frame;});session.journal.clear();
+            events.swap(confirmed);sample=next;return true;
+        }catch(...){w.poisoned=true;session.failed=true;return false;}
+    }
     bool recoverCapsule(const Stamp& expected,bool authority,double maxL,std::vector<Event>& events,bool injectFailure=false){
-        auto s=member();auto parts=actual();if(!s||!parts||session.players.size()>=8||w.revision>UINT64_MAX-6||
-            foreign({s->links[0],s->links[1],s->links[2]},{s->joints[0],s->joints[1]}))return false;
-        auto p=recover(*s,expected,authority,*parts,maxL,[&](const Stamp& stamp,XZ center,float,float,const auto& ignore){
-            return stamp==s->stamp&&ignore==s->links&&capsuleClear(*s,center);});
+        auto s=member();if(!s||s->owner!=Owner::Rig||session.players.size()>=8||
+           w.revision>UINT64_MAX-(supportRig(*s)?10:6)||foreign(bodyKeys(*s),jointKeys(*s)))return false;
+        std::optional<RecoveryPlan> p;
+        if(supportRig(*s)){
+            auto parts=actualSupport();if(!parts)return false;
+            auto floor=w.ground(s->supportLinks[0]);const auto keys=bodyKeys(*s);
+            if(floor.support==Key{}||has(keys,floor.support)||floor.nz<.7f||floor.normalImpulse<=0)return false;
+            p=recoverSupport(*s,expected,authority,*parts,maxL,[&](const Stamp& stamp,XZ center,float,float,const auto& ignore){
+                return stamp==s->stamp&&ignore==keys&&capsuleClear(*s,center);});
+        }else{
+            auto parts=actual();if(!parts)return false;
+            p=recover(*s,expected,authority,*parts,maxL,[&](const Stamp& stamp,XZ center,float,float,const auto& ignore){
+                return stamp==s->stamp&&ignore==s->links&&capsuleClear(*s,center);});
+        }
         if(!p)return false;
         auto before=snapshot();if(!before)return false;
         auto caps=session.players;caps.push_back(p->after.capsule);
         try{
-            for(auto k:s->joints)if(!w.remove(k))return rollback(*before);
-            for(auto k:s->links)if(!w.remove(k))return rollback(*before);
+            for(auto k:jointKeys(*s))if(!w.remove(k))return rollback(*before);
+            for(auto k:bodyKeys(*s))if(!w.remove(k))return rollback(*before);
             if(injectFailure)return rollback(*before);
             auto k=p->after.capsule;
             if(!w.createCapsule(k,p->capsulePose.p,s->radius,s->halfHeight,s->mass)||!w.attachPawn(k))return rollback(*before);
             b2Body_SetLinearVelocity(w.nativeBody(k),meters(p->capsulePose.v));
             if(!w.bindingValid(k))return rollback(*before);
-            for(auto old:s->links)if(w.valid(old))return rollback(*before);
-            for(auto old:s->joints)if(w.valid(old))return rollback(*before);
+            for(auto old:bodyKeys(*s))if(w.valid(old))return rollback(*before);
+            for(auto old:jointKeys(*s))if(w.valid(old))return rollback(*before);
             if(!publish(p->after,std::move(caps),{},events))return rollback(*before);
             return true;
         }catch(...){return rollback(*before);}
