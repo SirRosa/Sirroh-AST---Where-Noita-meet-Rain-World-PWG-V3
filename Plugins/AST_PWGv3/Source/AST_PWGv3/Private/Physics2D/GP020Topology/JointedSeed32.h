@@ -158,6 +158,12 @@ public:
         out->world=std::move(w);out->initial=seed;out->receipts.push_back(seed);return out;
     }
     const Seed& receipt()const{return receipts.back();}
+    const Seed* receiptAt(uint64_t frame)const noexcept{
+        auto i=std::find_if(receipts.begin(),receipts.end(),[&](const auto& x){return x.frame==frame;});
+        return failed||i==receipts.end()?nullptr:&*i;
+    }
+    ContactView ground(Key key)const{return failed?ContactView{}:world->ground(key);}
+
     uint64_t hash()const{return world->stateHash();}
     bool binding(Key k)const{return world->bindingValid(k);}
     float jointError(Key k)const{return world->jointErrorCm(k);}
