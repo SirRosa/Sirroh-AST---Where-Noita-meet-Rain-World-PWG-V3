@@ -2,6 +2,7 @@
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Physics2D/GP020D32/Prediction32.h"
+#include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -138,7 +139,29 @@ struct FPWGv3DynamicWorld {
         }
         return true;
     }
+    // Existing primitive transport unchanged. Prepare real authority closure
+    // before introducing a new wire version.
+    std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
+        d32::topology::Registry R;R.geometryRevision=1;R.originId=1;R.terrain=Terrain;
+        for(const auto& O:Objects)R.bodies.push_back(O.Key);
+        for(const auto& V:Pawns){
+            if(V.PlayerId<=0||V.PawnEpoch<=0)return {};
+            R.bodies.push_back(V.Key);
+            R.members.push_back({uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key,0,V.LastApplied,V.LastCommandFrame});
+        }
+        if(bNativeRequested){
+            R.bodies.push_back(Anchor);R.joints={HingeA,HingeB};
+            R.groups.push_back({Anchor.id,d32::topology::Assembly::NativePendulum,{Anchor,Rod,Bob},{HingeA,HingeB}});
+        }
+        if(!Clock||Own.PlayerId<=0)return {};
+        return d32::topology::AuthorityReceipt::capture(*Clock,R,uint64_t(Own.PlayerId));
+    }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4AuthorityReceiptProbe"))){
+            auto Receipt=CaptureAuthorityReceipt(Own);
+            if(!Receipt){UE_LOG(LogGP020C,Error,TEXT("GP020D4_AUTHORITY_RECEIPT_REJECTED"));return false;}
+            UE_LOG(LogGP020C,Display,TEXT("GP020D4_AUTHORITY_RECEIPT frame=%llu revision=%llu player=%llu terrain=%d bodies=%d joints=%d members=%d"),Receipt->frame,Receipt->revision,Receipt->ownPlayer,int32(Receipt->segments.size()),int32(Receipt->bodies.size()),int32(Receipt->joints.size()),int32(Receipt->members.size()));
+        }
         if(bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
         Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.NativeOrigin=int32(Clock->origin());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);Seed.GeometryRevision=1;Seed.bAuthorityBundle=true;
         Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
