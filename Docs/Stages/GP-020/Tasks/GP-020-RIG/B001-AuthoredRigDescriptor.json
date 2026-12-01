@@ -1,0 +1,3515 @@
+{
+  "schema": "GP020-RIG-AUTHORED-B001-v1",
+  "status": "AUTHORED_PARTIAL_NOT_RUNTIME_DESCRIPTOR",
+  "source": {
+    "resultCommit": "8e6faa642b1851ffb872d7eede171741e9693317",
+    "resultBlob": "fa3951ae3af82ade2c26c561dc82231ccec581ea",
+    "batch": "TESTER01-B001-NATIVE-REF",
+    "nativeSource": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "engineCL": "56057345",
+    "evidenceRoot": "Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER01-B001",
+    "verifiedHashes": {
+      "rig-supplement/physics-inspection.json": "39cb9945b669cdddddf75d909bad6356e0b73ff72c18645f8b385a20528c793f",
+      "rig-supplement/PA_UEFN_Mannequin.t3d": "a9f5a7e349d15ab4ea5fe86b049748d47b6e3d50c0ea9f0b539524eb9209dd22",
+      "rig-supplement/supplement.json": "e1cf97da24ec76a5da892b11398b4f9d88ff25857fa5df6cd19a5fe68527d33b",
+      "rig-supplement/graph-supp-0.json": "67c5d0ae678a46cfb379ff0ff80fa54883c9da7396e849e7ed5e570e3e5c4a24",
+      "rig-supplement/graph-supp-1.json": "ced5fed42e966963086e3dc7b1e5687a074cdaa3d8a36171b079021e8e524526",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/capture.json": "dda031ace587a0c98d5233aeb0a4bf58757ff0ae81ce6139d858f74c077c368d",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/graph-00.json": "b6a0af11c9c2d578e3a3d085f2558a7ed79a9b458e029c94c924a817dd688df7",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/graph-01.json": "bf7edb9b9aec2c529395ebf17d1f5e69774958e4db37d7acaf16662cd09482d0",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/graph-02.json": "c919ed7b4fd440ef84d318212be58375db3ddd684dd9bbe19f02fd3e7d5033ce",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/graph-03.json": "97e6be5dc536f6ed9265a1346c96f14c9e562a6ef27db87a0c8a67ad61b9ab92",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/graph-04.json": "e2554e0cb6978b7a1df72cc845cff8f9455da6c0a4f3501760524b3ed9cebf67",
+      "editor-userdir/Saved/GP020RigNativeReference/B001/graph-05.json": "b60440aa892bd22edaddefd8fa4fed25e8910702c782371a88f506a525c21de9"
+    }
+  },
+  "assets": {
+    "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+    "meshComponent": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C:SkeletalMesh_GEN_VARIABLE",
+    "mesh": "/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin",
+    "skeleton": "/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin",
+    "physicsAsset": "/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin",
+    "animationBP": "/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C",
+    "meshRelativeZCm": -88,
+    "meshYawDegrees": -90,
+    "meshScale": [
+      1,
+      1,
+      1
+    ],
+    "capsuleRadiusCm": 30,
+    "capsuleHalfHeightCm": 86,
+    "capsuleEffectiveMassKg": null,
+    "meshPhysicsOverride": null,
+    "effectiveBindingVerified": false
+  },
+  "units": {
+    "length": "cm",
+    "anglesSerialized": "deg",
+    "anglesDerived": "rad",
+    "mass": "kg",
+    "inertia": "kg*m^2"
+  },
+  "notes": [
+    "Only derived authored metadata; no raw T3D, graph, asset bytes or animation tracks.",
+    "Null means not established or not explicitly serialized; never substitute default/zero.",
+    "Dimensions: BOX full x/y/z; CAPSULE radius and cylindrical segment length per FK_Sphyl fields. Actual common-frame shape axes/scale and bind poses not established.",
+    "T3D profile limit values are 3D authored swing/twist; no 2D interval selected.",
+    "Mass overrides are authored values not effective live measurements; disabled neck_02 override 100 kg excluded.",
+    "Templates simulate_physics flags not actual runtime state."
+  ],
+  "summary": {
+    "bodyCount": 23,
+    "constraintCount": 22,
+    "root": "pelvis",
+    "capsules": 19,
+    "boxes": 4,
+    "enabledMassOverrideCount": 22,
+    "enabledMassOverrideSumKg": 72.5,
+    "disabledMassOverrideCount": 1,
+    "explicitAnchor1Count": 16,
+    "explicitAnchor2Count": 22,
+    "profileCounts": {
+      "NoLimit": 22,
+      "Expanded": 22
+    },
+    "actualLiveData": "NOT_RUN"
+  },
+  "bodies": [
+    {
+      "bone": "neck_02",
+      "setup": "SkeletalBodySetup_0",
+      "authoredMassOverrideKg": null,
+      "overrideEnabled": false,
+      "disabledOverrideValueKg": 100,
+      "massScale": 1,
+      "linearDamping": 0.009999999776482582,
+      "angularDamping": 0,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": null,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          0.2145668870230706,
+          0.33452558298774526,
+          1.4847646269125056e-7
+        ],
+        "ueRotatorDegrees": [
+          -0.000005570412480298788,
+          -90.00013765361732,
+          -90.00000863177438
+        ],
+        "dimensionsCm": [
+          4.44788122177124,
+          1.285228967666626
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "pelvis",
+      "setup": "SkeletalBodySetup_18",
+      "authoredMassOverrideKg": 5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          0,
+          0,
+          0
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          13,
+          5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "spine_01",
+      "setup": "SkeletalBodySetup_19",
+      "authoredMassOverrideKg": 5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          0,
+          0,
+          0
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          12,
+          3.75
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "spine_02",
+      "setup": "SkeletalBodySetup_20",
+      "authoredMassOverrideKg": 5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          0,
+          0,
+          0
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          11.75,
+          3.5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "spine_03",
+      "setup": "SkeletalBodySetup_21",
+      "authoredMassOverrideKg": 5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          3.9372696042876633e-10,
+          1.1829683601669108,
+          -2.8388664381811477e-14
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          12.25,
+          3.5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "spine_04",
+      "setup": "SkeletalBodySetup_39",
+      "authoredMassOverrideKg": 5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -1.7938517412964373e-9,
+          0.8186548572133917,
+          -1.3458659565949295e-16
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          14,
+          4.75
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "spine_05",
+      "setup": "SkeletalBodySetup_40",
+      "authoredMassOverrideKg": 5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -2.9716155035538847,
+          9.931784261085802e-8,
+          -3.14707314944366e-16
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          12.75,
+          9.25
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "clavicle_l",
+      "setup": "SkeletalBodySetup_41",
+      "authoredMassOverrideKg": 2.25,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          8.44227009127769,
+          -0.00006030301610060348,
+          -1.5157811261148554e-8
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          160.5288085122562,
+          -160.52921777521283
+        ],
+        "dimensionsCm": [
+          6.75,
+          9.75
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "upperarm_l",
+      "setup": "SkeletalBodySetup_42",
+      "authoredMassOverrideKg": 1.7999999523162842,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          11.711105324607868,
+          0.000027580629058354086,
+          -4.511850218644198e-7
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          160.5287356569116,
+          -160.52860072058002
+        ],
+        "dimensionsCm": [
+          5.75,
+          22.25
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "lowerarm_l",
+      "setup": "SkeletalBodySetup_43",
+      "authoredMassOverrideKg": 1.2000000476837158,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          10.527511145732168,
+          0.000028438563452854904,
+          7.121975853334461e-8
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          174.94886916044115,
+          -174.9487143840976
+        ],
+        "dimensionsCm": [
+          4.75,
+          18.25
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "hand_l",
+      "setup": "SkeletalBodySetup_44",
+      "authoredMassOverrideKg": 0.5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "BOX",
+        "centerInBoneCm": [
+          7.376474297189682,
+          -2.0537588481585677e-13,
+          1.5823298192875018e-8
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          14.5,
+          5.5,
+          9.5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "clavicle_r",
+      "setup": "SkeletalBodySetup_45",
+      "authoredMassOverrideKg": 2.25,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -8.44227009127769,
+          0.00006030301610060348,
+          1.5157811261148554e-8
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          172.4475659697672,
+          7.55202476727618
+        ],
+        "dimensionsCm": [
+          6.75,
+          9.75
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "upperarm_r",
+      "setup": "SkeletalBodySetup_46",
+      "authoredMassOverrideKg": 1.7999999523162842,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -11.711105324607868,
+          -0.000027580629058354086,
+          4.511850218644198e-7
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          172.44764651617427,
+          7.552488420157317
+        ],
+        "dimensionsCm": [
+          5.75,
+          22.25
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "lowerarm_r",
+      "setup": "SkeletalBodySetup_47",
+      "authoredMassOverrideKg": 1.2000000476837158,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -10.527511145732168,
+          -0.000028438563452854904,
+          -7.121975853334461e-8
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          179.24041818410421,
+          0.7597365922393351
+        ],
+        "dimensionsCm": [
+          4.75,
+          18.25
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "hand_r",
+      "setup": "SkeletalBodySetup_48",
+      "authoredMassOverrideKg": 0.5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "BOX",
+        "centerInBoneCm": [
+          -7.376474297189682,
+          2.0537588481585677e-13,
+          -1.5823298192875018e-8
+        ],
+        "ueRotatorDegrees": [
+          3.1560546058660366,
+          -0.1970901612839912,
+          172.92854921867385
+        ],
+        "dimensionsCm": [
+          14.5,
+          5.5,
+          9.5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "neck_01",
+      "setup": "SkeletalBodySetup_49",
+      "authoredMassOverrideKg": 2.5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          2.2629907151582387,
+          -0.000007601149177261702,
+          1.2791854127856828e-7
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          -0.00019243441869321032,
+          0
+        ],
+        "dimensionsCm": [
+          4.5,
+          2
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "head",
+      "setup": "SkeletalBodySetup_50",
+      "authoredMassOverrideKg": 2.5,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": null,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          3.4997006213729978,
+          1.9487747888232703,
+          -6.195104305556459e-10
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          -165.96375653207352,
+          153.70941856956992
+        ],
+        "dimensionsCm": [
+          7.5,
+          5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "thigh_l",
+      "setup": "SkeletalBodySetup_51",
+      "authoredMassOverrideKg": 6,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -19.467789358289693,
+          0.00008431792507444459,
+          -1
+        ],
+        "ueRotatorDegrees": [
+          -87.24823791663161,
+          -179.99823944319144,
+          179.99654300212254
+        ],
+        "dimensionsCm": [
+          7.75,
+          30.75
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "calf_l",
+      "setup": "SkeletalBodySetup_52",
+      "authoredMassOverrideKg": 3,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          -20.70165854547365,
+          0.00006888139296071165,
+          -0.5
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          179.99994535848663,
+          179.99986399807108
+        ],
+        "dimensionsCm": [
+          6.25,
+          29.5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "foot_l",
+      "setup": "SkeletalBodySetup_53",
+      "authoredMassOverrideKg": 4,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "BOX",
+        "centerInBoneCm": [
+          -5.037523235730227,
+          6.590594628617263,
+          -0.0044469840010170885
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          0
+        ],
+        "dimensionsCm": [
+          7,
+          21,
+          10
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "thigh_r",
+      "setup": "SkeletalBodySetup_54",
+      "authoredMassOverrideKg": 6,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          19.467789351054147,
+          -0.00008431792508152637,
+          1
+        ],
+        "ueRotatorDegrees": [
+          -87.24823877004108,
+          -179.99973053365213,
+          -0.000890829526502798
+        ],
+        "dimensionsCm": [
+          7.75,
+          30.75
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "calf_r",
+      "setup": "SkeletalBodySetup_55",
+      "authoredMassOverrideKg": 3,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "CAPSULE",
+        "centerInBoneCm": [
+          20.70165854547365,
+          -0.00006888139296071165,
+          0.5
+        ],
+        "ueRotatorDegrees": [
+          -90,
+          179.99994535848663,
+          -0.00013600192892226914
+        ],
+        "dimensionsCm": [
+          6.25,
+          29.5
+        ],
+        "contributesToMass": true
+      }
+    },
+    {
+      "bone": "foot_r",
+      "setup": "SkeletalBodySetup_56",
+      "authoredMassOverrideKg": 4,
+      "overrideEnabled": true,
+      "disabledOverrideValueKg": null,
+      "massScale": 1,
+      "linearDamping": 0,
+      "angularDamping": 5,
+      "gravity": true,
+      "templateSimulated": false,
+      "comNudgeCm": [
+        0,
+        0,
+        0
+      ],
+      "inertiaScale": [
+        1,
+        1,
+        1
+      ],
+      "material": "/Game/Characters/UEFN_Mannequin/Rigs/PM_UEFN_Mannequin.PM_UEFN_Mannequin",
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectiveInertiaKgM2": null,
+      "shape": {
+        "type": "BOX",
+        "centerInBoneCm": [
+          5.037523235926539,
+          -6.590594625498948,
+          0.00444694968108798
+        ],
+        "ueRotatorDegrees": [
+          0,
+          0,
+          -180
+        ],
+        "dimensionsCm": [
+          7,
+          21,
+          10
+        ],
+        "contributesToMass": true
+      }
+    }
+  ],
+  "joints": [
+    {
+      "id": "PhysicsConstraintTemplate_0",
+      "authoredJointName": "UserConstraint",
+      "a": "neck_02",
+      "b": "neck_01",
+      "aAnchorCm": null,
+      "bAnchorCm": [
+        4.562678,
+        0,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.994914,
+        -0.100732,
+        0
+      ],
+      "bSecondary": [
+        0.100732,
+        0.994914,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 25,
+              "limitRad": 0.4363323129985824
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_1",
+      "authoredJointName": "UserConstraint_10",
+      "a": "head",
+      "b": "neck_02",
+      "aAnchorCm": null,
+      "bAnchorCm": [
+        5.391383,
+        0,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.97357,
+        -0.228388,
+        0
+      ],
+      "bSecondary": [
+        0.228388,
+        0.97357,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_34",
+      "authoredJointName": "UserConstraint_0",
+      "a": "spine_01",
+      "b": "pelvis",
+      "aAnchorCm": null,
+      "bAnchorCm": [
+        6.749367,
+        -0.638774,
+        0
+      ],
+      "aPrimary": [
+        1,
+        -0.000005,
+        0
+      ],
+      "aSecondary": [
+        0.000005,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.99993,
+        -0.01184,
+        0
+      ],
+      "bSecondary": [
+        0.01184,
+        0.99993,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_35",
+      "authoredJointName": "UserConstraint_1",
+      "a": "spine_02",
+      "b": "spine_01",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        7.251758,
+        -0.034981,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.997912,
+        0.064596,
+        0
+      ],
+      "bSecondary": [
+        -0.064596,
+        0.997912,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_36",
+      "authoredJointName": "UserConstraint_2",
+      "a": "spine_03",
+      "b": "spine_02",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        6.010429,
+        0,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.997768,
+        0.066781,
+        0
+      ],
+      "bSecondary": [
+        -0.066781,
+        0.997768,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_37",
+      "authoredJointName": "UserConstraint_3",
+      "a": "spine_04",
+      "b": "spine_03",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        8.102359,
+        0,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.999654,
+        0.026313,
+        0
+      ],
+      "bSecondary": [
+        -0.026313,
+        0.999654,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_38",
+      "authoredJointName": "UserConstraint_4",
+      "a": "spine_05",
+      "b": "spine_04",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        10.014617,
+        0,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.999996,
+        0.002988,
+        0
+      ],
+      "bSecondary": [
+        -0.002988,
+        0.999996,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_39",
+      "authoredJointName": "UserConstraint_5",
+      "a": "clavicle_l",
+      "b": "spine_05",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        4.357458,
+        -0.146572,
+        -2.322321
+      ],
+      "aPrimary": null,
+      "aSecondary": null,
+      "bPrimary": [
+        0.110859,
+        -0.041334,
+        -0.992976
+      ],
+      "bSecondary": [
+        -0.080032,
+        0.995519,
+        -0.050375
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 15,
+          "limitRad": 0.2617993877991494
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_40",
+      "authoredJointName": "UserConstraint_6",
+      "a": "upperarm_l",
+      "b": "clavicle_l",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        15.511094,
+        0,
+        0
+      ],
+      "aPrimary": null,
+      "aSecondary": null,
+      "bPrimary": [
+        0.669016,
+        0.501215,
+        -0.548818
+      ],
+      "bSecondary": [
+        -0.422447,
+        0.863963,
+        0.274058
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 50,
+          "limitRad": 0.8726646259971648
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 40,
+          "limitRad": 0.6981317007977318
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": null,
+              "limitRad": null
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 100,
+              "limitRad": 1.7453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 100,
+              "limitRad": 1.7453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_41",
+      "authoredJointName": "UserConstraint_7",
+      "a": "lowerarm_l",
+      "b": "upperarm_l",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        26.651358,
+        0,
+        0
+      ],
+      "aPrimary": [
+        0.000001,
+        -0.000002,
+        1
+      ],
+      "aSecondary": [
+        1,
+        0.000001,
+        -0.000001
+      ],
+      "bPrimary": [
+        0,
+        0.080515,
+        0.996753
+      ],
+      "bSecondary": [
+        0.523713,
+        0.849129,
+        -0.06859
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_42",
+      "authoredJointName": "UserConstraint_8",
+      "a": "hand_l",
+      "b": "lowerarm_l",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        22.349146,
+        0,
+        0
+      ],
+      "aPrimary": [
+        -0.000007,
+        0,
+        -1
+      ],
+      "aSecondary": [
+        1,
+        -0.000002,
+        -0.000007
+      ],
+      "bPrimary": [
+        0.067421,
+        0.997693,
+        0.007959
+      ],
+      "bSecondary": [
+        0.845903,
+        -0.05293,
+        -0.530703
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 40,
+          "limitRad": 0.6981317007977318
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 100,
+              "limitRad": 1.7453292519943295
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_43",
+      "authoredJointName": "clavicle_r",
+      "a": "clavicle_r",
+      "b": "spine_05",
+      "aAnchorCm": null,
+      "bAnchorCm": [
+        4.357547,
+        -0.146559,
+        2.322328
+      ],
+      "aPrimary": [
+        -1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        -1,
+        0.000002
+      ],
+      "bPrimary": [
+        0.11086,
+        -0.041334,
+        0.992976
+      ],
+      "bSecondary": [
+        -0.080033,
+        0.995518,
+        0.050375
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 15,
+          "limitRad": 0.2617993877991494
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 15,
+              "limitRad": 0.2617993877991494
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_44",
+      "authoredJointName": "upperarm_r",
+      "a": "upperarm_r",
+      "b": "clavicle_r",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        -15.511082,
+        -0.00001,
+        -0.000013
+      ],
+      "aPrimary": [
+        -1,
+        -0.000002,
+        0
+      ],
+      "aSecondary": [
+        0.000002,
+        -1,
+        0.000002
+      ],
+      "bPrimary": [
+        -0.669015,
+        -0.501216,
+        0.548819
+      ],
+      "bSecondary": [
+        0.422448,
+        -0.863962,
+        -0.274057
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 50,
+          "limitRad": 0.8726646259971648
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 40,
+          "limitRad": 0.6981317007977318
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": null,
+              "limitRad": null
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 100,
+              "limitRad": 1.7453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 100,
+              "limitRad": 1.7453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_45",
+      "authoredJointName": "lowerarm_r",
+      "a": "lowerarm_r",
+      "b": "upperarm_r",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        -26.651451,
+        0.000002,
+        0.000002
+      ],
+      "aPrimary": [
+        0.000002,
+        0.000004,
+        -1
+      ],
+      "aSecondary": [
+        -1,
+        -0.000008,
+        -0.000002
+      ],
+      "bPrimary": [
+        0.000001,
+        -0.080512,
+        -0.996754
+      ],
+      "bSecondary": [
+        -0.523707,
+        -0.849133,
+        0.068587
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_46",
+      "authoredJointName": "hand_r",
+      "a": "hand_r",
+      "b": "lowerarm_r",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        -22.349243,
+        0.00001,
+        0.000014
+      ],
+      "aPrimary": [
+        0.000005,
+        -0.000003,
+        1
+      ],
+      "aSecondary": [
+        -1,
+        0.000003,
+        0.000005
+      ],
+      "bPrimary": [
+        -0.067418,
+        -0.997693,
+        -0.007962
+      ],
+      "bSecondary": [
+        -0.845904,
+        0.052926,
+        0.530703
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 40,
+          "limitRad": 0.6981317007977318
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 100,
+              "limitRad": 1.7453292519943295
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_47",
+      "authoredJointName": "UserConstraint_9",
+      "a": "neck_01",
+      "b": "spine_05",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        11.313825,
+        0.152862,
+        0
+      ],
+      "aPrimary": [
+        1,
+        0,
+        0
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0
+      ],
+      "bPrimary": [
+        0.935076,
+        0.354447,
+        0
+      ],
+      "bSecondary": [
+        -0.354447,
+        0.935076,
+        0
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_49",
+      "authoredJointName": "UserConstraint_11",
+      "a": "thigh_l",
+      "b": "pelvis",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        -2.569328,
+        -0.010871,
+        -7.750069
+      ],
+      "aPrimary": [
+        -1,
+        -0.000002,
+        0
+      ],
+      "aSecondary": [
+        -0.000002,
+        1,
+        0
+      ],
+      "bPrimary": [
+        -0.740726,
+        0.666032,
+        -0.087903
+      ],
+      "bSecondary": [
+        0.66205,
+        0.745911,
+        0.072844
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 30,
+          "limitRad": 0.5235987755982988
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 80,
+              "limitRad": 1.3962634015954636
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_50",
+      "authoredJointName": "UserConstraint_12",
+      "a": "calf_l",
+      "b": "thigh_l",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        -39.048439,
+        0,
+        0
+      ],
+      "aPrimary": [
+        0,
+        0.000004,
+        -1
+      ],
+      "aSecondary": [
+        -1,
+        0.000004,
+        0
+      ],
+      "bPrimary": [
+        -0.032051,
+        -0.002531,
+        -0.999483
+      ],
+      "bSecondary": [
+        -0.43063,
+        -0.902385,
+        0.016094
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 70,
+              "limitRad": 1.2217304763960306
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_51",
+      "authoredJointName": "UserConstraint_13",
+      "a": "foot_l",
+      "b": "calf_l",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        -42.561031,
+        0.107739,
+        0.42919
+      ],
+      "aPrimary": [
+        0,
+        0.000004,
+        -1
+      ],
+      "aSecondary": [
+        0,
+        1,
+        0.000004
+      ],
+      "bPrimary": [
+        -0.093649,
+        -0.080237,
+        -0.992367
+      ],
+      "bSecondary": [
+        -0.108902,
+        0.991592,
+        -0.069897
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 40,
+              "limitRad": 0.6981317007977318
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_52",
+      "authoredJointName": "thigh_r",
+      "a": "thigh_r",
+      "b": "pelvis",
+      "aAnchorCm": null,
+      "bAnchorCm": [
+        -2.569138,
+        -0.010875,
+        7.750063
+      ],
+      "aPrimary": [
+        1,
+        0.000002,
+        0
+      ],
+      "aSecondary": [
+        0.000002,
+        -1,
+        0
+      ],
+      "bPrimary": [
+        -0.740735,
+        0.666021,
+        0.087904
+      ],
+      "bSecondary": [
+        0.662039,
+        0.745921,
+        -0.072843
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 30,
+          "limitRad": 0.5235987755982988
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 60,
+              "limitRad": 1.0471975511965976
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 80,
+              "limitRad": 1.3962634015954636
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_53",
+      "authoredJointName": "calf_r",
+      "a": "calf_r",
+      "b": "thigh_r",
+      "aAnchorCm": [
+        0,
+        0,
+        0
+      ],
+      "bAnchorCm": [
+        39.048656,
+        -0.000002,
+        0
+      ],
+      "aPrimary": [
+        0,
+        0.000001,
+        1
+      ],
+      "aSecondary": [
+        1,
+        -0.000004,
+        0
+      ],
+      "bPrimary": [
+        0.032051,
+        0.002535,
+        0.999483
+      ],
+      "bSecondary": [
+        0.430627,
+        0.902387,
+        -0.016098
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 5,
+          "limitRad": 0.08726646259971647
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 60,
+          "limitRad": 1.0471975511965976
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 50,
+              "limitRad": 0.8726646259971648
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 5,
+              "limitRad": 0.08726646259971647
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 70,
+              "limitRad": 1.2217304763960306
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    },
+    {
+      "id": "PhysicsConstraintTemplate_54",
+      "authoredJointName": "foot_r",
+      "a": "foot_r",
+      "b": "calf_r",
+      "aAnchorCm": null,
+      "bAnchorCm": [
+        42.561165,
+        -0.107729,
+        -0.429205
+      ],
+      "aPrimary": [
+        0,
+        0.000001,
+        1
+      ],
+      "aSecondary": [
+        -0.000006,
+        -1,
+        0.000001
+      ],
+      "bPrimary": [
+        0.093648,
+        0.080242,
+        0.992366
+      ],
+      "bSecondary": [
+        0.108902,
+        -0.991592,
+        0.069902
+      ],
+      "serializedDisableCollision": null,
+      "serializedEnableProjection": "False",
+      "defaultAxes": [
+        {
+          "axis": "Swing1",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Swing2",
+          "motion": "ACM_Limited",
+          "limitDegrees": 10,
+          "limitRad": 0.17453292519943295
+        },
+        {
+          "axis": "Twist",
+          "motion": "ACM_Limited",
+          "limitDegrees": 20,
+          "limitRad": 0.3490658503988659
+        }
+      ],
+      "profiles": [
+        {
+          "name": "NoLimit",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Swing2",
+              "motion": null,
+              "limitDegrees": 10,
+              "limitRad": 0.17453292519943295
+            },
+            {
+              "axis": "Twist",
+              "motion": null,
+              "limitDegrees": 20,
+              "limitRad": 0.3490658503988659
+            }
+          ]
+        },
+        {
+          "name": "Expanded",
+          "axes": [
+            {
+              "axis": "Swing1",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Swing2",
+              "motion": "ACM_Limited",
+              "limitDegrees": 30,
+              "limitRad": 0.5235987755982988
+            },
+            {
+              "axis": "Twist",
+              "motion": "ACM_Limited",
+              "limitDegrees": 40,
+              "limitRad": 0.6981317007977318
+            }
+          ]
+        }
+      ],
+      "effectivePlanarLimitRad": null
+    }
+  ],
+  "supportCandidates": [
+    {
+      "bone": "foot_l",
+      "chainToPelvis": [
+        "foot_l",
+        "calf_l",
+        "thigh_l",
+        "pelvis"
+      ],
+      "boxDimensionsCm": [
+        7,
+        21,
+        10
+      ],
+      "intrinsicWidthBoundsCm": [
+        7,
+        24.289915602982237
+      ],
+      "actualXZSupportWidthCm": null,
+      "actualContact": null
+    },
+    {
+      "bone": "foot_r",
+      "chainToPelvis": [
+        "foot_r",
+        "calf_r",
+        "thigh_r",
+        "pelvis"
+      ],
+      "boxDimensionsCm": [
+        7,
+        21,
+        10
+      ],
+      "intrinsicWidthBoundsCm": [
+        7,
+        24.289915602982237
+      ],
+      "actualXZSupportWidthCm": null,
+      "actualContact": null
+    },
+    {
+      "bone": "hand_l",
+      "chainToPelvis": [
+        "hand_l",
+        "lowerarm_l",
+        "upperarm_l",
+        "clavicle_l",
+        "spine_05",
+        "spine_04",
+        "spine_03",
+        "spine_02",
+        "spine_01",
+        "pelvis"
+      ],
+      "boxDimensionsCm": [
+        14.5,
+        5.5,
+        9.5
+      ],
+      "intrinsicWidthBoundsCm": [
+        5.5,
+        18.186533479473212
+      ],
+      "actualXZSupportWidthCm": null,
+      "actualContact": null
+    },
+    {
+      "bone": "hand_r",
+      "chainToPelvis": [
+        "hand_r",
+        "lowerarm_r",
+        "upperarm_r",
+        "clavicle_r",
+        "spine_05",
+        "spine_04",
+        "spine_03",
+        "spine_02",
+        "spine_01",
+        "pelvis"
+      ],
+      "boxDimensionsCm": [
+        14.5,
+        5.5,
+        9.5
+      ],
+      "intrinsicWidthBoundsCm": [
+        5.5,
+        18.186533479473212
+      ],
+      "actualXZSupportWidthCm": null,
+      "actualContact": null
+    }
+  ],
+  "missing": [
+    "verified effective component/body profiles and simulation binding",
+    "actual bind and effective shape frames/scale in common X/Z frame; shape/frame anchor closure",
+    "effective body mass/COM/inertia principal axes and total capsule/rig mass mapping",
+    "actual collision filters/material/contacts and drive/constraint limits",
+    "exact CHT_GetUpMontages asset, selected montage/sequence, time and authored target transforms",
+    "runtime action binding, authority and actual knockdown/get-up observation"
+  ]
+}
