@@ -64,7 +64,7 @@ public:
         try{
             if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::MaxPacket)return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
-            auto next=GeometryClosure::verify(v->bound());
+            auto next=GeometryClosure::deriveVerified(v->bound());
             if(!next)return j::Code::Invalid;
             auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind);
             if(!replacement)return j::Code::Stale;
