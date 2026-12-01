@@ -1,0 +1,26 @@
+// Opt-in public-only NP startup observation. No writes to NP, Mover or actors.
+#pragma once
+#include "CoreMinimal.h"
+#include "Engine/World.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "PWGv3D4SPTraceSubsystem.generated.h"
+
+UCLASS()
+class UPWGv3D4SPTraceSubsystem final : public UWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    virtual void Deinitialize() override;
+private:
+    FDelegateHandle StartHandle,DispatchHandle,PostDispatchHandle,PreActorHandle;
+    uint64 Tick=0,FirstReceiptTick=0,Ordinal=0;
+    double PriorStart=0,RealDelta=0;
+    bool bFinished=false;
+    void OnStart(UWorld* W,ELevelTick Type,float Delta);
+    void OnDispatch(float Delta);
+    void OnPostDispatch();
+    void OnPreActor(UWorld* W,ELevelTick Type,float Delta);
+    void Sample(const TCHAR* Phase,float Delta);
+};
