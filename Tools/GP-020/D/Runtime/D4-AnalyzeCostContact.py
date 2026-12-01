@@ -102,6 +102,13 @@ for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07
     phase.update(ap_same_native_last_cm=stats(errs),ap_same_native_first_cm=stats(first),ap_same_native_nonresim_cm=stats(nonresim),sp_wall_time_root_error_cm=stats(sp_wall_error),sp_observed_nonnegative_native_frame_gap=stats(sp_age),sp_presentation_seed_world_frame_gap=stats(sp_seed_gap),sp_payload_native_minus_view_frames=stats(sp_view_seed_mismatch))
     rec=[x for x in logs["client"]["GP020D4_RECONCILE"] if x["_time"] is not None and begin<=x["_time"]<=end]
     phase["reconcile"]=dict(n=len(rec),old=sum(int(x["old"]) for x in rec),actual=sum(int(x["actual"]) for x in rec),eligible=sum(int(x["eligible"]) for x in rec),masks=dict(collections.Counter(x["mask"] for x in rec)))
+    pred=[x for x in logs["client"]["GP020D4_COST"] if x.get("phase")=="predict" and x["_time"] is not None and begin<=x["_time"]<=end]
+    total_pred_us=sum(float(x["align_us"])+float(x["step_us"]) for x in pred)
+    phase["prediction"]=dict(rows=len(pred),resim=sum(int(x["resim"]) for x in pred),reseed=sum(x["align"]=="2" for x in pred),restore=sum(x["align"]=="1" for x in pred),alignment_and_step_total_us=total_pred_us,alignment_and_step_ms_per_observed_second=total_pred_us/1000/(end-begin) if end>begin else None,unique_native_frames=len({(x["epoch"],x["native"]) for x in pred}))
+    hb,he=utc(rows[0]["h"]["utc"]),utc(rows[-1]["h"]["utc"])
+    hcst=[x for x in logs["host"]["GP020D4_COST"] if x["_time"] is not None and hb<=x["_time"]<=he]
+    phase["host_domain_step_us"]=stats([float(x["us"]) for x in hcst if x["phase"]=="domain_step"])
+    phase["host_publish_us"]=stats([float(x["us"]) for x in hcst if x["phase"]=="publish"])
     pairs=collections.defaultdict(list)
     for x in logs["host"]["GP020D32_PAIR"]:
         if x["_time"] is not None and begin<=x["_time"]<=end and int(x["points"])>0:
