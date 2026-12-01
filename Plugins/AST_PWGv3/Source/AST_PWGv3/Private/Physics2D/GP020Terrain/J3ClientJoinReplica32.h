@@ -111,7 +111,8 @@ public:
            prepared.verified->kind()!=f::a2::j3wire::Kind::Snapshot||
            prepared.verified->bound()->id.content.nextTx!=id.transaction)return j::Code::Invalid;
         auto packet=wire::decode(prepared.receipt);
-        if(!packet||packet->geometry.transaction!=id.transaction)return j::Code::Invalid;
+        if(!packet||!packetMatches(*packet)||packet->geometry.transaction!=id.transaction||
+           !matchesRoster(packet->seed,roster,id.player))return j::Code::Invalid;
         auto result=stageVerified(prepared.verified,prepared.receipt,actualWorld,actual,roster);
         if(result==j::Code::Pending)initialOffer_=id;
         // A verified handoff has been consumed; staging failure cannot be
