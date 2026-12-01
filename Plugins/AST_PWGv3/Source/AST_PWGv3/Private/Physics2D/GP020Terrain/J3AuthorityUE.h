@@ -80,6 +80,8 @@ public:
             // Measured game-thread encode cost remains a runtime pilot item.
             auto bytes=Codec::encode(B,kind);
             if(!bytes||bytes->empty()||bytes->size()>d32::terrain::j3::FieldMax)return false;
+            FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
+            UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CONTENT tx=%llu digest=%s"),(unsigned long long)id.nextTx,*ContentDigest);
             Payload=std::move(*bytes);Digest=d32::terrain::j3::payloadHash(Payload);
             SentTx=int64(id.nextTx);++Serial;Next=0;
             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
