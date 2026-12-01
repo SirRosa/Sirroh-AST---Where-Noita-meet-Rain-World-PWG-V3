@@ -39,7 +39,7 @@ public:
         return player==remote_.player&&generation==remote_.generation&&key==remote_.capsule;
     }
     bool begin(Coordinator& clock,JointRuntime& runtime,uint64_t player,uint64_t generation,Key key){
-        if(!isRemote(player,generation,key))return false;
+        if(!runtime.ownsClock(clock)||!isRemote(player,generation,key))return false;
         if(phase_==MembershipPhase::Departing||phase_==MembershipPhase::HostOnly)return true;
         const auto* w=runtime.authorityWorld();
         if(phase_!=MembershipPhase::Pair||!clock.healthy()||!w||w->tick()!=clock.tick()||
@@ -49,7 +49,7 @@ public:
         phase_=MembershipPhase::Departing;return true;
     }
     bool finish(const Coordinator& clock,const JointRuntime& runtime){
-        if(phase_!=MembershipPhase::Departing)return false;
+        if(!runtime.ownsClock(clock)||phase_!=MembershipPhase::Departing)return false;
         const auto* w=runtime.authorityWorld();
         if(!clock.healthy()||!w||clock.tick()!=before_+1||w->tick()!=clock.tick()||
            w->rev()<=revision_||w->highWater()<high_||

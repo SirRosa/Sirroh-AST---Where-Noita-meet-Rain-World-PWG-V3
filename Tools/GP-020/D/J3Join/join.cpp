@@ -382,4 +382,57 @@ static void trustedBinding(){
     check("timed-out connection and stale actor generation never regain gameplay",!binding.reserve(next,t+seconds(132))&&!binding.gameplayIdentity(late)&&
           !binding.install(late,singleton(f,m),1,1,t+seconds(132))&&!binding.cancel(next));
 }
-int main(){try{intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+
+static void dormantCorrectionBoundary(){
+    Fixture f;
+    check("dormant authority fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();
+    Fixture foreign;
+    check("foreign same epoch runtime fixture",foreign.init()&&foreign.step(60));
+    auto hash=f.w.stateHash(),otherHash=foreign.w.stateHash();
+    check("wrong native coordinator cannot begin membership or alter either world",
+          !m.begin(*foreign.clock,*f.runtime,old.player,old.generation,old.capsule)&&
+          m.phase()==Phase::Pair&&f.w.stateHash()==hash&&foreign.w.stateHash()==otherHash);
+    check("actual remote queues retire and closes topology transition",m.begin(*f.clock,*f.runtime,old.player,old.generation,old.capsule)&&!f.clock->topologyStable()&&f.step(1));
+    check("foreign finish cannot close or complete real departure",!m.finish(*foreign.clock,*f.runtime)&&m.phase()==Phase::Departing);
+    check("correct owner completes retirement",m.finish(*f.clock,*f.runtime)&&f.clock->topologyStable()&&
+          gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    const auto exp=JA::expect(*f.runtime);
+    const c::Participant p{old.player,old.generation+1,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    check("admit exact dormant key",exp&&JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*exp,p,shape,f.ev)==JR::Admitted);
+    check("all topology transitions gated during dormancy",f.clock->admissionPending()&&!f.clock->topologyStable());
+    const auto at=f.w.tick();
+    hash=f.w.stateHash();auto ev=f.ev;
+    check("host cannot be retired to leave uninstalled capsule as authority",
+          !f.clock->queueRetire(host.capsule)&&!f.session->retire(at,{host.capsule},f.ev)&&
+          f.w.stateHash()==hash&&f.ev==ev);
+    Frame forged{host.capsule.epoch,at+1,f.w.rev(),{{host.capsule,0,0,false},{p.capsule,100,200,true}},{}};
+    check("direct session input cannot bypass dormant coordinator",!f.session->advance(forged)&&f.w.tick()==at&&f.w.stateHash()==hash);
+    check("actual common clock runs neutral dormant input",f.step(3));
+    const auto first=at+1;
+    const auto last=f.w.tick();
+    hash=f.w.stateHash();
+    check("historical correction cannot inject dormant input",!f.session->correct(first,{p.capsule,100,200,true})&&f.w.stateHash()==hash);
+    const c::Roster pair{host,p};
+    auto receipt=JA::offer(m,*f.runtime,*f.clock,live(f,pair),1);
+    check("actual current pair offered",bool(receipt));
+    const auto& id=exp->bound->id.content;
+    j::Request req;req.key=id.request;req.key.id=1;req.authorityPlayer=host.player;req.intentTick=f.w.tick();req.baseTransaction=id.nextTx;
+    check("lower level terrain owner also refuses during native join",f.runtime->submit(req).code==j::Code::Busy&&!f.runtime->busy()&&f.runtime->bundle()->bound==exp->bound);
+    check("authentic install opens topology only after native owner finalization",JA::finalize(m,*f.runtime,*f.clock,gate,live(f,pair),{{p.player,p.generation,p.capsule},1,id.nextTx})&&
+          !f.clock->admissionPending()&&f.clock->topologyStable()&&m.phase()==Phase::Pair);
+    check("post-ACK replay cannot retrospectively authorize pre-ACK movement",
+          !f.session->correct(first,{p.capsule,100,0,true})&&!f.session->correct(last,{p.capsule,0,200,true})&&f.w.stateHash()==hash);
+    check("actual activated native input runs only from next common frame",
+          f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Accepted&&f.step(1));
+    check("valid post-ACK correction remains possible",
+          f.session->correct(last+1,{p.capsule,0,0,false})&&f.session->healthy()&&f.w.tick()==last+1);
+    Input observed;
+    check("replayed pre-ACK interval remains neutral",
+          f.session->recordedInput(first,p.capsule,observed)&&observed==Input{p.capsule,0,0,false}&&
+          !f.session->correct(last,{p.capsule,100,0,true}));
+}
+int main(){try{intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}

@@ -136,6 +136,7 @@ public:
         if(!healthy()||!interactive()||!clock_||!bundle()||r.intentTick>clock_->tick()||
            r.key.domainEpoch!=bundle()->bound->id.content.request.domainEpoch||!r.authorityPlayer)
             return {j::Code::NotReady,{}};
+        if(clock_->admissionPending())return {j::Code::Busy,{}};
         try{
             auto result=field_->submit(r);
             if(result.code==j::Code::Pending&&!request_){

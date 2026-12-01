@@ -22,14 +22,12 @@ class Coordinator {
     static constexpr int64_t FutureWindow=2;
     std::map<int64_t,std::vector<Input>> inbox;
     std::vector<Key> departures;
-    std::optional<Key> dormantJoin;
     std::vector<UsedInput> used;
     uint64_t missingCount=0;
     bool closed=false;
     bool member(Key k)const{return std::find(session.members().begin(),session.members().end(),k)!=session.members().end();}
     bool activateJoined(Key k){
-        if(!healthy()||!dormantJoin||*dormantJoin!=k||!member(k)||!departures.empty())return false;
-        dormantJoin.reset();return true;
+        return healthy()&&member(k)&&departures.empty()&&session.activateJoined(k);
     }
     void discard(Key k){for(auto& [f,inputs]:inbox)std::erase_if(inputs,[&](auto& i){return i.pawn==k;});}
 public:
@@ -42,7 +40,11 @@ public:
     bool healthy()const{return !closed&&session.healthy();}
     uint64_t missing()const{return missingCount;}
     const std::vector<UsedInput>& lastUsed()const{return used;}
-    bool admissionPending(Key k)const noexcept{return dormantJoin&&*dormantJoin==k;}
+    bool admissionPending(Key k)const noexcept{return session.admissionPending(k);}
+    bool admissionPending()const noexcept{return session.admissionPending();}
+    // For future topology/rig owner transitions: no membership boundary may
+    // be interleaved with an uninstalled native join or queued retirement.
+    bool topologyStable()const noexcept{return healthy()&&!admissionPending()&&departures.empty();}
     // Commands are immutable once accepted; same duplicate is idempotent.
     // A conflicting duplicate is rejected without replacing the first command.
     SubmitResult submit(int64_t f,Input in){
@@ -56,7 +58,7 @@ public:
         v.push_back(in);return SubmitResult::Accepted;
     }
     bool queueRetire(Key k){
-        if(!healthy()||!member(k))return false;
+        if(!healthy()||!member(k)||(admissionPending()&&!admissionPending(k)))return false;
         if(std::find(departures.begin(),departures.end(),k)!=departures.end())return true;
         if(departures.size()+1>=session.members().size())return false;
         departures.push_back(k);return true;
@@ -64,8 +66,7 @@ public:
     // Authorized admission at a completed boundary. Call only from the
     // domain owner, with actual validated source pose/identity. History is rebased.
     bool join(const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit* permit=nullptr){
-        if(!healthy()||!departures.empty()||dormantJoin||!session.join(session.tick(),a,events,permit))return false;
-        if(permit)dormantJoin=a.key; // neutral until owner-matched installation ACK
+        if(!topologyStable()||!session.join(session.tick(),a,events,permit))return false;
         used.clear();return true;
     }
     // The global NP service calls this once per fixed output frame AFTER
@@ -77,7 +78,7 @@ public:
         if(!healthy()||native!=nextNative())return false;
         if(!departures.empty()){
             if(!session.retire(session.tick(),departures,lifecycleEvents))return false;
-            for(auto k:departures){discard(k);if(admissionPending(k))dormantJoin.reset();}
+            for(auto k:departures)discard(k);
             if(probes)std::erase_if(*probes,[&](auto& p){return std::find(departures.begin(),departures.end(),p.a)!=departures.end()||std::find(departures.begin(),departures.end(),p.b)!=departures.end();});
             departures.clear();
         }
@@ -99,7 +100,7 @@ public:
     }
     bool seal(std::vector<Event>& events){
         if(!healthy()||!session.seal(session.tick(),events))return false;
-        inbox.clear();departures.clear();dormantJoin.reset();used.clear();closed=true;return true;
+        inbox.clear();departures.clear();used.clear();closed=true;return true;
     }
 };
 }
