@@ -1,6 +1,6 @@
 #include "WorldField/PWGv3TerrainPreviewA2.h"
 #include "WorldField/RasterA2.h"
-#include "PWGv3SandboxGameMode.h"
+#include "WorldField/PWGv3TerrainA3GameMode.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -42,7 +42,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     int32 MaxChunks, int64 MaxPixels, FString& Reason)
 {
     if (!IsInGameThread()) { Reason=TEXT("game_thread_required"); return false; }
-    if (!APWGv3SandboxGameMode::IsIsolatedSandbox(Owner.GetWorld(),Reason)) return false;
+    if (!APWGv3TerrainA3GameMode::IsIsolatedPreview(Owner.GetWorld(),Reason)) return false;
     if (BoundOwner.IsValid() && BoundOwner.Get()!=&Owner) { Reason=TEXT("owner_mismatch"); return false; }
     InvalidateIfStale(Field);
     if (!(Field.currentOrigin()==Origin)) { Reason=TEXT("stale_origin"); return false; }
