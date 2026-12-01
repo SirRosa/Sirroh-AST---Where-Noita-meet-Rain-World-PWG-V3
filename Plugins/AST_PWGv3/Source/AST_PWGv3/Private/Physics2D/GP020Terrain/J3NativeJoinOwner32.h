@@ -24,10 +24,10 @@ template<class Handle> class NativeJoinOwner final {
     std::unique_ptr<PeerBinding> binding_;
     std::optional<BoundConnection> host_,remote_;
     std::optional<JoinTransfer> transfer_;
-    bool closed_=false,capabilityClaimed_=false;
+    bool closed_=false,capabilityClaimed_=false,directPolicyUsed_=false;
     bool epochOpen()const noexcept{return !closed_&&runtime_.healthy()&&membership_.phase()!=MembershipPhase::Closed;}
     bool claimCapabilityOwner()noexcept{
-        if(!epochOpen()||capabilityClaimed_)return false;
+        if(!epochOpen()||capabilityClaimed_||directPolicyUsed_||membership_.phase()!=MembershipPhase::Pair||!host_||!remote_)return false;
         capabilityClaimed_=true;return true;
     }
     bool hostMatches(const Objects& actualHost)const{
@@ -158,6 +158,7 @@ public:
     // reservations must pass that one policy gate for this epoch.
     std::optional<Reservation> reserve(const Proof& proof,const Objects& actualHost,Clock::time_point now=Clock::now()){
         if(capabilityClaimed_)return {};
+        directPolicyUsed_=true; // no mid-epoch migration from another identity policy
         return reserveVerified(proof,actualHost,now);
     }
 private:

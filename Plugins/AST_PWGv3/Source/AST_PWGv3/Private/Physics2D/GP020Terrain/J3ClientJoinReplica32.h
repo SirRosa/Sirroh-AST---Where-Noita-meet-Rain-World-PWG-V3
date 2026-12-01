@@ -4,16 +4,28 @@
 // The caller of alignAuthority must still verify actual Mover/NP frame/pose
 // as in the existing adapter; portable tests exercise the lower-level seam.
 #pragma once
-#include "J3AdmissionProjection32.h"
+#include "J3VersionedAdmission32.h"
 #include "J3ReplicaDomain32.h"
 namespace d32::terrain::j3 {
 template<class Handle> class ClientJoinReplica final {
     using Witness=ClientAdmissionWitness<Handle>;
+    const RejoinWorld world_;
     AdmissionProjection projection_;
     const Witness pins_;
     ClientReplica replica_;
     std::optional<Roster> shapePins_;
     bool closed_=false;
+    bool stampMatches(const wire::GeometryStamp& stamp)const noexcept{
+        return stamp.world==uint64_t(world_.world)&&stamp.fieldEpoch==uint64_t(world_.fieldEpoch);
+    }
+    bool packetMatches(const wire::Packet& p)const noexcept{
+        return stampMatches(p.geometry)&&p.seed.epoch==uint64_t(world_.domainEpoch)&&npSeedFits(p.seed,1);
+    }
+    static AdmissionProjection checkedProjection(const RejoinAdmissionGate<Handle>& gate,const RejoinWorld& actualWorld,const Witness& actual){
+        if(!gate.observed(actualWorld,actual)||gate.admission().member.remoteStage!=ActorAdmissionStage::Dormant)
+            throw std::invalid_argument("J3 actual versioned dormant binding");
+        return gate.admission().member;
+    }
     bool rosterMatches(const Roster& roster)const noexcept{
         if(roster[0].player==roster[1].player)return false;
         for(const auto& expected:{projection_.host,projection_.remote}){
@@ -41,16 +53,16 @@ template<class Handle> class ClientJoinReplica final {
     // packet or a cached prior sample. Once constructed, loss or replacement
     // of an actor/descriptor is terminal for this replica. A future adapter
     // must wait for initial replication completeness BEFORE constructing it.
-    bool actorBoundary(const Witness& actual,const Roster& roster)noexcept{
+    bool actorBoundary(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
         if(closed_)return false;
-        if(!actual.host.valid()||!actual.remote.valid()||!pins_.sameActors(actual)||
+        if(actualWorld!=world_||!actual.host.valid()||!actual.remote.valid()||!pins_.sameActors(actual)||
            !rosterMatches(roster)||!shapeMatches(roster)){
             closeMembership();return false;
         }
         return true;
     }
-    bool observed(const Witness& actual,const Roster& roster)noexcept{
-        if(!actorBoundary(actual,roster))return false;
+    bool observed(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
+        if(!actorBoundary(actualWorld,actual,roster))return false;
         if(actual.matches(projection_))return true;
         // A valid active observation may arrive before its separate
         // activation call. Wait, without exposing dormant gameplay.
@@ -59,73 +71,75 @@ template<class Handle> class ClientJoinReplica final {
         if(projection_.remoteStage==ActorAdmissionStage::Active)closeMembership();
         return false;
     }
-    bool active(const Witness& actual,const Roster& roster)noexcept{
-        return observed(actual,roster)&&projection_.remoteStage==ActorAdmissionStage::Active;
+    bool active(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
+        return observed(actualWorld,actual,roster)&&projection_.remoteStage==ActorAdmissionStage::Active;
     }
 public:
-    ClientJoinReplica(AdmissionProjection dormant,const Witness& actual,std::unique_ptr<f::a2::J1RenderOwner> renderer,bool portableMock=false):
-        projection_(dormant),pins_(actual),replica_(uint64_t(dormant.remote.player),std::move(renderer),portableMock,true){
-        if(dormant.remoteStage!=ActorAdmissionStage::Dormant||!actual.matches(dormant))
-            throw std::invalid_argument("J3 actual dormant actor binding");
-    }
+    ClientJoinReplica(const RejoinAdmissionGate<Handle>& gate,const RejoinWorld& actualWorld,const Witness& actual,
+                      std::unique_ptr<f::a2::J1RenderOwner> renderer,bool portableMock=false):
+        world_(gate.admission().world),projection_(checkedProjection(gate,actualWorld,actual)),pins_(actual),
+        replica_(uint64_t(projection_.remote.player),std::move(renderer),portableMock,true){}
     ClientJoinReplica(const ClientJoinReplica&)=delete;
     ClientJoinReplica& operator=(const ClientJoinReplica&)=delete;
     ClientJoinReplica(ClientJoinReplica&&)=delete;
     ClientJoinReplica& operator=(ClientJoinReplica&&)=delete;
     void closeMembership()noexcept{closed_=true;replica_.suspend();}
-    j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const Witness& actual,const Roster& roster){
-        if(!observed(actual,roster))return j::Code::Stale;
+    j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!observed(actualWorld,actual,roster))return j::Code::Stale;
         auto p=wire::decode(receipt);
-        if(!p||!npSeedFits(p->seed,1))return j::Code::Invalid;
+        if(!p||!packetMatches(*p)||!verified||!verified->bound())return j::Code::Invalid;
+        const auto& id=verified->bound()->id.content.request;
+        if(id.world!=uint64_t(world_.world)||id.fieldEpoch!=uint64_t(world_.fieldEpoch)||id.domainEpoch!=uint64_t(world_.domainEpoch))return j::Code::Invalid;
         const auto result=replica_.stage(std::move(verified),receipt,roster);
         if(result==j::Code::Pending&&!shapePins_)shapePins_=roster;
         return result;
     }
-    j::Code pump(const Witness& actual,const Roster& roster){
-        if(!observed(actual,roster))return j::Code::Stale;
+    j::Code pump(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!observed(actualWorld,actual,roster))return j::Code::Stale;
         return replica_.pump(roster);
     }
-    bool presentationReady(const Witness& actual,const Roster& roster)noexcept{
-        return observed(actual,roster)&&replica_.presentationReady();
+    bool presentationReady(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
+        return observed(actualWorld,actual,roster)&&replica_.presentationReady();
     }
     j::BoundLease bound()const noexcept{return replica_.committedBound();}
-    bool activate(const AdmissionProjection& next,const Witness& actual,const Roster& roster){
-        if(!actorBoundary(actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant||
-           !replica_.presentationReady()||next.activationFrame<replica_.confirmedFrame()||
-           !pins_.acceptsActivation(projection_,next,actual))return false;
-        projection_=next;return true;
+    bool activate(const RejoinAdmission& next,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!actorBoundary(actualWorld,actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant||
+           next.profile!=SessionRejoinProfile||next.world!=world_||!next.valid()||
+           !replica_.presentationReady()||next.member.activationFrame<replica_.confirmedFrame()||
+           !pins_.acceptsActivation(projection_,next.member,actual))return false;
+        projection_=next.member;return true;
     }
-    bool alignAuthority(std::span<const uint8_t> bytes,const Witness& actual,const Roster& roster){
-        if(!active(actual,roster)||!replica_.presentationReady())return false;
+    bool alignAuthority(std::span<const uint8_t> bytes,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!active(actualWorld,actual,roster)||!replica_.presentationReady())return false;
         auto p=wire::decode(bytes);
-        if(!p||p->seed.frame<=projection_.activationFrame||!npSeedFits(p->seed,1))return false;
+        if(!p||p->seed.frame<=projection_.activationFrame||!packetMatches(*p))return false;
         return replica_.alignAuthority(bytes,roster);
     }
-    bool interactive(const Witness& actual,const Roster& roster)noexcept{
-        return active(actual,roster)&&replica_.interactive();
+    bool interactive(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
+        return active(actualWorld,actual,roster)&&replica_.interactive();
     }
-    const topology::Seed* gameplay(const Witness& actual,const Roster& roster){
-        return interactive(actual,roster)?replica_.gameplay(roster):nullptr;
+    const topology::Seed* gameplay(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        return interactive(actualWorld,actual,roster)?replica_.gameplay(roster):nullptr;
     }
-    bool advance(const Input& input,const Witness& actual,const Roster& roster){
-        const auto* current=gameplay(actual,roster);
+    bool advance(const Input& input,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        const auto* current=gameplay(actualWorld,actual,roster);
         return current&&npSeedFits(*current,1)&&replica_.advance(input,roster);
     }
-    bool alignExact(std::span<const uint8_t> bytes,const Witness& actual,const Roster& roster){
-        if(!interactive(actual,roster))return false;
+    bool alignExact(std::span<const uint8_t> bytes,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!interactive(actualWorld,actual,roster))return false;
         auto p=wire::decode(bytes);
-        return p&&p->seed.frame>projection_.activationFrame&&replica_.alignExact(bytes,roster);
+        return p&&packetMatches(*p)&&p->seed.frame>projection_.activationFrame&&replica_.alignExact(bytes,roster);
     }
-    bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const Witness& actual,const Roster& roster){
-        return interactive(actual,roster)&&frame>projection_.activationFrame&&replica_.restore(frame,stamp,roster);
+    bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        return interactive(actualWorld,actual,roster)&&stampMatches(stamp)&&frame>projection_.activationFrame&&replica_.restore(frame,stamp,roster);
     }
-    bool confirmExact(std::span<const uint8_t> bytes,const Witness& actual,const Roster& roster){
-        if(!interactive(actual,roster))return false;
+    bool confirmExact(std::span<const uint8_t> bytes,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!interactive(actualWorld,actual,roster))return false;
         auto p=wire::decode(bytes);
-        return p&&p->seed.frame>projection_.activationFrame&&replica_.confirmExact(bytes,roster);
+        return p&&packetMatches(*p)&&p->seed.frame>projection_.activationFrame&&replica_.confirmExact(bytes,roster);
     }
-    ContactView ground(Key key,const Witness& actual,const Roster& roster){
-        return interactive(actual,roster)?replica_.ground(key,roster):ContactView{};
+    ContactView ground(Key key,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        return interactive(actualWorld,actual,roster)?replica_.ground(key,roster):ContactView{};
     }
 };
 }
