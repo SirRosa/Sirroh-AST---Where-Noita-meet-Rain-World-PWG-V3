@@ -1,0 +1,23 @@
+name: GP-020 Hybrid Pendulum
+on:
+  push:
+    branches: [work/gp-020-pendulum-hybrid]
+    paths: ['Tools/GP-020/D/HybridPendulum/**', '.github/workflows/gp-020-pendulum-hybrid.yml']
+permissions:
+  contents: read
+jobs:
+  hybrid:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-020/D/HybridPendulum -B hybrid-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build hybrid-build --config Release --target hybrid --parallel 2
+      - run: ctest --test-dir hybrid-build -C Release -V
