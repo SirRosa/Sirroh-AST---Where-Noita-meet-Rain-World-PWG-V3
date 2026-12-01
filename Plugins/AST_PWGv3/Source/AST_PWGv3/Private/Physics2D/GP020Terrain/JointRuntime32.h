@@ -98,6 +98,12 @@ public:
     std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_?boundary_->committed():nullptr;}
     bool interactive()const noexcept{return boundary_&&bool(boundary_->activeForGameplay());}
     bool busy()const noexcept{return request_.has_value();}
+    bool readyForCommit()const noexcept{return renderReady_&&content_&&token_;}
+    std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
+    bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
+        uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
+        return healthy()&&boundary_&&boundary_->recordViewport(target,serial,requestFrame,captureFrame,bottom,thickness,half,plan,pixels);
+    }
     // Authority supplies validated player ID, request tick and exact cell
     // stamps; never accepts a remote client geometry packet or mutable root.
     j::Outcome submit(const j::Request& r){
@@ -123,6 +129,12 @@ public:
         }else if(candidate&&result.code!=j::Code::Pending&&result.code!=j::Code::NotReady){
             // JointBoundary already discarded the rejected token; drop only our lease.
             token_.reset();content_.reset();request_.reset();renderReady_=false;
+            // Negative real-render probe requires fresh evidence of retained old
+            // floor, not reuse of the previously accepted viewport receipt.
+            if(boundary_->viewportTarget()){
+                boundary_->viewportReceipt_.reset();waitingDisplay_=true;displayDeadline_=Time::now()+Timeout;
+                result.interactive=false;
+            }
         }
         last_=result.code;
         if(!result.stepped||!boundary_->healthy()){fail();result.code=j::Code::Poisoned;}

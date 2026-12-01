@@ -2,6 +2,7 @@
 // No UObject, extra FieldStore, extra clock, network transport or GPU proof.
 #pragma once
 #include "TerrainBoundary32.h"
+#include "JointViewportWitness32.h"
 #include "Integration/GP020GP030J1.h"
 #include "../GP020Wire/TopologyWire32.h"
 
@@ -25,7 +26,11 @@ struct ActiveBundle {
     std::vector<Key> keys;
 };
 struct JointStep {j::Code code=j::Code::NotReady;bool stepped=false,committed=false,interactive=false;};
+class JointRuntime;
 class JointBoundary final {
+    friend class JointRuntime;
+    std::optional<viewport::Receipt> viewportReceipt_;
+    uint64_t viewportSerial_=0;
     Coordinator& clock;Session& session;World& w;
     j::IFieldOwner& fieldOwner;j::IRenderOwner& renderOwner;
     j::Root initial;
@@ -246,7 +251,7 @@ class JointBoundary final {
             std::erase_if(w.pending,[&](auto e){return e.frame<=w.frame;});
             w.confirmed=w.frame;w.history.swap(hist);w.bytes=bytes;
             session.confirmed=w.frame;session.journal.clear();clock.used.clear();
-            active_.swap(publish);events.swap(out);
+            active_.swap(publish);viewportReceipt_.reset();events.swap(out);
             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
         }catch(...){return reject(j::Code::Invalid);}
@@ -268,8 +273,27 @@ public:
         const auto observed=renderOwner.observeCommitted();
         if(observed.code!=j::Code::Ok||!observed.committed||!(*observed.committed==active_->bound->id))return {};
         if(active_->render.evidence==j::RenderEvidence::PortableMock&&observed.evidence==j::RenderEvidence::PortableMock)return active_;
+        // A's ResourcesReady is not pixel evidence. The D-owned J2 observer
+        // must independently validate a real capture of this exact bound lease.
+        if(observed.evidence==j::RenderEvidence::ResourcesReady&&viewportReceipt_&&viewport::matches(*viewportReceipt_,{active_->bound,observed.submittedFrame}))return active_;
         return observed.evidence==j::RenderEvidence::DisplayedFrame&&observed.displayedFrame?active_:nullptr;
     }
+private:
+    std::optional<viewport::Target> viewportTarget()const noexcept{
+        if(!active_||closed||staging||active_->render.evidence!=j::RenderEvidence::ResourcesReady)return {};
+        auto o=renderOwner.observeCommitted();
+        if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||!o.committed||!(*o.committed==active_->bound->id)||!o.submittedFrame)return {};
+        return viewport::Target{active_->bound,o.submittedFrame};
+    }
+    bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
+        uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
+        auto current=viewportTarget();if(!current||!viewport::same(*current,target)||serial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
+        auto l=viewport::layout(target.bound,bottom,thickness,half);if(!l)return false;
+        viewportSerial_=serial;auto result=viewport::verify(plan,l->removed,pixels);
+        if(!result.pass)return false;
+        viewportReceipt_=viewport::Receipt{target,captureFrame,serial,result};return true;
+    }
+public:
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
         if(!lease||lease!=activeForGameplay())return {};
         auto it=std::find_if(lease->features.begin(),lease->features.end(),[&](const auto& f){return f.feature==feature;});
