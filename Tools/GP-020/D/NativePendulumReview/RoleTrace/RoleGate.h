@@ -18,6 +18,7 @@ enum class ClientActionPolicy : uint8_t { Unreviewed, AuthorityOnlyChildren, Mir
 // or treat missing upper channels as Ignore. This remains a portable oracle.
 using ChannelMask = uint64_t;
 enum class FilterLayout : uint8_t { Unverified, UE58_Channel64 };
+enum class FilterApplicability : uint8_t { Unverified, NonPrimitive, Primitive64 };
 constexpr uint32_t ChannelCount=64;
 constexpr ChannelMask AllChannels=~ChannelMask{0};
 constexpr ChannelMask Pawn=ChannelMask{1}<<2, PhysicsBody=ChannelMask{1}<<5, Parkour=ChannelMask{1}<<17;
@@ -35,6 +36,8 @@ struct SpecPart {
     bool generateOverlap=false;
     // localAuthority is an observed UE actor role, not the domain authority.
     bool localAuthority=false;
+    // Independently reviewed exact native class; do not infer applicability from slot name.
+    FilterApplicability filters=FilterApplicability::Unverified;
     bool operator==(const SpecPart&)const=default;
 };
 struct ObservedPart {
@@ -75,6 +78,10 @@ inline bool validSpec(const RoleSpec& s){
         if(p.slot.empty()||p.exactClass.empty()||p.templateFingerprint.empty()||
            p.objectChannel>=ChannelCount||!seen.insert(p.slot).second||
            (p.blocks&p.overlaps))return false;
+        if(p.filters!=FilterApplicability::NonPrimitive&&p.filters!=FilterApplicability::Primitive64)return false;
+        if(p.filters==FilterApplicability::NonPrimitive&&(p.objectChannel||p.blocks||p.overlaps||p.generateOverlap))return false;
+        if(p.kind==Kind::Actor&&p.filters!=FilterApplicability::NonPrimitive)return false;
+        if((p.kind==Kind::Root||p.kind==Kind::Trigger||p.kind==Kind::Grip)&&p.filters!=FilterApplicability::Primitive64)return false;
         if(p.parent.empty()){
             if(p.kind!=Kind::Actor||(p.slot!="payload"&&p.slot!="pendulum")||
                !top.insert(p.slot).second||
@@ -129,7 +136,8 @@ inline bool stageMatches(const RoleSpec& s,const RoleObservation& o){
     // Canonical parent-first manifest; order is checked, never accepted on counts alone.
     for(size_t i=0;i<s.parts.size();++i){
         auto& p=o.parts[i];
-        if(p.observedChannels!=AllChannels||!(p.identityAndFilter==s.parts[i])||p.collision!=Collision::None||
+        const auto required=s.parts[i].filters==FilterApplicability::Primitive64?AllChannels:ChannelMask{0};
+        if(p.observedChannels!=required||!(p.identityAndFilter==s.parts[i])||p.collision!=Collision::None||
            p.nativeSim||p.nativeConstraint||p.movementWriter||p.nativeIntent||
            p.legacyCallback||p.registeredBeforeGuard)return false;
     }
