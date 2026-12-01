@@ -23,7 +23,7 @@ class FReplica final {
     Codec::Lease Verified;
     C::TransferId Transfer;
     d32::wire::Bytes Latest;
-    uint64_t LatestFrame=0,LatestTx=0;
+    uint64_t LatestFrame=0,LatestTx=0,TransferSerial=0;
     Clock::time_point Deadline{};
     bool bClosed=false,bSnapshot=true;
     void Close()noexcept{bClosed=true;if(Domain)Domain->suspend();Verified={};Latest.clear();}
@@ -54,8 +54,10 @@ public:
         if(!IsInGameThread()||!Healthy())return false;
         auto p=d32::wire::decode(Bytes);
         if(!p||p->geometry.world!=Channel.world||p->geometry.fieldEpoch!=Channel.fieldEpoch||
-           p->seed.epoch!=Channel.domainEpoch||!C::matchesRoster(p->seed,Roster,Channel.player)||
-           p->seed.frame<LatestFrame||p->geometry.transaction<LatestTx)return false;
+           p->seed.epoch!=Channel.domainEpoch||!C::matchesRoster(p->seed,Roster,Channel.player))return false;
+        // Historical NP corrections are not the newest transfer receipt.
+        if(p->seed.frame<LatestFrame)return p->geometry.transaction<=LatestTx;
+        if(p->geometry.transaction<LatestTx)return false;
         if(p->seed.frame==LatestFrame&&LatestFrame&&
            (Latest.size()!=Bytes.size()||!std::equal(Bytes.begin(),Bytes.end(),Latest.begin())))return false;
         Latest.assign(Bytes.begin(),Bytes.end());LatestFrame=p->seed.frame;LatestTx=p->geometry.transaction;
@@ -71,7 +73,10 @@ public:
         if(Work||Verified||Domain->busy())return S::Busy;
         auto status=Assembly.accept(Header,Bytes);
         if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
-        if((status==S::Pending||status==S::Complete)&&(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx))Domain->suspend();
+        if(status==S::Pending||status==S::Complete){
+            TransferSerial=Header.id.serial;
+            if(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx)Domain->suspend();
+        }
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         auto inspect=Domain->inspectField(*payload);
@@ -91,7 +96,10 @@ public:
         return S::Complete;
     }
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
-    void PermitSnapshot()noexcept{bSnapshot=true;Domain->suspend();}
+    void PermitSnapshot()noexcept{bSnapshot=true;Assembly.discard();Verified={};Domain->suspend();}
+    uint64_t Serial()const noexcept{return TransferSerial;}
+    uint64_t InstalledSerial()const noexcept{return Interactive()&&Bound()&&Bound()->id.content.nextTx==Transfer.transaction?Transfer.serial:0;}
+    uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
     J::Code Pump(const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
         if(Assembly.expire()){bSnapshot=true;Domain->suspend();}
@@ -119,9 +127,16 @@ public:
         if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){bSnapshot=true;return result;}
         return result;
     }
-    C::Receive Reconcile(std::span<const uint8_t> Bytes,const C::Roster& Roster){
-        if(!Authority(Bytes,Roster)||!Interactive())return C::Receive::WaitingGeometry;
-        return Domain->receive(Bytes,Roster);
+    bool Align(std::span<const uint8_t> Bytes,const C::Roster& Roster,bool bAuthority){
+        if(bAuthority&&!Authority(Bytes,Roster))return false;
+        if(!Interactive())return false;
+        auto p=d32::wire::decode(Bytes);
+        if(!p||!Bound()||p->geometry.transaction!=Bound()->id.content.nextTx||p->geometry.transaction!=LatestTx)return false;
+        if(bAuthority){
+            const auto outcome=Domain->receive(Bytes,Roster);
+            if(outcome==C::Receive::Rejected||outcome==C::Receive::WaitingGeometry||outcome==C::Receive::NeedSnapshot)return false;
+        }
+        return Domain->alignExact(Bytes,Roster);
     }
     const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
