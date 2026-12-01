@@ -30,6 +30,7 @@ int main(){
     check("legacy native identity cannot admit hybrid world",!AuthorityReceipt::capture(clock,old,256));
     auto replica=FrozenDomain::fromAuthority(*seed);check("existing reconstructed complete domain",bool(replica));if(!replica)return 1;
     float c1=0,c2=0,rc1=0,rc2=0,delta=0,closure=0;bool ok=true;std::vector<Event> ev;
+    float gripOmega=0,gripPosError=0,gripVelError=0;size_t gripMovingSamples=0;bool gripSamplesValid=true;
     for(uint64_t f=1;f<=90;++f){
         Input a{k(2),f<=65?350.f:0.f,0,f<=65},b{k(3),f<=65?-350.f:0.f,0,f<=65};
         auto n=clock.nextNative();
@@ -37,6 +38,23 @@ int main(){
            !clock.advance(n,ev)||!replica->step(f,{a,b})){ok=false;break;}
         reg.members[0].last=a;reg.members[0].lastCommand=f;
         reg.members[1].last=b;reg.members[1].lastCommand=f;
+        const auto actual=w.pose(k(12));
+        gripOmega=std::max(gripOmega,std::abs(actual.omega));
+        if(std::abs(actual.omega)>.05f){
+            auto live=AuthorityReceipt::capture(clock,reg,257);
+            if(!live){gripSamplesValid=false;}
+            else for(uint8_t slot=0;slot<2;++slot){
+                auto obs=observeGrip(d,*live,id(*live),Assembly::HybridPendulum,GripKey{d.group,d.generation,d.feature,k(12),slot});
+                const auto native=w.nativeBody(k(12));
+                const auto worldPoint=b2Body_GetWorldPoint(native,meters(gripLocal(d)[slot]));
+                const auto pos=cm(worldPoint);
+                const auto vel=cm(b2Body_GetWorldPointVelocity(native,worldPoint));
+                if(!obs){gripSamplesValid=false;continue;}
+                gripPosError=std::max(gripPosError,std::hypot(obs->position.x-pos.x,obs->position.z-pos.z));
+                gripVelError=std::max(gripVelError,std::hypot(obs->pointVelocity.x-vel.x,obs->pointVelocity.z-vel.z));
+                ++gripMovingSamples;
+            }
+        }
         c1+=w.pair(k(2),k(12)).impulse;c2+=w.pair(k(3),k(12)).impulse;
         rc1+=replica->contact(k(2),k(12)).impulse;rc2+=replica->contact(k(3),k(12)).impulse;
         auto at=w.pose(k(12)),rt=replica->receipt().bodies.back().pose;
@@ -45,6 +63,8 @@ int main(){
     }
     std::cout<<"contacts authority="<<c1<<","<<c2<<" replica="<<rc1<<","<<rc2<<" matched_frame_max_payload_delta_cm="<<delta<<" closure_cm="<<closure<<"\n";
     check("two real portable pawns contact both domains",ok&&c1>0&&c2>0&&rc1>0&&rc2>0&&closure<=5);
+    std::cout<<"moving_grip_samples="<<gripMovingSamples<<" max_omega_radps="<<gripOmega<<" max_position_error_cm="<<gripPosError<<" max_velocity_error_cmps="<<gripVelError<<"\n";
+    check("actual rotating grip observations match solver point and velocity",gripSamplesValid&&gripMovingSamples>=2&&gripOmega>.05f&&gripPosError<=.01f&&gripVelError<=.01f);
     auto now=AuthorityReceipt::capture(clock,reg,257);
     check("actual post-step second recipient receipt",now&&now->frame==90&&now->ownPlayer==257);
     if(!now)return 1;
@@ -67,10 +87,10 @@ int main(){
         const auto g=observeGrip(d,*now,expected,Assembly::HybridPendulum,gripKey);
         const auto local=gripLocal(d)[slot];
         const auto pos=cm(b2Body_GetWorldPoint(native,meters(local)));
-        const auto vel=cm(b2Body_GetWorldPointVelocity(native,meters(local)));
+        const auto vel=cm(b2Body_GetWorldPointVelocity(native,b2Body_GetWorldPoint(native,meters(local))));
         const float errP=g?std::hypot(g->position.x-pos.x,g->position.z-pos.z):10000;
         const float errV=g?std::hypot(g->pointVelocity.x-vel.x,g->pointVelocity.z-vel.z):10000;
-        std::cout<<"actual_grip_slot="<<int(slot)<<" pos_error_cm="<<errP<<" vel_error_cmps="<<errV<<" omega="<<w.pose(k(12)).omega<<"\\n";
+        std::cout<<"actual_grip_slot="<<int(slot)<<" pos_error_cm="<<errP<<" vel_error_cmps="<<errV<<" omega="<<w.pose(k(12)).omega<<"\n";
         check("semantic grip point agrees with actual native world point",g&&errP<=.01f);
         check("semantic grip velocity agrees with actual native point velocity once",g&&errV<=.01f);
     }

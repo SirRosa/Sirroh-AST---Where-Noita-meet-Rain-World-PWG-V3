@@ -55,7 +55,7 @@ int main(){
     if(!unrelated.content)return 1;
     auto& p=*unrelated.content;
     auto result=classifyPreparedMount(a.old,p,2);
-    check("halo changes but same physical mount requires rebind not release",result==M::RebindRequired&&!reviewDetachLayout(d(),result));
+    check("halo changes but same physical mount requires rebind not release",result==M::RebindRequired&&!reviewDetachLayout(d(),a.old,p,2));
     check("pure observation leaves field base intact",a.store->read()==a.old.base&&a.store->read()->transaction()==1);
     auto stale=a.old;stale.feature.halo[0].revision++;
     check("wrong old canonical dependency rejected",classifyPreparedMount(stale,p,2)==M::Rejected);
@@ -80,9 +80,13 @@ int main(){
     if(!removal.content)return 1;
     auto loss=classifyPreparedMount(lost.old,*removal.content,2);
     check("canonical hole leaves authored mount unsupported",loss==M::MountUnsupported);
-    auto layout=reviewDetachLayout(d(),loss);
+    auto layout=reviewDetachLayout(d(),lost.old,*removal.content,2);
     check("pure detach layout keeps exact two bodies and lower hinge",layout&&layout->removedAnchor==Key{9,10}&&
           layout->removedUpper==Key{9,13}&&layout->rod==Key{9,11}&&layout->payload==Key{9,12}&&layout->lower==Key{9,14});
+    auto wrongMount=d();wrongMount.anchor.x+=10;
+    check("loss of another mount cannot propose this descriptor",!reviewDetachLayout(wrongMount,lost.old,*removal.content,2));
+    wrongMount=d();wrongMount.anchor.z-=20;
+    check("unreviewed standoff cannot propose detach",!reviewDetachLayout(wrongMount,lost.old,*removal.content,2));
     check("old witness cannot be used with unrelated prepared base",classifyPreparedMount(a.old,*removal.content,2)==M::Rejected);
     check("no field publication while review result pending",lost.store->read()==lost.old.base);
     check("actual field-only CAS commit of canonical hole",lost.store->commit(removal.content->prepared,2)==f::PublishError::None);

@@ -66,9 +66,15 @@ struct DetachLayoutReview {
 // Pure target layout proposal, no commands queued or emitted. D8 must verify
 // committed loss and choose a single common transaction + versioned 2/1
 // receipt barrier. An uncertain/rebind result can never authorize removal.
-inline std::optional<DetachLayoutReview> reviewDetachLayout(const Descriptor& d,MountDisposition result){
+inline std::optional<DetachLayoutReview> reviewDetachLayout(const Descriptor& d,const MountWitness& old,
+        const prep::Content& next,uint64_t job){
     auto l=describe(d);
-    if(!l||!d.rodContact||result!=MountDisposition::MountUnsupported)return {};
+    const auto standoff=old.surface.z-d.anchor.z;
+    // Explicit D8 CP81 horizontal underside placement policy; no arbitrary
+    // descriptor selected merely because some other mount was lost.
+    if(!l||!d.rodContact||!std::isfinite(standoff)||standoff<3||standoff>10||
+       std::abs(d.anchor.x-old.surface.x)>.01f||
+       classifyPreparedMount(old,next,job)!=MountDisposition::MountUnsupported)return {};
     return DetachLayoutReview{l->bodies[0].key,l->joints[0].key,l->bodies[1].key,l->bodies[2].key,l->joints[1].key};
 }
 }
