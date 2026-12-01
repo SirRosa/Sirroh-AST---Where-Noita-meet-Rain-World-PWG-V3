@@ -474,10 +474,26 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     FPWGv3D32SyncState D32Seed;
     const auto* D32Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
     const bool bJ1=APWGv3DynamicPlayground::J1Requested();
-    if(bJ1){
+    const bool bJ3=APWGv3DynamicPlayground::J3Requested();
+    if(bJ1&&!bJ3){
         if(M->GetWorld()->GetNetMode()!=NM_Standalone||!M->GetOwner()->HasAuthority()||D32Prior||Params.TimeStep.bIsResimulating||!Dynamic()){Deny(TEXT("j1_standalone_only"));return;}
         if(!bAuthorityWorld){
             if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("j1_initial_pose"));return;}
+            Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;return;
+        }
+    }
+    if(bJ3){
+        const auto Net=M->GetWorld()->GetNetMode();
+        if(!Dynamic()||(Net!=NM_ListenServer&&Net!=NM_Client)||
+           (D32Prior&&D32Prior->ProtocolVersion!=3)||
+           (M->GetOwner()->HasAuthority()&&Params.TimeStep.bIsResimulating)){
+            Deny(TEXT("j3_protocol_or_role"));return;
+        }
+        // No legacy K fallback, even before first replica/authority receipt.
+        // Simulated proxies use ordinary Mover NP interpolation; if asked to
+        // simulate here, retain the actual start state, never own a solver.
+        if(!bAuthorityWorld&&(!D32Prior||M->GetOwner()->GetLocalRole()!=ROLE_AutonomousProxy)){
+            if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("j3_initial_pose"));return;}
             Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;return;
         }
     }
@@ -508,7 +524,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
                !StartPose->GetLocation_WorldSpace().Equals(Capsule->GetComponentLocation(),.1)||!Diag){Deny(TEXT("d32_resync_invalid_pose"));return;}
             const double Now=FPlatformTime::Seconds();
             if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
-            if(D32Prior->LocalResyncTicks>=120||Now-Diag->D32AwaitSince>2.){Deny(TEXT("d32_authority_resync_timeout"));return;}
+            if(D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.)){Deny(TEXT("d32_authority_resync_timeout"));return;}
             Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
             auto& Held=Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>();
             Held=*D32Prior;Held.bAuthorityBundle=false;Held.bColdReseed=false;Held.LocalResyncTicks=D32Prior->LocalResyncTicks+1;
@@ -582,7 +598,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     }
 #if PWGV3_WITH_BOX2D32
     if(Diag){Diag->bD32NativeTickSeen=true;Diag->D32NativeInitialState.Reset();}
-    if(!bJ1&&(bAuthorityWorld||bD32Prediction))Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
+    if((!bJ1||bJ3)&&(bAuthorityWorld||bD32Prediction))Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
     if(bJ1&&!DynamicWorld->J1Interactive())Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
     if(DynamicWorld&&DynamicWorld->IsActive()){
         auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
