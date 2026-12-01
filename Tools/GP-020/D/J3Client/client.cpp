@@ -105,23 +105,23 @@ int run(){
     check("digest copied onto altered geometry cannot authorize it",!q1.closure->matches(forged)&&(!forgedBytes||bad.receive(*forgedBytes,roster,q1)==c::Receive::NeedSnapshot)&&!bad.ready());
     c::Roster wrong=roster;wrong[1].generation=2;
     check("mismatched actual roster generation rejected",client.receive(*b1,wrong,q1)==c::Receive::Rejected&&!client.ready());
-    check("missing initial field requires full snapshot",client.receive(*b1,roster,{})==c::Receive::NeedSnapshot&&!client.advance({k(2),0,0,false}));
+    check("missing initial field requires full snapshot",client.receive(*b1,roster,{})==c::Receive::NeedSnapshot&&!client.advance({k(2),0,0,false},roster,q1));
     auto deltaOnly=q1;deltaOnly.kind=c::FieldInstall::Delta;
     check("initial delta cannot stand in for full snapshot",client.receive(*b1,roster,deltaOnly)==c::Receive::NeedSnapshot&&!client.ready());
     check("exact snapshot and two capsules install",client.receive(*b1,roster,q1)==c::Receive::Reseeded&&client.ready()&&client.frames()==1);
     check("exact duplicate is idempotent",client.receive(*b1,roster,q1)==c::Receive::Duplicate&&client.frames()==1);
     check("second recipient-specific client initial gate",gapClient.receive(*b1,roster,q1)==c::Receive::Reseeded);
-    bool steps=true;for(int i=0;i<6;++i)steps&=client.advance({k(2),0,0,false});
+    bool steps=true;for(int i=0;i<6;++i)steps&=client.advance({k(2),0,0,false},roster,q1);
     check("one persistent domain advances and records history",steps&&client.frames()==7&&client.receipt()->frame==p1->seed.frame+6);
     auto futureFrame=client.receipt()->frame;
-    check("local rollback uses exact active geometry only",client.restoreLocal(futureFrame-3,p1->geometry)&&client.receipt()->frame==futureFrame-3);
+    check("local rollback uses exact active geometry only",client.restoreLocal(futureFrame-3,p1->geometry,roster,q1)&&client.receipt()->frame==futureFrame-3);
     check("old support actually exists before removal",server.w.ground(k(1)).support.id!=0);
     const auto oldSupport=server.w.ground(k(1)).support;
     auto oldPeer=server.w.pose(k(2)).p.z;
     if(!server.remove(1)){std::cerr<<"FAIL server removal1\n";return 5;}
     auto p2=server.packet();if(!p2)return 6;auto b2=wire::encode(*p2);if(!b2)return 7;
     check("server successor contains actual changed geometry",p2->geometry.transaction==2&&p2->seed.geometryRevision==2&&p2->geometry.activationTick==server.w.tick());
-    check("receipt ahead of local field stops prediction",client.receive(*b2,roster,q1)==c::Receive::WaitingGeometry&&!client.ready()&&!client.advance({k(2),0,0,false}));
+    check("receipt ahead of local field stops prediction",client.receive(*b2,roster,q1)==c::Receive::WaitingGeometry&&!client.ready()&&!client.advance({k(2),0,0,false},roster,q1));
     check("stale receipt cannot reopen blocked history",client.receive(*b1,roster,q1)==c::Receive::Rejected&&!client.ready());
     if(!mirror.remove(1)){std::cerr<<"FAIL mirror removal1\n";return 8;}auto q2=mirror.installed(c::FieldInstall::Delta);
     check("independent successor field matches authority geometry",q2.coherent()&&q2.closure->matches(*p2));
@@ -130,9 +130,9 @@ int run(){
     auto wrongRoot=q2;wrongRoot.committedRoot=q1.committedRoot;
     check("old published root cannot authorize new collision",client.receive(*b2,roster,wrongRoot)==c::Receive::WaitingGeometry&&!client.ready());
     check("exact successor replaces prediction history",client.receive(*b2,roster,q2)==c::Receive::Reseeded&&client.frames()==1&&client.ready());
-    check("retired support and old history denied",!server.w.valid(oldSupport)&&client.ground(k(1)).support!=oldSupport&&
-          !client.restoreLocal(p1->seed.frame,p1->geometry));
-    bool ok=true;for(int i=0;i<20;++i)ok&=client.advance({k(2),0,0,false});
+    check("retired support and old history denied",!server.w.valid(oldSupport)&&client.ground(k(1),roster,q2).support!=oldSupport&&
+          !client.restoreLocal(p1->seed.frame,p1->geometry,roster,q2));
+    bool ok=true;for(int i=0;i<20;++i)ok&=client.advance({k(2),0,0,false},roster,q2);
     auto after=client.receipt();
     check("client reconstructed Box2D fall with unaffected peer",ok&&after&&after->bodies[0].pose.p.z<70&&std::abs(after->bodies[1].pose.p.z-oldPeer)<2);
     auto staleEpoch=*p2;staleEpoch.geometry.fieldEpoch=2;
@@ -144,7 +144,56 @@ int run(){
     check("geometry transaction gap requires explicit snapshot",gapClient.receive(*b3,roster,q3)==c::Receive::NeedSnapshot&&!gapClient.ready());
     q3.kind=c::FieldInstall::Snapshot;
     check("explicit independently verified full resync installs newest geometry",gapClient.receive(*b3,roster,q3)==c::Receive::Reseeded&&gapClient.frames()==1);
-    check("old revision cannot reopen after resync",gapClient.receive(*b2,roster,q2)==c::Receive::Rejected&&gapClient.ready());
+    check("old revision cannot reopen after resync",gapClient.receive(*b2,roster,q3)==c::Receive::Rejected&&gapClient.ready());
+    // Changed-risk tests: live lease on every use, bounded lead and exact
+    // retained history, no same-generation identity changes.
+    c::ClientDomain bounded(257),cutover(257),membership(257),corrected(257);
+    check("changed-risk setup independent current geometry",
+        bounded.receive(*b3,roster,q3)==c::Receive::Reseeded&&
+        cutover.receive(*b1,roster,q1)==c::Receive::Reseeded&&
+        membership.receive(*b3,roster,q3)==c::Receive::Reseeded&&
+        corrected.receive(*b3,roster,q3)==c::Receive::Reseeded);
+    bool lead=true;for(uint64_t i=0;i<c::ClientDomain::maxLead();++i)
+        lead&=bounded.advance({k(2),0,0,false},roster,q3);
+    check("bounded lead stops at thirty and preserves exact frame",lead&&
+        bounded.receipt()->frame==p3->seed.frame+c::ClientDomain::maxLead()&&
+        !bounded.advance({k(2),0,0,false},roster,q3)&&
+        bounded.receipt()->frame==p3->seed.frame+c::ClientDomain::maxLead());
+    check("duplicate authority cannot extend speculative lead",
+        bounded.receive(*b3,roster,q3)==c::Receive::Duplicate&&
+        !bounded.advance({k(2),0,0,false},roster,q3));
+    check("local published revision ahead of network closes gameplay immediately",
+        !cutover.gameplay(roster,q2)&&!cutover.advance({k(2),0,0,false},roster,q2)&&
+        !cutover.restoreLocal(p1->seed.frame,p1->geometry,roster,q2)&&
+        !cutover.ground(k(1),roster,q2).support.id);
+    check("old lease and duplicate cannot reopen observed cutover",
+        !cutover.advance({k(2),0,0,false},roster,q1)&&
+        cutover.receive(*b1,roster,q1)==c::Receive::WaitingGeometry);
+    check("actual successor reopens only with matching local field",
+        cutover.receive(*b2,roster,q2)==c::Receive::Reseeded&&cutover.gameplay(roster,q2));
+    auto missingRender=q3;missingRender.observedRender={};
+    check("loss of current render receipt closes predicted step",
+        !bounded.advance({k(2),0,0,false},roster,missingRender)&&!bounded.ready());
+    auto changedRoster=roster;changedRoster[1].generation++;
+    check("trusted membership change seals old client domain",
+        !membership.advance({k(2),0,0,false},changedRoster,q3)&&
+        membership.receive(*b3,roster,q3)==c::Receive::Rejected&&!membership.ready());
+    check("explicit lifecycle reset permits fresh snapshot", (membership.reset(),
+        membership.receive(*b3,roster,q3)==c::Receive::Reseeded));
+    // Exact match oracle deliberately derived from local retained state;
+    // tests reconciliation mechanics only, not a received native authority.
+    check("predicted exact history prepared",corrected.advance({k(2),0,0,false},roster,q3));
+    auto exact=wire::encode({p3->geometry,*corrected.receipt()});
+    check("predicted history advanced beyond exact oracle",exact&&corrected.advance({k(2),0,0,false},roster,q3));
+    check("matching authority oracle restores retained exact snapshot",
+        corrected.receive(*exact,roster,q3)==c::Receive::Restored&&corrected.receipt()->frame==p3->seed.frame+1);
+    // Actual portable authority advances independently; unequal command
+    // ledger/pose may require approximate reseed, never fabricated match.
+    if(!server.step(3))return 12;
+    auto catchup=server.packet();auto catchBytes=catchup?wire::encode(*catchup):std::nullopt;
+    check("fresh authority after hold reopens bounded domain",catchBytes&&
+        bounded.receive(*catchBytes,roster,q3)==c::Receive::Reseeded&&
+        bounded.receipt()->frame==catchup->seed.frame&&bounded.advance({k(2),0,0,false},roster,q3));
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
