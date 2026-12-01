@@ -10,7 +10,9 @@
 #include <memory>
 namespace d32::terrain::j3 {
 enum class RemotePoll {Rejected,Reserved,Bound,Cancelled,Retiring,Poisoned};
+template<class Handle> class SessionReconnectCapability;
 template<class Handle> class NativeJoinOwner final {
+    friend class SessionReconnectCapability<Handle>;
     using Clock=std::chrono::steady_clock;
     using Objects=NativeObjects<Handle>;
     using Proof=VerifiedConnection<Handle>;
@@ -22,7 +24,12 @@ template<class Handle> class NativeJoinOwner final {
     std::unique_ptr<PeerBinding> binding_;
     std::optional<BoundConnection> host_,remote_;
     std::optional<JoinTransfer> transfer_;
-    bool closed_=false;
+    bool closed_=false,capabilityClaimed_=false;
+    bool epochOpen()const noexcept{return !closed_&&runtime_.healthy()&&membership_.phase()!=MembershipPhase::Closed;}
+    bool claimCapabilityOwner()noexcept{
+        if(!epochOpen()||capabilityClaimed_)return false;
+        capabilityClaimed_=true;return true;
+    }
     bool hostMatches(const Objects& actualHost)const{
         return !closed_&&host_&&runtime_.healthy()&&membership_.phase()!=MembershipPhase::Closed&&
                bool(registry_.observe(host_->id,actualHost));

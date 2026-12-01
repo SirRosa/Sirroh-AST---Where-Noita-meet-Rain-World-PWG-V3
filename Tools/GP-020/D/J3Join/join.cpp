@@ -5,6 +5,7 @@
 #include "J3NativeJoinOwner32.h"
 #include "J3ClientRosterObservation32.h"
 #include "J3ClientJoinReplica32.h"
+#include "J3SessionCapability32.h"
 #include "../GP020P3/RigBoundary32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
@@ -925,6 +926,60 @@ static void nativeRemotePoll(){
           m.phase()==Phase::Closed&&!f.runtime->healthy()&&!owner.pollHost(h)&&
           owner.pollRemote(last->connection,{5},{},h)==RP::Rejected&&!owner.reserve(V{epoch,rp,7,{6}},h,t+seconds(4)));
 }
+static void sessionCapabilityLifecycle(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using SC=c::SessionReconnectCapability<O>;using Claim=c::TrustedSessionClaim<O>;
+    using namespace std::chrono;
+    Fixture f;check("session-only capability actual authority fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto epoch=m.host().capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    const c::SessionScope scope{111,222,epoch}; // synthetic nonsecret fixture labels
+    SC cap(owner,scope,seconds(60),3);
+    bool duplicate=false;try{SC other(owner,scope,seconds(60),3);}catch(const std::invalid_argument&){duplicate=true;}
+    check("one capability owner per actual runtime epoch",duplicate);
+    auto id=owner.connectionForController(r.controller);
+    const auto t=steady_clock::now();
+    c::VerifierRef first{},second{},third{},unused{};first[0]=1;second[0]=2;third[0]=3;unused[0]=4;
+    auto wrong=r;wrong.pawn={23};
+    check("issue only to exact active observed owner; empty verifier denied",
+          id&&!cap.issue(*id,wrong,h,first,t)&&!cap.issue(*id,r,h,{},t)&&cap.issue(*id,r,h,first,t));
+    check("fresh issue rotates old verifier and prevents ref reuse",
+          cap.issue(*id,r,h,second,t+seconds(1))&&!cap.issue(*id,r,h,first,t+seconds(1))&&
+          !cap.reserve(Claim{scope,first,{3},3},{3},h,t+seconds(2)));
+    check("session scope, actual new channel and original channel checked",
+          !cap.reserve(Claim{{111,333,epoch},second,{3},3},{3},h,t+seconds(2))&&
+          !cap.reserve(Claim{{111,222,epoch+1},second,{3},3},{3},h,t+seconds(2))&&
+          !cap.reserve(Claim{scope,second,{3},3},{4},h,t+seconds(2))&&
+          !cap.reserve(Claim{scope,second,r.connection,3},r.connection,h,t+seconds(2)));
+    check("verified simultaneous claim rejected without consuming current entitlement",
+          !cap.reserve(Claim{scope,second,{3},3},{3},h,t+seconds(2))&&cap.outstanding(t+seconds(2)));
+    check("actual owner rotates after bounded expiry, with capacity preserved",
+          !cap.outstanding(t+seconds(61))&&!cap.reserve(Claim{scope,second,{4},4},{4},h,t+seconds(61))&&
+          cap.issue(*id,r,h,third,t+seconds(61))&&!cap.issue(*id,r,h,unused,t+seconds(62)));
+    check("old actual remote retires before successor reservation",owner.disconnectController(r.controller)&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    check("denied verified receipt cannot replay after departure",
+          !cap.reserve(Claim{scope,third,{3},3},{3},h,t+seconds(62))&&cap.outstanding(t+seconds(62)));
+    const auto high=f.w.highWater(),frame=f.clock->tick();
+    auto reserved=cap.reserve(Claim{scope,third,{4},4},{4},h,t+seconds(62));
+    check("exact verified session claim consumes entitlement once and allocates only via owner",
+          reserved&&reserved->connection.principal==rp&&reserved->generation==roster[1].generation+1&&
+          !cap.outstanding(t+seconds(62))&&f.w.highWater()==high&&f.clock->tick()==frame&&m.phase()==Phase::HostOnly&&
+          !cap.reserve(Claim{scope,third,{5},5},{5},h,t+seconds(63)));
+    check("cancelled reservation cannot reissue to unadmitted channel",
+          owner.disconnectConnection(reserved->connection,{4})&&
+          !cap.issue(reserved->connection,N{{4},{40},{41},{42}},h,unused,t+seconds(63))&&
+          !cap.reserve(Claim{scope,third,{6},6},{6},h,t+seconds(63)));
+    cap.closeSession();cap.closeSession();
+    check("host/session closure terminal for capability and domain",
+          !cap.outstanding(t+seconds(64))&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
+          !cap.reserve(Claim{scope,third,{7},7},{7},h,t+seconds(64)));
+}
 static void nativeDepartureAndGenerationLimit(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     using namespace std::chrono;
@@ -1136,4 +1191,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
