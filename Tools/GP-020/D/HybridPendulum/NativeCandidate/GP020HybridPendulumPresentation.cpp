@@ -1,6 +1,5 @@
-#include "CoreMinimal.h"
-#if PWGV3_WITH_BOX2D32
 #include "GP020HybridPendulumPresentation.h"
+#if PWGV3_WITH_BOX2D32
 #include "Engine/StaticMesh.h"
 namespace PWGv3Hybrid {
 namespace {

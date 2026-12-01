@@ -1,6 +1,6 @@
 // D8 local overlay only. Actual existing World, Session, Coordinator,
 // AuthorityReceipt and FrozenDomain. No fabricated field stamp / network.
-#include "NativeCandidate/Presentation32.h"
+#include "GripQuery32.h"
 #include "AuthorityReceipt32.h"
 #include <iostream>
 using namespace d32;
@@ -59,6 +59,31 @@ int main(){
     deny("wrong recipient refused",[](auto& x){++x.recipient;});deny("wrong native origin refused",[](auto& x){++x.nativeOrigin;});
     auto bad=*now;bad.bodies[4].mass+=1;check("different physical descriptor refused",!projectCommitted(d,bad,expected,Assembly::HybridPendulum));
     bad=*now;bad.joints[1].localB.x+=1;check("changed local hinge refused",!projectCommitted(d,bad,expected,Assembly::HybridPendulum));
+    const auto hashBeforeGrip=w.stateHash();
+    const auto native=w.nativeBody(k(12));
+    auto gripKey=GripKey{d.group,d.generation,d.feature,k(12),0};
+    for(uint8_t slot=0;slot<2;++slot){
+        gripKey.slot=slot;
+        const auto g=observeGrip(d,*now,expected,Assembly::HybridPendulum,gripKey);
+        const auto local=gripLocal(d)[slot];
+        const auto pos=cm(b2Body_GetWorldPoint(native,meters(local)));
+        const auto vel=cm(b2Body_GetWorldPointVelocity(native,meters(local)));
+        const float errP=g?std::hypot(g->position.x-pos.x,g->position.z-pos.z):10000;
+        const float errV=g?std::hypot(g->pointVelocity.x-vel.x,g->pointVelocity.z-vel.z):10000;
+        std::cout<<"actual_grip_slot="<<int(slot)<<" pos_error_cm="<<errP<<" vel_error_cmps="<<errV<<" omega="<<w.pose(k(12)).omega<<"\\n";
+        check("semantic grip point agrees with actual native world point",g&&errP<=.01f);
+        check("semantic grip velocity agrees with actual native point velocity once",g&&errV<=.01f);
+    }
+    gripKey.slot=0;
+    auto wrongGrip=gripKey;++wrongGrip.generation;
+    check("stale grip generation refused",!observeGrip(d,*now,expected,Assembly::HybridPendulum,wrongGrip));
+    wrongGrip=gripKey;wrongGrip.payload=k(11);
+    check("rod cannot masquerade as payload grip",!observeGrip(d,*now,expected,Assembly::HybridPendulum,wrongGrip));
+    wrongGrip=gripKey;wrongGrip.slot=2;
+    check("unknown semantic grip slot refused",!observeGrip(d,*now,expected,Assembly::HybridPendulum,wrongGrip));
+    auto staleGrip=expected;--staleGrip.frame;
+    check("old current-frame grip witness refused",!observeGrip(d,*now,staleGrip,Assembly::HybridPendulum,gripKey));
+    check("query observation leaves existing common world intact",w.stateHash()==hashBeforeGrip);
     auto h=session.hash();std::vector<uint64_t> hashes;
     check("existing Session journal exact 20-frame replay",session.correct(71,{k(2),0,0,false},&hashes)&&hashes.size()==20&&session.hash()==h);
     std::cout<<"HYBRID_RECEIPT_RESULT "<<total-fail<<"/"<<total<<(fail?" FAIL":" PASS")<<"\n";return fail?1:0;

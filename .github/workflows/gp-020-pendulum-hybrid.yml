@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - run: git rev-parse HEAD
       - run: cmake -S Tools/GP-020/D/HybridPendulum -B hybrid-build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build hybrid-build --config Release --target hybrid hybrid_support_detach hybrid_legacy_projection hybrid_footprint --parallel 2
+      - run: cmake --build hybrid-build --config Release --target hybrid hybrid_support_detach hybrid_legacy_projection hybrid_footprint hybrid_anchor_loss --parallel 2
       - run: ctest --test-dir hybrid-build -C Release -V
       - run: git apply --check Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch
       - run: git apply Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch
