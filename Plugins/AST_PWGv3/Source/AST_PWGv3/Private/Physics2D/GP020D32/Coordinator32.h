@@ -6,7 +6,9 @@
 namespace d32 {
 enum class SubmitResult {Accepted,Duplicate,Conflict,Late,Future,Unknown,Invalid,Closed};
 struct UsedInput{Input input{};int64_t nativeFrame=-1;bool missing=true;};
+namespace p3 { class RigBoundary; }
 class Coordinator {
+    friend class p3::RigBoundary; // offline same-world boundary candidate
     Session& session;
     const uint64_t epoch;
     const int64_t firstNative;

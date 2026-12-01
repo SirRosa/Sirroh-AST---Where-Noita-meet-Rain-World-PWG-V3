@@ -1,0 +1,20 @@
+name: GP-020-D4 same-world rig boundary
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/RigBoundary/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/**', '.github/workflows/gp-020-d4-rig-boundary.yml']
+permissions:
+  contents: read
+jobs:
+  rigboundary:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/RigBoundary -B rigboundary-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build rigboundary-build --config Release --target rigboundary --parallel 2
+      - run: ctest --test-dir rigboundary-build -C Release -V

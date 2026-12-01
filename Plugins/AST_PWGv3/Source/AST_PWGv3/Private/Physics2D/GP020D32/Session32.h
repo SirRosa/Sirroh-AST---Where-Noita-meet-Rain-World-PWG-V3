@@ -5,7 +5,9 @@
 namespace d32 {
 struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;bool operator==(const Input&)const=default;};
 struct Frame{uint64_t epoch=0,tick=0,revision=0;std::vector<Input> inputs;std::vector<Command> mutations;};
+namespace p3 { class RigBoundary; }
 class Session{
+    friend class p3::RigBoundary; // offline same-world boundary candidate
     World& world;uint64_t epoch;std::vector<Key> players;std::deque<Frame> journal;
     uint64_t confirmed=0;bool failed=false,sealed=false;size_t maxFrames=120;
     bool valid(const Frame& f)const{
