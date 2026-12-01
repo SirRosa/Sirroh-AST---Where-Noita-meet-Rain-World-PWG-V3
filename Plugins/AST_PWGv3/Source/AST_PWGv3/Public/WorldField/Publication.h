@@ -139,6 +139,70 @@ public:
         out.prepared.base_=std::move(base);out.prepared.next_=std::move(next);out.prepared.owner_=this;
         out.error=PublishError::None;return out;
     }
+    // Residency-only candidate. Caller is the sole lifecycle owner and must check
+    // durability, external references and active consumers before requesting removal.
+    // No implicit air, epoch advance, replacement or regeneration.
+    PrepareResult prepareResidency(std::shared_ptr<const Snapshot> base,uint64_t tx,uint64_t tick,
+                    const Chunks& loads,const std::vector<Key>& retire,
+                    const std::vector<Key>& dropDerived={})const{
+        PrepareResult out;
+        if(!base||base!=read()){out.error=PublishError::Conflict;return out;}
+        if(!tx||tx<=base->tx_||tick<=base->tick_||
+           loads.size()>limits_.editedChunks||retire.size()>limits_.editedChunks||
+           dropDerived.size()>limits_.editedChunks||!validChunks(base->config_,*base->registry_,loads)){
+            out.error=PublishError::Invalid;return out;
+        }
+        auto next=std::make_shared<Snapshot>(*base);
+        std::set<Key> removed,drop;
+        for(auto key:dropDerived){
+            if(!drop.insert(key).second||!next->derived_.erase(key)){out.error=PublishError::Invalid;return out;}
+        }
+        for(auto key:retire){
+            if(!removed.insert(key).second||!next->chunks_.count(key)){out.error=PublishError::MissingChunk;return out;}
+            if(next->derived_.count(key)){out.error=PublishError::Conflict;return out;}
+            for(const auto& item:next->derived_)for(const auto& s:item.second->dependencies)
+                if(s.key==key){out.error=PublishError::Conflict;return out;}
+            next->chunks_.erase(key);
+        }
+        for(const auto& item:loads){
+            if(removed.count(item.first)||!next->chunks_.emplace(item).second){out.error=PublishError::Conflict;return out;}
+            if(next->chunks_.size()>limits_.chunks){out.error=PublishError::Budget;return out;}
+        }
+        next->tx_=tx;next->tick_=tick;
+        out.prepared.base_=std::move(base);out.prepared.next_=std::move(next);out.prepared.owner_=this;
+        out.error=PublishError::None;return out;
+    }
+    // Trusted portable worker output, NOT a deserialization boundary. No rerun of
+    // contour extraction: exact root and all nine dependency stamps must match.
+    PrepareResult prepareDerived(std::shared_ptr<const Snapshot> base,uint64_t tx,uint64_t tick,
+                                  Key key,std::shared_ptr<const Contour> value)const{
+        PrepareResult out;
+        if(!base||base!=read()){out.error=PublishError::Conflict;return out;}
+        if(!value||!tx||tx<=base->tx_||tick<=base->tick_||value->owner.key!=key||
+           value->unitEdges>limits_.unitEdgesPerChunk||value->runs.size()>value->unitEdges){
+            out.error=PublishError::Invalid;return out;
+        }
+        for(int z=-1;z<=1;++z)for(int x=-1;x<=1;++x){
+            auto k=neighbor(key,x,z);
+            if(!k){out.error=PublishError::Overflow;return out;}
+            auto i=base->chunks_.find(*k);
+            if(i==base->chunks_.end()){out.error=PublishError::MissingHalo;return out;}
+            if(!(value->dependencies[size_t((z+1)*3+x+1)]==i->second->stamp())){
+                out.error=PublishError::Conflict;return out;
+            }
+        }
+        if(!(value->owner==value->dependencies[4])){out.error=PublishError::Invalid;return out;}
+        size_t runs=value->runs.size();
+        if(runs>limits_.totalRuns){out.error=PublishError::Budget;return out;}
+        for(const auto& item:base->derived_)if(item.first!=key){
+            if(item.second->runs.size()>limits_.totalRuns-runs){out.error=PublishError::Budget;return out;}
+            runs+=item.second->runs.size();
+        }
+        auto next=std::make_shared<Snapshot>(*base);
+        next->derived_[key]=std::move(value);next->tx_=tx;next->tick_=tick;
+        out.prepared.base_=std::move(base);out.prepared.next_=std::move(next);out.prepared.owner_=this;
+        out.error=PublishError::None;return out;
+    }
     // Call ONLY at the coordinator's tick boundary, before any consumer steps.
     // Atomicity here covers canonical data + derived descriptors, NOT external solver installation.
     PublishError commit(const Prepared& p,uint64_t currentTick){
