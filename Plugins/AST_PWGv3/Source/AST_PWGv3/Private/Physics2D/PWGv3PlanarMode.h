@@ -57,6 +57,7 @@ struct FPWGv3D32SyncState : public FMoverDataStructBase
     UPROPERTY() bool bAuthorityBundle=false;
     bool bColdReseed=false; // local diagnostic only
     int32 LocalResyncTicks=0; // local NP history; not a new physics frame or wire data
+    int32 J3LastAuthorityFrame=0; // local-only receipt horizon, never serialized
     UPROPERTY() int32 GeometryRevision=1;
     UPROPERTY() int32 Epoch=0;
     UPROPERTY() int32 Frame=0;
