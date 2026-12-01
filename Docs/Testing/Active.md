@@ -1,15 +1,12 @@
 # Tester — active batch / handoff
-Tester: PWG v3 — Tester 01 (designated by user 2026-12-01).
-State: B001_COMPLETE_SCOPED / IDLE_QUEUE_EMPTY_AT_CHECK
-Batch: TESTER01-B001-NATIVE-REF
-Direct user grant: a6524cc8347002009f5d909f1247a4eb974abc99; conditional exclusive resources after verified prior owner release. No additional routine conductor approval needed.
-Candidate: exact existing native C source 09bf7017698135c756debcf22ecaec7b0eaec26d, C MP03 build05 DLL SHA256 b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690, UE5.8.1 CL56057345. No new build, production code/asset change or experimental RIG import.
-Results:
-- [PENDULUM REFMP](Queue/GP-020/GP-020-PENDULUM-REFMP-072612dd2e8e-R01.result.md), edeea7d9c71c99313616ad3e8fe13b76bcd2f43f, native MP reference PASS_SCOPED / client closure PARTIAL. Dedicated authority/client worlds, 122/120 distinct samples, Payload resolved, no transient NetGUID warnings. Role asymmetry retained; no external integration approval.
-- [RIG native reference](Queue/GP-020/GP-020-RIG-NATIVEREF-3a9690650730-R01.result.md), 8e6faa642b1851ffb872d7eede171741e9693317, PARTIAL / STATIC_REFERENCE_CAPTURED_SCOPED; optional native fall/get-up NOT_RUN. Eight actual graphs, 23 body setups, 22 constraint templates, authored T3D export, effective live measurements missing. No inferred recovery PASS.
-Execution: two actual UE launches, zero builds. Shared initial launch UE27556/supervisor22456 exit0; one necessary RIG-only read-only supplement UE2784/supervisor9976 exit0. No repeated accepted tests. Disposable test fixture archived outside Content. No production world reset.
-Evidence root: Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER01-B001; supplement rig-supplement/receipt.json SHA256 69dea8ba9fc927effe3031dab10a323df431bd035744792727564c31a7aaa11d. Initial 10/supplemental 12 package receipts unchanged. Protected before/after SHA256 8b24edb4ba57396bc72595e26a688e70eb3850e46632694d694e060c8852408e. Final UE/build census EMPTY. 
-Resources: UE/BUILD RELEASED; HOST_MUTATION RELEASED; HEAVY_IO RELEASED; DESKTOP UNUSED. No active test process.
-Queue: GP-020 and GP-030 checked after both results published. GP-020 two requests with results; GP-030 README only. No unresolved request visible at this checkpoint.
-Next: owner/conductor review of scoped results; recheck current queue and grants on next activation. No repeat of accepted evidence, no production changes; new test only on ready authorized request. D5 remains sole shared integrator.
-Checkpoint: 2026-12-01, B001 terminal disposition recorded.
+Tester: PWG v3 — Tester 01
+State: B002_PREFLIGHT / CUTOVER_CRITICAL_FIRST
+Batch: TESTER01-B002
+Decision: main Docs/Stages/GP-020/Coordination/GP023-DEC-009-PendulumRoleAcceptance-TesterNext.md blob 688fc5386d206dbe5c5998d37f2af6cce5f5392e; direct user UE/BUILD conditional exclusive, DESKTOP DENIED. DEC-009 scoped HOST_MUTATION/HEAVY_IO authorized only exact CUTOVER staging and RIG read-only. B001 checkpoint 51385865cbc04b757a662eb14327619e8f324b37 released all.
+Queue snapshot c336a84f297ae9d92827e742c21ee89af09bb9ca: GP-020 three unresolved, GP-030 README only.
+1. [D5 CUTOVER](Queue/GP-020/GP-020-D5-CUTOVER-aa2383b9dbde-R01.request.md) blob c1d87ef4fa29fb1a0b71211a61c833b98f284cfb, candidate aa2383b9dbde4bf6f3037e94d2c3cdaec2d3f78b, manifest at 3dabc8b25dd5bd86383ce4c9cf48bfcca7018373 blob 0f16a1fa6f4bc15f80696934803458d971e5da70 exact 58/58 paths match complete candidate tree. Actual CI job logs Linux142550464970 Windows142550465390 46/46 PASS each. Seven changed paths vs Build10, old stage only for identical blobs. Exact fresh source/asset/Box2D preflight and transactional backup, one changed-risk build and actual MP A/B/C/D; <=2.5s post-activation safe client close, install/NP alignment separate verdicts, status43 veto. D5 sole writer; no source edits. 
+2. [RIG R02](Queue/GP-020/GP-020-RIG-NATIVEREF-2196020f6ba1-R02.request.md) blob cc7eefed8d65ab06d9e1bb7a30a7788e4fe5ccff, tool-only 2196020f6ba1a554a714e0caa1054f2a18a7a3d4, CI46622782599 actual Linux32 tests OK/Windows success. Separate restored native C baseline, static frames/action only, no live fall/get-up, no repeat B001.
+3. [PENDULUM DRAGREF](Queue/GP-020/GP-020-PENDULUM-DRAGREF-f6e20f668cad-R01.request.md) blob e322544e1ee6ee04608e7f08b85010f9c5cbbe2a, PENDING_USER_AUTHORIZATION, read-only/offline preparation only. Explicit fixture copy and disposable actor runtime mutation grant still required; do not launch or copy map. 
+Resources: UE/BUILD and scoped HOST_MUTATION/HEAVY_IO conditional exclusive for CUTOVER then RIG; DESKTOP DENIED. Initial OS census PROCESS_CENSUS_DONE no matching process output. No local test/build PID yet. Verify fresh exact host preimages, current queue and conflict census before launch. No current grant to DRAGREF.
+Next: prepare exact 58-pin staged overlay and verified transaction/harness; if blocked, process independent RIG. Keep no production changes and restore prior baseline before changing batch. No scenario PASS inferred.
+Checkpoint: 2026-12-01 B002 admission prep.
