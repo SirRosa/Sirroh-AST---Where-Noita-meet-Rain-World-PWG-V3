@@ -16,7 +16,7 @@ static void scenario(Alter alteration){
     if(alteration!=Alter::None){
         if(alteration==Alter::CapsuleCOM||alteration==Alter::BoxCOM||alteration==Alter::CircleCOM)m.center.x=.05f;
         else if(alteration==Alter::EquivalentMass){m.mass*=1.125f;m.rotationalInertia*=1.125f;}
-        else m.rotationalInertia*=1.125f;
+        else m.rotationalInertia=m.rotationalInertia>0?m.rotationalInertia*1.125f:1.f;
         b2Body_SetMassData(body,m);
     }
     Session session(w,9,{k(1),k(2)});Coordinator clock(session,9,500);
