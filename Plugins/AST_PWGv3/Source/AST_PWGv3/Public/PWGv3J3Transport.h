@@ -58,7 +58,7 @@ struct FPWGv3J3Part
     static constexpr int32 MaxPart=16*1024,MaxMessage=1024*1024,MaxParts=64,MaxCutover=8192;
     // Incompatible header extension: reject old builds before allocation.
     static constexpr uint32 PartMagic=0x33574350u;
-    static constexpr uint8 PartVersion=2;
+    static constexpr uint8 PartVersion=3;
     bool CutoverValid(int32 N)const{return Index==0?(N>=180&&N<=MaxCutover):N==0;}
     bool HeaderValid(int32 N)const{
         return World>0&&Epoch>0&&Recipient>0&&Generation>0&&Serial>0&&Transaction>0&&

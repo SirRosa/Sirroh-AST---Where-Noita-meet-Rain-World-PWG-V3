@@ -1,6 +1,7 @@
 #include "../J3Followthrough/fixture.h"
 #include "J3CutoverReceipt32.h"
 #include "J3TransferWindow32.h"
+#include "J3RepairPacking32.h"
 namespace FA=pwg::field::a2;
 using Codec=FA::J3FieldCodec;using Kind=FA::j3wire::Kind;
 static Codec::Decoded decode(const wire::Bytes& data,const FA::j3wire::Identity& id,j::Root local,bool full){
@@ -88,8 +89,28 @@ static void run(){
     check("server continues real native time before retry",server.step(3));
     auto retry=server.packet();auto retryBytes=wire::encode(*retry);
     auto full=Codec::encode(successor,Kind::Snapshot);
-    check("full successor and exact paired retry topology",retryBytes&&full&&send(*full,*retryBytes)&&assembler.take()==full);
-    auto v2=decode(*full,identity,local1,true);
+    check("full successor and exact paired retry topology",retryBytes&&full);
+    auto packed=c::packRepairField(*full,true);
+    check("repair snapshot reduces actual canonical fixture to less than quarter wire size",packed&&packed->size()<full->size()/4);
+    std::cout<<"J3_REPAIR_BYTES raw="<<full->size()<<" wire="<<packed->size()<<std::endl;
+    check("initial and normal delta keep identical canonical wire bytes",c::packRepairField(*payload,false)==payload&&c::packRepairField(*delta,false)==delta);
+    check("packed repair requires explicitly allowed context",!c::unpackRepairField(*packed,false));
+    check("packed repair round trips exact canonical snapshot",c::unpackRepairField(*packed,true)==full);
+    auto bad=*packed;bad[7]=255;
+    check("declared output over cap rejected",!c::unpackRepairField(bad,true));
+    bad=*packed;bad.pop_back();
+    check("truncated packed repair rejected",!c::unpackRepairField(bad,true));
+    bad=*packed;bad.push_back(0);
+    check("trailing data rejected",!c::unpackRepairField(bad,true));
+    wire::Bytes arbitrary{ 'P','W','F','3' };
+    for(unsigned n=0;n<10000;++n)arbitrary.push_back(uint8_t(n%251));
+    check("incompressible payload remains raw without growth",c::packRepairField(arbitrary,true)==arbitrary&&c::unpackRepairField(arbitrary,true)==arbitrary);
+    check("packed retry passes exact bounded framing and paired receipt",send(*packed,*retryBytes));
+    auto received=assembler.take();
+    check("received wire hash and decoded canonical bytes",received&&*received==*packed);
+    auto unpacked=c::unpackRepairField(std::move(*received),true);
+    check("received repair reproduces canonical bytes",unpacked==full);
+    auto v2=decode(*unpacked,identity,local1,true);
     check("decoded full successor uses real client base",v2.value&&v2.value->bound()->id==successor->id&&v2.value->expectedLocal()==local1);
     check("old NP frame cannot stage newer geometry",replica.stage(v2.value,*freshBytes,roster)==j::Code::Stale&&replica.committedRoot()==local1);
     check("paired retry can stage without successor NP",replica.stage(v2.value,cutover.forTransfer(id),roster)==j::Code::Pending&&replica.committedRoot()==local1);

@@ -3,6 +3,7 @@
 #pragma once
 #include "J3TransferWindow32.h"
 #include "J3CutoverReceipt32.h"
+#include "J3RepairPacking32.h"
 #include "WorldField/J3FieldWireA.h"
 #include "PWGv3SandboxGameMode.h"
 namespace PWGv3J3UE {
@@ -100,7 +101,12 @@ public:
             if(!bytes||bytes->empty()||bytes->size()>d32::terrain::j3::FieldMax)return false;
             FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CONTENT tx=%llu digest=%s"),(unsigned long long)id.nextTx,*ContentDigest);
-            Payload=std::move(*bytes);Digest=d32::terrain::j3::payloadHash(Payload);
+            const auto rawSize=bytes->size();
+            const bool repair=kind==Kind::Snapshot&&id.nextTx>1;
+            auto packed=d32::terrain::j3::packRepairField(*bytes,repair);
+            if(!packed)return false;
+            Payload=std::move(*packed);Digest=d32::terrain::j3::payloadHash(Payload);
+            if(repair)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_PACK tx=%lld raw=%d wire=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()));
             SentTx=int64(id.nextTx);++Serial;
             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
             if(!Window.begin(uint64_t(Serial),Count))return false;

@@ -5,6 +5,7 @@
 #include "J3ReplicaDomain32.h"
 #include "J3TransferWindow32.h"
 #include "J3CutoverReceipt32.h"
+#include "J3RepairPacking32.h"
 #include "J2ViewportUE.h"
 #include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
@@ -119,6 +120,13 @@ public:
         }
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
+        const auto wireSize=payload->size();
+        const bool packed=C::hasFieldMagic(*payload,C::RepairMagic);
+        payload=C::unpackRepairField(std::move(*payload),bSnapshot&&Header.id.transaction>1);
+        if(!payload)return S::Rejected;
+        // Only a repair snapshot may use the packed envelope, not a delta.
+        if(packed&&(payload->size()<8||(*payload)[6]!=uint8_t(F::j3wire::Kind::Snapshot)))return S::Rejected;
+        if(packed)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_UNPACK tx=%lld wire=%d raw=%d"),int64(Header.id.transaction),int32(wireSize),int32(payload->size()));
         auto inspect=Domain->inspectField(*payload);
         if(inspect==J::Code::DuplicateCommitted){
             // A new serial for already committed content is outside this pilot's
