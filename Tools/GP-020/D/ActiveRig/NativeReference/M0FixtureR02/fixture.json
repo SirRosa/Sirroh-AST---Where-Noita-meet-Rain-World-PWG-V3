@@ -1,0 +1,108 @@
+{
+  "schema": "GP020-RIG-M0-R02-fixture-v1",
+  "map": "/Game/__PWGv3_Tester02_RIG_M0_R02/L_RigNativeReference",
+  "gameMode": "/Script/GP020Measurement.GP020RigM0GameMode",
+  "gameInstance": "/Script/Engine.GameInstance",
+  "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+  "mesh": "/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin",
+  "skeleton": "/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin",
+  "physicsAsset": "/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin",
+  "animClass": "/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C",
+  "meshTemplate": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C:SkeletalMesh_GEN_VARIABLE",
+  "floor": {
+    "label": "RIG_M0_Floor",
+    "location": [
+      0,
+      0,
+      -25
+    ],
+    "sizeCm": [
+      1000,
+      400,
+      50
+    ],
+    "collision": true
+  },
+  "background": {
+    "label": "RIG_M0_Background",
+    "location": [
+      0,
+      -300,
+      260
+    ],
+    "sizeCm": [
+      1300,
+      20,
+      800
+    ],
+    "collision": false,
+    "material": "/AST_PWGv3/Materials/M_Back.M_Back"
+  },
+  "playerStart": {
+    "label": "RIG_M0_Start",
+    "location": [
+      0,
+      0,
+      105
+    ],
+    "tag": "GP020RigM0"
+  },
+  "camera": {
+    "label": "RIG_M0_Camera",
+    "location": [
+      0,
+      1200,
+      160
+    ],
+    "rotationPitchYawRoll": [
+      0,
+      -90,
+      0
+    ],
+    "orthoWidthCm": 650,
+    "autoActivate": "PLAYER0"
+  },
+  "lights": [
+    {
+      "label": "RIG_M0_Key",
+      "location": [
+        0,
+        300,
+        450
+      ],
+      "rotationPitchYawRoll": [
+        -35,
+        -90,
+        0
+      ],
+      "intensity": 5
+    },
+    {
+      "label": "RIG_M0_Fill",
+      "location": [
+        0,
+        -200,
+        300
+      ],
+      "rotationPitchYawRoll": [
+        -25,
+        90,
+        0
+      ],
+      "intensity": 2
+    }
+  ],
+  "expectedActors": [
+    "RIG_M0_Floor",
+    "RIG_M0_Background",
+    "RIG_M0_Start",
+    "RIG_M0_Camera",
+    "RIG_M0_Key",
+    "RIG_M0_Fill"
+  ],
+  "scope": "NEW_DISPOSABLE_MAP_ONLY_REVIEW_REQUIRED",
+  "runtime": "PIE_STANDALONE_ONE_LOCAL_PLAYER",
+  "noRuntimeSpawn": true,
+  "noInput": true,
+  "noPhysicsMutation": true
+}
