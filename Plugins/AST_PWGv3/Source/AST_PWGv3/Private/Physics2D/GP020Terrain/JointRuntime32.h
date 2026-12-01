@@ -67,7 +67,7 @@ public:
                 if(interactive())waitingDisplay_=false;
                 else if(Time::now()>=displayDeadline_){fail();return last_;}
             }
-            if(!request_)return last_;
+            if(!request_)return present==j::Code::Pending||present==j::Code::NotReady?present:last_;
             if(Time::now()>=deadline_)return reject(j::Code::Cancelled);
             if(!content_){
                 auto p=field_->poll(*request_);
