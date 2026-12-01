@@ -1,0 +1,30 @@
+[
+  {
+    "old": "#include \"ActiveRig32.h\"",
+    "new": "#include \"ActiveRig32.h\"\n#include \"TreeActuation32.h\""
+  },
+  {
+    "old": "ActiveSample& sample,std::vector<PairSample>* probes=nullptr){",
+    "new": "ActiveSample& sample,std::vector<PairSample>* probes=nullptr,\n                       const TreeDriveBudget* treeBudget=nullptr,TreeDriveEvidence* evidence=nullptr){"
+  },
+  {
+    "old": "        ActiveSample next{};\n        // Preflight both joints",
+    "new": "        ActiveSample next{};\n        TreeDriveEvidence measured{};std::vector<TreeDriveBody> treeBodies;std::vector<TreeDriveJoint> treeJoints;\n        std::optional<TreeDrivePlan> treePlan;\n        if(treeBudget)for(size_t i=0;i<3;++i)treeBodies.push_back({s->links[i],inertia[i],omega[i]});\n        // Preflight both joints"
+  },
+  {
+    "old": "            auto q=planImpulse(cmd.targets[i],rel,omega[i+1]-omega[i],1/inertia[i]+1/inertia[i+1]);\n            if(!q)return false;\n            next.impulses[i]=q->impulse;next.torques[i]=float(q->impulse/activeDt);next.workBounds[i]=q->workBound;\n            omega[i]-=q->impulse/inertia[i];omega[i+1]+=q->impulse/inertia[i+1];\n        }",
+    "new": "            if(treeBudget)treeJoints.push_back({s->joints[i],s->links[i],s->links[i+1],float(rel),\n                b2RevoluteJoint_GetLowerLimit(rec->joint),b2RevoluteJoint_GetUpperLimit(rec->joint),cmd.targets[i],1.});\n            else {\n                auto q=planImpulse(cmd.targets[i],rel,omega[i+1]-omega[i],1/inertia[i]+1/inertia[i+1]);\n                if(!q)return false;\n                next.impulses[i]=q->impulse;next.torques[i]=float(q->impulse/activeDt);next.workBounds[i]=q->workBound;\n                omega[i]-=q->impulse/inertia[i];omega[i+1]+=q->impulse/inertia[i+1];\n            }\n        }\n        if(treeBudget){\n            treePlan=planTreeDrive(treeBodies,treeJoints,*treeBudget);if(!treePlan||treePlan->steps.size()!=2)return false;\n            measured.planWorkUpperJ=treePlan->workUpperJ;\n            for(size_t i=0;i<2;++i){const auto& step=treePlan->steps[i];if(step.joint!=s->joints[i])return false;\n                next.impulses[i]=step.impulse;next.torques[i]=float(step.impulse/activeDt);next.workBounds[i]=float(step.workUpperJ);}\n        }"
+  },
+  {
+    "old": "                if(j!=0){b2Body_ApplyAngularImpulse(ids[i],-j,true);b2Body_ApplyAngularImpulse(ids[i+1],j,true);}\n            }\n            double reaction=0;",
+    "new": "                auto kinetic=[&](size_t k){const double v=b2Body_GetAngularVelocity(ids[k]);return .5*inertia[k]*v*v;};\n                const double before=treeBudget?kinetic(i)+kinetic(i+1):0.;\n                if(j!=0){b2Body_ApplyAngularImpulse(ids[i],-j,true);b2Body_ApplyAngularImpulse(ids[i+1],j,true);}\n                if(treeBudget){const double delta=kinetic(i)+kinetic(i+1)-before;measured.nativeNetWorkJ+=delta;measured.nativeAbsWorkJ+=std::abs(delta);}\n            }\n            if(treePlan)for(size_t i=0;i<3;++i){const auto at=std::find_if(treePlan->after.begin(),treePlan->after.end(),[&](const auto& b){return b.key==s->links[i];});\n                if(at==treePlan->after.end())measured.plannedOmegaMaxError=std::numeric_limits<double>::infinity();\n                else measured.plannedOmegaMaxError=std::max(measured.plannedOmegaMaxError,std::abs(double(b2Body_GetAngularVelocity(ids[i]))-at->omega));}\n            double reaction=0;"
+  },
+  {
+    "old": "            next.reactionError=float(std::abs(reaction));",
+    "new": "            next.reactionError=float(std::abs(reaction));measured.nativeReaction=std::abs(reaction);"
+  },
+  {
+    "old": "            events.swap(confirmed);sample=next;return true;",
+    "new": "            events.swap(confirmed);sample=next;if(evidence&&treeBudget)*evidence=measured;return true;"
+  }
+]
