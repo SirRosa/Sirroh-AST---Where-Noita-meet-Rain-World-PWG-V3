@@ -90,4 +90,12 @@ Największe ryzyka: ukryty consumer Actor/Spline (T2 map), root-motion ownership
 
 ## 10. Ukończenie i ograniczenia
 Etap wymaga wszystkich właściwych runtime gates, pomiarów, zgodnej geometrii/MP oraz aktualnego handoff. Nie wymaga pełnej proceduralnej generacji GP-060 ani całej destrukcji GP-050. Zmiany tylko portable nie wymagają nowego świata/restartu gry, bo nie są jeszcze wdrożone do gameplayu; scenariusze integracyjne użyją izolowanego świeżego Sandboxu, bez produkcyjnych zapisów.
-Checkpointy maksymalnie15min, wcześniej przy ukończonym fragmencie; nie ma dostępnego wiarygodnego odczytu pozostałej kwoty modelu, więc nie podawać fikcyjnych procentów.
+Decyzja użytkownika w kontynuacji 2026-12-01: nie kończyć odpowiedzi z powodu 15 minut; utrwalać istotne fragmenty. Użytkownik bezpośrednio upoważnił Astrę do potrzebnych lokalnych zmian/build/testów, bez dodatkowego uzyskiwania slotu; zachować cudze procesy i zmiany. nie ma dostępnego wiarygodnego odczytu pozostałej kwoty modelu, więc nie podawać fikcyjnych procentów.
+
+
+## 11. T2 — doprecyzowanie po odczycie rzeczywistych konsumentów
+Patrz [NativeBoundary](Docs/Stages/GP-040/NativeBoundary.md). Potwierdzone hashe czterech lokalnych assetów zgodne z X2; nie wykonywano nowego eksportu.
+Find Air Montage zawiera lokalny PerformTraversalAction następnie PerformTraversalAction_Server. Check Parkour Drop ma timer Reset Drop Effect 0.01s. **Nie wywoływać tych grafów wewnątrz replay NP.**
+Zachować chooser i animacje, ale wydzielić wybór wyniku przed uruchomieniem skutków; zapisany wybór/phase/time/root-motion intent należą do historii. Physics/mode/support obsługuje tickowy adapter D5; końcowa prezentacja korzysta z osobnej lease i monotonicznego serialu publikacji, niezależnego od cofniętego ticku symulacji. Timery i RPC starego grafu nie są mechanizmem odtwarzania.
+Nowy FNativeWarpTargets jest implementacją wyłącznie warstwy publikacji celów. Nie uruchamia akcji, RPC, montage, solvera ani Mover. Brak podłączenia do aktywnego Pawn jest jawny.
+Zmiana AST_PWGv3.Build.cs dodaje tylko prywatną zależność MotionWarping; integrator przenosi tę deltę, nigdy nie nadpisuje nowszego pliku J3.

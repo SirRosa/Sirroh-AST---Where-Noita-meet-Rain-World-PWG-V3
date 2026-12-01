@@ -6,3 +6,10 @@ T1 implemented: pure rollback-state ticket, phase-required multi-target validati
 Tested code: `09ff23c1c0ad1b5a414b8cb69c73518e186bd9b7`. [CI 46593496896](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/46593496896) Windows/MSVC and Linux/GCC ASan+UBSan: **45 checks each PASS**, warnings-as-errors, no compiler warnings/reported sanitizer error. Actual job logs read:142456834247 /142456834558. This is portable contract proof, not AST/MP runtime. Provider is an abstract seam; no J3/AST/field adapter yet.
 T2 next: confirm active AST signatures and one hang/release path under coordinated slot, before broad query work. T3–T5 pending per plan.
 No local edits/processes/slots; main and J3 untouched. No new world/restart needed for portable tests; gameplay not installed.
+
+
+## Continuation checkpoint — native boundary
+T2 PARTIAL: actual local C++ and four unchanged AST assets inspected; timer/RPC replay hazards confirmed. See Docs/Stages/GP-040/NativeBoundary.md.
+New native MotionWarping target projection and two UE tests authored. **WIP / NOT_COMPILED / NOT_RUN**. Not wired to Pawn or original AST action. Existing portable code/test result09ff23c1c0ad1b5a414b8cb69c73518e186bd9b7 unchanged.
+User authorized necessary local work without separate slot approval, then requested immediate save/stop at reported8% quota. No local write/deploy/build/UE launch, no resource reservation to release. New commit intentionally skips unchanged portable CI; do not mistake it for native verification.
+Next: compile exact native delta, run PWGv3.GP040.* then implement opt-in action split described in NativeBoundary. Backup backup/gp040-before-native-boundary at1e60162657a7a87b456c2076af5741c9ac2cf593.
