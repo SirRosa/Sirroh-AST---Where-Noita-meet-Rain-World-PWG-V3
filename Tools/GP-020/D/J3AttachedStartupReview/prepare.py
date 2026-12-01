@@ -121,7 +121,7 @@ s=s[:i]+"""    // Trusted owner supplies authored layout and independently selec
     // No late adoption. A reserved epoch may finish only after actual
     // existing renderer witness and exact actual capture, at the CURRENT
     // completed common frame (not necessarily frame 1).
-    bool finalizeAttached(topology::Registry base,uint64_t player,const j3::Roster& roster){
+    bool finalizeAttached(topology::Registry base,uint64_t player,const j3::Roster& roster,std::vector<Event>& events){
         if(!pendingAttached_||attachedProfile_||!clock_||!clock_->attachedPending()||
            clock_->session.rigOccupation_->attachedOwner!=this||busy()||!boundary_->activeForGameplay())return false;
         const auto& p=*pendingAttached_;auto active=bundle();
@@ -137,8 +137,12 @@ s=s[:i]+"""    // Trusted owner supplies authored layout and independently selec
         base.bodies.insert(base.bodies.end(),g.bodies.begin(),g.bodies.end());
         base.joints.assign(g.joints.begin(),g.joints.end());base.groups.push_back(g);
         if(!checkedAttached(std::move(base),player,*p.contract,roster))return false;
-        attachedProfile_=p.contract;clock_->session.rigOccupation_->pendingAttached=false;
-        pendingAttached_.reset();return true;
+        try{
+            auto confirmed=clock_->session.confirm(clock_->tick());
+            // No correction across the startup-neutral history after opening.
+            attachedProfile_=p.contract;clock_->session.rigOccupation_->pendingAttached=false;
+            pendingAttached_.reset();events.swap(confirmed);return true;
+        }catch(...){fail();return false;}
     }
 """+s[k:]
 s=rep(s,"return attachedProfile_?wire::Profile::Attached:wire::Profile::Legacy;","return (attachedProfile_||pendingAttached_)?wire::Profile::Attached:wire::Profile::Legacy;")
