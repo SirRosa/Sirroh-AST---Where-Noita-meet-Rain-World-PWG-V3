@@ -1,0 +1,35 @@
+name: J3 CP72 attached topology review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3AttachedProfileReview/**'
+      - '.github/workflows/j3-attached-profile-review.yml'
+permissions:
+  contents: read
+jobs:
+  attached:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: 448f3992415fd214637d0f121efebb69ca082127
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - run: git -C h-input rev-parse HEAD
+      - run: python -c "import subprocess; assert subprocess.check_output(['git','hash-object','h-input/Tools/GP-020/D/HybridPendulum/HybridPendulum.h'],text=True).strip()=='19bb95d49fcb642a33d6cae0d02aa64403e39210'"
+      - run: python Tools/GP-020/D/J3AttachedProfileReview/prepare.py j3-attached-build
+      - run: cmake -S Tools/GP-020/D/J3AttachedProfileReview -B j3-attached-build -DCMAKE_BUILD_TYPE=Debug "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build j3-attached-build --config Debug --target attached --parallel 2
+      - run: ctest --test-dir j3-attached-build -C Debug -V --output-on-failure
