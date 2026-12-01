@@ -97,7 +97,12 @@ public:
         s.members=registry.members;s.groups=registry.groups;
         std::set<uint64_t> seen;
         for(auto& rec:w.records){
-            if(rec.key.epoch!=w.epoch||!seen.insert(rec.key.id).second||!w.bindingValid(rec.key))return {};
+            if(rec.key.epoch!=w.epoch||!seen.insert(rec.key.id).second)return {};
+            // Native validity must precede user-data access.
+            if(B2_IS_NON_NULL(rec.body)){
+                if(!b2Body_IsValid(rec.body)||!b2Shape_IsValid(rec.shape)||B2_IS_NON_NULL(rec.joint))return {};
+            }else if(B2_IS_NON_NULL(rec.shape)||!b2Joint_IsValid(rec.joint))return {};
+            if(!w.bindingValid(rec.key))return {};
             int category=int(in(registry.terrain,rec.key))+int(in(registry.bodies,rec.key))+int(in(registry.joints,rec.key));
             if(category!=1)return {};
             if(in(registry.terrain,rec.key)){
