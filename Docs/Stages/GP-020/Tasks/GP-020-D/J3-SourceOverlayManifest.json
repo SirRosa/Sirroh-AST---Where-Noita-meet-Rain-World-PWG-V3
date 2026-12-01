@@ -1,20 +1,15 @@
 {
-  "status": "UE_BUILD09_HORIZON_SUPPORT_AUDIT_CANDIDATE",
-  "source": "d0c2ab111217b9785ad8d26a2a7fa3b5948b20fe",
+  "status": "J3_FOLLOWTHROUGH_CANDIDATE_NOT_UE_COMPILED",
+  "source": "cedd1001d08688e11934ccc31a65b8107cf5d114",
   "cSource": "09bf7017698135c756debcf22ecaec7b0eaec26d",
   "cDllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
   "box2dPin": "178495ba35695aefe9c321e569d2277f06db3b90",
-  "portableTestedSource": "282429479260cfe66c247a248b74449975edb6b5",
+  "portableTestedSource": "cedd1001d08688e11934ccc31a65b8107cf5d114",
   "files": [
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
       "blob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
       "baselineGitBlob": "a133a9aa140a47325a3ec13a33b9846ef75549e0"
-    },
-    {
-      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
-      "blob": "73f4629fae7c9b41d9ce3fddb6682410dd38ee42",
-      "baselineGitBlob": "843f4db10b95eda9f79ff8e16bd9ace02df7e940"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
@@ -28,17 +23,17 @@
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
-      "blob": "1e47511dec72ed7ac73217ea2f1f6454163f1e94",
-      "baselineGitBlob": "ABSENT"
-    },
-    {
-      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
-      "blob": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "blob": "e94c138aaa66c19c9a2ca67f2464f589ea9a221b",
       "baselineGitBlob": "ABSENT"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
       "blob": "87d83f5681295a18d9d70f0c12e1c4ab08d9a1ef",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
+      "blob": "74315b97ddbb09598e920dca6fedaf6906662357",
       "baselineGitBlob": "ABSENT"
     },
     {
@@ -73,12 +68,17 @@
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
-      "blob": "168752458d6991b3756227e6fcd991f712b78a9e",
+      "blob": "ccfa30fe237e7805f50e4fb02bcfba014c157858",
       "baselineGitBlob": "ABSENT"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
-      "blob": "623922a191edd1207ad00aaf5d03fb04cb4efd8e",
+      "blob": "a7a1c3051bc970b706be4bab206c83157857a44b",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ExactReceipt32.h",
+      "blob": "32d299d57a8cae3be960e6f242693b0b87352f16",
       "baselineGitBlob": "ABSENT"
     },
     {
@@ -93,12 +93,17 @@
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
-      "blob": "456bef28fd2ea4fcea9dba9b331e7c99cb387f23",
+      "blob": "707cf94c5326089147040520cc0c8ffa4aaa79cc",
       "baselineGitBlob": "ABSENT"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
-      "blob": "0c8e6cb93dbb9c8b70f85b6f79dd9e91cf786fda",
+      "blob": "e6f811a0a2bbb214d2109f1d6cf0b8d2feb9d81f",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h",
+      "blob": "b4ed47325bed93cf3fb37c252bf76759a08633ab",
       "baselineGitBlob": "ABSENT"
     },
     {
@@ -163,13 +168,18 @@
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
-      "blob": "41e85be3f99bf38cc3764af442b8e645ce98ed2e",
+      "blob": "81420f948c371079cba912b04174d25df3715f3a",
       "baselineGitBlob": "a5a8e3ecf48bb372041d2431db1a900998f332b2"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h",
-      "blob": "9b256ddf97832fdb06cd6bf07e93d110dcdc0751",
+      "blob": "ca09b009d1199e09019136407976afe4c95b774a",
       "baselineGitBlob": "1a4ff46c4276638277dc2fb021f093242ee2c6e8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "blob": "73f4629fae7c9b41d9ce3fddb6682410dd38ee42",
+      "baselineGitBlob": "843f4db10b95eda9f79ff8e16bd9ace02df7e940"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp",
@@ -278,5 +288,5 @@
     }
   ],
   "baselineOnlyPaths": [],
-  "policy": "Exact candidate and baseline Git tree hashes. No delete. Verify all live preimages, C66/save3/shared6/meta705 and Box2D dependency, isolated A3 material, backup and rollback before any mutation. Local slots released. Explicit review/allocation required; new UHT/UBT source including public controller and generated transport header; do not reuse old 44-file wrapper unmodified."
+  "policy": "Candidate 56 exact source blobs, baseline 54 previous pins plus two new absent paths checked against C Git source. Portable CI separate receipt; no local admission. Refresh live preimages, adapt exact manifest to 56 files; never use previous 54-file wrapper blindly. C66/save3/shared6/meta705, pinned Box2D and isolated A3 protection, full rollback. Local slots released."
 }
