@@ -275,7 +275,13 @@ bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const
             NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||
             PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
             J3Topology!=A.J3Topology;
-        if(bMismatch)return true;
+        if(bMismatch){
+            if(A.ProtocolVersion==3&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
+                (LocalResyncTicks>0||GeometryRevision!=A.GeometryRevision||Frame!=A.Frame))
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_RECONCILE_MISMATCH own=%d predicted=%d received=%d predicted_geometry=%d received_geometry=%d held=%d"),
+                    OwnId,Frame,A.Frame,GeometryRevision,A.GeometryRevision,LocalResyncTicks);
+            return true;
+        }
         const bool bEligible=ProtocolVersion==3&&A.ProtocolVersion==3&&!bAuthorityBundle&&A.bAuthorityBundle;
         const bool bRefresh=bEligible&&(J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
 #if PWGV3_WITH_BOX2D32
