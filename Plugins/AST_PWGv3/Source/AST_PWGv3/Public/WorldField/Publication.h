@@ -3,7 +3,7 @@
 #include <atomic>
 
 namespace pwg::field {
-namespace a2 { class Lifecycle; }
+namespace a2 { class Lifecycle; class J3FieldCodec; class J3ReplicaOwner; }
 struct Limits {size_t chunks=256,editedChunks=16,unitEdgesPerChunk=65536,totalRuns=65536;};
 struct CellEdit {uint16_t x=0,z=0;MaterialId material=0;};
 struct Edit {Stamp expected;std::vector<CellEdit> cells;};
@@ -18,6 +18,7 @@ public:
 };
 class Snapshot {
     friend class FieldStore;
+    friend class a2::J3FieldCodec;
     Config config_;std::shared_ptr<const Registry> registry_;
     Chunks chunks_;std::map<Key,std::shared_ptr<const Contour>> derived_;
     uint64_t tx_=0,tick_=0;
@@ -45,6 +46,7 @@ public:
 };
 class Prepared {
     friend class FieldStore;
+    friend class a2::J3ReplicaOwner;
     std::shared_ptr<const Snapshot> base_,next_;
     const void* owner_=nullptr;
 public:
@@ -56,6 +58,8 @@ public:
 struct PrepareResult {PublishError error=PublishError::Invalid;Prepared prepared;};
 class FieldStore {
     friend class a2::Lifecycle;
+    friend class a2::J3FieldCodec;
+    friend class a2::J3ReplicaOwner;
 #if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
     std::atomic<std::shared_ptr<const Snapshot>> current_;
 #else
@@ -108,6 +112,7 @@ public:
     // identity, never a pointer it may dereference after owner destruction.
     class Capture {
         friend class FieldStore;
+        friend class a2::J3FieldCodec;
         std::shared_ptr<const Snapshot> base_;
         Limits limits_;
         const void* owner_=nullptr;

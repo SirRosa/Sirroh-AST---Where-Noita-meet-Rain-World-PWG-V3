@@ -198,7 +198,7 @@ pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher()
     };
 }
 namespace PWGv3J1UE {
-std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner)
+std::unique_ptr<pwg::field::a2::J1RenderOwner> CreateReplicaRenderer(AActor& Owner)
 {
     if(!IsInGameThread()||!Owner.GetWorld()||!Owner.GetRootComponent())return {};
     auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -206,6 +206,7 @@ std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner)
     if(!Plane||!Material)return {};
     return MakePWGv3J1Renderer(Owner,*Plane,*Material,0);
 }
+std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner){return CreateReplicaRenderer(Owner);}
 pwg::field::a2::J1FieldOwner::Dispatch CreateDispatcher(){return MakePWGv3J1TaskDispatcher();}
 }
 #endif

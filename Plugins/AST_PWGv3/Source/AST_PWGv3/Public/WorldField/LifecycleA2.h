@@ -56,6 +56,7 @@ inline size_t rootCharge(const Snapshot& s){
 class J1FieldOwner;
 class Lifecycle {
     friend class J1FieldOwner;
+    friend class J3ReplicaOwner;
     PrepareResult bindJointTick(const Prepared& source,uint64_t tick)const{
         return store_->bindPreparedTick(source,tick);
     }

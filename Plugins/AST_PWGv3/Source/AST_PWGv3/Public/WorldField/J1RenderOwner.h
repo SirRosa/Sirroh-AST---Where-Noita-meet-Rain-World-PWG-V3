@@ -1,6 +1,7 @@
 #pragma once
 #include "WorldField/J1DigestA.h"
 #include "WorldField/JointFixtureA.h"
+#include "WorldField/J3FieldWireA.h"
 #include <thread>
 #include <chrono>
 
@@ -30,10 +31,11 @@ private:
     struct Token final:j1::RenderToken {
         std::weak_ptr<Life> life;
         uint64_t generation=0,serial=0;
-        j1::BoundLease sealed;
+        j1::BoundLease sealed,replicaBound;
+        j1::Root localBase;
         bool ready=false,consumed=false;
-        Token(J1RenderOwner& owner,j1::ContentLease c,uint64_t gen):
-            j1::RenderToken(&owner,std::move(c)),life(owner.life_),generation(gen){}
+        Token(J1RenderOwner& owner,j1::ContentLease c,uint64_t gen,j1::Root old,j1::BoundLease replica):
+            j1::RenderToken(&owner,std::move(c)),life(owner.life_),generation(gen),replicaBound(std::move(replica)),localBase(std::move(old)){}
         ~Token()override{if(auto l=life.lock();l&&l->owner)l->owner->abandon(*this);}
     };
     struct Slot {
@@ -122,16 +124,18 @@ private:
 public:
     explicit J1RenderOwner(std::unique_ptr<Backend> backend):backend_(std::move(backend)){life_->owner=this;if(!backend_)poison();}
     ~J1RenderOwner()override{life_->owner=nullptr;}
-    j1::RenderStageResult stage(const j1::ContentLease& c)override{
+private:
+    j1::RenderStageResult stageInternal(const j1::ContentLease& c,const j1::Root& localBase,const j1::BoundLease& replica){
         if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};
         if(token_||retired_.batch||phase_==Phase::NeedSubmit||phase_==Phase::AwaitVisibility)return {Code::Busy,{}};
         if(!valid(c))return {Code::Invalid,{}};
-        if(active_.bound&&active_.bound->finalRoot!=c->base)return {Code::Stale,{}};
-        if(!active_.bound&&c->id.baseTx!=0)return {Code::Stale,{}};
+        if(!localBase||(active_.bound&&active_.bound->finalRoot!=localBase))return {Code::Stale,{}};
+        if(!replica&&(localBase!=c->base||(!active_.bound&&c->id.baseTx!=0)))return {Code::Stale,{}};
+        if(replica&&!equivalent(c,replica))return {Code::Invalid,{}};
         if(generation_==UINT64_MAX)return {Code::Backpressure,{}};
         const auto e=backend_->evidence();
         if(e!=j1::RenderEvidence::PortableMock&&e!=j1::RenderEvidence::ResourcesReady)return {Code::Invalid,{}};
-        auto token=std::make_unique<Token>(*this,c,++generation_);
+        auto token=std::make_unique<Token>(*this,c,++generation_,localBase,replica);
         auto b=backend_->buildHidden(c);
         if(b.code!=Code::Ok||!b.batch){
             if(b.batch){retired_.batch=std::move(b.batch);retired_.content=c;retiring_=false;deadline_=std::chrono::steady_clock::now()+Timeout;}
@@ -140,6 +144,20 @@ public:
         staged_.batch=std::move(b.batch);staged_.content=c;
         token_=token.get();deadline_=std::chrono::steady_clock::now()+Timeout;
         return {Code::Ok,std::move(token)};
+    }
+public:
+    j1::RenderStageResult stage(const j1::ContentLease& c)override{
+        return stageInternal(c,c?c->base:j1::Root{},{});
+    }
+    // Replica resync may jump over missing local revisions. The verified
+    // historical proof root is NOT the actual local root being replaced.
+    j1::RenderStageResult stageReplica(const J3FieldCodec::Lease& v,const j1::Root& localBase){
+        if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};
+        if(!v||!v->bound()||!v->bound()->source||
+           (v->expectedLocal()?v->expectedLocal()!=localBase:v->bound()->source->base!=localBase))
+            return {Code::Stale,{}};
+        if(bool(active_.bound)!=bool(v->expectedLocal()))return {Code::Stale,{}};
+        return stageInternal(v->bound()->source,localBase,v->bound());
     }
     Code pollReady(j1::RenderToken& t)override{
         if(!ownerThread()||phase_==Phase::Poisoned)return Code::Poisoned;
@@ -155,7 +173,7 @@ public:
         if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};
         auto* v=find(t);
         if(!v||v->consumed||!v->ready||timeExpired()||!p.live()||!p.serial()||
-           p.oldRoot()!=v->source()->base||!(p.id()==(b?b->id:j1::ActivationId{}))||
+           p.oldRoot()!=v->localBase||(v->replicaBound&&v->replicaBound!=b)||!(p.id()==(b?b->id:j1::ActivationId{}))||
            !equivalent(v->source(),b))return {Code::NotReady,{}};
         if(v->sealed){
             if(v->sealed!=b||v->serial!=p.serial())return {Code::Conflict,{}};
