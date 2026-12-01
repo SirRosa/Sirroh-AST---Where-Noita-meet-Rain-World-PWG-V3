@@ -1,0 +1,68 @@
+name: GP-030 F6 geometry stress
+on:
+  push:
+    branches: [work/gp-030-a]
+    paths:
+      - '.github/workflows/gp-030-f6.yml'
+      - 'Tools/GP-030/F6/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geometry:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-030/F6 -B build-f6 -DF6_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+      - run: cmake --build build-f6 --target f6_tests --config Debug --parallel 2
+      - run: ctest --test-dir build-f6 -C Debug --output-on-failure -V
+  measurement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-030/F6 -B build-f6-release -DCMAKE_BUILD_TYPE=Release -DF6_SANITIZE=OFF
+      - run: cmake --build build-f6-release --target f6_bench --parallel 2
+      - name: Matched physical workload
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence-f6
+          { git rev-parse HEAD; uname -a; lscpu; c++ --version; cmake --version; } > evidence-f6/environment.txt
+          for n in 128 256; do
+            for fixture in thin radial; do
+              /usr/bin/time -v -o "evidence-f6/${n}-${fixture}-memory.txt" ./build-f6-release/f6_bench "$n" "$fixture" > "evidence-f6/${n}-${fixture}.csv"
+              cat "evidence-f6/${n}-${fixture}.csv"
+              grep 'Maximum resident set size' "evidence-f6/${n}-${fixture}-memory.txt"
+            done
+          done
+          python3 - <<'PY' | tee evidence-f6/summary.json
+          import csv, glob, json, statistics, math, pathlib
+          output = []
+          for name in sorted(glob.glob('evidence-f6/*.csv')):
+              rows = list(csv.DictReader(open(name)))
+              assert len(rows) == 12
+              record = {k:rows[0][k] for k in ('side','cell_cm','fixture')}
+              for key in ('removed_cells','removed_area_cm2','changed_chunks','rebuilt_consumers','unit_edges','runs','old_root_charge','new_root_charge','two_root_charge','packet_bytes','pixel_bytes','geometry_bytes'):
+                  values = [int(x[key]) for x in rows]
+                  assert len(set(values)) == 1, (name,key,values)
+                  record[key] = values[0]
+              for key in ('prepare_ns','contour_reextract_ns','packet_ns','raster_ns','geometry_ns','commit_ns'):
+                  v = sorted(int(x[key]) for x in rows)
+                  record[key] = {'median':statistics.median(v),'p95_nearest_rank':v[math.ceil(.95*len(v))-1],'max':v[-1],'min':v[0]}
+              memory = pathlib.Path(name.replace('.csv','-memory.txt')).read_text()
+              record['process_peak_rss_kib'] = int(next(line.rsplit(':',1)[1] for line in memory.splitlines() if 'Maximum resident set size' in line))
+              output.append(record)
+          print(json.dumps(output,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gp030-f6-measurement
+          path: evidence-f6/
+          if-no-files-found: warn
