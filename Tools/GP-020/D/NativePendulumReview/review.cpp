@@ -15,6 +15,41 @@ static Manifest fixture(){
     m.parts.push_back({"crate/child/grand","deep","fixture.mesh","deep-template",Role::Other,Collision::Query,Pawn::Ignore,false});
     return m;
 }
+// Separate scoped portable fixture. Session is the sole ticking owner here;
+// mutation is supplied directly to its journal, NOT through UE/Coordinator
+// ingress (the latter currently has no native-anchor mutation API).
+static void anchorLossFixture(){
+    World w(9,4,8*1024*1024,61);
+    const XZ h{100.1f,100.125f};
+    const bool built=w.segment(k(1),{-5000,0},{5000,0})&&w.capsule(k(2),{800,85},30,80,80)&&
+        w.box(k(3),{0,550},{5,5},0,true,0,true)&&w.box(k(4),{0,400},{4,150},3,false,0,true)&&
+        w.box(k(5),{0,150},h,60,false,.25f)&&w.hinge(k(6),k(3),k(4),{0,0},{0,150})&&
+        w.hinge(k(7),k(4),k(5),{0,-150},{0,100})&&w.setPawn(k(2))&&w.initialMotion(k(5),{100,0},0,1);
+    check("anchor-loss fixture created in existing solver",built);if(!built)return;
+    const auto p=w.pose(k(5));
+    const auto pv=w.pointVelocity(k(5),{p.p.x+50,p.p.z-20});
+    check("actual support point velocity contains angular term once",near(pv.x,p.v.x+20*p.omega,.001f)&&near(pv.z,p.v.z+50*p.omega,.001f));
+    Session owner(w,9,{k(2)});
+    const auto before=w.stateHash(),revision=w.rev(),high=w.highWater(),history=w.historyCount();
+    const float comBefore=(3*w.pose(k(4)).p.z+60*w.pose(k(5)).p.z)/63;
+    const d32::Frame invalid{9,1,revision,{{k(2),0,0,false}},{{Command::Remove,k(3)},{Command::Remove,k(6)}}};
+    check("actual joint and endpoint removal rejected before mutation",!owner.advance(invalid)&&owner.healthy()&&w.stateHash()==before&&w.tick()==0&&w.rev()==revision&&w.historyCount()==history&&w.valid(k(3))&&w.valid(k(6)));
+    const d32::Frame loss{9,1,revision,{{k(2),0,0,false}},{{Command::Remove,k(3)}}};
+    if(!owner.advance(loss)){check("actual single-anchor removal",false);return;}
+    check("actual anchor and hingeA retired; rod bob and hingeB survive",!w.valid(k(3))&&!w.valid(k(6))&&w.bindingValid(k(4))&&w.bindingValid(k(5))&&w.bindingValid(k(7))&&w.bindingValid(k(2))&&w.rev()==revision+1&&w.highWater()==high);
+    const auto mRod=readPhysical(w,k(4)),mBob=readPhysical(w,k(5));
+    const float fall=comBefore-(3*w.pose(k(4)).p.z+60*w.pose(k(5)).p.z)/63;
+    check("detached physical mass remains in domain and falls",mRod&&mBob&&near(mRod->mass+mBob->mass,63,.001f)&&fall>0);
+    std::cout<<"FIXTURE_ANCHOR_LOSS_FALL_CM "<<fall<<" MASS_KG "<<(mRod&&mBob?mRod->mass+mBob->mass:0)<<"\n";
+    const auto after=w.stateHash(),afterRevision=w.rev();
+    check("duplicate journal frame rejected without mutation",!owner.advance(loss)&&w.stateHash()==after&&w.rev()==afterRevision);
+    const d32::Frame repeated{9,2,afterRevision,{{k(2),0,0,false}},{{Command::Remove,k(3)}}};
+    check("repeated removal of retired key rejected before mutation",!owner.advance(repeated)&&owner.healthy()&&w.tick()==1&&w.stateHash()==after);
+    std::vector<uint64_t> replay;
+    check("exact local unconfirmed anchor-loss replay",owner.correct(1,{k(2),0,0,false},&replay)&&replay.size()==1&&replay[0]==after&&w.stateHash()==after&&!w.valid(k(3))&&w.bindingValid(k(7)));
+    owner.confirm(1);
+    check("confirmed anchor loss cannot replay across watermark",!owner.correct(1,{k(2),0,0,false})&&w.stateHash()==after);
+}
 int main(){
     // Values come from synthetic vertices with observed-like dimensions; this
     // exercises the old union helper as input to the new cross-stage check.
@@ -101,5 +136,6 @@ int main(){
     check("actual nondefault damping rejected by v1 and receipt",!representableV1(w,k(5),h,60)&&!topology::AuthorityReceipt::capture(clock,reg,256));
     b2Body_SetAngularDamping(body,0);
     check("restored fixture mass data representable",representableV1(w,k(5),h,60));
+    anchorLossFixture();
     std::cout<<"PENDULUM_REVIEW_RESULT "<<total-failed<<"/"<<total<<" PASS\n";return failed?1:0;
 }
