@@ -3,19 +3,19 @@
 #include "Coordinator32.h"
 #include <iostream>
 using namespace d32;
-using Input=ReviewPairInput<Key>;
+using PolicyInput=ReviewPairInput<Key>;
 using Table=ReviewFixedPairTable<Key>;
 static int total=0,failed=0;
 static void check(const char* label,bool pass){++total;failed+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<"\n";}
 static Key k(uint64_t n){return {9,n};}
 static Key member(unsigned g,unsigned i){return k(4+23*g+i);}
-static Input descriptor(){
-    Input p;p.externalSolids={k(1),k(2),k(3)};
+static PolicyInput descriptor(){
+    PolicyInput p;p.externalSolids={k(1),k(2),k(3)};
     for(unsigned g=0;g<8;++g){
-        Input::Group row;row.id=g+1;row.generation=7;
+        PolicyInput::Group row;row.id=g+1;row.generation=7;
         for(unsigned i=0;i<23;++i)row.members.push_back(member(g,i));
         for(unsigned i=0;i<23;++i)for(unsigned j=i+1;j<23;++j)
-            row.pairs.push_back({member(g,i),member(g,j),i==0&&j==1||i==1&&j==2?Input::Decision::Suppress:Input::Decision::Contact});
+            row.pairs.push_back({member(g,i),member(g,j),i==0&&j==1||i==1&&j==2?PolicyInput::Decision::Suppress:PolicyInput::Decision::Contact});
         p.groups.push_back(row);
     }
     return p;
@@ -31,7 +31,7 @@ static void tableChecks(){
     for(auto& g:p.groups){std::reverse(g.members.begin(),g.members.end());std::reverse(g.pairs.begin(),g.pairs.end());}
     auto reordered=Table::build(p,bindings);
     check("stable policy fingerprint independent of input order",reordered&&reordered->reviewFingerprint()==f);
-    auto bad=p;bad.groups[0].pairs[0].decision=Input::Decision::Unknown;check("unknown decision cannot suppress or admit",!Table::build(bad,bindings));
+    auto bad=p;bad.groups[0].pairs[0].decision=PolicyInput::Decision::Unknown;check("unknown decision cannot suppress or admit",!Table::build(bad,bindings));
     bad=p;bad.groups[0].pairs.pop_back();check("incomplete matrix refused",!Table::build(bad,bindings));
     bad=p;bad.groups[0].pairs[1]=bad.groups[0].pairs[0];check("duplicate pair refused",!Table::build(bad,bindings));
     bad=p;bad.groups[0].generation=0;check("missing structural generation refused",!Table::build(bad,bindings));
@@ -61,7 +61,7 @@ static void native(){
     }
     check("184 real native shapes share one default base category",created);
     if(!created)return;
-    auto p=descriptor();auto invalid=p;invalid.groups[0].pairs[0].decision=Input::Decision::Unknown;
+    auto p=descriptor();auto invalid=p;invalid.groups[0].pairs[0].decision=PolicyInput::Decision::Unknown;
     const auto pre=w.stateHash(),high=w.highWater(),rev=w.rev();
     check("cold unknown policy leaves world and owner unmodified",!w.installReviewPolicy(invalid)&&w.reviewPolicyFingerprint()==0&&w.stateHash()==pre&&w.highWater()==high&&w.rev()==rev);
     check("native immutable policy installed",w.installReviewPolicy(p)&&w.reviewPolicyHealthy());
