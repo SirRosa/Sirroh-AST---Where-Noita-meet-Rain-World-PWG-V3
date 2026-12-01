@@ -191,6 +191,11 @@ static void cancelledJoin(){
     const c::RemovalIntent retry{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),2};
     auto reply=gate.submit({host.player,host.generation,host.capsule},retry,singleton(f,m));
     check("next host request id continues after cancelled join and original abort",reply.status==c::RemovalStatus::Pending&&reply.request==2);
-    check("host commits actual terrain after cancelled admission",f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present()&&f.runtime->bundle()->bound->id.content.nextTx==2&&!f.w.valid(a.key));
+    check("host edit worker and staged render complete",f.drain()&&f.runtime->pump()==j::Code::Ok);
+    check("host commits actual terrain after cancelled admission",f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present()&&f.runtime->bundle()->bound->id.content.nextTx==2);
+    // a.key was only an uncommitted proposal and may now belong to a new
+    // terrain feature. The *actually admitted and retired* key never returns.
+    check("retired admitted key stays absent; earlier uncommitted offer is stale",!f.w.valid(authentic.capsule)&&
+        !JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a));
 }
 int main(){try{intact();changedField();cancelledJoin();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
