@@ -1,3 +1,5 @@
+#include "CoreMinimal.h"
+#if PWGV3_WITH_BOX2D32
 #include "GP020HybridPendulumPresentation.h"
 #include "Engine/StaticMesh.h"
 namespace PWGv3Hybrid {
@@ -72,10 +74,10 @@ bool FPresentation::Prepare(AActor& A,UStaticMesh& Mesh,const d32::hybrid::Descr
     }
     bReady=true;return true;
 }
-bool FPresentation::Publish(const d32::topology::Seed& Receipt,const d32::hybrid::CommittedIdentity& Expected){
+bool FPresentation::Publish(const d32::topology::Seed& Receipt,const d32::hybrid::CommittedIdentity& Expected,d32::topology::Assembly AttachedKind){
     if(!IsInGameThread()||!bReady)return false;
     auto* R=Rod.Get();auto* P=Payload.Get();
-    auto Pair=d32::hybrid::projectCommitted(Desc,Receipt,Expected);
+    auto Pair=d32::hybrid::projectCommitted(Desc,Receipt,Expected,AttachedKind);
     if(!Owner.IsValid()||!Inert(R)||!Inert(P)||!Inert(Grips[0].Get())||!Inert(Grips[1].Get())){
         Shutdown();return false; // remove only our own invalidated components
     }
@@ -104,3 +106,5 @@ void FPresentation::Shutdown(){
     Owner.Reset();
 }
 }
+
+#endif // PWGV3_WITH_BOX2D32

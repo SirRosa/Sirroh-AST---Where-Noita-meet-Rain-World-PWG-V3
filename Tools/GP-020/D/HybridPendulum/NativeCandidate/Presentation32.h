@@ -22,14 +22,19 @@ inline bool nearXZ(XZ a,XZ b,float tolerance=.001f) {
 }
 // expected is supplied by the already authenticated and installed common
 // owner. This function is not an authorization or field geometry validator.
+// AttachedKind must be the explicitly negotiated D8-owned attached hybrid
+// assembly enum, never an integer invented by H. The current v1 validator
+// recognizes no such kind, so this compiles but cannot activate on v1.
 // Geometry/origin changes require owner-revalidated descriptor and identity;
 // no local acceptance of a later or stale receipt.
 inline std::optional<PresentationPair> projectCommitted(
-    const Descriptor& d,const topology::Seed& s,const CommittedIdentity& expected)
+    const Descriptor& d,const topology::Seed& s,const CommittedIdentity& expected,
+    topology::Assembly attachedKind)
 {
     using namespace topology;
     auto layout=describe(d);
-    if(!layout||!d.rodContact||!expected.generation||!expected.feature||
+    if(attachedKind==Assembly::NativePendulum||attachedKind==Assembly::PassiveRig||
+       !layout||!d.rodContact||!expected.generation||!expected.feature||
        expected.group!=d.group||expected.generation!=d.generation||
        expected.feature!=d.feature||expected.epoch!=d.epoch||
        expected.geometryRevision!=d.geometryRevision||
@@ -38,7 +43,7 @@ inline std::optional<PresentationPair> projectCommitted(
        s.originId!=expected.origin||s.ownPlayer!=expected.recipient||
        s.nativeOrigin!=expected.nativeOrigin||!valid(s))return {};
     auto g=std::find_if(s.groups.begin(),s.groups.end(),[&](const Group& x){return x.id==d.group;});
-    if(g==s.groups.end()||g->kind!=Assembly::HybridPendulum||
+    if(g==s.groups.end()||g->kind!=attachedKind||
        g->bodies!=layout->group.bodies||g->joints!=layout->group.joints)return {};
     std::array<const Body*,3> body{};
     for(size_t i=0;i<3;++i){
