@@ -1,0 +1,31 @@
+name: GP-030 F6 R01 isolated renderer candidate
+on:
+  push:
+    branches: [work/gp-030-a]
+    paths:
+      - '.github/workflows/gp-030-f6-render.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  r01:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Pillow==11.3.0
+      - run: cmake -S Tools/GP-030/F6Render -B build-r01 -DCMAKE_BUILD_TYPE=Debug
+      - run: cmake --build build-r01 --config Debug --parallel 2
+      - name: Exact source and new adapter/parser (Linux ASan/UBSan)
+        if: runner.os == 'Linux'
+        run: python Tools/GP-030/F6Render/verify.py build-r01/f6_render_test
+      - name: Exact source and new adapter/parser (Windows strict)
+        if: runner.os == 'Windows'
+        run: python Tools/GP-030/F6Render/verify.py build-r01/Debug/f6_render_test.exe
