@@ -90,6 +90,48 @@ int main(){try{
     check("actual topology payload size stable and larger than same terrain NP3",minSize==maxSize&&minSize>oldSize&&maxSize<=wire::profileCap(P::Attached));
     std::cout<<"NP_PAYLOAD_DELTA topology_only_legacy_bytes="<<oldSize<<" topology_only_attached_bytes="<<minSize<<" delta_bytes="<<(minSize-oldSize)
              <<" attached_bits="<<minSize*8<<" cap="<<wire::profileCap(P::Attached)<<"\n";
+    // Independent jump-height control on the already constructed actual
+    // ordinary world with the SAME floor/overhead/capsule. Do not alter H
+    // authority or the approved native pilot. This measures a straight
+    // vertical floor launch; not a theorem about moving/corner contacts,
+    // a claim of native AST jump magnitude, or a proposed SLA.
+    const auto jumper=k(2);
+    const auto takeoff=ordinary.w.pose(jumper);
+    const auto floor=ordinary.w.ground(jumper);
+    check("actual same-terrain neutral capsule has floor support before vertical probe",
+        floor.support.id&&floor.nz>=.7f&&std::abs(takeoff.v.z)<.1f);
+    const float pawnHalf=roster[1].half;
+    float peakZ=takeoff.p.z,peakVz=0;
+    bool leftSupport=false,landedAgain=false;
+    for(int i=0;i<100;++i){
+        auto n=ordinary.clock->nextNative();
+        if(ordinary.clock->submit(n,{k(1),0,0,false})!=SubmitResult::Accepted||
+           ordinary.clock->submit(n,{jumper,0,i==0?700.f:0.f,false})!=SubmitResult::Accepted||
+           !ordinary.step(1))throw std::runtime_error("real vertical control step");
+        const auto q=ordinary.w.pose(jumper);
+        peakZ=std::max(peakZ,q.p.z);peakVz=std::max(peakVz,q.v.z);
+        const auto support=ordinary.w.ground(jumper);
+        if(!support.support.id)leftSupport=true;
+        if(leftSupport&&support.support.id&&std::abs(q.v.z)<.1f)landedAgain=true;
+    }
+    const auto neutralBob=h.w.pose(k(12));
+    const auto half=a->descriptor.payloadHalf;
+    // At this near-horizontal neutral pose, centered upright capsule top
+    // landing requires center = payload top + capsule half-height.
+    const float top=neutralBob.p.z+std::abs(std::sin(neutralBob.angle))*half.x+
+                    std::abs(std::cos(neutralBob.angle))*half.z;
+    const float centeredLanding=top+pawnHalf;
+    const float deficit=centeredLanding-peakZ;
+    check("actual maximum bounded vertical input launches and returns to floor",
+        peakVz>100&&peakZ>takeoff.p.z+100&&leftSupport&&landedAgain);
+    check("neutral H payload actual top measured, same terrain and capsule height",
+        std::abs(neutralBob.angle)<.01f&&std::isfinite(top)&&std::isfinite(deficit)&&pawnHalf==80);
+    std::cout<<"H_VERTICAL_REACH_CONTROL takeoff_center_cm="<<takeoff.p.z
+             <<" peak_center_cm="<<peakZ<<" actual_peak_vz_cmps="<<peakVz
+             <<" payload_top_cm="<<top<<" centered_landing_center_cm="<<centeredLanding
+             <<" centered_landing_deficit_cm="<<deficit<<" landed_again="<<landedAgain<<"\n";
+    // No PASS/FAIL threshold for reach: this is a measured geometric
+    // sensitivity on one neutral layout, not a rider support test.
     // Changed-risk: CP87 peer packer on actual moving and contacting
     // assembly. Do not copy or replace D8's encoding implementation.
     // Test oracle uses actual world positions only to choose ordinary bounded
