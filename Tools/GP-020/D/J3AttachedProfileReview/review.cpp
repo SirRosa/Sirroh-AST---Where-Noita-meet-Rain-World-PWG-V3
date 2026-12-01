@@ -46,20 +46,24 @@ int main(){try{
     auto contract=std::make_shared<const c::AttachedAdmission>(c::AttachedAdmission{
         active->bound->id.content.request.world,active->bound->id.content.request.fieldEpoch,9,
         active->bound->id.content.origin.revision,{d.generation,*nativeKey},feature->feature,group,layout->bodies,layout->joints});
-    auto capture=[&]{return authority.runtime->captureAttached(reg,257,*contract,roster,P::Attached,P::Attached);};
+    auto wrongFeature=*contract;wrongFeature.feature.direction=(wrongFeature.feature.direction+1)%4;
+    check("wrong canonical feature cannot claim authority",!authority.runtime->admitAttached(reg,257,wrongFeature,roster,P::Attached,P::Attached));
+    check("mixed profile cannot claim authority",!authority.runtime->admitAttached(reg,257,*contract,roster,P::Attached,P::Legacy));
+    check("attached owner admission pins independent immutable descriptor",authority.runtime->admitAttached(reg,257,*contract,roster,P::Attached,P::Attached));
+    auto capture=[&]{return authority.runtime->captureAttached(reg,257,roster,P::Attached,P::Attached);};
     auto packet=capture();
     check("actual authority captures only explicitly admitted attached profile",bool(packet));
     auto bytes=wire::encode(*packet,P::Attached);
     check("new bounded receipt roundtrip",bytes&&wire::decode(*bytes,P::Attached)&&bytes->size()<=wire::MaxProfilePacket);
     check("no legacy encode/decode or authority fallback",!wire::encode(*packet)&&!wire::decode(*bytes)&&!authority.runtime->capture(reg,257)&&
-          !authority.runtime->captureAttached(reg,257,*contract,roster,P::Attached,P::Legacy));
+          !authority.runtime->captureAttached(reg,257,roster,P::Attached,P::Legacy));
     auto bound=scout.installed(c::FieldInstall::Snapshot);
     check("independent client canonical field and feature association",bound.coherent()&&contract->geometry(*packet,*bound.closure));
     auto before=authority.w.stateHash();auto tick=authority.w.tick();auto lease=authority.runtime->bundle();
     auto wrong=*contract;wrong.binding.generation++;
     check("authority wrong immutable generation cannot be inferred from layout alone",!contract->descriptor(wire::Packet{packet->geometry,packet->seed,wrong.binding},roster,257));
-    wrong=*contract;wrong.feature.direction=(wrong.feature.direction+1)%4;
-    check("authority rejects wrong canonical feature",!authority.runtime->captureAttached(reg,257,wrong,roster,P::Attached,P::Attached));
+    check("authority refuses a replacement generation after claim",!authority.runtime->admitAttached(reg,257,wrong,roster,P::Attached,P::Attached));
+    check("authority refuses replacement feature after claim",!authority.runtime->admitAttached(reg,257,wrongFeature,roster,P::Attached,P::Attached));
     check("authority refusal does not mutate field or solver",authority.w.stateHash()==before&&authority.w.tick()==tick&&authority.runtime->bundle()==lease);
     bool mixed=false;try{c::ClientDomain forbidden(257,contract,P::Attached,P::Legacy);}catch(const std::invalid_argument&){mixed=true;}
     check("client negotiation is immutable and mixed rejected",mixed);
