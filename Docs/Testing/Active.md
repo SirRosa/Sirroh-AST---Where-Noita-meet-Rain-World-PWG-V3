@@ -1,5 +1,13 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B018_CP82_PREFLIGHT
+B017/B016 complete, prior receipts preserved. GP02023 requests/1 pending CP82, GP0301/0 pending.
+CP82 exact source26096025d1b63b16065ecaabe7af19abdfa57aa9, manifestc6663daffc2025eeaa75a8ee6d4f7faad9e5bf77, 82 paths,16 changed vs CP79. CI raw CP82 18/18 each jobs142811866946/142811867434, manifest82/82 each142812405059/142812405582, independent nontruncated Git trees C/CP69/source82/82; 75 C-absent files,10 C-absent directories. Fresh census16660 EMPTY. AGENTS §25/26 default grants B01/B02/B03/B04; attached H01–H04 explicit technical scope unresolved per request/DEC-019/021, no H flag/activation unless current main exact disposition. No reconnect, new login, v4 or other unsupported scenarios. Run root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B018-CP82. Generate in disposable detached checkout, verify manifest, compile, retain candidate, then ordinary MP changed-risk only using exact B009 harness with reduced scope (no repeated retirement).
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B017_COMPLETE_SCOPED / IDLE_NO_READY_RUNTIME / NO_ACTIVE_PROCESS
 Ownership: EXCLUSIVE_TESTER_CLAIMED; Tester01 retired, D8 sole common integration writer.
 Current instructions main c713621b507b367851e7c570e238aed7aa776e82: AGENTS §25/26 RUNTIME_DEFAULT_GRANTED, TESTER §4.1/7. Historical routine grant blockers are superseded; exact scenario scope, actual exclusivity, protected baseline and explicit technical restrictions still binding.
