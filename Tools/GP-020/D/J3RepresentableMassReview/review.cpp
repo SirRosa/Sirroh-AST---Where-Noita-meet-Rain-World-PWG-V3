@@ -13,7 +13,7 @@ static void scenario(Alter alteration){
     Key key=alteration==Alter::CapsuleCOM||alteration==Alter::CapsuleInertia?k(1):
         alteration==Alter::CircleCOM||alteration==Alter::CircleInertia?k(4):k(3);
     const auto body=w.nativeBody(key);auto m=b2Body_GetMassData(body);
-    if(alteration!=Alter::None){
+    if(alteration!=Alter::None&&alteration!=Alter::CapsuleInertia){
         if(alteration==Alter::CapsuleCOM||alteration==Alter::BoxCOM||alteration==Alter::CircleCOM)m.center.x=.05f;
         else if(alteration==Alter::EquivalentMass){m.mass*=1.125f;m.rotationalInertia*=1.125f;}
         else m.rotationalInertia=m.rotationalInertia>0?m.rotationalInertia*1.125f:1.f;
@@ -25,7 +25,23 @@ static void scenario(Alter alteration){
     Registry reg;reg.geometryRevision=1;reg.originId=1;reg.terrain={k(5)};reg.bodies={k(1),k(2),k(3),k(4)};
     const auto& used=clock.lastUsed();check("actual member input ledger",used.size()==2);
     for(size_t i=0;i<2;++i)reg.members.push_back({256+i,1,used[i].input.pawn,0,used[i].input,0});
+    // Fixed-rotation inertia can be normalized by the native step.
+    // Probe unsupported out-of-band override AFTER the completed tick,
+    // only in this disposable fixture. Never claim a persisted solver
+    // mutation if readback is a no-op.
+    if(alteration==Alter::CapsuleInertia){
+        auto bad=b2Body_GetMassData(body);bad.rotationalInertia=1.f;b2Body_SetMassData(body,bad);
+    }
     const auto hash=w.stateHash();const auto history=w.historyCount();const auto actual=b2Body_GetMassData(body);
+    const bool com=alteration==Alter::CapsuleCOM||alteration==Alter::BoxCOM||alteration==Alter::CircleCOM;
+    const bool inertia=alteration==Alter::CapsuleInertia||alteration==Alter::BoxInertia||alteration==Alter::CircleInertia;
+    const auto baseMass=alteration==Alter::CapsuleInertia?0.f:m.rotationalInertia;
+    std::cout<<"CP84_NATIVE_MASS kind="<<int(alteration)<<" mass="<<actual.mass<<" center_x_m="<<actual.center.x
+             <<" inertia="<<actual.rotationalInertia<<" intended_inertia="<<baseMass<<std::endl;
+    if(com)check("actual custom COM persists at capture",std::abs(actual.center.x-.05f)<1e-6f);
+    if(inertia&&alteration!=Alter::CapsuleInertia)check("actual custom free-body inertia persists at capture",
+        std::abs(actual.rotationalInertia-m.rotationalInertia)<1e-5f);
+    if(alteration==Alter::CapsuleInertia)check("native after-tick locked inertia override really present",actual.rotationalInertia==1.f);
     auto seed=AuthorityReceipt::capture(clock,reg,257);
     const auto after=b2Body_GetMassData(body);
     check("receipt inspection never mutates native mass/history/state",w.stateHash()==hash&&w.historyCount()==history&&w.tick()==1&&
