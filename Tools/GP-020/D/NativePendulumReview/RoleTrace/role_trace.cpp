@@ -235,7 +235,7 @@ void roles(){
     const std::string grip="payload/parkour/back/grip";
     check("exact tick client query only",gate.query(Role::Proxy,grip,f.stamp,QueryUse::LocalPredict)&&!gate.query(Role::Proxy,grip,f.stamp,QueryUse::AuthorityCandidate));
     Stamp stale=f.stamp;stale.frame--;check("stale render frame cannot answer gameplay query",!gate.query(Role::Proxy,grip,stale,QueryUse::Inspect));
-    stale=f.stamp;stale.owner++;check("wrong owner rejected",!gate.query(Role::Authority,grip,stale,QueryUse::AuthorityEffect));
+    stale=f.stamp;stale.owner++;check("wrong owner rejected",!gate.query(Role::Authority,grip,stale,QueryUse::AuthorityCandidate));
     check("inert generated mesh cannot be a support",!gate.query(Role::Proxy,"payload/parkour/back/generated/0",f.stamp,QueryUse::Inspect));
     Stamp loss{9,4,12,77};check("proxy cannot retire",!gate.retire(Role::Proxy,loss));
     check("authority retirement invalidates both roles",gate.retire(Role::Authority,loss)&&!gate.query(Role::Authority,grip,f.stamp,QueryUse::Inspect)&&!gate.query(Role::Proxy,grip,f.stamp,QueryUse::Inspect));
