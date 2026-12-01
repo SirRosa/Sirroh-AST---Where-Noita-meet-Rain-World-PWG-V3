@@ -1,0 +1,624 @@
+{
+  "status": "PROPOSED_J1_REVIEW_ONLY_NO_BRANCH_OR_LOCAL_AUTHORIZATION",
+  "agreement": "Docs/Stages/GP-020/Coordination/GP022-GP030-F2-F3-Agreement01.md",
+  "mainObserved": "246455da96e58946ec92c312f95a2796f17aca8a",
+  "dSourcePin": "e884325dc7c5809a13074e33266413499564e542",
+  "aSourcePin": "a172a796b4c59b4be4c7bda943f5a6ee5aa24560",
+  "aDeliveryPin": "c9a48e2109d818550c32426309bcad15d0837e5d",
+  "box2dPin": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "ue": {
+    "version": "5.8.1",
+    "changelist": 56057345
+  },
+  "proposedImports": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp",
+      "blob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+      "bytes": 12412,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h",
+      "blob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+      "bytes": 615,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp",
+      "blob": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+      "bytes": 7292,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h",
+      "blob": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+      "bytes": 1877,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+      "blob": "54c02007024268e498cb5592a1d33963e6705021",
+      "bytes": 8726,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+      "blob": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "bytes": 4962,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+      "blob": "24e052900c9cc1c55a719f611bb87fdc00436e6b",
+      "bytes": 6845,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+      "blob": "a3699c9a9e3f405ed9aac2bb3b83b78f22dcf8fc",
+      "bytes": 19314,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+      "blob": "e0bb6f10c85757c47bf2bce4af5400117d3e1366",
+      "bytes": 12028,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+      "blob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "bytes": 1319,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/A3/material.py",
+      "blob": "60a335d356ca75ad235f9593de877b725a3ea0e2",
+      "bytes": 1222,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/Benchmark.cpp",
+      "blob": "bd56a3cd993b8e10be2b09ed286f53d868e43274",
+      "bytes": 8071,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/CMakeLists.txt",
+      "blob": "0e42fad0c28b901a2c2d85ed319baca9a46cf603",
+      "bytes": 3484,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/ConsumerTests.cpp",
+      "blob": "e5909696a56edf687226df8439b5fca26672e31e",
+      "bytes": 6047,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/FoundationTests.cpp",
+      "blob": "ec0ee83e6d76129c3343c2191ee3602f6fefc365",
+      "bytes": 10658,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/LifecycleBenchmark.cpp",
+      "blob": "b84598a847624ace30716c204d985070c8b03489",
+      "bytes": 5417,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    },
+    {
+      "path": "Tools/GP-030/LifecycleTests.cpp",
+      "blob": "65254db7cbb8c3affd4ee5d45af121579fd8347f",
+      "bytes": 13136,
+      "mode": "100644",
+      "disposition": "proposed_add"
+    }
+  ],
+  "retainedDSourceAndToolPins": [
+    {
+      "path": "Plugins/AST_PWGv3/AST_PWGv3.uplugin",
+      "blob": "a73adc574615fee4ccaec5fef10ad4c48f6fa7f8",
+      "bytes": 436,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "blob": "4fc08d5ff7b6cdc1146d5261325062e97d4eb86d",
+      "bytes": 2300,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp",
+      "blob": "afcc52efeacecbf5321fd48cef6a2609cd4c12b3",
+      "bytes": 157,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Instrumentation/PWGv3Measurement.inl",
+      "blob": "a40c9d15807d1136412166507ab6f6a99b1318d5",
+      "bytes": 23654,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "blob": "cadf1c53eba1c15a97c51c90430b92c457b4fc1c",
+      "bytes": 65827,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.cpp",
+      "blob": "614c8afa76bd2c572beb79fb3dd2fb7613d90b3f",
+      "bytes": 26217,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.h",
+      "blob": "0cfe33a0a833aac4cdfc6b12b05b3c619d7d0758",
+      "bytes": 2177,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp",
+      "blob": "5e1fd651c051bba01600d05069284d02a3676b07",
+      "bytes": 14582,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "blob": "e714c51279c6e31759293d90bcc734cca48dd675",
+      "bytes": 5337,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+      "blob": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "bytes": 12001,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "blob": "f74d28551a460ab4a473e9e1f7fff804d0451339",
+      "bytes": 38524,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
+      "blob": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "bytes": 2101,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "blob": "1d6de213d910406151bad71705dcc216551592ad",
+      "bytes": 5977,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "blob": "1095c0b7760df4841d462b3afc76733ae640b370",
+      "bytes": 30000,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/AuthoredCrateReview.h",
+      "blob": "9668d3ca13b79ec6c89c82df9e055249faf78c81",
+      "bytes": 3327,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/CrateProjection32.h",
+      "blob": "4a483c226c826aab43ec0f8f6ed7430943569c2a",
+      "bytes": 2697,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "blob": "0b54eaf8dc0243b2d2984feb93a6b9797c82a57a",
+      "bytes": 12131,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "blob": "79efe4cc9bd055f03974dab2c6b520665c8b64bc",
+      "bytes": 6719,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "blob": "b243759a48b9841569050a4e27d26efda4946874",
+      "bytes": 12633,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+      "blob": "b2204a70a3189b7d838d3bf5875656f33db08266",
+      "bytes": 8693,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "blob": "309d43538360df2db69f6c44ab6afb9987cf56ef",
+      "bytes": 12554,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "blob": "9b0d98aa761f35c88335aefd02edf619480f5447",
+      "bytes": 12198,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3Box2D.h",
+      "blob": "53f94386cc0bac6cc7434e3f57cda50057e1072e",
+      "bytes": 10173,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp",
+      "blob": "272a84cfd534f48a13b754d29d987a2e68a72997",
+      "bytes": 14934,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h",
+      "blob": "422e6af68464ea9e6663f77f319af1acff05ad12",
+      "bytes": 1554,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+      "blob": "fc9ec825b6f682ca6c618e0850832ac9af3d6c5d",
+      "bytes": 47409,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+      "blob": "c4a30a1ab59d18934c87f6c5a8b8bfca228eae63",
+      "bytes": 4494,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3MoverPhysics2D.h",
+      "blob": "9ab60b6068f409c9047c654791df57357a792c6d",
+      "bytes": 6687,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+      "blob": "56a9fafcfdbf5dbe0c0b57763a541d1ac8d18ea3",
+      "bytes": 49897,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h",
+      "blob": "37a084ab212e7109cdf1759769d45d8dac8279f7",
+      "bytes": 6677,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3FixtureBlock.cpp",
+      "blob": "a51ac0b21b12675d6671591c61a73631a0765267",
+      "bytes": 2307,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp",
+      "blob": "43f4f7f2a4a7b3dbbface21ad98e45c98df5ed80",
+      "bytes": 9835,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelObservation.cpp",
+      "blob": "116011e71e57d488f292282008119617a69e22fd",
+      "bytes": 3553,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "blob": "a978ca43e5d0598780c46ad3634709ecd3f22103",
+      "bytes": 17079,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "blob": "84579767a3a28fc293a40a70fe8627a3195b5d0b",
+      "bytes": 6044,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3PersistenceCore.h",
+      "blob": "989bedf60c2e1bd2f5aa1565eefa5ce81730001b",
+      "bytes": 17786,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h",
+      "blob": "eeba3881b3caf45ae9e16bd2f9f83edb09f41aff",
+      "bytes": 3931,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Physics2D/PWGv3Fixture2D.h",
+      "blob": "d7ca98193748ec271e18fd51fab40374666ab5e3",
+      "bytes": 3100,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Physics2D/PWGv3Physics2D.h",
+      "blob": "cc0745189a6ea78c06f28f043f77bde8d333cd57",
+      "bytes": 14263,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureBlock.h",
+      "blob": "4511e7947bf6c97626e50802b1e1d2cf5efef4e0",
+      "bytes": 833,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h",
+      "blob": "08faacfed12bc66f11bd2393ed2f264c4b2fe2e4",
+      "bytes": 4136,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelHUD.h",
+      "blob": "040b4131a0b2f038a47993d98d0010d9e479874d",
+      "bytes": 1804,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelObservation.h",
+      "blob": "dadad08edc5cf0873256a60e5591490622b075b4",
+      "bytes": 1143,
+      "mode": "100644"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h",
+      "blob": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "bytes": 4604,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/AuthorityReceipt/CMakeLists.txt",
+      "blob": "05fcd922e038533a08e6cde9c2559e4f884dc9bf",
+      "bytes": 1317,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/AuthorityReceipt/receipt.cpp",
+      "blob": "faea2940881fb61a55db921fda496e7f5ae2645a",
+      "bytes": 3776,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/CMakeLists.txt",
+      "blob": "53fc8114ebc355f23738e7bb10f7999409d30a19",
+      "bytes": 1272,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/boundary.cpp",
+      "blob": "3211fa79405c41faa026a380a64e452cff0fd5c4",
+      "bytes": 5176,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/CMakeLists.txt",
+      "blob": "61a067f38cb7000f8969f5ce876158dcd0491597",
+      "bytes": 1841,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/rigterrain.cpp",
+      "blob": "08afb86626f04a9544d410e5861bf7102e7bfca6",
+      "bytes": 5814,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-AnalyzeCostContact.py",
+      "blob": "6c80b95d6ad2372592aff0b84a65a047783965c3",
+      "bytes": 11092,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-AnalyzeResetProbe.py",
+      "blob": "9356a2df3d8669d5c5cdf87f61ee950de1d528e4",
+      "bytes": 3380,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-AnalyzeSPReceipts.py",
+      "blob": "f602e2515b89899cb4a10d3d9de5bda30a68f9bc",
+      "bytes": 4066,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-AnalyzeSPStartup.py",
+      "blob": "6877d141bb74ea3c407e9658b3d89e40f40b0e10",
+      "bytes": 5690,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-BootstrapResetProbe.py",
+      "blob": "402f2ec4c33865de74261acd5c4562ee5693fd53",
+      "bytes": 12134,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-CostContactProbe.py",
+      "blob": "21170e9abaf073cce60e09b237f5b64bbc8b55ad",
+      "bytes": 14156,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-InspectInheritedPayload.py",
+      "blob": "ba6e70b70bd8d8fe7ab3d19fd40d51a9274f18d1",
+      "bytes": 5716,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-InspectInheritedPayloadDriver.py",
+      "blob": "f6af031b8b03d003158f1f3829e9d897759d5f0c",
+      "bytes": 3810,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-LifecycleProbe.py",
+      "blob": "99b824fbd338d5be7634e69cd35876174729ce31",
+      "bytes": 11021,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-PrepareBootstrapBuild.py",
+      "blob": "67a1768da766de20d49210b29d2a070049bb5164",
+      "bytes": 2400,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-PrepareCostBuild.py",
+      "blob": "7ce2b60913dcd68441aa903cd4185b3d9618d717",
+      "bytes": 2551,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-PrepareSP50Build.py",
+      "blob": "563d388b9a0f52f2a492aa9338274c288bf498ee",
+      "bytes": 2339,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-PrepareSPGateBuild.py",
+      "blob": "f8b0c83dcbe0f9c45f3db94994ba046d4e5717ef",
+      "bytes": 2470,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-PrepareSPTraceBuild.py",
+      "blob": "8932f57e910f4e6bd0340ea2352b79d83ae0ec73",
+      "bytes": 2586,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-RemoteMotionProbe.py",
+      "blob": "539e96eb28484db8a2f783a96b2a9d974207ccc7",
+      "bytes": 8025,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-SP50Probe.py",
+      "blob": "08ce39198b625d559bec2ee93527f65cee15be99",
+      "bytes": 9250,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-SPGateProbe.py",
+      "blob": "e85daeff66e20e800802681c8d0b353867d0084f",
+      "bytes": 9042,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/Runtime/D4-SPStartupProbe.py",
+      "blob": "d4fa3df8a292699a54ba5c607b5aeeadeb4a0d23",
+      "bytes": 8151,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/SPPolicy/CMakeLists.txt",
+      "blob": "a6871f5f256dac7ffb395d3e4219a11dae48c277",
+      "bytes": 380,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/SPPolicy/policy.cpp",
+      "blob": "143e13f8076128d08ceabc85c160351a78fae5a8",
+      "bytes": 1907,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/TerrainSeam/CMakeLists.txt",
+      "blob": "5311c014ecf02157068a411a9502433d24807bfd",
+      "bytes": 1844,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/TerrainSeam/seam.cpp",
+      "blob": "b0028660a109088ae66a1c6d3adf48f924f35c09",
+      "bytes": 6332,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/TopologyWire/CMakeLists.txt",
+      "blob": "58c28509d1845bc7916e71f0ff7cd6ab59e349ef",
+      "bytes": 1544,
+      "mode": "100644"
+    },
+    {
+      "path": "Tools/GP-020/D/TopologyWire/wire.cpp",
+      "blob": "0e9c28b8252a2bab784fc79208b36045112a266c",
+      "bytes": 9059,
+      "mode": "100644"
+    }
+  ],
+  "excluded": {
+    "aBuildCs": {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "aBlob": "a133a9aa140a47325a3ec13a33b9846ef75549e0",
+      "dBlob": "4fc08d5ff7b6cdc1146d5261325062e97d4eb86d",
+      "reason": "D retains Box2D 3.2 and NP selection; both include RHI, A3 version must not replace D version."
+    },
+    "aTransaction": {
+      "path": "Tools/GP-030/A3/transaction.py",
+      "blob": "f4d31fa18e1b57aa86ebe98adbb5f5c612cb90bc",
+      "reason": "Reference only; old transaction stages absent-only WorldField and expects original C. New combined transactional wrapper required."
+    },
+    "aWorkflow": {
+      "path": ".github/workflows/gp-030-foundation.yml",
+      "blob": "a4e88cedb0cda45045dc5770f681335777cda756",
+      "reason": "Reference only; new agreed combined J1 workflow with sanitizers required."
+    }
+  },
+  "localOnlyDependencies": [
+    {
+      "name": "A3 material M_TerrainA3.uasset",
+      "priorArtifactSha256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+      "policy": "Absent from Git; use authorized isolated material generator later; verify actual material and restore, never claim new hash identical."
+    },
+    {
+      "name": "UE 5.8.1 installed engine + project/AST native assets + baseline C66/saves3/shared6",
+      "baselineDllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+      "policy": "No staging now; exact fresh preimage and full manifest before local slot. Existing native Pawn/Mover/StateManager path; fixture dimensions/asset class need verified J1/J2 plan."
+    },
+    {
+      "name": "Box2D 3.2 separate library",
+      "policy": "Verified exact source pin and local separately staged lib/headers manifest before UE; do not overwrite 3.1.1."
+    },
+    {
+      "name": "Existing GP-010 background harness and GP-020 retained runtime wrappers",
+      "policy": "Do not run old wrappers unchanged. Pin exact new combined fixture launch/test/rollback scripts in J1 manifest and fresh local slot; current source references retained but local receipts not copied."
+    }
+  ],
+  "notes": [
+    "10 A3 source files imported as exact additions, not entire branch; A-owned portable tests/benchmarks and material generator proposed only as supporting source.",
+    "Existing C++ source in D branch retained; no module rule replacement. Any new/changed path requires both conductors to confirm J1 assignment; no source is imported by this document.",
+    "J1 combined runtime and wire adapters not compiled; D pin portable verified only, not automatically accepted base. Future new source requires repin and review.",
+    "No shared asset, engine, main or combined branch write."
+  ]
+}
