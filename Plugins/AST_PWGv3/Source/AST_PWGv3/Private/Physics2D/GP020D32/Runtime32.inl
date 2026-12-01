@@ -183,11 +183,23 @@ struct FPWGv3DynamicWorld {
            Controller.GetPawn()!=V->Pawn.Get()||PS->GetPawn()!=V->Pawn.Get())return false;
         auto B=Joint->bundle();auto R=AuthorityRegistry();if(!B||!R)return false;
         const auto& id=B->bound->id.content.request;
+        // Reuse the accepted J2 native support audit, but arm it only for
+        // the actual authenticated J3 member and accepted server request.
+        std::optional<d32::terrain::FeatureBinding> AuditFeature;
+        const auto Ground=Solver->ground(V->Key);
+        const auto I=std::find_if(B->features.begin(),B->features.end(),[&](const auto& F){return F.key==Ground.support;});
+        if(I!=B->features.end()&&Joint->support(I->feature,B)==std::optional<d32::Key>(Ground.support)&&Solver->bindingValid(Ground.support))AuditFeature=*I;
         auto Reply=J3RemovalGate->submit({uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key},
             {id.world,id.fieldEpoch,id.domainEpoch,uint64_t(Tx),uint64_t(Tick),uint64_t(Nonce)},std::move(*R));
         UE_LOG(LogGP020C,Display,TEXT("J3_SERVER_REMOVAL player=%d local=%d tx=%lld tick=%lld nonce=%lld status=%d request=%llu"),
             V->PlayerId,int32(V->bLocal),Tx,Tick,Nonce,int32(Reply.status),(unsigned long long)Reply.request);
         using Status=d32::terrain::j3::RemovalStatus;
+        if(Reply.status==Status::Pending&&!J2SupportLease){
+            if(!AuditFeature){Joint->stop();return false;}
+            J2SupportLease=B;J2SupportFeature=*AuditFeature;J2SupportPawn=V->Key;
+            UE_LOG(LogGP020C,Display,TEXT("J3_SUPPORT_BEFORE player=%d tx=%llu key=%llu resolved=1"),V->PlayerId,
+                (unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Ground.support.id);
+        }
         return Reply.status==Status::Pending||Reply.status==Status::Committed;
     }
     bool RequestJointRemoval(AController* Controller){
@@ -726,6 +738,8 @@ struct FPWGv3J3Client {
         if(C!=J::Ok&&C!=J::Pending&&C!=J::NotReady)return RequestResync();
         const auto S=Replica->InstalledSerial();auto Bound=Replica->Bound();
         if(S&&S>AckedSerial&&Bound){
+            FString Digest;for(auto Byte:Bound->id.content.digest)Digest+=FString::Printf(TEXT("%02x"),uint32(Byte));
+            UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_CONTENT tx=%llu digest=%s"),(unsigned long long)Bound->id.content.nextTx,*Digest);
             AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));
             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_INSTALLED tx=%llu geometry=%llu activation=%llu serial=%llu"),
                 (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Bound->id.content.geometryRevision,
@@ -769,6 +783,7 @@ struct FPWGv3J3Client {
         R.Substeps=4;R.Revision=int32(Next->revision);R.bReady=true;
         const auto Encoded=d32::wire::encode({Packet->geometry,*Next});if(!Encoded)return Result::Rejected;
         Seed=Prior;Seed.Frame=int32(Next->frame);Seed.bAuthorityBundle=false;Seed.LocalResyncTicks=0;Seed.bColdReseed=false;
+        Seed.J3LastAuthorityFrame=Prior.bAuthorityBundle?Prior.Frame:Prior.J3LastAuthorityFrame;
         Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
         Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
