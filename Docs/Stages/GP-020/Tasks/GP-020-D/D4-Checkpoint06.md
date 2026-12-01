@@ -1,0 +1,41 @@
+# GP-020-D4 checkpoint 06 — real moving-peer PASS_SCOPED / SP transient FAIL / native descriptor recovered
+
+2026-12-01 03:00 local. GP-022 conductor, D4 executor. Branch start 3eee2453257bf997a8917f2a1f64917448c806fe. Main observed ae68441ba329bb1dc29b6691a680574f85644851. No main/GP-030/engine/shared mutations. UE/BUILD RELEASED; DESKTOP never acquired. Genuine shared decisions requested in D4-SharedApprovalPacket.md at a04e9de0c99993497ebc237a2479358d751d6b70.
+
+## Non-neutral remote input candidate test
+
+Run 20261201-GP020D4-RemoteMotion01; retained source 9a3f4d4499c86f4ff1464ad59f73de1f862ed7b2, DLL6f880b0b7a319668447f86500d593db873fefede8d27e872a95cd28df6a2403e, manifest84 21b4ce51bcaa18d03d020374018c716a2e7fe13173cbb639f164204cec77be4a; runner 745bd9edf8c6b76cbd6a9cc071c42f2cf82c9f98 blob539e96eb28484db8a2f783a96b2a9d974207ccc7; analyzer f03b29c53897310451af4df2b9cece889e3a7571 blob6c80b95d6ad2372592aff0b84a65a047783965c3. Same candidate flags, no repeated active reset. Host initial reset/fixture ready, client joins, exact two isolated preprobes exit0. Supervisor19648 exit0,231390ms; MP exit0, actual host22828/client6972. F9 and D/A targeted owned HWND; no global mouse/keyboard takeover. Host D 2.5s, release, client A 2s against host, release; **sequential**, concurrent held input NOT_RUN.
+
+- Host displacement282.5403cm, client opposing motion6.8482cm (blocked by physical contact), both observed inputs PASS, foreground unchanged. Host-settled12/12 within5cm, host error0.003114cm and client0; both-settled12/12, last errors0.003406cm and0.000061cm. Actual pair body14->15 during host motion95 contact rows, impulse max149.661621Ns, min sep-0.026709cm. Body15->10 94 rows, max46.977364Ns, min sep-0.006816cm. Both close exit0; no held keys, no readiness remains, no role saves or production persistence.
+- Actual D32 comparisons420, old420, neutral-only eligible355 and skipped355, retained65. Masks0:355,48:54,176:11. During host motion specifically65 comparisons,62 true,3 skipped; masks48:51,176:11,0:3. This demonstrates non-neutral remote command/velocity checks are retained; does not prove all arbitrary remote schedules. Predict1431 rows,500 resim,70 reseeds; 1361 reused. Host motion581 prediction rows,436 resim,62 reseeds, align+step21.5116ms per observation second. Stationary interval111 rows/0 resim/0 reseeds,5.26046ms/s. AP matching146 samples (epoch/player/native/seed/base_ms); first p95 5.771302cm max9.207764, final p95 .123108cm max .480408. These meet earlier proposed transient AP gates, not SP. Domain step p95 376.798us, publish24.099us. No D32 denials. Neutral optimization PASS_SCOPED in sequential moving peer scenario; flags still opt-in; production enablement not accepted, concurrent two-active-input and latency/scale open.
+
+## SP presentation failure
+
+During host motion 51 paired observations within .25s UTC skew; SP root wall-time discrepancy median80.0623cm, p95 168.7804cm, max176.6463cm: FAIL original proposed transient p95<=25/max<=50 cm. Settled remains PASS. SP presentation seed/world gap median48 p95 52 max53; payload native minus SP cursor median576 p95 577 max578; latest SP received minus interpolation cursor median622 p95 624 max624 vs ring capacity64; 51 matching seed-pose comparisons p95 5.008cm max5.722 (discrete seed label may not equal blended root). This is observed wrong-frame presentation, not exact 10-second visual latency. Client log ensure at01:51:15.026 UTC before domain active: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity(), after rollback-ahead3956/pending0 offset0 (01:51:14.872 UTC), later ahead4477/pending0. Confirms startup problem even without active reset. Installed UE5.8.1 source fixed interpolator lacks bounded catch-up, receives server frames into 64-slot ring and reconciles stale cursor. No safe public write API established; exact startup causality beyond observed evidence remains open. See shared approval packet for constrained investigation, no engine patch/global offset/forced root. No manual visual observation in this run.
+
+## Native payload read-only descriptor — recovered, integration BLOCKED_SHARED_APPROVAL
+
+Executed two new isolated editor commandlets (not duplicate suite; second recovered fields inaccessible via get_editor_property). No actor spawned, no packages saved. Exact C66/save3/shared6/meta705 on entry/exit. First driver33578a3de9f88d8b5dac6886366f5b906c71fe23, script79267338e0c131152ba1992dec1658df61e0d483; pid4800 exit0, supervisor23884 exit0 (23299ms). Second driver61b64a79b7a5bbd410e55a1e1826c8dd8185d1e0 blobf6af031b8b03d003158f1f3829e9d897759d5f0c, script355dcb6829a408704dcf0c8f0a5463c80544f7b3 blobba6e70b70bd8d8fe7ab3d19fd40d51a9274f18d1; pid26232 exit0, supervisor23988 exit0(16525ms). Both descriptor true, metadata_changed empty, exact same protected asset hashes. Actual root mesh and inherited geometry, 60kg authored override, centered scale1, box and convex geometry, child classes and Pawn responses, real Pendulum CDO length300/initial speed100/motor false. 18 distinct inherited component templates (35 handles/34 component rows). First inspection Python couldn't access convex private properties; second used engine-supported StructBase.export_text to recover eight vertices, indices, transform and shape flags. Exterior projected XZ union rectangle ~200.20x200.25cm, but live COM/inertia/actual mass/recursive child collision and preactivation role closure remain unverified. Actual root blocks Pawn, parent graph can reenable Chaos and movement replication; trigger Overlap-only identities and child actors require review. Current factory refuses shared hooks and full native jointed prediction seed. Exact preimages/graph GUIDs/desired approval in D4-SharedApprovalPacket.md. No asset modification or native runtime PASS claim.
+
+## Exact restoration and evidence
+
+MP transaction receipt C66/save3/shared6/source_preimages11/metadata705, changed_metadata empty. Protected84, production_saves_match true, failure null. Both inspector receipts show C66/save3/shared6/metadata705 unchanged and exact 3 asset hashes. Fresh independent local baseline DLL SHA256 b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690 at03:00:00; process query no UE/UBT/python/dotnet. Min observed MP physical1341980672B, commit headroom9297768448B, telemetry only. No competing slot or engine mutation. GP-030 unaffected. No shared change or new runtime slot after report.
+
+Local evidence under Saved/ChatGPT/PWGv3/GP-020/ and corresponding GP-010/{run}/GP-010-B/roles/{client,host}/1/UE.log. SHA256:
+| file | hash |
+|---|---|
+| RemoteMotion01/mp.stdout | 36e6dd72917235394de1db09abeeea17e0c0a43dce178358ce4ceaa54fc1ec40 |
+| RemoteMotion01/remote-motion-analysis.json | f8d939db398e6c48eeed2e89f71798c265af19309d9cfad1038478e36209fffe |
+| RemoteMotion01/restoration.json | 52986b4733f9cc7e277c349999ec6f6ce5ee3c742ffb31be55fc57aa5e6fe7b4 |
+| RemoteMotion01/run.py | 6856ecc976db406bcf716ce540578d2defd1e205727dbbd91652bf9e6212417f |
+| RemoteMotion01/client UE.log | 9474275611042bc0c96a22b80908624c5b49fca8ed85ddb3cfb13f3373e00bd |
+| RemoteMotion01/host UE.log | f6273d418c9d9d9737c2cf1106026a8c39cb1b2395d30bab840b7aa025766d36 |
+| InheritedPayload01/scs-descriptors.json | 666cfed829b9df9ebb57fb11995c09a6241bb8999c4c1adbbbbc5338ff303ab3 |
+| InheritedPayload02/scs-descriptors.json | 42224d6e7dcff33c4ace27949114a9c397f82553ac1ab0ee09835d76ee0c2cf7 |
+| Both inspection-receipt.json | a2e30f87215203521d1f1fa56c553678c2fac74462b66de668d5149c45bdf307 |
+| InheritedPayload01/inspect-ue.log | 987e07d9d487f2720fe718d0a22a5751e7f5919cb6484ae4dddb52943bf7d435 |
+| InheritedPayload02/inspect-ue.log | 7cc3b341e6fdbb0a22b9ff4ea46ed63f4093dabeb6083e712d23e55710957227 |
+
+## Conductor gate
+
+Recommend accept D4 reset/disconnect/late join evidence and primitive contact optimization in their pinned scoped builds, NOT full stage acceptance. Request exact shared/asset approval workflow for native hooks and isolated SP source-build investigation (or defer explicitly); no authorization assumed. P3 planar rig/ragdoll/recovery/terrain and D32-exclusive wire/8-player scaling remain. User may choose to continue offline P3 while awaiting shared decisions, subject to GP-022 coordination; no main merge. 
