@@ -1538,12 +1538,15 @@ static void nativeActiveCutover(){
           decoded.value&&decoded.value->kind()==FA::j3wire::Kind::Delta&&decoded.value->bound()->id==bound->id&&
           replica.stage(decoded.value,*editedBytes,world,observed,pair)==j::Code::Pending&&
           !replica.interactive(world,observed,pair)&&!replica.advance({p.capsule,0,0,false},world,observed,pair));
-    check("active geometry display cannot resume using old transaction or equal cutover frame",
+    check("active geometry display alone cannot resume or accept old transaction",
           replica.pump(world,observed,pair)==j::Code::Pending&&replica.pump(world,observed,pair)==j::Code::Ok&&
           replica.bound()->id==bound->id&&replica.bound()->finalRoot!=bound->finalRoot&&
           !replica.installationReceipt(world,observed,pair)&&!replica.interactive(world,observed,pair)&&
-          !replica.alignAuthority(*initialBytes,world,observed,pair)&&
-          !replica.alignAuthority(*editedBytes,world,observed,pair)&&!replica.interactive(world,observed,pair));
+          !replica.alignAuthority(*initialBytes,world,observed,pair)&&!replica.interactive(world,observed,pair));
+    // The existing active-cutover NPResumeBarrier permits an equal minimum
+    // frame AFTER actual independent NP pose alignment. Do not treat the
+    // transfer-local preparation receipt as that trusted NP call. The
+    // separate strict greater-than join activation floor remains unchanged.
     check("actual next common NP frame after active terrain cutover",f.step(1));
     auto fresh=f.runtime->capture(live(f,pair),p.player);
     auto freshBytes=fresh?wire::encode(*fresh):std::nullopt;
