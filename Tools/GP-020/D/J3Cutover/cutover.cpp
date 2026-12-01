@@ -33,6 +33,7 @@ static void run(){
     check("new generation cannot reuse old receipt",!cutover.part(head,*firstBytes,changed));
     check("initial serial stores exactly one bounded receipt",recovery.start(1)&&cutover.part(head,*firstBytes,roster)&&cutover.forTransfer(id).size()==firstBytes->size());
     check("identical duplicate first part idempotent",cutover.part(head,*firstBytes,roster));
+    check("duplicate first part still checks live roster",!cutover.part(head,*firstBytes,changed));
     auto forged=*first;forged.seed.bodies.front().pose.p.x+=1;auto altered=wire::encode(forged);
     check("conflicting duplicate receipt rejected",altered&&!cutover.part(head,*altered,roster));
     check("subsequent part cannot carry second receipt",!cutover.part(tail,*firstBytes,roster)&&cutover.part(tail,{},roster));
@@ -49,6 +50,11 @@ static void run(){
     c::ClientReplica replica(257,std::make_unique<R>(std::make_unique<Mock>()),true,true);
     auto v1=decode(*payload,identity,{},true);
     check("independent canonical field decode",v1.value&&v1.value->bound()->id==bound->id&&v1.value->bound()->finalRoot!=bound->finalRoot);
+    auto mismatched=*first;mismatched.geometry.digest[0]^=1;
+    auto badBytes=wire::encode(mismatched);
+    c::ClientReplica rejected(257,std::make_unique<R>(std::make_unique<Mock>()),true,true);
+    check("structural topology without exact canonical digest cannot prepare CAS",badBytes&&
+        rejected.stage(v1.value,*badBytes,roster)==j::Code::Stale&&!rejected.committedRoot()&&!rejected.presentationReady());
     check("transfer-local receipt stages while no NP receipt exists",replica.stage(v1.value,cutover.forTransfer(id),roster)==j::Code::Pending&&!replica.presentationReady()&&!replica.gameplay(roster));
     check("CAS alone cannot resume simulation",replica.pump(roster)==j::Code::Pending&&replica.committedRoot()->transaction()==1&&!replica.presentationReady()&&!replica.advance({k(2),0,0,false},roster));
     check("displayed field install independent of NP",replica.pump(roster)==j::Code::Ok&&replica.presentationReady()&&!replica.interactive());
