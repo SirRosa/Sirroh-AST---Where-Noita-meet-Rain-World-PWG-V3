@@ -1,8 +1,8 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
-State: B014_PREFLIGHT_BUILD_ONLY
+State: B014_BUILD_SUPERVISOR_RUNNING
 Batch: TESTER02-B014 / GP-020-D8-CP76COMPILE-fa9bbd3d27dd-R01, source fa9bbd3d27ddee3ffbd8700d4470638a330bf19e, manifest15c47a131971720d586665474c5498bff0c440e9, 78-path composed candidate. DEC-022/AGENTS §25 standing compilation autonomy; build-only, no native activation/gameplay/login. Fresh ReMCP13996 census EMPTY; actual preflight required before live staging. No conflict with previous B011–B013 (completed/released). Offline generator in disposable exact detached checkouts only. GP030 F6 remains pending runtime grant; no unauthorized launch. Queue GP02021 requests/1 pending; GP0301/1.
-Local evidence Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B014-CP76Compile. Next verify CI/generator/78 outputs, baseline, exclusive resources, backup/build/restore.
+Local evidence Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B014-CP76Compile. Actual generator7208 exit0, exact detached three checkouts, 78/78 generated manifest rows and bytes; CI jobs142775407253/142775407884 42/42 each, original manifest jobs142777366734/142777367144 each 78/78 exact rows; independent full nontruncated tree checks C/CP69/source 78/78. Generator log SHA256 a4ceaa34fd6ddeee998ec39b28635533cee150d3794321a90ddfcd059212d2ea. Supervisor ReMCP22856 launched for actual preflight/backup/build/restore; do not start a parallel build, poll exact session.
 
 ---
 
