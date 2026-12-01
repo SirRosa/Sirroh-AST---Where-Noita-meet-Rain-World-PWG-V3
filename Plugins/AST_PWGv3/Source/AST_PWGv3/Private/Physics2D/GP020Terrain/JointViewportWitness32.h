@@ -62,7 +62,7 @@ inline Rgb median(std::array<Rgb,9> a){
     std::sort(r.begin(),r.end());std::sort(g.begin(),g.end());std::sort(b.begin(),b.end());
     return {r[4],g[4],b[4]};
 }
-inline Result verify(const Plan& p,bool removed,std::span<const Rgb> pixels){
+inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pixels){
     Result result;
     if(!valid(p)||pixels.size()!=size_t(p.width)*size_t(p.height))return result;
     for(size_t i=0;i<p.points.size();++i){

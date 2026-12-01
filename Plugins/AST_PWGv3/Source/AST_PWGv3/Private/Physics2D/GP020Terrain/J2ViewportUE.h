@@ -78,7 +78,7 @@ class FJ2ViewportProbe final {
             FString File;if(!Archive(W,H,Bitmap,File))return;
             auto L=V::layout(T.bound,Bottom,Thickness,Half);
             if(!L)return;
-            auto Result=V::verify(*P,L->removed,Pixels);
+            auto Result=V::validatePixels(*P,L->removed,Pixels);
             const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,GFrameCounter,Bottom,Thickness,Half,*P,Pixels);
             const auto& A=T.bound->id;const auto& C=A.content;
             UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_OBSERVED result=%d world=%llu field_epoch=%llu domain_epoch=%llu tx=%llu geometry=%llu job=%llu activation=%llu submitted=%llu requested=%llu captured=%llu serial=%llu removed=%d w=%d h=%d file=%s"),

@@ -40,7 +40,7 @@ inline std::vector<uint8_t> canonicalBytes(const j::ContentView& c){
     return b;
 }
 
-inline bool verify(const j::ContentView& c){
+inline bool validateContent(const j::ContentView& c){
     if(!c.unboundPreview||c.unboundPreview->chunks().size()>12||c.owners.size()!=2||
        c.totalCells>512*1024||c.totalRuns>128||c.invalidated.size()>128||c.sink.size()>32768)return false;
     for(const auto& owner:c.owners)if(!c.unboundPreview->derived(owner.key))return false;

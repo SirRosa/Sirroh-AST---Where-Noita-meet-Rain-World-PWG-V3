@@ -153,7 +153,7 @@ class JointBoundary final {
         if(ownerIndex!=c->owners.size()||residentCells!=c->totalCells||residentCells>limits.maxCells||
            cellCount>residentCells||out.size()!=c->totalRuns||removed.size()!=c->sink.size()||
            (active_&&removed.empty()))return false;
-        size_t si=0;for(auto& [id,count]:removed){if(c->sink[si].id!=id||c->sink[si++].removed!=count)return false;}
+        size_t si=0;for(auto& [materialId,count]:removed){if(c->sink[si].id!=materialId||c->sink[si++].removed!=count)return false;}
         if(active_){
             for(auto& prev:active_->features){
                 if(std::none_of(out.begin(),out.end(),[&](const auto& p){return p.binding.key==prev.key;})){
@@ -285,13 +285,13 @@ private:
         if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||!o.committed||!(*o.committed==active_->bound->id)||!o.submittedFrame)return {};
         return viewport::Target{active_->bound,o.submittedFrame};
     }
-    bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
+    bool recordViewport(const viewport::Target& target,uint64_t witnessSerial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
-        auto current=viewportTarget();if(!current||!viewport::same(*current,target)||serial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
+        auto current=viewportTarget();if(!current||!viewport::same(*current,target)||witnessSerial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
         auto l=viewport::layout(target.bound,bottom,thickness,half);if(!l)return false;
-        viewportSerial_=serial;auto result=viewport::verify(plan,l->removed,pixels);
+        viewportSerial_=witnessSerial;auto result=viewport::validatePixels(plan,l->removed,pixels);
         if(!result.pass)return false;
-        viewportReceipt_=viewport::Receipt{target,captureFrame,serial,result};return true;
+        viewportReceipt_=viewport::Receipt{target,captureFrame,witnessSerial,result};return true;
     }
 public:
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{

@@ -52,7 +52,7 @@ int main(){
         out.write(reinterpret_cast<const char*>(raw.data()),std::streamsize(raw.size()));
         std::ofstream hex("digest-"+std::to_string(digests)+".sha");
         const char* alphabet="0123456789abcdef";for(auto v:c.id.digest)hex<<alphabet[v>>4]<<alphabet[v&15];hex<<"\n";
-        return !corrupt&&digest==c.id.digest&&terrain::digest::verify(c);
+        return !corrupt&&digest==c.id.digest&&terrain::digest::validateContent(c);
     });
     check("real async begin, not initial-ready",runtime.begin(9,1,{{0,0},1,2})&&!runtime.initialReady());
     check("worker pending does not create solver step",runtime.pump()==j::Code::Pending&&w.tick()==0&&!runtime.attach(clock));
@@ -72,11 +72,11 @@ int main(){
         return pixels;
     };
     auto solid=image(false),hole=image(true);
-    check("synthetic pixel verifier accepts correct floor and hole only",V::verify(plan,false,solid).pass&&V::verify(plan,true,hole).pass&&!V::verify(plan,true,solid).pass&&!V::verify(plan,false,hole).pass);
+    check("synthetic pixel verifier accepts correct floor and hole only",V::validatePixels(plan,false,solid).pass&&V::validatePixels(plan,true,hole).pass&&!V::validatePixels(plan,true,solid).pass&&!V::validatePixels(plan,false,hole).pass);
     auto invalid=plan;invalid.points[1]=invalid.points[0];
-    check("synthetic verifier refuses overlapping and malformed evidence",!V::verify(invalid,false,solid).pass&&!V::verify(plan,false,std::span<const V::Rgb>(solid.data(),100)).pass);
+    check("synthetic verifier refuses overlapping and malformed evidence",!V::validatePixels(invalid,false,solid).pass&&!V::validatePixels(plan,false,std::span<const V::Rgb>(solid.data(),100)).pass);
     auto black=std::vector<V::Rgb>(solid.size());
-    check("uniform black capture denied",!V::verify(plan,false,black).pass);
+    check("uniform black capture denied",!V::validatePixels(plan,false,black).pass);
     auto first=runtime.step(clock.nextNative(),ev);
     check("single real initial CAS and step, visibility closed",first.committed&&first.stepped&&w.tick()==1&&!runtime.interactive()&&b->visible==0);
     b->presentation=false;check("submission alone does not open gate",runtime.pump()==j::Code::Pending&&!runtime.interactive()&&b->visible==1);

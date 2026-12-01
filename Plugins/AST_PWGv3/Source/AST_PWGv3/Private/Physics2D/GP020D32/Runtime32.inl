@@ -94,7 +94,7 @@ struct FPWGv3DynamicWorld {
         if(!Field||!Renderer)return false;
         auto Initial=Field->diagnosticRoot();
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [](const J::ContentView& V){return d32::terrain::digest::verify(V);});
+            [](const J::ContentView& V){return d32::terrain::digest::validateContent(V);});
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
