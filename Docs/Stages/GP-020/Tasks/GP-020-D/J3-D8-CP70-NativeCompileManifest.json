@@ -1,0 +1,140 @@
+{
+  "status": "PROPOSED_COMPILE_ONLY_NOT_QUEUED_NOT_AUTHORIZED",
+  "candidateSource": "660aa21e4af40d4b924dc4f5e8233f0631f80f66",
+  "portableCI": {
+    "run": 46670033689,
+    "status": "PENDING_AT_PREPARATION",
+    "mode": "object compilation only; portable surrogate handle"
+  },
+  "baselineC": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690"
+  },
+  "box2dPin": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "baseOverlay": {
+    "source": "74b08c8985b45ce8377d35dd1db7fd579536cb46",
+    "manifestRef": "d1550e99875f21dbc9c52dd7d1bd7c2bff7ee35d",
+    "manifestPath": "Docs/Stages/GP-020/Tasks/GP-020-D/J3-D7-CLIENTGUARD-R01-SourceOverlayManifest.json",
+    "manifestBlob": "3a372127c36c150a6cb8243417d11fca8d3f372f",
+    "files": 65,
+    "acceptedResult": "7bd315bdcfd8b833c7cb12df44f4e3f0fb1d237c"
+  },
+  "changedSource": {
+    "source": "2874d2df7151b83ac1e9716756e2fec61b4ec849",
+    "manifestRef": "d1550e99875f21dbc9c52dd7d1bd7c2bff7ee35d",
+    "manifestPath": "Docs/Stages/GP-020/Tasks/GP-020-D/J3-D7-Checkpoint69-SourceOverlayManifest.json",
+    "manifestBlob": "3d9b96b0b7d436cf2e81f18deca3ec69ea0b6e59",
+    "files": 72
+  },
+  "delta": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "blob": "edafc52a26a67973659260b5f16e57c9fd70f700",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "c39dc3a8d87227a8360a1fbb2c5244c86fc6f20a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "blob": "11f7a03bb09b0d73c9bb0a4ca1be5a7c504f7597",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "0b54eaf8dc0243b2d2984feb93a6b9797c82a57a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AdmissionProjection32.h",
+      "blob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h",
+      "blob": "c19daf3a045119204cf04c4ef265a9ff74a78863",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h",
+      "blob": "fbe6605c54857439d3053302e3879f38bc4e5444",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h",
+      "blob": "d733f09a41adea4a3d9b16cbc583576fca5a2198",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "c38108072893b93bb001dbc13d96603c1bcca3b2"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+      "blob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h",
+      "blob": "39f022bdce82f140bdbc54cc6bfeb4795d45c409",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "bf145d335a9f0726822d2cb6ea123f69d79a2f6d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h",
+      "blob": "9e6ff8f969b5f6aba4b1afde713b3b93d3481793",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h",
+      "blob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ee556db715536e51f6b43ce7a1af54fd99f87a91"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerBinding32.h",
+      "blob": "ae24c3aef80023b6dbfca301b26d97a572edf9a5",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "b6085208f6708a59f868773b85abdf2b26930771"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+      "blob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "b484acdc973887717da322ef60dc6571ea41b6e9"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "blob": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ff506118e3a4aab2ebe1b0c08f5b2ef1757fe702"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3SessionCapability32.h",
+      "blob": "221e4fc5637cb793ba743e26e909591aeb44ad5b",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h",
+      "blob": "4d57bad236cb7685fc732596b71b56a38e032903",
+      "baselineGitBlob": "ABSENT",
+      "clientGuardPreimage": "ABSENT"
+    }
+  ],
+  "probe": {
+    "sourcePath": "Tools/GP-020/D/J3NativeCompile/NativeCompile.cpp",
+    "sourceBlob": "6e27c196a2477c8c149c90ea206a79973894c091",
+    "sourceRef": "660aa21e4af40d4b924dc4f5e8233f0631f80f66",
+    "targetPath": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3D8NativeCompileProbe.cpp",
+    "baselineGitBlob": "ABSENT",
+    "clientGuardPreimage": "ABSENT",
+    "cp69Preimage": "ABSENT"
+  },
+  "counts": {
+    "unchanged": 57,
+    "replaced": 8,
+    "added": 7,
+    "removed": 0,
+    "temporaryProbe": 1,
+    "finalUnion": 73
+  },
+  "verification": "All 65/72 original source and C preimage/absence pins matched complete nontruncated Git trees, probe target absent in all three trees. Verify again against actual local bytes and candidate checkout before any authorized staging. Do not copy entire branch.",
+  "policy": "Only after GP-024 exact review; no local grant to D8, no queue or launch. Existing B009 candidate immutable. Exact B009 base + 15 header replacements/additions + 1 temporary compile TU; preserve unchanged native bridge, runtime, public schemas, Build.cs, gate. Never activate v4; restore exact baseline C and remove probe/added files. No forced login, identity, network, gameplay, assets, engine or production change."
+}
