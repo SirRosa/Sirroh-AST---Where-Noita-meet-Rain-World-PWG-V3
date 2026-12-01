@@ -56,6 +56,9 @@ struct FPWGv3J3Part
     // Only index zero carries it; never interpreted as an NP correction.
     UPROPERTY() TArray<uint8> Cutover;
     static constexpr int32 MaxPart=16*1024,MaxMessage=1024*1024,MaxParts=64,MaxCutover=8192;
+    // Incompatible header extension: reject old builds before allocation.
+    static constexpr uint32 PartMagic=0x33574350u;
+    static constexpr uint8 PartVersion=2;
     bool CutoverValid(int32 N)const{return Index==0?(N>=180&&N<=MaxCutover):N==0;}
     bool HeaderValid(int32 N)const{
         return World>0&&Epoch>0&&Recipient>0&&Generation>0&&Serial>0&&Transaction>0&&
@@ -65,6 +68,9 @@ struct FPWGv3J3Part
     bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
         bOutSuccess=false;
         if(Ar.IsSaving()&&(!HeaderValid(Payload.Num())||Digest.Num()!=32||!CutoverValid(Cutover.Num())))return false;
+        uint32 Magic=Ar.IsSaving()?PartMagic:0;uint8 Version=Ar.IsSaving()?PartVersion:0;
+        Ar<<Magic<<Version;
+        if(Ar.IsError()||Magic!=PartMagic||Version!=PartVersion){Ar.SetError();return false;}
         Ar<<World<<Epoch<<Recipient<<Generation<<Serial<<Transaction<<Total<<Index<<Count;
         uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0,K=Ar.IsSaving()?uint16(Cutover.Num()):0;Ar<<N<<K;
         if(Ar.IsError()||!HeaderValid(N)||!CutoverValid(K)){Ar.SetError();return false;}
