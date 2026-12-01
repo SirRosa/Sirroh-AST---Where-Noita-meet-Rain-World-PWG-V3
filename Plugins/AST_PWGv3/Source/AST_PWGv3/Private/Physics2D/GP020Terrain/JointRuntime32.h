@@ -101,7 +101,7 @@ public:
     // Authority supplies validated player ID, request tick and exact cell
     // stamps; never accepts a remote client geometry packet or mutable root.
     j::Outcome submit(const j::Request& r){
-        if(!healthy()||!interactive()||!clock_||!bundle()||r.intentTick!=clock_->tick()||
+        if(!healthy()||!interactive()||!clock_||!bundle()||r.intentTick>clock_->tick()||
            r.key.domainEpoch!=bundle()->bound->id.content.request.domainEpoch||!r.authorityPlayer)
             return {j::Code::NotReady,{}};
         try{
