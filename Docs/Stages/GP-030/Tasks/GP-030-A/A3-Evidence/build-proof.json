@@ -1,0 +1,16 @@
+{
+  "dll_sha256": "5ff325dc27d5136917f8fe09c8d28eaa09d49d3441541c3e96a37c1ee9543054",
+  "pin": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h": "54c02007024268e498cb5592a1d33963e6705021",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h": "24e052900c9cc1c55a719f611bb87fdc00436e6b",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h": "a3699c9a9e3f405ed9aac2bb3b83b78f22dcf8fc",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h": "e0bb6f10c85757c47bf2bce4af5400117d3e1366",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f"
+  },
+  "source": "a172a796b4c59b4be4c7bda943f5a6ee5aa24560"
+}

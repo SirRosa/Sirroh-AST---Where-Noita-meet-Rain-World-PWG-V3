@@ -1,0 +1,11 @@
+{
+  "C_files": 66,
+  "baseline_dll": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+  "dirs": {
+    "Binaries/Win64": 16,
+    "Plugins/AST_PWGv3/Binaries": 3,
+    "Plugins/AST_PWGv3/Intermediate": 73
+  },
+  "metadata": 705,
+  "protected_files": 54
+}
