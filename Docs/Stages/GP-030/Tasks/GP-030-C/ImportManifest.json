@@ -1,0 +1,163 @@
+{
+  "package": "GP-030-C F2/F3",
+  "status": "DELIVERED_OFFLINE_SCOPED",
+  "base_commit": "9e237fc42019ee95680e58b3ea87bfbba5904bb1",
+  "tested_commit": "704a39010bb48e86610090a67999f4af7913465c",
+  "branch": "work/gp-030-c-traversal",
+  "d8_inspected_commit": "c9355bbcc91e766c6a5a9c1e32e3b5f3dfd3cc31",
+  "source_delta": [
+    {
+      "path": ".github/workflows/gp-030-c-traversal.yml",
+      "blob": "d3f3941298a4da7095f1a6e790cd174d48b95a96",
+      "base": null,
+      "d8": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Traversal/Query.h",
+      "blob": "941770ae0bf7aec5f451c94a5d976351bf3e4fd7",
+      "base": null,
+      "d8": null,
+      "role": "production_header_candidate"
+    },
+    {
+      "path": "Tools/GP-030/Traversal/CMakeLists.txt",
+      "blob": "42dfdc457a1ce59078c634f0c3b65da3d8597285",
+      "base": null,
+      "d8": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Tools/GP-030/Traversal/Tests.cpp",
+      "blob": "bb70257c4874991ac43605416c37e6e07395513b",
+      "base": null,
+      "d8": null,
+      "role": "test_only"
+    }
+  ],
+  "dependency_pins": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+      "base": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "source": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "d8": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+      "base": "54c02007024268e498cb5592a1d33963e6705021",
+      "source": "54c02007024268e498cb5592a1d33963e6705021",
+      "d8": "54c02007024268e498cb5592a1d33963e6705021",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+      "base": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "source": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "d8": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+      "base": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "source": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "d8": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+      "base": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "source": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "d8": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "base": "87f1598b19d7b5879f5ed8ded29f68e150f81ca6",
+      "source": "87f1598b19d7b5879f5ed8ded29f68e150f81ca6",
+      "d8": "87f1598b19d7b5879f5ed8ded29f68e150f81ca6",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+      "base": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "source": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "d8": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+      "base": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "source": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "d8": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+      "base": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "source": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "d8": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+      "base": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "source": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "d8": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "role": "existing_dependency"
+    },
+    {
+      "path": "Tools/GP-030/F6/Fixture.h",
+      "base": "54d66cd4566398a101b1a8d72ccf5d43c7d1e160",
+      "source": "54d66cd4566398a101b1a8d72ccf5d43c7d1e160",
+      "d8": null,
+      "role": "external_test_fixture_only"
+    }
+  ],
+  "native_review_pins": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "d8": "7f97d2bddae5d247cd6103cf90c1532acd2702f0"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "d8": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "d8": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "d8": "69ac76989b2004ba9ceaa7514469b292c2b13a7e"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "d8": "d218b9f825fb5700bdf8a4736c0005681cbabaa8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "d8": "d70d69b29695a727428433d492af2f8382b142f2"
+    }
+  ],
+  "ci": {
+    "run": 46675020676,
+    "linux": {
+      "job": 142740348533,
+      "checks": 485,
+      "asan_ubsan": true,
+      "conclusion": "success"
+    },
+    "windows": {
+      "job": 142740349510,
+      "checks": 485,
+      "conclusion": "success"
+    }
+  },
+  "integration": {
+    "owner": "D8",
+    "strategy": "Selective addition of Query.h only after revalidating destination preimages and existing dependency pins. No wholesale branch merge. Test sources/workflow test-only; workflow push trigger is C branch only. F6 fixture absent on inspected D8; supply exact base checkout F6 directory with -DF6_FIXTURE_DIR, never silently import A-owned fixture. Recheck native pins at integration.",
+    "rollback": "Remove only newly imported matching-blob paths via new commit/revert after confirming no later owner edits; prior D8 commit retains preimage. Never reset/force branch.",
+    "runtime": "NOT_READY: native actual action, read-only inspection and approved integration pending; no Tester queue or local grant."
+  }
+}
