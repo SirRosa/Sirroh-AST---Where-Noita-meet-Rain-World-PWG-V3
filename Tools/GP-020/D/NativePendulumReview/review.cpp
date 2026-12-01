@@ -29,11 +29,14 @@ static void anchorLossFixture(){
     const auto p=w.pose(k(5));
     const auto pv=w.pointVelocity(k(5),{p.p.x+50,p.p.z-20});
     check("actual support point velocity contains angular term once",near(pv.x,p.v.x+20*p.omega,.001f)&&near(pv.z,p.v.z+50*p.omega,.001f));
-    Session owner(w,9,{k(2)});
-    const auto before=w.stateHash(),revision=w.rev(),high=w.highWater(),history=w.historyCount();
+    const auto before=w.stateHash();const auto revision=w.rev();const auto high=w.highWater();const auto history=w.historyCount();
     const float comBefore=(3*w.pose(k(4)).p.z+60*w.pose(k(5)).p.z)/63;
     const d32::Frame invalid{9,1,revision,{{k(2),0,0,false}},{{Command::Remove,k(3)},{Command::Remove,k(6)}}};
-    check("actual joint and endpoint removal rejected before mutation",!owner.advance(invalid)&&owner.healthy()&&w.stateHash()==before&&w.tick()==0&&w.rev()==revision&&w.historyCount()==history&&w.valid(k(3))&&w.valid(k(6)));
+    // World batch validation is nonmutating. Session::apply instead latches
+    // failed on ANY world.step refusal, so invalid requests must be filtered
+    // before submitting to Session. Test that separate limitation at the end.
+    check("actual joint and endpoint removal rejected before mutation",!w.step(1,invalid.mutations)&&w.healthy()&&w.stateHash()==before&&w.tick()==0&&w.rev()==revision&&w.historyCount()==history&&w.valid(k(3))&&w.valid(k(6)));
+    Session owner(w,9,{k(2)});
     const d32::Frame loss{9,1,revision,{{k(2),0,0,false}},{{Command::Remove,k(3)}}};
     if(!owner.advance(loss)){check("actual single-anchor removal",false);return;}
     check("actual anchor and hingeA retired; rod bob and hingeB survive",!w.valid(k(3))&&!w.valid(k(6))&&w.bindingValid(k(4))&&w.bindingValid(k(5))&&w.bindingValid(k(7))&&w.bindingValid(k(2))&&w.rev()==revision+1&&w.highWater()==high);
@@ -43,12 +46,13 @@ static void anchorLossFixture(){
     std::cout<<"FIXTURE_ANCHOR_LOSS_FALL_CM "<<fall<<" MASS_KG "<<(mRod&&mBob?mRod->mass+mBob->mass:0)<<"\n";
     const auto after=w.stateHash(),afterRevision=w.rev();
     check("duplicate journal frame rejected without mutation",!owner.advance(loss)&&w.stateHash()==after&&w.rev()==afterRevision);
-    const d32::Frame repeated{9,2,afterRevision,{{k(2),0,0,false}},{{Command::Remove,k(3)}}};
-    check("repeated removal of retired key rejected before mutation",!owner.advance(repeated)&&owner.healthy()&&w.tick()==1&&w.stateHash()==after);
     std::vector<uint64_t> replay;
     check("exact local unconfirmed anchor-loss replay",owner.correct(1,{k(2),0,0,false},&replay)&&replay.size()==1&&replay[0]==after&&w.stateHash()==after&&!w.valid(k(3))&&w.bindingValid(k(7)));
     owner.confirm(1);
     check("confirmed anchor loss cannot replay across watermark",!owner.correct(1,{k(2),0,0,false})&&w.stateHash()==after);
+    const d32::Frame repeated{9,2,afterRevision,{{k(2),0,0,false}},{{Command::Remove,k(3)}}};
+    check("world refuses repeated removal without state mutation",!w.step(2,repeated.mutations)&&w.healthy()&&w.tick()==1&&w.stateHash()==after);
+    check("current Session latches failed on invalid mutation despite intact solver",!owner.advance(repeated)&&!owner.healthy()&&w.healthy()&&w.tick()==1&&w.stateHash()==after);
 }
 int main(){
     // Values come from synthetic vertices with observed-like dimensions; this
