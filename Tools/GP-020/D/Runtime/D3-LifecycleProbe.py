@@ -5,9 +5,17 @@ from pathlib import Path
 import argparse, ast, hashlib, subprocess, sys
 ap=argparse.ArgumentParser()
 ap.add_argument("--root",type=Path,required=True,help="GP-020 evidence parent")
-ap.add_argument("--run",default="20261201-GP020D3-LC01")
+ap.add_argument("--run",default="20261201-GP020D3-LC02")
 ap.add_argument("--execute",action="store_true")
 a=ap.parse_args()
+# Child processes inherit the same executable through sys.executable.
+# Fail before creating a run directory or staging the live project.
+try:
+    from PIL import ImageGrab, ImageStat
+    import PIL
+except ImportError as e:
+    ap.error(f"{sys.executable}: Pillow unavailable ({e}); use verified py -3.10")
+print("PYTHON_PREFLIGHT",sys.executable,"Pillow",PIL.__version__,flush=True)
 base=a.root.resolve()
 old=base/"20261130-GP020D2-P2-MP04"/"run.py"
 src=old.read_text(encoding="utf-8-sig")
