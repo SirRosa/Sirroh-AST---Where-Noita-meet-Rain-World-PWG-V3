@@ -1,0 +1,42 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
+@@ -10,5 +10,5 @@
+ namespace d32::topology {
+ enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule };
+-enum class Assembly:uint8_t { NativePendulum, PassiveRig };
++enum class Assembly:uint8_t { NativePendulum, PassiveRig, HybridPendulum };
+ struct Segment { Key key{}; XZ a{},b{}; bool oneSided=false; XZ ghostBefore{},ghostAfter{}; float friction=.7f; };
+ struct Body {
+@@ -98,5 +98,8 @@
+             if(bs[0]->shape!=Shape::StaticBox||!bs[0]->noContacts||bs[1]->shape!=Shape::Box||bs[1]->lock||!bs[1]->noContacts||
+                bs[2]->shape!=Shape::Box||bs[2]->lock||bs[2]->noContacts)return false;
+-        }else if(g.kind==Assembly::PassiveRig){
++        }else if(g.kind==Assembly::HybridPendulum){
++            if(bs[0]->shape!=Shape::StaticBox||!bs[0]->noContacts||bs[1]->shape!=Shape::Box||bs[1]->lock||bs[1]->noContacts||
++               bs[2]->shape!=Shape::Box||bs[2]->lock||bs[2]->noContacts)return false;
++        }else if(g.kind==Assembly::PassiveRig){
+             rigs.insert(g.id);
+             for(auto* b:bs)if(b->shape!=Shape::Box||b->lock||b->noContacts)return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h
+@@ -22,9 +22,13 @@
+ inline constexpr size_t MaxPacket=HeaderBytes+128*SegmentBytes+64*BodyBytes+32*JointBytes+8*GroupBytes+8*MemberBytes;
+ static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
+-inline bool stampValid(const Packet& p){
+-    const auto& g=p.geometry;
+-    // Activation is the first physics tick that may use this field. Tick 0
+-    // initial staged geometry is allowed; later receipts cannot predate activation.
+-    return g.world&&g.fieldEpoch&&g.transaction&&g.job&&g.activationTick<=p.seed.frame&&
++inline bool v1Assemblies(const Seed& s){
++    for(const auto& group:s.groups)if(group.kind!=topology::Assembly::NativePendulum&&group.kind!=topology::Assembly::PassiveRig)return false;
++    return true;
++}
++inline bool stampValid(const Packet& p){
++    const auto& g=p.geometry;
++    // Activation is the first physics tick that may use this field. Tick 0
++    // initial staged geometry is allowed; later receipts cannot predate activation.
++    return v1Assemblies(p.seed)&&g.world&&g.fieldEpoch&&g.transaction&&g.job&&g.activationTick<=p.seed.frame&&
+         std::any_of(g.digest.begin(),g.digest.end(),[](auto b){return b!=0;});
+ }
