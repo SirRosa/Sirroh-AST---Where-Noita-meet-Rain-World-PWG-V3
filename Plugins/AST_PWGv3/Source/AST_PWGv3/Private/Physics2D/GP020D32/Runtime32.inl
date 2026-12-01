@@ -316,7 +316,12 @@ struct FPWGv3DynamicWorld {
         if(!Exiting||!Clock)return;
         if(Joint){
             if(!bJ3){Joint->stop();return;}
-            const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting;});
+            // APlayerController::Destroyed may already have destroyed its
+            // pawn before AController::Destroyed broadcasts Logout. Compare
+            // the original UObject index+serial, not a dereferenced weak
+            // pointer or a self-asserted player ID from the departing actor.
+            const TWeakObjectPtr<AController> Identity(Exiting);
+            const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.HasSameIndexAndSerialNumber(Identity);});
             if(!V)return; // unrelated controller, no authority to alter membership
             if(!J3Members||V->bLocal){if(J3Members)J3Members->close();Joint->stop();return;}
             using Phase=d32::terrain::j3::MembershipPhase;
