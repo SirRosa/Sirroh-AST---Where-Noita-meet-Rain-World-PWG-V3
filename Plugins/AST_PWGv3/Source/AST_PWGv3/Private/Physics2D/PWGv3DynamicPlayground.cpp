@@ -346,6 +346,21 @@ APWGv3DynamicPlayground::APWGv3DynamicPlayground(){
     PrimaryActorTick.bCanEverTick=true;PrimaryActorTick.TickGroup=TG_PrePhysics;
 }
 bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DNativeRef"))&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"));}
+bool APWGv3DynamicPlayground::J1Interactive()const{
+#if PWGV3_WITH_BOX2D32
+    return bActive&&Physics&&Physics->Joint&&Physics->Joint->interactive();
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
+#if PWGV3_WITH_BOX2D32
+    return J1Requested()&&HasAuthority()&&GetNetMode()==NM_Standalone&&IsInGameThread()&&bActive&&Physics&&Physics->RequestJointRemoval(Controller);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
 void APWGv3DynamicPlayground::BeginPlay(){
     Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}
@@ -372,6 +387,7 @@ bool APWGv3DynamicPlayground::PrepareD32FixtureReset(const APWGv3SandboxGameStat
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||NativeOnly()||!Requested())return true;
     const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
     if(!IsInGameThread()||!HasAuthority()||!GS.HasAuthority()||GS.GetWorld()!=GetWorld()||!GM||!GM->IsGateOpen()||!GS.bFixtureReady)return false;
+    if(J1Requested())return false; // reset not admitted in J1 standalone
     if(!bActive)return !Physics;
     if(!Physics||ReadyEpoch!=GS.ReadyEpoch)return false;
     try{if(!Physics->SealForFixtureReset())return false;}
@@ -390,13 +406,23 @@ bool APWGv3DynamicPlayground::Activate(){
 #if PWGV3_WITH_BOX2D32
     if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))||!Requested()||!HasAuthority()||bActive||bReference)return false;
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
-    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch||GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8)return false;
+    const bool bJ1=J1Requested();
+    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch)return false;
+    if(bJ1?(GetNetMode()!=NM_Standalone||GS->bPersistenceEnabled||GS->PlayerArray.Num()!=1):(GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8))return false;
     const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
     if(!D32Clock||!D32Clock->Proxy.ReadSyncState<FPWGv3D32ClockState>(ENetworkPredictionStateRead::Simulation)||!NP||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||NP->GetFixedTickState().Offset!=0||
        !FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f))return false;
     const int32 First=NP->GetFixedTickState().GetNextTimeStep().Frame;
-    try{Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->Init(*this,*GS,First)){Physics.Reset();return false;}Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}
+    try{
+        if(bJ1){
+            if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS)){Physics.Reset();return false;}}
+            if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint()){Physics.Reset();return false;}
+            if(!Physics->Joint->initialReady())return true; // accepted asynchronous activation, no NP domain step yet
+        }else Physics=MakeShared<FPWGv3DynamicWorld>();
+        if(!Physics->Init(*this,*GS,First)){Physics.Reset();return false;}
+        Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
+    }
     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_INIT %s"),UTF8_TO_TCHAR(E.what()));Physics.Reset();return false;}
     bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();return true;
 #elif PWGV3_WITH_BOX2D
@@ -542,7 +568,11 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
 void APWGv3DynamicPlayground::Tick(float Dt){
     Super::Tick(Dt);
 #if PWGV3_WITH_BOX2D32
+    if(HasAuthority()&&J1Requested()&&!bActive&&Physics&&Physics->Joint){
+        if(!Activate()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY initial_owner_or_clock"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));}return;
+    }
     if(HasAuthority()&&bActive&&Physics){
+        if(Physics->Joint&&!Physics->PumpJoint()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY presentation_or_owner_timeout"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));return;}
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
         bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame;

@@ -66,6 +66,9 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     static bool Requested();
     static bool NativeOnly();
+    static bool J1Requested();
+    bool J1Interactive() const;
+    bool RequestJ1Removal(AController* Controller);
     static APWGv3DynamicPlayground* Find(UWorld* World);
     bool Activate();
     // Called only by the authority Sandbox reset admission, before pawn destruction.

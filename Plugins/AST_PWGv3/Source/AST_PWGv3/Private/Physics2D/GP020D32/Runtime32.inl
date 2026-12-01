@@ -3,6 +3,14 @@
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Physics2D/GP020D32/Prediction32.h"
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "Components/SceneComponent.h"
+#if __has_include("WorldField/PWGv3J1RenderUE.h")
+#include "WorldField/PWGv3J1RenderUE.h"
+#define PWGV3_J1_OWNERS_AVAILABLE 1
+#else
+#define PWGV3_J1_OWNERS_AVAILABLE 0 // explicit refusal until exact A delivery is imported
+#endif
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -48,6 +56,9 @@ bool Descriptor32(AActor* A,FVector& Extent,float& Mass){
 }
 struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
+    std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
+    uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0;
+    uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
     uint64_t Epoch=0,NextId=0;bool bReplayDone=false;
@@ -57,7 +68,61 @@ struct FPWGv3DynamicWorld {
     d32::Key Rod{},Bob{},HingeA{},HingeB{},Anchor{};
     bool bNativeRequested=false;uint64_t PoseSequence=0;FVector RodScale=FVector::OneVector,PayloadScale=FVector::OneVector;
     ~FPWGv3DynamicWorld(){if(auto* A=Pendulum.Get();IsValid(A)&&A->HasAuthority())A->Destroy();if(auto* A=Payload.Get();IsValid(A)&&A->HasAuthority())A->Destroy();}
-    d32::Key NewKey(){return {Epoch,++NextId};}
+    d32::Key NewKey(){return {Epoch,Joint?Solver->highWater()+1:++NextId};}
+    bool PrepareJoint(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS){
+#if PWGV3_J1_OWNERS_AVAILABLE
+        namespace F=pwg::field;namespace J=pwg::j1;
+        if(Joint||Solver||!Owner.HasAuthority()||Owner.GetNetMode()!=NM_Standalone||GS.bPersistenceEnabled||GS.PlayerArray.Num()!=1||
+           !GS.bFixtureReady||GS.ReadyEpoch<0||FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum")))return false;
+        int32 WorldId=0,Bottom=0,Thickness=0,Half=0;
+        if(!FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),Bottom)||Bottom<=0||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorThickness="),Thickness)||Thickness<=0||
+           Bottom>=128||Thickness>=128||Bottom+Thickness>=128||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),Half)||Half<=0||Half>=128)return false;
+        if(!Owner.GetRootComponent()){
+            auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
+            if(!Root)return false;Owner.SetRootComponent(Root);Owner.AddInstanceComponent(Root);Root->RegisterComponent();
+        }
+        if(!Owner.GetRootComponent()->IsRegistered()||!Owner.GetActorLocation().IsNearlyZero(.01)||
+           !Owner.GetActorQuat().IsIdentity()||!Owner.GetActorScale3D().Equals(FVector::OneVector))return false;
+        Epoch=uint64_t(GS.ReadyEpoch)+1;
+        F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));C.side=128;C.cellCmNumerator=10;
+        auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        if(!Registry)return false;
+        auto Chunks=F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42);
+        auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false);
+        auto Renderer=PWGv3J1UE::CreateRenderer(Owner);
+        if(!Field||!Renderer)return false;
+        auto Initial=Field->diagnosticRoot();
+        Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
+            [](const J::ContentView& V){return V.unboundPreview&&F::a2::j1prep::canonicalDigest(V)==V.id.digest;});
+        J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
+        return Joint->begin(Epoch,Epoch,{{0,0},1,2});
+#else
+        UE_LOG(LogGP020C,Error,TEXT("J1_DENY exact_A_owner_delivery_missing"));return false;
+#endif
+    }
+    bool PumpJoint(){if(!Joint)return false;Joint->pump();return Joint->healthy();}
+    bool RequestJointRemoval(AController* Controller){
+        if(!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
+        const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Controller&&X.bLocal;});
+        auto Active=Joint->bundle();if(!V||V->PlayerId<=0||!Active)return false;
+        auto Root=Active->bound->finalRoot;
+        pwg::j1::Request Req;Req.key=Active->bound->id.content.request;Req.key.id=J1RequestId+1;
+        Req.authorityPlayer=uint64_t(V->PlayerId);Req.intentTick=Clock->tick();Req.baseTransaction=Root->transaction();
+        for(int X=-1;X<=0;++X){
+            pwg::field::Key K{X,0};auto It=Root->chunks().find(K);if(It==Root->chunks().end())return false;
+            auto Ch=It->second;const uint16_t Begin=X<0?uint16_t(128-J1RemovalHalf):0,End=X<0?128:J1RemovalHalf;
+            for(uint16_t Z=J1FloorBottom;Z<J1FloorBottom+J1FloorThickness;++Z)for(uint16_t I=Begin;I<End;++I){
+                auto M=Ch->at(I,Z);auto* Mat=Root->registry().find(M);if(!Mat||!Mat->solid)return false;
+                Req.cells.push_back({{K,I,Z},Ch->stamp(),M});
+            }
+        }
+        auto Result=Joint->submit(Req);
+        if(Result.code!=pwg::j1::Code::Pending)return false;
+        J1RequestId=Req.key.id;return true;
+    }
     bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,bool Lock=true){
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
         Objects.Add({K,HX,HZ,false});return true;
@@ -73,16 +138,21 @@ struct FPWGv3DynamicWorld {
             UE_LOG(LogGP020C,Warning,TEXT("GP020D32_ACTIVATION_DENIED native_pose_or_identity pawn=%s epoch=%d sync_z=%.6f root_z=%.6f"),*GetNameSafe(Pn),SandboxPS->PawnEpoch,Native?Native->GetLocation_WorldSpace().Z:0.,C->GetComponentLocation().Z);return false;
         }
         V.Pawn=Pn;V.PlayerState=PS;V.Controller=Pn->GetController();V.bLocal=Pn->IsLocallyControlled();V.PlayerId=PS->GetPlayerId();V.PawnEpoch=SandboxPS->PawnEpoch;
-        V.HX=C->GetScaledCapsuleRadius();V.HZ=C->GetScaledCapsuleHalfHeight();V.Key={Epoch,NextId+1};V.Input.pawn=V.LastApplied.pawn=V.Key;
+        V.HX=C->GetScaledCapsuleRadius();V.HZ=C->GetScaledCapsuleHalfHeight();V.Key={Epoch,(Joint?Solver->highWater():NextId)+1};V.Input.pawn=V.LastApplied.pawn=V.Key;
         Admission={V.Key,Plane32(C->GetComponentLocation()),Plane32(Native->GetVelocity_WorldSpace()),V.HX,V.HZ,80};
         return true;
     }
     bool Init(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS,int32 FirstNative){
         Epoch=uint64_t(GS.ReadyEpoch)+1;Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
-        for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;Terrain.push_back(K);}
-        if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
-        auto K=NewKey();if(!Solver->circle(K,{-1450,45},45,120)||!Solver->initialMotion(K,{500,0}))return false;
-        Objects.Add({K,45,45,true});
+        if(Joint){
+            if(!Joint->initialReady()||Owner.GetNetMode()!=NM_Standalone||GS.bPersistenceEnabled||GS.PlayerArray.Num()!=1)return false;
+            // No legacy segments, startup ball, boxes or duplicate floor.
+        }else{
+            for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;Terrain.push_back(K);}
+            if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
+            auto K=NewKey();if(!Solver->circle(K,{-1450,45},45,120)||!Solver->initialMotion(K,{500,0}))return false;
+            Objects.Add({K,45,45,true});
+        }
         TArray<APlayerState*> Players;for(const auto& PS:GS.PlayerArray)if(PS)Players.Add(PS.Get());
         Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
         std::vector<d32::Key> Keys;
@@ -91,20 +161,28 @@ struct FPWGv3DynamicWorld {
             if(!DescribePawn(PS,V,Admission)||std::hypot(Admission.velocity.x,Admission.velocity.z)>3||
                Pawns.ContainsByPredicate([&](const FPawn32& X){return X.PlayerId==V.PlayerId;}))return false;
             if(!Solver->capsule(V.Key,Admission.position,V.HX,V.HZ,Admission.mass)||!Solver->setPawn(V.Key)||!Solver->initialMotion(V.Key,Admission.velocity))return false;
-            ++NextId;Pawns.Add(V);Keys.push_back(V.Key);
+            if(Joint){
+                const double Top=double(J1FloorBottom+J1FloorThickness)*10.;
+                if(Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
+                   std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
+                UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
+            }else ++NextId;
+            Pawns.Add(V);Keys.push_back(V.Key);
         }
         // Gate real native asset until approved bridge is present; never silently
         // substitute a derivative in a native acceptance run.
         bNativeRequested=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"));
-        if(bNativeRequested&&!PrepareNative(Owner))return false;
+        if(bNativeRequested&&(Joint||!PrepareNative(Owner)))return false;
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         Clock=MakeUnique<d32::Coordinator>(*Session,Epoch,FirstNative);
+        if(Joint&&!Joint->attach(*Clock))return false;
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
         return true;
     }
     // Authority logout only enqueues; the next domain-owned NP frame commits.
     void QueueLogout(AController* Exiting){
         if(!Exiting||!Clock)return;
+        if(Joint){Joint->stop();return;} // J1 standalone only
         auto* PS=Exiting->GetPlayerState<APlayerState>();
         auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting&&(!PS||X.PlayerState.Get()==PS);});
         if(!V||std::find(PendingRetire.begin(),PendingRetire.end(),V->Key)!=PendingRetire.end())return;
@@ -124,6 +202,7 @@ struct FPWGv3DynamicWorld {
     // unowned until its actual native pose and identity are valid; no guessed
     // spawn and no K or Chaos substitute. A departing member is never reused.
     bool AdmitReadyPlayers(const APWGv3SandboxGameState& GS){
+        if(Joint)return PendingRetire.empty()&&GS.PlayerArray.Num()==Pawns.Num(); // membership fixed for standalone J1
         if(!PendingRetire.empty())return true; // retirement barrier first
         TArray<APlayerState*> Players;for(const auto& PS:GS.PlayerArray)if(PS)Players.Add(PS.Get());
         Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
@@ -141,7 +220,7 @@ struct FPWGv3DynamicWorld {
     }
     // Existing primitive transport unchanged. Prepare real authority closure
     // before introducing a new wire version.
-    std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
+    std::optional<d32::topology::Registry> AuthorityRegistry(){
         d32::topology::Registry R;R.geometryRevision=1;R.originId=1;R.terrain=Terrain;
         for(const auto& O:Objects)R.bodies.push_back(O.Key);
         for(const auto& V:Pawns){
@@ -153,8 +232,12 @@ struct FPWGv3DynamicWorld {
             R.bodies.push_back(Anchor);R.joints={HingeA,HingeB};
             R.groups.push_back({Anchor.id,d32::topology::Assembly::NativePendulum,{Anchor,Rod,Bob},{HingeA,HingeB}});
         }
-        if(!Clock||Own.PlayerId<=0)return {};
-        return d32::topology::AuthorityReceipt::capture(*Clock,R,uint64_t(Own.PlayerId));
+        return R;
+    }
+    std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
+        auto R=AuthorityRegistry();if(!Clock||Own.PlayerId<=0||!R)return {};
+        if(Joint){auto Packet=Joint->capture(std::move(*R),uint64_t(Own.PlayerId));if(!Packet)return {};return std::move(Packet->seed);}
+        return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4AuthorityReceiptProbe"))){
@@ -162,7 +245,7 @@ struct FPWGv3DynamicWorld {
             if(!Receipt){UE_LOG(LogGP020C,Error,TEXT("GP020D4_AUTHORITY_RECEIPT_REJECTED"));return false;}
             UE_LOG(LogGP020C,Display,TEXT("GP020D4_AUTHORITY_RECEIPT frame=%llu revision=%llu player=%llu terrain=%d bodies=%d joints=%d members=%d"),Receipt->frame,Receipt->revision,Receipt->ownPlayer,int32(Receipt->segments.size()),int32(Receipt->bodies.size()),int32(Receipt->joints.size()),int32(Receipt->members.size()));
         }
-        if(bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
+        if(Joint||bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
         Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.NativeOrigin=int32(Clock->origin());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);Seed.GeometryRevision=1;Seed.bAuthorityBundle=true;
         Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
         auto Fill=[&](d32::Key K,FPWGv3D32BodySeed& B){auto V=Solver->pose(K);B.Id=int32(K.id);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Mass=b2Body_GetMass(Solver->nativeBody(K));B.Angle=V.angle;B.Omega=V.omega;};
@@ -192,7 +275,8 @@ struct FPWGv3DynamicWorld {
         // support-relative intent; do not add support carry a second time.
         float Target=float(Intent.X);bool bActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         if(!bActive)Target=0;
-        const float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+        float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+        if(Joint&&!Joint->interactive()){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
@@ -207,7 +291,7 @@ struct FPWGv3DynamicWorld {
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
-        if(!MakeSeed(*Slot,Seed))return Reject(TEXT("seed"));
+        if(!Joint&&!MakeSeed(*Slot,Seed))return Reject(TEXT("seed")); // no primitive seed in J1 standalone
         return true;
     }
     // Called by the independent authority-only NP model, before any Mover
@@ -232,7 +316,13 @@ struct FPWGv3DynamicWorld {
         for(int32 I=0;I<Pawns.Num();++I)for(int32 J=I+1;J<Pawns.Num();++J)PairSamples.push_back({Pawns[I].Key,Pawns[J].Key});
         for(auto& O:Objects)if(O.Key!=Rod)for(auto T:Terrain)PairSamples.push_back({O.Key,T});
         std::vector<d32::Event> MembershipEvents;
-        if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
+        bool bJointChanged=false;
+        if(Joint){
+            auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples);
+            if(!Step.stepped||!Joint->healthy())return false;
+            auto Active=Joint->bundle();if(!Active)return false;
+            Terrain=Active->keys;bJointChanged=Step.committed;
+        }else if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
         if(!PendingRetire.empty()){
             Pawns.RemoveAll([&](const FPawn32& V){return std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end();});
             PendingRetire.clear();
@@ -245,10 +335,17 @@ struct FPWGv3DynamicWorld {
             V.LastApplied=It->input;V.LastUsedNativeFrame=It->nativeFrame;V.bMissing=It->missing;Missing+=It->missing;
             if(!It->missing)V.LastCommandFrame=Next;
         }
+        if(Joint){
+            auto Registry=AuthorityRegistry();if(!Registry||Pawns.Num()!=1||Pawns[0].PlayerId<=0)return false;
+            auto Receipt=Joint->capture(std::move(*Registry),uint64_t(Pawns[0].PlayerId));
+            auto Bytes=Receipt?d32::wire::encode(*Receipt):std::nullopt;
+            if(!Bytes)return false;
+            if(bJointChanged||Next%15==0)UE_LOG(LogGP020C,Display,TEXT("J1_AUTHORITY_RECEIPT frame=%llu geometry=%llu tx=%llu activation=%llu colliders=%d bytes=%d interactive=%d"),(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(Terrain.size()),int32(Bytes->size()),int32(Joint->interactive()));
+        }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d missing=%d total_missing=%llu"),(unsigned long long)Next,NativeFrame,Pawns.Num(),Missing,(unsigned long long)Clock->missing());
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
         // Real owner journal replay probe, same inputs, no client-controlled correction.
-        if(!bReplayDone&&Next==120&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ReplayProbe"))){
+        if(!Joint&&!bReplayDone&&Next==120&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ReplayProbe"))){
             if(Session->confirmedTick()>=91){bReplayDone=true;UE_LOG(LogGP020C,Warning,TEXT("GP020D32_REPLAY_NOT_RUN membership_boundary"));}else{
             d32::Input Input;auto Before=Session->hash();std::vector<uint64_t> Hashes;
             if(!Session->recordedInput(91,Pawns[0].Key,Input)||!Session->correct(91,Input,&Hashes)||Hashes.size()!=30||Session->hash()!=Before)return false;

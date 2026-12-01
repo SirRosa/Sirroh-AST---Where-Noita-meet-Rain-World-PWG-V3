@@ -567,6 +567,11 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                     }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
+                if(APWGv3DynamicPlayground::J1Requested()){
+                    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                    if(!HasAuthority()||!bWriterObservationValid||!P||!P->RequestJ1Removal(this))UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J1_REMOVAL_REFUSED"));
+                    return true;
+                }
                 if(APWGv3DynamicPlayground::NativeOnly()){
                     if(bWriterObservationValid)if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.CharacterPhysics.DefaultProfile"))){
                         const int32 Next=CVar->GetInt()==0?1:0;CVar->Set(Next,ECVF_SetByCode);
