@@ -1,0 +1,28 @@
+{
+  "scope": "F6 R01 only, exact C baseline absent WorldField paths",
+  "native_source": "4ebf88697a394652e342d9d4d87ea411e4d749a3",
+  "branch_base": "9e237fc42019ee95680e58b3ea87bfbba5904bb1",
+  "engine": "UE 5.8.1 CL56057345",
+  "baseline_manifest_sha256": "9cd1494b916674f5cb55fdf8bd95db4d7a6d7d625cd8f90eceb07fa919c5b761",
+  "baseline_dll_sha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+  "local_source": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h": "b5347504fe72365409ced8f15bceb8499b2fe693",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h": "54c02007024268e498cb5592a1d33963e6705021",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp": "d86700eb5573d9c8ac449332bdbdc310d966bd07",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h": "dbda7cb1f84a67b70ed2cd801a1b276eb7a428c8",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp": "2e80c70ec0906a72633c56cf699a9e070b636eee",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainF6Fixture.h": "ec99abd33eff2ac8d408772074be4a8886bab35d",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainF6Preview.h": "c0bc370391945701595fc5c1b28b72e6327a3b80"
+  },
+  "preimage": "ABSENT for all 12 paths and WorldField directories; material Content/GP030A3 absent; retained transaction validates C66, saves3, engine, protected files and backup before mutation. Fail closed on drift.",
+  "retained_tools": {
+    "transaction.py": "f4d31fa18e1b57aa86ebe98adbb5f5c612cb90bc",
+    "material.py": "60a335d356ca75ad235f9593de877b725a3ea0e2"
+  },
+  "notes": "Tester fetch retained A3 transaction/material and new run/review/manifest from exact tested SHA into fresh run root. Do not copy entire branch."
+}
