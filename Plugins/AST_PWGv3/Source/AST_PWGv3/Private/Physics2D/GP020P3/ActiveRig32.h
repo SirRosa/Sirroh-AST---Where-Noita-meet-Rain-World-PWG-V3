@@ -17,6 +17,30 @@ struct ActiveSample {
 };
 inline constexpr double activeDt=1.0/60.0;
 inline constexpr float activeTargetLimit=.9f,activeTorqueLimit=120.f,activeWorkLimit=3.f;
+// Sampled from the authored animation (not from the solved presentation).
+// X/Z direction vectors are in one measured, facing-normalized frame. Bind
+// offsets remove the actual skeleton's rest orientation. Y is not simulated.
+struct AnimationTargets {std::array<float,2> angles{};std::array<bool,2> clamped{};};
+inline std::optional<AnimationTargets> projectAnimation(const std::array<XZ,3>& bind,
+    const std::array<XZ,3>& sample,const std::array<float,2>& rigRest={}) {
+    constexpr double turn=6.283185307179586;
+    std::array<double,3> delta{};
+    for(size_t i=0;i<3;++i){
+        if(!finite(bind[i])||!finite(sample[i])||std::hypot(bind[i].x,bind[i].z)<.001f||
+           std::hypot(sample[i].x,sample[i].z)<.001f)return {};
+        // A positive solver angle rotates the +Z link axis toward -X.
+        delta[i]=std::remainder(std::atan2(-double(sample[i].x),sample[i].z)-
+                                std::atan2(-double(bind[i].x),bind[i].z),turn);
+    }
+    AnimationTargets out;
+    for(size_t i=0;i<2;++i){
+        if(!std::isfinite(rigRest[i])||std::abs(rigRest[i])>activeTargetLimit)return {};
+        const double desired=std::remainder(delta[i+1]-delta[i]+rigRest[i],turn);
+        out.angles[i]=float(std::clamp(desired,-double(activeTargetLimit),double(activeTargetLimit)));
+        out.clamped[i]=std::abs(desired)>activeTargetLimit;
+    }
+    return out;
+}
 struct PlannedImpulse {float impulse=0,workBound=0;};
 inline std::optional<PlannedImpulse> planImpulse(const DriveTarget& t,float relativeAngle,
     double relativeOmega,double invInertia) {

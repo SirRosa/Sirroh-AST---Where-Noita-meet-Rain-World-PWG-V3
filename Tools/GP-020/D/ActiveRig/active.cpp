@@ -8,8 +8,13 @@ using namespace d32;using namespace d32::p3;
 static int total=0,fail=0;
 static void check(const char* label,bool pass){++total;fail+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<"\n";}
 static Key k(uint64_t x){return {9,x};}
+static XZ axis(float a){return {-std::sin(a),std::cos(a)};}
 static ActiveCommand action(const State& s,float a,float b){
-    return {s.stamp,{{{a,140,12,100,2},{b,140,12,100,2}}}};
+    // Fixture animation directions, not an AST bone or montage export.
+    const std::array<XZ,3> bind{axis(0),axis(0),axis(0)},sample{axis(0),axis(a),axis(a+b)};
+    auto mapped=projectAnimation(bind,sample);
+    if(!mapped)throw std::runtime_error("invalid fixture animation");
+    return {s.stamp,{{{mapped->angles[0],140,12,100,2},{mapped->angles[1],140,12,100,2}}}};
 }
 static float relative(const std::array<Part,3>& p,int i){
     return std::remainder(p[i+1].pose.angle-p[i].pose.angle,6.283185307179586f);
@@ -221,6 +226,12 @@ static bool fieldRecovery(){
     return false;
 }
 int main(){
+    const std::array<XZ,3> bind{axis(.2f),axis(-.3f),axis(.1f)};
+    auto mapped=projectAnimation(bind,{axis(.5f),axis(.6f),axis(.5f)});
+    check("animation projection subtracts authored bind offsets and common facing",mapped&&std::abs(mapped->angles[0]-.6f)<.00001f&&std::abs(mapped->angles[1]+.5f)<.00001f);
+    mapped=projectAnimation(bind,{axis(.2f),axis(1.2f),axis(.1f)});
+    check("animation target envelope clamps explicitly",mapped&&mapped->clamped[0]&&mapped->clamped[1]&&mapped->angles[0]==activeTargetLimit&&mapped->angles[1]==-activeTargetLimit);
+    check("degenerate projected bone fails whole animation sample",!projectAnimation(bind,{axis(0),XZ{},axis(0)}));
     auto q=planImpulse({.9f,500,30,120,0},0,0,1);
     check("zero work budget yields zero impulse",q&&q->impulse==0);
     q=planImpulse({.5f,100,20,120,3},.5f,5,1);
