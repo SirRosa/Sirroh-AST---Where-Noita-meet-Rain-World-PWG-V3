@@ -83,8 +83,8 @@ static void intact(){
     auto now=f.runtime->capture(live(f,next),m.host().player);
     auto own=f.runtime->capture(live(f,next),p.player);
     check("actual coherent pair receipts use new generation and exact old geometry",old&&now&&own&&now->geometry==old->geometry&&now->seed.frame==frame+1&&c::matchesRoster(now->seed,next,m.host().player)&&c::matchesRoster(own->seed,next,p.player)&&!c::matchesRoster(own->seed,roster,p.player));
-    auto ob=wire::encode(*old),nb=wire::encode(*now);wire::Gate gate;
-    check("monotonic wire identity transition requires reseed without geometry edit",ob&&nb&&gate.commit(*ob,*old,wire::Admission::RequiresReseed)&&gate.inspect(*nb,*now)==wire::Admission::RequiresReseed&&gate.commit(*nb,*now,wire::Admission::RequiresReseed)&&gate.inspect(*ob,*old)==wire::Admission::Rejected);
+    auto ob=wire::encode(*old),nb=wire::encode(*now);wire::Gate wireGate;
+    check("monotonic wire identity transition requires reseed without geometry edit",ob&&nb&&wireGate.commit(*ob,*old,wire::Admission::RequiresReseed)&&wireGate.inspect(*nb,*now)==wire::Admission::RequiresReseed&&wireGate.commit(*nb,*now,wire::Admission::RequiresReseed)&&wireGate.inspect(*ob,*old)==wire::Admission::Rejected);
     check("actual newly admitted capsule lands on native chain",f.step(60)&&f.w.ground(p.capsule).support.id&&std::abs(f.w.pose(p.capsule).p.z-110)<1&&f.runtime->bundle()->bound==root);
 }
 static void changedField(){
