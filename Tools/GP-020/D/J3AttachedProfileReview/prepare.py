@@ -112,6 +112,7 @@ struct AttachedAdmission {
     uint64_t world=0,fieldEpoch=0,domainEpoch=0,origin=0;
     wire::AssemblyBinding binding;
     j::FeatureKey feature;
+    XZ surface; // actual canonical mount point, independent of physical pivot
     topology::Group group;
     std::array<topology::Body,3> bodies;
     std::array<topology::Joint,2> joints;
@@ -143,7 +144,16 @@ struct AttachedAdmission {
         return true;
     }
     bool geometry(const wire::Packet& p,const GeometryClosure& closure)const{
-        return closure.anchorMatches(feature,binding.anchorFeature,bodies[0].pose.p,p);
+        if(!closure.anchorMatches(feature,binding.anchorFeature,surface,p))return false;
+        auto it=std::find_if(p.seed.segments.begin(),p.seed.segments.end(),[&](const auto& x){return x.key==binding.anchorFeature;});
+        if(it==p.seed.segments.end()||!it->oneSided)return false;
+        const auto dx=it->b.x-it->a.x,dz=it->b.z-it->a.z,length=std::hypot(dx,dz);
+        if(!(length>0))return false;
+        const auto x=bodies[0].pose.p.x-surface.x,z=bodies[0].pose.p.z-surface.z;
+        // Exact independently authored mounting standoff; reject tangential
+        // displacement or placement into the solid. Max10cm is fixture scope.
+        const auto normal=(x*dz-z*dx)/length,tangent=(x*dx+z*dz)/length;
+        return std::isfinite(normal)&&std::isfinite(tangent)&&normal>=0&&normal<=10.f&&std::abs(tangent)<=.01f;
     }
 };
 enum class Receive {""")
