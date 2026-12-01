@@ -10,6 +10,7 @@ import native_capture as c
 import sample_authored as s
 import validate_reference as v
 import package_hashes as h
+import authored_projection as a
 
 HERE = Path(__file__).parent
 
@@ -160,6 +161,92 @@ class ToolsTests(unittest.TestCase):
         plan={"schema":"gp020-rig-authored-sample-v1","asset":"/Synthetic/A.A","graph_sha256":"a"*64,"bones":["unknown"],"times_s":[0,.5]}
         with self.assertRaises(ValueError):
             s.sample(u,plan)
+
+
+class B001AuthoredTests(unittest.TestCase):
+    def setUp(self):
+        repo=HERE.parents[4]
+        self.actual=json.loads((repo/"Docs/Stages/GP-020/Tasks/GP-020-RIG/B001-AuthoredRigDescriptor.json").read_text(encoding="utf-8"))
+        self.by={b["bone"]:b for b in self.actual["bodies"]}
+        self.identity={"originCm":[0,0,0],"axes":[[1,0,0],[0,1,0],[0,0,1]],"uniformScale":1}
+
+    def test_actual_b001_descriptor(self):
+        result=a.validate_authored(self.actual)
+        self.assertEqual(result["bodyCount"],23)
+        self.assertEqual(result["constraintCount"],22)
+        self.assertAlmostEqual(result["authoredOverrideSumKg"],72.5)
+        self.assertEqual(result["unknownEffectiveMassCount"],23)
+        self.assertEqual(result["missingSerializedAnchorA"],6)
+
+    def test_actual_disabled_mass_override_refused(self):
+        neck=self.by["neck_02"]
+        self.assertFalse(neck["overrideEnabled"])
+        neck["authoredMassOverrideKg"]=neck["disabledOverrideValueKg"]
+        with self.assertRaises(ValueError): a.validate_authored(self.actual)
+
+    def test_actual_effective_invention_refused(self):
+        self.by["pelvis"]["effectiveMassKg"]=5
+        with self.assertRaises(ValueError): a.validate_authored(self.actual)
+
+    def test_actual_constraint_missing_reference_refused(self):
+        self.actual["joints"][0]["b"]="nonexistent"
+        with self.assertRaises(ValueError): a.validate_authored(self.actual)
+
+    def test_actual_limit_cannot_be_promoted(self):
+        self.actual["joints"][0]["effectivePlanarLimitRad"]=[-.5,.5]
+        with self.assertRaises(ValueError): a.validate_authored(self.actual)
+
+    def test_actual_foot_dimensions_with_synthetic_frames(self):
+        foot=self.by["foot_l"]["shape"]
+        self.assertEqual(foot["dimensionsCm"],[7,21,10])
+        # Synthetic frame deliberately demonstrates why the native bone
+        # transform is essential. Neither width is measured native support.
+        x=a.project_shape(foot,self.identity)
+        self.assertAlmostEqual(x["widthXCm"],7)
+        self.assertAlmostEqual(x["heightZCm"],10)
+        yaw90=dict(self.identity,axes=[[0,1,0],[-1,0,0],[0,0,1]])
+        y=a.project_shape(foot,yaw90)
+        self.assertAlmostEqual(y["widthXCm"],21)
+        self.assertIsNone(self.actual["supportCandidates"][0]["actualXZSupportWidthCm"])
+
+    def test_actual_hand_oblique_synthetic_frame_hull(self):
+        h=self.by["hand_r"]["shape"]
+        q=math.sqrt(.5)
+        f=dict(self.identity,axes=[[q,q,0],[-.5,.5,q],[.5,-.5,q]])
+        projected=a.project_shape(h,f)
+        self.assertEqual(projected["type"],"CONVEX_POLYGON")
+        self.assertGreaterEqual(len(projected["verticesCm"]),4)
+        self.assertLessEqual(len(projected["verticesCm"]),8)
+        self.assertLessEqual(projected["widthXCm"],math.hypot(*h["dimensionsCm"]))
+
+    def test_actual_capsule_synthetic_axis_projection(self):
+        calf=self.by["calf_l"]["shape"]
+        p=a.project_shape(calf,self.identity)
+        self.assertAlmostEqual(p["radiusCm"],6.25)
+        self.assertAlmostEqual(p["heightZCm"],42)
+        f=dict(self.identity,axes=[[1,0,0],[0,0,-1],[0,1,0]])
+        p=a.project_shape(calf,f)
+        self.assertEqual(p["type"],"CIRCLE")
+        self.assertAlmostEqual(p["heightZCm"],12.5)
+
+    def test_projection_refuses_missing_or_nonrigid_frames(self):
+        foot=self.by["foot_r"]["shape"]
+        for frame in (None,{},dict(self.identity,uniformScale=[1,2,1]),
+                      dict(self.identity,axes=[[1,0,0],[0,1,0],[0,0,-1]]),
+                      dict(self.identity,axes=[[1,0,0],[1,0,0],[0,0,1]])):
+            with self.assertRaises(ValueError):a.project_shape(foot,frame)
+
+    def test_missing_serialized_anchor_cannot_default(self):
+        j=next(j for j in self.actual["joints"] if j["aAnchorCm"] is None)
+        with self.assertRaises(ValueError):a.anchor_closure(j,self.identity,self.identity)
+
+    def test_anchor_closure_math_on_synthetic_pose(self):
+        j={"aAnchorCm":[1,2,3],"bAnchorCm":[0,0,0]}
+        b=dict(self.identity,originCm=[1,8,3])
+        x=a.anchor_closure(j,self.identity,b)
+        self.assertAlmostEqual(x["closureXZCm"],0)
+        self.assertAlmostEqual(x["closure3DCm"],6)
+
 
 if __name__ == "__main__":
     unittest.main()
