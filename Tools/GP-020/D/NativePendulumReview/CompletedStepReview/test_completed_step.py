@@ -1,0 +1,130 @@
+import copy
+import json
+import math
+import unittest
+from completed_step import *
+
+WORLD="/Game/__PWGv3_Tester01_B001/UEDPIE_0_L_NativeReference.L_NativeReference"
+EXPECTED={"world":WORLD,"run":"fixture-run","nonce":"fixture-nonce","solver_token":"solver-1","body_tokens":{"rod":"rod-1","payload":"payload-1"}}
+def packet(n=3,dt=1/60):
+    # Synthetic data, no actual solver operation.
+    p={**copy.deepcopy(EXPECTED),"schema":SCHEMA,"engine_cl":56057345,"solver_source_sha256":SOURCE,
+       "evolution_source_sha256":EVOLUTION,"role":"authority_sp","observation_only":True,
+       "source_phase":"PT_POST_ADVANCE_BUFFERED","force_free_proven":False,"admission":False,
+       "dropped_events":0,"overflow":False,"teardown_invalidated":False,"settings_change_observed":False,"updates":[]}
+    t=.25
+    for i in range(n):
+        f=10+i;end=t+dt
+        events=[]
+        for j,phase in enumerate(PHASES):
+            e={"phase":phase,"frame":f if j<4 else f+1,"time_s":t if j<4 else end,"outer_dt_s":dt,
+               "min_dt_s":1e-6,"max_dt_s":.016667,"max_substeps":16,"solver_token":"solver-1","resim":False}
+            if j>=4:e["bodies"]=[{"role":role,"body_token":EXPECTED["body_tokens"][role],"valid":True,
+               "original_owner_verified":True,"same_solver_verified":True,"state":"DYNAMIC","disabled":False,
+               "v_cm_s":[100-i,0,0],"w_rad_s":[0,.3,0]} for role in ROLES]
+            events.append(e)
+        p["updates"].append({"sequence":i,"events":events})
+        t=end
+    return p
+def run(p):return validate(json.dumps(p),EXPECTED)
+def all_events(p):
+    for u in p["updates"]:
+        yield from u["events"]
+
+class TestCompletedStep(unittest.TestCase):
+    def test_exact_completed_intervals(self):
+        r=run(packet())
+        self.assertEqual(r["completedIntervals"],3)
+        self.assertAlmostEqual(r["elapsedIntegrationS"],.05)
+        self.assertEqual(r["samples"][2]["endFrame"],13)
+        self.assertFalse(r["nativeAttestationVerified"]);self.assertFalse(r["admission"])
+        self.assertFalse(r["forceFreeProven"]);self.assertIsNone(r["calibratedDamping"])
+    def test_variable_dt_actual_source_time(self):
+        p=packet(2);u=p["updates"][1];t=u["events"][0]["time_s"];dt=.0125
+        for i,e in enumerate(u["events"]):
+            e["outer_dt_s"]=dt;e["time_s"]=t if i<4 else t+dt
+        self.assertAlmostEqual(run(p)["elapsedIntegrationS"],1/60+.0125)
+    def test_minimum_equality_skipped(self):
+        p=packet(1,1e-6)
+        with self.assertRaises(ValueError):run(p)
+    def test_clipped_single_callback_never_passes(self):
+        p=packet(1,.01666700000001)
+        with self.assertRaises(ValueError):run(p)
+        p=packet(1,.0333333)
+        with self.assertRaises(ValueError):run(p)
+    def test_maximum_equality_full_step(self):
+        self.assertAlmostEqual(run(packet(1,.016667))["elapsedIntegrationS"],.016667)
+    def test_nonpositive_max_source_branch(self):
+        p=packet(1,.025)
+        for e in all_events(p):e["max_dt_s"]=0
+        self.assertEqual(run(p)["completedIntervals"],1)
+    def test_two_inner_steps_not_one(self):
+        p=packet(1);events=p["updates"][0]["events"];events[4:4]=copy.deepcopy(events[1:4])
+        with self.assertRaises(ValueError):run(p)
+    def test_missing_postadvance_or_postintegrate(self):
+        for i in (2,4,5):
+            p=packet();p["updates"][0]["events"].pop(i)
+            with self.assertRaises(ValueError):run(p)
+    def test_reordered_events(self):
+        p=packet();e=p["updates"][0]["events"];e[4],e[5]=e[5],e[4]
+        with self.assertRaises(ValueError):run(p)
+    def test_frame_skip_and_duplicate_sequence(self):
+        p=packet();p["updates"].pop(1)
+        with self.assertRaises(ValueError):run(p)
+        p=packet();p["updates"][1]["sequence"]=0
+        with self.assertRaises(ValueError):run(p)
+    def test_frame_phase_and_clock_mismatch(self):
+        p=packet();p["updates"][0]["events"][-1]["frame"]=10
+        with self.assertRaises(ValueError):run(p)
+        p=packet();p["updates"][0]["events"][-1]["time_s"]+=.01
+        with self.assertRaises(ValueError):run(p)
+    def test_phase_dt_and_settings_drift(self):
+        for k,v in [("outer_dt_s",.015),("min_dt_s",.001),("max_dt_s",.02),("max_substeps",1)]:
+            p=packet();p["updates"][0]["events"][1][k]=v
+            with self.assertRaises(ValueError):run(p)
+        p=packet()
+        for e in p["updates"][1]["events"]:e["max_dt_s"]=.02
+        with self.assertRaises(ValueError):run(p)
+    def test_resim_or_wrong_solver(self):
+        for k,v in [("resim",True),("solver_token","another")]:
+            p=packet();p["updates"][0]["events"][-1][k]=v
+            with self.assertRaises(ValueError):run(p)
+    def test_dropped_overflow_teardown(self):
+        for k,v in [("dropped_events",1),("overflow",True),("teardown_invalidated",True),("settings_change_observed",True)]:
+            p=packet();p[k]=v
+            with self.assertRaises(ValueError):run(p)
+    def test_stale_identity_and_alias(self):
+        p=packet();p["nonce"]="wrong"
+        with self.assertRaises(ValueError):run(p)
+        p=packet();p["updates"][0]["events"][-1]["bodies"][0]["body_token"]="old-incarnation"
+        with self.assertRaises(ValueError):run(p)
+        p=packet();p["updates"][0]["events"][-1]["bodies"][1]["role"]="rod"
+        with self.assertRaises(ValueError):run(p)
+    def test_body_invalid_owner_disabled_or_sleep(self):
+        for k,v in [("valid",False),("same_solver_verified",False),("original_owner_verified",False),("disabled",True),("state","SLEEPING")]:
+            p=packet();p["updates"][0]["events"][-1]["bodies"][0][k]=v
+            with self.assertRaises(ValueError):run(p)
+    def test_velocity_buffering_drift(self):
+        p=packet();p["updates"][0]["events"][-1]["bodies"][0]["v_cm_s"][0]=99
+        with self.assertRaises(ValueError):run(p)
+    def test_invalid_finite_and_typed_data(self):
+        for v in [True,-1,0,float("nan"),float("inf")]:
+            p=packet(1)
+            for e in all_events(p):e["outer_dt_s"]=v
+            with self.assertRaises(ValueError):run(p)
+        p=packet();p["updates"][0]["events"][-1]["bodies"][0]["w_rad_s"]=[0,True,0]
+        with self.assertRaises(ValueError):run(p)
+    def test_zero_step_and_gt_or_claimed_admission(self):
+        for k,v in [("source_phase","GT_SNAPSHOT"),("force_free_proven",True),("admission",True)]:
+            p=packet();p[k]=v
+            with self.assertRaises(ValueError):run(p)
+        p=packet(0)
+        with self.assertRaises(ValueError):run(p)
+    def test_json_duplicate_nonfinite(self):
+        for raw in ['{"a":1,"a":2}','{"a":NaN}']:
+            with self.assertRaises(ValueError):strict_load(raw)
+    def test_zero_time_rounding_at_large_clock_rejected(self):
+        p=packet(1)
+        for e in all_events(p):e["time_s"]=1e20
+        with self.assertRaises(ValueError):run(p)
+if __name__=="__main__":unittest.main(verbosity=2)
