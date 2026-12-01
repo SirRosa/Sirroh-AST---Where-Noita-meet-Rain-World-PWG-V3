@@ -1,5 +1,13 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B022_ATTACHED_ALIGN_TIMEOUT / B023_M0_PREFLIGHT
+B022 exact CP85 retained DLL, supervisor22856 exit2, actual host26736/client4484 exit0, no duplicate build; preprobe exit0, actual H agreement/finalized and tx1 digest/display/ACK reached (runner progressed through those gates), H01 NP alignment timeout20s, H02/H03 not reached, H04 normal shutdown only; independent raw review pending. B022 restoration PASS C66/SAVE3/SHARED6/meta705/full inventory and absent paths, final census EMPTY, no physical input. Preserve B020/B021 PASS.
+B023 both approved M0 requests exact DEC-023, reuse B019 normalized archive, 13/13 reverified offline, prepared m0_batch.py SHA256affbcd8d70d5fb18345015d9a66be4f0207aa8cafc359ca87af02a0f888d1194 and run_m0.py SHA2563142a4e2295a9fdea7bf882117348344cb880fec60a4fd50e3d002c56f5866e0; preflight12304 exit0. Two isolated neutral PIE launches control then positive, actual loaded module path/hash gate, actual original pair and independently measured roster/masses; RIG natural original pawn only, no forced pawn, no M1 or physics mutation. Restore exact plugin/map root only, raw archive unchanged. Fresh census in supervisor. No launch at checkpoint.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B022_ATTACHED_MP_SUPERVISOR_RUNNING
 DEC-023 and AGENTS §26 re-read exact main22e37f462c8ddd7bbde539411ca18544ccf773af, no blanket runtime block; all ready scopes default granted, no routine consent. Exclusive Tester02, D8 sole integration writer. Actual local processes all exited; UE/BUILD/HOST_MUTATION/HEAVY_IO released, DESKTOP unused.
 ## Open R02 partial receipt (do not repeat completed B01/B02/B03)
