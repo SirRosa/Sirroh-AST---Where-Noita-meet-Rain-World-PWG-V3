@@ -13,6 +13,7 @@ jobs:
       native: ${{ steps.scope.outputs.native }}
       integration: ${{ steps.scope.outputs.integration }}
       tree_drive: ${{ steps.scope.outputs.tree_drive }}
+      shape_review: ${{ steps.scope.outputs.shape_review }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,10 +40,12 @@ jobs:
           active = not native or any(not (p.startswith(prefix) or p.startswith(docs) or p == workflow) for p in paths)
           integration = any(p.startswith(prefix+'D8Review/') for p in paths)
           tree_drive = any(p.startswith(prefix+'GetUpReview/') for p in paths)
+          shape_review = any(p.startswith(prefix+'ShapeReview/') for p in paths)
+          if shape_review and all(p.startswith(prefix+'ShapeReview/') or p==workflow for p in paths): native = False
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -146,3 +149,36 @@ jobs:
       - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-tree-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
       - run: cmake --build d8-rig-tree-build --config Release --target rig_tree_drive --parallel 2
       - run: ctest --test-dir d8-rig-tree-build -C Release -R "^rig_tree_drive$" -V
+
+  shape_review:
+    needs: classify
+    if: needs.classify.outputs.shape_review == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ede5b3479ad22e55f28731d78f0acd3992382488
+          path: rig-d8-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-accepted-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a172a796b4c59b4be4c7bda943f5a6ee5aa24560
+          path: gp030-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/ShapeReview/prepare.py rig-d8-review rig-accepted-review Docs/Stages/GP-020/Tasks/GP-020-RIG/B010-CompleteAuthoredReference.json
+      - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-shape-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
+      - run: cmake --build d8-rig-shape-build --config Release --target rig_shape_review --parallel 2
+      - run: ctest --test-dir d8-rig-shape-build -C Release -R "^rig_shape_review$" -V
