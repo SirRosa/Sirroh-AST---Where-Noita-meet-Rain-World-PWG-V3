@@ -61,9 +61,11 @@ def expectation(case):
 def parse_lines(lines,case):
     records={}; final=False
     for line in lines:
-        if "GP030F6 " not in line:continue
+        prefixes=("LogTemp: Display: GP030F6 ","LogTemp: Error: GP030F6 ")
+        prefix=next((x for x in prefixes if x in line),None)
+        if prefix is None:continue
         demand(not final,"record after FINAL")
-        parts=line.split("GP030F6 ",1)[1].strip().split()
+        parts=line.split(prefix,1)[1].strip().split()
         demand(bool(parts),"empty record")
         kind=parts.pop(0)
         if kind=="FINAL":
@@ -189,7 +191,8 @@ def selftest():
                 record("CAPTURE",trial=i,phase=phase,request_frame=11 if j else 2,observed_frame=12 if j else 3,elapsed_ms=1,bytes=path.stat().st_size)
             record("REJECT",trial=i,preserved=1,rejected_gc=1,old_gc=1)
             record("CLEAN",trial=i,components=0,weak_gc=1,used_physical=10,peak_physical=11,used_virtual=20,peak_virtual=21)
-        lines.append("GP030F6 FINAL PASS case=thin128 trials=6")
+        lines.append("LogTemp: Display: GP030F6 FINAL PASS case=thin128 trials=6")
+        lines.insert(0,"LogInit: Command Line: -GP030F6 -GP030F6Case=thin128")
         log.write_text("\n".join(lines));demand(validate(log,folder,case)["measured"]["edit.request_ms"]["n"]==5,"sample count")
         for bad in (lines[:-1], lines[:2]+[lines[1]]+lines[2:], [v.replace("warmups=1","warmups=1 warmups=1") for v in lines],
                     [v.replace("request_ms=1","request_ms=nan") for v in lines], [v.replace("FINAL PASS","FINAL FAIL") for v in lines],

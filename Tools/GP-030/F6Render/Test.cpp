@@ -9,7 +9,7 @@ int main(){
         auto after=f->read();if(!facts(after,s,true,before,b)||a.digest==b.digest)return 4;
         if(f->editOffline(e,after->tick()+1)==A2::Code::Ok||f->read()!=after)return 5;
         if(!facts(before,s,false,{},c)||c.digest!=a.digest)return 6;
-        std::cout<<"R01 "<<n<<" "<<(shape==Shape::Thin?"thin":"radial")<<" "<<b.removed<<" "<<b.runs<<" "<<b.digest<<"\n";
+        std::cout<<"R01 "<<n<<" "<<(shape==Shape::Thin?"thin":"radial")<<" "<<b.removed<<" "<<b.runs<<" "<<a.digest<<" "<<b.digest<<"\n";
     }
     std::cout<<"F6_RENDER_LIFECYCLE PASS 4/4\n";
 }
