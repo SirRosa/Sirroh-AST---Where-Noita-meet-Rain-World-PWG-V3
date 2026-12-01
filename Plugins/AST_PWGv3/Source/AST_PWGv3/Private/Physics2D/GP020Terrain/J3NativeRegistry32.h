@@ -2,10 +2,11 @@
 // upstream server service; no packet, UE PlayerId, PawnEpoch, or object address
 // is a principal or proof. No physics/membership authority lives here.
 #pragma once
-#include "J3PeerBinding32.h"
+#include "J3PeerIdentity32.h"
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 namespace d32::terrain::j3 {
 template<class Handle> struct NativeObjects {
@@ -69,7 +70,7 @@ public:
     std::optional<PeerConnection> reserve(const VerifiedConnection<Handle>& proof){
         if(proof.epoch!=epoch_||!proof.principal.valid()||!proof.connection.valid()||
            !proof.proofSequence||proof.proofSequence<=proofHigh_||rows_.size()>=limit_||
-           high_==std::numeric_limits<uint64_t>::max()||seen(proof.connection))return {};
+           high_==(std::numeric_limits<uint64_t>::max)()||seen(proof.connection))return {};
         size_t active=0;
         for(const auto& r:rows_)if(r.open){
             if(r.id.principal==proof.principal)return {};
@@ -87,7 +88,7 @@ public:
         auto* r=row(id);
         if(!r||r->objects||!actual.valid()||actual.connection!=r->connection||
            seen(actual.controller)||seen(actual.playerState)||seen(actual.pawn)||
-           high_>std::numeric_limits<uint64_t>::max()-3)return {};
+           high_>(std::numeric_limits<uint64_t>::max)()-3)return {};
         const PeerPossession p{id,high_+1,high_+2,high_+3};
         r->objects=actual;r->possession=p;high_=p.pawn;return p;
     }
@@ -95,6 +96,18 @@ public:
     std::optional<PeerPossession> observe(const PeerConnection& id,const NativeObjects<Handle>& actual)const{
         const auto* r=row(id);
         return r&&r->objects&&actual.valid()&&*r->objects==actual?r->possession:std::nullopt;
+    }
+    // Native Logout can arrive with a destroyed channel and pawn. The
+    // exact previously bound controller is sufficient to locate its row;
+    // only the trusted owner callback may call this, never an RPC argument.
+    std::optional<PeerConnection> connectionForController(const Handle& controller)const{
+        for(const auto& r:rows_)if(r.open&&r.objects&&r.objects->controller==controller)return r.id;
+        return {};
+    }
+    bool closePossession(const PeerConnection& id,const Handle& exactController){
+        auto* r=row(id);
+        if(!r||!r->objects||r->objects->controller!=exactController)return false;
+        r->open=false;return true;
     }
     // Logout may happen after destruction. Compare exact weak incarnation
     // identity (including serial), not dereferenced pointers; no live check.

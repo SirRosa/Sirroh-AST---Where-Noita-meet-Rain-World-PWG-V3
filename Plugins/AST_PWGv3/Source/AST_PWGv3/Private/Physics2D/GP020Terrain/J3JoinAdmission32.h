@@ -91,7 +91,7 @@ public:
         if(!w||!b||!runtime.interactive()||runtime.busy())return {};
         return JoinExpectation{b->bound,w->tick(),w->rev(),w->highWater()};
     }
-    static bool verify(const Membership& membership,const JointRuntime& runtime,const Coordinator& clock,
+    static bool verifyNativeExpectation(const Membership& membership,const JointRuntime& runtime,const Coordinator& clock,
                        topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a){
         try{
             const auto* w=runtime.authorityWorld();auto b=runtime.bundle();
@@ -123,7 +123,7 @@ public:
     static JoinResult admitNativeBoundary(Membership& membership,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
             topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a,
             std::vector<Event>& events,Clock::time_point now=Clock::now()){
-        if(&removal.runtime_!=&runtime||!verify(membership,runtime,clock,registry,expected,incoming,a)||
+        if(&removal.runtime_!=&runtime||!verifyNativeExpectation(membership,runtime,clock,registry,expected,incoming,a)||
            !removal.reserveJoin(incoming,std::move(registry)))return JoinResult::Rejected;
         const auto* w=runtime.authorityWorld();
         if(!w)return JoinResult::Rejected;

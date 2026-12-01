@@ -3,6 +3,7 @@
 #pragma once
 #include "J3NativeRegistry32.h"
 #include "PWGv3SandboxGameMode.h"
+#include "Engine/Player.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/NetConnection.h"
 #include "Engine/World.h"
