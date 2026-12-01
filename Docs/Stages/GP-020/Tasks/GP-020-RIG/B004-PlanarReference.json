@@ -1,0 +1,2129 @@
+{
+  "schema": "GP020-RIG-B004-PLANAR-REFERENCE-v1",
+  "status": "AUTHORED_GEOMETRY_PARTIAL_NOT_SOLVER",
+  "source": {
+    "decisionMain": "72d7aad6644fc7dcc9be6a8690737d3e462e2eca",
+    "decisionBlob": "69f4709e1262cd86f4fe163dd7a70a2c7a5517c3",
+    "resultCommit": "b820338a40737b3ee417216c75551b9bc00ddc1c",
+    "resultBlob": "6b7f245e87dce7bfd70d6bb8c4a6bcd9e2530a57",
+    "rawPacketSha256": "017e514da8588418a2ad704d536517a6bd2885be14f925f74e6d871eea09babf",
+    "sourceDescriptorBlob": "2fb0ca29e5b31c54543473a536af6706913a78c7",
+    "sourceDescriptorSha256": "efa8f3ddd722adef1c95e88149f63cff67b5c887a2a6e73de9224f1d911e034d",
+    "sourceB002Sha256": "6c23c3f2c3e1912cf60be477ad075ba17386e39db6c450a97964447013ac2a80",
+    "engine": "5.8.1-56057345+++UE5+Release-5.8",
+    "nativeSource": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690"
+  },
+  "frame": {
+    "space": "AUTHORED_CAPSULE_LOCAL_POSITIVE_X_REFERENCE",
+    "origin": "authored capsule center",
+    "lengthUnit": "cm",
+    "geometryCoordinates": "XZ offsets from authored bone origin, bind-aligned axes; not native body COM or selected solver local angle",
+    "depth": "Y interval in same authored capsule frame; no live collision guarantee",
+    "facing": "authored positive X only, actual facing not verified",
+    "capsuleRadiusCm": 30,
+    "capsuleHalfHeightCm": 86
+  },
+  "summary": {
+    "bodies": 23,
+    "projectedShapeCounts": {
+      "CAPSULE": 13,
+      "CIRCLE": 6,
+      "CONVEX_POLYGON": 4
+    },
+    "knownPairs": 16,
+    "blockedPairs": 6,
+    "blockedIds": [
+      "PhysicsConstraintTemplate_0",
+      "PhysicsConstraintTemplate_1",
+      "PhysicsConstraintTemplate_34",
+      "PhysicsConstraintTemplate_43",
+      "PhysicsConstraintTemplate_52",
+      "PhysicsConstraintTemplate_54"
+    ],
+    "knownComponents": [
+      [
+        "neck_02"
+      ],
+      [
+        "calf_l",
+        "foot_l",
+        "pelvis",
+        "thigh_l"
+      ],
+      [
+        "clavicle_l",
+        "hand_l",
+        "lowerarm_l",
+        "neck_01",
+        "spine_01",
+        "spine_02",
+        "spine_03",
+        "spine_04",
+        "spine_05",
+        "upperarm_l"
+      ],
+      [
+        "clavicle_r",
+        "hand_r",
+        "lowerarm_r",
+        "upperarm_r"
+      ],
+      [
+        "head"
+      ],
+      [
+        "calf_r",
+        "thigh_r"
+      ],
+      [
+        "foot_r"
+      ]
+    ],
+    "maxClosure3DCm": 7.264683211293407e-7,
+    "maxClosureXZCm": 6.824723848558834e-7,
+    "maxFrameCrossCheckDelta": 6.394884621840902e-14
+  },
+  "bodies": [
+    {
+      "bone": "neck_02",
+      "setup": "SkeletalBodySetup_0",
+      "referenceOriginXZCm": [
+        -2.8752371377179116,
+        58.77533549844085
+      ],
+      "referenceDepthYCm": -2.57826774724017e-13,
+      "shapeCenterOffsetXZCm": [
+        0.3735806890379205,
+        0.13558681151945962
+      ],
+      "shapeDepthIntervalCm": [
+        -4.44788117010676,
+        4.44788146705917
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          0.5151683722721758,
+          0.7624091968797018
+        ],
+        "bCm": [
+          0.23199300580366522,
+          -0.49123557384078254
+        ],
+        "radiusCm": 4.44788122177124
+      },
+      "widthXCm": 9.178937810010991,
+      "heightZCm": 10.149407214262965,
+      "sourceCrossCheckMaxDelta": 4.888903409709655e-14,
+      "authoredMassOverrideKg": null,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "pelvis",
+      "setup": "SkeletalBodySetup_18",
+      "referenceOriginXZCm": [
+        -0.7071309685707093,
+        5.119132995605469
+      ],
+      "referenceDepthYCm": -1.2243547731256422e-14,
+      "shapeCenterOffsetXZCm": [
+        0,
+        0
+      ],
+      "shapeDepthIntervalCm": [
+        -15.500000000000012,
+        15.499999999999988
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CIRCLE",
+        "aCm": [
+          -5.551115123125783e-16,
+          0
+        ],
+        "bCm": [
+          5.551115123125783e-16,
+          0
+        ],
+        "radiusCm": 13
+      },
+      "widthXCm": 26,
+      "heightZCm": 26,
+      "sourceCrossCheckMaxDelta": 0,
+      "authoredMassOverrideKg": 5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "spine_01",
+      "setup": "SkeletalBodySetup_19",
+      "referenceOriginXZCm": [
+        -1.1037172746534734,
+        11.887050688825155
+      ],
+      "referenceDepthYCm": -5.425606347684513e-13,
+      "shapeCenterOffsetXZCm": [
+        0,
+        0
+      ],
+      "shapeDepthIntervalCm": [
+        -13.875000000000542,
+        13.874999999999458
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CIRCLE",
+        "aCm": [
+          -4.440892098500626e-16,
+          0
+        ],
+        "bCm": [
+          4.440892098500626e-16,
+          0
+        ],
+        "radiusCm": 12
+      },
+      "widthXCm": 24,
+      "heightZCm": 24,
+      "sourceCrossCheckMaxDelta": 2.220446049250313e-16,
+      "authoredMassOverrideKg": 5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "spine_02",
+      "setup": "SkeletalBodySetup_20",
+      "referenceOriginXZCm": [
+        -1.37253078711304,
+        19.133908735318883
+      ],
+      "referenceDepthYCm": -2.1199212152365506e-12,
+      "shapeCenterOffsetXZCm": [
+        0,
+        0
+      ],
+      "shapeDepthIntervalCm": [
+        -13.50000000000212,
+        13.49999999999788
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CIRCLE",
+        "aCm": [
+          -4.440892098500626e-16,
+          0
+        ],
+        "bCm": [
+          4.440892098500626e-16,
+          0
+        ],
+        "radiusCm": 11.75
+      },
+      "widthXCm": 23.5,
+      "heightZCm": 23.5,
+      "sourceCrossCheckMaxDelta": 1.4210854715202004e-14,
+      "authoredMassOverrideKg": 5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "spine_03",
+      "setup": "SkeletalBodySetup_21",
+      "referenceOriginXZCm": [
+        -1.8514897788529616,
+        25.125224087070762
+      ],
+      "referenceDepthYCm": -1.5337899020839052e-14,
+      "shapeCenterOffsetXZCm": [
+        1.1758801360962354,
+        0.12930601954390397
+      ],
+      "shapeDepthIntervalCm": [
+        -14.000000000000044,
+        13.999999999999956
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CIRCLE",
+        "aCm": [
+          1.175880136096235,
+          0.12930601954390397
+        ],
+        "bCm": [
+          1.1758801360962357,
+          0.12930601954390397
+        ],
+        "radiusCm": 12.25
+      },
+      "widthXCm": 24.5,
+      "heightZCm": 24.5,
+      "sourceCrossCheckMaxDelta": 1.4210854715202004e-14,
+      "authoredMassOverrideKg": 5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "spine_04",
+      "setup": "SkeletalBodySetup_39",
+      "referenceOriginXZCm": [
+        -2.7371294965207302,
+        33.17903440933377
+      ],
+      "referenceDepthYCm": -2.8459499686128114e-12,
+      "shapeCenterOffsetXZCm": [
+        0.8158223839465557,
+        0.06804126020905699
+      ],
+      "shapeDepthIntervalCm": [
+        -16.375000000002846,
+        16.374999999997154
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CIRCLE",
+        "aCm": [
+          0.8158223839465553,
+          0.06804126020905699
+        ],
+        "bCm": [
+          0.8158223839465562,
+          0.06804126020905699
+        ],
+        "radiusCm": 14
+      },
+      "widthXCm": 28,
+      "heightZCm": 28,
+      "sourceCrossCheckMaxDelta": 1.5967045394194024e-14,
+      "authoredMassOverrideKg": 5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "spine_05",
+      "setup": "SkeletalBodySetup_40",
+      "referenceOriginXZCm": [
+        -3.569479260029831,
+        43.15900168642639
+      ],
+      "referenceDepthYCm": 2.1026823179234947e-12,
+      "shapeCenterOffsetXZCm": [
+        0.23813145069658992,
+        -2.9620587626093595
+      ],
+      "shapeDepthIntervalCm": [
+        -17.374999999997897,
+        17.375000000002103
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CIRCLE",
+        "aCm": [
+          0.23813145069658903,
+          -2.9620587626093595
+        ],
+        "bCm": [
+          0.2381314506965908,
+          -2.9620587626093595
+        ],
+        "radiusCm": 12.75
+      },
+      "widthXCm": 25.5,
+      "heightZCm": 25.5,
+      "sourceCrossCheckMaxDelta": 2.8884230077186324e-14,
+      "authoredMassOverrideKg": 5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "clavicle_l",
+      "setup": "SkeletalBodySetup_41",
+      "referenceOriginXZCm": [
+        -4.06476628555033,
+        47.49070058724743
+      ],
+      "referenceDepthYCm": -2.322320938108249,
+      "shapeCenterOffsetXZCm": [
+        -0.42438241850813974,
+        -0.5663550546414626
+      ],
+      "shapeDepthIntervalCm": [
+        -22.342715437134842,
+        0.8729654408899279
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -0.17932223113384183,
+          -0.23931259002860372
+        ],
+        "bCm": [
+          -0.6694426058824376,
+          -0.8933975192543215
+        ],
+        "radiusCm": 6.75
+      },
+      "widthXCm": 13.990120374748596,
+      "heightZCm": 14.154084929225718,
+      "sourceCrossCheckMaxDelta": 3.108624468950438e-14,
+      "authoredMassOverrideKg": 2.25,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "upperarm_l",
+      "setup": "SkeletalBodySetup_42",
+      "referenceOriginXZCm": [
+        -4.844379042086312,
+        46.45012902033102
+      ],
+      "referenceDepthYCm": -17.778822959454597,
+      "shapeCenterOffsetXZCm": [
+        -0.41675829407866516,
+        -7.775922767911496
+      ],
+      "shapeDepthIntervalCm": [
+        -40.58520915505865,
+        -12.466587278421061
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -0.02085749584888763,
+          -0.3891616855224953
+        ],
+        "bCm": [
+          -0.8126590923084427,
+          -15.162683850300496
+        ],
+        "radiusCm": 5.75
+      },
+      "widthXCm": 12.291801596459555,
+      "heightZCm": 26.273522164778,
+      "sourceCrossCheckMaxDelta": 3.552713678800501e-14,
+      "authoredMassOverrideKg": 1.7999999523162842,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "lowerarm_l",
+      "setup": "SkeletalBodySetup_43",
+      "referenceOriginXZCm": [
+        -5.792872672856752,
+        28.754202097911246
+      ],
+      "referenceDepthYCm": -37.684836995853786,
+      "shapeCenterOffsetXZCm": [
+        4.654534009309622,
+        -6.623238256312874
+      ],
+      "shapeDepthIntervalCm": [
+        -54.99874519269783,
+        -33.831466541703016
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          0.6200929923565255,
+          -0.8823704734130935
+        ],
+        "bCm": [
+          8.68897502626272,
+          -12.364106039212654
+        ],
+        "radiusCm": 4.75
+      },
+      "widthXCm": 17.568882033906192,
+      "heightZCm": 20.98173556579956,
+      "sourceCrossCheckMaxDelta": 4.973799150320701e-14,
+      "authoredMassOverrideKg": 1.2000000476837158,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "hand_l",
+      "setup": "SkeletalBodySetup_44",
+      "referenceOriginXZCm": [
+        4.088313028336514,
+        14.69353143911762
+      ],
+      "referenceDepthYCm": -51.97273508283266,
+      "shapeCenterOffsetXZCm": [
+        2.612584377611375,
+        -5.781470369334443
+      ],
+      "shapeDepthIntervalCm": [
+        -63.217420755667064,
+        -48.25437023639648
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CONVEX_POLYGON",
+        "verticesCm": [
+          [
+            -4.782769536481457,
+            -2.6486378297915145
+          ],
+          [
+            0.35281043848932025,
+            -14.013324661607802
+          ],
+          [
+            9.096360849711836,
+            -12.15650330588241
+          ],
+          [
+            10.007938291704207,
+            -8.91430290887737
+          ],
+          [
+            4.87235831673343,
+            2.4503839229389186
+          ],
+          [
+            -3.8711920944890874,
+            0.5935625672135245
+          ]
+        ]
+      },
+      "widthXCm": 14.790707828185663,
+      "heightZCm": 16.463708584546723,
+      "sourceCrossCheckMaxDelta": 6.394884621840902e-14,
+      "authoredMassOverrideKg": 0.5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "clavicle_r",
+      "setup": "SkeletalBodySetup_45",
+      "referenceOriginXZCm": [
+        -4.064760464222653,
+        47.49079051148681
+      ],
+      "referenceDepthYCm": 2.3223280906698283,
+      "shapeCenterOffsetXZCm": [
+        -0.4243824185081362,
+        -0.5663550546414626
+      ],
+      "shapeDepthIntervalCm": [
+        -0.8729582883283484,
+        22.34272258969642
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -0.17932223113384005,
+          -0.23931259002860372
+        ],
+        "bCm": [
+          -0.6694426058824323,
+          -0.8933975192543215
+        ],
+        "radiusCm": 6.75
+      },
+      "widthXCm": 13.990120374748592,
+      "heightZCm": 14.154084929225718,
+      "sourceCrossCheckMaxDelta": 3.68594044175552e-14,
+      "authoredMassOverrideKg": 2.25,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "upperarm_r",
+      "setup": "SkeletalBodySetup_46",
+      "referenceOriginXZCm": [
+        -4.844362170906968,
+        46.45023318297237
+      ],
+      "referenceDepthYCm": 17.7788191863724,
+      "shapeCenterOffsetXZCm": [
+        -0.41675829407865983,
+        -7.775922767911496
+      ],
+      "shapeDepthIntervalCm": [
+        12.466583505338862,
+        40.58520538197645
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -0.020857495848886742,
+          -0.3891616855224953
+        ],
+        "bCm": [
+          -0.8126590923084329,
+          -15.162683850300496
+        ],
+        "radiusCm": 5.75
+      },
+      "widthXCm": 12.291801596459546,
+      "heightZCm": 26.273522164778,
+      "sourceCrossCheckMaxDelta": 3.552713678800501e-14,
+      "authoredMassOverrideKg": 1.7999999523162842,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "lowerarm_r",
+      "setup": "SkeletalBodySetup_47",
+      "referenceOriginXZCm": [
+        -5.792860838114489,
+        28.7542430404055
+      ],
+      "referenceDepthYCm": 37.684901911659516,
+      "shapeCenterOffsetXZCm": [
+        4.6545340081799225,
+        -6.623238270222444
+      ],
+      "shapeDepthIntervalCm": [
+        33.83153145578922,
+        54.9988100844089
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          0.6200929922060237,
+          -0.8823704752661676
+        ],
+        "bCm": [
+          8.688975024153821,
+          -12.36410606517872
+        ],
+        "radiusCm": 4.75
+      },
+      "widthXCm": 17.568882031947798,
+      "heightZCm": 20.981735589912553,
+      "sourceCrossCheckMaxDelta": 4.263256414560601e-14,
+      "authoredMassOverrideKg": 1.2000000476837158,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "hand_r",
+      "setup": "SkeletalBodySetup_48",
+      "referenceOriginXZCm": [
+        4.088357658705864,
+        14.693498468834491
+      ],
+      "referenceDepthYCm": 51.97285673793963,
+      "shapeCenterOffsetXZCm": [
+        2.6125843762323644,
+        -5.781470377115454
+      ],
+      "shapeDepthIntervalCm": [
+        48.66103115001536,
+        62.81100313026842
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CONVEX_POLYGON",
+        "verticesCm": [
+          [
+            -4.23907722626006,
+            -2.624210507482559
+          ],
+          [
+            0.14568759000134346,
+            -14.156984399417826
+          ],
+          [
+            9.188368950363724,
+            -12.03868688995448
+          ],
+          [
+            9.46424597872479,
+            -8.93873024674835
+          ],
+          [
+            5.079481162463385,
+            2.594043645186918
+          ],
+          [
+            -3.9632001978989955,
+            0.47574613572357194
+          ]
+        ]
+      },
+      "widthXCm": 13.703323204984848,
+      "heightZCm": 16.751028044604745,
+      "sourceCrossCheckMaxDelta": 2.842170943040401e-14,
+      "authoredMassOverrideKg": 0.5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "neck_01",
+      "setup": "SkeletalBodySetup_49",
+      "referenceOriginXZCm": [
+        -4.323745990843814,
+        54.44869064240845
+      ],
+      "referenceDepthYCm": -2.1283040089534886e-13,
+      "shapeCenterOffsetXZCm": [
+        0.7184221537869746,
+        2.145925577902972
+      ],
+      "shapeDepthIntervalCm": [
+        -4.499999872081672,
+        4.500000127918328
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          0.4009563552866964,
+          1.1976558553120924
+        ],
+        "bCm": [
+          1.0358879522872528,
+          3.094195300493851
+        ],
+        "radiusCm": 4.5
+      },
+      "widthXCm": 9.634931597000556,
+      "heightZCm": 10.896539445181759,
+      "sourceCrossCheckMaxDelta": 4.240596589155654e-14,
+      "authoredMassOverrideKg": 2.5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "head",
+      "setup": "SkeletalBodySetup_50",
+      "referenceOriginXZCm": [
+        -1.6873374092252167,
+        64.03422385364183
+      ],
+      "referenceDepthYCm": -3.745636974396616e-13,
+      "shapeCenterOffsetXZCm": [
+        1.9197818888363698,
+        3.5156884270491844
+      ],
+      "shapeDepthIntervalCm": [
+        -7.5000000006198855,
+        7.4999999993801145
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          2.47058552953641,
+          1.077120127945875
+        ],
+        "bCm": [
+          1.36897824813633,
+          5.954256726152494
+        ],
+        "radiusCm": 7.5
+      },
+      "widthXCm": 16.10160728140008,
+      "heightZCm": 19.87713659820662,
+      "sourceCrossCheckMaxDelta": 5.789260130312224e-14,
+      "authoredMassOverrideKg": 2.5,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "thigh_l",
+      "setup": "SkeletalBodySetup_51",
+      "referenceOriginXZCm": [
+        -0.8100339357220429,
+        2.5518436360530785
+      ],
+      "referenceDepthYCm": -7.7500686645507955,
+      "shapeCenterOffsetXZCm": [
+        -0.09470692465703512,
+        -19.226122363552562
+      ],
+      "shapeDepthIntervalCm": [
+        -19.735857412498135,
+        -2.1960983114193855
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -0.16880167030338622,
+          -34.567079982653766
+        ],
+        "bCm": [
+          -0.020612179010684017,
+          -3.8851647444513553
+        ],
+        "radiusCm": 7.75
+      },
+      "widthXCm": 15.648189491292703,
+      "heightZCm": 46.18191523820241,
+      "sourceCrossCheckMaxDelta": 1.7763568394002505e-15,
+      "authoredMassOverrideKg": 6,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "calf_l",
+      "setup": "SkeletalBodySetup_52",
+      "referenceOriginXZCm": [
+        -0.9998689959141522,
+        -36.24084596255484
+      ],
+      "referenceDepthYCm": -12.207846890726037,
+      "shapeCenterOffsetXZCm": [
+        -1.7165402249315522,
+        -20.51980600274868
+      ],
+      "shapeDepthIntervalCm": [
+        -21.854600940176528,
+        -6.942744495105817
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -2.9385697263288453,
+          -35.169545966987215
+        ],
+        "bCm": [
+          -0.4945107235342592,
+          -5.870066038510146
+        ],
+        "radiusCm": 6.25
+      },
+      "widthXCm": 14.944059002794585,
+      "heightZCm": 41.79947992847707,
+      "sourceCrossCheckMaxDelta": 1.2434497875801753e-14,
+      "authoredMassOverrideKg": 3,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "foot_l",
+      "setup": "SkeletalBodySetup_53",
+      "referenceOriginXZCm": [
+        -4.41758180198228,
+        -78.55674865578732
+      ],
+      "referenceDepthYCm": -15.260848569535757,
+      "shapeCenterOffsetXZCm": [
+        6.511816871642944,
+        -5.107010235203617
+      ],
+      "shapeDepthIntervalCm": [
+        -21.782384844830123,
+        -9.883489155848327
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CONVEX_POLYGON",
+        "verticesCm": [
+          [
+            -4.432630431228908,
+            -8.519348615170486
+          ],
+          [
+            16.480039094176668,
+            -8.741773753182912
+          ],
+          [
+            17.38544115019393,
+            -8.694199982707914
+          ],
+          [
+            17.456264174514796,
+            -1.6946718552367486
+          ],
+          [
+            -3.4564053508907797,
+            -1.4722467172243228
+          ],
+          [
+            -4.361807406908042,
+            -1.5198204876993202
+          ]
+        ]
+      },
+      "widthXCm": 21.888894605743705,
+      "heightZCm": 7.269527035958589,
+      "sourceCrossCheckMaxDelta": 3.375077994860476e-14,
+      "authoredMassOverrideKg": 4,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "thigh_r",
+      "setup": "SkeletalBodySetup_54",
+      "referenceOriginXZCm": [
+        -0.8100314121404979,
+        2.5520334486679985
+      ],
+      "referenceDepthYCm": 7.750062942504872,
+      "shapeCenterOffsetXZCm": [
+        -0.09470692462185104,
+        -19.226122356364414
+      ],
+      "shapeDepthIntervalCm": [
+        2.196092563497116,
+        19.735851714676535
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -0.16909061944833126,
+          -34.567078575493625
+        ],
+        "bCm": [
+          -0.020323229795370823,
+          -3.885166137235206
+        ],
+        "radiusCm": 7.75
+      },
+      "widthXCm": 15.64876738965296,
+      "heightZCm": 46.18191243825842,
+      "sourceCrossCheckMaxDelta": 2.220446049250313e-16,
+      "authoredMassOverrideKg": 6,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "calf_r",
+      "setup": "SkeletalBodySetup_55",
+      "referenceOriginXZCm": [
+        -0.999865399218937,
+        -36.24087212723005
+      ],
+      "referenceDepthYCm": 12.207866398340967,
+      "shapeCenterOffsetXZCm": [
+        -1.7165402249315516,
+        -20.51980600274868
+      ],
+      "shapeDepthIntervalCm": [
+        6.94276400272074,
+        21.854620447791465
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CAPSULE",
+        "aCm": [
+          -2.9385697263288453,
+          -35.169545966987215
+        ],
+        "bCm": [
+          -0.4945107235342576,
+          -5.870066038510146
+        ],
+        "radiusCm": 6.25
+      },
+      "widthXCm": 14.944059002794589,
+      "heightZCm": 41.79947992847707,
+      "sourceCrossCheckMaxDelta": 7.105427357601002e-15,
+      "authoredMassOverrideKg": 3,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    },
+    {
+      "bone": "foot_r",
+      "setup": "SkeletalBodySetup_56",
+      "referenceOriginXZCm": [
+        -4.417599396433283,
+        -78.55690783488687
+      ],
+      "referenceDepthYCm": 15.260863776752439,
+      "shapeCenterOffsetXZCm": [
+        6.511816871642946,
+        -5.107010235203617
+      ],
+      "shapeDepthIntervalCm": [
+        9.883504328603147,
+        21.782400017584933
+      ],
+      "geometryInBindAlignedXZ": {
+        "type": "CONVEX_POLYGON",
+        "verticesCm": [
+          [
+            -4.4326304312289055,
+            -8.519348615170486
+          ],
+          [
+            16.480039094176675,
+            -8.741773753182912
+          ],
+          [
+            17.385441150193934,
+            -8.694199982707914
+          ],
+          [
+            17.4562641745148,
+            -1.6946718552367486
+          ],
+          [
+            -3.4564053508907806,
+            -1.4722467172243228
+          ],
+          [
+            -4.3618074069080395,
+            -1.5198204876993202
+          ]
+        ]
+      },
+      "widthXCm": 21.888894605743705,
+      "heightZCm": 7.269527035958589,
+      "sourceCrossCheckMaxDelta": 2.6645352591003757e-14,
+      "authoredMassOverrideKg": 4,
+      "effectiveMassKg": null,
+      "effectiveComCm": null,
+      "effectivePlanarInertiaKgM2": null,
+      "solverAdmission": false
+    }
+  ],
+  "joints": [
+    {
+      "id": "PhysicsConstraintTemplate_0",
+      "a": "neck_02",
+      "b": "neck_01",
+      "status": "BLOCKED_NATIVE_POS1",
+      "aLocalAuthoredCm": null,
+      "bLocalAuthoredCm": [
+        4.562678,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": null,
+      "bBindAlignedOffsetXZCm": [
+        1.4485087461076018,
+        4.326644536373863
+      ],
+      "closureXZCm": null,
+      "closure3DCm": null,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_1",
+      "a": "head",
+      "b": "neck_02",
+      "status": "BLOCKED_NATIVE_POS1",
+      "aLocalAuthoredCm": null,
+      "bLocalAuthoredCm": [
+        5.391383,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": null,
+      "bBindAlignedOffsetXZCm": [
+        1.1878996921704017,
+        5.258888188013742
+      ],
+      "closureXZCm": null,
+      "closure3DCm": null,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_34",
+      "a": "spine_01",
+      "b": "pelvis",
+      "status": "BLOCKED_NATIVE_POS1",
+      "aLocalAuthoredCm": null,
+      "bLocalAuthoredCm": [
+        6.749367,
+        -0.638774,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": null,
+      "bBindAlignedOffsetXZCm": [
+        -0.39658609853958093,
+        6.767917448536895
+      ],
+      "closureXZCm": null,
+      "closure3DCm": null,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_35",
+      "a": "spine_02",
+      "b": "spine_01",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        7.251758,
+        -0.034981,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.2688138772073325,
+        7.246858413157096
+      ],
+      "closureXZCm": 5.17187546397373e-7,
+      "closure3DCm": 5.171875463997786e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_36",
+      "a": "spine_03",
+      "b": "spine_02",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        6.010429,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.4789589612733165,
+        5.991314970643508
+      ],
+      "closureXZCm": 3.823242143387538e-7,
+      "closure3DCm": 3.823242143445458e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_37",
+      "a": "spine_04",
+      "b": "spine_03",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        8.102359,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.8856397375555622,
+        8.053810503118598
+      ],
+      "closureXZCm": 1.8194578883962695e-7,
+      "closure3DCm": 1.8194578886164856e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_38",
+      "a": "spine_05",
+      "b": "spine_04",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        10.014617,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.8323497663143704,
+        9.979967310728298
+      ],
+      "closureXZCm": 3.3752451336451365e-8,
+      "closure3DCm": 3.375245169919734e-8,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_39",
+      "a": "clavicle_l",
+      "b": "spine_05",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        4.357458,
+        -0.146572,
+        -2.322321
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.49528690366148354,
+        4.331698795623886
+      ],
+      "closureXZCm": 1.6098465912077026e-7,
+      "closure3DCm": 1.724714153730351e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_40",
+      "a": "upperarm_l",
+      "b": "clavicle_l",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        15.511094,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.7796127507032047,
+        -1.0405715714323662
+      ],
+      "closureXZCm": 7.376661580756436e-9,
+      "closure3DCm": 9.395223504414256e-8,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_41",
+      "a": "lowerarm_l",
+      "b": "upperarm_l",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        26.651358,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.9484936322197575,
+        -17.69592716480859
+      ],
+      "closureXZCm": 2.4239315127245067e-7,
+      "closure3DCm": 3.4968442047661695e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_42",
+      "a": "hand_l",
+      "b": "lowerarm_l",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        22.349146,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        9.881185752080729,
+        -14.06067072219357
+      ],
+      "closureXZCm": 8.129629088072893e-8,
+      "closure3DCm": 1.1101592173501297e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_43",
+      "a": "clavicle_r",
+      "b": "spine_05",
+      "status": "BLOCKED_NATIVE_POS1",
+      "aLocalAuthoredCm": null,
+      "bLocalAuthoredCm": [
+        4.357547,
+        -0.146559,
+        2.322328
+      ],
+      "aBindAlignedOffsetXZCm": null,
+      "bBindAlignedOffsetXZCm": [
+        -0.4952810775128116,
+        4.331788551158489
+      ],
+      "closureXZCm": null,
+      "closure3DCm": null,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_44",
+      "a": "upperarm_r",
+      "b": "clavicle_r",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        -15.511082,
+        -0.00001,
+        -0.000013
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.7796022041928028,
+        -1.0405577956909156
+      ],
+      "closureXZCm": 6.824723848558834e-7,
+      "closure3DCm": 7.264683211293407e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_45",
+      "a": "lowerarm_r",
+      "b": "upperarm_r",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        -26.651451,
+        0.000002,
+        0.000002
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.948498970564077,
+        -17.695990338908782
+      ],
+      "closureXZCm": 3.6135210840712936e-7,
+      "closure3DCm": 4.943800552488378e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_46",
+      "a": "hand_r",
+      "b": "lowerarm_r",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        -22.349243,
+        0.00001,
+        0.000014
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        9.881218381332689,
+        -14.060744486983577
+      ],
+      "closureXZCm": 1.431517869024145e-7,
+      "closure3DCm": 1.7099022719428106e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_47",
+      "a": "neck_01",
+      "b": "spine_05",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        11.313825,
+        0.152862,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.7542665629719556,
+        11.28968931696756
+      ],
+      "closureXZCm": 3.9809732403771693e-7,
+      "closure3DCm": 3.9809732404445195e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_49",
+      "a": "thigh_l",
+      "b": "pelvis",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        -2.569328,
+        -0.010871,
+        -7.750069
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.1029032881238463,
+        -2.5672895168870813
+      ],
+      "closureXZCm": 3.5745987044136074e-7,
+      "closure3DCm": 4.902078510712448e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_50",
+      "a": "calf_l",
+      "b": "thigh_l",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        -39.048439,
+        0,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.18983505833922087,
+        -38.79268957297805
+      ],
+      "closureXZCm": 2.569676250004952e-8,
+      "closure3DCm": 2.5943973081367565e-8,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_51",
+      "a": "foot_l",
+      "b": "calf_l",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        -42.561031,
+        0.107739,
+        0.42919
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -3.4177132548388567,
+        -42.31590230399753
+      ],
+      "closureXZCm": 5.940530335354629e-7,
+      "closure3DCm": 6.017710842934601e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_52",
+      "a": "thigh_r",
+      "b": "pelvis",
+      "status": "BLOCKED_NATIVE_POS1",
+      "aLocalAuthoredCm": null,
+      "bLocalAuthoredCm": [
+        -2.569138,
+        -0.010875,
+        7.750063
+      ],
+      "aBindAlignedOffsetXZCm": null,
+      "bBindAlignedOffsetXZCm": [
+        -0.10290047931754731,
+        -2.567099495544577
+      ],
+      "closureXZCm": null,
+      "closure3DCm": null,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_53",
+      "a": "calf_r",
+      "b": "thigh_r",
+      "status": "AUTHORED_PAIR_MEASURED",
+      "aLocalAuthoredCm": [
+        0,
+        0,
+        0
+      ],
+      "bLocalAuthoredCm": [
+        39.048656,
+        -0.000002,
+        0
+      ],
+      "aBindAlignedOffsetXZCm": [
+        0,
+        0
+      ],
+      "bBindAlignedOffsetXZCm": [
+        -0.18983411331433375,
+        -38.792905161352934
+      ],
+      "closureXZCm": 4.3333953399638565e-7,
+      "closure3DCm": 6.312858601737873e-7,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    },
+    {
+      "id": "PhysicsConstraintTemplate_54",
+      "a": "foot_r",
+      "b": "calf_r",
+      "status": "BLOCKED_NATIVE_POS1",
+      "aLocalAuthoredCm": null,
+      "bLocalAuthoredCm": [
+        42.561165,
+        -0.107729,
+        -0.429205
+      ],
+      "aBindAlignedOffsetXZCm": null,
+      "bBindAlignedOffsetXZCm": [
+        -3.417734280116891,
+        -42.31603580384946
+      ],
+      "closureXZCm": null,
+      "closure3DCm": null,
+      "planarLimitRad": null,
+      "solverAdmission": false
+    }
+  ],
+  "authoredSparseAction": {
+    "source": "B002 representative roll_L, B004 verified capsule-local transform",
+    "runtimeSelected": false,
+    "rootMotionExecuted": false,
+    "times": [
+      {
+        "timeS": 0,
+        "pelvisCapsuleXZCm": [
+          -200.31616835377915,
+          -48.75925393938337
+        ],
+        "targets": [
+          {
+            "bone": "pelvis",
+            "pelvisRelativeXZCm": [
+              0,
+              0
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 30.81074943921959,
+            "projectedHeightZCm": 26.897202915361433,
+            "referenceWidthDeltaCm": 4.810749439219592,
+            "referenceHeightDeltaCm": 0.8972029153614329
+          },
+          {
+            "bone": "spine_05",
+            "pelvisRelativeXZCm": [
+              5.271994647127769,
+              -0.6160320769762109
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 34.51203230478768,
+            "projectedHeightZCm": 27.347465208282514,
+            "referenceWidthDeltaCm": 9.012032304787681,
+            "referenceHeightDeltaCm": 1.8474652082825145
+          },
+          {
+            "bone": "foot_l",
+            "pelvisRelativeXZCm": [
+              1.4120049596462252,
+              -22.442992235702235
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 20.053543622368807,
+            "projectedHeightZCm": 23.861760509891923,
+            "referenceWidthDeltaCm": -1.835350983374898,
+            "referenceHeightDeltaCm": 16.592233473933334
+          },
+          {
+            "bone": "foot_r",
+            "pelvisRelativeXZCm": [
+              -41.80215273642503,
+              -20.32536262251884
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 21.488499034965514,
+            "projectedHeightZCm": 23.6079288409519,
+            "referenceWidthDeltaCm": -0.40039557077819055,
+            "referenceHeightDeltaCm": 16.33840180499331
+          },
+          {
+            "bone": "calf_l",
+            "pelvisRelativeXZCm": [
+              14.9864986721513,
+              -38.48834810996637
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 21.640467542125066,
+            "projectedHeightZCm": 23.766526690683634,
+            "referenceWidthDeltaCm": 6.696408539330481,
+            "referenceHeightDeltaCm": -18.032953237793436
+          },
+          {
+            "bone": "calf_r",
+            "pelvisRelativeXZCm": [
+              -34.22160271317273,
+              -27.672018640282445
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 17.93112140708672,
+            "projectedHeightZCm": 17.830122737294516,
+            "referenceWidthDeltaCm": 2.987062404292132,
+            "referenceHeightDeltaCm": -23.969357191182553
+          },
+          {
+            "bone": "thigh_l",
+            "pelvisRelativeXZCm": [
+              6.842664980218842,
+              -2.187677468414968
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 20.52193862758793,
+            "projectedHeightZCm": 44.464610015457964,
+            "referenceWidthDeltaCm": 4.873749136295226,
+            "referenceHeightDeltaCm": -1.717305222744443
+          },
+          {
+            "bone": "thigh_r",
+            "pelvisRelativeXZCm": [
+              -8.156350508876073,
+              0.47381596344358456
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 34.90883430754309,
+            "projectedHeightZCm": 38.54927982095137,
+            "referenceWidthDeltaCm": 19.26006691789013,
+            "referenceHeightDeltaCm": -7.632632617307053
+          },
+          {
+            "bone": "hand_l",
+            "pelvisRelativeXZCm": [
+              8.487817891540715,
+              -34.33729169351115
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 12.908475068866267,
+            "projectedHeightZCm": 11.94591934071471,
+            "referenceWidthDeltaCm": -1.8822327593193968,
+            "referenceHeightDeltaCm": -4.517789243832013
+          },
+          {
+            "bone": "hand_r",
+            "pelvisRelativeXZCm": [
+              -17.621035040030506,
+              -33.57165922608533
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 16.1387106942758,
+            "projectedHeightZCm": 13.796438729685008,
+            "referenceWidthDeltaCm": 2.435387489290953,
+            "referenceHeightDeltaCm": -2.954589314919737
+          },
+          {
+            "bone": "lowerarm_l",
+            "pelvisRelativeXZCm": [
+              8.760726024087546,
+              -30.619445650399868
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 9.722842169037278,
+            "projectedHeightZCm": 12.535893716636423,
+            "referenceWidthDeltaCm": -7.846039864868914,
+            "referenceHeightDeltaCm": -8.445841849163138
+          },
+          {
+            "bone": "lowerarm_r",
+            "pelvisRelativeXZCm": [
+              -29.615151382273098,
+              -18.383547765935504
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 19.29420590020436,
+            "projectedHeightZCm": 21.90232497835723,
+            "referenceWidthDeltaCm": 1.725323868256563,
+            "referenceHeightDeltaCm": 0.9205893884446752
+          },
+          {
+            "bone": "upperarm_l",
+            "pelvisRelativeXZCm": [
+              21.785931354542697,
+              -8.580587606425098
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 22.3740903326173,
+            "projectedHeightZCm": 29.899184874398372,
+            "referenceWidthDeltaCm": 10.082288736157745,
+            "referenceHeightDeltaCm": 3.6256627096203715
+          },
+          {
+            "bone": "upperarm_r",
+            "pelvisRelativeXZCm": [
+              -11.29760681201887,
+              -0.6041068427426026
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 26.79236694908542,
+            "projectedHeightZCm": 26.343213558325033,
+            "referenceWidthDeltaCm": 14.500565352625873,
+            "referenceHeightDeltaCm": 0.06969139354703202
+          }
+        ]
+      },
+      {
+        "timeS": 1.25,
+        "pelvisCapsuleXZCm": [
+          -4.37484455108643,
+          -6.535392761230469
+        ],
+        "targets": [
+          {
+            "bone": "pelvis",
+            "pelvisRelativeXZCm": [
+              0,
+              0
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 29.873922189008397,
+            "projectedHeightZCm": 26.281394594475486,
+            "referenceWidthDeltaCm": 3.873922189008397,
+            "referenceHeightDeltaCm": 0.2813945944754863
+          },
+          {
+            "bone": "spine_05",
+            "pelvisRelativeXZCm": [
+              10.05518722613294,
+              35.446408073541434
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 33.13226800873991,
+            "projectedHeightZCm": 27.05575373369105,
+            "referenceWidthDeltaCm": 7.6322680087399135,
+            "referenceHeightDeltaCm": 1.5557537336910485
+          },
+          {
+            "bone": "foot_l",
+            "pelvisRelativeXZCm": [
+              9.316478458858267,
+              -71.3444923374658
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 23.408505979703513,
+            "projectedHeightZCm": 10.462999328091144,
+            "referenceWidthDeltaCm": 1.5196113739598083,
+            "referenceHeightDeltaCm": 3.1934722921325545
+          },
+          {
+            "bone": "foot_r",
+            "pelvisRelativeXZCm": [
+              -17.185062832251774,
+              -50.71011631297218
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 13.252595730165268,
+            "projectedHeightZCm": 23.149103656810183,
+            "referenceWidthDeltaCm": -8.636298875578436,
+            "referenceHeightDeltaCm": 15.879576620851594
+          },
+          {
+            "bone": "calf_l",
+            "pelvisRelativeXZCm": [
+              26.6002681189366,
+              -33.41745596047469
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 24.391840597755568,
+            "projectedHeightZCm": 38.758053777540425,
+            "referenceWidthDeltaCm": 9.447781594960983,
+            "referenceHeightDeltaCm": -3.041426150936644
+          },
+          {
+            "bone": "calf_r",
+            "pelvisRelativeXZCm": [
+              -1.428575738578333,
+              -35.4809517119498
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 23.700431635090794,
+            "projectedHeightZCm": 22.961603376856345,
+            "referenceWidthDeltaCm": 8.756372632296205,
+            "referenceHeightDeltaCm": -18.837876551620724
+          },
+          {
+            "bone": "thigh_l",
+            "pelvisRelativeXZCm": [
+              5.712126220391349,
+              -2.4036832756672766
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 31.216980054001457,
+            "projectedHeightZCm": 39.90616108057817,
+            "referenceWidthDeltaCm": 15.568790562708754,
+            "referenceHeightDeltaCm": -6.275754157624235
+          },
+          {
+            "bone": "thigh_r",
+            "pelvisRelativeXZCm": [
+              -6.230572365941712,
+              -2.5916247498993528
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 20.640051150264863,
+            "projectedHeightZCm": 41.51290308272742,
+            "referenceWidthDeltaCm": 4.991283760611903,
+            "referenceHeightDeltaCm": -4.669009355531003
+          },
+          {
+            "bone": "hand_l",
+            "pelvisRelativeXZCm": [
+              35.30201147196284,
+              -1.2673947481616352
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 10.654617733182441,
+            "projectedHeightZCm": 16.83613455946616,
+            "referenceWidthDeltaCm": -4.1360900950032224,
+            "referenceHeightDeltaCm": 0.3724259749194374
+          },
+          {
+            "bone": "hand_r",
+            "pelvisRelativeXZCm": [
+              -35.277849613718494,
+              14.171794201573277
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 17.10302784559302,
+            "projectedHeightZCm": 17.413246547297764,
+            "referenceWidthDeltaCm": 3.399704640608171,
+            "referenceHeightDeltaCm": 0.662218502693019
+          },
+          {
+            "bone": "lowerarm_l",
+            "pelvisRelativeXZCm": [
+              31.320475431323672,
+              9.990743825267813
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 12.751245379529884,
+            "projectedHeightZCm": 18.69319101986116,
+            "referenceWidthDeltaCm": -4.817636654376308,
+            "referenceHeightDeltaCm": -2.2885445459384
+          },
+          {
+            "bone": "lowerarm_r",
+            "pelvisRelativeXZCm": [
+              -21.566524616786804,
+              31.00270482398747
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 20.69641391401694,
+            "projectedHeightZCm": 23.243899253160663,
+            "referenceWidthDeltaCm": 3.1275318820691425,
+            "referenceHeightDeltaCm": 2.26216366324811
+          },
+          {
+            "bone": "upperarm_l",
+            "pelvisRelativeXZCm": [
+              26.97765131046476,
+              35.97286562032792
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 15.125637398047914,
+            "projectedHeightZCm": 33.19119753561727,
+            "referenceWidthDeltaCm": 2.833835801588359,
+            "referenceHeightDeltaCm": 6.9176753708392695
+          },
+          {
+            "bone": "upperarm_r",
+            "pelvisRelativeXZCm": [
+              -1.395589667491671,
+              42.84011926593698
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 28.339704781768425,
+            "projectedHeightZCm": 21.382528974057593,
+            "referenceWidthDeltaCm": 16.04790318530888,
+            "referenceHeightDeltaCm": -4.890993190720408
+          }
+        ]
+      },
+      {
+        "timeS": 2.5,
+        "pelvisCapsuleXZCm": [
+          0.196636557579041,
+          4.0766448974609375
+        ],
+        "targets": [
+          {
+            "bone": "pelvis",
+            "pelvisRelativeXZCm": [
+              0,
+              0
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 26.75219786129444,
+            "projectedHeightZCm": 26.219510998006218,
+            "referenceWidthDeltaCm": 0.7521978612944409,
+            "referenceHeightDeltaCm": 0.21951099800621776
+          },
+          {
+            "bone": "spine_05",
+            "pelvisRelativeXZCm": [
+              -1.6851071790072227,
+              38.09728325733343
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 27.224512763581767,
+            "projectedHeightZCm": 26.075630275854166,
+            "referenceWidthDeltaCm": 1.7245127635817674,
+            "referenceHeightDeltaCm": 0.5756302758541665
+          },
+          {
+            "bone": "foot_l",
+            "pelvisRelativeXZCm": [
+              1.11556589904776,
+              -82.48277754680248
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 22.306758367570225,
+            "projectedHeightZCm": 7.330745944508351,
+            "referenceWidthDeltaCm": 0.41786376182652063,
+            "referenceHeightDeltaCm": 0.06121890854976186
+          },
+          {
+            "bone": "foot_r",
+            "pelvisRelativeXZCm": [
+              -9.146877398194968,
+              -82.77496576958546
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 23.154025220690905,
+            "projectedHeightZCm": 7.084407286180976,
+            "referenceWidthDeltaCm": 1.2651306149472,
+            "referenceHeightDeltaCm": -0.1851197497776127
+          },
+          {
+            "bone": "calf_l",
+            "pelvisRelativeXZCm": [
+              7.284969119679905,
+              -40.51277508264424
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 16.88550250300146,
+            "projectedHeightZCm": 41.54756177049214,
+            "referenceWidthDeltaCm": 1.9414435002068764,
+            "referenceHeightDeltaCm": -0.25191815798493167
+          },
+          {
+            "bone": "calf_r",
+            "pelvisRelativeXZCm": [
+              0.8605046674398873,
+              -41.40925087217892
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 19.57157138958637,
+            "projectedHeightZCm": 41.131267426982355,
+            "referenceWidthDeltaCm": 4.627512386791782,
+            "referenceHeightDeltaCm": -0.6682125014947147
+          },
+          {
+            "bone": "thigh_l",
+            "pelvisRelativeXZCm": [
+              1.2502797020168488,
+              -2.4315951179596738
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 20.427397691525208,
+            "projectedHeightZCm": 45.660503453635755,
+            "referenceWidthDeltaCm": 4.779208200232505,
+            "referenceHeightDeltaCm": -0.5214117845666522
+          },
+          {
+            "bone": "thigh_r",
+            "pelvisRelativeXZCm": [
+              -1.1069469336120554,
+              -2.699329435908183
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 17.36470354794673,
+            "projectedHeightZCm": 46.10747809182689,
+            "referenceWidthDeltaCm": 1.7159361582937684,
+            "referenceHeightDeltaCm": -0.07443434643153068
+          },
+          {
+            "bone": "hand_l",
+            "pelvisRelativeXZCm": [
+              6.747892004168503,
+              -5.745976542141051
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 15.752796451800778,
+            "projectedHeightZCm": 17.204669790861203,
+            "referenceWidthDeltaCm": 0.9620886236151147,
+            "referenceHeightDeltaCm": 0.7409612063144806
+          },
+          {
+            "bone": "hand_r",
+            "pelvisRelativeXZCm": [
+              -0.2915037804057629,
+              -6.874968261424101
+            ],
+            "projectedShapeType": "CONVEX_POLYGON",
+            "projectedWidthXCm": 12.129219583114757,
+            "projectedHeightZCm": 16.07524223274652,
+            "referenceWidthDeltaCm": -1.5741036218700906,
+            "referenceHeightDeltaCm": -0.6757858118582263
+          },
+          {
+            "bone": "lowerarm_l",
+            "pelvisRelativeXZCm": [
+              -0.7524949208355749,
+              15.190915424437492
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 15.624734839308129,
+            "projectedHeightZCm": 26.596739807416952,
+            "referenceWidthDeltaCm": -1.944147194598063,
+            "referenceHeightDeltaCm": 5.615004241617392
+          },
+          {
+            "bone": "lowerarm_r",
+            "pelvisRelativeXZCm": [
+              -6.011616181442381,
+              14.301649829938313
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 14.170990952197936,
+            "projectedHeightZCm": 26.792444093656613,
+            "referenceWidthDeltaCm": -3.3978910797498614,
+            "referenceHeightDeltaCm": 5.81070850374406
+          },
+          {
+            "bone": "upperarm_l",
+            "pelvisRelativeXZCm": [
+              0.4272352928663863,
+              40.8801421781952
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 12.484821197000803,
+            "projectedHeightZCm": 32.946673382537185,
+            "referenceWidthDeltaCm": 0.19301960054124834,
+            "referenceHeightDeltaCm": 6.673151217759184
+          },
+          {
+            "bone": "upperarm_r",
+            "pelvisRelativeXZCm": [
+              -3.443912070843668,
+              40.25491544705977
+            ],
+            "projectedShapeType": "CAPSULE",
+            "projectedWidthXCm": 13.64358431960189,
+            "projectedHeightZCm": 33.16710701995579,
+            "referenceWidthDeltaCm": 1.3517827231423443,
+            "referenceHeightDeltaCm": 6.893584855177792
+          }
+        ]
+      }
+    ]
+  },
+  "solverAdmission": false,
+  "unresolved": [
+    "Six actual native Pos1 values",
+    "effective per-body mass, COM, inertia and actual body frame",
+    "active collision filters and depth policy, 3D-to-planar limits",
+    "actual action selection, actuator/target time series, runtime role and recovery"
+  ]
+}
