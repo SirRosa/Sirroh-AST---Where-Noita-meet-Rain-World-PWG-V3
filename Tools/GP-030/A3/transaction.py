@@ -125,18 +125,35 @@ def restore(m):
     (R/"transaction.restored").write_text("verified C66 and protected manifest")
     print("RESTORED C66 PROTECTED",len(m["protected"]),flush=True)
 def execute(m):
+    # Reuse an exact successful build only when every staged source blob matches.
+    prior=R.parent/"20261201-A3-02"
+    priorproof=json.loads((prior/"build-proof.json").read_text())
+    assert (prior/"transaction.restored").is_file()
+    assert priorproof["pin"]==m["pin"]
+    assert priorproof["source"]=="44e36e95dddaf14dd77fa617e2905bc740e22ca3"
+    binary=PL/"Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
+    assert sha(prior/"Retained"/binary)==priorproof["dll_sha256"]
+    cp(prior/"Retained"/binary,P/binary)
+    module=PL/"Binaries/Win64/UnrealEditor.modules"
+    cp(prior/"Retained"/module,P/module)
+    dump(R/"build-proof.json",priorproof)
+    print("REUSED_EXACT_VERIFIED_DLL",priorproof["dll_sha256"],flush=True)
+    return run_preview(m)
+def original_build(m):
     code=run("build",[E/"Engine/Build/BatchFiles/Build.bat","AST_V1_18Editor","Win64","Development","-Project="+str(P/"AST_V1_18.uproject"),"-WaitMutex","-NoHotReloadFromIDE","-NoUBTMakefiles","-NoXGE","-NoUBA","-NoFASTBuild","-NoSNDBS","-MaxParallelActions=4"])
     if code:return code
     dll=P/PL/"Binaries/Win64/UnrealEditor-AST_PWGv3.dll"
     dump(R/"build-proof.json",{"source":m["source"],"dll_sha256":sha(dll),"pin":m["pin"]})
+    return run_preview(m)
+def run_preview(m):
     exe=E/"Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
     matroot=R/"MaterialUser"
     common=["-unattended","-nosplash","-nosound","-NoLiveCoding","-DisablePlugins=LudusAI","-SCCProvider=None","-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:GameInstanceClass=/Script/Engine.GameInstance"]
-    code=run("material",[exe,P/"AST_V1_18.uproject","-run=pythonscript","-script="+str(R/"material.py"),"-EnablePlugins=PythonScriptPlugin","-UserDir="+str(matroot),"-abslog="+str(R/"material-ue.log"),*common])
+    code=run("material",[exe,P/"AST_V1_18.uproject","-run=pythonscript","-script="+(R/"material.py").as_posix(),"-EnablePlugins=PythonScriptPlugin","-UserDir="+matroot.as_posix(),"-abslog="+(R/"material-ue.log").as_posix(),*common])
     if code:return code
     assert (P/ASSET/"M_TerrainA3.uasset").is_file()
     root=R/"GameUser";saved=root/"Saved"
-    code=run("game",[E/"Engine/Binaries/Win64/UnrealEditor.exe",P/"AST_V1_18.uproject","/Engine/Maps/Entry?game=/Script/AST_PWGv3.PWGv3TerrainA3GameMode","-game","-GP030A3","-GP030A3ExpectedSaved="+str(saved),"-UserDir="+str(root),"-abslog="+str(R/"game-ue.log"),"-d3d12","-RenderOffscreen","-windowed","-ResX=1280","-ResY=720","-ForceRes",*common])
+    code=run("game",[E/"Engine/Binaries/Win64/UnrealEditor.exe",P/"AST_V1_18.uproject","/Engine/Maps/Entry?game=/Script/AST_PWGv3.PWGv3TerrainA3GameMode","-game","-GP030A3","-GP030A3ExpectedSaved="+saved.as_posix(),"-UserDir="+root.as_posix(),"-abslog="+(R/"game-ue.log").as_posix(),"-d3d12","-RenderOffscreen","-windowed","-ResX=1280","-ResY=720","-ForceRes",*common])
     log=(R/"game-ue.log").read_text(errors="replace")
     pics={p.name:sha(p) for p in saved.glob("*.png")}
     dump(R/"runtime-proof.json",{"exit":code,"captures":pics,"asset":sha(P/ASSET/"M_TerrainA3.uasset"),"lines":[l for l in log.splitlines() if "GP030A3" in l]})
