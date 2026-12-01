@@ -4,6 +4,7 @@
 #include "WorldField/J1RenderOwner.h"
 #include <iostream>
 #include <functional>
+#include <thread>
 using namespace d32;
 namespace j=pwg::j1;namespace f=pwg::field;namespace c=terrain::j3;
 using R=f::a2::J1RenderOwner;
@@ -32,7 +33,7 @@ struct Fixture {
     std::function<void()> pending;
     std::unique_ptr<terrain::JointRuntime> runtime;
     std::vector<Event> ev;
-    bool drain(){if(!pending)return false;auto job=std::move(pending);pending={};job();return true;}
+    bool drain(){if(!pending)return false;auto job=std::move(pending);pending={};std::thread worker(std::move(job));worker.join();return true;}
     bool present(){
         for(int i=0;i<8&&!runtime->interactive();++i)runtime->pump();
         return runtime->healthy()&&runtime->interactive();
@@ -80,9 +81,11 @@ struct Fixture {
 };
 int main(){
     Fixture server,mirror;
-    if(!server.init()||!mirror.init()||!server.step(60)||!mirror.step(60))return 2;
+    if(!server.init()){std::cerr<<"FAIL server init\n";return 2;}
+    if(!mirror.init()){std::cerr<<"FAIL independent mirror init\n";return 2;}
+    if(!server.step(60)||!mirror.step(60)){std::cerr<<"FAIL fixture step\n";return 2;}
     auto p1=server.packet();auto q1=mirror.installed(c::FieldInstall::Snapshot);
-    if(!p1||!q1.coherent())return 3;
+    if(!p1||!q1.coherent()){std::cerr<<"FAIL initial closure packet="<<bool(p1)<<" coherent="<<q1.coherent()<<"\n";return 3;}
     auto b1=wire::encode(*p1);if(!b1)return 4;
     check("independent local field root and canonical geometry",server.owner->diagnosticRoot()!=q1.committedRoot&&q1.closure->matches(*p1));
     auto wrongRecipient=server.packet(256);auto badRecipient=wrongRecipient?wire::encode(*wrongRecipient):std::nullopt;
@@ -109,12 +112,12 @@ int main(){
     check("old support actually exists before removal",server.w.ground(k(1)).support.id!=0);
     const auto oldSupport=server.w.ground(k(1)).support;
     auto oldPeer=server.w.pose(k(2)).p.z;
-    if(!server.remove(1))return 5;
+    if(!server.remove(1)){std::cerr<<"FAIL server removal1\n";return 5;}
     auto p2=server.packet();if(!p2)return 6;auto b2=wire::encode(*p2);if(!b2)return 7;
     check("server successor contains actual changed geometry",p2->geometry.transaction==2&&p2->seed.geometryRevision==2&&p2->geometry.activationTick==server.w.tick());
     check("receipt ahead of local field stops prediction",client.receive(*b2,roster,q1)==c::Receive::WaitingGeometry&&!client.ready()&&!client.advance({k(2),0,0,false}));
     check("stale receipt cannot reopen blocked history",client.receive(*b1,roster,q1)==c::Receive::Rejected&&!client.ready());
-    if(!mirror.remove(1))return 8;auto q2=mirror.installed(c::FieldInstall::Delta);
+    if(!mirror.remove(1)){std::cerr<<"FAIL mirror removal1\n";return 8;}auto q2=mirror.installed(c::FieldInstall::Delta);
     check("independent successor field matches authority geometry",q2.coherent()&&q2.closure->matches(*p2));
     auto notRendered=q2;notRendered.observedRender={};
     check("new root without matching presentation is withheld",client.receive(*b2,roster,notRendered)==c::Receive::WaitingGeometry&&!client.ready());
@@ -129,7 +132,7 @@ int main(){
     auto staleEpoch=*p2;staleEpoch.geometry.fieldEpoch=2;
     auto stale=wire::encode(staleEpoch);
     check("wrong field epoch rejected without changing active client",stale&&client.receive(*stale,roster,q2)==c::Receive::Rejected&&client.ready());
-    if(!server.remove(2)||!mirror.remove(2))return 9;
+    if(!server.remove(2)||!mirror.remove(2)){std::cerr<<"FAIL removal2\n";return 9;}
     auto p3=server.packet();auto q3=mirror.installed(c::FieldInstall::Delta);if(!p3||!q3.coherent())return 10;
     auto b3=wire::encode(*p3);if(!b3)return 11;
     check("geometry transaction gap requires explicit snapshot",gapClient.receive(*b3,roster,q3)==c::Receive::NeedSnapshot&&!gapClient.ready());
