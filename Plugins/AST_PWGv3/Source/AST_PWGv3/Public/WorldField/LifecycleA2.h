@@ -119,8 +119,11 @@ class Lifecycle {
         auto candidate=p.prepared.preview();
         const size_t charge=rootCharge(*candidate);
         if(!room(charge))return Code::Backpressure;
+        // Reserve tracking storage before CAS, not on the publication path.
+        roots_.reserve(roots_.size()+1);
+        const TrackedRoot tracked{candidate,charge};
         if(store_->commit(p.prepared,tick)!=PublishError::None)return Code::Stale;
-        roots_.push_back({candidate,charge});return Code::Ok;
+        roots_.push_back(tracked);return Code::Ok;
     }
     bool canPrepare(uint64_t tick,size_t extra){
         auto s=store_->read();
