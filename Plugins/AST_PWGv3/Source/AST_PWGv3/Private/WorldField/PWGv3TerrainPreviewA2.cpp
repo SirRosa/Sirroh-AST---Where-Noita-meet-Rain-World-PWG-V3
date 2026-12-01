@@ -1,5 +1,6 @@
 #include "WorldField/PWGv3TerrainPreviewA2.h"
 #include "WorldField/RasterA2.h"
+#include "HAL/PlatformTime.h"
 #include "WorldField/PWGv3TerrainA3GameMode.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -41,8 +42,9 @@ void FPWGv3TerrainPreviewA2::InvalidateIfStale(const a2::Lifecycle& Field)
 bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     const std::vector<Key>& Keys, a1::Origin Origin, uint64 Generation,
     UStaticMesh& Plane, UMaterialInterface& Material, double VisualY,
-    int32 MaxChunks, int64 MaxPixels, FString& Reason)
+    int32 MaxChunks, int64 MaxPixels, FString& Reason, FPWGv3TerrainPreviewA2Metrics* Metrics)
 {
+    if(Metrics)*Metrics={};
     if (!IsInGameThread()) { Reason=TEXT("game_thread_required"); return false; }
     if (!APWGv3TerrainA3GameMode::IsIsolatedPreview(Owner.GetWorld(),Reason)) return false;
     if (BoundOwner.IsValid() && BoundOwner.Get()!=&Owner) { Reason=TEXT("owner_mismatch"); return false; }
@@ -83,11 +85,16 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     for (const auto& KeyValue : Keys)
     {
         if (!Seen.insert(KeyValue).second) return Reject(TEXT("duplicate_chunk"));
+        const double PacketStart=Metrics?FPlatformTime::Seconds():0;
         auto Packet=a1::render(Root,KeyValue,Origin,Generation,PerChunk,65536);
         if (!Packet.value || !Packet.value->version.matches(Root,Generation,Origin))
             return Reject(TEXT("unready_or_stale_packet"));
+        if(Metrics)Metrics->PacketMs+=(FPlatformTime::Seconds()-PacketStart)*1000;
+        const double RasterStart=Metrics?FPlatformTime::Seconds():0;
         auto Pixels=a2::raster(*Packet.value,Colors,PerChunk);
         if (!Pixels.value) return Reject(TEXT("unknown_palette_id"));
+        if(Metrics)Metrics->RasterMs+=(FPlatformTime::Seconds()-RasterStart)*1000;
+        const double TextureStart=Metrics?FPlatformTime::Seconds():0;
         static_assert(sizeof(a2::Pixel)==4,"BGRA8 texture layout");
         UTexture2D* Texture=UTexture2D::CreateTransient(Config.side,Config.side,PF_B8G8R8A8);
         if (!Texture || !Texture->GetPlatformData() || Texture->GetPlatformData()->Mips.Num()!=1)
@@ -133,10 +140,12 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
         C->SetMaterial(0,MID);
         C->RegisterComponent();
         if (!C->IsRegistered()) return Reject(TEXT("registration_failed"));
+        if(Metrics)Metrics->TextureComponentMs+=(FPlatformTime::Seconds()-TextureStart)*1000;
     }
     // Only the owner thread calls this; old presentation remains until all staging succeeds.
     // GPU upload/render-thread visibility and external gameplay atomicity are not proven here.
     if (Field.read()!=Root || !(Field.currentOrigin()==Origin)) return Reject(TEXT("root_changed"));
+    const double PublishStart=Metrics?FPlatformTime::Seconds():0;
     Clear();
     Components=MoveTemp(Staged);
     CurrentResources=MoveTemp(StagedResources);
@@ -145,6 +154,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     PublishedOrigin=Origin;
     for (const auto& Item : Components)
         if (auto* C=Item.Get()) { C->SetHiddenInGame(false); C->SetVisibility(true); }
+    if(Metrics)Metrics->PublishMs=(FPlatformTime::Seconds()-PublishStart)*1000;
     Reason=TEXT("presentation_submitted_not_render_verified");
     return true;
 }

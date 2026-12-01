@@ -1,5 +1,6 @@
 #include "WorldField/PWGv3TerrainA3GameMode.h"
 #include "WorldField/PWGv3TerrainPreviewA2.h"
+#include "WorldField/PWGv3TerrainF6Preview.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
@@ -26,6 +27,7 @@ class FPWGv3TerrainA3State
 public:
     std::unique_ptr<a2::Lifecycle> Field;
     FPWGv3TerrainPreviewA2 Preview;
+    TSharedPtr<FPWGv3TerrainF6Preview> F6;
     TWeakObjectPtr<AActor> Anchor;
     TWeakObjectPtr<UStaticMesh> Plane;
     TWeakObjectPtr<UMaterialInterface> Material;
@@ -100,6 +102,11 @@ void APWGv3TerrainA3GameMode::StartPlay()
     if(!IsIsolatedPreview(GetWorld(),Why)){UE_LOG(LogTemp,Error,TEXT("GP030A3 DENIED %s"),*Why);FPlatformMisc::RequestExit(false);return;}
     State=MakeShared<FPWGv3TerrainA3State>();
     auto& S=*State;
+    if(FParse::Param(FCommandLine::Get(),TEXT("GP030F6"))){
+        S.F6=MakeShared<FPWGv3TerrainF6Preview>();
+        S.F6->Start(GetWorld());
+        return;
+    }
     auto R=Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
     Config C;C.world=1;C.generatorVersion=1;C.generatorHash=8;C.seed=17;C.side=128;C.cellCmNumerator=5;C.cellCmDenominator=2;
     S.Field=a2::Lifecycle::create(C,R,{});
@@ -159,6 +166,7 @@ void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if(!State)return;
     auto& S=*State;
+    if(S.F6){S.F6->Tick();return;}
     if(!S.FirstTick){S.FirstTick=true;S.Next=FPlatformTime::Seconds()+5.0;return;}
     if(FPlatformTime::Seconds()<S.Next)return;
     S.Next=FPlatformTime::Seconds()+3.0;
@@ -226,6 +234,6 @@ void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
 }
 void APWGv3TerrainA3GameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
-    if(State){State->Preview.Clear();State.Reset();}
+    if(State){if(State->F6)State->F6->Clear();State->Preview.Clear();State.Reset();}
     Super::EndPlay(Reason);
 }
