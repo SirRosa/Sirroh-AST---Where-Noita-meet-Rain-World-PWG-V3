@@ -14,6 +14,8 @@ import authored_projection as a
 import frame_r03 as f
 import anchor_r04 as ar
 import planar_reference as pr
+import complete_reference as cr
+import axes_r05 as ax
 
 HERE = Path(__file__).parent
 
@@ -376,6 +378,60 @@ class B004PlanarAndAnchorTests(unittest.TestCase):
             start="OLD DATA\n";row=self.row(self.j)
             p.write_text(start+"GP020_RIG_GETALL_BEGIN_"+ar.CONTROL+"\n"+row+"\nGP020_RIG_GETALL_END_"+ar.CONTROL+"\n",encoding="utf-8")
             self.assertEqual(ar.parse_export(ar.log_window(p,len(start),ar.CONTROL),self.j)["aAnchorCm"],self.j["aAnchorCm"])
+
+
+class B008CompleteReferenceTests(unittest.TestCase):
+    def setUp(self):
+        d=HERE.parents[4]/"Docs/Stages/GP-020/Tasks/GP-020-RIG"
+        self.original=json.loads((d/"B001-AuthoredRigDescriptor.json").read_text(encoding="utf-8"))
+        self.b004=json.loads((d/"B004-PlanarReference.json").read_text(encoding="utf-8"))
+        self.p=json.loads((d/"B008-CompleteAuthoredReference.json").read_text(encoding="utf-8"))
+    def test_actual_complete_reference(self):
+        self.assertEqual(cr.validate(self.p,self.b004,self.original),{"bodies":23,"anchors":22,"orientationPairs":20,"components":1,"aabbCandidates":85,"depthSeparated":40,"solverAdmission":False})
+    def test_reject_invented_orientation(self):
+        j=next(j for j in self.p["joints"] if j["id"] in cr.MISSING_AXES)
+        j["authoredLocalFields"]["aPrimary"]=[1,0,0]
+        with self.assertRaises(ValueError):cr.validate(self.p,self.b004,self.original)
+    def test_reject_missing_receipt_and_tampered_axis(self):
+        q=copy.deepcopy(self.p)
+        j=next(j for j in q["joints"] if j["id"] in cr.NEW_ANCHORS)
+        j["sourceLogWindowSha256"]=None
+        with self.assertRaises(ValueError):cr.validate(q,self.b004,self.original)
+        j=next(j for j in self.p["joints"] if j["id"] in cr.NEW_ANCHORS)
+        j["aFrame"]["primaryInCapsule"]=[0,1,0]
+        with self.assertRaises(ValueError):cr.validate(self.p,self.b004,self.original)
+    def test_reject_false_contact_policy(self):
+        self.p["overlapReview"]["policy"]="all_depth_separated_ignore"
+        with self.assertRaises(ValueError):cr.validate(self.p,self.b004,self.original)
+    def test_reject_changed_geometry_and_live_admission(self):
+        q=copy.deepcopy(self.p);q["bodies"][0]["widthXCm"]+=1
+        with self.assertRaises(ValueError):cr.validate(q,self.b004,self.original)
+        self.p["solverAdmission"]=True
+        with self.assertRaises(ValueError):cr.validate(self.p,self.b004,self.original)
+    def test_principal_inertia_uses_measured_axes_and_units(self):
+        ident=[[1.,0.,0.],[0.,1.,0.],[0.,0.,1.]]
+        self.assertAlmostEqual(cr.planar_inertia([100,200,300],ident,[0,1,0]),.02)
+        theta=math.sqrt(.5);rot=[[theta,theta,0],[-theta,theta,0],[0,0,1]]
+        self.assertAlmostEqual(cr.planar_inertia([100,200,300],rot,[0,1,0]),.015)
+        with self.assertRaises(ValueError):cr.planar_inertia([0,200,300],ident,[0,1,0])
+        with self.assertRaises(ValueError):cr.planar_inertia([100,200,300],None,[0,1,0])
+    def test_axis_probe_allowlist_no_accepted_r04_commands(self):
+        for jid in ax.IDS:self.assertTrue(ax.command(jid).endswith("NAME="+jid))
+        for jid in (ar.CONTROL,*ar.MISSING,"SET A B"):
+            with self.assertRaises(ValueError):ax.command(jid)
+    def test_new_axis_explicit_parser(self):
+        j=next(j for j in self.original["joints"] if j["id"]==ax.IDS[0])
+        vals={"JointName":'"'+j["authoredJointName"]+'"',"ConstraintBone1":'"'+j["a"]+'"',"ConstraintBone2":'"'+j["b"]+'"'}
+        for k,target in ar.FIELDS.items():
+            if j[target] is not None:vals[k]="(X=%s,Y=%s,Z=%s)"%tuple(j[target])
+        def row():
+            return "LogExec: 0) PhysicsConstraintTemplate "+ar.ASSET+":"+j["id"]+".DefaultInstance = ("+",".join(k+"="+v for k,v in vals.items())+")"
+        with self.assertRaises(ValueError):ax.parse(row(),j)
+        # Synthetic values only; actual source axes remain unknown until read.
+        vals["PriAxis1"]="(X=0,Y=1,Z=0)";vals["SecAxis1"]="(X=0,Y=0,Z=1)"
+        self.assertEqual(ax.parse(row(),j)["aPrimary"],[0,1,0])
+        vals["SecAxis1"]=vals["PriAxis1"]
+        with self.assertRaises(ValueError):ax.parse(row(),j)
 
 if __name__ == "__main__":
     unittest.main()
