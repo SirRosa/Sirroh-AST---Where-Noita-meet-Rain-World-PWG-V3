@@ -1,0 +1,20 @@
+name: GP-020-D4 jointed topology
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/Topology/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/**', '.github/workflows/gp-020-d4-topology.yml']
+permissions:
+  contents: read
+jobs:
+  topology:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/Topology -B topology-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build topology-build --config Release --target topology --parallel 2
+      - run: ctest --test-dir topology-build -C Release -V

@@ -1,0 +1,201 @@
+// Offline GP-020 topology candidate. Frozen topology; no new production wire format.
+// Reuses the existing World32 solver and snapshot implementation; no second solver per player.
+#pragma once
+#include "../GP020D32/Session32.h"
+#include <memory>
+#include <optional>
+#include <set>
+#include <map>
+
+namespace d32::topology {
+enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule };
+enum class Assembly:uint8_t { NativePendulum, PassiveRig };
+struct Segment { Key key{}; XZ a{},b{}; };
+struct Body {
+    Key key{}; Shape shape=Shape::Box; XZ half{}; float mass=0,friction=0;
+    bool lock=false,noContacts=false; Pose pose{};
+};
+struct Joint { Key key{},a{},b{}; XZ localA{},localB{}; };
+struct Group {
+    uint64_t id=0; Assembly kind=Assembly::NativePendulum;
+    std::array<Key,3> bodies{}; std::array<Key,2> joints{};
+};
+struct Member {
+    uint64_t player=0,generation=0; Key capsule{}; uint64_t rig=0;
+    Input last{}; uint64_t lastCommand=0;
+};
+struct Seed {
+    uint64_t epoch=0,frame=0,revision=0,geometryRevision=0,originId=0,high=0,ownPlayer=0;
+    int64_t nativeOrigin=-1;
+    std::vector<Segment> segments;
+    std::vector<Body> bodies;
+    std::vector<Joint> joints;
+    std::vector<Group> groups;
+    std::vector<Member> members;
+};
+inline bool bounded(XZ v,float limit=10000){return finite(v)&&std::hypot(v.x,v.z)<=limit;}
+inline bool motion(const Pose& p){return bounded(p.p)&&bounded(p.v)&&std::isfinite(p.angle)&&std::isfinite(p.omega)&&std::abs(p.angle)<=3.142f&&std::abs(p.omega)<=100;}
+inline bool zero(XZ x){return x.x==0&&x.z==0;}
+inline bool validInput(const Input& i,Key k){return i.pawn==k&&std::isfinite(i.targetX)&&std::abs(i.targetX)<=1000&&std::isfinite(i.jump)&&i.jump>=0&&i.jump<=700;}
+inline bool valid(const Seed& s){
+    constexpr uint64_t MaxNative=uint64_t(std::numeric_limits<int32_t>::max());
+    if(!s.epoch||!s.revision||!s.geometryRevision||!s.originId||!s.ownPlayer||
+       s.nativeOrigin<0||s.frame>=MaxNative||uint64_t(s.nativeOrigin)>MaxNative-s.frame||
+       s.segments.empty()||s.segments.size()>128||s.bodies.empty()||s.bodies.size()>64||
+       s.joints.size()>32||s.groups.size()>8||s.members.empty()||s.members.size()>8)return false;
+    std::set<uint64_t> all;
+    auto take=[&](Key k,uint64_t& prev){if(k.epoch!=s.epoch||k.id<=prev||k.id>s.high||k.id==std::numeric_limits<uint64_t>::max()||!all.insert(k.id).second)return false;prev=k.id;return true;};
+    uint64_t prev=0;
+    for(const auto& x:s.segments)if(!take(x.key,prev)||!bounded(x.a)||!bounded(x.b)||std::hypot(x.a.x-x.b.x,x.a.z-x.b.z)<1)return false;
+    prev=0;
+    std::map<uint64_t,const Body*> bodies;
+    for(const auto& b:s.bodies){
+        if(!take(b.key,prev)||!motion(b.pose)||!finite(b.half)||b.half.x<1||b.half.z<1||
+           b.half.x>1000||b.half.z>1000||!std::isfinite(b.mass)||b.mass<0||b.mass>500||
+           !std::isfinite(b.friction)||b.friction<0||b.friction>2)return false;
+        switch(b.shape){
+        case Shape::StaticBox:if(b.mass!=0||!b.lock||!zero(b.pose.v)||b.pose.angle!=0||b.pose.omega!=0)return false;break;
+        case Shape::Box:if(b.mass<=0||(b.lock&&b.pose.omega!=0))return false;break;
+        case Shape::Circle:if(b.mass<=0||b.half.x!=b.half.z||b.lock||b.noContacts||b.friction!=0)return false;break;
+        case Shape::Capsule:if(b.mass<=0||!b.lock||b.noContacts||b.friction!=0||b.half.z-b.half.x<1||b.pose.angle!=0||b.pose.omega!=0)return false;break;
+        default:return false;
+        }
+        bodies.emplace(b.key.id,&b);
+    }
+    auto body=[&](Key k)->const Body*{auto i=bodies.find(k.id);return k.epoch==s.epoch&&i!=bodies.end()?i->second:nullptr;};
+    prev=0;
+    std::map<uint64_t,const Joint*> joints;
+    for(const auto& j:s.joints){
+        if(!take(j.key,prev)||j.a==j.b||!body(j.a)||!body(j.b)||j.a.id>=j.key.id||j.b.id>=j.key.id||
+           !bounded(j.localA,2000)||!bounded(j.localB,2000))return false;
+        const auto* a=body(j.a);const auto* b=body(j.b);
+        if(a->shape==Shape::Capsule||b->shape==Shape::Capsule)return false;
+        // Incoming authority pose must carry a plausible joint closure, not disconnected endpoints.
+        auto anchor=[](const Pose& p,XZ local){const float c=std::cos(p.angle),z=std::sin(p.angle);return XZ{p.p.x+c*local.x-z*local.z,p.p.z+z*local.x+c*local.z};};
+        const auto aa=anchor(a->pose,j.localA),bb=anchor(b->pose,j.localB);
+        if(std::hypot(aa.x-bb.x,aa.z-bb.z)>5.f)return false;
+        joints.emplace(j.key.id,&j);
+    }
+    std::set<uint64_t> groupBodies,groupJoints,rigs;
+    prev=0;
+    for(const auto& g:s.groups){
+        if(!g.id||g.id<=prev)return false;prev=g.id;
+        std::array<const Body*,3> bs{};
+        for(size_t i=0;i<3;++i){bs[i]=body(g.bodies[i]);if(!bs[i]||!groupBodies.insert(g.bodies[i].id).second)return false;}
+        for(size_t i=0;i<2;++i){
+            auto j=joints.find(g.joints[i].id);
+            if(g.joints[i].epoch!=s.epoch||j==joints.end()||!groupJoints.insert(g.joints[i].id).second||
+               j->second->a!=g.bodies[i]||j->second->b!=g.bodies[i+1])return false;
+        }
+        if(g.kind==Assembly::NativePendulum){
+            if(bs[0]->shape!=Shape::StaticBox||!bs[0]->noContacts||bs[1]->shape!=Shape::Box||bs[1]->lock||!bs[1]->noContacts||
+               bs[2]->shape!=Shape::Box||bs[2]->lock||bs[2]->noContacts)return false;
+        }else if(g.kind==Assembly::PassiveRig){
+            rigs.insert(g.id);
+            for(auto* b:bs)if(b->shape!=Shape::Box||b->lock||b->noContacts)return false;
+        }else return false;
+    }
+    if(groupJoints.size()!=s.joints.size())return false; // no unowned joint
+    prev=0;bool own=false;std::set<uint64_t> capsules,claimedRigs;
+    for(const auto& m:s.members){
+        if(!m.player||m.player<=prev||!m.generation||m.lastCommand>s.frame)return false;prev=m.player;
+        if(m.rig){
+            if(m.capsule!=Key{}||!rigs.contains(m.rig)||!claimedRigs.insert(m.rig).second||m.last!=Input{}||m.lastCommand)return false;
+        }else{
+            auto* b=body(m.capsule);
+            if(!b||b->shape!=Shape::Capsule||groupBodies.contains(m.capsule.id)||!capsules.insert(m.capsule.id).second||!validInput(m.last,m.capsule))return false;
+        }
+        own|=m.player==s.ownPlayer;
+    }
+    if(!own||claimedRigs!=rigs)return false;
+    for(auto& b:s.bodies)if(b.shape==Shape::Capsule&&!capsules.contains(b.key.id))return false;
+    // Hidden non-contact bodies outside declared assemblies could silently alter topology.
+    for(auto& b:s.bodies)if(b.noContacts&&!groupBodies.contains(b.key.id))return false;
+    return true;
+}
+class FrozenDomain {
+    std::unique_ptr<World> world;
+    Seed initial;
+    bool failed=false;
+    std::deque<Seed> receipts;
+    static constexpr size_t Frames=61, Budget=8*1024*1024;
+    FrozenDomain()=default;
+public:
+    FrozenDomain(const FrozenDomain&)=delete;FrozenDomain& operator=(const FrozenDomain&)=delete;
+    // Build complete replacement first. ID order includes joints and later
+    // admitted pawns, so creation order need not match category order.
+    static std::unique_ptr<FrozenDomain> fromAuthority(const Seed& seed){
+        if(!valid(seed))return {};
+        auto out=std::unique_ptr<FrozenDomain>(new FrozenDomain);
+        auto w=std::make_unique<World>(seed.epoch,4,Budget,Frames);
+        size_t si=0,bi=0,ji=0;
+        while(si<seed.segments.size()||bi<seed.bodies.size()||ji<seed.joints.size()){
+            const auto sid=si<seed.segments.size()?seed.segments[si].key.id:std::numeric_limits<uint64_t>::max();
+            const auto bid=bi<seed.bodies.size()?seed.bodies[bi].key.id:std::numeric_limits<uint64_t>::max();
+            const auto jid=ji<seed.joints.size()?seed.joints[ji].key.id:std::numeric_limits<uint64_t>::max();
+            // Max uint64_t sentinel is reserved by validator below at admission.
+            if(sid<bid&&sid<jid){auto& x=seed.segments[si++];if(!w->segment(x.key,x.a,x.b))return {};}
+            else if(bid<jid){const auto& b=seed.bodies[bi++];bool ok=false;
+                switch(b.shape){
+                case Shape::StaticBox:case Shape::Box:ok=w->box(b.key,b.pose.p,b.half,b.mass,b.lock,b.friction,b.noContacts);break;
+                case Shape::Circle:ok=w->circle(b.key,b.pose.p,b.half.x,b.mass);break;
+                case Shape::Capsule:ok=w->capsule(b.key,b.pose.p,b.half.x,b.half.z,b.mass);break;
+                }
+                if(!ok||(b.shape!=Shape::StaticBox&&!w->initialMotion(b.key,b.pose.v,b.pose.angle,b.pose.omega)))return {};
+            }else if(jid!=std::numeric_limits<uint64_t>::max()){
+                const auto& j=seed.joints[ji++];if(!w->hinge(j.key,j.a,j.b,j.localA,j.localB))return {};
+            }else return {};
+        }
+        for(const auto& m:seed.members)if(!m.rig&&(!w->setPawn(m.capsule)||!w->seedJumpHeld(m.capsule,m.last.jump>0)))return {};
+        if(!w->capture())return {};
+        out->world=std::move(w);out->initial=seed;out->receipts.push_back(seed);return out;
+    }
+    const Seed& receipt()const{return receipts.back();}
+    uint64_t hash()const{return world->stateHash();}
+    bool binding(Key k)const{return world->bindingValid(k);}
+    float jointError(Key k)const{return world->jointErrorCm(k);}
+    PairContact contact(Key a,Key b)const{return world->pair(a,b);}
+    size_t snapshotBytes()const{return world->historyBytes();}
+    size_t frames()const{return receipts.size();}
+    // All capsule commands supplied by the common owner, no invented remote
+    // input. Passive rigs evolve with contacts and hinges only. No topology change
+    // or active motor is silently interpreted as a primitive step.
+    bool step(uint64_t next,std::vector<Input> inputs){
+        const auto& old=receipt();
+        if(failed||!world->healthy()||next!=old.frame+1||next>=uint64_t(std::numeric_limits<int32_t>::max())||
+           uint64_t(old.nativeOrigin)>uint64_t(std::numeric_limits<int32_t>::max())-next)return false;
+        std::sort(inputs.begin(),inputs.end(),[](auto& a,auto& b){return a.pawn.id<b.pawn.id;});
+        std::vector<Key> caps;for(auto& m:old.members)if(!m.rig)caps.push_back(m.capsule);
+        std::sort(caps.begin(),caps.end(),[](auto a,auto b){return a.id<b.id;});
+        if(caps.size()!=inputs.size())return false;
+        for(size_t i=0;i<caps.size();++i)if(!validInput(inputs[i],caps[i]))return false;
+        Seed s=old;s.frame=next;
+        std::vector<Command> cmds;
+        for(auto& in:inputs){
+            cmds.push_back({Command::Drive,in.pawn,in.targetX,{},{},in.active});
+            cmds.push_back({Command::Jump,in.pawn,in.jump});
+            auto m=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return x.capsule==in.pawn;});
+            m->last=in;m->lastCommand=next;
+        }
+        if(!world->step(world->tick()+1,cmds,nullptr,nullptr,world->tick()==0)||!world->capture()){failed=true;return false;}
+        for(auto& b:s.bodies)b.pose=world->pose(b.key);
+        // Joint separation beyond the admission bound is a runtime failure, not
+        // a reason to synthesize a more convenient seed.
+        if(!valid(s)){failed=true;return false;}
+        receipts.push_back(std::move(s));
+        while(receipts.size()>Frames||receipts.front().frame<initial.frame+world->oldestFrame())receipts.pop_front();
+        return true;
+    }
+    // Local exact restore (includes contacts/joints and user data rebinding).
+    // No raw snapshot crosses the network. Topology changes require a fresh
+    // authority receipt/barrier and are explicitly unsupported by this class.
+    bool restore(uint64_t frame){
+        auto it=std::find_if(receipts.begin(),receipts.end(),[&](const auto& s){return s.frame==frame;});
+        if(failed||it==receipts.end()||frame<initial.frame)return false;
+        if(!world->restore(frame-initial.frame)){failed=true;return false;}
+        const size_t count=size_t(std::distance(receipts.begin(),it))+1;
+        while(receipts.size()>count)receipts.pop_back();
+        return true;
+    }
+};
+} // namespace d32::topology
