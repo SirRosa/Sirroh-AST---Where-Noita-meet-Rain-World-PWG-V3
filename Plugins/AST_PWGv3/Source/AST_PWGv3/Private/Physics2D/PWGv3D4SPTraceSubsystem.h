@@ -18,6 +18,13 @@ private:
     uint64 Tick=0,FirstReceiptTick=0,Ordinal=0;
     double PriorStart=0,RealDelta=0;
     bool bFinished=false;
+    // Explicit isolated startup candidate. No post-start cursor manipulation.
+    bool bGateTried=false,bGateArmed=false,bGateDone=false;
+    int32 OriginalBuffer=0,StableReceipts=0,StablePending=INDEX_NONE,StableSP=INDEX_NONE;
+    double StableSince=0;
+    void TryStartupGate();
+    bool SetStartupBuffer(int32 Value);
+    void RestoreStartupBuffer(const TCHAR* Reason);
     void OnStart(UWorld* W,ELevelTick Type,float Delta);
     void OnDispatch(float Delta);
     void OnPostDispatch();

@@ -7,6 +7,8 @@
 #include "Physics2D/PWGv3PlanarMode.h"
 #include "PWGv3SandboxGameMode.h"
 #include "NetworkPredictionWorldManager.h"
+#include "NetworkPredictionSettings.h"
+#include "UObject/UObjectGlobals.h"
 #include "Backends/MoverNetworkPredictionLiaison.h"
 #include "MoverComponent.h"
 #include "EngineUtils.h"
@@ -40,6 +42,7 @@ void UPWGv3D4SPTraceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 }
 void UPWGv3D4SPTraceSubsystem::Deinitialize()
 {
+    if(bGateArmed)RestoreStartupBuffer(TEXT("world_deinit"));
     if(StartHandle.IsValid())FWorldDelegates::OnWorldTickStart.Remove(StartHandle);
     if(PreActorHandle.IsValid())FWorldDelegates::OnWorldPreActorTick.Remove(PreActorHandle);
     if(auto* W=GetWorld()){
@@ -50,9 +53,10 @@ void UPWGv3D4SPTraceSubsystem::Deinitialize()
 }
 void UPWGv3D4SPTraceSubsystem::OnStart(UWorld* W,ELevelTick Type,float Delta)
 {
-    if(W!=GetWorld()||bFinished)return;
+    if(W!=GetWorld()||(bFinished&&!bGateArmed))return;
     const double Now=FPlatformTime::Seconds();
     RealDelta=PriorStart>0?Now-PriorStart:0;PriorStart=Now;++Tick;
+    TryStartupGate();
     Sample(TEXT("world_start"),Delta);
 }
 void UPWGv3D4SPTraceSubsystem::OnDispatch(float Delta){Sample(TEXT("dispatch_callback"),Delta);}
@@ -110,6 +114,96 @@ void UPWGv3D4SPTraceSubsystem::Sample(const TCHAR* Phase,float Delta)
         Put(TEXT("pending"),Pending,HavePending);
         Put(TEXT("presentation"),Presentation,HavePresentation);
         Put(TEXT("previous_presentation"),Previous,HavePrev);
+    }
+#endif
+}
+
+bool UPWGv3D4SPTraceSubsystem::SetStartupBuffer(int32 Value)
+{
+#if PWGV3_WITH_BOX2D32
+    UWorld* W=GetWorld();auto* NP=W?W->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
+    if(!NP||W->GetNetMode()!=NM_Client)return false;
+    // Use public UObject class reflection because the settings UObject is not
+    // exported as a full C++ class. No access to private NP fields, no CDO write.
+    UClass* SettingsClass=FindObject<UClass>(nullptr,TEXT("/Script/NetworkPrediction.NetworkPredictionSettingsObject"));
+    if(!SettingsClass)return false;
+    UObject* Obj=NewObject<UObject>(this,SettingsClass,NAME_None,RF_Transient);
+    if(!Obj||Obj->GetClass()!=SettingsClass)return false;
+    auto* Settings=static_cast<UNetworkPredictionSettingsObject*>(Obj);
+    Settings->Settings=NP->GetSettings();
+    Settings->Settings.FixedTickInterpolationBufferedMS=Value;
+    NP->SyncNetworkPredictionSettings(Settings);
+    return NP->GetSettings().FixedTickInterpolationBufferedMS==Value;
+#else
+    return false;
+#endif
+}
+void UPWGv3D4SPTraceSubsystem::RestoreStartupBuffer(const TCHAR* Reason)
+{
+#if PWGV3_WITH_BOX2D32
+    if(!bGateArmed)return;
+    UWorld* W=GetWorld();auto* NP=W?W->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
+    const bool Unchanged=NP&&NP->GetSettings().FixedTickInterpolationBufferedMS==MAX_int32;
+    const bool OK=Unchanged&&SetStartupBuffer(OriginalBuffer);
+    UE_LOG(LogGP020D4SPTrace,Display,TEXT("GP020D4_SPGATE phase=restore reason=%s ok=%d tick=%llu cursor=%d original=%d"),Reason,int32(OK),(unsigned long long)Tick,
+        NP?NP->GetFixedTickState().Interpolation.ToFrame:INDEX_NONE,OriginalBuffer);
+    bGateArmed=false;bGateDone=true;
+#endif
+}
+void UPWGv3D4SPTraceSubsystem::TryStartupGate()
+{
+#if PWGV3_WITH_BOX2D32
+    if(bGateDone||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4SPDeferStartup"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32")))return;
+    UWorld* W=GetWorld();auto* NP=W?W->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
+    if(!NP||W->GetNetMode()!=NM_Client)return;
+    const auto& T=NP->GetFixedTickState();const auto& I=T.Interpolation;
+    if(!bGateTried){
+        bGateTried=true;OriginalBuffer=NP->GetSettings().FixedTickInterpolationBufferedMS;
+        // Exact audited implementation compares the startup threshold before
+        // allocating/writing any interpolation ring. This sentinel is NOT a
+        // ring length or requested in-game latency. Never use after startup.
+        if(I.ToFrame!=INDEX_NONE||I.LatestRecvFrameAP!=INDEX_NONE||I.LatestRecvFrameSP!=INDEX_NONE||
+           OriginalBuffer!=100||!SetStartupBuffer(MAX_int32)){
+            bGateDone=true;
+            UE_LOG(LogGP020D4SPTrace,Error,TEXT("GP020D4_SPGATE phase=refused reason=not_pristine_startup"));
+            return;
+        }
+        bGateArmed=true;
+        UE_LOG(LogGP020D4SPTrace,Display,TEXT("GP020D4_SPGATE phase=armed tick=%llu original=%d"),(unsigned long long)Tick,OriginalBuffer);
+    }
+    if(!bGateArmed)return;
+    if(I.ToFrame!=INDEX_NONE||NP->GetSettings().FixedTickInterpolationBufferedMS!=MAX_int32){
+        UE_LOG(LogGP020D4SPTrace,Error,TEXT("GP020D4_SPGATE phase=failed reason=unexpected_start_or_config"));
+        RestoreStartupBuffer(TEXT("unexpected_start_or_config"));
+        return;
+    }
+    const auto* GS=W->GetGameState<APWGv3SandboxGameState>();
+    bool HaveAP=false,HaveSP=false;
+    if(GS)for(const auto& PS:GS->PlayerArray){
+        const auto* P=PS?PS->GetPawn():nullptr;
+        if(!P||!P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>())continue;
+        HaveAP|=P->GetLocalRole()==ROLE_AutonomousProxy;
+        HaveSP|=P->GetLocalRole()==ROLE_SimulatedProxy;
+    }
+    const int64 MappedConfirmed=int64(T.ConfirmedFrame)+int64(T.Offset);
+    const bool Stable=GS&&GS->bFixtureReady&&HaveAP&&HaveSP&&W->HasBegunPlay()&&
+        T.FixedStepMS==16&&T.PendingFrame>0&&T.ConfirmedFrame>=0&&T.ConfirmedFrame<T.PendingFrame&&
+        I.LatestRecvFrameAP>=0&&I.LatestRecvFrameSP>=0&&MappedConfirmed==I.LatestRecvFrameAP&&
+        FMath::Abs(int64(I.LatestRecvFrameAP)-int64(I.LatestRecvFrameSP))<=6&&RealDelta>0&&RealDelta<=.1;
+    const double Now=FPlatformTime::Seconds();
+    if(!Stable){
+        StableSince=0;StableReceipts=0;StableSP=StablePending=INDEX_NONE;return;
+    }
+    if(StableSince==0||I.LatestRecvFrameSP<StableSP||T.PendingFrame<StablePending){
+        StableSince=Now;StableSP=I.LatestRecvFrameSP;StablePending=T.PendingFrame;StableReceipts=1;
+    }else if(I.LatestRecvFrameSP>StableSP){StableSP=I.LatestRecvFrameSP;++StableReceipts;}
+    if(Now-StableSince>=.5&&StableReceipts>=3&&T.PendingFrame-StablePending>=24){
+        UE_LOG(LogGP020D4SPTrace,Display,TEXT("GP020D4_SPGATE phase=release_ready tick=%llu stable_s=%.6f receipts=%d pending=%d offset=%d confirmed=%d latest_ap=%d latest_sp=%d cursor=%d"),
+            (unsigned long long)Tick,Now-StableSince,StableReceipts,T.PendingFrame,T.Offset,T.ConfirmedFrame,I.LatestRecvFrameAP,I.LatestRecvFrameSP,I.ToFrame);
+        RestoreStartupBuffer(TEXT("stable_first_receipts"));
     }
 #endif
 }
