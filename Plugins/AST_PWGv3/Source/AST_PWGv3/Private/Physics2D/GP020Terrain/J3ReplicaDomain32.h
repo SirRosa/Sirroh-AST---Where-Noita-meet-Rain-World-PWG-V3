@@ -2,7 +2,7 @@
 // before importing A's reviewed implementation. Concrete instantiation uses
 // A::J3ReplicaOwner, A::J1RenderOwner, A::J3FieldCodec::Lease.
 #pragma once
-#include "J3ClientDomain32.h"
+#include "J3CutoverReceipt32.h"
 #include "JointBoundary32.h"
 #include "WorldField/J3ReplicaOwnerA.h"
 namespace d32::terrain::j3 {
@@ -20,14 +20,15 @@ class ReplicaDomain final {
     uint64_t serial_=0,viewportSerial_=0;
     Clock::time_point deadline_{};
     std::optional<viewport::Receipt> display_;
-    bool closed_=false,waitingDisplay_=false,allowMock_=false;
+    bool closed_=false,waitingDisplay_=false,allowMock_=false,requireNP_=false;
+    NPResumeBarrier resume_;
     void discard()noexcept{
         if(token_)renderer_->discard(*token_);
         token_.reset();if(field_)field_->discard();
         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
     }
     void close()noexcept{
-        discard();closed_=true;waitingDisplay_=false;
+        discard();closed_=true;waitingDisplay_=false;resume_.suspend();
         if(active_)active_->closeForCutover();
     }
     InstalledField installed()const noexcept{
@@ -43,20 +44,21 @@ class ReplicaDomain final {
         return f;
     }
 public:
-    ReplicaDomain(uint64_t recipient,std::unique_ptr<ReplicaRenderer> renderer,bool portableMock=false):
-        recipient_(recipient),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient)),allowMock_(portableMock){
+    ReplicaDomain(uint64_t recipient,std::unique_ptr<ReplicaRenderer> renderer,bool portableMock=false,bool requireNP=false):
+        recipient_(recipient),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient)),allowMock_(portableMock),requireNP_(requireNP){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
     }
     ~ReplicaDomain(){discard();}
     bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
     bool busy()const noexcept{return bool(verified_)||waitingDisplay_;}
-    bool interactive()const noexcept{return healthy()&&!busy()&&active_->ready()&&installed().coherent();}
+    bool presentationReady()const noexcept{return healthy()&&!busy()&&active_->ready()&&installed().coherent();}
+    bool interactive()const noexcept{return presentationReady()&&(!requireNP_||resume_.allows(closure_->bound()->id.content.nextTx));}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
     j::Code inspectField(std::span<const uint8_t> bytes)const noexcept{return !healthy()?j::Code::Poisoned:field_?field_->inspect(bytes):j::Code::Ok;}
     // New network geometry closes the old game path immediately. Receipt may
     // arrive before field bytes. Only one bounded verified transition retained.
-    void suspend()noexcept{active_->closeForCutover();}
+    void suspend()noexcept{resume_.suspend();active_->closeForCutover();}
     j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
         if(!healthy())return j::Code::Poisoned;
         if(busy())return j::Code::Busy;
@@ -94,7 +96,10 @@ public:
             if(retire!=j::Code::Ok&&retire!=j::Code::Pending&&retire!=j::Code::NotReady){close();return j::Code::Poisoned;}
             if(waitingDisplay_){
                 auto local=installed();
-                if(local.coherent()&&active_->openCutover(roster,local)){waitingDisplay_=false;return j::Code::Ok;}
+                if(local.coherent()&&active_->openCutover(roster,local)){
+                    if(requireNP_&&!resume_.installed(closure_->bound()->id.content.nextTx,confirmedFrame())){close();return j::Code::Poisoned;}
+                    waitingDisplay_=false;return j::Code::Ok;
+                }
                 if(Clock::now()>=deadline_){close();return j::Code::Poisoned;}
                 return j::Code::Pending;
             }
@@ -154,18 +159,29 @@ public:
         auto f=installed();f.kind=FieldInstall::Snapshot;
         return active_->receive(b,roster,f);
     }
+    // Only the actual NP correction call site invokes this AFTER checking
+    // native frame, actual Mover start pose/velocity and local identity.
+    bool alignAuthority(std::span<const uint8_t> bytes,const Roster& roster){
+        if(!presentationReady())return false;
+        auto p=wire::decode(bytes);
+        if(!p||p->geometry.transaction!=closure_->bound()->id.content.nextTx)return false;
+        const auto result=receive(bytes,roster);
+        if(result==Receive::Rejected||result==Receive::WaitingGeometry||result==Receive::NeedSnapshot||
+           !active_->alignExact(bytes,roster,installed()))return false;
+        return !requireNP_||resume_.alignedAuthority(p->geometry.transaction,p->seed.frame);
+    }
     const topology::Seed* gameplay(const Roster& roster){
-        if(!healthy()||busy())return nullptr;
+        if(!interactive())return nullptr;
         return active_->gameplay(roster,installed());
     }
-    bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&active_->advance(input,roster,installed());}
+    bool advance(const Input& input,const Roster& roster){return interactive()&&active_->advance(input,roster,installed());}
     uint64_t confirmedFrame()const noexcept{const auto* p=active_->authority();return p?p->seed.frame:0;}
-    bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&active_->confirmExact(bytes,roster,installed());}
-    bool alignExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&active_->alignExact(bytes,roster,installed());}
+    bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return interactive()&&active_->confirmExact(bytes,roster,installed());}
+    bool alignExact(std::span<const uint8_t> bytes,const Roster& roster){return interactive()&&active_->alignExact(bytes,roster,installed());}
     bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
-        return !busy()&&healthy()&&active_->restoreLocal(frame,stamp,roster,installed());
+        return interactive()&&active_->restoreLocal(frame,stamp,roster,installed());
     }
-    ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()?active_->ground(key,roster,installed()):ContactView{};}
+    ContactView ground(Key key,const Roster& roster){return interactive()?active_->ground(key,roster,installed()):ContactView{};}
 };
 using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;
 } // namespace d32::terrain::j3
