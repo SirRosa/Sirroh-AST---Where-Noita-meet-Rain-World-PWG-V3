@@ -126,6 +126,29 @@ inline bool matches(const Packet& p,const Packet& expected){
         if(x.player!=y.player||x.generation!=y.generation||x.capsule!=y.capsule||x.rig!=y.rig)return false;}
     return true;
 }
+// In one epoch an existing ID may keep its descriptor, or be retired.
+// A genuinely new object must be above the previous committed high-water.
+// No descriptor mutation under a retained ID (fixed-origin candidate).
+inline bool identityTransition(const Seed& next,const Seed& old){
+    auto find=[](const auto& items,Key k){return std::find_if(items.begin(),items.end(),[&](const auto& x){return x.key==k;});};
+    for(auto& x:next.segments){
+        auto y=find(old.segments,x.key);
+        if(y==old.segments.end()){if(x.key.id<=old.high)return false;continue;}
+        if(x.oneSided!=y->oneSided||!eq(x.a,y->a)||!eq(x.b,y->b)||!eq(x.ghostBefore,y->ghostBefore)||!eq(x.ghostAfter,y->ghostAfter)||x.friction!=y->friction)return false;
+    }
+    for(auto& x:next.bodies){
+        auto y=find(old.bodies,x.key);
+        if(y==old.bodies.end()){if(x.key.id<=old.high)return false;continue;}
+        if(x.shape!=y->shape||!eq(x.half,y->half)||x.mass!=y->mass||x.friction!=y->friction||x.lock!=y->lock||x.noContacts!=y->noContacts||
+           (x.shape==topology::Shape::StaticBox&&!eq(x.pose.p,y->pose.p)))return false;
+    }
+    for(auto& x:next.joints){
+        auto y=find(old.joints,x.key);
+        if(y==old.joints.end()){if(x.key.id<=old.high)return false;continue;}
+        if(x.a!=y->a||x.b!=y->b||!eq(x.localA,y->localA)||!eq(x.localB,y->localB))return false;
+    }
+    return true;
+}
 enum class Admission {Rejected,Duplicate,Consecutive,RequiresReseed};
 class Gate {
     std::optional<Packet> last;Bytes exact;
@@ -144,7 +167,9 @@ public:
         if(s.frame==old.frame)return std::equal(data.begin(),data.end(),exact.begin(),exact.end())?Admission::Duplicate:Admission::Rejected;
         if(s.revision==old.revision&&!matches(*p,*last))return Admission::Rejected;
         if(s.geometryRevision==old.geometryRevision&&(p->geometry!=last->geometry||s.originId!=old.originId))return Admission::Rejected;
-        if(s.geometryRevision>old.geometryRevision&&s.revision==old.revision)return Admission::Rejected;
+        if(s.geometryRevision>old.geometryRevision&&
+           (s.revision==old.revision||p->geometry.activationTick<=old.frame))return Admission::Rejected;
+        if(!identityTransition(s,old))return Admission::Rejected;
         return s.frame==old.frame+1&&s.revision==old.revision?Admission::Consecutive:Admission::RequiresReseed;
     }
     bool commit(std::span<const uint8_t> data,const Packet& trusted,Admission installed){
