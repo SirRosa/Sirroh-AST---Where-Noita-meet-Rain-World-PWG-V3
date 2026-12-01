@@ -1,0 +1,25 @@
+name: J3 CP70 compile-only template review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3NativeCompile/**'
+      - '.github/workflows/j3-native-compile-review.yml'
+permissions:
+  contents: read
+jobs:
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-020/D/J3NativeCompile -B j3-native-compile-build -DCMAKE_BUILD_TYPE=Debug
+      - run: cmake --build j3-native-compile-build --config Debug --target j3nativecompile --parallel 2
+      - run: echo "J3_CP70_PORTABLE_TEMPLATE_COMPILE PASS (no UE, runtime or auth)"
