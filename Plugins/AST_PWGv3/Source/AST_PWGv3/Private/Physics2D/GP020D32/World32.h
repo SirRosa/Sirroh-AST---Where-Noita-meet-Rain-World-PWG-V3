@@ -55,7 +55,9 @@ inline XZ distancePoint(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform 
     return cm(b2TransformPoint(xa,h.pointA));
 }
 namespace p3 { class RigBoundary; }
+namespace terrain { class Boundary; }
 class World{
+    friend class terrain::Boundary; // isolated GP030 consumer candidate
     friend class p3::RigBoundary; // offline same-world boundary candidate
     static constexpr size_t maxRecords=2048,maxPending=8192;
     b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
