@@ -350,7 +350,8 @@ bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::G
 bool APWGv3DynamicPlayground::J3Requested(){return J1Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));}
 bool APWGv3DynamicPlayground::J1Interactive()const{
 #if PWGV3_WITH_BOX2D32
-    return bActive&&Physics&&Physics->Joint&&Physics->Joint->interactive();
+    if(J3Requested()&&!HasAuthority())return J3Client&&J3Client->Interactive();
+    return bActive&&Physics&&Physics->JointInteractive();
 #else
     return false;
 #endif
@@ -358,6 +359,76 @@ bool APWGv3DynamicPlayground::J1Interactive()const{
 bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
 #if PWGV3_WITH_BOX2D32
     return J1Requested()&&HasAuthority()&&GetNetMode()==NM_Standalone&&IsInGameThread()&&bActive&&Physics&&Physics->RequestJointRemoval(Controller);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission){
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||
+       Controller.GetWorld()!=GetWorld()||!Controller.J3LocalWriterReady())return false;
+    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->CurrentRoster().has_value();
+    if(!FPWGv3J3Client::Describe(Controller,Admission))return false;
+    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission);return true;}
+    catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("J3_CLIENT_ADMISSION_WAIT %s"),UTF8_TO_TCHAR(E.what()));return false;}
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&!HasAuthority()&&J3Client&&J3Client->Part(Controller,Part);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckPart(Controller,Serial,Index);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3Installed(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckInstalled(Controller,Serial,Transaction);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3Resync(APWGv3SandboxController& Controller,int64 Serial){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Resync(Controller,Serial);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3Removal(APWGv3SandboxController& Controller,int64 Transaction,int64 Tick,int64 Nonce){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->RequestJ3Removal(Controller,Transaction,Tick,Nonce);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::J3RemovalStamp(int64& Transaction,int64& Tick)const{
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!J3Requested()||!J1Interactive())return false;
+    if(HasAuthority()){
+        auto B=Physics->Joint->bundle();
+        if(!B||!Physics->Clock)return false;
+        Transaction=int64(B->bound->id.content.nextTx);Tick=int64(Physics->Clock->tick());
+    }else{
+        auto B=J3Client->Replica->Bound();if(!B)return false;
+        Transaction=int64(B->id.content.nextTx);Tick=int64(J3Client->Replica->AuthorityFrame());
+    }
+    return Transaction>0&&Tick>0;
 #else
     return false;
 #endif
@@ -409,7 +480,8 @@ bool APWGv3DynamicPlayground::Activate(){
     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
     const bool bJ1=J1Requested();
     if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch)return false;
-    if(bJ1?(GetNetMode()!=NM_Standalone||GS->bPersistenceEnabled||GS->PlayerArray.Num()!=1):(GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8))return false;
+    if(bJ1?(GS->bPersistenceEnabled||(J3Requested()?(GetNetMode()!=NM_ListenServer||GS->PlayerArray.Num()!=2):
+       (GetNetMode()!=NM_Standalone||GS->PlayerArray.Num()!=1))):(GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8))return false;
     const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
     if(!D32Clock||!D32Clock->Proxy.ReadSyncState<FPWGv3D32ClockState>(ENetworkPredictionStateRead::Simulation)||!NP||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||NP->GetFixedTickState().Offset!=0||
@@ -520,6 +592,12 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(!Owner)return Result::AwaitAuthority;
     if(Owner->HasAuthority())return Result::Rejected;
     try{
+        if(J3Requested()){
+            if(Prior.ProtocolVersion!=3)return Result::Rejected;
+            if(!Owner->J3Client)return Result::AwaitAuthority;
+            return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
+        }
+        if(Prior.ProtocolVersion!=2)return Result::Rejected;
         if(!Owner->D32Prediction){
             if(!Prior.bAuthorityBundle)return Result::AwaitAuthority;
             Owner->D32Prediction=MakeShared<FPWGv3D32Prediction>();
@@ -572,12 +650,15 @@ void APWGv3DynamicPlayground::Tick(float Dt){
     if(HasAuthority()&&J1Requested()&&!bActive&&Physics&&Physics->Joint){
         if(!Activate()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY initial_owner_or_clock"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));}return;
     }
+    if(!HasAuthority()&&J3Requested()&&J3Client){
+        if(!J3Client->Pump()){UE_LOG(LogGP020C,Error,TEXT("J3_CLIENT_CLOSED replica_or_membership"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;}
+    }
     if(HasAuthority()&&bActive&&Physics){
-        if(Physics->Joint&&!Physics->Joint->interactive())for(auto& V:Physics->Pawns)if(auto* PC=Cast<APlayerController>(V.Controller.Get()))PC->FlushPressedKeys();
+        if(Physics->Joint&&!Physics->JointInteractive())for(auto& V:Physics->Pawns)if(auto* PC=Cast<APlayerController>(V.Controller.Get()))PC->FlushPressedKeys();
         if(Physics->Joint&&!Physics->PumpJoint()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY presentation_or_owner_timeout"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));return;}
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
-        bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame;
+        bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame&&Physics->PumpJ3(*GS);
             if(Ok){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
                 const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
                 if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
@@ -740,7 +821,7 @@ void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
 #if PWGV3_WITH_BOX2D32
     if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
     if(D32Clock){D32Clock->Owner=nullptr;D32Clock->Proxy.EndPlay();D32Clock.Reset();}
-    D32Prediction.Reset();
+    J3Client.Reset();D32Prediction.Reset();
 #endif
     Physics.Reset();Super::EndPlay(Reason);
 }
