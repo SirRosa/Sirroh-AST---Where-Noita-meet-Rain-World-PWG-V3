@@ -32,7 +32,7 @@ public:
 // The owner separately checks channel, transaction, root and display.
 class TransferRecovery final {
     using Clock=std::chrono::steady_clock;
-    uint64_t current_=0,retired_=0;
+    uint64_t current_=0,retired_=0,installed_=0;
     uint8_t attempts_=0;
     bool waiting_=false,closed_=false;
     Clock::time_point deadline_{};
@@ -40,9 +40,9 @@ public:
     enum class Admit{Current,New,Stale,Rejected};
     Admit classify(uint64_t serial)const noexcept{
         if(closed_||!serial)return Admit::Rejected;
-        if(serial<=retired_||serial<current_)return Admit::Stale;
+        if(serial<=retired_||serial<current_||serial==installed_)return Admit::Stale;
         if(serial==current_)return waiting_?Admit::Stale:Admit::Current;
-        if(current_==UINT64_MAX||serial!=current_+1)return Admit::Rejected;
+        if(current_==UINT64_MAX||serial!=current_+1||(current_&&!waiting_&&current_!=installed_))return Admit::Rejected;
         return Admit::New;
     }
     bool start(uint64_t serial)noexcept{
@@ -50,13 +50,13 @@ public:
         current_=serial;waiting_=false;return true;
     }
     bool request(Clock::time_point now=Clock::now())noexcept{
-        if(closed_||waiting_||!current_||attempts_>=2)return false;
+        if(closed_||waiting_||!current_||current_==installed_||attempts_>=2)return false;
         retired_=current_;++attempts_;waiting_=true;deadline_=now+std::chrono::seconds(10);return true;
     }
     bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&now>=deadline_;}
     bool waiting()const noexcept{return waiting_;}
     uint64_t current()const noexcept{return current_;}
-    void installed()noexcept{if(!waiting_&&!closed_)attempts_=0;}
+    void installed()noexcept{if(!waiting_&&!closed_&&current_){installed_=current_;attempts_=0;}}
     void close()noexcept{closed_=true;waiting_=false;retired_=current_;}
 };
 } // namespace d32::terrain::j3
