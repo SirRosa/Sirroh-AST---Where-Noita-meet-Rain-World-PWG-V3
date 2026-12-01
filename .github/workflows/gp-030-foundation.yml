@@ -30,18 +30,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S Tools/GP-030 -B build-gp030-release -DCMAKE_BUILD_TYPE=Release -DPWG030_BENCHMARK=ON -DPWG030_SANITIZE=OFF
-      - run: cmake --build build-gp030-release --target pwg030_benchmark --parallel 2
+      - run: cmake --build build-gp030-release --target pwg030_lifecycle_benchmark --parallel 2
       - name: Run controlled benchmark
         shell: bash
         run: |
           mkdir -p evidence-gp030
           { git rev-parse HEAD; uname -a; lscpu; c++ --version; cmake --version; cat build-gp030-release/CMakeCache.txt; } > evidence-gp030/environment.txt
-          /usr/bin/time -v -o evidence-gp030/process-memory.txt ./build-gp030-release/pwg030_benchmark > evidence-gp030/samples.csv
+          /usr/bin/time -v -o evidence-gp030/process-memory.txt ./build-gp030-release/pwg030_lifecycle_benchmark > evidence-gp030/samples.csv
           cat evidence-gp030/samples.csv
           cat evidence-gp030/process-memory.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gp030-a1-benchmark
+          name: gp030-a2-lifecycle-benchmark
           path: evidence-gp030/
           if-no-files-found: warn

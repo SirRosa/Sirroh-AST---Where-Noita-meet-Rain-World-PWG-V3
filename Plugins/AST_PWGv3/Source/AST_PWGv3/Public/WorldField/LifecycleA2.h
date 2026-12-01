@@ -167,11 +167,13 @@ public:
     size_t inputBytes()const{return input_;}
     size_t outputBytes()const{return output_;}
     uint64_t ticket(Key key)const{auto e=entry(key);return e?e->generation:0;}
+    a1::Origin currentOrigin()const{return origin_;}
     void setOrigin(a1::Origin o){if(o.revision>origin_.revision&&o.radius>=0)origin_=o;}
     Code request(Stamp expected){
         if(!expected.epoch||!expected.revision)return Code::Invalid;
         auto i=entries_.find(expected.key);
-        if(i==entries_.end()){
+        const bool inserted=i==entries_.end();
+        if(inserted){
             if(entries_.size()>=budget_.records)return Code::Backpressure;
             i=entries_.emplace(expected.key,Entry{}).first;
         }
@@ -183,6 +185,7 @@ public:
         if(e.expected.epoch&&!(e.expected==expected))return Code::Stale;
         auto code=enqueue(e,Kind::Load,expected,{});
         if(code==Code::Ok)e.expected=expected;
+        else if(inserted)entries_.erase(i);
         return code;
     }
     Code requestDerived(Key key,std::optional<a1::Origin> origin={}){

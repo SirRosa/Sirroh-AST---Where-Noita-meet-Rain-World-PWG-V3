@@ -14,7 +14,7 @@ void FPWGv3TerrainPreviewA2::Clear()
 {
     if (!IsInGameThread()) return;
     for (const auto& Item : Components)
-        if (auto* C = Item.Get()) C->DestroyComponent();
+        if (auto* C = Item.Get()) { if (auto* A=C->GetOwner()) A->RemoveInstanceComponent(C); C->DestroyComponent(); }
     Components.Reset();
     BoundOwner.Reset();
 }
@@ -27,10 +27,14 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     if (!IsInGameThread()) { Reason=TEXT("game_thread_required"); return false; }
     if (!APWGv3SandboxGameMode::IsIsolatedSandbox(Owner.GetWorld(),Reason)) return false;
     if (BoundOwner.IsValid() && BoundOwner.Get()!=&Owner) { Reason=TEXT("owner_mismatch"); return false; }
+    if (!(Field.currentOrigin()==Origin)) { Reason=TEXT("stale_origin"); return false; }
     if (!Owner.GetRootComponent() || MaxChunks<=0 || MaxChunks>64 || MaxPixels<=0 ||
         MaxPixels>64LL*512*512 || Keys.empty() || Keys.size()>size_t(MaxChunks) ||
         !FMath::IsFinite(VisualY) || Material.GetBlendMode()!=BLEND_Masked)
     { Reason=TEXT("invalid_presentation_budget_or_material"); return false; }
+    if (!Owner.GetRootComponent()->GetComponentQuat().IsIdentity() ||
+        !Owner.GetRootComponent()->GetComponentScale().Equals(FVector::OneVector))
+    { Reason=TEXT("expected_unrotated_unscaled_origin_anchor"); return false; }
     const auto MeshBounds=Plane.GetBounds();
     if (!MeshBounds.Origin.IsNearlyZero() || MeshBounds.BoxExtent.X<=0 ||
         MeshBounds.BoxExtent.Y<=0 || MeshBounds.BoxExtent.Z>1.0)
@@ -106,7 +110,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     }
     // Only the owner thread calls this; old presentation remains until all staging succeeds.
     // GPU upload/render-thread visibility and external gameplay atomicity are not proven here.
-    if (Field.read()!=Root) return Reject(TEXT("root_changed"));
+    if (Field.read()!=Root || !(Field.currentOrigin()==Origin)) return Reject(TEXT("root_changed"));
     Clear();
     Components=MoveTemp(Staged);
     BoundOwner=&Owner;

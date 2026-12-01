@@ -2,6 +2,7 @@
 #include "WorldField/RasterA2.h"
 #include <cstdlib>
 #include <iostream>
+#include <thread>
 using namespace pwg::field;
 using namespace pwg::field::a2;
 static int checks=0;
@@ -152,4 +153,34 @@ static void rasterFixture(){
     CHECK(raster(*left.value,palette,15).error==a1::Error::Bounds);
     CHECK(raster(*left.value,{{42,{1,2,3,255}}},16).error==a1::Error::Invalid);
 }
-int main(){lifecycle();jobs();budgets();rasterFixture();std::cout<<"PASS "<<checks<<" lifecycle checks\n";}
+static void actualWorker(){
+    auto r=registry();auto owner=Lifecycle::create(cfg(128),r,{});CHECK(owner);
+    // Populate through the actual request/commit lifecycle.
+    for(int z=-1;z<=1;++z)for(int x=-1;x<=1;++x){
+        Stamp stamp{{x,z},1,1};
+        CHECK(owner->request(stamp)==Code::Ok);auto work=owner->take();CHECK(work);
+        const auto id=work->generation;work.reset();
+        CHECK(owner->complete({id,BuildError::None,chunk(*r,stamp,7,128),{}})==Code::Ok);
+        CHECK(owner->commit(id,owner->read()->tick()+1)==Code::Ok);
+    }
+    CHECK(owner->requestDerived({0,0})==Code::Ok);auto work=owner->take();CHECK(work);
+    const auto id=work->generation;WorkerResult result;
+    std::atomic<bool> go{false},started{false};
+    std::thread worker([w=std::move(*work),&go,&started,&result]{
+        started.store(true);
+        while(!go.load())std::this_thread::yield();
+        result=derive(w);
+    });
+    work.reset();
+    while(!started.load())std::this_thread::yield();
+    CHECK(owner->cancel(id)==Code::Ok&&owner->running()==1&&owner->outputBytes()>0);
+    CHECK(owner->requestDerived({0,0})==Code::Ok);
+    go.store(true);worker.join();
+    CHECK(owner->complete(std::move(result))==Code::Stale&&owner->running()==0);
+    CHECK(!owner->read()->derivedReady({0,0}));
+    auto next=owner->take();CHECK(next);const auto gen=next->generation;
+    result=derive(*next);next.reset();
+    CHECK(owner->complete(std::move(result))==Code::Ok&&owner->commit(gen,10)==Code::Ok);
+    CHECK(owner->read()->derivedReady({0,0}));
+}
+int main(){lifecycle();jobs();budgets();rasterFixture();actualWorker();std::cout<<"PASS "<<checks<<" lifecycle checks\n";}
