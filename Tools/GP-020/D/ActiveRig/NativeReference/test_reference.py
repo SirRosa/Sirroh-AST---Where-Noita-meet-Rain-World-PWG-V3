@@ -11,6 +11,7 @@ import sample_authored as s
 import validate_reference as v
 import package_hashes as h
 import authored_projection as a
+import frame_r03 as f
 
 HERE = Path(__file__).parent
 
@@ -247,6 +248,73 @@ class B001AuthoredTests(unittest.TestCase):
         self.assertAlmostEqual(x["closureXZCm"],0)
         self.assertAlmostEqual(x["closure3DCm"],6)
 
+
+
+class R03FrameTests(unittest.TestCase):
+    def assertVec(self,a,b):
+        for x,y in zip(a,b):self.assertAlmostEqual(x,y,places=7)
+    def test_ue_yaw_pitch_roll_conventions(self):
+        for rot,p,expected in [([0,90,0],[1,0,0],[0,1,0]),
+                               ([90,0,0],[1,0,0],[0,0,1]),
+                               ([0,0,90],[0,1,0],[0,0,-1])]:
+            self.assertVec(a.transform(p,f.from_rotator([0,0,0],rot,[1,1,1])),expected)
+    def test_composition_order_and_scaling(self):
+        parent=f.from_rotator([10,0,0],[0,90,0],[2,2,2])
+        child=f.from_rotator([3,0,0],[0,0,0],[1,1,1])
+        p=[1,2,3]
+        self.assertVec(a.transform(p,f.compose(parent,child)),a.transform(a.transform(p,child),parent))
+        self.assertVec(a.transform([0,0,0],f.compose(parent,child)),[10,6,0])
+    def test_quat_normalization_rejects_bad_transform(self):
+        for q,s in [([0,0,0,0],[1,1,1]),([0,0,0,1],[1,2,1]),([0,0,0,1],[-1,-1,-1])]:
+            with self.assertRaises(ValueError):f.from_quat([0,0,0],q,s)
+    def test_native_math_source_route_mock(self):
+        class V:
+            def __init__(self,x,y,z):self.x=x;self.y=y;self.z=z
+        class R:
+            def __init__(self,p,y,r):self.pitch=p;self.yaw=y;self.roll=r
+        class T:
+            def __init__(self,l,r,s):
+                self.translation=l;self.scale3d=s
+                x,y,z,w=f.rotator_quat(f.rotator(r))
+                self.rotation=SimpleNamespace(x=x,y=y,z=z,w=w)
+            def transform_location(self,p):return V(*a.transform(f.vec(p),f.from_native(self)))
+        u=SimpleNamespace(Vector=V,Rotator=R,Transform=T)
+        self.assertEqual(f.preflight_math(u)["status"],"PASS")
+        class Bad(T):
+            def transform_location(self,p):return V(0,0,0)
+        with self.assertRaises(ValueError):f.preflight_math(SimpleNamespace(Vector=V,Rotator=R,Transform=Bad))
+        with self.assertRaises(ValueError):f.preflight_math(SimpleNamespace(Vector=V,Rotator=R))
+    def test_existing_samples_no_invented_capsule_frame(self):
+        by={"pelvis":{"shape":{"type":"BOX","dimensionsCm":[2,3,4],"centerInBoneCm":[0,0,0],"ueRotatorDegrees":[0,0,0]}}}
+        rep={"samples":[{"time_s":0,"bones":{"pelvis":{"translation":[1,2,3],"rotation":[0,0,0,1],"scale":[1,1,1]}}}]}
+        p=f.reuse_samples(rep,None,by)[0]["bones"]["pelvis"]
+        self.assertIn("componentFrame",p);self.assertNotIn("capsuleFrame",p)
+        p=f.reuse_samples(rep,f.IDENTITY,by)[0]["bones"]["pelvis"]
+        self.assertEqual(p["pelvisRelativeXZCm"],[0,0])
+    def test_missing_anchor_requires_actual_value(self):
+        j={"aAnchorCm":None,"bAnchorCm":[1,2,3],"aPrimary":[1,0,0],"aSecondary":[0,1,0],"bPrimary":[1,0,0],"bSecondary":[0,1,0]}
+        class I:
+            def __init__(self,missing=False):self.missing=missing
+            def get_editor_property(self,k):
+                vals={"pos1":[0,0,0],"pos2":[1,2,3],"pri_axis1":[1,0,0],"sec_axis1":[0,1,0],"pri_axis2":[1,0,0],"sec_axis2":[0,1,0]}
+                if k=="pos1" and self.missing:raise AttributeError(k)
+                x,y,z=vals[k];return SimpleNamespace(x=x,y=y,z=z)
+        out,obs=f.resolve_anchor(I(),j)
+        self.assertEqual(out["aAnchorCm"],[0,0,0])
+        self.assertIsNone(j["aAnchorCm"])
+        with self.assertRaises(AttributeError):f.resolve_anchor(I(True),j)
+        with self.assertRaises(ValueError):f.resolve_anchor(I(),dict(j,bAnchorCm=[3,2,1]))
+    def test_missing_bindings_fail_before_assets(self):
+        with self.assertRaises(ValueError):f.pose_bindings(SimpleNamespace(AnimPoseExtensions=SimpleNamespace(),AnimPoseSpaces=SimpleNamespace()))
+    def test_b002_sample_identity_requires_exact_times(self):
+        bones={b:{} for b in ["pelvis","spine_05","foot_l","foot_r","calf_l","calf_r","thigh_l","thigh_r","hand_l","hand_r","lowerarm_l","lowerarm_r","upperarm_l","upperarm_r"]}
+        packet={"chooser":{"object":"/Game/Characters/UEFN_Mannequin/Animations/Ragdoll/CHT_GetUpMontages.CHT_GetUpMontages",
+            "authored_representative":{"montage":"/Game/AM_M_ragdoll_getup_roll_L.AM_M_ragdoll_getup_roll_L",
+                "segment":{"sequence":"/Game/M_ragdoll_getup_roll_L.M_ragdoll_getup_roll_L"},
+                "samples":[{"time_s":x,"bones":bones} for x in [0,1.25,2.5]]}}}
+        self.assertEqual(len(f.reuse_b002(packet)["samples"]),3)
+        packet["chooser"]["authored_representative"]["samples"][1]["time_s"]=1
+        with self.assertRaises(ValueError):f.reuse_b002(packet)
 
 if __name__ == "__main__":
     unittest.main()
