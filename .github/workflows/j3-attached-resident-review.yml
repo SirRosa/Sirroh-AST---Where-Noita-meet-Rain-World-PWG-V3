@@ -1,0 +1,34 @@
+name: J3 CP74 resident overhead review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3AttachedResidentReview/**'
+      - '.github/workflows/j3-attached-resident-review.yml'
+permissions:
+  contents: read
+jobs:
+  resident:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - run: git -C h-input rev-parse HEAD
+      - run: python Tools/GP-020/D/J3AttachedResidentReview/prepare.py j3-resident-build h-input/Tools/GP-020/D/HybridPendulum
+      - run: cmake -S Tools/GP-020/D/J3AttachedProfileReview -B j3-resident-build -DCMAKE_BUILD_TYPE=Debug "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build j3-resident-build --config Debug --target attached --parallel 2
+      - run: ctest --test-dir j3-resident-build -C Debug -V --output-on-failure
