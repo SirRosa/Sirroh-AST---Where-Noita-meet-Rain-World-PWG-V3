@@ -1,5 +1,10 @@
 #include "GP020MeasurementLibrary.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/ChildActorComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Animation/Skeleton.h"
+#include "Physics/Experimental/PhysScene_Chaos.h"
+#include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -43,6 +48,11 @@ constexpr const TCHAR* PayloadClass = TEXT("/Game/POIKit/Underground/Actors/BP_P
 constexpr const TCHAR* RigClass = TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C");
 constexpr const TCHAR* RigMesh = TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin");
 constexpr const TCHAR* RigAsset = TEXT("/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin");
+constexpr const TCHAR* RigSkeleton = TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin");
+constexpr const TCHAR* RigAnimClass = TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C");
+constexpr const TCHAR* RigTemplate = TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C:SkeletalMesh_GEN_VARIABLE");
+constexpr const TCHAR* InteractionClass = TEXT("/AST_InventorySystem/Blueprints/Actors/ChildItems/PullPushObject/BP_PullpushObject.BP_PullpushObject_C");
+constexpr const TCHAR* ParkourClass = TEXT("/AST_ParkourSystem/Blueprints/Actor/ParkourActor.ParkourActor_C");
 constexpr const TCHAR* Cube = TEXT("/Engine/BasicShapes/Cube.Cube");
 constexpr const TCHAR* Crate = TEXT("/Game/POIKit/Underground/Meshes/SM_Pushable_Crate.SM_Pushable_Crate");
 
@@ -92,6 +102,13 @@ struct Capture
         Root->SetBoolField(TEXT("solver_time_verified"),false);
         Root->SetBoolField(TEXT("force_free_proven"),false);
         Root->SetBoolField(TEXT("admission"),false);
+        Root->SetStringField(TEXT("filter_layout"),TEXT("UE5.8.1-56057345-Chaos.FShapeFilterData.Block64.Overlap64.Channel.Mask.Flags"));
+        Root->SetStringField(TEXT("body_phase"),TEXT("GT_EXTERNAL_SCENE_READ"));
+        Root->SetStringField(TEXT("joint_phase"),TEXT("SEPARATE_GT_CONSTRAINT_READ"));
+        Root->SetStringField(TEXT("pose_phase"),TEXT("GT_PRESENTATION_BEFORE_BODY_READ"));
+        Root->SetStringField(TEXT("coherence"),TEXT("NONCOHERENT_GROUPS_NO_SOLVER_STEP"));
+        Root->SetField(TEXT("solver_time_s"),MakeShared<FJsonValueNull>());
+        Root->SetField(TEXT("solver_dt_s"),MakeShared<FJsonValueNull>());
     }
     void Gap(const FString& Reason)
     {
@@ -117,12 +134,27 @@ bool ExactClass(const UObject* Object,const TCHAR* ClassPath)
 {
     return IsValid(Object) && Object->GetClass()->GetPathName()==ClassPath;
 }
+bool Token(const FString& Text)
+{
+    if(Text.IsEmpty()||Text.Len()>64)return false;
+    for(TCHAR Ch:Text)if(!((Ch>=TEXT('A')&&Ch<=TEXT('Z'))||(Ch>=TEXT('a')&&Ch<=TEXT('z'))||(Ch>=TEXT('0')&&Ch<=TEXT('9'))||Ch==TEXT('_')||Ch==TEXT('-')))return false;
+    return true;
+}
+bool RunIdentity(Capture& Out)
+{
+    FString Run,Nonce;
+    if(!FParse::Value(FCommandLine::Get(),TEXT("GP020MeasurementRun="),Run)||
+       !FParse::Value(FCommandLine::Get(),TEXT("GP020MeasurementNonce="),Nonce)||
+       !Token(Run)||!Token(Nonce)){Out.Gap(TEXT("RUN_IDENTITY_MISSING"));return false;}
+    Out.Root->SetStringField(TEXT("run"),Run);Out.Root->SetStringField(TEXT("nonce"),Nonce);
+    return true;
+}
 bool FixtureWorld(UWorld* W)
 {
     if(!IsInGameThread() || !IsValid(W) || W->WorldType!=EWorldType::PIE ||
        !FParse::Param(FCommandLine::Get(),TEXT("GP020Measurement")) ||
        FEngineVersion::Current().GetChangelist()!=56057345 ||
-       !W->GetPhysicsScene() || W->GetNetMode()!=NM_Standalone) return false;
+       !W->GetPhysicsScene() || !W->GetPhysicsScene()->GetSolver() || W->GetNetMode()!=NM_Standalone) return false;
     const FString P=W->GetPathName();
     // Exact fixture directory, bounded numeric PIE prefix, exact map/object.
     const FString Prefix=FString(Fixture)+TEXT("UEDPIE_");
@@ -156,6 +188,7 @@ struct Slot
     FBodyInstance* Root=nullptr;
     FPhysicsActorHandle Handle=nullptr;
     bool bRequired=false;
+    FString HandleId;
 };
 bool AddSlot(TArray<Slot>& Slots,UPrimitiveComponent* C,FName Bone,const FString& Id,bool bRequired,Capture& Out)
 {
@@ -186,6 +219,9 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     R->SetStringField(TEXT("bone"),X.Bone.ToString());
     const bool bValid=X.Handle && FPhysicsInterface::IsValid(X.Handle);
     R->SetBoolField(TEXT("valid_body"),bValid);
+    R->SetBoolField(TEXT("original_instance_present"),X.Original!=nullptr);
+    R->SetStringField(TEXT("body_instance_id"),X.Original?X.Id:FString());
+    if(X.Original)R->SetStringField(TEXT("original_body_setup"),Path(X.Original->GetBodySetup()));
     if(X.Original)
     {
         R->SetBoolField(TEXT("welded"),X.Original->WeldParent!=nullptr);
@@ -198,6 +234,12 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         R->SetArrayField(TEXT("component_response64"),Responses);
         Number(R,TEXT("body_config_linear_damping"),X.Original->LinearDamping);
         Number(R,TEXT("body_config_angular_damping"),X.Original->AngularDamping);
+        R->SetStringField(TEXT("body_profile"),X.Original->GetCollisionProfileName().ToString());
+        R->SetNumberField(TEXT("body_config_dof_mode"),int32(X.Original->DOFMode.GetValue()));
+        R->SetArrayField(TEXT("body_config_translation_locks"),{B(X.Original->bLockXTranslation),B(X.Original->bLockYTranslation),B(X.Original->bLockZTranslation)});
+        R->SetArrayField(TEXT("body_config_rotation_locks"),{B(X.Original->bLockXRotation),B(X.Original->bLockYRotation),B(X.Original->bLockZRotation)});
+        R->SetBoolField(TEXT("body_config_ccd"),X.Original->bUseCCD);
+        R->SetBoolField(TEXT("body_config_dof_constraint_present"),X.Original->DOFConstraint!=nullptr);
     }
     if(!bValid)
     {
@@ -210,8 +252,12 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     if(X.Original!=X.Root)Out.Gap(TEXT("WELDED_BODY_NOT_INDEPENDENT:")+X.Id);
     if(OriginalId(Slots,X.Root).IsEmpty())Out.Gap(TEXT("UNKNOWN_WELD_ROOT:")+X.Id);
     if(X.Root->GetPhysicsActor()!=X.Handle){Out.Gap(TEXT("HANDLE_DRIFT:")+X.Id);Out.Bodies.Add(O(R));return;}
-    R->SetStringField(TEXT("snapshot_handle_id"),OriginalId(Slots,X.Root));
+    R->SetStringField(TEXT("snapshot_handle_id"),X.HandleId);
     const auto H=X.Handle;
+    const auto& External=H->GetGameThreadAPI();
+    R->SetNumberField(TEXT("native_external_object_state"),int32(External.ObjectState()));
+    Number(R,TEXT("native_external_linear_ether_drag"),External.LinearEtherDrag());
+    Number(R,TEXT("native_external_angular_ether_drag"),External.AngularEtherDrag());
     const double Mass=FPhysicsInterface::GetMass_AssumesLocked(H);
     const FVector I=FPhysicsInterface::GetLocalInertiaTensor_AssumesLocked(H);
     Number(R,TEXT("mass_kg"),Mass);
@@ -230,7 +276,8 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     TArray<FPhysicsShapeHandle> Shapes;
     const int32 Count=X.Root->GetAllShapes_AssumesLocked(Shapes);
     A ShapeRows;
-    if(Count!=Shapes.Num()||Count<0||Count>MaxShapesPerBody||Out.ShapeCount+Count>MaxTotalShapes)
+    const int32 Limit=X.Bone.IsNone()?MaxShapesPerBody:8;
+    if(Count!=Shapes.Num()||Count<0||Count>Limit||Out.ShapeCount+Count>MaxTotalShapes)
     { Out.Gap(TEXT("SHAPE_CAP_OR_COUNT:")+X.Id);Out.Bodies.Add(O(R));return; }
     Out.ShapeCount+=Count;
     if(X.bRequired&&Count==0)Out.Gap(TEXT("NO_REQUIRED_SHAPES:")+X.Id);
@@ -239,11 +286,12 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         const auto& Shape=Shapes[Index];
         J Q=Obj();
         Q->SetNumberField(TEXT("index"),Index);
+        Q->SetStringField(TEXT("actual_actor_id"),X.HandleId);
         const FBodyInstance* Original=X.Root->GetOriginalBodyInstance(Shape);
         const FString Id=OriginalId(Slots,Original);
         Q->SetStringField(TEXT("original_body_id"),Id);
         if(Id.IsEmpty()||!Original)Out.Gap(TEXT("UNKNOWN_SHAPE_OWNER:")+X.Id);
-        if(!Shape.Shape){Out.Gap(TEXT("NULL_SHAPE:")+X.Id);ShapeRows.Add(O(Q));continue;}
+        if(!Shape.IsValid()||Shape.ActorRef!=H){Out.Gap(TEXT("NULL_OR_WRONG_SHAPE_ACTOR:")+X.Id);ShapeRows.Add(O(Q));continue;}
         const auto Combined=FPhysicsInterface::GetCombinedShapeFilterData(Shape);
         const auto& Filter=Combined.GetShapeFilterData();
         Q->SetBoolField(TEXT("filter_valid"),Filter.IsValid());
@@ -288,6 +336,16 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
         R->SetStringField(TEXT("attach_parent"),Path(X.Component->GetAttachParent()));
         R->SetNumberField(TEXT("children"),X.Component->GetNumChildrenComponents());
         R->SetNumberField(TEXT("collision_enabled"),int32(X.Component->GetCollisionEnabled()));
+        R->SetStringField(TEXT("collision_profile"),X.Component->GetCollisionProfileName().ToString());
+        TArray<UPrimitiveComponent*> OverlapComps;TArray<AActor*> OverlapActors;
+        X.Component->GetOverlappingComponents(OverlapComps);X.Component->GetOverlappingActors(OverlapActors);
+        R->SetNumberField(TEXT("overlap_component_count"),OverlapComps.Num());
+        R->SetNumberField(TEXT("overlap_actor_count"),OverlapActors.Num());
+        if(auto* Capsule=Cast<UCapsuleComponent>(X.Component))
+        {
+            Number(R,TEXT("capsule_radius_cm"),Capsule->GetScaledCapsuleRadius());
+            Number(R,TEXT("capsule_half_height_cm"),Capsule->GetScaledCapsuleHalfHeight());
+        }
         R->SetBoolField(TEXT("valid_physics_state"),X.Component->HasValidPhysicsState());
         R->SetStringField(TEXT("body_setup"),Path(X.Component->GetBodySetup()));
         R->SetBoolField(TEXT("component_tick"),X.Component->IsComponentTickEnabled());
@@ -301,11 +359,23 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
     // Same scene required for all valid roots; no nested per-body ExecuteRead.
     for(const Slot& X:Slots)if(X.Handle&&X.Root->GetPhysicsScene()!=W->GetPhysicsScene())
     {Out.Gap(TEXT("DIFFERENT_PHYSICS_SCENE:")+X.Id);return;}
-    TSet<FPhysicsActorHandle> Required;
-    for(const Slot& X:Slots)if(X.bRequired&&X.Handle)
+    TMap<FPhysicsActorHandle,FString> HandleIds;
+    TMap<FPhysicsActorHandle,const FBodyInstance*> HandleOwners;
+    for(Slot& X:Slots)if(X.Handle)
     {
-        if(Required.Contains(X.Handle)){Out.Gap(TEXT("REQUIRED_HANDLE_ALIAS"));return;}
-        Required.Add(X.Handle);
+        if(const FString* Existing=HandleIds.Find(X.Handle))
+        {
+            X.HandleId=*Existing;
+            if(HandleOwners.FindRef(X.Handle)!=X.Root)Out.Gap(TEXT("ACTUAL_HANDLE_ALIAS:")+X.Id);
+            // Any two requested independent slots resolving the same actual
+            // actor cannot count as two physical bodies.
+            if(X.bRequired)Out.Gap(TEXT("REQUIRED_HANDLE_ALIAS:")+X.Id);
+        }
+        else
+        {
+            X.HandleId=FString::Printf(TEXT("h%d"),HandleIds.Num());
+            HandleIds.Add(X.Handle,X.HandleId);HandleOwners.Add(X.Handle,X.Root);
+        }
     }
     const bool bLocked=FPhysicsCommand::ExecuteRead(W->GetPhysicsScene(),[&]()
     {
@@ -380,6 +450,7 @@ void ReadJoint(FConstraintInstance* Instance,const FString& Id,const FString& En
         Jt->SetNumberField(TEXT("angular_drive_force_mode"),int32(Settings.AngularDriveForceMode));
         Jt->SetBoolField(TEXT("projection_enabled"),Settings.bProjectionEnabled);
         Jt->SetBoolField(TEXT("mass_conditioning_enabled"),Settings.bMassConditioningEnabled);
+        Jt->SetBoolField(TEXT("shock_propagation_enabled"),Settings.bShockPropagationEnabled);
         Jt->SetBoolField(TEXT("linear_joint_solver"),Settings.bUseLinearSolver);
         Number(Jt,TEXT("parent_inverse_mass_scale"),Settings.ParentInvMassScale);
         Vec(Jt,TEXT("last_published_force_raw"),Output.Force);
@@ -440,6 +511,7 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
 {
     Capture Out(TEXT("PENDULUM"));
     if(!IsInGameThread()||!IsValid(Pendulum)||!IsValid(Payload)){Out.Gap(TEXT("GT_OR_ACTOR"));return Out.Finish();}
+    if(!RunIdentity(Out))return Out.Finish();
     UWorld* W=Pendulum->GetWorld();
     if(!FixtureWorld(W)||!ActorIdentity(Pendulum,W,PendulumClass)||!ActorIdentity(Payload,W,PayloadClass)||Pendulum==Payload)
     {Out.Gap(TEXT("FIXTURE_OR_ACTOR_IDENTITY"));return Out.Finish();}
@@ -464,6 +536,19 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
     };
     if(!Endpoints(AJoint,Rod,Anchor)||!Endpoints(PJoint,Rod,Bob))
     {Out.Gap(TEXT("PAIR_ENDPOINT_IDENTITY"));return Out.Finish();}
+    // Exact child actor component roster, not just child count/class.
+    const TCHAR* ChildSlots[]={TEXT("BackActor"),TEXT("FrontActor"),TEXT("RightActor"),TEXT("LeftActor"),
+        TEXT("ParkourActor2"),TEXT("ParkourActor"),TEXT("ParkourActor3"),TEXT("ParkourActor4")};
+    TSet<AActor*> ExactChildren;
+    for(int32 I=0;I<8;++I)
+    {
+        auto* CAC=OneComponent<UChildActorComponent>(Payload,ChildSlots[I]);
+        AActor* Child=CAC?CAC->GetChildActor():nullptr;
+        if(!CAC||!ActorIdentity(Child,W,I<4?InteractionClass:ParkourClass)||Child->GetParentComponent()!=CAC||
+           Child->GetParentActor()!=Payload||ExactChildren.Contains(Child))
+        {Out.Gap(TEXT("EXACT_CHILD_SLOT_OR_CLASS"));return Out.Finish();}
+        ExactChildren.Add(Child);
+    }
     TArray<AActor*> Actors={Pendulum,Payload},Children;
     Pendulum->GetAllChildActors(Children,true);Actors.Append(Children);Children.Reset();
     Payload->GetAllChildActors(Children,true);Actors.Append(Children);
@@ -475,6 +560,9 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
         Unique.Add(A0);
     }
     if(Unique.Num()!=10){Out.Gap(TEXT("OWNED_CLOSURE_COUNT"));return Out.Finish();}
+    for(AActor* Candidate:Unique)
+        if(Candidate!=Pendulum&&Candidate!=Payload&&!ExactChildren.Contains(Candidate))
+        {Out.Gap(TEXT("UNEXPECTED_CHILD_ACTOR"));return Out.Finish();}
     TArray<Slot> Slots;
     if(!AddSlot(Slots,Rod,NAME_None,TEXT("rod"),true,Out)||!AddSlot(Slots,Bob,NAME_None,TEXT("payload"),true,Out))return Out.Finish();
     // Only primitives of exact owned closure, no arbitrary actor capture.
@@ -485,6 +573,33 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
         {
             if(!IsValid(C)||C->GetOwner()!=Owner||C->GetWorld()!=W)
             {Out.Gap(TEXT("PRIMITIVE_OWNER_INVALID"));return Out.Finish();}
+            const FString Name=C->GetName();
+            const FString Cl=Path(C->GetClass());
+            bool bAllowed=false;
+            if(Owner==Pendulum)
+            {
+                bAllowed=(Name==TEXT("Anchor")&&Cl==TEXT("/Script/Engine.BoxComponent"));
+                for(int32 I=0;I<6;++I)bAllowed|=(Name==FString::Printf(TEXT("Link%d"),I)&&Cl==TEXT("/Script/Engine.StaticMeshComponent"));
+            }
+            else if(Owner==Payload)
+            {
+                bAllowed=(Cl==TEXT("/Script/Engine.BoxComponent")&&
+                    (Name==TEXT("ObjeBackTrigger")||Name==TEXT("ObjeFrontTrigger")||Name==TEXT("ObjeRightTrigger")||Name==TEXT("ObjeLeftTrigger")));
+            }
+            else if(ExactClass(Owner,InteractionClass))
+            {
+                bAllowed=(Name==TEXT("Sphere")&&Cl==TEXT("/Script/Engine.SphereComponent"))||
+                    (Name==TEXT("SkeletalMesh")&&Cl==TEXT("/Script/Engine.SkeletalMeshComponent"))||
+                    (Name==TEXT("StaticMesh")&&Cl==TEXT("/Script/Engine.StaticMeshComponent"))||
+                    (Name==TEXT("InteractionWidget")&&Cl==TEXT("/Script/UMG.WidgetComponent"));
+            }
+            else if(ExactClass(Owner,ParkourClass))
+            {
+                bAllowed=(Name==TEXT("Spline")&&Cl==TEXT("/Script/Engine.SplineComponent"))||
+                    ((Name==TEXT("NODE_AddSplineMeshComponent-0")||Name==TEXT("NODE_AddSplineMeshComponent-0_0"))&&Cl==TEXT("/Script/Engine.SplineMeshComponent"))||
+                    (Name==TEXT("POIMovableGrip")&&Cl==TEXT("/Script/Engine.BoxComponent"));
+            }
+            if(!bAllowed){Out.Gap(TEXT("UNEXPECTED_PRIMITIVE_SLOT"));return Out.Finish();}
             if(!AddSlot(Slots,C,NAME_None,Path(C),false,Out))return Out.Finish();
         }
     }
@@ -502,9 +617,22 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
 {
     Capture Out(TEXT("RIG"));
     if(!IsInGameThread()||!IsValid(Mesh)){Out.Gap(TEXT("GT_OR_MESH"));return Out.Finish();}
+    if(!RunIdentity(Out)||!FParse::Param(FCommandLine::Get(),TEXT("GP020MeasurementRig"))){Out.Gap(TEXT("RIG_SCOPE_NOT_ENABLED"));return Out.Finish();}
     UWorld* W=Mesh->GetWorld();AActor* Owner=Mesh->GetOwner();
     if(!FixtureWorld(W)||!ActorIdentity(Owner,W,RigClass)||Path(Mesh->GetSkeletalMeshAsset())!=RigMesh)
     {Out.Gap(TEXT("RIG_FIXTURE_OR_IDENTITY"));return Out.Finish();}
+    if(Path(Mesh->GetSkeletalMeshAsset()->GetSkeleton())!=RigSkeleton)
+    {Out.Gap(TEXT("RIG_SKELETON_IDENTITY"));return Out.Finish();}
+    bool bArchetype=false;
+    const UObject* Current=Mesh;
+    for(int32 I=0;I<8&&IsValid(Current);++I)
+    {
+        if(Path(Current)==RigTemplate){bArchetype=true;break;}
+        const UObject* Next=Current->GetArchetype();if(Next==Current)break;Current=Next;
+    }
+    if(!bArchetype){Out.Gap(TEXT("RIG_TEMPLATE_LINEAGE_UNPROVEN"));return Out.Finish();}
+    if(!Mesh->GetAnimInstance()||Path(Mesh->GetAnimInstance()->GetClass())!=RigAnimClass)
+    {Out.Gap(TEXT("RIG_ANIM_CLASS_IDENTITY"));return Out.Finish();}
     TArray<USkeletalMeshComponent*> Meshes;Owner->GetComponents<USkeletalMeshComponent>(Meshes);
     if(Meshes.Num()!=1||Meshes[0]!=Mesh){Out.Gap(TEXT("AMBIGUOUS_SKELETAL_COMPONENT"));return Out.Finish();}
     int32 Count=0;for(TActorIterator<AActor> It(W);It;++It)Count+=ExactClass(*It,RigClass)?1:0;
@@ -513,6 +641,8 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
     if(Path(Asset)!=RigAsset||Asset->SkeletalBodySetups.Num()!=23||Asset->ConstraintSetup.Num()!=22)
     {Out.Gap(TEXT("RIG_EFFECTIVE_ASSET_OR_COUNTS"));return Out.Finish();}
     Out.Root->SetStringField(TEXT("world"),Path(W));Out.Root->SetStringField(TEXT("pawn"),Path(Owner));Out.Root->SetStringField(TEXT("physics_asset"),Path(Asset));
+    Out.Root->SetStringField(TEXT("mesh"),Path(Mesh->GetSkeletalMeshAsset()));Out.Root->SetStringField(TEXT("skeleton"),RigSkeleton);
+    Out.Root->SetStringField(TEXT("mesh_template_verified"),RigTemplate);Out.Root->SetStringField(TEXT("animation_class"),RigAnimClass);
     TArray<Slot> Slots;A Pose;TArray<int32> Indices;
     for(const TCHAR* Bone:Bones)
     {
@@ -525,7 +655,8 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
     }
     Out.Root->SetArrayField(TEXT("rendered_pose"),Pose);
     // Capsule is separately identified, never counted in 23 skeletal bodies.
-    auto* Capsule=OneComponent<UPrimitiveComponent>(Owner,TEXT("Capsule"));
+    TArray<UCapsuleComponent*> Capsules;Owner->GetComponents<UCapsuleComponent>(Capsules);
+    auto* Capsule=Capsules.Num()==1?Capsules[0]:nullptr;
     if(!Capsule)Out.Gap(TEXT("RIG_CAPSULE_UNRESOLVED"));
     else AddSlot(Slots,Capsule,NAME_None,TEXT("capsule"),false,Out);
     ReadComponentsAndBodies(W,Slots,Out);
@@ -558,10 +689,10 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
         J Q=Obj();Q->SetStringField(TEXT("anim_instance_class"),Path(Anim->GetClass()));
         if(UAnimMontage* Montage=Anim->GetCurrentActiveMontage())
         {
-            Q->SetStringField(TEXT("first_active_montage"),Path(Montage));
-            Q->SetBoolField(TEXT("playing"),Anim->Montage_IsPlaying(Montage));
-            Number(Q,TEXT("position_s"),Anim->Montage_GetPosition(Montage));
-            Number(Q,TEXT("play_rate"),Anim->Montage_GetPlayRate(Montage));
+            // No arbitrary montage paths/actions: exact chooser row and
+            // asset mapping not yet reviewed for live capture.
+            Q->SetBoolField(TEXT("some_active_montage"),true);
+            Q->SetStringField(TEXT("action_status"),TEXT("UNAVAILABLE_NOT_WHITELISTED"));
         }
         Q->SetBoolField(TEXT("unique_action_or_root_motion_proven"),false);
         Out.Root->SetObjectField(TEXT("presentation_metadata"),Q);
