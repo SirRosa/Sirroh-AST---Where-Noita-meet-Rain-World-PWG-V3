@@ -449,13 +449,13 @@ class RigDiagnosticContractTests(unittest.TestCase):
         self.m=m;self.n=n
         bodies=[]
         for i,b in enumerate(self.spec["bodyIds"]):
-            aid="actor"+str(i)
-            shape={"id":"shape"+str(i),"actualActorId":aid,"originalOwnerId":aid,"geometryType":"CAPSULE",
+            aid="actor"+str(i);bid="body"+str(i)
+            shape={"id":"shape"+str(i),"actualActorId":aid,"originalOwnerId":bid,"geometryType":"CAPSULE",
                    "localFrame":m(self.frame),"geometry":m({"kind":"CAPSULE","dimensionsCm":[2,3]}),
                    "effectiveFilter":m({"objectType":1,"responses":[2]*64,"layout":"synthetic","queryWords":["0x00000000"],"simulationWords":["0x00000000"]}),
                    "flags":m({"query":True,"simulation":True}),"material":m({"friction":.5,"restitution":0}),
                    "boundsWorldCm":m({"min":[-1,-1,-1],"max":[1,1,1]})}
-            bodies.append(dict(b,state="SIMULATED",actorId=m(aid),weldParentId={"status":"NOT_APPLICABLE","value":None,"source":"synthetic","reason":"PROVEN_NO_WELD"},
+            bodies.append(dict(b,state="SIMULATED",actorId=m(aid),bodyInstanceId=m(bid),weldParentId={"status":"NOT_APPLICABLE","value":None,"source":"synthetic","reason":"PROVEN_NO_WELD"},
                 massKg=m(1),principalInertiaKgCm2=m([1,2,3]),massFrameWorld=m(self.frame),bodyFrameWorld=m(self.frame),
                 linearVelocityCmS=m([0,0,0]),angularVelocityRadS=m([0,0,0]),profile=m("synthetic"),
                 physicalProperties=m({"gravity":True,"linearDamping":.1,"angularDamping":.2,"dof":"synthetic"}),shapes=m([shape])))
@@ -463,12 +463,14 @@ class RigDiagnosticContractTests(unittest.TestCase):
         for i,j in enumerate(self.spec["constraintIds"]):
             axes=["X","Y","Z","Swing1","Swing2","Twist"]
             limits=[{"axis":x,"motion":"LOCKED","limit":None,"unit":"cm" if x in axes[:3] else "rad"} for x in axes]
-            drives={"mode":"synthetic","axes":[{"axis":x,"enabled":False,"unitReceipt":"synthetic"} for x in axes]}
+            drives={"angularMode":"SLERP","groups":[{"group":x,"positionEnabled":False,"velocityEnabled":False,"positionStrength":0,"velocityStrength":0,"maxForce":0,"unitReceipt":"synthetic"} for x in ("X","Y","Z","Swing","Twist","SLERP")],
+                    "linearPositionTargetCm":[0,0,0],"linearVelocityTargetCmS":[0,0,0],"angularOrientationTargetQuat":[0,0,0,1],"angularVelocityTargetRaw":[0,0,0],"angularVelocityUnitReceipt":"synthetic"}
             joints.append(dict(j,state="VALID_ACTIVE",instanceId=m("joint"+str(i)),actualActorIds=m([by[j["child"]],by[j["parent"]]]),
-               childLocalFrame=m(self.frame),parentLocalFrame=m(self.frame),profile=m("synthetic"),limits=m(limits),disableCollision=m(True),drives=m(drives)))
+               childLocalFrame=m(self.frame),parentLocalFrame=m(self.frame),profile=m("synthetic"),limits=m(limits),disableCollision=m(True),drives=m(drives),
+               solverFlags=m({"projection":False,"shockPropagation":False,"massConditioning":False}),appliedReaction=n()))
         pairs=[{"a":b["bone"],"b":c["bone"],"decision":"ALLOWED","source":"synthetic"} for i,b in enumerate(bodies) for c in bodies[i+1:]]
         self.p={"schema":"GP020-RIG-NORMALIZED-DIAGNOSTIC-v1","solverAdmission":False,"scope":"M1","identity":copy.deepcopy(self.id),"binding":copy.deepcopy(self.binding),
-                "timing":{"phase":"GT_SNAPSHOT","sequence":1,"resim":None,"solverFrame":None,"substep":None,"solverDtS":None,"solverTimeS":None,"phaseEvidenceSha256":None},
+                "timing":{"phase":"GT_SNAPSHOT","coherence":"COHERENT_EXTERNAL_SNAPSHOT","sequence":1,"resim":None,"solverFrame":None,"substep":None,"solverDtS":None,"solverTimeS":None,"phaseEvidenceSha256":None},
                 "overflow":False,"droppedSamples":0,"bodies":bodies,"constraints":joints,"pairDecisions":pairs,
                 "capsule":{"separate":True,"actorId":"capsule","state":m({"radiusCm":30,"halfHeightCm":86,"profile":"synthetic","simulation":False,"collisionEnabled":True,"worldFrame":self.frame})},
                 "contacts":n(),"pose":n(),"action":n()}
@@ -501,6 +503,18 @@ class RigDiagnosticContractTests(unittest.TestCase):
         self.assertFalse(self.check()["parameterFieldsComplete"])
     def test_game_time_not_solver_time(self):
         self.p["timing"]["solverDtS"]=.016
+        with self.assertRaises(ValueError):self.check()
+    def test_original_shape_owner_not_physics_actor(self):
+        b=self.p["bodies"][0];b["shapes"]["value"][0]["originalOwnerId"]=b["actorId"]["value"]
+        self.assertFalse(self.check()["parameterFieldsComplete"])
+    def test_noncoherent_receipt_not_coherent(self):
+        self.p["timing"]["coherence"]="NONCOHERENT"
+        self.assertTrue(self.check()["parameterFieldsComplete"])
+        self.assertFalse(self.check()["coherentParameterSnapshot"])
+    def test_drive_groups_and_invalid_reaction(self):
+        p=copy.deepcopy(self.p);p["constraints"][0]["drives"]["value"]["groups"][-1]["group"]="Swing1"
+        with self.assertRaises(ValueError):rd.validate(p,self.spec,self.expected)
+        j=self.p["constraints"][0];j["state"]="BROKEN";j["appliedReaction"]=self.m({"linearRaw":[0,0,0],"angularRaw":[0,0,0],"unitReceipt":"synthetic"})
         with self.assertRaises(ValueError):self.check()
     def test_capsule_separate_and_no_destructive_action(self):
         p=copy.deepcopy(self.p);p["capsule"]["actorId"]=p["bodies"][0]["actorId"]["value"]

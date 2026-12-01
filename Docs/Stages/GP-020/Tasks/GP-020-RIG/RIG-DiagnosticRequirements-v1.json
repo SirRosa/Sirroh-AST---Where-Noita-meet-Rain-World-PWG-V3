@@ -309,5 +309,11 @@
     "INVALID",
     "NOT_RUN"
   ],
-  "solverAdmission": false
+  "solverAdmission": false,
+  "commonReviewedContract": {
+    "commit": "ef8adca63ef0169d44edf3536169c3fd961b8dbe",
+    "blob": "c97b981afcf00ac6a39747bedfff911d7b3207b6",
+    "path": "Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/DEC018-SharedMeasurementContract.md"
+  },
+  "commonReview": "COMPATIBLE_DESIGN_WITH_EXPLICIT_NORMALIZATION_AND_UNSUPPORTED_GATES"
 }

@@ -61,12 +61,19 @@ def validate(packet,spec,expected):
             type(timing["resim"]) is bool and digest(timing["phaseEvidenceSha256"]),"actual clock proof fields")
     else:req(all(timing[k] is None for k in ("solverFrame","substep","solverDtS","solverTimeS","phaseEvidenceSha256")),"GT must not invent solver time")
     req(type(packet["overflow"]) is bool and type(packet["droppedSamples"]) is int and packet["droppedSamples"]>=0,"bounded output status")
+    req(timing["coherence"] in ("COHERENT_EXTERNAL_SNAPSHOT","COHERENT_COMPLETED_STEP","NONCOHERENT","UNKNOWN"),"coherence label")
+    if timing["phase"]=="POST_SOLVE_PROVEN":req(timing["coherence"]=="COHERENT_COMPLETED_STEP","completed step coherence")
+    if timing["phase"]=="GT_SNAPSHOT":req(timing["coherence"]!="COHERENT_COMPLETED_STEP","external snapshot not solver step")
     bodies={b["bone"]:b for b in packet["bodies"]};body_spec={b["bone"]:b["setup"] for b in spec["bodyIds"]}
     req(len(bodies)==len(packet["bodies"])==23 and set(bodies)==set(body_spec),"body ID closure")
-    unique=set();shape_ids=set();body_complete=0;aliases=[];missing=[]
+    unique=set();instances=set();shape_ids=set();body_complete=0;aliases=[];missing=[]
     for name,b in bodies.items():
         req(b["setup"]==body_spec[name] and b["state"] in ("SIMULATED","SLEEPING","KINEMATIC","ABSENT","INVALID","UNKNOWN"),"body identity/state")
         actor=field(b,"actorId",token)
+        instance=field(b,"bodyInstanceId",token)
+        if instance is not None:
+            req(instance not in instances,"duplicate logical BodyInstance identity")
+            instances.add(instance)
         weld=field(b,"weldParentId",token)
         # NOT_APPLICABLE explicitly means native check proved no weld.
         no_weld=b["weldParentId"]["status"]=="NOT_APPLICABLE" and b["weldParentId"]["reason"]=="PROVEN_NO_WELD"
@@ -74,7 +81,7 @@ def validate(packet,spec,expected):
         if actor is not None:
             if actor in unique:aliases.append(name)
             unique.add(actor)
-        if not valid:req(actor is None,"invalid body cannot claim actor identity")
+        if not valid:req(actor is None,"invalid body cannot claim valid actor identity")
         mass=field(b,"massKg",lambda x:finite(x) and x>0)
         principal=field(b,"principalInertiaKgCm2",lambda x:vec(x,3) and min(x)>0)
         mf=field(b,"massFrameWorld",lambda x:bool(frame(x)))
@@ -100,9 +107,9 @@ def validate(packet,spec,expected):
                 flags=field(s,"flags",lambda x:isinstance(x,dict) and type(x.get("query")) is bool and type(x.get("simulation")) is bool)
                 material=field(s,"material",lambda x:isinstance(x,dict) and finite(x.get("friction")) and x["friction"]>=0 and finite(x.get("restitution")) and x["restitution"]>=0)
                 bounds=field(s,"boundsWorldCm",lambda x:isinstance(x,dict) and vec(x.get("min"),3) and vec(x.get("max"),3) and all(lo<=hi for lo,hi in zip(x["min"],x["max"])))
-                shapes_ok=shapes_ok and s["originalOwnerId"]==actor and s["geometryType"]!="OTHER_UNSUPPORTED" and all(v is not None for v in (local,dims,filt,flags,material,bounds))
+                shapes_ok=shapes_ok and s["originalOwnerId"]==instance and s["geometryType"]!="OTHER_UNSUPPORTED" and all(v is not None for v in (local,dims,filt,flags,material,bounds))
         if not valid:req(all(v is None for v in (mass,principal,mf,bf,lv,av,shapes)),"invalid body cannot supply live numeric defaults")
-        if valid and no_weld and actor is not None and shapes_ok and all(v is not None for v in (mass,principal,mf,bf,lv,av,profile,props)):
+        if valid and no_weld and actor is not None and instance is not None and shapes_ok and all(v is not None for v in (mass,principal,mf,bf,lv,av,profile,props)):
             body_complete+=1
         else:missing.append("body:"+name)
     joints={j["template"]:j for j in packet["constraints"]};j_spec={j["template"]:j for j in spec["constraintIds"]}
@@ -122,12 +129,32 @@ def validate(packet,spec,expected):
                 x["unit"]==("cm" if x["axis"] in ("X","Y","Z") else "rad") for x in v)
         lim=field(j,"limits",limits)
         disable=field(j,"disableCollision",lambda x:type(x) is bool)
-        drives=field(j,"drives",lambda x:isinstance(x,dict) and bool(x.get("mode")) and isinstance(x.get("axes"),list) and len(x["axes"])==6 and
-            {d["axis"] for d in x["axes"]}=={"X","Y","Z","Swing1","Swing2","Twist"} and all(type(d["enabled"]) is bool and isinstance(d.get("unitReceipt"),str) and bool(d["unitReceipt"]) and
-            (all(finite(d[k]) for k in ("strength","damping","maxForce")) and min(d[k] for k in ("strength","damping","maxForce"))>=0 and "target" in d if d["enabled"] else True) for d in x["axes"]))
+        def drive_data(x):
+            if not isinstance(x,dict) or x.get("angularMode") not in ("SLERP","TWIST_AND_SWING"):return False
+            groups=x.get("groups")
+            if not isinstance(groups,list) or len(groups)!=6 or {d["group"] for d in groups}!={"X","Y","Z","Swing","Twist","SLERP"}:return False
+            for d in groups:
+                if not all(type(d.get(k)) is bool for k in ("positionEnabled","velocityEnabled")):return False
+                if not isinstance(d.get("unitReceipt"),str) or not d["unitReceipt"]:return False
+                # Preserve actual configured raw drive parameters including
+                # maxForce=0; zero's native semantics are source-dependent.
+                if not all(finite(d.get(k)) and d[k]>=0 for k in ("positionStrength","velocityStrength","maxForce")):return False
+            # Explicit native target vectors/rotation; distinguish configured
+            # flags from effective enabled group under angular mode.
+            q=x.get("angularOrientationTargetQuat")
+            return (vec(x.get("linearPositionTargetCm"),3) and vec(x.get("linearVelocityTargetCmS"),3) and
+                    vec(q,4) and abs(math.hypot(*q)-1)<1e-6 and vec(x.get("angularVelocityTargetRaw"),3) and
+                    isinstance(x.get("angularVelocityUnitReceipt"),str) and bool(x["angularVelocityUnitReceipt"]))
+        drives=field(j,"drives",drive_data)
+        flags=field(j,"solverFlags",lambda x:isinstance(x,dict) and type(x.get("projection")) is bool and
+                    type(x.get("shockPropagation")) is bool and type(x.get("massConditioning")) is bool)
+        force=field(j,"appliedReaction",lambda x:isinstance(x,dict) and vec(x.get("linearRaw"),3) and vec(x.get("angularRaw"),3) and
+                    isinstance(x.get("unitReceipt"),str) and bool(x["unitReceipt"]))
+        if j["state"] in ("ABSENT","TERMINATED","BROKEN","UNKNOWN"):
+            req(force is None,"invalid or unproved joint reaction cannot be interpreted as measured")
         expected_actors=[bodies[j[k]]["actorId"]["value"] for k in ("child","parent")]
         if endpoints is not None:req(endpoints==expected_actors and endpoints[0]!=endpoints[1],"live endpoints mismatch")
-        if j["state"]=="VALID_ACTIVE" and all(v is not None for v in (cid,endpoints,fa,fb,profile,lim,disable,drives)):joint_complete+=1
+        if j["state"]=="VALID_ACTIVE" and all(v is not None for v in (cid,endpoints,fa,fb,profile,lim,disable,drives,flags)):joint_complete+=1
         else:missing.append("constraint:"+name)
     pairs=packet["pairDecisions"];seen=set();pair_known=0
     for p in pairs:
@@ -153,6 +180,6 @@ def validate(packet,spec,expected):
     # This is normalized field completeness only; not scenario acceptance,
     # actual coherence proof, contact proof, MP parity, or live readiness.
     return {"bodyComplete":body_complete,"constraintComplete":joint_complete,"knownPairs":pair_known,
-            "aliasBodies":aliases,"missing":missing,"parameterFieldsComplete":complete,
+            "aliasBodies":aliases,"missing":missing,"parameterFieldsComplete":complete,"coherentParameterSnapshot":complete and timing["coherence"] in ("COHERENT_EXTERNAL_SNAPSHOT","COHERENT_COMPLETED_STEP"),
             "contactFieldMeasured":contact is not None,"poseFieldMeasured":pose is not None,"actionFieldMeasured":action is not None,
             "solverClockFieldsPresent":timing["phase"]=="POST_SOLVE_PROVEN","solverAdmission":False}
