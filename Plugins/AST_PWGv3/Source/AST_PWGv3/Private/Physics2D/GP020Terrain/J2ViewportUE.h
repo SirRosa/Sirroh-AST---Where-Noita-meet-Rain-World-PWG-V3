@@ -5,6 +5,15 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/Brush.h"
+#include "Engine/Volume.h"
+#include "EngineUtils.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/Pawn.h"
+#include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
 #include "Misc/FileHelper.h"
@@ -90,6 +99,55 @@ class FJ2ViewportProbe final {
         }catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
     }
 public:
+    // Runtime-only scene isolation, exclusively the authorized standalone
+    // fixture. Keep actual AST pawn/attachments, field owner and camera.
+    // No serialized actor, asset, second terrain, or editor-world mutation.
+    static bool PrepareScene(AActor& A){
+        FString Reason;
+        auto* W=A.GetWorld();
+        if(!IsInGameThread()||!W||W->WorldType!=EWorldType::Game||
+           A.GetNetMode()!=NM_Standalone||!A.HasAuthority()||
+           !APWGv3SandboxGameMode::IsIsolatedSandbox(W,Reason)||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"))||
+           !GEngine||!GEngine->GameViewport||GEngine->GameViewport->GetWorld()!=W)return false;
+        auto* PC=W->GetFirstPlayerController();
+        auto* Camera=PC?Cast<ACameraActor>(PC->GetViewTarget()):nullptr;
+        if(!PC||!PC->GetPawn()||!Camera||!Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))||!Camera->GetCameraComponent())return false;
+        int32 Hidden=0,Blocks=0;
+        for(TActorIterator<AActor> It(W);It;++It){
+            auto* Item=*It;
+            if(!IsValid(Item)||Item==&A||Item==Camera||Item->IsA<APawn>()||
+               Item->IsAttachedTo(PC->GetPawn())||Item->IsOwnedBy(PC->GetPawn()))continue;
+            if(auto* Block=Cast<APWGv3FixtureBlock>(Item)){
+                Block->SetFixtureActive(false);
+                if(Block->IsFixtureActive())return false;
+                ++Blocks;
+            }else{
+                // Existing placed scene meshes/brushes only. Preserve volume,
+                // light, controller, gameplay service and actual pawn actors.
+                if(Item->IsA<AVolume>()||(!Item->IsA<AStaticMeshActor>()&&
+                    !Item->IsA<ABrush>()&&!Item->FindComponentByClass<UStaticMeshComponent>()))continue;
+                Item->SetActorHiddenInGame(true);Item->SetActorEnableCollision(false);
+                if(!Item->IsHidden()||Item->GetActorEnableCollision())return false;
+                ++Hidden;
+                UE_LOG(LogTemp,Display,TEXT("J2_SCENE_EXCLUDED actor=%s class=%s"),*Item->GetName(),*Item->GetClass()->GetName());
+            }
+        }
+        // Fixed projection covers both 1280cm owners and the air witnesses.
+        // Disable scene post-processing only on this actual game viewport:
+        // the A3 unlit texture remains the sole terrain color source.
+        auto* C=Camera->GetCameraComponent();
+        Camera->SetActorLocationAndRotation(FVector(0,2000,440),FRotator(0,-90,0));
+        C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(2680);
+        C->SetAspectRatio(16.f/9.f);C->bConstrainAspectRatio=false;
+        C->PostProcessBlendWeight=0.f;
+        auto& Flags=GEngine->GameViewport->EngineShowFlags;
+        Flags.SetPostProcessing(false);Flags.SetTonemapper(false);Flags.SetEyeAdaptation(false);
+        Flags.SetFog(false);Flags.SetAtmosphere(false);Flags.SetBloom(false);
+        PC->SetViewTarget(Camera);
+        UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
+        return true;
+    }
     FJ2ViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
     ~FJ2ViewportProbe(){Unbind();} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
