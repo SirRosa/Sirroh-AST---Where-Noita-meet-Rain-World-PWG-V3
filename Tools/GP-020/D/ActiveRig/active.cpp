@@ -1,4 +1,6 @@
 #include "RigBoundary32.h"
+#include "AuthorityReceipt32.h"
+#include "TerrainBoundary32.h"
 #include <iostream>
 #include <chrono>
 #include <limits>
@@ -34,7 +36,7 @@ static bool activeCase(){
     stale=cmd;++stale.completed.pawnGeneration;
     check("wrong pawn generation rejected",!rig.advanceActive(stale,true,ev,sample)&&w.stateHash()==hash);
     const auto peerStart=w.pose(k(3));const auto native=clock.nextNative();
-    float peakTorque=0,peakWork=0,peakReaction=0,peakJoint=0,peakProp=0,peakRelative=0,minError=1.1f,penetration=0;
+    float peakTorque=0,peakWork=0,peakReaction=0,peakJoint=0,peakProp=0,peakRelative=0,minError=1.1f,penetration=0,propImpulse=0,propDeltaX=0,firstRelative=0;
     int floorContacts=0,propContacts=0;double sumWork=0;std::vector<double> times;
     bool stepOK=true,bindings=true,barrier=true,peerReceipt=true;
     for(int i=0;i<120;++i){
@@ -65,22 +67,24 @@ static bool activeCase(){
             peakRelative=std::max(peakRelative,std::max(std::abs(ra),std::abs(rb)));
             minError=std::min(minError,std::abs(.6f-ra)+std::abs(-.5f-rb));}
         for(size_t j=0;j<probes.size();++j){
-            if(j%2){propContacts+=probes[j].contact.points;peakProp=std::max(peakProp,probes[j].peakSpeedB);}
+            if(j%2){propContacts+=probes[j].contact.points;peakProp=std::max(peakProp,probes[j].peakSpeedB);propImpulse+=probes[j].contact.impulse;if(probes[j].contact.points)propDeltaX=std::max(propDeltaX,std::abs(w.pose(k(4)).v.x+75));}
             else floorContacts+=probes[j].contact.points;
             penetration=std::min(penetration,probes[j].contact.minSepCm);
         }
-        if(i==0){auto h=w.stateHash();check("duplicate completed stamp rejected without extra step",!rig.advanceActive(c,true,ev,sample)&&w.stateHash()==h);}
+        if(i==0){firstRelative=relative(*parts,0);auto h=w.stateHash();check("duplicate completed stamp rejected without extra step",!rig.advanceActive(c,true,ev,sample)&&w.stateHash()==h);}
     }
     std::sort(times.begin(),times.end());
     std::cout<<"ACTIVE peak_torque_Nm="<<peakTorque<<" peak_abs_work_bound_J="<<peakWork<<" cumulative_work_bound_J="<<sumWork
              <<" peak_internal_reaction_error_kgm2s="<<peakReaction<<" peak_joint_cm="<<peakJoint<<" peak_relative_rad="<<peakRelative
              <<" min_target_error_rad="<<minError<<" floor_contacts="<<floorContacts<<" prop_contacts="<<propContacts
-             <<" prop_peak_speed_cm_s="<<peakProp<<" min_separation_cm="<<penetration<<" step_p50_us="<<times[times.size()/2]
+             <<" prop_peak_speed_cm_s="<<peakProp<<" prop_normal_impulse_Ns="<<propImpulse<<" prop_peak_contact_delta_vx_cm_s="<<propDeltaX<<" first_relative_rad="<<firstRelative<<" min_separation_cm="<<penetration<<" step_p50_us="<<times[times.size()/2]
              <<" step_p95_us="<<times[times.size()*95/100]<<" step_p99_us="<<times[times.size()*99/100]<<" history_bytes="<<w.historyBytes()<<"\n";
     check("actual relative pose responds toward animation intent",peakRelative>.15f&&minError<.95f);
     check("finite torque and absolute work per pair",peakTorque>0&&peakTorque<=100.001f&&peakWork>0&&peakWork<=2.00001f);
     check("equal opposite actual native angular impulses",peakReaction<.001f);
     check("actual floor and dynamic prop contacts",floorContacts>0&&propContacts>0&&peakProp>0);
+    check("actual prop receives contact impulse and changes horizontal velocity",propImpulse>0&&propDeltaX>5);
+    check("target response on first airborne action tick",firstRelative>.001f);
     check("joint closure bounded during active action",peakJoint<8&&bindings);
     check("penetration bounded in contact fixture",penetration>-8);
     check("one tick through existing coordinator and peer command preserved",stepOK&&peerReceipt&&clock.nextNative()==native+120);
@@ -139,6 +143,83 @@ static bool groundRecovery(){
     check("physical grounded recovery and retry reached",blocked&&recovered);
     return blocked&&recovered;
 }
+static bool receiptCase(EntryProfile profile){
+    World w(9,4,8*1024*1024,61);
+    if(!w.segment(k(1),{-5000,0},{5000,0})||!w.capsule(k(2),{0,500},30,80,80)||
+       !w.capsule(k(3),{800,85},30,80,80)||!w.setPawn(k(2))||!w.setPawn(k(3)))return false;
+    Session session(w,9,{k(2),k(3)});Coordinator clock(session,9,500);
+    RigBoundary rig(clock,256,1,k(2));std::vector<Event> ev;
+    auto s=rig.member();if(!s||!rig.enterRig(s->stamp,true,ev,false,profile))return false;
+    s=rig.member();if(!s)return false;
+    topology::Registry reg;reg.geometryRevision=1;reg.originId=1;reg.terrain={k(1)};
+    reg.bodies={k(3),s->links[0],s->links[1],s->links[2]};reg.joints={s->joints[0],s->joints[1]};
+    reg.groups={{4,topology::Assembly::PassiveRig,s->links,s->joints}};
+    reg.members={{256,1,{},4,{},0},{257,1,k(3),0,{k(3),0,0,false},0}};
+    auto seed=topology::AuthorityReceipt::capture(clock,reg,256);
+    if(profile==EntryProfile::LegacyFixture){
+        ActiveSample sample;auto h=w.stateHash();
+        check("legacy passive receipt is supported",bool(seed));
+        check("legacy wire-capable fixture rejects active intent",!rig.advanceActive(action(*s,.6f,-.5f),true,ev,sample)&&w.stateHash()==h);
+        return bool(seed);
+    }
+    check("limited active fixture refuses passive authority receipt",!seed);
+    ActiveSample sample;
+    if(!rig.advanceActive(action(*s,.6f,-.5f),true,ev,sample))return false;
+    check("actual driven state still refuses passive authority receipt",!topology::AuthorityReceipt::capture(clock,reg,256));
+    return !seed;
+}
+static bool fieldRecovery(){
+    namespace f=pwg::field;
+    f::Config cfg;cfg.world=1;cfg.generatorVersion=1;cfg.side=128;cfg.cellCmNumerator=10;
+    auto reg=f::Registry::create({{0,0,0,0,0,0,0,false},{1,1,1,1000,1,0,0,true}});
+    if(!reg)return false;
+    f::Chunks chunks;
+    for(int z=-2;z<=1;++z)for(int x=-1;x<=2;++x){
+        f::Key c{x,z};std::vector<f::MaterialId> cells(128*128);
+        if(z==-1&&(x==0||x==1))for(int i=0;i<128;++i)cells[127*128+i]=1;
+        auto chunk=f::Chunk::create({c,1,1},128,std::move(cells),*reg);
+        if(!chunk)return false;chunks.emplace(c,chunk);
+    }
+    auto field=f::FieldStore::create(cfg,reg,std::move(chunks));if(!field)return false;
+    World w(9,4,16*1024*1024,121);
+    if(!w.capsule(k(1),{1280,80.3f},30,80,80)||!w.capsule(k(2),{400,80.3f},30,80,80)||
+       !w.circle(k(3),{1315,210},8,5)||!w.setPawn(k(1))||!w.setPawn(k(2)))return false;
+    Session session(w,9,{k(1),k(2)});Coordinator clock(session,9,500);
+    terrain::Boundary terrain(clock,*field,{{0,0},1,2});
+    std::vector<Event> ev;
+    auto init=field->prepare(field->read(),1,1,{},{{0,-1},{1,-1},{0,0},{1,0}});
+    if(init.error!=f::PublishError::None||!terrain.install(init.prepared,1,ev))return false;
+    RigBoundary rig(clock,256,1,k(1),&terrain);auto s=rig.member();
+    if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::StandingFixture))return false;
+    int contacts=0;bool blocked=false;
+    for(int i=0;i<100;++i){
+        if(!clock.advance(clock.nextNative(),ev))return false;
+        auto now=rig.member();auto parts=rig.actual();if(!now||!parts)return false;
+        auto mass=massState(*now,*parts);if(!mass)return false;
+        for(auto id:terrain.collisionKeys())contacts+=w.pair(now->links[0],id).points;
+        auto prop=w.pose(k(3));
+        if(!blocked&&prop.p.z>85&&prop.p.z<120){
+            auto h=w.stateHash();
+            blocked=!rig.recoverCapsule(now->stamp,true,.1,ev)&&w.stateHash()==h&&rig.member()==now;
+            check("live canonical field obstruction leaves rig intact",blocked);
+            if(!blocked)return false;
+        }
+        if(blocked&&prop.p.z<18){
+            auto h=w.stateHash();
+            check("current canonical occupancy accepts exact recovery candidate",terrain.clearAabb(w,now->stamp,mass->center,{now->radius,now->halfHeight}));
+            check("canonical recovery rollback restores solver and stamp",!rig.recoverCapsule(now->stamp,true,.1,ev,true)&&w.stateHash()==h&&rig.member()==now);
+            if(!rig.recoverCapsule(now->stamp,true,.1,ev))return false;
+            auto cap=rig.member();if(!cap)return false;
+            const auto pose=w.pose(cap->capsule);
+            check("grounded seam recovery preserves COM without relocation",contacts>0&&std::abs(pose.p.x-mass->center.x)<.01f&&std::abs(pose.p.z-mass->center.z)<.01f);
+            for(int j=0;j<10;++j)if(!clock.advance(clock.nextNative(),ev))return false;
+            check("recovered capsule and unrelated peer supported by canonical contour",terrain.owns(w,w.ground(cap->capsule).support)&&terrain.owns(w,w.ground(k(2)).support));
+            std::cout<<"FIELD_RECOVERY floor_contacts="<<contacts<<" recovered_x_cm="<<pose.p.x<<" recovered_z_cm="<<pose.p.z<<"\n";
+            return true;
+        }
+    }
+    return false;
+}
 int main(){
     auto q=planImpulse({.9f,500,30,120,0},0,0,1);
     check("zero work budget yields zero impulse",q&&q->impulse==0);
@@ -147,5 +228,8 @@ int main(){
     check("out-of-envelope animation target fails closed",!planImpulse({1,100,10,120,3},0,0,1));
     check("active scenario reached end",activeCase());
     check("ground scenario reached end",groundRecovery());
+    check("legacy receipt scope reached end",receiptCase(EntryProfile::LegacyFixture));
+    check("active receipt scope reached end",receiptCase(EntryProfile::StandingFixture));
+    check("canonical field recovery scenario reached end",fieldRecovery());
     std::cout<<"ACTIVE_RIG_RESULT "<<total-fail<<"/"<<total<<" PASS\n";return fail?1:0;
 }

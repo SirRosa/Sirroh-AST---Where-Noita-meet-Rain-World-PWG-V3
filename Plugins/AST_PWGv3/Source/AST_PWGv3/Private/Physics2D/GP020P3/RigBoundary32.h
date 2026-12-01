@@ -186,7 +186,14 @@ public:
         for(size_t i=0;i<2;++i){
             auto* rec=w.find(s->joints[i]);
             if(!rec||rec->a!=s->links[i]||rec->b!=s->links[i+1]||
-               !b2Joint_IsValid(rec->joint)||b2RevoluteJoint_IsMotorEnabled(rec->joint))return false;
+               !b2Joint_IsValid(rec->joint)||b2Joint_GetType(rec->joint)!=b2_revoluteJoint||
+               b2RevoluteJoint_IsMotorEnabled(rec->joint)||b2RevoluteJoint_IsSpringEnabled(rec->joint)||
+               !b2RevoluteJoint_IsLimitEnabled(rec->joint)||
+               std::abs(b2RevoluteJoint_GetLowerLimit(rec->joint)+1.1f)>.0001f||
+               std::abs(b2RevoluteJoint_GetUpperLimit(rec->joint)-1.1f)>.0001f)return false;
+            // Deliberately only the opt-in limited fixture. Current authority
+            // receipt rejects limited joints, so active state cannot escape
+            // through the existing passive schema with missing command history.
             const auto rel=std::remainder((*parts)[i+1].pose.angle-(*parts)[i].pose.angle,6.283185307179586f);
             auto q=planImpulse(cmd.targets[i],rel,omega[i+1]-omega[i],1/inertia[i]+1/inertia[i+1]);
             if(!q)return false;
