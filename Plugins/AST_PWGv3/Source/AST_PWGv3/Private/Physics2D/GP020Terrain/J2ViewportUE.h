@@ -46,7 +46,7 @@ class FJ2ViewportProbe final {
             if(!PC.ProjectWorldLocationToScreen(FVector(W.x,0,W.z),Screen,false)||
                !FMath::IsFinite(Screen.X)||!FMath::IsFinite(Screen.Y)||Screen.X<0||Screen.Y<0||
                Screen.X>=P.width||Screen.Y>=P.height)return {};
-            P.points[I]={FMath::RoundToInt(Screen.X),FMath::RoundToInt(Screen.Y)};
+            P.points[I]={int(FMath::RoundToInt(Screen.X)),int(FMath::RoundToInt(Screen.Y))};
         }
         return V::valid(P)?std::optional<Plan>(P):std::nullopt;
     }
