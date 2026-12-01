@@ -1,0 +1,165 @@
+// D-owned client coordinator. Template permits compiling the D-only seam
+// before importing A's reviewed implementation. Concrete instantiation uses
+// A::J3ReplicaOwner, A::J1RenderOwner, A::J3FieldCodec::Lease.
+#pragma once
+#include "J3ClientDomain32.h"
+#include "JointBoundary32.h"
+namespace d32::terrain::j3 {
+template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease>
+class ReplicaDomain final {
+    using Clock=std::chrono::steady_clock;
+    const uint64_t recipient_;
+    std::unique_ptr<ReplicaOwner> field_;
+    std::unique_ptr<ReplicaRenderer> renderer_;
+    std::unique_ptr<ClientDomain> active_,prepared_;
+    std::shared_ptr<const GeometryClosure> closure_,stagedClosure_;
+    std::unique_ptr<j::RenderToken> token_;
+    VerifiedLease verified_;
+    wire::Bytes receipt_;
+    uint64_t serial_=0,viewportSerial_=0;
+    Clock::time_point deadline_{};
+    std::optional<viewport::Receipt> display_;
+    bool closed_=false,waitingDisplay_=false,allowMock_=false;
+    FieldInstall stagedKind_=FieldInstall::Snapshot;
+    void discard()noexcept{
+        if(token_)renderer_->discard(*token_);
+        token_.reset();if(field_)field_->discard();
+        prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+    }
+    void close()noexcept{
+        discard();closed_=true;waitingDisplay_=false;
+        if(active_)active_->closeForCutover();
+    }
+    InstalledField installed()const noexcept{
+        InstalledField f;f.closure=closure_;
+        if(!field_||!closure_||closed_)return f;
+        f.committedRoot=field_->committedRoot();
+        auto o=renderer_->observeCommitted();auto b=closure_->bound();
+        if(o.code!=j::Code::Ok||!o.committed||*o.committed!=b->id)return f;
+        if((allowMock_&&o.evidence==j::RenderEvidence::PortableMock)||
+           (o.evidence==j::RenderEvidence::DisplayedFrame&&o.displayedFrame)||
+           (o.evidence==j::RenderEvidence::ResourcesReady&&display_&&viewport::matches(*display_,{b,o.submittedFrame})))
+            f.observedRender=b;
+        return f;
+    }
+public:
+    ReplicaDomain(uint64_t recipient,std::unique_ptr<ReplicaRenderer> renderer,bool portableMock=false):
+        recipient_(recipient),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient)),allowMock_(portableMock){
+        if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
+    }
+    ~ReplicaDomain(){discard();}
+    bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
+    bool busy()const noexcept{return bool(verified_)||waitingDisplay_;}
+    bool interactive()const noexcept{return healthy()&&!busy()&&active_->ready()&&installed().coherent();}
+    j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
+    j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
+    // New network geometry closes the old game path immediately. Receipt may
+    // arrive before field bytes. Only one bounded verified transition retained.
+    void suspend()noexcept{active_->closeForCutover();}
+    j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster,FieldInstall kind){
+        if(!healthy())return j::Code::Poisoned;
+        if(busy())return j::Code::Busy;
+        suspend();
+        try{
+            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::MaxPacket)return j::Code::Invalid;
+            auto next=GeometryClosure::verify(v->bound());
+            if(!next)return j::Code::Invalid;
+            auto replacement=active_->prepareCutover(topologyBytes,roster,next,kind);
+            if(!replacement)return j::Code::Stale;
+            if(!field_){
+                if(kind!=FieldInstall::Snapshot)return j::Code::Stale;
+                field_=ReplicaOwner::create(v,allowMock_);
+                if(!field_)return j::Code::Invalid;
+            }
+            auto c=field_->stage(v);
+            if(c!=j::Code::Ok){if(!field_->committedRoot())field_.reset();return c;}
+            auto render=renderer_->stageReplica(v,field_->expectedLocal());
+            if(render.code!=j::Code::Ok||!render.token){
+                if(render.token)renderer_->discard(*render.token);
+                field_->discard();if(!field_->committedRoot())field_.reset();
+                return render.code==j::Code::Ok?j::Code::Invalid:render.code;
+            }
+            token_=std::move(render.token);prepared_=std::move(replacement);stagedClosure_=std::move(next);
+            verified_=std::move(v);stagedKind_=kind;receipt_.assign(topologyBytes.begin(),topologyBytes.end());
+            deadline_=Clock::now()+std::chrono::seconds(10);
+            return j::Code::Pending;
+        }catch(...){discard();if(field_&&!field_->committedRoot())field_.reset();return j::Code::Invalid;}
+    }
+    j::Code pump(const Roster& roster){
+        if(!healthy())return j::Code::Poisoned;
+        try{
+            auto retire=renderer_->pollRetirement();
+            if(retire!=j::Code::Ok&&retire!=j::Code::Pending&&retire!=j::Code::NotReady){close();return j::Code::Poisoned;}
+            if(waitingDisplay_){
+                auto local=installed();
+                if(local.coherent()&&active_->openCutover(roster,local)){waitingDisplay_=false;return j::Code::Ok;}
+                if(Clock::now()>=deadline_){close();return j::Code::Poisoned;}
+                return j::Code::Pending;
+            }
+            if(!verified_)return retire;
+            if(Clock::now()>=deadline_){discard();if(!field_->committedRoot())field_.reset();return j::Code::Cancelled;}
+            auto ready=renderer_->pollReady(*token_);
+            if(ready==j::Code::Pending||ready==j::Code::NotReady)return j::Code::Pending;
+            auto reject=[&](j::Code c){discard();if(field_&&!field_->committedRoot())field_.reset();return c;};
+            if(ready!=j::Code::Ok)return reject(ready);
+            const auto b=stagedClosure_->bound();
+            const auto* packet=prepared_->authority();
+            if(!packet||!matchesRoster(packet->seed,roster,recipient_)||
+               field_->stagedBound()!=b||serial_==UINT64_MAX)return reject(j::Code::Stale);
+            auto permit=j::CoordinatorAccess::permit(b->id,field_->expectedLocal(),++serial_);
+            auto seal=renderer_->seal(*token_,permit,b);
+            if(seal.code!=j::Code::Ok){j::CoordinatorAccess::close(permit);return reject(seal.code);}
+            const auto& seed=packet->seed;
+            auto receipts=j::CoordinatorAccess::ready(b,seal.receipt,
+                {b,serial_,seed.epoch,seed.revision,seed.high,seed.segments.size(),
+                    seed.segments.size()+seed.bodies.size()+seed.joints.size()},
+                {b,serial_,seed.segments.size(),b->source->invalidated.size()});
+            auto c=field_->seal(permit,receipts);
+            if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);return reject(c);}
+            c=field_->commit(permit);
+            if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);if(!field_->healthy()){close();return j::Code::Poisoned;}return reject(c);}
+            // CAS succeeded. Only no-fail pointer moves and sealed renderer
+            // publication remain. Never rollback canonical field after CAS.
+            active_.swap(prepared_);closure_.swap(stagedClosure_);display_.reset();
+            const bool published=renderer_->publishCommitted(*token_,b);
+            j::CoordinatorAccess::close(permit);
+            token_.reset();prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+            if(!published){close();return j::Code::Poisoned;}
+            waitingDisplay_=true;deadline_=Clock::now()+std::chrono::seconds(15);
+            return j::Code::Pending;
+        }catch(...){close();return j::Code::Poisoned;}
+    }
+    // Same exact measured witness as J2; no synthetic ResourcesReady success.
+    std::optional<viewport::Target> viewportTarget()const noexcept{
+        if(!healthy()||!waitingDisplay_||!closure_)return {};
+        auto o=renderer_->observeCommitted();auto b=closure_->bound();
+        if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||
+           !o.committed||*o.committed!=b->id||!o.submittedFrame)return {};
+        return viewport::Target{b,o.submittedFrame};
+    }
+    bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
+        uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
+        auto current=viewportTarget();
+        if(!current||!viewport::same(*current,target)||serial<=viewportSerial_||
+           requestFrame<=target.submitted||captureFrame<requestFrame)return false;
+        auto layout=viewport::layout(target.bound,bottom,thickness,half);if(!layout)return false;
+        viewportSerial_=serial;auto result=viewport::validatePixels(plan,layout->removed,pixels);
+        if(!result.pass)return false;
+        display_=viewport::Receipt{target,captureFrame,serial,result};return true;
+    }
+    Receive receive(std::span<const uint8_t> b,const Roster& roster){
+        if(!healthy()||busy())return Receive::WaitingGeometry;
+        auto f=installed();f.kind=FieldInstall::Snapshot;
+        return active_->receive(b,roster,f);
+    }
+    const topology::Seed* gameplay(const Roster& roster){
+        if(!healthy()||busy())return nullptr;
+        return active_->gameplay(roster,installed());
+    }
+    bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&active_->advance(input,roster,installed());}
+    bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
+        return !busy()&&healthy()&&active_->restoreLocal(frame,stamp,roster,installed());
+    }
+    ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()?active_->ground(key,roster,installed()):ContactView{};}
+};
+} // namespace d32::terrain::j3
