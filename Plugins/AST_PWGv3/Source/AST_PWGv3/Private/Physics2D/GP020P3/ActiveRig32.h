@@ -7,9 +7,12 @@ namespace d32::p3 {
 struct DriveTarget {
     float angle=0,kp=0,kd=0,maxTorque=0,maxWork=0; // rad, Nm/rad, Nms/rad, Nm, joules/tick
 };
+// Explicit authority-only fixture action envelope. Ordinary animation drive is unchanged.
+enum class DriveEnvelope : uint8_t { Animation, GetUp };
 struct ActiveCommand {
     Stamp completed{}; // actual epoch, tick, topology rev, player, generation, transition seq
     std::array<DriveTarget,2> targets{};
+    DriveEnvelope envelope=DriveEnvelope::Animation;
 };
 struct ActiveSample {
     std::array<float,2> impulses{},torques{},workBounds{};
@@ -17,6 +20,9 @@ struct ActiveSample {
 };
 inline constexpr double activeDt=1.0/60.0;
 inline constexpr float activeTargetLimit=.9f,activeTorqueLimit=120.f,activeWorkLimit=3.f;
+// Short get-up fixture: 80 kg * 9.81 m/s² * ~0.5 m lever ≈ 392 Nm.
+// This is an experimental maximum, NOT an AST/native actuator descriptor.
+inline constexpr float getUpTargetLimit=1.05f,getUpTorqueLimit=400.f,getUpWorkLimit=12.f;
 // Sampled from the authored animation (not from the solved presentation).
 // X/Z direction vectors are in one measured, facing-normalized frame. Bind
 // offsets remove the actual skeleton's rest orientation. Y is not simulated.
@@ -43,10 +49,12 @@ inline std::optional<AnimationTargets> projectAnimation(const std::array<XZ,3>& 
 }
 struct PlannedImpulse {float impulse=0,workBound=0;};
 inline std::optional<PlannedImpulse> planImpulse(const DriveTarget& t,float relativeAngle,
-    double relativeOmega,double invInertia) {
-    if(!std::isfinite(t.angle)||std::abs(t.angle)>activeTargetLimit||
-       !std::isfinite(t.maxTorque)||t.maxTorque<0||t.maxTorque>activeTorqueLimit||
-       !std::isfinite(t.maxWork)||t.maxWork<0||t.maxWork>activeWorkLimit||
+    double relativeOmega,double invInertia,DriveEnvelope envelope=DriveEnvelope::Animation) {
+    if(envelope!=DriveEnvelope::Animation&&envelope!=DriveEnvelope::GetUp)return {};
+    const bool rise=envelope==DriveEnvelope::GetUp;
+    if(!std::isfinite(t.angle)||std::abs(t.angle)>(rise?getUpTargetLimit:activeTargetLimit)||
+       !std::isfinite(t.maxTorque)||t.maxTorque<0||t.maxTorque>(rise?getUpTorqueLimit:activeTorqueLimit)||
+       !std::isfinite(t.maxWork)||t.maxWork<0||t.maxWork>(rise?getUpWorkLimit:activeWorkLimit)||
        !std::isfinite(relativeOmega)||std::abs(relativeOmega)>100||
        !std::isfinite(invInertia)||invInertia<=0)return {};
     auto tau=motor(relativeAngle,float(relativeOmega),t.angle,t.kp,t.kd,t.maxTorque);

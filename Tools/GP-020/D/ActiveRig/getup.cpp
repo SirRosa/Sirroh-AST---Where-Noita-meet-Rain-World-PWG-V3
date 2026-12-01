@@ -13,10 +13,10 @@ using namespace d32;using namespace d32::p3;
 namespace f=pwg::field;
 static Key k(uint64_t id){return {9,id};}
 using Path=std::vector<int>;
-static constexpr int phaseTicks=12, depth=16, width=20;
-static constexpr std::array<float,3> targets{-.9f,0,.9f};
+static constexpr int phaseTicks=8, depth=24, width=24;
+static constexpr std::array<float,3> targets{-getUpTargetLimit,0,getUpTargetLimit};
 static ActiveCommand action(const State& s,int code){
-    return {s.stamp,{{{targets[code/3],220,18,120,3},{targets[code%3],220,18,120,3}}}};
+    return {s.stamp,{{{targets[code/3],900,35,getUpTorqueLimit,getUpWorkLimit},{targets[code%3],900,35,getUpTorqueLimit,getUpWorkLimit}}},DriveEnvelope::GetUp};
 }
 struct Result {
     bool valid=false,recovered=false,blocked=false;
@@ -112,7 +112,7 @@ static Result trial(const Path& path,bool verbose=false){
                     for(auto j:now->joints)out.recovered&=!w.valid(j);
                     for(int t=0;t<10;++t)if(!clock.advance(clock.nextNative(),ev))return out;
                     out.recovered&=terrain.owns(w,w.ground(cap->capsule).support)&&terrain.owns(w,w.ground(k(2)).support);
-                    out.valid=out.recovered&&out.peakTorque<=120.001f&&out.peakWork<=3.00001f&&out.peakReaction<.001f&&out.peakJoint<8&&out.pen>-8;
+                    out.valid=out.recovered&&out.peakTorque<=getUpTorqueLimit+.001f&&out.peakWork<=getUpWorkLimit+.0001f&&out.peakReaction<.001f&&out.peakJoint<8&&out.pen>-8;
                     return out;
                 }
             }
@@ -121,8 +121,8 @@ static Result trial(const Path& path,bool verbose=false){
     }
     // A real height/orientation objective, with modest rising momentum term;
     // no solver state changes. Diversity by actual angular pose below.
-    out.score=out.z-12*out.angle+.075f*std::clamp(out.vz,-180.f,180.f)-.5f*out.omega;
-    out.valid=out.peakTorque<=120.001f&&out.peakWork<=3.00001f&&out.peakReaction<.001f&&out.peakJoint<8&&out.pen>-8;
+    out.score=out.z-12*out.angle+.12f*std::clamp(out.vz,-180.f,180.f)-.25f*out.omega;
+    out.valid=out.peakTorque<=getUpTorqueLimit+.001f&&out.peakWork<=getUpWorkLimit+.0001f&&out.peakReaction<.001f&&out.peakJoint<8&&out.pen>-8;
     return out;
 }
 static void print(const Result& r){

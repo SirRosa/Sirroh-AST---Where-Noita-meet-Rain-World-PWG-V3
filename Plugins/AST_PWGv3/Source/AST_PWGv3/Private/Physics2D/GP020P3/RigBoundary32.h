@@ -195,7 +195,7 @@ public:
             // receipt rejects limited joints, so active state cannot escape
             // through the existing passive schema with missing command history.
             const auto rel=std::remainder((*parts)[i+1].pose.angle-(*parts)[i].pose.angle,6.283185307179586f);
-            auto q=planImpulse(cmd.targets[i],rel,omega[i+1]-omega[i],1/inertia[i]+1/inertia[i+1]);
+            auto q=planImpulse(cmd.targets[i],rel,omega[i+1]-omega[i],1/inertia[i]+1/inertia[i+1],cmd.envelope);
             if(!q)return false;
             next.impulses[i]=q->impulse;next.torques[i]=float(q->impulse/activeDt);next.workBounds[i]=q->workBound;
             omega[i]-=q->impulse/inertia[i];omega[i+1]+=q->impulse/inertia[i+1];
