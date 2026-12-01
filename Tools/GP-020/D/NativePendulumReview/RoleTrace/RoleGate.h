@@ -14,7 +14,13 @@ enum class Kind : uint8_t { Actor, Inert, Root, Trigger, Grip };
 enum class Collision : uint8_t { None, Query, Physics };
 enum class QueryUse : uint8_t { Inspect, LocalPredict, AuthorityCandidate };
 enum class ClientActionPolicy : uint8_t { Unreviewed, AuthorityOnlyChildren, MirroredChildren };
-constexpr uint32_t Pawn=1u<<2, PhysicsBody=1u<<5, Parkour=1u<<17;
+// UE 5.8.1 CL56057345 has 64 collision channels. Never narrow masks
+// or treat missing upper channels as Ignore. This remains a portable oracle.
+using ChannelMask = uint64_t;
+enum class FilterLayout : uint8_t { Unverified, UE58_Channel64 };
+constexpr uint32_t ChannelCount=64;
+constexpr ChannelMask AllChannels=~ChannelMask{0};
+constexpr ChannelMask Pawn=ChannelMask{1}<<2, PhysicsBody=ChannelMask{1}<<5, Parkour=ChannelMask{1}<<17;
 constexpr std::array<const char*,4> Directions{"back","front","right","left"};
 struct Stamp {
     uint64_t epoch=0,revision=0,frame=0,owner=0;
@@ -24,8 +30,8 @@ struct SpecPart {
     // Stable logical SCS slot, not process-local actor name or NetGUID.
     std::string slot,parent,exactClass,templateFingerprint;
     Kind kind=Kind::Inert;
-    uint8_t objectChannel=0;
-    uint32_t blocks=0, overlaps=0;
+    uint32_t objectChannel=0;
+    ChannelMask blocks=0, overlaps=0;
     bool generateOverlap=false;
     // localAuthority is an observed UE actor role, not the domain authority.
     bool localAuthority=false;
@@ -36,6 +42,9 @@ struct ObservedPart {
     Collision collision=Collision::None;
     bool nativeSim=false, nativeConstraint=false, movementWriter=false,
          nativeIntent=false, legacyCallback=false, registeredBeforeGuard=false;
+    // Full observed configured response coverage, not inferred from a setter.
+    // Actual effective per-shape/owner closure remains a separate Permit gate.
+    ChannelMask observedChannels=0;
 };
 struct RoleSpec {
     Role role=Role::Authority;
@@ -43,26 +52,28 @@ struct RoleSpec {
     std::string approvedClass, immutablePolicyDigest;
     ClientActionPolicy clientActionPolicy=ClientActionPolicy::Unreviewed;
     std::vector<SpecPart> parts;
+    FilterLayout filterLayout=FilterLayout::Unverified;
 };
 struct RoleObservation {
     Role role=Role::Authority;
     uint64_t version=0,owner=0;
     std::string actualClass, immutablePolicyDigest;
     std::vector<ObservedPart> parts;
+    FilterLayout filterLayout=FilterLayout::Unverified;
 };
 // The external roles can intentionally differ, but each must exactly match its
 // independently reviewed manifest. Local-authority parkour children never grant
 // a remote peer authority over the gameplay body. A client omission is not
 // inferred to be safe merely because native B001 observed it.
 inline bool validSpec(const RoleSpec& s){
-    if(!s.version||!s.owner||s.approvedClass.empty()||s.immutablePolicyDigest.empty()||
+    if(s.filterLayout!=FilterLayout::UE58_Channel64||!s.version||!s.owner||s.approvedClass.empty()||s.immutablePolicyDigest.empty()||
        s.parts.empty()||s.parts.size()>128||
        (s.role!=Role::Authority&&s.role!=Role::Proxy)||
        (s.clientActionPolicy!=ClientActionPolicy::AuthorityOnlyChildren&&s.clientActionPolicy!=ClientActionPolicy::MirroredChildren))return false;
     std::set<std::string> seen,triggers,grips;size_t roots=0;std::set<std::string> top;
     for(const auto& p:s.parts){
         if(p.slot.empty()||p.exactClass.empty()||p.templateFingerprint.empty()||
-           p.objectChannel>=32||!seen.insert(p.slot).second||
+           p.objectChannel>=ChannelCount||!seen.insert(p.slot).second||
            (p.blocks&p.overlaps))return false;
         if(p.parent.empty()){
             if(p.kind!=Kind::Actor||(p.slot!="payload"&&p.slot!="pendulum")||
@@ -112,13 +123,13 @@ inline bool validSpec(const RoleSpec& s){
     return true;
 }
 inline bool stageMatches(const RoleSpec& s,const RoleObservation& o){
-    if(!validSpec(s)||s.role!=o.role||s.version!=o.version||s.owner!=o.owner||
+    if(!validSpec(s)||s.filterLayout!=o.filterLayout||s.role!=o.role||s.version!=o.version||s.owner!=o.owner||
        s.approvedClass!=o.actualClass||s.immutablePolicyDigest!=o.immutablePolicyDigest||
        s.parts.size()!=o.parts.size())return false;
     // Canonical parent-first manifest; order is checked, never accepted on counts alone.
     for(size_t i=0;i<s.parts.size();++i){
         auto& p=o.parts[i];
-        if(!(p.identityAndFilter==s.parts[i])||p.collision!=Collision::None||
+        if(p.observedChannels!=AllChannels||!(p.identityAndFilter==s.parts[i])||p.collision!=Collision::None||
            p.nativeSim||p.nativeConstraint||p.movementWriter||p.nativeIntent||
            p.legacyCallback||p.registeredBeforeGuard)return false;
     }
