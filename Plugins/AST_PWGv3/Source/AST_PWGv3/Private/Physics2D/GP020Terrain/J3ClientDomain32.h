@@ -83,7 +83,7 @@ public:
         const auto& id=bound_->id;
         if(p.geometry!=stamp_||p.seed.epoch!=id.content.request.domainEpoch||
            p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
-           uint64_t(p.seed.nativeOrigin)+id.activationTick!=uint64_t(id.nativeOutputFrame)||
+           uint64_t(p.seed.nativeOrigin)+id.activationTick-1!=uint64_t(id.nativeOutputFrame)||
            p.seed.segments.size()!=runs_.size())return false;
         // Exact geometry bijection independent of received app IDs. Stable ID
         // transitions are separately checked by existing wire::Gate.
@@ -133,7 +133,7 @@ class ClientDomain final {
     wire::Gate gate_;
     std::unique_ptr<topology::FrozenDomain> world_;
     std::shared_ptr<const GeometryClosure> geometry_;
-    struct Pending{wire::GeometryStamp stamp;uint64_t revision=0,frame=0;};
+    struct Pending{wire::GeometryStamp stamp;uint64_t revision=0,frame=0,epoch=0,origin=0;int64_t nativeOrigin=-1;};
     std::optional<Pending> pending_;
     bool blocked_=true;
     uint64_t recipient_=0;
@@ -146,11 +146,14 @@ class ClientDomain final {
     }
     bool remember(const wire::Packet& p){
         if(pending_){
-            if(p.seed.geometryRevision<pending_->revision||p.seed.frame<pending_->frame)return false;
+            if(p.geometry.world!=pending_->stamp.world||p.geometry.fieldEpoch!=pending_->stamp.fieldEpoch||
+               p.geometry.originChunkX!=pending_->stamp.originChunkX||p.geometry.originChunkZ!=pending_->stamp.originChunkZ||
+               p.seed.epoch!=pending_->epoch||p.seed.originId!=pending_->origin||p.seed.nativeOrigin!=pending_->nativeOrigin||
+               p.seed.geometryRevision<pending_->revision||p.seed.frame<pending_->frame)return false;
             if(p.seed.geometryRevision==pending_->revision&&p.geometry!=pending_->stamp)return false;
             if(p.seed.geometryRevision>pending_->revision&&p.geometry.transaction<=pending_->stamp.transaction)return false;
         }
-        pending_=Pending{p.geometry,p.seed.geometryRevision,p.seed.frame};blocked_=true;return true;
+        pending_=Pending{p.geometry,p.seed.geometryRevision,p.seed.frame,p.seed.epoch,p.seed.originId,p.seed.nativeOrigin};blocked_=true;return true;
     }
 public:
     explicit ClientDomain(uint64_t recipient):recipient_(recipient){}
