@@ -44,7 +44,8 @@ int main(){
     f::Edit left{base->chunks().at({0,-1})->stamp(),{}},right{base->chunks().at({1,-1})->stamp(),{}};
     for(uint16_t i=108;i<128;++i)left.cells.push_back({i,127,0});
     for(uint16_t i=0;i<20;++i)right.cells.push_back({i,127,0});
-    const auto at=world.tick(),rev=world.rev(),hash=world.stateHash(),history=world.historyCount(),native=clock.nextNative();
+    const auto at=world.tick(),rev=world.rev(),hash=world.stateHash();
+    const auto history=world.historyCount();const auto native=clock.nextNative();
     auto edit=field->prepare(base,2,at+1,{left,right});
     check("actual edit has both owners and halos rebuilt",edit.error==f::PublishError::None&&edit.prepared.preview()->derived({0,-1})!=base->derived({0,-1})&&edit.prepared.preview()->derived({1,-1})!=base->derived({1,-1}));
     auto oldEvents=events;
