@@ -85,11 +85,18 @@ for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07
         lo=min(x[2] for x in host_native);hi=max(x[2] for x in host_native)
         for k,vs in aprows.items():
             if k[:2] not in ids or not lo<=int(k[2])<=hi or k not in hc:continue
+            vs=[v for v in vs if v["seed_frame"]==hc[k]["seed_frame"] and v["base_ms"]==hc[k]["base_ms"]]
+            if not vs:continue
             errs.append(dist(vs[-1],hc[k]));first.append(dist(vs[0],hc[k]))
             nr=[v for v in vs if v["resim"]=="0"]
             if nr:nonresim.append(dist(nr[-1],hc[k]))
-    phase.update(ap_same_native_last_cm=stats(errs),ap_same_native_first_cm=stats(first),ap_same_native_nonresim_cm=stats(nonresim),sp_wall_time_root_error_cm=stats(sp_wall_error),sp_interp_to_age_frames_lower_bound=stats(sp_age))
+    phase.update(ap_same_native_last_cm=stats(errs),ap_same_native_first_cm=stats(first),ap_same_native_nonresim_cm=stats(nonresim),sp_wall_time_root_error_cm=stats(sp_wall_error),sp_observed_nonnegative_native_frame_gap=stats(sp_age))
     rec=[x for x in logs["client"]["GP020D4_RECONCILE"] if x["_time"] is not None and begin<=x["_time"]<=end]
     phase["reconcile"]=dict(n=len(rec),old=sum(int(x["old"]) for x in rec),actual=sum(int(x["actual"]) for x in rec),eligible=sum(int(x["eligible"]) for x in rec),masks=dict(collections.Counter(x["mask"] for x in rec)))
+    pairs=collections.defaultdict(list)
+    for x in logs["host"]["GP020D32_PAIR"]:
+        if x["_time"] is not None and begin<=x["_time"]<=end and int(x["points"])>0:
+            pairs[x["epoch"]+":"+x["a"]+":"+x["b"]].append(x)
+    phase["authority_contact_pairs"]={k:dict(rows=len(v),impulse_ns_max=max(float(x["impulse_ns"]) for x in v),min_sep_cm=min(float(x["min_sep_cm"]) for x in v)) for k,v in pairs.items()}
     out["phases"][label]=phase
 print(json.dumps(out,indent=2))
