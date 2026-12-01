@@ -7,6 +7,7 @@
 class UMoverComponent;
 class APawn;
 class FJsonObject;
+namespace d32::terrain::j3 { class ExactReceiptInbox; }
 
 // Native Mover sync data: carry and clock survive prediction rollback.
 USTRUCT()
@@ -58,6 +59,7 @@ struct FPWGv3D32SyncState : public FMoverDataStructBase
     bool bColdReseed=false; // local diagnostic only
     int32 LocalResyncTicks=0; // local NP history; not a new physics frame or wire data
     int32 J3LastAuthorityFrame=0; // local-only receipt horizon, never serialized
+    TWeakPtr<d32::terrain::j3::ExactReceiptInbox> J3ExactInbox; // bound to this actual local AP, never serialized
     UPROPERTY() int32 GeometryRevision=1;
     UPROPERTY() int32 Epoch=0;
     UPROPERTY() int32 Frame=0;
