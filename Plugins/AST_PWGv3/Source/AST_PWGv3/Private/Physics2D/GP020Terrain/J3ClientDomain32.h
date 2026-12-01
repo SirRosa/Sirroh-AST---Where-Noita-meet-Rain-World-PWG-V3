@@ -102,9 +102,9 @@ public:
 };
 // Exact identity from the admitted server roster / actual local AST descriptor.
 // Never fill this trusted contract from the unverified physics packet itself.
-inline bool matchesRoster(const topology::Seed& s,const Roster& r,uint64_t recipient){
-    if(!recipient||s.ownPlayer!=recipient||s.members.size()!=2||s.bodies.size()!=2||
-       !s.joints.empty()||!s.groups.empty()||r[0].player==r[1].player||r[0].capsule==r[1].capsule)return false;
+inline bool matchesParticipants(const topology::Seed& s,std::span<const Participant> r,uint64_t recipient){
+    if(!recipient||s.ownPlayer!=recipient||r.empty()||r.size()>2||s.members.size()!=r.size()||s.bodies.size()!=r.size()||
+       !s.joints.empty()||!s.groups.empty()||(r.size()==2&&(r[0].player==r[1].player||r[0].capsule==r[1].capsule)))return false;
     // Actual Box2D float metre/cm and density/mass round trips need the
     // existing AST descriptor tolerance (0.01 cm/kg). Identity, revision,
     // topology shape and canonical terrain run coordinates remain exact.
@@ -120,6 +120,9 @@ inline bool matchesRoster(const topology::Seed& s,const Roster& r,uint64_t recip
     }
     return own;
 }
+// Client admission is still strictly two actual members. The one-member
+// descriptor is used only by the authenticated surviving authority.
+inline bool matchesRoster(const topology::Seed& s,const Roster& r,uint64_t recipient){return matchesParticipants(s,r,recipient);}
 enum class Receive {Rejected,WaitingGeometry,NeedSnapshot,Duplicate,Reused,Restored,Reseeded};
 // The owner provides the *actual* local field current root and exact rendered
 // bound lease after its publication/witness. ResourcesReady alone is NOT
