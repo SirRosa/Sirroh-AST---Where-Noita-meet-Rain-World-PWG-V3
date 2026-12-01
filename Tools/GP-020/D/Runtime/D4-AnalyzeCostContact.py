@@ -32,10 +32,11 @@ for role in ("host","client"):
                 v=vals(line);v["_time"]=logtime(line);tags[tag].append(v)
                 break
     logs[role]=tags
+    logs[role]["interp_ensures"]=[line for line in lines if "Ensure condition failed: ToFrame == INDEX_NONE" in line]
     logs[role]["denials"]=[line for line in lines if re.search(r"GP020(?:D32)?_DENY|GP020D32_RESOLVE_DENY|GP020_RESOLVE_FAIL",line)]
 mp=(run/"mp.stdout").read_text(encoding="utf-8-sig",errors="replace").splitlines()
 final=next((json.loads(x[6:]) for x in reversed(mp) if x.startswith("final ")),{})
-out={"run":a.run,"tested_commit":final.get("commit"),"build":final.get("build"),"failure":final.get("failure"),"results":[{k:v for k,v in x.items() if k not in ("host","client")} for x in final.get("results",[])],"preinput":logs["client"]["GP020D4_PREINPUT"],"denials":{r:len(logs[r]["denials"]) for r in logs},"epoch":{},"phases":{}}
+out={"run":a.run,"tested_commit":final.get("commit"),"build":final.get("build"),"failure":final.get("failure"),"results":[{k:v for k,v in x.items() if k not in ("host","client")} for x in final.get("results",[])],"preinput":logs["client"]["GP020D4_PREINPUT"],"denials":{r:len(logs[r]["denials"]) for r in logs},"interp_ensures":{r:len(logs[r]["interp_ensures"]) for r in logs},"epoch":{},"phases":{}}
 for ep in sorted({int(x["epoch"]) for x in logs["client"]["GP020D4_RECONCILE"] if "epoch" in x}):
     rec=[x for x in logs["client"]["GP020D4_RECONCILE"] if int(x["epoch"])==ep]
     pred=[x for x in logs["client"]["GP020D4_COST"] if x.get("phase")=="predict" and int(x["epoch"])==ep]
@@ -49,7 +50,7 @@ aprows=collections.defaultdict(list)
 for x in logs["client"]["GP020D32_COMMIT"]:
     if x["role"]=="2":aprows[(x["seed_epoch"],x["player_id"],x["native_frame"])].append(x)
 def dist(a,b):return math.dist([float(a[k]) for k in ("x","y","z")],[float(b[k]) for k in ("x","y","z")])
-for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07-post-reset-release"):
+for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07-post-reset-release","06-host-remote-motion","07-host-release","09-client-opposes-host","10-client-release"):
     paths=list(froot.rglob(label+".jsonl"))
     if len(paths)!=1:
         out["phases"][label]={"files":len(paths)};continue
@@ -64,7 +65,7 @@ for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07
             duration=m[-1]["np_observation_monotonic_s"]-m[0]["np_observation_monotonic_s"]
             if duration>0 and all(y[k]>=x[k] for x,y in zip(m,m[1:]) for k in ("net_in_total_bytes","net_out_total_bytes")):
                 phase[key+"_net"]=dict(duration_s=duration,in_bytes=m[-1]["net_in_total_bytes"]-m[0]["net_in_total_bytes"],out_bytes=m[-1]["net_out_total_bytes"]-m[0]["net_out_total_bytes"])
-    host_native=[];sp_age=[];sp_wall_error=[];sp_seed_gap=[];sp_view_seed_mismatch=[]
+    host_native=[];sp_age=[];sp_wall_error=[];sp_seed_gap=[];sp_view_seed_mismatch=[];sp_seed_pose_error=[];sp_visual_root_gap=[];sp_seed_reverse=0;sp_prev={};sp_ring_overrun=[];sp_wall_rows=[]
     for row in rows:
         h,c=dyn(row["h"]),dyn(row["c"])
         hg={str(x["player_id"]):x for x in h.get("actual_roots",[])}
@@ -72,7 +73,12 @@ for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07
             y=hg.get(str(x["player_id"]))
             if not y:continue
             if x["role"]==1:
-                sp_wall_error.append(dist(x,y))
+                skew=abs(utc(row["h"]["utc"])-utc(row["c"]["utc"]))
+                if skew<=.25:
+                    sp_wall_error.append(dist(x,y))
+                    sp_wall_rows.append(dict(t=row["t"],skew_s=skew,authority_x=y["x"],remote_x=x["x"],error_cm=dist(x,y)))
+                if all(k in x for k in ("visual_x","visual_y","visual_z")):
+                    sp_visual_root_gap.append(math.dist([x[k] for k in ("x","y","z")],[x["visual_"+k] for k in ("x","y","z")]))
                 interp=c.get("np_global",{}).get("interp_to_frame",-1)
                 vf=y.get("np_view_frame",-1)
                 if interp>=0 and vf>=interp:sp_age.append(vf-interp)
@@ -84,7 +90,17 @@ for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07
                     # SP view and payload seed are separate clocks; do not infer true age from view alone.
                     if vf>=0 and x.get("np_view_frame",-1)>=0:
                         origin=vf-hs["seed_world_frame"]
-                        sp_view_seed_mismatch.append(origin+cs["seed_world_frame"]-x["np_view_frame"])
+                        native=origin+cs["seed_world_frame"]
+                        sp_view_seed_mismatch.append(native-x["np_view_frame"])
+                        key=(str(cs["seed_epoch"]),str(x["player_id"]),str(native))
+                        if key in hc and hc[key]["seed_frame"]==str(cs["seed_world_frame"]):
+                            sp_seed_pose_error.append(dist(cs,hc[key]))
+                    pid=str(x["player_id"])
+                    old=sp_prev.get(pid)
+                    if old and old[0]==cs["seed_epoch"] and cs["seed_world_frame"]<old[1]:sp_seed_reverse+=1
+                    sp_prev[pid]=(cs["seed_epoch"],cs["seed_world_frame"])
+                recv=c.get("np_global",{}).get("latest_recv_sp_global_frame",-1)
+                if recv>=0 and interp>=0:sp_ring_overrun.append(recv-interp)
             if x["role"]==2:
                 v=x.get("np_pending_sync",{})
                 if "seed_epoch" in v and "np_view_frame" in x:host_native.append((str(v["seed_epoch"]),str(x["player_id"]),int(x["np_view_frame"])))
@@ -99,7 +115,7 @@ for label in ("02-before-disconnect","05-post-reset","06-post-reset-contact","07
             errs.append(dist(vs[-1],hc[k]));first.append(dist(vs[0],hc[k]))
             nr=[v for v in vs if v["resim"]=="0"]
             if nr:nonresim.append(dist(nr[-1],hc[k]))
-    phase.update(ap_same_native_last_cm=stats(errs),ap_same_native_first_cm=stats(first),ap_same_native_nonresim_cm=stats(nonresim),sp_wall_time_root_error_cm=stats(sp_wall_error),sp_observed_nonnegative_native_frame_gap=stats(sp_age),sp_presentation_seed_world_frame_gap=stats(sp_seed_gap),sp_payload_native_minus_view_frames=stats(sp_view_seed_mismatch))
+    phase.update(ap_same_native_last_cm=stats(errs),ap_same_native_first_cm=stats(first),ap_same_native_nonresim_cm=stats(nonresim),sp_wall_time_root_error_cm=stats(sp_wall_error),sp_observed_nonnegative_native_frame_gap=stats(sp_age),sp_presentation_seed_world_frame_gap=stats(sp_seed_gap),sp_payload_native_minus_view_frames=stats(sp_view_seed_mismatch),sp_seed_matched_pose_error_cm=stats(sp_seed_pose_error),sp_visual_root_gap_cm=stats(sp_visual_root_gap),sp_seed_reverse_count=sp_seed_reverse,sp_latest_recv_minus_interp_frames=stats(sp_ring_overrun),sp_wall_rows=sp_wall_rows)
     rec=[x for x in logs["client"]["GP020D4_RECONCILE"] if x["_time"] is not None and begin<=x["_time"]<=end]
     phase["reconcile"]=dict(n=len(rec),old=sum(int(x["old"]) for x in rec),actual=sum(int(x["actual"]) for x in rec),eligible=sum(int(x["eligible"]) for x in rec),masks=dict(collections.Counter(x["mask"] for x in rec)))
     pred=[x for x in logs["client"]["GP020D4_COST"] if x.get("phase")=="predict" and x["_time"] is not None and begin<=x["_time"]<=end]
