@@ -347,6 +347,7 @@ APWGv3DynamicPlayground::APWGv3DynamicPlayground(){
 }
 bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DNativeRef"))&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
 bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"));}
+bool APWGv3DynamicPlayground::J3Requested(){return J1Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));}
 bool APWGv3DynamicPlayground::J1Interactive()const{
 #if PWGV3_WITH_BOX2D32
     return bActive&&Physics&&Physics->Joint&&Physics->Joint->interactive();
