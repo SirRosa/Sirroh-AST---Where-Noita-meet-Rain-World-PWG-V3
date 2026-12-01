@@ -1,3 +1,5 @@
+**HISTORICAL EVIDENCE — not current instructions.** Current assignment and policy: [GP021-D4-Takeover](../../Coordination/GP021-D4-Takeover.md), [main](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/tree/75e105c965b7979b02140890d8f23d44a4236fa3). D2/D3 are superseded; no numeric test resource limits or user idle check for background runs. Original unmodified report at f7f28685964f378e1adafd61102342fb61981bab.
+
 # GP-020-D3 — checkpoint 01
 2026-12-01 | PARTIAL / PYTHON_ENV_PASS / ASTRA_DIAGNOSTIC_BUILD_PASS / LIFECYCLE_NOT_RUN
 Authority: main 45d4a128eca7f7c8847acae31953c63855028d09, ASTRA.md, GP-020-DetailedPlan.md, GP-020-Progress.md, GP021-Astra-Reset-Handoff.md. D3 sole integrator; no GP-030, no main merge.

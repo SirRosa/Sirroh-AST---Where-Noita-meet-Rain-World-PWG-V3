@@ -1,3 +1,5 @@
+**HISTORICAL EVIDENCE — not current instructions.** Current assignment and policy: [GP021-D4-Takeover](../../Coordination/GP021-D4-Takeover.md), [main](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/tree/75e105c965b7979b02140890d8f23d44a4236fa3). D2/D3 are superseded; no numeric test resource limits or user idle check for background runs. Original unmodified report at f7f28685964f378e1adafd61102342fb61981bab.
+
 # GP-020-D2 — final executor report and D3 handoff
 **Disposition: HANDOFF_READY / P1_RUNTIME_SCOPED / P2_PARTIAL / USER_VISUAL_PASS_SCOPED.**
 Recipient: GP-021 conductor. D2 recommends replacement by GP-020-D3 because of accumulated conversation context. User explicitly approved preparing this handoff. No new executor or stage is delegated by D2; conductor retains coordination and acceptance authority.

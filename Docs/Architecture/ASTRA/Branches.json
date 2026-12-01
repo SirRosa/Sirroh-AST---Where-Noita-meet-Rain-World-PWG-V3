@@ -1,0 +1,367 @@
+{
+  "audit_date": "2026-11-30",
+  "main": "8bcec8956e80c1742c31153611d8794c55e1e4ac",
+  "note": "Snapshot metadata, not claim of full content review or active allocation. Backup branches enumerated but not compared; no branches modified except audit delivery branch.",
+  "branches": [
+    {
+      "name": "audit/gp-000-a",
+      "sha": "2cbc01bb3613ae33690682a2b6f8f28398a0b3f9",
+      "status": "diverged",
+      "ahead_by": 1,
+      "behind_by": 324,
+      "merge_base": "ee1a098aa487b10829aef2910dae4c3c223f1435",
+      "changed_path_count": 6,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...2cbc01bb3613ae33690682a2b6f8f28398a0b3f9"
+    },
+    {
+      "name": "audit/gp-000-b",
+      "sha": "06f3e1362acc8c3c0b401c05a0470c4331574e2c",
+      "status": "diverged",
+      "ahead_by": 2,
+      "behind_by": 323,
+      "merge_base": "9587539e3f5bb19525edf5fa82fcb0e4be4926b5",
+      "changed_path_count": 4,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...06f3e1362acc8c3c0b401c05a0470c4331574e2c"
+    },
+    {
+      "name": "audit/gp-000-c",
+      "sha": "a881030f74f207da82b9a50d80fb55199dbb17de",
+      "status": "diverged",
+      "ahead_by": 2,
+      "behind_by": 323,
+      "merge_base": "9587539e3f5bb19525edf5fa82fcb0e4be4926b5",
+      "changed_path_count": 4,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...a881030f74f207da82b9a50d80fb55199dbb17de"
+    },
+    {
+      "name": "audit/gp-000-d",
+      "sha": "7499c561b9ba60edfc07d6f2e61b1714e5fc31ec",
+      "status": "diverged",
+      "ahead_by": 2,
+      "behind_by": 323,
+      "merge_base": "9587539e3f5bb19525edf5fa82fcb0e4be4926b5",
+      "changed_path_count": 4,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...7499c561b9ba60edfc07d6f2e61b1714e5fc31ec"
+    },
+    {
+      "name": "audit/gp-000-e",
+      "sha": "aba5145dfd4c9a195ab1e29e93245ae5e0a95932",
+      "status": "diverged",
+      "ahead_by": 3,
+      "behind_by": 318,
+      "merge_base": "da96e3e6fc24efdabebdc46c6734a7e7eba798f0",
+      "changed_path_count": 5,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...aba5145dfd4c9a195ab1e29e93245ae5e0a95932"
+    },
+    {
+      "name": "audit/gp-000-x",
+      "sha": "1967098816e704fcd804ce42b25c30d6284ed3ca",
+      "status": "diverged",
+      "ahead_by": 2,
+      "behind_by": 321,
+      "merge_base": "e8daa7fbb8b01fa5ba52eab0becccd1da94083f8",
+      "changed_path_count": 4,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...1967098816e704fcd804ce42b25c30d6284ed3ca"
+    },
+    {
+      "name": "work/fix-001-locomotion",
+      "sha": "f51cd6da4e946034ecbb30f2afb496294f2f3aac",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 77,
+      "merge_base": "f51cd6da4e946034ecbb30f2afb496294f2f3aac",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...f51cd6da4e946034ecbb30f2afb496294f2f3aac"
+    },
+    {
+      "name": "work/gp-010-a",
+      "sha": "73494aed2d6907bce3146b9371f86eb690bc512a",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 309,
+      "merge_base": "73494aed2d6907bce3146b9371f86eb690bc512a",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...73494aed2d6907bce3146b9371f86eb690bc512a"
+    },
+    {
+      "name": "work/gp-010-b",
+      "sha": "bcc90e01bb095fde262c97c270e840cff12578b9",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 305,
+      "merge_base": "bcc90e01bb095fde262c97c270e840cff12578b9",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...bcc90e01bb095fde262c97c270e840cff12578b9"
+    },
+    {
+      "name": "work/gp-010-b2b",
+      "sha": "75ee68d70141fe005e9021c673d4228eb8c2e488",
+      "status": "diverged",
+      "ahead_by": 1,
+      "behind_by": 112,
+      "merge_base": "487241452f42db397438a2b337d451bc67e8ebce",
+      "changed_path_count": 1,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...75ee68d70141fe005e9021c673d4228eb8c2e488"
+    },
+    {
+      "name": "work/gp-010-b2",
+      "sha": "d963ee63d8a477b2d521a873597bed5b01a91f84",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 154,
+      "merge_base": "d963ee63d8a477b2d521a873597bed5b01a91f84",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...d963ee63d8a477b2d521a873597bed5b01a91f84"
+    },
+    {
+      "name": "work/gp-010-c",
+      "sha": "e522ecdef61033d462657c9d7b8b6e31e96e7255",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 288,
+      "merge_base": "e522ecdef61033d462657c9d7b8b6e31e96e7255",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...e522ecdef61033d462657c9d7b8b6e31e96e7255"
+    },
+    {
+      "name": "work/gp-010-c2",
+      "sha": "a2e0d719c41934dd7aea0143db404ac12374559c",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 275,
+      "merge_base": "a2e0d719c41934dd7aea0143db404ac12374559c",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...a2e0d719c41934dd7aea0143db404ac12374559c"
+    },
+    {
+      "name": "work/gp-010-d",
+      "sha": "07b6b4fa69fbee8bca71361696075c38eaa8e0b2",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 268,
+      "merge_base": "07b6b4fa69fbee8bca71361696075c38eaa8e0b2",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...07b6b4fa69fbee8bca71361696075c38eaa8e0b2"
+    },
+    {
+      "name": "work/gp-010-d2",
+      "sha": "a6dfba0bc219c1272f8c68d5231c0bb4fa9af911",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 208,
+      "merge_base": "a6dfba0bc219c1272f8c68d5231c0bb4fa9af911",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...a6dfba0bc219c1272f8c68d5231c0bb4fa9af911"
+    },
+    {
+      "name": "work/gp-010-e",
+      "sha": "0f729003d68d3afcf89095ea4d01c8dfa91058bd",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 137,
+      "merge_base": "0f729003d68d3afcf89095ea4d01c8dfa91058bd",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...0f729003d68d3afcf89095ea4d01c8dfa91058bd"
+    },
+    {
+      "name": "work/gp-010-e2",
+      "sha": "23951a751b6f7a5566b48dd8f077ab22d2655005",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 92,
+      "merge_base": "23951a751b6f7a5566b48dd8f077ab22d2655005",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...23951a751b6f7a5566b48dd8f077ab22d2655005"
+    },
+    {
+      "name": "work/gp-010-f",
+      "sha": "fb5f56c50ef451c1d8c68ec6cdab6061646751a5",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 258,
+      "merge_base": "fb5f56c50ef451c1d8c68ec6cdab6061646751a5",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...fb5f56c50ef451c1d8c68ec6cdab6061646751a5"
+    },
+    {
+      "name": "work/gp-010-f2",
+      "sha": "80d45798002a1341cbe4373901cf8f5267935804",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 182,
+      "merge_base": "80d45798002a1341cbe4373901cf8f5267935804",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...80d45798002a1341cbe4373901cf8f5267935804"
+    },
+    {
+      "name": "work/gp-010-f3",
+      "sha": "61b352f35a00552a3cb877e09f75fed87d9d34ae",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 164,
+      "merge_base": "61b352f35a00552a3cb877e09f75fed87d9d34ae",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...61b352f35a00552a3cb877e09f75fed87d9d34ae"
+    },
+    {
+      "name": "work/gp-010-g",
+      "sha": "b2df4080bb4e37e8ee68c252ef2b57679c715eac",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 89,
+      "merge_base": "b2df4080bb4e37e8ee68c252ef2b57679c715eac",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...b2df4080bb4e37e8ee68c252ef2b57679c715eac"
+    },
+    {
+      "name": "work/gp-020-a",
+      "sha": "467ebad59e1fc1c132623ddd0d600f9a76b42b48",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 31,
+      "merge_base": "467ebad59e1fc1c132623ddd0d600f9a76b42b48",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...467ebad59e1fc1c132623ddd0d600f9a76b42b48"
+    },
+    {
+      "name": "work/gp-020-auto-a",
+      "sha": "cb32050acd2d28c7930ff2e9db7effea4f326b2f",
+      "status": "diverged",
+      "ahead_by": 8,
+      "behind_by": 22,
+      "merge_base": "0a76e64516433ee8bed095012864f1772ac7f669",
+      "changed_path_count": 21,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...cb32050acd2d28c7930ff2e9db7effea4f326b2f"
+    },
+    {
+      "name": "work/gp-020-auto-b",
+      "sha": "567458ce22fb2f38ef248c451f527baafa11139f",
+      "status": "diverged",
+      "ahead_by": 5,
+      "behind_by": 22,
+      "merge_base": "0a76e64516433ee8bed095012864f1772ac7f669",
+      "changed_path_count": 14,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...567458ce22fb2f38ef248c451f527baafa11139f"
+    },
+    {
+      "name": "work/gp-020-auto-i",
+      "sha": "d5981b780ef4a9f7f173afd4244604e65fc83829",
+      "status": "diverged",
+      "ahead_by": 23,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 44,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...d5981b780ef4a9f7f173afd4244604e65fc83829"
+    },
+    {
+      "name": "work/gp-020-auto-integration",
+      "sha": "a939928dcf0e844e32c2168556bb353f65119492",
+      "status": "diverged",
+      "ahead_by": 32,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 54,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...a939928dcf0e844e32c2168556bb353f65119492"
+    },
+    {
+      "name": "work/gp-020-auto-p",
+      "sha": "cb5f42189b80aa90b9b298171f8fb33383c48f1a",
+      "status": "diverged",
+      "ahead_by": 29,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 57,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...cb5f42189b80aa90b9b298171f8fb33383c48f1a"
+    },
+    {
+      "name": "work/gp-020-auto-p02",
+      "sha": "4e2641f5d02639f08075f603671a39618e5d4360",
+      "status": "diverged",
+      "ahead_by": 35,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 68,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...4e2641f5d02639f08075f603671a39618e5d4360"
+    },
+    {
+      "name": "work/gp-020-auto-plan",
+      "sha": "bc845d8257d3301cd21c880a873d4486631d6198",
+      "status": "diverged",
+      "ahead_by": 2,
+      "behind_by": 22,
+      "merge_base": "0a76e64516433ee8bed095012864f1772ac7f669",
+      "changed_path_count": 7,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...bc845d8257d3301cd21c880a873d4486631d6198"
+    },
+    {
+      "name": "work/gp-020-auto-r",
+      "sha": "029b451034da08889e81c4b9ea1c0edfd9f940ce",
+      "status": "diverged",
+      "ahead_by": 34,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 64,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...029b451034da08889e81c4b9ea1c0edfd9f940ce"
+    },
+    {
+      "name": "work/gp-020-auto-s",
+      "sha": "b4296c2e723b56fbd48d09d47f5fdc278ff604e8",
+      "status": "diverged",
+      "ahead_by": 33,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 63,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...b4296c2e723b56fbd48d09d47f5fdc278ff604e8"
+    },
+    {
+      "name": "work/gp-020-auto-s2",
+      "sha": "7cace388a5b72e6f3c72d879b05d19910cbadf8e",
+      "status": "diverged",
+      "ahead_by": 35,
+      "behind_by": 19,
+      "merge_base": "8f9d5e57e3507de170e4eaea037dfe49a0931d58",
+      "changed_path_count": 70,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...7cace388a5b72e6f3c72d879b05d19910cbadf8e"
+    },
+    {
+      "name": "work/gp-020-b",
+      "sha": "d6a635773f7a3acba7d0f8bec44dce908adc59a3",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 71,
+      "merge_base": "d6a635773f7a3acba7d0f8bec44dce908adc59a3",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...d6a635773f7a3acba7d0f8bec44dce908adc59a3"
+    },
+    {
+      "name": "work/gp-020-c",
+      "sha": "5bb9e29cd2536147b6c60fb45d2f609ce5fb6ea6",
+      "status": "diverged",
+      "ahead_by": 11,
+      "behind_by": 24,
+      "merge_base": "af2ab09ba550d64011ce04b83138b96b3f40ddd4",
+      "changed_path_count": 28,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...5bb9e29cd2536147b6c60fb45d2f609ce5fb6ea6"
+    },
+    {
+      "name": "work/gp-020-d",
+      "sha": "0badcfab8282918dc90cfd6f0447ea83cafc8b7f",
+      "status": "diverged",
+      "ahead_by": 52,
+      "behind_by": 24,
+      "merge_base": "af2ab09ba550d64011ce04b83138b96b3f40ddd4",
+      "changed_path_count": 72,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...0badcfab8282918dc90cfd6f0447ea83cafc8b7f"
+    },
+    {
+      "name": "work/gp-020-e",
+      "sha": "470b54cc91fddf77b5fbecf07d3af4366d4089c6",
+      "status": "behind",
+      "ahead_by": 0,
+      "behind_by": 8,
+      "merge_base": "470b54cc91fddf77b5fbecf07d3af4366d4089c6",
+      "changed_path_count": 0,
+      "compare_url": "https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/compare/8bcec8956e80c1742c31153611d8794c55e1e4ac...470b54cc91fddf77b5fbecf07d3af4366d4089c6"
+    }
+  ]
+}
