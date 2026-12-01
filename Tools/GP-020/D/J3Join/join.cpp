@@ -27,7 +27,9 @@ static void intact(){
     Fixture f;
     check("actual canonical terrain and two native capsules",f.init()&&f.step(60));
     c::Membership m(roster[0],roster[1]);
-    check("retire original remote on common native boundary",retire(f,m));
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto oldRemote=m.remote();
+    check("retire original remote on common native boundary",retire(f,m)&&gate.retire({oldRemote.player,oldRemote.generation,oldRemote.capsule},singleton(f,m)));
     auto expectation=JA::expect(*f.runtime);
     check("exact host-only root/frame/revision expectation",expectation&&m.phase()==Phase::HostOnly);
     c::Participant p{257,2,k(f.w.highWater()+1),30,80,80};
@@ -38,7 +40,7 @@ static void intact(){
         return JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*expectation,member,shape);
     };
     auto admit=[&](const c::Participant& member,const PawnAdmission& shape){
-        return JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*expectation,member,shape,f.ev);
+        return JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*expectation,member,shape,f.ev);
     };
     check("valid new identity, exact descriptor, current canonical field",verify(p,a));
     check("unpermitted ordinary join still rejects native chain",!f.clock->join(a,f.ev)&&f.w.stateHash()==hash);
@@ -103,17 +105,17 @@ static void changedField(){
     const c::RemovalIntent original{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
     auto reply=removal.submit({host.player,host.generation,host.capsule},original,singleton(f,m));
     check("actual authorized surviving host intent pending",reply.status==c::RemovalStatus::Pending&&!JA::expect(*f.runtime));
-    check("pending terrain edit closes native admission",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
+    check("pending terrain edit closes native admission",JA::admitNativeBoundary(m,*f.runtime,*f.clock,removal,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
     // Actual canonical change from existing owner path; no fabricated air.
     check("real removal after retirement",f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
-    check("old root/frame/geometry/highwater cannot authorize join",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
+    check("old root/frame/geometry/highwater cannot authorize join",JA::admitNativeBoundary(m,*f.runtime,*f.clock,removal,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
     auto expected=JA::expect(*f.runtime);
     check("exact current successor root",expected&&expected->bound->id.content.nextTx==2);
     p.capsule=a.key=k(expected->high+1);
     check("exact deleted cells now admit clearance (not support)",JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*expected,p,a));
     // Actual native admission at a different, clear supported-floor location.
     a.position={-400,126};
-    check("new native admission preserves committed destruction",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*expected,p,a,f.ev)==JR::Admitted&&f.runtime->bundle()->bound==expected->bound);
+    check("new native admission preserves committed destruction",JA::admitNativeBoundary(m,*f.runtime,*f.clock,removal,singleton(f,m),*expected,p,a,f.ev)==JR::Admitted&&f.runtime->bundle()->bound==expected->bound);
     const c::Roster next{m.host(),p};
     check("actual new pair common step",f.step(1));
     auto receipt=JA::offer(m,*f.runtime,*f.clock,live(f,next),1);
@@ -158,14 +160,17 @@ static void cancelledJoin(){
     const auto id=f.runtime->bundle()->bound->id.content;
     const c::RemovalIntent original{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
     check("host has pending request before original peer logout",gate.submit({host.player,host.generation,host.capsule},original,f.registry()).status==c::RemovalStatus::Pending);
-    check("real retirement cancels pending edit without losing host ledger",retire(f,m)&&f.drain()&&f.runtime->pump()==j::Code::Cancelled&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    check("retirement cancels pending edit before common step",m.begin(*f.clock,*f.runtime,old.player,old.generation,old.capsule)&&f.drain()&&f.runtime->pump()==j::Code::Cancelled);
+    check("real retirement cancels pending edit without losing host ledger",f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
     check("cancelled original intent recorded as aborted",gate.submit({host.player,host.generation,host.capsule},original,singleton(f,m)).status==c::RemovalStatus::Aborted);
     auto exp=JA::expect(*f.runtime);
     check("stable host-only expectation",bool(exp));
     c::Participant p{old.player,2,k(f.w.highWater()+1),30,80,80};
     PawnAdmission a{p.capsule,{400,126},{},30,80,80};
-    check("new dormant capsule exists",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*exp,p,a,f.ev)==JR::Admitted&&f.step(1));
+    check("new dormant capsule exists",JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*exp,p,a,f.ev)==JR::Admitted&&f.step(1));
     const c::Roster next{host,p};
+    check("host terrain request is Busy while new member dormant",gate.submit({host.player,host.generation,host.capsule},original,live(f,next)).status==c::RemovalStatus::Busy);
+    check("dormant new member cannot request terrain destruction",gate.submit({p.player,p.generation,p.capsule},original,live(f,next)).status==c::RemovalStatus::Denied);
     auto offered=JA::offer(m,*f.runtime,*f.clock,live(f,next),1);
     check("pending peer offered actual neutral pair snapshot",bool(offered));
     const c::RemovalIdentity authentic{p.player,p.generation,p.capsule};
@@ -175,6 +180,7 @@ static void cancelledJoin(){
     const auto boundary=f.clock->tick();const auto high=f.w.highWater();
     check("cancelled dormant native member retired once, host continues",f.step(1)&&m.finish(*f.clock,*f.runtime)&&m.phase()==Phase::HostOnly&&f.clock->tick()==boundary+1&&!f.w.valid(p.capsule)&&!f.clock->admissionPending(p.capsule)&&f.w.highWater()==high&&f.runtime->bundle()->bound==exp->bound);
     check("old install ACK after cancellation has no effect",!JA::finalize(m,*f.runtime,*f.clock,gate,singleton(f,m),{authentic,1,1}));
+    check("cancelled admission releases terrain gate without losing original host outcome",gate.submit({host.player,host.generation,host.capsule},original,singleton(f,m)).status==c::RemovalStatus::Aborted);
     auto fresh=JA::expect(*f.runtime);
     check("new expectation after cancelling join",bool(fresh));
     p.capsule=a.key=k(f.w.highWater()+1);
