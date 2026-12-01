@@ -63,6 +63,12 @@ Pracuj w bieżącym chacie z dostępnymi narzędziami. Nie przenoś samowolnie p
 - Do oglądania renderów używaj `read_image`; jeżeli konektor zwraca jedynie metadane bez obrazu, użyj `read_binary` do odczytu i zdekodowania danych PNG. Do operacji seryjnych preferuj zbiorcze odczyty oraz spójne skrypty.
 - Jeżeli ReMCP jest niedostępny, odmawia wykonania operacji lub nie obsługuje potrzebnej funkcji, sprawdź konkretny błąd i stan urządzenia. Jeśli bezpieczna kontynuacja jest niemożliwa, przejdź do MCPENROUZ. Przed ponowieniem sprawdź, czy poprzednia operacja faktycznie nie działa nadal; nie obchodź ograniczeń uprawnień.
 
+### NeoStack — opcjonalne narzędzie edytora przez ReMCP (READY_ON_DEMAND_SCOPED)
+
+NeoStack 4.0.17 jest przygotowany lokalnie do uruchamiania na żądanie z UE 5.8.1 przez ReMCP, bez dodatkowego modelu AI i stałej usługi. Rozważ jego użycie przy celowanym odczycie grafów Blueprint, zamiast tworzyć od zera własny eksporter; instrukcję uruchamiania i aktualne ograniczenia odczytaj tylko wtedy, gdy narzędzie jest potrzebne: [ATI — AgentQuickStart.md](https://github.com/SirRosa/AI-Tool-Integration/blob/main/Docs/AgentQuickStart.md) (repozytorium prywatne, dostęp przez konektor GitHub).
+
+Potwierdzono odczyt i kontrolowaną edycję pojedynczego pinu w izolowanym projekcie testowym; rzeczywiste assety PWG i ich zależności natywne nie zostały jeszcze zweryfikowane, a launcher blokuje zapisy PWG. Nie zastępuj natywnego harnessu, testów ani ASTRA. Używaj wyłącznie w granicach przydziału, na odizolowanych, autoryzowanych danych, bez ingerencji w aktywne sesje innych wykonawców. Przy brakującej semantyce lub zależnościach wróć do natywnej metody. Nie uruchamiaj narzędzia bez konkretnej potrzeby i nie powielaj tej informacji w kolejnych planach ani promptach.
+
 ### MCPENROUZ (wyłącznie awaryjnie) — minimalizuj zużycie
 
 Zasada rozliczania (oryginalny komunikat):
