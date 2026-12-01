@@ -16,24 +16,19 @@ static c::RemovalIntent intent(Fixture& f,uint64_t nonce){
     return {id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),nonce};
 }
 static const c::RemovalIdentity host{256,1,k(1)},remote{257,1,k(2)};
-static bool retire(Fixture& f,c::Membership& m,c::RemovalAuthority& gate){
-    if(!m.begin(*f.clock,*f.runtime,remote.player,remote.generation,remote.capsule))return false;
-    const auto step=f.runtime->step(f.clock->nextNative(),f.ev);
-    return step.stepped&&m.finish(*f.clock,*f.runtime)&&gate.retire(remote,liveRegistry(f));
-}
 static void committed(){
     // Remote is the capsule inside removal reach. Host is the unaffected
     // real second capsule. All operations use the existing native owner.
     Fixture f;
     check("committed edit fixture",f.init()&&f.step(60));
     c::Membership m(roster[1],roster[0]);
-    c::RemovalAuthority gate(*f.runtime,roster,1,2,20);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
     const auto remoteInside=host;const auto hostOutside=remote;
     auto request=intent(f,1);
     auto reply=gate.submit(remoteInside,request,liveRegistry(f));
     check("actual remote-owned edit admitted",reply.status==RS::Pending&&reply.request==1);
     check("actual native terrain commit",f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
-    check("actual affected remote falling, host grounded",f.step(12)&&f.w.pose(k(1)).p.z<100&&f.w.ground(k(2)).support.id);
+    check("actual affected remote falling, host grounded",f.step(20)&&f.w.pose(k(1)).p.z<90&&f.w.ground(k(2)).support.id);
     auto active=f.runtime->bundle();auto root=active->bound->finalRoot;
     auto prior=f.runtime->capture(liveRegistry(f),hostOutside.player);
     auto old=prior?wire::encode(*prior):std::nullopt;
@@ -62,7 +57,7 @@ static void pending(){
     Fixture f;
     check("pending-edit fixture",f.init()&&f.step(60));
     c::Membership m(roster[0],roster[1]);
-    c::RemovalAuthority gate(*f.runtime,roster,1,2,20);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
     auto request=intent(f,1);auto r=gate.submit(host,request,liveRegistry(f));
     auto root=f.owner->diagnosticRoot();auto active=f.runtime->bundle();auto native=f.clock->nextNative();
     check("uncommitted edit pending before disconnect",r.status==RS::Pending&&r.request==1&&f.runtime->busy()&&bool(f.pending));
