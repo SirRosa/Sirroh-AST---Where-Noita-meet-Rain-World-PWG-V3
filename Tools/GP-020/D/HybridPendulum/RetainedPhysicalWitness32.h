@@ -30,7 +30,8 @@ inline bool exactBody(const RetainedBody& a,const RetainedBody& b){
            exactVec(a.center,b.center)&&exactVec(a.half,b.half);
 }
 inline bool exactHinge(const World& world,const topology::Joint& want){
-    auto j=world.nativeJoint(want.key),a=world.nativeBody(want.a),b=world.nativeBody(want.b);
+    auto j=world.nativeJoint(want.key);
+    auto a=world.nativeBody(want.a),b=world.nativeBody(want.b);
     if(!b2Joint_IsValid(j)||!b2Body_IsValid(a)||!b2Body_IsValid(b)||!world.bindingValid(want.key)||
        b2Joint_GetType(j)!=b2_revoluteJoint||!B2_ID_EQUALS(b2Joint_GetBodyA(j),a)||!B2_ID_EQUALS(b2Joint_GetBodyB(j),b)||
        b2Joint_GetCollideConnected(j)||b2RevoluteJoint_IsLimitEnabled(j)||b2RevoluteJoint_IsMotorEnabled(j)||b2RevoluteJoint_IsSpringEnabled(j))return false;

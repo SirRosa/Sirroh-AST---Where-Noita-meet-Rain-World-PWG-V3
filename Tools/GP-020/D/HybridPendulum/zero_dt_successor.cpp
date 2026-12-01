@@ -1,6 +1,7 @@
 // Changed-risk physical probe only. Exact disposable CI friend exposes
 // EXISTING private World::remove; not a new structural owner or production API.
 #include "RetainedPhysicalWitness32.h"
+#include "../GP020D32/Coordinator32.h"
 #include <iostream>
 using namespace d32;using namespace d32::hybrid;
 namespace d32::hybrid {
