@@ -127,6 +127,22 @@ static void budgets(){
     CHECK(small->request({{0,0},1,1})==Code::Backpressure&&small->pending()==0);
     tiny.outputBytes=1024;tiny.inputBytes=1;small=Lifecycle::create(cfg(),r,{}, {},tiny);CHECK(small);
     CHECK(small->request({{0,0},1,1})==Code::Backpressure);
+    Budget bytes;bytes.rootBytes=4096;
+    auto capped=Lifecycle::create(cfg(128),r,{}, {},bytes);CHECK(capped);
+    Stamp big{{0,0},1,1};
+    CHECK(capped->request(big)==Code::Ok);w=capped->take();CHECK(w);gen=w->generation;w.reset();
+    CHECK(capped->complete({gen,BuildError::None,chunk(*r,big,0,128),{}})==Code::Ok);
+    CHECK(capped->commit(gen,1)==Code::Backpressure&&capped->read()->chunks().empty());
+    CHECK(capped->cancel(gen)==Code::Ok&&capped->outputBytes()==0);
+    // Exclusive worker result handoff; reservations remain charged if an alias exists.
+    auto aliases=Lifecycle::create(cfg(),r,{});CHECK(aliases);
+    Stamp key{{0,0},1,1};
+    CHECK(aliases->request(key)==Code::Ok);w=aliases->take();CHECK(w);gen=w->generation;w.reset();
+    auto payload=chunk(*r,key,7);auto copy=payload;
+    CHECK(aliases->complete({gen,BuildError::None,std::move(payload),{}})==Code::Busy);
+    CHECK(aliases->running()==1&&aliases->outputBytes()>0);
+    CHECK(aliases->complete({gen,BuildError::None,std::move(copy),{}})==Code::Ok);
+    CHECK(aliases->commit(gen,1)==Code::Ok);
     // Old running load after cancel/re-request: generation cannot resurrect data.
     auto empty=Lifecycle::create(cfg(),r,{});CHECK(empty);Stamp s{{0,0},1,1};
     CHECK(empty->request(s)==Code::Ok);w=empty->take();CHECK(w);gen=w->generation;

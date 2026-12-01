@@ -22,7 +22,12 @@ public:
         double VisualY, int32 MaxChunks, int64 MaxPixels, FString& Reason);
     // Call on EndPlay; owner also owns registered components.
     void Clear();
+    // Coordinator calls after field/origin changes, before drawing the next frame.
+    bool IsCurrent(const pwg::field::a2::Lifecycle& Field) const;
+    void InvalidateIfStale(const pwg::field::a2::Lifecycle& Field);
 private:
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Components;
     TWeakObjectPtr<AActor> BoundOwner;
+    std::weak_ptr<const pwg::field::Snapshot> PublishedRoot;
+    std::optional<pwg::field::a1::Origin> PublishedOrigin;
 };

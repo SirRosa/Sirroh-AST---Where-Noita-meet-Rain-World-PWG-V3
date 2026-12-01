@@ -52,7 +52,7 @@ static void sample(uint16_t n,int rep){
         auto pixels=raster(*p.value,{{7,{48,58,66,255}}},size_t(n)*n);require(bool(pixels.value));
     }
     rasterNs=ns(start);
-    const auto a=before->chunks().at({-1,0}),b=before->chunks().at({0,0});
+    const auto& a=before->chunks().at({-1,0});const auto& b=before->chunks().at({0,0});
     const uint16_t z=n/2,x=n-1;
     auto flip=[](MaterialId id)->MaterialId{return id?MaterialId{0}:MaterialId{7};};
     start=Clock::now();

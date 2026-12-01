@@ -17,6 +17,23 @@ void FPWGv3TerrainPreviewA2::Clear()
         if (auto* C = Item.Get()) { if (auto* A=C->GetOwner()) A->RemoveInstanceComponent(C); C->DestroyComponent(); }
     Components.Reset();
     BoundOwner.Reset();
+    PublishedRoot.reset();
+    PublishedOrigin.reset();
+}
+
+bool FPWGv3TerrainPreviewA2::IsCurrent(const a2::Lifecycle& Field) const
+{
+    if (!IsInGameThread() || !BoundOwner.IsValid() || Components.IsEmpty() ||
+        !PublishedOrigin || !(*PublishedOrigin==Field.currentOrigin()) ||
+        PublishedRoot.lock()!=Field.read()) return false;
+    for (const auto& Item : Components)
+        if (!Item.IsValid()) return false;
+    return true;
+}
+
+void FPWGv3TerrainPreviewA2::InvalidateIfStale(const a2::Lifecycle& Field)
+{
+    if (IsInGameThread() && !IsCurrent(Field)) Clear();
 }
 
 bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
@@ -27,6 +44,7 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     if (!IsInGameThread()) { Reason=TEXT("game_thread_required"); return false; }
     if (!APWGv3SandboxGameMode::IsIsolatedSandbox(Owner.GetWorld(),Reason)) return false;
     if (BoundOwner.IsValid() && BoundOwner.Get()!=&Owner) { Reason=TEXT("owner_mismatch"); return false; }
+    InvalidateIfStale(Field);
     if (!(Field.currentOrigin()==Origin)) { Reason=TEXT("stale_origin"); return false; }
     if (!Owner.GetRootComponent() || MaxChunks<=0 || MaxChunks>64 || MaxPixels<=0 ||
         MaxPixels>64LL*512*512 || Keys.empty() || Keys.size()>size_t(MaxChunks) ||
@@ -114,6 +132,8 @@ bool FPWGv3TerrainPreviewA2::Apply(AActor& Owner, const a2::Lifecycle& Field,
     Clear();
     Components=MoveTemp(Staged);
     BoundOwner=&Owner;
+    PublishedRoot=Root;
+    PublishedOrigin=Origin;
     for (const auto& Item : Components)
         if (auto* C=Item.Get()) { C->SetHiddenInGame(false); C->SetVisibility(true); }
     Reason=TEXT("presentation_submitted_not_render_verified");

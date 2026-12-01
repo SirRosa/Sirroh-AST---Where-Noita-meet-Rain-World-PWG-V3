@@ -225,8 +225,12 @@ public:
         auto i=jobs_.find(result.generation);
         if(i==jobs_.end())return Code::Stale;
         auto& j=i->second;
+        if(j.phase!=Phase::Running&&j.phase!=Phase::CancelledRunning)return Code::Invalid;
+        // A worker must transfer exclusive result ownership. Keep reservation
+        // charged if an alias still exists; caller may retry completion after release.
+        if((result.chunk&&result.chunk.use_count()!=1)||
+           (result.contour&&result.contour.use_count()!=1))return Code::Busy;
         if(j.phase==Phase::CancelledRunning){release(i);return Code::Stale;}
-        if(j.phase!=Phase::Running)return Code::Invalid;
         if(!fresh(j)){resetEntry(j);release(i);return Code::Stale;}
         const auto& w=j.work;
         bool valid=result.error==BuildError::None;
