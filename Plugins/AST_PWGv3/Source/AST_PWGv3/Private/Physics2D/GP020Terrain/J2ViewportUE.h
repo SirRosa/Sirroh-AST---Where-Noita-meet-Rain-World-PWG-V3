@@ -20,8 +20,8 @@
 #include "Misc/Paths.h"
 #include "Misc/Guid.h"
 #include "HAL/FileManager.h"
-class FJ2ViewportProbe final {
-    using Runtime=d32::terrain::JointRuntime;
+template<class Runtime>
+class TPWGv3TerrainViewportProbe final {
     using Target=d32::terrain::viewport::Target;
     using Plan=d32::terrain::viewport::Plan;
     using Rgb=d32::terrain::viewport::Rgb;
@@ -42,7 +42,10 @@ class FJ2ViewportProbe final {
     }
     bool Context(APlayerController*& PC,UGameViewportClient*& VC)const{
         auto* A=Owner.Get();
-        if(!IsInGameThread()||!A||!A->HasAuthority()||A->GetNetMode()!=NM_Standalone||!A->GetWorld()||!GEngine)return false;
+        if(!IsInGameThread()||!A||!A->GetWorld()||!GEngine)return false;
+        const bool bJ3=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));
+        if(bJ3?(A->GetNetMode()!=NM_ListenServer&&A->GetNetMode()!=NM_Client):
+            (!A->HasAuthority()||A->GetNetMode()!=NM_Standalone))return false;
         PC=A->GetWorld()->GetFirstPlayerController();VC=GEngine->GameViewport;
         return PC&&PC->IsLocalController()&&VC&&VC->GetWorld()==A->GetWorld()&&PC->GetViewTarget();
     }
@@ -105,8 +108,10 @@ public:
     static bool PrepareScene(AActor& A){
         FString Reason;
         auto* W=A.GetWorld();
+        const bool bJ3=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));
         if(!IsInGameThread()||!W||W->WorldType!=EWorldType::Game||
-           A.GetNetMode()!=NM_Standalone||!A.HasAuthority()||
+           (bJ3?(A.GetNetMode()!=NM_ListenServer&&A.GetNetMode()!=NM_Client):
+              (A.GetNetMode()!=NM_Standalone||!A.HasAuthority()))||
            !APWGv3SandboxGameMode::IsIsolatedSandbox(W,Reason)||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"))||
            !GEngine||!GEngine->GameViewport||GEngine->GameViewport->GetWorld()!=W)return false;
@@ -114,10 +119,12 @@ public:
         auto* Camera=PC?Cast<ACameraActor>(PC->GetViewTarget()):nullptr;
         if(!PC||!PC->GetPawn()||!Camera||!Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))||!Camera->GetCameraComponent())return false;
         int32 Hidden=0,Blocks=0;
+        TArray<APawn*> ActualPawns;
+        for(TActorIterator<APawn> It(W);It;++It)if(IsValid(*It))ActualPawns.Add(*It);
         for(TActorIterator<AActor> It(W);It;++It){
             auto* Item=*It;
             if(!IsValid(Item)||Item==&A||Item==Camera||Item->IsA<APawn>()||
-               Item->IsAttachedTo(PC->GetPawn())||Item->IsOwnedBy(PC->GetPawn()))continue;
+               ActualPawns.ContainsByPredicate([&](APawn* P){return Item->IsAttachedTo(P)||Item->IsOwnedBy(P);}))continue;
             if(auto* Block=Cast<APWGv3FixtureBlock>(Item)){
                 Block->SetFixtureActive(false);
                 if(Block->IsFixtureActive())return false;
@@ -148,8 +155,8 @@ public:
         UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
         return true;
     }
-    FJ2ViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
-    ~FJ2ViewportProbe(){Unbind();} // game thread, before runtime/owner destruction
+    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
+    ~TPWGv3TerrainViewportProbe(){Unbind();} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
         if(!IsInGameThread())return;
         Joint=&R;
@@ -166,9 +173,11 @@ public:
         Filename=Dir/FString::Printf(TEXT("J2-%s-%llu-%llu.png"),*Run,(unsigned long long)Target->bound->id.content.nextTx,(unsigned long long)Serial);
         if(IFileManager::Get().FileExists(*Filename))return;
         Pending=*Target;
-        Handle=UGameViewportClient::OnScreenshotCaptured().AddRaw(this,&FJ2ViewportProbe::Captured);
+        Handle=UGameViewportClient::OnScreenshotCaptured().AddRaw(this,&TPWGv3TerrainViewportProbe::Captured);
         // No explicit render flush. Engine screenshot processing/readback can
         // have a cost; isolate and measure separately from common physics.
         FScreenshotRequest::RequestScreenshot(Filename,false,false,false,FIntRect(),true);
     }
 };
+
+using FJ2ViewportProbe=TPWGv3TerrainViewportProbe<d32::terrain::JointRuntime>;
