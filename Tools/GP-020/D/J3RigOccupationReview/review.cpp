@@ -16,11 +16,12 @@ struct Three {
            !world.capsule(k(2),{0,350},30,80,80)||
            !world.capsule(k(3),{600,80.3f},30,80,80)||
            !world.capsule(k(4),{-600,80.3f},30,80,80)||
-           !world.setPawn(k(2))||!world.setPawn(k(3))||!world.setPawn(k(4)))throw std::runtime_error("world");
-        session=std::make_unique<Session>(world,9,std::vector<Key>{k(2),k(3),k(4)});
+           !world.capsule(k(5),{900,80.3f},30,80,80)||
+           !world.setPawn(k(2))||!world.setPawn(k(3))||!world.setPawn(k(4))||!world.setPawn(k(5)))throw std::runtime_error("world");
+        session=std::make_unique<Session>(world,9,std::vector<Key>{k(2),k(3),k(4),k(5)});
         clock=std::make_unique<Coordinator>(*session,9,500);
     }
-    auto admission(){return PawnAdmission{k(world.highWater()+1),{900,200},{},30,80,80};}
+    auto admission(){return PawnAdmission{k(world.highWater()+1),{-900,200},{},30,80,80};}
 };
 struct Snapshot {
     uint64_t hash,frame,rev,high,confirmed,missing;
@@ -60,9 +61,9 @@ static void reciprocal(){
     old=snap(f);
     check("coordinator join refused before allocation",!c.join(a,f.ev)&&snap(f)==old&&!w.valid(a.key));
     check("direct Session join refused before allocation",!s.join(w.tick(),a,f.ev)&&snap(f)==old);
-    check("both retirement routes refuse occupied rig",!c.queueRetire(k(3))&&!s.retire(w.tick(),{k(3)},f.ev)&&snap(f)==old);
+    check("both retirement routes refuse occupied rig with two actual remaining capsules",s.members().size()==2&&!c.queueRetire(k(3))&&!s.retire(w.tick(),{k(3)},f.ev)&&snap(f)==old);
     check("ordinary coordinator clock cannot advance active rig",!c.advance(c.nextNative(),f.ev)&&snap(f)==old);
-    Frame frame{9,w.tick()+1,w.rev(),{{k(3),0,0,false}},{}};
+    Frame frame{9,w.tick()+1,w.rev(),{{k(3),0,0,false},{k(5),0,0,false}},{}};
     check("direct Session clock cannot bypass owner",!s.advance(frame)&&snap(f)==old);
     std::vector<uint64_t> hashes{99};
     check("ordinary correction cannot cross active barrier",!s.correct(w.tick(),{k(3),0,0,false},&hashes)&&hashes==std::vector<uint64_t>{99}&&snap(f)==old);
@@ -77,7 +78,7 @@ static void reciprocal(){
     check("wrong active generation cannot consume tick or sample",!first.advanceActive(bad,true,f.ev,sample)&&sample.reactionError==123&&snap(f)==old);
     check("same owner active tick consumes actual peer input once",first.advanceActive(action(*occupied),true,f.ev,sample)&&
           c.nextNative()==native+1&&s.confirmedTick()==w.tick()&&w.historyCount()==1&&
-          c.lastUsed().size()==1&&!c.lastUsed()[0].missing&&c.lastUsed()[0].input.pawn==k(3));
+          c.lastUsed().size()==2&&!c.lastUsed()[0].missing&&c.lastUsed()[0].input.pawn==k(3)&&c.lastUsed()[1].missing&&c.lastUsed()[1].input.pawn==k(5));
     auto now=first.member();check("explicit passive step is owner-authorized and confirmed",now&&first.advancePassive(now->stamp,true,f.ev)&&
           c.nextNative()==native+2&&s.confirmedTick()==w.tick()&&w.historyCount()==1);
     check("old passive stamp cannot advance twice",!first.advancePassive(now->stamp,true,f.ev));
@@ -108,7 +109,7 @@ static void destruction(){
     const auto at=w.tick();const auto rev=w.rev();const auto high=w.highWater();auto events=f.ev;
     auto old=rig->member();rig.reset();
     check("occupied wrapper destruction terminally poisons domain, no hidden delete",!c.healthy()&&!s.healthy()&&s.structuralOccupied()&&
-          w.tick()==at&&w.rev()==rev&&w.highWater()==high&&f.ev==events&&old&&w.valid(old->links[0]));
+          w.tick()==at&&w.rev()==rev&&w.highWater()==high&&f.ev==events&&old&&w.bindingValid(old->links[0]));
     check("no successor can use failed epoch",!c.advance(c.nextNative(),f.ev)&&!c.join(f.admission(),f.ev)&&!c.queueRetire(k(3)));
 }
 static void receipt(bool limited){
