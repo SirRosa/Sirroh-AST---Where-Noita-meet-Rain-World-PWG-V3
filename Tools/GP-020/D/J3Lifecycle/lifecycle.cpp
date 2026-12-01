@@ -73,4 +73,18 @@ static void pending(){
     check("new host intent preserves request high-water after abort",next.status==RS::Pending&&next.request==2);
     check("host can commit actual terrain independently after retirement",f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present()&&f.owner->diagnosticRoot()->transaction()==2&&!f.w.valid(k(2)));
 }
-int main(){try{committed();pending();std::cout<<"J3_LIFECYCLE_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_LIFECYCLE_ABORT "<<e.what()<<std::endl;return 1;}}
+static void staged(){
+    Fixture f;
+    check("staged render edit fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto request=intent(f,1);auto r=gate.submit(host,request,liveRegistry(f));
+    auto root=f.owner->diagnosticRoot();auto active=f.runtime->bundle();
+    check("edit has actual staged native content and render token before boundary",r.status==RS::Pending&&f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->readyForCommit()&&f.runtime->busy());
+    check("logout cancels staged token without retiring committed render",m.begin(*f.clock,*f.runtime,remote.player,remote.generation,remote.capsule)&&!f.runtime->readyForCommit()&&!f.runtime->busy()&&f.runtime->interactive()&&f.runtime->bundle()==active);
+    auto step=f.runtime->step(f.clock->nextNative(),f.ev);
+    check("staged cancellation never advances field transaction",step.stepped&&!step.committed&&m.finish(*f.clock,*f.runtime)&&gate.retire(remote,liveRegistry(f))&&f.owner->diagnosticRoot()==root&&f.runtime->interactive());
+    check("aborted stage leaves original identity and nonce consumed",gate.submit(host,request,liveRegistry(f)).status==RS::Aborted);
+    check("renderer retirement and new accepted host edit still function",f.runtime->pump()!=j::Code::Poisoned&&f.step(16)&&gate.submit(host,intent(f,2),liveRegistry(f)).status==RS::Pending&&f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present()&&f.owner->diagnosticRoot()->transaction()==2);
+}
+int main(){try{committed();pending();staged();std::cout<<"J3_LIFECYCLE_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_LIFECYCLE_ABORT "<<e.what()<<std::endl;return 1;}}
