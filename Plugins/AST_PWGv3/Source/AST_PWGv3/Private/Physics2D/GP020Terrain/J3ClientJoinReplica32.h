@@ -12,6 +12,7 @@ template<class Handle> class ClientJoinReplica final {
     AdmissionProjection projection_;
     const Witness pins_;
     ClientReplica replica_;
+    std::optional<Roster> shapePins_;
     bool closed_=false;
     bool rosterMatches(const Roster& roster)const noexcept{
         if(roster[0].player==roster[1].player)return false;
@@ -24,11 +25,42 @@ template<class Handle> class ClientJoinReplica final {
         }
         return true;
     }
-    bool observed(const Witness& actual,const Roster& roster)const noexcept{
-        return !closed_&&actual.matches(projection_)&&pins_.sameActors(actual)&&rosterMatches(roster);
+    bool shapeMatches(const Roster& roster)const noexcept{
+        auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.01f;};
+        for(const auto& current:roster){
+            if(!std::isfinite(current.radius)||!std::isfinite(current.half)||!std::isfinite(current.mass)||
+               current.radius<=0||current.half<=current.radius||current.mass<=0)return false;
+            if(shapePins_){
+                const auto old=std::find_if(shapePins_->begin(),shapePins_->end(),[&](const auto& m){return m.player==current.player;});
+                if(old==shapePins_->end()||!near(old->radius,current.radius)||!near(old->half,current.half)||!near(old->mass,current.mass))return false;
+            }
+        }
+        return true;
     }
-    bool active(const Witness& actual,const Roster& roster)const noexcept{
-        return projection_.remoteStage==ActorAdmissionStage::Active&&observed(actual,roster);
+    // A witness is a fresh trusted local observation, not an incoming
+    // packet or a cached prior sample. Once constructed, loss or replacement
+    // of an actor/descriptor is terminal for this replica. A future adapter
+    // must wait for initial replication completeness BEFORE constructing it.
+    bool actorBoundary(const Witness& actual,const Roster& roster)noexcept{
+        if(closed_)return false;
+        if(!actual.host.valid()||!actual.remote.valid()||!pins_.sameActors(actual)||
+           !rosterMatches(roster)||!shapeMatches(roster)){
+            closeMembership();return false;
+        }
+        return true;
+    }
+    bool observed(const Witness& actual,const Roster& roster)noexcept{
+        if(!actorBoundary(actual,roster))return false;
+        if(actual.matches(projection_))return true;
+        // A valid active observation may arrive before its separate
+        // activation call. Wait, without exposing dormant gameplay.
+        if(projection_.remoteStage==ActorAdmissionStage::Dormant&&actual.remote.stage==ActorAdmissionStage::Active)return false;
+        // A committed active binding cannot regress or change its floor.
+        if(projection_.remoteStage==ActorAdmissionStage::Active)closeMembership();
+        return false;
+    }
+    bool active(const Witness& actual,const Roster& roster)noexcept{
+        return observed(actual,roster)&&projection_.remoteStage==ActorAdmissionStage::Active;
     }
 public:
     ClientJoinReplica(AdmissionProjection dormant,const Witness& actual,std::unique_ptr<f::a2::J1RenderOwner> renderer,bool portableMock=false):
@@ -45,18 +77,20 @@ public:
         if(!observed(actual,roster))return j::Code::Stale;
         auto p=wire::decode(receipt);
         if(!p||!npSeedFits(p->seed,1))return j::Code::Invalid;
-        return replica_.stage(std::move(verified),receipt,roster);
+        const auto result=replica_.stage(std::move(verified),receipt,roster);
+        if(result==j::Code::Pending&&!shapePins_)shapePins_=roster;
+        return result;
     }
     j::Code pump(const Witness& actual,const Roster& roster){
         if(!observed(actual,roster))return j::Code::Stale;
         return replica_.pump(roster);
     }
-    bool presentationReady(const Witness& actual,const Roster& roster)const noexcept{
+    bool presentationReady(const Witness& actual,const Roster& roster)noexcept{
         return observed(actual,roster)&&replica_.presentationReady();
     }
     j::BoundLease bound()const noexcept{return replica_.committedBound();}
     bool activate(const AdmissionProjection& next,const Witness& actual,const Roster& roster){
-        if(closed_||projection_.remoteStage!=ActorAdmissionStage::Dormant||!rosterMatches(roster)||
+        if(!actorBoundary(actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant||
            !replica_.presentationReady()||next.activationFrame<replica_.confirmedFrame()||
            !pins_.acceptsActivation(projection_,next,actual))return false;
         projection_=next;return true;
@@ -67,7 +101,7 @@ public:
         if(!p||p->seed.frame<=projection_.activationFrame||!npSeedFits(p->seed,1))return false;
         return replica_.alignAuthority(bytes,roster);
     }
-    bool interactive(const Witness& actual,const Roster& roster)const noexcept{
+    bool interactive(const Witness& actual,const Roster& roster)noexcept{
         return active(actual,roster)&&replica_.interactive();
     }
     const topology::Seed* gameplay(const Witness& actual,const Roster& roster){

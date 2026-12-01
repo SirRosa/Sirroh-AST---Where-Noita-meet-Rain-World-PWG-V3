@@ -778,9 +778,11 @@ static void nativeJoinOwner(){
     check("changed actual actor cannot inherit existing pinned replica despite matching binding tuple",
           activeWitness.matches(*activeProjection)&&!witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness)&&
           !joining.interactive(activeWitness,pair)&&!joining.advance({p.capsule,0,0,false},activeWitness,pair));
-    joining.closeMembership();
     activeWitness.remote.pawn=next.pawn;
-    check("closed rejoin replica cannot reopen with previously exact actor binding",!joining.interactive(activeWitness,pair));
+    check("observed actor replacement is terminal even if old exact actor reappears",
+          !joining.interactive(activeWitness,pair)&&!joining.alignAuthority(*freshBytes,activeWitness,pair)&&
+          !joining.advance({p.capsule,0,0,false},activeWitness,pair));
+    joining.closeMembership();
     const auto id=owner.gameplayIdentity(res->connection,next,h);
     check("logical identity stable, exact successor native key and generation active",
           id&&id->player==old.player&&id->generation==res->generation&&id->capsule==shape.key&&
@@ -1063,6 +1065,10 @@ static void nativeRejoinAfterFieldEdit(){
     check("host committed nonce survives successor and stale remote cannot remove",
           ledger.submit(hostId,intent,live(f,pair)).status==c::RemovalStatus::Committed&&
           ledger.submit({old.player,old.generation,old.capsule},intent,live(f,pair)).status==c::RemovalStatus::Denied);
+    auto changedShape=pair;changedShape[1].radius+=1.f;
+    check("independently observed changed capsule dimensions close active rejoin replica",
+          !replica.interactive(observed,changedShape)&&!replica.interactive(observed,pair)&&
+          !replica.alignAuthority(*freshBytes,observed,pair)&&!replica.gameplay(observed,pair));
     std::cout<<"J3_REJOIN_REPAIR_RAW_BYTES "<<raw->size()<<" WIRE_BYTES "<<compressedSize<<std::endl;
 }
 
