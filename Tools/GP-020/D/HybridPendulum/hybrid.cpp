@@ -28,12 +28,17 @@ static void massAndSwing(){
         flags &= !b2Joint_GetCollideConnected(w.nativeJoint(l.joints[i-1].key));
     }
     check("actual mass inertia COM",mass);check("connected collisions off; both masses contact-enabled",flags);
+    std::cout<<"initial_closure_cm="<<closure(w)<<" solver_angle="<<w.pose(k(11)).angle<<" requested_angle="<<d.angle<<"\n";
     check("closed authored initial hinge points",closure(w)<.01f);
     double e0=energy(w,d),maxE=e0,minE=e0;float err=0,minX=w.pose(k(12)).p.x;
     bool ok=true;for(int f=1;f<=360;++f){if(!w.step(f,{})){ok=false;break;}double e=energy(w,d);ok &= std::isfinite(e);maxE=std::max(maxE,e);minE=std::min(minE,e);err=std::max(err,closure(w));minX=std::min(minX,w.pose(k(12)).p.x);}
     std::cout<<"swing E0="<<e0<<" Emin="<<minE<<" Emax="<<maxE<<" closure_cm="<<err<<" min_x="<<minX<<"\n";
     check("gravity restores positive initial angle past vertical",ok&&minX<-10);
     check("bounded swing closure",ok&&err<=5);
+    // Physical point velocity must include angular contribution exactly once.
+    auto pose=w.pose(k(12));auto local=XZ{60,30};auto at=point(pose,local);auto v=w.pointVelocity(k(12),at);
+    XZ expected{pose.v.x-pose.omega*(at.z-pose.p.z),pose.v.z+pose.omega*(at.x-pose.p.x)};
+    check("support point velocity includes omega cross r once",ok&&close(v.x,expected.x,.01f)&&close(v.z,expected.z,.01f));
     // Initial engineering sanity envelope, not a product SLA or measured damping.
     check("no energy explosion in isolated swing",ok&&e0>0&&maxE<=e0*1.25+1&&minE>=-2);
 }
@@ -102,6 +107,7 @@ static void validation(){
     s.bodies={{k(2),topology::Shape::Capsule,{30,80},80,0,true,false,{{-800,81},{},0,0}}};
     s.members={{1,1,k(2),0,{k(2),0,0,false},0}};
     check("full-contact seed v1 refused without mutation",!appendV1(s,d)&&s.high==2&&s.bodies.size()==1);
+    auto stale=d;stale.rodContact=false;stale.geometryRevision++;check("stale geometry refused",!appendV1(s,stale)&&s.high==2);
     d.rodContact=false;bool compatible=appendV1(s,d);
     check("explicit noncontact compatibility fixture only",compatible&&topology::valid(s)&&s.bodies[2].noContacts);
     auto frozen=topology::FrozenDomain::fromAuthority(s);

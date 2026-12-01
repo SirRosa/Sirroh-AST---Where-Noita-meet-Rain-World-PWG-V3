@@ -16,7 +16,8 @@ struct Layout {
     std::array<topology::Joint,2> joints;
     topology::Group group;
 };
-inline XZ rotate(XZ v,float a){return {v.x*std::cos(a)-v.z*std::sin(a),v.x*std::sin(a)+v.z*std::cos(a)};}
+// Match the exact pinned solver rotation used by World::initialMotion.
+inline XZ rotate(XZ v,float a){return cm(b2RotateVector(b2MakeRot(a),meters(v)));}
 inline XZ add(XZ a,XZ b){return {a.x+b.x,a.z+b.z};}
 inline XZ point(const Pose& p,XZ local){return add(p.p,rotate(local,p.angle));}
 // UE X/Z -> Box2D x/y: positive solver angle corresponds to negative UE +Y right-handed axis.
@@ -60,7 +61,8 @@ inline bool stage(World& w,const Descriptor& d,uint64_t ownerEpoch){
     for(const auto& j:l->joints)if(!w.hinge(j.key,j.a,j.b,j.localA,j.localB))return false;
     return true;
 }
-// Transactional, lossless v1 projection; never silently remove rod contacts.
+// Transactional physics-only v1 fixture projection; semantic generation/feature
+// remain owner-side, not represented by v1. Never silently remove rod contacts.
 // Only a fresh initial fixture with explicitly chosen compatibility profile.
 inline bool appendV1(topology::Seed& s,const Descriptor& d){
     auto l=describe(d);
