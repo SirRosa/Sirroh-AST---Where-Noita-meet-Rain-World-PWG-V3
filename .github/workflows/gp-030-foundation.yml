@@ -1,7 +1,7 @@
 name: GP-030 portable foundation
 on:
   push:
-    branches: [work/gp-030-astra]
+    branches: [work/gp-030-astra, work/gp-030-a]
     paths:
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/**'
       - 'Tools/GP-030/**'
