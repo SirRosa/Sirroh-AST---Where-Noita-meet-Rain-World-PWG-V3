@@ -72,7 +72,7 @@ public:
         if(!IsInGameThread()||!Healthy())return S::Rejected;
         if(Work||Verified||Domain->busy())return S::Busy;
         auto status=Assembly.accept(Header,Bytes);
-        if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
+        if(status==S::Expired||status==S::Conflict){TransferSerial=Header.id.serial;bSnapshot=true;Domain->suspend();return status;}
         if(status==S::Pending||status==S::Complete){
             TransferSerial=Header.id.serial;
             if(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx)Domain->suspend();
@@ -105,7 +105,7 @@ public:
     uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
     J::Code Pump(const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
-        if(Assembly.expire()){bSnapshot=true;Domain->suspend();}
+        if(Assembly.expire()){bSnapshot=true;Domain->suspend();return J::Code::Cancelled;}
         if(Work){
             if(!Work->done.load(std::memory_order_acquire)){
                 if(Clock::now()>=Deadline){Close();return J::Code::Poisoned;}
