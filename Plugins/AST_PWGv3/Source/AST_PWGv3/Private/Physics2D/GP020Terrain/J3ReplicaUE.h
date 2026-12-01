@@ -72,7 +72,10 @@ public:
         const bool NewRevision=LatestTx!=p->geometry.transaction;
         Latest.assign(Bytes.begin(),Bytes.end());LatestFrame=p->seed.frame;LatestTx=p->geometry.transaction;
         if(NewRevision)UE_LOG(LogTemp,Display,TEXT("J3_NP_RECEIPT_TX tx=%llu frame=%llu"),(unsigned long long)LatestTx,(unsigned long long)LatestFrame);
-        if(!Domain->committedBound()||Domain->committedBound()->id.content.nextTx!=LatestTx){
+        // Older NP history can still arrive after transfer-local preparation
+        // has published a successor. It may never suspend that newer field or
+        // erase its resume barrier. Only a genuinely newer transaction closes.
+        if(!Domain->committedBound()||Domain->committedBound()->id.content.nextTx<LatestTx){
             Resume.suspend();Domain->suspend();
         }
         return true;
