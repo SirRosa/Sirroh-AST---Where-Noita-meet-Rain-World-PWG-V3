@@ -139,7 +139,7 @@ int main(){
     // Compare against a healthy old-geometry step in equivalent snapshot
     // using existing journal replay; verify no key/revision changes.
     p=x.f.make(at+1,1,cut(root),old);token=x.r.stage(p);
-    auto rev=x.w.rev(),high=x.w.highWater(),calls=x.f.commits;
+    auto rev=x.w.rev(),high=x.w.highWater();auto calls=x.f.commits;
     auto failStep=x.step(p,token.token.get(),true);
     bool live=true;for(auto id:old->keys)live&=x.w.bindingValid(id);
     check("actual staged removal failure rolls back bindings and allocator",failStep.stepped&&!failStep.committed&&x.w.rev()==rev&&x.w.highWater()==high&&live&&x.f.store->read()==root&&x.f.commits==calls&&x.b->activeForGameplay()==old);
