@@ -1125,7 +1125,7 @@ static void nativeTransferDeadline(){
           owner.ackPart(id,n,h,1,0,t+seconds(12))==c::AckProgress::Progress);
     check("exact duplicate first fragment does not publish or advance receive",
           first&&receiver.part(c::SessionRejoinProfile,*first,firstBytes,firstReceipt,world,witness,pair,t+seconds(4))==c::PartStatus::Duplicate&&
-          !receiver.takeVerified(world,witness,pair)&&!receiver.retry(world,witness,t+seconds(4)));
+          !receiver.takeDecode(world,witness,pair,t+seconds(16))&&!receiver.retry(world,witness,t+seconds(4)));
     receiveTime=t+seconds(12);
     check("first send starts fixed ten-second partial-transfer deadline",
           owner.sendNext(id,n,h,collect,t+seconds(12))==c::JoinPartSend::Sent&&last&&last->index==1&&
@@ -1137,7 +1137,7 @@ static void nativeTransferDeadline(){
           owner.ackPart(id,n,h,1,1,t+seconds(12))==c::AckProgress::Invalid);
     auto nextOffer=channel;nextOffer.serial=2;
     check("receive timeout retires incomplete serial and requires explicit retry",
-          receiver.expire(world,witness,t+seconds(13))&&!receiver.takeVerified(world,witness,pair)&&
+          receiver.expire(world,witness,t+seconds(13))&&!receiver.takeDecode(world,witness,pair,t+seconds(16))&&
           !receiver.announce(c::SessionRejoinProfile,nextOffer,world,witness,t+seconds(13))&&
           receiver.retry(world,witness,t+seconds(13))&&!receiver.retry(world,witness,t+seconds(13))&&
           receiver.part(c::SessionRejoinProfile,*first,firstBytes,firstReceipt,world,witness,pair,t+seconds(13))==c::PartStatus::Stale);
@@ -1147,13 +1147,13 @@ static void nativeTransferDeadline(){
           receiver.announce(c::SessionRejoinProfile,nextOffer,world,witness,t+seconds(14))&&
           owner.sendNext(id,n,h,collect,t+seconds(15))==c::JoinPartSend::Sent&&last&&last->id.serial==2&&
           receiver.part(c::SessionRejoinProfile,*first,firstBytes,firstReceipt,world,witness,pair,t+seconds(15))==c::PartStatus::Stale&&
-          !receiver.takeVerified(world,witness,pair)&&
+          !receiver.takeDecode(world,witness,pair,t+seconds(16))&&
           owner.ackPart(id,n,h,1,0,t+seconds(15))==c::AckProgress::Invalid&&
           owner.ackPart(id,n,h,2,0,t+seconds(15))==c::AckProgress::Progress);
     check("actual actor loss permanently closes uninstalled receive owner",
           receiver.expire(world,c::ClientAdmissionWitness<O>{},t+seconds(16))&&
           !receiver.announce(c::SessionRejoinProfile,nextOffer,world,witness,t+seconds(16))&&
-          !receiver.takeVerified(world,witness,pair));
+          !receiver.takeDecode(world,witness,pair,t+seconds(16)));
     check("replacement cannot renew absolute admission deadline",
           owner.expire(h,t+seconds(30))==c::PeerExpiry::Retiring&&f.step(1)&&
           owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
@@ -1272,7 +1272,11 @@ static void nativeRejoinAfterFieldEdit(){
           gate&&!Gate::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,actualWorld,wrongActor));
     auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
     FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
-    c::DormantJoinReceiver<O> receiver(*gate,localIdentity,channel);
+    using Receiver=c::DormantJoinReceiver<O>;
+    Receiver receiver(*gate,localIdentity,channel);
+    // Independent fault-test receiver only; no second production owner or solver.
+    Receiver lateReceiver(*gate,localIdentity,channel);
+    check("independent test receiver exact offer",lateReceiver.announce(c::SessionRejoinProfile,channel,actualWorld,witness,t+seconds(2)));
     auto unannounced=channel;unannounced.serial=2;
     check("only explicit owner initial serial and exact v4 profile can announce receive",
           !receiver.announce(legacy,channel,actualWorld,witness,t+seconds(2))&&
@@ -1293,7 +1297,8 @@ static void nativeRejoinAfterFieldEdit(){
            receiver.part(c::SessionRejoinProfile,wrongHeader,bytes,receipt,actualWorld,witness,pair,t+seconds(2))!=c::PartStatus::Rejected||
            receiver.part(c::SessionRejoinProfile,wrongSerial,bytes,receipt,actualWorld,witness,pair,t+seconds(2))!=c::PartStatus::Rejected)return false;
         const auto status=receiver.part(c::SessionRejoinProfile,header,bytes,receipt,actualWorld,witness,pair,t+seconds(2));
-        if(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete)return false;
+        const auto other=lateReceiver.part(c::SessionRejoinProfile,header,bytes,receipt,actualWorld,witness,pair,t+seconds(2));
+        if(other!=status||(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete))return false;
         wireBytes+=bytes.size();last=header;return true;
     };
     bool assembled=false;
@@ -1305,11 +1310,32 @@ static void nativeRejoinAfterFieldEdit(){
         if(ack!=c::AckProgress::Progress)break;
     }
     auto raw=FA::J3FieldCodec::encode(expected->bound,FA::j3wire::Kind::Snapshot);
-    auto prepared=receiver.takeVerified(actualWorld,witness,pair);
+    auto job=receiver.takeDecode(actualWorld,witness,pair,t+seconds(2));
+    auto lateJob=lateReceiver.takeDecode(actualWorld,witness,pair,t+seconds(2));
+    check("one detached immutable decode job per exact receiver",
+          assembled&&job&&lateJob&&!receiver.takeDecode(actualWorld,witness,pair,t+seconds(2))&&
+          !receiver.retry(actualWorld,witness,t+seconds(2)));
+    std::optional<Receiver::DecodeResult> done,lateDone;
+    const auto ownerThread=std::this_thread::get_id();
+    std::thread::id workerThread;
+    std::thread decodeWorker([&]{workerThread=std::this_thread::get_id();done.emplace(std::move(*job).run());});
+    decodeWorker.join();
+    std::thread lateWorker([&]{lateDone.emplace(std::move(*lateJob).run());});
+    lateWorker.join();
+    check("actual detached worker result cannot cross exact receiver identity",
+          workerThread!=ownerThread&&done&&lateDone&&
+          !receiver.finishDecode(std::move(*lateDone),actualWorld,witness,pair,t+seconds(3)));
+    check("late worker result after bounded deadline cannot reopen receiver",
+          lateReceiver.expire(actualWorld,witness,t+seconds(12))&&
+          !lateReceiver.finishDecode(std::move(*lateDone),actualWorld,witness,pair,t+seconds(12))&&
+          !lateReceiver.takeDecode(actualWorld,witness,pair,t+seconds(12)));
+    auto prepared=receiver.finishDecode(std::move(*done),actualWorld,witness,pair,t+seconds(3));
     const auto compressedSize=wireBytes;
     check("exact complete receiver handoff uses existing repair snapshot and only one verified lease",
           assembled&&prepared&&prepared->id==channel&&raw&&compressedSize<raw->size()&&
-          !receiver.takeVerified(actualWorld,witness,pair)&&!receiver.announce(c::SessionRejoinProfile,channel,actualWorld,witness,t+seconds(2)));
+          !receiver.takeDecode(actualWorld,witness,pair,t+seconds(3))&&
+          !receiver.finishDecode(std::move(*done),actualWorld,witness,pair,t+seconds(3))&&
+          !receiver.announce(c::SessionRejoinProfile,channel,actualWorld,witness,t+seconds(3)));
     const auto reconstructed=FA::J3FieldCodec::encode(prepared->verified->bound(),FA::j3wire::Kind::Snapshot);
     check("repair bytes reconstruct exact canonical successor, not retired root",reconstructed&&*reconstructed==*raw);
     auto decoded=FA::J3FieldCodec::Decoded{FA::j3wire::Status::Ok,prepared->verified};
