@@ -1,0 +1,102 @@
+// Native admission prerequisite for a future authenticated J3 rejoin.
+// This is NOT a connection or input admission path. Current UE login stays
+// closed after activation; the owner must later atomically bind the new roster,
+// removal ledger, actual AST possession, client field and NP resume barrier.
+// Only portable changed-risk tests invoke this candidate.
+#pragma once
+#include "J3Membership32.h"
+namespace d32::terrain::j3 {
+struct JoinExpectation {
+    j::BoundLease bound;
+    uint64_t frame=0,revision=0,high=0;
+};
+enum class JoinResult {Rejected,NativeRejected,Admitted,Poisoned};
+class JoinAdmission final{
+    // Conservative fixed J3 fixture clearance: require a half-centimetre
+    // margin (the native penetration threshold) and known resident owners.
+    // Test the whole rounded capsule against canonical solid cells, not
+    // merely the one-sided contour (which cannot detect deep burial).
+    static bool clearField(const j::BoundLease& bound,const PawnAdmission& a){
+        auto closure=GeometryClosure::deriveVerified(bound);
+        if(!closure)return false;
+        const auto& id=bound->id.content;
+        const auto& root=bound->finalRoot;
+        const auto& cfg=root->config();
+        if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1||
+           id.origin.chunk!=f::Key{0,0})return false;
+        for(int x=-1;x<=0;++x){
+            f::Key key{x,0};
+            const auto it=root->chunks().find(key);
+            if(it==root->chunks().end()||!root->derivedReady(key)||
+               std::none_of(bound->source->owners.begin(),bound->source->owners.end(),
+                   [&](const auto& owner){return owner.key==key&&owner.owner==it->second->stamp();}))return false;
+        }
+        const double x=a.position.x,z=a.position.z,h=double(a.halfHeight)-a.radius;
+        const double r=double(a.radius)+.5;
+        const int64_t loX=int64_t(std::floor((x-r)/10)),hiX=int64_t(std::floor((x+r)/10));
+        const int64_t loZ=int64_t(std::floor((z-h-r)/10)),hiZ=int64_t(std::floor((z+h+r)/10));
+        // Only the two actual derived owners, never the surrounding halo.
+        if(loX< -128||hiX>=128||loZ<0||hiZ>=128||loX>hiX||loZ>hiZ)return false;
+        for(int64_t iz=loZ;iz<=hiZ;++iz)for(int64_t ix=loX;ix<=hiX;++ix){
+            const double dx=std::max({10*double(ix)-x,0.0,x-10*double(ix+1)});
+            const double dz=std::max({10*double(iz)-(z+h),0.0,(z-h)-10*double(iz+1)});
+            if(dx*dx+dz*dz>r*r)continue;
+            const auto& chunk=root->chunks().at({ix<0?-1:0,0});
+            const auto* material=root->registry().find(chunk->at(uint16_t(ix<0?ix+128:ix),uint16_t(iz)));
+            if(!material||material->solid)return false;
+        }
+        return true;
+    }
+public:
+    // The authoritative caller supplies exact actual actor identity/pose,
+    // never a client-asserted transform. This prerequisite has no UE caller.
+    static std::optional<JoinExpectation> expect(const JointRuntime& runtime){
+        const auto* w=runtime.authorityWorld();auto b=runtime.bundle();
+        if(!w||!b||!runtime.interactive()||runtime.busy())return {};
+        return JoinExpectation{b->bound,w->tick(),w->rev(),w->highWater()};
+    }
+    static bool verify(const Membership& membership,const JointRuntime& runtime,const Coordinator& clock,
+                       topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a){
+        try{
+            const auto* w=runtime.authorityWorld();auto b=runtime.bundle();
+            const auto& host=membership.host();const auto& retired=membership.remote();
+            if(membership.phase()!=MembershipPhase::HostOnly||!w||!b||!runtime.healthy()||
+               !runtime.interactive()||runtime.busy()||!clock.healthy()||
+               expected.bound!=b->bound||expected.frame!=w->tick()||expected.revision!=w->rev()||
+               expected.high!=w->highWater()||clock.tick()!=w->tick()||
+               !w->bindingValid(host.capsule)||w->valid(retired.capsule)||
+               !incoming.player||!incoming.generation||incoming.player==host.player||
+               (incoming.player==retired.player&&incoming.generation<=retired.generation)||
+               incoming.capsule!=a.key||a.key.epoch!=host.capsule.epoch||
+               expected.high>=UINT64_MAX-1||a.key.id!=expected.high+1||
+               incoming.radius!=a.radius||incoming.half!=a.halfHeight||incoming.mass!=a.mass||
+               !topology::bounded(a.position)||!topology::bounded(a.velocity)||
+               !std::isfinite(a.radius)||!std::isfinite(a.halfHeight)||!std::isfinite(a.mass)||
+               a.radius<1||a.halfHeight-a.radius<1||a.halfHeight>1000||a.mass<=0||a.mass>500)return false;
+            auto current=runtime.capture(std::move(registry),host.player);
+            if(!current||current->seed.frame!=expected.frame||current->seed.revision!=expected.revision||
+               current->seed.high!=expected.high||current->seed.nativeOrigin!=clock.origin()||
+               !matchesParticipants(current->seed,std::span<const Participant>(&host,1),host.player))return false;
+            return clearField(expected.bound,a);
+        }catch(...){return false;}
+    }
+    // Synchronous native boundary ONLY. Never expose a permit or cache it
+    // across a step. Ordinary native join still rejects chains. Successful
+    // callers must complete a coherent membership/NP handoff before exposing
+    // gameplay; existing production fixed-member gates deliberately stay shut.
+    static JoinResult admitNativeBoundary(const Membership& membership,JointRuntime& runtime,Coordinator& clock,
+            topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a,
+            std::vector<Event>& events){
+        if(!verify(membership,runtime,clock,std::move(registry),expected,incoming,a))return JoinResult::Rejected;
+        const auto* w=runtime.authorityWorld();
+        if(!w)return JoinResult::Rejected;
+        TerrainJoinPermit permit(*w,expected.frame,expected.revision,expected.high,a);
+        if(!clock.join(a,events,&permit))return clock.healthy()?JoinResult::NativeRejected:JoinResult::Poisoned;
+        if(!w->bindingValid(a.key)||w->valid(membership.remote().capsule)||w->tick()!=expected.frame||
+           w->rev()<=expected.revision||w->highWater()!=a.key.id||runtime.bundle()->bound!=expected.bound){
+            runtime.stop();return JoinResult::Poisoned;
+        }
+        return JoinResult::Admitted;
+    }
+};
+}
