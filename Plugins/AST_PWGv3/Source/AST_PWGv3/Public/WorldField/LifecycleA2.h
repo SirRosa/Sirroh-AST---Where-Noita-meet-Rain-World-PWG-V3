@@ -53,7 +53,12 @@ inline size_t rootCharge(const Snapshot& s){
     }
     return n;
 }
+class J1FieldOwner;
 class Lifecycle {
+    friend class J1FieldOwner;
+    PrepareResult bindJointTick(const Prepared& source,uint64_t tick)const{
+        return store_->bindPreparedTick(source,tick);
+    }
     struct Job {Work work;Phase phase=Phase::Queued;size_t input=0;WorkerResult result;};
     struct TrackedRoot {std::weak_ptr<const Snapshot> weak;size_t bytes;};
     std::unique_ptr<FieldStore> store_;

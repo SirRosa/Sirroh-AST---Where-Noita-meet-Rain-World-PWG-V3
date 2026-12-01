@@ -187,27 +187,44 @@ inline Result collect(PrepareResult&& p,std::shared_ptr<const Snapshot> base,
         return {Error::Bounds,{}};
     return {Error::None,std::move(c)};
 }
-inline Result prepareInitial(const FieldStore& store,std::shared_ptr<const Snapshot> base,
+inline Result prepareInitial(const FieldStore::Capture& captured,
                              uint64_t epoch,a1::Origin origin,uint64_t job,size_t maxBytes){
-    if(!base||base!=store.read()||base->transaction()||base->tick())return {Error::Stale,{}};
+    auto base=captured.root();
+    if(!base||base->transaction()||base->tick())return {Error::Stale,{}};
     const auto valid=validateRoot(*base,epoch);
     if(valid!=Error::None)return {valid,{}};
     if(!validOrigin(origin)||!job||!maxBytes||base->derivedReady(Owners[0])||
        base->derivedReady(Owners[1]))return {Error::Invalid,{}};
-    auto p=store.prepare(base,1,1,{},std::vector<Key>(Owners.begin(),Owners.end()));
+    auto p=captured.prepare(1,1,{},std::vector<Key>(Owners.begin(),Owners.end()));
     return collect(std::move(p),std::move(base),epoch,origin,job,{},maxBytes);
 }
-inline Result prepareRemoval(const FieldStore& store,std::shared_ptr<const Snapshot> base,
+inline Result prepareRemoval(const FieldStore::Capture& captured,
                              uint64_t epoch,uint64_t baseTransaction,const std::vector<Removal>& cells,
                              a1::Origin origin,uint64_t job,size_t maxBytes){
-    if(!base||base!=store.read()||base->transaction()!=baseTransaction||
+    auto base=captured.root();
+    if(!base||base->transaction()!=baseTransaction||
        base->transaction()==UINT64_MAX||base->tick()==UINT64_MAX)return {Error::Stale,{}};
     if(!validOrigin(origin)||!job||!maxBytes)return {Error::Invalid,{}};
     RemovalPlan plan;
     const auto error=removalPlan(*base,epoch,cells,plan);
     if(error!=Error::None)return {error,{}};
     // Provisional tick only. StepDomain owner later binds the actual N+1.
-    auto p=store.prepare(base,baseTransaction+1,base->tick()+1,plan.edits);
+    auto p=captured.prepare(baseTransaction+1,base->tick()+1,plan.edits);
     return collect(std::move(p),std::move(base),epoch,origin,job,std::move(plan.sink),maxBytes);
+}
+// Isolated oracle convenience wrappers. Runtime dispatch captures on the owner
+// thread before worker execution, rather than passing a FieldStore reference.
+inline Result prepareInitial(const FieldStore& store,std::shared_ptr<const Snapshot> base,
+                             uint64_t epoch,a1::Origin origin,uint64_t job,size_t maxBytes){
+    auto captured=store.captureForPreparation(base);
+    if(!captured)return {Error::Stale,{}};
+    return prepareInitial(*captured,epoch,origin,job,maxBytes);
+}
+inline Result prepareRemoval(const FieldStore& store,std::shared_ptr<const Snapshot> base,
+                             uint64_t epoch,uint64_t baseTransaction,const std::vector<Removal>& cells,
+                             a1::Origin origin,uint64_t job,size_t maxBytes){
+    auto captured=store.captureForPreparation(base);
+    if(!captured)return {Error::Stale,{}};
+    return prepareRemoval(*captured,epoch,baseTransaction,cells,origin,job,maxBytes);
 }
 } // namespace pwg::field::a2::j1prep

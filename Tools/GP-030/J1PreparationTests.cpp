@@ -62,7 +62,8 @@ int main(){
     CHECK(J::prepareRemoval(*store,old,1,0,removals,Origin,2,Budget).error==J::Error::Stale);
     CHECK(J::prepareRemoval(*store,old,1,1,removals,Origin,2,1).error==J::Error::Bounds);
     J::Result work;
-    std::thread worker([&](){work=J::prepareRemoval(*store,old,1,1,removals,Origin,2,Budget);});
+    auto captured=store->captureForPreparation(old);CHECK(captured);
+    std::thread worker([&](){work=J::prepareRemoval(*captured,1,1,removals,Origin,2,Budget);});
     CHECK(store->read()==old&&old->chunks().at(Left)->at(127,64)==7);
     worker.join();
     CHECK(work.error==J::Error::None&&work.content);

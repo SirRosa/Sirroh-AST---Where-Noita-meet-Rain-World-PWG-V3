@@ -56,7 +56,11 @@ public:
 struct PrepareResult {PublishError error=PublishError::Invalid;Prepared prepared;};
 class FieldStore {
     friend class a2::Lifecycle;
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+    std::atomic<std::shared_ptr<const Snapshot>> current_;
+#else
     std::shared_ptr<const Snapshot> current_;
+#endif
     const Limits limits_;
     FieldStore(std::shared_ptr<const Snapshot> initial,Limits l):current_(std::move(initial)),limits_(l){}
     static bool validChunks(const Config& cfg,const Registry& r,const Chunks& chunks){
@@ -93,14 +97,48 @@ public:
         // Initial chunks are DataReady, NOT implicitly collision-ready.
         return std::unique_ptr<FieldStore>(new FieldStore(std::move(s),limits));
     }
-    std::shared_ptr<const Snapshot> read()const noexcept{return std::atomic_load(&current_);}
-    // Worker-safe with an immutable captured snapshot; pure preparation, no publication.
+    std::shared_ptr<const Snapshot> read()const noexcept{
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+        return current_.load();
+#else
+        return std::atomic_load(&current_);
+#endif
+    }
+    // A worker carries an immutable root, bounded limits and opaque store
+    // identity, never a pointer it may dereference after owner destruction.
+    class Capture {
+        friend class FieldStore;
+        std::shared_ptr<const Snapshot> base_;
+        Limits limits_;
+        const void* owner_=nullptr;
+        Capture(std::shared_ptr<const Snapshot> b,Limits l,const void* o):
+            base_(std::move(b)),limits_(l),owner_(o){}
+    public:
+        const std::shared_ptr<const Snapshot>& root()const noexcept{return base_;}
+        PrepareResult prepare(uint64_t tx,uint64_t tick,const std::vector<Edit>& edits,
+                              const std::vector<Key>& activate={})const{
+            return FieldStore::prepareCaptured(base_,tx,tick,edits,activate,limits_,owner_);
+        }
+    };
+    std::optional<Capture> captureForPreparation(const std::shared_ptr<const Snapshot>& base)const{
+        if(!base||base!=read())return {};
+        return Capture(base,limits_,this);
+    }
+    // Legacy callers retain the original stale-base admission check.
     PrepareResult prepare(std::shared_ptr<const Snapshot> base,uint64_t tx,uint64_t tick,
                           const std::vector<Edit>& edits,const std::vector<Key>& activate={})const{
+        auto captured=captureForPreparation(base);
+        if(!captured){PrepareResult r;r.error=PublishError::Conflict;return r;}
+        return captured->prepare(tx,tick,edits,activate);
+    }
+private:
+    static PrepareResult prepareCaptured(std::shared_ptr<const Snapshot> base,uint64_t tx,uint64_t tick,
+                        const std::vector<Edit>& edits,const std::vector<Key>& activate,
+                        const Limits& limits,const void* owner){
         PrepareResult out;
-        if(!base||base.get()!=read().get()){out.error=PublishError::Conflict;return out;}
-        if(!tx||tx<=base->tx_||tick<=base->tick_||edits.size()>limits_.editedChunks||
-           activate.size()>limits_.chunks){out.error=PublishError::Invalid;return out;}
+        if(!base||!owner){out.error=PublishError::Invalid;return out;}
+        if(!tx||tx<=base->tx_||tick<=base->tick_||edits.size()>limits.editedChunks||
+           activate.size()>limits.chunks){out.error=PublishError::Invalid;return out;}
         auto next=std::make_shared<Snapshot>(*base);
         std::set<Key> changed,build;
         for(const auto& e:edits){
@@ -134,7 +172,7 @@ public:
             for(const auto& stamp:item.second->dependencies)
                 if(changed.count(stamp.key)){build.insert(item.first);break;}
         for(auto key:build){
-            auto c=contours(next->chunks_,key,base->config_.side,*base->registry_,limits_.unitEdgesPerChunk);
+            auto c=contours(next->chunks_,key,base->config_.side,*base->registry_,limits.unitEdgesPerChunk);
             if(c.error!=BuildError::None){
                 switch(c.error){
                 case BuildError::MissingHalo:out.error=PublishError::MissingHalo;break;
@@ -149,13 +187,14 @@ public:
         }
         size_t runs=0;
         for(const auto& item:next->derived_){
-            if(item.second->runs.size()>limits_.totalRuns-runs){out.error=PublishError::Budget;return out;}
+            if(item.second->runs.size()>limits.totalRuns-runs){out.error=PublishError::Budget;return out;}
             runs+=item.second->runs.size();
         }
         next->tx_=tx;next->tick_=tick;
-        out.prepared.base_=std::move(base);out.prepared.next_=std::move(next);out.prepared.owner_=this;
+        out.prepared.base_=std::move(base);out.prepared.next_=std::move(next);out.prepared.owner_=owner;
         out.error=PublishError::None;return out;
     }
+public:
     // Residency-only candidate. Caller is the sole lifecycle owner and must check
     // durability, external references and active consumers before requesting removal.
     // No implicit air, epoch advance, replacement or regeneration.
@@ -228,8 +267,13 @@ public:
         if(expected==p.next_)return PublishError::AlreadyCommitted;
         if(currentTick!=p.next_->tick_)return PublishError::WrongTick;
         if(expected!=p.base_)return PublishError::Conflict;
+#if defined(__cpp_lib_atomic_shared_ptr) && __cpp_lib_atomic_shared_ptr >= 201711L
+        return current_.compare_exchange_strong(expected,p.next_)?
+            PublishError::None:PublishError::Conflict;
+#else
         return std::atomic_compare_exchange_strong(&current_,&expected,p.next_)?
             PublishError::None:PublishError::Conflict;
+#endif
     }
 };
 } // namespace pwg::field
