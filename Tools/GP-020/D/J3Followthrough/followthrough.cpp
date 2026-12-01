@@ -67,29 +67,35 @@ static void prediction(){
     const auto first=packet->seed.frame;
     bool advanced=true,confirmed=true,noRollback=true;
     std::optional<wire::Bytes> previous;
-    for(uint64_t i=1;i<=90;++i){
+    for(uint64_t i=1;i<=93;++i){
         if(!domain.advance({k(2),0,0,false},roster,installed)||
            !oracle->step(first+i,{{k(1),0,0,false},{k(2),0,0,false}})){advanced=false;break;}
         if(i%9==0){
             auto a=wire::encode({packet->geometry,oracle->receipt()});
             auto predicted=wire::encode({packet->geometry,*domain.receipt()});
-            const auto before=domain.receipt()->frame;const auto history=domain.frames();
+            const auto before=domain.receipt()->frame;
             if(!a||!predicted||!inbox.offer(before,*predicted,*a)||inbox.takeThrough(before-1)){confirmed=false;break;}
+        }
+        // Real historical receipt, three forward steps ahead of it. Exact
+        // confirmation must not truncate those already retained native steps.
+        if(i>=12&&i%9==3){
+            const auto before=domain.receipt()->frame;const auto history=domain.frames();
             auto next=inbox.takeThrough(before);
-            if(!next||!domain.confirmExact(*next,roster,installed)||domain.authority()->seed.frame!=before){confirmed=false;break;}
+            if(!next||!domain.confirmExact(*next,roster,installed)||domain.authority()->seed.frame!=before-3){confirmed=false;break;}
             noRollback&=domain.receipt()->frame==before&&domain.frames()==history;
             previous=std::move(next);
         }
     }
-    check("90 real solver steps sustain original thirty-frame lead via exact confirmations",advanced&&confirmed&&domain.receipt()->frame==first+90&&domain.authority()->seed.frame==first+90);
+    check("93 real solver steps sustain original thirty-frame lead via lagged exact confirmations",advanced&&confirmed&&domain.receipt()->frame==first+93&&domain.authority()->seed.frame==first+90);
     check("confirmation never truncates history or changes current pose",noRollback);
     check("same frame mailbox replay cannot create new confirmation",previous&&!inbox.offer(first+90,*previous,*previous)&&!inbox.takeThrough(first+90));
     auto forged=*wire::decode(*previous);forged.seed.bodies[1].pose.p.x+=1;
     auto wrong=wire::encode(forged);
     check("changed predicted/authority bytes not offered",wrong&&!inbox.offer(first+91,*previous,*wrong));
     check("forged exact frame denied by native history",wrong&&!domain.confirmExact(*wrong,roster,installed)&&domain.authority()->seed.frame==first+90);
+    check("old receipt cannot move confirmed watermark backwards",!domain.confirmExact(*bytes,roster,installed)&&domain.authority()->seed.frame==first+90);
     check("no fresh confirmed bytes cannot extend horizon",domain.confirmExact(*previous,roster,installed));
-    bool lead=true;for(uint64_t i=0;i<c::ClientDomain::maxLead();++i)lead&=domain.advance({k(2),0,0,false},roster,installed);
+    bool lead=true;for(uint64_t i=3;i<c::ClientDomain::maxLead();++i)lead&=domain.advance({k(2),0,0,false},roster,installed);
     check("unchanged thirty-frame cap still enforced",lead&&!domain.advance({k(2),0,0,false},roster,installed)&&domain.receipt()->frame==first+120);
     auto lost=installed;lost.observedRender.reset();
     check("lost render witness closes confirmation path",!domain.confirmExact(*previous,roster,lost)&&!domain.ready());
