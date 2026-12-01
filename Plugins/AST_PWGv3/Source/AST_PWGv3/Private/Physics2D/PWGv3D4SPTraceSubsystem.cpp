@@ -166,7 +166,7 @@ void UPWGv3D4SPTraceSubsystem::TryStartupGate()
         // allocating/writing any interpolation ring. This sentinel is NOT a
         // ring length or requested in-game latency. Never use after startup.
         if(I.ToFrame!=INDEX_NONE||I.LatestRecvFrameAP!=INDEX_NONE||I.LatestRecvFrameSP!=INDEX_NONE||
-           OriginalBuffer!=100||!SetStartupBuffer(MAX_int32)){
+           OriginalBuffer!=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4SPBuffer50Probe"))?50:100)||!SetStartupBuffer(MAX_int32)){
             bGateDone=true;
             UE_LOG(LogGP020D4SPTrace,Error,TEXT("GP020D4_SPGATE phase=refused reason=not_pristine_startup"));
             return;
