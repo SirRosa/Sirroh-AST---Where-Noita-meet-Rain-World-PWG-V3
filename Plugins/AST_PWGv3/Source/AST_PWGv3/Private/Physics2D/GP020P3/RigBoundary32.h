@@ -6,11 +6,21 @@
 #include "../GP020D32/Coordinator32.h"
 
 namespace d32::p3 {
+// Read-only, authority-provided canonical occupancy. Native chain manifolds
+// alone cannot reject a body fully inside solid material. Unknown terrain
+// still fails closed, and no new solver or second Material Field is created.
+class TerrainClearance {
+public:
+    virtual ~TerrainClearance()=default;
+    virtual bool owns(const World& world,Key key)const=0;
+    virtual bool clearAabb(const World& world,const Stamp& stamp,XZ center,XZ half)const=0;
+};
 class RigBoundary {
     Coordinator& clock;
     Session& session;
     World& w;
     State state;
+    const TerrainClearance* terrain=nullptr; // owner guarantees lifetime, same thread
     State observed()const{auto s=state;s.stamp.tick=w.frame;s.stamp.revision=w.revision;s.high=w.high;return s;}
     bool ready()const{
         if(!clock.healthy()||!clock.departures.empty()||w.history.empty()||w.history.back().frame!=w.frame||
@@ -63,12 +73,21 @@ class RigBoundary {
             if(B2_IS_NULL(r.body)||has(ignore,r.key))continue;
             if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape))return false;
             if(!b2Shape_GetFilter(r.shape).maskBits)continue;
+            if(b2Shape_GetType(r.shape)==b2_chainSegmentShape){
+                if(!terrain||!terrain->owns(w,r.key))return false;
+                continue; // already checked canonical solid occupancy for this candidate
+            }
             auto m=test(r.shape,b2Body_GetTransform(r.body));if(!m)return false;
             for(int i=0;i<m->pointCount;++i)if(m->points[i].separation<-.005f)return false;
         }
         return true;
     }
     bool boxClear(const Part& p,Key old)const{
+        if(terrain){
+            const float c=std::abs(std::cos(p.pose.angle)),z=std::abs(std::sin(p.pose.angle));
+            XZ half{p.half.x*c+p.half.z*z,p.half.x*z+p.half.z*c};
+            if(!terrain->clearAabb(w,observed().stamp,p.pose.p,half))return false;
+        }
         auto h=meters(p.half);auto box=b2MakeBox(h.x,h.y);
         b2Transform x{meters(p.pose.p),b2MakeRot(p.pose.angle)};
         return clear({old},[&](b2ShapeId s,b2Transform y)->std::optional<b2LocalManifold>{
@@ -82,6 +101,7 @@ class RigBoundary {
         });
     }
     bool capsuleClear(const State& s,XZ center)const{
+        if(terrain&&!terrain->clearAabb(w,s.stamp,center,{s.radius,s.halfHeight}))return false;
         float r=s.radius*.01f,h=(s.halfHeight-s.radius)*.01f;
         b2Capsule cap{{0,-h},{0,h},r};b2Transform x{meters(center),b2MakeRot(0)};
         return clear({s.links[0],s.links[1],s.links[2]},[&](b2ShapeId sh,b2Transform y)->std::optional<b2LocalManifold>{
@@ -96,7 +116,8 @@ class RigBoundary {
     }
 public:
     // Only an already validated authority registry may provide identity.
-    RigBoundary(Coordinator& c,uint64_t player,uint64_t generation,Key capsule):clock(c),session(c.session),w(c.session.world){
+    RigBoundary(Coordinator& c,uint64_t player,uint64_t generation,Key capsule,const TerrainClearance* provider=nullptr):
+        clock(c),session(c.session),w(c.session.world),terrain(provider){
         auto* record=w.find(capsule);
         if(!record||!w.intentFor(capsule)||!b2Shape_IsValid(record->shape)||b2Shape_GetType(record->shape)!=b2_capsuleShape)
             throw std::invalid_argument("rig member");

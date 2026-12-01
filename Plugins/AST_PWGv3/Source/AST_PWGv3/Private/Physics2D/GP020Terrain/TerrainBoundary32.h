@@ -4,6 +4,7 @@
 // Destruction-only, fixed origin, bounded full replacement. Not production atomicity.
 #pragma once
 #include "../GP020D32/Coordinator32.h"
+#include "../GP020P3/RigBoundary32.h"
 #include "WorldField/ConsumerA1.h"
 #include <set>
 #include <optional>
@@ -11,7 +12,7 @@
 namespace d32::terrain {
 namespace field=pwg::field;
 namespace a1=pwg::field::a1;
-class Boundary {
+class Boundary final : public p3::TerrainClearance {
     Coordinator& clock;
     Session& session;
     World& w;
@@ -116,6 +117,37 @@ public:
     }
     const std::vector<Key>& collisionKeys()const{return keys;}
     uint64_t installedTransaction()const{return installed->transaction();}
+    bool owns(const World& world,Key key)const override{
+        return &world==&w&&generation&&ready()&&std::find(keys.begin(),keys.end(),key)!=keys.end();
+    }
+    bool clearAabb(const World& world,const p3::Stamp& stamp,XZ center,XZ half)const override{
+        if(&world!=&w||!generation||!ready()||stamp.epoch!=w.epoch||stamp.tick!=w.frame||
+           stamp.revision!=w.revision||!finite(center)||!finite(half)||half.x<=.5f||half.z<=.5f)return false;
+        // Conservative occupied-cell test. Use the same 0.5cm penetration
+        // tolerance as the existing shape-clearance gate. Never infer air
+        // from missing chunks, unknown materials or non-derived owners.
+        const auto& cfg=installed->config();
+        const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+        if(!std::isfinite(cell)||cell<=.6)return false;
+        const double l=double(center.x)-half.x+.5,r=double(center.x)+half.x-.5,
+                     b=double(center.z)-half.z+.5,t=double(center.z)+half.z-.5;
+        if(std::max({std::abs(l),std::abs(r),std::abs(b),std::abs(t)})>10000||l>r||b>t)return false;
+        const int64_t x0=int64_t(std::floor(l/cell)),x1=int64_t(std::floor(r/cell)),
+                      z0=int64_t(std::floor(b/cell)),z1=int64_t(std::floor(t/cell));
+        if(uint64_t(x1-x0+1)*uint64_t(z1-z0+1)>MaxCells)return false;
+        for(int64_t z=z0;z<=z1;++z)for(int64_t x=x0;x<=x1;++x){
+            auto sx=field::split(x,cfg.side),sz=field::split(z,cfg.side);
+            if(std::abs(sx.first)>origin.radius||std::abs(sz.first)>origin.radius)return false;
+            field::Key key;
+            if(!field::add(origin.chunk.x,sx.first,key.x)||!field::add(origin.chunk.z,sz.first,key.z)||
+               !installed->derivedReady(key))return false;
+            auto chunk=installed->chunks().find(key);
+            if(chunk==installed->chunks().end())return false;
+            const auto* material=installed->registry().find(chunk->second->at(sx.second,sz.second));
+            if(!material||material->solid)return false;
+        }
+        return true;
+    }
     // Offline failure injection only. CAS is LAST fallible operation. Prior
     // changes cannot be observed under this single-thread fixture contract.
     bool install(const field::Prepared& p,uint64_t job,std::vector<Event>& events,bool injectFailure=false){
