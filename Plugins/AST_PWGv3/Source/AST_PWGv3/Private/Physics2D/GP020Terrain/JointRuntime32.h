@@ -97,6 +97,10 @@ public:
     }
     std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_?boundary_->committed():nullptr;}
     bool interactive()const noexcept{return boundary_&&bool(boundary_->activeForGameplay());}
+    // Read-only versioned feature lookup; same gameplay gate as the boundary.
+    std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
+        return healthy()&&boundary_?boundary_->support(feature,lease):std::nullopt;
+    }
     bool busy()const noexcept{return request_.has_value();}
     bool readyForCommit()const noexcept{return renderReady_&&content_&&token_;}
     std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
