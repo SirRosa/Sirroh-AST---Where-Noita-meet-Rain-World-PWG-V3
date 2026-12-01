@@ -30,7 +30,7 @@ int main(){
     if(tilted){
         // Under a wide overhead face a rotated rod top corner intrudes;
         // test a bounded cell at the authored hinge (no universal clearance).
-        auto p=solidCellPenetrationCm((*tilted)[0],{{-650,650},{-640,660}});
+        auto p=solidCellPenetrationCm((*tilted)[0],{{-640,650},{-630,660}});
         check("rotated top corner intrusion measured",p&&*p>.01f);
         std::cout<<"rotated_hinge_cell_penetration_cm="<<(p?*p:-1)<<"\n";
     }
