@@ -23,6 +23,7 @@ class RemovalAuthority final {
     uint64_t high_=0;
     bool closed_=false;
     std::optional<size_t> retired_;
+    std::optional<Participant> joining_;
     static constexpr uint64_t MaxAge=30,Cooldown=15;
     static constexpr size_t MaxCells=512;
     void refresh(){
@@ -38,11 +39,25 @@ class RemovalAuthority final {
             }
         }
     }
+    // Freeze terrain intents during the native membership transition.
+    // Once a cancelled dormant capsule is actually retired, the original
+    // host ledger becomes available again without resetting its high-water.
+    bool reserveJoin(const Participant& incoming,topology::Registry registry){
+        if(closed_||!retired_||!runtime_.interactive()||runtime_.busy())return false;
+        const auto* w=runtime_.authorityWorld();if(!w)return false;
+        if(joining_&&w->valid(joining_->capsule))return false;
+        const auto& old=roster_[*retired_];const auto& host=roster_[1-*retired_];
+        auto receipt=runtime_.capture(std::move(registry),host.player);
+        if(!receipt||!matchesParticipants(receipt->seed,std::span<const Participant>(&host,1),host.player)||
+           incoming.player!=old.player||incoming.generation<=old.generation||
+           incoming.capsule.epoch!=old.capsule.epoch||incoming.capsule.id<=w->highWater())return false;
+        joining_=incoming;return true;
+    }
     // Only the owner-side join finalizer can rebind the retired slot.
     // Keep host nonce/cooldown and global request high-water, never construct
     // a new removal authority over already committed terrain.
     bool rebind(const Participant& incoming,topology::Registry registry){
-        if(closed_||!retired_||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
+        if(closed_||!retired_||!joining_||joining_->player!=incoming.player||joining_->generation!=incoming.generation||joining_->capsule!=incoming.capsule||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
         const size_t index=*retired_;
         const auto old=roster_[index];const auto* w=runtime_.authorityWorld();
         if(!w||incoming.player!=old.player||incoming.generation<=old.generation||
@@ -53,7 +68,7 @@ class RemovalAuthority final {
         if(!receipt||!matchesRoster(receipt->seed,next,incoming.player))return false;
         refresh();
         if(closed_||(entries_[index]&&entries_[index]->reply.status==RemovalStatus::Pending))return false;
-        roster_=next;entries_[index].reset();retired_.reset();return true;
+        roster_=next;entries_[index].reset();retired_.reset();joining_.reset();return true;
     }
 public:
     RemovalAuthority(JointRuntime& runtime,Roster roster,uint16_t bottom,uint16_t thickness,uint16_t half):
@@ -93,6 +108,7 @@ public:
         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
         if(!active||!w)return {RemovalStatus::Closed};
+        if(joining_){if(w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
            intent.domainEpoch!=id.request.domainEpoch)return {RemovalStatus::Stale};
