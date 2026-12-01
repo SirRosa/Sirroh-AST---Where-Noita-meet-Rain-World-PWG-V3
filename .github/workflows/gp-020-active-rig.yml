@@ -18,6 +18,7 @@ jobs:
       cp73_composition: ${{ steps.scope.outputs.cp73_composition }}
       motion_path: ${{ steps.scope.outputs.motion_path }}
       scaled_pair: ${{ steps.scope.outputs.scaled_pair }}
+      angular_frames: ${{ steps.scope.outputs.angular_frames }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +50,8 @@ jobs:
           cp73_composition = any(p.startswith(prefix+'CP73Composition/') for p in paths)
           motion_path = any(p.startswith(prefix+'MotionPathReview/') for p in paths)
           scaled_pair = any(p.startswith(prefix+'ScaledPairReview/') for p in paths)
+          angular_frames = any(p.startswith(prefix+'AngularFrameReview/') for p in paths)
+          if angular_frames and all(p.startswith(prefix+'AngularFrameReview/') or p==workflow for p in paths): native = False
           if scaled_pair and all(p.startswith(prefix+'ScaledPairReview/') or p==workflow for p in paths): native = False
           if motion_path and all(p.startswith(prefix+'MotionPathReview/') or p==workflow for p in paths): native = False
           if cp73_composition and all(p.startswith(prefix+'CP73Composition/') or p==workflow for p in paths): native = False
@@ -57,7 +60,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -295,3 +298,18 @@ jobs:
       - run: cmake -S rig-scaled-review/Tools/GP-020/D/J3RigOccupationReview -B rig-scaled-pair-build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build rig-scaled-pair-build --config Release --target rig_scaled_pair --parallel 2
       - run: ctest --test-dir rig-scaled-pair-build -C Release -R "^rig_scaled_pair$" -V
+
+  angular_frames:
+    needs: classify
+    if: needs.classify.outputs.angular_frames == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/AngularFrameReview/test_orientation_review.py
