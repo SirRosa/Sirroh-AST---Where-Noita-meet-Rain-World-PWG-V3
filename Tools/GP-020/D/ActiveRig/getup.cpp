@@ -13,13 +13,13 @@ using namespace d32;using namespace d32::p3;
 namespace f=pwg::field;
 static Key k(uint64_t id){return {9,id};}
 using Path=std::vector<int>;
-static constexpr int phaseTicks=8, depth=24, width=24;
+static constexpr int phaseTicks=8, depth=12, width=18;
 static constexpr std::array<float,3> targets{-getUpTargetLimit,0,getUpTargetLimit};
 static ActiveCommand action(const State& s,int code){
     return {s.stamp,{{{targets[code/3],900,35,getUpTorqueLimit,getUpWorkLimit},{targets[code%3],900,35,getUpTorqueLimit,getUpWorkLimit}}},DriveEnvelope::GetUp};
 }
 struct Result {
-    bool valid=false,recovered=false,blocked=false;
+    bool valid=false,recovered=false,blocked=false,footSupport=false;
     float score=-1e9f,z=0,angle=0,vz=0,x=0,omega=0,peakZ=0,peakTorque=0,peakWork=0,peakReaction=0,peakJoint=0,pen=0;
     int tick=0,contacts=0,propContacts=0;
     double work=0;
@@ -97,6 +97,7 @@ static Result trial(const Path& path,bool verbose=false){
             out.z=m->center.z;out.x=m->center.x;out.vz=m->velocity.z;out.peakZ=std::max(out.peakZ,out.z);out.angle=out.omega=0;out.tick=int(w.tick());
             for(int j=0;j<3;++j){out.angles[j]=(*p)[j].pose.angle;out.angle=std::max(out.angle,std::abs(out.angles[j]));out.omega=std::max(out.omega,std::abs((*p)[j].pose.omega));}
             const auto floor=w.ground(now->links[0]).support;
+            out.footSupport=terrain.owns(w,floor);
             if(out.z>75&&out.angle<.25&&out.omega<.5&&std::abs(m->angular)<=.1&&
                terrain.owns(w,floor)&&std::hypot(m->velocity.x,m->velocity.z)<10&&
                terrain.clearAabb(w,now->stamp,m->center,{now->radius,now->halfHeight})){
@@ -123,7 +124,7 @@ static Result trial(const Path& path,bool verbose=false){
     }
     // A real height/orientation objective, with modest rising momentum term;
     // no solver state changes. Diversity by actual angular pose below.
-    out.score=out.z-12*out.angle+.12f*std::clamp(out.vz,-180.f,180.f)-.25f*out.omega;
+    out.score=out.z-14*std::abs(out.angles[0])-15*std::abs(out.angles[1])-35*std::abs(out.angles[2])+.055f*std::clamp(out.vz,-180.f,180.f)-.35f*out.omega+(out.footSupport?10:0);
     out.valid=out.peakTorque<=getUpTorqueLimit+.001f&&out.peakWork<=getUpWorkLimit+.0001f&&out.peakReaction<.001f&&out.peakJoint<8&&out.pen>-8;
     return out;
 }
@@ -133,13 +134,28 @@ static void print(const Result& r){
     std::cout<<" score="<<r.score<<" z="<<r.z<<" peak_z="<<r.peakZ<<" x="<<r.x<<" angle="<<r.angle<<" angles="<<r.angles[0]<<","<<r.angles[1]<<","<<r.angles[2]<<" vz="<<r.vz<<" omega="<<r.omega<<" work="<<r.work<<" peak_torque="<<r.peakTorque<<" peak_work="<<r.peakWork<<" reaction="<<r.peakReaction<<" joint="<<r.peakJoint<<" penetration="<<r.pen<<" floor="<<r.contacts<<" prop="<<r.propContacts<<" tick="<<r.tick<<"\n";
 }
 int main(){
-    std::vector<Path> beam(1);Result best;int trials=0;
+    // Measured Linux run 46609563842: COM 59.8 cm, trunk -0.075 rad,
+    // thighs 0.636 rad and shank 1.900 rad. Targeted extension rather
+    // than another gain sweep. Reproduce the actual prefix in each trial.
+    Path seed;for(char c:std::string("263308871544003355331114"))seed.push_back(c-'0');
+    auto start=trial(seed,true);print(start);
+    if(!start.valid)return 1;
+    if(start.recovered)return 0;
+    std::vector<Path> beam{seed};Result best;int trials=0;
     for(int layer=0;layer<depth;++layer){
         std::vector<Result> candidates;
         for(auto path:beam)for(int code=0;code<9;++code){
             auto next=path;next.push_back(code);auto r=trial(next);++trials;
             if(r.recovered&&r.valid){print(r);auto replay=trial(next,true);print(replay);std::cout<<"GETUP_SEARCH trials="<<trials<<" success="<<replay.recovered<<"\n";return replay.valid&&replay.recovered?0:1;}
-            if(r.valid){if(r.score>best.score)best=r;candidates.push_back(std::move(r));}
+            if(r.valid){
+                // If actual posture approaches upright, test a fixed
+                // neutral/damped settle segment (no pose correction).
+                if(r.z>72&&r.angle<.65f){
+                    auto hold=next;hold.insert(hold.end(),12,4);auto settled=trial(hold,true);++trials;
+                    if(settled.recovered&&settled.valid){print(settled);std::cout<<"GETUP_SEARCH trials="<<trials<<" success=1\n";return 0;}
+                }
+                if(r.score>best.score)best=r;candidates.push_back(std::move(r));
+            }
         }
         if(candidates.empty())break;
         std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b){if(a.score!=b.score)return a.score>b.score;return a.path<b.path;});
