@@ -16,6 +16,25 @@ static Manifest fixture(){
     return m;
 }
 int main(){
+    // Values come from synthetic vertices with observed-like dimensions; this
+    // exercises the old union helper as input to the new cross-stage check.
+    std::vector<d32::native::XYZ> vertices,outer;
+    for(double x:{-100.,100.})for(double y:{-100.,100.})for(double z:{-100.,100.})vertices.push_back({x,y,z});
+    for(double x:{-100.1,100.1})for(double y:{-100.12,100.12})for(double z:{-100.125,100.125})outer.push_back({x,y,z});
+    const auto projection=d32::native::crate(vertices,outer,60);
+    if(!projection)return 2;
+    const Descriptor descriptor{"fixture.mesh","fixture.setup","fixture.template",*projection,.01f,500};
+    check("template/live same measured projection and fingerprint",descriptorMatches(descriptor,descriptor));
+    auto mismatch=descriptor;mismatch.bodySetupFingerprint="other";
+    check("live BodySetup mismatch refused",!descriptorMatches(descriptor,mismatch));
+    mismatch=descriptor;mismatch.rootTemplate="other";
+    check("live root template mismatch refused",!descriptorMatches(descriptor,mismatch));
+    mismatch=descriptor;mismatch.projection.half.x+=1;
+    check("live extent or inertia mismatch refused",!descriptorMatches(descriptor,mismatch));
+    mismatch=descriptor;mismatch.angularDamping=0;
+    check("authored damping mismatch refused",!descriptorMatches(descriptor,mismatch));
+    mismatch=descriptor;mismatch.projection.authoredMass=std::numeric_limits<double>::quiet_NaN();
+    check("nonfinite live descriptor refused",!descriptorMatches(descriptor,mismatch));
     const auto m=fixture();const Identity id{k(3),k(4),k(5),k(6),k(7)};
     check("independent identical fixture closure",closure(m,m));
     auto reject=[&](const char* n,auto edit){auto x=m;edit(x);PairGate g(id,9);
@@ -38,7 +57,7 @@ int main(){
     check("no partial pair before admission",gate.publish({9,0,1,1,id,{},{}})==Result::Rejected);
     check("two-role logical admission",gate.activate(m,m,m,true,true,true));
     check("second admission rejected",!gate.activate(m,m,m,true,true,true));
-    Frame f{9,10,3,1,id,{{0,400},{100,0},0,0},{{0,150},{100,0},0,0}};
+    PairFrame f{9,10,3,1,id,{{0,400},{100,0},0,0},{{0,150},{100,0},0,0}};
     check("one coherent pair accepted",gate.publish(f)==Result::Accepted);
     check("identical duplicate no-op",gate.publish(f)==Result::Duplicate);
     auto conflict=f;conflict.bob.p.x=1;
@@ -67,6 +86,11 @@ int main(){
     reg.members={{256,1,k(2),0,{k(2),0,0,false},0}};
     const auto body=w.nativeBody(k(5));const auto original=b2Body_GetMassData(body);
     check("actual box mass/inertia/COM representable by current v1 fixture",representableV1(w,k(5),h,60));
+    const auto measured=readPhysical(w,k(5)); // synthetic reference only
+    check("independent reference and approval required",referenceGateV1(w,k(5),h,60,measured,true)&&
+        !referenceGateV1(w,k(5),h,60,std::nullopt,true)&&!referenceGateV1(w,k(5),h,60,measured,false));
+    auto nonEquivalent=*measured;nonEquivalent.linearDamping=.01f;nonEquivalent.angularDamping=500;
+    check("non-equivalent reference damping cannot be silently mapped",!referenceGateV1(w,k(5),h,60,nonEquivalent,true));
     std::cout<<"FIXTURE_MASS "<<original.mass<<" INERTIA "<<original.rotationalInertia<<" COM "<<original.center.x<<","<<original.center.y<<"\n";
     auto altered=original;altered.rotationalInertia*=1.25f;b2Body_SetMassData(body,altered);
     check("actual custom inertia rejected by review oracle",!representableV1(w,k(5),h,60));

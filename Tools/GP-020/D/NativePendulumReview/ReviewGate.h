@@ -65,6 +65,34 @@ inline bool samePhysical(const Physical& a,const Physical& b){
         near(a.localCOM.x,b.localCOM.x,.00001f)&&near(a.localCOM.z,b.localCOM.z,.00001f)&&
         near(a.linearDamping,b.linearDamping,.00001f)&&near(a.angularDamping,b.angularDamping,.00001f);
 }
+// Two separately collected snapshots: CDO/SCS template and postconstruction
+// root; never call the live hook on a deferred actor. Projection is generated
+// by the existing authored union helper, not a bounds guess.
+struct Descriptor {
+    std::string mesh,bodySetupFingerprint,rootTemplate;
+    d32::native::Projection projection;
+    float linearDamping=0,angularDamping=0;
+};
+inline bool validDescriptor(const Descriptor& d){
+    const auto& p=d.projection;
+    return !d.mesh.empty()&&!d.bodySetupFingerprint.empty()&&!d.rootTemplate.empty()&&
+        d32::native::finite(p.half)&&d32::native::finite(p.center)&&
+        p.half.x>=1&&p.half.x<150&&p.half.y>=1&&p.half.z>=1&&p.half.z<200&&
+        std::abs(p.center.x)<=.001&&std::abs(p.center.y)<=.05&&std::abs(p.center.z)<=.001&&
+        std::isfinite(p.authoredMass)&&p.authoredMass>0&&p.authoredMass<=500&&
+        std::isfinite(p.planarInertia)&&p.planarInertia>0&&
+        std::abs(p.planarInertia-p.authoredMass*(p.half.x*p.half.x+p.half.z*p.half.z)*.0001/3)<.001&&
+        std::isfinite(d.linearDamping)&&d.linearDamping>=0&&std::isfinite(d.angularDamping)&&d.angularDamping>=0;
+}
+inline bool descriptorMatches(const Descriptor& approved,const Descriptor& observed){
+    auto eq=[](d32::native::XYZ a,d32::native::XYZ b){return std::abs(a.x-b.x)<=.001&&std::abs(a.y-b.y)<=.001&&std::abs(a.z-b.z)<=.001;};
+    return validDescriptor(approved)&&validDescriptor(observed)&&approved.mesh==observed.mesh&&
+        approved.bodySetupFingerprint==observed.bodySetupFingerprint&&approved.rootTemplate==observed.rootTemplate&&
+        eq(approved.projection.half,observed.projection.half)&&eq(approved.projection.center,observed.projection.center)&&
+        std::abs(approved.projection.authoredMass-observed.projection.authoredMass)<=.001&&
+        std::abs(approved.projection.planarInertia-observed.projection.planarInertia)<=.001&&
+        near(approved.linearDamping,observed.linearDamping,.00001f)&&near(approved.angularDamping,observed.angularDamping,.00001f);
+}
 inline std::optional<Physical> readPhysical(const World& world,Key k){
     auto b=world.nativeBody(k);if(!b2Body_IsValid(b)||b2Body_GetType(b)!=b2_dynamicBody)return {};
     const auto m=b2Body_GetMassData(b);
@@ -78,11 +106,18 @@ inline bool representableV1(const World& world,Key key,XZ half,float mass){
     auto actual=readPhysical(world,key);const float inertia=mass*(half.x*half.x+half.z*half.z)*.0001f/3.f;
     return actual&&samePhysical(*actual,{mass,inertia,0,0,{}});
 }
+// No custom inertia/COM/damping mapping is supported by existing v1. A
+// measured native reference must be supplied independently, and an explicitly
+// approved equivalent v1 representation must match actual solver data.
+inline bool referenceGateV1(const World& world,Key key,XZ half,float mass,const std::optional<Physical>& measured,bool approved){
+    const auto actual=readPhysical(world,key);
+    return approved&&measured&&actual&&representableV1(world,key,half,mass)&&samePhysical(*measured,*actual);
+}
 struct Identity {
     Key anchor{},rod{},bob{},hingeA{},hingeB{};
     bool operator==(const Identity&)const=default;
 };
-struct Frame {
+struct PairFrame {
     uint64_t epoch=0,frame=0,revision=0,sequence=0;
     Identity identity{};
     Pose rod{},bob{};
@@ -102,7 +137,7 @@ class PairGate {
     Identity trusted;
     uint64_t epoch;
     bool active=false,retired=false;
-    std::optional<Frame> pair;
+    std::optional<PairFrame> pair;
 public:
     PairGate(Identity i,uint64_t e):trusted(i),epoch(e){}
     bool activate(const Manifest& expected,const Manifest& authority,const Manifest& client,
@@ -111,7 +146,7 @@ public:
            !approvedReference||!installedCompleteSolver||!closure(expected,authority)||!closure(expected,client))return false;
         active=true;return true;
     }
-    Result publish(const Frame& f){
+    Result publish(const PairFrame& f){
         if(!active||retired||f.epoch!=epoch||f.identity!=trusted||!f.revision||!f.sequence||
            !topology::motion(f.rod)||!topology::motion(f.bob))return Result::Rejected;
         if(pair){
@@ -121,7 +156,7 @@ public:
         }
         pair=f;return Result::Accepted;
     }
-    std::optional<Frame> sample(Key support,uint64_t requestedEpoch,uint64_t frame,uint64_t rev)const{
+    std::optional<PairFrame> sample(Key support,uint64_t requestedEpoch,uint64_t frame,uint64_t rev)const{
         if(!active||retired||!pair||support!=trusted.bob||requestedEpoch!=epoch||pair->frame!=frame||pair->revision!=rev)return {};
         return pair;
     }
