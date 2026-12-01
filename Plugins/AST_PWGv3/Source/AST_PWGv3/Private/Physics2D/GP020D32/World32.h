@@ -55,10 +55,11 @@ inline XZ distancePoint(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform 
     return cm(b2TransformPoint(xa,h.pointA));
 }
 namespace p3 { class RigBoundary; }
-namespace terrain { class Boundary; }
+namespace terrain { class Boundary; class JointBoundary; }
 namespace topology { class AuthorityReceipt; }
 class World{
     friend class topology::AuthorityReceipt;
+    friend class terrain::JointBoundary;
     friend class terrain::Boundary; // isolated GP030 consumer candidate
     friend class p3::RigBoundary; // offline same-world boundary candidate
     static constexpr size_t maxRecords=2048,maxPending=8192;
@@ -178,6 +179,7 @@ public:
     bool healthy()const{return !poisoned;}
     uint64_t tick()const{return frame;}
     uint64_t rev()const{return revision;}
+    uint64_t highWater()const noexcept{return high;}
     uint64_t stateHash()const{if(poisoned)throw std::runtime_error("poisoned");return b2World_GetStateHash(w);}
     bool valid(Key k)const{return !poisoned&&find(k)!=nullptr;}
     size_t historyBytes()const{return bytes;}

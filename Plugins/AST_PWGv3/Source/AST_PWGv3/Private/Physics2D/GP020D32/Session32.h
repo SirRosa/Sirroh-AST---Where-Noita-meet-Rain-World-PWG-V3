@@ -6,10 +6,11 @@ namespace d32 {
 struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;bool operator==(const Input&)const=default;};
 struct Frame{uint64_t epoch=0,tick=0,revision=0;std::vector<Input> inputs;std::vector<Command> mutations;};
 namespace p3 { class RigBoundary; }
-namespace terrain { class Boundary; }
+namespace terrain { class Boundary; class JointBoundary; }
 namespace topology { class AuthorityReceipt; }
 class Session{
     friend class topology::AuthorityReceipt;
+    friend class terrain::JointBoundary;
     friend class terrain::Boundary; // isolated GP030 consumer candidate
     friend class p3::RigBoundary; // offline same-world boundary candidate
     World& world;uint64_t epoch;std::vector<Key> players;std::deque<Frame> journal;

@@ -12,7 +12,9 @@
 namespace d32::terrain {
 namespace field=pwg::field;
 namespace a1=pwg::field::a1;
+class JointBoundary;
 class Boundary final : public p3::TerrainClearance {
+    friend class JointBoundary;
     Coordinator& clock;
     Session& session;
     World& w;
@@ -78,7 +80,7 @@ class Boundary final : public p3::TerrainClearance {
     // A conservative first-install guard: reject any solid cell overlapping
     // existing colliding bodies' bounds. Later transactions permit removal only.
     // Unknown/residency/origin/solid addition are not admitted by this prototype.
-    bool cellsSafe(const field::Snapshot& next)const{
+    static bool cellsSafeFor(const World& w,const std::shared_ptr<const field::Snapshot>& installed,const a1::Origin& origin,uint64_t generation,const field::Snapshot& next){
         if(&installed->registry()!=&next.registry()||installed->chunks().size()!=next.chunks().size())return false;
         const auto& cfg=next.config();
         if(cfg.side!=installed->config().side||cfg.cellCmNumerator!=installed->config().cellCmNumerator||
@@ -153,7 +155,7 @@ public:
     bool install(const field::Prepared& p,uint64_t job,std::vector<Event>& events,bool injectFailure=false){
         auto next=p.preview();
         if(!ready()||!next||!job||job<=generation||w.frame==UINT64_MAX||next->tick()!=w.frame+1||
-           next->transaction()<=installed->transaction()||!cellsSafe(*next))return false;
+           next->transaction()<=installed->transaction()||!cellsSafeFor(w,installed,origin,generation,*next))return false;
         std::vector<Run> runs;size_t owners=0;
         for(const auto& [key,chunk]:next->chunks()){
             if(!next->derivedReady(key))continue;
