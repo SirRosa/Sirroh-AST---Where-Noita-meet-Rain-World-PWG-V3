@@ -2,6 +2,7 @@
 // The canonical field and the common NP clock stay in JointRuntime.
 #pragma once
 #include "J3TransferWindow32.h"
+#include "J3CutoverReceipt32.h"
 #include "WorldField/J3FieldWireA.h"
 #include "PWGv3SandboxGameMode.h"
 namespace PWGv3J3UE {
@@ -11,7 +12,7 @@ class FAuthorityPeer final {
     using Clock=std::chrono::steady_clock;
     const FPWGv3J3Admission Admission;
     TWeakObjectPtr<APWGv3SandboxController> Owner;
-    std::vector<uint8_t> Payload;
+    std::vector<uint8_t> Payload,Cutover;
     pwg::j1::Digest Digest{};
     int64 Serial=0,SentTx=0,AckedTx=0;
     uint16 Count=0;
@@ -26,7 +27,7 @@ class FAuthorityPeer final {
             PS&&PS->GetPlayerId()==Admission.Recipient&&PS->PawnEpoch==Member().Generation&&!PS->ConnectionId.IsEmpty()&&
             PC.GetPawn()&&PC.GetPawn()==PS->GetPawn()&&PC.GetPawn()->GetController()==&PC;
     }
-    void ClearTransfer(){Payload.clear();SentTx=0;Count=0;Window.retire();}
+    void ClearTransfer(){Payload.clear();Cutover.clear();SentTx=0;Count=0;Window.retire();}
 public:
     FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A):Admission(std::move(A)),Owner(&PC){
         if(!Admission.Valid()||!Owns(PC))throw std::invalid_argument("J3 owner admission");
@@ -46,7 +47,7 @@ public:
         if(result==Ack::Complete){
             const auto now=Clock::now();
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ACK_ALL serial=%lld tx=%lld transfer_ms=%.3f"),Serial,SentTx,std::chrono::duration<double,std::milli>(now-TransferStart).count());
-            Payload.clear();Deadline=now+std::chrono::seconds(30);
+            Payload.clear();Cutover.clear();Deadline=now+std::chrono::seconds(30);
         }
         return true;
     }
@@ -66,7 +67,7 @@ public:
     }
     // Tick on game thread. A bounded four-part credit window, then await
     // exact local installation ACK. Never enqueue the whole snapshot.
-    bool Pump(const pwg::j1::BoundLease& B){
+    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent){
         auto* PC=Owner.Get();
         if(!PC||!Owns(*PC)||!B||!B->source)return false;
         const auto& id=B->id.content;
@@ -88,6 +89,14 @@ public:
             // Pure bounded encode once per field commit; no UObject access.
             // Measured game-thread encode cost remains a runtime pilot item.
             const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind);
+            auto receipt=CaptureCurrent(uint64_t(Admission.Recipient));
+            if(!receipt||receipt->geometry.transaction!=id.nextTx||receipt->geometry.digest!=id.digest||
+               receipt->geometry.world!=id.request.world||receipt->seed.epoch!=id.request.domainEpoch||
+               receipt->seed.ownPlayer!=uint64_t(Admission.Recipient))return false;
+            auto topology=d32::wire::encode(*receipt);
+            static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
+            if(!topology||topology->size()>d32::terrain::j3::CutoverReceiptMax)return false;
+            Cutover=std::move(*topology);
             if(!bytes||bytes->empty()||bytes->size()>d32::terrain::j3::FieldMax)return false;
             FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CONTENT tx=%llu digest=%s"),(unsigned long long)id.nextTx,*ContentDigest);
@@ -97,6 +106,7 @@ public:
             if(!Window.begin(uint64_t(Serial),Count))return false;
             TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(10);
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ENCODE serial=%lld elapsed_ms=%.3f window=%d"),Serial,std::chrono::duration<double,std::milli>(TransferStart-EncodeStart).count(),int32(d32::terrain::j3::FieldWindow));
+            UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_SENT serial=%lld tx=%lld frame=%llu bytes=%d"),Serial,SentTx,(unsigned long long)receipt->seed.frame,int32(Cutover.size()));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_TRANSFER player=%d tx=%lld serial=%lld parts=%d bytes=%d snapshot=%d"),
                 Admission.Recipient,SentTx,Serial,int32(Count),int32(Payload.size()),int32(kind==Kind::Snapshot));
         }
@@ -108,7 +118,8 @@ public:
             const size_t offset=size_t(*Index)*FPWGv3J3Part::MaxPart;
             const size_t length=std::min(size_t(FPWGv3J3Part::MaxPart),Payload.size()-offset);
             P.Payload.Append(Payload.data()+offset,int32(length));
-            if(!P.HeaderValid(P.Payload.Num()))return false;
+            if(*Index==0)P.Cutover.Append(Cutover.data(),int32(Cutover.size()));
+            if(!P.HeaderValid(P.Payload.Num())||!P.CutoverValid(P.Cutover.Num()))return false;
             PC->ClientJ3Part(P);
         }
         return true;
