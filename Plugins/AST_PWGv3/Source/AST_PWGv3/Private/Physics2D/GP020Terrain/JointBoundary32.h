@@ -79,6 +79,8 @@ class JointBoundary final {
         auto* r=world.find(p.binding.key);
         if(!r||!b2Body_IsValid(r->body)||!b2Shape_IsValid(r->shape)||!world.bindingValid(r->key)||
            b2Body_GetType(r->body)!=b2_staticBody||b2Shape_GetType(r->shape)!=b2_chainSegmentShape)return false;
+        auto transform=b2Body_GetTransform(r->body);
+        if(transform.p.x!=0||transform.p.y!=0||transform.q.c!=1||transform.q.s!=0||b2Shape_GetFriction(r->shape)!=.7f)return false;
         auto a=b2Shape_GetChainSegment(r->shape),b=p.native.shape;
         auto eq=[](b2Vec2 x,b2Vec2 y){return x.x==y.x&&x.y==y.y;};
         return eq(a.ghost1,b.ghost1)&&eq(a.segment.point1,b.segment.point1)&&eq(a.segment.point2,b.segment.point2)&&eq(a.ghost2,b.ghost2);
@@ -174,7 +176,7 @@ class JointBoundary final {
         }
         return counts.bodyCount==int(bodies)&&counts.shapeCount==int(bodies)&&counts.jointCount==int(joints);
     }
-    j::Code transact(const j::ContentLease& candidate,j::RenderToken& render,int64_t native,std::vector<Event>& events,bool inject){
+    j::Code transact(const j::ContentLease& candidate,j::RenderToken& render,int64_t native,std::vector<Event>& events,bool inject,bool& didCommit){
         std::vector<Planned> planned;std::vector<Key> retired;
         if(!clock.departures.empty()||render.owner()!=&renderOwner||render.source()!=candidate||!plan(candidate,planned,retired))return j::Code::Invalid;
         auto before=snapshot();if(!before)return j::Code::Backpressure;
@@ -187,7 +189,7 @@ class JointBoundary final {
             else{
                 if(mutated&&!restore(*before))why=j::Code::Poisoned;
                 if(token)fieldOwner.discard(*token);
-                renderOwner.discard(render);
+                // Caller discards renderer once on precommit rejection.
                 // Actual competing publication cannot be declared rolled back
                 // merely because native rollback succeeded.
                 if(why==j::Code::Conflict||why==j::Code::Poisoned)poison();
@@ -226,7 +228,7 @@ class JointBoundary final {
             if(!token||token->owner()!=&fieldOwner||token->bound()!=b||token->permitSerial()!=permit.serial())return reject(j::Code::Invalid);
             const auto code=fieldOwner.commit(permit,*token);
             if(code!=j::Code::Ok)return reject(code);
-            committed=true; // No field or native rollback past the CAS.
+            committed=didCommit=true; // No field or native rollback past the CAS.
             fieldOwner.finalizeCommitted(*token);
             std::erase_if(w.pending,[&](auto e){return e.frame<=w.frame;});
             w.confirmed=w.frame;w.history.swap(hist);w.bytes=bytes;
@@ -277,8 +279,8 @@ public:
             if(candidate&&render){
                 auto status=renderOwner.pollReady(*render);
                 if(status==j::Code::Ok){
-                    code=transact(candidate,*render,native,events,inject);changed=code==j::Code::Ok;
-                    if(!changed&&!closed){renderOwner.discard(*render);fieldOwner.cancel(candidate->id.request);}
+                    code=transact(candidate,*render,native,events,inject,changed);
+                    if(!changed){renderOwner.discard(*render);if(!closed)fieldOwner.cancel(candidate->id.request);}
                 }else if(status!=j::Code::Pending&&status!=j::Code::NotReady){code=status;renderOwner.discard(*render);fieldOwner.cancel(candidate->id.request);}
             }
             if(closed)return {j::Code::Poisoned,false,changed,false};
