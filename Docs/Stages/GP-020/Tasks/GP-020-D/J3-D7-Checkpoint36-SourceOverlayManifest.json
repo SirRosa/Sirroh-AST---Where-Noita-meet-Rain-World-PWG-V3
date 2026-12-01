@@ -1,10 +1,10 @@
 {
-  "status": "J3_D7_FIXED_ROSTER_NATIVE_GUARD_PENDING_EXACT_CI_AND_TESTER_NO_UE_COMPILE",
+  "status": "J3_D7_FIXED_ROSTER_NATIVE_GUARD_VERIFIED_PORTABLE_SCOPED_PENDING_TESTER_NO_UE_COMPILE",
   "source": "309cebb4bc3d6f3482a9cfdd32da92afe4ee0ee3",
   "cSource": "09bf7017698135c756debcf22ecaec7b0eaec26d",
   "cDllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
   "box2dPin": "178495ba35695aefe9c321e569d2277f06db3b90",
-  "portableTestedSource": null,
+  "portableTestedSource": "309cebb4bc3d6f3482a9cfdd32da92afe4ee0ee3",
   "files": [
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
