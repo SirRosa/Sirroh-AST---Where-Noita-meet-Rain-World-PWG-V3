@@ -1,0 +1,110 @@
+{
+  "status": "COMPILE_ONLY_PROPOSAL_DEC022",
+  "sourceCommit": "5bfd78d985dec9782e994b78d6be884f4bf34895",
+  "decision": {
+    "main": "ac47cafe18409d2b0571554f8ba6c8a840c25758",
+    "paths": [
+      "GP-020-Progress.md DEC-022",
+      "AGENTS.md §25",
+      "TESTER.md §2"
+    ]
+  },
+  "baselineC": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690"
+  },
+  "box2dPin": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "baseOverlay": {
+    "source": "74b08c8985b45ce8377d35dd1db7fd579536cb46",
+    "manifestRef": "d1550e99875f21dbc9c52dd7d1bd7c2bff7ee35d",
+    "manifestPath": "Docs/Stages/GP-020/Tasks/GP-020-D/J3-D7-CLIENTGUARD-R01-SourceOverlayManifest.json",
+    "manifestBlob": "3a372127c36c150a6cb8243417d11fca8d3f372f",
+    "files": 65,
+    "acceptedResult": "7bd315bdcfd8b833c7cb12df44f4e3f0fb1d237c"
+  },
+  "newFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/HybridPendulum/HybridPendulum.h",
+      "sourceBlob": "19bb95d49fcb642a33d6cae0d02aa64403e39210",
+      "targetPath": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h",
+      "targetBaselineGitBlob": "ABSENT",
+      "targetB009GitBlob": "ABSENT",
+      "targetCP69GitBlob": "ABSENT",
+      "proposedBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "transform": "Exactly replace #include \"JointedSeed32.h\" with #include \"../GP020Topology/JointedSeed32.h\"; preserve LF bytes; git blob must match proposedBlob."
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/HybridPendulum/NativeCandidate/Presentation32.h",
+      "sourceBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "targetPath": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h",
+      "targetBaselineGitBlob": "ABSENT",
+      "targetB009GitBlob": "ABSENT",
+      "targetCP69GitBlob": "ABSENT",
+      "proposedBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "transform": "NONE"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/HybridPendulum/NativeCandidate/GP020HybridPendulumPresentation.h",
+      "sourceBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "targetPath": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h",
+      "targetBaselineGitBlob": "ABSENT",
+      "targetB009GitBlob": "ABSENT",
+      "targetCP69GitBlob": "ABSENT",
+      "proposedBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "transform": "NONE"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/HybridPendulum/NativeCandidate/GP020HybridPendulumPresentation.cpp",
+      "sourceBlob": "da51637fcb89374fe2bc7339e963951eec098c60",
+      "targetPath": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp",
+      "targetBaselineGitBlob": "ABSENT",
+      "targetB009GitBlob": "ABSENT",
+      "targetCP69GitBlob": "ABSENT",
+      "proposedBlob": "da51637fcb89374fe2bc7339e963951eec098c60",
+      "transform": "NONE"
+    }
+  ],
+  "dependencies": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "blob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "b009": "MATCH",
+      "cp69": "MATCH",
+      "H": "MATCH"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "blob": "4bd38522c8f00e40732d268c07995bf4d49e3ec9",
+      "b009": "MATCH",
+      "cp69": "MATCH",
+      "H": "MATCH"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "blob": "f4d49f3dd08501150346b464e72cfcd4a1653a0c",
+      "b009": "MATCH",
+      "cp69": "MATCH",
+      "H": "MATCH"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "blob": "6357906eb5ac634d08b7764085a23b58b12c7d56",
+      "b009": "MATCH",
+      "cp69": "MATCH",
+      "H": "MATCH"
+    }
+  ],
+  "counts": {
+    "baseOverlay": 65,
+    "newFiles": 4,
+    "finalUnion": 69
+  },
+  "verification": "All 65 base overlay source/C preimage pins match complete Git trees; 4 target paths absent C/B009/CP69/H. No shared review overlay applied or shared header replaced by H. Preflight must check actual local bytes; never copy entire branch.",
+  "compile": {
+    "target": "existing AST_V1_18Editor Win64 Development using existing Tester B009 compile/restore process; verify actual target/config with Tester baseline",
+    "environment": "PWGV3_BOX2D_VERSION=3.2.0",
+    "evidence": "fresh actual compiler action for GP020HybridPendulumPresentation.cpp (disable unity for verification if existing supported UBT flags permit; otherwise inspect unity member and object/link action), UBT exit, output DLL SHA256, exact staged union bytes, protected pre/post and restore. No call to Prepare/Publish/Shutdown; no engine/project/asset edit or gameplay launch."
+  },
+  "batch": "CP70 priority critical. Separate B009+4 compile package default. Only combine with CP70 if conductor/D8/Tester approve exact changed union and preserve both distinct request/result scopes; do not extend CP70 unilaterally.",
+  "rollback": "Use existing Tester build_restore/prepare_stage and protected baseline verification. Restore C exact source/DLL, remove four new files/empty owned target dir and temporary build artifacts only; no permanent native or asset changes. No runtime, login, action or v4 activation."
+}
