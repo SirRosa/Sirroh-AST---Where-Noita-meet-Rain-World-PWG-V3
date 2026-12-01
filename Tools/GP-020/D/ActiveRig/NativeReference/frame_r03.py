@@ -119,7 +119,11 @@ def preflight_math(u):
         and callable(getattr(u,"Rotator",None)),"native struct constructors unavailable")
     checks=[]
     for loc,rot,scale in cases:
-        t=u.Transform(u.Vector(*loc),u.Rotator(*rot),u.Vector(*scale))
+        # MakeRotator native argument order is Roll, Pitch, Yaw.
+        # Named arguments avoid the positional order trap.
+        r=u.Rotator(pitch=rot[0],yaw=rot[1],roll=rot[2])
+        req(max(abs(x-y) for x,y in zip(rotator(r),rot))<=TOL,"named native Rotator mismatch")
+        t=u.Transform(u.Vector(*loc),r,u.Vector(*scale))
         raw=from_native(t);expected=from_rotator(loc,rot,scale)
         req(delta(raw,expected)<=TOL,"native constructor/rotator mismatch")
         compare_native(u,t,expected)
@@ -137,7 +141,7 @@ def pose_bindings(u):
 def template_objects(u,bp,mesh_path):
     lib=u.SubobjectDataBlueprintFunctionLibrary
     sys=u.get_engine_subsystem(u.SubobjectDataSubsystem)
-    for name in ("get_data","get_object_for_blueprint","get_parent_handle","is_handle_valid","is_root_component"):
+    for name in ("get_data","get_object_for_blueprint"):
         req(callable(getattr(lib,name,None)),"missing subobject binding "+name)
     matches={}
     for handle in sys.k2_gather_subobject_data_for_blueprint(bp):
@@ -152,6 +156,8 @@ def template_objects(u,bp,mesh_path):
     return lib,matches
 
 def attachment(u,bp,lib,matches,mesh_path):
+    for name in ("get_parent_handle","is_handle_valid","is_root_component"):
+        req(callable(getattr(lib,name,None)),"missing attachment binding "+name)
     mesh=matches[mesh_path][0][0];capsule=matches[CAPSULE][0][0]
     parents=[]
     for _,data in matches[mesh_path]:
@@ -257,8 +263,9 @@ def inspect(u,desc,b002):
     packet["math"]=attempt("native math preflight",lambda:preflight_math(u),gaps)
     if packet["math"] is None:return packet
     bindings=attempt("reference pose binding preflight",lambda:pose_bindings(u),gaps)
-    if bindings is None:return packet
-    ap,space=bindings
+    # Independent mesh-specific reference route survives unavailable
+    # skeleton-level cross-check. Its result cannot count as cross-verified.
+    ap,space=bindings if bindings is not None else (None,None)
     asset=desc["assets"]
     def load(p):
         obj=u.load_asset(p);req(n.path_of(obj)==p,"actual asset identity mismatch "+p);return obj
@@ -270,7 +277,7 @@ def inspect(u,desc,b002):
     req(n.path_of(comp.get_skeletal_mesh_asset())==asset["mesh"],"actual mesh template mismatch")
     # Mesh-specific local reference chain is the primary source; compare
     # skeleton-space reference independently (differences remain evidence).
-    pose=attempt("actual reference pose",lambda:ap.get_reference_pose(sk),gaps)
+    pose=attempt("actual reference pose",lambda:ap.get_reference_pose(sk),gaps) if ap is not None else None
     names=set()
     if pose is not None:
         bones=attempt("actual reference names",lambda:list(map(str,ap.get_bone_names(pose))),gaps)
@@ -288,18 +295,21 @@ def inspect(u,desc,b002):
             chain,component=mesh_chain(u,comp,name)
             row["meshChain"]=[bn for bn,_ in chain]
             row["meshLocal"]=chain[0][1];row["meshComponentFrame"]=component
+            frames[name]=component
+            # Preserve mesh measurement independently of optional skeleton check.
+            row["crossCheck"]="UNAVAILABLE"
             if name in names:
-                local=ap.get_ref_bone_pose(pose,name,space.LOCAL)
-                world=ap.get_ref_bone_pose(pose,name,space.WORLD)
-                lf,wf=from_native(local),from_native(world)
-                compare_native(u,local,lf);compare_native(u,world,wf)
-                row["skeletonLocalDelta"]=delta(lf,chain[0][1])
-                row["skeletonComponentDelta"]=delta(wf,component)
-                row["crossCheck"]="MATCH" if max(row["skeletonLocalDelta"],row["skeletonComponentDelta"])<=TOL else "MISMATCH"
-            else:row["crossCheck"]="UNAVAILABLE"
+                def cross_check():
+                    local=ap.get_ref_bone_pose(pose,name,space.LOCAL)
+                    world=ap.get_ref_bone_pose(pose,name,space.WORLD)
+                    lf,wf=from_native(local),from_native(world)
+                    compare_native(u,local,lf);compare_native(u,world,wf)
+                    row["skeletonLocalDelta"]=delta(lf,chain[0][1])
+                    row["skeletonComponentDelta"]=delta(wf,component)
+                    return "MATCH" if max(row["skeletonLocalDelta"],row["skeletonComponentDelta"])<=TOL else "MISMATCH"
+                row["crossCheck"]=attempt("skeleton reference cross-check",cross_check,row["gaps"]) or "UNAVAILABLE"
             sh=b["shape"];sf=compose(component,from_rotator(sh["centerInBoneCm"],sh["ueRotatorDegrees"],[1.,1.,1.]))
             row["shapeComponentFrame"]=sf
-            frames[name]=component
             if attach is not None:
                 row["boneCapsuleFrame"]=compose(attach,component)
                 row["shapeCapsuleFrame"]=compose(attach,sf)
@@ -315,7 +325,14 @@ def inspect(u,desc,b002):
     def prepare_anchors():
         k=u.load_class(None,"/Script/Engine.PhysicsConstraintTemplate")
         req(k is not None,"constraint template class unavailable")
-        found={o.get_name():o for o in u.ObjectIterator(k) if n.path_of(o) and n.path_of(o).startswith(asset["physicsAsset"]+":")}
+        found={}
+        for obj in u.ObjectIterator(k):
+            p=n.path_of(obj)
+            if not p or not p.startswith(asset["physicsAsset"]+":"):continue
+            key=obj.get_name()
+            req(p==asset["physicsAsset"]+":"+key,"non-direct nested template")
+            if key in found:req(obj==found[key],"different objects share constraint identity")
+            found[key]=obj
         req(set(j["id"] for j in desc["joints"])<=found.keys(),"actual template object closure missing")
         probe=missing[0]
         inst=read(found[probe["id"]],"default_instance")
@@ -350,7 +367,7 @@ def inspect(u,desc,b002):
         "omittedAResolved":sum(x["id"] in {j["id"] for j in missing} and x["aAnchorCm"] is not None for x in packet["joints"])}
     # Collection completeness, not physical closure acceptance (report raw
     # residuals; no tolerance invented for native joint error).
-    if packet["counts"]=={"meshComponentFrames":23,"crossChecked":23,"capsuleFrames":23,"closureMeasured":22,"omittedAResolved":6}:
+    if packet["counts"]=={"meshComponentFrames":23,"crossChecked":23,"capsuleFrames":23,"closureMeasured":22,"omittedAResolved":6} and packet["b002Reuse"] is not None and not gaps and all(not row["gaps"] for row in packet["bodies"]+packet["joints"]):
         packet["status"]="COLLECTED_REVIEW_REQUIRED"
     return packet
 

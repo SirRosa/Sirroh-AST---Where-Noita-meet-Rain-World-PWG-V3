@@ -271,7 +271,8 @@ class R03FrameTests(unittest.TestCase):
         class V:
             def __init__(self,x,y,z):self.x=x;self.y=y;self.z=z
         class R:
-            def __init__(self,p,y,r):self.pitch=p;self.yaw=y;self.roll=r
+            # Mock native MakeRotator parameter order (roll,pitch,yaw).
+            def __init__(self,roll,pitch,yaw):self.pitch=pitch;self.yaw=yaw;self.roll=roll
         class T:
             def __init__(self,l,r,s):
                 self.translation=l;self.scale3d=s
