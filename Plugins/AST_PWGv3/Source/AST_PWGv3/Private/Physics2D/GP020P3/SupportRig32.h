@@ -59,6 +59,35 @@ inline std::optional<RecoveryPlan> recoverSupport(const State& s,const Stamp& ex
     p.capsulePose={m->center,m->velocity,0,0};p.angularMomentum=m->angular;
     return validState(p.after)?std::optional<RecoveryPlan>(p):std::nullopt;
 }
-struct SupportCommand {Stamp completed{};std::array<DriveTarget,4> targets{};};
-struct SupportSample {std::array<float,4> torques{},workBounds{};float reactionError=0;};
+// Test-only contact-derived ankle controller. Uses the loaded external
+// manifold and geometry, not an imaginary pin or force on the COM.
+struct BalanceInput {
+    float mass=0,heightM=0,dxM=0,vxMps=0,contactMinM=0,contactMaxM=0,copM=0,gravity=0;
+};
+struct BalancePlan {float torque=0,desiredCopM=0;};
+inline std::optional<BalancePlan> planBalance(const BalanceInput& x){
+    if(!std::isfinite(x.mass)||x.mass<=0||x.mass>500||!std::isfinite(x.heightM)||x.heightM<.2f||
+       !std::isfinite(x.dxM)||!std::isfinite(x.vxMps)||!std::isfinite(x.contactMinM)||!std::isfinite(x.contactMaxM)||
+       !std::isfinite(x.copM)||x.contactMinM>x.contactMaxM||x.copM<x.contactMinM-.0001f||x.copM>x.contactMaxM+.0001f||
+       !std::isfinite(x.gravity)||x.gravity<=0)return {};
+    // Linear inverted-pendulum capture point, plus position feedback.
+    // COM displacement, relative to the ankle, plus bounded velocity
+    // damping; gravity-induced moment is included in target CoP.
+    const double omega=std::sqrt(double(x.gravity)/x.heightM);
+    const double demand=2*double(x.dxM)+2*double(x.vxMps)/omega;
+    const float cop=float(std::clamp(demand,double(x.contactMinM),double(x.contactMaxM)));
+    const float torque=std::clamp(x.mass*x.gravity*cop,-140.f,140.f);
+    return BalancePlan{torque,cop};
+}
+inline std::optional<PlannedImpulse> boundedAnkleImpulse(float torque,double relativeOmega,double invInertia){
+    if(!std::isfinite(torque)||std::abs(torque)>140||!std::isfinite(relativeOmega)||std::abs(relativeOmega)>100||
+       !std::isfinite(invInertia)||invInertia<=0)return {};
+    constexpr double work=5;
+    const double v=std::abs(relativeOmega);
+    const double maxJ=2*work/(v+std::sqrt(v*v+2*invInertia*work));
+    const float j=float(std::copysign(std::min(std::abs(double(torque))*activeDt,maxJ),torque));
+    return PlannedImpulse{j,float(v*std::abs(double(j))+.5*double(j)*j*invInertia)};
+}
+struct SupportCommand {Stamp completed{};std::array<DriveTarget,4> targets{};bool contactBalance=false;};
+struct SupportSample {std::array<float,4> torques{},workBounds{};float reactionError=0;bool balanceLoaded=false;float requestedAnkleNm=0,actualCopM=0,desiredCopM=0,contactMinM=0,contactMaxM=0;};
 }

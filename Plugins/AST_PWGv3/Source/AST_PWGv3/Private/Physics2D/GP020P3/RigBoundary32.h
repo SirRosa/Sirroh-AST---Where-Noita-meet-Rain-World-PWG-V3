@@ -277,6 +277,45 @@ public:
                !validPose(p.pose)||!std::isfinite(p.inertia)||p.inertia<=0)return false;
             inertia[i]=p.inertia;original[i]=omega[i]=p.pose.omega;}
         SupportSample next{};std::array<float,4> impulses{};
+        // Read actual last completed native manifold. No caller-supplied
+        // contact data or artificial reaction. Only the canonical static
+        // floor scope is admitted here, so no unmodelled dynamic base.
+        if(cmd.contactBalance){
+            auto ms=supportMassState(*s,*parts);if(!ms)return false;
+            const auto foot=ids[3];auto* ankle=w.find(joints[2]);
+            if(!ankle||!b2Joint_IsValid(ankle->joint))return false;
+            const auto pivot=b2Body_GetWorldPoint(foot,b2Joint_GetLocalFrameA(ankle->joint).p);
+            const auto support=w.ground(keys[3]);
+            if(terrain&&support.support!=Key{}&&terrain->owns(w,support.support)&&support.nz>=.95f&&support.normalImpulse>0){
+                int count=b2Body_GetContactCapacity(foot);std::vector<b2ContactData> contacts(count);
+                if(count)contacts.resize(b2Body_GetContactData(foot,contacts.data(),count));
+                float lo=std::numeric_limits<float>::infinity(),hi=-lo,total=0,weighted=0;
+                for(auto& c:contacts){
+                    const bool a=B2_ID_EQUALS(b2Shape_GetBody(c.shapeIdA),foot);
+                    const auto other=b2Shape_GetBody(a?c.shapeIdB:c.shapeIdA);
+                    const auto* record=static_cast<const Record*>(b2Body_GetUserData(other));
+                    const auto normal=a?b2Neg(c.manifold.normal):c.manifold.normal;
+                    if(!record||!terrain->owns(w,record->key)||b2Body_GetType(other)!=b2_staticBody||normal.y<.95f)continue;
+                    for(int i=0;i<c.manifold.pointCount;++i){
+                        const auto pt=c.manifold.points[i];
+                        if(pt.separation>.005f||pt.totalNormalImpulse<=0)continue;
+                        const float x=b2OffsetPos(b2Body_GetWorldCenter(other),a?pt.anchorB:pt.anchorA).x-pivot.x;
+                        lo=std::min(lo,x);hi=std::max(hi,x);total+=pt.totalNormalImpulse;weighted+=x*pt.totalNormalImpulse;
+                    }
+                }
+                if(total>0&&std::abs((*parts)[3].pose.angle)<.25f){
+                    // Center/velocity of the mass above the ankle, excluding
+                    // the physical foot. Actual arm motion contributes.
+                    const float mass=float(ms->mass)-(*parts)[3].mass;
+                    const float x=(ms->center.x*float(ms->mass)-(*parts)[3].mass*(*parts)[3].pose.p.x)/mass;
+                    const float z=(ms->center.z*float(ms->mass)-(*parts)[3].mass*(*parts)[3].pose.p.z)/mass;
+                    const float vx=(ms->velocity.x*float(ms->mass)-(*parts)[3].mass*(*parts)[3].pose.v.x)/mass;
+                    auto q=planBalance({mass,z*.01f-pivot.y,x*.01f-pivot.x,(vx-support.pointVelocity.x)*.01f,lo,hi,weighted/total,9.81f});
+                    if(q){next.balanceLoaded=true;next.requestedAnkleNm=q->torque;next.actualCopM=weighted/total;
+                        next.desiredCopM=q->desiredCopM;next.contactMinM=lo;next.contactMaxM=hi;}
+                }
+            }
+        }
         for(size_t i=0;i<4;++i){auto a=supportPairs[i][0],b=supportPairs[i][1];auto* rec=w.find(joints[i]);
             if(!rec||rec->a!=keys[a]||rec->b!=keys[b]||!b2Joint_IsValid(rec->joint)||b2Joint_GetType(rec->joint)!=b2_revoluteJoint||
                b2RevoluteJoint_IsMotorEnabled(rec->joint)||b2RevoluteJoint_IsSpringEnabled(rec->joint)||!b2RevoluteJoint_IsLimitEnabled(rec->joint)||
@@ -286,6 +325,13 @@ public:
             const auto rel=std::remainder((*parts)[b].pose.angle-(*parts)[a].pose.angle,6.283185307179586f);
             auto q=planImpulse(cmd.targets[i],rel,omega[b]-omega[a],1/inertia[a]+1/inertia[b],DriveEnvelope::GetUp);
             if(!q)return false;
+            if(cmd.contactBalance&&i==2){
+                // If support is lost, the contact controller contributes
+                // zero torque; ordinary explicitly bounded pose action
+                // remains available on other pairs.
+                q=boundedAnkleImpulse(next.balanceLoaded?next.requestedAnkleNm:0,omega[b]-omega[a],1/inertia[a]+1/inertia[b]);
+                if(!q)return false;
+            }
             impulses[i]=q->impulse;next.torques[i]=float(q->impulse/activeDt);next.workBounds[i]=q->workBound;
             omega[a]-=q->impulse/inertia[a];omega[b]+=q->impulse/inertia[b];
         }

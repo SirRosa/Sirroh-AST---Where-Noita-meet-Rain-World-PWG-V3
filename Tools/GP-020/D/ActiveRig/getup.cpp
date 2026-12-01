@@ -13,7 +13,7 @@ using namespace d32;using namespace d32::p3;
 namespace f=pwg::field;
 static Key k(uint64_t id){return {9,id};}
 using Path=std::vector<int>;
-static constexpr int phaseTicks=10, depth=10, width=10;
+static constexpr int phaseTicks=10;
 // Small family of physically distinct postures, not a gain search:
 // curl, plant arm/foot, extend knees, balance. Mirrored signs explore
 // both contact sides. Last command is a neutral settle.
@@ -38,6 +38,18 @@ static SupportCommand action(const State& s,int code,const std::array<Part,5>* p
     if(code<int(postures.size()))target=postures.at(code);
     else {
         if(!parts||!mass)throw std::runtime_error("balance state unavailable");
+        if(code==40||code==41){
+            // Deliberately use the same pose gains/caps as prior fixture,
+            // but give the ankle a true contact-derived torque request.
+            // Fold arm slowly (max .05 rad target progression each tick)
+            // to avoid destabilizing the remaining mass over the foot.
+            c.contactBalance=true;
+            const float rel=std::remainder((*parts)[4].pose.angle-(*parts)[2].pose.angle,6.283185307179586f);
+            const float step=code==40?.05f:.02f;
+            target={0,0,0,std::clamp(rel-std::clamp(rel,-step,step),-2.2f,2.2f)};
+            for(size_t i=0;i<4;++i)c.targets[i]={target[i],i<2?900.f:180.f,i<2?35.f:8.f,i<2?getUpTorqueLimit:140.f,i<2?getUpWorkLimit:5.f};
+            return c;
+        }
         // Grounded balance from actual foot-relative COM position and velocity.
         // A positive solver angle tilts the body toward -X. Lean into a
         // restoring direction rather than command any body position.
@@ -62,7 +74,8 @@ static SupportCommand action(const State& s,int code,const std::array<Part,5>* p
 struct Result {
     bool valid=false,recovered=false,blocked=false,footSupport=false;
     float score=-1e9f,z=0,angle=0,vz=0,x=0,omega=0,peakZ=0,peakTorque=0,peakWork=0,peakReaction=0,peakJoint=0,pen=0;
-    int tick=0,contacts=0,propContacts=0,footContacts=0,armContacts=0;
+    int tick=0,contacts=0,propContacts=0,footContacts=0,armContacts=0,balanceLoaded=0,balanceLost=0;
+    float balancePeakNm=0,balancePeakWork=0,closest=1000;
     double work=0;
     std::array<float,5> angles{};
     Path path;
@@ -137,7 +150,18 @@ static Result trial(const Path& path,bool verbose=false){
             }
             auto current=rig.actualSupport();if(!current)return out;
             auto currentMass=supportMassState(*before,*current);if(!currentMass)return out;
-            if(!rig.advanceSupport(action(*before,path[phase],&*current,&*currentMass),true,ev,sample,&probes))return out;
+            const auto cmd=action(*before,path[phase],&*current,&*currentMass);
+            if(!rig.advanceSupport(cmd,true,ev,sample,&probes))return out;
+            if(cmd.contactBalance){
+                if(sample.balanceLoaded){
+                    ++out.balanceLoaded;
+                    if(sample.desiredCopM<sample.contactMinM-.0001f||sample.desiredCopM>sample.contactMaxM+.0001f)return out;
+                }else{++out.balanceLost;if(sample.torques[2]!=0)return out;}
+                out.balancePeakNm=std::max(out.balancePeakNm,std::abs(sample.torques[2]));
+                out.balancePeakWork=std::max(out.balancePeakWork,sample.workBounds[2]);
+                if(out.balancePeakNm>140.001f||out.balancePeakWork>5.0001f)return out;
+                if(verbose&&(i==0||i==9))std::cout<<"BALANCE tick="<<w.tick()<<" loaded="<<sample.balanceLoaded<<" desiredNm="<<sample.requestedAnkleNm<<" actualNm="<<sample.torques[2]<<" cop="<<sample.actualCopM<<" desiredCop="<<sample.desiredCopM<<" bounds="<<sample.contactMinM<<","<<sample.contactMaxM<<"\n";
+            }
             if(w.tick()!=tick+1||clock.nextNative()!=next+1||w.oldestFrame()!=w.tick()||
                session.confirmedTick()!=w.tick()||w.historyCount()!=1||w.valid(k(1))||
                session.members().size()!=1||clock.lastUsed().size()!=1||clock.lastUsed()[0].missing)return out;
@@ -158,6 +182,11 @@ static Result trial(const Path& path,bool verbose=false){
             for(int j=0;j<5;++j){out.angles[j]=(*p)[j].pose.angle;out.angle=std::max(out.angle,std::abs(out.angles[j]));out.omega=std::max(out.omega,std::abs((*p)[j].pose.omega));}
             const auto floor=w.ground(now->supportLinks[0]).support;
             out.footSupport=terrain.owns(w,floor);
+            if(cmd.contactBalance&&out.footSupport&&out.z>75)out.closest=std::min(out.closest,out.angle);
+            if(cmd.contactBalance&&out.z<45&&phase>path.size()-12){ // bounded failure, do not pretend another fall is recovery
+                out.valid=out.peakTorque<=getUpTorqueLimit+.001f&&out.peakWork<=getUpWorkLimit+.0001f&&out.peakReaction<.001f&&out.peakJoint<8&&out.pen>-8;
+                return out;
+            }
             if(out.z>75&&out.angle<.25&&out.omega<.5&&std::abs(m->angular)<=.1&&
                terrain.owns(w,floor)&&std::hypot(m->velocity.x,m->velocity.z)<10&&
                terrain.clearAabb(w,now->stamp,m->center,{now->radius,now->halfHeight})){
@@ -191,42 +220,27 @@ static Result trial(const Path& path,bool verbose=false){
 static void print(const Result& r){
     std::cout<<"GETUP_PROBE valid="<<r.valid<<" recovered="<<r.recovered<<" path=";
     for(int p:r.path)std::cout<<p<<",";
-    std::cout<<" score="<<r.score<<" z="<<r.z<<" peak_z="<<r.peakZ<<" x="<<r.x<<" angle="<<r.angle<<" angles="<<r.angles[0]<<","<<r.angles[1]<<","<<r.angles[2]<<","<<r.angles[3]<<","<<r.angles[4]<<" vz="<<r.vz<<" omega="<<r.omega<<" work="<<r.work<<" peak_torque="<<r.peakTorque<<" peak_work="<<r.peakWork<<" reaction="<<r.peakReaction<<" joint="<<r.peakJoint<<" penetration="<<r.pen<<" floor="<<r.contacts<<" foot="<<r.footContacts<<" arm="<<r.armContacts<<" prop="<<r.propContacts<<" tick="<<r.tick<<"\n";
+    std::cout<<" score="<<r.score<<" z="<<r.z<<" peak_z="<<r.peakZ<<" x="<<r.x<<" angle="<<r.angle<<" angles="<<r.angles[0]<<","<<r.angles[1]<<","<<r.angles[2]<<","<<r.angles[3]<<","<<r.angles[4]<<" vz="<<r.vz<<" omega="<<r.omega<<" work="<<r.work<<" peak_torque="<<r.peakTorque<<" peak_work="<<r.peakWork<<" reaction="<<r.peakReaction<<" joint="<<r.peakJoint<<" penetration="<<r.pen<<" floor="<<r.contacts<<" foot="<<r.footContacts<<" arm="<<r.armContacts<<" prop="<<r.propContacts<<" balance_loaded="<<r.balanceLoaded<<" balance_lost="<<r.balanceLost<<" ankle_peak_Nm="<<r.balancePeakNm<<" ankle_peak_J="<<r.balancePeakWork<<" closest_upright="<<r.closest<<" tick="<<r.tick<<"\n";
 }
 int main(){
-    // Measured Linux source 703e0e73 (run 46611412559), foot
-    // supported, COM ~80 cm. Replay actual fall/prefix and search only
-    // physically meaningful balance/arm-fold targets, no gain escalation.
-    Path seed{20,22,1,2,9,1,5,16,19,13,7,13,7,17,24,21,4,13,8,20,8,0,0,15};
-    Path a=seed;a.push_back(15);
-    Path b=seed;b.push_back(18);b.push_back(16);
-    std::vector<Path> beam{a,b};Result best;int trials=0;
-    for(auto& path:beam){auto r=trial(path,true);print(r);if(r.recovered&&r.valid)return 0;}
-    for(int layer=0;layer<depth;++layer){
-        std::vector<Result> candidates;
-        for(auto path:beam)for(int code:std::array<int,18>{0,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39}){
-            auto next=path;next.push_back(code);auto r=trial(next);++trials;
-            if(r.recovered&&r.valid){print(r);auto replay=trial(next,true);print(replay);std::cout<<"GETUP_SEARCH trials="<<trials<<" success="<<replay.recovered<<"\n";return replay.valid&&replay.recovered?0:1;}
-            if(r.valid){
-                // If actual posture approaches upright, test a fixed
-                // neutral/damped settle segment (no pose correction).
-                if(r.z>78&&r.angle<.35f&&r.footSupport){
-                    auto hold=next;hold.insert(hold.end(),6,25);auto settled=trial(hold,false);++trials;
-                    if(settled.recovered&&settled.valid){print(settled);std::cout<<"GETUP_SEARCH trials="<<trials<<" success=1\n";return 0;}
-                }
-                if(r.score>best.score)best=r;candidates.push_back(std::move(r));
-            }
-        }
-        if(candidates.empty())break;
-        std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b){if(a.score!=b.score)return a.score>b.score;return a.path<b.path;});
-        beam.clear();std::vector<std::array<int,6>> bins;
-        for(auto& r:candidates){
-            const std::array<int,6> bin{int(std::floor(r.angles[0]/.35f)),int(std::floor(r.angles[1]/.35f)),int(std::floor(r.angles[2]/.35f)),int(std::floor(r.angles[3]/.35f)),int(std::floor(r.angles[4]/.5f)),int(std::floor(r.vz/60))};
-            if(std::find(bins.begin(),bins.end(),bin)!=bins.end())continue;
-            bins.push_back(bin);beam.push_back(r.path);if(int(beam.size())>=width)break;
-        }
-        std::cout<<"GETUP_SEARCH layer="<<layer+1<<" trials="<<trials<<" retained="<<beam.size()<<"\n";print(candidates.front());
+    // Pure controller invariants plus actual supported native impulses below.
+    const auto right=planBalance({74,.79f,.06f,.1f,-.2f,.2f,0,9.81f});
+    const auto left=planBalance({74,.79f,-.06f,-.1f,-.2f,.2f,0,9.81f});
+    auto invalid=planBalance({74,.79f,.06f,.1f,.2f,-.2f,0,9.81f});
+    auto sat=boundedAnkleImpulse(140,12,8);
+    if(!right||!left||right->torque<=0||left->torque>=0||invalid||!sat||sat->workBound>5.0001f||
+       boundedAnkleImpulse(141,0,8)||boundedAnkleImpulse(140,0,-1)){std::cout<<"BALANCE_INVARIANTS FAIL\n";return 1;}
+    std::cout<<"BALANCE_INVARIANTS PASS\n";
+    // Actual measured prefixes, platform divergence preserved. Two arm
+    // fold rates are explicit timing cases, not broad gain optimization.
+    Path linuxPath{20,22,1,2,9,1,5,16,19,13,7,13,7,17,24,21,4,13,8,20,8,0,0,15,18,16};
+    Path windowsPath{20,22,1,2,9,1,5,16,19,13,7,13,7,17,24,21,4,13,8,20,8,0,0,15,15,32};
+    int trials=0;bool passed=false;
+    for(auto prefix:{linuxPath,windowsPath})for(int code:{40,41}){
+        auto path=prefix;path.insert(path.end(),12,code);
+        auto r=trial(path,true);print(r);++trials;
+        if(r.valid&&r.recovered&&r.balanceLoaded>0){passed=true;break;}
     }
-    print(best);std::cout<<"GETUP_SEARCH trials="<<trials<<" success=0 bounded exploration; not proof of impossibility\n";
-    return 1;
+    std::cout<<"BALANCE_RESULT trials="<<trials<<" success="<<passed<<"\n";
+    return passed?0:1;
 }
