@@ -12,6 +12,8 @@ import validate_reference as v
 import package_hashes as h
 import authored_projection as a
 import frame_r03 as f
+import anchor_r04 as ar
+import planar_reference as pr
 
 HERE = Path(__file__).parent
 
@@ -316,6 +318,64 @@ class R03FrameTests(unittest.TestCase):
         self.assertEqual(len(f.reuse_b002(packet)["samples"]),3)
         packet["chooser"]["authored_representative"]["samples"][1]["time_s"]=1
         with self.assertRaises(ValueError):f.reuse_b002(packet)
+
+
+class B004PlanarAndAnchorTests(unittest.TestCase):
+    def setUp(self):
+        repo=HERE.parents[4]
+        d=repo/"Docs/Stages/GP-020/Tasks/GP-020-RIG"
+        self.desc=json.loads((d/"B001-AuthoredRigDescriptor.json").read_text(encoding="utf-8"))
+        self.plan=json.loads((d/"B004-PlanarReference.json").read_text(encoding="utf-8"))
+        self.j=next(j for j in self.desc["joints"] if j["id"]==ar.CONTROL)
+    def row(self,j,override=None,outer=ar.ASSET):
+        vals={"JointName":'"'+j["authoredJointName"]+'"',"ConstraintBone1":'"'+j["a"]+'"',"ConstraintBone2":'"'+j["b"]+'"'}
+        for k,target in ar.FIELDS.items():
+            v=j[target]
+            if v is not None:vals[k]="(X=%s,Y=%s,Z=%s)"%tuple(v)
+        vals["ProfileInstance"]='(Test=(Pos1=(X=999,Y=999,Z=999)),Name="quoted,inside")'
+        if override:
+            for k,v in override.items():
+                if v is None:vals.pop(k,None)
+                else:vals[k]=v
+        return "LogExec: 0) PhysicsConstraintTemplate "+outer+":"+j["id"]+".DefaultInstance = ("+",".join(k+"="+v for k,v in vals.items())+")"
+    def test_actual_planar_static_descriptor(self):
+        self.assertEqual(pr.validate(self.plan,self.desc),{"bodies":23,"knownPairs":16,"blockedPairs":6,"components":7,"solverAdmission":False})
+    def test_planar_rejects_missing_anchor_promotion(self):
+        j=next(j for j in self.plan["joints"] if j["status"]=="BLOCKED_NATIVE_POS1")
+        j["aLocalAuthoredCm"]=[0,0,0]
+        with self.assertRaises(ValueError):pr.validate(self.plan,self.desc)
+    def test_planar_rejects_runtime_or_mass(self):
+        self.plan["bodies"][0]["effectiveMassKg"]=1
+        with self.assertRaises(ValueError):pr.validate(self.plan,self.desc)
+    def test_exact_native_command_only(self):
+        self.assertEqual(ar.command(ar.CONTROL),"GETALL /Script/Engine.PhysicsConstraintTemplate DefaultInstance OUTER="+ar.ASSET+" NAME="+ar.CONTROL)
+        for bad in ("PhysicsConstraintTemplate_999","SET x y",""):
+            with self.assertRaises(ValueError):ar.command(bad)
+    def test_control_export_parser(self):
+        v=ar.parse_export(self.row(self.j),self.j)
+        self.assertEqual(v["aAnchorCm"],self.j["aAnchorCm"])
+        self.assertEqual(v["bAnchorCm"],self.j["bAnchorCm"])
+    def test_missing_explicit_pos1_never_inferred(self):
+        j=next(j for j in self.desc["joints"] if j["id"]==ar.MISSING[0])
+        with self.assertRaises(ValueError):ar.parse_export(self.row(j),j)
+        # Synthetic nonzero returned value demonstrates direct read, not guessed zero.
+        v=ar.parse_export(self.row(j,{"Pos1":"(X=0.25,Y=-1.5,Z=2.0)"}),j)
+        self.assertEqual(v["aAnchorCm"],[.25,-1.5,2])
+    def test_wrong_outer_duplicate_wrong_bone_or_truncation(self):
+        for s in (self.row(self.j,outer="/Game/Other.Other"),self.row(self.j)+"\n"+self.row(self.j),
+                  self.row(self.j,{"ConstraintBone1":'"wrong"'}),self.row(self.j)[:-3],
+                  self.row(self.j,{"Pos2":"(X=0,Y=0,Z=0)"}),self.row(self.j,{"Pos1":"(X=0,Y=0)"})):
+            with self.assertRaises(ValueError):ar.parse_export(s,self.j)
+    def test_native_export_vector_formats(self):
+        self.assertEqual(ar.vector("X=1.5 Y=-2e-3 Z=+0"),[1.5,-.002,0])
+        for bad in ("(X=0,Y=0)","(X=0,Y=0,Z=nan)","X=1,Y=2,Z=3,other=4"):
+            with self.assertRaises(ValueError):ar.vector(bad)
+    def test_log_slice_requires_markers(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/"log"
+            start="OLD DATA\n";row=self.row(self.j)
+            p.write_text(start+"GP020_RIG_GETALL_BEGIN_"+ar.CONTROL+"\n"+row+"\nGP020_RIG_GETALL_END_"+ar.CONTROL+"\n",encoding="utf-8")
+            self.assertEqual(ar.parse_export(ar.log_window(p,len(start),ar.CONTROL),self.j)["aAnchorCm"],self.j["aAnchorCm"])
 
 if __name__ == "__main__":
     unittest.main()
