@@ -49,7 +49,7 @@ inline std::optional<RejoinAdmission> projectRejoin(RejoinProfile selected,const
 // replicated owner state, NOT the admission packet or its physics receipt.
 template<class Handle> class RejoinAdmissionGate final{
     using Witness=ClientAdmissionWitness<Handle>;
-    RejoinAdmission admission_;
+    const RejoinAdmission admission_;
     const Witness pins_;
     explicit RejoinAdmissionGate(RejoinAdmission a,Witness actual):admission_(a),pins_(std::move(actual)){}
 public:
@@ -95,10 +95,12 @@ public:
     }
     // No implicit new world/field or generation at activation. The existing
     // ClientJoinReplica still requires display and fresh postactivation NP.
-    bool activate(const RejoinAdmission& next,const RejoinWorld& actualWorld,const Witness& actual){
-        if(next.profile!=admission_.profile||next.world!=admission_.world||actualWorld!=admission_.world||
-           !next.valid()||!pins_.acceptsActivation(admission_.member,next.member,actual))return false;
-        admission_=next;return true;
+    // Pure preflight only. ClientJoinReplica remains the sole activation
+    // state owner and must additionally establish presentation/NP conditions.
+    // Once activation succeeds the initial dormant transfer gate is discarded.
+    bool permitsActivation(const RejoinAdmission& next,const RejoinWorld& actualWorld,const Witness& actual)const noexcept{
+        return next.profile==admission_.profile&&next.world==admission_.world&&actualWorld==admission_.world&&
+           next.valid()&&pins_.acceptsActivation(admission_.member,next.member,actual);
     }
 };
 }

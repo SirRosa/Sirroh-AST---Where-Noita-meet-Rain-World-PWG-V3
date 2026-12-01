@@ -940,8 +940,8 @@ static void sessionCapabilityLifecycle(){
     c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
         V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
     const c::SessionScope scope{111,222,epoch}; // synthetic nonsecret fixture labels
-    SC cap(owner,scope,seconds(60),3);
-    bool duplicate=false;try{SC other(owner,scope,seconds(60),3);}catch(const std::invalid_argument&){duplicate=true;}
+    SC cap(owner,scope,c::SessionRejoinProfile,seconds(60),3);
+    bool duplicate=false;try{SC other(owner,scope,c::SessionRejoinProfile,seconds(60),3);}catch(const std::invalid_argument&){duplicate=true;}
     check("one capability owner per actual runtime epoch",duplicate);
     auto id=owner.connectionForController(r.controller);
     const auto t=steady_clock::now();
@@ -951,37 +951,41 @@ static void sessionCapabilityLifecycle(){
           id&&!cap.issue(*id,wrong,h,first,t)&&!cap.issue(*id,r,h,{},t)&&cap.issue(*id,r,h,first,t));
     check("fresh issue rotates old verifier and prevents ref reuse",
           cap.issue(*id,r,h,second,t+seconds(1))&&!cap.issue(*id,r,h,first,t+seconds(1))&&
-          !cap.reserve(Claim{scope,first,{3},3},{3},h,t+seconds(2)));
+          !cap.reserve(Claim{scope,first,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2)));
     check("session scope, actual new channel and original channel checked",
-          !cap.reserve(Claim{{111,333,epoch},second,{3},3},{3},h,t+seconds(2))&&
-          !cap.reserve(Claim{{111,222,epoch+1},second,{3},3},{3},h,t+seconds(2))&&
-          !cap.reserve(Claim{scope,second,{3},3},{4},h,t+seconds(2))&&
-          !cap.reserve(Claim{scope,second,r.connection,3},r.connection,h,t+seconds(2)));
+          !cap.reserve(Claim{{111,333,epoch},second,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2))&&
+          !cap.reserve(Claim{{111,222,epoch+1},second,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2))&&
+          !cap.reserve(Claim{scope,second,{3},3,c::SessionRejoinProfile},{4},h,t+seconds(2))&&
+          !cap.reserve(Claim{scope,second,r.connection,3,c::SessionRejoinProfile},r.connection,h,t+seconds(2)));
     check("verified simultaneous claim rejected without consuming current entitlement",
-          !cap.reserve(Claim{scope,second,{3},3},{3},h,t+seconds(2))&&cap.outstanding(t+seconds(2)));
+          !cap.reserve(Claim{scope,second,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2))&&cap.outstanding(t+seconds(2)));
     check("actual owner rotates after bounded expiry, with capacity preserved",
-          !cap.outstanding(t+seconds(61))&&!cap.reserve(Claim{scope,second,{4},4},{4},h,t+seconds(61))&&
+          !cap.outstanding(t+seconds(61))&&!cap.reserve(Claim{scope,second,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(61))&&
           cap.issue(*id,r,h,third,t+seconds(61))&&!cap.issue(*id,r,h,unused,t+seconds(62)));
     check("old actual remote retires before successor reservation",owner.disconnectController(r.controller)&&
           f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
     check("denied verified receipt cannot replay after departure",
-          !cap.reserve(Claim{scope,third,{3},3},{3},h,t+seconds(62))&&cap.outstanding(t+seconds(62)));
+          !cap.reserve(Claim{scope,third,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(62))&&cap.outstanding(t+seconds(62)));
     check("selected session capability cannot be bypassed by direct verified-provider reservation",
           !owner.reserve(V{epoch,rp,4,{4}},h,t+seconds(62))&&cap.outstanding(t+seconds(62)));
     const auto high=f.w.highWater(),frame=f.clock->tick();
-    auto reserved=cap.reserve(Claim{scope,third,{4},4},{4},h,t+seconds(62));
+    check("incompatible negotiated profile rejected before native reservation or proof consumption",
+          !cap.reserve(Claim{scope,third,{4},4,{0x33574350u,3}},{4},h,t+seconds(62))&&
+          !cap.reserve(Claim{scope,third,{4},4,{}},{4},h,t+seconds(62))&&
+          m.phase()==Phase::HostOnly&&f.w.highWater()==high&&f.clock->tick()==frame&&cap.outstanding(t+seconds(62)));
+    auto reserved=cap.reserve(Claim{scope,third,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(62));
     check("exact verified session claim consumes entitlement once and allocates only via owner",
           reserved&&reserved->connection.principal==rp&&reserved->generation==roster[1].generation+1&&
           !cap.outstanding(t+seconds(62))&&f.w.highWater()==high&&f.clock->tick()==frame&&m.phase()==Phase::HostOnly&&
-          !cap.reserve(Claim{scope,third,{5},5},{5},h,t+seconds(63)));
+          !cap.reserve(Claim{scope,third,{5},5,c::SessionRejoinProfile},{5},h,t+seconds(63)));
     check("cancelled reservation cannot reissue to unadmitted channel",
           owner.disconnectConnection(reserved->connection,{4})&&
           !cap.issue(reserved->connection,N{{4},{40},{41},{42}},h,unused,t+seconds(63))&&
-          !cap.reserve(Claim{scope,third,{6},6},{6},h,t+seconds(63)));
+          !cap.reserve(Claim{scope,third,{6},6,c::SessionRejoinProfile},{6},h,t+seconds(63)));
     cap.closeSession();cap.closeSession();
     check("host/session closure terminal for capability and domain",
           !cap.outstanding(t+seconds(64))&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
-          !cap.reserve(Claim{scope,third,{7},7},{7},h,t+seconds(64)));
+          !cap.reserve(Claim{scope,third,{7},7,c::SessionRejoinProfile},{7},h,t+seconds(64)));
 }
 static void nativeDepartureAndGenerationLimit(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
@@ -1034,7 +1038,7 @@ static void nativeRejoinAfterFieldEdit(){
     auto oldId=owner.connectionForController(r.controller);
     const auto t=steady_clock::now();
     const c::SessionScope scope{111,223,epoch};
-    c::SessionReconnectCapability<O> capability(owner,scope,seconds(120),4);
+    c::SessionReconnectCapability<O> capability(owner,scope,c::SessionRejoinProfile,seconds(120),4);
     c::VerifierRef first{},rotated{};first[0]=1;rotated[0]=2; // synthetic refs only
     check("initial exact active owner receives session-only verifier ref",
           oldId&&capability.issue(*oldId,r,h,first,t));
@@ -1054,7 +1058,7 @@ static void nativeRejoinAfterFieldEdit(){
     auto expected=JA::expect(*f.runtime);
     check("actual successor field bound and original host ledger retained",expected&&expected->bound!=originalBound&&
           expected->bound->id.content.nextTx==2&&ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Committed);
-    auto reserved=capability.reserve(c::TrustedSessionClaim<O>{scope,first,next.connection,3},next.connection,h,t);
+    auto reserved=capability.reserve(c::TrustedSessionClaim<O>{scope,first,next.connection,3,c::SessionRejoinProfile},next.connection,h,t);
     check("fresh stable slot reservation on existing destroyed world",reserved&&reserved->generation==old.generation+1);
     const c::Participant p{old.player,reserved->generation,k(f.w.highWater()+1),30,80,80};
     const PawnAdmission shape{p.capsule,{-400,126},{},30,80,80};
@@ -1140,16 +1144,19 @@ static void nativeRejoinAfterFieldEdit(){
     check("only actual new active owner can rotate consumed session entitlement",
           !capability.issue(*oldId,r,h,rotated,t+seconds(4))&&
           capability.issue(reserved->connection,next,h,rotated,t+seconds(4))&&
-          !capability.reserve(c::TrustedSessionClaim<O>{scope,first,{4},4},{4},h,t+seconds(4)));
+          !capability.reserve(c::TrustedSessionClaim<O>{scope,first,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(4)));
     auto activated=owner.bindingProjection(reserved->connection,next,h,t+seconds(4));
     auto observed=witness;observed.remote.stage=c::ActorAdmissionStage::Active;
     observed.remoteActivationFrame=activated?activated->activationFrame:0;
+    check("actual activated owner projection exists",bool(activated));
     auto activeAdmission=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*activated);
+    check("actual active versioned projection exists",bool(activeAdmission));
     auto wrongActive=*activeAdmission;wrongActive.world.fieldEpoch++;
-    check("activation cannot change version, field or role identity",activeAdmission&&
-          !gate->activate(wrongActive,wrongWorld,observed)&&gate->activate(*activeAdmission,actualWorld,observed)&&
-          !gate->activate(*advertised,actualWorld,witness));
-    check("exact active binding still awaits strictly later common NP receipt",activated&&replica.activate(gate->admission().member,observed,pair)&&
+    check("activation cannot change version, field or role identity",
+          !gate->permitsActivation(wrongActive,wrongWorld,observed)&&gate->permitsActivation(*activeAdmission,actualWorld,observed)&&
+          !gate->permitsActivation(*advertised,actualWorld,witness)&&gate->admission()==*advertised&&
+          !gate->observed(actualWorld,observed));
+    check("exact active binding still awaits strictly later common NP receipt",replica.activate(activeAdmission->member,observed,pair)&&
           !replica.alignAuthority(*dormantBytes,observed,pair)&&!replica.interactive(observed,pair));
     check("actual active native input uses sole original clock",
           f.clock->submit(f.clock->nextNative(),{old.capsule,100,0,true})==SubmitResult::Unknown&&

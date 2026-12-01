@@ -7,6 +7,7 @@
 // it is NOT a bearer token. No client can create TrustedClaim directly.
 #pragma once
 #include "J3NativeJoinOwner32.h"
+#include "J3VersionedAdmission32.h"
 #include <array>
 namespace d32::terrain::j3 {
 struct SessionScope{
@@ -24,6 +25,7 @@ template<class Handle> struct TrustedSessionClaim{
     Handle exactChannel;
     // Actual trusted adapter sequence in the SAME epoch as bootstrap.
     uint64_t proofSequence=0;
+    RejoinProfile negotiatedProfile{}; // actual channel negotiation, not a proof itself
 };
 template<class Handle> class SessionReconnectCapability final{
     using Clock=std::chrono::steady_clock;
@@ -37,6 +39,7 @@ template<class Handle> class SessionReconnectCapability final{
     };
     Owner& owner_;
     const SessionScope scope_;
+    const RejoinProfile profile_;
     const std::chrono::seconds lifetime_;
     const size_t capacity_;
     std::vector<VerifierRef> retired_; // all issued refs, including current; no evictions
@@ -49,9 +52,9 @@ template<class Handle> class SessionReconnectCapability final{
         return open()&&current_&&now>=current_->at&&now-current_->at<lifetime_;
     }
 public:
-    SessionReconnectCapability(Owner& owner,SessionScope scope,std::chrono::seconds lifetime,size_t maxIssued):
-        owner_(owner),scope_(scope),lifetime_(lifetime),capacity_(maxIssued){
-        if(!scope_.valid()||scope_.domainEpoch!=owner.membership_.host().capsule.epoch||
+    SessionReconnectCapability(Owner& owner,SessionScope scope,RejoinProfile selected,std::chrono::seconds lifetime,size_t maxIssued):
+        owner_(owner),scope_(scope),profile_(selected),lifetime_(lifetime),capacity_(maxIssued){
+        if(!profile_.supported()||!scope_.valid()||scope_.domainEpoch!=owner.membership_.host().capsule.epoch||
            lifetime_<=std::chrono::seconds::zero()||!capacity_||capacity_>4096)
             throw std::invalid_argument("J3 session capability policy");
         retired_.reserve(capacity_);
@@ -84,7 +87,7 @@ public:
     // thereafter needs explicit trusted recovery, never reuse the old proof.
     std::optional<typename Owner::Reservation> reserve(const TrustedSessionClaim<Handle>& claim,
             const Handle& actualChannel,const Objects& actualHost,Clock::time_point now=Clock::now()){
-        if(!live(now)||!principal_||claim.scope!=scope_||!claim.proofSequence||
+        if(!compatibleRejoin(profile_,claim.negotiatedProfile)||!live(now)||!principal_||claim.scope!=scope_||!claim.proofSequence||
            claim.proofSequence<=claimHigh_||claim.verifier!=current_->verifier||
            !actualChannel.valid()||claim.exactChannel!=actualChannel||!claim.exactChannel.valid()||
            actualChannel==current_->issuedChannel)return {};
