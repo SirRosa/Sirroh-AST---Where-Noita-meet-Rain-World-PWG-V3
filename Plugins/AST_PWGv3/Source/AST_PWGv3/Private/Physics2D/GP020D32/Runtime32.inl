@@ -12,6 +12,7 @@
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
 #include "Physics2D/GP020Terrain/J3RemovalAuthority32.h"
+#include "Physics2D/GP020Terrain/J3Membership32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -61,6 +62,8 @@ struct FPWGv3DynamicWorld {
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
     std::unique_ptr<d32::terrain::j3::RemovalAuthority> J3RemovalGate;
+    std::unique_ptr<d32::terrain::j3::Membership> J3Members;
+    TWeakObjectPtr<APlayerState> J3DepartedState;
     bool bJ3=false;
     bool bJ2RejectNext=false,bJ2RejectionUsed=false;
     // Opt-in standalone diagnostic: hold the actual pre-removal support lease only until the next observed revision.
@@ -141,6 +144,10 @@ struct FPWGv3DynamicWorld {
     bool JointInteractive()const{
         if(!Joint||!Joint->interactive())return false;
         if(!bJ3)return true;
+        if(!J3Members)return false;
+        using Phase=d32::terrain::j3::MembershipPhase;
+        if(J3Members->phase()==Phase::HostOnly)return true;
+        if(J3Members->phase()!=Phase::Pair)return false;
         auto B=Joint->bundle();
         return B&&J3Peer&&J3Peer->Installed(B->bound->id.content.nextTx);
     }
@@ -152,7 +159,10 @@ struct FPWGv3DynamicWorld {
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS){
         if(!bJ3)return true;
-        if(!Joint||!Clock||Pawns.Num()!=2||GS.PlayerArray.Num()!=2)return false;
+        if(!Joint||!Clock||!J3Members||!J3KnownPlayers(GS))return false;
+        using Phase=d32::terrain::j3::MembershipPhase;
+        if(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)return true;
+        if(J3Members->phase()!=Phase::Pair||Pawns.Num()!=2||GS.PlayerArray.Num()!=2)return false;
         auto Active=Joint->bundle();if(!Active)return true; // first NP step pending
         FPWGv3J3Admission A;
         A.World=int32(Active->bound->id.content.request.world);A.Epoch=int32(Epoch);A.Seed=GS.EffectiveSeed;
@@ -292,8 +302,12 @@ struct FPWGv3DynamicWorld {
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         Clock=MakeUnique<d32::Coordinator>(*Session,Epoch,FirstNative);
         if(Joint&&!Joint->attach(*Clock))return false;
-        if(bJ3&&(Pawns.Num()!=2||Pawns[0].bLocal==Pawns[1].bLocal||
-           !Cast<APWGv3SandboxController>(Pawns[0].Controller.Get())||!Cast<APWGv3SandboxController>(Pawns[1].Controller.Get())))return false;
+        if(bJ3){
+            if(Pawns.Num()!=2||Pawns[0].bLocal==Pawns[1].bLocal||
+               !Cast<APWGv3SandboxController>(Pawns[0].Controller.Get())||!Cast<APWGv3SandboxController>(Pawns[1].Controller.Get()))return false;
+            const auto roster=J3Roster();const int host=Pawns[0].bLocal?0:1;
+            J3Members=std::make_unique<d32::terrain::j3::Membership>(roster[host],roster[1-host]);
+        }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
         return true;
     }
@@ -301,18 +315,29 @@ struct FPWGv3DynamicWorld {
     void QueueLogout(AController* Exiting){
         if(!Exiting||!Clock)return;
         if(Joint){
-            // Fixed roster: only the actual admitted member can terminate it.
-            // No host continuity claim until a topology/NP membership cutover
-            // protocol exists; this is a terminal close, not a fake retirement.
-            if(bJ3){
-                const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting;});
-                if(!V)return;
-                UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_CLOSED player=%d generation=%d frame=%llu"),
-                    V->PlayerId,V->PawnEpoch,(unsigned long long)Session->tick());
-                if(J3Peer)J3Peer->Close();
-                J3RemovalGate.reset();
+            if(!bJ3){Joint->stop();return;}
+            const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting;});
+            if(!V)return; // unrelated controller, no authority to alter membership
+            if(!J3Members||V->bLocal){if(J3Members)J3Members->close();Joint->stop();return;}
+            using Phase=d32::terrain::j3::MembershipPhase;
+            if(J3Members->phase()==Phase::Departing)return; // duplicate event
+            const bool hadPendingEdit=Joint->busy();
+            if(!J3Members->begin(*Clock,*Joint,uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key)){
+                J3Members->close();Joint->stop();return;
             }
-            Joint->stop();return;
+            J3DepartedState=V->PlayerState;
+            if(J3Peer){J3Peer->Close();J3Peer.reset();}
+            PendingRetire.push_back(V->Key);
+            // Any uncommitted edit was explicitly cancelled before retirement.
+            // A committed edit remains canonical; its departed-pawn diagnostic
+            // cannot be completed, and must not stop the remaining player.
+            if(hadPendingEdit||J2SupportPawn==V->Key){
+                UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_SUPPORT_AUDIT_RETIRED pending_edit=%d"),int32(hadPendingEdit));
+                J2SupportFeature.reset();J2SupportLease.reset();J2SupportPawn={};
+            }
+            UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_DEPARTING player=%d generation=%d frame=%llu cancelled_edit=%d"),
+                V->PlayerId,V->PawnEpoch,(unsigned long long)Session->tick(),int32(hadPendingEdit));
+            return;
         }
         auto* PS=Exiting->GetPlayerState<APlayerState>();
         auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Exiting&&(!PS||X.PlayerState.Get()==PS);});
@@ -332,8 +357,27 @@ struct FPWGv3DynamicWorld {
     // Only run on the domain NP clock before Mover. A late arrival is held
     // unowned until its actual native pose and identity are valid; no guessed
     // spawn and no K or Chaos substitute. A departing member is never reused.
+    bool J3KnownPlayers(const APWGv3SandboxGameState& GS)const{
+        if(!J3Members)return false;
+        using Phase=d32::terrain::j3::MembershipPhase;
+        const auto phase=J3Members->phase();
+        if(phase==Phase::Closed)return false;
+        // Logout notification may precede PlayerArray removal. Only the exact
+        // old PlayerState can linger; a different connection is not admitted.
+        int host=0,remote=0;
+        for(const auto& PS:GS.PlayerArray){
+            if(!PS)return false;
+            const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.PlayerState.Get()==PS.Get();});
+            if(V&&V->bLocal){++host;continue;}
+            if((V&&!V->bLocal)||(phase!=Phase::Pair&&J3DepartedState.IsValid()&&J3DepartedState.Get()==PS.Get())){++remote;continue;}
+            return false;
+        }
+        if(host!=1||remote>1)return false;
+        return phase==Phase::Pair?(Pawns.Num()==2&&remote==1&&PendingRetire.empty()):
+            phase==Phase::Departing?(Pawns.Num()==2&&PendingRetire.size()==1):(Pawns.Num()==1&&PendingRetire.empty());
+    }
     bool AdmitReadyPlayers(const APWGv3SandboxGameState& GS){
-        if(Joint)return PendingRetire.empty()&&GS.PlayerArray.Num()==Pawns.Num(); // membership fixed for standalone J1
+        if(Joint)return bJ3?J3KnownPlayers(GS):PendingRetire.empty()&&GS.PlayerArray.Num()==Pawns.Num();
         if(!PendingRetire.empty())return true; // retirement barrier first
         TArray<APlayerState*> Players;for(const auto& PS:GS.PlayerArray)if(PS)Players.Add(PS.Get());
         Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
@@ -471,6 +515,8 @@ struct FPWGv3DynamicWorld {
             auto Active=Joint->bundle();if(!Active)return false;
             Terrain=Active->keys;bJointChanged=Step.committed;
         }else if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
+        const bool bJ3Retiring=bJ3&&!PendingRetire.empty();
+        if(bJ3Retiring&&(!J3Members||!J3Members->finish(*Clock,*Joint)))return false;
         if(!PendingRetire.empty()){
             Pawns.RemoveAll([&](const FPawn32& V){return std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end();});
             PendingRetire.clear();
@@ -483,8 +529,19 @@ struct FPWGv3DynamicWorld {
             V.LastApplied=It->input;V.LastUsedNativeFrame=It->nativeFrame;V.bMissing=It->missing;Missing+=It->missing;
             if(!It->missing)V.LastCommandFrame=Next;
         }
+        if(bJ3Retiring){
+            if(Pawns.Num()!=1||!Pawns[0].bLocal)return false;
+            if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,
+                d32::terrain::j3::Roster{J3Members->host(),J3Members->remote()},J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+            auto Registry=AuthorityRegistry();const auto& Remote=J3Members->remote();
+            if(!Registry||!J3RemovalGate->retire({Remote.player,Remote.generation,Remote.capsule},std::move(*Registry)))return false;
+            UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_HOST_ONLY frame=%llu revision=%llu tx=%llu retired=%llu"),
+                (unsigned long long)Next,(unsigned long long)Session->rev(),
+                (unsigned long long)Joint->bundle()->bound->id.content.nextTx,(unsigned long long)Remote.capsule.id);
+        }
         if(Joint){
-            if(Pawns.Num()!=(bJ3?2:1))return false;
+            const int32 Expected=bJ3&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair?2:1;
+            if(Pawns.Num()!=Expected)return false;
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
                 auto Receipt=Joint->capture(std::move(*Registry),uint64_t(V.PlayerId));
