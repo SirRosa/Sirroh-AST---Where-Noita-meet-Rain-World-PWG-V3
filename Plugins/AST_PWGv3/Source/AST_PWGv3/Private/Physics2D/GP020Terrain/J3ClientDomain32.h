@@ -323,6 +323,18 @@ public:
         if(!world_->step(s.frame+1,std::move(inputs))){blocked_=true;return false;}
         return true;
     }
+    // NP local history is not authority: restore only an exact already
+    // retained seed in the current revision, never rebuild from local bytes.
+    bool alignExact(std::span<const uint8_t> bytes,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed))return false;
+        auto p=wire::decode(bytes);
+        if(!p||!matchesRoster(p->seed,roster,recipient_)||!geometry_->matches(*p)||
+           p->seed.frame<gate_.receipt()->seed.frame)return false;
+        const auto* at=world_->receiptAt(p->seed.frame);
+        auto exact=at?wire::encode({p->geometry,*at}):std::nullopt;
+        if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return false;
+        return world_->receipt().frame==p->seed.frame||restoreLocal(p->seed.frame,p->geometry,roster,installed);
+    }
     bool restoreLocal(uint64_t frame,const wire::GeometryStamp& expected,const Roster& roster,const InstalledField& installed){
         if(!checkLocal(roster,installed)||geometry_->stamp()!=expected||frame<gate_.receipt()->seed.frame||
            !world_->receiptAt(frame))return false;
