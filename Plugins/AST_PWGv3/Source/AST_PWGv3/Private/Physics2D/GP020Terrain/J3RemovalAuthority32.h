@@ -14,6 +14,7 @@ struct RemovalIdentity {uint64_t player=0,generation=0;Key capsule{};};
 enum class RemovalStatus {Denied,Stale,Conflict,Busy,Cooldown,Pending,Committed,Aborted,Closed};
 struct RemovalReply {RemovalStatus status=RemovalStatus::Denied;uint64_t request=0;std::optional<j::ActivationId> committed;};
 class RemovalAuthority final {
+    friend class JoinAdmission;
     JointRuntime& runtime_;
     Roster roster_;
     const uint16_t bottom_,thickness_,half_;
@@ -36,6 +37,23 @@ class RemovalAuthority final {
                 slot->reply={RemovalStatus::Aborted,slot->request,{}};
             }
         }
+    }
+    // Only the owner-side join finalizer can rebind the retired slot.
+    // Keep host nonce/cooldown and global request high-water, never construct
+    // a new removal authority over already committed terrain.
+    bool rebind(const Participant& incoming,topology::Registry registry){
+        if(closed_||!retired_||!runtime_.healthy()||!runtime_.interactive()||runtime_.busy())return false;
+        const size_t index=*retired_;
+        const auto old=roster_[index];const auto* w=runtime_.authorityWorld();
+        if(!w||incoming.player!=old.player||incoming.generation<=old.generation||
+           incoming.capsule.epoch!=old.capsule.epoch||incoming.capsule.id<=old.capsule.id||
+           w->valid(old.capsule)||!w->bindingValid(incoming.capsule))return false;
+        auto next=roster_;next[index]=incoming;
+        auto receipt=runtime_.capture(std::move(registry),incoming.player);
+        if(!receipt||!matchesRoster(receipt->seed,next,incoming.player))return false;
+        refresh();
+        if(closed_||(entries_[index]&&entries_[index]->reply.status==RemovalStatus::Pending))return false;
+        roster_=next;entries_[index].reset();retired_.reset();return true;
     }
 public:
     RemovalAuthority(JointRuntime& runtime,Roster roster,uint16_t bottom,uint16_t thickness,uint16_t half):
