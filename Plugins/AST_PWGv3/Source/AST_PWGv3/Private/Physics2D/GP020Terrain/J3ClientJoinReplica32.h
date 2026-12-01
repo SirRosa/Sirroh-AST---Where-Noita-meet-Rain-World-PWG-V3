@@ -17,7 +17,8 @@ template<class Handle> class ClientJoinReplica final {
     std::optional<TransferId> initialOffer_;
     // Fresh actual NP observation watermark, not transfer-local receipt.
     wire::Bytes latestAuthority_;
-    uint64_t latestFrame_=0,latestTx_=0;
+    uint64_t latestFrame_=0,latestTx_=0,latestGeometryRevision_=0;
+    std::optional<wire::GeometryStamp> latestStamp_;
     bool closed_=false;
     bool stampMatches(const wire::GeometryStamp& stamp)const noexcept{
         return stamp.world==uint64_t(world_.world)&&stamp.fieldEpoch==uint64_t(world_.fieldEpoch);
@@ -128,7 +129,13 @@ public:
     j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!active(actualWorld,actual,roster))return j::Code::Stale;
         if(!verified||!verified->bound())return j::Code::Invalid;
-        if(verified->bound()->id.content.nextTx<latestTx_)return j::Code::Stale;
+        const auto tx=verified->bound()->id.content.nextTx;
+        if(tx<latestTx_)return j::Code::Stale;
+        if(tx==latestTx_&&latestStamp_){
+            auto packet=wire::decode(receipt);
+            if(!packet||packet->geometry!=*latestStamp_||packet->seed.geometryRevision!=latestGeometryRevision_)
+                return j::Code::Invalid;
+        }
         return stageVerified(std::move(verified),receipt,actualWorld,actual,roster);
     }
     j::Code pump(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
@@ -180,11 +187,15 @@ public:
            !matchesRoster(p->seed,roster,uint64_t(projection_.remote.player))||
            p->geometry.transaction<current->id.content.nextTx||
            p->geometry.transaction<latestTx_||p->seed.frame<latestFrame_)return false;
+        if(p->geometry.transaction==current->id.content.nextTx&&!replica_.matchesCommittedAuthority(*p))return false;
+        if(latestStamp_&&p->geometry.transaction==latestTx_&&
+           (p->geometry!=*latestStamp_||p->seed.geometryRevision!=latestGeometryRevision_))return false;
         if(latestFrame_&&p->seed.frame==latestFrame_)
             return latestAuthority_.size()==bytes.size()&&std::equal(bytes.begin(),bytes.end(),latestAuthority_.begin());
         try{latestAuthority_.assign(bytes.begin(),bytes.end());}
         catch(...){closeMembership();return false;}
         latestFrame_=p->seed.frame;latestTx_=p->geometry.transaction;
+        latestStamp_=p->geometry;latestGeometryRevision_=p->seed.geometryRevision;
         if(latestTx_>current->id.content.nextTx)replica_.suspend();
         return true;
     }

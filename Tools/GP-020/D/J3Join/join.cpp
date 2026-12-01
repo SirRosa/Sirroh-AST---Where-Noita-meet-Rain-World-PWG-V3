@@ -1521,6 +1521,11 @@ static void nativeActiveCutover(){
     check("actual resumed successor predicts on same intact world",initialBytes&&replica.alignAuthority(*initialBytes,world,observed,pair)&&
           replica.interactive(world,observed,pair)&&replica.advance({p.capsule,0,0,false},world,observed,pair));
     const auto intactReplica=replica.bound();
+    auto conflictingInitial=*initial;conflictingInitial.geometry.digest[0]^=1;
+    auto conflictingInitialBytes=wire::encode(conflictingInitial);
+    check("same committed transaction with conflicting geometry cannot update actual NP watermark",
+          conflictingInitialBytes&&!replica.observeAuthority(*conflictingInitialBytes,world,observed,pair)&&
+          !replica.alignAuthority(*conflictingInitialBytes,world,observed,pair)&&replica.interactive(world,observed,pair));
     const c::RemovalIntent intent{field.request.world,field.request.fieldEpoch,field.request.domainEpoch,field.nextTx,f.clock->tick(),1};
     check("exact observed host can edit AFTER successor activation",owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Pending&&
           f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
@@ -1538,6 +1543,11 @@ static void nativeActiveCutover(){
           !replica.advance({p.capsule,100,0,true},world,observed,pair)&&
           !replica.observeAuthority(*initialBytes,world,observed,pair)&&
           !replica.alignAuthority(*initialBytes,world,observed,pair));
+    auto conflictingEdited=*edited;conflictingEdited.geometry.digest[0]^=1;
+    auto conflictingEditedBytes=wire::encode(conflictingEdited);
+    check("same future transaction cannot substitute different geometry stamp",
+          conflictingEditedBytes&&!replica.observeAuthority(*conflictingEditedBytes,world,observed,pair)&&
+          !replica.interactive(world,observed,pair));
     check("duplicate current authority observation alone cannot open motion",
           replica.observeAuthority(*editedBytes,world,observed,pair)&&
           !replica.interactive(world,observed,pair)&&
@@ -1546,7 +1556,8 @@ static void nativeActiveCutover(){
     std::thread deltaWorker([&]{decoded=FA::J3FieldCodec::decode(*delta,localIdentity,intactReplica->finalRoot,false);});deltaWorker.join();
     check("same rejoined client independently verifies actual active delta",
           decoded.value&&decoded.value->kind()==FA::j3wire::Kind::Delta&&decoded.value->bound()->id==bound->id&&
-          replica.stage(decoded.value,*editedBytes,world,observed,pair)==j::Code::Pending&&
+          replica.stage(decoded.value,*conflictingEditedBytes,world,observed,pair)==j::Code::Invalid&&
+          replica.bound()==intactReplica&&replica.stage(decoded.value,*editedBytes,world,observed,pair)==j::Code::Pending&&
           !replica.interactive(world,observed,pair)&&!replica.advance({p.capsule,0,0,false},world,observed,pair));
     check("active geometry display alone cannot resume or accept old transaction",
           replica.pump(world,observed,pair)==j::Code::Pending&&replica.pump(world,observed,pair)==j::Code::Ok&&

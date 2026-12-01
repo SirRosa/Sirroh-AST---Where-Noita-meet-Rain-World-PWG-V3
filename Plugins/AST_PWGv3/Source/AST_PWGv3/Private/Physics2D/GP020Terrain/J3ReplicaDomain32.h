@@ -56,6 +56,9 @@ public:
     bool interactive()const noexcept{return presentationReady()&&npAuthorized();}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
+    // Existing verified geometry closure; do not rebuild or trust packet
+    // geometry solely from its transaction number.
+    bool matchesCommittedAuthority(const wire::Packet& packet)const{return healthy()&&closure_&&closure_->matches(packet);}
     j::Code inspectField(std::span<const uint8_t> bytes)const noexcept{return !healthy()?j::Code::Poisoned:field_?field_->inspect(bytes):j::Code::Ok;}
     // New network geometry closes the old game path immediately. Receipt may
     // arrive before field bytes. Only one bounded verified transition retained.
