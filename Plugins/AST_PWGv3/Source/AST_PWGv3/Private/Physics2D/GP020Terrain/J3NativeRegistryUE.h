@@ -25,7 +25,7 @@ using FNativeRegistry=d32::terrain::j3::NativePeerRegistry<FWeakNativeObject>;
 inline std::optional<FNativeObjects> ObserveNativePossession(APWGv3SandboxController& PC){
     if(!IsInGameThread()||!IsValid(&PC)||!PC.HasAuthority()||PC.GetNetMode()!=NM_ListenServer)return {};
     auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
-    auto* Pawn=PC.GetPawn();
+    APawn* Pawn=PC.GetPawn().Get();
     auto* World=PC.GetWorld();
     UPlayer* Channel=PC.IsLocalController()?static_cast<UPlayer*>(PC.GetLocalPlayer()):static_cast<UPlayer*>(PC.GetNetConnection());
     if(!IsValid(World)||!IsValid(Channel)||!IsValid(PS)||!IsValid(Pawn)||
