@@ -354,12 +354,18 @@ EPWGv3D32PredictResult PredictPersistent32(d32::PredictionDomain& Domain,UMoverC
     }
     // Only the server-produced sync payload is marked authoritative; client
     // outputs clear it. Resimulation alone does not authorize an arbitrary seed.
+    const double AlignStart=FPlatformTime::Seconds();
     const auto Alignment=Domain.align(Input,Geometry,Prior.bAuthorityBundle?d32::SeedOrigin::AuthorityCorrection:d32::SeedOrigin::LocalHistory);
+    const double AlignUs=(FPlatformTime::Seconds()-AlignStart)*1e6;
     if(Alignment==d32::PredictionAlign::Rejected){
         UE_LOG(LogGP020C,Warning,TEXT("GP020D32_PREDICT_RESYNC_REQUIRED epoch=%d frame=%d revision=%d authority_bundle=%d"),Prior.Epoch,Prior.Frame,Prior.Revision,int32(Prior.bAuthorityBundle));return Result::AwaitAuthority;
     }
     d32::PredictionSeed Next;d32::ContactView G;
+    const double StepStart=FPlatformTime::Seconds();
     if(!Domain.step(Input,Next,G))return Result::AwaitAuthority;
+    const double StepUs=(FPlatformTime::Seconds()-StepStart)*1e6;
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+        UE_LOG(LogGP020C,Display,TEXT("GP020D4_COST phase=predict epoch=%d frame=%d native=%d resim=%d align=%d align_us=%.3f step_us=%.3f"),Prior.Epoch,int32(Next.frame),Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating),int32(Alignment),AlignUs,StepUs);
     const auto It=std::find_if(Next.bodies.begin(),Next.bodies.end(),[&](const auto& B){return B.key==Own;});
     if(It==Next.bodies.end())return Result::Rejected;
     const auto Pose=It->pose;

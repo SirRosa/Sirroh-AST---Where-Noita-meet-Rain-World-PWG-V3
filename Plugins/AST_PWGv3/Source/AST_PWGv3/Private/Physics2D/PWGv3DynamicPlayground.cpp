@@ -23,6 +23,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogGP020C,Log,All);
 #include "GameFramework/GameModeBase.h"
 #include "Backends/MoverNetworkPredictionLiaison.h"
 #include "NetworkPredictionWorldManager.h"
+#include "Engine/NetDriver.h"
 #include "NetworkPredictionProxyInit.h"
 #include "NetworkPredictionModelDefRegistry.h"
 #include "NetworkPredictionSimulation.h"
@@ -533,6 +534,8 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         Physics->StepDomain(*GS,NativeFrame);}
     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DOMAIN_STEP %s"),UTF8_TO_TCHAR(E.what()));}
     StepUs=float((FPlatformTime::Seconds()-Start)*1e6);
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+        UE_LOG(LogGP020C,Display,TEXT("GP020D4_COST phase=domain_step epoch=%d native=%d us=%.3f ok=%d"),GS?GS->ReadyEpoch+1:INDEX_NONE,NativeFrame,StepUs,int32(Ok));
     if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DENY domain_clock_or_ownership native_frame=%d"),NativeFrame);FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020D32"));}
 #endif
 }
@@ -543,7 +546,11 @@ void APWGv3DynamicPlayground::Tick(float Dt){
         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
         bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame;
-            if(Ok){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;Physics->Publish(Sequence,BodyCount,ContactCount,Samples);}}
+            if(Ok){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
+                const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
+                if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+                    UE_LOG(LogGP020C,Display,TEXT("GP020D4_COST phase=publish epoch=%d frame=%d us=%.3f"),GS->ReadyEpoch+1,Sequence,(FPlatformTime::Seconds()-StartPublish)*1e6);
+            }}
         catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PUBLISH %s"),UTF8_TO_TCHAR(E.what()));}
         if(!Ok){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DENY domain_frame_or_epoch"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020D32"));return;}
     }
@@ -607,6 +614,11 @@ void APWGv3DynamicPlayground::Observe(FJsonObject& State) const{
     if(bDiag){
         J->SetStringField(TEXT("np_observation_utc"),FDateTime::UtcNow().ToIso8601());
         J->SetNumberField(TEXT("np_observation_monotonic_s"),FPlatformTime::Seconds());
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+            if(const auto* Net=GetWorld()->GetNetDriver()){
+                J->SetNumberField(TEXT("net_in_total_bytes"),Net->InTotalBytes);
+                J->SetNumberField(TEXT("net_out_total_bytes"),Net->OutTotalBytes);
+            }
         if(const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>()){
             const auto& T=NP->GetFixedTickState();const auto& I=T.Interpolation;
             auto N=MakeShared<FJsonObject>();

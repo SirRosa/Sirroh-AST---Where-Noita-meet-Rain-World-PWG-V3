@@ -224,6 +224,40 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
+    const bool bCost=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe"));
+    const bool bIdleStamp=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4IdleStampReconcile"));
+    if(bCost||bIdleStamp){
+        // Counterfactual old result plus narrow proposed exception. Only the
+        // timestamp of an exactly neutral REMOTE pawn can be irrelevant:
+        // the bounded remote hold repeats target=0, active=false, never jump.
+        // Own timestamps, non-neutral remote commands, topology and all
+        // original numerical thresholds remain unchanged.
+        uint32 Hard=0;bool bNeutralStamp=false;
+        if(LocalResyncTicks>0||A.LocalResyncTicks>0)Hard|=1u;
+        if(ProtocolVersion!=A.ProtocolVersion||GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num())Hard|=2u;
+        if(bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)Hard|=4u;
+        if(Bodies.Num()==A.Bodies.Num())for(int32 I=0;I<Bodies.Num();++I){
+            const auto& B=Bodies[I];const auto& C=A.Bodies[I];
+            const bool bSameBody=B.Id==C.Id&&B.Kind==C.Kind&&B.HX==C.HX&&B.HZ==C.HZ&&B.Mass==C.Mass;
+            if(!bSameBody)Hard|=8u;
+            if(B.LastCommandFrame!=C.LastCommandFrame){
+                if(bSameBody&&B.Kind==2&&B.Id!=OwnId&&C.Id!=A.OwnId&&
+                   !B.bActive&&!C.bActive&&B.Target==0&&C.Target==0&&B.Jump==0&&C.Jump==0)
+                    bNeutralStamp=true;
+                else Hard|=16u;
+            }
+            if(FMath::Abs(B.Jump-C.Jump)>1||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)Hard|=32u;
+            if(!B.Position.Equals(C.Position,2.))Hard|=64u;
+            if(!B.Velocity.Equals(C.Velocity,20.))Hard|=128u;
+            if(FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2)Hard|=256u;
+        }
+        const bool bOld=Hard!=0||bNeutralStamp;
+        const bool bEligible=bNeutralStamp&&Hard==0&&!bAuthorityBundle&&A.bAuthorityBundle&&Valid()&&A.Valid();
+        const bool bNew=bOld&&!(bIdleStamp&&bEligible);
+        if(bCost)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D4_RECONCILE epoch=%d frame=%d auth_epoch=%d auth_frame=%d own=%d mask=%u neutral_stamp=%d eligible=%d old=%d actual=%d"),
+            Epoch,Frame,A.Epoch,A.Frame,OwnId,Hard,int32(bNeutralStamp),int32(bEligible),int32(bOld),int32(bNew));
+        return bNew;
+    }
     if(LocalResyncTicks>0||A.LocalResyncTicks>0)return true; // next authority receipt must reconcile a held prediction
     if(ProtocolVersion!=A.ProtocolVersion||GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num()||bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)return true;
     for(int32 I=0;I<Bodies.Num();++I){const auto& B=Bodies[I];const auto& C=A.Bodies[I];
