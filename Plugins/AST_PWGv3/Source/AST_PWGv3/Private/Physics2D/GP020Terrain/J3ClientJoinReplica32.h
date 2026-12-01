@@ -15,6 +15,9 @@ template<class Handle> class ClientJoinReplica final {
     ClientReplica replica_;
     std::optional<Roster> shapePins_;
     std::optional<TransferId> initialOffer_;
+    // Fresh actual NP observation watermark, not transfer-local receipt.
+    wire::Bytes latestAuthority_;
+    uint64_t latestFrame_=0,latestTx_=0;
     bool closed_=false;
     bool stampMatches(const wire::GeometryStamp& stamp)const noexcept{
         return stamp.world==uint64_t(world_.world)&&stamp.fieldEpoch==uint64_t(world_.fieldEpoch);
@@ -84,7 +87,7 @@ public:
     ClientJoinReplica& operator=(const ClientJoinReplica&)=delete;
     ClientJoinReplica(ClientJoinReplica&&)=delete;
     ClientJoinReplica& operator=(ClientJoinReplica&&)=delete;
-    void closeMembership()noexcept{closed_=true;initialOffer_.reset();replica_.closeMembership();}
+    void closeMembership()noexcept{closed_=true;initialOffer_.reset();latestAuthority_.clear();replica_.closeMembership();}
 private:
     j::Code stageVerified(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!observed(actualWorld,actual,roster))return j::Code::Stale;
@@ -124,6 +127,8 @@ public:
     // initial dormant admission cannot be bypassed via this route.
     j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!active(actualWorld,actual,roster))return j::Code::Stale;
+        if(!verified||!verified->bound())return j::Code::Invalid;
+        if(verified->bound()->id.content.nextTx<latestTx_)return j::Code::Stale;
         return stageVerified(std::move(verified),receipt,actualWorld,actual,roster);
     }
     j::Code pump(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
@@ -162,14 +167,34 @@ public:
            !pins_.acceptsActivation(projection_,next.member,actual))return false;
         projection_=next.member;return true;
     }
-    bool alignAuthority(std::span<const uint8_t> bytes,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
-        if(!active(actualWorld,actual,roster)||!replica_.presentationReady())return false;
+    // Call only for a trusted actual native NP authority observation, not
+    // the field transfer's own topology receipt. A newer geometry receipt
+    // closes the old motion path even when field data has not arrived yet.
+    // The watermark is not permission to move; actual pose/frame alignment
+    // remains a separate trusted call at the existing NP correction site.
+    bool observeAuthority(std::span<const uint8_t> bytes,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!active(actualWorld,actual,roster))return false;
         auto p=wire::decode(bytes);
-        if(!p||p->seed.frame<=projection_.activationFrame||!packetMatches(*p))return false;
+        const auto current=bound();
+        if(!p||!current||p->seed.frame<=projection_.activationFrame||!packetMatches(*p)||
+           !matchesRoster(p->seed,roster,uint64_t(projection_.remote.player))||
+           p->geometry.transaction<current->id.content.nextTx||
+           p->geometry.transaction<latestTx_||p->seed.frame<latestFrame_)return false;
+        if(latestFrame_&&p->seed.frame==latestFrame_)
+            return latestAuthority_.size()==bytes.size()&&std::equal(bytes.begin(),bytes.end(),latestAuthority_.begin());
+        try{latestAuthority_.assign(bytes.begin(),bytes.end());}
+        catch(...){closeMembership();return false;}
+        latestFrame_=p->seed.frame;latestTx_=p->geometry.transaction;
+        if(latestTx_>current->id.content.nextTx)replica_.suspend();
+        return true;
+    }
+    bool alignAuthority(std::span<const uint8_t> bytes,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!observeAuthority(bytes,actualWorld,actual,roster)||!replica_.presentationReady()||
+           !bound()||latestTx_!=bound()->id.content.nextTx)return false;
         return replica_.alignAuthority(bytes,roster);
     }
     bool interactive(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
-        return active(actualWorld,actual,roster)&&replica_.interactive();
+        return active(actualWorld,actual,roster)&&bound()&&latestTx_==bound()->id.content.nextTx&&replica_.interactive();
     }
     const topology::Seed* gameplay(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         return interactive(actualWorld,actual,roster)?replica_.gameplay(roster):nullptr;

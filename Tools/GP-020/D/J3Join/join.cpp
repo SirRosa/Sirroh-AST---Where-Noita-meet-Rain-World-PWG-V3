@@ -1532,6 +1532,16 @@ static void nativeActiveCutover(){
           bound&&bound->id.content.nextTx==2&&editedBytes&&delta&&
           owner.gameplayIdentity(reservation->connection,n,h)&&
           owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Committed);
+    check("actual successor NP observation before field bytes suspends old client motion",
+          replica.observeAuthority(*editedBytes,world,observed,pair)&&
+          replica.bound()==intactReplica&&!replica.interactive(world,observed,pair)&&
+          !replica.advance({p.capsule,100,0,true},world,observed,pair)&&
+          !replica.observeAuthority(*initialBytes,world,observed,pair)&&
+          !replica.alignAuthority(*initialBytes,world,observed,pair));
+    check("duplicate current authority observation alone cannot open motion",
+          replica.observeAuthority(*editedBytes,world,observed,pair)&&
+          !replica.interactive(world,observed,pair)&&
+          replica.stage(prepared->verified,prepared->receipt,world,observed,pair)==j::Code::Stale);
     FA::J3FieldCodec::Decoded decoded;
     std::thread deltaWorker([&]{decoded=FA::J3FieldCodec::decode(*delta,localIdentity,intactReplica->finalRoot,false);});deltaWorker.join();
     check("same rejoined client independently verifies actual active delta",
@@ -1542,6 +1552,7 @@ static void nativeActiveCutover(){
           replica.pump(world,observed,pair)==j::Code::Pending&&replica.pump(world,observed,pair)==j::Code::Ok&&
           replica.bound()->id==bound->id&&replica.bound()->finalRoot!=bound->finalRoot&&
           !replica.installationReceipt(world,observed,pair)&&!replica.interactive(world,observed,pair)&&
+          replica.observeAuthority(*editedBytes,world,observed,pair)&&
           !replica.alignAuthority(*initialBytes,world,observed,pair)&&!replica.interactive(world,observed,pair));
     // The existing active-cutover NPResumeBarrier permits an equal minimum
     // frame AFTER actual independent NP pose alignment. Do not treat the
@@ -1553,6 +1564,7 @@ static void nativeActiveCutover(){
     check("same actor and replica resume only with current active terrain",
           freshBytes&&replica.alignAuthority(*freshBytes,world,observed,pair)&&replica.interactive(world,observed,pair)&&
           replica.gameplay(world,observed,pair)->geometryRevision==2&&
+          !replica.observeAuthority(*editedBytes,world,observed,pair)&&replica.interactive(world,observed,pair)&&
           replica.advance({p.capsule,0,0,false},world,observed,pair)&&
           !replica.restore(initial->seed.frame,initial->geometry,world,observed,pair)&&
           !owner.gameplayIdentity(*oldId,r,h));
