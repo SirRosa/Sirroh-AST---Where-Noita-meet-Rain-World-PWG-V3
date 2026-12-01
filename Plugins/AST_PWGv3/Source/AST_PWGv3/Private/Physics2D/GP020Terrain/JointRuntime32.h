@@ -103,6 +103,7 @@ public:
     }
     // J3 authority gate reads the actual already-owned native world; never
     // accepts a second world supplied by a network caller.
+    bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
     const World* authorityWorld()const noexcept{return healthy()&&boundary_?&boundary_->w:nullptr;}
     bool busy()const noexcept{return request_.has_value();}
     // A membership boundary wins over an uncommitted terrain edit. No CAS
