@@ -105,13 +105,17 @@ public:
 inline bool matchesRoster(const topology::Seed& s,const Roster& r,uint64_t recipient){
     if(!recipient||s.ownPlayer!=recipient||s.members.size()!=2||s.bodies.size()!=2||
        !s.joints.empty()||!s.groups.empty()||r[0].player==r[1].player||r[0].capsule==r[1].capsule)return false;
+    // Actual Box2D float metre/cm and density/mass round trips need the
+    // existing AST descriptor tolerance (0.01 cm/kg). Identity, revision,
+    // topology shape and canonical terrain run coordinates remain exact.
+    auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.01f;};
     bool own=false;
     for(const auto& x:r){
         if(!x.player||!x.generation||x.capsule.epoch!=s.epoch||!x.capsule.id)return false;
         const auto m=std::find_if(s.members.begin(),s.members.end(),[&](const auto& v){return v.player==x.player;});
         const auto b=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& v){return v.key==x.capsule;});
         if(m==s.members.end()||b==s.bodies.end()||m->generation!=x.generation||m->capsule!=x.capsule||m->rig||
-           b->shape!=topology::Shape::Capsule||b->half.x!=x.radius||b->half.z!=x.half||b->mass!=x.mass)return false;
+           b->shape!=topology::Shape::Capsule||!near(b->half.x,x.radius)||!near(b->half.z,x.half)||!near(b->mass,x.mass))return false;
         own|=x.player==recipient;
     }
     return own;
