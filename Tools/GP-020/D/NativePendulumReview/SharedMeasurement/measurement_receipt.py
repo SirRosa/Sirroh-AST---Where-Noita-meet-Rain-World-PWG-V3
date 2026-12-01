@@ -117,7 +117,7 @@ def validate(p, expected):
     for j in joints:
         req(type(j) is dict and type(j.get("id")) is str and j["id"] not in ji,"joint identity")
         ji.add(j["id"])
-        req(j.get("force_step_verified") in (False,None) and j.get("force_step_verified") is not True,"no force-step claim")
+        req(j.get("force_step_verified") is False or j.get("force_step_verified") is None,"no force-step claim")
     return {"status":"STRUCTURAL_PARTIAL_ONLY","body_rows":len(bodies),"shape_rows":shape_total,"joint_rows":len(joints),
             "aliased_actor_ids":sorted(k for k,v in handle_ids.items() if v>1),"required_missing":sorted(required-ids),
             "solver_time_verified":False,"admission":False}
@@ -163,11 +163,9 @@ def normalize_rig(p,spec,expected,rig_expected):
             if b.get("original_body_setup"):req(b["original_body_setup"].endswith(":"+setup),"body setup identity")
         present=b.get("original_instance_present") is True
         live=b.get("valid_body") is True and not b.get("measurement_gap") and "mass_kg" in b
-        # The native raw enum is not yet a reviewed complete normalized state
-        # mapping. Use UNKNOWN for unproven state, never infer from configured bool.
-        # UE exact state enum values are specified separately when proved.
-        states={1:"KINEMATIC",2:"SIMULATED",3:"SLEEPING"}
-        state=states.get(b.get("native_external_object_state"),"UNKNOWN") if live else ("INVALID" if present else "ABSENT")
+        # State comes from symbolic native Chaos enum switch, not guessed ordinal.
+        state=b.get("native_external_state","UNKNOWN") if live else ("INVALID" if present else "ABSENT")
+        if state not in ("SIMULATED","SLEEPING","KINEMATIC","INVALID","ABSENT"):state="UNKNOWN"
         valid=live and state in ("KINEMATIC","SIMULATED","SLEEPING")
         u=lambda why:unavailable(why,src)
         row={"bone":bone,"setup":setup,"state":state,

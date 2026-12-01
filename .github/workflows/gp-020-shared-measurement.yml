@@ -1,0 +1,35 @@
+name: GP-020 Shared Measurement offline contract
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/SharedMeasurement/**'
+      - '.github/workflows/gp-020-shared-measurement.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 3a7d06909f27e104167cb0dbbc7073e7d7e6889a
+          path: rig-reference
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned peer and run structural tests
+        shell: bash
+        env:
+          GP020_RIG_REFERENCE: ${{ github.workspace }}/rig-reference
+        run: |
+          set -euo pipefail
+          test "$(git -C rig-reference rev-parse HEAD)" = "3a7d06909f27e104167cb0dbbc7073e7d7e6889a"
+          test "$(git -C rig-reference rev-parse HEAD:Tools/GP-020/D/ActiveRig/NativeReference/rig_diagnostic_contract.py)" = "b375e56f55ce18a2522c5dd40c6918119e61b7f8"
+          python -B -m unittest discover -s Tools/GP-020/D/NativePendulumReview/SharedMeasurement -p 'test_*.py' -v

@@ -275,7 +275,18 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     }
     const auto H=X.Handle;
     const auto& External=H->GetGameThreadAPI();
-    R->SetNumberField(TEXT("native_external_object_state"),int32(External.ObjectState()));
+    const auto State=External.ObjectState();
+    R->SetNumberField(TEXT("native_external_object_state"),int32(State));
+    const TCHAR* StateName=TEXT("UNKNOWN");
+    switch(State)
+    {
+        case Chaos::EObjectStateType::Dynamic: StateName=TEXT("SIMULATED");break;
+        case Chaos::EObjectStateType::Sleeping: StateName=TEXT("SLEEPING");break;
+        case Chaos::EObjectStateType::Kinematic: StateName=TEXT("KINEMATIC");break;
+        case Chaos::EObjectStateType::Static: StateName=TEXT("STATIC");break;
+        default: break;
+    }
+    R->SetStringField(TEXT("native_external_state"),StateName);
     Number(R,TEXT("native_external_linear_ether_drag"),External.LinearEtherDrag());
     Number(R,TEXT("native_external_angular_ether_drag"),External.AngularEtherDrag());
     const double Mass=FPhysicsInterface::GetMass_AssumesLocked(H);
