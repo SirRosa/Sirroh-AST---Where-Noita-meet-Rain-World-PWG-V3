@@ -1,5 +1,13 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B017_CP79_PREFLIGHT
+B016 F6 complete PARTIAL_PERF / native SP 24/24 cases PASS,48 actual PNGs/600 pixel checks, rejection+cleanup PASS, exact B015 DLL reused, no recompile; result a64956cc3e43dc5b821f8ff28e0c26c5bb4d5e23 verified. Supervisor25352 exit0 and independent21836 exit0 EMPTY; exact C restore and all slots released.
+B017 GP-020-D8-CP79COMPILE-e8ebe8290224-R01, source e8ebe82902242e8720fb030a90ebea9c6c9b3efd, manifest52a63e529b5300fd9849dc4fb6e4f584d90843fe; 79 files, 12 changed vs B014. AGENTS §25/26 compile-only exact scope. CI original CP77 34/34 each, CP78 29/29 each + portable object, CP79 79/79 manifest rows each, independent complete Git trees C/CP69/source all pins match. No native activation or launch. Local run root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B017-CP79Compile; next generate in detached disposable checkout, fresh protected preflight and absence checks (10 C-absent directories), backup/build/restore. No live staging yet.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B016_F6_RUNTIME_SUPERVISOR_RUNNING
 Authority: main c713621b507b367851e7c570e238aed7aa776e82 AGENTS §26 / TESTER §4.1 RUNTIME_DEFAULT_GRANTED, supersedes B015 administrative runtime block. No explicit current F6 prohibition identified, no production/desktop/login.
 Queue GP02021/0 pending; GP0301/1 pending F6 exact request GP-030-A2-F6RENDER-8a89d14e08f3-R01. B015 compile16/16 already PASS, reuse exact retained DLL ec4ff2fde7f6cc5081f5e2bb545348d3cce131ae7a1bd88a56cdb7519044e17f and module6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685, no recompile. Fresh host census25744 exit0 EMPTY. Compatibility26408 exit0: existing Python3.10/Pillow12.3.0, exact original source/tools/payload, 4/4 independent digest cases and 4/4 invalid payloads, original synthetic parser/pixel selftest PASS, Windows native process-memory API PASS. Explicit only shim review.sha streaming SHA256 replacing Python3.11-specific hashlib.file_digest; original thresholds/oracle/runner unchanged, exact build/module/BuildId proof. No install or system change. B016 run root Saved/ChatGPT/PWGv3/GP-030/20261201-TESTER02-B016-F6Runtime.
