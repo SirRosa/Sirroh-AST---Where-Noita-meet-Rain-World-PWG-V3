@@ -56,6 +56,10 @@ struct FPWGv3DynamicWorld {
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     bool bJ2RejectNext=false,bJ2RejectionUsed=false;
+    // Opt-in standalone diagnostic: hold the actual pre-removal support lease only until the next observed revision.
+    std::shared_ptr<const d32::terrain::ActiveBundle> J2SupportLease;
+    std::optional<d32::terrain::FeatureBinding> J2SupportFeature;
+    d32::Key J2SupportPawn{};
     uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0;
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
@@ -101,7 +105,30 @@ struct FPWGv3DynamicWorld {
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
-    bool PumpJoint(){if(!Joint||!J2Viewport)return false;Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);return Joint->healthy();}
+    bool PumpJoint(){
+        if(!Joint||!J2Viewport)return false;
+        Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
+        if(J2SupportFeature&&J2SupportLease&&Joint->interactive()){
+            auto Current=Joint->bundle();
+            if(Current&&Current!=J2SupportLease){
+                const auto Old=*J2SupportFeature;
+                const bool OldLeaseRejected=!Joint->support(Old.feature,J2SupportLease);
+                const bool OldFeatureRejected=!Joint->support(Old.feature,Current);
+                const bool OldKeyRetired=Solver&&!Solver->valid(Old.key);
+                const bool NoStaleGround=Solver&&Solver->valid(J2SupportPawn)&&Solver->ground(J2SupportPawn).support!=Old.key;
+                const bool Controls=!Current->features.empty()&&std::all_of(Current->features.begin(),Current->features.end(),[&](const auto& F){
+                    auto Found=Joint->support(F.feature,Current);return Found&&*Found==F.key&&Solver->bindingValid(F.key);
+                });
+                const bool NextRevision=Current->bound->id.content.nextTx==J2SupportLease->bound->id.content.nextTx+1;
+                UE_LOG(LogGP020C,Display,TEXT("J2_SUPPORT_AFTER old_tx=%llu tx=%llu old_key=%llu old_lease_rejected=%d old_feature_rejected=%d native_key_retired=%d no_stale_ground=%d current_controls=%d next_revision=%d"),
+                    (unsigned long long)J2SupportLease->bound->id.content.nextTx,(unsigned long long)Current->bound->id.content.nextTx,
+                    (unsigned long long)Old.key.id,int32(OldLeaseRejected),int32(OldFeatureRejected),int32(OldKeyRetired),int32(NoStaleGround),int32(Controls),int32(NextRevision));
+                J2SupportFeature.reset();J2SupportLease.reset();J2SupportPawn={};
+                if(!OldLeaseRejected||!OldFeatureRejected||!OldKeyRetired||!NoStaleGround||!Controls||!NextRevision){Joint->stop();return false;}
+            }
+        }
+        return Joint->healthy();
+    }
     bool RequestJointRemoval(AController* Controller){
         if(!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Controller&&X.bLocal;});
@@ -120,8 +147,19 @@ struct FPWGv3DynamicWorld {
                 Req.cells.push_back({{K,I,Z},Ch->stamp(),M});
             }
         }
+        std::optional<d32::terrain::FeatureBinding> AuditFeature;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3J2SupportAudit"))){
+            const auto I=std::find_if(Active->features.begin(),Active->features.end(),[&](const auto& F){return F.key==Ground.support;});
+            if(I==Active->features.end())return false;
+            const auto Resolved=Joint->support(I->feature,Active);
+            const bool Valid=Resolved&&*Resolved==Ground.support&&Solver->bindingValid(Ground.support);
+            UE_LOG(LogGP020C,Display,TEXT("J2_SUPPORT_BEFORE tx=%llu key=%llu resolved=%d"),(unsigned long long)Root->transaction(),(unsigned long long)Ground.support.id,int32(Valid));
+            if(!Valid)return false;
+            AuditFeature=*I;
+        }
         auto Result=Joint->submit(Req);
         if(Result.code!=pwg::j1::Code::Pending)return false;
+        if(AuditFeature){J2SupportLease=Active;J2SupportFeature=std::move(AuditFeature);J2SupportPawn=V->Key;}
         J1RequestId=Req.key.id;
         bJ2RejectNext=!bJ2RejectionUsed&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J2RejectFirstRemoval"));
         return true;
