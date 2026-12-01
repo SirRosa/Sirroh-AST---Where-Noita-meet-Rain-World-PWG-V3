@@ -9,6 +9,7 @@
 #include "J3JoinTransfer32.h"
 #include <memory>
 namespace d32::terrain::j3 {
+enum class RemotePoll {Rejected,Reserved,Bound,Cancelled,Retiring,Poisoned};
 template<class Handle> class NativeJoinOwner final {
     using Clock=std::chrono::steady_clock;
     using Objects=NativeObjects<Handle>;
@@ -81,6 +82,10 @@ public:
         if(!closed_)poison();
         return false;
     }
+    // Trusted owner shutdown, while the referenced runtime and clock still
+    // exist. A destroyed wrapper must never be treated as a transferable
+    // owner claim. Idempotent and terminal for the current domain epoch.
+    void closeEpoch(){if(!closed_)poison();}
     // Trusted native host logout callback only; exact dead weak serial works.
     bool disconnectHostController(const Handle& exactController){
         if(closed_||!host_||registry_.connectionForController(exactController)!=host_->id)return false;
@@ -114,6 +119,25 @@ public:
     }
     bool disconnectConnection(const PeerConnection& id,const Handle& exactChannel){
         return !closed_&&remote_&&remote_->id==id&&remote_->channel==exactChannel&&disconnectCurrent();
+    }
+    // Trusted game-thread owner poll before a common-frame step. This is
+    // NOT a remote RPC or a client-side replication observer. Exact channel
+    // required even when dead; never allow a delayed old observation to
+    // retire its successor. While merely reserved a live channel may have
+    // no complete possession yet. Once attached, loss/change of any actual
+    // native object revokes the row and uses the existing retirement path.
+    RemotePoll pollRemote(const PeerConnection& id,const Handle& exactChannel,
+            const std::optional<Objects>& actual,const Objects& actualHost){
+        if(closed_||!remote_||remote_->id!=id||remote_->channel!=exactChannel)return RemotePoll::Rejected;
+        if(!pollHost(actualHost))return RemotePoll::Poisoned;
+        const auto attached=registry_.attachment(id,exactChannel);
+        if(!attached){poison();return RemotePoll::Poisoned;}
+        if(exactChannel.valid()){
+            if(!*attached)return binding_->pendingFor(id)?RemotePoll::Reserved:(poison(),RemotePoll::Poisoned);
+            if(actual&&registry_.observe(id,*actual))return RemotePoll::Bound;
+        }
+        if(!disconnectCurrent())return RemotePoll::Poisoned;
+        return *attached?RemotePoll::Retiring:RemotePoll::Cancelled;
     }
     DepartureStatus finishDeparture(const Objects& actualHost,topology::Registry canonical){
         if(!pollHost(actualHost))return DepartureStatus::Poisoned;

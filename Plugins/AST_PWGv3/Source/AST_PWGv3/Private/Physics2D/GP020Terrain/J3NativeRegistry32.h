@@ -97,6 +97,13 @@ public:
         const PeerPossession p{id,high_+1,high_+2,high_+3};
         r->objects=actual;r->possession=p;high_=p.pawn;return p;
     }
+    // Inspect only the exact current reservation, with the original native
+    // channel identity. The bool is attachment state, NOT a liveness proof.
+    std::optional<bool> attachment(const PeerConnection& id,const Handle& exactChannel)const noexcept{
+        const auto* r=row(id);
+        if(!r||r->connection!=exactChannel)return {};
+        return bool(r->objects);
+    }
     // Every action/ACK must obtain a fresh observation, not a cached token.
     std::optional<PeerPossession> observe(const PeerConnection& id,const NativeObjects<Handle>& actual)const{
         const auto* r=row(id);

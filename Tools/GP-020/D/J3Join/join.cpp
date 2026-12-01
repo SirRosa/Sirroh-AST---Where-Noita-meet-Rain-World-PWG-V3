@@ -865,6 +865,64 @@ static void nativeHostLoss(){
 }
 
 
+static void nativeRemotePoll(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using RP=c::RemotePoll;using namespace std::chrono;
+    Fixture f;check("native remote loss actual fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    auto id=owner.connectionForController(r.controller);
+    const auto bound=f.runtime->bundle()->bound;
+    auto wrong=r;wrong.pawn={23};
+    check("RPC mismatch does not retire current owner; trusted exact poll verifies actual pair",
+          id&&!owner.gameplayIdentity(*id,wrong,h)&&owner.pollRemote(*id,r.connection,r,h)==RP::Bound&&m.phase()==Phase::Pair);
+    check("foreign trusted poll cannot revoke current member",
+          owner.pollRemote(*id,h.connection,{},h)==RP::Rejected&&owner.gameplayIdentity(*id,r,h));
+    check("trusted lost possession before logout revokes remote only",
+          owner.pollRemote(*id,r.connection,{},h)==RP::Retiring&&m.phase()==Phase::Departing&&
+          !owner.gameplayIdentity(*id,r,h)&&!owner.disconnectController({20,false})&&f.w.valid(old.capsule)&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
+          f.w.bindingValid(host.capsule)&&!f.w.valid(old.capsule)&&f.runtime->bundle()->bound==bound);
+    auto t=steady_clock::now();
+    auto reserved=owner.reserve(V{epoch,rp,3,{3}},h,t);
+    check("live reserved channel may await possession without mutation",
+          reserved&&owner.pollRemote(reserved->connection,{3},{},h)==RP::Reserved&&
+          m.phase()==Phase::HostOnly&&owner.pollRemote(*id,{2,false},{},h)==RP::Rejected);
+    check("dead reserved native channel cancels before creating a body",
+          owner.pollRemote(reserved->connection,{3,false},{},h)==RP::Cancelled&&
+          m.phase()==Phase::HostOnly&&f.w.bindingValid(host.capsule)&&!owner.reserve(V{epoch,rp,4,{3}},h,t));
+    auto next=owner.reserve(V{epoch,rp,5,{4}},h,t);
+    auto expected=JA::expect(*f.runtime);
+    const N n{{4},{40},{41},{42}};
+    const c::Participant p{old.player,next?next->generation:0,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    check("fresh generation attaches after lost reservation",
+          next&&next->generation==old.generation+2&&expected&&
+          owner.admit(next->connection,n,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&
+          f.step(1)&&owner.pollRemote(next->connection,n.connection,n,h)==RP::Bound);
+    const c::Roster pair{host,p};
+    check("stale poll cannot retire a different dormant generation",
+          owner.pollRemote(reserved->connection,{3,false},{},h)==RP::Rejected&&
+          owner.offer(next->connection,n,h,live(f,pair),1,t+seconds(2)));
+    auto changed=n;changed.playerState={43};
+    check("trusted changed possession revokes dormant transfer before native retirement",
+          owner.pollRemote(next->connection,n.connection,changed,h)==RP::Retiring&&
+          owner.ackPart(next->connection,n,h,1,0,t+seconds(2))==c::AckProgress::Invalid&&
+          !owner.install(next->connection,n,h,live(f,pair),1,1,t+seconds(2))&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&!f.w.valid(p.capsule));
+    auto last=owner.reserve(V{epoch,rp,6,{5}},h,t+seconds(3));
+    check("terminal owner shutdown closes both rows and original runtime",
+          last&&owner.pollRemote(last->connection,{5},{},h)==RP::Reserved);
+    owner.closeEpoch();owner.closeEpoch();
+    check("closed epoch never resurrects old channel or host",
+          m.phase()==Phase::Closed&&!f.runtime->healthy()&&!owner.pollHost(h)&&
+          owner.pollRemote(last->connection,{5},{},h)==RP::Rejected&&!owner.reserve(V{epoch,rp,7,{6}},h,t+seconds(4)));
+}
 static void nativeDepartureAndGenerationLimit(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     using namespace std::chrono;
@@ -1072,4 +1130,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
