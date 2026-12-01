@@ -795,6 +795,18 @@ static void nativeJoinOwner(){
     const N late{{9},{90},{91},{92}};
     check("native dormancy before original absolute deadline",
           expected&&owner.admit(res->connection,late,h,singleton(f,m),*expected,shape,f.ev,t+seconds(70))==JR::Admitted&&f.step(1));
+    const c::Participant lateMember{old.player,res->generation,shape.key,shape.radius,shape.halfHeight,shape.mass};
+    const c::Roster latePair{host,lateMember};
+    std::optional<c::PartHeader> lateHeader;
+    auto recordLate=[&](const c::PartHeader& header,std::span<const uint8_t>,std::span<const uint8_t> receipt){
+        lateHeader=header;return header.index==0&&!receipt.empty();
+    };
+    check("partial actual transfer cannot extend absolute admission deadline",
+          owner.offer(res->connection,late,h,live(f,latePair),1,t+seconds(70))&&
+          owner.sendNext(res->connection,late,h,recordLate,t+seconds(70))==c::JoinPartSend::Sent&&lateHeader&&
+          owner.expire(h,t+seconds(70))==c::PeerExpiry::Waiting&&
+          owner.ackPart(res->connection,late,h,1,0,t+seconds(71))==c::AckProgress::Invalid&&
+          !owner.retry(res->connection,late,h,live(f,latePair),1,2,t+seconds(71)));
     check("timeout retires dormant key and closes exact native row",
           owner.expire(h,t+seconds(71))==c::PeerExpiry::Retiring&&!owner.connectionForController(late.controller)&&
           !owner.gameplayIdentity(res->connection,late,h)&&owner.finishDeparture(h,{})==c::DepartureStatus::Waiting&&
@@ -805,10 +817,33 @@ static void nativeJoinOwner(){
           !owner.reserve(V{epoch,rp,11,{11}},h,t+seconds(73)));
     auto fresh=owner.reserve(V{epoch,rp,12,{110}},h,t+seconds(73));
     check("cancelled dormant retirement releases original ledger for next generation",
-          fresh&&fresh->generation==old.generation+5&&owner.disconnectConnection(fresh->connection,{110})&&m.phase()==Phase::HostOnly);
+          fresh&&fresh->generation==old.generation+5);
+    expected=JA::expect(*f.runtime);shape.key=k(f.w.highWater()+1);
+    const N after{{110},{111},{112},{113}};
+    check("successor of timed-out transfer admits a different exact key",
+          expected&&owner.admit(fresh->connection,after,h,singleton(f,m),*expected,shape,f.ev,t+seconds(74))==JR::Admitted&&f.step(1));
+    const c::Participant newest{old.player,fresh->generation,shape.key,shape.radius,shape.halfHeight,shape.mass};
+    const c::Roster newestPair{host,newest};
+    std::optional<c::PartHeader> newestHeader;
+    auto recordNew=[&](const c::PartHeader& header,std::span<const uint8_t>,std::span<const uint8_t> receipt){
+        newestHeader=header;return header.index==0&&!receipt.empty();
+    };
+    check("new native generation can start fresh serial one after previous transfer expiry",
+          owner.offer(fresh->connection,after,h,live(f,newestPair),1,t+seconds(75))&&
+          owner.sendNext(fresh->connection,after,h,recordNew,t+seconds(75))==c::JoinPartSend::Sent&&newestHeader&&
+          lateHeader->id.serial==newestHeader->id.serial&&lateHeader->id.transaction==newestHeader->id.transaction&&
+          lateHeader->id.pawnGeneration<newestHeader->id.pawnGeneration);
+    check("delayed old connection ACK cannot consume current generation credit",
+          owner.ackPart(res->connection,late,h,1,0,t+seconds(75))==c::AckProgress::Invalid&&
+          !owner.install(res->connection,late,h,live(f,newestPair),1,1,t+seconds(75))&&
+          owner.ackPart(fresh->connection,after,h,1,0,t+seconds(75))==c::AckProgress::Progress&&
+          !owner.install(fresh->connection,after,h,live(f,newestPair),1,1,t+seconds(75)));
+    check("actual cancellation after partial successor transfer retires only that body",
+          owner.disconnectConnection(fresh->connection,{110})&&f.step(1)&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&!f.w.valid(shape.key)&&f.w.bindingValid(host.capsule));
     check("exact dead host callback closes sole owner and permanently denies new admissions",
           owner.disconnectHostController({10,false})&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
-          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,13,{120}},h,t+seconds(74))&&
+          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,13,{120}},h,t+seconds(76))&&
           !owner.disconnectHostController({10,false}));
 }
 
