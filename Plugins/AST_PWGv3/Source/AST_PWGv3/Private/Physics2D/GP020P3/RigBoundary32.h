@@ -151,7 +151,10 @@ public:
                 auto id=w.nativeBody(b.key);if(!b2Body_IsValid(id))return rollback(*before);b2Body_SetLinearVelocity(id,meters(b.pose.v));}
             for(auto& h:p->hinges){auto d=b2DefaultRevoluteJointDef();d.base.bodyIdA=w.nativeBody(h.a);d.base.bodyIdB=w.nativeBody(h.b);
                 d.base.localFrameA.p=meters(h.localA);d.base.localFrameB.p=meters(h.localB);
-                if(profile==EntryProfile::StandingFixture){d.enableLimit=true;d.lowerAngle=-1.1f;d.upperAngle=1.1f;}
+                if(profile==EntryProfile::StandingFixture||profile==EntryProfile::GetUpFixture){
+                    const float limit=profile==EntryProfile::GetUpFixture?getUpJointLimit:1.1f;
+                    d.enableLimit=true;d.lowerAngle=-limit;d.upperAngle=limit;
+                }
                 auto j=b2CreateRevoluteJoint(w.w,&d);if(!b2Joint_IsValid(j))return rollback(*before);
                 w.add({h.key,b2_nullBodyId,b2_nullShapeId,j,h.a,h.b});}
             if(w.valid(s->capsule))return rollback(*before);
@@ -181,6 +184,8 @@ public:
             inertia[i]=p.inertia;original[i]=omega[i]=p.pose.omega;
         }
         ActiveSample next{};
+        if(cmd.envelope!=DriveEnvelope::Animation&&cmd.envelope!=DriveEnvelope::GetUp)return false;
+        const float expectedLimit=cmd.envelope==DriveEnvelope::GetUp?getUpJointLimit:1.1f;
         // Preflight both joints before touching either. Fixed stable key order;
         // the middle body's velocity after pair 0 is included in pair 1 budget.
         for(size_t i=0;i<2;++i){
@@ -189,8 +194,8 @@ public:
                !b2Joint_IsValid(rec->joint)||b2Joint_GetType(rec->joint)!=b2_revoluteJoint||
                b2RevoluteJoint_IsMotorEnabled(rec->joint)||b2RevoluteJoint_IsSpringEnabled(rec->joint)||
                !b2RevoluteJoint_IsLimitEnabled(rec->joint)||
-               std::abs(b2RevoluteJoint_GetLowerLimit(rec->joint)+1.1f)>.0001f||
-               std::abs(b2RevoluteJoint_GetUpperLimit(rec->joint)-1.1f)>.0001f)return false;
+               std::abs(b2RevoluteJoint_GetLowerLimit(rec->joint)+expectedLimit)>.0001f||
+               std::abs(b2RevoluteJoint_GetUpperLimit(rec->joint)-expectedLimit)>.0001f)return false;
             // Deliberately only the opt-in limited fixture. Current authority
             // receipt rejects limited joints, so active state cannot escape
             // through the existing passive schema with missing command history.

@@ -51,8 +51,9 @@ static Result trial(const Path& path,bool verbose=false){
     auto init=field->prepare(field->read(),1,1,{},{{0,-1},{1,-1},{0,0},{1,0}});
     if(init.error!=f::PublishError::None||!terrain.install(init.prepared,1,ev))return out;
     RigBoundary rig(clock,256,1,k(1),&terrain);auto s=rig.member();
-    if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::StandingFixture))return out;
-    // Exact accepted DEC-001 original passive knockdown: not a pre-positioned rig.
+    if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::GetUpFixture)){if(path.size()==1&&path[0]==0)std::cout<<"GETUP_START_REJECT entry\n";return out;}
+    // Same physical DEC-001 terrain/capsule/prop scenario with an opt-in
+    // knee/hip geometry present before the fall. No mid-fall body swap.
     for(int i=0;i<240;++i){
         if(!clock.advance(clock.nextNative(),ev))return out;
         auto now=rig.member();if(!now)return out;
@@ -60,10 +61,11 @@ static Result trial(const Path& path,bool verbose=false){
             auto h=w.stateHash();out.blocked=!rig.recoverCapsule(now->stamp,true,.1,ev)&&w.stateHash()==h;
         }
     }
-    s=rig.member();auto p=rig.actual();if(!s||!p||!out.blocked)return out;
-    auto m=massState(*s,*p);if(!m||m->center.z>40||std::abs((*p)[1].pose.angle)<1||std::abs(m->angular)>.1)return out;
+    s=rig.member();auto p=rig.actual();if(!s||!p||!out.blocked){if(path.size()==1&&path[0]==0)std::cout<<"GETUP_START_REJECT obstruction or live rig\n";return out;}
+    auto m=massState(*s,*p);if(!m||m->center.z>44||std::abs((*p)[2].pose.angle)<1||std::abs(m->angular)>.1){if(path.size()==1&&path[0]==0&&m)std::cout<<"GETUP_START_REJECT z="<<m->center.z<<" angles="<<(*p)[0].pose.angle<<","<<(*p)[1].pose.angle<<","<<(*p)[2].pose.angle<<" L="<<m->angular<<"\n";return out;}
     const auto fallen=*s;const auto initialCom=m->center;
     if(rig.recoverCapsule(s->stamp,true,.1,ev))return out;
+    if(verbose)std::cout<<"GETUP_EXTENDED_PROFILE initial angles="<<(*p)[0].pose.angle<<","<<(*p)[1].pose.angle<<","<<(*p)[2].pose.angle<<"\n";
     // Actual passive frames are confirmed by authority before the existing
     // scoped active barrier, not silently by an active command.
     ev=session.confirm(w.tick());

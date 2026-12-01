@@ -8,7 +8,8 @@
 namespace d32::p3 {
 enum class Owner : uint8_t { Capsule, Rig };
 // Test geometry only: no inferred AST dimensions or mass fractions.
-enum class EntryProfile : uint8_t { LegacyFixture, StandingFixture };
+enum class EntryProfile : uint8_t { LegacyFixture, StandingFixture, GetUpFixture };
+inline constexpr float getUpJointLimit=2.35f;
 struct Stamp {
     uint64_t epoch=0,tick=0,revision=0,player=0,pawnGeneration=0,sequence=0;
     bool operator==(const Stamp&) const=default;
@@ -60,13 +61,18 @@ inline std::optional<EnterPlan> enter(const State& s,const Stamp& expected,bool 
        std::abs(capsule.angle)>.001f||std::abs(capsule.omega)>.001f)return {};
     EnterPlan p; p.before=p.after=s; p.after.owner=Owner::Rig;p.after.capsule={};
     ++p.after.stamp.revision;++p.after.stamp.sequence;
-    if(profile!=EntryProfile::LegacyFixture&&profile!=EntryProfile::StandingFixture)return {};
+    if(profile!=EntryProfile::LegacyFixture&&profile!=EntryProfile::StandingFixture&&profile!=EntryProfile::GetUpFixture)return {};
     const bool standing=profile==EntryProfile::StandingFixture;
+    const bool getUp=profile==EntryProfile::GetUpFixture;
     // Symmetric candidate spans the capsule height with its COM at capsule center.
     // Legacy compact fixture remains byte-for-byte equivalent in its geometry.
-    const std::array<float,3> fraction=standing?std::array<float,3>{.30f,.40f,.30f}:std::array<float,3>{.35f,.50f,.15f};
-    const std::array<float,3> hh=standing?std::array<float,3>{s.halfHeight*.35f,s.halfHeight*.30f,s.halfHeight*.35f}:std::array<float,3>{s.halfHeight*.21f,s.halfHeight*.28f,s.halfHeight*.18f};
-    const std::array<float,3> hw=standing?std::array<float,3>{s.radius*.55f,s.radius*.75f,s.radius*.55f}:std::array<float,3>{s.radius*.65f,s.radius*.75f,s.radius*.55f};
+    // Get-up candidate replaces the original symmetric lower/trunk/upper
+    // approximation with shank, thigh and combined torso/head. Knee/hip
+    // flexion supplies leverage while preserving total mass and entry COM.
+    // These are mechanically motivated portable test proportions, not AST measurements.
+    const std::array<float,3> fraction=getUp?std::array<float,3>{.18f,.24f,.58f}:standing?std::array<float,3>{.30f,.40f,.30f}:std::array<float,3>{.35f,.50f,.15f};
+    const std::array<float,3> hh=getUp?std::array<float,3>{s.halfHeight*.225f,s.halfHeight*.275f,s.halfHeight*.50f}:standing?std::array<float,3>{s.halfHeight*.35f,s.halfHeight*.30f,s.halfHeight*.35f}:std::array<float,3>{s.halfHeight*.21f,s.halfHeight*.28f,s.halfHeight*.18f};
+    const std::array<float,3> hw=getUp?std::array<float,3>{s.radius*.38f,s.radius*.45f,s.radius*.65f}:standing?std::array<float,3>{s.radius*.55f,s.radius*.75f,s.radius*.55f}:std::array<float,3>{s.radius*.65f,s.radius*.75f,s.radius*.55f};
     std::array<float,3> z{0,hh[0]+hh[1],hh[0]+2*hh[1]+hh[2]};
     float center=0;for(size_t i=0;i<3;++i)center+=z[i]*fraction[i];
     for(size_t i=0;i<3;++i){

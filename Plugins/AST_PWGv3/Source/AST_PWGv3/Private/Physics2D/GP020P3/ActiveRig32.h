@@ -22,7 +22,7 @@ inline constexpr double activeDt=1.0/60.0;
 inline constexpr float activeTargetLimit=.9f,activeTorqueLimit=120.f,activeWorkLimit=3.f;
 // Short get-up fixture: 80 kg * 9.81 m/s² * ~0.5 m lever ≈ 392 Nm.
 // This is an experimental maximum, NOT an AST/native actuator descriptor.
-inline constexpr float getUpTargetLimit=1.05f,getUpTorqueLimit=400.f,getUpWorkLimit=12.f;
+inline constexpr float getUpTargetLimit=2.20f,getUpTorqueLimit=400.f,getUpWorkLimit=12.f;
 // Sampled from the authored animation (not from the solved presentation).
 // X/Z direction vectors are in one measured, facing-normalized frame. Bind
 // offsets remove the actual skeleton's rest orientation. Y is not simulated.
