@@ -209,6 +209,9 @@ bool AddSlot(TArray<Slot>& Slots,UPrimitiveComponent* C,FName Bone,const FString
     X.Root=C->GetBodyInstance(Bone,true);
     if(X.Original && X.Original->WeldParent) X.Root=X.Original->WeldParent;
     if(X.Root) X.Handle=X.Root->GetPhysicsActor();
+    // Reject invalid original-to-root resolution; never follow an arbitrary
+    // external weld chain or use an unresolved handle as a physical measurement.
+    if(X.Root&&X.Root->WeldParent){Out.Gap(TEXT("NESTED_WELD_UNRESOLVED:")+Id);X.bReadPhysical=false;}
     // BodySetup lookup acquires FGCScopeGuard, so do not call it under scene read.
     if(X.Original){X.SetupPath=Path(X.Original->GetBodySetup());X.ProfileName=X.Original->GetCollisionProfileName().ToString();}
     Slots.Add(X);return true;
@@ -231,6 +234,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     const bool bValid=X.Handle && FPhysicsInterface::IsValid(X.Handle);
     R->SetBoolField(TEXT("valid_body"),bValid);
     R->SetBoolField(TEXT("original_instance_present"),X.Original!=nullptr);
+    R->SetBoolField(TEXT("original_handle_present"),X.Original&&X.Original->GetPhysicsActor()!=nullptr);
     R->SetStringField(TEXT("body_instance_id"),X.Original?X.Id:FString());
     if(X.Original)R->SetStringField(TEXT("original_body_setup"),X.SetupPath);
     if(X.Original)
@@ -264,7 +268,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     if(OriginalId(Slots,X.Root).IsEmpty())Out.Gap(TEXT("UNKNOWN_WELD_ROOT:")+X.Id);
     if(X.Root->GetPhysicsActor()!=X.Handle){Out.Gap(TEXT("HANDLE_DRIFT:")+X.Id);Out.Bodies.Add(O(R));return;}
     R->SetStringField(TEXT("snapshot_handle_id"),X.HandleId);
-    if(!X.bReadPhysical||X.Original!=X.Root)
+    if(!X.bReadPhysical||!X.Original||X.Original!=X.Root||X.Original->OwnerComponent.Get()!=X.Component)
     {
         R->SetStringField(TEXT("measurement_gap"),TEXT("ALIASED_OR_WELDED_NOT_INDEPENDENT"));
         Out.Bodies.Add(O(R));return;
@@ -314,6 +318,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         Q->SetBoolField(TEXT("sim_filter_valid"),Filter.IsSimValid());
         Q->SetNumberField(TEXT("object_channel"),Filter.GetCollisionChannelIndex());
         Q->SetStringField(TEXT("block_mask64"),Hex(Filter.GetBlockChannels()));
+        Q->SetStringField(TEXT("channel_mask64"),Hex(Filter.GetCollisionChannelMask()));
         Q->SetStringField(TEXT("overlap_mask64"),Hex(Filter.GetOverlapChannels()));
         Q->SetNumberField(TEXT("mask_filter"),Filter.GetMaskFilter());
         Q->SetNumberField(TEXT("filter_flags"),static_cast<uint32>(Filter.GetFlags()));
@@ -333,7 +338,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         }
         else { Q->SetField(TEXT("implicit_geometry_bounds"),MakeShared<FJsonValueNull>());Out.Gap(TEXT("NO_GEOMETRY_BOUNDS:")+X.Id); }
         // Keep geometry-local bounds and body world bounds distinct: no double-applying baked transforms.
-        if(Filter.GetCollisionChannelIndex()>=64||(Filter.GetBlockChannels()&Filter.GetOverlapChannels())!=0)
+        if(Filter.GetCollisionChannelIndex()>=64||(Filter.GetBlockChannels()&Filter.GetOverlapChannels())!=0) 
             Out.Gap(TEXT("INVALID_SHAPE_FILTER:")+X.Id);
         ShapeRows.Add(O(Q));
     }
@@ -623,7 +628,8 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
         }
     }
     if(Slots.Num()!=45){Out.Gap(TEXT("PRIMITIVE_CLOSURE_COUNT"));return Out.Finish();}
-    Out.Root->SetStringField(TEXT("world"),Path(W));Out.Root->SetStringField(TEXT("pendulum"),Path(Pendulum));Out.Root->SetStringField(TEXT("payload"),Path(Payload));
+    Out.Root->SetStringField(TEXT("world"),Path(W));Out.Root->SetStringField(TEXT("role"),TEXT("authority_sp"));
+    Out.Root->SetStringField(TEXT("pendulum"),Path(Pendulum));Out.Root->SetStringField(TEXT("payload"),Path(Payload));
     AddDebugger(W,Out);
     ReadComponentsAndBodies(W,Slots,Out);
     // Independent existing self-locking getters, separate phase.
@@ -662,7 +668,9 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
     UPhysicsAsset* Asset=Mesh->GetPhysicsAsset();
     if(Path(Asset)!=RigAsset||Asset->SkeletalBodySetups.Num()!=23||Asset->ConstraintSetup.Num()!=22)
     {Out.Gap(TEXT("RIG_EFFECTIVE_ASSET_OR_COUNTS"));return Out.Finish();}
-    Out.Root->SetStringField(TEXT("world"),Path(W));Out.Root->SetStringField(TEXT("pawn"),Path(Owner));Out.Root->SetStringField(TEXT("physics_asset"),Path(Asset));
+    Out.Root->SetStringField(TEXT("world"),Path(W));Out.Root->SetStringField(TEXT("role"),TEXT("authority_sp"));
+    Out.Root->SetStringField(TEXT("pawn"),Path(Owner));Out.Root->SetStringField(TEXT("mesh_component"),Path(Mesh));
+    Out.Root->SetStringField(TEXT("physics_asset"),Path(Asset));
     Out.Root->SetStringField(TEXT("mesh"),Path(Mesh->GetSkeletalMeshAsset()));Out.Root->SetStringField(TEXT("skeleton"),RigSkeleton);
     Out.Root->SetStringField(TEXT("mesh_template_verified"),RigTemplate);Out.Root->SetStringField(TEXT("animation_class"),RigAnimClass);
     TArray<Slot> Slots;A Pose;TArray<int32> Indices;
@@ -673,6 +681,7 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
         if(Index<0||Index>=23||Indices.Contains(Index)||RenderIndex<0||!AddSlot(Slots,Mesh,Key,Bone,true,Out))
         {Out.Gap(TEXT("RIG_BONE_IDENTITY"));return Out.Finish();}
         Indices.Add(Index);
+        if(Slots.Last().SetupPath.IsEmpty()||!IsValid(Asset->SkeletalBodySetups[Index])||Slots.Last().SetupPath!=Path(Asset->SkeletalBodySetups[Index]))Out.Gap(TEXT("RIG_BODY_SETUP_IDENTITY"));
         J R=Obj();R->SetStringField(TEXT("bone"),Bone);Transform(R,TEXT("rendered_world"),Mesh->GetBoneTransform(RenderIndex));Pose.Add(O(R));
     }
     Out.Root->SetArrayField(TEXT("rendered_pose"),Pose);

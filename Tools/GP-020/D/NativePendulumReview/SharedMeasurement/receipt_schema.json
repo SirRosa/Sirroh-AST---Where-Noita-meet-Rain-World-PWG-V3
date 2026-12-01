@@ -1,0 +1,13 @@
+{
+  "schema": "GP020Measurement.v1",
+  "scope": "GT_SCENE_READ_SNAPSHOT_NOT_SOLVER_STEP",
+  "status": "PARTIAL_OR_BLOCKED",
+  "solver_time_verified": false,
+  "force_free_proven": false,
+  "admission": false,
+  "solver_time_s": null,
+  "solver_dt_s": null,
+  "filter_layout": "UE5.8.1-56057345-Chaos.FShapeFilterData.Block64.Overlap64.Channel.Mask.Flags",
+  "limits": {"primitive_rows":64,"shapes_per_pendulum_body":64,"shapes_per_rig_body":8,"total_shapes":256,"json_utf8_bytes":524288},
+  "source": "Native GT external state under scene read lock; constraints separately; pose earlier. Not PT or synchronized solver state."
+}
