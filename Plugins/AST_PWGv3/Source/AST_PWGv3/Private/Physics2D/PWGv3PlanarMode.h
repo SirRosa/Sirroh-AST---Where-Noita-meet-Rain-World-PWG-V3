@@ -99,6 +99,11 @@ public:
     TOptional<FMoverSyncState> D32NativeInitialState;
     bool bD32NativeTickSeen=false;
     bool bD32NativeBootstrapUsed=false;
+    // Opt-in observational reset probe; never read by simulation/hold logic.
+    int32 D32ProbePawnEpoch=INDEX_NONE,D32ProbeReadyEpoch=INDEX_NONE;
+    TWeakObjectPtr<const UObject> D32ProbeLiaison,D32ProbeUpdated;
+    int32 D32ProbeRecords=0,D32ProbeLastOffset=INDEX_NONE;
+    uint32 D32ProbeLastMask=0;
 #endif
     virtual void OnRegistered(const FName Name,const FMoverSimContext& Context) override;
     virtual void OnUnregistered(const FMoverSimContext& Context) override;

@@ -109,6 +109,71 @@ void D32Bootstrap(const TCHAR* Where,UMoverComponent& M,const FMoverDefaultSyncS
         Where,*GetNameSafe(Pn),int32(Pn->GetLocalRole()),PS?PS->GetPlayerId():INDEX_NONE,PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,GS&&GS->bFixtureReady,Frame,L?L->GetCurrentSimFrame():INDEX_NONE,T?T->PendingFrame:INDEX_NONE,T?T->Offset:INDEX_NONE,T?T->ConfirmedFrame:INDEX_NONE,T?T->Interpolation.LatestRecvFrameAP:INDEX_NONE,T?T->Interpolation.LatestRecvFrameSP:INDEX_NONE,T?T->Interpolation.ToFrame:INDEX_NONE,*Root,*Updated,*Pose(Start),*Pose(Cached),*Pose(P),*Pose(V));
 }
 #endif
+
+#if PWGV3_WITH_BOX2D32
+// Read-only reset probe. Never feeds a pose, clock, seed or decision back to NP.
+void D32ResetProbe(const TCHAR* Where,UMoverComponent& M,const FMoverSyncState* Start,
+                   int32 Frame,bool bResim,bool bTerminal=false){
+    if(!Dynamic()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ResetProbe")))return;
+    auto* Pawn=Cast<APawn>(M.GetOwner());auto* D=LookupWrapper(M,WrapperName);
+    if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!D)return;
+    const auto* PS=Pawn->GetPlayerState<APWGv3SandboxPlayerState>();const auto* GS=GameState(M);
+    auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+    const auto* Updated=M.GetUpdatedComponent();
+    const auto* NP=M.GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+    const auto* T=NP?&NP->GetFixedTickState():nullptr;
+    FMoverSyncState Pending,Presentation;
+    const bool bPending=L&&L->ReadPendingSyncState(Pending),bPresentation=L&&L->ReadPresentationSyncState(Presentation);
+    const auto* S=Start?Start->SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* C=M.GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const auto* P=bPending?Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* V=bPresentation?Presentation.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* N=D->D32NativeInitialState.IsSet()?D->D32NativeInitialState->SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* Seed=Start?Start->SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+    const auto* W=APWGv3DynamicPlayground::Find(M.GetWorld());
+    if(FCString::Strcmp(Where,TEXT("install"))==0){
+        D->D32ProbePawnEpoch=PS?PS->PawnEpoch:INDEX_NONE;
+        D->D32ProbeReadyEpoch=GS?GS->ReadyEpoch:INDEX_NONE;
+        D->D32ProbeLiaison=L;D->D32ProbeUpdated=Updated;
+    }
+    const bool bIdentity=PS&&GS&&D->D32ProbePawnEpoch==PS->PawnEpoch&&
+        D->D32ProbeReadyEpoch==GS->ReadyEpoch&&L&&Updated&&
+        D->D32ProbeLiaison.Get()==L&&D->D32ProbeUpdated.Get()==Updated;
+    auto Same=[](const FMoverDefaultSyncState* A,const FMoverDefaultSyncState* B){
+        return A&&B&&A->GetLocation_WorldSpace().Equals(B->GetLocation_WorldSpace(),.1)&&
+            A->GetVelocity_WorldSpace().Equals(B->GetVelocity_WorldSpace(),.1);
+    };
+    // Bit definitions in ResetProbe.md. Observations, NOT admission criteria.
+    uint32 Mask=0;
+    auto Bit=[&](uint32 I,bool Value){if(Value)Mask|=(1u<<I);};
+    Bit(0,N!=nullptr);Bit(1,bIdentity);Bit(2,C!=nullptr);Bit(3,bPending);Bit(4,P!=nullptr);
+    Bit(5,S!=nullptr);Bit(6,Same(S,N));Bit(7,Same(C,N));Bit(8,Same(P,N));
+    Bit(9,S&&S->GetLocation_WorldSpace().IsNearlyZero(.01)&&S->GetVelocity_WorldSpace().IsNearlyZero(.01));
+    Bit(10,N&&Updated&&N->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1));
+    Bit(11,T&&T->Offset==0&&T->ConfirmedFrame>T->PendingFrame);
+    Bit(12,Seed!=nullptr);Bit(13,W&&W->IsActive());Bit(14,bResim);
+    Bit(15,D->bD32NativeTickSeen);Bit(16,D->bD32NativeBootstrapUsed);
+    Bit(17,GS&&GS->bFixtureReady);Bit(18,PS&&PS->PawnEpoch>1);
+    const int32 Offset=T?T->Offset:INDEX_NONE;
+    // At most 64 normal records per wrapper; terminal failure/hold still recorded.
+    const bool bLog=bTerminal||(D->D32ProbeRecords<64&&
+        (D->D32ProbeRecords<12||Mask!=D->D32ProbeLastMask||Offset!=D->D32ProbeLastOffset));
+    D->D32ProbeLastMask=Mask;D->D32ProbeLastOffset=Offset;
+    if(!bLog)return;
+    ++D->D32ProbeRecords;
+    auto Pose=[](const FMoverDefaultSyncState* X){
+        return X?FString::Printf(TEXT("p:%s v:%s"),*X->GetLocation_WorldSpace().ToString(),*X->GetVelocity_WorldSpace().ToString()):FString(TEXT("missing"));
+    };
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP021_RESET_PROBE phase=%s pawn=%s uid=%u wrapper_mode=%s record=%d mask=%u pawn_epoch=%d ready_epoch=%d captured_pawn_epoch=%d captured_ready_epoch=%d frame=%d view=%d pending=%d offset=%d confirmed=%d latest_ap=%d latest_sp=%d pending_read=%d presentation_read=%d seed_epoch=%d seed_frame=%d root=(%s) updated=(%s) start=(%s) native=(%s) cached=(%s) pending_pose=(%s) presentation=(%s)"),
+        Where,*GetNameSafe(Pawn),Pawn->GetUniqueID(),*D->ModeName.ToString(),D->D32ProbeRecords,Mask,
+        PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,D->D32ProbePawnEpoch,D->D32ProbeReadyEpoch,
+        Frame,L?L->GetCurrentSimFrame():INDEX_NONE,T?T->PendingFrame:INDEX_NONE,Offset,T?T->ConfirmedFrame:INDEX_NONE,
+        T?T->Interpolation.LatestRecvFrameAP:INDEX_NONE,T?T->Interpolation.LatestRecvFrameSP:INDEX_NONE,
+        int32(bPending),int32(bPresentation),Seed?Seed->Epoch:INDEX_NONE,Seed?Seed->Frame:INDEX_NONE,
+        *Pawn->GetActorLocation().ToString(),*(Updated?Updated->GetComponentLocation().ToString():FString(TEXT("missing"))),
+        *Pose(S),*Pose(N),*Pose(C),*Pose(P),*Pose(V));
+}
+#endif
 }
 bool FPWGv3PlanarSyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
@@ -187,6 +252,9 @@ bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return 
 void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
 void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
     if(!Original)return;
+#if PWGV3_WITH_BOX2D32
+    if(auto* M=GetMoverComponent())D32ResetProbe(TEXT("generate_enter"),*M,&Start.SyncState,Time.ServerFrame,Time.bIsResimulating);
+#endif
     const auto* Support=Start.SyncState.SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
     // USimpleWalkingMode generates spring velocity from the starting world
     // velocity. Present only support-relative velocity for this native call,
@@ -261,6 +329,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
 #if PWGV3_WITH_BOX2D32
     FPWGv3D32SyncState D32Seed;
     const auto* D32Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+    D32ResetProbe(TEXT("tick_enter"),*M,&Params.StartState.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating);
     // A closed generation may not silently turn an old authoritative D32
     // sync state into a speculative K tick, including after a failed reset.
     if(Dynamic()&&D32Prior&&M->GetOwner()->HasAuthority()&&!bAuthorityWorld){Deny(TEXT("retired_authority_seed"));return;}
@@ -332,6 +401,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
                 // Keep the current mode and other StartData, no new authority.
                 Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>()=*Native;
                 Out.MovementEndState.RemainingMs=0;
+                D32ResetProbe(TEXT("hold_selected"),*M,&Params.StartState.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating,true);
                 Diag->bD32NativeBootstrapUsed=true;
                 UE_LOG(LogPWGv3Physics2D,Warning,TEXT("GP020D32_NATIVE_BOOTSTRAP_HOLD pawn_epoch=%d ready_epoch=%d local_frame=%d confirmed=%d"),
                     PS->PawnEpoch,GS->ReadyEpoch,NP->GetFixedTickState().PendingFrame,NP->GetFixedTickState().ConfirmedFrame);
@@ -346,6 +416,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
     if(!R.bReady){
 #if PWGV3_WITH_BOX2D32
+        D32ResetProbe(TEXT("resolve_fail"),*M,&Params.StartState.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating,true);
         D32Bootstrap(TEXT("resolve_fail"),*M,StartPose,Params.TimeStep.ServerFrame);
 #endif
         UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f world_ms=%.3f event_ms=%.3f prior_revision=%d prior_end_ms=%.3f frame=%d resim=%d start_z=%.6f"),
@@ -467,6 +538,7 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
                 D->D32NativeInitialState=MoveTemp(Pending);
         }
     }
+    D32ResetProbe(TEXT("install"),Mover,nullptr,INDEX_NONE,false);
     D32Bootstrap(TEXT("install"),Mover,nullptr,INDEX_NONE);
 #endif
     return IsInstalled(Mover);
