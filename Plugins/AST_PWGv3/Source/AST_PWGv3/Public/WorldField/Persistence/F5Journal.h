@@ -132,7 +132,7 @@ inline constexpr uint32_t CommitMagic=0x35434d50u,ManifestMagic=0x35464d50u;
 struct Recovery {
     Status status=Status::Corrupt;
     J::Root root;Ledger ledger{};
-    Digest lastRecord{};bool tail=false,needsManifest=false;
+    Digest lastRecord{};bool tail=false,needsManifest=false;uint64_t highestRequest=0;
 };
 struct Receipt { uint64_t tx=0;Digest record{},root{};Ledger ledger{}; };
 // Only an exclusive server-owned, separately provisioned test directory.
@@ -141,11 +141,12 @@ struct Receipt { uint64_t tx=0;Digest record{},root{};Ledger ledger{}; };
 class Journal {
     fs::path dir_;P::PhysicalPolicy policy_;W::Identity identity_;J::Root anchor_;
     bool enabled_;
+    const std::thread::id ownerThread_=std::this_thread::get_id();
     fs::path path(uint64_t tx,const char* suffix)const{return dir_/(std::to_string(tx)+suffix);}
     bool safe(const fs::path& p)const{return P::SafePhysical(p,policy_);}
     bool gate(P::Access a)const{
         std::error_code ec;
-        return enabled_&&a==P::Access::ServerInternal&&safe(dir_)&&fs::is_directory(dir_,ec)&&!ec&&
+        return std::this_thread::get_id()==ownerThread_&&enabled_&&a==P::Access::ServerInternal&&safe(dir_)&&fs::is_directory(dir_,ec)&&!ec&&
             anchor_&&identity_.valid()&&!anchor_->transaction()&&!anchor_->tick()&&W::validPrior(*anchor_,identity_);
     }
     bool absent(const fs::path& p)const{return safe(p)&&P::IsAbsent(p);}
@@ -203,6 +204,8 @@ public:
             if(!rec){out.tail=rpnd;ended=true;continue;}
             auto bytes=read(rp,MaxRecord);if(!bytes)return {Status::Corrupt};
             auto e=decode(*bytes,identity_,out.root);if(!e||e->bound->finalRoot->transaction()!=tx)return {Status::Corrupt};
+            const auto request=e->bound->id.content.request.id;
+            if(tx>1&&request<=out.highestRequest)return {Status::Corrupt};
             if(!com){out.tail=true;ended=true;continue;}
             Ledger next=out.ledger;
             for(size_t n=0;n<2;++n){
@@ -212,6 +215,7 @@ public:
             if(!matches(cp,marker(CommitMagic,tx,*e,next)))return {Status::Corrupt};
             if(man&&!matches(mp,marker(ManifestMagic,tx,*e,next)))return {Status::Corrupt};
             out.root=e->bound->finalRoot;out.ledger=next;out.lastRecord=e->recordHash;
+            out.highestRequest=request;
             if(!man){out.needsManifest=true;ended=true;}
         }
         return out;
@@ -251,7 +255,8 @@ public:
         }
         if(v.tail||v.needsManifest)return Status::NotReady;
         if(tx>MaxTransactions)return Status::Full;
-        if(tx!=v.root->transaction()+1||W::rootHash(*livePrior)!=W::rootHash(*v.root))return Status::Conflict;
+        if(tx!=v.root->transaction()+1||W::rootHash(*livePrior)!=W::rootHash(*v.root)||
+           (tx>1&&bound->id.content.request.id<=v.highestRequest))return Status::Conflict;
         auto e=decode(*bytes,identity_,v.root);if(!e)return Status::Invalid;
         Ledger next=v.ledger;
         for(size_t n=0;n<2;++n){if(e->removed[n]>UINT64_MAX-next[n])return Status::Full;next[n]+=e->removed[n];}

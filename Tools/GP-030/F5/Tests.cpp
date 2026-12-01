@@ -14,6 +14,7 @@ struct Fixture {
     W::Identity id;
     J::Root anchor;
     std::unique_ptr<FieldStore> store;
+    Prepared deferred;J::BoundLease deferredBound;
     Fixture(){
         id.config.world=17;id.config.generatorVersion=1;id.config.seed=8;
         id.config.cellCmNumerator=10;id.fieldEpoch=1;id.domainEpoch=9;id.origin={{0,0},1,2};
@@ -25,7 +26,8 @@ struct Fixture {
     }
     // Independent authority fixture, same actual FieldStore preparation primitives
     // as J3FieldTests. No fake D8 permit; fixture CAS is not the native gate.
-    J::BoundLease candidate(uint16_t from){
+    J::BoundLease candidate(uint16_t from,bool publish=true){
+        CHECK(!deferredBound);
         auto old=store->read();auto tx=old->transaction()+1;auto tick=tx*10-9;
         std::map<MaterialId,uint64_t> sink;std::vector<Edit> edits;
         if(tx>1){
@@ -51,10 +53,22 @@ struct Fixture {
         for(const auto& f:c.invalidated)v->invalidated.push_back({f.owner.epoch,f.owner.key,f.halo,f.descriptor.a,f.descriptor.direction,id.origin.revision});
         std::sort(v->invalidated.begin(),v->invalidated.end(),P::featureLess);
         v->id.digest=P::canonicalDigest(*v);
-        // Derive exact bound root without live publication by independent wire
-        // validation later; this separate test authority store is only the oracle.
-        CHECK(store->commit(c.prepared,tick)==PublishError::None);
-        return std::make_shared<J::BoundView>(J::BoundView{{v->id,tick-1,tick,int64_t(100+tick)},v,store->read()});
+        // Actual immutable Prepared preview, before portable FieldStore CAS.
+        auto bound=std::make_shared<J::BoundView>(J::BoundView{{v->id,tick-1,tick,int64_t(100+tick)},v,c.prepared.preview()});
+        CHECK(store->read()==old&&bound->finalRoot->tick()==tick);
+        if(publish){
+            CHECK(store->commit(c.prepared,tick)==PublishError::None);
+            CHECK(store->read()==bound->finalRoot);
+        }else{
+            deferred=std::move(c.prepared);deferredBound=bound;
+        }
+        return bound;
+    }
+    void commitDeferred(){
+        CHECK(deferredBound&&store->read()==deferredBound->source->base);
+        CHECK(store->commit(deferred,deferredBound->id.activationTick)==PublishError::None);
+        CHECK(store->read()==deferredBound->finalRoot);
+        deferredBound.reset();deferred=Prepared{};
     }
 };
 static bool policy(const F::fs::path& p){
@@ -100,6 +114,12 @@ int main(int argc,char** argv){
     auto start=now();
     if(mode=="init"){
         CHECK(j.append(S::Access::Client,b1->source->base,b1,receipt)==F::Status::Denied);
+        CHECK(j.recover(S::Access::Client).status==F::Status::Denied);
+        F::Journal disabled(dir,policy,f.id,f.anchor,false);
+        CHECK(disabled.recover(Server).status==F::Status::Denied);
+        F::Status threadResult=F::Status::Ok;
+        std::thread foreign([&]{threadResult=j.recover(Server).status;});foreign.join();
+        CHECK(threadResult==F::Status::Denied);
         Fixture other;
         CHECK(j.append(Server,other.anchor,b1,receipt)==F::Status::Invalid&&!receipt.tx);
         CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Conflict&&!receipt.tx);
@@ -151,12 +171,33 @@ int main(int argc,char** argv){
         for(size_t i=0;i<2;++i)CHECK(before[i]==after[i]+v.ledger[i]);
         CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Duplicate&&!receipt.tx);
     }else if(mode=="deterministic"){
-        CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Ok);
-        CHECK(j.append(Server,b2->source->base,b2,receipt,F::Fault::AfterCommit)==F::Status::Interrupted&&!receipt.tx);
-        CHECK(j.recover(Server).needsManifest);
-        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Duplicate&&!receipt.tx);
+        Fixture live;
+        auto initial=live.candidate(0,false);
+        CHECK(live.store->read()==live.anchor);
+        CHECK(j.append(Server,initial->source->base,initial,receipt)==F::Status::Ok&&receipt.tx==1);
+        CHECK(live.store->read()==live.anchor); // durable receipt precedes actual portable CAS
+        live.commitDeferred();
+        auto prior=live.store->read();
+        auto next=live.candidate(8,false);
+        CHECK(j.append(Server,prior,next,receipt,F::Fault::AfterCommit)==F::Status::Interrupted&&!receipt.tx);
+        CHECK(live.store->read()==prior&&prior->transaction()==1);
+        auto recovery=j.recover(Server);
+        CHECK(recovery.needsManifest&&recovery.root->transaction()==2&&
+              W::rootHash(*recovery.root)==W::rootHash(*next->finalRoot));
+        CHECK(j.append(Server,prior,next,receipt)==F::Status::Duplicate&&!receipt.tx);
         CHECK(j.finishCheckpoint(Server)==F::Status::Ok);
-        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Duplicate&&receipt.tx==2);
+        CHECK(j.append(Server,prior,next,receipt)==F::Status::Duplicate&&receipt.tx==2);
+        CHECK(live.store->read()==prior);
+        live.commitDeferred();
+        CHECK(W::rootHash(*live.store->read())==receipt.root);
+        auto third=live.candidate(12,false);
+        auto reused=std::make_shared<J::ContentView>(*third->source);
+        reused->id.request.id=next->id.content.request.id;
+        reused->id.digest=P::canonicalDigest(*reused);
+        auto invalid=std::make_shared<J::BoundView>(*third);
+        invalid->source=reused;invalid->id.content=reused->id;
+        CHECK(j.append(Server,third->source->base,invalid,receipt)==F::Status::Conflict&&!receipt.tx);
+        CHECK(live.store->read()->transaction()==2);
         // Actual exclusive creation error; no mock here, committed bytes unchanged.
         auto saved=j.recover(Server);
         CHECK(!F::writeFile(dir/"2.record",F::Bytes{1,2,3}));
