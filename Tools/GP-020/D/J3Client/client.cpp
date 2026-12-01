@@ -379,6 +379,24 @@ int run(){
         replica.stage(v3.value,*thirdBytes,roster)==j::Code::Pending&&replica.pump(roster)==j::Code::Pending&&
         replica.committedRoot()->transaction()==3&&replica.pump(roster)==j::Code::Poisoned&&
         !replica.healthy()&&!replica.gameplay(roster)&&replica.committedRoot()->transaction()==3);
+    // Real Mover NP bridge uses exact history bytes, never treats locally
+    // generated state as a correction. Active A replica provides owner view.
+    check("NP exact local current seed aligns against admitted root",gapReplica.alignExact(*thirdBytes,roster));
+    check("NP prediction stores actual retained local snapshot",gapReplica.advance({k(2),0,0,false},roster));
+    const auto exactLocal=wire::encode({thirdPacket->geometry,*gapReplica.gameplay(roster)});
+    check("NP local second frame advances",exactLocal&&gapReplica.advance({k(2),0,0,false},roster));
+    auto forgedLocal=wire::decode(*exactLocal);forgedLocal->seed.bodies.front().pose.p.x+=1;
+    auto forgedLocalBytes=wire::encode(*forgedLocal);
+    const auto lastFrame=gapReplica.gameplay(roster)->frame;
+    check("NP local bytes cannot reconstruct forged state",forgedLocalBytes&&
+        !gapReplica.alignExact(*forgedLocalBytes,roster)&&gapReplica.gameplay(roster)->frame==lastFrame);
+    check("NP exact retained state rolls back to its own frame",gapReplica.alignExact(*exactLocal,roster)&&
+        gapReplica.gameplay(roster)->frame==lastFrame-1);
+    check("NP historical state cannot cross geometry revision",!gapReplica.alignExact(*firstBytes,roster)&&
+        gapReplica.gameplay(roster)->geometryRevision==3);
+    check("NP authentic duplicate at authority frame can restore only retained exact history",
+        gapReplica.receive(*thirdBytes,roster)==c::Receive::Duplicate&&gapReplica.alignExact(*thirdBytes,roster)&&
+        gapReplica.gameplay(roster)->frame==thirdPacket->seed.frame);
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
