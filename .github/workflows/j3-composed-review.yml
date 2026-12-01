@@ -1,0 +1,41 @@
+name: J3 CP75 composed topology review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3ComposedReview/**'
+      - '.github/workflows/j3-composed-review.yml'
+permissions:
+  contents: read
+jobs:
+  composed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-input
+          sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
+          persist-credentials: false
+      - run: git -C h-input rev-parse HEAD
+      - run: git -C rig-input rev-parse HEAD
+      - run: python Tools/GP-020/D/J3ComposedReview/prepare.py j3-composed-build h-input/Tools/GP-020/D/HybridPendulum rig-input
+      - run: cmake -S Tools/GP-020/D/J3ComposedReview -B j3-composed-build -DCMAKE_BUILD_TYPE=Debug "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build j3-composed-build --config Debug --target composed nativeprobe --parallel 2
+      - run: ctest --test-dir j3-composed-build -C Debug -V --output-on-failure
