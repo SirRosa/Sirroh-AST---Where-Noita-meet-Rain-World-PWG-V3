@@ -84,7 +84,7 @@ public:
     ClientJoinReplica& operator=(const ClientJoinReplica&)=delete;
     ClientJoinReplica(ClientJoinReplica&&)=delete;
     ClientJoinReplica& operator=(ClientJoinReplica&&)=delete;
-    void closeMembership()noexcept{closed_=true;initialOffer_.reset();replica_.suspend();}
+    void closeMembership()noexcept{closed_=true;initialOffer_.reset();replica_.closeMembership();}
 private:
     j::Code stageVerified(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!observed(actualWorld,actual,roster))return j::Code::Stale;
@@ -114,6 +114,9 @@ public:
         if(!packet||packet->geometry.transaction!=id.transaction)return j::Code::Invalid;
         auto result=stageVerified(prepared.verified,prepared.receipt,actualWorld,actual,roster);
         if(result==j::Code::Pending)initialOffer_=id;
+        // A verified handoff has been consumed; staging failure cannot be
+        // silently retried by constructing a second receiver/replica.
+        else if(result!=j::Code::Busy)closeMembership();
         return result;
     }
     // Later active terrain cutovers retain the existing replica owner. The
@@ -124,7 +127,12 @@ public:
     }
     j::Code pump(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!observed(actualWorld,actual,roster))return j::Code::Stale;
-        return replica_.pump(roster);
+        const auto result=replica_.pump(roster);
+        if(result==j::Code::Poisoned||
+           (projection_.remoteStage==ActorAdmissionStage::Dormant&&initialOffer_&&
+            result!=j::Code::Ok&&result!=j::Code::Pending&&result!=j::Code::NotReady))
+            closeMembership();
+        return result;
     }
     bool presentationReady(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
         return observed(actualWorld,actual,roster)&&replica_.presentationReady();

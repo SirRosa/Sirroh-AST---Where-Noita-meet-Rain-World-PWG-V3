@@ -1333,6 +1333,35 @@ static void nativeRejoinAfterFieldEdit(){
           replica.bound()->id==expected->bound->id&&replica.bound()->finalRoot!=expected->bound->finalRoot);
     auto installed=replica.installationReceipt(actualWorld,witness,pair);
     check("only exact displayed successor can produce installation receipt",installed&&*installed==channel);
+    // Inject only portable renderer failures. The canonical authority stays
+    // intact and the genuine displayed replica above is independent.
+    auto uploadBackend=std::make_unique<Mock>();auto* upload=uploadBackend.get();
+    c::ClientJoinReplica<O> uploadFailure(*gate,actualWorld,witness,std::make_unique<R>(std::move(uploadBackend)),true);
+    check("failed-upload fixture stages exactly once",uploadFailure.stageDormant(*prepared,actualWorld,witness,pair)==j::Code::Pending);
+    upload->failUpload=true;
+    const auto uploadResult=uploadFailure.pump(actualWorld,witness,pair);
+    check("dormant upload failure is terminal without local publication",
+          uploadResult!=j::Code::Ok&&uploadResult!=j::Code::Pending&&uploadResult!=j::Code::NotReady&&
+          !uploadFailure.bound()&&!uploadFailure.installationReceipt(actualWorld,witness,pair)&&
+          uploadFailure.stageDormant(*prepared,actualWorld,witness,pair)==j::Code::Stale&&
+          uploadFailure.pump(actualWorld,witness,pair)==j::Code::Stale);
+    auto visibilityBackend=std::make_unique<Mock>();auto* visibility=visibilityBackend.get();
+    c::ClientJoinReplica<O> visibilityFailure(*gate,actualWorld,witness,std::make_unique<R>(std::move(visibilityBackend)),true);
+    check("visibility failure fixture commits field but is not yet presented",
+          visibilityFailure.stageDormant(*prepared,actualWorld,witness,pair)==j::Code::Pending&&
+          visibilityFailure.pump(actualWorld,witness,pair)==j::Code::Pending&&
+          visibilityFailure.bound()&&!visibilityFailure.installationReceipt(actualWorld,witness,pair));
+    visibility->failVisibility=true;
+    // Explicit membership loss during a pending display must stop all
+    // further render/CAS pumping, retaining any already committed field.
+    const auto committedBeforeLoss=visibilityFailure.bound();
+    auto lost=witness;lost.remote.pawn={99};
+    check("membership loss after local CAS cannot rollback or resume display",
+          visibilityFailure.pump(actualWorld,lost,pair)==j::Code::Stale&&
+          visibilityFailure.bound()==committedBeforeLoss&&
+          !visibilityFailure.installationReceipt(actualWorld,witness,pair)&&
+          visibilityFailure.pump(actualWorld,witness,pair)==j::Code::Stale&&
+          f.runtime->bundle()->bound==expected->bound&&f.clock->admissionPending(p.capsule));
     check("exact owner ACK wrong tx and retired channel denied",
           !owner.install(reserved->connection,next,h,live(f,pair),1,1,t+seconds(3))&&
           !owner.install(*oldId,r,h,live(f,pair),1,2,t+seconds(3))&&f.clock->admissionPending(p.capsule));

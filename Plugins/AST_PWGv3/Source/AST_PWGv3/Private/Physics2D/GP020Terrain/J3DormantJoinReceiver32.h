@@ -60,6 +60,7 @@ public:
                     std::span<const uint8_t> receipt,const RejoinWorld& world,const Witness& witness,const Roster& roster,
                     Clock::time_point now=Clock::now()){
         if(!observed(world,witness)||handedOff_||!offer_)return PartStatus::Rejected;
+        if(recovery_.expired(now)){close();return PartStatus::Expired;}
         if(recovery_.classify(header.id.serial)==TransferRecovery::Admit::Stale)return PartStatus::Stale;
         if(failed_||complete_||recovery_.waiting())return PartStatus::Busy;
         if(!gate_.part(incoming,*offer_,header,bytes.size(),receipt.size(),world,witness))return PartStatus::Rejected;

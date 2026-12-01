@@ -60,6 +60,9 @@ public:
     // New network geometry closes the old game path immediately. Receipt may
     // arrive before field bytes. Only one bounded verified transition retained.
     void suspend()noexcept{resume_.suspend();active_->closeForCutover();}
+    // Terminal membership owner only: abandon staged work, never rollback a
+    // committed field. Existing ordinary v3 suspend/recovery stays unchanged.
+    void closeMembership()noexcept{close();}
     j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
         if(!healthy())return j::Code::Poisoned;
         if(busy())return j::Code::Busy;
