@@ -293,7 +293,23 @@ static void trustedBinding(){
     const auto host=m.host(),old=m.remote();
     const auto epoch=host.capsule.epoch;
     const c::PeerPossession hp{{epoch,{1,101},1},1,1,1},rp{{epoch,{1,102},2},2,2,2};
-    c::PeerBinding binding(m,*f.runtime,*f.clock,gate,hp,rp);
+    auto rejects=[&](c::Membership& mm,c::RemovalAuthority& ledger,topology::Registry registry){
+        try{c::PeerBinding attempt(mm,*f.runtime,*f.clock,ledger,std::move(registry),hp,rp);}
+        catch(const std::invalid_argument&){return true;}
+        return false;
+    };
+    check("binding rejects missing actual initial registry without claiming owner",rejects(m,gate,{}));
+    auto forgedMember=old;forgedMember.player+=100;
+    c::Membership fake(host,forgedMember);
+    check("binding rejects invented logical member with actual native key",rejects(fake,gate,live(f,roster)));
+    Fixture other;
+    check("foreign actual runtime available for wrong-ledger proof",other.init()&&other.step(60));
+    c::RemovalAuthority foreign(*other.runtime,roster,2,1,20);
+    check("binding rejects removal ledger from other actual runtime",rejects(m,foreign,live(f,roster)));
+    c::PeerBinding binding(m,*f.runtime,*f.clock,gate,live(f,roster),hp,rp);
+    check("second binding cannot reset same runtime owner or generation history",rejects(m,gate,live(f,roster)));
+    c::Membership duplicate(host,old);
+    check("new membership object cannot bypass actual runtime one-time binding claim",rejects(duplicate,gate,live(f,roster)));
     const auto t=steady_clock::now();
     auto oldId=binding.gameplayIdentity(rp);
     check("actual original possession resolves logical slot",oldId&&oldId->player==old.player&&oldId->generation==old.generation&&oldId->capsule==old.capsule);

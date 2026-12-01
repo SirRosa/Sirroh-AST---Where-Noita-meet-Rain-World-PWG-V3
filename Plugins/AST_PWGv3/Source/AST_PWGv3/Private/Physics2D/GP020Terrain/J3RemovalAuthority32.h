@@ -15,6 +15,7 @@ enum class RemovalStatus {Denied,Stale,Conflict,Busy,Cooldown,Pending,Committed,
 struct RemovalReply {RemovalStatus status=RemovalStatus::Denied;uint64_t request=0;std::optional<j::ActivationId> committed;};
 class RemovalAuthority final {
     friend class JoinAdmission;
+    friend class PeerBinding;
     JointRuntime& runtime_;
     Roster roster_;
     const uint16_t bottom_,thickness_,half_;

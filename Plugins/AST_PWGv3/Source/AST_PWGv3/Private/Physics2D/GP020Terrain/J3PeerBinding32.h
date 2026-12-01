@@ -33,7 +33,7 @@ class PeerBinding final{
     JointRuntime& runtime_;
     Coordinator& clock_;
     RemovalAuthority& removal_;
-    const PeerPossession host_;
+    const Participant hostMember_;
     const PeerPrincipal principal_;
     const uint64_t logicalPlayer_,epoch_;
     struct Bound{
@@ -52,7 +52,8 @@ class PeerBinding final{
     bool runtimeValid()const noexcept{
         const auto* w=runtime_.authorityWorld();
         return w&&runtime_.healthy()&&runtime_.ownsClock(clock_)&&clock_.healthy()&&
-               membership_.host().capsule.epoch==epoch_&&membership_.remote().player==logicalPlayer_;
+               matches(hostMember_,membership_.host())&&w->bindingValid(hostMember_.capsule)&&
+               membership_.remote().player==logicalPlayer_&&membership_.remote().capsule.epoch==epoch_;
     }
     static RemovalIdentity identity(const Participant& p)noexcept{return {p.player,p.generation,p.capsule};}
     static bool matches(const Participant& p,const Participant& actual)noexcept{
@@ -76,19 +77,27 @@ public:
     // principals and distinct actual actor identities. The trusted adapter
     // owns allocation and revalidation of all incarnation IDs for this epoch.
     PeerBinding(Membership& m,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
-                const PeerPossession& host,const PeerPossession& remote):
-        membership_(m),runtime_(runtime),clock_(clock),removal_(removal),host_(host),
+                topology::Registry registry,const PeerPossession& host,const PeerPossession& remote):
+        membership_(m),runtime_(runtime),clock_(clock),removal_(removal),hostMember_(m.host()),
         principal_(remote.connection.principal),logicalPlayer_(m.remote().player),epoch_(m.host().capsule.epoch),
         active_(Bound{remote,m.remote()}),generationHigh_(m.remote().generation),
         connectionHigh_(std::max(host.connection.incarnation,remote.connection.incarnation)),
         controllerHigh_(std::max(host.controller,remote.controller)),stateHigh_(std::max(host.playerState,remote.playerState)),
         pawnHigh_(std::max(host.pawn,remote.pawn)){
-        if(!runtimeValid()||m.phase()!=MembershipPhase::Pair||!host.valid()||!remote.valid()||
+        if(runtime_.peerBindingClaimed_||&removal_.runtime_!=&runtime_||removal_.closed_||removal_.retired_||removal_.joining_||
+           !runtimeValid()||m.phase()!=MembershipPhase::Pair||!host.valid()||!remote.valid()||
            host.connection.epoch!=epoch_||remote.connection.epoch!=epoch_||
            host.connection.principal==remote.connection.principal||host.connection.incarnation==remote.connection.incarnation||
            host.controller==remote.controller||host.playerState==remote.playerState||host.pawn==remote.pawn||
            !runtime_.authorityWorld()->bindingValid(m.host().capsule)||!runtime_.authorityWorld()->bindingValid(m.remote().capsule))
             throw std::invalid_argument("J3 trusted peer binding");
+        const auto& roster=removal_.roster_;
+        const bool ledgerMatches=(matches(roster[0],m.host())&&matches(roster[1],m.remote()))||
+                                 (matches(roster[1],m.host())&&matches(roster[0],m.remote()));
+        auto receipt=runtime_.capture(std::move(registry),logicalPlayer_);
+        if(!ledgerMatches||!receipt||!matchesRoster(receipt->seed,Roster{m.host(),m.remote()},logicalPlayer_))
+            throw std::invalid_argument("J3 actual initial owner roster");
+        runtime_.peerBindingClaimed_=true;
     }
     PeerBinding(const PeerBinding&)=delete;
     PeerBinding& operator=(const PeerBinding&)=delete;

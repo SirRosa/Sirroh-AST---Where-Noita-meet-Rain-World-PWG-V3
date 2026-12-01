@@ -6,7 +6,12 @@
 #include <chrono>
 #include <functional>
 namespace d32::terrain {
+namespace j3 {class PeerBinding;}
 class JointRuntime final {
+    friend class j3::PeerBinding;
+    // One future trusted peer binding per actual runtime epoch; never reset
+    // incarnation high-water by reconstructing a portable binding wrapper.
+    bool peerBindingClaimed_=false;
     using Time=std::chrono::steady_clock;
     std::unique_ptr<j::IFieldOwner> field_;
     std::unique_ptr<j::IRenderOwner> renderer_;
