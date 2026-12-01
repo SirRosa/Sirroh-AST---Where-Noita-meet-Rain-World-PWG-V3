@@ -2,6 +2,10 @@
 
 Decyzja użytkownika 2026-12-01; uzupełnia AGENTS.md §22. Pilotaż GP-020 i GP-030, także GP-023 jako aktualna koordynacja GP-020. Jeden Tester obsługuje wszystkie zarejestrowane etapy niezależnie od tego, który Dyrygent go uruchomił. Nie tworzyć osobnego Testera dla każdego Dyrygenta. Astra w niezależnym środowisku Codex nie podlega tej kolejce.
 
+**Decyzja użytkownika (2026-12-01) — RUNTIME_DEFAULT_GRANTED.** Tester ma stałe domyślne uprawnienie do autonomicznych testów runtime w przydzielonym zakresie projektu i gotowych, przypiętych zleceniach, bez rutynowej zgody użytkownika ani Dyrygenta. Obejmuje izolowane uruchomienia UE, PIE, standalone, listen server + klient, gameplay, pomiary, diagnostykę, commandlety, przygotowanie tymczasowego fixture, niezbędny odwracalny staging, backup i restore. Tester sam wykonuje preflight, uzyskuje wyłączność UE/BUILD, HOST_MUTATION i HEAVY_IO w niezbędnym zakresie testu po sprawdzeniu rzeczywistej dostępności i koordynacji zasobów, wykonuje testy i oddaje sloty. Brak osobnego grantu lub historyczne RESOURCE_AUTH=PENDING / DENIED dla lokalnych slotów wykonawcy nie jest już przeszkodą dla zwykłego runtime Testera. Nie wymagaj nowej zgody na każdy run. Nie oznacza to prawa do odebrania cudzego aktywnego slotu, zmian produkcyjnych, trwałego wdrożenia, nieuzgodnionych zmian silnika/assetów, zapisów użytkownika, nowych loginów/reconnect lub innych zakresów wyraźnie ograniczonych merytorycznie; fizyczny input nadal według AGENTS §19. Astra zachowuje odrębny profil.
+
+**Czasowa blokada Dyrygenta:** właściwy Dyrygent może w razie potrzeby jawnie wstrzymać runtime Testera w określonym zakresie, np. z powodu kolizji zasobów, niegotowego kandydata lub konkretnego ryzyka. Zapisuje zakres, przyczynę, warunek zakończenia lub czas obowiązywania i aktualizuje decyzję na main, informując Testera. Blokada wspólnego hosta wymaga koordynacji właścicieli zasobów; nie przejmuje cudzej sesji. Tester respektuje aktualne blokady, bezpiecznie kończy/rozlicza rozpoczętą operację i kontynuuje niezależne prace. Po wygaśnięciu lub zniesieniu blokady wraca do domyślnego dostępu bez dodatkowego grantu. Nie traktować braku decyzji jako blokady; historyczne braki zgód i rutynowe bramki administracyjne zastępuje niniejsza decyzja. Jawne zakazy konkretnych scenariuszy ze względu na bezpieczeństwo lub nieprzydzielony zakres pozostają wiążące. Nie zmieniać kryteriów odbioru ani omijać guardów; faktyczna niemożność bezpiecznego wykonania nadal jest blokerem.
+
 ## 1. Źródło pracy i własność
 
 - Obowiązujące instrukcje: main: AGENTS.md, TESTER.md oraz właściwe decyzje, tylko potrzebne sekcje ASTRA i kontraktów. Dane kolejki: gałąź `coordination/runtime-tests`, katalog `Docs/Testing/Queue/`. Aktualny stan pracy Testera: `Docs/Testing/Active.md` na tej gałęzi. Nie traktować starej migawki main na gałęzi kolejki jako aktualnych zasad.
@@ -24,22 +28,34 @@ CI: <wynik + run/ref, albo uzasadnione NOT_RUN>
 SCENARIOS: <ID, fixture/config, role, wejścia, oczekiwany wynik>
 EVIDENCE: <minimalne dowody i kryteria PASS/FAIL>
 ISOLATION: <opt-in, reset/rollback, incompatibilities>
-RESOURCE_AUTH: <odnośnik do grantu lub PENDING>
+RESOURCE_AUTH: <DEFAULT_GRANTED wg AGENTS §26; ewentualna aktualna blokada / szczególne ograniczenie>
 REPORT: <przypięty handoff/raport właściciela>
 ```
 
-Zlecenie nie przyznaje slotu ani nie oznacza odbioru. Wykonawca kontynuuje niezależne prace i nie czeka bezczynnie na test. Zgłoszenie przypnij w istniejącym handoffie/raporcie, bez drugiego pełnego raportu. Zmiana SHA lub zakresu: nowy ID, wskazanie poprzednika; wycofanie starego zlecenia przez właściciela osobnym `<ID>.cancel.md` (przyczyna, zastępca, jeśli istnieje). Nie edytować zlecenia po publikacji. Nie odwoływać cudzej aktywnej sesji.
+Zlecenie nie jest lockiem ani nie oznacza odbioru; zwykły runtime w przydzielonym zakresie jest domyślnie autoryzowany przez AGENTS §26. Wykonawca kontynuuje niezależne prace i nie czeka bezczynnie na test. Zgłoszenie przypnij w istniejącym handoffie/raporcie, bez drugiego pełnego raportu. Zmiana SHA lub zakresu: nowy ID, wskazanie poprzednika; wycofanie starego zlecenia przez właściciela osobnym `<ID>.cancel.md` (przyczyna, zastępca, jeśli istnieje). Nie edytować zlecenia po publikacji. Nie odwoływać cudzej aktywnej sesji.
 
 ## 3. Start i plan batcha — obowiązek Testera
 
 1. Na każdym starcie, wznowieniu, przed następnym batchem i przed zakończeniem odczytaj aktualny Active.md i listę katalogów kolejki na aktualnym ref. Sprawdź wszystkie etapy, nie tylko tego Dyrygenta, który Cię uruchomił. Przez GitHub connector można listować katalogi: GET /repos/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/contents/Docs/Testing/Queue?ref=coordination%2Fruntime-tests, następnie katalogi GP analogicznie. Użyj listy nazw: request bez result/cancel jest nierozliczony. Wczytuj treść tylko nierozliczonych i właściwych zależności, nie całą historię. Przy ograniczeniu listowania użyj kompletnego listowania drzewa Git lub zgłoś ograniczenie; nie uznawaj niepełnej listy za pustą kolejkę.
-2. Zweryfikuj rzeczywiste SHA, zgodność kontraktów, scope i decyzję/priorytet każdego zlecenia. Brak grantów nie blokuje przygotowania offline, ale blokuje odpowiadające mu operacje lokalne. Jedna wcześniej udzielona zgoda użytkownika lub skoordynowany grant może obejmować wszystkie wskazane pakiety; nie wymagaj kolejnej zgody każdego Dyrygenta, jeżeli istniejące uprawnienie obejmuje dany zakres. Zgoda na własny etap nie rozszerza się automatycznie na cudzy. W razie konfliktu zakresu/slotu skonsultuj właściwych właścicieli lub użytkownika, nie zatrzymuj niezależnych przygotowań.
+2. Zweryfikuj rzeczywiste SHA, zgodność kontraktów, scope i decyzję/priorytet każdego zlecenia. Stosuj DEFAULT_GRANTED zgodnie z AGENTS §26 na wszystkich przydzielonych etapach. Sprawdź aktualne jawne blokady Dyrygentów i rzeczywistą dostępność slotu; nie żądaj dodatkowego grantu na zwykły runtime. Historyczne PENDING nie jest samodzielnym blokerem. W razie faktycznego konfliktu zakresu/slotu skoordynuj właścicieli, nie zatrzymuj niezależnych przygotowań.
 3. Najpierw ścieżka krytyczna i odblokowanie zależności, potem grupowanie kompatybilnych kandydatów według wspólnego buildu/konfiguracji, starsze oczekujące zlecenia przy równym priorytecie. Nie czekaj na wszystkie etapy. Ustal jeden przypięty kandydat i per-request scenariusze. Korzystaj z jednego integratora; nie scalaj całych gałęzi ani nie modyfikuj obcej implementacji.
 4. Tylko jeden wyznaczony Tester aktualizuje Active.md: ID Testera, batch, request IDs, candidate SHA, scenariusze pozostałe, odnośniki grantów, rzeczywiste sloty/PID/logi, checkpoint i następny krok. Dyrygenci odczytują ten plik przed przydziałem slotu lub powołaniem/zastąpieniem Testera. Nie uruchamiać drugiego Testera przy aktywnej własności; najpierw rzeczywisty handoff. Active.md nie jest automatycznym lockiem ani dowodem dostępności hosta. Preflight, weryfikacja procesów i wyłączność UE/BUILD pozostają obowiązkowe.
 
 ## 4. Realizacja
 
 Stosuj Batch Testing First, MP First, testy w tle i ochronę danych z AGENTS.md. Preferuj jeden build i jedną sesję host+client dla kompatybilnych scenariuszy. Gdy wadliwy pakiet blokuje wspólny build, izoluj go w bezpiecznym kandydacie i testuj pozostałe. Odrębne sesje konieczne dla testów cold start, persistence, reconnect, czystości stanu lub niezgodnych konfiguracji. Nie zmieniaj mechanik, kryteriów ani nie ukrywaj FAIL. Tester może rozwijać własny harness w przydziale. Naprawy produkcyjne wykonuje właściciel kodu.
+
+### 4.1. Znane środowisko Python / Pillow (Windows, checkpoint Testera 02 B015)
+
+Stan raportowany 2026-12-01 w Active.md na gałęzi kolejki, commit 0c5010f1f6c3fbf1a1f122236471fd89fc925ce9 (preflight PID/sesje 22432 i 27972):
+
+| Interpreter | Pillow (import PIL) | Przeznaczenie |
+|---|---|---|
+| Python 3.10 | 12.3.0 dostępna | Harnessy obrazu, PNG i gameplayu; wcześniej używany interpreter C:\Users\piski\AppData\Local\Python\pythoncore-3.10-64\python.exe. |
+| Python 3.11 | Brak Pillow | Staging/build, m.in. hashlib.file_digest; F6 runner wymagał Pillow 11.3.0, której nie ma w tym interpreterze. |
+| Python 3.12 | Brak Pillow według kontroli B015 | Nie wybierać w ciemno do harnessu obrazowego. |
+
+Przed każdym nowym batchem zweryfikuj konkretny interpreter, wersję i import PIL (np. py -3.10 -c "import sys, PIL; print(sys.executable, sys.version, PIL.__version__)"). Nie zakładaj globalnej dostępności Pillow ani identycznej kompatybilności wersji. Preferuj istniejący Python 3.10/Pillow 12.3.0 do operacji obrazowych, jeżeli kontrakt i kod harnessu na to pozwalają po sprawdzeniu zależności, zgodności API oraz pozytywnych/negatywnych fixture; nie podstawiaj wersji po cichu. Można rozdzielić build od analizy obrazów, jeżeli zachowany zostaje kontrakt, dokładny kandydat i wiarygodność pomiaru. Jeśli pin 3.11/Pillow 11.3.0 jest istotnym wymaganiem i nie ma zatwierdzonego kompatybilnego rozwiązania, zgłoś konkretny brak, a nie brak zgody na runtime. Instalacja pakietów lub zmiana systemowego środowiska nie wynika z tej decyzji. Nie powtarzaj poprawnie wykonanego buildu tylko z powodu brakującej zależności runtime.
 
 ## 5. Wyniki i odbiór
 
