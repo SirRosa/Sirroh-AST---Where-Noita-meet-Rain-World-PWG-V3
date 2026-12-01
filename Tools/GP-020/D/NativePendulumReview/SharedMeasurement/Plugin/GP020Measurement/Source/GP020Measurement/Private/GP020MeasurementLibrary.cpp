@@ -1,4 +1,7 @@
 #include "GP020MeasurementLibrary.h"
+#include "CoreGlobals.h"
+#include "Containers/StringConv.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -96,8 +99,9 @@ struct Capture
     {
         Root->SetStringField(TEXT("schema"),TEXT("GP020Measurement.v1"));
         Root->SetStringField(TEXT("mode"),Mode);
-        Root->SetNumberField(TEXT("engine_cl"),56057345);
-        Root->SetStringField(TEXT("native_baseline"),TEXT("09bf7017698135c756debcf22ecaec7b0eaec26d"));
+        Root->SetNumberField(TEXT("expected_engine_cl"),56057345);
+        Root->SetNumberField(TEXT("actual_engine_cl"),FEngineVersion::Current().GetChangelist());
+        Root->SetStringField(TEXT("expected_native_baseline"),TEXT("09bf7017698135c756debcf22ecaec7b0eaec26d"));
         Root->SetStringField(TEXT("scope"),TEXT("GT_SCENE_READ_SNAPSHOT_NOT_SOLVER_STEP"));
         Root->SetBoolField(TEXT("solver_time_verified"),false);
         Root->SetBoolField(TEXT("force_free_proven"),false);
@@ -107,13 +111,16 @@ struct Capture
         Root->SetStringField(TEXT("joint_phase"),TEXT("SEPARATE_GT_CONSTRAINT_READ"));
         Root->SetStringField(TEXT("pose_phase"),TEXT("GT_PRESENTATION_BEFORE_BODY_READ"));
         Root->SetStringField(TEXT("coherence"),TEXT("NONCOHERENT_GROUPS_NO_SOLVER_STEP"));
+        Root->SetStringField(TEXT("velocity_reference"),TEXT("CHAOS_EXTERNAL_V_COM_FOR_RIGID_BODY"));
+        Root->SetStringField(TEXT("units"),TEXT("cm;kg;kg_cm2;cm_s;rad_s;raw_joint_force_drive"));
         Root->SetField(TEXT("solver_time_s"),MakeShared<FJsonValueNull>());
         Root->SetField(TEXT("solver_dt_s"),MakeShared<FJsonValueNull>());
     }
     void Gap(const FString& Reason)
     {
         bFailed=true;
-        if (Issues.Num()<128) Issues.Add(S(Reason));
+        if (Issues.Num()<127) Issues.Add(S(Reason));
+        else if(Issues.Num()==127)Issues.Add(S(TEXT("ISSUE_CAP_REACHED")));
     }
     FString Finish()
     {
@@ -125,7 +132,7 @@ struct Capture
         FString Text;
         auto Writer=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
         FJsonSerializer::Serialize(Root,Writer);
-        if(Text.Len()>MaxJsonChars)
+        if(FTCHARToUTF8(*Text).Length()>MaxJsonChars)
             return TEXT("{\"schema\":\"GP020Measurement.v1\",\"status\":\"BLOCKED_OUTPUT_CAP\",\"admission\":false,\"solver_time_verified\":false}");
         return Text;
     }
@@ -147,6 +154,7 @@ bool RunIdentity(Capture& Out)
        !FParse::Value(FCommandLine::Get(),TEXT("GP020MeasurementNonce="),Nonce)||
        !Token(Run)||!Token(Nonce)){Out.Gap(TEXT("RUN_IDENTITY_MISSING"));return false;}
     Out.Root->SetStringField(TEXT("run"),Run);Out.Root->SetStringField(TEXT("nonce"),Nonce);
+    Out.Root->SetStringField(TEXT("gt_frame"),FString::Printf(TEXT("%llu"),static_cast<unsigned long long>(GFrameCounter)));
     return true;
 }
 bool FixtureWorld(UWorld* W)
@@ -188,7 +196,8 @@ struct Slot
     FBodyInstance* Root=nullptr;
     FPhysicsActorHandle Handle=nullptr;
     bool bRequired=false;
-    FString HandleId;
+    FString HandleId, SetupPath, ProfileName;
+    bool bReadPhysical=true;
 };
 bool AddSlot(TArray<Slot>& Slots,UPrimitiveComponent* C,FName Bone,const FString& Id,bool bRequired,Capture& Out)
 {
@@ -200,6 +209,8 @@ bool AddSlot(TArray<Slot>& Slots,UPrimitiveComponent* C,FName Bone,const FString
     X.Root=C->GetBodyInstance(Bone,true);
     if(X.Original && X.Original->WeldParent) X.Root=X.Original->WeldParent;
     if(X.Root) X.Handle=X.Root->GetPhysicsActor();
+    // BodySetup lookup acquires FGCScopeGuard, so do not call it under scene read.
+    if(X.Original){X.SetupPath=Path(X.Original->GetBodySetup());X.ProfileName=X.Original->GetCollisionProfileName().ToString();}
     Slots.Add(X);return true;
 }
 FString OriginalId(const TArray<Slot>& Slots,const FBodyInstance* Original)
@@ -221,7 +232,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     R->SetBoolField(TEXT("valid_body"),bValid);
     R->SetBoolField(TEXT("original_instance_present"),X.Original!=nullptr);
     R->SetStringField(TEXT("body_instance_id"),X.Original?X.Id:FString());
-    if(X.Original)R->SetStringField(TEXT("original_body_setup"),Path(X.Original->GetBodySetup()));
+    if(X.Original)R->SetStringField(TEXT("original_body_setup"),X.SetupPath);
     if(X.Original)
     {
         R->SetBoolField(TEXT("welded"),X.Original->WeldParent!=nullptr);
@@ -234,7 +245,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         R->SetArrayField(TEXT("component_response64"),Responses);
         Number(R,TEXT("body_config_linear_damping"),X.Original->LinearDamping);
         Number(R,TEXT("body_config_angular_damping"),X.Original->AngularDamping);
-        R->SetStringField(TEXT("body_profile"),X.Original->GetCollisionProfileName().ToString());
+        R->SetStringField(TEXT("body_profile"),X.ProfileName);
         R->SetNumberField(TEXT("body_config_dof_mode"),int32(X.Original->DOFMode.GetValue()));
         R->SetArrayField(TEXT("body_config_translation_locks"),{B(X.Original->bLockXTranslation),B(X.Original->bLockYTranslation),B(X.Original->bLockZTranslation)});
         R->SetArrayField(TEXT("body_config_rotation_locks"),{B(X.Original->bLockXRotation),B(X.Original->bLockYRotation),B(X.Original->bLockZRotation)});
@@ -253,6 +264,11 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     if(OriginalId(Slots,X.Root).IsEmpty())Out.Gap(TEXT("UNKNOWN_WELD_ROOT:")+X.Id);
     if(X.Root->GetPhysicsActor()!=X.Handle){Out.Gap(TEXT("HANDLE_DRIFT:")+X.Id);Out.Bodies.Add(O(R));return;}
     R->SetStringField(TEXT("snapshot_handle_id"),X.HandleId);
+    if(!X.bReadPhysical||X.Original!=X.Root)
+    {
+        R->SetStringField(TEXT("measurement_gap"),TEXT("ALIASED_OR_WELDED_NOT_INDEPENDENT"));
+        Out.Bodies.Add(O(R));return;
+    }
     const auto H=X.Handle;
     const auto& External=H->GetGameThreadAPI();
     R->SetNumberField(TEXT("native_external_object_state"),int32(External.ObjectState()));
@@ -304,6 +320,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         Q->SetBoolField(TEXT("simulation_shape"),FPhysicsInterface::IsSimulationShape(Shape));
         Q->SetBoolField(TEXT("query_shape"),FPhysicsInterface::IsQueryShape(Shape));
         Q->SetNumberField(TEXT("shape_type"),int32(FPhysicsInterface::GetShapeType(Shape)));
+        Q->SetStringField(TEXT("material_status"),TEXT("UNAVAILABLE_NOT_IMPLEMENTED"));
         // Native GetLocalTransform may be identity for geometry with baked offsets.
         Transform(Q,TEXT("native_wrapper_local_transform"),FPhysicsInterface::GetLocalTransform(Shape));
         const auto& Geometry=Shape.GetGeometry();
@@ -351,6 +368,7 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
         R->SetBoolField(TEXT("component_tick"),X.Component->IsComponentTickEnabled());
         R->SetBoolField(TEXT("owner_tick"),X.Component->GetOwner()->IsActorTickEnabled());
         R->SetBoolField(TEXT("component_reports_sim"),X.Component->IsSimulatingPhysics());
+        R->SetBoolField(TEXT("component_registered"),X.Component->IsRegistered());
         if(auto* Mesh=Cast<UStaticMeshComponent>(X.Component))
             R->SetStringField(TEXT("static_mesh"),Path(Mesh->GetStaticMesh()));
         Transform(R,TEXT("component_world"),X.Component->GetComponentTransform());
@@ -366,7 +384,7 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
         if(const FString* Existing=HandleIds.Find(X.Handle))
         {
             X.HandleId=*Existing;
-            if(HandleOwners.FindRef(X.Handle)!=X.Root)Out.Gap(TEXT("ACTUAL_HANDLE_ALIAS:")+X.Id);
+            if(HandleOwners.FindRef(X.Handle)!=X.Root){Out.Gap(TEXT("ACTUAL_HANDLE_ALIAS:")+X.Id);X.bReadPhysical=false;}
             // Any two requested independent slots resolving the same actual
             // actor cannot count as two physical bodies.
             if(X.bRequired)Out.Gap(TEXT("REQUIRED_HANDLE_ALIAS:")+X.Id);
@@ -402,6 +420,7 @@ void ReadJoint(FConstraintInstance* Instance,const FString& Id,const FString& En
     Number(Jt,TEXT("profile_swing2_deg"),P.ConeLimit.Swing2LimitDegrees);
     Number(Jt,TEXT("profile_twist_deg"),P.TwistLimit.TwistLimitDegrees);
     Jt->SetBoolField(TEXT("instance_terminated"),Instance->IsTerminated());
+    Jt->SetStringField(TEXT("profile_name_status"),TEXT("UNAVAILABLE_ACTIVE_NAME_NOT_PROVEN"));
     if(!Instance->ConstraintHandle.IsValid()||Instance->GetPhysicsScene()!=W->GetPhysicsScene())
     {
         Jt->SetBoolField(TEXT("valid_joint_handle"),false);
@@ -524,7 +543,7 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
     auto* Anchor=OneComponent<UPrimitiveComponent>(Pendulum,TEXT("Anchor"));
     auto* AJoint=OneComponent<UPhysicsConstraintComponent>(Pendulum,TEXT("AnchorJoint"));
     auto* PJoint=OneComponent<UPhysicsConstraintComponent>(Pendulum,TEXT("PayloadJoint"));
-    if(!Rod||!Bob||!Anchor||!AJoint||!PJoint||Payload->GetRootComponent()!=Bob||
+    if(!Rod||!Bob||!Anchor||!AJoint||!PJoint||!ExactClass(Rod,TEXT("/Script/Engine.StaticMeshComponent"))||!ExactClass(Bob,TEXT("/Script/Engine.StaticMeshComponent"))||Payload->GetRootComponent()!=Bob||
        Path(Rod->GetStaticMesh())!=Cube||Path(Bob->GetStaticMesh())!=Crate)
     {Out.Gap(TEXT("ORIGINAL_COMPONENT_OR_MESH_IDENTITY"));return Out.Finish();}
     // Native configured endpoint identities, even if a joint has subsequently been broken.
@@ -607,6 +626,9 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
     Out.Root->SetStringField(TEXT("world"),Path(W));Out.Root->SetStringField(TEXT("pendulum"),Path(Pendulum));Out.Root->SetStringField(TEXT("payload"),Path(Payload));
     AddDebugger(W,Out);
     ReadComponentsAndBodies(W,Slots,Out);
+    // Independent existing self-locking getters, separate phase.
+    J Control=Obj();Number(Control,TEXT("rod_get_mass_kg"),Rod->GetMass());Number(Control,TEXT("payload_get_mass_kg"),Bob->GetMass());
+    Out.Root->SetObjectField(TEXT("positive_control_separate_read"),Control);
     ReadJoint(&AJoint->ConstraintInstance,TEXT("AnchorJoint"),TEXT("rod"),Path(Anchor),W,Out);
     ReadJoint(&PJoint->ConstraintInstance,TEXT("PayloadJoint"),TEXT("rod"),TEXT("payload"),W,Out);
     Out.Gap(TEXT("CONTACT_FORCE_WRITER_AND_SOLVER_CLOCK_UNVERIFIED"));
@@ -619,7 +641,7 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
     if(!IsInGameThread()||!IsValid(Mesh)){Out.Gap(TEXT("GT_OR_MESH"));return Out.Finish();}
     if(!RunIdentity(Out)||!FParse::Param(FCommandLine::Get(),TEXT("GP020MeasurementRig"))){Out.Gap(TEXT("RIG_SCOPE_NOT_ENABLED"));return Out.Finish();}
     UWorld* W=Mesh->GetWorld();AActor* Owner=Mesh->GetOwner();
-    if(!FixtureWorld(W)||!ActorIdentity(Owner,W,RigClass)||Path(Mesh->GetSkeletalMeshAsset())!=RigMesh)
+    if(!FixtureWorld(W)||!ActorIdentity(Owner,W,RigClass)||!ExactClass(Mesh,TEXT("/Script/Engine.SkeletalMeshComponent"))||Path(Mesh->GetSkeletalMeshAsset())!=RigMesh)
     {Out.Gap(TEXT("RIG_FIXTURE_OR_IDENTITY"));return Out.Finish();}
     if(Path(Mesh->GetSkeletalMeshAsset()->GetSkeleton())!=RigSkeleton)
     {Out.Gap(TEXT("RIG_SKELETON_IDENTITY"));return Out.Finish();}
@@ -657,9 +679,11 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
     // Capsule is separately identified, never counted in 23 skeletal bodies.
     TArray<UCapsuleComponent*> Capsules;Owner->GetComponents<UCapsuleComponent>(Capsules);
     auto* Capsule=Capsules.Num()==1?Capsules[0]:nullptr;
-    if(!Capsule)Out.Gap(TEXT("RIG_CAPSULE_UNRESOLVED"));
+    if(!Capsule||!ExactClass(Capsule,TEXT("/Script/Engine.CapsuleComponent")))Out.Gap(TEXT("RIG_CAPSULE_UNRESOLVED"));
     else AddSlot(Slots,Capsule,NAME_None,TEXT("capsule"),false,Out);
     ReadComponentsAndBodies(W,Slots,Out);
+    J Control=Obj();Number(Control,TEXT("pelvis_get_bone_mass_unscaled_kg"),Mesh->GetBoneMass(FName(TEXT("pelvis")),false));
+    Out.Root->SetObjectField(TEXT("positive_control_separate_read"),Control);
     TSet<int32> JIndices;
     for(const JointKey& Key:RigJoints)
     {
@@ -698,5 +722,6 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
         Out.Root->SetObjectField(TEXT("presentation_metadata"),Q);
     }
     Out.Gap(TEXT("LIVE_PAIR_SUPPRESSION_ACTION_AND_SOLVER_CLOCK_UNVERIFIED"));
+    Out.Gap(TEXT("SHAPE_MATERIAL_EXACT_DIMENSIONS_AND_ACTIVE_PROFILE_NAME_UNAVAILABLE"));
     return Out.Finish();
 }
