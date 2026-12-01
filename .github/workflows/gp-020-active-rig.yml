@@ -14,6 +14,7 @@ jobs:
       integration: ${{ steps.scope.outputs.integration }}
       tree_drive: ${{ steps.scope.outputs.tree_drive }}
       shape_review: ${{ steps.scope.outputs.shape_review }}
+      mass_transfer: ${{ steps.scope.outputs.mass_transfer }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,11 +42,13 @@ jobs:
           integration = any(p.startswith(prefix+'D8Review/') for p in paths)
           tree_drive = any(p.startswith(prefix+'GetUpReview/') for p in paths)
           shape_review = any(p.startswith(prefix+'ShapeReview/') for p in paths)
+          mass_transfer = any(p.startswith(prefix+'MassTransferReview/') for p in paths)
+          if mass_transfer and all(p.startswith(prefix+'MassTransferReview/') or p==workflow for p in paths): native = False
           if shape_review and all(p.startswith(prefix+'ShapeReview/') or p==workflow for p in paths): native = False
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -182,3 +185,36 @@ jobs:
       - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-shape-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
       - run: cmake --build d8-rig-shape-build --config Release --target rig_shape_review --parallel 2
       - run: ctest --test-dir d8-rig-shape-build -C Release -R "^rig_shape_review$" -V
+
+  mass_transfer:
+    needs: classify
+    if: needs.classify.outputs.mass_transfer == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ede5b3479ad22e55f28731d78f0acd3992382488
+          path: rig-d8-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-accepted-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a172a796b4c59b4be4c7bda943f5a6ee5aa24560
+          path: gp030-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/MassTransferReview/prepare.py rig-d8-review rig-accepted-review Docs/Stages/GP-020/Tasks/GP-020-RIG/B010-CompleteAuthoredReference.json
+      - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-mass-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
+      - run: cmake --build d8-rig-mass-build --config Release --target rig_mass_transfer --parallel 2
+      - run: ctest --test-dir d8-rig-mass-build -C Release -R "^rig_mass_transfer$" -V
