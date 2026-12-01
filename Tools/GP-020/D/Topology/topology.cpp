@@ -12,10 +12,11 @@ static Body pawn(uint64_t id,XZ p){return {k(id),Shape::Capsule,{30,80},80,0,tru
 static Seed fixture(){
     Seed s;s.epoch=9;s.frame=100;s.nativeOrigin=1500;s.revision=33;s.geometryRevision=2;s.originId=1;s.high=20;s.ownPlayer=256;
     s.segments={{k(1),{-5000,0},{5000,0}}};
-    s.bodies={pawn(2,{-230,85}),box(3,{150,550},{5,5},0,true,true,0),
+    s.bodies={pawn(2,{0,85}),box(3,{150,550},{5,5},0,true,true,0),
         box(4,{150,400},{4,150},3,false,true,0,{100,0}),box(5,{150,150},{100.1f,100.125f},60,false,false,.25f,{100,0}),
         box(8,{-800,75},{15,15},28),box(9,{-800,110},{18,20},40),box(10,{-800,145},{12,15},12),
         pawn(13,{800,85})};
+    s.bodies[0].pose.v={400,0}; // controlled incoming actual contact, initial gap ~20 cm
     s.joints={{k(6),k(3),k(4),{0,0},{0,150}},{k(7),k(4),k(5),{0,-150},{0,100}},
         {k(11),k(8),k(9),{0,15},{0,-20}},{k(12),k(9),k(10),{0,20},{0,-15}}};
     s.groups={{1,Assembly::NativePendulum,{k(3),k(4),k(5)},{k(6),k(7)}},{2,Assembly::PassiveRig,{k(8),k(9),k(10)},{k(11),k(12)}}};
@@ -56,7 +57,7 @@ int main(){
     }
     check("60 common steps through same jointed solver",ok&&hashes.size()==60);if(!ok)return 1;
     const auto end=d->receipt();
-    std::cout<<"native_contacts="<<contacts<<" native_impulse_ns="<<impulse<<" max_joint_cm="<<error<<" history_bytes="<<d->snapshotBytes()<<" frames="<<d->frames()<<"\n";
+    std::cout<<"native_contacts="<<contacts<<" native_impulse_ns="<<impulse<<" max_joint_cm="<<error<<" pawn_x="<<end.bodies[0].pose.p.x<<" bob_x="<<end.bodies[3].pose.p.x<<" history_bytes="<<d->snapshotBytes()<<" frames="<<d->frames()<<"\n";
     check("actual pawn native bob contact",contacts>0&&impulse>0);
     check("all actual joint anchors bounded",error<=5);
     check("bounded snapshots",d->snapshotBytes()<=8*1024*1024&&d->frames()<=61);
