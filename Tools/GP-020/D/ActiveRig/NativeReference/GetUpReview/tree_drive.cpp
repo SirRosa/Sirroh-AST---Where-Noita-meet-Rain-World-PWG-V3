@@ -55,7 +55,7 @@ static void actualCase(){
     int floor=0,prop=0,steps=0;bool caps=true,stepOK=true,barriers=true,peer=true;
     for(int i=0;i<42;++i){
         auto now=rig.member();if(!now)break;
-        const auto n=clock.nextNative(),at=w.tick();
+        const auto n=clock.nextNative();const auto at=w.tick();
         if(clock.submit(n,{k(3),0,0,false})!=SubmitResult::Accepted)break;
         std::vector<PairSample> probes;for(auto id:now->links){probes.push_back({id,k(1)});probes.push_back({id,k(4)});}
         if(!rig.advanceActive(act(*now,i<12?.25f:0.f,i<12?-.2f:0.f),true,ev,sample,&probes,&budget,&evidence)){
