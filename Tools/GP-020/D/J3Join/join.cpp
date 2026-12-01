@@ -861,6 +861,118 @@ static void nativeDepartureAndGenerationLimit(){
           failing.finishDeparture(h,{})==c::DepartureStatus::Poisoned&&bm.phase()==Phase::Closed&&
           !bad.runtime->healthy()&&!failing.reserve(V{epoch,{1,2},3,{3}},h,t));
 }
+
+// Cross-boundary integration: current host has committed destruction while
+// remote absent, then exactly one successor native generation and independent
+// client snapshot/render/NP activation. Not UE network or account evidence.
+static void nativeRejoinAfterFieldEdit(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;
+    check("owner field-edit rejoin fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();
+    const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}},next{{3},{30},{31},{32}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    auto oldId=owner.connectionForController(r.controller);
+    const auto originalBound=f.runtime->bundle()->bound;
+    auto oldPacket=f.runtime->capture(live(f,roster),old.player);
+    auto oldBytes=oldPacket?wire::encode(*oldPacket):std::nullopt;
+    check("retired exact native owner loses all previous rights",oldId&&oldBytes&&owner.disconnectController({20,false})&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
+          !owner.gameplayIdentity(*oldId,r,h));
+    const auto& id=originalBound->id.content;
+    const c::RemovalIdentity hostId{host.player,host.generation,host.capsule};
+    const c::RemovalIntent intent{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
+    check("surviving host submits existing canonical removal intent",
+          ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Pending);
+    check("actual canonical destruction while peer absent",
+          f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
+    auto expected=JA::expect(*f.runtime);
+    check("actual successor field bound and original host ledger retained",expected&&expected->bound!=originalBound&&
+          expected->bound->id.content.nextTx==2&&ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Committed);
+    const auto t=steady_clock::now();
+    auto reserved=owner.reserve(V{epoch,rp,3,next.connection},h,t);
+    check("fresh stable slot reservation on existing destroyed world",reserved&&reserved->generation==old.generation+1);
+    const c::Participant p{old.player,reserved->generation,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{-400,126},{},30,80,80};
+    check("native dormant successor preserves actual destruction and clock",
+          owner.admit(reserved->connection,next,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&
+          f.step(1)&&f.clock->admissionPending(p.capsule)&&f.runtime->bundle()->bound==expected->bound);
+    const c::Roster pair{host,p};
+    auto projection=owner.bindingProjection(reserved->connection,next,h,t+seconds(2));
+    check("exact successor owner starts repair snapshot offer",projection&&
+          owner.offer(reserved->connection,next,h,live(f,pair),1,t+seconds(2)));
+    const c::TransferId channel{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,p.player,p.generation,1,2};
+    c::FieldAssembler assembler(channel);c::CutoverReceipt cutover(channel);
+    std::optional<c::PartHeader> last;
+    auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> bytes,std::span<const uint8_t> receipt){
+        if(header.id!=channel||!cutover.part(header,receipt,pair))return false;
+        const auto status=assembler.accept(header,bytes,t+seconds(2));
+        if(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete)return false;
+        last=header;return true;
+    };
+    bool assembled=false;
+    for(size_t i=0;i<c::PartsMax;++i){
+        last.reset();
+        if(owner.sendNext(reserved->connection,next,h,collect,t+seconds(2))!=c::JoinPartSend::Sent||!last)break;
+        const auto ack=owner.ackPart(reserved->connection,next,h,1,last->index,t+seconds(2));
+        if(ack==c::AckProgress::Complete){assembled=true;break;}
+        if(ack!=c::AckProgress::Progress)break;
+    }
+    auto payload=assembler.take();
+    auto raw=FA::J3FieldCodec::encode(expected->bound,FA::j3wire::Kind::Snapshot);
+    const auto compressedSize=payload?payload->size():0;
+    check("existing repair envelope is used on actual successor snapshot",assembled&&payload&&raw&&
+          c::hasFieldMagic(*payload,c::RepairMagic)&&compressedSize<raw->size());
+    auto unpacked=c::unpackRepairField(std::move(*payload),true);
+    check("repair bytes reconstruct exact canonical successor, not retired root",unpacked&&*unpacked==*raw);
+    auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
+    FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
+    auto decoded=FA::J3FieldCodec::decode(*unpacked,localIdentity,{},true);
+    auto cutoverBytes=cutover.forTransfer(channel);
+    c::ClientAdmissionWitness<O> witness{
+        {projection->domainEpoch,projection->host,c::ActorAdmissionStage::Active,h.playerState,h.pawn,false},
+        {projection->domainEpoch,projection->remote,c::ActorAdmissionStage::Dormant,next.playerState,next.pawn,true}};
+    c::ClientJoinReplica<O> replica(*projection,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
+    check("old generation NP topology cannot stage against current repair field",decoded.value&&
+          replica.stage(decoded.value,*oldBytes,witness,pair)==j::Code::Stale&&!replica.bound());
+    check("independent new actor and field install succeeds with no gameplay permission",
+          replica.stage(decoded.value,cutoverBytes,witness,pair)==j::Code::Pending&&replica.pump(witness,pair)==j::Code::Pending&&
+          replica.pump(witness,pair)==j::Code::Ok&&replica.presentationReady(witness,pair)&&!replica.interactive(witness,pair)&&
+          replica.bound()->id==expected->bound->id&&replica.bound()->finalRoot!=expected->bound->finalRoot);
+    check("exact owner ACK wrong tx and retired channel denied",
+          !owner.install(reserved->connection,next,h,live(f,pair),1,1,t+seconds(3))&&
+          !owner.install(*oldId,r,h,live(f,pair),1,2,t+seconds(3))&&f.clock->admissionPending(p.capsule));
+    auto dormant=f.runtime->capture(live(f,pair),p.player);
+    auto dormantBytes=dormant?wire::encode(*dormant):std::nullopt;
+    check("actual dormant authority cannot open client",dormantBytes&&!replica.alignAuthority(*dormantBytes,witness,pair));
+    check("only exact current owner finalizes after independently installed field",
+          owner.install(reserved->connection,next,h,live(f,pair),1,2,t+seconds(3))&&f.clock->topologyStable());
+    auto activated=owner.bindingProjection(reserved->connection,next,h,t+seconds(4));
+    auto observed=witness;observed.remote.stage=c::ActorAdmissionStage::Active;
+    observed.remoteActivationFrame=activated?activated->activationFrame:0;
+    check("exact active binding still awaits strictly later common NP receipt",activated&&replica.activate(*activated,observed,pair)&&
+          !replica.alignAuthority(*dormantBytes,observed,pair)&&!replica.interactive(observed,pair));
+    check("actual active native input uses sole original clock",
+          f.clock->submit(f.clock->nextNative(),{old.capsule,100,0,true})==SubmitResult::Unknown&&
+          f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Accepted&&f.step(1));
+    auto fresh=f.runtime->capture(live(f,pair),p.player);
+    auto freshBytes=fresh?wire::encode(*fresh):std::nullopt;
+    check("actual postactivation native receipt resumes client on destroyed geometry",
+          freshBytes&&replica.alignAuthority(*freshBytes,observed,pair)&&replica.interactive(observed,pair)&&
+          replica.gameplay(observed,pair)->geometryRevision==2&&replica.advance({p.capsule,0,0,false},observed,pair)&&
+          replica.bound()->id==expected->bound->id);
+    check("host committed nonce survives successor and stale remote cannot remove",
+          ledger.submit(hostId,intent,live(f,pair)).status==c::RemovalStatus::Committed&&
+          ledger.submit({old.player,old.generation,old.capsule},intent,live(f,pair)).status==c::RemovalStatus::Denied);
+    std::cout<<"J3_REJOIN_REPAIR_RAW_BYTES "<<raw->size()<<" WIRE_BYTES "<<compressedSize<<std::endl;
+}
+
 static void admissionProjectionLimits(){
     using O=TestNativeObject;
     const c::RemovalIdentity h{256,1,{9,1}},r{257,2,{9,2}};
@@ -925,4 +1037,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeDepartureAndGenerationLimit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
