@@ -2,6 +2,7 @@
 #pragma once
 #include "World32.h"
 #include <map>
+#include <optional>
 namespace d32 {
 struct Input{Key pawn{};float targetX=0,jump=0;bool active=false;bool operator==(const Input&)const=default;};
 struct Frame{uint64_t epoch=0,tick=0,revision=0;std::vector<Input> inputs;std::vector<Command> mutations;};
