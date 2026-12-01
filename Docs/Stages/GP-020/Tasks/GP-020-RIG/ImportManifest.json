@@ -1,0 +1,211 @@
+{
+  "schema": "GP-020-RIG-import-v1",
+  "status": "COMPLETE_OFFLINE_SCOPED",
+  "baseCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+  "backup": "backup/gp-020-rig-base-9980a0a",
+  "testedCommit": "83e6da1e92b7d66c187f8ea899612b84c086c998",
+  "testedTree": "f2f53eea9e652f1bb99493874c7eca32428a1205",
+  "ci": {
+    "run": 46606906200,
+    "linux": {
+      "job": 142501882320,
+      "checks": 90
+    },
+    "windows": {
+      "job": 142501881939,
+      "checks": 90
+    }
+  },
+  "upstream": {
+    "box2d": "178495ba35695aefe9c321e569d2277f06db3b90",
+    "field": "a172a796b4c59b4be4c7bda943f5a6ee5aa24560"
+  },
+  "delta": [
+    {
+      "path": ".github/workflows/gp-020-active-rig.yml",
+      "blob": "5651d9555b700b89014b1a6143a0a637ce5c2741",
+      "preimage": null,
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "review CI branch trigger; no automatic D5 dispatch"
+    },
+    {
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-RIG/AST-SkeletalBridge.md",
+      "blob": "636e8a44f994f16f4eb27990f478a313cbe45050",
+      "preimage": null,
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "review-evidence-only"
+    },
+    {
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-RIG/Checkpoint-01.md",
+      "blob": "8e9afad5c810ff0739ab605ca2e94f26d2e41006",
+      "preimage": null,
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "review-evidence-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+      "blob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "preimage": null,
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "import coherently as three-header set; no production enablement"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "blob": "7facd5fd6399c22b12e1091a508d0790c1bb3c3e",
+      "preimage": "0b54eaf8dc0243b2d2984feb93a6b9797c82a57a",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "import coherently as three-header set; no production enablement"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "blob": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "preimage": "79efe4cc9bd055f03974dab2c6b520665c8b64bc",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "import coherently as three-header set; no production enablement"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/CMakeLists.txt",
+      "blob": "d85dbc13b76264618883320e43910fe612896376",
+      "preimage": null,
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "portable changed-risk test"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/active.cpp",
+      "blob": "28545fc2860674baf6b4608ddbb08b58171cb214",
+      "preimage": null,
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "author": "GP-020-RIG",
+      "intendedOwner": "GP-020-D5 integration review",
+      "disposition": "portable changed-risk test"
+    }
+  ],
+  "readOnlyDependencies": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "blob": "c24ad794e56c648a8851e82b420969dbb34133fa",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+      "blob": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "blob": "1e47511dec72ed7ac73217ea2f1f6454163f1e94",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "blob": "87d83f5681295a18d9d70f0c12e1c4ab08d9a1ef",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "blob": "703a88c769ad000c5d920bca0b983fda239e5bbc",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "blob": "623922a191edd1207ad00aaf5d03fb04cb4efd8e",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "blob": "456bef28fd2ea4fcea9dba9b331e7c99cb387f23",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "blob": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "blob": "fc8565f6951099539381b65fc3ec22bad05fabf1",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "blob": "e789210f2b754d761ef42f6610469de4866b68f6",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+      "blob": "b2204a70a3189b7d838d3bf5875656f33db08266",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "blob": "4bd38522c8f00e40732d268c07995bf4d49e3ec9",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "blob": "9b0d98aa761f35c88335aefd02edf619480f5447",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/CMakeLists.txt",
+      "blob": "53fc8114ebc355f23738e7bb10f7999409d30a19",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/boundary.cpp",
+      "blob": "3211fa79405c41faa026a380a64e452cff0fd5c4",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/CMakeLists.txt",
+      "blob": "61a067f38cb7000f8969f5ce876158dcd0491597",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/rigterrain.cpp",
+      "blob": "08afb86626f04a9544d410e5861bf7102e7bfca6",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    }
+  ],
+  "deliveryDocs": [
+    "Docs/Stages/GP-020/Tasks/GP-020-RIG/FinalDelivery.md",
+    "Docs/Stages/GP-020/Tasks/GP-020-RIG/D5-ActiveProtocolProposal.md",
+    "Docs/Stages/GP-020/Tasks/GP-020-RIG/ImportManifest.json"
+  ],
+  "notes": [
+    "No blind merge; verify exact path preimages against D5 head before import; re-review changed common dependencies and rerun affected tests.",
+    "Delivery documents are added after tested source; their own blobs are in final delivery commit tree, not self-referential manifest.",
+    "No production runtime switch or shared code/asset mutation; native bridge requires user approval. Existing CI trigger is worker branch only; D5 must arrange its own integration CI."
+  ]
+}
