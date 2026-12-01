@@ -24,6 +24,7 @@ d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
 FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
 struct FPawn32{
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
+    std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
     bool bLocal=false;d32::Key Key{};int32 PlayerId=INDEX_NONE,PawnEpoch=INDEX_NONE;
     float HX=0,HZ=0;int32 LastNativeFrame=INDEX_NONE;
     int64_t LastUsedNativeFrame=-1;uint64_t LastCommandFrame=0;bool bMissing=true;d32::Input Input{},LastApplied{};
@@ -141,13 +142,22 @@ struct FPWGv3DynamicWorld {
         }
         return Joint->healthy();
     }
+    bool J3NativeMatches(const FPawn32& V)const{
+        auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
+        if(!PC||!V.NativeIdentity)return false;
+        const auto Actual=PWGv3J3UE::ObserveNativePossession(*PC);
+        const auto* PS=PC->GetPlayerState<APWGv3SandboxPlayerState>();
+        return Actual&&*Actual==*V.NativeIdentity&&PS&&PS==V.PlayerState.Get()&&
+            PS->GetPlayerId()==V.PlayerId&&PS->PawnEpoch==V.PawnEpoch&&
+            !PS->ConnectionId.IsEmpty()&&PC->IsLocalController()==V.bLocal;
+    }
     bool JointInteractive()const{
         if(!Joint||!Joint->interactive())return false;
         if(!bJ3)return true;
         if(!J3Members)return false;
         using Phase=d32::terrain::j3::MembershipPhase;
-        if(J3Members->phase()==Phase::HostOnly)return true;
-        if(J3Members->phase()!=Phase::Pair)return false;
+        if(J3Members->phase()==Phase::HostOnly)return Pawns.Num()==1&&J3NativeMatches(Pawns[0]);
+        if(J3Members->phase()!=Phase::Pair||Pawns.Num()!=2||!J3NativeMatches(Pawns[0])||!J3NativeMatches(Pawns[1]))return false;
         auto B=Joint->bundle();
         return B&&J3Peer&&J3Peer->Installed(B->bound->id.content.nextTx);
     }
@@ -171,7 +181,7 @@ struct FPWGv3DynamicWorld {
         for(int32 I=0;I<2;++I){
             const auto& V=Pawns[I];auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
             auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
-            if(!PC||!PS||PS!=V.PlayerState.Get()||PS->PawnEpoch!=V.PawnEpoch||PS->ConnectionId.IsEmpty()||
+            if(!J3NativeMatches(V)||!PC||!PS||PS!=V.PlayerState.Get()||PS->PawnEpoch!=V.PawnEpoch||PS->ConnectionId.IsEmpty()||
                PS->GetPawn()!=V.Pawn.Get()||PC->GetPawn()!=V.Pawn.Get()||PC->IsLocalController()!=V.bLocal||
                V.Key.id>uint64_t(MAX_int64))return false;
             FPWGv3J3Member& M=I?A.Second:A.First;
@@ -191,7 +201,7 @@ struct FPWGv3DynamicWorld {
            Tx<=0||Tick<=0||Nonce<=0)return false;
         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
         const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
-        if(!V||!PS||PS!=V->PlayerState.Get()||PS->PawnEpoch!=V->PawnEpoch||
+        if(!V||!J3NativeMatches(*V)||!PS||PS!=V->PlayerState.Get()||PS->PawnEpoch!=V->PawnEpoch||
            PS->GetPlayerId()!=V->PlayerId||PS->ConnectionId.IsEmpty()||
            Controller.GetPawn()!=V->Pawn.Get()||PS->GetPawn()!=V->Pawn.Get())return false;
         auto B=Joint->bundle();auto R=AuthorityRegistry();if(!B||!R)return false;
@@ -216,7 +226,7 @@ struct FPWGv3DynamicWorld {
         return Reply.status==Status::Pending||Reply.status==Status::Committed;
     }
     bool RequestJointRemoval(AController* Controller){
-        if(!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
+        if(bJ3||!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==Controller&&X.bLocal;});
         auto Active=Joint->bundle();if(!V||V->PlayerId<=0||!Active)return false;
         auto Root=Active->bound->finalRoot;
@@ -265,6 +275,12 @@ struct FPWGv3DynamicWorld {
             UE_LOG(LogGP020C,Warning,TEXT("GP020D32_ACTIVATION_DENIED native_pose_or_identity pawn=%s epoch=%d sync_z=%.6f root_z=%.6f"),*GetNameSafe(Pn),SandboxPS->PawnEpoch,Native?Native->GetLocation_WorldSpace().Z:0.,C->GetComponentLocation().Z);return false;
         }
         V.Pawn=Pn;V.PlayerState=PS;V.Controller=Pn->GetController();V.bLocal=Pn->IsLocallyControlled();V.PlayerId=PS->GetPlayerId();V.PawnEpoch=SandboxPS->PawnEpoch;
+        if(bJ3){
+            auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
+            if(!PC)return false;
+            V.NativeIdentity=PWGv3J3UE::ObserveNativePossession(*PC);
+            if(!J3NativeMatches(V))return false;
+        }
         V.HX=C->GetScaledCapsuleRadius();V.HZ=C->GetScaledCapsuleHalfHeight();V.Key={Epoch,(Joint?Solver->highWater():NextId)+1};V.Input.pawn=V.LastApplied.pawn=V.Key;
         Admission={V.Key,Plane32(C->GetComponentLocation()),Plane32(Native->GetVelocity_WorldSpace()),V.HX,V.HZ,80};
         return true;
@@ -406,7 +422,7 @@ struct FPWGv3DynamicWorld {
         d32::topology::Registry R;R.geometryRevision=1;R.originId=1;R.terrain=Terrain;
         for(const auto& O:Objects)R.bodies.push_back(O.Key);
         for(const auto& V:Pawns){
-            if(V.PlayerId<=0||V.PawnEpoch<=0)return {};
+            if(V.PlayerId<=0||V.PawnEpoch<=0||(bJ3&&!J3NativeMatches(V)))return {};
             R.bodies.push_back(V.Key);
             R.members.push_back({uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key,0,V.LastApplied,V.LastCommandFrame});
         }
@@ -458,6 +474,7 @@ struct FPWGv3DynamicWorld {
         if(!Slot||!C||!S||!Clock||!Clock->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0||int64_t(F)+1!=Clock->nextNative()||Session->tick()==0)return Reject(TEXT("context_or_native_clock"));
         const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
         if(!PS||Slot->PlayerState.Get()!=PS||Slot->PawnEpoch!=PS->PawnEpoch||!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f))return Reject(TEXT("owner_identity_or_shape"));
+        if(bJ3&&!J3NativeMatches(*Slot))return Reject(TEXT("native_owner_incarnation"));
         // NP fixed tick floors 1000/60 to 16 integer ms for its Mover command.
         // Its real clock accumulates 16.6667 ms. No variable-dt tolerance.
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||Params.TimeStep.StepMs!=16.)return Reject(TEXT("not_fixed_np_60"));
@@ -497,7 +514,7 @@ struct FPWGv3DynamicWorld {
             auto* Pn=V.Pawn.Get();auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;
             const auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
             if(!Pn||!Pn->HasAuthority()||!Pn->GetController()||!M||!PS||PS!=V.PlayerState.Get()||PS->PawnEpoch!=V.PawnEpoch)return false;
-            if(bJ3&&(Pn->GetController()!=V.Controller.Get()||PS->GetPlayerId()!=V.PlayerId||PS->ConnectionId.IsEmpty()||PS->GetPawn()!=Pn))return false;
+            if(bJ3&&!J3NativeMatches(V))return false;
             const auto Mode=M->GetMovementModeName();
             if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // explicit ownership gate; no dual solver
         }
