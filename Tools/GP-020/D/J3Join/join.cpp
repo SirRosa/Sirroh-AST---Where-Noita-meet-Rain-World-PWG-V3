@@ -1082,14 +1082,40 @@ static void nativeTransferDeadline(){
     auto id=reservation->connection;
     check("initial offer reserves no send credit",owner.offer(id,n,h,live(f,pair),1,t+seconds(2))&&
           owner.ackPart(id,n,h,1,0,t+seconds(2))==c::AckProgress::Invalid);
-    std::optional<c::PartHeader> last;
+    const auto& field=expected->bound->id.content;
+    const c::TransferId channel{field.request.world,field.request.fieldEpoch,field.request.domainEpoch,p.player,p.generation,1,field.nextTx};
+    const c::RejoinWorld world{int32_t(channel.world),int32_t(channel.fieldEpoch),int32_t(channel.domainEpoch)};
+    auto projection=owner.bindingProjection(id,n,h,t+seconds(2));
+    check("actual dormant owner projection for receive recovery",bool(projection));
+    c::ClientAdmissionWitness<O> witness{
+        {projection->domainEpoch,projection->host,c::ActorAdmissionStage::Active,h.playerState,h.pawn,false},
+        {projection->domainEpoch,projection->remote,c::ActorAdmissionStage::Dormant,n.playerState,n.pawn,true}};
+    auto advertised=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*projection);
+    auto receiveGate=c::RejoinAdmissionGate<O>::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,world,witness);
+    check("actual independent dormant receive identity",bool(receiveGate));
+    auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
+    FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
+    c::DormantJoinReceiver<O> receiver(*receiveGate,localIdentity,channel);
+    check("actual receive requires an explicit exact owner offer",
+          receiver.announce(c::SessionRejoinProfile,channel,world,witness,t+seconds(2))&&
+          !receiver.retry(world,witness,t+seconds(2)));
+    std::optional<c::PartHeader> last,first;
+    std::vector<uint8_t> firstBytes,firstReceipt;
+    auto receiveTime=t+seconds(3);
     auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> bytes,std::span<const uint8_t> receipt){
-        last=header;return c::partValid(header,bytes.size())&&bool(header.index)==receipt.empty();
+        last=header;
+        const auto status=receiver.part(c::SessionRejoinProfile,header,bytes,receipt,world,witness,pair,receiveTime);
+        if(!first){first=header;firstBytes.assign(bytes.begin(),bytes.end());firstReceipt.assign(receipt.begin(),receipt.end());}
+        return status==c::PartStatus::Pending;
     };
     check("failed synchronous delivery does not start assembly deadline",
           owner.sendNext(id,n,h,[](const auto&,auto,auto)->bool{throw std::runtime_error("synthetic emit failure");},t+seconds(2))==c::JoinPartSend::Rejected&&
           owner.sendNext(id,n,h,collect,t+seconds(3))==c::JoinPartSend::Sent&&last&&last->index==0&&
           owner.ackPart(id,n,h,1,0,t+seconds(12))==c::AckProgress::Progress);
+    check("exact duplicate first fragment does not publish or advance receive",
+          first&&receiver.part(c::SessionRejoinProfile,*first,firstBytes,firstReceipt,world,witness,pair,t+seconds(4))==c::PartStatus::Duplicate&&
+          !receiver.takeVerified(world,witness,pair)&&!receiver.retry(world,witness,t+seconds(4)));
+    receiveTime=t+seconds(12);
     check("first send starts fixed ten-second partial-transfer deadline",
           owner.sendNext(id,n,h,collect,t+seconds(12))==c::JoinPartSend::Sent&&last&&last->index==1&&
           owner.ackPart(id,n,h,1,1,t+seconds(13))==c::AckProgress::Invalid&&
@@ -1098,11 +1124,25 @@ static void nativeTransferDeadline(){
           f.clock->admissionPending(p.capsule)&&owner.expire(h,t+seconds(13))==c::PeerExpiry::Waiting);
     check("expired serial cannot regain credit even under earlier synthetic clock sample",
           owner.ackPart(id,n,h,1,1,t+seconds(12))==c::AckProgress::Invalid);
+    auto nextOffer=channel;nextOffer.serial=2;
+    check("receive timeout retires incomplete serial and requires explicit retry",
+          receiver.expire(world,witness,t+seconds(13))&&!receiver.takeVerified(world,witness,pair)&&
+          !receiver.announce(c::SessionRejoinProfile,nextOffer,world,witness,t+seconds(13))&&
+          receiver.retry(world,witness,t+seconds(13))&&!receiver.retry(world,witness,t+seconds(13))&&
+          receiver.part(c::SessionRejoinProfile,*first,firstBytes,firstReceipt,world,witness,pair,t+seconds(13))==c::PartStatus::Stale);
+    receiveTime=t+seconds(15);
     check("explicit replacement uses fresh serial within original admission budget",
           owner.retry(id,n,h,live(f,pair),1,2,t+seconds(14))&&
+          receiver.announce(c::SessionRejoinProfile,nextOffer,world,witness,t+seconds(14))&&
           owner.sendNext(id,n,h,collect,t+seconds(15))==c::JoinPartSend::Sent&&last&&last->id.serial==2&&
+          receiver.part(c::SessionRejoinProfile,*first,firstBytes,firstReceipt,world,witness,pair,t+seconds(15))==c::PartStatus::Stale&&
+          !receiver.takeVerified(world,witness,pair)&&
           owner.ackPart(id,n,h,1,0,t+seconds(15))==c::AckProgress::Invalid&&
           owner.ackPart(id,n,h,2,0,t+seconds(15))==c::AckProgress::Progress);
+    check("actual actor loss permanently closes uninstalled receive owner",
+          receiver.expire(world,c::ClientAdmissionWitness<O>{},t+seconds(16))&&
+          !receiver.announce(c::SessionRejoinProfile,nextOffer,world,witness,t+seconds(16))&&
+          !receiver.takeVerified(world,witness,pair));
     check("replacement cannot renew absolute admission deadline",
           owner.expire(h,t+seconds(30))==c::PeerExpiry::Retiring&&f.step(1)&&
           owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
