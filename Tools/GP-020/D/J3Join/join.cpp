@@ -760,12 +760,14 @@ static void nativeJoinOwner(){
           f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&!f.w.valid(shape.key));
     check("timeout tombstone and stale proof cannot reopen original connection",
           !owner.reserve(V{epoch,rp,10,{9}},h,t+seconds(72))&&!owner.disconnectController({90,false}));
-    auto fresh=owner.reserve(V{epoch,rp,11,{11}},h,t+seconds(73));
+    check("new connection cannot alias the existing host PlayerState",
+          !owner.reserve(V{epoch,rp,11,{11}},h,t+seconds(73)));
+    auto fresh=owner.reserve(V{epoch,rp,12,{110}},h,t+seconds(73));
     check("cancelled dormant retirement releases original ledger for next generation",
-          fresh&&fresh->generation==old.generation+5&&owner.disconnectConnection(fresh->connection,{11})&&m.phase()==Phase::HostOnly);
+          fresh&&fresh->generation==old.generation+5&&owner.disconnectConnection(fresh->connection,{110})&&m.phase()==Phase::HostOnly);
     check("exact dead host callback closes sole owner and permanently denies new admissions",
           owner.disconnectHostController({10,false})&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
-          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,12,{12}},h,t+seconds(74))&&
+          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,13,{120}},h,t+seconds(74))&&
           !owner.disconnectHostController({10,false}));
 }
 
