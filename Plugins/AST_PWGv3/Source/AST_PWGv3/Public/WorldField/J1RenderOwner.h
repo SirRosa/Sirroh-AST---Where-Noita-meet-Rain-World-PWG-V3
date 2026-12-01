@@ -2,6 +2,7 @@
 #include "WorldField/J1DigestA.h"
 #include "WorldField/JointFixtureA.h"
 #include <thread>
+#include <chrono>
 
 namespace pwg::field::a2 {
 // J1 renderer owner: only the D4-minted permit can seal. Actual backend work
@@ -177,7 +178,7 @@ public:
     }
     void discard(j1::RenderToken& t)noexcept override{if(ownerThread())if(auto* v=find(t))abandon(*v);}
     j1::RenderObservation observeCommitted()const noexcept override{
-        if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,active_.bound?std::optional<j1::ActivationId>(active_.bound->id):std::nullopt};
+        if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,active_.bound?std::optional<j1::ActivationId>(active_.bound->id):std::nullopt,j1::RenderEvidence::None,submittedFrame_,0};
         if(!active_.bound)return {};
         if(phase_!=Phase::Visible)return {Code::NotReady,active_.bound->id,j1::RenderEvidence::None,submittedFrame_,0};
         return {Code::Ok,active_.bound->id,backend_->evidence(),submittedFrame_,0};
