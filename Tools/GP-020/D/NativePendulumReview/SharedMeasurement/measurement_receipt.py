@@ -156,35 +156,57 @@ def normalize_rig(p,spec,expected,rig_expected):
     src="GT external scene read; GP020Measurement.v1"
     js="separate GT joint proxy read; not PT"
     raw={b["id"]:b for b in p["bodies"]};out=[]
+    required={b["bone"] for b in spec["bodyIds"]}
+    req(set(raw)<=required|{"capsule"},"unexpected rig logical ID")
+    component_rows={c["path"]:c for c in p["components"]}
+    req(p["mesh_component"] in component_rows and component_rows[p["mesh_component"]].get("owner")==p["pawn"],"actual mesh component owner")
+    counts=Counter(b["snapshot_handle_id"] for b in raw.values() if b.get("snapshot_handle_id"))
     for specbody in spec["bodyIds"]:
         bone,setup=specbody["bone"],specbody["setup"];b=raw.get(bone,{})
+        setup_path=spec["assets"]["physicsAsset"]+":"+setup
         if b:
             req(b.get("bone")==bone and b.get("component")==p["mesh_component"],"live bone binding")
-            if b.get("original_body_setup"):req(b["original_body_setup"].endswith(":"+setup),"body setup identity")
+            if b.get("original_body_setup"):req(b["original_body_setup"]==setup_path,"exact body setup identity")
         present=b.get("original_instance_present") is True
-        live=b.get("valid_body") is True and not b.get("measurement_gap") and "mass_kg" in b
-        # State comes from symbolic native Chaos enum switch, not guessed ordinal.
-        state=b.get("native_external_state","UNKNOWN") if live else ("INVALID" if present else "ABSENT")
+        original_proven=(present and b.get("body_instance_id")==bone and
+                         b.get("original_component_matches") is True and
+                         b.get("original_body_setup")==setup_path)
+        handle=b.get("snapshot_handle_id")
+        live=(original_proven and b.get("original_handle_present") is True and
+              b.get("valid_body") is True and b.get("welded") is False and
+              b.get("weld_root_id")==bone and type(handle) is str and counts[handle]==1 and
+              not b.get("measurement_gap") and "mass_kg" in b)
+        # Missing row = NOT_RUN/UNKNOWN; ABSENT only on actual typed no-instance
+        # and no valid body observation. Welded/aliased handle is not absent.
+        if not b: state="UNKNOWN"
+        elif not present and b.get("valid_body") is False: state="ABSENT"
+        elif live: state=b.get("native_external_state","UNKNOWN")
+        elif b.get("valid_body") is False: state="INVALID"
+        else: state="UNKNOWN"
         if state not in ("SIMULATED","SLEEPING","KINEMATIC","INVALID","ABSENT"):state="UNKNOWN"
         valid=live and state in ("KINEMATIC","SIMULATED","SLEEPING")
-        u=lambda why:unavailable(why,src)
+        u=lambda why:unavailable(why,src) if b else {"status":"NOT_RUN","value":None,"reason":"no raw body row","source":src}
         row={"bone":bone,"setup":setup,"state":state,
-             "actorId":maybe(b,"snapshot_handle_id",lambda x:valid and type(x) is str,src),
-             "bodyInstanceId":measured("bi:"+bone,src) if present else u("no original instance"),
-             "weldParentId":na("PROVEN_NO_WELD",src) if present and b.get("welded") is False else u("weld root unknown or not normalized"),
+             "actorId":measured(handle,src) if valid else u("actual independent actor unproved"),
+             "bodyInstanceId":measured("bi:"+bone,src) if original_proven else u("original instance binding unproved"),
+             "weldParentId":na("PROVEN_NO_WELD",src) if original_proven and b.get("welded") is False else u("weld root unknown or not normalized"),
+             "rawOwnership":{"rowObserved":bool(b),"originalInstancePresent":b.get("original_instance_present"),
+                             "actualHandleId":handle,"welded":b.get("welded"),"weldRootId":b.get("weld_root_id"),
+                             "measurementGap":b.get("measurement_gap"),"handleAlias":type(handle) is str and counts[handle]>1},
              "massKg":maybe(b,"mass_kg",lambda x:valid and finite(x) and x>0,src),
              "principalInertiaKgCm2":maybe(b,"principal_inertia_kg_cm2",lambda x:valid and vec(x,3) and min(x)>0,src),
              "massFrameWorld":safe_frame(b,"mass_world",src) if valid else u("body state unproved"),
              "bodyFrameWorld":safe_frame(b,"body_world",src) if valid else u("body state unproved"),
              "linearVelocityCmS":maybe(b,"linear_velocity_cm_s",lambda x:valid and vec(x,3),src),
              "angularVelocityRadS":maybe(b,"angular_velocity_rad_s",lambda x:valid and vec(x,3),src),
-             "profile":maybe(b,"body_profile",lambda x:type(x) is str and bool(x),src),
+             "profile":maybe(b,"body_profile",lambda x:original_proven and type(x) is str and bool(x),src),
              "physicalProperties":u("effective DOF/damping complete mapping not verified"),
              "shapes":u("native raw shape rows preserved; exact dimensions/material/normalized filter view incomplete")}
         out.append(row)
     # Live constraint endpoints, active state and timing not proven. Preserve
     # source data in raw receipt, do not infer active from nonbroken handle.
     rawj={j["id"]:j for j in p["constraints"]};jrows=[]
+    req(set(rawj)<={j["template"] for j in spec["constraintIds"]},"unexpected rig joint logical ID")
     for specj in spec["constraintIds"]:
         j=rawj.get(specj["template"],{})
         if j: req(j.get("joint_name")==specj["jointName"] and j.get("bone_a")==specj["child"] and j.get("bone_b")==specj["parent"],"joint configured identity")
@@ -198,6 +220,7 @@ def normalize_rig(p,spec,expected,rig_expected):
             "timing":{"phase":"GT_SNAPSHOT","sequence":int(p["gt_frame"]),"resim":None,"solverFrame":None,"substep":None,"solverDtS":None,
                       "solverTimeS":None,"phaseEvidenceSha256":None,"coherence":"NONCOHERENT"},
             "overflow":("ISSUE_CAP_REACHED" in p["issues"]),"droppedSamples":0,
+            "missingRawBodies":sorted(required-set(raw)),"missingRawConstraints":sorted({j["template"] for j in spec["constraintIds"]}-set(rawj)),
             "bodies":out,"constraints":jrows,"pairDecisions":[{"a":a,"b":b,"decision":"UNKNOWN","source":"asset policy not live pair suppression"} for i,a in enumerate(bones) for b in bones[i+1:]],
             "capsule":{"separate":True,"actorId":None,"state":unavailable("capsule effective ownership not normalized",src)},
             "contacts":unavailable("solver contacts not observed",src),"pose":unavailable("presentation pose phase separate",src),
