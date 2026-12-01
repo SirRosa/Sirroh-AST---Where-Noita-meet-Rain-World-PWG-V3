@@ -869,6 +869,65 @@ static void nativeJoinOwner(){
           !owner.disconnectHostController({10,false}));
 }
 
+// Actual coordinator/Box2D test of commands already buffered when the
+// native remote leaves. No second clock or synthetic movement oracle.
+static void nativeInputRetirement(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;check("native input retirement actual canonical fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}},n{{3},{30},{31},{32}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    auto oldId=owner.connectionForController(r.controller);
+    const auto first=f.clock->nextNative();
+    const auto start=f.clock->tick();const auto x=f.w.pose(host.capsule).p.x;
+    check("actual previous remote buffers maximum allowed future input",oldId&&
+          owner.submitRemoteInput(*oldId,r,h,first+2,{old.capsule,-100,0,true})==SubmitResult::Accepted&&
+          owner.submitHostInput(h,first,{host.capsule,100,0,true})==SubmitResult::Accepted);
+    check("logout immediately revokes remote input before native retirement",
+          owner.disconnectController(r.controller)&&
+          owner.submitRemoteInput(*oldId,r,h,first,{old.capsule,-100,0,true})==SubmitResult::Unknown&&
+          !owner.gameplayIdentity(*oldId,r,h));
+    check("one actual retirement frame keeps host command and discards remote future inbox",
+          f.step(1)&&f.clock->tick()==start+1&&!f.w.valid(old.capsule)&&
+          f.clock->lastUsed().size()==1&&f.clock->lastUsed()[0].input.pawn==host.capsule&&
+          !f.clock->lastUsed()[0].missing&&f.clock->lastUsed()[0].input.targetX==100&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    auto t=steady_clock::now();
+    auto reservation=owner.reserve(V{epoch,rp,3,n.connection},h,t);
+    check("new incarnation reserves only after retirement",bool(reservation));
+    auto expected=JA::expect(*f.runtime);
+    const c::Participant p{old.player,reservation->generation,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    check("fresh dormant body uses same world and native clock",expected&&
+          owner.admit(reservation->connection,n,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted);
+    auto neutralSuccessor=[&](){
+        const auto& used=f.clock->lastUsed();
+        auto fresh=std::find_if(used.begin(),used.end(),[&](const auto& v){return v.input.pawn==p.capsule;});
+        return fresh!=used.end()&&fresh->missing&&fresh->input.targetX==0&&fresh->input.jump==0&&
+               std::none_of(used.begin(),used.end(),[&](const auto& v){return v.input.pawn==old.capsule;});
+    };
+    check("host motion continues in dormant phase while successor cannot submit",
+          owner.submitHostInput(h,f.clock->nextNative(),{host.capsule,100,0,true})==SubmitResult::Accepted&&
+          owner.submitRemoteInput(reservation->connection,n,h,f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown&&
+          f.step(1)&&neutralSuccessor());
+    check("old future command frame cannot drive fresh dormant generation",
+          f.clock->nextNative()==first+2&&
+          owner.submitHostInput(h,first+2,{host.capsule,100,0,true})==SubmitResult::Accepted&&
+          owner.submitRemoteInput(*oldId,r,h,first+2,{p.capsule,-100,0,true})==SubmitResult::Unknown&&
+          f.step(1)&&neutralSuccessor()&&f.clock->tick()==start+3&&f.w.pose(host.capsule).p.x>x);
+    check("cancelled dormant incarnation cannot stop surviving host or revive buffered command",
+          owner.disconnectConnection(reservation->connection,n.connection)&&
+          owner.submitHostInput(h,f.clock->nextNative(),{host.capsule,100,0,true})==SubmitResult::Accepted&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
+          !f.w.valid(p.capsule)&&f.clock->lastUsed().size()==1&&
+          !f.clock->lastUsed()[0].missing&&f.clock->lastUsed()[0].input.pawn==host.capsule&&
+          f.runtime->healthy()&&f.clock->tick()==start+4);
+}
 static void nativeOwnerLifetime(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     using namespace std::chrono;
@@ -1708,4 +1767,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeOwnerLifetime();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeInputRetirement();nativeOwnerLifetime();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
