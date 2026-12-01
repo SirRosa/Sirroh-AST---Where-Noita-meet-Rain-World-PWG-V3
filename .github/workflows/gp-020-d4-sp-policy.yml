@@ -1,0 +1,20 @@
+name: GP-020-D4 bounded SP policy
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/SPPolicy/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h', '.github/workflows/gp-020-d4-sp-policy.yml']
+permissions:
+  contents: read
+jobs:
+  policy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/SPPolicy -B sp-policy-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build sp-policy-build --config Release --target sppolicy --parallel 2
+      - run: ctest --test-dir sp-policy-build -C Release -V

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/World.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Physics2D/GP020D32/SPStartupPolicy32.h"
 #include "PWGv3D4SPTraceSubsystem.generated.h"
 
 UCLASS()
@@ -22,6 +23,11 @@ private:
     bool bGateTried=false,bGateArmed=false,bGateDone=false;
     int32 OriginalBuffer=0,StableReceipts=0,StablePending=INDEX_NONE,StableSP=INDEX_NONE;
     double StableSince=0;
+    d32::sp::Policy BoundedPolicy;
+    bool bBoundedExitRequested=false;
+    bool BoundedEnabled()const;
+    void InspectBounded();
+    void FailBounded(d32::sp::Fault Fault);
     void TryStartupGate();
     bool SetStartupBuffer(int32 Value);
     void RestoreStartupBuffer(const TCHAR* Reason);

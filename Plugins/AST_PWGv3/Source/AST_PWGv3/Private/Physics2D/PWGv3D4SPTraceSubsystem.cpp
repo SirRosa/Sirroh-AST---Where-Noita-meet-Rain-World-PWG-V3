@@ -2,6 +2,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/PlatformMisc.h"
 #include "Subsystems/SubsystemCollection.h"
 #if PWGV3_WITH_BOX2D32
 #include "Physics2D/PWGv3PlanarMode.h"
@@ -53,14 +54,15 @@ void UPWGv3D4SPTraceSubsystem::Deinitialize()
 }
 void UPWGv3D4SPTraceSubsystem::OnStart(UWorld* W,ELevelTick Type,float Delta)
 {
-    if(W!=GetWorld()||(bFinished&&!bGateArmed))return;
+    if(W!=GetWorld()||(bFinished&&!bGateArmed&&!BoundedEnabled()))return;
     const double Now=FPlatformTime::Seconds();
     RealDelta=PriorStart>0?Now-PriorStart:0;PriorStart=Now;++Tick;
-    TryStartupGate();
+    InspectBounded();
+    if(!bBoundedExitRequested)TryStartupGate();
     Sample(TEXT("world_start"),Delta);
 }
 void UPWGv3D4SPTraceSubsystem::OnDispatch(float Delta){Sample(TEXT("dispatch_callback"),Delta);}
-void UPWGv3D4SPTraceSubsystem::OnPostDispatch(){Sample(TEXT("post_dispatch_callback"),-1);}
+void UPWGv3D4SPTraceSubsystem::OnPostDispatch(){InspectBounded();Sample(TEXT("post_dispatch_callback"),-1);}
 void UPWGv3D4SPTraceSubsystem::OnPreActor(UWorld* W,ELevelTick Type,float Delta)
 {if(W==GetWorld())Sample(TEXT("pre_actor_callback"),Delta);}
 void UPWGv3D4SPTraceSubsystem::Sample(const TCHAR* Phase,float Delta)
@@ -147,6 +149,10 @@ void UPWGv3D4SPTraceSubsystem::RestoreStartupBuffer(const TCHAR* Reason)
     const bool OK=Unchanged&&SetStartupBuffer(OriginalBuffer);
     UE_LOG(LogGP020D4SPTrace,Display,TEXT("GP020D4_SPGATE phase=restore reason=%s ok=%d tick=%llu cursor=%d original=%d"),Reason,int32(OK),(unsigned long long)Tick,
         NP?NP->GetFixedTickState().Interpolation.ToFrame:INDEX_NONE,OriginalBuffer);
+    if(BoundedEnabled()&&FCString::Strcmp(Reason,TEXT("stable_first_receipts"))==0){
+        auto Result=BoundedPolicy.release(OK,NP&&NP->GetFixedTickState().Interpolation.ToFrame==INDEX_NONE);
+        if(Result.phase==d32::sp::Phase::Failed)FailBounded(Result.fault);
+    }
     bGateArmed=false;bGateDone=true;
 #endif
 }
@@ -172,6 +178,10 @@ void UPWGv3D4SPTraceSubsystem::TryStartupGate()
             return;
         }
         bGateArmed=true;
+        if(BoundedEnabled()){
+            auto Result=BoundedPolicy.arm(FPlatformTime::Seconds());
+            if(Result.phase==d32::sp::Phase::Failed){FailBounded(Result.fault);return;}
+        }
         UE_LOG(LogGP020D4SPTrace,Display,TEXT("GP020D4_SPGATE phase=armed tick=%llu original=%d"),(unsigned long long)Tick,OriginalBuffer);
     }
     if(!bGateArmed)return;
@@ -205,5 +215,44 @@ void UPWGv3D4SPTraceSubsystem::TryStartupGate()
             (unsigned long long)Tick,Now-StableSince,StableReceipts,T.PendingFrame,T.Offset,T.ConfirmedFrame,I.LatestRecvFrameAP,I.LatestRecvFrameSP,I.ToFrame);
         RestoreStartupBuffer(TEXT("stable_first_receipts"));
     }
+#endif
+}
+
+bool UPWGv3D4SPTraceSubsystem::BoundedEnabled()const
+{
+#if PWGV3_WITH_BOX2D32
+    const auto* W=GetWorld();
+    // Never exit a PIE/editor or the listen host. Explicit isolated game
+    // process flag is required in addition to the existing test-only gate.
+    return W&&W->WorldType==EWorldType::Game&&W->GetNetMode()==NM_Client&&!GIsEditor&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4SPBoundedStartup"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4SPDeferStartup"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"));
+#else
+    return false;
+#endif
+}
+void UPWGv3D4SPTraceSubsystem::FailBounded(d32::sp::Fault Fault)
+{
+#if PWGV3_WITH_BOX2D32
+    if(bBoundedExitRequested||!BoundedEnabled())return;
+    bBoundedExitRequested=true;
+    UE_LOG(LogGP020D4SPTrace,Error,TEXT("GP020D4_SPBOUNDED_FAIL fault=%d tick=%llu; isolated client graceful failure, not recovery"),int32(Fault),(unsigned long long)Tick);
+    // Keep sentinel during current tick if still holding; Deinitialize
+    // restores owned settings. This does not re-prime any ring.
+    FPlatformMisc::RequestExitWithStatus(false,37,TEXT("GP020D4_SPBOUNDED_FAIL"));
+#endif
+}
+void UPWGv3D4SPTraceSubsystem::InspectBounded()
+{
+#if PWGV3_WITH_BOX2D32
+    if(!BoundedEnabled()||bBoundedExitRequested)return;
+    const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();if(!NP)return;
+    const auto& I=NP->GetFixedTickState().Interpolation;
+    auto Result=BoundedPolicy.inspect(FPlatformTime::Seconds(),FMath::Max(I.LatestRecvFrameAP,I.LatestRecvFrameSP),I.ToFrame,
+        NP->GetSettings().FixedTickInterpolationBufferedMS==MAX_int32);
+    if(Result.phase==d32::sp::Phase::Failed)FailBounded(Result.fault);
 #endif
 }
