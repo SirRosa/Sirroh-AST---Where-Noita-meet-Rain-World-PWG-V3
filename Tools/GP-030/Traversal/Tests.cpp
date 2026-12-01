@@ -1,5 +1,5 @@
 #include "WorldField/Traversal/Query.h"
-#include "../F6/Fixture.h"
+#include "Fixture.h"
 #include <iostream>
 #include <cstdlib>
 
@@ -25,8 +25,8 @@ static bool solidAt(int x,int z,bool cut=false,bool block=true){
     return (z==-1&&((x>=-N&&x<N)||(x>=68&&x<86)))||(block&&x==4&&z==1);
 }
 static std::unique_ptr<FieldStore> makeStore(int cm=10,bool block=true,uint64_t epoch=1,
-                                             uint64_t world=6){
-    auto r=f6::registry();auto cfg=f6::config(N,cm);cfg.world=world;
+                                             uint64_t world=6,uint32_t denominator=1){
+    auto r=f6::registry();auto cfg=f6::config(N,cm);cfg.world=world;cfg.cellCmDenominator=denominator;
     Chunks chunks;
     for(int kx=-2;kx<=3;++kx)for(int kz=-2;kz<=1;++kz){
         std::vector<MaterialId> cells(size_t(N)*N);
@@ -113,6 +113,14 @@ int main(){
     auto empty=tr::query(old,blocked);CHECK(empty.batch&&empty.batch->candidates().empty());
     auto clear=makeStore(10,false);auto full=tr::query(clear->read(),q);
     CHECK(full.batch&&positions(*full.batch)==expected(false,false,-8,7));
+    auto rational=makeStore(20,true,1,6,2);auto rationalQuery=tr::query(rational->read(),q);
+    CHECK(rationalQuery.batch&&positions(*rationalQuery.batch)==expected(false,true,-8,7));
+    auto underside=q;underside.area.minZ2=-2;underside.area.maxZ2=-2;
+    auto u=tr::query(old,underside);CHECK(u.batch&&u.batch->candidates().empty());
+    auto thin=f6::Spec{};thin.shape=f6::Shape::Thin;
+    auto thinStore=f6::makeStore(thin,f6::registry());
+    auto thinResult=tr::query(thinStore->read(),q);
+    CHECK(thinResult.batch&&thinResult.batch->candidates().empty()); // 20cm ceiling gap, 60cm diameter
     auto diag=f6::Spec{};diag.shape=f6::Shape::Diagonal;diag.diagonal=9;
     auto diagonal=f6::makeStore(diag,f6::registry());
     auto dq=request(-5,5);dq.area.minZ2=-2;dq.area.maxZ2=4;dq.owners=f6::owners();
@@ -131,6 +139,9 @@ int main(){
     bad=q;bad.owners.push_back(bad.owners.front());failure(tr::query(old,bad),tr::Status::Invalid);
     bad=q;bad.context.origin.radius=0;failure(tr::query(old,bad),tr::Status::StaleContext);
     bad=q;bad.expiresAt=100;failure(tr::query(old,bad),tr::Status::BudgetExceeded);
+    bad=q;bad.context.origin={{-1,-1},1,0};bad.owners={{-1,-1}};
+    bad.area={47,61,64,64};
+    failure(tr::query(old,bad),tr::Status::StaleContext); // clearance extends beyond local origin range
     auto tiny=makeStore(1);failure(tr::query(tiny->read(),q),tr::Status::MissingHalo);
     tr::Budget budget;budget.owners=1;failure(tr::query(old,q,budget),tr::Status::BudgetExceeded);
     budget={};budget.runs=1;failure(tr::query(old,q,budget),tr::Status::BudgetExceeded);
@@ -168,36 +179,56 @@ int main(){
     CHECK(tr::validateInActionGeometry(batch,left,different->read(),active)==tr::Status::LostHandle);
 
     OwnerGate gate;gate.active=old;
-    CHECK(tr::validateLive(batch,left,old,q.context,gate,true)==tr::Status::GeometryOnly);
-    gate.corrupt=true;CHECK(tr::validateLive(batch,left,old,active,gate,false)==tr::Status::OwnerRejected);
+    CHECK(tr::validateFieldOwner(batch,left,old,q.context,gate,true)==tr::Status::GeometryOnly);
+    gate.corrupt=true;CHECK(tr::validateFieldOwner(batch,left,old,active,gate,false)==tr::Status::OwnerRejected);
     gate.corrupt=false;
+    size_t gameplayCalls=0;
+    auto decision=tr::GateDecision::Ready;
+    auto gameplayGate=[&](const tr::Root& current,const j::FeatureKey& key,const Run& descriptor){
+        ++gameplayCalls;Run r;
+        if(!gate.resolveFeature(current,key,r)||!tr::sameRun(r,descriptor))return tr::GateDecision::Rejected;
+        return decision;
+    };
+    CHECK(tr::validateGameplay(batch,left,old,q.context,true,gameplayGate)==tr::Status::GeometryOnly);
+    decision=tr::GateDecision::Pending;
+    CHECK(tr::validateGameplay(batch,left,old,active,false,gameplayGate)==tr::Status::GatePending);
+    decision=tr::GateDecision::Rejected;
+    CHECK(tr::validateGameplay(batch,left,old,active,false,gameplayGate)==tr::Status::OwnerRejected);
+    decision=tr::GateDecision::Ready;
     // Unaffected owner's full halo does not touch either edited chunk.
     auto rq=request(151,151);rq.owners={{2,-1}};
     auto remote=tr::query(old,rq);CHECK(remote.batch&&remote.batch->candidates().size()==1);
-    CHECK(tr::validateLive(*remote.batch,0,old,active,gate,false)==tr::Status::GeometryOnly);
+    CHECK(tr::validateFieldOwner(*remote.batch,0,old,active,gate,false)==tr::Status::GeometryOnly);
 
     std::vector<Edit> edits{{old->chunks().at({-1,-1})->stamp(),{{N-1,N-1,0}}},
                             {old->chunks().at({0,-1})->stamp(),{{0,N-1,0}}}};
     auto p=s->prepare(old,2,2,edits);CHECK(p.error==PublishError::None);
     auto next=p.prepared.preview();CHECK(next&&s->read()==old);
     auto nextctx=active;nextctx.tick=2;nextctx.job++;
-    CHECK(tr::validateLive(batch,left,old,active,gate,false)==tr::Status::GeometryOnly);
+    CHECK(tr::validateFieldOwner(batch,left,old,active,gate,false)==tr::Status::GeometryOnly);
     CHECK(tr::validateInActionGeometry(batch,left,next,nextctx)==tr::Status::LostHandle);
     CHECK(tr::validateInActionGeometry(batch,right,next,nextctx)==tr::Status::LostHandle);
-    CHECK(tr::validateLive(*remote.batch,0,next,nextctx,gate,false)==tr::Status::OwnerRejected);
+    CHECK(tr::validateFieldOwner(*remote.batch,0,next,nextctx,gate,false)==tr::Status::OwnerRejected);
     CHECK(s->commit(p.prepared,2)==PublishError::None);gate.active=s->read();
     CHECK(gate.active==next);
     CHECK(old->resolve(batch.candidates()[left].feature)); // retained historical read
     CHECK(!next->resolve(batch.candidates()[left].feature));
-    CHECK(tr::validateLive(batch,left,old,active,gate,false)==tr::Status::OwnerRejected);
-    CHECK(tr::validateLive(batch,left,next,nextctx,gate,false)==tr::Status::LostHandle);
-    CHECK(tr::validateLive(*remote.batch,0,next,nextctx,gate,false)==tr::Status::GeometryOnly);
+    CHECK(tr::validateFieldOwner(batch,left,old,active,gate,false)==tr::Status::OwnerRejected);
+    CHECK(tr::validateFieldOwner(batch,left,next,nextctx,gate,false)==tr::Status::LostHandle);
+    CHECK(tr::validateFieldOwner(*remote.batch,0,next,nextctx,gate,false)==tr::Status::GeometryOnly);
+    decision=tr::GateDecision::Pending;
+    const auto callsBeforeLoss=gameplayCalls;
+    CHECK(tr::validateGameplay(batch,left,next,nextctx,false,gameplayGate)==tr::Status::LostHandle);
+    CHECK(gameplayCalls==callsBeforeLoss); // lost at commit, even while display is gated
+    CHECK(tr::validateGameplay(*remote.batch,0,next,nextctx,false,gameplayGate)==tr::Status::GatePending);
+    decision=tr::GateDecision::Ready;
+    CHECK(tr::validateGameplay(*remote.batch,0,next,nextctx,false,gameplayGate)==tr::Status::GeometryOnly);
     auto nextStart=q;nextStart.context.tick=2;nextStart.context.job++;
     CHECK(tr::validateStartGeometry(*remote.batch,0,next,nextStart.context)==tr::Status::StaleContext);
     auto fresh=tr::query(next,nextStart);CHECK(fresh.batch&&positions(*fresh.batch)==expected(true,true,-8,7));
     CHECK(tr::validateInActionGeometry(batch,left,old,nextctx)==tr::Status::GeometryOnly); // historical, not live
     nextctx.tick=8;
-    CHECK(tr::validateLive(*remote.batch,0,next,nextctx,gate,false)==tr::Status::GeometryOnly); // expiry only at start
+    CHECK(tr::validateFieldOwner(*remote.batch,0,next,nextctx,gate,false)==tr::Status::GeometryOnly); // expiry only at start
 
     // F6 independent oracle supplies exact diagonal topology fixture; no broad F6 rerun.
     CHECK(diagonal->read()->transaction()==1);

@@ -49,12 +49,14 @@ struct Budget {
     }
 };
 enum class Status { GeometryOnly, Invalid, Unsupported, MissingHalo, BudgetExceeded,
-                    StaleContext, Expired, LostHandle, OwnerRejected };
+                    StaleContext, Expired, LostHandle, OwnerRejected, GatePending };
+enum class GateDecision { Ready, Pending, Rejected };
 struct Work {size_t owners=0,runs=0,probes=0,cellReads=0;};
 struct Candidate {
     FeatureRef feature;       // existing runtime-only retained contour identity
     j1::FeatureKey key;       // existing J1 full dependency identity, NOT a new wire schema
-    int64_t x2=0,z2=0;         // local support point, normal is (0,+1)
+    int64_t x2=0,z2=0;         // local support point
+    static constexpr int normalX=0,normalZ=1;
     // Static conservative standing AABB at this point was clear; full footprint supported.
     // No approach/exit sweep, montage, reach or action admission is asserted.
 };
@@ -118,6 +120,7 @@ struct QueryBuilder {
             return fail(Status::BudgetExceeded);
         const auto& cfg=root->config();
         const int64_t n=cfg.side;
+        const int64_t originExtent=int64_t(q.context.origin.radius)*n;
         // Exact conservative half-cell inflation, including rational cell scale.
         // Products fit int64 for the explicitly supported measured dimensions.
         const int64_t r2=ceilDivPositive(int64_t(q.context.profile.radiusCm)*2*cfg.cellCmDenominator,
@@ -171,6 +174,8 @@ struct QueryBuilder {
                     // Bound before looping (also checks very small cell size).
                     if(left-*bx< -n||right-*bx>2*n||z-1-*bz< -n||top-*bz>2*n)
                         return fail(Status::MissingHalo);
+                    if(left< -originExtent||right>originExtent+n||z-1< -originExtent||top>originExtent+n)
+                        return fail(Status::StaleContext);
                     bool clear=true;
                     for(int64_t cx=left;cx<right&&clear;++cx){
                         auto s=cell(cx,z-1);
@@ -240,11 +245,9 @@ inline Status validateStartGeometry(const Batch& batch,size_t index,const Root& 
     if(c.tick>batch.expiresAt())return Status::Expired;
     return validateDependency(batch,index,current,c);
 }
-// Live seam: the existing owner enforces exact *active* root on its owner thread.
-// Caller obtains current root/context from the single coordinator at tick boundary.
-// GeometryOnly is necessary but never sufficient for AST action admission.
-// Any non-GeometryOnly result during action is an explicit lost-dependency signal.
-inline Status validateLive(const Batch& batch,size_t index,const Root& current,const Context& c,
+// Diagnostic field-owner check, NOT sufficient for real gameplay: does not
+// attest the physics/render/NP gate. Native D8 must use validateGameplay below.
+inline Status validateFieldOwner(const Batch& batch,size_t index,const Root& current,const Context& c,
                            const j1::IFieldOwner& owner,bool starting){
     const auto result=starting?validateStartGeometry(batch,index,current,c):
         validateInActionGeometry(batch,index,current,c);
@@ -255,5 +258,27 @@ inline Status validateLive(const Batch& batch,size_t index,const Root& current,c
     if(!expected||!owner.resolveFeature(current,candidate.key,resolved)||!sameRun(*expected,resolved))
         return Status::OwnerRejected;
     return Status::GeometryOnly;
+}
+// The integrator binds the EXISTING gameplay gate to the exact current bundle.
+// Callback receives the exact root, existing J1 key and full descriptor.
+// Host: JointRuntime::support(key, current ActiveBundle); client: verified
+// local field/geometry closure and existing replica interactive/NP gate.
+// No owner pointer is exposed. Pending publication/presentation is not loss:
+// do not advance or admit the action while gated. An invalidated dependency
+// takes precedence over pending (affected handles are lost at cutover).
+// GeometryOnly is still NOT actual AST action admission.
+template<class GameplayGate>
+Status validateGameplay(const Batch& batch,size_t index,const Root& current,const Context& c,
+                        bool starting,GameplayGate&& gate){
+    const auto result=starting?validateStartGeometry(batch,index,current,c):
+        validateInActionGeometry(batch,index,current,c);
+    if(result!=Status::GeometryOnly)return result;
+    const auto& candidate=batch.candidates()[index];
+    const auto* expected=current->resolve(candidate.feature);
+    if(!expected)return Status::LostHandle;
+    const auto decision=gate(current,candidate.key,*expected);
+    if(decision==GateDecision::Ready)return Status::GeometryOnly;
+    if(decision==GateDecision::Pending)return Status::GatePending;
+    return Status::OwnerRejected;
 }
 } // namespace pwg::field::traversal
