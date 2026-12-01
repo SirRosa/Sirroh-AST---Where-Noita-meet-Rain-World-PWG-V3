@@ -1,0 +1,27 @@
+name: J1 D4 native transaction with controlled owner doubles
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths: ['Tools/GP-020/D/JointBoundary/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h', '.github/workflows/j1-d4-joint-boundary.yml']
+permissions:
+  contents: read
+jobs:
+  boundary:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-020/D/JointBoundary -B joint-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build joint-build --config Debug --target jointboundary --parallel 2
+      - run: ctest --test-dir joint-build -C Debug -V
