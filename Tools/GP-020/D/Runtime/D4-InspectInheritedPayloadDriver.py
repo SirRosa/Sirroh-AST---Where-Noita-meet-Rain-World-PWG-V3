@@ -3,7 +3,7 @@ from pathlib import Path
 import os,sys,stat,subprocess,hashlib,json
 P=Path(r"D:\0 Sirro\Unreal Projects\AST_V1_18")
 B=Path(__file__).parent
-R=B/"20261201-GP020D4-InheritedPayload01"
+R=B/"20261201-GP020D4-InheritedPayload02"
 prior=B/"20261201-GP020D4-RemoteMotion01"
 def safe(p):
     assert all(not q.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT for q in (p,*p.parents) if q.exists()),str(p)
@@ -30,7 +30,7 @@ meta_before={k:sha(P/k) for k in base["meta"] if (P/k).is_file()}
 assert meta_before==base["meta"],"metadata preflight drift"
 print("PREFLIGHT C66 SAVE3 SHARED6 META705 ASSETS3",flush=True)
 script=B/"D4-InspectInheritedPayload.py"
-assert subprocess.check_output(["git","hash-object","--no-filters",str(script)],text=True).strip()=="a7397ebc25ecfeff99efde4e2dce86437b8f0e99"
+assert subprocess.check_output(["git","hash-object","--no-filters",str(script)],text=True).strip()=="ba6e70b70bd8d8fe7ab3d19fd40d51a9274f18d1"
 R.mkdir()
 root=R/"inspection-userdir";root.mkdir()
 env=dict(os.environ,GP020_EXPECTED_SAVED=str(root/"Saved"),GP020_RESULT=str(R))
