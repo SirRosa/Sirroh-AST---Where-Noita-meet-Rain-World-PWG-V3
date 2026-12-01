@@ -1,7 +1,7 @@
 name: J3 native join prerequisite review
 on:
   push:
-    branches: [work/gp-030-gp020-f23]
+    branches: [work/gp-030-gp020-f23, work/gp020-d7-nativeguard-r02]
     paths:
       - 'Tools/GP-020/D/J3Join/**'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl'
