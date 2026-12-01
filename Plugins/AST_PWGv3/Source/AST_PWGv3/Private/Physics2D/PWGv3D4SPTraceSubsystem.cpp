@@ -175,6 +175,7 @@ void UPWGv3D4SPTraceSubsystem::TryStartupGate()
            OriginalBuffer!=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4SPBuffer50Probe"))?50:100)||!SetStartupBuffer(MAX_int32)){
             bGateDone=true;
             UE_LOG(LogGP020D4SPTrace,Error,TEXT("GP020D4_SPGATE phase=refused reason=not_pristine_startup"));
+            if(BoundedEnabled())FailBounded(d32::sp::Fault::UnexpectedCursorOrConfig);
             return;
         }
         bGateArmed=true;
