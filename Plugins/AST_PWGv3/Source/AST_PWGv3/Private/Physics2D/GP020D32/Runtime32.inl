@@ -638,6 +638,142 @@ EPWGv3D32PredictResult PredictPersistent32(d32::PredictionDomain& Domain,UMoverC
     return Seed.Valid()?Result::Solved:Result::Rejected;
 }
 }
+// The only local J3 predicted world belongs to the actual autonomous pawn.
+// Server membership is admitted independently of the NP physics payload and
+// checked against real replicated PlayerStates and capsule descriptors.
+struct FPWGv3J3Client {
+    using Result=EPWGv3D32PredictResult;
+    using Roster=d32::terrain::j3::Roster;
+    const FPWGv3J3Admission Admission;
+    TWeakObjectPtr<APWGv3SandboxController> Owner;
+    TWeakObjectPtr<APawn> LocalPawn;
+    std::unique_ptr<PWGv3J3UE::FReplica> Replica;
+    uint64_t AckedSerial=0,RequestedResyncSerial=0;
+    bool bClosed=false;
+    static std::optional<Roster> Describe(APWGv3SandboxController& PC,const FPWGv3J3Admission& A){
+        const auto* GS=PC.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+        const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
+        if(!A.Valid()||PC.GetNetMode()!=NM_Client||!PC.IsLocalController()||
+           !GS||!GS->bFixtureReady||GS->bPersistenceEnabled||GS->PlayerArray.Num()!=2||
+           int64(GS->ReadyEpoch)+1!=A.Epoch||GS->EffectiveSeed!=A.Seed||
+           !PS||PS->GetPlayerId()!=A.Recipient||PS->ConnectionId.IsEmpty()||!PC.GetPawn()||
+           PC.GetPawn()!=PS->GetPawn()||PC.GetPawn()->GetController()!=&PC||
+           PC.GetPawn()->GetLocalRole()!=ROLE_AutonomousProxy)return {};
+        int32 WorldId=0,B=0,T=0,H=0;
+        if(!FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId!=A.World||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),B)||B!=A.Bottom||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorThickness="),T)||T!=A.Thickness||
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),H)||H!=A.Half)return {};
+        Roster R{};
+        for(int32 I=0;I<2;++I){
+            const auto& X=I?A.Second:A.First;
+            const APWGv3SandboxPlayerState* Member=nullptr;
+            for(const auto& P:GS->PlayerArray)if(P&&P->GetPlayerId()==X.Player){if(Member)return {};Member=Cast<APWGv3SandboxPlayerState>(P.Get());}
+            auto* Pawn=Member?Member->GetPawn():nullptr;
+            const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+            const auto* Mover=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
+            if(!Member||Member->PawnEpoch!=X.Generation||Member->ConnectionId.IsEmpty()||!Pawn||!Capsule||!Mover||
+               Capsule->IsSimulatingPhysics()||!FMath::IsNearlyEqual(Capsule->GetScaledCapsuleRadius(),X.Radius,.01f)||
+               !FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),X.Half,.01f)||X.Mass!=80.f||
+               (X.Player==A.Recipient?(Pawn!=PC.GetPawn()||!PWGv3PhysicsRuntime::IsInstalled(*Mover)):Pawn==PC.GetPawn()))return {};
+            R[size_t(I)]={uint64_t(X.Player),uint64_t(X.Generation),{uint64_t(A.Epoch),uint64_t(X.Capsule)},X.Radius,X.Half,X.Mass};
+        }
+        return R;
+    }
+    FPWGv3J3Client(APWGv3DynamicPlayground& World,APWGv3SandboxController& PC,FPWGv3J3Admission A):
+        Admission(std::move(A)),Owner(&PC),LocalPawn(PC.GetPawn()){
+        if(!Describe(PC,Admission))throw std::invalid_argument("J3 actual client roster");
+        namespace F=pwg::field;namespace C=d32::terrain::j3;
+        F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;
+        Config.seed=uint64_t(uint32(Admission.Seed));Config.side=128;Config.cellCmNumerator=10;
+        auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+        C::TransferId Channel{uint64_t(Admission.World),uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),uint64_t(M.Player),uint64_t(M.Generation),0,0};
+        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2}};
+        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom),uint16_t(Admission.Thickness),uint16_t(Admission.Half));
+    }
+    std::optional<Roster> CurrentRoster()const{
+        auto* PC=Owner.Get();
+        return !bClosed&&PC&&LocalPawn.IsValid()&&PC->GetPawn()==LocalPawn.Get()?Describe(*PC,Admission):std::nullopt;
+    }
+    bool Interactive()const{return Replica&&Replica->Interactive()&&bool(CurrentRoster());}
+    bool RequestResync(){
+        auto* PC=Owner.Get();const auto S=Replica->Serial();
+        if(!PC||!S||S==RequestedResyncSerial||S>uint64_t(MAX_int64))return false;
+        RequestedResyncSerial=S;Replica->PermitSnapshot();PC->ServerJ3Resync(int64(S));return true;
+    }
+    bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+        namespace C=d32::terrain::j3;
+        const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+        if(Owner.Get()!=&PC||!CurrentRoster()||!Replica->Healthy()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||
+           P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation)return false;
+        C::PartHeader H{{uint64_t(P.World),uint64_t(P.Epoch),uint64_t(P.Epoch),uint64_t(P.Recipient),uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},
+            uint32_t(P.Total),P.Index,P.Count,{}};
+        std::copy_n(P.Digest.GetData(),32,H.digest.begin());
+        const auto S=Replica->Part(H,std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
+        if(S==C::PartStatus::Pending||S==C::PartStatus::Complete||S==C::PartStatus::Duplicate){
+            PC.ServerJ3PartAck(P.Serial,P.Index);return true;
+        }
+        return RequestResync();
+    }
+    bool Pump(){
+        auto R=CurrentRoster();auto* PC=Owner.Get();
+        if(!R||!PC||!Replica->Healthy()){bClosed=true;return false;}
+        using J=pwg::j1::Code;
+        const auto C=Replica->Pump(*R);
+        if(C==J::Poisoned){bClosed=true;return false;}
+        if(C!=J::Ok&&C!=J::Pending&&C!=J::NotReady)return RequestResync();
+        const auto S=Replica->InstalledSerial();auto Bound=Replica->Bound();
+        if(S&&S>AckedSerial&&Bound){
+            AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));
+            UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_INSTALLED tx=%llu geometry=%llu activation=%llu serial=%llu"),
+                (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Bound->id.content.geometryRevision,
+                (unsigned long long)Bound->id.activationTick,(unsigned long long)S);
+        }
+        return true;
+    }
+    Result Predict(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
+        auto roster=CurrentRoster();
+        auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+        const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(!roster||!C||!Sync||M.GetOwner()!=LocalPawn.Get()||Prior.ProtocolVersion!=3||
+           Prior.Epoch!=Admission.Epoch||Params.TimeStep.StepMs!=16.)return Result::Rejected;
+        const auto bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
+        // Feed authentic NP receipts while waiting for the field, before any
+        // frame/pose checks for speculative motion. Never trust local history.
+        if(Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
+        if(!Replica->Interactive()||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+           Prior.LocalResyncTicks>0)return Result::AwaitAuthority;
+        const auto Packet=d32::wire::decode(bytes);if(!Packet)return Result::Rejected;
+        const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
+        const auto& ownMember=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+        if(Own.id!=uint64_t(ownMember.Capsule))return Result::Rejected;
+        const auto Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
+        if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||
+           !Pos.Equals(C->GetComponentLocation(),.1))return Result::Rejected;
+        const auto body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
+        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1))return Result::AwaitAuthority;
+        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)||
+           !Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
+        const auto* Next=Replica->Gameplay(*roster);
+        if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
+        const auto own=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==Own;});
+        if(own==Next->bodies.end())return Result::Rejected;
+        const auto G=Replica->Ground(Own,*roster);const auto Pose=own->pose;
+        R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
+        if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Next->revision)};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
+        R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
+        R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(Sync->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
+        R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
+        R.Substeps=4;R.Revision=int32(Next->revision);R.bReady=true;
+        const auto Encoded=d32::wire::encode({Packet->geometry,*Next});if(!Encoded)return Result::Rejected;
+        Seed=Prior;Seed.Frame=int32(Next->frame);Seed.bAuthorityBundle=false;Seed.LocalResyncTicks=0;Seed.bColdReseed=false;
+        Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
+        Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
+        Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+        return Seed.Valid()?Result::Solved:Result::Rejected;
+    }
+};
 struct FPWGv3D32Prediction{
     d32::PredictionDomain Domain;
     TWeakObjectPtr<APawn> LocalPawn;
