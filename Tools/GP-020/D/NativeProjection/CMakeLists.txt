@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(gp020nativeprojection LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_executable(nativeprojection descriptor.cpp)
+target_include_directories(nativeprojection PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../../Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native")
+enable_testing()
+add_test(NAME nativeprojection COMMAND nativeprojection)

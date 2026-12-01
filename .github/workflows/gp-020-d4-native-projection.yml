@@ -1,0 +1,20 @@
+name: GP-020-D4 native projection
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/NativeProjection/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/**', '.github/workflows/gp-020-d4-native-projection.yml']
+permissions:
+  contents: read
+jobs:
+  projection:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/NativeProjection -B projection-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build projection-build --config Release --target nativeprojection --parallel 2
+      - run: ctest --test-dir projection-build -C Release -V
