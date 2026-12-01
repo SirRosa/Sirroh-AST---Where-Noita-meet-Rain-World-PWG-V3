@@ -617,7 +617,9 @@ static void nativeJoinOwner(){
           !owner.reserve(V{epoch,rp,3,{3}},h,t));
     check("destroyed exact controller revokes both identity layers, then one native retirement",
           owner.disconnectController({20,false})&&!owner.gameplayIdentity(*oldId,r,h)&&!owner.connectionForController({20,false})&&
-          f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+          owner.finishDeparture(h,{})==c::DepartureStatus::Waiting&&m.phase()==Phase::Departing&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::Inactive);
     check("denied proof cannot become valid after original remote departure",
           !owner.reserve(V{epoch,rp,3,{3}},h,t)&&!owner.reserve(V{epoch,{1,3},4,{4}},h,t)&&
           !owner.reserve(V{epoch,rp,4,{4}},h,t));
@@ -744,7 +746,7 @@ static void nativeJoinOwner(){
           !owner.gameplayIdentity(*oldId,r,h)&&!owner.disconnectController({20,false}));
     check("active successor disconnect preserves sole host and field",
           owner.disconnectController({80,false})&&!owner.gameplayIdentity(res->connection,next,h)&&
-          f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({p.player,p.generation,p.capsule},singleton(f,m))&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
           f.runtime->bundle()->bound==expected->bound);
     res=owner.reserve(V{epoch,rp,9,{9}},h,t+seconds(41));
     check("pending native attempt can expire after admission",res&&res->generation==old.generation+4);
@@ -754,12 +756,16 @@ static void nativeJoinOwner(){
           expected&&owner.admit(res->connection,late,h,singleton(f,m),*expected,shape,f.ev,t+seconds(70))==JR::Admitted&&f.step(1));
     check("timeout retires dormant key and closes exact native row",
           owner.expire(h,t+seconds(71))==c::PeerExpiry::Retiring&&!owner.connectionForController(late.controller)&&
-          !owner.gameplayIdentity(res->connection,late,h)&&f.step(1)&&m.finish(*f.clock,*f.runtime)&&!f.w.valid(shape.key));
+          !owner.gameplayIdentity(res->connection,late,h)&&owner.finishDeparture(h,{})==c::DepartureStatus::Waiting&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&!f.w.valid(shape.key));
     check("timeout tombstone and stale proof cannot reopen original connection",
           !owner.reserve(V{epoch,rp,10,{9}},h,t+seconds(72))&&!owner.disconnectController({90,false}));
+    auto fresh=owner.reserve(V{epoch,rp,11,{11}},h,t+seconds(73));
+    check("cancelled dormant retirement releases original ledger for next generation",
+          fresh&&fresh->generation==old.generation+5&&owner.disconnectConnection(fresh->connection,{11})&&m.phase()==Phase::HostOnly);
     check("exact dead host callback closes sole owner and permanently denies new admissions",
           owner.disconnectHostController({10,false})&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
-          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,11,{11}},h,t+seconds(73))&&
+          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,12,{12}},h,t+seconds(74))&&
           !owner.disconnectHostController({10,false}));
 }
 
@@ -781,6 +787,37 @@ static void nativeHostLoss(){
 }
 
 
+static void nativeDepartureAndGenerationLimit(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;check("generation ceiling actual fixture",f.init()&&f.step(60));
+    auto pair=roster;pair[1].generation=c::ProjectionIdMax-1;
+    c::Membership m(pair[0],pair[1]);
+    c::RemovalAuthority gate(*f.runtime,pair,2,1,20);
+    const auto epoch=m.host().capsule.epoch;
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,gate,live(f,pair),V{epoch,{1,1},1,h.connection},h,
+                               V{epoch,{1,2},2,r.connection},r,8);
+    const auto t=steady_clock::now();
+    check("exact departure boundary only, early poll does not poison",
+          owner.disconnectController(r.controller)&&owner.finishDeparture(h,{})==c::DepartureStatus::Waiting&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    auto last=owner.reserve(V{epoch,{1,2},3,{3}},h,t);
+    check("last representable generation is allocated by sole binding",
+          last&&last->generation==c::ProjectionIdMax&&owner.disconnectConnection(last->connection,{3}));
+    check("logical generation exhaustion refuses without wrap or host loss",
+          !owner.reserve(V{epoch,{1,2},4,{4}},h,t)&&!owner.reserve(V{epoch,{1,2},5,{5}},h,t)&&
+          m.phase()==Phase::HostOnly&&owner.pollHost(h)&&f.step(1));
+    Fixture bad;check("invalid departure ledger actual fixture",bad.init()&&bad.step(60));
+    c::Membership bm(roster[0],roster[1]);
+    c::RemovalAuthority bg(*bad.runtime,roster,2,1,20);
+    c::NativeJoinOwner<O> failing(bm,*bad.runtime,*bad.clock,bg,live(bad,roster),V{epoch,{1,1},1,h.connection},h,
+                               V{epoch,{1,2},2,r.connection},r,4);
+    check("missing actual host-only registry on due boundary closes both layers",
+          failing.disconnectController(r.controller)&&bad.step(1)&&
+          failing.finishDeparture(h,{})==c::DepartureStatus::Poisoned&&bm.phase()==Phase::Closed&&
+          !bad.runtime->healthy()&&!failing.reserve(V{epoch,{1,2},3,{3}},h,t));
+}
 static void admissionProjectionLimits(){
     using O=TestNativeObject;
     const c::RemovalIdentity h{256,1,{9,1}},r{257,2,{9,2}};
@@ -830,4 +867,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeDepartureAndGenerationLimit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}

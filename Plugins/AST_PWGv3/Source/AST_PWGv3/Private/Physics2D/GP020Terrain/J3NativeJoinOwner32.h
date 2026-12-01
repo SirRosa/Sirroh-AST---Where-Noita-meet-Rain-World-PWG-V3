@@ -111,6 +111,13 @@ public:
     bool disconnectConnection(const PeerConnection& id,const Handle& exactChannel){
         return !closed_&&remote_&&remote_->id==id&&remote_->channel==exactChannel&&disconnectCurrent();
     }
+    DepartureStatus finishDeparture(const Objects& actualHost,topology::Registry canonical){
+        if(!pollHost(actualHost))return DepartureStatus::Poisoned;
+        if(remote_)return DepartureStatus::Inactive;
+        const auto result=binding_->finishDeparture(std::move(canonical));
+        if(result==DepartureStatus::Poisoned)poison();
+        return result;
+    }
     // Admission burns a generation only via existing PeerBinding. Failed
     // logical reservation closes the just-created native row immediately.
     std::optional<Reservation> reserve(const Proof& proof,const Objects& actualHost,Clock::time_point now=Clock::now()){

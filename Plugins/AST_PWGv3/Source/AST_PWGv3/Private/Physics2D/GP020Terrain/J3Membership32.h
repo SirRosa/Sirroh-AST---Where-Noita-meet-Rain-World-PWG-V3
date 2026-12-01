@@ -30,6 +30,9 @@ public:
         phase_=MembershipPhase::Pair;
     }
     MembershipPhase phase()const noexcept{return phase_;}
+    std::optional<uint64_t> departureFrame()const noexcept{
+        return phase_==MembershipPhase::Departing?std::optional<uint64_t>(before_):std::nullopt;
+    }
     const Participant& host()const noexcept{return host_;}
     const Participant& remote()const noexcept{return remote_;}
     bool isHost(uint64_t player,uint64_t generation,Key key)const noexcept{

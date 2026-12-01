@@ -8,6 +8,7 @@
 #include "J3PeerIdentity32.h"
 namespace d32::terrain::j3 {
 enum class PeerExpiry{Inactive,Waiting,ReservationExpired,Retiring,Poisoned};
+enum class DepartureStatus{Inactive,Waiting,HostOnly,Poisoned};
 class PeerBinding final{
     using Clock=std::chrono::steady_clock;
     Membership& membership_;
@@ -103,11 +104,29 @@ public:
         if(!membership_.begin(clock_,runtime_,id.player,id.generation,id.capsule))return false;
         active_.reset();return true;
     }
+    // Owner completes at the ONE observed native boundary. No clock step
+    // is performed here. Before it, wait without mutating membership or the
+    // ledger. After it, both must agree before the next reservation.
+    DepartureStatus finishDeparture(topology::Registry registry){
+        const auto start=membership_.departureFrame();
+        if(!start)return DepartureStatus::Inactive;
+        auto fail=[&](){membership_.close();runtime_.stop();return DepartureStatus::Poisoned;};
+        if(!runtimeValid()||active_||pending_||clock_.tick()<*start||*start==UINT64_MAX)return fail();
+        if(clock_.tick()==*start)return DepartureStatus::Waiting;
+        const auto retired=membership_.remote();
+        if(!membership_.finish(clock_,runtime_))return fail();
+        const bool ledger=removal_.retired_?
+            removal_.finishCancelledJoin(retired,std::move(registry)):
+            removal_.retire(identity(retired),std::move(registry));
+        if(!ledger)return fail();
+        return DepartureStatus::HostOnly;
+    }
     // Reservation cannot create a native body or grant any gameplay rights.
     // It burns a fresh logical generation even if possession never completes.
     // No pending or retired connection may be reused, including cancelled ones.
     std::optional<uint64_t> reserve(const PeerConnection& actual,Clock::time_point now=Clock::now()){
         if(!runtimeValid()||membership_.phase()!=MembershipPhase::HostOnly||active_||pending_||
+           removal_.closed_||!removal_.retired_||removal_.joining_||
            !actual.valid()||actual.epoch!=epoch_||actual.principal!=principal_||
            actual.incarnation<=connectionHigh_||runtime_.authorityWorld()->valid(membership_.remote().capsule))return {};
         const auto high=std::max(generationHigh_,membership_.remote().generation);

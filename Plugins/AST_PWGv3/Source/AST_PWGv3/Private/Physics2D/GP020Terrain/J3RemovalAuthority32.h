@@ -54,6 +54,21 @@ class RemovalAuthority final {
            incoming.capsule.epoch!=old.capsule.epoch||incoming.capsule.id<=w->highWater())return false;
         joining_=incoming;return true;
     }
+    // Cancelled dormant join never owned the ledger slot. Confirm the
+    // exact retired body and host-only topology; keep original tombstone,
+    // host nonce/cooldown and global request high-water.
+    bool finishCancelledJoin(const Participant& cancelled,topology::Registry registry){
+        if(closed_||!retired_||!joining_||!runtime_.healthy()||
+           joining_->player!=cancelled.player||joining_->generation!=cancelled.generation||joining_->capsule!=cancelled.capsule)return false;
+        const auto& old=roster_[*retired_];const auto& host=roster_[1-*retired_];
+        const auto* w=runtime_.authorityWorld();
+        if(!w||w->valid(cancelled.capsule)||w->valid(old.capsule)||!w->bindingValid(host.capsule)||
+           cancelled.player!=old.player||cancelled.generation<=old.generation)return false;
+        auto receipt=runtime_.capture(std::move(registry),host.player);
+        if(!receipt||!matchesParticipants(receipt->seed,std::span<const Participant>(&host,1),host.player))return false;
+        refresh();if(closed_)return false;
+        joining_.reset();return true;
+    }
     // Only the owner-side join finalizer can rebind the retired slot.
     // Keep host nonce/cooldown and global request high-water, never construct
     // a new removal authority over already committed terrain.
