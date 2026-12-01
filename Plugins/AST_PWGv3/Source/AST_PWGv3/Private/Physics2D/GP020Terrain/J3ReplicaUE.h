@@ -1,0 +1,132 @@
+// UE game-thread client adapter. D-owned. No worker touches UObject or
+// solver. The owning controller must supply authenticated recipient/generation,
+// current roster and NP authority receipt; no activation until wired.
+#pragma once
+#include "J3ReplicaDomain32.h"
+#include "J3FieldFraming32.h"
+#include "J2ViewportUE.h"
+#include "WorldField/PWGv3J1RenderUE.h"
+#include <atomic>
+namespace PWGv3J3UE {
+namespace C=d32::terrain::j3;namespace F=pwg::field::a2;namespace J=pwg::j1;
+class FReplica final {
+    using Codec=F::J3FieldCodec;
+    using Clock=std::chrono::steady_clock;
+    const C::TransferId Channel;
+    const F::j3wire::Identity Identity;
+    C::FieldAssembler Assembly;
+    std::unique_ptr<C::ClientReplica> Domain;
+    std::unique_ptr<TPWGv3TerrainViewportProbe<C::ClientReplica>> Viewport;
+    struct Mailbox {std::atomic<bool> done{false};Codec::Decoded result;};
+    std::shared_ptr<Mailbox> Work;
+    Codec::Lease Verified;
+    C::TransferId Transfer;
+    d32::wire::Bytes Latest;
+    uint64_t LatestFrame=0,LatestTx=0;
+    Clock::time_point Deadline{};
+    bool bClosed=false,bSnapshot=true;
+    void Close()noexcept{bClosed=true;if(Domain)Domain->suspend();Verified={};Latest.clear();}
+public:
+    FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
+             uint16_t Bottom,uint16_t Thickness,uint16_t Half):
+        Channel(ChannelId),Identity(std::move(Id)),Assembly(ChannelId){
+        if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
+           !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
+           Channel.world!=Identity.config.world||Channel.fieldEpoch!=Identity.fieldEpoch||Channel.domainEpoch!=Identity.domainEpoch)
+            throw std::invalid_argument("J3 replica channel");
+        if(!Owner.GetRootComponent()){
+            auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
+            if(!Root)throw std::runtime_error("J3 replica scene root");
+            Owner.SetRootComponent(Root);Owner.AddInstanceComponent(Root);Root->RegisterComponent();
+        }
+        using Probe=TPWGv3TerrainViewportProbe<C::ClientReplica>;
+        if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
+        auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner);
+        if(!Renderer)throw std::runtime_error("J3 replica renderer");
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer));
+        Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
+    }
+    bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
+    bool Interactive()const noexcept{return Healthy()&&!Work&&!Verified&&Domain->interactive();}
+    // Called only for authenticated authority NP history (never local output).
+    bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!IsInGameThread()||!Healthy())return false;
+        auto p=d32::wire::decode(Bytes);
+        if(!p||p->geometry.world!=Channel.world||p->geometry.fieldEpoch!=Channel.fieldEpoch||
+           p->seed.epoch!=Channel.domainEpoch||!C::matchesRoster(p->seed,Roster,Channel.player)||
+           p->seed.frame<LatestFrame||p->geometry.transaction<LatestTx)return false;
+        if(p->seed.frame==LatestFrame&&LatestFrame&&
+           (Latest.size()!=Bytes.size()||!std::equal(Bytes.begin(),Bytes.end(),Latest.begin())))return false;
+        Latest.assign(Bytes.begin(),Bytes.end());LatestFrame=p->seed.frame;LatestTx=p->geometry.transaction;
+        if(!Domain->committedBound()||Domain->committedBound()->id.content.nextTx!=LatestTx)Domain->suspend();
+        return true;
+    }
+    // Complete bounded message only; one immutable decode job. On error
+    // require explicit snapshot on a new transfer serial. Do not start a
+    // replacement worker until the earlier one actually finished.
+    C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes){
+        using S=C::PartStatus;
+        if(!IsInGameThread()||!Healthy())return S::Rejected;
+        if(Work||Verified||Domain->busy())return S::Busy;
+        auto status=Assembly.accept(Header,Bytes);
+        if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
+        if(status!=S::Complete)return status;
+        auto payload=Assembly.take();if(!payload)return S::Rejected;
+        auto inspect=Domain->inspectField(*payload);
+        if(inspect==J::Code::DuplicateCommitted)return S::Duplicate;
+        if(inspect!=J::Code::Ok)return S::Rejected;
+        Domain->suspend();Transfer=Header.id;
+        const auto local=Domain->committedRoot();const bool full=bSnapshot;
+        auto mailbox=std::make_shared<Mailbox>();
+        auto dispatch=PWGv3J1UE::CreateDispatcher();
+        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full]()mutable{
+            try{mailbox->result=Codec::decode(data,id,local,full);}
+            catch(...){mailbox->result={F::j3wire::Status::Invalid,{}};}
+            mailbox->done.store(true,std::memory_order_release);
+        };
+        if(!dispatch||!dispatch(std::move(invoke))){bSnapshot=true;return S::Rejected;}
+        Work=std::move(mailbox);Deadline=Clock::now()+std::chrono::seconds(10);
+        return S::Complete;
+    }
+    bool NeedsSnapshot()const noexcept{return bSnapshot;}
+    void PermitSnapshot()noexcept{bSnapshot=true;Domain->suspend();}
+    J::Code Pump(const C::Roster& Roster){
+        if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
+        if(Assembly.expire()){bSnapshot=true;Domain->suspend();}
+        if(Work){
+            if(!Work->done.load(std::memory_order_acquire)){
+                if(Clock::now()>=Deadline){Close();return J::Code::Poisoned;}
+                return J::Code::Pending;
+            }
+            auto decoded=std::move(Work->result);Work.reset();
+            if(Clock::now()>=Deadline||decoded.status!=F::j3wire::Status::Ok||!decoded.value||
+               decoded.value->bound()->id.content.nextTx!=Transfer.transaction){bSnapshot=true;return J::Code::Stale;}
+            Verified=std::move(decoded.value);
+        }
+        if(Verified){
+            if(Clock::now()>=Deadline||LatestTx>Transfer.transaction){Verified={};bSnapshot=true;return J::Code::Stale;}
+            if(LatestTx!=Transfer.transaction)return J::Code::Pending;
+            auto stage=Domain->stage(Verified,Latest,Roster);
+            if(stage==J::Code::Busy)return J::Code::Pending;
+            Verified={};
+            if(stage!=J::Code::Pending){bSnapshot=true;return stage;}
+            bSnapshot=false;
+        }
+        auto result=Domain->pump(Roster);Viewport->Pump(*Domain);
+        if(result==J::Code::Poisoned){Close();return result;}
+        if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){bSnapshot=true;return result;}
+        return result;
+    }
+    C::Receive Reconcile(std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!Authority(Bytes,Roster)||!Interactive())return C::Receive::WaitingGeometry;
+        return Domain->receive(Bytes,Roster);
+    }
+    const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
+    bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
+    bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+        return Interactive()&&Domain->restore(Frame,Stamp,Roster);
+    }
+    d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+    J::BoundLease Bound()const noexcept{return Domain->committedBound();}
+};
+} // namespace PWGv3J3UE
