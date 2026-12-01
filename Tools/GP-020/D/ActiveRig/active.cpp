@@ -173,7 +173,7 @@ static bool receiptCase(EntryProfile profile){
     check("actual driven state still refuses passive authority receipt",!topology::AuthorityReceipt::capture(clock,reg,256));
     return !seed;
 }
-static bool fieldRecovery(){
+static bool fieldRecovery(bool falling){
     namespace f=pwg::field;
     f::Config cfg;cfg.world=1;cfg.generatorVersion=1;cfg.side=128;cfg.cellCmNumerator=10;
     auto reg=f::Registry::create({{0,0,0,0,0,0,0,false},{1,1,1,1000,1,0,0,true}});
@@ -188,20 +188,33 @@ static bool fieldRecovery(){
     auto field=f::FieldStore::create(cfg,reg,std::move(chunks));if(!field)return false;
     World w(9,4,16*1024*1024,121);
     if(!w.capsule(k(1),{1280,105},30,80,80)||!w.capsule(k(2),{400,120},30,80,80)||
-       !w.circle(k(3),{1315,210},8,5)||!w.setPawn(k(1))||!w.setPawn(k(2)))return false;
+       !w.circle(k(3),{1315,falling?210.f:500.f},8,5)||!w.setPawn(k(1))||!w.setPawn(k(2)))return false;
     Session session(w,9,{k(1),k(2)});Coordinator clock(session,9,500);
     terrain::Boundary terrain(clock,*field,{{0,0},1,2});
     std::vector<Event> ev;
     auto init=field->prepare(field->read(),1,1,{},{{0,-1},{1,-1},{0,0},{1,0}});
     if(init.error!=f::PublishError::None||!terrain.install(init.prepared,1,ev)){std::cout<<"FIELD_RECOVERY initial install rejected\n";return false;}
+    // Separate the original knockdown case from entry at a physically
+    // supported pose. Do not change any clearance rule or move a live body.
+    if(!falling){
+        for(int i=0;i<25;++i)if(!clock.advance(clock.nextNative(),ev))return false;
+        if(!terrain.owns(w,w.ground(k(1)).support)){std::cout<<"FIELD_RECOVERY initial capsule not grounded\n";return false;}
+        std::cout<<"FIELD_RECOVERY supported capsule_z_cm="<<w.pose(k(1)).p.z<<"\n";
+    }
     RigBoundary rig(clock,256,1,k(1),&terrain);auto s=rig.member();
     if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::StandingFixture)){std::cout<<"FIELD_RECOVERY entry rejected\n";return false;}
     std::cout<<"FIELD_RECOVERY initial install and entry accepted\n";
     int contacts=0,clearRetries=0;bool blocked=false;
+    float minComZ=1000,peakAngle=0;ActiveSample active{};
     for(int i=0;i<240;++i){
-        if(!clock.advance(clock.nextNative(),ev))return false;
+        if(falling){if(!clock.advance(clock.nextNative(),ev))return false;}
+        else {
+            auto before=rig.member();if(!before||!rig.advanceActive(action(*before,0,0),true,ev,active))return false;
+        }
         auto now=rig.member();auto parts=rig.actual();if(!now||!parts)return false;
         auto mass=massState(*now,*parts);if(!mass)return false;
+        minComZ=std::min(minComZ,mass->center.z);
+        for(auto& part:*parts)peakAngle=std::max(peakAngle,std::abs(part.pose.angle));
         for(auto id:terrain.collisionKeys())contacts+=w.pair(now->links[0],id).points;
         auto prop=w.pose(k(3));
         if(!blocked&&prop.p.z>85&&prop.p.z<120){
@@ -223,6 +236,7 @@ static bool fieldRecovery(){
                 if(rig.recoverCapsule(now->stamp,true,.1,ev)||w.stateHash()!=h||w.historyCount()!=hist||rig.member()!=now||ev!=prior)return false;
                 continue;
             }
+            if(falling){std::cout<<"FIELD_RECOVERY knockdown unexpectedly became recoverable at tick "<<w.tick()<<"\n";return false;}
             check("current canonical occupancy accepts exact recovery candidate",clear);
             // Validate injected failure against a genuinely admissible plan;
             // subsequent successful normal call demonstrates native clearance.
@@ -237,7 +251,13 @@ static bool fieldRecovery(){
             return true;
         }
     }
-    std::cout<<"FIELD_RECOVERY bounded retry exhausted contacts="<<contacts<<" blocked="<<blocked<<" retries="<<clearRetries<<"\n";
+    std::cout<<"FIELD_RECOVERY bounded retry exhausted contacts="<<contacts<<" blocked="<<blocked<<" retries="<<clearRetries<<" min_com_z_cm="<<minComZ<<" peak_abs_angle_rad="<<peakAngle<<"\n";
+    // Original actual fall is a required negative: verify the body really
+    // became non-upright, remained grounded and repeatedly rejected recovery.
+    if(falling){
+        check("actual fallen rig refuses unsafe capsule through bounded retries",blocked&&contacts>0&&clearRetries>=100&&minComZ<40&&peakAngle>1);
+        return blocked&&contacts>0&&clearRetries>=100&&minComZ<40&&peakAngle>1;
+    }
     return false;
 }
 int main(){
@@ -256,6 +276,7 @@ int main(){
     check("ground scenario reached end",groundRecovery());
     check("legacy receipt scope reached end",receiptCase(EntryProfile::LegacyFixture));
     check("active receipt scope reached end",receiptCase(EntryProfile::StandingFixture));
-    check("canonical field recovery scenario reached end",fieldRecovery());
+    check("canonical field actual knockdown refusal reached end",fieldRecovery(true));
+    check("canonical field grounded active recovery reached end",fieldRecovery(false));
     std::cout<<"ACTIVE_RIG_RESULT "<<total-fail<<"/"<<total<<" PASS\n";return fail?1:0;
 }
