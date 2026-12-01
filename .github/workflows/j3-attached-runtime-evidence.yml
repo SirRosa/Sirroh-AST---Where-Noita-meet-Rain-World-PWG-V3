@@ -1,0 +1,21 @@
+name: J3 CP83 native attached evidence parser
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3AttachedRuntimeEvidence/**'
+      - '.github/workflows/j3-attached-runtime-evidence.yml'
+jobs:
+  evidence:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Synthetic parser controls (not native runtime)
+        working-directory: Tools/GP-020/D/J3AttachedRuntimeEvidence
+        run: python -I -B -c "import sys,unittest; sys.path.insert(0,'.'); s=unittest.defaultTestLoader.discover('.'); r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if r.wasSuccessful() else 1)"
