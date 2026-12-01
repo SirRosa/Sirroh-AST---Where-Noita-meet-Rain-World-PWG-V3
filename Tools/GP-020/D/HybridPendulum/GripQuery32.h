@@ -36,4 +36,29 @@ inline std::optional<GripObservation> observeGrip(const Descriptor& d,const topo
     if(!finite(position)||!finite(pointVelocity))return {};
     return GripObservation{requested,current,local,position,pointVelocity};
 }
+
+// Independent common-owner actor binding, never derive this from the
+// untrusted physics packet or the query target. Geometry only; actual AST
+// selection/trace/action authority remains the existing provider.
+struct GripActorWitness {uint64_t epoch=0,player=0,generation=0;Key capsule{};};
+struct GripSelectionReview {GripObservation grip;GripActorWitness actor;float capsuleDistanceCm=0;};
+inline std::optional<GripSelectionReview> reviewGripSelection(const Descriptor& d,const topology::Seed& seed,
+        const CommittedIdentity& current,topology::Assembly kind,const GripKey& requested,
+        const GripActorWitness& actual){
+    if(!actual.player||!actual.generation||actual.epoch!=current.epoch||actual.player!=current.recipient||
+       actual.capsule.epoch!=current.epoch||!actual.capsule.id)return {};
+    const auto member=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& m){return m.player==actual.player;});
+    if(member==seed.members.end()||member->generation!=actual.generation||member->capsule!=actual.capsule||member->rig)return {};
+    auto point=observeGrip(d,seed,current,kind,requested);
+    if(!point)return {};
+    const auto body=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& b){return b.key==actual.capsule;});
+    if(body==seed.bodies.end()||body->shape!=topology::Shape::Capsule)return {};
+    const float h=body->half.z-body->half.x;
+    const float nearestZ=std::clamp(point->position.z,body->pose.p.z-h,body->pose.p.z+h);
+    const float distance=std::max(0.f,std::hypot(point->position.x-body->pose.p.x,point->position.z-nearestZ)-body->half.x);
+    if(!std::isfinite(distance))return {};
+    // This is NOT a reach grant, line-of-sight test, collision query, held
+    // state, physical intent or release. No arbitrary default range.
+    return GripSelectionReview{*point,actual,distance};
+}
 }

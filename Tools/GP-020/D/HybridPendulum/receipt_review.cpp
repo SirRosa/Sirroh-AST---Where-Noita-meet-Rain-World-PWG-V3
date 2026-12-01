@@ -103,6 +103,32 @@ int main(){
     check("unknown semantic grip slot refused",!observeGrip(d,*now,expected,Assembly::HybridPendulum,wrongGrip));
     auto staleGrip=expected;--staleGrip.frame;
     check("old current-frame grip witness refused",!observeGrip(d,*now,staleGrip,Assembly::HybridPendulum,gripKey));
+    const auto hostReceipt=AuthorityReceipt::capture(clock,reg,256);
+    const GripActorWitness hostActor{9,256,1,k(2)},clientActor{9,257,1,k(3)};
+    auto hostGrip=hostReceipt?reviewGripSelection(d,*hostReceipt,id(*hostReceipt),Assembly::HybridPendulum,gripKey,hostActor):std::nullopt;
+    auto clientGrip=reviewGripSelection(d,*now,expected,Assembly::HybridPendulum,gripKey,clientActor);
+    check("both real portable actor bindings observe same committed semantic target",
+        hostGrip&&clientGrip&&nearXZ(hostGrip->grip.position,clientGrip->grip.position)&&
+        hostGrip->grip.identity.frame==clientGrip->grip.identity.frame);
+    auto nativeDistance=[&](const GripSelectionReview& q){
+        const auto n=w.nativeBody(q.actor.capsule);b2ShapeId shape{};
+        if(b2Body_GetShapes(n,&shape,1)!=1||b2Shape_GetType(shape)!=b2_capsuleShape)return 100000.f;
+        const auto cap=b2Shape_GetCapsule(shape);
+        const auto a=b2Body_GetWorldPoint(n,cap.center1),b=b2Body_GetWorldPoint(n,cap.center2);
+        const auto p=meters(q.grip.position),edge=b2Sub(b,a);
+        const auto len2=b2Dot(edge,edge);if(!(len2>0))return 100000.f;
+        const auto t=std::clamp(b2Dot(b2Sub(p,a),edge)/len2,0.f,1.f);
+        return 100*std::max(0.f,b2Length(b2Sub(p,b2MulAdd(a,t,edge)))-cap.radius);
+    };
+    check("both selection distances match actual Box2D capsule geometry",
+        hostGrip&&clientGrip&&nearScalar(nativeDistance(*hostGrip),hostGrip->capsuleDistanceCm,.01f)&&
+        nearScalar(nativeDistance(*clientGrip),clientGrip->capsuleDistanceCm,.01f));
+    if(hostGrip&&clientGrip)std::cout<<"actual_capsule_grip_distance_cm host="<<hostGrip->capsuleDistanceCm<<" client="<<clientGrip->capsuleDistanceCm<<"\n";
+    check("host actor cannot use client's recipient receipt",!reviewGripSelection(d,*now,expected,Assembly::HybridPendulum,gripKey,hostActor));
+    auto wrongActor=clientActor;++wrongActor.generation;
+    check("stale actual actor generation refused",!reviewGripSelection(d,*now,expected,Assembly::HybridPendulum,gripKey,wrongActor));
+    wrongActor=clientActor;wrongActor.capsule=k(2);
+    check("mismatched actual actor capsule refused",!reviewGripSelection(d,*now,expected,Assembly::HybridPendulum,gripKey,wrongActor));
     check("query observation leaves existing common world intact",w.stateHash()==hashBeforeGrip);
     auto h=session.hash();std::vector<uint64_t> hashes;
     check("existing Session journal exact 20-frame replay",session.correct(71,{k(2),0,0,false},&hashes)&&hashes.size()==20&&session.hash()==h);
