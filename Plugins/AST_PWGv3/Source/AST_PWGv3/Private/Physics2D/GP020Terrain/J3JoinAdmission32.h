@@ -5,12 +5,19 @@
 // Only portable changed-risk tests invoke this candidate.
 #pragma once
 #include "J3Membership32.h"
+#include "J3RemovalAuthority32.h"
 namespace d32::terrain::j3 {
 struct JoinExpectation {
     j::BoundLease bound;
     uint64_t frame=0,revision=0,high=0;
 };
 enum class JoinResult {Rejected,NativeRejected,Admitted,Poisoned};
+// Owner-side context obtained from an authenticated existing install ACK,
+// not a new client-asserted player/geometry/pose field or wire protocol.
+struct JoinInstallAck {
+    RemovalIdentity authenticated;
+    uint64_t serial=0,transaction=0;
+};
 class JoinAdmission final{
     // Conservative fixed J3 fixture clearance: require a half-centimetre
     // margin (the native penetration threshold) and known resident owners.
@@ -47,6 +54,20 @@ class JoinAdmission final{
         }
         return true;
     }
+    static std::optional<wire::Packet> currentPair(const Membership& m,const JointRuntime& runtime,const Coordinator& clock,topology::Registry registry){
+        if(m.phase_!=MembershipPhase::Joining||!m.joining_)return {};
+        const auto& pending=*m.joining_;const auto* w=runtime.authorityWorld();auto b=runtime.bundle();
+        if(!w||!b||!runtime.interactive()||runtime.busy()||!runtime.ownsClock(clock)||!clock.healthy()||
+           b->bound!=pending.bound||w->tick()!=clock.tick()||w->tick()<=pending.frame||
+           w->rev()!=pending.revision||w->highWater()!=pending.high||
+           !clock.admissionPending(pending.participant.capsule)||w->valid(m.remote_.capsule))return {};
+        const auto& used=clock.lastUsed();const auto key=pending.participant.capsule;
+        const auto it=std::find_if(used.begin(),used.end(),[&](const auto& u){return u.input.pawn==key;});
+        if(it==used.end()||!it->missing||it->input!=Input{key,0,0,false})return {};
+        auto receipt=runtime.capture(std::move(registry),pending.participant.player);
+        if(!receipt||!matchesRoster(receipt->seed,Roster{m.host_,pending.participant},pending.participant.player))return {};
+        return receipt;
+    }
 public:
     // The authoritative caller supplies exact actual actor identity/pose,
     // never a client-asserted transform. This prerequisite has no UE caller.
@@ -66,7 +87,7 @@ public:
                expected.high!=w->highWater()||clock.tick()!=w->tick()||
                !w->bindingValid(host.capsule)||w->valid(retired.capsule)||
                !incoming.player||!incoming.generation||incoming.player==host.player||
-               (incoming.player==retired.player&&incoming.generation<=retired.generation)||
+               incoming.player!=retired.player||incoming.generation<=retired.generation||
                incoming.capsule!=a.key||a.key.epoch!=host.capsule.epoch||
                expected.high>=UINT64_MAX-1||a.key.id!=expected.high+1||
                incoming.radius!=a.radius||incoming.half!=a.halfHeight||incoming.mass!=a.mass||
@@ -84,7 +105,7 @@ public:
     // across a step. Ordinary native join still rejects chains. Successful
     // callers must complete a coherent membership/NP handoff before exposing
     // gameplay; existing production fixed-member gates deliberately stay shut.
-    static JoinResult admitNativeBoundary(const Membership& membership,JointRuntime& runtime,Coordinator& clock,
+    static JoinResult admitNativeBoundary(Membership& membership,JointRuntime& runtime,Coordinator& clock,
             topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a,
             std::vector<Event>& events){
         if(!verify(membership,runtime,clock,std::move(registry),expected,incoming,a))return JoinResult::Rejected;
@@ -96,7 +117,52 @@ public:
            w->rev()<=expected.revision||w->highWater()!=a.key.id||runtime.bundle()->bound!=expected.bound){
             runtime.stop();return JoinResult::Poisoned;
         }
+        // Native existence is not permission to send movement. The common
+        // Coordinator marks this exact key dormant, and the old removal
+        // authority slot remains retired until finalize().
+        membership.joining_=Membership::PendingJoin{incoming,expected.bound,expected.frame,w->rev(),w->highWater()};
+        membership.phase_=MembershipPhase::Joining;
         return JoinResult::Admitted;
+    }
+    // Existing owner transport would use this exact common-frame packet
+    // alongside the full snapshot. This portable prerequisite has no UE RPC
+    // caller; one serial only here, resync policy remains a separate gate.
+    static std::optional<wire::Packet> offer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
+                                             topology::Registry registry,uint64_t serial){
+        if(!serial||!m.joining_||m.joining_->serial)return {};
+        auto receipt=currentPair(m,runtime,clock,std::move(registry));
+        if(!receipt)return {};
+        m.joining_->serial=serial;m.joining_->offeredFrame=receipt->seed.frame;return receipt;
+    }
+    // ACK is only authenticated owner-channel pacing evidence. The client
+    // still independently requires the measured display and fresh real NP
+    // alignment. Preserve the single existing removal ledger and high-water.
+    static bool finalize(Membership& m,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
+                         topology::Registry registry,const JoinInstallAck& ack){
+        if(!m.joining_||&removal.runtime_!=&runtime)return false;
+        const auto p=m.joining_->participant;const auto& id=ack.authenticated;
+        if(!m.joining_->serial||ack.serial!=m.joining_->serial||
+           ack.transaction!=m.joining_->bound->id.content.nextTx||
+           id.player!=p.player||id.generation!=p.generation||id.capsule!=p.capsule)return false;
+        auto actual=currentPair(m,runtime,clock,registry);
+        if(!actual||actual->seed.frame<m.joining_->offeredFrame)return false;
+        if(!removal.rebind(p,std::move(registry)))return false;
+        if(!clock.activateJoined(p.capsule)){
+            removal.closed_=true;m.close();runtime.stop();return false;
+        }
+        m.remote_=p;m.joining_.reset();m.phase_=MembershipPhase::Pair;return true;
+    }
+    // Cancellation before activation: retire the dormant native capsule on
+    // the same clock, preserve the old removal ledger and advance the logical
+    // generation tombstone even though this attempt never became interactive.
+    static bool cancel(Membership& m,JointRuntime& runtime,Coordinator& clock,const RemovalIdentity& id){
+        if(m.phase_!=MembershipPhase::Joining||!m.joining_||!runtime.ownsClock(clock))return false;
+        const auto p=m.joining_->participant;const auto* w=runtime.authorityWorld();
+        if(!w||!clock.healthy()||id.player!=p.player||id.generation!=p.generation||id.capsule!=p.capsule||
+           !clock.admissionPending(p.capsule)||!w->bindingValid(p.capsule)||!w->bindingValid(m.host_.capsule)||
+           !runtime.cancelForMembership()||!clock.queueRetire(p.capsule))return false;
+        m.before_=clock.tick();m.revision_=w->rev();m.high_=w->highWater();
+        m.remote_=p;m.joining_.reset();m.phase_=MembershipPhase::Departing;return true;
     }
 };
 }
