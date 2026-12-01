@@ -1,0 +1,24 @@
+name: GP-030 F5 isolated durability
+on:
+  push:
+    branches: [work/gp-030-b-f5]
+    paths:
+      - '.github/workflows/gp-030-f5.yml'
+      - 'Tools/GP-030/F5/**'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  durability:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-030/F5 -B build-f5 -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build-f5 --config Release --parallel 2
+      - run: python Tools/GP-030/F5/Run.py build-f5

@@ -1,0 +1,115 @@
+#include "WorldField/Persistence/F5Journal.h"
+#include <iostream>
+#include <cstdlib>
+using namespace pwg::field;
+namespace A=pwg::field::a2;namespace F=A::f5;namespace W=A::j3wire;namespace P=A::j1prep;namespace J=pwg::j1;
+namespace S=PWGv3Persistence;
+#define CHECK(x) do { if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<": "<<#x<<"\n";std::exit(1);} }while(false)
+struct Fixture {
+    W::Identity id;
+    J::Root anchor;
+    std::unique_ptr<FieldStore> store;
+    Fixture(){
+        id.config.world=17;id.config.generatorVersion=1;id.config.seed=8;
+        id.config.cellCmNumerator=10;id.fieldEpoch=1;id.domainEpoch=9;id.origin={{0,0},1,2};
+        id.registry=Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
+        auto chunks=P::fixture(id.config,*id.registry,1,64,4,7,42);
+        Limits lim;lim.chunks=12;lim.editedChunks=2;lim.totalRuns=128;
+        store=FieldStore::create(id.config,id.registry,std::move(chunks),lim);CHECK(store);
+        anchor=store->read();
+    }
+    // Independent authority fixture, same actual FieldStore preparation primitives
+    // as J3FieldTests. No fake D8 permit; fixture CAS is not the native gate.
+    J::BoundLease candidate(uint16_t from){
+        auto old=store->read();auto tx=old->transaction()+1;auto tick=tx*10-9;
+        std::map<MaterialId,uint64_t> sink;std::vector<Edit> edits;
+        if(tx>1){
+            std::vector<P::Removal> cells;
+            for(auto key:P::Owners){
+                const auto& c=*old->chunks().at(key);
+                for(uint16_t z=64;z<68;++z)for(uint16_t x=from;x<uint32_t(from)+2;++x)
+                    cells.push_back({{key,x,z},c.stamp(),c.at(x,z)});
+            }
+            P::RemovalPlan plan;CHECK(P::removalPlan(*old,id.fieldEpoch,cells,plan)==P::Error::None);
+            edits=std::move(plan.edits);sink=std::move(plan.sink);
+        }
+        auto p=store->prepare(old,tx,tick,edits,tx>1?std::vector<Key>{}:std::vector<Key>(P::Owners.begin(),P::Owners.end()));
+        auto collected=P::collect(std::move(p),old,id.fieldEpoch,id.origin,tx,std::move(sink),32*1024*1024);CHECK(collected.content);
+        auto& c=*collected.content;auto v=std::make_shared<J::ContentView>();
+        v->id.request={id.config.world,id.fieldEpoch,id.domainEpoch,tx-1};
+        v->id.baseTx=old->transaction();v->id.nextTx=tx;v->id.job=tx;v->id.geometryRevision=tx;v->id.origin=id.origin;
+        v->base=old;v->unboundPreview=c.prepared.preview();
+        v->render=std::move(c.render);v->geometry=std::move(c.geometry);
+        v->totalCells=c.cells;v->totalRuns=c.runs;v->chargedBytes=c.chargedBytes;
+        for(auto key:P::Owners){auto d=v->unboundPreview->derived(key);v->owners.push_back({key,d->owner,d->dependencies});}
+        for(const auto& item:c.sink)v->sink.push_back({item.first,item.second});
+        for(const auto& f:c.invalidated)v->invalidated.push_back({f.owner.epoch,f.owner.key,f.halo,f.descriptor.a,f.descriptor.direction,id.origin.revision});
+        std::sort(v->invalidated.begin(),v->invalidated.end(),P::featureLess);
+        v->id.digest=P::canonicalDigest(*v);
+        // Derive exact bound root without live publication by independent wire
+        // validation later; this separate test authority store is only the oracle.
+        CHECK(store->commit(c.prepared,tick)==PublishError::None);
+        return std::make_shared<J::BoundView>(J::BoundView{{v->id,tick-1,tick,int64_t(100+tick)},v,store->read()});
+    }
+};
+static bool policy(const F::fs::path& p){
+#ifdef _WIN32
+    if(::GetDriveTypeW(p.root_path().c_str())!=DRIVE_FIXED)return false;
+    auto a=::GetFileAttributesW(p.c_str());
+    if(a==INVALID_FILE_ATTRIBUTES){auto e=::GetLastError();return e==ERROR_FILE_NOT_FOUND||e==ERROR_PATH_NOT_FOUND;}
+    return !(a&FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    // CI private temporary directory on runner filesystem; production local
+    // filesystem/mount validation must be supplied by native owner.
+    (void)p;return true;
+#endif
+}
+static constexpr auto Server=S::Access::ServerInternal;
+static F::Ledger counts(const Snapshot& root){
+    F::Ledger n{};for(auto key:P::Owners){auto c=root.chunks().at(key);for(uint16_t z=0;z<128;++z)for(uint16_t x=0;x<128;++x){
+        auto m=c->at(x,z);if(m==7)++n[0];if(m==42)++n[1];}}
+    return n;
+}
+int main(int argc,char** argv){
+    CHECK(argc>=3);
+    std::string mode=argv[1];auto dir=F::fs::absolute(argv[2]).lexically_normal();
+    Fixture f;auto b1=f.candidate(0),b2=f.candidate(8);
+    auto b3=f.candidate(12);
+    if(mode=="wrong-epoch")++f.id.domainEpoch;
+    if(mode=="wrong-config")++f.id.config.seed;
+    F::Journal j(dir,policy,f.id,f.anchor,true);F::Receipt receipt;
+    auto now=[](){return std::chrono::steady_clock::now();};
+    auto start=now();
+    if(mode=="init"){
+        CHECK(j.append(S::Access::Client,b1->source->base,b1,receipt)==F::Status::Denied);
+        CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Ok&&receipt.tx==1);
+        CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Duplicate);
+    }else if(mode=="write"){
+        CHECK(argc==4);auto fault=static_cast<F::Fault>(std::stoi(argv[3]));
+        auto stop=[](F::Fault){std::_Exit(77);};
+        auto result=j.append(Server,b2->source->base,b2,receipt,fault,stop);
+        if(fault==F::Fault::FlushError){CHECK(result==F::Status::Io&&!receipt.tx);}
+        else CHECK(result==F::Status::Ok&&receipt.tx==2);
+    }else if(mode=="recover"){
+        CHECK(argc==4);auto tx=std::stoull(argv[3]);auto v=j.recover(Server);
+        CHECK(v.status==F::Status::Ok&&v.root&&v.root->transaction()==tx);
+        auto expected=tx==0?f.anchor:tx==1?b1->finalRoot:tx==2?b2->finalRoot:b3->finalRoot;
+        CHECK(W::rootHash(*v.root)==W::rootHash(*expected)&&v.root->tick()==expected->tick());
+        auto before=counts(*f.anchor),after=counts(*v.root);
+        for(size_t i=0;i<2;++i)CHECK(before[i]==after[i]+v.ledger[i]);
+        std::cout<<"RECOVER tx="<<tx<<" tail="<<v.tail<<" needs_manifest="<<v.needsManifest<<" sink="<<v.ledger[0]<<","<<v.ledger[1]<<"\n";
+    }else if(mode=="resume"){
+        auto v=j.recover(Server);CHECK(v.status==F::Status::Ok);
+        if(v.tail)CHECK(j.abort(Server)==F::Status::Ok);
+        if(v.needsManifest)CHECK(j.finishCheckpoint(Server)==F::Status::Ok);
+        auto result=j.append(Server,b2->source->base,b2,receipt);
+        CHECK((result==F::Status::Ok||result==F::Status::Duplicate)&&receipt.tx==2);
+        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Duplicate);
+        auto changed=std::make_shared<J::BoundView>(*b2);changed->id.nativeOutputFrame++;
+        CHECK(j.append(Server,b2->source->base,changed,receipt)==F::Status::Conflict);
+        CHECK(j.append(Server,b3->source->base,b3,receipt)==F::Status::Ok&&receipt.tx==3);
+    }else if(mode=="corrupt"||mode=="wrong-epoch"||mode=="wrong-config"){
+        auto v=j.recover(Server);CHECK(v.status!=F::Status::Ok&&!v.root);
+    }else CHECK(false);
+    std::cout<<"PASS "<<mode<<" elapsed_us="<<std::chrono::duration_cast<std::chrono::microseconds>(now()-start).count()<<"\n";
+}
