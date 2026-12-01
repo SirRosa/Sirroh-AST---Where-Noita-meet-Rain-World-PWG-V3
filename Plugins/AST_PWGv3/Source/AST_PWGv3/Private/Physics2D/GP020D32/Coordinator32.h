@@ -55,8 +55,8 @@ public:
     }
     // Authorized admission at a completed boundary. Call only from the
     // domain owner, with actual validated source pose/identity. History is rebased.
-    bool join(const PawnAdmission& a,std::vector<Event>& events){
-        if(!healthy()||!departures.empty()||!session.join(session.tick(),a,events))return false;
+    bool join(const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit* permit=nullptr){
+        if(!healthy()||!departures.empty()||!session.join(session.tick(),a,events,permit))return false;
         used.clear();return true;
     }
     // The global NP service calls this once per fixed output frame AFTER
