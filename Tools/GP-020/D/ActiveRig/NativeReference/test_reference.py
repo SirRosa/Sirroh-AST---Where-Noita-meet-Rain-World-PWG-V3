@@ -18,6 +18,7 @@ import complete_reference as cr
 import axes_r05 as ax
 import rig_diagnostic_contract as rd
 import authored_getup_plan as gp
+import geometric_support as gs
 
 HERE = Path(__file__).parent
 
@@ -560,6 +561,58 @@ class B010GetupPlanTests(unittest.TestCase):
         for targets in ({"pelvis":[1,0],"foot_l":[1,1]},{"pelvis":[0,0],"foot_l":[float("nan"),1]},{"pelvis":[0,0],"foreign":[0,1]}):
             with self.assertRaises(ValueError):tree.fit(targets)
         with self.assertRaises(ValueError):tree.fit({"pelvis":[0,0],"foot_l":[1,1]},sweeps=0)
+
+
+class B010GeometricSupportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        d=HERE.parents[4]/"Docs/Stages/GP-020/Tasks/GP-020-RIG"
+        cls.p=json.loads((d/"B010-CompleteAuthoredReference.json").read_text(encoding="utf-8"))
+        cls.result=gs.report(cls.p)
+    def test_exact_rounded_convex_distance(self):
+        def circ(x,r=1):return ([[x,0.]],r)
+        self.assertAlmostEqual(gs.signed_separation(circ(0),circ(3)),1)
+        self.assertAlmostEqual(gs.signed_separation(circ(0),circ(1)),-1)
+        self.assertAlmostEqual(gs.signed_separation(circ(0),circ(0)),-2)
+        square=([[-1,-1],[1,-1],[1,1],[-1,1]],0.)
+        self.assertAlmostEqual(gs.signed_separation(square,circ(0,.5)),-1.5)
+        self.assertAlmostEqual(gs.signed_separation(square,circ(2,.5)),.5)
+        self.assertAlmostEqual(gs.signed_separation(([[0,-2],[0,2]],.25),circ(1,.5)),.25)
+        self.assertAlmostEqual(gs.signed_separation(square,([[0,-2],[0,2]],0.)),-1.)
+    def test_distance_rotation_translation_swap_invariant(self):
+        p=([[-1,-1],[1,-1],[1,1],[-1,1]],.3)
+        q=([[2.5,-1],[2.5,2]],.4)
+        want=gs.signed_separation(p,q)
+        def move(s):return ([gp.add(gp.rotate(v,.69),[300,-217]) for v in s[0]],s[1])
+        self.assertAlmostEqual(gs.signed_separation(move(p),move(q)),want,places=10)
+        self.assertAlmostEqual(gs.signed_separation(q,p),want,places=10)
+    def test_actual_reference_exact_pair_closure_and_no_filter_inference(self):
+        self.assertEqual(self.result["sourceB010Sha256"],"7be412498267ab3d4f858e00cebfa146e7d1661e60a07661682bf7bbf3dd2805")
+        for t,g in [("bind",self.result["bind"])]+[(x["timeS"],x["geometry"]) for x in self.result["sparseFittedSamples"]]:
+            self.assertEqual(len(g["pairs"]),253)
+            self.assertEqual(len({(p["a"],p["b"]) for p in g["pairs"]}),253)
+            self.assertTrue(all(p["effectivePairDecision"]=="UNKNOWN" for p in g["pairs"]))
+            self.assertTrue(g["nonpenetratingVirtualPlane"])
+            self.assertEqual(g["actualLoadedSupport"],"UNKNOWN")
+            self.assertFalse(g["solverAdmission"])
+            self.assertEqual(g["directJointOverlapPairs"]+g["nonadjacentOverlapPairs"],g["projectedOverlapPairs"])
+            print("GEOMETRY",t,"overlaps",g["projectedOverlapPairs"],"nonadjacent",g["nonadjacentOverlapPairs"],"max_cm",g["maxProjectedOverlapCm"],"touching",g["supportCandidatesFeetHands"])
+    def test_dual_sole_real_authored_geometry(self):
+        d=self.result["finalDualSole"]
+        self.assertEqual(d["status"],"DUAL_SOLE_GEOMETRIC_CANDIDATE")
+        self.assertLess(d["maxAnchorClosureCm"],1e-8)
+        self.assertFalse(d["solverAdmission"]);self.assertFalse(d["effectiveLimitsKnown"])
+        self.assertEqual(set(d["geometry"]["supportCandidatesFeetHands"]),{"foot_l","foot_r"})
+        self.assertTrue(all(v["levelSole"]["spanCm"]>0 for v in d["legs"]))
+        g=d["geometry"]
+        print("DUAL_SOLE","rms_cm",d["rmsObservedPositionErrorCm"],"max_cm",d["maxObservedPositionErrorCm"],"floor_cm",d["virtualFloorZCm"],"closure_cm",d["maxAnchorClosureCm"],"foot_spans_cm",[x["levelSole"]["spanCm"] for x in d["legs"]],"below_floor",g["belowVirtualPlane"],"overlaps",g["projectedOverlapPairs"],"nonadjacent",g["nonadjacentOverlapPairs"],"max_overlap_cm",g["maxProjectedOverlapCm"])
+    def test_unreachable_and_wrong_geometry_rejected(self):
+        tree=gp.Tree(self.p);s=self.p["authoredSparseAction"]["times"][-1]
+        targets={x["bone"]:x["pelvisRelativeXZCm"] for x in s["targets"]}
+        fit=tree.fit(targets);targets["foot_l"]=[10000,0]
+        self.assertEqual(gs.dual_sole(tree,fit,targets)["status"],"TARGET_X_UNREACHABLE")
+        with self.assertRaises(ValueError):gs.core({"type":"CIRCLE","aCm":[0,0],"bCm":[1,0],"radiusCm":1})
+        with self.assertRaises(ValueError):gs.core({"type":"CAPSULE","aCm":[0,0],"bCm":[1,0],"radiusCm":-1})
 
 if __name__ == "__main__":
     unittest.main()
