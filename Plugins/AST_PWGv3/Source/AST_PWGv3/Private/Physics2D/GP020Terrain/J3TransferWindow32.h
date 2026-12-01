@@ -1,0 +1,62 @@
+// Bounded owner-channel pacing; reliable UE transport remains responsible for
+// delivery/order. ACKs are pacing claims, never evidence of canonical state.
+#pragma once
+#include "J3FieldFraming32.h"
+namespace d32::terrain::j3 {
+inline constexpr uint16_t FieldWindow=4; // pilot; <=64 KiB outstanding payload
+enum class AckProgress{Ignored,Invalid,Progress,Complete};
+class TransferWindow final {
+    uint64_t serial_=0;
+    uint16_t count_=0,sent_=0,acked_=0;
+public:
+    bool begin(uint64_t serial,uint16_t count)noexcept{
+        if(count_||!serial||serial<=serial_||!count||count>PartsMax)return false;
+        serial_=serial;count_=count;sent_=acked_=0;return true;
+    }
+    std::optional<uint16_t> next()noexcept{
+        if(!count_||sent_==count_||sent_-acked_>=FieldWindow)return {};
+        return sent_++;
+    }
+    AckProgress ack(uint64_t serial,uint16_t index)noexcept{
+        if(!serial||serial>serial_)return AckProgress::Invalid;
+        if(serial<serial_||!count_||index<acked_)return AckProgress::Ignored;
+        if(index!=acked_||index>=sent_||index>=count_)return AckProgress::Invalid;
+        ++acked_;return acked_==count_?AckProgress::Complete:AckProgress::Progress;
+    }
+    bool complete()const noexcept{return count_&&acked_==count_;}
+    uint16_t outstanding()const noexcept{return sent_-acked_;}
+    void retire()noexcept{count_=sent_=acked_=0;} // high-water retained
+};
+// One in-flight recovery, exact serial retirement, bounded wait for replacement.
+// Same-generation stale messages can drain harmlessly; never ACK/reassemble them.
+// The owner separately checks channel, transaction, root and display.
+class TransferRecovery final {
+    using Clock=std::chrono::steady_clock;
+    uint64_t current_=0,retired_=0;
+    uint8_t attempts_=0;
+    bool waiting_=false,closed_=false;
+    Clock::time_point deadline_{};
+public:
+    enum class Admit{Current,New,Stale,Rejected};
+    Admit classify(uint64_t serial)const noexcept{
+        if(closed_||!serial)return Admit::Rejected;
+        if(serial<=retired_||serial<current_)return Admit::Stale;
+        if(serial==current_)return waiting_?Admit::Stale:Admit::Current;
+        if(current_==UINT64_MAX||serial!=current_+1)return Admit::Rejected;
+        return Admit::New;
+    }
+    bool start(uint64_t serial)noexcept{
+        if(classify(serial)!=Admit::New)return false;
+        current_=serial;waiting_=false;return true;
+    }
+    bool request(Clock::time_point now=Clock::now())noexcept{
+        if(closed_||waiting_||!current_||attempts_>=2)return false;
+        retired_=current_;++attempts_;waiting_=true;deadline_=now+std::chrono::seconds(10);return true;
+    }
+    bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&now>=deadline_;}
+    bool waiting()const noexcept{return waiting_;}
+    uint64_t current()const noexcept{return current_;}
+    void installed()noexcept{if(!waiting_&&!closed_)attempts_=0;}
+    void close()noexcept{closed_=true;waiting_=false;retired_=current_;}
+};
+} // namespace d32::terrain::j3
