@@ -920,11 +920,17 @@ static void nativeRemotePoll(){
           owner.pollRemote(reserved->connection,{3,false},{},h)==RP::Rejected&&
           owner.offer(next->connection,n,h,live(f,pair),1,t+seconds(2)));
     auto changed=n;changed.playerState={43};
+    const auto& field=bound->id.content;
+    const c::RemovalIntent intent{field.request.world,field.request.fieldEpoch,field.request.domainEpoch,field.nextTx,f.clock->tick(),1};
     check("trusted changed possession revokes dormant transfer before native retirement",
           owner.pollRemote(next->connection,n.connection,changed,h)==RP::Retiring&&
           owner.ackPart(next->connection,n,h,1,0,t+seconds(2))==c::AckProgress::Invalid&&
           !owner.install(next->connection,n,h,live(f,pair),1,1,t+seconds(2))&&
-          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&!f.w.valid(p.capsule));
+          owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Busy&&f.step(1));
+    check("native body retirement alone cannot unfreeze host ledger before finalization",
+          !f.w.valid(p.capsule)&&owner.submitHostRemoval(h,intent,singleton(f,m)).status==c::RemovalStatus::Busy&&
+          ledger.submit({host.player,host.generation,host.capsule},intent,singleton(f,m)).status==c::RemovalStatus::Denied&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&f.runtime->healthy());
     auto last=owner.reserve(V{epoch,rp,6,{5}},h,t+seconds(3));
     check("terminal owner shutdown closes both rows and original runtime",
           last&&owner.pollRemote(last->connection,{5},{},h)==RP::Reserved);
@@ -1118,13 +1124,16 @@ static void nativeRejoinAfterFieldEdit(){
     const auto& id=originalBound->id.content;
     const c::RemovalIdentity hostId{host.player,host.generation,host.capsule};
     const c::RemovalIntent intent{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
-    check("surviving host submits existing canonical removal intent",
-          ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Pending);
+    auto staleHost=h;staleHost.pawn={99};
+    check("only exact observed host can submit to claimed native ledger",
+          ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Denied&&
+          owner.submitHostRemoval(staleHost,intent,singleton(f,m)).status==c::RemovalStatus::Denied&&
+          owner.submitHostRemoval(h,intent,singleton(f,m)).status==c::RemovalStatus::Pending);
     check("actual canonical destruction while peer absent",
           f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
     auto expected=JA::expect(*f.runtime);
     check("actual successor field bound and original host ledger retained",expected&&expected->bound!=originalBound&&
-          expected->bound->id.content.nextTx==2&&ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Committed);
+          expected->bound->id.content.nextTx==2&&owner.submitHostRemoval(h,intent,singleton(f,m)).status==c::RemovalStatus::Committed);
     auto reserved=capability.reserve(c::TrustedSessionClaim<O>{scope,first,next.connection,3,c::SessionRejoinProfile},next.connection,h,t);
     check("fresh stable slot reservation on existing destroyed world",reserved&&reserved->generation==old.generation+1);
     const c::Participant p{old.player,reserved->generation,k(f.w.highWater()+1),30,80,80};
@@ -1133,6 +1142,9 @@ static void nativeRejoinAfterFieldEdit(){
           owner.admit(reserved->connection,next,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&
           f.step(1)&&f.clock->admissionPending(p.capsule)&&f.runtime->bundle()->bound==expected->bound);
     const c::Roster pair{host,p};
+    check("dormant member cannot spend removal nonce and host ledger frozen during admission",
+          owner.submitRemoteRemoval(reserved->connection,next,h,intent,live(f,pair)).status==c::RemovalStatus::Denied&&
+          owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Busy);
     auto projection=owner.bindingProjection(reserved->connection,next,h,t+seconds(2));
     check("exact successor owner starts repair snapshot offer",projection&&
           owner.offer(reserved->connection,next,h,live(f,pair),1,t+seconds(2)));
@@ -1239,8 +1251,9 @@ static void nativeRejoinAfterFieldEdit(){
           replica.gameplay(actualWorld,observed,pair)->geometryRevision==2&&replica.advance({p.capsule,0,0,false},actualWorld,observed,pair)&&
           replica.bound()->id==expected->bound->id);
     check("host committed nonce survives successor and stale remote cannot remove",
-          ledger.submit(hostId,intent,live(f,pair)).status==c::RemovalStatus::Committed&&
-          ledger.submit({old.player,old.generation,old.capsule},intent,live(f,pair)).status==c::RemovalStatus::Denied);
+          owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Committed&&
+          owner.submitRemoteRemoval(*oldId,r,h,intent,live(f,pair)).status==c::RemovalStatus::Denied&&
+          owner.submitRemoteRemoval(reserved->connection,next,h,intent,live(f,pair)).status==c::RemovalStatus::Stale);
     auto changedShape=pair;changedShape[1].radius+=1.f;
     check("independently observed changed capsule dimensions close active rejoin replica",
           !replica.interactive(actualWorld,observed,changedShape)&&!replica.interactive(actualWorld,observed,pair)&&

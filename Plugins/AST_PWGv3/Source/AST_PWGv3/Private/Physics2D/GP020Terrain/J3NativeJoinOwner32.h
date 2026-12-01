@@ -20,6 +20,7 @@ template<class Handle> class NativeJoinOwner final {
     Membership& membership_;
     JointRuntime& runtime_;
     Coordinator& clock_;
+    RemovalAuthority& removal_;
     NativePeerRegistry<Handle> registry_;
     std::unique_ptr<PeerBinding> binding_;
     std::optional<BoundConnection> host_,remote_;
@@ -60,7 +61,8 @@ public:
     NativeJoinOwner(Membership& m,JointRuntime& rt,Coordinator& clock,RemovalAuthority& removal,
                     topology::Registry canonical,const Proof& hostProof,const Objects& host,
                     const Proof& remoteProof,const Objects& remote,size_t capacity):
-        membership_(m),runtime_(rt),clock_(clock),registry_(m.host().capsule.epoch,capacity){
+        membership_(m),runtime_(rt),clock_(clock),removal_(removal),registry_(m.host().capsule.epoch,capacity){
+        if(removal_.nativeOwnerClaimed_)throw std::invalid_argument("J3 sole native removal owner");
         const auto& hm=m.host();const auto& rm=m.remote();
         if(!npFrameFits(clock.origin(),clock.tick(),1)||!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active,clock.tick()))
             throw std::invalid_argument("J3 owner logical projection range");
@@ -75,6 +77,7 @@ public:
         host_=BoundConnection{*h,hostProof.connection};
         remote_=BoundConnection{*r,remoteProof.connection};
         binding_=std::make_unique<PeerBinding>(m,rt,clock,removal,std::move(canonical),*hp,*rp,ProjectionIdMax);
+        removal_.nativeOwnerClaimed_=true;
     }
     NativeJoinOwner(const NativeJoinOwner&)=delete;
     NativeJoinOwner& operator=(const NativeJoinOwner&)=delete;
@@ -101,6 +104,26 @@ public:
     std::optional<RemovalIdentity> gameplayIdentity(const PeerConnection& id,const Objects& actual,const Objects& actualHost)const{
         auto p=observe(id,actual,actualHost);
         return p?binding_->gameplayIdentity(*p):std::nullopt;
+    }
+    // Only the native owner supplies ledger identity, never an RPC numeric
+    // slot. Host motion is independent of terrain admission: no new terrain
+    // intent while a dormant member is joining or departure is unfinalized.
+    RemovalReply submitHostRemoval(const Objects& actualHost,const RemovalIntent& intent,topology::Registry canonical){
+        if(!hostMatches(actualHost))return {RemovalStatus::Denied};
+        const auto phase=membership_.phase();
+        if(phase!=MembershipPhase::Pair&&phase!=MembershipPhase::HostOnly)return {RemovalStatus::Busy};
+        const auto& h=membership_.host();
+        auto result=removal_.submitOwned({h.player,h.generation,h.capsule},intent,std::move(canonical));
+        if(result.status==RemovalStatus::Closed)poison();
+        return result;
+    }
+    RemovalReply submitRemoteRemoval(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+                                     const RemovalIntent& intent,topology::Registry canonical){
+        auto member=gameplayIdentity(id,actual,actualHost);
+        if(!member)return {RemovalStatus::Denied};
+        auto result=removal_.submitOwned(*member,intent,std::move(canonical));
+        if(result.status==RemovalStatus::Closed)poison();
+        return result;
     }
     // Project only from both actual observations and existing membership.
     // No application ID or key from a peer can influence this descriptor.

@@ -13,7 +13,9 @@ struct RemovalIntent {
 struct RemovalIdentity {uint64_t player=0,generation=0;Key capsule{};};
 enum class RemovalStatus {Denied,Stale,Conflict,Busy,Cooldown,Pending,Committed,Aborted,Closed};
 struct RemovalReply {RemovalStatus status=RemovalStatus::Denied;uint64_t request=0;std::optional<j::ActivationId> committed;};
+template<class Handle> class NativeJoinOwner;
 class RemovalAuthority final {
+    template<class Handle> friend class NativeJoinOwner;
     friend class JoinAdmission;
     friend class PeerBinding;
     JointRuntime& runtime_;
@@ -22,7 +24,7 @@ class RemovalAuthority final {
     struct Entry {RemovalIntent intent;uint64_t request=0,acceptedTick=0;RemovalReply reply;};
     std::array<std::optional<Entry>,2> entries_;
     uint64_t high_=0;
-    bool closed_=false;
+    bool closed_=false,nativeOwnerClaimed_=false;
     std::optional<size_t> retired_;
     std::optional<Participant> joining_;
     static constexpr uint64_t MaxAge=30,Cooldown=15;
@@ -116,6 +118,12 @@ public:
     // native closure and authenticates which stable capsule owns the intent.
     RemovalReply submit(const RemovalIdentity& authenticated,const RemovalIntent& intent,
                         topology::Registry registry){
+        if(nativeOwnerClaimed_)return {RemovalStatus::Denied};
+        return submitOwned(authenticated,intent,std::move(registry));
+    }
+private:
+    RemovalReply submitOwned(const RemovalIdentity& authenticated,const RemovalIntent& intent,
+                             topology::Registry registry){
         if(closed_||!runtime_.healthy())return {RemovalStatus::Closed};
         refresh();
         auto member=std::find_if(roster_.begin(),roster_.end(),[&](const auto& m){
@@ -124,7 +132,7 @@ public:
         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
         if(!active||!w)return {RemovalStatus::Closed};
-        if(joining_){if(w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
+        if(joining_){if(nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
            intent.domainEpoch!=id.request.domainEpoch)return {RemovalStatus::Stale};
