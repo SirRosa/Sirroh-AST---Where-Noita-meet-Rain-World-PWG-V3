@@ -53,7 +53,12 @@ inline size_t rootCharge(const Snapshot& s){
     }
     return n;
 }
+class J1FieldOwner;
 class Lifecycle {
+    friend class J1FieldOwner;
+    PrepareResult bindJointTick(const Prepared& source,uint64_t tick)const{
+        return store_->bindPreparedTick(source,tick);
+    }
     struct Job {Work work;Phase phase=Phase::Queued;size_t input=0;WorkerResult result;};
     struct TrackedRoot {std::weak_ptr<const Snapshot> weak;size_t bytes;};
     std::unique_ptr<FieldStore> store_;
@@ -119,8 +124,11 @@ class Lifecycle {
         auto candidate=p.prepared.preview();
         const size_t charge=rootCharge(*candidate);
         if(!room(charge))return Code::Backpressure;
+        // Reserve tracking storage before CAS, not on the publication path.
+        roots_.reserve(roots_.size()+1);
+        const TrackedRoot tracked{candidate,charge};
         if(store_->commit(p.prepared,tick)!=PublishError::None)return Code::Stale;
-        roots_.push_back({candidate,charge});return Code::Ok;
+        roots_.push_back(tracked);return Code::Ok;
     }
     bool canPrepare(uint64_t tick,size_t extra){
         auto s=store_->read();
