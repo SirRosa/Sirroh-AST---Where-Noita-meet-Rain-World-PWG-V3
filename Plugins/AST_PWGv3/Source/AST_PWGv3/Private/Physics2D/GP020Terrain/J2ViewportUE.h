@@ -7,7 +7,7 @@
 #include "Engine/World.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/Brush.h"
-#include "Engine/Volume.h"
+#include "GameFramework/Volume.h"
 #include "EngineUtils.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
