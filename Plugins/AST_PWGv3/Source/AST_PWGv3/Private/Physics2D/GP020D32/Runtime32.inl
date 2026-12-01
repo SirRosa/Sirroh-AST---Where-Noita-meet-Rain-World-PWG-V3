@@ -10,6 +10,7 @@
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
+#include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
 #include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
 #include "Physics2D/GP020Terrain/J3RemovalAuthority32.h"
 #include "Physics2D/GP020Terrain/J3Membership32.h"
@@ -752,15 +753,19 @@ EPWGv3D32PredictResult PredictPersistent32(d32::PredictionDomain& Domain,UMoverC
 struct FPWGv3J3Client {
     using Result=EPWGv3D32PredictResult;
     using Roster=d32::terrain::j3::Roster;
+    using NativeRoster=d32::terrain::j3::ClientRosterObservation<PWGv3J3UE::FWeakNativeObject>;
+    struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
     TWeakObjectPtr<APWGv3SandboxController> Owner;
     TWeakObjectPtr<APawn> LocalPawn;
+    NativeRoster NativePins;
     std::unique_ptr<PWGv3J3UE::FReplica> Replica;
     TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>();
     uint64_t ExactConfirmed=0;
     uint64_t AckedSerial=0,RequestedResyncSerial=0;
     bool bClosed=false;
-    static std::optional<Roster> Describe(APWGv3SandboxController& PC,const FPWGv3J3Admission& A){
+    static std::optional<FObservedRoster> Describe(APWGv3SandboxController& PC,const FPWGv3J3Admission& A){
+        if(!IsInGameThread()||!IsValid(&PC)||!IsValid(PC.GetWorld()))return {};
         const auto* GS=PC.GetWorld()->GetGameState<APWGv3SandboxGameState>();
         const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
         if(!A.Valid()||PC.GetNetMode()!=NM_Client||!PC.IsLocalController()||
@@ -774,25 +779,32 @@ struct FPWGv3J3Client {
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),B)||B!=A.Bottom||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorThickness="),T)||T!=A.Thickness||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),H)||H!=A.Half)return {};
-        Roster R{};
+        FObservedRoster R{};
         for(int32 I=0;I<2;++I){
             const auto& X=I?A.Second:A.First;
-            const APWGv3SandboxPlayerState* Member=nullptr;
+            APWGv3SandboxPlayerState* Member=nullptr;
             for(const auto& P:GS->PlayerArray)if(P&&P->GetPlayerId()==X.Player){if(Member)return {};Member=Cast<APWGv3SandboxPlayerState>(P.Get());}
             auto* Pawn=Member?Member->GetPawn():nullptr;
             const auto* Capsule=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
             const auto* Mover=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
-            if(!Member||Member->PawnEpoch!=X.Generation||Member->ConnectionId.IsEmpty()||!Pawn||!Capsule||!Mover||
+            if(!IsValid(Member)||Member->PawnEpoch!=X.Generation||Member->ConnectionId.IsEmpty()||!IsValid(Pawn)||
+               Member->GetWorld()!=PC.GetWorld()||Pawn->GetWorld()!=PC.GetWorld()||Pawn->GetPlayerState()!=Member||!Capsule||!Mover||
                Capsule->IsSimulatingPhysics()||!FMath::IsNearlyEqual(Capsule->GetScaledCapsuleRadius(),X.Radius,.01f)||
                !FMath::IsNearlyEqual(Capsule->GetScaledCapsuleHalfHeight(),X.Half,.01f)||X.Mass!=80.f||
                (X.Player==A.Recipient?(Pawn!=PC.GetPawn()||!PWGv3PhysicsRuntime::IsInstalled(*Mover)):Pawn==PC.GetPawn()))return {};
-            R[size_t(I)]={uint64_t(X.Player),uint64_t(X.Generation),{uint64_t(A.Epoch),uint64_t(X.Capsule)},X.Radius,X.Half,X.Mass};
+            R.Members[size_t(I)]={uint64_t(X.Player),uint64_t(X.Generation),{uint64_t(A.Epoch),uint64_t(X.Capsule)},X.Radius,X.Half,X.Mass};
+            R.Native.members[size_t(I)]={uint64_t(Member->GetPlayerId()),uint64_t(Member->PawnEpoch),
+                PWGv3J3UE::FWeakNativeObject(Member),PWGv3J3UE::FWeakNativeObject(Pawn),
+                Pawn==PC.GetPawn()};
         }
+        if(!R.Native.valid(uint64_t(A.Recipient)))return {};
         return R;
     }
     FPWGv3J3Client(APWGv3DynamicPlayground& World,APWGv3SandboxController& PC,FPWGv3J3Admission A):
         Admission(std::move(A)),Owner(&PC),LocalPawn(PC.GetPawn()){
-        if(!Describe(PC,Admission))throw std::invalid_argument("J3 actual client roster");
+        const auto Observed=Describe(PC,Admission);
+        if(!Observed)throw std::invalid_argument("J3 actual client roster");
+        NativePins=Observed->Native;
         namespace F=pwg::field;namespace C=d32::terrain::j3;
         F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;
         Config.seed=uint64_t(uint32(Admission.Seed));Config.side=128;Config.cellCmNumerator=10;
@@ -806,7 +818,10 @@ struct FPWGv3J3Client {
     }
     std::optional<Roster> CurrentRoster()const{
         auto* PC=Owner.Get();
-        return !bClosed&&PC&&PC->J3LocalWriterReady()&&LocalPawn.IsValid()&&PC->GetPawn()==LocalPawn.Get()?Describe(*PC,Admission):std::nullopt;
+        if(bClosed||!PC||!PC->J3LocalWriterReady()||!LocalPawn.IsValid()||PC->GetPawn()!=LocalPawn.Get())return {};
+        auto Observed=Describe(*PC,Admission);
+        if(!Observed||!NativePins.matches(Observed->Native,uint64_t(Admission.Recipient)))return {};
+        return Observed->Members;
     }
     bool Interactive()const{return Replica&&Replica->Interactive()&&bool(CurrentRoster());}
     bool RequestResync(){

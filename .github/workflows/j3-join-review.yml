@@ -1,7 +1,7 @@
 name: J3 native join prerequisite review
 on:
   push:
-    branches: [work/gp-030-gp020-f23, work/gp020-d7-nativeguard-r02]
+    branches: [work/gp-030-gp020-f23, work/gp020-d7-nativeguard-r02, work/gp020-d7-clientguard-r01]
     paths:
       - 'Tools/GP-020/D/J3Join/**'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl'
@@ -12,6 +12,7 @@ on:
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerIdentity32.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistryUE.h'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientRosterObservation32.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h'
