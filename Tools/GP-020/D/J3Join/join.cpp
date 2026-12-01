@@ -6,6 +6,7 @@
 #include "J3ClientRosterObservation32.h"
 #include "J3ClientJoinReplica32.h"
 #include "J3SessionCapability32.h"
+#include "J3VersionedAdmission32.h"
 #include "../GP020P3/RigBoundary32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
@@ -1065,10 +1066,36 @@ static void nativeRejoinAfterFieldEdit(){
     check("exact successor owner starts repair snapshot offer",projection&&
           owner.offer(reserved->connection,next,h,live(f,pair),1,t+seconds(2)));
     const c::TransferId channel{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,p.player,p.generation,1,2};
+    const c::RejoinWorld actualWorld{int32_t(channel.world),int32_t(channel.fieldEpoch),int32_t(channel.domainEpoch)};
+    c::ClientAdmissionWitness<O> witness{
+        {projection->domainEpoch,projection->host,c::ActorAdmissionStage::Active,h.playerState,h.pawn,false},
+        {projection->domainEpoch,projection->remote,c::ActorAdmissionStage::Dormant,next.playerState,next.pawn,true}};
+    using Gate=c::RejoinAdmissionGate<O>;
+    const c::RejoinProfile legacy{0x33574350u,3};
+    auto advertised=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*projection);
+    auto wrongWorld=actualWorld;wrongWorld.fieldEpoch=wrongWorld.domainEpoch;
+    check("no v3 fallback or wrong independent field epoch before replica creation",
+          advertised&&actualWorld.fieldEpoch!=actualWorld.domainEpoch&&
+          !Gate::accept(legacy,c::SessionRejoinProfile,*advertised,actualWorld,witness)&&
+          !Gate::accept(c::SessionRejoinProfile,legacy,*advertised,actualWorld,witness)&&
+          !Gate::accept(c::SessionRejoinProfile,{c::RejoinMagic,5},*advertised,actualWorld,witness)&&
+          !Gate::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,wrongWorld,witness));
+    auto gate=Gate::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,actualWorld,witness);
+    auto wrongActor=witness;wrongActor.remote.binding.generation=int32_t(old.generation);
+    check("version negotiation cannot substitute actual new replicated actor identity",
+          gate&&!Gate::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,actualWorld,wrongActor));
     c::FieldAssembler assembler(channel);c::CutoverReceipt cutover(channel);
     std::optional<c::PartHeader> last;
     auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> bytes,std::span<const uint8_t> receipt){
-        if(header.id!=channel||!cutover.part(header,receipt,pair))return false;
+        auto wrongHeader=header;wrongHeader.id.fieldEpoch=channel.domainEpoch;
+        auto staleHeader=header;staleHeader.id.pawnGeneration=old.generation;
+        auto wrongSerial=header;wrongSerial.id.serial++;
+        if(!gate->part(c::SessionRejoinProfile,channel,header,bytes.size(),receipt.size(),actualWorld,witness)||
+           gate->part(legacy,channel,header,bytes.size(),receipt.size(),actualWorld,witness)||
+           gate->part(c::SessionRejoinProfile,channel,wrongHeader,bytes.size(),receipt.size(),actualWorld,witness)||
+           gate->part(c::SessionRejoinProfile,channel,staleHeader,bytes.size(),receipt.size(),actualWorld,witness)||
+           gate->part(c::SessionRejoinProfile,channel,wrongSerial,bytes.size(),receipt.size(),actualWorld,witness)||
+           !cutover.part(header,receipt,pair))return false;
         const auto status=assembler.accept(header,bytes,t+seconds(2));
         if(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete)return false;
         last=header;return true;
@@ -1092,10 +1119,10 @@ static void nativeRejoinAfterFieldEdit(){
     FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
     auto decoded=FA::J3FieldCodec::decode(*unpacked,localIdentity,{},true);
     auto cutoverBytes=cutover.forTransfer(channel);
-    c::ClientAdmissionWitness<O> witness{
-        {projection->domainEpoch,projection->host,c::ActorAdmissionStage::Active,h.playerState,h.pawn,false},
-        {projection->domainEpoch,projection->remote,c::ActorAdmissionStage::Dormant,next.playerState,next.pawn,true}};
-    c::ClientJoinReplica<O> replica(*projection,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
+    auto packet=wire::decode(cutoverBytes);
+    check("versioned gate binds exact canonical receipt to independent roster and field",
+          packet&&gate->receipt(channel,*packet,pair)&&!gate->receipt(channel,*oldPacket,pair));
+    c::ClientJoinReplica<O> replica(gate->admission().member,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
     check("old generation NP topology cannot stage against current repair field",decoded.value&&
           replica.stage(decoded.value,*oldBytes,witness,pair)==j::Code::Stale&&!replica.bound());
     check("independent new actor and field install succeeds with no gameplay permission",
@@ -1117,7 +1144,12 @@ static void nativeRejoinAfterFieldEdit(){
     auto activated=owner.bindingProjection(reserved->connection,next,h,t+seconds(4));
     auto observed=witness;observed.remote.stage=c::ActorAdmissionStage::Active;
     observed.remoteActivationFrame=activated?activated->activationFrame:0;
-    check("exact active binding still awaits strictly later common NP receipt",activated&&replica.activate(*activated,observed,pair)&&
+    auto activeAdmission=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*activated);
+    auto wrongActive=*activeAdmission;wrongActive.world.fieldEpoch++;
+    check("activation cannot change version, field or role identity",activeAdmission&&
+          !gate->activate(wrongActive,wrongWorld,observed)&&gate->activate(*activeAdmission,actualWorld,observed)&&
+          !gate->activate(*advertised,actualWorld,witness));
+    check("exact active binding still awaits strictly later common NP receipt",activated&&replica.activate(gate->admission().member,observed,pair)&&
           !replica.alignAuthority(*dormantBytes,observed,pair)&&!replica.interactive(observed,pair));
     check("actual active native input uses sole original clock",
           f.clock->submit(f.clock->nextNative(),{old.capsule,100,0,true})==SubmitResult::Unknown&&
