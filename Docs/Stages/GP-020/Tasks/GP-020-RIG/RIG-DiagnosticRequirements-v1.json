@@ -1,0 +1,313 @@
+{
+  "schema": "GP020-RIG-DIAGNOSTIC-REQUIREMENTS-v1",
+  "status": "OFFLINE_CONTRACT_NOT_AUTHORIZED_TO_BUILD",
+  "decision": {
+    "main": "e3712e84062998bd706819e48e0567c64c7fa76d",
+    "blob": "0d1ffc3ec2030b160130f21ff373dc2afa73ba31"
+  },
+  "commonOwner": "GP-020-PENDULUM",
+  "rigOwner": "GP-020-RIG",
+  "integrationOwner": "GP-020-D7",
+  "commonProposal": {
+    "commit": "c0d38f288341c1c57b6c4071d31c2eee4136371a",
+    "blob": "92d6f3bac783fc00b9c0258f893a3a55a8afaee1",
+    "path": "Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/DRAGREF-R04-CapabilityReview.md"
+  },
+  "baseline": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "engineCL": 56057345,
+    "authoredBlob": "6c30fa5023267eb9153e8994e9d48a7794d59692",
+    "originalDescriptorBlob": "2fb0ca29e5b31c54543473a536af6706913a78c7"
+  },
+  "assets": {
+    "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+    "meshTemplate": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C:SkeletalMesh_GEN_VARIABLE",
+    "mesh": "/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin",
+    "skeleton": "/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin",
+    "physicsAsset": "/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin",
+    "animationClass": "/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C",
+    "chooser": "/Game/Characters/UEFN_Mannequin/Animations/Ragdoll/CHT_GetUpMontages.CHT_GetUpMontages"
+  },
+  "bodyIds": [
+    {
+      "bone": "neck_02",
+      "setup": "SkeletalBodySetup_0"
+    },
+    {
+      "bone": "pelvis",
+      "setup": "SkeletalBodySetup_18"
+    },
+    {
+      "bone": "spine_01",
+      "setup": "SkeletalBodySetup_19"
+    },
+    {
+      "bone": "spine_02",
+      "setup": "SkeletalBodySetup_20"
+    },
+    {
+      "bone": "spine_03",
+      "setup": "SkeletalBodySetup_21"
+    },
+    {
+      "bone": "spine_04",
+      "setup": "SkeletalBodySetup_39"
+    },
+    {
+      "bone": "spine_05",
+      "setup": "SkeletalBodySetup_40"
+    },
+    {
+      "bone": "clavicle_l",
+      "setup": "SkeletalBodySetup_41"
+    },
+    {
+      "bone": "upperarm_l",
+      "setup": "SkeletalBodySetup_42"
+    },
+    {
+      "bone": "lowerarm_l",
+      "setup": "SkeletalBodySetup_43"
+    },
+    {
+      "bone": "hand_l",
+      "setup": "SkeletalBodySetup_44"
+    },
+    {
+      "bone": "clavicle_r",
+      "setup": "SkeletalBodySetup_45"
+    },
+    {
+      "bone": "upperarm_r",
+      "setup": "SkeletalBodySetup_46"
+    },
+    {
+      "bone": "lowerarm_r",
+      "setup": "SkeletalBodySetup_47"
+    },
+    {
+      "bone": "hand_r",
+      "setup": "SkeletalBodySetup_48"
+    },
+    {
+      "bone": "neck_01",
+      "setup": "SkeletalBodySetup_49"
+    },
+    {
+      "bone": "head",
+      "setup": "SkeletalBodySetup_50"
+    },
+    {
+      "bone": "thigh_l",
+      "setup": "SkeletalBodySetup_51"
+    },
+    {
+      "bone": "calf_l",
+      "setup": "SkeletalBodySetup_52"
+    },
+    {
+      "bone": "foot_l",
+      "setup": "SkeletalBodySetup_53"
+    },
+    {
+      "bone": "thigh_r",
+      "setup": "SkeletalBodySetup_54"
+    },
+    {
+      "bone": "calf_r",
+      "setup": "SkeletalBodySetup_55"
+    },
+    {
+      "bone": "foot_r",
+      "setup": "SkeletalBodySetup_56"
+    }
+  ],
+  "constraintIds": [
+    {
+      "template": "PhysicsConstraintTemplate_0",
+      "child": "neck_02",
+      "parent": "neck_01",
+      "jointName": "UserConstraint"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_1",
+      "child": "head",
+      "parent": "neck_02",
+      "jointName": "UserConstraint_10"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_34",
+      "child": "spine_01",
+      "parent": "pelvis",
+      "jointName": "UserConstraint_0"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_35",
+      "child": "spine_02",
+      "parent": "spine_01",
+      "jointName": "UserConstraint_1"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_36",
+      "child": "spine_03",
+      "parent": "spine_02",
+      "jointName": "UserConstraint_2"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_37",
+      "child": "spine_04",
+      "parent": "spine_03",
+      "jointName": "UserConstraint_3"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_38",
+      "child": "spine_05",
+      "parent": "spine_04",
+      "jointName": "UserConstraint_4"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_39",
+      "child": "clavicle_l",
+      "parent": "spine_05",
+      "jointName": "UserConstraint_5"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_40",
+      "child": "upperarm_l",
+      "parent": "clavicle_l",
+      "jointName": "UserConstraint_6"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_41",
+      "child": "lowerarm_l",
+      "parent": "upperarm_l",
+      "jointName": "UserConstraint_7"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_42",
+      "child": "hand_l",
+      "parent": "lowerarm_l",
+      "jointName": "UserConstraint_8"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_43",
+      "child": "clavicle_r",
+      "parent": "spine_05",
+      "jointName": "clavicle_r"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_44",
+      "child": "upperarm_r",
+      "parent": "clavicle_r",
+      "jointName": "upperarm_r"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_45",
+      "child": "lowerarm_r",
+      "parent": "upperarm_r",
+      "jointName": "lowerarm_r"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_46",
+      "child": "hand_r",
+      "parent": "lowerarm_r",
+      "jointName": "hand_r"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_47",
+      "child": "neck_01",
+      "parent": "spine_05",
+      "jointName": "UserConstraint_9"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_49",
+      "child": "thigh_l",
+      "parent": "pelvis",
+      "jointName": "UserConstraint_11"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_50",
+      "child": "calf_l",
+      "parent": "thigh_l",
+      "jointName": "UserConstraint_12"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_51",
+      "child": "foot_l",
+      "parent": "calf_l",
+      "jointName": "UserConstraint_13"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_52",
+      "child": "thigh_r",
+      "parent": "pelvis",
+      "jointName": "thigh_r"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_53",
+      "child": "calf_r",
+      "parent": "thigh_r",
+      "jointName": "calf_r"
+    },
+    {
+      "template": "PhysicsConstraintTemplate_54",
+      "child": "foot_r",
+      "parent": "calf_r",
+      "jointName": "foot_r"
+    }
+  ],
+  "supportBones": [
+    "foot_l",
+    "foot_r",
+    "hand_l",
+    "hand_r"
+  ],
+  "capsuleSeparate": true,
+  "bounds": {
+    "maxBodiesPerPawn": 23,
+    "maxConstraintsPerPawn": 22,
+    "maxShapeRecordsPerBody": 8,
+    "maxContactRecordsPerSnapshot": 128,
+    "maxRolePawns": 2,
+    "maxParameterSnapshotsPerRole": 16,
+    "maxActionSnapshotsPerRole": 256,
+    "maxActionSecondsPerRole": 8,
+    "maxJsonBytesPerSnapshot": 524288,
+    "maxTotalBytesPerRole": 16777216,
+    "overflowPolicy": "STOP_AND_REPORT_PARTIAL_NO_TRUNCATED_PASS"
+  },
+  "scenarios": {
+    "M0": "READ_ONLY_CAPABILITY_AND_BINDING",
+    "M1": "EFFECTIVE_PARAMETER_SNAPSHOT_ONLY",
+    "M2": "MP_ROLE_TRANSITION_OBSERVATION",
+    "M3": "MP_NATIVE_ACTION_AND_POSE_OBSERVATION"
+  },
+  "authorization": {
+    "M0": "PENDING_EXACT_PATCH_AND_SCOPE_APPROVAL",
+    "M1": "PENDING_SEPARATE_MEASUREMENT_APPROVAL",
+    "M2": "PENDING_SEPARATE_ACTION_APPROVAL",
+    "M3": "PENDING_SEPARATE_ACTION_APPROVAL"
+  },
+  "canonicalUnits": {
+    "position": "cm",
+    "linearVelocity": "cm/s",
+    "angularVelocity": "rad/s",
+    "mass": "kg",
+    "principalInertia": "kg*cm^2",
+    "angles": "rad",
+    "force": "N",
+    "torque": "N*m",
+    "impulse": "N*s",
+    "time": "s",
+    "nativeRawDriveParams": "native value + source API/unit receipt, no assumed SI"
+  },
+  "fieldStatus": [
+    "MEASURED",
+    "NOT_APPLICABLE",
+    "UNAVAILABLE",
+    "INVALID",
+    "NOT_RUN"
+  ],
+  "solverAdmission": false
+}

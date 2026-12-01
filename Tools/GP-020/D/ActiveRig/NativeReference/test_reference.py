@@ -16,6 +16,7 @@ import anchor_r04 as ar
 import planar_reference as pr
 import complete_reference as cr
 import axes_r05 as ax
+import rig_diagnostic_contract as rd
 
 HERE = Path(__file__).parent
 
@@ -432,6 +433,80 @@ class B008CompleteReferenceTests(unittest.TestCase):
         self.assertEqual(ax.parse(row(),j)["aPrimary"],[0,1,0])
         vals["SecAxis1"]=vals["PriAxis1"]
         with self.assertRaises(ValueError):ax.parse(row(),j)
+
+
+class RigDiagnosticContractTests(unittest.TestCase):
+    def setUp(self):
+        d=HERE.parents[4]/"Docs/Stages/GP-020/Tasks/GP-020-RIG"
+        self.spec=json.loads((d/"RIG-DiagnosticRequirements-v1.json").read_text(encoding="utf-8"))
+        self.frame=copy.deepcopy(f.IDENTITY)
+        self.id={"engineCL":56057345,"candidateDllSha256":"a"*64,"sourceCommit":"b"*40,"run":"fixture","nonce":"nonce","worldId":"world","pawnId":"pawn","incarnation":"epoch1","role":"authority_sp"}
+        self.binding={k:self.spec["assets"][k] for k in ("pawnClass","mesh","skeleton","physicsAsset","animationClass")}
+        self.binding.update(componentOwnerId="pawn",componentPath="fixture:mesh")
+        self.expected={"scope":"M1","identity":self.id,"binding":self.binding}
+        def m(v):return {"status":"MEASURED","value":copy.deepcopy(v),"source":"synthetic"}
+        def n(reason="unsupported"):return {"status":"UNAVAILABLE","value":None,"source":"synthetic","reason":reason}
+        self.m=m;self.n=n
+        bodies=[]
+        for i,b in enumerate(self.spec["bodyIds"]):
+            aid="actor"+str(i)
+            shape={"id":"shape"+str(i),"actualActorId":aid,"originalOwnerId":aid,"geometryType":"CAPSULE",
+                   "localFrame":m(self.frame),"geometry":m({"kind":"CAPSULE","dimensionsCm":[2,3]}),
+                   "effectiveFilter":m({"objectType":1,"responses":[2]*64,"layout":"synthetic","queryWords":["0x00000000"],"simulationWords":["0x00000000"]}),
+                   "flags":m({"query":True,"simulation":True}),"material":m({"friction":.5,"restitution":0}),
+                   "boundsWorldCm":m({"min":[-1,-1,-1],"max":[1,1,1]})}
+            bodies.append(dict(b,state="SIMULATED",actorId=m(aid),weldParentId={"status":"NOT_APPLICABLE","value":None,"source":"synthetic","reason":"PROVEN_NO_WELD"},
+                massKg=m(1),principalInertiaKgCm2=m([1,2,3]),massFrameWorld=m(self.frame),bodyFrameWorld=m(self.frame),
+                linearVelocityCmS=m([0,0,0]),angularVelocityRadS=m([0,0,0]),profile=m("synthetic"),
+                physicalProperties=m({"gravity":True,"linearDamping":.1,"angularDamping":.2,"dof":"synthetic"}),shapes=m([shape])))
+        by={b["bone"]:b["actorId"]["value"] for b in bodies};joints=[]
+        for i,j in enumerate(self.spec["constraintIds"]):
+            axes=["X","Y","Z","Swing1","Swing2","Twist"]
+            limits=[{"axis":x,"motion":"LOCKED","limit":None,"unit":"cm" if x in axes[:3] else "rad"} for x in axes]
+            drives={"mode":"synthetic","axes":[{"axis":x,"enabled":False,"unitReceipt":"synthetic"} for x in axes]}
+            joints.append(dict(j,state="VALID_ACTIVE",instanceId=m("joint"+str(i)),actualActorIds=m([by[j["child"]],by[j["parent"]]]),
+               childLocalFrame=m(self.frame),parentLocalFrame=m(self.frame),profile=m("synthetic"),limits=m(limits),disableCollision=m(True),drives=m(drives)))
+        pairs=[{"a":b["bone"],"b":c["bone"],"decision":"ALLOWED","source":"synthetic"} for i,b in enumerate(bodies) for c in bodies[i+1:]]
+        self.p={"schema":"GP020-RIG-NORMALIZED-DIAGNOSTIC-v1","solverAdmission":False,"scope":"M1","identity":copy.deepcopy(self.id),"binding":copy.deepcopy(self.binding),
+                "timing":{"phase":"GT_SNAPSHOT","sequence":1,"resim":None,"solverFrame":None,"substep":None,"solverDtS":None,"solverTimeS":None,"phaseEvidenceSha256":None},
+                "overflow":False,"droppedSamples":0,"bodies":bodies,"constraints":joints,"pairDecisions":pairs,
+                "capsule":{"separate":True,"actorId":"capsule","state":m({"radiusCm":30,"halfHeightCm":86,"profile":"synthetic","simulation":False,"collisionEnabled":True,"worldFrame":self.frame})},
+                "contacts":n(),"pose":n(),"action":n()}
+    def check(self):return rd.validate(self.p,self.spec,self.expected)
+    def test_synthetic_parameter_fields_only(self):
+        r=self.check();self.assertTrue(r["parameterFieldsComplete"]);self.assertFalse(r["solverAdmission"]);self.assertFalse(r["solverClockFieldsPresent"])
+    def test_wrong_role_world_owner_or_asset(self):
+        for key in ("worldId","pawnId","nonce","incarnation","role"):
+            p=copy.deepcopy(self.p);p["identity"][key]="wrong"
+            with self.assertRaises(ValueError):rd.validate(p,self.spec,self.expected)
+        self.p["binding"]["componentOwnerId"]="wrong"
+        with self.assertRaises(ValueError):self.check()
+    def test_invalid_body_no_numeric_defaults(self):
+        self.p["bodies"][0]["state"]="INVALID"
+        with self.assertRaises(ValueError):self.check()
+    def test_missing_mass_frame_is_partial(self):
+        self.p["bodies"][0]["massFrameWorld"]=self.n("unreflected")
+        self.assertFalse(self.check()["parameterFieldsComplete"])
+    def test_duplicate_actor_shape_and_wrong_constraint_endpoints(self):
+        p=copy.deepcopy(self.p);p["bodies"][1]["shapes"]["value"][0]["id"]=p["bodies"][0]["shapes"]["value"][0]["id"]
+        with self.assertRaises(ValueError):rd.validate(p,self.spec,self.expected)
+        self.p["constraints"][0]["actualActorIds"]["value"].reverse()
+        with self.assertRaises(ValueError):self.check()
+    def test_incomplete_filter64_unknown_pair_and_overflow(self):
+        p=copy.deepcopy(self.p);p["bodies"][0]["shapes"]["value"][0]["effectiveFilter"]["value"]["responses"].pop()
+        with self.assertRaises(ValueError):rd.validate(p,self.spec,self.expected)
+        self.p["pairDecisions"][0]["decision"]="UNKNOWN"
+        self.assertFalse(self.check()["parameterFieldsComplete"])
+        self.p["pairDecisions"][0]["decision"]="ALLOWED";self.p["overflow"]=True
+        self.assertFalse(self.check()["parameterFieldsComplete"])
+    def test_game_time_not_solver_time(self):
+        self.p["timing"]["solverDtS"]=.016
+        with self.assertRaises(ValueError):self.check()
+    def test_capsule_separate_and_no_destructive_action(self):
+        p=copy.deepcopy(self.p);p["capsule"]["actorId"]=p["bodies"][0]["actorId"]["value"]
+        with self.assertRaises(ValueError):rd.validate(p,self.spec,self.expected)
+        self.p["action"]=self.m({"mode":"synthetic","profile":"synthetic","rootMotionConsumedByObserver":True})
+        with self.assertRaises(ValueError):self.check()
 
 if __name__ == "__main__":
     unittest.main()
