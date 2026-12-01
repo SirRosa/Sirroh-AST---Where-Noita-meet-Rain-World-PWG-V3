@@ -1,0 +1,27 @@
+name: GP-020-RIG active and recovery
+on:
+  push:
+    branches: [work/gp-020-rig]
+    paths: ['Tools/GP-020/D/ActiveRig/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/**', '.github/workflows/gp-020-active-rig.yml']
+permissions:
+  contents: read
+jobs:
+  active:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a172a796b4c59b4be4c7bda943f5a6ee5aa24560
+          path: gp030-pinned
+          persist-credentials: false
+      - run: cmake -S Tools/GP-020/D/ActiveRig -B active-rig-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
+      - run: cmake --build active-rig-build --config Release --parallel 2
+      - run: ctest --test-dir active-rig-build -C Release -V
