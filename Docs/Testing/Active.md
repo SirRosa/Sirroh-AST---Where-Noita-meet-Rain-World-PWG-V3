@@ -1,9 +1,9 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
-State: B011_PREFLIGHT_BUILD_ONLY
+State: B011_BUILD_SUPERVISOR_RUNNING
 Batch: TESTER02-B011; request GP-020-D8-CP70COMPILE-660aa21e4af4-R01. Exact CP69 source 2874d2df7151b83ac1e9716756e2fec61b4ec849 + probe 660aa21e4af40d4b924dc4f5e8233f0631f80f66; manifest ea944c6f1b5de414bf9cd7043f4f8409f07f53c7. DEC-022 / AGENTS §25 conditional build-only grant; no gameplay, v4, login or desktop.
-Queue GP-020 18 requests, 1 pending; GP-030 0. Original CI jobs142722417189/142722417599 exact checkout and object compile markers verified. ReMCP census22356 exit0 EMPTY 2026-12-01T15:05:15.6547229Z. B009 transaction wrapper SHA256 verified 4d53b146f05cb19a30415e3e311c81affead64e20f1568a99db9659d7b091c40. Preparing independent stage 73 paths; no live source mutation/build yet. UE/BUILD reserved conditionally for B011 only; actual fresh preflight required; DESKTOP unused.
-Local evidence directory Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B011-CP70Compile. Next verify exact manifest/tree and local protected baseline, prepare transaction, execute UHT/UBT with proof of probe TU and restore C. No accepted gameplay repeated.
+Queue GP-020 18 requests, 1 pending; GP-030 0. Original CI jobs142722417189/142722417599 exact checkout and object compile markers verified. ReMCP census22356 exit0 EMPTY 2026-12-01T15:05:15.6547229Z. B009 transaction wrapper SHA256 verified 4d53b146f05cb19a30415e3e311c81affead64e20f1568a99db9659d7b091c40. Actual preflight session11148 exit0 PASS 73/73 pinned files, exact CP69/B009/C trees nontruncated 72/65/72 checked, 15 delta and probe source verified; wrapper SHA256 bb705b3f7771d920f3859d33a2883d2bf82ce83229274130cdc5525f45b7635e. Protected C/shared/native/saves/meta/dirs, A3 54, RIG12/Ragdoll47, engine identity verified. Supervisor ReMCP session23772 launched; owns backup/build/restore, do not start parallel build. UE/BUILD reserved conditionally for B011 only; actual fresh preflight required; DESKTOP unused.
+Local evidence directory Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B011-CP70Compile. Next poll exact session23772, verify build action/exit/DLL and restoration, then result. No accepted gameplay repeated.
 
 ---
 
