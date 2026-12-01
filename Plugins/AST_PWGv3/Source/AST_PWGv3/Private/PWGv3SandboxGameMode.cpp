@@ -1255,11 +1255,28 @@ void APWGv3SandboxGameMode::PreLogin(const FString& Options, const FString& Addr
     const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
     if (!bGateOpen) { ErrorMessage = TEXT("PWGv3_GATE_DENIED"); return; }
+    // J3 fixed pilot can continue with its host after the remote departs,
+    // but no new remote generation is admitted without a coherent NP/field
+    // join barrier. Reject before controller/pawn creation, not after spawn.
+    if(APWGv3DynamicPlayground::J3Requested()){
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        const auto* GS=GetGameState<APWGv3SandboxGameState>();
+        if((P&&P->IsActive())||(GS&&GS->PlayerArray.Num()>=2)){
+            ErrorMessage=TEXT("PWGv3_J3_JOIN_NOT_ADMITTED");return;
+        }
+    }
     Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
 }
 APlayerController* APWGv3SandboxGameMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
     const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
+    if(bGateOpen&&APWGv3DynamicPlayground::J3Requested()&&!Cast<ULocalPlayer>(NewPlayer)){
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        const auto* GS=GetGameState<APWGv3SandboxGameState>();
+        if((P&&P->IsActive())||(GS&&GS->PlayerArray.Num()>=2)){
+            ErrorMessage=TEXT("PWGv3_J3_JOIN_NOT_ADMITTED");return nullptr;
+        }
+    }
     if (bGateOpen) return Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
     if (Cast<ULocalPlayer>(NewPlayer))
     {
