@@ -1,0 +1,40 @@
+{
+  "schema": "GP020Measurement.B012Package.v1",
+  "source": "22d5743d20891ad089a41ca0db03a95c5703023a",
+  "result": "0a6f1ba7c09d58f19c69e4e09c3b96208cddd4b9",
+  "resultBlob": "3c56b7f115309d0fb682084135a17776c73b85ca",
+  "buildId": "55116800",
+  "engineCL": 56057345,
+  "originalManifestSha256": "b446c56d61077fb47004f7db721e5f2fe3977f5d6594e86e0727ee08f4558044",
+  "original": {
+    "GP020Measurement.uplugin": "805206aa3aad80f712fed039df22cd7611aa06656c38cc79265d7bcc7ce9e3ef",
+    "Binaries/Win64/UnrealEditor-GP020Measurement.dll": "241fe1b0eb47fb471de27aee9b6c0644c41144a43cd4c54c7c6f288191536dc8",
+    "Binaries/Win64/UnrealEditor-GP020Measurement.pdb": "c3b05f79e7f3acd6261e8de42dced051932484f1064d1bbea91d025a0288bf9f",
+    "Binaries/Win64/UnrealEditor.modules": "e5a5ae775d4b9512ee277de3a107f1352a4bcb70e6ded90fa25e1a22d920e804",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020Measurement.init.gen.cpp": "5cbba279fe86c192d10b6b1b83ed11e1f3a07ceff55b6408cf817c84c92f954a",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020MeasurementClasses.h": "1270d67f056d111136d87fed9076cb3f77df8b680fe4464c38514e021940c54e",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020MeasurementLibrary.gen.cpp": "02e71e8c81685eff3a9643edc6fed920a5d03fb3fe0fceceefef6cf88ed6cf6f",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020MeasurementLibrary.generated.h": "a8ddc6fc22f6d45b5d999d9525bac70d06f0b8686082f1b9aa4f21dc5234cfbe",
+    "Intermediate/Build/Win64/x64/UnrealEditor/Development/GP020Measurement/UnrealEditor-GP020Measurement.lib": "bd12622cb2669e0bd8bd33e7fcb785f954653f74817d50111f8bf280fd9f2808",
+    "Source/GP020Measurement/GP020Measurement.Build.cs": "37467ea8ad65a27ef07b2f32621d12eeb15e12bd4960e3ab67377459f3d6d36a",
+    "Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp": "4abde315ecf0d3c8cbb03365799cd69737e4fa14a7a4bdbe98414ae1a85750a4",
+    "Source/GP020Measurement/Private/GP020MeasurementModule.cpp": "355803c4f62809ff009ac85e3c2bc98ba71759ac61f85ee6d4c39bc18ee70594",
+    "Source/GP020Measurement/Public/GP020MeasurementLibrary.h": "6053746047497c96a5527f87707af285e0408c1a8ebb99ebb5297ab3c5f5e253"
+  },
+  "normalized": {
+    "GP020Measurement.uplugin": "4860dd110e48b192a78cc03ccd7b0ca0e435aadc5e73a7f4ef4b9d16bc817d4a",
+    "Binaries/Win64/UnrealEditor-GP020Measurement.dll": "241fe1b0eb47fb471de27aee9b6c0644c41144a43cd4c54c7c6f288191536dc8",
+    "Binaries/Win64/UnrealEditor-GP020Measurement.pdb": "c3b05f79e7f3acd6261e8de42dced051932484f1064d1bbea91d025a0288bf9f",
+    "Binaries/Win64/UnrealEditor.modules": "e5a5ae775d4b9512ee277de3a107f1352a4bcb70e6ded90fa25e1a22d920e804",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020Measurement.init.gen.cpp": "5cbba279fe86c192d10b6b1b83ed11e1f3a07ceff55b6408cf817c84c92f954a",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020MeasurementClasses.h": "1270d67f056d111136d87fed9076cb3f77df8b680fe4464c38514e021940c54e",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020MeasurementLibrary.gen.cpp": "02e71e8c81685eff3a9643edc6fed920a5d03fb3fe0fceceefef6cf88ed6cf6f",
+    "Intermediate/Build/Win64/UnrealEditor/Inc/GP020Measurement/UHT/GP020MeasurementLibrary.generated.h": "a8ddc6fc22f6d45b5d999d9525bac70d06f0b8686082f1b9aa4f21dc5234cfbe",
+    "Intermediate/Build/Win64/x64/UnrealEditor/Development/GP020Measurement/UnrealEditor-GP020Measurement.lib": "bd12622cb2669e0bd8bd33e7fcb785f954653f74817d50111f8bf280fd9f2808",
+    "Source/GP020Measurement/GP020Measurement.Build.cs": "37467ea8ad65a27ef07b2f32621d12eeb15e12bd4960e3ab67377459f3d6d36a",
+    "Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp": "4abde315ecf0d3c8cbb03365799cd69737e4fa14a7a4bdbe98414ae1a85750a4",
+    "Source/GP020Measurement/Private/GP020MeasurementModule.cpp": "355803c4f62809ff009ac85e3c2bc98ba71759ac61f85ee6d4c39bc18ee70594",
+    "Source/GP020Measurement/Public/GP020MeasurementLibrary.h": "6053746047497c96a5527f87707af285e0408c1a8ebb99ebb5297ab3c5f5e253"
+  },
+  "scope": "EXACT_DESCRIPTOR_ONLY_OFFLINE; no deployment or runtime authorization"
+}
