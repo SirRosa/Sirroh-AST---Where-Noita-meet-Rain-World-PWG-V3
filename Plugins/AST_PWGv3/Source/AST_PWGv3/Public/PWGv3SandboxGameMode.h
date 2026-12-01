@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/SaveGame.h"
+#include "PWGv3J3Transport.h"
 #include "PWGv3SandboxGameMode.generated.h"
 
 class FJsonObject;
@@ -75,12 +76,25 @@ public:
     virtual void SetControlRotation(const FRotator& NewRotation) override;
     void CloseSandboxPanel();
     void AttachFixtureCamera();
+    // Owner-only reliable J3 sandbox channel. No raw cells or player ID
+    // are accepted in server RPCs; the server uses this actual controller.
+    UFUNCTION(Client, Reliable) void ClientJ3Admission(const FPWGv3J3Admission& Admission);
+    UFUNCTION(Client, Reliable) void ClientJ3Part(const FPWGv3J3Part& Part);
+    UFUNCTION(Server, Reliable) void ServerJ3Ready(int32 Epoch);
+    UFUNCTION(Server, Reliable) void ServerJ3PartAck(int64 Serial,uint16 Index);
+    UFUNCTION(Server, Reliable) void ServerJ3Installed(int64 Serial,int64 Transaction);
+    UFUNCTION(Server, Reliable) void ServerJ3Resync(int64 Serial);
+    UFUNCTION(Server, Reliable) void ServerJ3Removal(int64 Transaction,int64 Tick,int64 Nonce);
+    bool J3LocalWriterReady()const{return bWriterObservationValid&&!bLegacyWritersActive;}
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
     UFUNCTION(Server, Reliable) void ServerD2SaveDenialProbe();
     // No geometry/time payload is accepted from a remote player.
     UFUNCTION(Server, Reliable) void ServerGP020MutationProbe();
+    TOptional<FPWGv3J3Admission> J3PendingAdmission;
+    bool bJ3AdmissionAccepted=false;
+    int64 J3Nonce=0;
     bool bGP020DeniedOnce=false;
     int32 GP020FpsCap=0;
     bool ScheduleGP020Fixture();
