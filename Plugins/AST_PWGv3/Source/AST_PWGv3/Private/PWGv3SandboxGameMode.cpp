@@ -453,6 +453,10 @@ void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPos
     PublishedReadyEpoch = INDEX_NONE;
     if (bPossessionChanged)
     {
+        if(bJ3AdmissionAccepted&&APWGv3DynamicPlayground::J3Requested()){
+            // Fixed membership J3 pilot: no silent reuse after possession change.
+            bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();
+        }
         bWriterObservationValid = false;
         bLegacyWritersActive = true;
         ObservedWriterPaths.Reset();
@@ -541,6 +545,57 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_AUTH_EVENT start_ms=%d"),GS->PhysicsFixtureStartMs);
     return true;
 }
+void APWGv3SandboxController::ClientJ3Admission_Implementation(const FPWGv3J3Admission& Admission)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld())||!Admission.Valid())return;
+    if(J3PendingAdmission.IsSet()&&!(J3PendingAdmission.GetValue()==Admission)){
+        FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;
+    }
+    J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Part)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    if(!bJ3AdmissionAccepted||!P||!P->ReceiveJ3Part(*this,Part)){
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("J3_CLIENT_PART_REFUSED serial=%lld index=%d"),Part.Serial,int32(Part.Index));
+        FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));
+    }
+}
+void APWGv3SandboxController::ServerJ3Ready_Implementation(int32 Epoch)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch);
+}
+void APWGv3SandboxController::ServerJ3PartAck_Implementation(int64 Serial,uint16 Index)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PartAck(*this,Serial,Index);
+}
+void APWGv3SandboxController::ServerJ3Installed_Implementation(int64 Serial,int64 Transaction)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Installed(*this,Serial,Transaction);
+}
+void APWGv3SandboxController::ServerJ3Resync_Implementation(int64 Serial)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Resync(*this,Serial);
+}
+void APWGv3SandboxController::ServerJ3Removal_Implementation(int64 Transaction,int64 Tick,int64 Nonce)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    if(!P||!P->J3Removal(*this,Transaction,Tick,Nonce))
+        UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOTE_INTENT_REFUSED"));
+}
 void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
 {
     if(!HasAuthority()||IsLocalController()||bGP020DeniedOnce||!CanRunController(GetWorld())||
@@ -571,6 +626,16 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                     }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
+                if(APWGv3DynamicPlayground::J3Requested()){
+                    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                    int64 Tx=0,Tick=0;
+                    if(J3LocalWriterReady()&&P&&J3Nonce<MAX_int64&&P->J3RemovalStamp(Tx,Tick)){
+                        ++J3Nonce;
+                        if(HasAuthority())P->J3Removal(*this,Tx,Tick,J3Nonce);
+                        else if(GetNetMode()==NM_Client)ServerJ3Removal(Tx,Tick,J3Nonce);
+                    }else UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOVAL_NOT_READY"));
+                    return true;
+                }
                 if(APWGv3DynamicPlayground::J1Requested()){
                     auto* P=APWGv3DynamicPlayground::Find(GetWorld());
                     if(!HasAuthority()||!bWriterObservationValid||!P||!P->RequestJ1Removal(this))UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J1_REMOVAL_REFUSED"));
@@ -768,6 +833,12 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
+    if(APWGv3DynamicPlayground::J3Requested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
+       CanRunController(GetWorld())&&J3PendingAdmission.IsSet()&&!bJ3AdmissionAccepted){
+        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue())){
+            bJ3AdmissionAccepted=true;ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
+        }
+    }
     // E1: observe every active capture frame; revalidate the isolation gate at each request poll.
     if (PWGv3E::ShouldTick())
     {
