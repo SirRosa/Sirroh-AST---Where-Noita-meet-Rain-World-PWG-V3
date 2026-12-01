@@ -420,6 +420,7 @@ struct FPWGv3DynamicWorld {
             auto* Pn=V.Pawn.Get();auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;
             const auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
             if(!Pn||!Pn->HasAuthority()||!Pn->GetController()||!M||!PS||PS!=V.PlayerState.Get()||PS->PawnEpoch!=V.PawnEpoch)return false;
+            if(bJ3&&(Pn->GetController()!=V.Controller.Get()||PS->GetPlayerId()!=V.PlayerId||PS->ConnectionId.IsEmpty()||PS->GetPawn()!=Pn))return false;
             const auto Mode=M->GetMovementModeName();
             if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // explicit ownership gate; no dual solver
         }
@@ -694,7 +695,7 @@ struct FPWGv3J3Client {
     }
     std::optional<Roster> CurrentRoster()const{
         auto* PC=Owner.Get();
-        return !bClosed&&PC&&LocalPawn.IsValid()&&PC->GetPawn()==LocalPawn.Get()?Describe(*PC,Admission):std::nullopt;
+        return !bClosed&&PC&&PC->J3LocalWriterReady()&&LocalPawn.IsValid()&&PC->GetPawn()==LocalPawn.Get()?Describe(*PC,Admission):std::nullopt;
     }
     bool Interactive()const{return Replica&&Replica->Interactive()&&bool(CurrentRoster());}
     bool RequestResync(){
