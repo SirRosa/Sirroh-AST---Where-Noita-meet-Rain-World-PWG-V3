@@ -53,7 +53,7 @@ public:
                     const Proof& remoteProof,const Objects& remote,size_t capacity):
         membership_(m),runtime_(rt),registry_(m.host().capsule.epoch,capacity){
         const auto& hm=m.host();const auto& rm=m.remote();
-        if(!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active))
+        if(!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active,clock.tick()))
             throw std::invalid_argument("J3 owner logical projection range");
         // Provider results must be in monotonically issued order for this
         // epoch. Bootstrap only on the already admitted canonical pair.
@@ -96,7 +96,10 @@ public:
         auto p=observe(id,actual,actualHost);if(!p)return {};
         const auto& hm=membership_.host();
         const RemovalIdentity host{hm.player,hm.generation,hm.capsule};
-        if(auto active=binding_->gameplayIdentity(*p))return projectAdmission(host,*active,ActorAdmissionStage::Active);
+        if(auto active=binding_->gameplayIdentity(*p)){
+            auto frame=binding_->activationFrame(*p);
+            return frame?projectAdmission(host,*active,ActorAdmissionStage::Active,*frame):std::nullopt;
+        }
         if(auto dormant=binding_->dormantIdentity(*p,now))return projectAdmission(host,*dormant,ActorAdmissionStage::Dormant);
         return {};
     }
@@ -193,6 +196,8 @@ public:
         auto p=observe(id,actual,actualHost);
         if(!p||!transfer_||!transfer_->complete()||transfer_->id().serial!=serial||
            transfer_->id().transaction!=transaction)return false;
+        const auto* w=runtime_.authorityWorld();
+        if(!w||!w->tick()||w->tick()>=ProjectionIdMax)return false;
         const bool ok=binding_->install(*p,std::move(canonical),serial,transaction,now);
         if(ok)transfer_.reset();
         else if(!runtime_.healthy())poison();

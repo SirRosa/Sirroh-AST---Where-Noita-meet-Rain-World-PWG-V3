@@ -4,6 +4,7 @@
 #include "J3NativeRegistry32.h"
 #include "J3NativeJoinOwner32.h"
 #include "J3ClientRosterObservation32.h"
+#include "J3ClientJoinReplica32.h"
 #include "../GP020P3/RigBoundary32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
@@ -727,19 +728,55 @@ static void nativeJoinOwner(){
           c::matchesRoster(receipt->seed,pair,p.player)&&receipt->geometry.transaction==channel.transaction&&
           channel.fieldEpoch!=channel.domainEpoch&&receipt->geometry.fieldEpoch==channel.fieldEpoch&&receipt->seed.epoch==channel.domainEpoch&&
           !owner.gameplayIdentity(res->connection,next,h));
+    auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
+    FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
+    auto decoded=FA::J3FieldCodec::decode(*unpacked,localIdentity,{},true);
+    auto receiptBytes=wire::encode(*receipt);
+    c::ClientJoinReplica<O> joining(*dormantProjection,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
+    check("independent dormant client stages and displays exact canonical snapshot",
+          decoded.value&&receiptBytes&&joining.stage(decoded.value,*receiptBytes,witness,pair)==j::Code::Pending&&
+          joining.pump(witness,pair)==j::Code::Pending&&joining.pump(witness,pair)==j::Code::Ok&&
+          joining.presentationReady(witness,pair)&&joining.bound()->id==expected->bound->id);
+    check("new authentic NP frame may arrive while server member still dormant",f.step(2));
+    auto dormantFrame=f.runtime->capture(live(f,pair),p.player);
+    auto dormantBytes=dormantFrame?wire::encode(*dormantFrame):std::nullopt;
+    check("display and genuine dormant NP receipt cannot open gameplay",
+          dormantBytes&&!joining.alignAuthority(*dormantBytes,witness,pair)&&!joining.interactive(witness,pair)&&
+          !joining.gameplay(witness,pair)&&!joining.advance({p.capsule,100,0,true},witness,pair));
     check("stale receipt denied; exact owner ACK activates existing physics only",
           !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
           !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(39))&&
           owner.install(res->connection,next,h,live(f,pair),2,1,t+seconds(40)));
     auto activeProjection=owner.bindingProjection(res->connection,next,h,t+seconds(40));
     auto activeWitness=witness;activeWitness.remote.stage=c::ActorAdmissionStage::Active;
+    activeWitness.remoteActivationFrame=activeProjection?activeProjection->activationFrame:0;
     check("owner activation projection cannot be inferred from dormant replica observation",
           activeProjection&&activeProjection->remoteStage==c::ActorAdmissionStage::Active&&
           !witness.matches(*activeProjection)&&activeWitness.matches(*activeProjection)&&
           witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness));
+    auto staleFloor=activeWitness;staleFloor.remoteActivationFrame--;
+    check("activation frame is actual finalization boundary and independently witnessed",
+          activeProjection->activationFrame==f.clock->tick()&&activeProjection->activationFrame==dormantFrame->seed.frame&&
+          !joining.activate(*activeProjection,staleFloor,pair)&&joining.activate(*activeProjection,activeWitness,pair));
+    check("active roster alone and pre-activation NP frame cannot open gameplay",
+          !joining.interactive(activeWitness,pair)&&!joining.alignAuthority(*dormantBytes,activeWitness,pair)&&
+          !joining.advance({p.capsule,100,0,true},activeWitness,pair)&&!joining.activate(*activeProjection,activeWitness,pair));
+    check("real common frame strictly after finalization",f.step(1));
+    auto freshFrame=f.runtime->capture(live(f,pair),p.player);
+    auto freshBytes=freshFrame?wire::encode(*freshFrame):std::nullopt;
+    check("only strictly later actual NP authority opens existing client domain",
+          freshBytes&&joining.alignAuthority(*freshBytes,activeWitness,pair)&&joining.interactive(activeWitness,pair)&&
+          joining.gameplay(activeWitness,pair)->frame==freshFrame->seed.frame&&
+          !joining.restore(dormantFrame->seed.frame,dormantFrame->geometry,activeWitness,pair)&&
+          !joining.confirmExact(*dormantBytes,activeWitness,pair)&&!joining.alignExact(*dormantBytes,activeWitness,pair)&&
+          joining.advance({p.capsule,0,0,false},activeWitness,pair));
     activeWitness.remote.pawn={83};
     check("changed actual actor cannot inherit existing pinned replica despite matching binding tuple",
-          activeWitness.matches(*activeProjection)&&!witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness));
+          activeWitness.matches(*activeProjection)&&!witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness)&&
+          !joining.interactive(activeWitness,pair)&&!joining.advance({p.capsule,0,0,false},activeWitness,pair));
+    joining.closeMembership();
+    activeWitness.remote.pawn=next.pawn;
+    check("closed rejoin replica cannot reopen with previously exact actor binding",!joining.interactive(activeWitness,pair));
     const auto id=owner.gameplayIdentity(res->connection,next,h);
     check("logical identity stable, exact successor native key and generation active",
           id&&id->player==old.player&&id->generation==res->generation&&id->capsule==shape.key&&
@@ -828,6 +865,11 @@ static void admissionProjectionLimits(){
           !c::projectAdmission(h,{r.player,r.generation,{10,2}},c::ActorAdmissionStage::Dormant)&&
           !c::projectAdmission(h,{h.player,2,{9,2}},c::ActorAdmissionStage::Dormant)&&
           !c::projectAdmission(h,{r.player,2,h.capsule},c::ActorAdmissionStage::Dormant));
+    check("active projection must carry a bounded actual activation frame",
+          !c::projectAdmission(h,r,c::ActorAdmissionStage::Active)&&
+          !c::projectAdmission(h,r,c::ActorAdmissionStage::Active,c::ProjectionIdMax)&&
+          !c::projectAdmission(h,r,c::ActorAdmissionStage::Dormant,61)&&
+          c::projectAdmission(h,r,c::ActorAdmissionStage::Active,61));
     check("projection checked signed transport limits before narrowing",
           c::projectMember({c::ProjectionIdMax,c::ProjectionIdMax,{c::ProjectionIdMax,c::ProjectionKeyMax}})&&
           !c::projectMember({c::ProjectionIdMax+1,1,{9,2}})&&!c::projectMember({257,c::ProjectionIdMax+1,{9,2}})&&

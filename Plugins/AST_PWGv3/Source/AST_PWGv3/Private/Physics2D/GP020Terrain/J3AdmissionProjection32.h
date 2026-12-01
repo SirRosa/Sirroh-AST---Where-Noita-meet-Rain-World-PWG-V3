@@ -26,17 +26,19 @@ struct AdmissionProjection {
     // Explicit roles; not inferred from order, UE IDs or recipient-supplied values.
     MemberProjection host,remote;
     ActorAdmissionStage remoteStage=ActorAdmissionStage::Dormant;
+    uint64_t activationFrame=0; // last dormant common frame; require a later actual NP frame
     bool valid()const noexcept{
         return domainEpoch>0&&host.valid()&&remote.valid()&&host.player!=remote.player&&host.capsule!=remote.capsule&&
-            (remoteStage==ActorAdmissionStage::Dormant||remoteStage==ActorAdmissionStage::Active);
+            ((remoteStage==ActorAdmissionStage::Dormant&&!activationFrame)||
+             (remoteStage==ActorAdmissionStage::Active&&activationFrame&&activationFrame<ProjectionIdMax));
     }
     bool operator==(const AdmissionProjection&)const=default;
 };
 inline std::optional<AdmissionProjection> projectAdmission(const RemovalIdentity& host,const RemovalIdentity& remote,
-                                                           ActorAdmissionStage stage){
+                                                           ActorAdmissionStage stage,uint64_t activationFrame=0){
     auto h=projectMember(host),r=projectMember(remote);
     if(!h||!r||host.capsule.epoch!=remote.capsule.epoch)return {};
-    AdmissionProjection out{int32_t(host.capsule.epoch),*h,*r,stage};
+    AdmissionProjection out{int32_t(host.capsule.epoch),*h,*r,stage,activationFrame};
     return out.valid()?std::optional<AdmissionProjection>(out):std::nullopt;
 }
 template<class Handle> struct ActorBindingObservation {
@@ -56,10 +58,11 @@ template<class Handle> struct ActorBindingObservation {
 // authentication assertion, render witness or permission to move.
 template<class Handle> struct ClientAdmissionWitness {
     ActorBindingObservation<Handle> host,remote;
+    uint64_t remoteActivationFrame=0; // independently observed replicated owner binding
     bool matches(const AdmissionProjection& p)const noexcept{
         return p.valid()&&host.valid()&&remote.valid()&&host.epoch==p.domainEpoch&&remote.epoch==p.domainEpoch&&
             host.binding==p.host&&remote.binding==p.remote&&host.stage==ActorAdmissionStage::Active&&
-            remote.stage==p.remoteStage&&!host.local&&remote.local&&host.playerState!=remote.playerState&&
+            remote.stage==p.remoteStage&&remoteActivationFrame==p.activationFrame&&!host.local&&remote.local&&host.playerState!=remote.playerState&&
             host.playerState!=remote.pawn&&host.pawn!=remote.playerState&&host.pawn!=remote.pawn;
     }
     // A dormant-to-active transition can retain only the same actual actors

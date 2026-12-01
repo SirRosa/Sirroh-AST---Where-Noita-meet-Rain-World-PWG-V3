@@ -21,6 +21,7 @@ class PeerBinding final{
     struct Bound{
         PeerPossession actual;
         Participant participant;
+        uint64_t activationFrame=0;
     };
     struct Pending{
         PeerConnection connection;
@@ -62,7 +63,7 @@ public:
                 topology::Registry registry,const PeerPossession& host,const PeerPossession& remote,uint64_t generationLimit=UINT64_MAX):
         membership_(m),runtime_(runtime),clock_(clock),removal_(removal),hostMember_(m.host()),
         principal_(remote.connection.principal),logicalPlayer_(m.remote().player),epoch_(m.host().capsule.epoch),generationLimit_(generationLimit),
-        active_(Bound{remote,m.remote()}),generationHigh_(m.remote().generation),
+        active_(Bound{remote,m.remote(),clock.tick()}),generationHigh_(m.remote().generation),
         connectionHigh_(std::max(host.connection.incarnation,remote.connection.incarnation)),
         controllerHigh_(std::max(host.controller,remote.controller)),stateHigh_(std::max(host.playerState,remote.playerState)),
         pawnHigh_(std::max(host.pawn,remote.pawn)){
@@ -94,6 +95,9 @@ public:
            !runtime_.authorityWorld()->bindingValid(active_->participant.capsule)||
            clock_.admissionPending(active_->participant.capsule))return {};
         return identity(active_->participant);
+    }
+    std::optional<uint64_t> activationFrame(const PeerPossession& actual)const noexcept{
+        return gameplayIdentity(actual)&&active_->activationFrame?std::optional<uint64_t>(active_->activationFrame):std::nullopt;
     }
     // Trusted server logout event. Actor may already be going away; the
     // exact connection incarnation is sufficient to revoke its own binding.
@@ -184,7 +188,7 @@ public:
     bool install(const PeerPossession& actual,topology::Registry registry,uint64_t serial,uint64_t tx,Clock::time_point now=Clock::now()){
         auto id=pendingIdentity(actual,now);if(!id)return false;
         if(!JoinAdmission::finalize(membership_,runtime_,clock_,removal_,std::move(registry),{*id,serial,tx},now))return false;
-        active_=pending_->native;pending_.reset();return true;
+        active_=pending_->native;active_->activationFrame=clock_.tick();pending_.reset();return true;
     }
     // Exact trusted connection logout/cancel. Before native admission this
     // consumes only the reservation. After it, use the existing native retire
