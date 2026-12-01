@@ -33,39 +33,29 @@ F.mkdir(parents=True,exist_ok=False)
 for k in ["core.py","win.py","preprobe_f2.py","probe_f2.py","production-before.json"]:
     shutil.copyfile(OLD/k,F/k)
 shutil.copyfile(B/"candidate.json",F/"candidate.json")
-s=(OLD/"j2_standalone_probe.py").read_text(encoding="utf-8")
-sourceRunnerSha=b.sha(OLD/"j2_standalone_probe.py")
-s=s.replace("20261201-GP020D4-J2Runtime01",RUN)
-def rep(a,z):
-    global s
-    assert s.count(a)==1,a[:150]
-    s=s.replace(a,z)
-rep('except subprocess.TimeoutExpired:log("forced_stop",pid=p.pid);p.kill();p.wait(10)','except subprocess.TimeoutExpired:raise RuntimeError("owned game did not close gracefully")')
-# Do not auto-kill game on job object close. A failure leaves owned PID
-# and transaction available for graceful recovery, not an unsafe restore.
-rep('job=OwnedJob();failure=None','''class ObservedJob:
-    def add(self,p): pass
-    def close(self):
-        require(all(q["p"].poll() is not None for q in owned),"owned game still running; restoration blocked")
-job=ObservedJob();failure=None''')
-rep('"-PWGv3J2RejectFirstRemoval"','"-PWGv3J2SupportAudit"')
-# Reuse the accepted admission and initial viewport; the only additional
-# motion gate is settled crossing both ways. Do not reinject the already
-# verified negative transaction.
+# Reuse the already executed and audited Scene01 runner, not a new process-control implementation.
+SOURCE=P/"Saved/ChatGPT/PWGv3/GP-010/20261201-GP020D4-J2Scene01/GP-010-F/j2_scene_probe.py"
+sourceRunnerSha=b.sha(SOURCE)
+assert sourceRunnerSha=="677d7735ba1e2f578fdf28e58f8e4478c8f08d164b2b416092c0834aa5f0dcea"
+s=SOURCE.read_text(encoding="utf-8").replace("20261201-GP020D4-J2Scene01",RUN)
+assert s.count('"-PWGv3J2RejectFirstRemoval"')==1
+s=s.replace('"-PWGv3J2RejectFirstRemoval"','"-PWGv3J2SupportAudit"')
 i=s.index('    post(q,"D",.75,')
 j=s.index('    close(q)',i)
 assert j>i
-s=s[:i]+'''    def settled():
-        return wait(q,lambda s:full(q,s) and s["state"]["grounded"] and abs(s["state"]["velocity_cm_s"]["x"])<3,8)
+s=s[:i]+'''    def settled(after=-1):
+        return wait(q,lambda s:full(q,s) and s["state"]["grounded"] and abs(s["state"]["velocity_cm_s"]["x"])<3 and dyn(s).get("sequence",-1)>after,8)
     def cross_to(sign):
+        cur=settled()
         for attempt in range(5):
-            cur=settled()
             p=cur["state"]["position_cm"]
             if 20<sign*p["x"]<169:
                 require(abs(p["z"]-116)<2,"seam grounded Z")
                 return cur
             key=("D" if sign>0 else "A") if sign*p["x"]<=20 else ("A" if sign>0 else "D")
+            frame=dyn(cur)["sequence"]
             post(q,key,.75 if attempt==0 else .30,lambda st:st and 25<sign*st["state"]["position_cm"]["x"]<125)
+            cur=settled(frame+6)
         raise RuntimeError("native seam destination not reached")
     right=cross_to(1)
     left=cross_to(-1)
