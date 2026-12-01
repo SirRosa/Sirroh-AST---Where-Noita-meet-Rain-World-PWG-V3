@@ -182,7 +182,9 @@ struct FPWGv3DynamicWorld {
         if(!J3Peer)J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A);
         if(!J3Peer->Matches(*Remote,A))return false;
         if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
-        return J3Peer->Pump(Active->bound);
+        return J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
+            auto R=AuthorityRegistry();return R?Joint->capture(std::move(*R),Recipient):std::nullopt;
+        });
     }
     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
         if(!bJ3||!JointInteractive()||!J3RemovalGate||!Controller.HasAuthority()||
@@ -799,12 +801,14 @@ struct FPWGv3J3Client {
     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
         namespace C=d32::terrain::j3;
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
-        if(Owner.Get()!=&PC||!CurrentRoster()||!Replica->Healthy()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||
+        auto R=CurrentRoster();
+        if(Owner.Get()!=&PC||!R||!Replica->Healthy()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation)return false;
         C::PartHeader H{{uint64_t(P.World),uint64_t(P.Epoch),uint64_t(P.Epoch),uint64_t(P.Recipient),uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},
             uint32_t(P.Total),P.Index,P.Count,{}};
         std::copy_n(P.Digest.GetData(),32,H.digest.begin());
-        const auto S=Replica->Part(H,std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
+        const auto S=Replica->Part(H,std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())),
+            std::span<const uint8_t>(P.Cutover.GetData(),size_t(P.Cutover.Num())),*R);
         if(S==C::PartStatus::Pending||S==C::PartStatus::Complete||S==C::PartStatus::Duplicate){
             PC.ServerJ3PartAck(P.Serial,P.Index);return true;
         }
@@ -841,7 +845,7 @@ struct FPWGv3J3Client {
         // Feed authentic NP receipts while waiting for the field, before any
         // frame/pose checks for speculative motion. Never trust local history.
         if(Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
-        if(!Replica->Interactive()||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+        if(!Replica->PresentationReady()||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
            Prior.LocalResyncTicks>0)return Result::AwaitAuthority;
         const auto Packet=d32::wire::decode(bytes);if(!Packet)return Result::Rejected;
         const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
