@@ -1,0 +1,57 @@
+{
+  "task": "GP-020-PENDULUM",
+  "dependency": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+  "tested_source": "dc1e8a44104cc49d0e30f81262a1e33407499962",
+  "box2d": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "policy": "D5 selective review/import only; no blind merge, no shared changes, workflow is branch-specific; verify dependency and absent preimages before importing. Manifest and Handoff are post-test metadata, not build inputs.",
+  "files": [
+    {
+      "path": ".github/workflows/gp-020-pendulum-review.yml",
+      "preimage": null,
+      "preimage_status": "absent at dependency",
+      "blob": "a029daa7688a52dc11db6b032441c687923a388e",
+      "owner": "GP-020-PENDULUM",
+      "import": "own branch only"
+    },
+    {
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/D5-NativeAdapter-Proposal-v1.md",
+      "preimage": null,
+      "preimage_status": "absent at dependency",
+      "blob": "94dc09045976dce57858ad33ae569f16c49a5a57",
+      "owner": "GP-020-PENDULUM",
+      "import": "D5 / GP-023 review only"
+    },
+    {
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/NativePendulumApprovalPacket.md",
+      "preimage": null,
+      "preimage_status": "absent at dependency",
+      "blob": "aa670fa2fb4df14b829b6702936f39f39f2635f2",
+      "owner": "GP-020-PENDULUM",
+      "import": "D5 / GP-023 review only"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/CMakeLists.txt",
+      "preimage": null,
+      "preimage_status": "absent at dependency",
+      "blob": "25d3f3248772b3461cbc55fe524ac63ccd81503b",
+      "owner": "GP-020-PENDULUM",
+      "import": "D5 optional offline regression review"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/ReviewGate.h",
+      "preimage": null,
+      "preimage_status": "absent at dependency",
+      "blob": "7f10c2650d02cc81e3ddf99354ec1feda720cffa",
+      "owner": "GP-020-PENDULUM",
+      "import": "D5 optional offline regression review"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/review.cpp",
+      "preimage": null,
+      "preimage_status": "absent at dependency",
+      "blob": "58daccfdd7e5ea40779fadb6de22bdf3c77051a2",
+      "owner": "GP-020-PENDULUM",
+      "import": "D5 optional offline regression review"
+    }
+  ]
+}
