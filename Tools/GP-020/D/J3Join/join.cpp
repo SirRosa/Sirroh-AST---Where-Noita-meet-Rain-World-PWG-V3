@@ -3,6 +3,7 @@
 #include "J3PeerBinding32.h"
 #include "J3NativeRegistry32.h"
 #include "J3NativeJoinOwner32.h"
+#include "J3ClientRosterObservation32.h"
 #include "../GP020P3/RigBoundary32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
@@ -671,4 +672,29 @@ static void nativeJoinOwner(){
           !owner.reserve(V{epoch,rp,10,{9}},t+seconds(72))&&!owner.disconnectController({90,false}));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+
+static void clientNativePins(){
+    using O=TestNativeObject;
+    using View=c::ClientRosterObservation<O>;
+    View initial;
+    initial.members[0]={256,1,{11},{12},false};
+    initial.members[1]={257,1,{21},{22},true};
+    check("actual client pair pins exact state and pawn incarnations",initial.valid(257)&&initial.matches(initial,257));
+    auto actual=initial;
+    actual.members[0].pawn={32};
+    check("numeric remote identity cannot inherit different pawn",!initial.matches(actual,257));
+    actual=initial;actual.members[0].playerState={31};
+    check("numeric remote identity cannot inherit different PlayerState",!initial.matches(actual,257));
+    actual=initial;actual.members[1].pawn={22,false};
+    check("dead exact local pawn cannot continue prediction",!initial.matches(actual,257));
+    actual=initial;actual.members[0].pawn=actual.members[1].playerState;
+    check("cross-role state/pawn alias rejected",!actual.valid(257)&&!initial.matches(actual,257));
+    actual=initial;actual.members[1].generation=2;
+    check("fresh generation requires a new replica",actual.valid(257)&&!initial.matches(actual,257));
+    actual=initial;actual.members[0].local=true;
+    check("one exact autonomous recipient required",!actual.valid(257)&&!initial.valid(256)&&!initial.valid(0));
+    actual=initial;std::swap(actual.members[0],actual.members[1]);
+    check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
+}
+
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
