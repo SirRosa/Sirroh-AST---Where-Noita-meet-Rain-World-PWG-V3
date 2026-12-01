@@ -68,7 +68,7 @@ inline Result<RenderPacket> render(const std::shared_ptr<const Snapshot>& root,K
         auto id=c.at(i,j);
         if(!indices.count(id)){
             if(indices.size()>=maxPalette)return {Error::Bounds,{}};
-            indices.emplace(id,0);
+            indices.emplace(id,uint16_t{0});
         }
     }
     for(auto& item:indices){
@@ -114,11 +114,12 @@ class Staged {
     uint64_t generation_=0;
     std::vector<RenderPacket> renders_;
     std::vector<GeometryPacket> geometries_;
-    bool traversal_=false,durability_=false,physics_=false;
+    bool traversal_=false,durability_=false,physics_=false,published_=false;
 public:
     Staged(std::shared_ptr<const Snapshot> base,const Prepared& p,Origin origin,uint64_t generation):
         base_(std::move(base)),candidate_(p.preview()),origin_(origin),generation_(generation){}
     Error prepare(const std::vector<Key>& keys,size_t maxChunks,size_t maxCells,size_t maxPalette,size_t maxRuns){
+        if(published_)return Error::Invalid;
         renders_.clear();geometries_.clear();traversal_=durability_=physics_=false;
         if(!candidate_||!base_||keys.empty()||keys.size()>maxChunks)return Error::Bounds;
         // The entire candidate's derived set must be covered, not merely edited owners.
@@ -140,7 +141,7 @@ public:
         renders_=std::move(rs);geometries_=std::move(gs);return Error::None;
     }
     void acknowledgeForOfflineTest(bool physics,bool traversal,bool durability){
-        physics_=physics;traversal_=traversal;durability_=durability;
+        if(!published_){physics_=physics;traversal_=traversal;durability_=durability;}
     }
     bool ready(const std::shared_ptr<const Snapshot>& current,const Prepared& p,
                uint64_t tick,Origin origin,uint64_t generation)const{
@@ -155,11 +156,12 @@ public:
     // FieldStore CAS alone does NOT install external consumers atomically.
     Error commitOffline(FieldStore& store,const Prepared& p,uint64_t tick,Origin origin,uint64_t generation){
         if(!ready(store.read(),p,tick,origin,generation))return Error::NotReady;
-        return store.commit(p,tick)==PublishError::None?Error::None:Error::Stale;
+        if(store.commit(p,tick)!=PublishError::None)return Error::Stale;
+        published_=true;return Error::None;
     }
     const std::vector<RenderPacket>* committedRender(const std::shared_ptr<const Snapshot>& current,
                                                      Origin origin,uint64_t generation)const{
-        if(!candidate_||current!=candidate_||!(origin==origin_)||generation!=generation_||
+        if(!published_||!candidate_||current!=candidate_||!(origin==origin_)||generation!=generation_||
            !physics_||!traversal_||!durability_||renders_.empty())return nullptr;
         return &renders_;
     }

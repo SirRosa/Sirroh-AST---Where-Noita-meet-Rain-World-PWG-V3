@@ -81,6 +81,14 @@ int main(){
     CHECK(!left.version.matches(after,1,o)&&!independent.matches(after,1,o));
     CHECK(after->derived({-1,0})->owner==contour->owner);
     CHECK(!after->resolve(feature)&&current->resolve(feature));
+    // A direct FieldStore CAS does not grant staged consumer publication.
+    auto bypass=store->prepare(after,4,12,{},{{-1,0},{0,0}});CHECK(bypass.error==PublishError::None);
+    Staged external(after,bypass.prepared,o,4);
+    CHECK(external.prepare({{-1,0},{0,0}},2,32,3,32)==Error::None);
+    external.acknowledgeForOfflineTest(true,true,true);
+    CHECK(store->commit(bypass.prepared,12)==PublishError::None);
+    CHECK(!external.committedRender(store->read(),o,4));
+    CHECK(stage.prepare({{-1,0},{0,0}},2,32,3,32)==Error::Invalid);
     auto missing=chunks;missing.erase({-2,-1});
     auto ms=FieldStore::create(cfg,registry,missing);CHECK(ms);
     CHECK(ms->prepare(ms->read(),1,1,{},{{-1,0}}).error==PublishError::MissingHalo);
