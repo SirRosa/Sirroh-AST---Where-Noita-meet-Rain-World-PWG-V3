@@ -8,11 +8,12 @@ namespace d32 {
 enum class SubmitResult {Accepted,Duplicate,Conflict,Late,Future,Unknown,Invalid,Closed};
 struct UsedInput{Input input{};int64_t nativeFrame=-1;bool missing=true;};
 namespace p3 { class RigBoundary; }
-namespace terrain { class Boundary; class JointBoundary; }
+namespace terrain { class Boundary; class JointBoundary; namespace j3 { template<class Handle> class NativeJoinOwner; } }
 namespace topology { class AuthorityReceipt; }
 class Coordinator {
     friend class topology::AuthorityReceipt;
     friend class terrain::j3::JoinAdmission;
+    template<class Handle> friend class terrain::j3::NativeJoinOwner;
     friend class terrain::JointBoundary;
     friend class terrain::Boundary; // isolated GP030 consumer candidate
     friend class p3::RigBoundary; // offline same-world boundary candidate
@@ -24,7 +25,7 @@ class Coordinator {
     std::vector<Key> departures;
     std::vector<UsedInput> used;
     uint64_t missingCount=0;
-    bool closed=false;
+    bool closed=false,nativeOwnerClaimed=false;
     bool member(Key k)const{return std::find(session.members().begin(),session.members().end(),k)!=session.members().end();}
     bool activateJoined(Key k){
         return healthy()&&member(k)&&departures.empty()&&session.activateJoined(k);
@@ -48,6 +49,13 @@ public:
     // Commands are immutable once accepted; same duplicate is idempotent.
     // A conflicting duplicate is rejected without replacing the first command.
     SubmitResult submit(int64_t f,Input in){
+        if(nativeOwnerClaimed)return SubmitResult::Unknown;
+        return submitOwned(f,in);
+    }
+private:
+    // Only the exact native membership owner may route commands after
+    // claiming this coordinator. Existing non-pilot v3 path is unchanged.
+    SubmitResult submitOwned(int64_t f,Input in){
         if(!healthy())return SubmitResult::Closed;
         if(!member(in.pawn)||admissionPending(in.pawn)||std::find(departures.begin(),departures.end(),in.pawn)!=departures.end())return SubmitResult::Unknown;
         if(!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return SubmitResult::Invalid;
@@ -57,6 +65,7 @@ public:
         if(it!=v.end())return *it==in?SubmitResult::Duplicate:SubmitResult::Conflict;
         v.push_back(in);return SubmitResult::Accepted;
     }
+public:
     bool queueRetire(Key k){
         if(!healthy()||!member(k)||(admissionPending()&&!admissionPending(k)))return false;
         if(std::find(departures.begin(),departures.end(),k)!=departures.end())return true;

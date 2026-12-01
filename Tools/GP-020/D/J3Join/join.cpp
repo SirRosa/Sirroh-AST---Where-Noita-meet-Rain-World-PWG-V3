@@ -1224,6 +1224,14 @@ static void nativeRejoinAfterFieldEdit(){
     check("retired exact native owner loses all previous rights",oldId&&oldBytes&&owner.disconnectController({20,false})&&
           f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
           !owner.gameplayIdentity(*oldId,r,h));
+    const auto hostFrame=f.clock->nextNative();
+    check("host-only input must pass exact owner, not raw numeric coordinator",
+          f.clock->submit(hostFrame,{host.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitRemoteInput(*oldId,r,h,hostFrame,{host.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitHostInput(h,hostFrame,{old.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitHostInput(h,hostFrame,{host.capsule,0,0,false})==SubmitResult::Accepted&&
+          owner.submitHostInput(h,hostFrame,{host.capsule,0,0,false})==SubmitResult::Duplicate&&
+          owner.submitHostInput(h,hostFrame,{host.capsule,100,0,true})==SubmitResult::Conflict&&f.step(1));
     const auto& id=originalBound->id.content;
     const c::RemovalIdentity hostId{host.player,host.generation,host.capsule};
     const c::RemovalIntent intent{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
@@ -1245,6 +1253,12 @@ static void nativeRejoinAfterFieldEdit(){
           owner.admit(reserved->connection,next,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&
           f.step(1)&&f.clock->admissionPending(p.capsule)&&f.runtime->bundle()->bound==expected->bound);
     const c::Roster pair{host,p};
+    const auto dormantFrame=f.clock->nextNative();
+    check("dormant native remote cannot submit even with exact valid new key",
+          owner.submitRemoteInput(reserved->connection,next,h,dormantFrame,{p.capsule,100,0,true})==SubmitResult::Unknown&&
+          f.clock->submit(dormantFrame,{p.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitHostInput(h,dormantFrame,{host.capsule,0,0,false})==SubmitResult::Accepted&&f.step(1)&&
+          f.clock->admissionPending(p.capsule));
     check("dormant member cannot spend removal nonce and host ledger frozen during admission",
           owner.submitRemoteRemoval(reserved->connection,next,h,intent,live(f,pair)).status==c::RemovalStatus::Denied&&
           owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Busy);
@@ -1414,8 +1428,13 @@ static void nativeRejoinAfterFieldEdit(){
     check("exact active binding still awaits strictly later common NP receipt",replica.activate(*activeAdmission,actualWorld,observed,pair)&&
           !replica.alignAuthority(*dormantBytes,actualWorld,observed,pair)&&!replica.interactive(actualWorld,observed,pair));
     check("actual active native input uses sole original clock",
-          f.clock->submit(f.clock->nextNative(),{old.capsule,100,0,true})==SubmitResult::Unknown&&
-          f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Accepted&&f.step(1));
+          f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitRemoteInput(*oldId,r,h,f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitRemoteInput(reserved->connection,next,h,f.clock->nextNative(),{old.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitRemoteInput(reserved->connection,next,staleHost,f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown&&
+          owner.submitRemoteInput(reserved->connection,next,h,f.clock->nextNative()-1,{p.capsule,100,0,true})==SubmitResult::Late&&
+          owner.submitRemoteInput(reserved->connection,next,h,f.clock->nextNative()+3,{p.capsule,100,0,true})==SubmitResult::Future&&
+          owner.submitRemoteInput(reserved->connection,next,h,f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Accepted&&f.step(1));
     auto fresh=f.runtime->capture(live(f,pair),p.player);
     auto freshBytes=fresh?wire::encode(*fresh):std::nullopt;
     check("actual postactivation native receipt resumes client on destroyed geometry",

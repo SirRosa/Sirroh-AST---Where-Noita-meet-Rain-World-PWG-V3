@@ -62,7 +62,8 @@ public:
                     topology::Registry canonical,const Proof& hostProof,const Objects& host,
                     const Proof& remoteProof,const Objects& remote,size_t capacity):
         membership_(m),runtime_(rt),clock_(clock),removal_(removal),registry_(m.host().capsule.epoch,capacity){
-        if(removal_.nativeOwnerClaimed_)throw std::invalid_argument("J3 sole native removal owner");
+        if(removal_.nativeOwnerClaimed_||clock_.nativeOwnerClaimed||!clock_.inbox.empty())
+            throw std::invalid_argument("J3 sole native owner requires completed input boundary");
         const auto& hm=m.host();const auto& rm=m.remote();
         if(!npFrameFits(clock.origin(),clock.tick(),1)||!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active,clock.tick()))
             throw std::invalid_argument("J3 owner logical projection range");
@@ -77,7 +78,7 @@ public:
         host_=BoundConnection{*h,hostProof.connection};
         remote_=BoundConnection{*r,remoteProof.connection};
         binding_=std::make_unique<PeerBinding>(m,rt,clock,removal,std::move(canonical),*hp,*rp,ProjectionIdMax);
-        removal_.nativeOwnerClaimed_=true;
+        removal_.nativeOwnerClaimed_=true;clock_.nativeOwnerClaimed=true;
     }
     NativeJoinOwner(const NativeJoinOwner&)=delete;
     NativeJoinOwner& operator=(const NativeJoinOwner&)=delete;
@@ -104,6 +105,21 @@ public:
     std::optional<RemovalIdentity> gameplayIdentity(const PeerConnection& id,const Objects& actual,const Objects& actualHost)const{
         auto p=observe(id,actual,actualHost);
         return p?binding_->gameplayIdentity(*p):std::nullopt;
+    }
+    // Native Mover adapter supplies independently observed role/possession
+    // and the proposed command for that exact capsule. Raw numeric keys
+    // cannot submit via Coordinator after the opt-in owner has claimed it.
+    // The existing common frame window, duplicate and conflict policy is
+    // applied unchanged. Host may keep moving during remote admission.
+    SubmitResult submitHostInput(const Objects& actualHost,int64_t frame,Input in){
+        if(!hostMatches(actualHost)||in.pawn!=membership_.host().capsule)return SubmitResult::Unknown;
+        return clock_.submitOwned(frame,in);
+    }
+    SubmitResult submitRemoteInput(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+                                   int64_t frame,Input in){
+        auto member=gameplayIdentity(id,actual,actualHost);
+        if(!member||in.pawn!=member->capsule)return SubmitResult::Unknown;
+        return clock_.submitOwned(frame,in);
     }
     // Only the native owner supplies ledger identity, never an RPC numeric
     // slot. Host motion is independent of terrain admission: no new terrain
