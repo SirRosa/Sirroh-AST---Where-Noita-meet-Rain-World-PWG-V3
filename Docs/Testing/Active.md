@@ -1,5 +1,13 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B014_PREFLIGHT_BUILD_ONLY
+Batch: TESTER02-B014 / GP-020-D8-CP76COMPILE-fa9bbd3d27dd-R01, source fa9bbd3d27ddee3ffbd8700d4470638a330bf19e, manifest15c47a131971720d586665474c5498bff0c440e9, 78-path composed candidate. DEC-022/AGENTS §25 standing compilation autonomy; build-only, no native activation/gameplay/login. Fresh ReMCP13996 census EMPTY; actual preflight required before live staging. No conflict with previous B011–B013 (completed/released). Offline generator in disposable exact detached checkouts only. GP030 F6 remains pending runtime grant; no unauthorized launch. Queue GP02021 requests/1 pending; GP0301/1.
+Local evidence Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B014-CP76Compile. Next verify CI/generator/78 outputs, baseline, exclusive resources, backup/build/restore.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B013_COMPLETE_SCOPED / NO_ACTIVE_PROCESS / F6_RUNTIME_GRANT_PENDING
 Ownership: EXCLUSIVE_TESTER_CLAIMED; Tester01 retired, D8 sole common integration writer.
 B011 CP70 native compile19/19 PASS_SCOPED and restoration PASS: 4ac36d5e98a95c1a8fbe7c916f60c3bf174608af.
