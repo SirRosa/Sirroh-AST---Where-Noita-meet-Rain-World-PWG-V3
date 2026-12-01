@@ -30,7 +30,7 @@ def prepare(root,dest):
     # Preserve the exact old Pendulum guard and implementation.
     original=object_bytes(root,m["patches"][1]["before"]).decode()
     changed=out[1][1].decode()
-    def pend(s):return s[s.index("FString UGP020MeasurementLibrary::CapturePendulum"):s.index("FString UGP020MeasurementLibrary::CaptureRig")].split("AGP020RigM0GameMode::AGP020RigM0GameMode")[0].strip()
+    def pend(s):return s[s.index("FString UGP020MeasurementLibrary::CapturePendulum"):s.index("FString UGP020MeasurementLibrary::CaptureRig")].split("AGP020RigM0PlayerController::AGP020RigM0PlayerController")[0].strip()
     req(pend(original)==pend(changed),"PENDULUM capture changed")
     # RIG receiver needs a distinct exact world; preserve Pendulum legacy map.
     receiver=out[2][1].decode();req("RIG_WORLD if p[\"mode\"]==\"RIG\" else WORLD" in receiver,"mode-specific receiver gate")
