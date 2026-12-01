@@ -31,8 +31,9 @@ template<class Handle> class NativeJoinOwner final {
         if(!epochOpen()||capabilityClaimed_||directPolicyUsed_||membership_.phase()!=MembershipPhase::Pair||!host_||!remote_)return false;
         capabilityClaimed_=true;return true;
     }
+    bool nextFrameFits()const noexcept{return npFrameFits(clock_.origin(),clock_.tick(),1);}
     bool hostMatches(const Objects& actualHost)const{
-        return !closed_&&host_&&runtime_.healthy()&&membership_.phase()!=MembershipPhase::Closed&&
+        return !closed_&&host_&&runtime_.healthy()&&nextFrameFits()&&membership_.phase()!=MembershipPhase::Closed&&
                bool(registry_.observe(host_->id,actualHost));
     }
     std::optional<PeerPossession> observe(const PeerConnection& id,const Objects& actual,const Objects& actualHost)const{
@@ -122,12 +123,14 @@ public:
     // applied unchanged. Host may keep moving during remote admission.
     SubmitResult submitHostInput(const Objects& actualHost,int64_t frame,Input in){
         if(!hostMatches(actualHost)||in.pawn!=membership_.host().capsule)return SubmitResult::Unknown;
+        if(frame>int64_t(ProjectionIdMax))return SubmitResult::Future;
         return clock_.submitOwned(frame,in);
     }
     SubmitResult submitRemoteInput(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
                                    int64_t frame,Input in){
         auto member=gameplayIdentity(id,actual,actualHost);
         if(!member||in.pawn!=member->capsule)return SubmitResult::Unknown;
+        if(frame>int64_t(ProjectionIdMax))return SubmitResult::Future;
         return clock_.submitOwned(frame,in);
     }
     // Only the native owner supplies ledger identity, never an RPC numeric

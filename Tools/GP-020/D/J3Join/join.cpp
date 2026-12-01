@@ -928,6 +928,30 @@ static void nativeInputRetirement(){
           !f.clock->lastUsed()[0].missing&&f.clock->lastUsed()[0].input.pawn==host.capsule&&
           f.runtime->healthy()&&f.clock->tick()==start+4);
 }
+static void nativeInputFrameEnvelope(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    Fixture f;
+    const auto limit=int64_t(c::ProjectionIdMax);
+    check("actual canonical fixture near signed native frame ceiling",f.init(limit-64)&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),remote=m.remote();const auto epoch=host.capsule.epoch;
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,{1,1},1,h.connection},h,V{epoch,{1,2},2,r.connection},r,8);
+    auto id=owner.connectionForController(r.controller);
+    check("exact native owner reaches final representable boundary without wrap",
+          id&&f.clock->nextNative()==limit-3&&owner.pollHost(h)&&f.step(2)&&f.clock->nextNative()==limit-1);
+    check("future command beyond signed NP envelope is denied on both exact roles",
+          owner.submitHostInput(h,limit+1,{host.capsule,100,0,true})==SubmitResult::Future&&
+          owner.submitRemoteInput(*id,r,h,limit+1,{remote.capsule,100,0,true})==SubmitResult::Future&&
+          owner.submitHostInput(h,limit-1,{host.capsule,0,0,false})==SubmitResult::Accepted&&f.step(1));
+    const auto tick=f.clock->tick(),high=f.w.highWater();const auto ev=f.ev;
+    check("exhausted frame envelope closes epoch at trusted poll before another step",
+          f.clock->nextNative()==limit&&!owner.gameplayIdentity(*id,r,h)&&
+          !owner.pollHost(h)&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
+          !f.step(1)&&f.clock->tick()==tick&&f.w.highWater()==high&&f.ev==ev);
+}
 static void nativeOwnerLifetime(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     using namespace std::chrono;
@@ -1767,4 +1791,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeInputRetirement();nativeOwnerLifetime();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeInputRetirement();nativeInputFrameEnvelope();nativeOwnerLifetime();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}

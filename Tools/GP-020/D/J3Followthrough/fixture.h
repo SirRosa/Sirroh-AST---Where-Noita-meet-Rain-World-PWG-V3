@@ -46,7 +46,7 @@ struct Fixture {
         for(int i=0;i<8&&!runtime->interactive();++i)runtime->pump();
         return runtime->healthy()&&runtime->interactive();
     }
-    bool init(){
+    bool init(int64_t nativeOrigin=500){
         f::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.side=128;cfg.cellCmNumerator=10;
         auto reg=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
         if(!reg)return false;
@@ -57,7 +57,7 @@ struct Fixture {
            !w.setPawn(k(1))||!w.setPawn(k(2)))return false;
         owner=own.get();auto root=owner->diagnosticRoot();
         session=std::make_unique<Session>(w,9,std::vector<Key>{k(1),k(2)});
-        clock=std::make_unique<Coordinator>(*session,9,500);
+        clock=std::make_unique<Coordinator>(*session,9,nativeOrigin);
         runtime=std::make_unique<terrain::JointRuntime>(std::move(own),std::make_unique<R>(std::make_unique<Mock>()),root,
             [](const j::ContentView& x){return terrain::digest::validateContent(x);});
         if(!runtime->begin(9,1,{{0,0},1,2})||!drain()||runtime->pump()!=j::Code::Ok||!runtime->attach(*clock))return false;
