@@ -7,6 +7,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Animation/Skeleton.h"
 #include "Physics/Experimental/PhysScene_Chaos.h"
+#include "Physics/Experimental/PhysicsUserData_Chaos.h"
+#include "PBDRigidsSolver.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
