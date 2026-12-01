@@ -23,6 +23,8 @@ struct Context {
     uint64_t fieldEpoch=0,domainEpoch=0,tick=0,job=0;
     Origin origin{};
     Profile profile{};
+    Mode mode=Mode::Unknown;
+    int directionX=0; // +1 increasing X, -1 decreasing X; ordering only
 };
 struct Area {
     int64_t minX2=0,maxX2=0,minZ2=0,maxZ2=0; // origin-relative HALF cells, inclusive
@@ -33,8 +35,6 @@ struct Area {
 struct Request {
     Context context;
     Ability ability=Ability::Unknown;
-    Mode mode=Mode::Unknown;
-    int directionX=0; // +1 increasing X, -1 decreasing X; ordering only
     Area area;
     std::vector<Key> owners; // bounded, explicit active query region
     uint64_t expiresAt=0; // inclusive domain tick, start only
@@ -108,10 +108,10 @@ struct QueryBuilder {
     static Result run(const Root& root,const Request& q,const Budget& limit={}){
         Work work;
         auto fail=[&](Status s){return Result{s,{},work};};
-        if(q.ability!=Ability::StandingSupport||q.mode!=Mode::Grounded||
+        if(q.ability!=Ability::StandingSupport||q.context.mode!=Mode::Grounded||
            !q.context.profile.supported())return fail(Status::Unsupported);
         if(!contextValid(root,q.context)||!limit.valid()||
-           (q.directionX!=1&&q.directionX!=-1)||q.area.minX2>q.area.maxX2||
+           (q.context.directionX!=1&&q.context.directionX!=-1)||q.area.minX2>q.area.maxX2||
            q.area.minZ2>q.area.maxZ2||q.owners.empty()||q.expiresAt<q.context.tick)
             return fail(Status::Invalid);
         if(q.expiresAt-q.context.tick>limit.lifetime||q.owners.size()>limit.owners)
@@ -198,7 +198,7 @@ struct QueryBuilder {
         }
         // Bounded complete ordered result, no silently truncated list.
         std::sort(batch.candidates_.begin(),batch.candidates_.end(),[&](const Candidate& a,const Candidate& b){
-            if(a.x2!=b.x2)return q.directionX>0?a.x2<b.x2:a.x2>b.x2;
+            if(a.x2!=b.x2)return q.context.directionX>0?a.x2<b.x2:a.x2>b.x2;
             if(a.z2!=b.z2)return a.z2<b.z2;
             return a.key.owner<b.key.owner;
         });
@@ -217,7 +217,7 @@ inline bool matchingContext(const Batch& batch,const Root& current,const Context
 }
 // For an already independently admitted AST action only. Does not grant admission.
 // No nearest-edge fallback: exact old contour + J1 halo remain valid or signal loss.
-inline Status validateInActionGeometry(const Batch& batch,size_t index,const Root& current,const Context& c){
+inline Status validateDependency(const Batch& batch,size_t index,const Root& current,const Context& c){
     if(!matchingContext(batch,current,c))return Status::StaleContext;
     if(index>=batch.candidates().size())return Status::Invalid;
     const auto& candidate=batch.candidates()[index];
@@ -230,10 +230,15 @@ inline Status validateInActionGeometry(const Batch& batch,size_t index,const Roo
         return Status::LostHandle;
     return Status::GeometryOnly;
 }
+inline Status validateInActionGeometry(const Batch& batch,size_t index,const Root& current,const Context& c){
+    if(c.mode!=Mode::InAction)return Status::StaleContext;
+    return validateDependency(batch,index,current,c);
+}
 inline Status validateStartGeometry(const Batch& batch,size_t index,const Root& current,const Context& c){
-    if(batch.root()!=current||batch.context().job!=c.job)return Status::StaleContext;
+    if(batch.root()!=current||batch.context().job!=c.job||c.mode!=Mode::Grounded||
+       batch.context().directionX!=c.directionX)return Status::StaleContext;
     if(c.tick>batch.expiresAt())return Status::Expired;
-    return validateInActionGeometry(batch,index,current,c);
+    return validateDependency(batch,index,current,c);
 }
 // Live seam: the existing owner enforces exact *active* root on its owner thread.
 // Caller obtains current root/context from the single coordinator at tick boundary.
