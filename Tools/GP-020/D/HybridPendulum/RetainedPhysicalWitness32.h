@@ -5,6 +5,7 @@
 // descriptor. Compare at the SAME completed tick before/after pivot removal.
 // No native handles persisted in the witness.
 #include "HybridPendulum.h"
+#include <span>
 namespace d32::hybrid {
 struct RetainedBody {
     Key key;
