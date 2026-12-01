@@ -27,13 +27,13 @@ public:
     bool isRemote(uint64_t player,uint64_t generation,Key key)const noexcept{
         return player==remote_.player&&generation==remote_.generation&&key==remote_.capsule;
     }
-    bool begin(Coordinator& clock,const JointRuntime& runtime,uint64_t player,uint64_t generation,Key key){
+    bool begin(Coordinator& clock,JointRuntime& runtime,uint64_t player,uint64_t generation,Key key){
         if(!isRemote(player,generation,key))return false;
         if(phase_==MembershipPhase::Departing||phase_==MembershipPhase::HostOnly)return true;
         const auto* w=runtime.authorityWorld();
         if(phase_!=MembershipPhase::Pair||!clock.healthy()||!w||w->tick()!=clock.tick()||
            !w->bindingValid(host_.capsule)||!w->bindingValid(remote_.capsule)||
-           !clock.queueRetire(key))return false;
+           !runtime.cancelForMembership()||!clock.queueRetire(key))return false;
         before_=clock.tick();revision_=w->rev();high_=w->highWater();
         phase_=MembershipPhase::Departing;return true;
     }
