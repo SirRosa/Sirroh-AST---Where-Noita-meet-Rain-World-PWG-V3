@@ -1439,6 +1439,121 @@ static void nativeRejoinAfterFieldEdit(){
     std::cout<<"J3_REJOIN_REPAIR_RAW_BYTES "<<raw->size()<<" WIRE_BYTES "<<compressedSize<<std::endl;
 }
 
+// Distinct scenario: reconnect to intact tx1, then actually commit a
+// terrain edit with the same host ledger and active successor replica.
+static void nativeActiveCutover(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;check("active rejoin cutover actual authority fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}},n{{3},{30},{31},{32}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    const auto t=steady_clock::now();
+    const c::SessionScope scope{111,226,epoch};
+    c::SessionReconnectCapability<O> capability(owner,scope,c::SessionRejoinProfile,seconds(120),4);
+    c::VerifierRef ref{};ref[0]=1; // synthetic verifier reference, not credentials
+    auto oldId=owner.connectionForController(r.controller);
+    check("active cutover predecessor retires and capability stays session-scoped",
+          oldId&&delivered(capability,scope,*oldId,r,h,ref,t)&&
+          owner.disconnectController(r.controller)&&f.step(1)&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    auto reservation=capability.reserve(c::TrustedSessionClaim<O>{scope,ref,n.connection,3,c::SessionRejoinProfile},n.connection,h,t);
+    check("successor has new exact incarnation before intact field",bool(reservation));
+    auto expected=JA::expect(*f.runtime);
+    const c::Participant p{old.player,reservation->generation,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    check("initial dormant body uses existing intact authority",expected&&expected->bound->id.content.nextTx==1&&
+          owner.admit(reservation->connection,n,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&f.step(1));
+    const c::Roster pair{host,p};
+    auto projection=owner.bindingProjection(reservation->connection,n,h,t+seconds(2));
+    check("exact initial transfer offer",projection&&owner.offer(reservation->connection,n,h,live(f,pair),1,t+seconds(2)));
+    const auto& field=expected->bound->id.content;
+    const c::TransferId channel{field.request.world,field.request.fieldEpoch,field.request.domainEpoch,p.player,p.generation,1,1};
+    const c::RejoinWorld world{int32_t(channel.world),int32_t(channel.fieldEpoch),int32_t(channel.domainEpoch)};
+    c::ClientAdmissionWitness<O> witness{
+        {projection->domainEpoch,projection->host,c::ActorAdmissionStage::Active,h.playerState,h.pawn,false},
+        {projection->domainEpoch,projection->remote,c::ActorAdmissionStage::Dormant,n.playerState,n.pawn,true}};
+    auto advertised=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*projection);
+    auto gate=c::RejoinAdmissionGate<O>::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,world,witness);
+    check("independent v4 world and exact actor pins",bool(gate));
+    auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
+    FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
+    using Receiver=c::DormantJoinReceiver<O>;
+    Receiver receiver(*gate,localIdentity,channel);
+    check("actual intact snapshot receive offer",receiver.announce(c::SessionRejoinProfile,channel,world,witness,t+seconds(2)));
+    std::optional<c::PartHeader> last;
+    auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> bytes,std::span<const uint8_t> receipt){
+        const auto status=receiver.part(c::SessionRejoinProfile,header,bytes,receipt,world,witness,pair,t+seconds(2));
+        if(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete)return false;
+        last=header;return true;
+    };
+    bool assembled=false;
+    for(size_t i=0;i<c::PartsMax;++i){
+        last.reset();
+        if(owner.sendNext(reservation->connection,n,h,collect,t+seconds(2))!=c::JoinPartSend::Sent||!last)break;
+        const auto ack=owner.ackPart(reservation->connection,n,h,1,last->index,t+seconds(2));
+        if(ack==c::AckProgress::Complete){assembled=true;break;}
+        if(ack!=c::AckProgress::Progress)break;
+    }
+    auto job=receiver.takeDecode(world,witness,pair,t+seconds(2));
+    check("actual intact full transfer complete",assembled&&job);
+    std::optional<Receiver::DecodeResult> done;
+    std::thread worker([&]{done.emplace(std::move(*job).run());});worker.join();
+    auto prepared=receiver.finishDecode(std::move(*done),world,witness,pair,t+seconds(3));
+    c::ClientJoinReplica<O> replica(*gate,world,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
+    check("same replica installs intact field before activation",prepared&&
+          replica.stageDormant(*prepared,world,witness,pair)==j::Code::Pending&&
+          replica.pump(world,witness,pair)==j::Code::Pending&&replica.pump(world,witness,pair)==j::Code::Ok);
+    auto installed=replica.installationReceipt(world,witness,pair);
+    check("exact installed receipt finalizes actual native successor",installed&&
+          owner.install(reservation->connection,n,h,live(f,pair),installed->serial,installed->transaction,t+seconds(3)));
+    auto activated=owner.bindingProjection(reservation->connection,n,h,t+seconds(4));
+    check("actual active projection exists",bool(activated));
+    auto active=c::projectRejoin(c::SessionRejoinProfile,expected->bound,*activated);
+    auto observed=witness;observed.remote.stage=c::ActorAdmissionStage::Active;observed.remoteActivationFrame=activated->activationFrame;
+    check("fresh frame required before active cutover",active&&replica.activate(*active,world,observed,pair)&&f.step(1));
+    auto initial=f.runtime->capture(live(f,pair),p.player);
+    auto initialBytes=initial?wire::encode(*initial):std::nullopt;
+    check("actual resumed successor predicts on same intact world",initialBytes&&replica.alignAuthority(*initialBytes,world,observed,pair)&&
+          replica.interactive(world,observed,pair)&&replica.advance({p.capsule,0,0,false},world,observed,pair));
+    const auto intactReplica=replica.bound();
+    const c::RemovalIntent intent{field.request.world,field.request.fieldEpoch,field.request.domainEpoch,field.nextTx,f.clock->tick(),1};
+    check("exact observed host can edit AFTER successor activation",owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Pending&&
+          f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
+    auto bound=f.runtime->bundle()->bound;
+    auto edited=f.runtime->capture(live(f,pair),p.player);
+    auto editedBytes=edited?wire::encode(*edited):std::nullopt;
+    auto delta=FA::J3FieldCodec::encode(bound,FA::j3wire::Kind::Delta);
+    check("active host destruction keeps native actor identity and new canonical tx",
+          bound&&bound->id.content.nextTx==2&&editedBytes&&delta&&
+          owner.gameplayIdentity(reservation->connection,n,h)&&
+          owner.submitHostRemoval(h,intent,live(f,pair)).status==c::RemovalStatus::Committed);
+    FA::J3FieldCodec::Decoded decoded;
+    std::thread deltaWorker([&]{decoded=FA::J3FieldCodec::decode(*delta,localIdentity,intactReplica->finalRoot,false);});deltaWorker.join();
+    check("same rejoined client independently verifies actual active delta",
+          decoded.value&&decoded.value->kind()==FA::j3wire::Kind::Delta&&decoded.value->bound()->id==bound->id&&
+          replica.stage(decoded.value,*editedBytes,world,observed,pair)==j::Code::Pending&&
+          !replica.interactive(world,observed,pair)&&!replica.advance({p.capsule,0,0,false},world,observed,pair));
+    check("active geometry display cannot resume using old transaction or equal cutover frame",
+          replica.pump(world,observed,pair)==j::Code::Pending&&replica.pump(world,observed,pair)==j::Code::Ok&&
+          replica.bound()->id==bound->id&&replica.bound()->finalRoot!=bound->finalRoot&&
+          !replica.installationReceipt(world,observed,pair)&&!replica.interactive(world,observed,pair)&&
+          !replica.alignAuthority(*initialBytes,world,observed,pair)&&
+          !replica.alignAuthority(*editedBytes,world,observed,pair)&&!replica.interactive(world,observed,pair));
+    check("actual next common NP frame after active terrain cutover",f.step(1));
+    auto fresh=f.runtime->capture(live(f,pair),p.player);
+    auto freshBytes=fresh?wire::encode(*fresh):std::nullopt;
+    check("same actor and replica resume only with current active terrain",
+          freshBytes&&replica.alignAuthority(*freshBytes,world,observed,pair)&&replica.interactive(world,observed,pair)&&
+          replica.gameplay(world,observed,pair)->geometryRevision==2&&
+          replica.advance({p.capsule,0,0,false},world,observed,pair)&&
+          !replica.restore(initial->seed.frame,initial->geometry,world,observed,pair)&&
+          !owner.gameplayIdentity(*oldId,r,h));
+}
 static void admissionProjectionLimits(){
     using O=TestNativeObject;
     const c::RemovalIdentity h{256,1,{9,1}},r{257,2,{9,2}};
@@ -1503,4 +1618,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
