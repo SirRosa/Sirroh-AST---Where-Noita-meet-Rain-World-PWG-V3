@@ -1,0 +1,91 @@
+// J2 scoped rendered-viewport witness. Not physical scanout or GPU fence proof.
+// Only actual capture adapter may supply real pixels; tests use synthetic images.
+#pragma once
+#include "Integration/GP020GP030J1.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
+#include <span>
+namespace d32::terrain::viewport {
+namespace j=pwg::j1;namespace f=pwg::field;
+struct Rgb {uint8_t r=0,g=0,b=0;bool operator==(const Rgb&)const=default;};
+struct Point {int x=0,y=0;bool operator==(const Point&)const=default;};
+struct WorldPoint {double x=0,z=0;bool operator==(const WorldPoint&)const=default;};
+using Landmarks=std::array<WorldPoint,15>; // left control, right control, left seam, right seam, air
+using Samples=std::array<Point,15>;
+struct Layout {Landmarks points{};bool removed=false;};
+struct Plan {int width=0,height=0;Samples points{};bool operator==(const Plan&)const=default;};
+struct Result {std::array<Rgb,15> medians{};bool pass=false;};
+inline int distance(Rgb a,Rgb b){return std::max({std::abs(int(a.r)-b.r),std::abs(int(a.g)-b.g),std::abs(int(a.b)-b.b)});}
+inline bool valid(const Plan& p){
+    if(p.width<64||p.height<64||uint64_t(p.width)*uint64_t(p.height)>4194304)return false;
+    for(size_t i=0;i<p.points.size();++i){
+        auto a=p.points[i];if(a.x<2||a.y<2||a.x>=p.width-2||a.y>=p.height-2)return false;
+        for(size_t k=0;k<i;++k){auto b=p.points[k];if(std::abs(a.x-b.x)<=4&&std::abs(a.y-b.y)<=4)return false;}
+    }
+    return true;
+}
+// Fixed two-owner J2 layout. Derive expected material/air from exact root,
+// not from renderer state. Both removal groups must agree; partial cut refuses.
+inline std::optional<Layout> layout(const j::BoundLease& b,uint16_t bottom,uint16_t thickness,uint16_t half){
+    if(!b||!b->finalRoot||!b->source||!bottom||!thickness||bottom+thickness>=128||half<6||half>122)return {};
+    const auto& cfg=b->finalRoot->config();
+    if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1||
+       b->id.content.origin.chunk.x||b->id.content.origin.chunk.z)return {};
+    Layout l;auto root=b->finalRoot;auto left=root->chunks().find({-1,0}),right=root->chunks().find({0,0});
+    if(left==root->chunks().end()||right==root->chunks().end())return {};
+    const uint16_t z=uint16_t(bottom+thickness/2);
+    auto at=[&](bool r,uint16_t x,uint16_t y){return (r?right:left)->second->at(x,y);};
+    auto p=[&](bool r,uint16_t x,uint16_t y){return WorldPoint{(double(x)+(r?0.:-128.)+.5)*10.,(double(y)+.5)*10.};};
+    const auto nearMaterial=at(false,uint16_t(128-half/2),z);
+    if(nearMaterial!=0&&nearMaterial!=7)return {};
+    l.removed=nearMaterial==0;
+    for(uint16_t i=0;i<3;++i){
+        const uint16_t li=uint16_t((uint32_t(128-half)*(i+1))/4);
+        const uint16_t ri=uint16_t(half+(uint32_t(128-half)*(i+1))/4);
+        const uint16_t a=uint16_t(128-half+(uint32_t(half)*(i+1))/4);
+        const uint16_t c=uint16_t((uint32_t(half)*(i+1))/4);
+        if(at(false,li,z)!=7||at(true,ri,z)!=42||at(false,a,z)!=(l.removed?0:7)||at(true,c,z)!=(l.removed?0:42))return {};
+        // Air witnesses above the floor; far from the pawn-facing seam.
+        const bool rightAir=i==2;const uint16_t airX=rightAir?ri:li;
+        const uint16_t airZ=uint16_t(bottom+thickness+(127-bottom-thickness)/2);
+        if(at(rightAir,airX,airZ)!=0)return {};
+        l.points[i]=p(false,li,z);l.points[3+i]=p(true,ri,z);
+        l.points[6+i]=p(false,a,z);l.points[9+i]=p(true,c,z);l.points[12+i]=p(rightAir,airX,airZ);
+    }
+    return l;
+}
+inline Rgb median(std::array<Rgb,9> a){
+    std::array<uint8_t,9> r{},g{},b{};
+    for(size_t i=0;i<a.size();++i){r[i]=a[i].r;g[i]=a[i].g;b[i]=a[i].b;}
+    std::sort(r.begin(),r.end());std::sort(g.begin(),g.end());std::sort(b.begin(),b.end());
+    return {r[4],g[4],b[4]};
+}
+inline Result verify(const Plan& p,bool removed,std::span<const Rgb> pixels){
+    Result result;
+    if(!valid(p)||pixels.size()!=size_t(p.width)*size_t(p.height))return result;
+    for(size_t i=0;i<p.points.size();++i){
+        auto q=p.points[i];std::array<Rgb,9> a{};size_t n=0;
+        for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)a[n++]=pixels[size_t(q.y+y)*size_t(p.width)+size_t(q.x+x)];
+        result.medians[i]=median(a);
+    }
+    auto& m=result.medians;
+    // Fixed fixture palette from A's BGRA8 tints; broad diagnostic tolerance
+    // for SDR transform, and same-frame controls. No production color SLA.
+    constexpr Rgb left{66,58,48},right{137,91,43};
+    constexpr int paletteTolerance=38,agreement=22,separation=32;
+    auto group=[&](size_t from,Rgb ref,int tol){
+        for(size_t i=from;i<from+3;++i)if(distance(m[i],ref)>tol)return false;return true;
+    };
+    if(!group(0,left,paletteTolerance)||!group(3,right,paletteTolerance)||
+       !group(0,m[0],agreement)||!group(3,m[3],agreement)||!group(12,m[12],agreement)||
+       distance(m[0],m[3])<separation||distance(m[0],m[12])<separation||distance(m[3],m[12])<separation)return result;
+    if(!group(6,removed?m[12]:m[0],agreement)||!group(9,removed?m[12]:m[3],agreement))return result;
+    result.pass=true;return result;
+}
+struct Target {j::BoundLease bound;uint64_t submitted=0;};
+struct Receipt {Target target;uint64_t captureFrame=0,serial=0;Result result;};
+inline bool same(const Target& a,const Target& b){return a.bound&&a.bound==b.bound&&a.submitted&&a.submitted==b.submitted;}
+inline bool matches(const Receipt& r,const Target& t){return same(r.target,t)&&r.serial&&r.captureFrame>t.submitted&&r.result.pass;}
+}
