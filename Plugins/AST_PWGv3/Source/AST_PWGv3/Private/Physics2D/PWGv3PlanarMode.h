@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "MovementMode.h"
 #include "MoverTypes.h"
+#include "MoverSimulationTypes.h"
 #include "PWGv3PlanarMode.generated.h"
 class UMoverComponent;
 class APawn;
@@ -79,7 +80,7 @@ template<> struct TStructOpsTypeTraits<FPWGv3D32SyncState>:TStructOpsTypeTraitsB
 // The real AST mode instances stay in UMoverComponent::MovementModes and
 // remain the owner of all BP settings, speed/gait, transition and intent logic.
 UCLASS(Transient)
-class UPWGv3PlanarMode : public UBaseMovementMode
+class UPWGv3PlanarMode : public UBaseMovementMode, public IMoverInputProducerInterface
 {
     GENERATED_BODY()
 public:
@@ -99,12 +100,17 @@ public:
     TOptional<FMoverSyncState> D32NativeInitialState;
     bool bD32NativeTickSeen=false;
     bool bD32NativeBootstrapUsed=false;
+    // Opt-in repair receipt: same newly installed AP instance, one pre-input callback.
+    bool bD32PreInputArmed=false,bD32PreInputAttempted=false;
+    int32 D32PreInputPawnEpoch=INDEX_NONE,D32PreInputReadyEpoch=INDEX_NONE,D32PreInputFrame=INDEX_NONE;
+    TWeakObjectPtr<const UObject> D32PreInputLiaison,D32PreInputUpdated;
     // Opt-in observational reset probe; never read by simulation/hold logic.
     int32 D32ProbePawnEpoch=INDEX_NONE,D32ProbeReadyEpoch=INDEX_NONE;
     TWeakObjectPtr<const UObject> D32ProbeLiaison,D32ProbeUpdated;
     int32 D32ProbeRecords=0,D32ProbeLastOffset=INDEX_NONE;
     uint32 D32ProbeLastMask=0;
 #endif
+    virtual void ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult) override;
     virtual void OnRegistered(const FName Name,const FMoverSimContext& Context) override;
     virtual void OnUnregistered(const FMoverSimContext& Context) override;
     virtual void Activate(const FMoverEventContext& Context,FName Prev,const FMoverSimContext& SimContext,const FMoverTickStartData& Start,FMoverSyncState* Sync,FMoverAuxStateContext* Aux) override;

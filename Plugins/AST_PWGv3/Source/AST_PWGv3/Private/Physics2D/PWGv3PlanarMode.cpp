@@ -89,6 +89,7 @@ UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
 }
 FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
 #if PWGV3_WITH_BOX2D32
+bool WantsD32PreInputBootstrap(){return Dynamic()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4NPPreInputBootstrap"));}
 // Log actual native initialization and NP views. Read-only; never manufacture a
 // spawn transform or overwrite a pending state to make the physics gate pass.
 void D32Bootstrap(const TCHAR* Where,UMoverComponent& M,const FMoverDefaultSyncState* Start,int32 Frame){
@@ -250,6 +251,76 @@ void UPWGv3PlanarMode::Activate_External(const FMoverEventContext& Context){if(O
 void UPWGv3PlanarMode::Deactivate_External(const FMoverEventContext& Context){if(Original)Original->Deactivate_External(Context);}
 bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return Original&&Original->HasGameplayTag(Tag,bExact);}
 void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
+void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult){
+    // This producer never changes the AST input command. NP's local input
+    // service invokes it BEFORE advancing PendingFrame and selecting InputFrameData.
+    (void)SimTimeMs;(void)InputCmdResult;
+#if PWGV3_WITH_BOX2D32
+    if(!WantsD32PreInputBootstrap()||!bD32PreInputArmed||bD32PreInputAttempted||
+       bD32NativeTickSeen||!D32NativeInitialState.IsSet())return;
+    bD32PreInputAttempted=true;
+    auto* M=GetMoverComponent();
+    auto* Pawn=M?Cast<APawn>(M->GetOwner()):nullptr;
+    const auto* PS=Pawn?Pawn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+    const auto* GS=M?GameState(*M):nullptr;
+    auto* L=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+    const auto* Updated=M?M->GetUpdatedComponent():nullptr;
+    const auto* NP=M&&M->GetWorld()?M->GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
+    auto Report=[&](const TCHAR* Result){
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D4_PREINPUT result=%s uid=%u pawn_epoch=%d ready_epoch=%d captured_pawn=%d captured_ready=%d capture_local=%d local=%d view=%d offset=%d confirmed=%d"),
+            Result,Pawn?Pawn->GetUniqueID():0,PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,
+            D32PreInputPawnEpoch,D32PreInputReadyEpoch,D32PreInputFrame,NP?NP->GetFixedTickState().PendingFrame:INDEX_NONE,
+            L?L->GetCurrentSimFrame():INDEX_NONE,NP?NP->GetFixedTickState().Offset:INDEX_NONE,NP?NP->GetFixedTickState().ConfirmedFrame:INDEX_NONE);
+    };
+    if(!IsInGameThread()||!Pawn||!Pawn->IsLocallyControlled()||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||
+       !PS||!GS||!GS->bFixtureReady||!L||!Updated||!NP||
+       D32PreInputLiaison.Get()!=L||D32PreInputUpdated.Get()!=Updated||
+       int64(PS->PawnEpoch)!=int64(D32PreInputPawnEpoch)+1||
+       int64(GS->ReadyEpoch)!=int64(D32PreInputReadyEpoch)+1){
+        Report(TEXT("refused_identity"));return;
+    }
+    const auto& T=NP->GetFixedTickState();
+    const auto* World=APWGv3DynamicPlayground::Find(M->GetWorld());
+    if(!World||World->IsActive()||T.Offset!=0||T.ConfirmedFrame<=T.PendingFrame||
+       T.PendingFrame!=D32PreInputFrame||L->GetCurrentSimFrame()!=T.PendingFrame){
+        Report(TEXT("refused_mapping"));return;
+    }
+    FMoverSyncState Pending;
+    if(!L->ReadPendingSyncState(Pending)){Report(TEXT("refused_read"));return;}
+    // No overwrite of a real frame, even a legitimate zero position. Only a
+    // completely empty sync slot is eligible. Aux is left untouched; native
+    // KinematicActorSimulation initialization starts it empty.
+    if(!Pending.HasSameContents(FMoverSyncState{})){Report(TEXT("preserved_nonempty"));return;}
+    const auto& Receipt=*D32NativeInitialState;
+    const auto& Cached=M->GetSyncState();
+    const auto* N=Receipt.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const auto* C=Cached.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    if(!N||!C||Receipt.MovementMode.IsNone()||!Cached.HasSameContents(Receipt)||
+       Receipt.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>()||
+       N->GetLocation_WorldSpace().ContainsNaN()||N->GetLocation_WorldSpace().IsNearlyZero(.01)||
+       !N->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)||
+       !N->GetLocation_WorldSpace().Equals(C->GetLocation_WorldSpace(),.1)||
+       !N->GetOrientation_WorldSpace().Equals(C->GetOrientation_WorldSpace(),.1)||
+       !N->GetOrientation_WorldSpace().Equals(Updated->GetComponentRotation(),.1)||
+       !N->GetVelocity_WorldSpace().IsNearlyZero(.1)||
+       !C->GetVelocity_WorldSpace().Equals(N->GetVelocity_WorldSpace(),.1)||
+       !N->GetAngularVelocityDegrees_WorldSpace().IsNearlyZero(.1)||
+       !C->GetAngularVelocityDegrees_WorldSpace().Equals(N->GetAngularVelocityDegrees_WorldSpace(),.1)){
+        Report(TEXT("refused_receipt"));return;
+    }
+    // Restore the exact captured native sync state into the CURRENT input slot,
+    // before native GenerateMove, not by modifying a solver output or the root.
+    if(!L->WritePendingSyncState(Receipt)){Report(TEXT("refused_write"));return;}
+    FMoverSyncState Readback;
+    if(!L->ReadPendingSyncState(Readback)||!Readback.HasSameContents(Receipt)||
+       !Readback.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>()||
+       !Readback.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>()->GetLocation_WorldSpace().Equals(N->GetLocation_WorldSpace(),.1)){
+        Report(TEXT("readback_failed"));Deny(TEXT("preinput_bootstrap_readback"));return;
+    }
+    bD32NativeBootstrapUsed=true;
+    Report(TEXT("restored_native_input"));
+#endif
+}
 void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
     if(!Original)return;
 #if PWGV3_WITH_BOX2D32
@@ -379,7 +450,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         // instance can then read a default ring slot instead of its actual
         // native initialized state. Preserve the observed initialization
         // once, without solver step, forced root, or synthetic D32 state.
-        if(Dynamic()&&Diag&&!Diag->bD32NativeTickSeen&&!Diag->bD32NativeBootstrapUsed&&
+        if(Dynamic()&&!WantsD32PreInputBootstrap()&&Diag&&!Diag->bD32NativeTickSeen&&!Diag->bD32NativeBootstrapUsed&&
            Diag->D32NativeInitialState.IsSet()&&!D32Prior&&
            M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy&&
            !Params.TimeStep.bIsResimulating&&DynamicWorld&&!DynamicWorld->IsActive()){
@@ -535,7 +606,24 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
                P->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)&&
                Cached->GetLocation_WorldSpace().Equals(P->GetLocation_WorldSpace(),.1)&&
                P->GetVelocity_WorldSpace().IsNearlyZero(.1))
+            {
                 D->D32NativeInitialState=MoveTemp(Pending);
+                if(WantsD32PreInputBootstrap()){
+                    const auto* PS=Pawn->GetPlayerState<APWGv3SandboxPlayerState>();
+                    const auto* GS=GameState(Mover);
+                    const auto* NP=Pawn->GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+                    const auto* W=APWGv3DynamicPlayground::Find(Pawn->GetWorld());
+                    if(PS&&PS->PawnEpoch>0&&GS&&GS->bFixtureReady&&NP&&W&&W->IsActive()){
+                        D->bD32PreInputArmed=true;
+                        D->D32PreInputPawnEpoch=PS->PawnEpoch;
+                        D->D32PreInputReadyEpoch=GS->ReadyEpoch;
+                        D->D32PreInputFrame=NP->GetFixedTickState().PendingFrame;
+                        D->D32PreInputLiaison=L;D->D32PreInputUpdated=Updated;
+                        Mover.InputProducers.AddUnique(D);
+                        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D4_PREINPUT armed uid=%u capture_local=%d view=%d"),Pawn->GetUniqueID(),D->D32PreInputFrame,L->GetCurrentSimFrame());
+                    }
+                }
+            }
         }
     }
     D32ResetProbe(TEXT("install"),Mover,nullptr,INDEX_NONE,false);
