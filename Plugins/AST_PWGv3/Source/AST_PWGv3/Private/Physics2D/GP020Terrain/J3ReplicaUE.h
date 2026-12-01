@@ -5,6 +5,7 @@
 #include "J3ReplicaDomain32.h"
 #include "J3FieldFraming32.h"
 #include "J2ViewportUE.h"
+#include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
 #include <atomic>
 namespace PWGv3J3UE {
@@ -70,6 +71,7 @@ public:
         if(Work||Verified||Domain->busy())return S::Busy;
         auto status=Assembly.accept(Header,Bytes);
         if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
+        if((status==S::Pending||status==S::Complete)&&(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx))Domain->suspend();
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         auto inspect=Domain->inspectField(*payload);
