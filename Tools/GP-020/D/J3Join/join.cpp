@@ -3,6 +3,7 @@
 #include "J3PeerBinding32.h"
 #include "J3NativeRegistry32.h"
 #include "J3NativeJoinOwner32.h"
+#include "../GP020P3/RigBoundary32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
 using JA=c::JoinAdmission;
@@ -391,6 +392,8 @@ static void dormantCorrectionBoundary(){
     c::Membership m(roster[0],roster[1]);
     c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
     const auto host=m.host(),old=m.remote();
+    d32::p3::RigBoundary rig(*f.clock,host.player,host.generation,host.capsule);
+    check("existing same-world rig boundary available before membership transition",bool(rig.member()));
     Fixture foreign;
     check("foreign same epoch runtime fixture",foreign.init()&&foreign.step(60));
     auto hash=f.w.stateHash(),otherHash=foreign.w.stateHash();
@@ -401,11 +404,26 @@ static void dormantCorrectionBoundary(){
     check("foreign finish cannot close or complete real departure",!m.finish(*foreign.clock,*f.runtime)&&m.phase()==Phase::Departing);
     check("correct owner completes retirement",m.finish(*f.clock,*f.runtime)&&f.clock->topologyStable()&&
           gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    auto oldRig=rig.member();
+    check("existing rig boundary remains available in stable host-only state",bool(oldRig));
     const auto exp=JA::expect(*f.runtime);
     const c::Participant p{old.player,old.generation+1,k(f.w.highWater()+1),30,80,80};
     const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
     check("admit exact dormant key",exp&&JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*exp,p,shape,f.ev)==JR::Admitted);
     check("all topology transitions gated during dormancy",f.clock->admissionPending()&&!f.clock->topologyStable());
+    const auto rigHash=f.w.stateHash(),rigHistory=f.w.historyCount(),rigRevision=f.w.rev(),rigHigh=f.w.highWater();
+    const auto rigEvents=f.ev;const auto rigFrame=f.clock->nextNative();
+    auto currentStamp=oldRig->stamp;currentStamp.tick=f.w.tick();currentStamp.revision=f.w.rev();
+    check("actual existing rig boundary cannot observe or enter during dormant join",
+          !rig.member()&&!rig.enterRig(currentStamp,true,f.ev)&&!rig.recoverCapsule(currentStamp,true,.1,f.ev));
+    bool newRigRejected=false;
+    try{d32::p3::RigBoundary refused(*f.clock,p.player,p.generation,p.capsule);}
+    catch(const std::invalid_argument&){newRigRejected=true;}
+    check("fresh rig constructor cannot bind dormant native key",newRigRejected);
+    check("rig refusal preserves exact native world history events and clock",
+          f.w.stateHash()==rigHash&&f.w.historyCount()==rigHistory&&f.w.rev()==rigRevision&&
+          f.w.highWater()==rigHigh&&f.ev==rigEvents&&f.clock->nextNative()==rigFrame&&
+          f.w.bindingValid(host.capsule)&&f.w.bindingValid(p.capsule));
     const auto at=f.w.tick();
     hash=f.w.stateHash();auto ev=f.ev;
     check("host cannot be retired to leave uninstalled capsule as authority",
@@ -429,6 +447,7 @@ static void dormantCorrectionBoundary(){
     check("lower level terrain owner also refuses during native join",f.runtime->submit(req).code==j::Code::Busy&&!f.runtime->busy()&&f.runtime->bundle()->bound==exp->bound);
     check("authentic install opens topology only after native owner finalization",JA::finalize(m,*f.runtime,*f.clock,gate,live(f,pair),{{p.player,p.generation,p.capsule},1,id.nextTx})&&
           !f.clock->admissionPending()&&f.clock->topologyStable()&&m.phase()==Phase::Pair);
+    check("rig boundary reopens only after authentic native finalization",bool(rig.member()));
     check("post-ACK replay cannot retrospectively authorize pre-ACK movement",
           !f.session->correct(first,{p.capsule,100,0,true})&&!f.session->correct(last,{p.capsule,0,200,true})&&f.w.stateHash()==hash);
     check("actual activated native input runs only from next common frame",

@@ -23,7 +23,7 @@ class RigBoundary {
     const TerrainClearance* terrain=nullptr; // owner guarantees lifetime, same thread
     State observed()const{auto s=state;s.stamp.tick=w.frame;s.stamp.revision=w.revision;s.high=w.high;return s;}
     bool ready()const{
-        if(!clock.healthy()||!clock.departures.empty()||w.history.empty()||w.history.back().frame!=w.frame||
+        if(!clock.topologyStable()||w.history.empty()||w.history.back().frame!=w.frame||
            w.history.back().revision!=w.revision||session.confirmed!=w.confirmed)return false;
         if(state.owner==Owner::Capsule)return w.intentFor(state.capsule)&&w.bindingValid(state.capsule)&&
             std::find(session.players.begin(),session.players.end(),state.capsule)!=session.players.end();
