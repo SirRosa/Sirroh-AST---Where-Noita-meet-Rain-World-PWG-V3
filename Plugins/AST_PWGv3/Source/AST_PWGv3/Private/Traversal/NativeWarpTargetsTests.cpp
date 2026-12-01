@@ -22,8 +22,7 @@ bool FGP040NativeTargetsTest::RunTest(const FString&) {
     using namespace pwg::traversal;
     UWorld* World=UWorld::CreateWorld(EWorldType::Game,false);
     if(!TestNotNull(TEXT("world"),World)) return false;
-    World->InitializeNewWorld(UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(false)
-        .CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(false).SetTransactional(false));
+    // CreateWorld already initializes WorldSettings; a second InitializeNewWorld is invalid.
     AActor* Owner=World->SpawnActor<AActor>();
     if(!TestNotNull(TEXT("owner"),Owner)) { World->DestroyWorld(false); return false; }
     auto* Warp=NewObject<UMotionWarpingComponent>(Owner);
@@ -116,7 +115,7 @@ bool FGP040NativeSchemaTest::RunTest(const FString&) {
         }
     }
     TestEqual(TEXT("one actor field"),Actors,1); TestEqual(TEXT("one point field"),Points,1); TestEqual(TEXT("one direction field"),Directions,1);
-    TestNotNull(TEXT("native result state"),FindFProperty<FStructProperty>(Class,TEXT("ParkourCheckResult")));
+    TestNotNull(TEXT("native result state"),FindFProperty<FStructProperty>(Class,TEXT("Parkour Result")));
     TestNotNull(TEXT("native busy state"),FindFProperty<FBoolProperty>(Class,TEXT("DoingTraversalAction")));
     TestNotNull(TEXT("native action RPC exists (must not call during replay)"),Class->FindFunctionByName(TEXT("PerformTraversalAction_Server")));
     return true;
