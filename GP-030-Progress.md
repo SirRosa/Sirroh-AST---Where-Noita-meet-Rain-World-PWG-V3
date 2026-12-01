@@ -1,20 +1,14 @@
 # GP-030 — current state card
-2026-12-01 | GP-030 independent conductor ACTIVE; A1 ASSIGNED / USER LAUNCH REQUIRED | OFFLINE VERIFIED_SCOPED / UE NOT_RUN / NOT_ACCEPTED
-Plan: [GP-030-DetailedPlan](GP-030-DetailedPlan.md). Architecture ASTRA A-005–009/A-012, Foundation §§1–6, Physics §§1–4 at boundary.
+2026-12-01 | GP-030 conductor ACTIVE | A1 ACCEPTED_OFFLINE_SCOPED / A2 ASSIGNED / UE NOT_RUN / STAGE NOT_ACCEPTED
+Plan: [GP-030-DetailedPlan](GP-030-DetailedPlan.md). Authority ASTRA A-005–009/A-012, Foundation §§1–6, Physics §§1–4 at boundary. GP-022 owns GP-020 only; [independent conductor handoff](Docs/Stages/GP-030/GP030-ConductorHandoff.md).
 | Owner | Status | Evidence / next |
 |---|---|---|
-| Astra | DELIVERED / ACCEPTED_PORTABLE_SCOPED | work/gp-030-astra 550196c2b1057936b61b853d2c3e215b4a6430fd; tested 3449442cc98779117e146f3368ee2e437c0a0210; report-only subsequent commit |
-| GP-030 conductor | ACTIVE | [GP-030 independent conductor handoff](Docs/Stages/GP-030/GP030-ConductorHandoff.md); sole owner of GP-030 planning/delegation on launch |
-| GP-030-A | ASSIGNED / PENDING USER LAUNCH | work/gp-030-a head verified at 550196c2; [DEC-001 / A1 assignment](Docs/Stages/GP-030/Tasks/GP-030-A/Assignment.md) at 733069b524107d70962d34619b33dec688c1972f; offline benchmark, renderer-facing snapshot extraction and readiness contract; CI trigger correction |
-| GP-020 D4 | SOLE GP-020 OWNER | Separate branch work/gp-020-d; physics integration boundary later |
-## Independent verification by GP-022
-Three core headers read; seven new files only against baseline 530cf26f988069a55c08d3b936271831ba9713b7. CI run 46540812527 jobs 142278683192 Windows and 142278682695 Linux; both success, exact checkout 3449442 and PASS 24515 checks in actual logs; no tests rerun. No UE compile/gameplay by Astra or conductor. No approval of production parameters or full stage.
-## Slots
-A1 GitHub/CI only, no local UE/BUILD/DESKTOP/HEAVY_IO/host mutation. ReMCP read-only observation during takeover found active UnrealEditor-Cmd PID8140, GP-020 PowerShell session PID26380 and Python processes; ownership not independently attributed. No conductor process mutation. D4 reservation preserved; no second local UE slot.
-## Open
-Benchmarks, actual UE renderer and chunk lifecycle, external consumer commit barrier, geometry/history integration, actual AST seam and thin support, stable persistence/network identities and protocol, no stage acceptance. Full GP-040/050 not started. Next: A1 report and D4 lifecycle result; no Astra reassignment.
-
-GP-030 conductor now owns this progress card and routine coordination. GP-022 owns GP-020 only and cross-stage agreements. D4 allocation remains unchanged. No additional local slot granted.
-
-## GP-030 conductor takeover / DEC-001
-Main inspected ad55392f41f3900deb0b8c3b322bad7e9d511e73; A and Astra heads identical at 550196c2b1057936b61b853d2c3e215b4a6430fd. ReMCP online, no host mutation. Actual three core headers inspected, tests sampled, compare verifies seven added files; run 46540812527 job metadata independently confirms both success (prior GP-022 log verification reused; not rerun). No need to replace Astra architecture or assign extra executors. Existing CI push filter only work/gp-030-astra; A1 explicitly authorized to enable its own branch and collect controlled benchmark artifacts. Existing detailed plan remains applicable. A1 ready, launch not observable; A2 after review, local runtime requires GP-022 agreement and release of D4 slot. No new GP-040/050 scope. Next: review A1 final delivery or true blocker, coordinate shared seam before freezing API. No Astra escalation warranted.
+| Astra | ACCEPTED_PORTABLE_SCOPED | work/gp-030-astra 550196c2b1057936b61b853d2c3e215b4a6430fd; tested 3449442cc98779117e146f3368ee2e437c0a0210; CI46540812527 both PASS24515; report-only delivery |
+| GP-030 conductor | ACTIVE | independent coordination, DEC-001 and DEC-002; no local changes |
+| GP-030-A / A1 | ACCEPTED_OFFLINE_SCOPED | [FinalDelivery](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/blob/bdff8232019d723a19ebda3f326b8f76d4bbb262/Docs/Stages/GP-030/Tasks/GP-030-A/FinalDelivery.md); final bdff8232019d723a19ebda3f326b8f76d4bbb262, tested abb61b36925f016399caa290a07cbb4a645294f1 |
+| GP-030-A / A2 | ASSIGNED / USER RELAY REQUIRED | same branch/owner; base bdff823; [DEC-002](Docs/Stages/GP-030/Tasks/GP-030-A/Decision-A2.md), commit 6ec904901fada1fffea0709772c4c59a9d0f5872; portable lifecycle/jobs and static UE renderer candidate; local integration separately gated |
+| GP-020 D4 | GP-020 OWNER | GP-022 coordination; separate branch and exclusive local UE slot unchanged |
+## A1 independent review
+Actual ConsumerA1.h and ConsumerTests.cpp read; compare confirms Astra core and original tests unchanged, final delta evidence-only. CI46552086280 actual logs both exact tested checkout abb61b3, Windows142317743978 and Linux142317744192 PASS24515+85 each; Linux ASan/UBSan, benchmark142317743998 exact checkout/exit0/RSS255828KiB. CSV 55 rows independently counted: 45 OK/OK/CONFLICT, 10 BUDGET/NOT_RUN/NOT_RUN. Cave median activation prepare 1.441/5.791/23.106ms (128/256/512), same 2.5cm cells not equal physical area. Checker 256/512 default rejected; 512 stress ~1.05m runs. Prioritize 128/256 follow-up, no frozen scale or production SLA. Candidate exact root+halo+generation+origin checks and gated mock consumer publication accepted offline, not actual external atomicity. Existing A1 delivery scope accepted, no rerun.
+## Slots and gates
+GitHub Actions GRANTED; LOCAL UE/BUILD/DESKTOP/HOST_MUTATION/HEAVY_IO DENIED. No local processes started by GP-030; no GP-022 slot release observed. A2 can prepare portable lifecycle/jobs and UE source candidate independently; no local build or visual/MP claim. External readiness/commit barrier, actual renderer/AST capsule/seam/Box2D, geometry history and persistence/network remain open. Joint seam decision before API freeze; GP-040/050 full scope not launched. No Astra escalation warranted. Next: review A2 delivery or true blocker, coordinate shared seam and explicit local slot before integration.
