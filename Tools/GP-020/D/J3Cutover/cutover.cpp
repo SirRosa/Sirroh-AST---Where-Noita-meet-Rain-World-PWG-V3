@@ -83,7 +83,7 @@ static void run(){
     auto retry=server.packet();auto retryBytes=wire::encode(*retry);
     auto full=Codec::encode(successor,Kind::Snapshot);
     check("full successor and exact paired retry topology",retryBytes&&full&&send(*full,*retryBytes)&&assembler.take()==full);
-    auto v2=decode(*full,local1,true);
+    auto v2=decode(*full,identity,local1,true);
     check("decoded full successor uses real client base",v2.value&&v2.value->bound()->id==successor->id&&v2.value->expectedLocal()==local1);
     check("old NP frame cannot stage newer geometry",replica.stage(v2.value,*freshBytes,roster)==j::Code::Stale&&replica.committedRoot()==local1);
     check("paired retry can stage without successor NP",replica.stage(v2.value,cutover.forTransfer(id),roster)==j::Code::Pending&&replica.committedRoot()==local1);
