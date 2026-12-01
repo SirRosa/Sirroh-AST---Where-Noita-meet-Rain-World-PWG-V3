@@ -1,0 +1,223 @@
+{
+  "tested_source": "d5e1fcf000d1cc093a638a8c07b3ea76c479c444",
+  "run_id": 46610282852,
+  "job_id": 142513448772,
+  "summary": [
+    {
+      "side": "128",
+      "cell_cm": "10",
+      "fixture": "radial",
+      "removed_cells": 1804,
+      "removed_area_cm2": 180400,
+      "changed_chunks": 4,
+      "rebuilt_consumers": 4,
+      "unit_edges": 576,
+      "runs": 128,
+      "old_root_charge": 136528,
+      "new_root_charge": 140848,
+      "two_root_charge": 277376,
+      "packet_bytes": 131120,
+      "pixel_bytes": 262144,
+      "geometry_bytes": 9216,
+      "prepare_ns": {
+        "median": 3168486.5,
+        "p95_nearest_rank": 3471042,
+        "max": 3471042,
+        "min": 3128946
+      },
+      "contour_reextract_ns": {
+        "median": 2824760.5,
+        "p95_nearest_rank": 2901358,
+        "max": 2901358,
+        "min": 2780205
+      },
+      "packet_ns": {
+        "median": 312680.5,
+        "p95_nearest_rank": 379259,
+        "max": 379259,
+        "min": 294329
+      },
+      "raster_ns": {
+        "median": 47938.5,
+        "p95_nearest_rank": 60575,
+        "max": 60575,
+        "min": 45153
+      },
+      "geometry_ns": {
+        "median": 3805,
+        "p95_nearest_rank": 4921,
+        "max": 4921,
+        "min": 3462
+      },
+      "commit_ns": {
+        "median": 544,
+        "p95_nearest_rank": 1434,
+        "max": 1434,
+        "min": 250
+      },
+      "process_peak_rss_kib": 4156
+    },
+    {
+      "side": "128",
+      "cell_cm": "10",
+      "fixture": "thin",
+      "removed_cells": 1,
+      "removed_area_cm2": 100,
+      "changed_chunks": 1,
+      "rebuilt_consumers": 4,
+      "unit_edges": 474,
+      "runs": 26,
+      "old_root_charge": 137392,
+      "new_root_charge": 137392,
+      "two_root_charge": 274784,
+      "packet_bytes": 131120,
+      "pixel_bytes": 262144,
+      "geometry_bytes": 1872,
+      "prepare_ns": {
+        "median": 2661952.5,
+        "p95_nearest_rank": 2722167,
+        "max": 2722167,
+        "min": 2630277
+      },
+      "contour_reextract_ns": {
+        "median": 2616862.5,
+        "p95_nearest_rank": 2717060,
+        "max": 2717060,
+        "min": 2579570
+      },
+      "packet_ns": {
+        "median": 294487,
+        "p95_nearest_rank": 318421,
+        "max": 318421,
+        "min": 281471
+      },
+      "raster_ns": {
+        "median": 31726.5,
+        "p95_nearest_rank": 52181,
+        "max": 52181,
+        "min": 31138
+      },
+      "geometry_ns": {
+        "median": 2474.5,
+        "p95_nearest_rank": 3040,
+        "max": 3040,
+        "min": 2179
+      },
+      "commit_ns": {
+        "median": 357.5,
+        "p95_nearest_rank": 673,
+        "max": 673,
+        "min": 240
+      },
+      "process_peak_rss_kib": 4032
+    },
+    {
+      "side": "256",
+      "cell_cm": "5",
+      "fixture": "radial",
+      "removed_cells": 7232,
+      "removed_area_cm2": 180800,
+      "changed_chunks": 4,
+      "rebuilt_consumers": 4,
+      "unit_edges": 1152,
+      "runs": 240,
+      "old_root_charge": 529744,
+      "new_root_charge": 538672,
+      "two_root_charge": 1068416,
+      "packet_bytes": 524336,
+      "pixel_bytes": 1048576,
+      "geometry_bytes": 17280,
+      "prepare_ns": {
+        "median": 12047655.5,
+        "p95_nearest_rank": 12671068,
+        "max": 12671068,
+        "min": 11898466
+      },
+      "contour_reextract_ns": {
+        "median": 10818992,
+        "p95_nearest_rank": 10983412,
+        "max": 10983412,
+        "min": 10715352
+      },
+      "packet_ns": {
+        "median": 1400766,
+        "p95_nearest_rank": 1453309,
+        "max": 1453309,
+        "min": 1314687
+      },
+      "raster_ns": {
+        "median": 226988.5,
+        "p95_nearest_rank": 257844,
+        "max": 257844,
+        "min": 203463
+      },
+      "geometry_ns": {
+        "median": 5558.5,
+        "p95_nearest_rank": 7459,
+        "max": 7459,
+        "min": 5025
+      },
+      "commit_ns": {
+        "median": 1450,
+        "p95_nearest_rank": 2748,
+        "max": 2748,
+        "min": 1064
+      },
+      "process_peak_rss_kib": 5336
+    },
+    {
+      "side": "256",
+      "cell_cm": "5",
+      "fixture": "thin",
+      "removed_cells": 4,
+      "removed_area_cm2": 100,
+      "changed_chunks": 1,
+      "rebuilt_consumers": 4,
+      "unit_edges": 948,
+      "runs": 26,
+      "old_root_charge": 530608,
+      "new_root_charge": 530608,
+      "two_root_charge": 1061216,
+      "packet_bytes": 524336,
+      "pixel_bytes": 1048576,
+      "geometry_bytes": 1872,
+      "prepare_ns": {
+        "median": 10378667.5,
+        "p95_nearest_rank": 10507507,
+        "max": 10507507,
+        "min": 10225190
+      },
+      "contour_reextract_ns": {
+        "median": 10178515,
+        "p95_nearest_rank": 10314771,
+        "max": 10314771,
+        "min": 9974468
+      },
+      "packet_ns": {
+        "median": 1150994.5,
+        "p95_nearest_rank": 1209533,
+        "max": 1209533,
+        "min": 1082664
+      },
+      "raster_ns": {
+        "median": 144446,
+        "p95_nearest_rank": 218157,
+        "max": 218157,
+        "min": 141774
+      },
+      "geometry_ns": {
+        "median": 2943,
+        "p95_nearest_rank": 3339,
+        "max": 3339,
+        "min": 2539
+      },
+      "commit_ns": {
+        "median": 569,
+        "p95_nearest_rank": 977,
+        "max": 977,
+        "min": 317
+      },
+      "process_peak_rss_kib": 4816
+    }
+  ]
+}
