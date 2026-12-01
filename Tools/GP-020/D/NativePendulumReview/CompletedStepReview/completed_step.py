@@ -82,7 +82,10 @@ def validate(raw,expected):
             and p.get("teardown_invalidated") is False and p.get("settings_change_observed") is False,"loss or lifecycle")
     updates=p.get("updates")
     require(type(updates) is list and 1<=len(updates)<=MAX_UPDATES,"bounded complete update segment")
-    next_sequence=None;prev_frame=None;prev_end=None;stable_settings=None
+    # Current proposal only supports non-async-result mode. Actual scheduler
+    # quiescence / no concurrent settings writers remains external evidence.
+    require(p.get("async_results") is False,"async results unsupported")
+    next_sequence=None;prev_frame=None;prev_end=None;stable_settings=None;stable_threading=None
     samples=[];elapsed=0.
     for u in updates:
         require(type(u) is dict and integer(u.get("sequence")),"update sequence")
@@ -113,6 +116,10 @@ def validate(raw,expected):
         t_end=end.get("time_s")
         require(finite(t_end) and t_end>t and near(t_end,t+dt),"completed solver time mismatch")
         for i,event in enumerate(events):
+            threading=event.get("threading_mode")
+            require(event.get("async_results") is False and threading in ("SingleThread","TaskGraph"),"unsupported actual solver scheduling")
+            if stable_threading is None:stable_threading=threading
+            require(threading==stable_threading,"threading mode drift")
             require(event.get("solver_token")==expected["solver_token"] and event.get("resim") is False,"wrong solver or resim")
             require(type(event.get("outer_dt_s")) in (float,int) and event["outer_dt_s"]==dt,"outer dt drift")
             require(finite(event.get("min_dt_s")) and finite(event.get("max_dt_s")) and

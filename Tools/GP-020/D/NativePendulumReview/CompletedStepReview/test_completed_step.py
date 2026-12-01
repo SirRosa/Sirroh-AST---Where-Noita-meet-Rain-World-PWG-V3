@@ -11,14 +11,14 @@ def packet(n=3,dt=1/60):
     p={**copy.deepcopy(EXPECTED),"schema":SCHEMA,"engine_cl":56057345,"solver_source_sha256":SOURCE,
        "evolution_source_sha256":EVOLUTION,"role":"authority_sp","observation_only":True,
        "source_phase":"PT_POST_ADVANCE_BUFFERED","force_free_proven":False,"admission":False,
-       "dropped_events":0,"overflow":False,"teardown_invalidated":False,"settings_change_observed":False,"updates":[]}
+       "dropped_events":0,"overflow":False,"teardown_invalidated":False,"settings_change_observed":False,"async_results":False,"updates":[]}
     t=.25
     for i in range(n):
         f=10+i;end=t+dt
         events=[]
         for j,phase in enumerate(PHASES):
             e={"phase":phase,"frame":f if j<4 else f+1,"time_s":t if j<4 else end,"outer_dt_s":dt,
-               "min_dt_s":1e-6,"max_dt_s":.016667,"max_substeps":16,"solver_token":"solver-1","resim":False}
+               "min_dt_s":1e-6,"max_dt_s":.016667,"max_substeps":16,"solver_token":"solver-1","resim":False,"async_results":False,"threading_mode":"TaskGraph"}
             if j>=4:e["bodies"]=[{"role":role,"body_token":EXPECTED["body_tokens"][role],"valid":True,
                "original_owner_verified":True,"same_solver_verified":True,"state":"DYNAMIC","disabled":False,
                "v_cm_s":[100-i,0,0],"w_rad_s":[0,.3,0]} for role in ROLES]
@@ -127,4 +127,13 @@ class TestCompletedStep(unittest.TestCase):
         p=packet(1)
         for e in all_events(p):e["time_s"]=1e20
         with self.assertRaises(ValueError):run(p)
+    def test_async_or_threading_drift_rejected(self):
+        p=packet();p["async_results"]=True
+        with self.assertRaises(ValueError):run(p)
+        for k,v in [("async_results",True),("threading_mode","DedicatedThread"),("threading_mode","SingleThread")]:
+            p=packet();p["updates"][0]["events"][1][k]=v
+            with self.assertRaises(ValueError):run(p)
+        p=packet()
+        for e in all_events(p):e["threading_mode"]="SingleThread"
+        self.assertEqual(run(p)["completedIntervals"],3)
 if __name__=="__main__":unittest.main(verbosity=2)
