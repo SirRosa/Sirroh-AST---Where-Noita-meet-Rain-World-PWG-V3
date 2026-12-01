@@ -1,0 +1,19 @@
+name: GP-020 Pendulum DRAGREF isolation review
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/DragIsolation/**'
+      - '.github/workflows/gp-020-pendulum-drag-isolation.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B -m unittest discover -s Tools/GP-020/D/NativePendulumReview/DragIsolation -p test_isolation.py -v
