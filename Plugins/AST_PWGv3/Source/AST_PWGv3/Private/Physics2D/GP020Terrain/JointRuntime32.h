@@ -105,6 +105,19 @@ public:
     // accepts a second world supplied by a network caller.
     const World* authorityWorld()const noexcept{return healthy()&&boundary_?&boundary_->w:nullptr;}
     bool busy()const noexcept{return request_.has_value();}
+    // A membership boundary wins over an uncommitted terrain edit. No CAS
+    // rollback, no geometry revision fabrication. The original intent ledger
+    // will observe Aborted and retain its consumed request ID.
+    bool cancelForMembership(){
+        if(!healthy()||!bundle())return false;
+        if(!request_)return true;
+        if(!request_->id)return false;
+        try{
+            const auto code=field_->cancel(*request_);
+            if(code!=j::Code::Cancelled&&code!=j::Code::Stale){fail();return false;}
+            discard();last_=j::Code::Cancelled;return true;
+        }catch(...){fail();return false;}
+    }
     bool readyForCommit()const noexcept{return renderReady_&&content_&&token_;}
     std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
     bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
