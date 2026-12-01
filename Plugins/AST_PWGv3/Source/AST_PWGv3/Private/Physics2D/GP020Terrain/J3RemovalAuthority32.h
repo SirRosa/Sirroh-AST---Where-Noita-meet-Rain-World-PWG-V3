@@ -21,6 +21,7 @@ class RemovalAuthority final {
     std::array<std::optional<Entry>,2> entries_;
     uint64_t high_=0;
     bool closed_=false;
+    std::optional<size_t> retired_;
     static constexpr uint64_t MaxAge=30,Cooldown=15;
     static constexpr size_t MaxCells=512;
     void refresh(){
@@ -47,6 +48,20 @@ public:
            roster_[0].capsule==roster_[1].capsule)closed_=true;
     }
     RemovalAuthority(const RemovalAuthority&)=delete;RemovalAuthority& operator=(const RemovalAuthority&)=delete;
+    // Retire one exact pre-admitted member after the native boundary. Keep
+    // the surviving member's nonce ledger and request high-water unchanged.
+    bool retire(const RemovalIdentity& departed,topology::Registry registry){
+        if(closed_||!runtime_.healthy()||retired_)return false;
+        auto at=std::find_if(roster_.begin(),roster_.end(),[&](const auto& m){
+            return m.player==departed.player&&m.generation==departed.generation&&m.capsule==departed.capsule;
+        });
+        if(at==roster_.end())return false;
+        const size_t index=size_t(at-roster_.begin());const auto& host=roster_[1-index];
+        auto receipt=runtime_.capture(std::move(registry),host.player);
+        if(!receipt||!matchesParticipants(receipt->seed,std::span<const Participant>(&host,1),host.player)||
+           !runtime_.authorityWorld()||runtime_.authorityWorld()->valid(departed.capsule))return false;
+        refresh();retired_=index;return true;
+    }
     // Registry is assembled from current authority membership and actual
     // input ledger, not the incoming packet. Existing capture checks exact
     // native closure and authenticates which stable capsule owns the intent.
@@ -57,14 +72,15 @@ public:
         auto member=std::find_if(roster_.begin(),roster_.end(),[&](const auto& m){
             return m.player==authenticated.player&&m.generation==authenticated.generation&&m.capsule==authenticated.capsule;
         });
-        if(member==roster_.end()||!intent.nonce)return {RemovalStatus::Denied};
+        if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
         if(!active||!w)return {RemovalStatus::Closed};
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
            intent.domainEpoch!=id.request.domainEpoch)return {RemovalStatus::Stale};
         auto receipt=runtime_.capture(std::move(registry),authenticated.player);
-        if(!receipt||!matchesRoster(receipt->seed,roster_,authenticated.player)||receipt->seed.frame!=w->tick()){
+        const auto live=retired_?std::span<const Participant>(&roster_[1-*retired_],1):std::span<const Participant>(roster_);
+        if(!receipt||!matchesParticipants(receipt->seed,live,authenticated.player)||receipt->seed.frame!=w->tick()){
             closed_=true;return {RemovalStatus::Closed};
         }
         auto& entry=entries_[size_t(member-roster_.begin())];
