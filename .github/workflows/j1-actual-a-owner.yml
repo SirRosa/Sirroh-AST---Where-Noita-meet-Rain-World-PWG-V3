@@ -1,0 +1,31 @@
+name: J1 actual A field owner cross-branch review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths: ['Tools/GP-020/D/JointOwner/**','.github/workflows/j1-actual-a-owner.yml']
+permissions:
+  contents: read
+jobs:
+  owner:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ededb55863208a8f922b851224cac4c08737659e
+          path: a-review
+          persist-credentials: false
+      - run: cmake -S Tools/GP-020/D/JointOwner -B owner-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }} "-DA_ROOT=${{ github.workspace }}/a-review"
+      - run: cmake --build owner-build --config Debug --target jointowner --parallel 2
+      - run: ctest --test-dir owner-build -C Debug -V
