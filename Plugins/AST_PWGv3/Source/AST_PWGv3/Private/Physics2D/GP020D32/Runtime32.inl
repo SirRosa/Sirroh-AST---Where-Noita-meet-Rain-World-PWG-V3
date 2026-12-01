@@ -465,8 +465,8 @@ struct FPWGv3DynamicWorld {
                 auto Bytes=Receipt?d32::wire::encode(*Receipt):std::nullopt;
                 if(!Bytes)return false;
                 if(bJointChanged||Next%15==0){
-                    if(bJ3)UE_LOG(LogGP020C,Display,TEXT("J3_AUTHORITY_RECEIPT player=%d frame=%llu geometry=%llu tx=%llu activation=%llu interactive=%d"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(JointInteractive()));
-                    else UE_LOG(LogGP020C,Display,TEXT("J1_AUTHORITY_RECEIPT frame=%llu geometry=%llu tx=%llu activation=%llu colliders=%d bytes=%d interactive=%d"),(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(Terrain.size()),int32(Bytes->size()),int32(Joint->interactive()));
+                    if(bJ3){UE_LOG(LogGP020C,Display,TEXT("J3_AUTHORITY_RECEIPT player=%d frame=%llu geometry=%llu tx=%llu activation=%llu interactive=%d"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(JointInteractive()));}
+                    else {UE_LOG(LogGP020C,Display,TEXT("J1_AUTHORITY_RECEIPT frame=%llu geometry=%llu tx=%llu activation=%llu colliders=%d bytes=%d interactive=%d"),(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(Terrain.size()),int32(Bytes->size()),int32(Joint->interactive()));}
                 }
             }
         }
