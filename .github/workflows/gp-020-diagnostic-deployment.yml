@@ -1,0 +1,22 @@
+name: GP-020 B012 diagnostic deployment descriptor review
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/DiagnosticDeployment/**'
+      - '.github/workflows/gp-020-diagnostic-deployment.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -B -m unittest discover -s Tools/GP-020/D/NativePendulumReview/DiagnosticDeployment -p 'test_*.py' -v
