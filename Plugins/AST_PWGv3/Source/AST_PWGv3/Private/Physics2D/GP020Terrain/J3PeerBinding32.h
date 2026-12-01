@@ -151,6 +151,17 @@ public:
         auto id=pendingIdentity(actual,now);if(!id)return {};
         return JoinAdmission::retryOffer(membership_,runtime_,clock_,std::move(registry),*id,refused,next,now);
     }
+    template<class Prepare> bool offerPrepared(const PeerPossession& actual,topology::Registry registry,uint64_t serial,
+            Prepare&& prepare,Clock::time_point now=Clock::now()){
+        return pendingIdentity(actual,now)&&bool(JoinAdmission::offerPrepared(membership_,runtime_,clock_,
+            std::move(registry),serial,std::forward<Prepare>(prepare),now));
+    }
+    template<class Prepare> bool retryPrepared(const PeerPossession& actual,topology::Registry registry,uint64_t refused,uint64_t next,
+            Prepare&& prepare,Clock::time_point now=Clock::now()){
+        auto id=pendingIdentity(actual,now);
+        return id&&bool(JoinAdmission::retryPrepared(membership_,runtime_,clock_,std::move(registry),*id,refused,next,
+            std::forward<Prepare>(prepare),now));
+    }
     bool install(const PeerPossession& actual,topology::Registry registry,uint64_t serial,uint64_t tx,Clock::time_point now=Clock::now()){
         auto id=pendingIdentity(actual,now);if(!id)return false;
         if(!JoinAdmission::finalize(membership_,runtime_,clock_,removal_,std::move(registry),{*id,serial,tx},now))return false;

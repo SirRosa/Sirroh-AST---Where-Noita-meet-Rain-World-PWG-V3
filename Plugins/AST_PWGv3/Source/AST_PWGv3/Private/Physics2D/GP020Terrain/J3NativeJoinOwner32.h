@@ -6,6 +6,7 @@
 #include "J3NativeRegistry32.h"
 #include "J3PeerBinding32.h"
 #include "J3AdmissionProjection32.h"
+#include "J3JoinTransfer32.h"
 #include <memory>
 namespace d32::terrain::j3 {
 template<class Handle> class NativeJoinOwner final {
@@ -18,6 +19,7 @@ template<class Handle> class NativeJoinOwner final {
     NativePeerRegistry<Handle> registry_;
     std::unique_ptr<PeerBinding> binding_;
     std::optional<BoundConnection> host_,remote_;
+    std::optional<JoinTransfer> transfer_;
     bool closed_=false;
     bool hostMatches(const Objects& actualHost)const{
         return !closed_&&host_&&runtime_.healthy()&&membership_.phase()!=MembershipPhase::Closed&&
@@ -30,7 +32,7 @@ template<class Handle> class NativeJoinOwner final {
     bool revokeRemote(){
         if(!remote_)return false;
         const bool ok=registry_.close(remote_->id,remote_->channel);
-        remote_.reset();return ok;
+        remote_.reset();transfer_.reset();return ok;
     }
     void poison(){
         if(remote_)revokeRemote();
@@ -145,22 +147,48 @@ public:
         if(!revokeRemote()){poison();return JoinResult::Poisoned;}
         return result;
     }
-    std::optional<wire::Packet> offer(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+    bool offer(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
             topology::Registry canonical,uint64_t serial,Clock::time_point now=Clock::now()){
-        auto p=observe(id,actual,actualHost);
-        return p?binding_->offer(*p,std::move(canonical),serial,now):std::nullopt;
+        auto p=observe(id,actual,actualHost);auto projection=bindingProjection(id,actual,actualHost,now);
+        if(transfer_||serial!=1||!p||!projection)return false;
+        auto bundle=runtime_.bundle();if(!bundle)return false;
+        std::optional<JoinTransfer> candidate;
+        if(!binding_->offerPrepared(*p,std::move(canonical),serial,[&](const wire::Packet& receipt){
+            candidate=JoinTransfer::prepare(bundle->bound,receipt,*projection,serial);return bool(candidate);
+        },now))return false;
+        transfer_=std::move(candidate);return true;
     }
-    std::optional<wire::Packet> retry(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+    bool retry(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
             topology::Registry canonical,uint64_t refused,uint64_t next,Clock::time_point now=Clock::now()){
+        auto p=observe(id,actual,actualHost);auto projection=bindingProjection(id,actual,actualHost,now);
+        if(!transfer_||transfer_->id().serial!=refused||!p||!projection)return false;
+        auto bundle=runtime_.bundle();if(!bundle)return false;
+        std::optional<JoinTransfer> candidate;
+        if(!binding_->retryPrepared(*p,std::move(canonical),refused,next,[&](const wire::Packet& receipt){
+            candidate=JoinTransfer::prepare(bundle->bound,receipt,*projection,next);return bool(candidate);
+        },now))return false;
+        transfer_=std::move(candidate);return true;
+    }
+    template<class Emit> JoinPartSend sendNext(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+                                               Emit&& emit,Clock::time_point now=Clock::now()){
         auto p=observe(id,actual,actualHost);
-        return p?binding_->retry(*p,std::move(canonical),refused,next,now):std::nullopt;
+        if(!transfer_||!p||!binding_->dormantIdentity(*p,now))return JoinPartSend::Rejected;
+        return transfer_->sendNext(std::forward<Emit>(emit));
+    }
+    AckProgress ackPart(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+                        uint64_t serial,uint16_t index,Clock::time_point now=Clock::now()){
+        auto p=observe(id,actual,actualHost);
+        if(!transfer_||!p||!binding_->dormantIdentity(*p,now))return AckProgress::Invalid;
+        return transfer_->ack(serial,index);
     }
     bool install(const PeerConnection& id,const Objects& actual,const Objects& actualHost,topology::Registry canonical,
             uint64_t serial,uint64_t transaction,Clock::time_point now=Clock::now()){
         auto p=observe(id,actual,actualHost);
-        if(!p)return false;
+        if(!p||!transfer_||!transfer_->complete()||transfer_->id().serial!=serial||
+           transfer_->id().transaction!=transaction)return false;
         const bool ok=binding_->install(*p,std::move(canonical),serial,transaction,now);
-        if(!ok&&!runtime_.healthy())poison();
+        if(ok)transfer_.reset();
+        else if(!runtime_.healthy())poison();
         return ok;
     }
     PeerExpiry expire(const Objects& actualHost,Clock::time_point now=Clock::now()){

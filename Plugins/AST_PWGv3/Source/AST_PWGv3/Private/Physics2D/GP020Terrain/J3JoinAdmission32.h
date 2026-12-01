@@ -145,27 +145,37 @@ public:
     // Existing owner transport would use this exact common-frame packet
     // alongside the full snapshot. The current portable prerequisite has no UE RPC
     // caller; the owner transport must authenticate all retry/install requests.
-    static std::optional<wire::Packet> offer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
-                                             topology::Registry registry,uint64_t serial,Clock::time_point now=Clock::now()){
+    template<class Prepare> static std::optional<wire::Packet> offerPrepared(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
+            topology::Registry registry,uint64_t serial,Prepare&& prepare,Clock::time_point now=Clock::now()){
         if(!serial||!inTime(m,now)||m.joining_->serial)return {};
         auto receipt=currentPair(m,runtime,clock,std::move(registry));
-        if(!receipt)return {};
+        if(!receipt||!prepare(*receipt))return {};
         m.joining_->serial=serial;m.joining_->offeredFrame=receipt->seed.frame;return receipt;
+    }
+    static std::optional<wire::Packet> offer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
+            topology::Registry registry,uint64_t serial,Clock::time_point now=Clock::now()){
+        return offerPrepared(m,runtime,clock,std::move(registry),serial,[](const wire::Packet&){return true;},now);
     }
     // Explicit recovery of the current uninstalled offer. Old serials cannot
     // activate or reset the budget. The server chooses exactly the next serial.
     // The identity is derived by the future owner channel, never by wire data.
-    static std::optional<wire::Packet> retryOffer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
+    template<class Prepare> static std::optional<wire::Packet> retryPrepared(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
             topology::Registry registry,const RemovalIdentity& authenticated,uint64_t refusedSerial,uint64_t nextSerial,
-            Clock::time_point now=Clock::now()){
+            Prepare&& prepare,Clock::time_point now=Clock::now()){
         if(!inTime(m,now)||!ownsPending(m,authenticated))return {};
         auto& pending=*m.joining_;
         if(!refusedSerial||refusedSerial!=pending.serial||pending.serial==UINT64_MAX||
            nextSerial!=pending.serial+1||pending.retries>=MaxRetries)return {};
         auto receipt=currentPair(m,runtime,clock,std::move(registry));
-        if(!receipt||receipt->seed.frame<pending.offeredFrame)return {};
+        if(!receipt||receipt->seed.frame<pending.offeredFrame||!prepare(*receipt))return {};
         ++pending.retries;pending.serial=nextSerial;pending.offeredFrame=receipt->seed.frame;
         return receipt;
+    }
+    static std::optional<wire::Packet> retryOffer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
+            topology::Registry registry,const RemovalIdentity& authenticated,uint64_t refusedSerial,uint64_t nextSerial,
+            Clock::time_point now=Clock::now()){
+        return retryPrepared(m,runtime,clock,std::move(registry),authenticated,refusedSerial,nextSerial,
+            [](const wire::Packet&){return true;},now);
     }
     // ACK is only authenticated owner-channel pacing evidence. The client
     // still independently requires the measured display and fresh real NP

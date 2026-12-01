@@ -668,9 +668,55 @@ static void nativeJoinOwner(){
           !owner.install(res->connection,next,staleHost,live(f,pair),1,1,t+seconds(37))&&f.clock->admissionPending(shape.key));
     check("fresh observation mandatory for all transfer operations",
           !owner.offer(res->connection,stale,h,live(f,pair),1,t+seconds(37))&&
+          !owner.offer(res->connection,next,h,live(f,pair),2,t+seconds(37))&&
           owner.offer(res->connection,next,h,live(f,pair),1,t+seconds(37))&&
+          !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(37)));
+    std::vector<c::PartHeader> sent;
+    auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> part,std::span<const uint8_t> cutover){
+        if(!c::partValid(header,part.size())||(header.index==0)==cutover.empty())return false;
+        sent.push_back(header);return true;
+    };
+    check("failed synchronous emission consumes no credit",
+          owner.sendNext(res->connection,next,h,[](const auto&,auto,auto){return false;},t+seconds(37))==c::JoinPartSend::Rejected);
+    bool credit=true;
+    for(uint16_t i=0;i<c::FieldWindow;++i)
+        credit&=owner.sendNext(res->connection,next,h,collect,t+seconds(37))==c::JoinPartSend::Sent;
+    check("exact four-part credit and no ACK for unsent or stale identity",
+          credit&&sent.size()==c::FieldWindow&&sent.front().index==0&&sent.back().index==c::FieldWindow-1&&
+          owner.sendNext(res->connection,next,h,collect,t+seconds(37))==c::JoinPartSend::Waiting&&
+          owner.ackPart(res->connection,next,h,1,c::FieldWindow,t+seconds(37))==c::AckProgress::Invalid&&
+          owner.ackPart(res->connection,stale,h,1,0,t+seconds(37))==c::AckProgress::Invalid&&
+          owner.ackPart(res->connection,next,h,1,0,t+seconds(37))==c::AckProgress::Progress);
+    check("explicit retry replaces old transfer and rejects old serial ACK",
           !owner.retry(res->connection,stale,h,live(f,pair),1,2,t+seconds(38))&&
-          owner.retry(res->connection,next,h,live(f,pair),1,2,t+seconds(38)));
+          owner.retry(res->connection,next,h,live(f,pair),1,2,t+seconds(38))&&
+          owner.ackPart(res->connection,next,h,1,1,t+seconds(38))==c::AckProgress::Invalid);
+    const c::TransferId channel{expected->bound->id.content.request.world,expected->bound->id.content.request.fieldEpoch,
+        epoch,p.player,p.generation,2,expected->bound->id.content.nextTx};
+    c::FieldAssembler assembler(channel);c::CutoverReceipt cutover(channel);
+    std::optional<c::PartHeader> received;
+    auto receive=[&](const c::PartHeader& header,std::span<const uint8_t> part,std::span<const uint8_t> receipt){
+        if(header.id!=channel||!cutover.part(header,receipt,pair))return false;
+        const auto status=assembler.accept(header,part,t+seconds(38));
+        if(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete)return false;
+        received=header;return true;
+    };
+    bool assembled=false;
+    for(size_t i=0;i<c::PartsMax;++i){
+        received.reset();
+        if(owner.sendNext(res->connection,next,h,receive,t+seconds(38))!=c::JoinPartSend::Sent||!received)break;
+        const auto ack=owner.ackPart(res->connection,next,h,2,received->index,t+seconds(38));
+        if(ack==c::AckProgress::Complete){assembled=true;break;}
+        if(ack!=c::AckProgress::Progress)break;
+    }
+    auto actualBytes=assembler.take();
+    auto canonicalBytes=FA::J3FieldCodec::encode(expected->bound,FA::j3wire::Kind::Snapshot);
+    auto unpacked=actualBytes?c::unpackRepairField(std::move(*actualBytes),false):std::nullopt;
+    auto receipt=wire::decode(cutover.forTransfer(channel));
+    check("exact retry assembles existing canonical snapshot and dormant receipt",
+          assembled&&unpacked&&canonicalBytes&&*unpacked==*canonicalBytes&&receipt&&
+          c::matchesRoster(receipt->seed,pair,p.player)&&receipt->geometry.transaction==channel.transaction&&
+          !owner.gameplayIdentity(res->connection,next,h));
     check("stale receipt denied; exact owner ACK activates existing physics only",
           !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
           !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(39))&&
