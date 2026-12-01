@@ -211,9 +211,11 @@ bool FPWGv3D32SyncState::Valid() const {
         auto p=d32::wire::decode(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())));
         if(!p||p->seed.epoch!=uint64_t(Epoch)||p->seed.frame!=uint64_t(Frame)||
            p->seed.revision!=uint64_t(Revision)||p->seed.geometryRevision!=uint64_t(GeometryRevision)||
-           p->seed.nativeOrigin!=NativeOrigin||p->seed.members.size()!=2||p->seed.bodies.size()!=2||
+           p->seed.nativeOrigin!=NativeOrigin||p->seed.bodies.size()!=p->seed.members.size()||
+           (p->seed.members.size()!=2&&!(bAuthorityBundle&&p->seed.members.size()==1))||
            !p->seed.joints.empty()||!p->seed.groups.empty())return false;
-        return std::any_of(p->seed.members.begin(),p->seed.members.end(),[&](const auto& m){
+        return std::all_of(p->seed.bodies.begin(),p->seed.bodies.end(),[](const auto& b){return b.shape==d32::topology::Shape::Capsule;})&&
+            std::any_of(p->seed.members.begin(),p->seed.members.end(),[&](const auto& m){
             return m.player==p->seed.ownPlayer&&m.capsule.id==uint64_t(OwnId)&&!m.rig;
         });
     }
