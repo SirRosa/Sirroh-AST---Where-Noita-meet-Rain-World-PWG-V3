@@ -1,0 +1,95 @@
+{
+  "schema": "GP020-SHARED-MEASUREMENT-OVERLAY-v1",
+  "status": "REVIEW_READY_BUILD_AND_M0_PENDING_EXPLICIT_APPROVAL",
+  "candidateSource": "04a8254e24d7ab03b4a04f9aa37553402db42e40",
+  "owner": "GP-020-PENDULUM",
+  "integrator": "GP-020-D8",
+  "tester": "PWG v3 — Tester 02",
+  "baseline": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "engineCL": 56057345,
+    "projectDescriptor": {
+      "path": "AST_V1_18.uproject",
+      "observedSha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+      "action": "KEEP_UNCHANGED"
+    },
+    "existingPluginRoot": "ABSENT_GIT_AND_READ_ONLY_HOST_OBSERVATION_RECHECK_REQUIRED"
+  },
+  "sourceFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/GP020Measurement.uplugin",
+      "gitBlob": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14",
+      "size": 540,
+      "destination": "Plugins/GP020Measurement/GP020Measurement.uplugin",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "gitBlob": "252692c8235c36310b98c0e96e55bf7c191b2449",
+      "size": 479,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "gitBlob": "fd48e56c670efdb430a286c2c79d86b872b26abc",
+      "size": 46324,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "gitBlob": "7ef6126e2c3e6cb7caba2e226059581a6dc7d1c4",
+      "size": 90,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "gitBlob": "960038e33f2de03bdb43251e133a7e4081c0b8e5",
+      "size": 645,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "baselineGitBlob": "ABSENT"
+    }
+  ],
+  "ci": {
+    "run": 46671450769,
+    "source": "04a8254e24d7ab03b4a04f9aa37553402db42e40",
+    "linux": {
+      "job": 142727479418,
+      "tests": "24/24 PASS"
+    },
+    "windows": {
+      "job": 142727480213,
+      "tests": "24/24 PASS"
+    },
+    "scope": "Python receiver, synthetic structural negatives, exact pinned RIG oracle; NO UBT"
+  },
+  "rig": {
+    "ref": "3a7d06909f27e104167cb0dbbc7073e7d7e6889a",
+    "contractBlob": "a6cd3b32a094ed940da5de8b9f64bd9e10a2ddcf",
+    "requirementsBlob": "9d56e9c9d6b92090d73297a6dae883cb5d48da36",
+    "oracleBlob": "b375e56f55ce18a2522c5dd40c6918119e61b7f8"
+  },
+  "build": {
+    "method": "BuildPlugin Win64 in tester-owned disposable source/output directory; exact installed engine; no project or engine patch",
+    "stageRoot": "Plugins/GP020Measurement",
+    "generatedManifest": "PENDING_ACTUAL_BUILD; hash every staged file and actual DLL, check engine build ID and no extra files",
+    "activation": "-EnablePlugins=GP020Measurement -GP020Measurement -GP020MeasurementRun=<run> -GP020MeasurementNonce=<nonce>",
+    "rigActivation": "add -GP020MeasurementRig only after separate rig M0 scope approval",
+    "productionDescriptorChange": false
+  },
+  "authorization": {
+    "nativeBuild": "PENDING_EXPLICIT_APPROVAL",
+    "temporaryDeployment": "PENDING_EXPLICIT_APPROVAL",
+    "pendulumReadOnlyM0": "PENDING_EXPLICIT_APPROVAL",
+    "rigM0": "PENDING_SEPARATE_APPROVAL",
+    "rigM1": "PENDING",
+    "rigM2M3": "DENIED_WITHOUT_SEPARATE_ACTION_APPROVAL",
+    "dragrefDecay": "BLOCKED_CLOCK_AND_ISOLATION",
+    "queue": "NOT_REGISTERED_NO_GRANT"
+  },
+  "scope": "GT external snapshot only, no physics-time/contact/force/admission claim",
+  "rollback": "Remove only verified manifest-owned newly created plugin directory after owned UE/build exit, verify complete original protected closure and descriptor unchanged. No edits to existing paths or user assets."
+}
