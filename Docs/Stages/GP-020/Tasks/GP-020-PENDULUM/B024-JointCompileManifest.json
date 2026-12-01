@@ -1,0 +1,124 @@
+{
+  "schema": "GP020-SHARED-MEASUREMENT-OVERLAY-v1",
+  "status": "READY_FOR_TARGETED_BUILD_AND_M0_JOINT_READONLY",
+  "candidateSource": "da80ae422ae2cf9787bcbd286dfb0e9ac333de73",
+  "owner": "GP-020-PENDULUM",
+  "integrator": "GP-020-D8",
+  "tester": "PWG v3 — Tester 02",
+  "baseline": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "engineCL": 56057345,
+    "projectDescriptor": {
+      "path": "AST_V1_18.uproject",
+      "observedSha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+      "action": "KEEP_UNCHANGED"
+    },
+    "existingPluginRoot": "ABSENT_GIT_AND_READ_ONLY_HOST_OBSERVATION_RECHECK_REQUIRED"
+  },
+  "sourceFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/GP020Measurement.uplugin",
+      "gitBlob": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14",
+      "size": 540,
+      "destination": "Plugins/GP020Measurement/GP020Measurement.uplugin",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "gitBlob": "252692c8235c36310b98c0e96e55bf7c191b2449",
+      "size": 479,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "gitBlob": "3597a3a6506438f8e7f04cf8b7901d11b6f84a2b",
+      "size": 52596,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "gitBlob": "7ef6126e2c3e6cb7caba2e226059581a6dc7d1c4",
+      "size": 90,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "gitBlob": "960038e33f2de03bdb43251e133a7e4081c0b8e5",
+      "size": 645,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "baselineGitBlob": "ABSENT"
+    }
+  ],
+  "ci": {
+    "run": 46719683659,
+    "source": "da80ae422ae2cf9787bcbd286dfb0e9ac333de73",
+    "linux": {
+      "job": 142901365960,
+      "tests": "40/40 PASS"
+    },
+    "windows": {
+      "job": 142901365512,
+      "tests": "40/40 PASS"
+    },
+    "scope": "Python receiver + pinned independent RIG oracle, eleven new targeted joint checks; no UBT"
+  },
+  "rig": {
+    "ref": "3a7d06909f27e104167cb0dbbc7073e7d7e6889a",
+    "contractBlob": "a6cd3b32a094ed940da5de8b9f64bd9e10a2ddcf",
+    "requirementsBlob": "9d56e9c9d6b92090d73297a6dae883cb5d48da36",
+    "oracleBlob": "b375e56f55ce18a2522c5dd40c6918119e61b7f8",
+    "reciprocalReview": {
+      "ref": "a6a0342f400d94810cd1b887b902b56386688452",
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-RIG/GP024-RIG-Continuation.md",
+      "disposition": "Addressed source/receiver identity and defensive shape access; M0/M1 fixture/clock/action remains separate"
+    }
+  },
+  "build": {
+    "method": "BuildPlugin Win64 in tester-owned disposable source/output directory; exact installed engine; no project or engine patch",
+    "stageRoot": "Tester-owned isolated Saved evidence directory; runtime temporarily stages new absent Plugins/GP020Measurement after verified BuildPlugin and normalized descriptor",
+    "generatedManifest": "PENDING_ACTUAL_NEW_BUILD; independently pin every file hash and new DLL/BuildId; preserve previous B012/B019 archives",
+    "activation": "-EnablePlugins=GP020Measurement -GP020Measurement -GP020MeasurementRun=<run> -GP020MeasurementNonce=<nonce>",
+    "rigActivation": "NOT_IN_SCOPE",
+    "productionDescriptorChange": false,
+    "descriptorNormalization": {
+      "rawSHA256": "805206aa3aad80f712fed039df22cd7611aa06656c38cc79265d7bcc7ce9e3ef",
+      "normalizedSHA256": "4860dd110e48b192a78cc03ccd7b0ca0e435aadc5e73a7f4ef4b9d16bc817d4a",
+      "exactPriorRecipe": "43463e2a0eb3a5da7464fd13de4d2ef9f4a19df8",
+      "rule": "normalize only identical raw descriptor; if different bytes stop for actual review; keep original archive; all other NEW package hashes unchanged"
+    }
+  },
+  "authorization": {
+    "decision": "AGENTS.md §25–26 and DEC-023 current main22e37f462c8ddd7bbde539411ca18544ccf773af",
+    "nativeBuild": "DEFAULT_GRANTED_IN_SCOPE",
+    "temporaryBuildStaging": "DEFAULT_GRANTED_IN_SCOPE",
+    "temporaryRuntimeDeployment": "DEFAULT_GRANTED_FOR_TARGETED_SAME_M0_READONLY_CORRECTION_ONLY",
+    "resourceSlot": "TESTER_EXCLUSIVE_ACTUAL_PREFLIGHT",
+    "pendulumReadOnlyM0": "TARGETED_JOINT_CORRECTION_ONLY",
+    "rigM0M1": "NOT_IN_THIS_REQUEST",
+    "rigM2M3": "NOT_AUTHORIZED",
+    "dragrefDecay": "BLOCKED_CLOCK_AND_ISOLATION"
+  },
+  "scope": "Changed-risk M0 original two GT native joint reads and exact endpoint ownership, no PT or actions; single build and conditional one positive SP capture + swapped negative",
+  "rollback": "Preserve B012/B019/B024 archives, exact protected C full inventory, original project descriptor, temporary exact plugin/map absence. No production modification; only manifest-owned new paths removed after owned processes exit.",
+  "predecessorManifest": {
+    "ref": "21779b4bd9acb58d59ef555dfc367e786059510f",
+    "blob": "ea758de4901c5cac8dd4f63f613dd49d15d4730d",
+    "source": "22d5743d20891ad089a41ca0db03a95c5703023a",
+    "nativeDllSha256": "241fe1b0eb47fb471de27aee9b6c0644c41144a43cd4c54c7c6f288191536dc8",
+    "B024Result": "e0d9151db4ca0433344e3b921e96d9a7b529bcc4"
+  },
+  "changedSourceFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "gitBlob": "3597a3a6506438f8e7f04cf8b7901d11b6f84a2b",
+      "size": 52596,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "baselineGitBlob": "ABSENT",
+      "predecessorGitBlob": "4fc3aa057b49e1cbe61fff0e9b4d941043a0579a"
+    }
+  ]
+}
