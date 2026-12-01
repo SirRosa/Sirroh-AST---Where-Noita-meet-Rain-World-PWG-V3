@@ -1,4 +1,5 @@
 #include "JointRuntime32.h"
+#include "JointContentDigest32.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
 #include <iostream>
@@ -11,39 +12,6 @@ using R=f::a2::J1RenderOwner;
 static int total=0,fail=0;
 static void check(const char* label,bool pass){++total;fail+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<"\n";}
 static Key k(uint64_t id){return {9,id};}
-// Independent D-owned serialization of the canonical v1 byte stream.
-// Hash primitive reused from A; CI checks independent Python hashlib digest.
-static std::vector<uint8_t> bytes(const j::ContentView& c){
-    std::vector<uint8_t> b;auto u=[&](uint64_t x,size_t n){for(size_t i=0;i<n;++i)b.push_back(uint8_t(x>>(8*i)));};
-    auto key=[&](f::Key x){u(uint64_t(x.x),8);u(uint64_t(x.z),8);};
-    auto stamp=[&](const f::Stamp& s){key(s.key);u(s.epoch,8);u(s.revision,8);};
-    auto point=[&](f::Point p){u(uint32_t(p.x),4);u(uint32_t(p.z),4);};
-    for(char ch:std::string("PWG-J1-CONTENT-V1"))u(uint8_t(ch),1);
-    auto& root=*c.unboundPreview;auto& cfg=root.config();auto& id=c.id;
-    for(uint64_t x:{cfg.world,cfg.generatorVersion,cfg.generatorHash,cfg.seed})u(x,8);
-    u(cfg.schema,4);u(cfg.cellCmNumerator,4);u(cfg.cellCmDenominator,4);u(cfg.side,2);
-    for(auto x:{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.request.id,id.baseTx,id.nextTx,id.geometryRevision})u(x,8);
-    key(id.origin.chunk);u(id.origin.revision,8);u(uint32_t(id.origin.radius),4);
-    u(root.registry().materials().size(),8);
-    for(auto& [mid,m]:root.registry().materials()){
-        u(mid,2);u(m.family,2);u(m.phase,2);u(m.density,4);u(m.resistance,4);u(m.traversal,4);u(m.reaction,4);u(m.solid,1);
-    }
-    u(root.chunks().size(),8);
-    for(auto& [ck,ch]:root.chunks()){
-        stamp(ch->stamp());u(ch->side(),2);
-        for(size_t i=0;i<size_t(ch->side())*ch->side();++i)u(ch->at(uint16_t(i%ch->side()),uint16_t(i/ch->side())),2);
-    }
-    u(c.owners.size(),8);
-    for(auto& owner:c.owners){
-        stamp(owner.owner);for(auto& h:owner.halo)stamp(h);
-        auto contour=root.derived(owner.key);u(contour->runs.size(),8);
-        for(auto& run:contour->runs){point(run.ghostBefore);point(run.a);point(run.b);point(run.ghostAfter);u(run.direction,1);}
-    }
-    u(c.sink.size(),8);for(auto s:c.sink){u(s.id,2);u(s.removed,8);}
-    u(c.invalidated.size(),8);
-    for(auto& x:c.invalidated){u(x.fieldEpoch,8);key(x.owner);for(auto& h:x.halo)stamp(h);point(x.start);u(x.direction,1);u(x.originRevision,8);}
-    return b;
-}
 struct Backend final:R::Backend{
     struct B final:R::Batch{uint64_t tx;explicit B(uint64_t t):tx(t){}};
     bool upload=true,presentation=true,failPresentation=false;
@@ -79,12 +47,12 @@ int main(){
     Session session(w,9,{k(1),k(2)});Coordinator clock(session,9,500);
     std::vector<Event> ev;int digests=0;bool corrupt=false;
     terrain::JointRuntime runtime(std::move(owner),std::make_unique<R>(std::move(backend)),initial,[&](const j::ContentView& c){
-        auto raw=bytes(c);f::a2::j1prep::Sha256 h;for(auto v:raw)h.byte(v);auto digest=h.finish();
+        auto raw=terrain::digest::canonicalBytes(c);f::a2::j1prep::Sha256 h;for(auto v:raw)h.byte(v);auto digest=h.finish();
         std::ofstream out("digest-"+std::to_string(++digests)+".bin",std::ios::binary);
         out.write(reinterpret_cast<const char*>(raw.data()),std::streamsize(raw.size()));
         std::ofstream hex("digest-"+std::to_string(digests)+".sha");
         const char* alphabet="0123456789abcdef";for(auto v:c.id.digest)hex<<alphabet[v>>4]<<alphabet[v&15];hex<<"\n";
-        return !corrupt&&digest==c.id.digest;
+        return !corrupt&&digest==c.id.digest&&terrain::digest::verify(c);
     });
     check("real async begin, not initial-ready",runtime.begin(9,1,{{0,0},1,2})&&!runtime.initialReady());
     check("worker pending does not create solver step",runtime.pump()==j::Code::Pending&&w.tick()==0&&!runtime.attach(clock));

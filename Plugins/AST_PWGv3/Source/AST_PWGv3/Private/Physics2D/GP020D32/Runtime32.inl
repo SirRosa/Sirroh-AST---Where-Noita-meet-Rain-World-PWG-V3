@@ -5,12 +5,8 @@
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "Components/SceneComponent.h"
-#if __has_include("WorldField/PWGv3J1RenderUE.h")
 #include "WorldField/PWGv3J1RenderUE.h"
-#define PWGV3_J1_OWNERS_AVAILABLE 1
-#else
-#define PWGV3_J1_OWNERS_AVAILABLE 0 // explicit refusal until exact A delivery is imported
-#endif
+#include "Physics2D/GP020Terrain/JointContentDigest32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -70,7 +66,6 @@ struct FPWGv3DynamicWorld {
     ~FPWGv3DynamicWorld(){if(auto* A=Pendulum.Get();IsValid(A)&&A->HasAuthority())A->Destroy();if(auto* A=Payload.Get();IsValid(A)&&A->HasAuthority())A->Destroy();}
     d32::Key NewKey(){return {Epoch,Joint?Solver->highWater()+1:++NextId};}
     bool PrepareJoint(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS){
-#if PWGV3_J1_OWNERS_AVAILABLE
         namespace F=pwg::field;namespace J=pwg::j1;
         if(Joint||Solver||!Owner.HasAuthority()||Owner.GetNetMode()!=NM_Standalone||GS.bPersistenceEnabled||GS.PlayerArray.Num()!=1||
            !GS.bFixtureReady||GS.ReadyEpoch<0||FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum")))return false;
@@ -96,12 +91,10 @@ struct FPWGv3DynamicWorld {
         if(!Field||!Renderer)return false;
         auto Initial=Field->diagnosticRoot();
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [](const J::ContentView& V){return V.unboundPreview&&F::a2::j1prep::canonicalDigest(V)==V.id.digest;});
+            [](const J::ContentView& V){return d32::terrain::digest::verify(V);});
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
-#else
-        UE_LOG(LogGP020C,Error,TEXT("J1_DENY exact_A_owner_delivery_missing"));return false;
-#endif
+
     }
     bool PumpJoint(){if(!Joint)return false;Joint->pump();return Joint->healthy();}
     bool RequestJointRemoval(AController* Controller){
