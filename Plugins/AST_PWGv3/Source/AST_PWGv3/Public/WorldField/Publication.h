@@ -69,7 +69,7 @@ class FieldStore {
 public:
     static std::unique_ptr<FieldStore> create(Config cfg,std::shared_ptr<const Registry> registry,
                                               Chunks data,Limits limits={}){
-        if(!cfg.valid()||!registry||data.empty()||data.size()>limits.chunks||
+        if(!cfg.valid()||!registry||data.size()>limits.chunks||
            !limits.editedChunks||!limits.unitEdgesPerChunk||!limits.totalRuns||
            !validChunks(cfg,*registry,data))return {};
         auto s=std::make_shared<Snapshot>();s->config_=cfg;s->registry_=std::move(registry);s->chunks_=std::move(data);

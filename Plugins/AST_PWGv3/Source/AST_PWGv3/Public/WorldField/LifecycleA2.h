@@ -140,7 +140,7 @@ public:
     static std::unique_ptr<Lifecycle> create(Config cfg,std::shared_ptr<const Registry> registry,
                                               Chunks initial,Limits limits={},Budget budget={}){
         // Keep arithmetic and maximum worker allocations explicitly bounded.
-        if(!budget.records||!budget.jobs||!budget.running||budget.running>budget.jobs||
+        if(!budget.records||!budget.jobs||!budget.running||budget.running>budget.jobs||!budget.inputBytes||!budget.outputBytes||
            budget.roots<2||!budget.rootBytes||initial.size()>budget.records||
            limits.chunks>4096||limits.unitEdgesPerChunk>2*size_t(512)*512+2048||
            limits.totalRuns>4*size_t(512)*512+4096||limits.editedChunks>64)return {};
@@ -197,6 +197,7 @@ public:
         for(int z=-1;z<=1;++z)for(int x=-1;x<=1;++x){
             auto k=neighbor(key,x,z);
             if(!k||!s->chunks().count(*k)){e.state=State::Error;return Code::MissingHalo;}
+            if(entries_.at(*k).retiring)return Code::Referenced;
         }
         return enqueue(e,Kind::Derive,e.expected,origin);
     }
@@ -248,6 +249,12 @@ public:
         auto& j=i->second;
         if(j.phase!=Phase::Staged)return Code::NotReady;
         if(!fresh(j)){resetEntry(j);release(i);return Code::Stale;}
+        if(j.work.kind==Kind::Derive){
+            for(const auto& stamp:j.result.contour->dependencies){
+                auto e=entries_.find(stamp.key);
+                if(e==entries_.end()||e->second.retiring){resetEntry(j);release(i);return Code::Referenced;}
+            }
+        }
         // Preflight reserves one candidate root, even if old roots are externally held.
         if(!canPrepare(tick,j.work.outputReservation+256))return Code::Backpressure;
         auto root=store_->read();const auto key=j.work.expected.key;
@@ -307,6 +314,10 @@ public:
         if(!e.persisted||!(e.persisted->stamp==e.expected))return Code::Dirty;
         e.retiring=true;e.state=State::Retiring;return Code::Ok;
     }
+    Code cancelRetire(Key key){
+        auto i=entries_.find(key);if(i==entries_.end()||!i->second.retiring)return Code::NotReady;
+        i->second.retiring=false;i->second.state=State::DataReady;return Code::Ok;
+    }
     Code finishRetire(Key key,uint64_t tick){
         auto i=entries_.find(key);if(i==entries_.end()||!i->second.retiring)return Code::NotReady;
         if(hasDerivedDependent(key))return Code::Referenced;
@@ -326,8 +337,17 @@ public:
             auto i=entries_.find(edit.expected.key);
             if(i==entries_.end()||i->second.generation)return Code::Busy;
         }
+        // Only affected derived consumers are rebuilt by existing FieldStore.
+        size_t affected=0;
+        for(const auto& item:root->chunks()){
+            auto d=root->derived(item.first);if(!d)continue;
+            bool dirty=false;
+            for(const auto& stamp:d->dependencies)for(const auto& edit:edits)
+                if(stamp.key==edit.expected.key)dirty=true;
+            if(dirty)++affected;
+        }
         const size_t extra=edits.size()*(sizeof(Chunk)+size_t(root->config().side)*root->config().side*sizeof(MaterialId)+128)+
-            2*limits_.totalRuns*sizeof(Run);
+            affected*(sizeof(Contour)+128+2*limits_.unitEdgesPerChunk*sizeof(Run));
         if(!canPrepare(tick,extra))return Code::Backpressure;
         auto p=store_->prepare(root,root->transaction()+1,tick,edits);
         auto code=publish(p,tick);
