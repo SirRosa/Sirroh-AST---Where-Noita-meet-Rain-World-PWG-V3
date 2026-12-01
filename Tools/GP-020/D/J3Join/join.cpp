@@ -1,6 +1,7 @@
 #include "../J3Followthrough/fixture.h"
 #include "J3JoinAdmission32.h"
 #include "J3PeerBinding32.h"
+#include "J3NativeRegistry32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
 using JA=c::JoinAdmission;
@@ -438,4 +439,59 @@ static void dormantCorrectionBoundary(){
           f.session->recordedInput(first,p.capsule,observed)&&observed==Input{p.capsule,0,0,false}&&
           !f.session->correct(last,{p.capsule,100,0,true}));
 }
-int main(){try{intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+
+// Synthetic native object handles exercise the bookkeeping only; no UE login
+// or account authentication is represented by these fixtures.
+struct TestNativeObject{
+    uint64_t serial=0;
+    bool alive=true;
+    bool valid()const noexcept{return serial&&alive;}
+    bool operator==(const TestNativeObject& other)const noexcept{return serial==other.serial;}
+};
+static void nativeRegistry(){
+    using O=TestNativeObject;
+    using V=c::VerifiedConnection<O>;
+    using N=c::NativeObjects<O>;
+    c::NativePeerRegistry<O> reg(77,5);
+    const c::PeerPrincipal host{1,1},remote{1,2};
+    check("registry rejects no proof, wrong epoch and empty principal",
+          !reg.reserve(V{77,host,0,{1}})&&!reg.reserve(V{76,host,1,{1}})&&!reg.reserve(V{77,{},1,{1}}));
+    auto h=reg.reserve(V{77,host,1,{1}});
+    auto r=reg.reserve(V{77,remote,2,{2}});
+    check("two trusted observations receive distinct monotonic native connections",h&&r&&h->incarnation<r->incarnation);
+    check("pending observations confer no possession and duplicate principal/third role refused",
+          !reg.observe(*r,N{{2},{3},{4},{5}})&&!reg.reserve(V{77,remote,3,{3}})&&!reg.reserve(V{77,{1,3},3,{3}}));
+    const N ho{{1},{10},{11},{12}},ro{{2},{20},{21},{22}};
+    check("mixed connection and partial possession refuse",!reg.attach(*r,ho)&&!reg.attach(*r,N{{2},{20},{21},{0}}));
+    auto hp=reg.attach(*h,ho),rp=reg.attach(*r,ro);
+    check("exact two-phase native attachment issues ordered actor incarnations",
+          hp&&rp&&hp->controller>r->incarnation&&hp->pawn<rp->controller&&rp->controller<rp->playerState&&rp->playerState<rp->pawn);
+    check("same exact native possession is read-only and cannot reattach",
+          reg.observe(*r,ro)==rp&&!reg.attach(*r,ro));
+    auto swapped=ro;swapped.playerState={23};
+    auto dead=ro;dead.pawn.alive=false;
+    check("new PlayerState, dead pawn or other controller cannot inherit old token",
+          !reg.observe(*r,swapped)&&!reg.observe(*r,dead)&&!reg.observe(*r,ho));
+    check("foreign or mismatched logout cannot revoke actual binding",
+          !reg.close(*r,{1})&&!reg.close(*h,{2})&&reg.observe(*r,ro)==rp);
+    check("exact destroyed channel revokes; old object and proof cannot reenter",
+          reg.close(*r,{2,false})&&!reg.observe(*r,ro)&&!reg.reserve(V{77,remote,3,{2}})&&!reg.reserve(V{77,remote,2,{3}}));
+    auto r2=reg.reserve(V{77,remote,3,{3}});
+    check("fresh channel receives fresh connection incarnation",r2&&r2->incarnation>rp->pawn);
+    check("old controller, state and pawn tombstones remain denied independently",
+          !reg.attach(*r2,N{{3},{20},{31},{32}})&&!reg.attach(*r2,N{{3},{30},{21},{32}})&&!reg.attach(*r2,N{{3},{30},{31},{22}}));
+    const N ro2{{3},{30},{31},{32}};
+    auto rp2=reg.attach(*r2,ro2);
+    check("fresh native objects attach, stale exact logout cannot revoke successor",
+          rp2&&rp2->controller>rp->pawn&&!reg.close(*r,{2})&&reg.observe(*r2,ro2)==rp2);
+    check("old possession cannot resolve successor and cross-role object alias refuses",
+          !reg.observe(*r2,ro)&&!reg.observe(*r2,ho)&&!reg.attach(*r2,N{{3},{30},{30},{32}}));
+    check("reservation cancellation also burns native channel",reg.close(*r2,{3}));
+    auto r3=reg.reserve(V{77,remote,4,{4}});
+    check("pre-possession cancellation denies reused object even with higher proof",r3&&reg.close(*r3,{4})&&!reg.reserve(V{77,remote,5,{4}}));
+    auto r4=reg.reserve(V{77,remote,5,{5}});
+    check("bounded exhausted registry refuses new admission without revoking host",
+          r4&&reg.close(*r4,{5})&&!reg.reserve(V{77,remote,6,{6}})&&reg.observe(*h,ho)==hp);
+}
+
+int main(){try{nativeRegistry();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}

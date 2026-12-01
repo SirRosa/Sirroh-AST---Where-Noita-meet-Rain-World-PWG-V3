@@ -6,6 +6,7 @@
 #include "J3RepairPacking32.h"
 #include "WorldField/J3FieldWireA.h"
 #include "PWGv3SandboxGameMode.h"
+#include "J3NativeRegistryUE.h"
 namespace PWGv3J3UE {
 class FAuthorityPeer final {
     using Codec=pwg::field::a2::J3FieldCodec;
@@ -13,6 +14,7 @@ class FAuthorityPeer final {
     using Clock=std::chrono::steady_clock;
     const FPWGv3J3Admission Admission;
     TWeakObjectPtr<APWGv3SandboxController> Owner;
+    const std::optional<FNativeObjects> NativeOwner;
     std::vector<uint8_t> Payload,Cutover;
     pwg::j1::Digest Digest{};
     int64 Serial=0,SentTx=0,AckedTx=0;
@@ -22,19 +24,20 @@ class FAuthorityPeer final {
     uint8 Retries=0;
     Clock::time_point Deadline{},TransferStart{};
     const FPWGv3J3Member& Member()const{return Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;}
-    bool Owns(const APWGv3SandboxController& PC)const{
+    bool Owns(APWGv3SandboxController& PC)const{
         const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
-        return !bClosed&&Owner.Get()==&PC&&PC.HasAuthority()&&!PC.IsLocalController()&&PC.GetNetMode()==NM_ListenServer&&
+        auto Actual=ObserveNativePossession(PC);
+        return !bClosed&&NativeOwner&&Actual&&*NativeOwner==*Actual&&Owner.Get()==&PC&&PC.HasAuthority()&&!PC.IsLocalController()&&PC.GetNetMode()==NM_ListenServer&&
             PS&&PS->GetPlayerId()==Admission.Recipient&&PS->PawnEpoch==Member().Generation&&!PS->ConnectionId.IsEmpty()&&
             PC.GetPawn()&&PC.GetPawn()==PS->GetPawn()&&PC.GetPawn()->GetController()==&PC;
     }
     void ClearTransfer(){Payload.clear();Cutover.clear();SentTx=0;Count=0;Window.retire();}
 public:
-    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A):Admission(std::move(A)),Owner(&PC){
+    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A):Admission(std::move(A)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)){
         if(!Admission.Valid()||!Owns(PC))throw std::invalid_argument("J3 owner admission");
     }
     void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();Owner.Reset();}
-    bool Matches(const APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
+    bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
     bool Ready(APWGv3SandboxController& PC,int32 Epoch){
         if(!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch)return false;
