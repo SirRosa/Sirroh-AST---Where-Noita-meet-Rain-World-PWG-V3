@@ -159,6 +159,7 @@ public:
         return active_->gameplay(roster,installed());
     }
     bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&active_->advance(input,roster,installed());}
+    bool alignExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&active_->alignExact(bytes,roster,installed());}
     bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
         return !busy()&&healthy()&&active_->restoreLocal(frame,stamp,roster,installed());
     }
