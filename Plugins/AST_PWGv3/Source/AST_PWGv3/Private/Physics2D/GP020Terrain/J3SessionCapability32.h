@@ -27,6 +27,16 @@ template<class Handle> struct TrustedSessionClaim{
     uint64_t proofSequence=0;
     RejoinProfile negotiatedProfile{}; // actual channel negotiation, not a proof itself
 };
+// Trusted adapter attestation that the generated capability has actually
+// been delivered through an approved protected channel to the exact owner.
+// This is NOT a raw client ACK, token, or proof of cryptographic security.
+template<class Handle> struct TrustedVerifierDelivery{
+    SessionScope scope;
+    RejoinProfile profile;
+    PeerConnection issuer;
+    Handle exactChannel;
+    VerifierRef verifier{};
+};
 template<class Handle> class SessionReconnectCapability final{
     using Clock=std::chrono::steady_clock;
     using Owner=NativeJoinOwner<Handle>;
@@ -43,7 +53,7 @@ template<class Handle> class SessionReconnectCapability final{
     const std::chrono::seconds lifetime_;
     const size_t capacity_;
     std::vector<VerifierRef> retired_; // all issued refs, including current; no evictions
-    std::optional<Issued> current_;
+    std::optional<Issued> current_,pendingDelivery_;
     std::optional<PeerPrincipal> principal_;
     uint64_t logicalPlayer_=0,claimHigh_=0;
     bool closed_=false;
@@ -65,20 +75,42 @@ public:
     SessionReconnectCapability(SessionReconnectCapability&&)=delete;
     SessionReconnectCapability& operator=(SessionReconnectCapability&&)=delete;
 
-    // Initial issue/rotation only for the exact already active native remote.
-    // Adapter has already produced a new protected verifier record; if
-    // secure delivery cannot be proven, native integration MUST stay denied.
-    bool issue(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
-               const VerifierRef& verifier,Clock::time_point now=Clock::now()){
-        if(!open()||!validVerifier(verifier)||retired_.size()>=capacity_||
+    // Prepare unique verifier record for protected delivery to the exact
+    // active owner. A prepared ref is NOT redeemable. The prior confirmed
+    // verifier remains current until exact delivery is confirmed or revoked.
+    bool prepareIssue(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+                      const VerifierRef& verifier,Clock::time_point now=Clock::now()){
+        if(!open()||pendingDelivery_||!validVerifier(verifier)||retired_.size()>=capacity_||
            std::find(retired_.begin(),retired_.end(),verifier)!=retired_.end())return false;
         const auto entitled=owner_.gameplayIdentity(id,actual,actualHost);
         if(!entitled||id.epoch!=scope_.domainEpoch||
            (principal_&&(*principal_!=id.principal||logicalPlayer_!=entitled->player)))return false;
         if(!principal_){principal_=id.principal;logicalPlayer_=entitled->player;}
-        retired_.push_back(verifier);
-        current_=Issued{verifier,id,actual.connection,now}; // atomically supersede old ref
+        retired_.push_back(verifier); // even an aborted preparation is never reused
+        pendingDelivery_=Issued{verifier,id,actual.connection,now};
         return true;
+    }
+    bool confirmIssue(const TrustedVerifierDelivery<Handle>& delivery,const Objects& actual,
+                      const Objects& actualHost,Clock::time_point now=Clock::now()){
+        if(!open()||!pendingDelivery_||delivery.scope!=scope_||delivery.profile!=profile_||
+           delivery.issuer!=pendingDelivery_->issuer||delivery.exactChannel!=pendingDelivery_->issuedChannel||
+           delivery.verifier!=pendingDelivery_->verifier||actual.connection!=delivery.exactChannel||
+           now<pendingDelivery_->at||now-pendingDelivery_->at>=lifetime_)return false;
+        const auto entitled=owner_.gameplayIdentity(delivery.issuer,actual,actualHost);
+        if(!entitled||!principal_||delivery.issuer.principal!=*principal_||entitled->player!=logicalPlayer_)return false;
+        current_=std::move(pendingDelivery_);pendingDelivery_.reset(); // original clock, no TTL extension
+        return true;
+    }
+    // Trusted delivery failure/timeout. Exact pending ref prevents a late
+    // callback for an old delivery from revoking a newer staged verifier.
+    bool cancelIssue(const PeerConnection& issuer,const Handle& exactChannel,const VerifierRef& verifier)noexcept{
+        if(!pendingDelivery_||pendingDelivery_->issuer!=issuer||pendingDelivery_->issuedChannel!=exactChannel||
+           pendingDelivery_->verifier!=verifier)return false;
+        pendingDelivery_.reset();return true;
+    }
+    bool expireIssue(Clock::time_point now=Clock::now())noexcept{
+        if(!pendingDelivery_||now<pendingDelivery_->at||now-pendingDelivery_->at<lifetime_)return false;
+        pendingDelivery_.reset();return true;
     }
     // Called only after actual cryptographic verification by trusted adapter,
     // with an independent fresh exact channel observation. A denied verified
@@ -94,12 +126,12 @@ public:
         claimHigh_=claim.proofSequence;
         auto reservation=owner_.reserveVerified(VerifiedConnection<Handle>{scope_.domainEpoch,*principal_,claim.proofSequence,actualChannel},
                                         actualHost,now);
-        if(reservation)current_.reset();
+        if(reservation){current_.reset();pendingDelivery_.reset();}
         return reservation;
     }
     // Trusted operator/owner revoke. No RPC may call this; reissue requires
     // exact active owner observation, a new unique verifier and capacity.
-    void revoke()noexcept{current_.reset();}
+    void revoke()noexcept{current_.reset();pendingDelivery_.reset();}
     bool outstanding(Clock::time_point now=Clock::now())const noexcept{return live(now);}
     void closeSession(){revoke();closed_=true;owner_.closeEpoch();}
 };

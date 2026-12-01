@@ -927,6 +927,14 @@ static void nativeRemotePoll(){
           m.phase()==Phase::Closed&&!f.runtime->healthy()&&!owner.pollHost(h)&&
           owner.pollRemote(last->connection,{5},{},h)==RP::Rejected&&!owner.reserve(V{epoch,rp,7,{6}},h,t+seconds(4)));
 }
+// Deterministic test seam only. No actual credentials, protected transport
+// or cryptographic verification simulated by this helper.
+template<class O> static bool delivered(c::SessionReconnectCapability<O>& cap,const c::SessionScope& scope,
+        const c::PeerConnection& id,const c::NativeObjects<O>& actual,const c::NativeObjects<O>& host,
+        const c::VerifierRef& ref,std::chrono::steady_clock::time_point now){
+    return cap.prepareIssue(id,actual,host,ref,now)&&
+        cap.confirmIssue(c::TrustedVerifierDelivery<O>{scope,c::SessionRejoinProfile,id,actual.connection,ref},actual,host,now);
+}
 static void sessionCapabilityLifecycle(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     using SC=c::SessionReconnectCapability<O>;using Claim=c::TrustedSessionClaim<O>;
@@ -948,9 +956,16 @@ static void sessionCapabilityLifecycle(){
     c::VerifierRef first{},second{},third{},unused{};first[0]=1;second[0]=2;third[0]=3;unused[0]=4;
     auto wrong=r;wrong.pawn={23};
     check("issue only to exact active observed owner; empty verifier denied",
-          id&&!cap.issue(*id,wrong,h,first,t)&&!cap.issue(*id,r,h,{},t)&&cap.issue(*id,r,h,first,t));
-    check("fresh issue rotates old verifier and prevents ref reuse",
-          cap.issue(*id,r,h,second,t+seconds(1))&&!cap.issue(*id,r,h,first,t+seconds(1))&&
+          id&&!delivered(cap,scope,*id,wrong,h,first,t)&&!delivered(cap,scope,*id,r,h,{},t)&&delivered(cap,scope,*id,r,h,first,t));
+    check("new verifier cannot be used before trusted protected delivery confirmation",
+          cap.prepareIssue(*id,r,h,second,t+seconds(1))&&cap.outstanding(t+seconds(1))&&
+          !cap.reserve(Claim{scope,second,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(1))&&
+          !cap.confirmIssue(c::TrustedVerifierDelivery<O>{scope,c::SessionRejoinProfile,*id,{99},second},r,h,t+seconds(1))&&
+          !cap.confirmIssue(c::TrustedVerifierDelivery<O>{scope,c::SessionRejoinProfile,*id,r.connection,first},r,h,t+seconds(1))&&
+          !cap.cancelIssue(*id,r.connection,first));
+    const c::TrustedVerifierDelivery<O> delivery{scope,c::SessionRejoinProfile,*id,r.connection,second};
+    check("fresh confirmed delivery rotates old verifier and prevents ref reuse",
+          cap.confirmIssue(delivery,r,h,t+seconds(1))&&!cap.confirmIssue(delivery,r,h,t+seconds(1))&&!delivered(cap,scope,*id,r,h,first,t+seconds(1))&&
           !cap.reserve(Claim{scope,first,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2)));
     check("session scope, actual new channel and original channel checked",
           !cap.reserve(Claim{{111,333,epoch},second,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2))&&
@@ -961,7 +976,7 @@ static void sessionCapabilityLifecycle(){
           !cap.reserve(Claim{scope,second,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(2))&&cap.outstanding(t+seconds(2)));
     check("actual owner rotates after bounded expiry, with capacity preserved",
           !cap.outstanding(t+seconds(61))&&!cap.reserve(Claim{scope,second,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(61))&&
-          cap.issue(*id,r,h,third,t+seconds(61))&&!cap.issue(*id,r,h,unused,t+seconds(62)));
+          delivered(cap,scope,*id,r,h,third,t+seconds(61))&&!delivered(cap,scope,*id,r,h,unused,t+seconds(62)));
     check("old actual remote retires before successor reservation",owner.disconnectController(r.controller)&&
           f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
     check("denied verified receipt cannot replay after departure",
@@ -980,12 +995,54 @@ static void sessionCapabilityLifecycle(){
           !cap.reserve(Claim{scope,third,{5},5,c::SessionRejoinProfile},{5},h,t+seconds(63)));
     check("cancelled reservation cannot reissue to unadmitted channel",
           owner.disconnectConnection(reserved->connection,{4})&&
-          !cap.issue(reserved->connection,N{{4},{40},{41},{42}},h,unused,t+seconds(63))&&
+          !delivered(cap,scope,reserved->connection,N{{4},{40},{41},{42}},h,unused,t+seconds(63))&&
           !cap.reserve(Claim{scope,third,{6},6,c::SessionRejoinProfile},{6},h,t+seconds(63)));
     cap.closeSession();cap.closeSession();
     check("host/session closure terminal for capability and domain",
           !cap.outstanding(t+seconds(64))&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
           !cap.reserve(Claim{scope,third,{7},7,c::SessionRejoinProfile},{7},h,t+seconds(64)));
+}
+static void capabilityDeliveryFailure(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using SC=c::SessionReconnectCapability<O>;using Delivery=c::TrustedVerifierDelivery<O>;using Claim=c::TrustedSessionClaim<O>;
+    using namespace std::chrono;
+    Fixture f;check("capability protected delivery failure fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto epoch=m.host().capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    const c::SessionScope scope{111,224,epoch};
+    SC cap(owner,scope,c::SessionRejoinProfile,seconds(60),8);
+    auto id=owner.connectionForController(r.controller);const auto t=steady_clock::now();
+    c::VerifierRef first{},second{},third{},fourth{},fifth{};first[0]=1;second[0]=2;third[0]=3;fourth[0]=4;fifth[0]=5;
+    check("unconfirmed initial issue has no entitlement",id&&cap.prepareIssue(*id,r,h,first,t)&&
+          !cap.outstanding(t)&&!cap.prepareIssue(*id,r,h,second,t));
+    check("expired initial delivery cannot be confirmed or reused",
+          !cap.expireIssue(t+seconds(59))&&cap.expireIssue(t+seconds(60))&&
+          !cap.confirmIssue(Delivery{scope,c::SessionRejoinProfile,*id,r.connection,first},r,h,t+seconds(60))&&
+          !cap.prepareIssue(*id,r,h,first,t+seconds(60)));
+    check("late confirmed delivery does not reset original validity clock",
+          cap.prepareIssue(*id,r,h,second,t+seconds(60))&&
+          cap.confirmIssue(Delivery{scope,c::SessionRejoinProfile,*id,r.connection,second},r,h,t+seconds(119))&&
+          cap.outstanding(t+seconds(119))&&!cap.outstanding(t+seconds(120)));
+    check("exact failed rotation discards new record without revoking confirmed prior",
+          delivered(cap,scope,*id,r,h,third,t+seconds(120))&&cap.prepareIssue(*id,r,h,fourth,t+seconds(121))&&
+          cap.cancelIssue(*id,r.connection,fourth)&&cap.outstanding(t+seconds(122))&&
+          !cap.prepareIssue(*id,r,h,fourth,t+seconds(122)));
+    check("late pending delivery after native logout cannot activate new verifier",
+          cap.prepareIssue(*id,r,h,fifth,t+seconds(123))&&owner.disconnectController(r.controller)&&
+          !cap.confirmIssue(Delivery{scope,c::SessionRejoinProfile,*id,r.connection,fifth},r,h,t+seconds(124))&&
+          f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    check("undelivered record is not a reconnect entitlement",
+          !cap.reserve(Claim{scope,fifth,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(124)));
+    auto reserved=cap.reserve(Claim{scope,third,{3},3,c::SessionRejoinProfile},{3},h,t+seconds(124));
+    check("previous confirmed entitlement consumed once and pending delivery tombstoned",
+          reserved&&!cap.outstanding(t+seconds(124))&&!cap.cancelIssue(*id,r.connection,fifth)&&
+          !cap.reserve(Claim{scope,third,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(124)));
+    cap.revoke();cap.closeSession();
 }
 static void nativeDepartureAndGenerationLimit(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
@@ -1041,7 +1098,7 @@ static void nativeRejoinAfterFieldEdit(){
     c::SessionReconnectCapability<O> capability(owner,scope,c::SessionRejoinProfile,seconds(120),4);
     c::VerifierRef first{},rotated{};first[0]=1;rotated[0]=2; // synthetic refs only
     check("initial exact active owner receives session-only verifier ref",
-          oldId&&capability.issue(*oldId,r,h,first,t));
+          oldId&&delivered(capability,scope,*oldId,r,h,first,t));
     const auto originalBound=f.runtime->bundle()->bound;
     auto oldPacket=f.runtime->capture(live(f,roster),old.player);
     auto oldBytes=oldPacket?wire::encode(*oldPacket):std::nullopt;
@@ -1142,8 +1199,8 @@ static void nativeRejoinAfterFieldEdit(){
     check("only exact current owner finalizes after independently installed field",
           owner.install(reserved->connection,next,h,live(f,pair),1,2,t+seconds(3))&&f.clock->topologyStable());
     check("only actual new active owner can rotate consumed session entitlement",
-          !capability.issue(*oldId,r,h,rotated,t+seconds(4))&&
-          capability.issue(reserved->connection,next,h,rotated,t+seconds(4))&&
+          !delivered(capability,scope,*oldId,r,h,rotated,t+seconds(4))&&
+          delivered(capability,scope,reserved->connection,next,h,rotated,t+seconds(4))&&
           !capability.reserve(c::TrustedSessionClaim<O>{scope,first,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(4)));
     auto activated=owner.bindingProjection(reserved->connection,next,h,t+seconds(4));
     auto observed=witness;observed.remote.stage=c::ActorAdmissionStage::Active;
@@ -1241,4 +1298,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
