@@ -72,5 +72,11 @@ template<class Handle> struct ClientAdmissionWitness {
             remote.playerState==actual.remote.playerState&&remote.pawn==actual.remote.pawn&&
             host.local==actual.host.local&&remote.local==actual.remote.local;
     }
+    bool acceptsActivation(const AdmissionProjection& before,const AdmissionProjection& after,
+                           const ClientAdmissionWitness& actual)const noexcept{
+        return before.remoteStage==ActorAdmissionStage::Dormant&&after.remoteStage==ActorAdmissionStage::Active&&
+            before.domainEpoch==after.domainEpoch&&before.host==after.host&&before.remote==after.remote&&
+            matches(before)&&actual.matches(after)&&sameActors(actual);
+    }
 };
 }

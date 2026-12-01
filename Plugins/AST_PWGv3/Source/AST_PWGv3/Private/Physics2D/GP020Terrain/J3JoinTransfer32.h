@@ -24,7 +24,7 @@ public:
             const auto& id=bound->id.content;
             auto closure=GeometryClosure::deriveVerified(bound);
             if(!closure||!closure->matches(packet)||!id.request.world||id.request.world>ProjectionIdMax||
-               id.request.fieldEpoch!=id.request.domainEpoch||id.request.domainEpoch!=uint64_t(projection.domainEpoch)||
+               !id.request.fieldEpoch||id.request.fieldEpoch>ProjectionIdMax||id.request.domainEpoch!=uint64_t(projection.domainEpoch)||
                !id.nextTx||id.nextTx>ProjectionKeyMax||packet.seed.ownPlayer!=uint64_t(projection.remote.player))return {};
             // The input packet is the exact currentPair receipt from the
             // membership owner; independently check projected IDs and keys.

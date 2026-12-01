@@ -219,6 +219,10 @@ static void boundedRecovery(){
     const c::Roster next{host,p};
     const c::RemovalIdentity auth{p.player,p.generation,p.capsule};
     check("retry fixture admits actual dormant key",exp&&JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*exp,p,a,f.ev,start)==JR::Admitted&&f.step(1));
+    bool prepareCalled=false;
+    check("failed snapshot preparation leaves first serial unused",
+          !JA::offerPrepared(m,*f.runtime,*f.clock,live(f,next),1,[&](const wire::Packet&){prepareCalled=true;return false;},start+seconds(1))&&prepareCalled&&
+          !JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,1,1},start+seconds(1)));
     auto receipt=JA::offer(m,*f.runtime,*f.clock,live(f,next),1,start+seconds(1));
     check("first authenticated channel offer captures current pair",bool(receipt));
     auto stale=auth;stale.generation=old.generation;
@@ -228,6 +232,9 @@ static void boundedRecovery(){
     check("wrong old serial and nonconsecutive next serial rejected",!JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,2,3,start+seconds(2))&&
           !JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,1,3,start+seconds(2)));
     check("clock advances while dormant",f.step(3));
+    prepareCalled=false;
+    check("failed retry preparation does not consume serial or retry count",
+          !JA::retryPrepared(m,*f.runtime,*f.clock,live(f,next),auth,1,2,[&](const wire::Packet&){prepareCalled=true;return false;},start+seconds(5))&&prepareCalled);
     auto retry=JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,1,2,start+seconds(5));
     check("recovery captures actual newer native receipt for same field and key",retry&&retry->seed.frame>receipt->seed.frame&&retry->geometry==receipt->geometry&&c::matchesRoster(retry->seed,next,p.player));
     check("old ACK and duplicate retry cannot activate or reset",!JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,1,1},start+seconds(6))&&
@@ -716,6 +723,7 @@ static void nativeJoinOwner(){
     check("exact retry assembles existing canonical snapshot and dormant receipt",
           assembled&&unpacked&&canonicalBytes&&*unpacked==*canonicalBytes&&receipt&&
           c::matchesRoster(receipt->seed,pair,p.player)&&receipt->geometry.transaction==channel.transaction&&
+          channel.fieldEpoch!=channel.domainEpoch&&receipt->geometry.fieldEpoch==channel.fieldEpoch&&receipt->seed.epoch==channel.domainEpoch&&
           !owner.gameplayIdentity(res->connection,next,h));
     check("stale receipt denied; exact owner ACK activates existing physics only",
           !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
@@ -725,10 +733,11 @@ static void nativeJoinOwner(){
     auto activeWitness=witness;activeWitness.remote.stage=c::ActorAdmissionStage::Active;
     check("owner activation projection cannot be inferred from dormant replica observation",
           activeProjection&&activeProjection->remoteStage==c::ActorAdmissionStage::Active&&
-          !witness.matches(*activeProjection)&&activeWitness.matches(*activeProjection)&&witness.sameActors(activeWitness));
+          !witness.matches(*activeProjection)&&activeWitness.matches(*activeProjection)&&
+          witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness));
     activeWitness.remote.pawn={83};
     check("changed actual actor cannot inherit existing pinned replica despite matching binding tuple",
-          activeWitness.matches(*activeProjection)&&!witness.sameActors(activeWitness));
+          activeWitness.matches(*activeProjection)&&!witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness));
     const auto id=owner.gameplayIdentity(res->connection,next,h);
     check("logical identity stable, exact successor native key and generation active",
           id&&id->player==old.player&&id->generation==res->generation&&id->capsule==shape.key&&
