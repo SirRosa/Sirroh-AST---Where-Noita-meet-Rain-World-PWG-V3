@@ -83,6 +83,7 @@ class JoinAdmission final{
         return receipt;
     }
 public:
+    static constexpr auto budget()noexcept{return JoinBudget;}
     // The authoritative caller supplies exact actual actor identity/pose,
     // never a client-asserted transform. This prerequisite has no UE caller.
     static std::optional<JoinExpectation> expect(const JointRuntime& runtime){

@@ -1,0 +1,183 @@
+// Portable future owner-side connection/possession binding.
+// Only trusted server adapter observations are accepted by this contract.
+// No wire-facing credential parser, account authentication or UE integration.
+// Membership and JoinAdmission own the actual physics lifecycle; this wrapper
+// only binds a stable logical slot to one observed connection incarnation.
+#pragma once
+#include "J3JoinAdmission32.h"
+namespace d32::terrain::j3 {
+struct PeerPrincipal{
+    uint64_t issuer=0,subject=0;
+    bool valid()const noexcept{return issuer&&subject;}
+    bool operator==(const PeerPrincipal&)const=default;
+};
+struct PeerConnection{
+    uint64_t epoch=0;
+    PeerPrincipal principal;
+    uint64_t incarnation=0;
+    bool valid()const noexcept{return epoch&&principal.valid()&&incarnation;}
+    bool operator==(const PeerConnection&)const=default;
+};
+struct PeerPossession{
+    PeerConnection connection;
+    // Monotonic, server-issued object incarnation IDs, not client strings,
+    // pointer addresses or raw UE PlayerId/PawnEpoch values.
+    uint64_t controller=0,playerState=0,pawn=0;
+    bool valid()const noexcept{return connection.valid()&&controller&&playerState&&pawn;}
+    bool operator==(const PeerPossession&)const=default;
+};
+enum class PeerExpiry{Inactive,Waiting,ReservationExpired,Retiring,Poisoned};
+class PeerBinding final{
+    using Clock=std::chrono::steady_clock;
+    Membership& membership_;
+    JointRuntime& runtime_;
+    Coordinator& clock_;
+    RemovalAuthority& removal_;
+    const PeerPossession host_;
+    const PeerPrincipal principal_;
+    const uint64_t logicalPlayer_,epoch_;
+    struct Bound{
+        PeerPossession actual;
+        Participant participant;
+    };
+    struct Pending{
+        PeerConnection connection;
+        uint64_t generation;
+        Clock::time_point started;
+        std::optional<Bound> native;
+    };
+    std::optional<Bound> active_;
+    std::optional<Pending> pending_;
+    uint64_t generationHigh_,connectionHigh_,controllerHigh_,stateHigh_,pawnHigh_;
+    bool runtimeValid()const noexcept{
+        const auto* w=runtime_.authorityWorld();
+        return w&&runtime_.healthy()&&runtime_.ownsClock(clock_)&&clock_.healthy()&&
+               membership_.host().capsule.epoch==epoch_&&membership_.remote().player==logicalPlayer_;
+    }
+    static RemovalIdentity identity(const Participant& p)noexcept{return {p.player,p.generation,p.capsule};}
+    static bool matches(const Participant& p,const Participant& actual)noexcept{
+        return p.player==actual.player&&p.generation==actual.generation&&p.capsule==actual.capsule;
+    }
+    bool fresh(const PeerPossession& actual)const noexcept{
+        return actual.valid()&&actual.controller>controllerHigh_&&actual.playerState>stateHigh_&&actual.pawn>pawnHigh_;
+    }
+    bool pendingLive(Clock::time_point now)const noexcept{
+        return pending_&&now>=pending_->started&&now-pending_->started<JoinAdmission::budget();
+    }
+    std::optional<RemovalIdentity> pendingIdentity(const PeerPossession& actual,Clock::time_point now)const noexcept{
+        if(!runtimeValid()||membership_.phase()!=MembershipPhase::Joining||!pendingLive(now)||
+           !pending_->native||actual!=pending_->native->actual)return {};
+        const auto& p=pending_->native->participant;
+        if(!runtime_.authorityWorld()->bindingValid(p.capsule)||!clock_.admissionPending(p.capsule))return {};
+        return identity(p);
+    }
+public:
+    // The initial two admitted members must have distinct authenticated
+    // principals and distinct actual actor identities. The trusted adapter
+    // owns allocation and revalidation of all incarnation IDs for this epoch.
+    PeerBinding(Membership& m,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
+                const PeerPossession& host,const PeerPossession& remote):
+        membership_(m),runtime_(runtime),clock_(clock),removal_(removal),host_(host),
+        principal_(remote.connection.principal),logicalPlayer_(m.remote().player),epoch_(m.host().capsule.epoch),
+        active_(Bound{remote,m.remote()}),generationHigh_(m.remote().generation),
+        connectionHigh_(std::max(host.connection.incarnation,remote.connection.incarnation)),
+        controllerHigh_(std::max(host.controller,remote.controller)),stateHigh_(std::max(host.playerState,remote.playerState)),
+        pawnHigh_(std::max(host.pawn,remote.pawn)){
+        if(!runtimeValid()||m.phase()!=MembershipPhase::Pair||!host.valid()||!remote.valid()||
+           host.connection.epoch!=epoch_||remote.connection.epoch!=epoch_||
+           host.connection.principal==remote.connection.principal||host.connection.incarnation==remote.connection.incarnation||
+           host.controller==remote.controller||host.playerState==remote.playerState||host.pawn==remote.pawn||
+           !runtime_.authorityWorld()->bindingValid(m.host().capsule)||!runtime_.authorityWorld()->bindingValid(m.remote().capsule))
+            throw std::invalid_argument("J3 trusted peer binding");
+    }
+    PeerBinding(const PeerBinding&)=delete;
+    PeerBinding& operator=(const PeerBinding&)=delete;
+    PeerBinding(PeerBinding&&)=delete;
+    PeerBinding& operator=(PeerBinding&&)=delete;
+
+    // Exact current possession only, and only after native membership is
+    // active. This is not a client NP/render readiness claim.
+    std::optional<RemovalIdentity> gameplayIdentity(const PeerPossession& actual)const noexcept{
+        if(!runtimeValid()||membership_.phase()!=MembershipPhase::Pair||!active_||actual!=active_->actual||
+           !matches(active_->participant,membership_.remote())||
+           !runtime_.authorityWorld()->bindingValid(active_->participant.capsule)||
+           clock_.admissionPending(active_->participant.capsule))return {};
+        return identity(active_->participant);
+    }
+    // Trusted server logout event. Actor may already be going away; the
+    // exact connection incarnation is sufficient to revoke its own binding.
+    bool depart(const PeerConnection& actual){
+        if(!runtimeValid()||membership_.phase()!=MembershipPhase::Pair||!active_||
+           actual!=active_->actual.connection||!matches(active_->participant,membership_.remote()))return false;
+        const auto id=identity(active_->participant);
+        if(!membership_.begin(clock_,runtime_,id.player,id.generation,id.capsule))return false;
+        active_.reset();return true;
+    }
+    // Reservation cannot create a native body or grant any gameplay rights.
+    // It burns a fresh logical generation even if possession never completes.
+    // No pending or retired connection may be reused, including cancelled ones.
+    std::optional<uint64_t> reserve(const PeerConnection& actual,Clock::time_point now=Clock::now()){
+        if(!runtimeValid()||membership_.phase()!=MembershipPhase::HostOnly||active_||pending_||
+           !actual.valid()||actual.epoch!=epoch_||actual.principal!=principal_||
+           actual.incarnation<=connectionHigh_||runtime_.authorityWorld()->valid(membership_.remote().capsule))return {};
+        const auto high=std::max(generationHigh_,membership_.remote().generation);
+        if(high==UINT64_MAX)return {};
+        generationHigh_=high+1;connectionHigh_=actual.incarnation;
+        pending_=Pending{actual,generationHigh_,now,{}};
+        return generationHigh_;
+    }
+    // Actual server-side possession/shape, not client-proposed identity.
+    // The native join uses the original reservation start; no reset of the
+    // absolute portable admission budget at this second phase.
+    JoinResult admit(const PeerPossession& actual,topology::Registry registry,const JoinExpectation& expected,
+                     const PawnAdmission& shape,std::vector<Event>& events,Clock::time_point now=Clock::now()){
+        if(!runtimeValid()||membership_.phase()!=MembershipPhase::HostOnly||!pendingLive(now)||pending_->native||
+           actual.connection!=pending_->connection||!fresh(actual))return JoinResult::Rejected;
+        const Participant p{logicalPlayer_,pending_->generation,shape.key,shape.radius,shape.halfHeight,shape.mass};
+        controllerHigh_=actual.controller;stateHigh_=actual.playerState;pawnHigh_=actual.pawn;
+        const auto result=JoinAdmission::admitNativeBoundary(membership_,runtime_,clock_,removal_,std::move(registry),
+            expected,p,shape,events,pending_->started);
+        if(result==JoinResult::Admitted)pending_->native=Bound{actual,p};
+        else pending_.reset();
+        return result;
+    }
+    std::optional<wire::Packet> offer(const PeerPossession& actual,topology::Registry registry,uint64_t serial,
+                                      Clock::time_point now=Clock::now()){
+        if(!pendingIdentity(actual,now))return {};
+        return JoinAdmission::offer(membership_,runtime_,clock_,std::move(registry),serial,now);
+    }
+    std::optional<wire::Packet> retry(const PeerPossession& actual,topology::Registry registry,uint64_t refused,uint64_t next,
+                                      Clock::time_point now=Clock::now()){
+        auto id=pendingIdentity(actual,now);if(!id)return {};
+        return JoinAdmission::retryOffer(membership_,runtime_,clock_,std::move(registry),*id,refused,next,now);
+    }
+    bool install(const PeerPossession& actual,topology::Registry registry,uint64_t serial,uint64_t tx,Clock::time_point now=Clock::now()){
+        auto id=pendingIdentity(actual,now);if(!id)return false;
+        if(!JoinAdmission::finalize(membership_,runtime_,clock_,removal_,std::move(registry),{*id,serial,tx},now))return false;
+        active_=pending_->native;pending_.reset();return true;
+    }
+    // Exact trusted connection logout/cancel. Before native admission this
+    // consumes only the reservation. After it, use the existing native retire
+    // path, never delete an actor or create a solver here.
+    bool cancel(const PeerConnection& actual){
+        if(!runtimeValid()||!pending_||actual!=pending_->connection)return false;
+        if(pending_->native){
+            if(!JoinAdmission::cancel(membership_,runtime_,clock_,identity(pending_->native->participant)))return false;
+        }else if(membership_.phase()!=MembershipPhase::HostOnly)return false;
+        pending_.reset();return true;
+    }
+    PeerExpiry expire(Clock::time_point now=Clock::now()){
+        if(!pending_)return PeerExpiry::Inactive;
+        if(!runtimeValid())return PeerExpiry::Poisoned;
+        if(pendingLive(now)||now<pending_->started)return PeerExpiry::Waiting;
+        if(!pending_->native){
+            if(membership_.phase()!=MembershipPhase::HostOnly)return PeerExpiry::Poisoned;
+            pending_.reset();return PeerExpiry::ReservationExpired;
+        }
+        const auto result=JoinAdmission::expire(membership_,runtime_,clock_,now);
+        if(result==JoinExpiry::Retiring){pending_.reset();return PeerExpiry::Retiring;}
+        if(result==JoinExpiry::Waiting)return PeerExpiry::Waiting;
+        pending_.reset();return PeerExpiry::Poisoned;
+    }
+};
+}

@@ -1,5 +1,6 @@
 #include "../J3Followthrough/fixture.h"
 #include "J3JoinAdmission32.h"
+#include "J3PeerBinding32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
 using JA=c::JoinAdmission;
@@ -282,4 +283,87 @@ static void joinTimeouts(){
         check("host continues and next logical generation is admissible",JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a)&&f.step(2));
     }
 }
-int main(){try{intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+
+static void trustedBinding(){
+    using namespace std::chrono;
+    Fixture f;
+    check("binding actual world fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();
+    const auto epoch=host.capsule.epoch;
+    const c::PeerPossession hp{{epoch,{1,101},1},1,1,1},rp{{epoch,{1,102},2},2,2,2};
+    c::PeerBinding binding(m,*f.runtime,*f.clock,gate,hp,rp);
+    const auto t=steady_clock::now();
+    auto oldId=binding.gameplayIdentity(rp);
+    check("actual original possession resolves logical slot",oldId&&oldId->player==old.player&&oldId->generation==old.generation&&oldId->capsule==old.capsule);
+    auto forged=rp;forged.pawn=999;
+    check("host or swapped pawn cannot impersonate remote",!binding.gameplayIdentity(hp)&&!binding.gameplayIdentity(forged)&&!binding.depart(hp.connection));
+    c::PeerConnection next{epoch,rp.connection.principal,3};
+    check("live peer cannot reserve another connection",!binding.reserve(next,t));
+    check("trusted actual logout revokes immediately, native retirement still queued",binding.depart(rp.connection)&&
+          !binding.gameplayIdentity(rp)&&f.w.valid(old.capsule)&&m.phase()==Phase::Departing&&!binding.reserve(next,t));
+    check("native actual boundary retires old member and original ledger",f.step(1)&&m.finish(*f.clock,*f.runtime)&&
+          gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    const auto wrongIssuer=c::PeerConnection{epoch,{2,102},3};
+    const auto wrongSubject=c::PeerConnection{epoch,{1,103},3};
+    const auto wrongEpoch=c::PeerConnection{epoch+1,rp.connection.principal,3};
+    check("reject old connection, wrong principal issuer/subject, wrong epoch",!binding.reserve(rp.connection,t)&&
+          !binding.reserve(wrongIssuer,t)&&!binding.reserve(wrongSubject,t)&&!binding.reserve(wrongEpoch,t));
+    auto generation=binding.reserve(next,t);
+    check("reserve one exact new connection and burn generation",generation&&*generation==old.generation+1&&
+          !binding.reserve({epoch,next.principal,4},t)&&!binding.cancel(rp.connection));
+    check("reservation timeout does not alter physics",binding.expire(t+seconds(29))==c::PeerExpiry::Waiting&&
+          binding.expire(t+seconds(30))==c::PeerExpiry::ReservationExpired&&m.phase()==Phase::HostOnly&&!binding.reserve(next,t+seconds(30)));
+    next.incarnation=4;
+    generation=binding.reserve(next,t+seconds(31));
+    check("timed-out pre-native generation and connection cannot be reused",generation&&*generation==old.generation+2);
+    check("exact connection cancellation burns another generation",binding.cancel(next)&&!binding.reserve(next,t+seconds(32)));
+    next.incarnation=5;
+    generation=binding.reserve(next,t+seconds(33));
+    check("fresh stable logical member receives third new generation",generation&&*generation==old.generation+3);
+    const c::PeerPossession actual{next,3,3,3};
+    const auto expected=JA::expect(*f.runtime);
+    const c::Participant p{old.player,*generation,k(f.w.highWater()+1),30,80,80};
+    PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    auto oldActor=actual;oldActor.pawn=rp.pawn;
+    auto wrongConnection=actual;wrongConnection.connection.incarnation=6;
+    check("stale pawn or unreserved connection cannot create native body",expected&&
+          binding.admit(oldActor,singleton(f,m),*expected,shape,f.ev,t+seconds(34))==JR::Rejected&&
+          binding.admit(wrongConnection,singleton(f,m),*expected,shape,f.ev,t+seconds(34))==JR::Rejected&&!f.w.valid(p.capsule));
+    check("actual bound possession admits exact fresh native key",binding.admit(actual,singleton(f,m),*expected,shape,f.ev,t+seconds(35))==JR::Admitted&&
+          f.w.bindingValid(p.capsule)&&f.step(1)&&!binding.gameplayIdentity(actual));
+    const c::Roster pair{host,p};
+    auto wrongState=actual;wrongState.playerState=4;
+    check("pending actual possession only may obtain fresh native offer",!binding.offer(rp,live(f,pair),1,t+seconds(36))&&
+          !binding.offer(wrongState,live(f,pair),1,t+seconds(36))&&bool(binding.offer(actual,live(f,pair),1,t+seconds(36))));
+    check("stale controller cannot retry or ACK",!binding.retry(wrongState,live(f,pair),1,2,t+seconds(37))&&
+          !binding.install(rp,live(f,pair),1,1,t+seconds(37))&&!binding.cancel(rp.connection));
+    check("only exact new binding advances native retry serial",bool(binding.retry(actual,live(f,pair),1,2,t+seconds(38)))&&
+          !binding.install(actual,live(f,pair),1,1,t+seconds(39)));
+    check("actual owner ACK still requires current field and serial",!binding.install(actual,live(f,pair),2,2,t+seconds(39))&&
+          !binding.install(wrongState,live(f,pair),2,1,t+seconds(39))&&binding.install(actual,live(f,pair),2,1,t+seconds(40)));
+    const auto freshId=binding.gameplayIdentity(actual);
+    check("active logical slot derives exact fresh generation/key only",freshId&&freshId->player==old.player&&freshId->generation==*generation&&freshId->capsule==p.capsule&&
+          !binding.gameplayIdentity(rp)&&!binding.gameplayIdentity(wrongState)&&!binding.depart(rp.connection)&&
+          binding.expire(t+seconds(100))==c::PeerExpiry::Inactive);
+    check("second actual logout revokes active new generation",binding.depart(next)&&!binding.gameplayIdentity(actual)&&f.step(1)&&m.finish(*f.clock,*f.runtime)&&
+          gate.retire({p.player,p.generation,p.capsule},singleton(f,m))&&!f.w.valid(p.capsule));
+    next.incarnation=6;
+    const auto again=binding.reserve(next,t+seconds(101));
+    check("rejoin generation remains monotonic after second retirement",again&&*again==p.generation+1);
+    const auto exp=JA::expect(*f.runtime);
+    const c::PeerPossession late{next,4,4,4};
+    const c::Participant p2{old.player,*again,k(f.w.highWater()+1),30,80,80};
+    shape.key=p2.capsule;
+    // The native admission at 29s must not restart the reservation deadline.
+    check("late actual possession uses original absolute deadline",exp&&binding.admit(late,singleton(f,m),*exp,shape,f.ev,t+seconds(130))==JR::Admitted&&f.step(1));
+    const c::Roster pair2{host,p2};
+    check("late offer at original deadline rejected and watchdog retires exact key",!binding.offer(late,live(f,pair2),1,t+seconds(131))&&
+          binding.expire(t+seconds(131))==c::PeerExpiry::Retiring&&!binding.gameplayIdentity(late)&&m.phase()==Phase::Departing);
+    check("timeout native retirement advances common clock and preserves host field",f.step(1)&&m.finish(*f.clock,*f.runtime)&&
+          !f.w.valid(p2.capsule)&&f.runtime->bundle()->bound==exp->bound&&f.step(4));
+    check("timed-out connection and stale actor generation never regain gameplay",!binding.reserve(next,t+seconds(132))&&!binding.gameplayIdentity(late)&&
+          !binding.install(late,singleton(f,m),1,1,t+seconds(132))&&!binding.cancel(next));
+}
+int main(){try{intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
