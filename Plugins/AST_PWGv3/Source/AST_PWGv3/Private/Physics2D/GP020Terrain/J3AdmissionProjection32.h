@@ -8,17 +8,33 @@
 #include <limits>
 namespace d32::terrain::j3 {
 inline constexpr uint64_t ProjectionIdMax=uint64_t((std::numeric_limits<int32_t>::max)());
-inline constexpr uint64_t ProjectionKeyMax=uint64_t((std::numeric_limits<int64_t>::max)());
+inline constexpr uint64_t ProjectionKeyMax=uint64_t((std::numeric_limits<int64_t>::max)()); // transfer serial/transaction
+// Existing NP SyncState owns signed int32 Frame, NativeOrigin, Revision,
+// GeometryRevision and OwnId. An int64 capsule in J3 admission is NOT enough
+// to justify a wider native owner key. No implicit NP protocol upgrade.
+inline constexpr uint64_t ProjectionCapsuleMax=ProjectionIdMax;
+inline bool npFrameFits(int64_t origin,uint64_t frame,uint64_t future=0)noexcept{
+    return origin>=0&&uint64_t(origin)<=ProjectionIdMax&&frame<=ProjectionIdMax-uint64_t(origin)&&
+        future<=ProjectionIdMax-uint64_t(origin)-frame;
+}
+inline bool npSeedFits(const topology::Seed& seed,uint64_t future=0)noexcept{
+    if(!seed.epoch||seed.epoch>ProjectionIdMax||!seed.revision||seed.revision>ProjectionIdMax||
+       !seed.geometryRevision||seed.geometryRevision>ProjectionIdMax||!npFrameFits(seed.nativeOrigin,seed.frame,future))return false;
+    return std::all_of(seed.members.begin(),seed.members.end(),[](const auto& m){
+        return m.capsule.id&&m.capsule.id<=ProjectionCapsuleMax&&m.player&&m.player<=ProjectionIdMax&&
+               m.generation&&m.generation<=ProjectionIdMax;
+    });
+}
 enum class ActorAdmissionStage:uint8_t{Dormant,Active};
 struct MemberProjection {
     int32_t player=0,generation=0;
     int64_t capsule=0;
-    bool valid()const noexcept{return player>0&&generation>0&&capsule>0;}
+    bool valid()const noexcept{return player>0&&generation>0&&capsule>0&&uint64_t(capsule)<=ProjectionCapsuleMax;}
     bool operator==(const MemberProjection&)const=default;
 };
 inline std::optional<MemberProjection> projectMember(const RemovalIdentity& id){
     if(!id.player||id.player>ProjectionIdMax||!id.generation||id.generation>ProjectionIdMax||
-       !id.capsule.epoch||id.capsule.epoch>ProjectionIdMax||!id.capsule.id||id.capsule.id>ProjectionKeyMax)return {};
+       !id.capsule.epoch||id.capsule.epoch>ProjectionIdMax||!id.capsule.id||id.capsule.id>ProjectionCapsuleMax)return {};
     return MemberProjection{int32_t(id.player),int32_t(id.generation),int64_t(id.capsule.id)};
 }
 struct AdmissionProjection {

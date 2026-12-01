@@ -16,6 +16,7 @@ template<class Handle> class NativeJoinOwner final {
     struct BoundConnection { PeerConnection id; Handle channel; };
     Membership& membership_;
     JointRuntime& runtime_;
+    Coordinator& clock_;
     NativePeerRegistry<Handle> registry_;
     std::unique_ptr<PeerBinding> binding_;
     std::optional<BoundConnection> host_,remote_;
@@ -51,9 +52,9 @@ public:
     NativeJoinOwner(Membership& m,JointRuntime& rt,Coordinator& clock,RemovalAuthority& removal,
                     topology::Registry canonical,const Proof& hostProof,const Objects& host,
                     const Proof& remoteProof,const Objects& remote,size_t capacity):
-        membership_(m),runtime_(rt),registry_(m.host().capsule.epoch,capacity){
+        membership_(m),runtime_(rt),clock_(clock),registry_(m.host().capsule.epoch,capacity){
         const auto& hm=m.host();const auto& rm=m.remote();
-        if(!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active,clock.tick()))
+        if(!npFrameFits(clock.origin(),clock.tick(),1)||!projectAdmission({hm.player,hm.generation,hm.capsule},{rm.player,rm.generation,rm.capsule},ActorAdmissionStage::Active,clock.tick()))
             throw std::invalid_argument("J3 owner logical projection range");
         // Provider results must be in monotonically issued order for this
         // epoch. Bootstrap only on the already admitted canonical pair.
@@ -147,7 +148,10 @@ public:
                      const JoinExpectation& expected,const PawnAdmission& shape,
                      std::vector<Event>& events,Clock::time_point now=Clock::now()){
         if(!hostMatches(actualHost)||!remote_||remote_->id!=id||!binding_->pendingFor(id))return JoinResult::Rejected;
-        if(!shape.key.id||shape.key.id>ProjectionKeyMax||shape.key.epoch!=membership_.host().capsule.epoch)return JoinResult::Rejected;
+        if(!shape.key.id||shape.key.id>ProjectionCapsuleMax||shape.key.epoch!=membership_.host().capsule.epoch||
+           !expected.revision||expected.revision>=ProjectionIdMax||!expected.bound||
+           !expected.bound->id.content.geometryRevision||expected.bound->id.content.geometryRevision>ProjectionIdMax||
+           !npFrameFits(clock_.origin(),expected.frame,2))return JoinResult::Rejected;
         auto p=registry_.attach(id,actual);
         if(!p)return JoinResult::Rejected;
         auto result=binding_->admit(*p,std::move(canonical),expected,shape,events,now);
@@ -197,7 +201,7 @@ public:
         if(!p||!transfer_||!transfer_->complete()||transfer_->id().serial!=serial||
            transfer_->id().transaction!=transaction)return false;
         const auto* w=runtime_.authorityWorld();
-        if(!w||!w->tick()||w->tick()>=ProjectionIdMax)return false;
+        if(!w||!w->tick()||w->tick()>=ProjectionIdMax||!npFrameFits(clock_.origin(),w->tick(),1))return false;
         const bool ok=binding_->install(*p,std::move(canonical),serial,transaction,now);
         if(ok)transfer_.reset();
         else if(!runtime_.healthy())poison();

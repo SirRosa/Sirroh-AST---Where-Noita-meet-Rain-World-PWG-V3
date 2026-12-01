@@ -43,6 +43,8 @@ public:
     void closeMembership()noexcept{closed_=true;replica_.suspend();}
     j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const Witness& actual,const Roster& roster){
         if(!observed(actual,roster))return j::Code::Stale;
+        auto p=wire::decode(receipt);
+        if(!p||!npSeedFits(p->seed,1))return j::Code::Invalid;
         return replica_.stage(std::move(verified),receipt,roster);
     }
     j::Code pump(const Witness& actual,const Roster& roster){
@@ -62,7 +64,7 @@ public:
     bool alignAuthority(std::span<const uint8_t> bytes,const Witness& actual,const Roster& roster){
         if(!active(actual,roster)||!replica_.presentationReady())return false;
         auto p=wire::decode(bytes);
-        if(!p||p->seed.frame<=projection_.activationFrame)return false;
+        if(!p||p->seed.frame<=projection_.activationFrame||!npSeedFits(p->seed,1))return false;
         return replica_.alignAuthority(bytes,roster);
     }
     bool interactive(const Witness& actual,const Roster& roster)const noexcept{
@@ -72,7 +74,8 @@ public:
         return interactive(actual,roster)?replica_.gameplay(roster):nullptr;
     }
     bool advance(const Input& input,const Witness& actual,const Roster& roster){
-        return interactive(actual,roster)&&replica_.advance(input,roster);
+        const auto* current=gameplay(actual,roster);
+        return current&&npSeedFits(*current,1)&&replica_.advance(input,roster);
     }
     bool alignExact(std::span<const uint8_t> bytes,const Witness& actual,const Roster& roster){
         if(!interactive(actual,roster))return false;

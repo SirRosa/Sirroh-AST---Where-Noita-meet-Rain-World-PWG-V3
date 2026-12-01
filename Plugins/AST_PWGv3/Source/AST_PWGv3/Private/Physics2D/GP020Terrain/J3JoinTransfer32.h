@@ -20,7 +20,7 @@ public:
                                                const AdmissionProjection& projection,uint64_t serial){
         try{
             if(!projection.valid()||projection.remoteStage!=ActorAdmissionStage::Dormant||!serial||serial>ProjectionKeyMax||
-               !bound||!bound->source)return {};
+               !bound||!bound->source||!npSeedFits(packet.seed,1))return {};
             const auto& id=bound->id.content;
             auto closure=GeometryClosure::deriveVerified(bound);
             if(!closure||!closure->matches(packet)||!id.request.world||id.request.world>ProjectionIdMax||

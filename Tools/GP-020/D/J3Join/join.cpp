@@ -652,11 +652,15 @@ static void nativeJoinOwner(){
     check("old rejected actor handles stay tombstoned",
           owner.admit(res->connection,N{{8},{70},{71},{72}},h,singleton(f,m),*expected,shape,f.ev,t+seconds(35))==JR::Rejected);
     expected=JA::expect(*f.runtime);
-    auto oversized=shape;oversized.key.id=c::ProjectionKeyMax+1;
+    auto oversized=shape;oversized.key.id=c::ProjectionCapsuleMax+1;
     check("unrepresentable capsule never attaches or mutates native world",
           !owner.bindingProjection(res->connection,next,h,t+seconds(36))&&
           owner.admit(res->connection,next,h,singleton(f,m),*expected,oversized,f.ev,t+seconds(36))==JR::Rejected&&
           m.phase()==Phase::HostOnly&&!owner.connectionForController(next.controller));
+    auto impossible=*expected;impossible.revision=c::ProjectionIdMax;
+    check("unrepresentable successor revision refuses before actor attachment",
+          owner.admit(res->connection,next,h,singleton(f,m),impossible,shape,f.ev,t+seconds(36))==JR::Rejected&&
+          !owner.connectionForController(next.controller)&&!f.w.valid(shape.key));
     check("new exact actual attachment creates dormant native member",
           expected&&owner.admit(res->connection,next,h,singleton(f,m),*expected,shape,f.ev,t+seconds(36))==JR::Admitted&&
           f.step(1)&&f.clock->admissionPending(shape.key)&&!owner.gameplayIdentity(res->connection,next,h));
@@ -871,9 +875,19 @@ static void admissionProjectionLimits(){
           !c::projectAdmission(h,r,c::ActorAdmissionStage::Dormant,61)&&
           c::projectAdmission(h,r,c::ActorAdmissionStage::Active,61));
     check("projection checked signed transport limits before narrowing",
-          c::projectMember({c::ProjectionIdMax,c::ProjectionIdMax,{c::ProjectionIdMax,c::ProjectionKeyMax}})&&
+          c::projectMember({c::ProjectionIdMax,c::ProjectionIdMax,{c::ProjectionIdMax,c::ProjectionCapsuleMax}})&&
           !c::projectMember({c::ProjectionIdMax+1,1,{9,2}})&&!c::projectMember({257,c::ProjectionIdMax+1,{9,2}})&&
-          !c::projectMember({257,1,{c::ProjectionIdMax+1,2}})&&!c::projectMember({257,1,{9,c::ProjectionKeyMax+1}}));
+          !c::projectMember({257,1,{c::ProjectionIdMax+1,2}})&&!c::projectMember({257,1,{9,c::ProjectionCapsuleMax+1}})&&!c::projectMember({257,1,{9,c::ProjectionKeyMax}}));
+    check("actual NP origin plus common frame checked before signed addition",
+          c::npFrameFits(500,c::ProjectionIdMax-501,1)&&!c::npFrameFits(500,c::ProjectionIdMax-500,1)&&
+          !c::npFrameFits(-1,1)&&!c::npFrameFits(int64_t(c::ProjectionIdMax)+1,0)&&
+          !c::npFrameFits(1,UINT64_MAX)&&!c::npFrameFits(1,1,UINT64_MAX));
+    topology::Seed seed;seed.epoch=9;seed.revision=1;seed.geometryRevision=1;seed.frame=1;seed.nativeOrigin=500;
+    check("NP revision and geometry fit independently",c::npSeedFits(seed,1));
+    seed.revision=c::ProjectionIdMax+1;
+    check("NP structural revision overflow rejected",!c::npSeedFits(seed));
+    seed.revision=1;seed.geometryRevision=c::ProjectionIdMax+1;
+    check("NP geometry revision overflow rejected",!c::npSeedFits(seed));
     c::ClientAdmissionWitness<O> w{{9,p->host,c::ActorAdmissionStage::Active,{11},{12},false},
                                   {9,p->remote,c::ActorAdmissionStage::Dormant,{21},{22},true}};
     auto wrong=w;wrong.remote.binding.generation=1;
