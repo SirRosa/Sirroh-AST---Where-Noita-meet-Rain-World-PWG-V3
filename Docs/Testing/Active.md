@@ -1,5 +1,13 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B025_ASTRA_DIAGNOSTIC_PREPARED / B026_D8_READONLY_AUDIT_PENDING
+Direct one-time user exception (this chat, 2026-12-01): perform non-invasive diagnostic tests to help Astra despite previous GP040 no-tests instruction. Not a general grant, no production/Astra worktree edits, no gameplay activation or integration. Exact Astra branch98d7965e5821a6a2711d07148cf16214d30085bb, six source blobs copied into separate tester-owned Saved/ChatGPT/PWGv3/GP-040/20261201-TESTER02-B025-AstraDiag. New portable diagnostic drive/feature probe, isolated BuildPlugin minimal same module naming/Engine dependencies to test exact NativeMontagePresentation TU/link. No deployment into original project or original asset access; protect C, check actual census before/after. Actual host census12392 exit0 EMPTY. No repeated existing 3 native helper tests; full native action and D5 replay/owner integration still absent. 
+Fresh queue GP02027/1 pending GP-020-D8-B022FAILAUDIT-5acd07505031-R01 (read-only original logs + exact installed UE source, no build or launch), GP0301/0. Audit independent of isolated compile; run in parallel within resource constraints, no new runtime. 
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: REPORT_REVIEW_ONLY / IDLE_NO_READY_RUNTIME
 2026-12-01 19:43 Europe/Warsaw user requested latest reports, RIG observation and Astra task search. Main22e37f462c8ddd7bbde539411ca18544ccf773af, DEC-023 unchanged. RIG result addendum607c99818c41f607c28065824120982b19e44063 verified: user saw unlit/no-background scene, character might be visually invisible; not independent measurement. Actual exact-class enumeration count0 still basis of BLOCKED_FIXTURE, not visual inspection. Next visual test independently prove actor identity and visibility conditions. M0 read-only tests used neutral PIE, no visual acceptance inferred.
 Latest actual owner reports:
