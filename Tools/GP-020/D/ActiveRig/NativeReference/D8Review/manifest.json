@@ -1,0 +1,140 @@
+{
+  "schema": "GP020-RIG-D8-REVIEW-OVERLAY-v1",
+  "status": "REVIEW_ONLY_NOT_IMPORT",
+  "d8": "ede5b3479ad22e55f28731d78f0acd3992382488",
+  "accepted": "29082839da672ab011b15d704e56eaeb4b4a712b",
+  "base": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+  "box2d": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "field": "a172a796b4c59b4be4c7bda943f5a6ee5aa24560",
+  "protectedDependencies": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "accepted": "c24ad794e56c648a8851e82b420969dbb34133fa",
+      "d8": "edafc52a26a67973659260b5f16e57c9fd70f700"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+      "accepted": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "d8": "118fbd8bf084725a0a269824c98791d9a7859ffd"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "accepted": "1e47511dec72ed7ac73217ea2f1f6454163f1e94",
+      "d8": "d70d69b29695a727428433d492af2f8382b142f2"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "accepted": "87d83f5681295a18d9d70f0c12e1c4ab08d9a1ef",
+      "d8": "f4d49f3dd08501150346b464e72cfcd4a1653a0c"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "accepted": "703a88c769ad000c5d920bca0b983fda239e5bbc",
+      "d8": "6357906eb5ac634d08b7764085a23b58b12c7d56"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "accepted": "623922a191edd1207ad00aaf5d03fb04cb4efd8e",
+      "d8": "d218b9f825fb5700bdf8a4736c0005681cbabaa8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "accepted": "456bef28fd2ea4fcea9dba9b331e7c99cb387f23",
+      "d8": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "accepted": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7",
+      "d8": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "accepted": "fc8565f6951099539381b65fc3ec22bad05fabf1",
+      "d8": "7f97d2bddae5d247cd6103cf90c1532acd2702f0"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "accepted": "e789210f2b754d761ef42f6610469de4866b68f6",
+      "d8": "e789210f2b754d761ef42f6610469de4866b68f6"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+      "accepted": "b2204a70a3189b7d838d3bf5875656f33db08266",
+      "d8": "b2204a70a3189b7d838d3bf5875656f33db08266"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "accepted": "4bd38522c8f00e40732d268c07995bf4d49e3ec9",
+      "d8": "4bd38522c8f00e40732d268c07995bf4d49e3ec9"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "accepted": "9b0d98aa761f35c88335aefd02edf619480f5447",
+      "d8": "9b0d98aa761f35c88335aefd02edf619480f5447"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/CMakeLists.txt",
+      "accepted": "53fc8114ebc355f23738e7bb10f7999409d30a19",
+      "d8": "53fc8114ebc355f23738e7bb10f7999409d30a19"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/boundary.cpp",
+      "accepted": "3211fa79405c41faa026a380a64e452cff0fd5c4",
+      "d8": "3211fa79405c41faa026a380a64e452cff0fd5c4"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/CMakeLists.txt",
+      "accepted": "61a067f38cb7000f8969f5ce876158dcd0491597",
+      "d8": "61a067f38cb7000f8969f5ce876158dcd0491597"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/rigterrain.cpp",
+      "accepted": "08afb86626f04a9544d410e5861bf7102e7bfca6",
+      "d8": "08afb86626f04a9544d410e5861bf7102e7bfca6"
+    }
+  ],
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+      "accepted": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "d8": null,
+      "originalPreimage": null,
+      "operation": "EXACT_ACCEPTED_FILE"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "accepted": "7facd5fd6399c22b12e1091a508d0790c1bb3c3e",
+      "d8": "11f7a03bb09b0d73c9bb0a4ca1be5a7c504f7597",
+      "originalPreimage": "0b54eaf8dc0243b2d2984feb93a6b9797c82a57a",
+      "operation": "ACCEPTED_ACTIVE_PLUS_D8_READY_GUARD"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "accepted": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "d8": "79efe4cc9bd055f03974dab2c6b520665c8b64bc",
+      "originalPreimage": "79efe4cc9bd055f03974dab2c6b520665c8b64bc",
+      "operation": "EXACT_ACCEPTED_FILE"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/CMakeLists.txt",
+      "accepted": "d85dbc13b76264618883320e43910fe612896376",
+      "d8": null,
+      "originalPreimage": null,
+      "operation": "EXACT_ACCEPTED_FILE"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/active.cpp",
+      "accepted": "28545fc2860674baf6b4608ddbb08b58171cb214",
+      "d8": null,
+      "originalPreimage": null,
+      "operation": "EXACT_ACCEPTED_FILE"
+    }
+  ],
+  "d8Guard": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+    "pre": "if(!clock.healthy()||!clock.departures.empty()||w.history.empty()||w.history.back().frame!=w.frame||",
+    "post": "if(!clock.topologyStable()||w.history.empty()||w.history.back().frame!=w.frame||",
+    "expectedD8Blob": "11f7a03bb09b0d73c9bb0a4ca1be5a7c504f7597"
+  },
+  "deniedExperimental": "f63b6d6b6886cc6f71d3472b127d0c2c026e1287"
+}

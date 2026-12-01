@@ -11,6 +11,7 @@ jobs:
     outputs:
       active: ${{ steps.scope.outputs.active }}
       native: ${{ steps.scope.outputs.native }}
+      integration: ${{ steps.scope.outputs.integration }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,9 +36,10 @@ jobs:
           workflow = '.github/workflows/gp-020-active-rig.yml'
           native = any(p.startswith(prefix) for p in paths)
           active = not native or any(not (p.startswith(prefix) or p.startswith(docs) or p == workflow) for p in paths)
-          print('scope', paths, 'active=', active, 'native=', native)
+          integration = any(p.startswith(prefix+'D8Review/') for p in paths)
+          print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -75,3 +77,36 @@ jobs:
       - run: cmake -S Tools/GP-020/D/ActiveRig -B active-rig-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
       - run: cmake --build active-rig-build --config Release --parallel 2
       - run: ctest --test-dir active-rig-build -C Release -V
+
+  d8_review:
+    needs: classify
+    if: needs.classify.outputs.integration == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ede5b3479ad22e55f28731d78f0acd3992382488
+          path: rig-d8-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-accepted-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a172a796b4c59b4be4c7bda943f5a6ee5aa24560
+          path: gp030-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/D8Review/stage.py rig-d8-review rig-accepted-review Tools/GP-020/D/ActiveRig/NativeReference/D8Review/manifest.json --new-test Tools/GP-020/D/ActiveRig/NativeReference/D8Review/review_guard.cpp
+      - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-review-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
+      - run: cmake --build d8-rig-review-build --config Release --parallel 2
+      - run: ctest --test-dir d8-rig-review-build -C Release -V
