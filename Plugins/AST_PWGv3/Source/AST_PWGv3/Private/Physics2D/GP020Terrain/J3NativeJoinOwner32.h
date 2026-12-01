@@ -80,6 +80,15 @@ public:
         binding_=std::make_unique<PeerBinding>(m,rt,clock,removal,std::move(canonical),*hp,*rp,ProjectionIdMax);
         removal_.nativeOwnerClaimed_=true;clock_.nativeOwnerClaimed=true;
     }
+    // These referenced owners MUST outlive this wrapper; future UE
+    // teardown destroys capabilities first, then this owner, then the
+    // ledger/runtime/clock. Abandoning the wrapper cannot leave a healthy
+    // domain stepping without its sole native identity gate. Do not step
+    // or retire individual bodies in a destructor. Domain teardown owns
+    // physical disposal; no new owner claim is allowed for this epoch.
+    ~NativeJoinOwner()noexcept{
+        if(!closed_){membership_.close();runtime_.stop();}
+    }
     NativeJoinOwner(const NativeJoinOwner&)=delete;
     NativeJoinOwner& operator=(const NativeJoinOwner&)=delete;
     NativeJoinOwner(NativeJoinOwner&&)=delete;

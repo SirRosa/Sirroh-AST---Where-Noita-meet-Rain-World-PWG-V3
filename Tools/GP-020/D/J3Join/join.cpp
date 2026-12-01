@@ -869,6 +869,51 @@ static void nativeJoinOwner(){
           !owner.disconnectHostController({10,false}));
 }
 
+static void nativeOwnerLifetime(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;check("native owner lifetime actual canonical fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}},n{{3},{30},{31},{32}};
+    using Owner=c::NativeJoinOwner<O>;
+    auto make=[&](){return std::make_unique<Owner>(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);};
+    const auto frame=f.clock->nextNative();
+    check("ordinary preclaim coordinator accepts existing command",f.clock->submit(frame,{host.capsule,0,0,false})==SubmitResult::Accepted);
+    bool refused=false;
+    try{auto bad=make();}catch(const std::invalid_argument&){refused=true;}
+    check("native owner cannot adopt unresolved input from prior policy",refused&&f.runtime->healthy()&&m.phase()==Phase::Pair&&
+          f.clock->submit(frame,{host.capsule,0,0,false})==SubmitResult::Duplicate&&f.step(1));
+    auto owner=make();
+    auto oldId=owner->connectionForController(r.controller);
+    const auto t=steady_clock::now();
+    check("successful sole owner after completed boundary",oldId&&owner->gameplayIdentity(*oldId,r,h)&&
+          owner->disconnectController(r.controller)&&f.step(1)&&owner->finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    auto reservation=owner->reserve(V{epoch,rp,3,n.connection},h,t);
+    check("valid next reservation before teardown",bool(reservation));
+    auto expected=JA::expect(*f.runtime);
+    const c::Participant p{old.player,reservation->generation,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    check("native owner lifetime includes actual dormant physics body",expected&&
+          owner->admit(reservation->connection,n,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&f.step(1));
+    const c::Roster pair{host,p};
+    check("teardown while transfer and host future input are pending",
+          owner->offer(reservation->connection,n,h,live(f,pair),1,t+seconds(2))&&
+          owner->sendNext(reservation->connection,n,h,[](const auto&,auto,auto){return true;},t+seconds(2))==c::JoinPartSend::Sent&&
+          owner->submitHostInput(h,f.clock->nextNative(),{host.capsule,0,0,false})==SubmitResult::Accepted);
+    const auto tick=f.clock->tick(),high=f.w.highWater();const auto events=f.ev;
+    owner.reset();
+    check("abandoned sole owner stops the epoch without another step or partial retirement",
+          m.phase()==Phase::Closed&&!f.runtime->healthy()&&!f.clock->healthy()&&
+          !f.step(1)&&f.clock->tick()==tick&&f.w.highWater()==high&&f.ev==events&&
+          f.clock->submit(f.clock->nextNative(),{host.capsule,0,0,false})!=SubmitResult::Accepted);
+    refused=false;
+    try{auto replacement=make();}catch(const std::invalid_argument&){refused=true;}
+    check("closed epoch cannot be re-claimed by a replacement wrapper",refused&&!f.runtime->healthy()&&f.clock->tick()==tick);
+}
 static void nativeHostLoss(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     Fixture f;check("host loss fixture",f.init()&&f.step(60));
@@ -1663,4 +1708,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeOwnerLifetime();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();nativeActiveCutover();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
