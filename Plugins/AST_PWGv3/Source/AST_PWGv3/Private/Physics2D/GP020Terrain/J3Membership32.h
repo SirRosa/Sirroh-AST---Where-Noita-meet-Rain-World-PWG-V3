@@ -1,13 +1,17 @@
-// Authority-owned, one-way fixed-pilot lifecycle. No rejoin or new generation.
+// Authority-owned fixed-pilot lifecycle. UE remains one-way; future join
+// prerequisite is invoked only by the explicit owner-side JoinAdmission.
 // Only the admitted remote member may retire; host identity and the sole
 // Coordinator, canonical field, geometry lease and clock survive.
 #pragma once
 #include "J3ClientDomain32.h"
 #include "JointRuntime32.h"
 namespace d32::terrain::j3 {
-enum class MembershipPhase{Pair,Departing,HostOnly,Closed};
+enum class MembershipPhase{Pair,Departing,HostOnly,Joining,Closed};
 class Membership final{
+    friend class JoinAdmission;
     Participant host_,remote_;
+    struct PendingJoin{Participant participant;j::BoundLease bound;uint64_t frame=0,revision=0,high=0,serial=0,offeredFrame=0;};
+    std::optional<PendingJoin> joining_;
     MembershipPhase phase_=MembershipPhase::Closed;
     uint64_t before_=0,revision_=0,high_=0;
 public:
@@ -48,6 +52,6 @@ public:
         }
         phase_=MembershipPhase::HostOnly;return true;
     }
-    void close()noexcept{phase_=MembershipPhase::Closed;}
+    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();}
 };
 }
