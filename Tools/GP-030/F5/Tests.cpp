@@ -1,6 +1,11 @@
 #include "WorldField/Persistence/F5Journal.h"
 #include <iostream>
 #include <cstdlib>
+#ifdef _WIN32
+#include <psapi.h>
+#else
+#include <sys/resource.h>
+#endif
 using namespace pwg::field;
 namespace A=pwg::field::a2;namespace F=A::f5;namespace W=A::j3wire;namespace P=A::j1prep;namespace J=pwg::j1;
 namespace S=PWGv3Persistence;
@@ -65,6 +70,18 @@ static bool policy(const F::fs::path& p){
 #endif
 }
 static constexpr auto Server=S::Access::ServerInternal;
+static uint64_t peakBytes(){
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb=sizeof(counters);
+    if(!::GetProcessMemoryInfo(::GetCurrentProcess(),&counters,sizeof(counters)))return 0;
+    return static_cast<uint64_t>(counters.PeakWorkingSetSize);
+#else
+    struct rusage ru{};
+    if(::getrusage(RUSAGE_SELF,&ru)!=0)return 0;
+    return static_cast<uint64_t>(ru.ru_maxrss)*1024;
+#endif
+}
 static F::Ledger counts(const Snapshot& root){
     F::Ledger n{};for(auto key:P::Owners){auto c=root.chunks().at(key);for(uint16_t z=0;z<128;++z)for(uint16_t x=0;x<128;++x){
         auto m=c->at(x,z);if(m==7)++n[0];if(m==42)++n[1];}}
@@ -77,21 +94,29 @@ int main(int argc,char** argv){
     auto b3=f.candidate(12);
     if(mode=="wrong-epoch")++f.id.domainEpoch;
     if(mode=="wrong-config")++f.id.config.seed;
+    if(mode=="wrong-registry")f.id.registry=Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,999,1,0,0,true},{42,2,1,2000,1,0,0,true}});
     F::Journal j(dir,policy,f.id,f.anchor,true);F::Receipt receipt;
     auto now=[](){return std::chrono::steady_clock::now();};
     auto start=now();
     if(mode=="init"){
         CHECK(j.append(S::Access::Client,b1->source->base,b1,receipt)==F::Status::Denied);
+        Fixture other;
+        CHECK(j.append(Server,other.anchor,b1,receipt)==F::Status::Invalid&&!receipt.tx);
+        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Conflict&&!receipt.tx);
         CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Ok&&receipt.tx==1);
+        CHECK(f.anchor->transaction()==0&&f.anchor->tick()==0);
         CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Duplicate);
     }else if(mode=="write"){
         CHECK(argc==4);auto fault=static_cast<F::Fault>(std::stoi(argv[3]));
         auto stop=[](F::Fault){std::_Exit(77);};
+        auto begin=now();
         auto result=j.append(Server,b2->source->base,b2,receipt,fault,stop);
+        std::cout<<"APPEND_US "<<std::chrono::duration_cast<std::chrono::microseconds>(now()-begin).count()<<"\n";
         if(fault==F::Fault::FlushError){CHECK(result==F::Status::Io&&!receipt.tx);}
         else CHECK(result==F::Status::Ok&&receipt.tx==2);
     }else if(mode=="recover"){
-        CHECK(argc==4);auto tx=std::stoull(argv[3]);auto v=j.recover(Server);
+        CHECK(argc==4);auto tx=std::stoull(argv[3]);auto begin=now();auto v=j.recover(Server);
+        std::cout<<"RECOVERY_US "<<std::chrono::duration_cast<std::chrono::microseconds>(now()-begin).count()<<"\n";
         CHECK(v.status==F::Status::Ok&&v.root&&v.root->transaction()==tx);
         auto expected=tx==0?f.anchor:tx==1?b1->finalRoot:tx==2?b2->finalRoot:b3->finalRoot;
         CHECK(W::rootHash(*v.root)==W::rootHash(*expected)&&v.root->tick()==expected->tick());
@@ -108,8 +133,38 @@ int main(int argc,char** argv){
         auto changed=std::make_shared<J::BoundView>(*b2);changed->id.nativeOutputFrame++;
         CHECK(j.append(Server,b2->source->base,changed,receipt)==F::Status::Conflict);
         CHECK(j.append(Server,b3->source->base,b3,receipt)==F::Status::Ok&&receipt.tx==3);
-    }else if(mode=="corrupt"||mode=="wrong-epoch"||mode=="wrong-config"){
+    }else if(mode=="capacity"){
+        CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Ok);
+        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Ok);
+        CHECK(j.append(Server,b3->source->base,b3,receipt)==F::Status::Ok);
+        J::BoundLease last=b3;
+        for(uint64_t n=4;n<=F::MaxTransactions;++n){
+            last=f.candidate(static_cast<uint16_t>(8+4*(n-2)));
+            CHECK(j.append(Server,last->source->base,last,receipt)==F::Status::Ok&&receipt.tx==n);
+        }
+        auto rejected=f.candidate(40);
+        CHECK(j.append(Server,rejected->source->base,rejected,receipt)==F::Status::Full&&!receipt.tx);
+        auto v=j.recover(Server);
+        CHECK(v.status==F::Status::Ok&&v.root->transaction()==F::MaxTransactions);
+        CHECK(W::rootHash(*v.root)==W::rootHash(*last->finalRoot));
+        auto before=counts(*f.anchor),after=counts(*v.root);
+        for(size_t i=0;i<2;++i)CHECK(before[i]==after[i]+v.ledger[i]);
+        CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Duplicate&&!receipt.tx);
+    }else if(mode=="deterministic"){
+        CHECK(j.append(Server,b1->source->base,b1,receipt)==F::Status::Ok);
+        CHECK(j.append(Server,b2->source->base,b2,receipt,F::Fault::AfterCommit)==F::Status::Interrupted&&!receipt.tx);
+        CHECK(j.recover(Server).needsManifest);
+        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Duplicate&&!receipt.tx);
+        CHECK(j.finishCheckpoint(Server)==F::Status::Ok);
+        CHECK(j.append(Server,b2->source->base,b2,receipt)==F::Status::Duplicate&&receipt.tx==2);
+        // Actual exclusive creation error; no mock here, committed bytes unchanged.
+        auto saved=j.recover(Server);
+        CHECK(!F::writeFile(dir/"2.record",F::Bytes{1,2,3}));
+        auto observed=j.recover(Server);
+        CHECK(observed.status==F::Status::Ok&&observed.lastRecord==saved.lastRecord);
+    }else if(mode=="corrupt"||mode=="wrong-epoch"||mode=="wrong-config"||mode=="wrong-registry"){
         auto v=j.recover(Server);CHECK(v.status!=F::Status::Ok&&!v.root);
     }else CHECK(false);
+    std::cout<<"PEAK_PROCESS_BYTES "<<peakBytes()<<"\n";
     std::cout<<"PASS "<<mode<<" elapsed_us="<<std::chrono::duration_cast<std::chrono::microseconds>(now()-start).count()<<"\n";
 }

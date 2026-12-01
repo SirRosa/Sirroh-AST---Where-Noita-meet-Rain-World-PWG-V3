@@ -177,6 +177,10 @@ class Journal {
                 for(auto s:{".record",".record.pending",".commit",".commit.pending",".manifest",".manifest.pending"})
                     if(p==path(tx,s))known=true;
             if(!known||!safe(p)||!fs::is_regular_file(p,ec)||ec)return false;
+            const auto size=fs::file_size(p,ec);
+            const auto name=p.filename().string();
+            const auto limit=name.find(".record")!=std::string::npos?MaxRecord:MarkerBytes;
+            if(ec||size>limit)return false;
         }
         return !ec;
     }
@@ -237,8 +241,12 @@ public:
             auto existing=read(path(tx,".record"),MaxRecord);
             // Old duplicates never change accounting, only latest yields a receipt.
             if(!existing||!equal(*existing,*bytes))return Status::Conflict;
-            if(tx==v.root->transaction()&&!v.needsManifest)
+            if(tx==v.root->transaction()&&!v.needsManifest){
+                // If a prior rename was visible but its directory sync failed,
+                // re-establish the barrier before issuing a duplicate receipt.
+                if(!syncDirectory(dir_))return Status::Io;
                 receipt={tx,v.lastRecord,W::rootHash(*v.root),v.ledger};
+            }
             return Status::Duplicate;
         }
         if(v.tail||v.needsManifest)return Status::NotReady;
