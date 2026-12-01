@@ -1,0 +1,373 @@
+{
+  "schema": "gp020-rig-reference-v1",
+  "synthetic": true,
+  "scope": "STATIC_REFERENCE",
+  "units": {
+    "length": "cm",
+    "mass": "kg",
+    "inertia": "kg*m^2",
+    "angle": "rad",
+    "time": "s",
+    "force": "N",
+    "torque": "N*m"
+  },
+  "missing": [],
+  "provenance": {
+    "commit": "0000000000000000000000000000000000000000",
+    "build": "SYNTHETIC EXAMPLE ONLY",
+    "engine_cl": "SYNTHETIC",
+    "reviewer": "fixture",
+    "isolation": "fixture",
+    "baseline_verified": true
+  },
+  "assets": {
+    "pawn": "/Synthetic/Pawn.Pawn_C",
+    "component": "/Synthetic/Pawn.Pawn_C:Mesh",
+    "mesh": "/Synthetic/Mesh.Mesh",
+    "skeleton": "/Synthetic/Skeleton.Skeleton",
+    "physics_asset": "/Synthetic/Physics.Physics",
+    "effective_binding_verified": true,
+    "refs": [
+      "review"
+    ]
+  },
+  "evidence": {
+    "pawn": {
+      "kind": "PACKAGE",
+      "locator": "/Synthetic/Pawn.Pawn_C",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pre_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "post_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "mesh": {
+      "kind": "PACKAGE",
+      "locator": "/Synthetic/Mesh.Mesh",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pre_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "post_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "skeleton": {
+      "kind": "PACKAGE",
+      "locator": "/Synthetic/Skeleton.Skeleton",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pre_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "post_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "physics_asset": {
+      "kind": "PACKAGE",
+      "locator": "/Synthetic/Physics.Physics",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pre_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "post_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "review": {
+      "kind": "REVIEW",
+      "locator": "synthetic example not native",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  },
+  "capsule": {
+    "radius_cm": 30,
+    "half_height_cm": 80,
+    "mass_kg": 80,
+    "root_offset_cm": [
+      0,
+      0,
+      0
+    ],
+    "refs": [
+      "review"
+    ]
+  },
+  "bodies": [
+    {
+      "id": "a",
+      "bone": "a",
+      "parent_bone": "ROOT",
+      "provenance": "AUTHORED_MEASURED",
+      "mass_kg": 40,
+      "com_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "principal_inertia_kg_m2": [
+        1,
+        1,
+        1
+      ],
+      "principal_axes_quat": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "bone_to_body_translation_cm": [
+        0,
+        0,
+        0
+      ],
+      "bone_to_body_quat": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "collision_profile": "synthetic",
+      "collision_filter_receipt": "synthetic",
+      "linear_damping": 0,
+      "angular_damping": 0,
+      "friction": 0.5,
+      "restitution": 0,
+      "gravity": true,
+      "simulated": true,
+      "shapes": [
+        {
+          "type": "BOX",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_quat": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "dimensions_cm": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "refs": [
+            "review"
+          ]
+        }
+      ],
+      "refs": [
+        "review"
+      ]
+    },
+    {
+      "id": "b",
+      "bone": "b",
+      "parent_bone": "a",
+      "provenance": "AUTHORED_MEASURED",
+      "mass_kg": 40,
+      "com_local_cm": [
+        0,
+        0,
+        0
+      ],
+      "principal_inertia_kg_m2": [
+        1,
+        1,
+        1
+      ],
+      "principal_axes_quat": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "bone_to_body_translation_cm": [
+        0,
+        0,
+        0
+      ],
+      "bone_to_body_quat": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "collision_profile": "synthetic",
+      "collision_filter_receipt": "synthetic",
+      "linear_damping": 0,
+      "angular_damping": 0,
+      "friction": 0.5,
+      "restitution": 0,
+      "gravity": true,
+      "simulated": true,
+      "shapes": [
+        {
+          "type": "BOX",
+          "offset_cm": [
+            0,
+            0,
+            0
+          ],
+          "rotation_quat": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "dimensions_cm": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "refs": [
+            "review"
+          ]
+        }
+      ],
+      "refs": [
+        "review"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "j",
+      "a": "a",
+      "b": "b",
+      "a_anchor_cm": [
+        0,
+        0,
+        0
+      ],
+      "b_anchor_cm": [
+        0,
+        0,
+        0
+      ],
+      "a_quat": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "b_quat": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "angular_limits_rad": {
+        "twist": {
+          "motion": "LIMITED",
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "swing1": {
+          "motion": "LOCKED"
+        },
+        "swing2": {
+          "motion": "LOCKED"
+        }
+      },
+      "linear_limits_receipt": "synthetic",
+      "drive_receipt": "synthetic",
+      "disable_collision": true,
+      "refs": [
+        "review"
+      ]
+    }
+  ],
+  "profiles": {
+    "Kinematic": {
+      "state": "MEASURED",
+      "refs": [
+        "review"
+      ]
+    },
+    "Ragdoll": {
+      "state": "MEASURED",
+      "refs": [
+        "review"
+      ]
+    },
+    "PhysicalAnimation": {
+      "state": "MEASURED",
+      "refs": [
+        "review"
+      ]
+    }
+  },
+  "support": {
+    "foot": [
+      "a"
+    ],
+    "hand": [
+      "b"
+    ],
+    "refs": [
+      "review"
+    ]
+  },
+  "transition": {
+    "state_manager": "synthetic",
+    "mover": "synthetic",
+    "input_producer": "synthetic",
+    "input_consumer": "synthetic",
+    "authority": "synthetic",
+    "gating": "synthetic",
+    "node_pin_chain": "synthetic",
+    "refs": [
+      "review"
+    ]
+  },
+  "action": {
+    "state": "MEASURED",
+    "asset": "/Synthetic/Sequence.Sequence",
+    "duration_s": 1,
+    "root_motion_receipt": "synthetic",
+    "space": "VERIFIED_COMMON_FRAME",
+    "samples": [
+      {
+        "time_s": 0,
+        "directions": {
+          "a": [
+            0,
+            0,
+            1
+          ],
+          "b": [
+            0,
+            0,
+            1
+          ]
+        },
+        "refs": [
+          "review"
+        ]
+      },
+      {
+        "time_s": 1,
+        "directions": {
+          "a": [
+            1,
+            0,
+            0
+          ],
+          "b": [
+            0,
+            0,
+            1
+          ]
+        },
+        "refs": [
+          "review"
+        ]
+      }
+    ],
+    "refs": [
+      "review"
+    ]
+  }
+}

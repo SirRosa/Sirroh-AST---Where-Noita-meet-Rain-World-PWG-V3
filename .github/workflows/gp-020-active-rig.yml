@@ -6,7 +6,57 @@ on:
 permissions:
   contents: read
 jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    outputs:
+      active: ${{ steps.scope.outputs.active }}
+      native: ${{ steps.scope.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          # Fail closed on unknown diff. Native-only commits must not rerun
+          # the denied experimental get-up or already accepted regression.
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git fetch --depth=1 origin "$BEFORE"
+          fi
+          python - <<'PY'
+          import os, subprocess
+          paths = subprocess.check_output(['git','diff','--name-only','-z',os.environ['BEFORE'],'HEAD']).decode().split('\0')
+          paths = [p for p in paths if p]
+          prefix = 'Tools/GP-020/D/ActiveRig/NativeReference/'
+          docs = 'Docs/Stages/GP-020/Tasks/GP-020-RIG/'
+          workflow = '.github/workflows/gp-020-active-rig.yml'
+          native = any(p.startswith(prefix) for p in paths)
+          active = not native or any(not (p.startswith(prefix) or p.startswith(docs) or p == workflow) for p in paths)
+          print('scope', paths, 'active=', active, 'native=', native)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\n')
+          PY
+  native_reference:
+    needs: classify
+    if: needs.classify.outputs.native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -v -s Tools/GP-020/D/ActiveRig/NativeReference -p test_reference.py
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/validate_reference.py Tools/GP-020/D/ActiveRig/NativeReference/schema-example.json --allow-synthetic
   active:
+    needs: classify
+    if: needs.classify.outputs.active == 'true'
     strategy:
       fail-fast: false
       matrix:

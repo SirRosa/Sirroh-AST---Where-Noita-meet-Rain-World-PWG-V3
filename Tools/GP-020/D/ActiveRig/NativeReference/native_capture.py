@@ -242,6 +242,10 @@ def components(u, bp, cdo):
                      "fields": fields(comp, ("relative_location", "relative_rotation",
                                 "relative_scale3d", "capsule_radius", "capsule_half_height",
                                 "collision_profile_name", "body_instance"))}
+            if class_path and "PhysicsControl" in class_path:
+                value["control_fields"] = fields(comp, ("control_setups", "body_modifier_setups",
+                    "controls", "body_modifiers", "control_profiles", "current_profile"))
+                value["control_profiles"] = "REVIEW_EXACT_GRAPH_AND_EFFECTIVE_VALUES"
         out.append({"origin": origin, **value})
     if cdo is not None:
         items, error = call(cdo, "get_components_by_class", u.ActorComponent)
@@ -319,6 +323,20 @@ def capture(u, out, world):
                 packet["gaps"].extend(gaps)
             except Exception as e:
                 packet["gaps"].append("component extraction: " + type(e).__name__)
+    # Candidate struct identity only. Finding a name is not proof of
+    # producer/consumer or even use by the actual pawn.
+    packet["ragdoll_input_candidates"] = []
+    try:
+        reg = u.AssetRegistryHelpers.get_asset_registry()
+        for mount in ("/AST_StateManager", "/Game/Blueprints"):
+            items = reg.get_assets_by_path(mount, recursive=True)
+            for item in items:
+                if str(item.asset_name).casefold() == "s_movercustominputs_ragdoll":
+                    packet["ragdoll_input_candidates"].append(str(item.package_name))
+                    if len(packet["ragdoll_input_candidates"]) > MAX_ITEMS:
+                        raise ValueError("CAP_EXCEEDED")
+    except Exception as e:
+        packet["gaps"].append("ragdoll input discovery: " + type(e).__name__)
     packet["gaps"] += [
         "Effective inherited/instance overrides require independent confirmation.",
         "Actual mass, COM and inertia are NOT established by static fields.",
