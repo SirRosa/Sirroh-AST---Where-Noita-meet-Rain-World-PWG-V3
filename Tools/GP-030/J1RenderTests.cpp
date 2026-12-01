@@ -21,7 +21,7 @@ struct Mock final:R::Backend{
         ++c.build;return {c.failBuild?Code::Backpressure:Code::Ok,std::make_unique<Batch>(c)};
     }
     Code pollUpload(R::Batch&)override{
-        ++c.upload;if(c.failUpload)return Code::NotReady;
+        ++c.upload;if(c.failUpload)return Code::Invalid;
         return c.upload%2?Code::Pending:Code::Ok;
     }
     Code submitVisibility(R::Batch&,R::Batch*,uint64_t& frame)override{++c.present;frame=1;return Code::Ok;}
@@ -78,7 +78,7 @@ int main(){
     CHECK(render.pollRetirement()==Code::Ok&&n.retire==2&&n.destroy==2);
     n.failBuild=false;n.failUpload=true;
     staged=render.stage(c);CHECK(staged.token);
-    CHECK(render.pollReady(*staged.token)==Code::NotReady);
+    CHECK(render.pollReady(*staged.token)==Code::Invalid);
     CHECK(render.pollRetirement()==Code::Ok&&n.retire==3&&n.destroy==3);
     staged.token.reset();n.failUpload=false;
     staged=render.stage(c);CHECK(staged.token);

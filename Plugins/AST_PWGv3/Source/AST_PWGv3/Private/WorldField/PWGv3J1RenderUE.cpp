@@ -136,7 +136,7 @@ public:
         if(!Batch.Fence.IsFenceComplete())return Code::Pending;
         for(const auto& Item:Batch.Textures){
             auto* Texture=Item.Get();
-            if(!Texture||!Texture->GetResource()||!Texture->GetResource()->IsInitialized())return Code::NotReady;
+            if(!Texture||!Texture->GetResource()||!Texture->GetResource()->IsInitialized())return Code::Invalid;
         }
         return Code::Ok;
     }
@@ -196,5 +196,16 @@ pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher()
         UE::Tasks::Launch(UE_SOURCE_LOCATION,[Work=std::move(Job)](){Work();});
         return true;
     };
+}
+namespace PWGv3J1UE {
+std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner)
+{
+    if(!IsInGameThread()||!Owner.GetWorld()||!Owner.GetRootComponent())return {};
+    auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
+    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3"));
+    if(!Plane||!Material)return {};
+    return MakePWGv3J1Renderer(Owner,*Plane,*Material,0);
+}
+pwg::field::a2::J1FieldOwner::Dispatch CreateDispatcher(){return MakePWGv3J1TaskDispatcher();}
 }
 #endif

@@ -148,8 +148,8 @@ public:
         if(v->ready)return Code::Ok;
         const auto code=backend_->pollUpload(*staged_.batch);
         if(code==Code::Ok)v->ready=true;
-        else if(code!=Code::Pending)abandon(*v);
-        return code;
+        else if(code!=Code::Pending&&code!=Code::NotReady)abandon(*v);
+        return code==Code::NotReady?Code::Pending:code;
     }
     j1::RenderSealResult seal(j1::RenderToken& t,const j1::CommitPermit& p,const j1::BoundLease& b)override{
         if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};

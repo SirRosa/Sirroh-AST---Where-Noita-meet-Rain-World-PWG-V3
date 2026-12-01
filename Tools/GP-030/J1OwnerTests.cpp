@@ -58,5 +58,8 @@ int main(){
     CHECK(late->beginInitial(9,origin,{}).code==J::Code::Busy);
     late.reset();
     std::thread afterDestroy(std::move(delayed));afterDestroy.join();
+    auto throwing=Owner::create(cfg,r,chunks,1,[](std::function<void()>){throw std::bad_alloc();return false;},true);
+    CHECK(throwing&&throwing->beginInitial(9,origin,{}).code==J::Code::Poisoned);
+    CHECK(throwing->poll(key).code==J::Code::Poisoned&&throwing->diagnosticRoot()->tick()==0);
     std::cout<<"PASS "<<checks<<" J1 A owner checks; permit/CAS/receipts require D4 integration tests\n";
 }

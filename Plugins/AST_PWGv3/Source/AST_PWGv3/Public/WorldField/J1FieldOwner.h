@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <new>
 #include <thread>
 #include <type_traits>
 
@@ -195,23 +196,37 @@ private:
         const auto revision=active_?active_->id.content.geometryRevision+1:1;
         const auto job=++generation_;
         auto mailbox=std::make_shared<Mailbox>();
-        pending_.emplace();pending_->request=req;pending_->generation=job;
-        pending_->deadline=Clock::now()+timeout_;pending_->mailbox=mailbox;
+        Pending next;
+        next.request=req;next.generation=job;
+        next.deadline=Clock::now()+timeout_;next.mailbox=mailbox;
         const auto owner=ownerThread_;const auto origin=origin_;const auto limits=limits_;
-        const bool queued=dispatch_([mailbox,capture=*captured,req,origin,limits,owner,job,revision,budget=available-ScratchReserve](){
-            if(mailbox->cancelled.load(std::memory_order_acquire))
-                mailbox->output.code=Code::Cancelled;
-            else if(std::this_thread::get_id()==owner)
-                mailbox->output.code=Code::Invalid; // never fake asynchronous work on owner
-            else{
-                mailbox->output=work(capture,req,origin,job,revision,budget,limits);
-                if(mailbox->cancelled.load(std::memory_order_acquire)){
-                    mailbox->output=WorkerOutput{};mailbox->output.code=Code::Cancelled;
-                }
+        std::function<void()> invoke=[mailbox,capture=*captured,req,origin,limits,owner,job,revision,budget=available-ScratchReserve](){
+            try{
+                if(mailbox->cancelled.load(std::memory_order_acquire))
+                    mailbox->output.code=Code::Cancelled;
+                else if(std::this_thread::get_id()==owner)
+                    mailbox->output.code=Code::Invalid; // never fake asynchronous work on owner
+                else
+                    mailbox->output=work(capture,req,origin,job,revision,budget,limits);
+            }catch(const std::bad_alloc&){
+                mailbox->output=WorkerOutput{};mailbox->output.code=Code::Backpressure;
+            }catch(...){
+                mailbox->output=WorkerOutput{};mailbox->output.code=Code::Invalid;
+            }
+            if(mailbox->cancelled.load(std::memory_order_acquire)){
+                mailbox->output=WorkerOutput{};mailbox->output.code=Code::Cancelled;
             }
             mailbox->done.store(true,std::memory_order_release);
-        });
-        if(!queued){pending_.reset();return {Code::Backpressure,{}};}
+        };
+        pending_.emplace(std::move(next));
+        try{
+            if(!dispatch_(std::move(invoke))){pending_.reset();return {Code::Backpressure,{}};}
+        }catch(...){
+            // Dispatcher violated its accepted/not-accepted contract. It may
+            // have queued work; keep mailbox lifetime, prevent any publication.
+            mailbox->cancelled.store(true,std::memory_order_release);
+            poisoned_=true;return {Code::Poisoned,{}};
+        }
         return {Code::Pending,{}};
     }
     bool permitMatches(const j1::CommitPermit& permit,const j1::ContentLease& c)const noexcept{

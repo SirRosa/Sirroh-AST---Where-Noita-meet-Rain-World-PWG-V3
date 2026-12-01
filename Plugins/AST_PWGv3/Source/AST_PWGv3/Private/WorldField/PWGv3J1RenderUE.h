@@ -12,4 +12,10 @@ class UMaterialInterface;
 std::unique_ptr<pwg::field::a2::J1RenderOwner> MakePWGv3J1Renderer(
     AActor& Owner,UStaticMesh& Plane,UMaterialInterface& Material,double VisualY);
 pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher();
+namespace PWGv3J1UE {
+    // Loads the accepted A3 isolated material and engine plane before staging.
+    // Missing asset or anchor => null; no mock/fallback material.
+    std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner);
+    pwg::field::a2::J1FieldOwner::Dispatch CreateDispatcher();
+}
 #endif
