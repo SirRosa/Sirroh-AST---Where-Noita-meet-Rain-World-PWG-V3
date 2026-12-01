@@ -5,11 +5,12 @@
 #include <iostream>
 #include <functional>
 #include <thread>
+#include <stdexcept>
 using namespace d32;
 namespace j=pwg::j1;namespace f=pwg::field;namespace c=terrain::j3;
 using R=f::a2::J1RenderOwner;
 static int total=0,fail=0;
-static void check(const char* label,bool pass){++total;fail+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<"\n";}
+static void check(const char* label,bool pass){++total;fail+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<std::endl;if(!pass)throw std::runtime_error(label);}
 static Key k(uint64_t id){return {9,id};}
 static c::Roster roster={c::Participant{256,1,k(1),30,80,80},c::Participant{257,1,k(2),30,80,80}};
 struct Mock final:R::Backend{
@@ -79,7 +80,7 @@ struct Fixture {
         return done.committed&&done.stepped&&present();
     }
 };
-int main(){
+int run(){
     Fixture server,mirror;
     if(!server.init()){std::cerr<<"FAIL server init\n";return 2;}
     if(!mirror.init()){std::cerr<<"FAIL independent mirror init\n";return 2;}
@@ -142,3 +143,5 @@ int main(){
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
+
+int main(){try{return run();}catch(const std::exception& e){std::cerr<<"J3_CLIENT_ABORT "<<e.what()<<std::endl;return 1;}}
