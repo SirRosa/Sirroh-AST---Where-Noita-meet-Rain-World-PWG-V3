@@ -17,7 +17,7 @@ def validate_observation(o):
     p=o["pawns"][0]
     prefix=o["world"]+":PersistentLevel."
     req(p["class"]==P["pawnClass"] and p["path"].startswith(prefix) and p["authority"] is True and p["begunPlay"] is True and p["initialized"] is True,"actual original pawn")
-    req(p["controllerClass"]=="/Script/Engine.PlayerController" and p["controllerPath"].startswith(prefix) and p["controllerPawnPath"]==p["path"] and p["locallyControlled"] is True,"ordinary possession")
+    req(p["controllerClass"]==P["controllerClass"] and p["controllerPath"].startswith(prefix) and p["controllerPawnPath"]==p["path"] and p["locallyControlled"] is True,"ordinary possession")
     req(len(p["meshes"])==1,"unique skeletal component")
     m=p["meshes"][0]
     req(m["owner"]==p["path"] and m["path"].startswith(p["path"]+".") and m["class"]=="/Script/Engine.SkeletalMeshComponent" and m["registered"] is True and m["begunPlay"] is True,"actual mesh owner")

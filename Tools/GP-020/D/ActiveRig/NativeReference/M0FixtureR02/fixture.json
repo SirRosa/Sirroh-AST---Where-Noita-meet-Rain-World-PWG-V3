@@ -60,7 +60,8 @@
       0
     ],
     "orthoWidthCm": 650,
-    "autoActivate": "PLAYER0"
+    "autoActivate": "DISABLED_EXACT_CONTROLLER_VIEW_TARGET",
+    "tag": "GP020RigM0Camera"
   },
   "lights": [
     {
@@ -104,5 +105,6 @@
   "runtime": "PIE_STANDALONE_ONE_LOCAL_PLAYER",
   "noRuntimeSpawn": true,
   "noInput": true,
-  "noPhysicsMutation": true
+  "noPhysicsMutation": true,
+  "controllerClass": "/Script/GP020Measurement.GP020RigM0PlayerController"
 }

@@ -10,7 +10,7 @@ def example():
     mesh["class"]="/Script/Engine.SkeletalMeshComponent"
     return {"schema":"GP020-RIG-M0-R02-observed-v1","world":world,"role":"authority_sp","netMode":"NM_Standalone","gameMode":p["gameMode"],"gameInstance":p["gameInstance"],
             "observationSource":"INDEPENDENT_ACTOR_ENUMERATION","placedPawnCount":0,"originalClassCount":1,
-            "pawns":[{"class":p["pawnClass"],"path":pawn,"authority":True,"begunPlay":True,"initialized":True,"controllerClass":"/Script/Engine.PlayerController","controllerPath":world+":PersistentLevel.PlayerController_0","controllerPawnPath":pawn,"locallyControlled":True,"locationCm":[0,0,105],"hiddenInGame":False,"meshes":[mesh]}],
+            "pawns":[{"class":p["pawnClass"],"path":pawn,"authority":True,"begunPlay":True,"initialized":True,"controllerClass":p["controllerClass"],"controllerPath":world+":PersistentLevel.PlayerController_0","controllerPawnPath":pawn,"locallyControlled":True,"locationCm":[0,0,105],"hiddenInGame":False,"meshes":[mesh]}],
             "visual":{"actors":[{"label":x} for x in p["expectedActors"]],"viewTargetLabel":p["camera"]["label"],"backgroundNoncolliding":True,"floorCollision":True,"bothLightsEnabledPositiveIntensity":True,"pawnBoundsInViewport":True}}
 class Contract(unittest.TestCase):
     def test_exact_identity_positive_is_not_visual_or_solver_pass(self):
@@ -24,7 +24,7 @@ class Contract(unittest.TestCase):
             x=example();x[k]=v
             with self.assertRaises(ValueError):c.validate_observation(x)
     def test_wrong_actor_or_incomplete_init(self):
-        for k,v in (("class","/Script/Engine.DefaultPawn"),("controllerPawnPath","foreign"),("initialized",False),("begunPlay",False)):
+        for k,v in (("class","/Script/Engine.DefaultPawn"),("controllerClass","/Script/Engine.PlayerController"),("controllerPawnPath","foreign"),("initialized",False),("begunPlay",False)):
             x=example();x["pawns"][0][k]=v
             with self.assertRaises(ValueError):c.validate_observation(x)
     def test_wrong_mesh_or_lineage(self):
@@ -43,6 +43,8 @@ class Contract(unittest.TestCase):
         self.assertEqual(p["floor"]["location"][2]+p["floor"]["sizeCm"][2]/2,0)
         self.assertGreater(p["playerStart"]["location"][2],86)
         self.assertFalse(p["background"]["collision"]);self.assertEqual(len(p["lights"]),2)
+        self.assertEqual(p["camera"]["tag"],"GP020RigM0Camera")
+        self.assertEqual(p["camera"]["autoActivate"],"DISABLED_EXACT_CONTROLLER_VIEW_TARGET")
         src=(HERE/"create_rig_fixture.py").read_text(encoding="utf-8");ast.parse(src)
         self.assertNotIn("spawn_actor_from_class(u.Pawn",src);self.assertNotIn("spawn_actor_from_class(pawn",src)
         m=json.loads((HERE/"peer-patch.json").read_text());self.assertEqual(len(m["patches"]),4);self.assertEqual(m["scope"],"REVIEW_ONLY_NOT_RUNTIME")
