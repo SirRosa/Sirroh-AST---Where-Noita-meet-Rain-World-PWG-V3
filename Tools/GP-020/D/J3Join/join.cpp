@@ -746,13 +746,13 @@ static void nativeJoinOwner(){
     check("independent dormant client stages and displays exact canonical snapshot",
           decoded.value&&receiptBytes&&joining.stage(decoded.value,*receiptBytes,actualWorld,witness,pair)==j::Code::Pending&&
           joining.pump(actualWorld,witness,pair)==j::Code::Pending&&joining.pump(actualWorld,witness,pair)==j::Code::Ok&&
-          joining.presentationReady(actualWorld,actualWorld,witness,pair)&&joining.bound()->id==expected->bound->id);
+          joining.presentationReady(actualWorld,witness,pair)&&joining.bound()->id==expected->bound->id);
     check("new authentic NP frame may arrive while server member still dormant",f.step(2));
     auto dormantFrame=f.runtime->capture(live(f,pair),p.player);
     auto dormantBytes=dormantFrame?wire::encode(*dormantFrame):std::nullopt;
     check("display and genuine dormant NP receipt cannot open gameplay",
           dormantBytes&&!joining.alignAuthority(*dormantBytes,actualWorld,witness,pair)&&!joining.interactive(actualWorld,witness,pair)&&
-          !joining.gameplay(actualWorld,actualWorld,witness,pair)&&!joining.advance({p.capsule,100,0,true},actualWorld,actualWorld,witness,pair));
+          !joining.gameplay(actualWorld,witness,pair)&&!joining.advance({p.capsule,100,0,true},actualWorld,witness,pair));
     check("stale receipt denied; exact owner ACK activates existing physics only",
           !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
           !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(39))&&
@@ -769,10 +769,10 @@ static void nativeJoinOwner(){
     auto staleFloor=activeWitness;staleFloor.remoteActivationFrame--;
     check("activation frame is actual finalization boundary and independently witnessed",
           activeProjection->activationFrame==f.clock->tick()&&activeProjection->activationFrame==dormantFrame->seed.frame&&
-          !joining.activate(*activation,actualWorld,staleFloor,pair)&&joining.activate(*activation,actualWorld,actualWorld,activeWitness,pair));
+          !joining.activate(*activation,actualWorld,staleFloor,pair)&&joining.activate(*activation,actualWorld,activeWitness,pair));
     check("active roster alone and pre-activation NP frame cannot open gameplay",
           !joining.interactive(actualWorld,activeWitness,pair)&&!joining.alignAuthority(*dormantBytes,actualWorld,activeWitness,pair)&&
-          !joining.advance({p.capsule,100,0,true},actualWorld,actualWorld,activeWitness,pair)&&!joining.activate(*activation,actualWorld,actualWorld,activeWitness,pair));
+          !joining.advance({p.capsule,100,0,true},actualWorld,activeWitness,pair)&&!joining.activate(*activation,actualWorld,activeWitness,pair));
     check("real common frame strictly after finalization",f.step(1));
     auto freshFrame=f.runtime->capture(live(f,pair),p.player);
     auto freshBytes=freshFrame?wire::encode(*freshFrame):std::nullopt;
@@ -781,15 +781,15 @@ static void nativeJoinOwner(){
           joining.gameplay(actualWorld,activeWitness,pair)->frame==freshFrame->seed.frame&&
           !joining.restore(dormantFrame->seed.frame,dormantFrame->geometry,actualWorld,activeWitness,pair)&&
           !joining.confirmExact(*dormantBytes,actualWorld,activeWitness,pair)&&!joining.alignExact(*dormantBytes,actualWorld,activeWitness,pair)&&
-          joining.advance({p.capsule,0,0,false},actualWorld,actualWorld,activeWitness,pair));
+          joining.advance({p.capsule,0,0,false},actualWorld,activeWitness,pair));
     activeWitness.remote.pawn={83};
     check("changed actual actor cannot inherit existing pinned replica despite matching binding tuple",
           activeWitness.matches(*activeProjection)&&!witness.acceptsActivation(*dormantProjection,*activeProjection,activeWitness)&&
-          !joining.interactive(actualWorld,actualWorld,activeWitness,pair)&&!joining.advance({p.capsule,0,0,false},actualWorld,actualWorld,activeWitness,pair));
+          !joining.interactive(actualWorld,activeWitness,pair)&&!joining.advance({p.capsule,0,0,false},actualWorld,activeWitness,pair));
     activeWitness.remote.pawn=next.pawn;
     check("observed actor replacement is terminal even if old exact actor reappears",
           !joining.interactive(actualWorld,activeWitness,pair)&&!joining.alignAuthority(*freshBytes,actualWorld,activeWitness,pair)&&
-          !joining.advance({p.capsule,0,0,false},actualWorld,actualWorld,activeWitness,pair));
+          !joining.advance({p.capsule,0,0,false},actualWorld,activeWitness,pair));
     joining.closeMembership();
     const auto id=owner.gameplayIdentity(res->connection,next,h);
     check("logical identity stable, exact successor native key and generation active",
