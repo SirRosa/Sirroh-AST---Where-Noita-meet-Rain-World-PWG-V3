@@ -105,14 +105,17 @@ public:
     // across a step. Ordinary native join still rejects chains. Successful
     // callers must complete a coherent membership/NP handoff before exposing
     // gameplay; existing production fixed-member gates deliberately stay shut.
-    static JoinResult admitNativeBoundary(Membership& membership,JointRuntime& runtime,Coordinator& clock,
+    static JoinResult admitNativeBoundary(Membership& membership,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
             topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a,
             std::vector<Event>& events){
-        if(!verify(membership,runtime,clock,std::move(registry),expected,incoming,a))return JoinResult::Rejected;
+        if(&removal.runtime_!=&runtime||!verify(membership,runtime,clock,registry,expected,incoming,a)||
+           !removal.reserveJoin(incoming,std::move(registry)))return JoinResult::Rejected;
         const auto* w=runtime.authorityWorld();
         if(!w)return JoinResult::Rejected;
         TerrainJoinPermit permit(*w,expected.frame,expected.revision,expected.high,a);
-        if(!clock.join(a,events,&permit))return clock.healthy()?JoinResult::NativeRejected:JoinResult::Poisoned;
+        if(!clock.join(a,events,&permit)){
+            removal.joining_.reset();return clock.healthy()?JoinResult::NativeRejected:JoinResult::Poisoned;
+        }
         if(!w->bindingValid(a.key)||w->valid(membership.remote().capsule)||w->tick()!=expected.frame||
            w->rev()<=expected.revision||w->highWater()!=a.key.id||runtime.bundle()->bound!=expected.bound){
             runtime.stop();return JoinResult::Poisoned;
