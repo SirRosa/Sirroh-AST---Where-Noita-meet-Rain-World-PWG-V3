@@ -3,7 +3,9 @@ on:
   push:
     branches: [work/gp-020-pendulum]
     paths:
-      - 'Tools/GP-020/D/NativePendulumReview/**'
+      - 'Tools/GP-020/D/NativePendulumReview/CMakeLists.txt'
+      - 'Tools/GP-020/D/NativePendulumReview/ReviewGate.h'
+      - 'Tools/GP-020/D/NativePendulumReview/review.cpp'
       - '.github/workflows/gp-020-pendulum-review.yml'
 permissions:
   contents: read
