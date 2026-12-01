@@ -6,9 +6,11 @@
 #include "Integration/GP020GP030J1.h"
 #include "../GP020Wire/TopologyWire32.h"
 
+namespace d32::terrain::j3 { template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease> class ReplicaDomain; }
 namespace pwg::j1 {
 class CoordinatorAccess final {
     friend class d32::terrain::JointBoundary;
+    template<class,class,class> friend class d32::terrain::j3::ReplicaDomain;
     static CommitPermit permit(ActivationId id,Root old,uint64_t serial){return CommitPermit(std::move(id),std::move(old),serial);}
     static ReadySet ready(BoundLease b,RenderReceipt r,PhysicsReceipt p,TraversalReceipt t){
         return ReadySet(std::move(b),std::move(r),std::move(p),std::move(t));
