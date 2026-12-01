@@ -1,0 +1,81 @@
+{
+  "schema": "GP-020-RIG-GETUP-wip-v1",
+  "status": "WIP_DO_NOT_IMPORT",
+  "acceptedDelivery": "29082839da672ab011b15d704e56eaeb4b4a712b",
+  "acceptedImportManifest": "Docs/Stages/GP-020/Tasks/GP-020-RIG/ImportManifest.json",
+  "backupRef": "backup/gp-020-rig-getup-29082839",
+  "experimentalSource": "b28fc14c3d18495892e71657700227dbe7f2739d",
+  "experimentalTree": "d93e1794a64ec8f5928204000ba1e87871b63fa2",
+  "decisionBlob": "162c52e72b74574022296c27671db55a84cc6698",
+  "delta": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+      "preimage": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "experimentalBlob": "8a83c6428f12b9ed2a19fd473370ff26785ff638",
+      "disposition": "DO_NOT_IMPORT — not accepted get-up implementation"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "preimage": "7facd5fd6399c22b12e1091a508d0790c1bb3c3e",
+      "experimentalBlob": "35c53eafd567633f0766ec1504b6a3216a2cd52c",
+      "disposition": "DO_NOT_IMPORT — not accepted get-up implementation"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "preimage": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "experimentalBlob": "176c0c4332550c7149cb9fbc6fb713a3d5802c23",
+      "disposition": "DO_NOT_IMPORT — not accepted get-up implementation"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/CMakeLists.txt",
+      "preimage": "d85dbc13b76264618883320e43910fe612896376",
+      "experimentalBlob": "930a3b5995922ab4330079a351a70c647301847a",
+      "disposition": "DO_NOT_IMPORT — not accepted get-up implementation"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/getup.cpp",
+      "preimage": null,
+      "experimentalBlob": "74f0b81f3706bb9cb81b088a0db8a0fe8c769ad7",
+      "disposition": "DO_NOT_IMPORT — not accepted get-up implementation"
+    }
+  ],
+  "ci": [
+    {
+      "commit": "fb3ff86f8c068258c45f89db522c38bf46fac2ac",
+      "run": 46608751926,
+      "linux": 142508200929,
+      "windows": 142508200329,
+      "trialsPerPlatform": 2475,
+      "profile": "exact original fallen three-link, ordinary envelope",
+      "result": "GETUP_FAIL; accepted regressions 90/90 each"
+    },
+    {
+      "commit": "0544a1bc7d23976da9bf46322137d6c4fa670fac",
+      "run": 46609101472,
+      "linux": 142509405132,
+      "windows": 142509404334,
+      "trialsPerPlatform": 4824,
+      "profile": "exact original fallen three-link, short increased experimental torque/work envelope",
+      "result": "GETUP_FAIL; accepted regressions 90/90 each"
+    },
+    {
+      "commit": "542bb4c7b8d5ad7814118a32c900647a1387e504",
+      "run": 46609563842,
+      "linux": 142510984579,
+      "windows": 142510984254,
+      "trialsPerPlatform": 4806,
+      "profile": "opt-in shank/thigh/trunk with knee/hip 2.35 rad native limits, actual separate fall in same canonical fixture",
+      "result": "GETUP_FAIL; accepted regressions 90/90 each"
+    },
+    {
+      "commit": "b28fc14c3d18495892e71657700227dbe7f2739d",
+      "run": 46609994985,
+      "linux": 142512444236,
+      "windows": 142512443887,
+      "trialsPerPlatform": 1692,
+      "profile": "actual near-upright torso sequence plus targeted extension/settle, same fixed torque envelope",
+      "result": "GETUP_FAIL; accepted regressions 90/90 each"
+    }
+  ],
+  "localSlots": "DENIED/UNUSED"
+}
