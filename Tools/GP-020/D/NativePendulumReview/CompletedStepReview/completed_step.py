@@ -1,0 +1,135 @@
+"""Portable verification of a proposed source-backed single-integration Chaos
+clock observer. Does not observe physics, register native delegates, run UE or
+grant force-free calibration. Synthetic records are not native evidence.
+"""
+import json
+import math
+import re
+
+SCHEMA="GP020.CompletedStepReview.v1"
+SOURCE="fd4babbb48126a16336de46900845f70f8530acc3afa210117f658252e765525"
+EVOLUTION="c4095c6681f4480a1141de4e05a692a3977b5445e64608d9d7eb0bf3d301e42a"
+PHASES=("PRE_SIMULATE","PRE_INTEGRATE","POST_INTEGRATE","POST_SOLVE","PRE_BUFFER","POST_ADVANCE")
+ROLES=("rod","payload")
+MAX_UPDATES=4096
+MAX_BYTES=16*1024*1024
+TOKEN=re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+def require(ok,why):
+    if not ok:
+        raise ValueError(why)
+def finite(v):
+    return type(v) in (float,int) and math.isfinite(v)
+def integer(v):
+    return type(v) is int and 0<=v<=2147483647
+def near(a,b):
+    # FReal is represented as double in this proposed schema; source and
+    # actual native serialization precision must be proved separately.
+    # No tolerance in interval coverage inequality or settings equality.
+    return finite(a) and finite(b) and abs(a-b)<=max(1e-12,8*math.ulp(float(a)),8*math.ulp(float(b)))
+def vector(v):
+    return type(v) is list and len(v)==3 and all(finite(x) for x in v)
+def token(v):
+    return type(v) is str and TOKEN.fullmatch(v) is not None
+def strict_load(raw):
+    require(type(raw) in (str,bytes),"raw observer packet")
+    if type(raw) is str:raw=raw.encode("utf-8")
+    require(len(raw)<=MAX_BYTES,"observer byte cap")
+    def pairs(xs):
+        d={}
+        for k,v in xs:
+            require(k not in d,"duplicate JSON key")
+            d[k]=v
+        return d
+    def constant(x):raise ValueError("nonfinite JSON constant")
+    p=json.loads(raw,object_pairs_hook=pairs,parse_constant=constant)
+    require(type(p) is dict,"observer object")
+    return p
+def body_read(event,expected_ids):
+    bodies=event.get("bodies")
+    require(type(bodies) is list and len(bodies)==2,"actual paired PT body count")
+    result={}
+    for x in bodies:
+        require(type(x) is dict and x.get("role") in ROLES and x["role"] not in result,"unique exact role")
+        role=x["role"]
+        require(x.get("body_token")==expected_ids[role],"body incarnation mismatch")
+        require(x.get("valid") is True and x.get("original_owner_verified") is True and x.get("same_solver_verified") is True,"body lifetime/owner unproved")
+        require(x.get("state")=="DYNAMIC" and x.get("disabled") is False,"body not active dynamic")
+        require(vector(x.get("v_cm_s")) and vector(x.get("w_rad_s")),"invalid PT velocity")
+        result[role]=(x["v_cm_s"],x["w_rad_s"])
+    return result
+
+def validate(raw,expected):
+    """Expected identity must be independently attested by a future Tester,
+    not copied from the packet. Even a valid packet proves only interval math
+    under its source/observer assumptions, never authenticity or isolation.
+    """
+    p=strict_load(raw)
+    require(p.get("schema")==SCHEMA and p.get("engine_cl")==56057345 and p.get("solver_source_sha256")==SOURCE
+            and p.get("evolution_source_sha256")==EVOLUTION,"exact source/layout")
+    require(set(expected)=={"run","nonce","world","solver_token","body_tokens"},"independent expected identity")
+    for k in ("run","nonce","solver_token"):
+        require(token(expected[k]) and p.get(k)==expected[k],"observer identity "+k)
+    world=expected["world"]
+    require(type(world) is str and re.fullmatch(r"/Game/__PWGv3_Tester01_B001/UEDPIE_[0-9]{1,4}_L_NativeReference\.L_NativeReference",world)
+            and p.get("world")==world and p.get("role")=="authority_sp","exact neutral standalone world")
+    ids=expected["body_tokens"]
+    require(type(ids) is dict and set(ids)==set(ROLES) and all(token(x) for x in ids.values()) and len(set(ids.values()))==2,"independent distinct body tokens")
+    require(p.get("body_tokens")==ids,"packet body identity")
+    require(p.get("observation_only") is True and p.get("source_phase")=="PT_POST_ADVANCE_BUFFERED"
+            and p.get("force_free_proven") is False and p.get("admission") is False,"clock only, not calibration")
+    require(type(p.get("dropped_events")) is int and p["dropped_events"]==0 and p.get("overflow") is False
+            and p.get("teardown_invalidated") is False and p.get("settings_change_observed") is False,"loss or lifecycle")
+    updates=p.get("updates")
+    require(type(updates) is list and 1<=len(updates)<=MAX_UPDATES,"bounded complete update segment")
+    next_sequence=None;prev_frame=None;prev_end=None;stable_settings=None
+    samples=[];elapsed=0.
+    for u in updates:
+        require(type(u) is dict and integer(u.get("sequence")),"update sequence")
+        seq=u["sequence"]
+        if next_sequence is not None:require(seq==next_sequence,"skipped/duplicate update")
+        next_sequence=seq+1
+        events=u.get("events")
+        # No cherry picking substeps. Each expected callback must have occurred
+        # exactly once in order, and the final native buffer event observed.
+        require(type(events) is list and len(events)==len(PHASES) and
+                all(type(x) is dict for x in events) and tuple(x.get("phase") for x in events)==PHASES,
+                "not exactly one ordered completed integration")
+        begin=events[0];end=events[-1]
+        f=begin.get("frame");t=begin.get("time_s");dt=begin.get("outer_dt_s")
+        require(integer(f) and f<2147483647 and finite(t) and t>=0 and finite(dt) and dt>0,"invalid begin/frame/dt")
+        mn=begin.get("min_dt_s");mx=begin.get("max_dt_s");steps=begin.get("max_substeps")
+        require(finite(mn) and mn>=0 and finite(mx) and type(steps) is int and steps>=1,"invalid source settings")
+        settings=(mn,mx,steps)
+        if stable_settings is None:stable_settings=settings
+        require(settings==stable_settings,"changed settings within segment")
+        # Source local loop: TimeRemaining > MinDeltaTime, DeltaTime=min
+        # (TimeRemaining,MaxDeltaTime) when positive max. If max is positive
+        # and outer dt exceeds it, a single observed callback does NOT prove
+        # full coverage: could be clipped or a small dropped remainder.
+        require(dt>mn and (mx<=0 or dt<=mx),"outer interval not one full executed integration")
+        if prev_frame is not None:
+            require(f==prev_frame+1 and near(t,prev_end),"noncontiguous solver frame/time")
+        t_end=end.get("time_s")
+        require(finite(t_end) and t_end>t and near(t_end,t+dt),"completed solver time mismatch")
+        for i,event in enumerate(events):
+            require(event.get("solver_token")==expected["solver_token"] and event.get("resim") is False,"wrong solver or resim")
+            require(type(event.get("outer_dt_s")) in (float,int) and event["outer_dt_s"]==dt,"outer dt drift")
+            require(finite(event.get("min_dt_s")) and finite(event.get("max_dt_s")) and
+                    type(event.get("max_substeps")) is int and
+                    (event["min_dt_s"],event["max_dt_s"],event["max_substeps"])==settings,"phase settings drift")
+            require(integer(event.get("frame")) and event["frame"]==(f if i<4 else f+1),"callback frame phase")
+            require(near(event.get("time_s"),t if i<4 else t_end),"callback time phase")
+        # PRE_BUFFER and POST_ADVANCE bracket result buffering. Identical
+        # PT velocities/identity are required, not external interpolated values.
+        pre=body_read(events[-2],ids);post=body_read(end,ids)
+        require(pre==post,"body velocity changed during result buffering")
+        elapsed+=float(dt)
+        samples.append({"sequence":seq,"startFrame":f,"endFrame":f+1,"startSolverTimeS":t,"endSolverTimeS":t_end,
+                        "executedDtS":dt,"elapsedIntegrationS":elapsed,
+                        "bodyVelocities":{role:{"linearCmS":post[role][0],"angularRadS":post[role][1]} for role in ROLES}})
+        prev_frame=f;prev_end=t_end
+    return {"status":"SOURCE_CONDITIONED_SINGLE_INTEGRATION_INTERVALS_ONLY","samples":samples,
+            "completedIntervals":len(samples),"elapsedIntegrationS":elapsed,
+            "nativeAttestationVerified":False,"forceFreeProven":False,"isolationProven":False,
+            "calibratedDamping":None,"admission":False}
