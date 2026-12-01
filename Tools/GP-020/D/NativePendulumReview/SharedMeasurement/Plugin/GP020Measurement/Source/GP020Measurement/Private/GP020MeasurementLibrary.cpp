@@ -196,7 +196,7 @@ struct Slot
     FBodyInstance* Root=nullptr;
     FPhysicsActorHandle Handle=nullptr;
     bool bRequired=false;
-    FString HandleId, SetupPath, ProfileName;
+    FString HandleId, SetupPath, ProfileName, PhysicalGap;
     bool bReadPhysical=true;
 };
 bool AddSlot(TArray<Slot>& Slots,UPrimitiveComponent* C,FName Bone,const FString& Id,bool bRequired,Capture& Out)
@@ -211,7 +211,7 @@ bool AddSlot(TArray<Slot>& Slots,UPrimitiveComponent* C,FName Bone,const FString
     if(X.Root) X.Handle=X.Root->GetPhysicsActor();
     // Reject invalid original-to-root resolution; never follow an arbitrary
     // external weld chain or use an unresolved handle as a physical measurement.
-    if(X.Root&&X.Root->WeldParent){Out.Gap(TEXT("NESTED_WELD_UNRESOLVED:")+Id);X.bReadPhysical=false;}
+    if(X.Root&&X.Root->WeldParent){Out.Gap(TEXT("NESTED_WELD_UNRESOLVED:")+Id);X.bReadPhysical=false;X.PhysicalGap=TEXT("NESTED_WELD_UNRESOLVED");}
     // BodySetup lookup acquires FGCScopeGuard, so do not call it under scene read.
     if(X.Original){X.SetupPath=Path(X.Original->GetBodySetup());X.ProfileName=X.Original->GetCollisionProfileName().ToString();}
     Slots.Add(X);return true;
@@ -270,7 +270,7 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
     R->SetStringField(TEXT("snapshot_handle_id"),X.HandleId);
     if(!X.bReadPhysical||!X.Original||X.Original!=X.Root||X.Original->OwnerComponent.Get()!=X.Component)
     {
-        R->SetStringField(TEXT("measurement_gap"),TEXT("ALIASED_OR_WELDED_NOT_INDEPENDENT"));
+        R->SetStringField(TEXT("measurement_gap"),X.PhysicalGap.IsEmpty()?FString(TEXT("ALIASED_OR_WELDED_NOT_INDEPENDENT")):X.PhysicalGap);
         Out.Bodies.Add(O(R));return;
     }
     const auto H=X.Handle;
@@ -318,11 +318,16 @@ void ReadBody(const Slot& X,const TArray<Slot>& Slots,Capture& Out)
         J Q=Obj();
         Q->SetNumberField(TEXT("index"),Index);
         Q->SetStringField(TEXT("actual_actor_id"),X.HandleId);
+        // Validate native shape before owner lookup can dereference it.
+        if(!Shape.IsValid()||Shape.ActorRef!=H)
+        {
+            Q->SetStringField(TEXT("original_body_id"),TEXT(""));
+            Out.Gap(TEXT("NULL_OR_WRONG_SHAPE_ACTOR:")+X.Id);ShapeRows.Add(O(Q));continue;
+        }
         const FBodyInstance* Original=X.Root->GetOriginalBodyInstance(Shape);
         const FString Id=OriginalId(Slots,Original);
         Q->SetStringField(TEXT("original_body_id"),Id);
         if(Id.IsEmpty()||!Original)Out.Gap(TEXT("UNKNOWN_SHAPE_OWNER:")+X.Id);
-        if(!Shape.IsValid()||Shape.ActorRef!=H){Out.Gap(TEXT("NULL_OR_WRONG_SHAPE_ACTOR:")+X.Id);ShapeRows.Add(O(Q));continue;}
         const auto Combined=FPhysicsInterface::GetCombinedShapeFilterData(Shape);
         const auto& Filter=Combined.GetShapeFilterData();
         Q->SetBoolField(TEXT("filter_valid"),Filter.IsValid());
@@ -395,8 +400,10 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
     {Out.Gap(TEXT("DIFFERENT_PHYSICS_SCENE:")+X.Id);return;}
     TMap<FPhysicsActorHandle,FString> HandleIds;
     TMap<FPhysicsActorHandle,const FBodyInstance*> HandleOwners;
+    TMap<FPhysicsActorHandle,int32> HandleCount;
     for(Slot& X:Slots)if(X.Handle)
     {
+        ++HandleCount.FindOrAdd(X.Handle);
         if(const FString* Existing=HandleIds.Find(X.Handle))
         {
             X.HandleId=*Existing;
@@ -411,6 +418,9 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
             HandleIds.Add(X.Handle,X.HandleId);HandleOwners.Add(X.Handle,X.Root);
         }
     }
+    // Suppress independent numerical measurements on ALL slots sharing a handle.
+    for(Slot& X:Slots)if(X.Handle&&HandleCount.FindRef(X.Handle)>1)
+    { X.bReadPhysical=false; X.PhysicalGap=TEXT("ALIASED_OR_WELDED_NOT_INDEPENDENT");Out.Gap(TEXT("SHARED_ACTUAL_HANDLE:")+X.Id); }
     const bool bLocked=FPhysicsCommand::ExecuteRead(W->GetPhysicsScene(),[&]()
     {
         for(const Slot& X:Slots)ReadBody(X,Slots,Out);
@@ -516,6 +526,33 @@ constexpr const TCHAR* Bones[]={TEXT("neck_02"),TEXT("pelvis"),TEXT("spine_01"),
  TEXT("spine_04"),TEXT("spine_05"),TEXT("clavicle_l"),TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),
  TEXT("clavicle_r"),TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r"),TEXT("neck_01"),TEXT("head"),
  TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l"),TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r")};
+const TCHAR* ExpectedRigSetup(FName Bone)
+{
+    if(Bone==FName(TEXT("neck_02")))return TEXT("SkeletalBodySetup_0");
+    if(Bone==FName(TEXT("pelvis")))return TEXT("SkeletalBodySetup_18");
+    if(Bone==FName(TEXT("spine_01")))return TEXT("SkeletalBodySetup_19");
+    if(Bone==FName(TEXT("spine_02")))return TEXT("SkeletalBodySetup_20");
+    if(Bone==FName(TEXT("spine_03")))return TEXT("SkeletalBodySetup_21");
+    if(Bone==FName(TEXT("spine_04")))return TEXT("SkeletalBodySetup_39");
+    if(Bone==FName(TEXT("spine_05")))return TEXT("SkeletalBodySetup_40");
+    if(Bone==FName(TEXT("clavicle_l")))return TEXT("SkeletalBodySetup_41");
+    if(Bone==FName(TEXT("upperarm_l")))return TEXT("SkeletalBodySetup_42");
+    if(Bone==FName(TEXT("lowerarm_l")))return TEXT("SkeletalBodySetup_43");
+    if(Bone==FName(TEXT("hand_l")))return TEXT("SkeletalBodySetup_44");
+    if(Bone==FName(TEXT("clavicle_r")))return TEXT("SkeletalBodySetup_45");
+    if(Bone==FName(TEXT("upperarm_r")))return TEXT("SkeletalBodySetup_46");
+    if(Bone==FName(TEXT("lowerarm_r")))return TEXT("SkeletalBodySetup_47");
+    if(Bone==FName(TEXT("hand_r")))return TEXT("SkeletalBodySetup_48");
+    if(Bone==FName(TEXT("neck_01")))return TEXT("SkeletalBodySetup_49");
+    if(Bone==FName(TEXT("head")))return TEXT("SkeletalBodySetup_50");
+    if(Bone==FName(TEXT("thigh_l")))return TEXT("SkeletalBodySetup_51");
+    if(Bone==FName(TEXT("calf_l")))return TEXT("SkeletalBodySetup_52");
+    if(Bone==FName(TEXT("foot_l")))return TEXT("SkeletalBodySetup_53");
+    if(Bone==FName(TEXT("thigh_r")))return TEXT("SkeletalBodySetup_54");
+    if(Bone==FName(TEXT("calf_r")))return TEXT("SkeletalBodySetup_55");
+    if(Bone==FName(TEXT("foot_r")))return TEXT("SkeletalBodySetup_56");
+    return nullptr;
+}
 struct JointKey { const TCHAR* Template; const TCHAR* Child; const TCHAR* Parent; const TCHAR* Name; };
 constexpr JointKey RigJoints[]={
  {TEXT("PhysicsConstraintTemplate_0"),TEXT("neck_02"),TEXT("neck_01"),TEXT("UserConstraint")},
@@ -692,7 +729,15 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
         if(Index<0||Index>=23||Indices.Contains(Index)||RenderIndex<0||!AddSlot(Slots,Mesh,Key,Bone,true,Out))
         {Out.Gap(TEXT("RIG_BONE_IDENTITY"));return Out.Finish();}
         Indices.Add(Index);
-        if(Slots.Last().SetupPath.IsEmpty()||!IsValid(Asset->SkeletalBodySetups[Index])||Slots.Last().SetupPath!=Path(Asset->SkeletalBodySetups[Index]))Out.Gap(TEXT("RIG_BODY_SETUP_IDENTITY"));
+        const TCHAR* ExpectedSetup=ExpectedRigSetup(Key);
+        if(!ExpectedSetup||!IsValid(Asset->SkeletalBodySetups[Index])||
+           Asset->SkeletalBodySetups[Index]->GetFName()!=FName(ExpectedSetup)||
+           Slots.Last().SetupPath!=Path(Asset->SkeletalBodySetups[Index])||
+           Slots.Last().SetupPath!=Path(Asset)+TEXT(":")+ExpectedSetup)
+        {
+            Out.Gap(FString(TEXT("RIG_BODY_SETUP_IDENTITY:"))+Bone);
+            Slots.Last().bReadPhysical=false;Slots.Last().PhysicalGap=TEXT("RIG_BODY_SETUP_IDENTITY");
+        }
         J R=Obj();R->SetStringField(TEXT("bone"),Bone);Transform(R,TEXT("rendered_world"),Mesh->GetBoneTransform(RenderIndex));Pose.Add(O(R));
     }
     Out.Root->SetArrayField(TEXT("rendered_pose"),Pose);
