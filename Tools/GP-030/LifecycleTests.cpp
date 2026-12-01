@@ -1,4 +1,5 @@
 #include "WorldField/LifecycleA2.h"
+#include "WorldField/RasterA2.h"
 #include <cstdlib>
 #include <iostream>
 using namespace pwg::field;
@@ -132,4 +133,23 @@ static void budgets(){
     w.reset();CHECK(empty->complete({gen,BuildError::None,chunk(*r,s,42),{}})==Code::Stale);
     CHECK(empty->read()->chunks().at(s.key)->at(0,0)==7);
 }
-int main(){lifecycle();jobs();budgets();std::cout<<"PASS "<<checks<<" lifecycle checks\n";}
+static void rasterFixture(){
+    auto r=registry();auto cs=grid(*r);
+    auto make=[&](Key k,uint16_t x,MaterialId id){
+        auto cells=std::vector<MaterialId>(16);cells[4+x]=id;
+        cs[k]=Chunk::create({k,1,1},4,std::move(cells),*r);
+    };
+    make({-1,0},3,7);make({0,0},0,42);
+    auto owner=Lifecycle::create(cfg(),r,std::move(cs));CHECK(owner);
+    deriveCommit(*owner,{-1,0},1);deriveCommit(*owner,{0,0},2);
+    auto root=owner->read();a1::Origin origin{{0,0},1,2};
+    auto left=a1::render(root,{-1,0},origin,1,16,3),right=a1::render(root,{0,0},origin,1,16,3);
+    CHECK(left.value&&right.value&&left.value->localX==-4&&right.value->localX==0);
+    std::vector<Tint> palette{{42,{43,91,137,255}},{7,{48,58,66,255}}};
+    auto a=raster(*left.value,palette,16),b=raster(*right.value,palette,16);
+    CHECK(a.value&&b.value&&a.value->at(11).r==66&&b.value->at(8).r==137);
+    CHECK(a.value->at(0).a==0&&b.value->at(0).a==0);
+    CHECK(raster(*left.value,palette,15).error==a1::Error::Bounds);
+    CHECK(raster(*left.value,{{42,{1,2,3,255}}},16).error==a1::Error::Invalid);
+}
+int main(){lifecycle();jobs();budgets();rasterFixture();std::cout<<"PASS "<<checks<<" lifecycle checks\n";}
