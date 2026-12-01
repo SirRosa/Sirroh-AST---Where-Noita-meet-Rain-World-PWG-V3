@@ -1,0 +1,194 @@
+{
+  "schema": "GP-020-RIG-GETUP-wip-v3",
+  "status": "WIP_DO_NOT_IMPORT",
+  "acceptedDelivery": "29082839da672ab011b15d704e56eaeb4b4a712b",
+  "acceptedImportManifest": "Docs/Stages/GP-020/Tasks/GP-020-RIG/ImportManifest.json",
+  "priorCheckpoint": "ca930b3882479dbc06e8bb00897d31251c03a0c2",
+  "backupRefs": [
+    "backup/gp-020-rig-getup-29082839",
+    "backup/gp-020-rig-support-bcb16c3f",
+    "backup/gp-020-rig-balance-ca930b38"
+  ],
+  "experimentalSource": "f63b6d6b6886cc6f71d3472b127d0c2c026e1287",
+  "experimentalTree": "bae2a00595f0dd4e4c6e8ba485ef540fac1a7f0e",
+  "decisionBlob": "162c52e72b74574022296c27671db55a84cc6698",
+  "delta": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+      "preimage": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "experimentalBlob": "8a83c6428f12b9ed2a19fd473370ff26785ff638",
+      "disposition": "DO_NOT_IMPORT — no complete physical get-up"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "preimage": "7facd5fd6399c22b12e1091a508d0790c1bb3c3e",
+      "experimentalBlob": "ceb0d2af6c0fb50da38df9d0a65212596e699eca",
+      "disposition": "DO_NOT_IMPORT — no complete physical get-up"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "preimage": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "experimentalBlob": "2a717ed5d783812021388a36648eade60ccc2fa5",
+      "disposition": "DO_NOT_IMPORT — no complete physical get-up"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/SupportRig32.h",
+      "preimage": null,
+      "experimentalBlob": "c1acca97b6114258fc2b5aa6f654bb6f09b94223",
+      "disposition": "DO_NOT_IMPORT — no complete physical get-up"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/CMakeLists.txt",
+      "preimage": "d85dbc13b76264618883320e43910fe612896376",
+      "experimentalBlob": "930a3b5995922ab4330079a351a70c647301847a",
+      "disposition": "DO_NOT_IMPORT — no complete physical get-up"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/getup.cpp",
+      "preimage": null,
+      "experimentalBlob": "86e67bf93f5d3d2af28952965748585732bf9aba",
+      "disposition": "DO_NOT_IMPORT — no complete physical get-up"
+    }
+  ],
+  "readOnlyDependencies": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "blob": "c24ad794e56c648a8851e82b420969dbb34133fa",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+      "blob": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "blob": "1e47511dec72ed7ac73217ea2f1f6454163f1e94",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "blob": "87d83f5681295a18d9d70f0c12e1c4ab08d9a1ef",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "blob": "703a88c769ad000c5d920bca0b983fda239e5bbc",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "blob": "623922a191edd1207ad00aaf5d03fb04cb4efd8e",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "blob": "456bef28fd2ea4fcea9dba9b331e7c99cb387f23",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "blob": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "blob": "fc8565f6951099539381b65fc3ec22bad05fabf1",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "blob": "e789210f2b754d761ef42f6610469de4866b68f6",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+      "blob": "b2204a70a3189b7d838d3bf5875656f33db08266",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "blob": "4bd38522c8f00e40732d268c07995bf4d49e3ec9",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "blob": "9b0d98aa761f35c88335aefd02edf619480f5447",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "D5 / existing common scope; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/CMakeLists.txt",
+      "blob": "53fc8114ebc355f23738e7bb10f7999409d30a19",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigBoundary/boundary.cpp",
+      "blob": "3211fa79405c41faa026a380a64e452cff0fd5c4",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/CMakeLists.txt",
+      "blob": "61a067f38cb7000f8969f5ce876158dcd0491597",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    },
+    {
+      "path": "Tools/GP-020/D/RigTerrain/rigterrain.cpp",
+      "blob": "08afb86626f04a9544d410e5861bf7102e7bfca6",
+      "dependencyCommit": "9980a0a66e3aaefe307c21cb2e8ef43e28f9c4fd",
+      "owner": "existing D4 regression; read-only"
+    }
+  ],
+  "ci": [
+    {
+      "commit": "c1c8489a2ea23f5b01ad23c4ef9765b1df39b891",
+      "run": 46611219167,
+      "linux": 142516666241,
+      "windows": 142516665744,
+      "result": "FAIL get-up old three-body probe; PASS 90/90 regression each"
+    },
+    {
+      "commit": "703e0e73b38a9214d9a71af0ccf905fce6f0c4f2",
+      "run": 46611412559,
+      "linux": 142517319786,
+      "windows": 142517319450,
+      "linuxTrials": 11292,
+      "windowsTrials": 11297,
+      "result": "FAIL stable get-up; PASS 90/90 regression each"
+    },
+    {
+      "commit": "503cf3ee0d3cd85154139a95d34c84baa2d3e9be",
+      "run": 46612301916,
+      "linux": 142520356538,
+      "windows": 142520356901,
+      "linuxTrials": 1656,
+      "windowsTrials": 1649,
+      "result": "FAIL stable get-up; PASS 90/90 regression each"
+    },
+    {
+      "commit": "f63b6d6b6886cc6f71d3472b127d0c2c026e1287",
+      "run": 46613620815,
+      "linux": 142524884367,
+      "windows": 142524884705,
+      "linuxTrials": 4,
+      "windowsTrials": 4,
+      "result": "FAIL stable get-up; controller invariants PASS; original regression 90/90 each"
+    }
+  ],
+  "localSlots": "DENIED/UNUSED"
+}
