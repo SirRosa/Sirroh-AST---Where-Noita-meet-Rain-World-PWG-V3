@@ -20,11 +20,12 @@ static c::Roster roster={c::Participant{256,1,k(1),30,80,80},c::Participant{257,
 struct Mock final:R::Backend{
     struct B final:R::Batch{};
     uint64_t frame=0;
+    bool failUpload=false,failVisibility=false;
     j::RenderEvidence evidence()const noexcept override{return j::RenderEvidence::PortableMock;}
     R::Build buildHidden(const j::ContentLease&)override{return {j::Code::Ok,std::make_unique<B>()};}
-    j::Code pollUpload(R::Batch&)override{return j::Code::Ok;}
+    j::Code pollUpload(R::Batch&)override{return failUpload?j::Code::Invalid:j::Code::Ok;}
     j::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& submitted)override{submitted=++frame;return j::Code::Ok;}
-    j::Code pollVisibility(R::Batch&)override{return j::Code::Ok;}
+    j::Code pollVisibility(R::Batch&)override{return failVisibility?j::Code::Invalid:j::Code::Ok;}
     j::Code beginRetire(R::Batch&)override{return j::Code::Ok;}
     j::Code pollRetired(R::Batch&)override{return j::Code::Ok;}
 };
@@ -300,7 +301,8 @@ int run(){
     FA::j3wire::Identity identity{initial->finalRoot->config(),
         f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}}),
         1,9,{{0,0},1,2}};
-    auto render=std::make_unique<R>(std::make_unique<Mock>());
+    auto backend=std::make_unique<Mock>();auto* backendPtr=backend.get();
+    auto render=std::make_unique<R>(std::move(backend));
     c::ClientReplica replica(257,std::move(render),true);
     auto decodeWorker=[&](const std::vector<uint8_t>& data,j::Root local,bool full){
         Codec::Decoded result;
@@ -343,6 +345,40 @@ int run(){
         late.stage(lateVerified.value,*secondBytes,roster)==j::Code::Pending&&
         late.pump(roster)==j::Code::Pending&&late.pump(roster)==j::Code::Ok&&late.interactive()&&
         late.committedRoot()->transaction()==2&&late.committedRoot()!=local2);
+    // Real failure before CAS retains canonical root and old presentation.
+    auto gapBackend=std::make_unique<Mock>();auto* gapBackendPtr=gapBackend.get();
+    c::ClientReplica gapReplica(257,std::make_unique<R>(std::move(gapBackend)),true);
+    auto gapV1=decodeWorker(*snap,{},true);
+    check("gap replica independently installs first snapshot",
+        gapV1.value&&gapReplica.stage(gapV1.value,*firstBytes,roster)==j::Code::Pending&&gapReplica.pump(roster)==j::Code::Pending&&gapReplica.pump(roster)==j::Code::Ok);
+    // Do not share a canonical root between owning clients: decode a new
+    // initial lease for each later test, and verify exact expected local base.
+    auto gapLocal=gapReplica.committedRoot();
+    auto gapV2=decodeWorker(*actualDelta,gapLocal,false);
+    gapBackendPtr->failUpload=true;
+    check("renderer upload failure aborts before actual CAS",
+        gapV2.value&&gapReplica.stage(gapV2.value,*secondBytes,roster)==j::Code::Pending&&
+        gapReplica.pump(roster)==j::Code::Invalid&&gapReplica.committedRoot()==gapLocal&&!gapReplica.gameplay(roster));
+    gapBackendPtr->failUpload=false;
+    check("discarded renderer retirement completes",gapReplica.pump(roster)==j::Code::Ok);
+    check("authority commits third revision",source.remove(2));
+    auto third=source.runtime->bundle()->bound;auto thirdPacket=source.packet();auto thirdBytes=thirdPacket?wire::encode(*thirdPacket):std::nullopt;
+    auto thirdDelta=Codec::encode(third,Kind::Delta);auto thirdSnapshot=Codec::encode(third,Kind::Snapshot);
+    check("real delta cannot bridge missing field revision",thirdDelta&&thirdSnapshot&&thirdBytes&&
+        decodeWorker(*thirdDelta,gapLocal,false).status==FA::j3wire::Status::NeedSnapshot);
+    auto gapV3=decodeWorker(*thirdSnapshot,gapLocal,true);
+    check("actual resync prior proof differs from local CAS base",gapV3.value&&gapV3.value->expectedLocal()==gapLocal&&
+        gapV3.value->bound()->source->base!=gapLocal&&gapV3.value->bound()->source->base->transaction()==2);
+    check("gap resync uses real current local CAS base",gapReplica.stage(gapV3.value,*thirdBytes,roster)==j::Code::Pending&&
+        gapReplica.committedRoot()==gapLocal&&gapReplica.pump(roster)==j::Code::Pending&&
+        gapReplica.committedRoot()->transaction()==3&&!gapReplica.gameplay(roster)&&
+        gapReplica.pump(roster)==j::Code::Ok&&gapReplica.interactive());
+    auto v3=decodeWorker(*thirdDelta,local2,false);
+    backendPtr->failVisibility=true;
+    check("post-CAS visibility failure closes rather than rolls back",v3.value&&
+        replica.stage(v3.value,*thirdBytes,roster)==j::Code::Pending&&replica.pump(roster)==j::Code::Pending&&
+        replica.committedRoot()->transaction()==3&&replica.pump(roster)==j::Code::Poisoned&&
+        !replica.healthy()&&!replica.gameplay(roster)&&replica.committedRoot()->transaction()==3);
     std::cout<<"J3_CLIENT_RESULT "<<total-fail<<"/"<<total<<" PASS\n";
     return fail?1:0;
 }
