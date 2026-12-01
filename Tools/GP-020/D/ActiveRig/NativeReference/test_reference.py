@@ -17,6 +17,7 @@ import planar_reference as pr
 import complete_reference as cr
 import axes_r05 as ax
 import rig_diagnostic_contract as rd
+import authored_getup_plan as gp
 
 HERE = Path(__file__).parent
 
@@ -521,6 +522,44 @@ class RigDiagnosticContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):rd.validate(p,self.spec,self.expected)
         self.p["action"]=self.m({"mode":"synthetic","profile":"synthetic","rootMotionConsumedByObserver":True})
         with self.assertRaises(ValueError):self.check()
+
+
+class B010GetupPlanTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        d=HERE.parents[4]/"Docs/Stages/GP-020/Tasks/GP-020-RIG"
+        cls.b001=json.loads((d/"B001-AuthoredRigDescriptor.json").read_text(encoding="utf-8"))
+        cls.b004=json.loads((d/"B004-PlanarReference.json").read_text(encoding="utf-8"))
+        cls.b008=json.loads((d/"B008-CompleteAuthoredReference.json").read_text(encoding="utf-8"))
+        cls.p=json.loads((d/"B010-CompleteAuthoredReference.json").read_text(encoding="utf-8"))
+    def test_b010_complete_basis(self):
+        self.assertEqual(gp.validate_b010(self.p,self.b008,self.b004,self.b001),{"bodies":23,"anchorPairs":22,"orientationPairs":22,"solverAdmission":False})
+    def test_b010_no_promotion_or_unmeasured_axes(self):
+        p=copy.deepcopy(self.p);p["solverAdmission"]=True
+        with self.assertRaises(ValueError):gp.validate_b010(p,self.b008,self.b004,self.b001)
+        p=copy.deepcopy(self.p);j=next(j for j in p["joints"] if j["id"] in cr.MISSING_AXES);j["orientationSupplement"]["logWindowSha256"]="0"*64
+        with self.assertRaises(ValueError):gp.validate_b010(p,self.b008,self.b004,self.b001)
+    def test_exact_reference_forward_kinematics(self):
+        tree=gp.Tree(self.p);theta={b:0. for b in tree.bodies};pos=tree.fk(theta)
+        ref=tree.bodies["pelvis"]["referenceOriginXZCm"]
+        self.assertLess(tree.closure(pos,theta),1e-10)
+        self.assertLess(max(math.dist(pos[b],gp.sub(tree.bodies[b]["referenceOriginXZCm"],ref)) for b in pos),1e-5)
+    def test_actual_sparse_targets_anchor_preserving_and_not_live(self):
+        result=gp.report(self.p)
+        self.assertEqual([x["timeS"] for x in result["samples"]],[0,1.25,2.5])
+        self.assertEqual(result,gp.report(self.p))
+        for s in result["samples"]:
+            self.assertLess(s["maxAnchorClosureCm"],1e-10)
+            self.assertLessEqual(s["finalSquaredErrorCm2"],s["initialSquaredErrorCm2"])
+            self.assertGreaterEqual(s["maxObservedPositionErrorCm"]+1e-8,s["lowerBoundMaxPositionErrorCm"])
+            self.assertFalse(s["solverAdmission"]);self.assertFalse(s["effectiveLimitsKnown"])
+            self.assertIn("hand_l",s["orientationUnconstrainedByDescendantTargets"])
+            print("GETUP_TARGET",s["timeS"],"rms_cm",s["rmsObservedPositionErrorCm"],"max_cm",s["maxObservedPositionErrorCm"],"lower_bound_cm",s["lowerBoundMaxPositionErrorCm"],"anchor_closure_cm",s["maxAnchorClosureCm"])
+    def test_missing_and_nonfinite_fail_closed(self):
+        tree=gp.Tree(self.p)
+        for targets in ({"pelvis":[1,0],"foot_l":[1,1]},{"pelvis":[0,0],"foot_l":[float("nan"),1]},{"pelvis":[0,0],"foreign":[0,1]}):
+            with self.assertRaises(ValueError):tree.fit(targets)
+        with self.assertRaises(ValueError):tree.fit({"pelvis":[0,0],"foot_l":[1,1]},sweeps=0)
 
 if __name__ == "__main__":
     unittest.main()
