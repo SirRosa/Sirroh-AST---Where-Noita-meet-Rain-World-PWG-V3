@@ -3,7 +3,7 @@
 // current roster and NP authority receipt; no activation until wired.
 #pragma once
 #include "J3ReplicaDomain32.h"
-#include "J3FieldFraming32.h"
+#include "J3TransferWindow32.h"
 #include "J2ViewportUE.h"
 #include "Components/SceneComponent.h"
 #include "WorldField/PWGv3J1RenderUE.h"
@@ -23,10 +23,11 @@ class FReplica final {
     Codec::Lease Verified;
     C::TransferId Transfer;
     d32::wire::Bytes Latest;
-    uint64_t LatestFrame=0,LatestTx=0,TransferSerial=0;
+    uint64_t LatestFrame=0,LatestTx=0;
+    C::TransferRecovery Recovery;
     Clock::time_point Deadline{};
     bool bClosed=false,bSnapshot=true;
-    void Close()noexcept{bClosed=true;if(Domain)Domain->suspend();Verified={};Latest.clear();}
+    void Close()noexcept{bClosed=true;Recovery.close();if(Domain)Domain->suspend();Verified={};Latest.clear();}
 public:
     FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
              uint16_t Bottom,uint16_t Thickness,uint16_t Half):
@@ -48,7 +49,7 @@ public:
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
-    bool Interactive()const noexcept{return Healthy()&&!Work&&!Verified&&Domain->interactive();}
+    bool Interactive()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->interactive();}
     // Called only for authenticated authority NP history (never local output).
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return false;
@@ -69,12 +70,16 @@ public:
     // replacement worker until the earlier one actually finished.
     C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes){
         using S=C::PartStatus;
-        if(!IsInGameThread()||!Healthy())return S::Rejected;
-        if(Work||Verified||Domain->busy())return S::Busy;
+        if(!IsInGameThread()||!Healthy()||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size()))return S::Rejected;
+        using Admit=C::TransferRecovery::Admit;
+        const auto admission=Recovery.classify(Header.id.serial);
+        if(admission==Admit::Stale)return S::Stale;
+        if(admission==Admit::Rejected)return S::Rejected;
+        if(Work||Verified||Domain->busy())return admission==Admit::Current?S::Stale:S::Busy;
+        if(admission==Admit::New&&!Recovery.start(Header.id.serial))return S::Rejected;
         auto status=Assembly.accept(Header,Bytes);
-        if(status==S::Expired||status==S::Conflict){TransferSerial=Header.id.serial;bSnapshot=true;Domain->suspend();return status;}
+        if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
         if(status==S::Pending||status==S::Complete){
-            TransferSerial=Header.id.serial;
             if(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx)Domain->suspend();
         }
         if(status!=S::Complete)return status;
@@ -99,12 +104,18 @@ public:
         return S::Complete;
     }
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
-    void PermitSnapshot()noexcept{bSnapshot=true;Assembly.discard();Verified={};Domain->suspend();}
-    uint64_t Serial()const noexcept{return TransferSerial;}
+    bool PermitSnapshot()noexcept{
+        if(!Healthy()||Work||Verified||Domain->busy()||!Recovery.request())return false;
+        bSnapshot=true;Assembly.discard();Domain->suspend();return true;
+    }
+    void MarkInstalled()noexcept{Recovery.installed();}
+    uint64_t Serial()const noexcept{return Recovery.current();}
     uint64_t InstalledSerial()const noexcept{return Interactive()&&Bound()&&Bound()->id.content.nextTx==Transfer.transaction?Transfer.serial:0;}
     uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
     J::Code Pump(const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
+        if(Recovery.expired()){Close();return J::Code::Poisoned;}
+        if(Recovery.waiting())return J::Code::Pending;
         if(Assembly.expire()){bSnapshot=true;Domain->suspend();return J::Code::Cancelled;}
         if(Work){
             if(!Work->done.load(std::memory_order_acquire)){
@@ -141,6 +152,16 @@ public:
         }
         return Domain->alignExact(Bytes,Roster);
     }
+    // Exact NP compare observation, not a second authority channel. No rollback
+    // or new geometry admission; the portable owner checks retained history.
+    bool ConfirmExact(std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!Interactive())return false;
+        auto p=d32::wire::decode(Bytes);
+        if(!p||!Bound()||p->geometry.transaction!=Bound()->id.content.nextTx||
+           p->geometry.transaction!=LatestTx)return false;
+        return Authority(Bytes,Roster)&&Domain->confirmExact(Bytes,Roster);
+    }
+    uint64_t ConfirmedFrame()const noexcept{return Domain->confirmedFrame();}
     const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
