@@ -1,0 +1,26 @@
+name: GP-020-D4 independent topology wire
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/TopologyWire/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/**', '.github/workflows/gp-020-d4-topology-wire.yml']
+permissions:
+  contents: read
+jobs:
+  wire:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S Tools/GP-020/D/TopologyWire -B topologywire-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build topologywire-build --config Debug --target topologywire --parallel 2
+      - run: ctest --test-dir topologywire-build -C Debug -V
