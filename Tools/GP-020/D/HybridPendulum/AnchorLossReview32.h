@@ -2,13 +2,15 @@
 // H3 review oracle over existing GP030 canonical PREPARED content only.
 // No field store ownership, lease minting, mutation, second clock or wire.
 // D8 owns commit, atomic field+solver/history barrier, and final authorization.
+// Historical independent H oracle ONLY; D8 CP86 owns canonical runtime
+// classification. Never import this as a second field/anchor classifier.
 // This scoped horizontal underside pilot policy is NOT a general POI policy.
 #include "HybridPendulum.h"
 #include "WorldField/JointFixtureA.h"
 namespace d32::hybrid {
 namespace hfield=pwg::field;
 namespace prep=hfield::a2::j1prep;
-enum class MountDisposition {Rejected,RetainedExact,RebindRequired,MountUnsupported};
+enum class MountDisposition {Rejected,RetainedExact,RebindRequired,ChangedRunUnsupported,MountUnsupported};
 struct MountWitness {
     std::shared_ptr<const hfield::Snapshot> base;
     prep::InvalidatedRun feature; // exact owner + nine dependencies + full run
@@ -53,12 +55,44 @@ inline MountDisposition classifyPreparedMount(const MountWitness& old,const prep
     hfield::Run after;
     if(prep::resolveExact(*root,old.feature,after))return invalidated==0?M::RetainedExact:M::Rejected;
     if(invalidated!=1)return M::Rejected;
-    size_t supports=0;
-    for(const auto& r:geom.value->runs)if(supportsPoint(r,old.surface))++supports;
-    if(supports>1)return M::Rejected;
-    // A changed halo, split run, or new segment ID is not physical loss
-    // by itself. Never auto-rebind or release on this pure review result.
-    return supports==1?M::RebindRequired:M::MountUnsupported;
+    const auto contour=root->derived(owner);
+    if(!contour||geom.value->runs.size()!=contour->runs.size())return M::Rejected;
+    size_t covering=0,exact=0;
+    for(size_t i=0;i<geom.value->runs.size();++i){
+        const auto& r=geom.value->runs[i];
+        if(r.direction!=0||std::abs(100*r.a.z-old.surface.z)>.0001||
+           std::abs(100*r.b.z-old.surface.z)>.0001||
+           old.surface.x<std::min(100*r.a.x,100*r.b.x)-.0001||
+           old.surface.x>std::max(100*r.a.x,100*r.b.x)+.0001)continue;
+        ++covering;
+        if(supportsPoint(r,old.surface)&&prep::sameRun(contour->runs[i],before))++exact;
+    }
+    // CP86 is deliberately stricter than the earlier H oracle: a split
+    // or changed ghost/run is not an approved rebind, endpoint is ambiguous.
+    if(covering)return covering==1&&exact==1?M::RebindRequired:M::ChangedRunUnsupported;
+    // Independent material witness for this exact 10cm horizontal underside
+    // fixture only. Missing contour alone never means lost support.
+    const auto& cfg=old.base->config();
+    if(cfg.side!=128||uint64_t(cfg.cellCmNumerator)!=10ULL*cfg.cellCmDenominator)return M::Rejected;
+    const double x=double(old.surface.x)/10,z=double(old.surface.z)/10;
+    if(std::abs(z-std::round(z))>1e-7)return M::Rejected;
+    const auto row=int64_t(std::llround(z)),right=int64_t(std::floor(x));
+    const auto left=std::abs(x-std::round(x))<=1e-7?int64_t(std::llround(x))-1:right;
+    auto isSolid=[](const hfield::Snapshot& snap,int64_t x,int64_t z)->std::optional<bool>{
+        auto cell=hfield::address(x,z,128);
+        if(!cell||!snap.derivedReady(cell->chunk))return {};
+        auto it=snap.chunks().find(cell->chunk);
+        if(it==snap.chunks().end()||!it->second)return {};
+        auto material=snap.registry().find(it->second->at(cell->x,cell->z));
+        return material?std::optional<bool>(material->solid):std::nullopt;
+    };
+    for(auto col=left;col<=right;++col){
+        auto oldAbove=isSolid(*old.base,col,row),oldBelow=isSolid(*old.base,col,row-1);
+        auto newAbove=isSolid(*root,col,row),newBelow=isSolid(*root,col,row-1);
+        if(!oldAbove||!oldBelow||!newAbove||!newBelow||!*oldAbove||*oldBelow||*newAbove||*newBelow)
+            return M::ChangedRunUnsupported;
+    }
+    return M::MountUnsupported;
 }
 struct DetachLayoutReview {
     Key removedAnchor,removedUpper,rod,payload,lower;

@@ -70,7 +70,11 @@ int main(){
     Fixture split;
     check("independent canonical split fixture",split.init());if(!split.old.base)return 1;
     auto distant=split.remove(5,60);
-    check("real overhead run split away from mount requires reviewed rebind",distant.content&&classifyPreparedMount(split.old,*distant.content,2)==M::RebindRequired);
+    check("changed full run despite retained mount is unsupported by CP86 policy",distant.content&&classifyPreparedMount(split.old,*distant.content,2)==M::ChangedRunUnsupported&&!reviewDetachLayout(d(),split.old,*distant.content,2));
+    Fixture endpoint;
+    check("independent canonical endpoint fixture",endpoint.init());if(!endpoint.old.base)return 1;
+    auto half=endpoint.remove(64,60);
+    check("one seam cell removal is ambiguous and never detaches",half.content&&classifyPreparedMount(endpoint.old,*half.content,2)==M::ChangedRunUnsupported&&!reviewDetachLayout(d(),endpoint.old,*half.content,2));
     Fixture lost;
     check("independent canonical anchor-loss fixture",lost.init());if(!lost.old.base)return 1;
     auto removal=lost.remove(63,60,true);

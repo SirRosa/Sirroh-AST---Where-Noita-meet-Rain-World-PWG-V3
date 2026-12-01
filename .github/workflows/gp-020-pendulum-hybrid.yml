@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: git config core.autocrlf false
+      - run: git reset --hard HEAD
       - run: git rev-parse HEAD
       - run: cmake -S Tools/GP-020/D/HybridPendulum -B hybrid-build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build hybrid-build --config Release --target hybrid hybrid_support_detach hybrid_legacy_projection hybrid_footprint hybrid_anchor_loss --parallel 2
@@ -28,3 +30,7 @@ jobs:
       - name: Review tests
         id: receipt_tests
         run: ctest --test-dir hybrid-build -C Release -V -R 'hybrid_(receipt_)?review'
+      - run: python Tools/GP-020/D/HybridPendulum/prepare_zero_dt_review.py
+      - run: cmake -S Tools/GP-020/D/HybridPendulum -B hybrid-build -DCMAKE_BUILD_TYPE=Release -DHYBRID_BOUNDARY_TEST=ON
+      - run: cmake --build hybrid-build --config Release --target hybrid_zero_dt_successor --parallel 2
+      - run: ctest --test-dir hybrid-build -C Release -V -R '^hybrid_zero_dt_successor$'
