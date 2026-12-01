@@ -1,5 +1,12 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B020_CP85_R02_GENERATION
+DEC-023 and AGENTS §26 re-read on main22e37f462c8ddd7bbde539411ca18544ccf773af, no blanket runtime block. Fresh queue GP02024/1 pending R02, GP0301/0. CP85 exact5acd07505031f7057f78d9e8c6782982d8ad39c2, manifest38ccb4ff60301d338bfa0e8578fc80417adfa4ed, independent exact 82 path tree checks C/CP69/source, R01 delta2 only and original CI jobs142826580971/142826581670 82/82 each. Host census9816 exited0 EMPTY. Fresh detached generator2196 running; no live staging yet. Local root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B020-CP85. B02 build once, B03 ordinary MP first, H01–H04 only if ordinary shared scope passes, exact retained DLL, protect C and restore each transaction. M0 B019 normalized archive ready but owner immutable request not yet registered. No physical input/focus takeover, reconnect, new scope, or repeat accepted tests. Poll exact owned PIDs only.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B018_COMPLETE_FAIL_NATIVE / B019_OFFLINE_PACKAGE_PREPARED / NO_ACTIVE_PROCESS
 B018 CP82 exact26096025d1b63b16065ecaabe7af19abdfa57aa9, generator82/82, native build EXIT6 (MSVC C4456 Runtime32.inl957 seed alias shadows InstalledSerial at936; UBT H2 first-header diagnostic), no link/game. Actual supervisor28592 exit2, exact C66/SAVE3/SHARED6/meta705/full inventory and 75 absent files/10 absent dirs restoration PASS, census EMPTY. Result 96585259a65e3789e66c9e13d86f37ab166dc525 verified. D8 fixes pinned source and registers new ID; no unchanged retry. B03/H01–H04 NOT_RUN; H05 typo confirmed by DEC-023. Ordinary harness preparation marker-count mismatch corrected offline after failure; session27048 exit0, narrow B009 legacy tx1+one client movement runner (no repeated retirement) SHA256 c4fda944d3f144844150f16c86158b9db571f0fd39a8f7f915d2508f5ef3c918, synthetic matching positive/negative, Python3.10.11/Pillow12.3.0; no actual MP inference.
 Latest main22e37f462c8ddd7bbde539411ca18544ccf773af DEC-023: exact CP82 B01–B04/H01–H04 technically approved, no H05, no blanket runtime block; build failure blocks both legacy/H until owner fixes. Pendulum M0 and RIG M0 read-only technically approved, execute on owner registration, no M1/actions/decay, no forced pawn. 
