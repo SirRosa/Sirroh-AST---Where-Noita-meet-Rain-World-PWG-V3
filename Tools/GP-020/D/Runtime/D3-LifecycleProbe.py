@@ -7,6 +7,7 @@ ap=argparse.ArgumentParser()
 ap.add_argument("--root",type=Path,required=True,help="GP-020 evidence parent")
 ap.add_argument("--run",default="20261201-GP020D3-LC03")
 ap.add_argument("--execute",action="store_true")
+ap.add_argument("--reset-probe",action="store_true",help="Target active reset separately instead of retirement")
 a=ap.parse_args()
 # Child processes inherit the same executable through sys.executable.
 # Fail before creating a run directory or staging the live project.
@@ -26,6 +27,13 @@ assert "20261130-GP020D2-P2-02" in src and "85fe333e2be3a399918684bc883050aab71b
 # The supervisor's prior validated transaction, exact binary manifest, fresh
 # preprobes, process ownership and rollback stay unchanged.
 src=src.replace("20261130-GP020D2-P2-MP04",a.run)
+# Use the exact retained Astra diagnostic build, not the previous D2 DLL.
+for old_pin,new_pin in [
+    ("20261130-GP020D2-P2-02","20261201-GP020D3-ResetBuild01"),
+    ("85fe333e2be3a399918684bc883050aab71bff66","b3e80ac68de0292d347fa726b48b990c90a2bf0c"),
+    ("cc529fc5682e6e796bd4b8a54b3099c25993fe2a2119e59bdb3e4a6331fcfcc2","9bfcc5272b447ee996d0d924e0c8f1a754dee42cb5e2081ae3ad135dde6c120e"),
+    ("411847c1aef68449755b70ce3160ba5d8ef45320311ab0caf019952a9d391d28","27dedca7104fd13bc8278f3b7d8d963e625403e0c281f0e7ececdb56f2b8657c")]:
+    src=rep(src,old_pin,new_pin)
 i=src.index("\ndef mp():\n")+1
 j=src.index("'''+s[j:]",i)
 scenario=r'''def membership(s):
@@ -121,43 +129,44 @@ def mp():
         raise
     close(h)
 '''
+if a.reset_probe:
+    start=scenario.index('    # No reset, reactivation or fixture init from here onward.')
+    scenario=scenario[:start]+r"""    # Exact targeted reset with diagnostic flag on the replacement AP.
+    try:
+        reset(h,[h,c],"03-active-reset",x=-1090)
+        record("active_reset_both_ready",True,host=state(h),client=state(c))
+        for q in (h,c):stationary(q)
+        require(background_activation(h,c,"04-reactivate-background"),"reactivation not observed")
+        observe(h,c,"05-post-reset",2.0)
+        record("active_reset_reactivation",True)
+    except Exception as e:
+        record("active_reset_probe_failure",False,error=str(e))
+        raise
+    close(c)
+    close(h)
+"""
 src=src[:i]+scenario+src[j:]
-# Actual visible launch is the only point that may steal focus. Notify
-# immediately before Popen, not during staging/preprobes. No global input.
+# Operator decision: no keyboard/mouse idle check or numerical resource veto.
+# Still use targeted HWND input, never global injection. A window may gain focus.
 needle='dst=F/"gp020p2_manual_probe.py";'
 assert src.count(needle)==1
 patch=r"""s=rep(s,'    with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))',
-'''    voice("GP zero dwadziescia D trzy. Teraz uruchamiam okno Unreal do testu polaczenia. Pusc klawiature i mysz.")
-    try:
-        # Give the operator a bounded opportunity to finish their input.
-        # Never inject physical input or launch while input remains active.
-        end=time.monotonic()+25
-        time.sleep(2)
-        while idle_ms()<1500 and time.monotonic()<end:
-            guard();time.sleep(.25)
-        require(idle_ms()>=1500,"operator input active before visible launch")
-        with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))
-    except BaseException:
-        try:voice("GP zero dwadziescia D trzy. Test okna wstrzymany. Mozesz korzystac z komputera.")
-        except Exception as e:log("desktop_release_voice_failure",error=str(e))
-        raise''')
-s=rep(s,'    q["initial"]=wait(q,lambda s:c_ready(q,s),240)',
-'''    try:
-        q["initial"]=wait(q,lambda s:c_ready(q,s),240)
-    finally:
-        try:voice("GP zero dwadziescia D trzy. Nie przejmuje sterowania. Mozesz korzystac z komputera.")
-        except Exception as e:log("desktop_release_voice_failure",error=str(e))''')
+'''    log("visible_launch_operator_idle_check_disabled",role=role)
+    with (root/"stdout.log").open("wb") as f:p=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,cwd=str(P))''')
+"""
+if a.reset_probe:
+    patch+=r"""s=rep(s,'"-PWGv3D32Diagnostics","-PWGv3D32FixedNP"','"-PWGv3D32Diagnostics","-PWGv3D32ResetProbe","-PWGv3D32FixedNP"')
 """
 src=src.replace(needle,patch+needle)
 # Disable obsolete optional manual-only fallback; no numeric resource veto.
 assert '["physical_available"]<' not in src and '["commit_headroom"]<' not in src
-assert "reset(h,[h,c]" not in src
+assert a.reset_probe or "reset(h,[h,c]" not in src
 # Validate BOTH layers before any staging. The generated inner script uses
 # the already retained original input-probe source.
 compile(src,"d3-supervisor","exec")
 inner=(base.parents[0]/"GP-010"/"20261130-GP020D2-P2-MP03"/"GP-010-F"/"gp020p2_retry_probe.py").read_text(encoding="utf-8")
 compile(inner[:inner.index("def mp():")]+scenario+inner[inner.index('guard();protected();require(w.shared_digest(DLL)'):],"d3-probe","exec")
-print("VALIDATED",hashlib.sha256(src.encode()).hexdigest(),"NO_ACTIVE_RESET",flush=True)
+print("VALIDATED",hashlib.sha256(src.encode()).hexdigest(),"RESET_PROBE" if a.reset_probe else "NO_ACTIVE_RESET",flush=True)
 if a.execute:
     target=base/a.run
     target.mkdir(exist_ok=False)
