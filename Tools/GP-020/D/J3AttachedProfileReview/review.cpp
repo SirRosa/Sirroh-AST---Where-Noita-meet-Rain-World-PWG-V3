@@ -22,17 +22,18 @@ int main(){try{
     // Select actual finite lower horizontal canonical edge, not a fabricated
     // feature/geometry stamp. The second world will independently resolve it.
     const terrain::FeatureBinding* feature=nullptr;
-    XZ anchor{};float minZ=100000;
+    XZ surface{};float minZ=100000;
     for(const auto& f:initial->features){
         auto it=std::find_if(legacy->seed.segments.begin(),legacy->seed.segments.end(),[&](const auto& x){return x.key==f.key;});
         if(it!=legacy->seed.segments.end()&&std::abs(it->a.z-it->b.z)<.001f&&
-           std::abs(it->a.x-it->b.x)>100&&it->a.z<minZ){
-            feature=&f;minZ=it->a.z;anchor={(it->a.x+it->b.x)*.5f,it->a.z};
+           it->b.x-it->a.x>100&&it->a.z<minZ){
+            feature=&f;minZ=it->a.z;surface={(it->a.x+it->b.x)*.5f,it->a.z};
         }
     }
     check("independent real canonical feature selected",feature&&scout.runtime->support(feature->feature,initial)==feature->key);
     hybrid::Descriptor d;d.epoch=9;d.first=10;d.group=7;d.generation=3;
-    d.feature=feature->key.id;d.geometryRevision=1;d.anchor=anchor;
+    d.feature=feature->key.id;d.geometryRevision=1;d.anchor={surface.x,surface.z-5.f};
+    std::cout<<"CP72 canonical surface "<<surface.x<<","<<surface.z<<" pivot "<<d.anchor.x<<","<<d.anchor.z<<"\n";
     auto layout=hybrid::describe(d);check("owner-authored H layout",bool(layout));
     Fixture authority;
     check("common world and canonical field with attached H",authority.init(500,[&](World& w){return hybrid::stage(w,d,9);}));
@@ -45,7 +46,7 @@ int main(){try{
     auto group=layout->group;group.id=d.group;group.kind=Assembly::HybridPendulum;reg.groups.push_back(group);
     auto contract=std::make_shared<const c::AttachedAdmission>(c::AttachedAdmission{
         active->bound->id.content.request.world,active->bound->id.content.request.fieldEpoch,9,
-        active->bound->id.content.origin.revision,{d.generation,*nativeKey},feature->feature,group,layout->bodies,layout->joints});
+        active->bound->id.content.origin.revision,{d.generation,*nativeKey},feature->feature,surface,group,layout->bodies,layout->joints});
     auto wrongFeature=*contract;wrongFeature.feature.direction=(wrongFeature.feature.direction+1)%4;
     check("wrong canonical feature cannot claim authority",!authority.runtime->admitAttached(reg,257,wrongFeature,roster,P::Attached,P::Attached));
     check("mixed profile cannot claim authority",!authority.runtime->admitAttached(reg,257,*contract,roster,P::Attached,P::Legacy));
@@ -93,7 +94,7 @@ int main(){try{
     auto altered=*packet;
     for(const auto& s:altered.seed.segments)if(s.key!=altered.assembly->anchorFeature){altered.assembly->anchorFeature=s.key;break;}
     check("wrong actual segment rejected by independently pinned anchor",altered.assembly!=packet->assembly&&
-          !contract->descriptor(altered,roster,257)&&!bound.closure->anchorMatches(contract->feature,altered.assembly->anchorFeature,anchor,altered));
+          !contract->descriptor(altered,roster,257)&&!bound.closure->anchorMatches(contract->feature,altered.assembly->anchorFeature,surface,altered));
     // Geometry closure is independent of the wire binding; descriptor pins
     // the transmitted segment ID, while anchorMatches pins the actual feature.
     check("exact local confirm/align preserves admitted assembly",client.confirmExact(*bytes,roster,bound)&&client.alignExact(*bytes,roster,bound));
