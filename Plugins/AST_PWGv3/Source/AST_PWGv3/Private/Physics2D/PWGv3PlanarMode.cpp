@@ -245,7 +245,13 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
         if(Bytes<d32::wire::HeaderBytes||Bytes>d32::wire::MaxPacket||Ar.IsError()){bOutSuccess=false;return false;}
         if(Ar.IsLoading()){Bodies.Reset();J3Topology.SetNumUninitialized(Bytes);}
         Ar.Serialize(J3Topology.GetData(),Bytes);
-        bOutSuccess=!Ar.IsError()&&Valid();return bOutSuccess;
+        bOutSuccess=!Ar.IsError()&&Valid();
+        // Diagnostic only. NetSerialize is not a trusted AP admission hook;
+        // never update a local domain or authority watermark from this call.
+        if(bOutSuccess&&Ar.IsLoading()&&bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace")))
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_DESERIALIZED epoch=%d frame=%d geometry=%d own=%d bytes=%d"),
+                Epoch,Frame,GeometryRevision,OwnId,int32(Bytes));
+        return bOutSuccess;
 #else
         bOutSuccess=false;return false;
 #endif
