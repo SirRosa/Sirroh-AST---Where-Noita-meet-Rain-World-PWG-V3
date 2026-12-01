@@ -10,11 +10,21 @@
 namespace d32::terrain::j3 {
 enum class JoinPartSend {Sent,Waiting,Rejected};
 class JoinTransfer final {
+    using Clock=std::chrono::steady_clock;
     TransferId id_{};
     std::vector<uint8_t> payload_,receipt_;
     pwg::j1::Digest digest_{};
     uint16_t count_=0;
     TransferWindow window_;
+    std::optional<Clock::time_point> firstSent_;
+    bool expired_=false;
+    bool sendingAllowed(Clock::time_point now)noexcept{
+        if(expired_)return false;
+        if(!firstSent_)return true;
+        if(now<*firstSent_)return false;
+        if(!window_.complete()&&now-*firstSent_>=std::chrono::seconds(10)){expired_=true;return false;}
+        return true;
+    }
 public:
     static std::optional<JoinTransfer> prepare(const j::BoundLease& bound,const wire::Packet& packet,
                                                const AdmissionProjection& projection,uint64_t serial){
@@ -53,18 +63,23 @@ public:
     bool complete()const noexcept{return window_.complete();}
     // Trusted synchronous emit copies both views before returning; no
     // reentrant owner calls. Failed emission consumes no credit.
-    template<class Emit> JoinPartSend sendNext(Emit&& emit){
+    template<class Emit> JoinPartSend sendNext(Emit&& emit,Clock::time_point now){
+        if(!sendingAllowed(now))return JoinPartSend::Rejected;
         auto staged=window_;
         auto index=staged.next();if(!index)return JoinPartSend::Waiting;
         const PartHeader h{id_,uint32_t(payload_.size()),*index,count_,digest_};
         auto part=std::span<const uint8_t>(payload_).subspan(size_t(*index)*PartMax,
                 std::min(PartMax,payload_.size()-size_t(*index)*PartMax));
         auto receipt=*index?std::span<const uint8_t>{}:std::span<const uint8_t>(receipt_);
-        if(!partValid(h,part.size())||!emit(h,part,receipt))return JoinPartSend::Rejected;
+        // A failed synchronous emit cannot advance the window or start
+        // the receiver's conservative 10-second assembly deadline.
+        try{if(!partValid(h,part.size())||!emit(h,part,receipt))return JoinPartSend::Rejected;}
+        catch(...){return JoinPartSend::Rejected;}
+        if(!firstSent_)firstSent_=now;
         window_=staged;return JoinPartSend::Sent;
     }
-    AckProgress ack(uint64_t serial,uint16_t index)noexcept{
-        if(serial!=id_.serial)return AckProgress::Invalid;
+    AckProgress ack(uint64_t serial,uint16_t index,Clock::time_point now)noexcept{
+        if(serial!=id_.serial||!firstSent_||!sendingAllowed(now))return AckProgress::Invalid;
         return window_.ack(serial,index);
     }
 };

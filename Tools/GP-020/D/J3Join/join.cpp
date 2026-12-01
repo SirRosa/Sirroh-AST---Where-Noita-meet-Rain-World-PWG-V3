@@ -1056,6 +1056,57 @@ static void capabilityDeliveryFailure(){
           !cap.reserve(Claim{scope,third,{4},4,c::SessionRejoinProfile},{4},h,t+seconds(124)));
     cap.revoke();cap.closeSession();
 }
+static void nativeTransferDeadline(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    using namespace std::chrono;
+    Fixture f;check("native transfer deadline actual authority fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority ledger(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();const auto epoch=host.capsule.epoch;
+    const c::PeerPrincipal hp{1,1},rp{1,2};
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}},n{{3},{30},{31},{32}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
+        V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
+    const auto t=steady_clock::now();
+    check("actual original remote retired",owner.disconnectController(r.controller)&&f.step(1)&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
+    auto reservation=owner.reserve(V{epoch,rp,3,n.connection},h,t);
+    check("dormant native transfer reservation",bool(reservation));
+    auto expected=JA::expect(*f.runtime);
+    const c::Participant p{old.player,reservation->generation,k(f.w.highWater()+1),30,80,80};
+    const PawnAdmission shape{p.capsule,{400,126},{},30,80,80};
+    check("actual dormant body and initial offer",expected&&
+          owner.admit(reservation->connection,n,h,singleton(f,m),*expected,shape,f.ev,t+seconds(1))==JR::Admitted&&f.step(1));
+    const c::Roster pair{host,p};
+    auto id=reservation->connection;
+    check("initial offer reserves no send credit",owner.offer(id,n,h,live(f,pair),1,t+seconds(2))&&
+          owner.ackPart(id,n,h,1,0,t+seconds(2))==c::AckProgress::Invalid);
+    std::optional<c::PartHeader> last;
+    auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> bytes,std::span<const uint8_t> receipt){
+        last=header;return c::partValid(header,bytes.size())&&bool(header.index)==receipt.empty();
+    };
+    check("failed synchronous delivery does not start assembly deadline",
+          owner.sendNext(id,n,h,[](const auto&,auto,auto)->bool{throw std::runtime_error("synthetic emit failure");},t+seconds(2))==c::JoinPartSend::Rejected&&
+          owner.sendNext(id,n,h,collect,t+seconds(3))==c::JoinPartSend::Sent&&last&&last->index==0&&
+          owner.ackPart(id,n,h,1,0,t+seconds(12))==c::AckProgress::Progress);
+    check("first send starts fixed ten-second partial-transfer deadline",
+          owner.sendNext(id,n,h,collect,t+seconds(12))==c::JoinPartSend::Sent&&last&&last->index==1&&
+          owner.ackPart(id,n,h,1,1,t+seconds(13))==c::AckProgress::Invalid&&
+          owner.sendNext(id,n,h,collect,t+seconds(13))==c::JoinPartSend::Rejected&&
+          !owner.install(id,n,h,live(f,pair),1,1,t+seconds(13))&&
+          f.clock->admissionPending(p.capsule)&&owner.expire(h,t+seconds(13))==c::PeerExpiry::Waiting);
+    check("expired serial cannot regain credit even under earlier synthetic clock sample",
+          owner.ackPart(id,n,h,1,1,t+seconds(12))==c::AckProgress::Invalid);
+    check("explicit replacement uses fresh serial within original admission budget",
+          owner.retry(id,n,h,live(f,pair),1,2,t+seconds(14))&&
+          owner.sendNext(id,n,h,collect,t+seconds(15))==c::JoinPartSend::Sent&&last&&last->id.serial==2&&
+          owner.ackPart(id,n,h,1,0,t+seconds(15))==c::AckProgress::Invalid&&
+          owner.ackPart(id,n,h,2,0,t+seconds(15))==c::AckProgress::Progress);
+    check("replacement cannot renew absolute admission deadline",
+          owner.expire(h,t+seconds(30))==c::PeerExpiry::Retiring&&f.step(1)&&
+          owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly&&
+          !f.w.valid(p.capsule)&&f.w.bindingValid(host.capsule)&&f.runtime->bundle()->bound==expected->bound);
+}
 static void nativeDepartureAndGenerationLimit(){
     using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
     using namespace std::chrono;
@@ -1331,4 +1382,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();nativeRemotePoll();sessionCapabilityLifecycle();capabilityDeliveryFailure();nativeTransferDeadline();nativeDepartureAndGenerationLimit();nativeRejoinAfterFieldEdit();admissionProjectionLimits();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
