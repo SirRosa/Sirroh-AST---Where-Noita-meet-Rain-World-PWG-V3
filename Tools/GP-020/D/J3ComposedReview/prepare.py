@@ -104,6 +104,25 @@ save(p,s)
 # Consistent immutable H descriptor tolerance with actual B013 H2 projection.
 p,s=read("GP020Terrain/J3ClientDomain32.h")
 s=rep(s,"std::abs(a-b)<=.01f;","std::abs(a-b)<=.001f;")
+s=rep(s,"    std::array<topology::Joint,2> joints;\n    bool descriptor","    std::array<topology::Joint,2> joints;\n    uint64_t semanticFeature=0; // independently admitted, never wire segment ID\n    bool descriptor")
+s=rep(s,"if(!wire::stampValid(p,wire::Profile::Attached)||!topology::valid(s)||","if(!semanticFeature||!wire::stampValid(p,wire::Profile::Attached)||!topology::valid(s)||")
+save(p,s)
+
+# Validate actual uniform-box mass properties at authority capture, for H
+# only. Legacy capsule/rig numerical policy is not changed.
+p,s=read("GP020Topology/AuthorityReceipt32.h")
+s=rep(s,"                auto x=body(w,rec);if(!x)return {};s.bodies.push_back(*x);", """                auto x=body(w,rec);if(!x)return {};
+                const bool hybrid=std::any_of(registry.groups.begin(),registry.groups.end(),[&](const auto& g){
+                    return g.kind==Assembly::HybridPendulum&&std::find(g.bodies.begin(),g.bodies.end(),rec.key)!=g.bodies.end();});
+                if(hybrid){
+                    const auto center=b2Body_GetLocalCenter(rec.body);
+                    if(!zeroVec(center))return {};
+                    if(x->shape==Shape::Box){
+                        const auto expected=x->mass*(x->half.x*x->half.x+x->half.z*x->half.z)/30000.f;
+                        if(!near(b2Body_GetRotationalInertia(rec.body),expected,.001f))return {};
+                    }
+                }
+                s.bodies.push_back(*x);""")
 save(p,s)
 
 # Fixed attached receipt cap fits the EXISTING transport envelope. Explicit
@@ -128,10 +147,10 @@ s=rep(s,"public:\n    // The UE caller","""public:
     // The UE caller""")
 s=rep(s,"predicted.size()>wire::MaxPacket","predicted.size()>wire::profileCap(profile_)")
 s=rep(s,"        try{wire::Bytes next(authority.begin(),authority.end());","""        try{
-            if(profile_==wire::Profile::Attached){
-                auto p=wire::decode(authority,profile_);
-                if(!p||p->seed.frame!=frame)return false;
-            }
+            // Legacy inbox also refuses an attached packet; exact legacy frame
+            // comparison is unchanged, and actual local domain rechecks it.
+            auto p=wire::decode(authority,profile_);
+            if(!p||(profile_==wire::Profile::Attached&&p->seed.frame!=frame))return false;
             wire::Bytes next(authority.begin(),authority.end());""")
 save(p,s)
 
