@@ -338,3 +338,6 @@ jobs:
           persist-credentials: false
       - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR02/prepare_peer.py rig-m0-peer-review rig-m0-patch-review
       - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR02/test_fixture.py
+      - run: python rig-m0-patch-review/test_measurement_receipt.py
+        env:
+          GP020_RIG_REFERENCE: ${{ github.workspace }}

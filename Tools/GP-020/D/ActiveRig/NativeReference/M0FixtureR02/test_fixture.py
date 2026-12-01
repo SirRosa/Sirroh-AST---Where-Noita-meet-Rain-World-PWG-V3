@@ -45,5 +45,5 @@ class Contract(unittest.TestCase):
         self.assertFalse(p["background"]["collision"]);self.assertEqual(len(p["lights"]),2)
         src=(HERE/"create_rig_fixture.py").read_text(encoding="utf-8");ast.parse(src)
         self.assertNotIn("spawn_actor_from_class(u.Pawn",src);self.assertNotIn("spawn_actor_from_class(pawn",src)
-        m=json.loads((HERE/"peer-patch.json").read_text());self.assertEqual(len(m["patches"]),2);self.assertEqual(m["scope"],"REVIEW_ONLY_NOT_RUNTIME")
+        m=json.loads((HERE/"peer-patch.json").read_text());self.assertEqual(len(m["patches"]),4);self.assertEqual(m["scope"],"REVIEW_ONLY_NOT_RUNTIME")
 if __name__=="__main__":unittest.main(verbosity=2)

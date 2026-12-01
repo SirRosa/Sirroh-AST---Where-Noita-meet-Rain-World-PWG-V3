@@ -38,6 +38,42 @@
           "new": "if(!RigFixtureWorld(W)||!ActorIdentity(Owner,W,RigClass)||!ExactClass(Mesh,TEXT(\"/Script/Engine.SkeletalMeshComponent\"))||Path(Mesh->GetSkeletalMeshAsset())!=RigMesh||!InitializedRigPawn(Owner,Mesh,W))"
         }
       ]
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py",
+      "before": "e37b13c048931eeb53d6553eb0dd9ff4ce89c9f7",
+      "edits": [
+        {
+          "old": "WORLD = re.compile(r\"/Game/__PWGv3_Tester01_B001/UEDPIE_[0-9]{1,4}_L_NativeReference\\.L_NativeReference\")",
+          "new": "WORLD = re.compile(r\"/Game/__PWGv3_Tester01_B001/UEDPIE_[0-9]{1,4}_L_NativeReference\\.L_NativeReference\")\nRIG_WORLD = re.compile(r\"/Game/__PWGv3_Tester02_RIG_M0_R02/UEDPIE_[0-9]{1,4}_L_RigNativeReference\\.L_RigNativeReference\")"
+        },
+        {
+          "old": "    req(WORLD.fullmatch(p[\"world\"]) is not None and all(type(p[k]) is str and TOKEN.fullmatch(p[k]) for k in (\"run\",\"nonce\")),\"fixture\")",
+          "new": "    world_pattern=RIG_WORLD if p[\"mode\"]==\"RIG\" else WORLD\n    req(world_pattern.fullmatch(p[\"world\"]) is not None and all(type(p[k]) is str and TOKEN.fullmatch(p[k]) for k in (\"run\",\"nonce\")),\"fixture\")"
+        }
+      ]
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/test_measurement_receipt.py",
+      "before": "3dddaa40fb75cc692a51d2676a6fbb94cf085697",
+      "edits": [
+        {
+          "old": "P=PREFIX+\"BP_SirrohCharacter_C_0\"",
+          "new": "RW=\"/Game/__PWGv3_Tester02_RIG_M0_R02/UEDPIE_0_L_RigNativeReference.L_RigNativeReference\"\nP=RW+\":PersistentLevel.BP_SirrohCharacter_C_0\""
+        },
+        {
+          "old": "\"world\":W,\"role\":\"authority_sp\"}",
+          "new": "\"world\":RW if mode==\"RIG\" else W,\"role\":\"authority_sp\"}"
+        },
+        {
+          "old": "\"native_paths\":{\"world\":W,\"pawn\":P,\"mesh_component\":M}",
+          "new": "\"native_paths\":{\"world\":RW,\"pawn\":P,\"mesh_component\":M}"
+        },
+        {
+          "old": "if __name__==\"__main__\":unittest.main(verbosity=2)",
+          "new": "    def test_rig_and_pendulum_worlds_not_interchangeable(self):\n        for mode,wrong in ((\"RIG\",W),(\"PENDULUM\",RW)):\n            p=packet(mode);p[\"world\"]=wrong;e=ident(mode);e[\"world\"]=wrong\n            with self.assertRaises(ValueError):validate(p,e)\n        p=packet(\"RIG\");p[\"world\"]=RW.replace(\"UEDPIE_0_\",\"UEDPIE_12345_\")\n        e=ident(\"RIG\");e[\"world\"]=p[\"world\"]\n        with self.assertRaises(ValueError):validate(p,e)\nif __name__==\"__main__\":unittest.main(verbosity=2)"
+        }
+      ]
     }
   ]
 }

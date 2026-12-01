@@ -96,7 +96,7 @@ def main():
         req(abs(lc.get_editor_property("intensity")-row["intensity"])<.01,"light readback")
     all_actors=actors.get_all_level_actors()
     req(set(made)==set(P["expectedActors"]) and all(sum(x.get_actor_label()==label for x in all_actors)==1 for label in made),"exact unique fixture actors")
-    req(not any(x.is_a(u.Pawn.static_class()) for x in all_actors),"no preplaced pawn")
+    req(not any(isinstance(x,u.Pawn) for x in all_actors),"no preplaced pawn")
     req(levels.save_current_level(),"save only new map")
     # All other asset/package hashes checked by separate supervisor, not here.
     result={"scope":"EDITOR_FIXTURE_CREATED_REVIEW_REQUIRED","map":path(world),"gameMode":path(gm),"pawnClass":path(pawn),

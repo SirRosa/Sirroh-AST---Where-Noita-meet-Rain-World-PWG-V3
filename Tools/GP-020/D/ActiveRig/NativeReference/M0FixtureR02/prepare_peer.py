@@ -25,6 +25,8 @@ def prepare(root,dest):
     changed=out[1][1].decode()
     def pend(s):return s[s.index("FString UGP020MeasurementLibrary::CapturePendulum"):s.index("FString UGP020MeasurementLibrary::CaptureRig")].split("AGP020RigM0GameMode::AGP020RigM0GameMode")[0].strip()
     req(pend(original)==pend(changed),"PENDULUM capture changed")
+    # RIG receiver needs a distinct exact world; preserve Pendulum legacy map.
+    receiver=out[2][1].decode();req("RIG_WORLD if p[\"mode\"]==\"RIG\" else WORLD" in receiver,"mode-specific receiver gate")
     dest.mkdir()
     for path,data in out:
         f=dest/Path(path).name;f.write_bytes(data);print("RIG_FIXTURE_PEER_PATCH",path,blob(data),flush=True)
