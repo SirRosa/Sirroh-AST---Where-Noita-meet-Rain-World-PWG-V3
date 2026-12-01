@@ -3,6 +3,7 @@
 #pragma once
 #include "Session32.h"
 #include <map>
+#include <optional>
 namespace d32 {
 enum class SubmitResult {Accepted,Duplicate,Conflict,Late,Future,Unknown,Invalid,Closed};
 struct UsedInput{Input input{};int64_t nativeFrame=-1;bool missing=true;};
@@ -11,6 +12,7 @@ namespace terrain { class Boundary; class JointBoundary; }
 namespace topology { class AuthorityReceipt; }
 class Coordinator {
     friend class topology::AuthorityReceipt;
+    friend class terrain::j3::JoinAdmission;
     friend class terrain::JointBoundary;
     friend class terrain::Boundary; // isolated GP030 consumer candidate
     friend class p3::RigBoundary; // offline same-world boundary candidate
@@ -20,10 +22,15 @@ class Coordinator {
     static constexpr int64_t FutureWindow=2;
     std::map<int64_t,std::vector<Input>> inbox;
     std::vector<Key> departures;
+    std::optional<Key> dormantJoin;
     std::vector<UsedInput> used;
     uint64_t missingCount=0;
     bool closed=false;
     bool member(Key k)const{return std::find(session.members().begin(),session.members().end(),k)!=session.members().end();}
+    bool activateJoined(Key k){
+        if(!healthy()||!dormantJoin||*dormantJoin!=k||!member(k)||!departures.empty())return false;
+        dormantJoin.reset();return true;
+    }
     void discard(Key k){for(auto& [f,inputs]:inbox)std::erase_if(inputs,[&](auto& i){return i.pawn==k;});}
 public:
     Coordinator(Session& s,uint64_t e,int64_t first):session(s),epoch(e),firstNative(first){
@@ -35,11 +42,12 @@ public:
     bool healthy()const{return !closed&&session.healthy();}
     uint64_t missing()const{return missingCount;}
     const std::vector<UsedInput>& lastUsed()const{return used;}
+    bool admissionPending(Key k)const noexcept{return dormantJoin&&*dormantJoin==k;}
     // Commands are immutable once accepted; same duplicate is idempotent.
     // A conflicting duplicate is rejected without replacing the first command.
     SubmitResult submit(int64_t f,Input in){
         if(!healthy())return SubmitResult::Closed;
-        if(!member(in.pawn)||std::find(departures.begin(),departures.end(),in.pawn)!=departures.end())return SubmitResult::Unknown;
+        if(!member(in.pawn)||admissionPending(in.pawn)||std::find(departures.begin(),departures.end(),in.pawn)!=departures.end())return SubmitResult::Unknown;
         if(!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return SubmitResult::Invalid;
         if(f<nextNative())return SubmitResult::Late;
         if(f-nextNative()>FutureWindow)return SubmitResult::Future;
@@ -56,7 +64,8 @@ public:
     // Authorized admission at a completed boundary. Call only from the
     // domain owner, with actual validated source pose/identity. History is rebased.
     bool join(const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit* permit=nullptr){
-        if(!healthy()||!departures.empty()||!session.join(session.tick(),a,events,permit))return false;
+        if(!healthy()||!departures.empty()||dormantJoin||!session.join(session.tick(),a,events,permit))return false;
+        if(permit)dormantJoin=a.key; // neutral until owner-matched installation ACK
         used.clear();return true;
     }
     // The global NP service calls this once per fixed output frame AFTER
@@ -68,7 +77,7 @@ public:
         if(!healthy()||native!=nextNative())return false;
         if(!departures.empty()){
             if(!session.retire(session.tick(),departures,lifecycleEvents))return false;
-            for(auto k:departures)discard(k);
+            for(auto k:departures){discard(k);if(admissionPending(k))dormantJoin.reset();}
             if(probes)std::erase_if(*probes,[&](auto& p){return std::find(departures.begin(),departures.end(),p.a)!=departures.end()||std::find(departures.begin(),departures.end(),p.b)!=departures.end();});
             departures.clear();
         }
@@ -90,7 +99,7 @@ public:
     }
     bool seal(std::vector<Event>& events){
         if(!healthy()||!session.seal(session.tick(),events))return false;
-        inbox.clear();departures.clear();used.clear();closed=true;return true;
+        inbox.clear();departures.clear();dormantJoin.reset();used.clear();closed=true;return true;
     }
 };
 }
