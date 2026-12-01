@@ -24,5 +24,5 @@ jobs:
       - run: git apply --check Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch
       - run: git apply Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch
       - run: cmake -S Tools/GP-020/D/HybridPendulum -B hybrid-build -DCMAKE_BUILD_TYPE=Release -DHYBRID_D7_REVIEW=ON
-      - run: cmake --build hybrid-build --config Release --target hybrid_review --parallel 2
-      - run: ctest --test-dir hybrid-build -C Release -V -R hybrid_review
+      - run: cmake --build hybrid-build --config Release --target hybrid_review hybrid_receipt_review --parallel 2
+      - run: ctest --test-dir hybrid-build -C Release -V -R 'hybrid_(receipt_)?review'
