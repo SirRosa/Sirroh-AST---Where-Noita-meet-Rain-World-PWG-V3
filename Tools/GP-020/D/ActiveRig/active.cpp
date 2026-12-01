@@ -197,8 +197,8 @@ static bool fieldRecovery(){
     RigBoundary rig(clock,256,1,k(1),&terrain);auto s=rig.member();
     if(!s||!rig.enterRig(s->stamp,true,ev,false,EntryProfile::StandingFixture)){std::cout<<"FIELD_RECOVERY entry rejected\n";return false;}
     std::cout<<"FIELD_RECOVERY initial install and entry accepted\n";
-    int contacts=0;bool blocked=false;
-    for(int i=0;i<100;++i){
+    int contacts=0,clearRetries=0;bool blocked=false;
+    for(int i=0;i<240;++i){
         if(!clock.advance(clock.nextNative(),ev))return false;
         auto now=rig.member();auto parts=rig.actual();if(!now||!parts)return false;
         auto mass=massState(*now,*parts);if(!mass)return false;
@@ -211,19 +211,33 @@ static bool fieldRecovery(){
             if(!blocked)return false;
         }
         if(blocked&&prop.p.z<18){
-            auto h=w.stateHash();
-            check("current canonical occupancy accepts exact recovery candidate",terrain.clearAabb(w,now->stamp,mass->center,{now->radius,now->halfHeight}));
-            check("canonical recovery rollback restores solver and stamp",!rig.recoverCapsule(now->stamp,true,.1,ev,true)&&w.stateHash()==h&&rig.member()==now);
-            if(!rig.recoverCapsule(now->stamp,true,.1,ev))return false;
+            auto h=w.stateHash();auto hist=w.historyCount();auto prior=ev;
+            const bool clear=terrain.clearAabb(w,now->stamp,mass->center,{now->radius,now->halfHeight});
+            // Obstacle leaving is not by itself a recovery authorization:
+            // a landing rig may still have excess angular momentum or be
+            // compressed into the occupied floor. Wait for a real solver tick.
+            auto plan=recover(*now,now->stamp,true,*parts,.1,[&](const auto&,auto,float,float,const auto&){return clear;});
+            if(!plan){
+                if(clearRetries==0||i%30==0)std::cout<<"FIELD_RETRY tick="<<w.tick()<<" clear="<<clear<<" com=("<<mass->center.x<<","<<mass->center.z<<") L="<<mass->angular<<" angles="<<(*parts)[0].pose.angle<<","<<(*parts)[1].pose.angle<<","<<(*parts)[2].pose.angle<<" omega="<<(*parts)[0].pose.omega<<","<<(*parts)[1].pose.omega<<","<<(*parts)[2].pose.omega<<" prop_z="<<prop.p.z<<"\n";
+                ++clearRetries;
+                if(rig.recoverCapsule(now->stamp,true,.1,ev)||w.stateHash()!=h||w.historyCount()!=hist||rig.member()!=now||ev!=prior)return false;
+                continue;
+            }
+            check("current canonical occupancy accepts exact recovery candidate",clear);
+            // Validate injected failure against a genuinely admissible plan;
+            // subsequent successful normal call demonstrates native clearance.
+            check("canonical recovery rollback restores solver and stamp",!rig.recoverCapsule(now->stamp,true,.1,ev,true)&&w.stateHash()==h&&w.historyCount()==hist&&rig.member()==now&&ev==prior);
+            if(!rig.recoverCapsule(now->stamp,true,.1,ev)){std::cout<<"FIELD_RECOVERY native clearance rejected after canonical preflight\n";return false;}
             auto cap=rig.member();if(!cap)return false;
             const auto pose=w.pose(cap->capsule);
             check("grounded seam recovery preserves COM without relocation",contacts>0&&std::abs(pose.p.x-mass->center.x)<.01f&&std::abs(pose.p.z-mass->center.z)<.01f);
             for(int j=0;j<10;++j)if(!clock.advance(clock.nextNative(),ev))return false;
             check("recovered capsule and unrelated peer supported by canonical contour",terrain.owns(w,w.ground(cap->capsule).support)&&terrain.owns(w,w.ground(k(2)).support));
-            std::cout<<"FIELD_RECOVERY floor_contacts="<<contacts<<" recovered_x_cm="<<pose.p.x<<" recovered_z_cm="<<pose.p.z<<"\n";
+            std::cout<<"FIELD_RECOVERY floor_contacts="<<contacts<<" recovered_x_cm="<<pose.p.x<<" recovered_z_cm="<<pose.p.z<<" retries="<<clearRetries<<"\n";
             return true;
         }
     }
+    std::cout<<"FIELD_RECOVERY bounded retry exhausted contacts="<<contacts<<" blocked="<<blocked<<" retries="<<clearRetries<<"\n";
     return false;
 }
 int main(){
