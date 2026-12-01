@@ -67,6 +67,8 @@ struct FPWGv3D32SyncState : public FMoverDataStructBase
     UPROPERTY() float PendingJump=0;
     UPROPERTY() bool bPendingActive=false;
     UPROPERTY() TArray<FPWGv3D32BodySeed> Bodies;
+    // Protocol 3: bounded existing TopologyWire32 receipt. Protocol 2 stays byte-for-byte unchanged.
+    UPROPERTY() TArray<uint8> J3Topology;
     bool Valid() const;
     virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
     virtual FMoverDataStructBase* Clone() const override{return new FPWGv3D32SyncState(*this);}
