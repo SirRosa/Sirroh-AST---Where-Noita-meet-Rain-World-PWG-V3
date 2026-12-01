@@ -42,6 +42,22 @@ struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
 // Authority-validated capsule admission descriptor; no native handles on the wire.
 struct PawnAdmission{Key key{};XZ position{},velocity{};float radius=0,halfHeight=0,mass=0;};
+class World;
+namespace terrain::j3 {class JoinAdmission;}
+// Only the J3 canonical-field owner-side preflight can create this synchronous
+// permit. Ordinary Session/Coordinator join still rejects one-sided chains.
+class TerrainJoinPermit final{
+    friend class World;
+    friend class terrain::j3::JoinAdmission;
+    const World* world_;
+    const uint64_t frame_,revision_,high_;
+    const PawnAdmission admission_;
+    TerrainJoinPermit(const World& world,uint64_t frame,uint64_t revision,uint64_t high,const PawnAdmission& a):
+        world_(&world),frame_(frame),revision_(revision),high_(high),admission_(a){}
+public:
+    TerrainJoinPermit(const TerrainJoinPermit&)=delete;
+    TerrainJoinPermit& operator=(const TerrainJoinPermit&)=delete;
+};
 struct Query{bool hit=false;XZ point{},normal{};float fraction=0;};
 inline Query castPair(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform xa,b2Transform xb,XZ delta){
     b2ShapeCastPairInput in{};in.proxyA=a;in.proxyB=b;in.transform=b2InvMulTransforms(xa,xb);
@@ -331,7 +347,14 @@ public:
     // Late join is a topology/history boundary, not a step or a resurrection.
     // Validate the actual requested pose against every supported body before
     // mutation; reject penetrating, unknown or invalid shapes without changing state.
-    bool joinPawn(uint64_t at,const PawnAdmission& a,std::vector<Event>& events){
+    bool joinPawn(uint64_t at,const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit* permit=nullptr){
+        if(permit){
+            const auto& p=permit->admission_;
+            if(permit->world_!=this||permit->frame_!=frame||permit->revision_!=revision||permit->high_!=high||
+               a.key!=p.key||a.position.x!=p.position.x||a.position.z!=p.position.z||
+               a.velocity.x!=p.velocity.x||a.velocity.z!=p.velocity.z||
+               a.radius!=p.radius||a.halfHeight!=p.halfHeight||a.mass!=p.mass)return false;
+        }
         if(poisoned||at!=frame||intents.size()>=8||!newKey(a.key)||!finite(a.position)||!finite(a.velocity)||
             !std::isfinite(a.radius)||!std::isfinite(a.halfHeight)||!std::isfinite(a.mass)||
             a.radius<1||a.halfHeight-a.radius<1||a.halfHeight>1000||a.mass<=0||a.mass>500||
@@ -348,6 +371,15 @@ public:
             case b2_capsuleShape:{auto p=b2Shape_GetCapsule(s);m=b2CollideCapsules(&p,&c,b2InvMulTransforms(y,x));break;}
             case b2_circleShape:{auto p=b2Shape_GetCircle(s);m=b2CollideCapsuleAndCircle(&c,&p,b2InvMulTransforms(x,y));break;}
             case b2_segmentShape:{auto p=b2Shape_GetSegment(s);m=b2CollideSegmentAndCapsule(&p,&c,b2InvMulTransforms(y,x));break;}
+            case b2_chainSegmentShape:{
+                if(!permit)return false;
+                // Admission is deliberately stricter than gameplay contact:
+                // check the actual native edge from both sides. The permit
+                // separately proves that the capsule is not buried inside
+                // canonical solid cells beyond any one-sided boundary.
+                auto g=b2Shape_GetChainSegment(s);
+                m=b2CollideSegmentAndCapsule(&g.segment,&c,b2InvMulTransforms(y,x));break;
+            }
             default:return false;
             }
             for(int i=0;i<m.pointCount;++i)if(m.points[i].separation<-.005f)return false;
