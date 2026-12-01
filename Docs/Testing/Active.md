@@ -1,8 +1,8 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
-State: B018_CP82_PREFLIGHT
+State: B018_CP82_BUILD_SUPERVISOR_RUNNING
 B017/B016 complete, prior receipts preserved. GP02023 requests/1 pending CP82, GP0301/0 pending.
-CP82 exact source26096025d1b63b16065ecaabe7af19abdfa57aa9, manifestc6663daffc2025eeaa75a8ee6d4f7faad9e5bf77, 82 paths,16 changed vs CP79. CI raw CP82 18/18 each jobs142811866946/142811867434, manifest82/82 each142812405059/142812405582, independent nontruncated Git trees C/CP69/source82/82; 75 C-absent files,10 C-absent directories. Fresh census16660 EMPTY. AGENTS §25/26 default grants B01/B02/B03/B04; attached H01–H04 explicit technical scope unresolved per request/DEC-019/021, no H flag/activation unless current main exact disposition. No reconnect, new login, v4 or other unsupported scenarios. Run root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B018-CP82. Generate in disposable detached checkout, verify manifest, compile, retain candidate, then ordinary MP changed-risk only using exact B009 harness with reduced scope (no repeated retirement).
+CP82 exact source26096025d1b63b16065ecaabe7af19abdfa57aa9, manifestc6663daffc2025eeaa75a8ee6d4f7faad9e5bf77, 82 paths,16 changed vs CP79. CI raw CP82 18/18 each jobs142811866946/142811867434, manifest82/82 each142812405059/142812405582, independent nontruncated Git trees C/CP69/source82/82; 75 C-absent files,10 C-absent directories. Fresh census16660 EMPTY. AGENTS §25/26 default grants B01/B02/B03/B04; attached H01–H04 explicit technical scope unresolved per request/DEC-019/021, no H flag/activation unless current main exact disposition. No reconnect, new login, v4 or other unsupported scenarios. Run root Saved/ChatGPT/PWGv3/GP-020/20261201-TESTER02-B018-CP82. Actual generator8056 exit0,82/82 exact generated rows and bytes; SHA256 82a2433e8311f78deaadf3931629920c50596c0bf114aeb59a073a014ecc93ec. Supervisor ReMCP28592 started exact build/restore; poll this PID only. If native build succeeds, retain and reuse exact candidate for ordinary MP changed-risk (no repeated retirement). H-specific scope remains separate.
 
 ---
 
