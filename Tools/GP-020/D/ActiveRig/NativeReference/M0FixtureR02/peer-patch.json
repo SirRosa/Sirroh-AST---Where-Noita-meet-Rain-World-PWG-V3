@@ -1,6 +1,6 @@
 {
   "schema": "GP020-RIG-M0-R02-peer-proposal-v1",
-  "peerSource": "1451637064006e18abcae75780ca1e2371260854",
+  "peerSource": "be2d49b19507944b106c2a529fb60dc02f0cf65e",
   "scope": "REVIEW_ONLY_NOT_RUNTIME",
   "patches": [
     {
@@ -19,7 +19,7 @@
     },
     {
       "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
-      "before": "4fc3aa057b49e1cbe61fff0e9b4d941043a0579a",
+      "before": "3597a3a6506438f8e7f04cf8b7901d11b6f84a2b",
       "edits": [
         {
           "old": "#include \"GameFramework/GameModeBase.h\"",

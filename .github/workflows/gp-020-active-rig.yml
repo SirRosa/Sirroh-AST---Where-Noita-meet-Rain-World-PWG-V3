@@ -333,7 +333,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 1451637064006e18abcae75780ca1e2371260854
+          ref: be2d49b19507944b106c2a529fb60dc02f0cf65e
           path: rig-m0-peer-review
           persist-credentials: false
       - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR02/prepare_peer.py rig-m0-peer-review rig-m0-patch-review
