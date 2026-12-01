@@ -3,7 +3,7 @@
 // No delta dictionary, external compression dependency, profile downgrade,
 // stateful decoder, truncation or changed geometry/pose representation.
 #pragma once
-#include "TopologyWire32.h"
+#include "Physics2D/GP020Wire/TopologyWire32.h"
 #include <algorithm>
 #include <optional>
 #include <span>
