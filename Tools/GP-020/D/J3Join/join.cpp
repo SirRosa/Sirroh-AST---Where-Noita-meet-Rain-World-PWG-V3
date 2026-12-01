@@ -1,6 +1,5 @@
 #include "../J3Followthrough/fixture.h"
 #include "J3JoinAdmission32.h"
-#include "WorldField/J3FieldCodec.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
 using JA=c::JoinAdmission;
@@ -89,16 +88,24 @@ static void intact(){
 static void changedField(){
     Fixture f;
     check("changed-field fixture",f.init()&&f.step(60));
-    // Here remote is at the seam, host remains on unaffected ground.
-    c::Membership m(roster[1],roster[0]);
-    check("actual remote retires before new terrain operation",retire(f,m));
+    // Host is at the seam. Use the actual host's retained removal ledger,
+    // not the old remote identity or a direct bypass of its intent policy.
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority removal(*f.runtime,roster,2,1,20);
+    const auto remote=m.remote();const auto host=m.host();
+    check("actual remote retires before new terrain operation",retire(f,m)&&removal.retire({remote.player,remote.generation,remote.capsule},singleton(f,m)));
     auto before=JA::expect(*f.runtime);
     check("host-only admission expectation on intact field",bool(before));
-    c::Participant p{256,2,k(f.w.highWater()+1),30,80,80};
+    c::Participant p{257,2,k(f.w.highWater()+1),30,80,80};
     PawnAdmission a{p.capsule,{0,100},{},30,80,80};
     check("original solid floor refuses proposed capsule",!JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a));
+    const auto& id=before->bound->id.content;
+    auto reply=removal.submit({host.player,host.generation,host.capsule},
+        {id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1},singleton(f,m));
+    check("actual authorized surviving host intent pending",reply.status==c::RemovalStatus::Pending&&!JA::expect(*f.runtime));
+    check("pending terrain edit closes native admission",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
     // Actual canonical change from existing owner path; no fabricated air.
-    check("real removal after retirement",f.remove(1));
+    check("real removal after retirement",f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present());
     check("old root/frame/geometry/highwater cannot authorize join",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
     auto expected=JA::expect(*f.runtime);
     check("exact current successor root",expected&&expected->bound->id.content.nextTx==2);
