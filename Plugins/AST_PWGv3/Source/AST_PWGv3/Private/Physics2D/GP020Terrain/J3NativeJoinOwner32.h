@@ -16,10 +16,14 @@ template<class Handle> class NativeJoinOwner final {
     JointRuntime& runtime_;
     NativePeerRegistry<Handle> registry_;
     std::unique_ptr<PeerBinding> binding_;
-    std::optional<BoundConnection> remote_;
+    std::optional<BoundConnection> host_,remote_;
     bool closed_=false;
-    std::optional<PeerPossession> observe(const PeerConnection& id,const Objects& actual)const{
-        if(closed_||!remote_||remote_->id!=id)return {};
+    bool hostMatches(const Objects& actualHost)const{
+        return !closed_&&host_&&runtime_.healthy()&&membership_.phase()!=MembershipPhase::Closed&&
+               bool(registry_.observe(host_->id,actualHost));
+    }
+    std::optional<PeerPossession> observe(const PeerConnection& id,const Objects& actual,const Objects& actualHost)const{
+        if(!hostMatches(actualHost)||!remote_||remote_->id!=id)return {};
         return registry_.observe(id,actual);
     }
     bool revokeRemote(){
@@ -29,6 +33,7 @@ template<class Handle> class NativeJoinOwner final {
     }
     void poison(){
         if(remote_)revokeRemote();
+        if(host_){registry_.close(host_->id,host_->channel);host_.reset();}
         closed_=true;membership_.close();runtime_.stop();
     }
     bool disconnectCurrent(){
@@ -52,6 +57,7 @@ public:
         auto hp=registry_.attach(*h,host);
         auto rp=registry_.attach(*r,remote);
         if(!hp||!rp)throw std::invalid_argument("J3 owner bootstrap possession");
+        host_=BoundConnection{*h,hostProof.connection};
         remote_=BoundConnection{*r,remoteProof.connection};
         binding_=std::make_unique<PeerBinding>(m,rt,clock,removal,std::move(canonical),*hp,*rp);
     }
@@ -60,8 +66,21 @@ public:
     NativeJoinOwner(NativeJoinOwner&&)=delete;
     NativeJoinOwner& operator=(NativeJoinOwner&&)=delete;
 
-    std::optional<RemovalIdentity> gameplayIdentity(const PeerConnection& id,const Objects& actual)const{
-        auto p=observe(id,actual);
+    // Require a fresh host observation in every remote operation. The
+    // trusted owner polls before each common-frame boundary; an invalid RPC
+    // observation refuses the RPC but cannot itself cause teardown.
+    bool pollHost(const Objects& actualHost){
+        if(hostMatches(actualHost))return true;
+        if(!closed_)poison();
+        return false;
+    }
+    // Trusted native host logout callback only; exact dead weak serial works.
+    bool disconnectHostController(const Handle& exactController){
+        if(closed_||!host_||registry_.connectionForController(exactController)!=host_->id)return false;
+        poison();return true;
+    }
+    std::optional<RemovalIdentity> gameplayIdentity(const PeerConnection& id,const Objects& actual,const Objects& actualHost)const{
+        auto p=observe(id,actual,actualHost);
         return p?binding_->gameplayIdentity(*p):std::nullopt;
     }
     // Native owner obtains this from actual connection callback, not RPC data.
@@ -77,8 +96,8 @@ public:
     }
     // Admission burns a generation only via existing PeerBinding. Failed
     // logical reservation closes the just-created native row immediately.
-    std::optional<Reservation> reserve(const Proof& proof,Clock::time_point now=Clock::now()){
-        if(closed_)return {};
+    std::optional<Reservation> reserve(const Proof& proof,const Objects& actualHost,Clock::time_point now=Clock::now()){
+        if(!hostMatches(actualHost))return {};
         auto id=registry_.reserve(proof);
         if(!id)return {};
         if(remote_){
@@ -97,10 +116,10 @@ public:
     // within the existing deadline, without binding or creating a body.
     // Once attached, rejected actual native admission is terminal for this
     // incarnation; clean both layers, never leave an orphan open registry row.
-    JoinResult admit(const PeerConnection& id,const Objects& actual,topology::Registry canonical,
+    JoinResult admit(const PeerConnection& id,const Objects& actual,const Objects& actualHost,topology::Registry canonical,
                      const JoinExpectation& expected,const PawnAdmission& shape,
                      std::vector<Event>& events,Clock::time_point now=Clock::now()){
-        if(closed_||!remote_||remote_->id!=id||!binding_->pendingFor(id))return JoinResult::Rejected;
+        if(!hostMatches(actualHost)||!remote_||remote_->id!=id||!binding_->pendingFor(id))return JoinResult::Rejected;
         auto p=registry_.attach(id,actual);
         if(!p)return JoinResult::Rejected;
         auto result=binding_->admit(*p,std::move(canonical),expected,shape,events,now);
@@ -110,26 +129,26 @@ public:
         if(!revokeRemote()){poison();return JoinResult::Poisoned;}
         return result;
     }
-    std::optional<wire::Packet> offer(const PeerConnection& id,const Objects& actual,
+    std::optional<wire::Packet> offer(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
             topology::Registry canonical,uint64_t serial,Clock::time_point now=Clock::now()){
-        auto p=observe(id,actual);
+        auto p=observe(id,actual,actualHost);
         return p?binding_->offer(*p,std::move(canonical),serial,now):std::nullopt;
     }
-    std::optional<wire::Packet> retry(const PeerConnection& id,const Objects& actual,
+    std::optional<wire::Packet> retry(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
             topology::Registry canonical,uint64_t refused,uint64_t next,Clock::time_point now=Clock::now()){
-        auto p=observe(id,actual);
+        auto p=observe(id,actual,actualHost);
         return p?binding_->retry(*p,std::move(canonical),refused,next,now):std::nullopt;
     }
-    bool install(const PeerConnection& id,const Objects& actual,topology::Registry canonical,
+    bool install(const PeerConnection& id,const Objects& actual,const Objects& actualHost,topology::Registry canonical,
             uint64_t serial,uint64_t transaction,Clock::time_point now=Clock::now()){
-        auto p=observe(id,actual);
+        auto p=observe(id,actual,actualHost);
         if(!p)return false;
         const bool ok=binding_->install(*p,std::move(canonical),serial,transaction,now);
         if(!ok&&!runtime_.healthy())poison();
         return ok;
     }
-    PeerExpiry expire(Clock::time_point now=Clock::now()){
-        if(closed_)return PeerExpiry::Poisoned;
+    PeerExpiry expire(const Objects& actualHost,Clock::time_point now=Clock::now()){
+        if(!pollHost(actualHost))return PeerExpiry::Poisoned;
         const auto result=binding_->expire(now);
         if(result==PeerExpiry::Poisoned){poison();return result;}
         if(result==PeerExpiry::ReservationExpired||result==PeerExpiry::Retiring){

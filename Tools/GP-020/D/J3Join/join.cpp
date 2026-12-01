@@ -600,76 +600,106 @@ static void nativeJoinOwner(){
                                V{epoch,rp,2,r.connection},r,16);
     const auto t=steady_clock::now();
     auto oldId=owner.connectionForController(r.controller);
+    auto staleHost=h;staleHost.pawn={13};
+    check("fresh remote identity cannot substitute changed host possession",
+          oldId&&!owner.gameplayIdentity(*oldId,r,staleHost)&&!owner.disconnectHostController(r.controller)&&
+          owner.pollHost(h)&&m.phase()==Phase::Pair);
     check("initial exact remote binding and unrelated host controller refusal",
-          oldId&&owner.gameplayIdentity(*oldId,r)&&!owner.connectionForController(h.controller)&&!owner.disconnectController(h.controller));
+          oldId&&owner.gameplayIdentity(*oldId,r,h)&&!owner.connectionForController(h.controller)&&!owner.disconnectController(h.controller));
     check("duplicate verified remote proof denied while pair active",
-          !owner.reserve(V{epoch,rp,3,{3}},t));
+          !owner.reserve(V{epoch,rp,3,{3}},h,t));
     check("destroyed exact controller revokes both identity layers, then one native retirement",
-          owner.disconnectController({20,false})&&!owner.gameplayIdentity(*oldId,r)&&!owner.connectionForController({20,false})&&
+          owner.disconnectController({20,false})&&!owner.gameplayIdentity(*oldId,r,h)&&!owner.connectionForController({20,false})&&
           f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
     check("denied proof cannot become valid after original remote departure",
-          !owner.reserve(V{epoch,rp,3,{3}},t)&&!owner.reserve(V{epoch,{1,3},4,{4}},t)&&
-          !owner.reserve(V{epoch,rp,4,{4}},t));
-    auto res=owner.reserve(V{epoch,rp,5,{5}},t);
+          !owner.reserve(V{epoch,rp,3,{3}},h,t)&&!owner.reserve(V{epoch,{1,3},4,{4}},h,t)&&
+          !owner.reserve(V{epoch,rp,4,{4}},h,t));
+    check("successor reservation refuses stale host before native row creation",
+          !owner.reserve(V{epoch,rp,5,{5}},staleHost,t)&&m.phase()==Phase::HostOnly);
+    auto res=owner.reserve(V{epoch,rp,5,{5}},h,t);
     check("wrong principal row automatically released; fresh exact reservation",res&&res->generation==old.generation+1);
     check("unrelated connection cannot cancel pending native reservation",
           !owner.disconnectConnection(res->connection,{6})&&!owner.disconnectConnection(*oldId,{2,false}));
     check("pre-possession timeout releases native row and burns generation",
-          owner.expire(t+seconds(30))==c::PeerExpiry::ReservationExpired&&m.phase()==Phase::HostOnly&&
-          !owner.reserve(V{epoch,rp,6,{5}},t+seconds(31)));
-    res=owner.reserve(V{epoch,rp,7,{7}},t+seconds(31));
+          owner.expire(h,t+seconds(30))==c::PeerExpiry::ReservationExpired&&m.phase()==Phase::HostOnly&&
+          !owner.reserve(V{epoch,rp,6,{5}},h,t+seconds(31)));
+    res=owner.reserve(V{epoch,rp,7,{7}},h,t+seconds(31));
     check("successor reservation after timeout",res&&res->generation==old.generation+2);
     const N a{{7},{70},{71},{72}};
     auto expected=JA::expect(*f.runtime);
     PawnAdmission shape{k(f.w.highWater()+1),{400,126},{},30,80,80};
     auto wrong=a;wrong.connection={8};
     check("mismatched observation cannot consume exact reservation or mutate physics",
-          expected&&owner.admit(res->connection,wrong,singleton(f,m),*expected,shape,f.ev,t+seconds(32))==JR::Rejected&&
+          expected&&owner.admit(res->connection,wrong,h,singleton(f,m),*expected,shape,f.ev,t+seconds(32))==JR::Rejected&&
           m.phase()==Phase::HostOnly&&!f.w.valid(shape.key));
     auto badShape=shape;badShape.position={0,126};
     check("actual native overlap refusal cleans both layers",
-          owner.admit(res->connection,a,singleton(f,m),*expected,badShape,f.ev,t+seconds(33))==JR::NativeRejected&&
+          owner.admit(res->connection,a,h,singleton(f,m),*expected,badShape,f.ev,t+seconds(33))==JR::NativeRejected&&
           !owner.connectionForController(a.controller)&&!f.w.valid(shape.key)&&m.phase()==Phase::HostOnly);
-    res=owner.reserve(V{epoch,rp,8,{8}},t+seconds(34));
+    res=owner.reserve(V{epoch,rp,8,{8}},h,t+seconds(34));
     check("new generation after native refusal",res&&res->generation==old.generation+3);
     const N next{{8},{80},{81},{82}};
     check("old rejected actor handles stay tombstoned",
-          owner.admit(res->connection,N{{8},{70},{71},{72}},singleton(f,m),*expected,shape,f.ev,t+seconds(35))==JR::Rejected);
+          owner.admit(res->connection,N{{8},{70},{71},{72}},h,singleton(f,m),*expected,shape,f.ev,t+seconds(35))==JR::Rejected);
     expected=JA::expect(*f.runtime);
     check("new exact actual attachment creates dormant native member",
-          expected&&owner.admit(res->connection,next,singleton(f,m),*expected,shape,f.ev,t+seconds(36))==JR::Admitted&&
-          f.step(1)&&f.clock->admissionPending(shape.key)&&!owner.gameplayIdentity(res->connection,next));
+          expected&&owner.admit(res->connection,next,h,singleton(f,m),*expected,shape,f.ev,t+seconds(36))==JR::Admitted&&
+          f.step(1)&&f.clock->admissionPending(shape.key)&&!owner.gameplayIdentity(res->connection,next,h));
     const c::Participant p{old.player,res->generation,shape.key,shape.radius,shape.halfHeight,shape.mass};
     const c::Roster pair{host,p};
     auto stale=next;stale.playerState={71};
+    check("stale host cannot allow offer or install despite exact successor",
+          !owner.offer(res->connection,next,staleHost,live(f,pair),1,t+seconds(37))&&
+          !owner.install(res->connection,next,staleHost,live(f,pair),1,1,t+seconds(37))&&f.clock->admissionPending(shape.key));
     check("fresh observation mandatory for all transfer operations",
-          !owner.offer(res->connection,stale,live(f,pair),1,t+seconds(37))&&
-          owner.offer(res->connection,next,live(f,pair),1,t+seconds(37))&&
-          !owner.retry(res->connection,stale,live(f,pair),1,2,t+seconds(38))&&
-          owner.retry(res->connection,next,live(f,pair),1,2,t+seconds(38)));
+          !owner.offer(res->connection,stale,h,live(f,pair),1,t+seconds(37))&&
+          owner.offer(res->connection,next,h,live(f,pair),1,t+seconds(37))&&
+          !owner.retry(res->connection,stale,h,live(f,pair),1,2,t+seconds(38))&&
+          owner.retry(res->connection,next,h,live(f,pair),1,2,t+seconds(38)));
     check("stale receipt denied; exact owner ACK activates existing physics only",
-          !owner.install(res->connection,stale,live(f,pair),2,1,t+seconds(39))&&
-          !owner.install(res->connection,next,live(f,pair),1,1,t+seconds(39))&&
-          owner.install(res->connection,next,live(f,pair),2,1,t+seconds(40)));
-    const auto id=owner.gameplayIdentity(res->connection,next);
+          !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
+          !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(39))&&
+          owner.install(res->connection,next,h,live(f,pair),2,1,t+seconds(40)));
+    const auto id=owner.gameplayIdentity(res->connection,next,h);
     check("logical identity stable, exact successor native key and generation active",
           id&&id->player==old.player&&id->generation==res->generation&&id->capsule==shape.key&&
-          !owner.gameplayIdentity(*oldId,r)&&!owner.disconnectController({20,false}));
+          !owner.gameplayIdentity(*oldId,r,h)&&!owner.disconnectController({20,false}));
     check("active successor disconnect preserves sole host and field",
-          owner.disconnectController({80,false})&&!owner.gameplayIdentity(res->connection,next)&&
+          owner.disconnectController({80,false})&&!owner.gameplayIdentity(res->connection,next,h)&&
           f.step(1)&&m.finish(*f.clock,*f.runtime)&&gate.retire({p.player,p.generation,p.capsule},singleton(f,m))&&
           f.runtime->bundle()->bound==expected->bound);
-    res=owner.reserve(V{epoch,rp,9,{9}},t+seconds(41));
+    res=owner.reserve(V{epoch,rp,9,{9}},h,t+seconds(41));
     check("pending native attempt can expire after admission",res&&res->generation==old.generation+4);
     expected=JA::expect(*f.runtime);shape.key=k(f.w.highWater()+1);
     const N late{{9},{90},{91},{92}};
     check("native dormancy before original absolute deadline",
-          expected&&owner.admit(res->connection,late,singleton(f,m),*expected,shape,f.ev,t+seconds(70))==JR::Admitted&&f.step(1));
+          expected&&owner.admit(res->connection,late,h,singleton(f,m),*expected,shape,f.ev,t+seconds(70))==JR::Admitted&&f.step(1));
     check("timeout retires dormant key and closes exact native row",
-          owner.expire(t+seconds(71))==c::PeerExpiry::Retiring&&!owner.connectionForController(late.controller)&&
-          !owner.gameplayIdentity(res->connection,late)&&f.step(1)&&m.finish(*f.clock,*f.runtime)&&!f.w.valid(shape.key));
+          owner.expire(h,t+seconds(71))==c::PeerExpiry::Retiring&&!owner.connectionForController(late.controller)&&
+          !owner.gameplayIdentity(res->connection,late,h)&&f.step(1)&&m.finish(*f.clock,*f.runtime)&&!f.w.valid(shape.key));
     check("timeout tombstone and stale proof cannot reopen original connection",
-          !owner.reserve(V{epoch,rp,10,{9}},t+seconds(72))&&!owner.disconnectController({90,false}));
+          !owner.reserve(V{epoch,rp,10,{9}},h,t+seconds(72))&&!owner.disconnectController({90,false}));
+    check("exact dead host callback closes sole owner and permanently denies new admissions",
+          owner.disconnectHostController({10,false})&&m.phase()==Phase::Closed&&!f.runtime->healthy()&&
+          !owner.pollHost(h)&&!owner.reserve(V{epoch,rp,11,{11}},h,t+seconds(73))&&
+          !owner.disconnectHostController({10,false}));
+}
+
+static void nativeHostLoss(){
+    using O=TestNativeObject;using V=c::VerifiedConnection<O>;using N=c::NativeObjects<O>;
+    Fixture f;check("host loss fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto epoch=m.host().capsule.epoch;
+    const N h{{1},{10},{11},{12}},r{{2},{20},{21},{22}};
+    c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,gate,live(f,roster),V{epoch,{1,1},1,h.connection},h,
+                               V{epoch,{1,2},2,r.connection},r,4);
+    auto id=owner.connectionForController(r.controller);
+    auto dead=h;dead.connection.alive=false;
+    check("trusted host polling terminates pair on lost native channel",
+          id&&owner.gameplayIdentity(*id,r,h)&&!owner.pollHost(dead)&&m.phase()==Phase::Closed&&
+          !f.runtime->healthy()&&!owner.gameplayIdentity(*id,r,h)&&!owner.connectionForController(r.controller)&&
+          !owner.disconnectConnection(*id,r.connection)&&!owner.pollHost(h));
 }
 
 
@@ -697,4 +727,4 @@ static void clientNativePins(){
     check("noncanonical order cannot substitute pinned pair",!actual.valid(257)&&!initial.matches(actual,257));
 }
 
-int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+int main(){try{nativeRegistry();nativeRegistryLifecycle();nativeJoinOwner();nativeHostLoss();clientNativePins();intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();trustedBinding();dormantCorrectionBoundary();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
