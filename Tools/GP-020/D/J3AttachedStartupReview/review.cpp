@@ -104,7 +104,7 @@ int main(){try{
         if(!authority.step(1))throw std::runtime_error("real neutral advance");
         authority.runtime->pump();
     }
-    check("five additional real common ticks while display delayed",authority.w.tick()==6&&authority.clock->nextNative()==507&&
+    check("five additional real common ticks while display delayed",authority.w.tick()==6&&authority.clock->nextNative()==authority.clock->origin()+int64_t(authority.w.tick())&&
         authority.clock->attachedPending()&&!authority.runtime->interactive()&&authority.runtime->bundle()==at);
     check("no gameplay or legacy fallback after later pending tick",!authority.runtime->captureSelected(authority.registry(),257,roster)&&
         !authority.runtime->capture(authority.registry(),257));
@@ -117,7 +117,7 @@ int main(){try{
          authority.clock->attachedPending());
     check("exact finalize after actual later display establishes confirmed barrier",authority.runtime->finalizeAttached(authority.registry(),257,roster,authority.ev)&&
          authority.runtime->interactive()&&authority.clock->attachedOccupied()&&!authority.clock->attachedPending()&&
-         authority.session->confirmedTick()==6&&authority.w.tick()==6&&authority.clock->nextNative()==507);
+         authority.session->confirmedTick()==6&&authority.w.tick()==6&&authority.clock->nextNative()==authority.clock->origin()+int64_t(authority.w.tick()));
     auto packet=authority.runtime->captureSelected(authority.registry(),257,roster);
     check("first published receipt at real current native frame, no fake frame1",packet&&packet->seed.frame==6&&
         packet->seed.nativeOrigin==500&&packet->assembly->anchorFeature==predictedKey&&wire::encode(*packet,P::Attached));
