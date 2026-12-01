@@ -16,7 +16,6 @@ public:
         if(!h.id.valid()||!sameChannel(channel_,h.id)||h.index>=h.count)return false;
         if(h.index)return receipt.empty()&&id_&&*id_==h.id;
         if(receipt.size()<wire::HeaderBytes||receipt.size()>CutoverReceiptMax)return false;
-        if(id_)return *id_==h.id&&bytes_.size()==receipt.size()&&std::equal(bytes_.begin(),bytes_.end(),receipt.begin());
         try{
             auto p=wire::decode(receipt);
             if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
@@ -24,6 +23,7 @@ public:
                !matchesRoster(p->seed,roster,h.id.player)||
                std::none_of(p->seed.members.begin(),p->seed.members.end(),[&](const auto& m){
                     return m.player==h.id.player&&m.generation==h.id.pawnGeneration;}))return false;
+            if(id_)return *id_==h.id&&bytes_.size()==receipt.size()&&std::equal(bytes_.begin(),bytes_.end(),receipt.begin());
             bytes_.assign(receipt.begin(),receipt.end());id_=h.id;return true;
         }catch(...){return false;}
     }
