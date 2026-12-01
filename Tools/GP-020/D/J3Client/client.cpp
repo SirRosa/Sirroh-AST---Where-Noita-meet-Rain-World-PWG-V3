@@ -72,7 +72,7 @@ struct Fixture {
     std::optional<wire::Packet> packet(uint64_t recipient=257){return runtime->capture(registry(),recipient);}
     c::InstalledField installed(c::FieldInstall kind){
         auto b=runtime->bundle();auto lease=b?b->bound:j::BoundLease{};
-        return {c::GeometryClosure::verify(lease),owner->diagnosticRoot(),runtime->interactive()?lease:j::BoundLease{},kind};
+        return {c::GeometryClosure::deriveVerified(lease),owner->diagnosticRoot(),runtime->interactive()?lease:j::BoundLease{},kind};
     }
     bool remove(uint64_t req){
         auto root=owner->diagnosticRoot();j::Request q;
