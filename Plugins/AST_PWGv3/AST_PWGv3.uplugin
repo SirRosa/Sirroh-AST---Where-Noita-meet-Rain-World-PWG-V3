@@ -7,6 +7,25 @@
   "Category": "AST",
   "EnabledByDefault": true,
   "CanContainContent": true,
-  "Modules": [{"Name":"AST_PWGv3","Type":"Runtime","LoadingPhase":"Default"}],
-  "Plugins": [{"Name":"Mover","Enabled":true},{"Name":"EnhancedInput","Enabled":true}]
+  "Modules": [
+    {
+      "Name": "AST_PWGv3",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "Mover",
+      "Enabled": true
+    },
+    {
+      "Name": "EnhancedInput",
+      "Enabled": true
+    },
+    {
+      "Name": "MotionWarping",
+      "Enabled": true
+    }
+  ]
 }
