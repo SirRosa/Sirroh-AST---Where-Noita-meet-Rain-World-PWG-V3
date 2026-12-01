@@ -18,7 +18,7 @@ class FReplica final {
     C::FieldAssembler Assembly;
     std::unique_ptr<C::ClientReplica> Domain;
     std::unique_ptr<TPWGv3TerrainViewportProbe<C::ClientReplica>> Viewport;
-    struct Mailbox {std::atomic<bool> done{false};Codec::Decoded result;};
+    struct Mailbox {std::atomic<bool> done{false};Codec::Decoded result;double elapsedMs=0;};
     std::shared_ptr<Mailbox> Work;
     Codec::Lease Verified;
     C::TransferId Transfer;
@@ -27,11 +27,12 @@ class FReplica final {
     C::TransferRecovery Recovery;
     Clock::time_point Deadline{};
     bool bClosed=false,bSnapshot=true;
+    bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
     void Close()noexcept{bClosed=true;Recovery.close();if(Domain)Domain->suspend();Verified={};Latest.clear();}
 public:
     FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
-             uint16_t Bottom,uint16_t Thickness,uint16_t Half):
-        Channel(ChannelId),Identity(std::move(Id)),Assembly(ChannelId){
+             uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false):
+        Channel(ChannelId),Identity(std::move(Id)),Assembly(ChannelId),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
            Channel.world!=Identity.config.world||Channel.fieldEpoch!=Identity.fieldEpoch||Channel.domainEpoch!=Identity.domainEpoch)
@@ -48,6 +49,7 @@ public:
         Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer));
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
+    void CloseMembership()noexcept{Close();}
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
     bool Interactive()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->interactive();}
     // Called only for authenticated authority NP history (never local output).
@@ -77,6 +79,18 @@ public:
         if(admission==Admit::Rejected)return S::Rejected;
         if(Work||Verified||Domain->busy())return admission==Admit::Current?S::Stale:S::Busy;
         if(admission==Admit::New&&!Recovery.start(Header.id.serial))return S::Rejected;
+        // Opt-in controlled *client refusal*, not claimed packet loss. Keep
+        // actual reliable RPC traffic in flight; request a fresh snapshot and
+        // prove retired fragments cannot affect it.
+        const bool injectInitial=bFaultInitial&&!bInitialInjected&&Header.id.transaction==1&&Header.index==1;
+        const bool injectDelta=bFaultDelta&&!bDeltaInjected&&Header.id.transaction>1&&Header.index==0;
+        if(injectInitial||injectDelta){
+            bInitialInjected|=injectInitial;bDeltaInjected|=injectDelta;
+            bSnapshot=true;Domain->suspend();
+            UE_LOG(LogTemp,Display,TEXT("J3_TEST_PART_REFUSED serial=%llu tx=%llu index=%d"),
+                (unsigned long long)Header.id.serial,(unsigned long long)Header.id.transaction,int32(Header.index));
+            return S::Conflict;
+        }
         auto status=Assembly.accept(Header,Bytes);
         if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
         if(status==S::Pending||status==S::Complete){
@@ -95,8 +109,10 @@ public:
         auto mailbox=std::make_shared<Mailbox>();
         auto dispatch=PWGv3J1UE::CreateDispatcher();
         auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full]()mutable{
+            const auto start=Clock::now();
             try{mailbox->result=Codec::decode(data,id,local,full);}
             catch(...){mailbox->result={F::j3wire::Status::Invalid,{}};}
+            mailbox->elapsedMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
             mailbox->done.store(true,std::memory_order_release);
         };
         if(!dispatch||!dispatch(std::move(invoke))){bSnapshot=true;return S::Rejected;}
@@ -122,6 +138,7 @@ public:
                 if(Clock::now()>=Deadline){Close();return J::Code::Poisoned;}
                 return J::Code::Pending;
             }
+            UE_LOG(LogTemp,Display,TEXT("J3_FIELD_DECODE serial=%llu elapsed_ms=%.3f"),(unsigned long long)Transfer.serial,Work->elapsedMs);
             auto decoded=std::move(Work->result);Work.reset();
             if(Clock::now()>=Deadline||decoded.status!=F::j3wire::Status::Ok||!decoded.value||
                decoded.value->bound()->id.content.nextTx!=Transfer.transaction){bSnapshot=true;return J::Code::Stale;}
