@@ -18,7 +18,6 @@ class FReplica final {
     const F::j3wire::Identity Identity;
     C::FieldAssembler Assembly;
     C::CutoverReceipt Cutover;
-    C::NPResumeBarrier Resume;
     uint64_t PresentedSerial=0;
     Clock::time_point DecodeFinished{},StageStarted{};
     std::unique_ptr<C::ClientReplica> Domain;
@@ -33,7 +32,7 @@ class FReplica final {
     Clock::time_point Deadline{};
     bool bClosed=false,bSnapshot=true;
     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
-    void Close()noexcept{bClosed=true;Recovery.close();Resume.suspend();Cutover.discard();if(Domain)Domain->suspend();Verified={};Latest.clear();}
+    void Close()noexcept{bClosed=true;Recovery.close();Cutover.discard();if(Domain)Domain->suspend();Verified={};Latest.clear();}
 public:
     FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
              uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false):
@@ -51,13 +50,13 @@ public:
         if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
         auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner);
         if(!Renderer)throw std::runtime_error("J3 replica renderer");
-        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer));
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true);
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
     void CloseMembership()noexcept{Close();}
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
-    bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->interactive()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
-    bool Interactive()const noexcept{return PresentationReady()&&Resume.allows(Bound()->id.content.nextTx)&&LatestTx==Bound()->id.content.nextTx;}
+    bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
+    bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx;}
     // Called only for authenticated authority NP history (never local output).
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy())return false;
@@ -76,7 +75,7 @@ public:
         // has published a successor. It may never suspend that newer field or
         // erase its resume barrier. Only a genuinely newer transaction closes.
         if(!Domain->committedBound()||Domain->committedBound()->id.content.nextTx<LatestTx){
-            Resume.suspend();Domain->suspend();
+            Domain->suspend();
         }
         return true;
     }
@@ -93,7 +92,7 @@ public:
         if(Work||Verified||Domain->busy())return admission==Admit::Current?S::Stale:S::Busy;
         if(admission==Admit::New){
             if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
-            Cutover.discard();Resume.suspend();Domain->suspend();
+            Cutover.discard();Domain->suspend();
         }
         if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
         if(admission==Admit::New)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_RECEIVED serial=%llu tx=%llu bytes=%d"),
@@ -142,7 +141,7 @@ public:
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
     bool PermitSnapshot()noexcept{
         if(!Healthy()||Work||Verified||Domain->busy()||!Recovery.request())return false;
-        bSnapshot=true;Assembly.discard();Cutover.discard();Resume.suspend();Domain->suspend();return true;
+        bSnapshot=true;Assembly.discard();Cutover.discard();Domain->suspend();return true;
     }
     void MarkInstalled()noexcept{Recovery.installed();}
     uint64_t Serial()const noexcept{return Recovery.current();}
@@ -185,8 +184,7 @@ public:
         auto result=Domain->pump(Roster);Viewport->Pump(*Domain);
         if(result==J::Code::Poisoned){Close();return result;}
         if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){bSnapshot=true;return result;}
-        if(Domain->interactive()&&Bound()&&Bound()->id.content.nextTx==Transfer.transaction&&PresentedSerial!=Transfer.serial){
-            if(!Resume.installed(Transfer.transaction,Domain->confirmedFrame())){Close();return J::Code::Poisoned;}
+        if(Domain->presentationReady()&&Bound()&&Bound()->id.content.nextTx==Transfer.transaction&&PresentedSerial!=Transfer.serial){
             PresentedSerial=Transfer.serial;
             UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_PRESENTED serial=%llu tx=%llu prepared_frame=%llu np_tx=%llu stage_to_display_ms=%.3f"),
                 (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,(unsigned long long)Domain->confirmedFrame(),
@@ -201,11 +199,8 @@ public:
         auto p=d32::wire::decode(Bytes);
         if(!p||!Bound()||p->geometry.transaction!=Bound()->id.content.nextTx||p->geometry.transaction!=LatestTx)return false;
         if(!bAuthority)return Interactive()&&Domain->alignExact(Bytes,Roster);
-        const auto outcome=Domain->receive(Bytes,Roster);
-        if(outcome==C::Receive::Rejected||outcome==C::Receive::WaitingGeometry||outcome==C::Receive::NeedSnapshot)return false;
-        if(!Domain->alignExact(Bytes,Roster))return false;
-        const bool first=!Resume.allows(p->geometry.transaction);
-        if(!Resume.alignedAuthority(p->geometry.transaction,p->seed.frame))return false;
+        const bool first=!Domain->interactive();
+        if(!Domain->alignAuthority(Bytes,Roster))return false;
         if(first)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_NP_ALIGNED tx=%llu frame=%llu"),
             (unsigned long long)p->geometry.transaction,(unsigned long long)p->seed.frame);
         return true;
