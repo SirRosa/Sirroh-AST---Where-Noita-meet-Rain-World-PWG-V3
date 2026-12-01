@@ -214,6 +214,8 @@ s=rep(s,"                if(!Bytes)return false;\n                if(bJointChang
 s=rep(s,"    bool bClosed=false;\n    static std::optional<FObservedRoster> Describe","""    bool bClosed=false;
     std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
+    TWeakObjectPtr<AActor> PresentationOwner;
+    uint64_t HLastPresented=0,HLastPredicted=0;
     std::unique_ptr<PWGv3Hybrid::FPresentation> HPresentation;
     ~FPWGv3J3Client(){if(HPresentation)HPresentation->Shutdown();}
     static std::optional<FObservedRoster> Describe""")
@@ -225,31 +227,72 @@ s=rep(s,"        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admis
             AttachedFixture=C::authoredAttachedFixture(Local,Spec,Observed->Members);
             auto Expected=AttachedFixture?C::deriveInitialAttached(AttachedFixture->unbound,Local,Observed->Members):std::nullopt;
             auto G=Expected?C::attachedAgreement(Channel,*Expected,Observed->Members,Local):std::nullopt;
-            if(!G||!C::acceptAttachedAgreement(*G,*G,Observed->Members,Observed->Native)||!(PWGv3J3UE::MakeAttachedOffer(Admission,*G)==*Offer))
+            if(!G||!(PWGv3J3UE::MakeAttachedOffer(Admission,*G)==*Offer)||
+               !C::acceptAttachedAgreement(*G,*G,Observed->Members,Observed->Native))
                 throw std::invalid_argument("J3H independent agreement mismatch");
             Attached=std::make_shared<const C::AttachedAdmission>(*Expected);Selected=Peer=d32::wire::Profile::Attached;AttachedOffer=Offer;
         }else if(APWGv3DynamicPlayground::J3AttachedRequested()||Selected!=d32::wire::Profile::Legacy||Attached)
             throw std::invalid_argument("J3H profile not independently agreed");
         F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2}};""")
 s=rep(s,"        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer);","""        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer);
-        if(AttachedFixture){
-            auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-            if(!Mesh)throw std::invalid_argument("J3H presentation mesh");
-            HPresentation=std::make_unique<PWGv3Hybrid::FPresentation>();
-            if(!HPresentation->Prepare(World,*Mesh,AttachedFixture->descriptor,20.f))throw std::invalid_argument("J3H presentation prepare");
-        }""")
+        PresentationOwner=&World;""")
 s=rep(s,"            bClosed=true;Replica->CloseMembership();ExactInbox.Reset();return false;","            bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;")
 s=rep(s,"        if(C==J::Poisoned){bClosed=true;Replica->CloseMembership();ExactInbox.Reset();return false;}","        if(C==J::Poisoned){bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;}")
-s=rep(s,"        return true;\n    }\n    Result Predict(UMoverComponent& M","""        if(HPresentation&&Replica->Interactive()){
+s=rep(s,"        return true;\n    }\n    Result Predict(UMoverComponent& M","""        if(AttachedFixture&&!Replica->Interactive()&&HPresentation){
+            HPresentation->Shutdown();HPresentation.reset();HLastPresented=0;
+        }
+        if(AttachedFixture&&Replica->Interactive()){
+            if(!HPresentation){
+                auto* Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));auto* Actor=PresentationOwner.Get();
+                if(!Mesh||!Actor)return false;
+                HPresentation=std::make_unique<PWGv3Hybrid::FPresentation>();
+                if(!HPresentation->Prepare(*Actor,*Mesh,AttachedFixture->descriptor,20.f))return false;
+            }
             auto Packet=Replica->VisualAuthority(*R);
             if(!Packet)return false;
             const auto& S=Packet->seed;const auto& A=Replica->ProfileContract().attached();
             if(!A||!HPresentation->Publish(S,{S.epoch,S.frame,S.revision,S.geometryRevision,S.originId,A->group.id,A->binding.generation,A->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum))return false;
-            if(S.frame%15==0)UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_PRESENT frame=%llu group=%llu"),(unsigned long long)S.frame,(unsigned long long)A->group.id);
+            if(!HLastPresented||S.frame>=HLastPresented+15){
+                HLastPresented=S.frame;
+                UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_PRESENT frame=%llu group=%llu"),(unsigned long long)S.frame,(unsigned long long)A->group.id);
+            }
         }
         return true;
     }
     Result Predict(UMoverComponent& M""")
+# Verify exact outer NP stamp BEFORE mutating authority watermark.
+old="""        if(Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
+        if(!Replica->PresentationReady()||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+           Prior.LocalResyncTicks>0)return Result::AwaitAuthority;
+        const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,
+            {Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle},*roster);
+        if(!Packet)return Result::Rejected;"""
+new="""        const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,
+            {Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle},*roster);
+        if(!Packet)return Result::Rejected;
+        if(Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
+        if(!Replica->PresentationReady()||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+           Prior.LocalResyncTicks>0)return Result::AwaitAuthority;"""
+s=rep(s,old,new)
+# Native telemetry distinguishes common authority body and actual local
+# predicted body, not visual mesh or receipt copy. Pair using common frame.
+s=rep(s,"                    if(Next%15==0)UE_LOG(LogGP020C,Display,TEXT(\"J3H_HOST_PRESENT frame=%llu group=%llu\"),(unsigned long long)S.frame,(unsigned long long)C->group.id);","""                    if(Next%15==0){
+                        const auto RodPose=Solver->pose(C->group.bodies[1]),BobPose=Solver->pose(C->group.bodies[2]);
+                        UE_LOG(LogGP020C,Display,TEXT("J3H_HOST_SOLVER epoch=%llu frame=%llu rod_x=%.6f rod_z=%.6f rod_a=%.6f bob_x=%.6f bob_z=%.6f bob_a=%.6f hinge_a_cm=%.6f hinge_b_cm=%.6f"),
+                            (unsigned long long)S.epoch,(unsigned long long)S.frame,RodPose.p.x,RodPose.p.z,RodPose.angle,BobPose.p.x,BobPose.p.z,BobPose.angle,
+                            Solver->jointErrorCm(C->group.joints[0]),Solver->jointErrorCm(C->group.joints[1]));
+                        UE_LOG(LogGP020C,Display,TEXT("J3H_HOST_PRESENT frame=%llu group=%llu"),(unsigned long long)S.frame,(unsigned long long)C->group.id);
+                    }""")
+s=rep(s,"        if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;","""        if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
+        if(AttachedFixture&&!Params.TimeStep.bIsResimulating&&Next->frame%15==0&&Next->frame>HLastPredicted){
+            const auto& G=AttachedFixture->unbound.group;
+            auto Rod=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==G.bodies[1];});
+            auto Bob=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==G.bodies[2];});
+            if(Rod==Next->bodies.end()||Bob==Next->bodies.end())return Result::Rejected;
+            HLastPredicted=Next->frame;
+            UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_PREDICT epoch=%llu frame=%llu rod_x=%.6f rod_z=%.6f rod_a=%.6f bob_x=%.6f bob_z=%.6f bob_a=%.6f"),
+                (unsigned long long)Next->epoch,(unsigned long long)Next->frame,Rod->pose.p.x,Rod->pose.p.z,Rod->pose.angle,Bob->pose.p.x,Bob->pose.p.z,Bob->pose.angle);
+        }""")
 save(p,s)
 p,s=read("Private/Physics2D/GP020Terrain/J3ReplicaUE.h")
 s=rep(s,"    uint64_t ConfirmedFrame()const noexcept","""    std::optional<d32::wire::Packet> VisualAuthority(const C::Roster& Roster)const{
@@ -269,7 +312,7 @@ s=rep(s,"bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController
     if(!FPWGv3J3Client::Describe(Controller,Offer.Admission))return false;
     try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Offer.Admission,nullptr,d32::wire::Profile::Legacy,d32::wire::Profile::Legacy,Offer);
         UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_AGREEMENT epoch=%d player=%d protocol=5"),Offer.Admission.Epoch,Offer.Admission.Recipient);return true;}
-    catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("J3H_ADMISSION_WAIT %s"),UTF8_TO_TCHAR(E.what()));return false;}
+    catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("J3H_ADMISSION_REFUSED %s"),UTF8_TO_TCHAR(E.what()));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3H"));return false;}
 #else
     return false;
 #endif
