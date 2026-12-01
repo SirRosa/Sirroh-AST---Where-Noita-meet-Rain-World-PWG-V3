@@ -1,0 +1,9 @@
+# GP-020-D7 — CP37 / coordinated native owner admission
+
+Source 1fb233bc5238d9a62cbdb3496f5a7b2ef4bdf581; backup/gp020-d7-cp37 at 6ace029214763a98be0247ae3403743fa749db55. Exact CI run 46641341649 SUCCESS, Windows 142620988331 and Linux 142620988773 original logs independently read: J3_JOIN_RESULT 217/217 PASS each, CTest 1/1. Linux ASan/UBSan, Windows strict. +22 assertions vs CP36. CP37 VERIFIED_PORTABLE_SCOPED, UE integration NOT_RUN.
+
+Found concrete gap: registry previously consumed proof sequence only on successful row creation; a previously denied proof could become acceptable after current peer leaves. Now a well-formed verified fresh sequence is consumed even on policy denial. Upstream provider remains responsible for actual verification, freshness, expiry, revocation and connection binding; a POD is NOT proof. No secrets read.
+
+J3NativeJoinOwner32.h ties one owned native registry to one existing PeerBinding, no new membership, field, solver, generation allocator or tick. Exact trusted native callback -> reserve -> actual actor observation -> native admission -> current receipt/retry/install -> exact logout or expiration. Failed logical reservation or attached native rejection revokes row and burns incarnation; timeout revokes row and either leaves host-only or retires exact dormant native body. Unexpected owner inconsistency fails closed. Stale tuples cannot use transfer or gameplay API. Tests use actual canonical Box2D/field and synthetic handle/auth observations; not actual authenticated UE network. Initial fixed UE path unchanged; no provider integration, no new local test request. Explicitly keep NATIVEGUARD R01 frozen.
+
+Next: actual provider provenance and logical roster replication review, do not manufacture identity from GetUniqueId, PlayerId, PawnEpoch, ConnectionId or D2 test broker. No new gameplay permission from this wrapper.
