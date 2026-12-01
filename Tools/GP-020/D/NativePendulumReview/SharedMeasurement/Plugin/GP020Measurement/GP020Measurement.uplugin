@@ -1,0 +1,21 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1-offline-candidate",
+  "FriendlyName": "GP020 Measurement (Disposable Diagnostic)",
+  "Description": "Explicitly opted-in editor-only native observation candidate. No game mechanism changes.",
+  "Category": "Developer",
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "Modules": [
+    {
+      "Name": "GP020Measurement",
+      "Type": "Editor",
+      "LoadingPhase": "Default",
+      "PlatformAllowList": [
+        "Win64"
+      ]
+    }
+  ]
+}
