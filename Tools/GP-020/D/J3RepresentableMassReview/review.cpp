@@ -25,10 +25,9 @@ static void scenario(Alter alteration){
     Registry reg;reg.geometryRevision=1;reg.originId=1;reg.terrain={k(5)};reg.bodies={k(1),k(2),k(3),k(4)};
     const auto& used=clock.lastUsed();check("actual member input ledger",used.size()==2);
     for(size_t i=0;i<2;++i)reg.members.push_back({256+i,1,used[i].input.pawn,0,used[i].input,0});
-    // Fixed-rotation inertia can be normalized by the native step.
-    // Probe unsupported out-of-band override AFTER the completed tick,
-    // only in this disposable fixture. Never claim a persisted solver
-    // mutation if readback is a no-op.
+    // Pinned b2Body_SetMassData itself explicitly prioritizes motion
+    // locks and zeros inertia/invInertia on fixed rotation. This is a
+    // normalization control, NOT a persisted custom inertia defect.
     if(alteration==Alter::CapsuleInertia){
         auto bad=b2Body_GetMassData(body);bad.rotationalInertia=1.f;b2Body_SetMassData(body,bad);
     }
@@ -41,12 +40,12 @@ static void scenario(Alter alteration){
     if(com)check("actual custom COM persists at capture",std::abs(actual.center.x-.05f)<1e-6f);
     if(inertia&&alteration!=Alter::CapsuleInertia)check("actual custom free-body inertia persists at capture",
         std::abs(actual.rotationalInertia-m.rotationalInertia)<1e-5f);
-    if(alteration==Alter::CapsuleInertia)check("native after-tick locked inertia override really present",actual.rotationalInertia==1.f);
+    if(alteration==Alter::CapsuleInertia)check("native fixed rotation normalizes unsupported inertia before receipt",actual.rotationalInertia==0.f);
     auto seed=AuthorityReceipt::capture(clock,reg,257);
     const auto after=b2Body_GetMassData(body);
     check("receipt inspection never mutates native mass/history/state",w.stateHash()==hash&&w.historyCount()==history&&w.tick()==1&&
         actual.mass==after.mass&&actual.rotationalInertia==after.rotationalInertia&&actual.center.x==after.center.x&&actual.center.y==after.center.y);
-    const bool representable=alteration==Alter::None||alteration==Alter::EquivalentMass;
+    const bool representable=alteration==Alter::None||alteration==Alter::EquivalentMass||alteration==Alter::CapsuleInertia;
 #if defined(PWG_CP84_BASELINE_OBSERVATION_ONLY)
     // This is a deliberately demonstrated limitation of the previous
     // receipt (not a desired success case or a runtime safety waiver).
