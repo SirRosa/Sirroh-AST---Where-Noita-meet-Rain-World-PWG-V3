@@ -32,14 +32,16 @@ int main(){
         check("coherent actual field plus portable render witness",installed.coherent());
         wire::Packet p{installed.closure->stamp(),*seed};
         check("actual geometry closure matches complete captured H seed",installed.closure->matches(p));
+        const auto frame=a.w.tick(),high=a.w.highWater(),hash=a.w.stateHash();
+        const auto boundBefore=a.runtime->bundle();
         check("v1 encode rejects otherwise valid actual H receipt",!wire::encode(p));
         check("existing JointRuntime capture refuses H rather than weakening v1",!a.runtime->capture(r,257));
         check("existing client roster rejects additional unadmitted assembly",!c::matchesRoster(*seed,roster,257));
         auto omitted=r;omitted.groups.clear();
         check("authority refuses orphaned assembly",!topology::AuthorityReceipt::capture(*a.clock,omitted,257));
         // Refusals must not mutate the existing authoritative simulation.
-        auto frame=a.w.tick(),high=a.w.highWater();
-        check("refusals leave clock/world intact",a.runtime->healthy()&&a.w.tick()==frame&&a.w.highWater()==high);
+        check("refusals leave clock/world/bound lease intact",a.runtime->healthy()&&a.w.tick()==frame&&
+              a.w.highWater()==high&&a.w.stateHash()==hash&&a.runtime->bundle()==boundBefore);
         check("existing common runtime continues after rejected publication",a.step(1)&&a.w.tick()==frame+1);
         std::cout<<"J3_H_BOUNDARY_RESULT "<<total<<"/"<<total<<" PASS\n";
         return 0;
