@@ -13,3 +13,6 @@ T2 PARTIAL: actual local C++ and four unchanged AST assets inspected; timer/RPC 
 New native MotionWarping target projection and two UE tests authored. **WIP / NOT_COMPILED / NOT_RUN**. Not wired to Pawn or original AST action. Existing portable code/test result09ff23c1c0ad1b5a414b8cb69c73518e186bd9b7 unchanged.
 User authorized necessary local work without separate slot approval, then requested immediate save/stop at reported8% quota. No local write/deploy/build/UE launch, no resource reservation to release. New commit intentionally skips unchanged portable CI; do not mistake it for native verification.
 Next: compile exact native delta, run PWGv3.GP040.* then implement opt-in action split described in NativeBoundary. Backup backup/gp040-before-native-boundary at1e60162657a7a87b456c2076af5741c9ac2cf593.
+
+## Native02 — UE contract verification complete
+Tested source2b8c9b5adb04f42f486dc3892bee4a505cbc27a6. UBT7/7 Succeeded, actual UE automation3/3 Success, exit0; historical warp seam implemented. Full restoration verified. See Docs/Stages/GP-040/NativeVerification.md. T2 remains PARTIAL: no original action dispatched and no MP/runtime gameplay proof. User resumed work, lifted15min stopping and authorized native Codex tooling/local work. Next: one native selection/simulation/presentation split. Earlier NOT_COMPILED describes superseded checkpoint only.
