@@ -427,8 +427,27 @@ void ReadComponentsAndBodies(UWorld* W,TArray<Slot>& Slots,Capture& Out)
     });
     if(!bLocked)Out.Gap(TEXT("SCENE_READ_FAILED"));
 }
+// B024: IsTerminated()==false proved a present handle. The legacy
+// FConstraintInstanceBase::PhysScene field was the failing guard; the
+// constraint-specific scene lock itself consults that field. Use the exact
+// fixture scene lock instead, and require native proxy/object endpoint proof.
+const Slot* IndependentJointEndpoint(const TArray<Slot>& Slots,const FString& Id,
+                                     UWorld* W)
+{
+    const Slot* Found=nullptr;
+    for(const Slot& S:Slots)if(S.Id==Id)
+    {
+        if(Found)return nullptr;
+        Found=&S;
+    }
+    if(!Found||!Found->bReadPhysical||!IsValid(Found->Component)||
+       Found->Component->GetWorld()!=W||!Found->Original||
+       Found->Original!=Found->Root||Found->Original->OwnerComponent.Get()!=Found->Component||
+       Found->Original->WeldParent||!Found->Handle||Found->HandleId.IsEmpty())return nullptr;
+    return Found;
+}
 void ReadJoint(FConstraintInstance* Instance,const FString& Id,const FString& EndpointA,
-               const FString& EndpointB,UWorld* W,Capture& Out)
+               const FString& EndpointB,UWorld* W,const TArray<Slot>& Slots,Capture& Out)
 {
     J Jt=Obj();Jt->SetStringField(TEXT("id"),Id);
     Jt->SetStringField(TEXT("endpoint_a"),EndpointA);Jt->SetStringField(TEXT("endpoint_b"),EndpointB);
@@ -447,18 +466,53 @@ void ReadJoint(FConstraintInstance* Instance,const FString& Id,const FString& En
     Number(Jt,TEXT("profile_twist_deg"),P.TwistLimit.TwistLimitDegrees);
     Jt->SetBoolField(TEXT("instance_terminated"),Instance->IsTerminated());
     Jt->SetStringField(TEXT("profile_name_status"),TEXT("UNAVAILABLE_ACTIVE_NAME_NOT_PROVEN"));
-    if(!Instance->ConstraintHandle.IsValid()||Instance->GetPhysicsScene()!=W->GetPhysicsScene())
+    Jt->SetBoolField(TEXT("valid_joint_handle"),false);
+    Jt->SetBoolField(TEXT("native_handle_present"),Instance->ConstraintHandle.IsValid());
+    Jt->SetBoolField(TEXT("native_endpoint_binding_verified"),false);
+    Jt->SetBoolField(TEXT("force_step_verified"),false);
+    auto* Scene=W->GetPhysicsScene();
+    auto* Solver=Scene?Scene->GetSolver():nullptr;
+    const auto* Legacy=Instance->GetPhysicsScene();
+    Jt->SetStringField(TEXT("legacy_scene_relation"),!Legacy?TEXT("NULL"):Legacy==Scene?TEXT("MATCH"):TEXT("OTHER"));
+    if(!Instance->ConstraintHandle.IsValid()||!Solver||(Legacy&&Legacy!=Scene))
+    {Out.Gap(TEXT("JOINT_HANDLE_OR_CONTRADICTORY_SCENE:")+Id);Out.Joints.Add(O(Jt));return;}
+    const Slot* EA=IndependentJointEndpoint(Slots,EndpointA,W);
+    const Slot* EB=IndependentJointEndpoint(Slots,EndpointB,W);
+    if(!EA||!EB||EA==EB||EA->Handle==EB->Handle)
+    {Out.Gap(TEXT("JOINT_EXPECTED_ENDPOINT_UNAVAILABLE:")+Id);Out.Joints.Add(O(Jt));return;}
+    // Separate exact fixture scene lock. The old constraint-specific lock can
+    // silently skip locking if the legacy PhysScene is null. Do not call
+    // self-locking getters inside this scope. Actual GT state only.
+    const bool bRead=FPhysicsCommand::ExecuteRead(Scene,[&]()
     {
-        Jt->SetBoolField(TEXT("valid_joint_handle"),false);
-        Out.Gap(TEXT("JOINT_HANDLE_UNAVAILABLE:")+Id);Out.Joints.Add(O(Jt));return;
-    }
-    // Separate read scope: never call self-locking FConstraintInstance getters
-    // inside the body-scene read scope. Actual joint GT proxy, not PT solver.
-    const bool bRead=FPhysicsCommand::ExecuteRead(Instance->ConstraintHandle,[&](const FPhysicsConstraintHandle& Handle)
-    {
+        const FPhysicsConstraintHandle& Handle=Instance->ConstraintHandle;
         if(!Handle.IsValid()||!Handle.Constraint->IsType(Chaos::EConstraintType::JointConstraintType))
         {Out.Gap(TEXT("NOT_NATIVE_JOINT:")+Id);return;}
         auto* Joint=static_cast<Chaos::FJointConstraint*>(Handle.Constraint);
+        auto* Proxy=Joint->GetProxy();
+        const bool bUserData=FPhysicsUserData_Chaos::Get<FConstraintInstanceBase>(Joint->GetUserData())==static_cast<FConstraintInstanceBase*>(Instance);
+        const bool bJointSolver=Proxy&&Proxy->GetType()==EPhysicsProxyType::JointConstraintType&&Proxy->GetSolverBase()==Solver&&!Proxy->GetMarkedDeleted();
+        Jt->SetBoolField(TEXT("native_instance_userdata_matches"),bUserData);
+        Jt->SetBoolField(TEXT("native_joint_solver_matches"),bJointSolver);
+        if(!bUserData||!bJointSolver)
+        {Out.Gap(TEXT("JOINT_PROXY_IDENTITY:")+Id);return;}
+        const auto& Objects=Joint->GetPhysicsBodies();
+        const auto& Proxies=Joint->GetParticleProxies();
+        auto ValidEndpoint=[&](const Slot& E,int32 Index)
+        {
+            return E.Original->GetPhysicsActor()==E.Handle&&E.Handle->GetSolverBase()==Solver&&
+                !E.Handle->GetMarkedDeleted()&&E.Handle->GetPhysicsObject()!=nullptr&&
+                Objects[Index]==E.Handle->GetPhysicsObject()&&Proxies[Index]==E.Handle;
+        };
+        const bool bA=ValidEndpoint(*EA,0),bB=ValidEndpoint(*EB,1);
+        Jt->SetBoolField(TEXT("native_endpoint_a_matches"),bA);
+        Jt->SetBoolField(TEXT("native_endpoint_b_matches"),bB);
+        if(!bA||!bB)
+        {Out.Gap(TEXT("JOINT_ORDERED_NATIVE_ENDPOINT_MISMATCH:")+Id);return;}
+        Jt->SetStringField(TEXT("native_endpoint_a_handle_id"),EA->HandleId);
+        Jt->SetStringField(TEXT("native_endpoint_b_handle_id"),EB->HandleId);
+        Jt->SetBoolField(TEXT("native_endpoint_binding_verified"),true);
+        Jt->SetStringField(TEXT("native_joint_read_lock"),TEXT("EXACT_FIXTURE_SCENE_EXTERNAL"));
         const auto& Settings=Joint->GetJointSettings();
         const auto& Output=Joint->GetOutputData();
         Jt->SetBoolField(TEXT("valid_joint_handle"),true);
@@ -683,8 +737,8 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
     // Independent existing self-locking getters, separate phase.
     J Control=Obj();Number(Control,TEXT("rod_get_mass_kg"),Rod->GetMass());Number(Control,TEXT("payload_get_mass_kg"),Bob->GetMass());
     Out.Root->SetObjectField(TEXT("positive_control_separate_read"),Control);
-    ReadJoint(&AJoint->ConstraintInstance,TEXT("AnchorJoint"),TEXT("rod"),Path(Anchor),W,Out);
-    ReadJoint(&PJoint->ConstraintInstance,TEXT("PayloadJoint"),TEXT("rod"),TEXT("payload"),W,Out);
+    ReadJoint(&AJoint->ConstraintInstance,TEXT("AnchorJoint"),TEXT("rod"),Path(Anchor),W,Slots,Out);
+    ReadJoint(&PJoint->ConstraintInstance,TEXT("PayloadJoint"),TEXT("rod"),TEXT("payload"),W,Slots,Out);
     Out.Gap(TEXT("CONTACT_FORCE_WRITER_AND_SOLVER_CLOCK_UNVERIFIED"));
     return Out.Finish();
 }
@@ -760,7 +814,7 @@ FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
         auto* Instance=Mesh->GetConstraintInstanceByIndex(uint32(Index));
         if(!Instance||Instance->JointName!=FName(Key.Name)||Instance->ConstraintBone1!=FName(Key.Child)||Instance->ConstraintBone2!=FName(Key.Parent))
         {Out.Gap(FString(TEXT("RIG_LIVE_CONSTRAINT_IDENTITY:"))+Key.Template);continue;}
-        ReadJoint(Instance,Key.Template,Key.Child,Key.Parent,W,Out);
+        ReadJoint(Instance,Key.Template,Key.Child,Key.Parent,W,Slots,Out);
     }
     // PhysicsAsset table is asset policy, not the live solver pair-ignore table.
     A PairRows;
