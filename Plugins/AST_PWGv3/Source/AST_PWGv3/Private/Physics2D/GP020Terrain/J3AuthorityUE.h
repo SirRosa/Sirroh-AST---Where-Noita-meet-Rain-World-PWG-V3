@@ -16,13 +16,13 @@ class FAuthorityPeer final {
     int64 Serial=0,SentTx=0,AckedTx=0;
     uint16 Count=0;
     d32::terrain::j3::TransferWindow Window;
-    bool bReady=false,bAdmissionSent=false,bSnapshot=true;
+    bool bReady=false,bAdmissionSent=false,bSnapshot=true,bClosed=false;
     uint8 Retries=0;
     Clock::time_point Deadline{},TransferStart{};
     const FPWGv3J3Member& Member()const{return Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;}
     bool Owns(const APWGv3SandboxController& PC)const{
         const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
-        return Owner.Get()==&PC&&PC.HasAuthority()&&!PC.IsLocalController()&&PC.GetNetMode()==NM_ListenServer&&
+        return !bClosed&&Owner.Get()==&PC&&PC.HasAuthority()&&!PC.IsLocalController()&&PC.GetNetMode()==NM_ListenServer&&
             PS&&PS->GetPlayerId()==Admission.Recipient&&PS->PawnEpoch==Member().Generation&&!PS->ConnectionId.IsEmpty()&&
             PC.GetPawn()&&PC.GetPawn()==PS->GetPawn()&&PC.GetPawn()->GetController()==&PC;
     }
@@ -31,6 +31,7 @@ public:
     FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A):Admission(std::move(A)),Owner(&PC){
         if(!Admission.Valid()||!Owns(PC))throw std::invalid_argument("J3 owner admission");
     }
+    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();Owner.Reset();}
     bool Matches(const APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
     bool Ready(APWGv3SandboxController& PC,int32 Epoch){
