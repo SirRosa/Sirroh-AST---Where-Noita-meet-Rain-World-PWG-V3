@@ -8,6 +8,9 @@
 #include "WorldField/PWGv3J1RenderUE.h"
 #include "Physics2D/GP020Terrain/JointContentDigest32.h"
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
+#include "Physics2D/GP020Terrain/J3AuthorityUE.h"
+#include "Physics2D/GP020Terrain/J3ReplicaUE.h"
+#include "Physics2D/GP020Terrain/J3RemovalAuthority32.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Actor.h"
@@ -55,6 +58,9 @@ struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
+    std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
+    std::unique_ptr<d32::terrain::j3::RemovalAuthority> J3RemovalGate;
+    bool bJ3=false;
     bool bJ2RejectNext=false,bJ2RejectionUsed=false;
     // Opt-in standalone diagnostic: hold the actual pre-removal support lease only until the next observed revision.
     std::shared_ptr<const d32::terrain::ActiveBundle> J2SupportLease;
@@ -74,14 +80,16 @@ struct FPWGv3DynamicWorld {
     d32::Key NewKey(){return {Epoch,Joint?Solver->highWater()+1:++NextId};}
     bool PrepareJoint(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS){
         namespace F=pwg::field;namespace J=pwg::j1;
-        if(Joint||Solver||!Owner.HasAuthority()||Owner.GetNetMode()!=NM_Standalone||GS.bPersistenceEnabled||GS.PlayerArray.Num()!=1||
+        bJ3=APWGv3DynamicPlayground::J3Requested();
+        if(Joint||Solver||!Owner.HasAuthority()||
+           (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1))||GS.bPersistenceEnabled||
            !GS.bFixtureReady||GS.ReadyEpoch<0||FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum")))return false;
         int32 WorldId=0,Bottom=0,Thickness=0,Half=0;
         if(!FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),Bottom)||Bottom<=0||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorThickness="),Thickness)||Thickness<=0||
            Bottom>=128||Thickness>=128||Bottom+Thickness>=128||
-           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),Half)||Half<6||Half>122)return false;
+           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1RemovalHalfCells="),Half)||Half<6||Half>122||(bJ3&&Half*2*Thickness>512))return false;
         if(!Owner.GetRootComponent()){
             auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
             if(!Root)return false;Owner.SetRootComponent(Root);Owner.AddInstanceComponent(Root);Root->RegisterComponent();
@@ -128,6 +136,59 @@ struct FPWGv3DynamicWorld {
             }
         }
         return Joint->healthy();
+    }
+    bool JointInteractive()const{
+        if(!Joint||!Joint->interactive())return false;
+        if(!bJ3)return true;
+        auto B=Joint->bundle();
+        return B&&J3Peer&&J3Peer->Installed(B->bound->id.content.nextTx);
+    }
+    d32::terrain::j3::Roster J3Roster()const{
+        d32::terrain::j3::Roster R{};
+        if(Pawns.Num()!=2)return R;
+        for(int32 I=0;I<2;++I){const auto& V=Pawns[I];R[size_t(I)]={uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key,V.HX,V.HZ,80};}
+        return R;
+    }
+    bool PumpJ3(const APWGv3SandboxGameState& GS){
+        if(!bJ3)return true;
+        if(!Joint||!Clock||Pawns.Num()!=2||GS.PlayerArray.Num()!=2)return false;
+        auto Active=Joint->bundle();if(!Active)return true; // first NP step pending
+        FPWGv3J3Admission A;
+        A.World=int32(Active->bound->id.content.request.world);A.Epoch=int32(Epoch);A.Seed=GS.EffectiveSeed;
+        A.Bottom=J1FloorBottom;A.Thickness=J1FloorThickness;A.Half=J1RemovalHalf;
+        APWGv3SandboxController* Remote=nullptr;
+        for(int32 I=0;I<2;++I){
+            const auto& V=Pawns[I];auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
+            auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+            if(!PC||!PS||PS!=V.PlayerState.Get()||PS->PawnEpoch!=V.PawnEpoch||PS->ConnectionId.IsEmpty()||
+               PS->GetPawn()!=V.Pawn.Get()||PC->GetPawn()!=V.Pawn.Get()||PC->IsLocalController()!=V.bLocal||
+               V.Key.id>uint64_t(MAX_int64))return false;
+            FPWGv3J3Member& M=I?A.Second:A.First;
+            M.Player=V.PlayerId;M.Generation=V.PawnEpoch;M.Capsule=int64(V.Key.id);M.Radius=V.HX;M.Half=V.HZ;M.Mass=80;
+            if(!V.bLocal){if(Remote)return false;Remote=PC;A.Recipient=V.PlayerId;}
+        }
+        if(!Remote||!A.Valid())return false;
+        if(!J3Peer)J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A);
+        if(!J3Peer->Matches(*Remote,A))return false;
+        if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+        return J3Peer->Pump(Active->bound);
+    }
+    bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
+        if(!bJ3||!JointInteractive()||!J3RemovalGate||!Controller.HasAuthority()||
+           Tx<=0||Tick<=0||Nonce<=0)return false;
+        const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
+        const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
+        if(!V||!PS||PS!=V->PlayerState.Get()||PS->PawnEpoch!=V->PawnEpoch||
+           PS->GetPlayerId()!=V->PlayerId||PS->ConnectionId.IsEmpty()||
+           Controller.GetPawn()!=V->Pawn.Get()||PS->GetPawn()!=V->Pawn.Get())return false;
+        auto B=Joint->bundle();auto R=AuthorityRegistry();if(!B||!R)return false;
+        const auto& id=B->bound->id.content.request;
+        auto Reply=J3RemovalGate->submit({uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key},
+            {id.world,id.fieldEpoch,id.domainEpoch,uint64_t(Tx),uint64_t(Tick),uint64_t(Nonce)},std::move(*R));
+        UE_LOG(LogGP020C,Display,TEXT("J3_SERVER_REMOVAL player=%d local=%d tx=%lld tick=%lld nonce=%lld status=%d request=%llu"),
+            V->PlayerId,int32(V->bLocal),Tx,Tick,Nonce,int32(Reply.status),(unsigned long long)Reply.request);
+        using Status=d32::terrain::j3::RemovalStatus;
+        return Reply.status==Status::Pending||Reply.status==Status::Committed;
     }
     bool RequestJointRemoval(AController* Controller){
         if(!Joint||!Joint->interactive()||!Controller||!Clock||!Clock->healthy()||Joint->busy()||J1RequestId==UINT64_MAX)return false;
@@ -186,7 +247,8 @@ struct FPWGv3DynamicWorld {
     bool Init(APWGv3DynamicPlayground& Owner,const APWGv3SandboxGameState& GS,int32 FirstNative){
         Epoch=uint64_t(GS.ReadyEpoch)+1;Solver=MakeUnique<d32::World>(Epoch,4,16*1024*1024,121);
         if(Joint){
-            if(!Joint->initialReady()||Owner.GetNetMode()!=NM_Standalone||GS.bPersistenceEnabled||GS.PlayerArray.Num()!=1)return false;
+            if(!Joint->initialReady()||GS.bPersistenceEnabled||
+               (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1)))return false;
             // No legacy segments, startup ball, boxes or duplicate floor.
         }else{
             for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;Terrain.push_back(K);}
@@ -217,6 +279,8 @@ struct FPWGv3DynamicWorld {
         Session=MakeUnique<d32::Session>(*Solver,Epoch,std::move(Keys));
         Clock=MakeUnique<d32::Coordinator>(*Session,Epoch,FirstNative);
         if(Joint&&!Joint->attach(*Clock))return false;
+        if(bJ3&&(Pawns.Num()!=2||Pawns[0].bLocal==Pawns[1].bLocal||
+           !Cast<APWGv3SandboxController>(Pawns[0].Controller.Get())||!Cast<APWGv3SandboxController>(Pawns[1].Controller.Get())))return false;
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
         return true;
     }
@@ -286,6 +350,17 @@ struct FPWGv3DynamicWorld {
             if(!Receipt){UE_LOG(LogGP020C,Error,TEXT("GP020D4_AUTHORITY_RECEIPT_REJECTED"));return false;}
             UE_LOG(LogGP020C,Display,TEXT("GP020D4_AUTHORITY_RECEIPT frame=%llu revision=%llu player=%llu terrain=%d bodies=%d joints=%d members=%d"),Receipt->frame,Receipt->revision,Receipt->ownPlayer,int32(Receipt->segments.size()),int32(Receipt->bodies.size()),int32(Receipt->joints.size()),int32(Receipt->members.size()));
         }
+        if(Joint&&bJ3){
+            auto R=AuthorityRegistry();if(!R)return false;
+            auto p=Joint->capture(std::move(*R),uint64_t(Own.PlayerId));
+            auto bytes=p?d32::wire::encode(*p):std::nullopt;
+            if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
+               p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
+            Seed.ProtocolVersion=3;Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
+            Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
+            Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
+            Seed.J3Topology.Append(bytes->data(),int32(bytes->size()));return Seed.Valid();
+        }
         if(Joint||bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
         Seed.Epoch=int32(Epoch);Seed.Frame=int32(Session->tick());Seed.NativeOrigin=int32(Clock->origin());Seed.Revision=int32(Session->rev());Seed.OwnId=int32(Own.Key.id);Seed.GeometryRevision=1;Seed.bAuthorityBundle=true;
         Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
@@ -317,7 +392,7 @@ struct FPWGv3DynamicWorld {
         float Target=float(Intent.X);bool bActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         if(!bActive)Target=0;
         float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
-        if(Joint&&!Joint->interactive()){Target=0;Jump=0;bActive=false;}
+        if(Joint&&!JointInteractive()){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
@@ -332,7 +407,7 @@ struct FPWGv3DynamicWorld {
         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
-        if(!Joint&&!MakeSeed(*Slot,Seed))return Reject(TEXT("seed")); // no primitive seed in J1 standalone
+        if((!Joint||bJ3)&&!MakeSeed(*Slot,Seed))return Reject(TEXT("seed")); // J2 standalone remains seed-free
         return true;
     }
     // Called by the independent authority-only NP model, before any Mover
@@ -382,11 +457,17 @@ struct FPWGv3DynamicWorld {
             if(!It->missing)V.LastCommandFrame=Next;
         }
         if(Joint){
-            auto Registry=AuthorityRegistry();if(!Registry||Pawns.Num()!=1||Pawns[0].PlayerId<=0)return false;
-            auto Receipt=Joint->capture(std::move(*Registry),uint64_t(Pawns[0].PlayerId));
-            auto Bytes=Receipt?d32::wire::encode(*Receipt):std::nullopt;
-            if(!Bytes)return false;
-            if(bJointChanged||Next%15==0)UE_LOG(LogGP020C,Display,TEXT("J1_AUTHORITY_RECEIPT frame=%llu geometry=%llu tx=%llu activation=%llu colliders=%d bytes=%d interactive=%d"),(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(Terrain.size()),int32(Bytes->size()),int32(Joint->interactive()));
+            if(Pawns.Num()!=(bJ3?2:1))return false;
+            for(const auto& V:Pawns){
+                auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
+                auto Receipt=Joint->capture(std::move(*Registry),uint64_t(V.PlayerId));
+                auto Bytes=Receipt?d32::wire::encode(*Receipt):std::nullopt;
+                if(!Bytes)return false;
+                if(bJointChanged||Next%15==0){
+                    if(bJ3)UE_LOG(LogGP020C,Display,TEXT("J3_AUTHORITY_RECEIPT player=%d frame=%llu geometry=%llu tx=%llu activation=%llu interactive=%d"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(JointInteractive()));
+                    else UE_LOG(LogGP020C,Display,TEXT("J1_AUTHORITY_RECEIPT frame=%llu geometry=%llu tx=%llu activation=%llu colliders=%d bytes=%d interactive=%d"),(unsigned long long)Next,(unsigned long long)Receipt->seed.geometryRevision,(unsigned long long)Receipt->geometry.transaction,(unsigned long long)Receipt->geometry.activationTick,int32(Terrain.size()),int32(Bytes->size()),int32(Joint->interactive()));
+                }
+            }
         }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_COMMON frame=%llu native_frame=%d players=%d missing=%d total_missing=%llu"),(unsigned long long)Next,NativeFrame,Pawns.Num(),Missing,(unsigned long long)Clock->missing());
         for(auto& P:PairSamples)if(P.contact.points||P.contact.minSepCm<0)UE_LOG(LogGP020C,Display,TEXT("GP020D32_PAIR epoch=%llu frame=%llu a=%llu b=%llu points=%d impulse_ns=%.6f min_sep_cm=%.6f peak_b_cmps=%.6f"),(unsigned long long)Epoch,(unsigned long long)Next,(unsigned long long)P.a.id,(unsigned long long)P.b.id,P.contact.points,P.contact.impulse,P.contact.minSepCm,P.peakSpeedB);
