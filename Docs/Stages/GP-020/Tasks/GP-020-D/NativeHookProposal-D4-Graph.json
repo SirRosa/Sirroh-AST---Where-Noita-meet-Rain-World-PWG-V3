@@ -1,0 +1,116 @@
+{
+  "status": "REVIEW_ONLY_NOT_AUTHORIZED",
+  "base": "39e4664756dc98e0cf39f29c0f2d32b96f391fdb",
+  "cpp_diff": "NativeHookProposal-D4-Review.patch",
+  "preimages": {
+    "/AST_InteractionSystem/Actors/PullPushObject": "299952f2e83e9e94a1e13df8ff7b349f73a4e1de85b459f9a354b0735f98d763",
+    "/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate": "a2baee4d31c24bc581ae73d75db0ffe956f93a2e00067cdf206ef05a0aa752a9",
+    "/Game/POIKit/Underground/Actors/BP_Pendulum": "a2da29993ceaec045165b0ab913c465d9c0d86404799e11a43d8e3d6cde44bc2",
+    "parent_graph_export": "79b4d7ee8afb7858773c869be6ec73129654aaa676ae24272e204d74de1e5fd5",
+    "body_setup_export": "42224d6e7dcff33c4ace27949114a9c397f82553ac1ab0ee09835d76ee0c2cf7"
+  },
+  "design": "Class-authored safe defaults are known on server and client before SCS registration. Do not rely on initial-only flag replication before component registration. New child class must retain actual inherited crate mesh and BodySetup; native defaults and existing BP_Crate unchanged. Dedicated derivative not scored as native until actual equivalence and approval.",
+  "operations": [
+    {
+      "asset": "/AST_InteractionSystem/Actors/PullPushObject",
+      "op": "add_variable",
+      "name": "ExternalPlanarClass",
+      "type": "bool",
+      "default": false,
+      "editable": "class defaults only; not per-instance nor exposed-on-spawn",
+      "replication": "none; verify instance equals CDO"
+    },
+    {
+      "asset": "/AST_InteractionSystem/Actors/PullPushObject",
+      "op": "insert_guard",
+      "graph": "EventGraph",
+      "old_edge": {
+        "from": "0E4A22A34898B1E1357599B4A3FD1071",
+        "from_pin": "then",
+        "to": "78EE0DB84B0B448BB17F6BA7866E120B",
+        "to_pin": "execute"
+      },
+      "new_branch": {
+        "condition": "ExternalPlanarClass",
+        "false": "78EE0DB84B0B448BB17F6BA7866E120B.execute",
+        "true": "fail closed, no native sim/replication/interaction mutation until validated domain intent/presentation handler exists"
+      },
+      "preserve_all_other_edges": true
+    },
+    {
+      "asset": "/AST_InteractionSystem/Actors/PullPushObject",
+      "op": "add_function_contract",
+      "name": "IsExternalPlanarPayloadPrepared",
+      "inputs": [],
+      "outputs": [
+        [
+          "ReturnValue",
+          "bool"
+        ]
+      ],
+      "body": "true only class-default external, correct inherited actual mesh, root query-only Pawn Ignore, named overlap triggers and child closure verified; no native sim or movement replication. C++ independently verifies closure."
+    },
+    {
+      "asset": "/AST_InteractionSystem/Actors/PullPushObject",
+      "op": "add_function_contract",
+      "name": "PrepareExternalPlanarPayload",
+      "inputs": [],
+      "outputs": [
+        [
+          "ReturnValue",
+          "bool"
+        ]
+      ],
+      "body": "authority; must already be class-default external; verify safe preactivation, do not late-toggle physics or change class. Before FinishSpawning only."
+    },
+    {
+      "asset": "/AST_InteractionSystem/Actors/PullPushObject",
+      "op": "add_function_contract",
+      "name": "GetExternalPlanarBoxDescriptor",
+      "inputs": [],
+      "outputs": [
+        [
+          "HalfExtentCm",
+          "Vector"
+        ],
+        [
+          "MassKg",
+          "float"
+        ],
+        [
+          "ReturnValue",
+          "bool"
+        ]
+      ],
+      "body": "Use reviewed C++ helper reading actual BodySetup and scale/union geometry, authored mass override and live reference validation. Do not hardcode shape or 60 kg as proof. Helper implementation requires reviewed C++ path; not yet implemented."
+    },
+    {
+      "asset": "/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate_ExternalPlanar",
+      "op": "proposed_new_child",
+      "parent": "/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate.BP_Pushable_U_Crate_C",
+      "defaults": {
+        "ExternalPlanarClass": true,
+        "replicates": true,
+        "replicate_movement": false,
+        "PullPushObject": {
+          "simulate_physics": false,
+          "collision_enabled": "QueryOnly",
+          "pawn_response": "Ignore",
+          "component_tag": "AST_ExternalPlanarSupport"
+        },
+        "ObjeBackTrigger": "QueryOnly/Overlap",
+        "ObjeFrontTrigger": "QueryOnly/Overlap",
+        "ObjeLeftTrigger": "QueryOnly/Overlap",
+        "ObjeRightTrigger": "QueryOnly/Overlap"
+      },
+      "blockers": [
+        "recursive child actor primitive defaults not inspected",
+        "exact AST external interaction intent and presentation routing not implemented",
+        "descriptor C++ helper not implemented",
+        "factory requires explicit derivative class opt-in (keep actual original PayloadClass for native default)",
+        "D32 jointed seed/history and traversal provider not implemented"
+      ]
+    }
+  ],
+  "rollback": "Before authorized write backup binary preimages to isolated local evidence, SHA256 verify; apply only exact reviewed graph edges and C++ hunks; compile isolated; restore exact original binaries/assets and remove only newly created external derivative if rollback authorized; no production saves. Current graph plan deliberately NOT executable because unresolved gates."
+}
