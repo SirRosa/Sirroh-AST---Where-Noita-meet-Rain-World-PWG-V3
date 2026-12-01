@@ -23,6 +23,7 @@
 #include "Backends/MoverNetworkPredictionLiaison.h"
 #include "NetworkPredictionWorldManager.h"
 #include "Physics2D/GP020Wire/TopologyWire32.h"
+#include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
 #endif
 
 namespace P=PWGv3Physics2D;
@@ -234,7 +235,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     Ar<<ProtocolVersion;
     if(ProtocolVersion!=2&&ProtocolVersion!=3){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
-    if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;J3LastAuthorityFrame=0;}
+    if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;J3LastAuthorityFrame=0;J3ExactInbox.Reset();}
     if(ProtocolVersion==3){
 #if PWGV3_WITH_BOX2D32
         if(Ar.IsSaving()&&!Valid()){bOutSuccess=false;return false;}
@@ -261,15 +262,30 @@ bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const
         // starving the persistent domain of confirmed authority until its
         // 30-tick speculative lead expires. Refresh at 12 ticks, well
         // within the existing lead, without relaxing any mismatch checks.
-        const bool bRefresh=ProtocolVersion==3&&A.ProtocolVersion==3&&!bAuthorityBundle&&A.bAuthorityBundle&&
-            (J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
-        if(bRefresh&&J3Topology==A.J3Topology)
-            UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_AUTHORITY_REFRESH frame=%d last=%d"),A.Frame,J3LastAuthorityFrame);
-        return bRefresh||ProtocolVersion!=A.ProtocolVersion||LocalResyncTicks>0||A.LocalResyncTicks>0||
+        const bool bMismatch=ProtocolVersion!=A.ProtocolVersion||LocalResyncTicks>0||A.LocalResyncTicks>0||
             GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||
             NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||
             PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
             J3Topology!=A.J3Topology;
+        if(bMismatch)return true;
+        const bool bEligible=ProtocolVersion==3&&A.ProtocolVersion==3&&!bAuthorityBundle&&A.bAuthorityBundle;
+        const bool bRefresh=bEligible&&(J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
+#if PWGV3_WITH_BOX2D32
+        // Mover's NP liaison compares predicted and received authority sync
+        // states on the game thread. Only this actual AP's weak mailbox can
+        // observe equality; the consumer still proves native retained history.
+        // Keep the accepted periodic correction as a fallback whenever the
+        // mailbox is absent, unconsumed or too old. No extra wire authority.
+        if(bEligible&&!bRefresh&&IsInGameThread()){
+            if(auto Inbox=J3ExactInbox.Pin()){
+                Inbox->offer(uint64_t(A.Frame),
+                    std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),
+                    std::span<const uint8_t>(A.J3Topology.GetData(),size_t(A.J3Topology.Num())));
+            }
+        }
+#endif
+        if(bRefresh)UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_AUTHORITY_REFRESH frame=%d last=%d"),A.Frame,J3LastAuthorityFrame);
+        return bRefresh;
     }
     const bool bCost=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe"));
     const bool bIdleStamp=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4IdleStampReconcile"));
