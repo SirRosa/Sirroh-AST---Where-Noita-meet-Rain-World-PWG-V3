@@ -6,6 +6,7 @@
 #include <functional>
 #include <thread>
 #include <stdexcept>
+#include <iomanip>
 using namespace d32;
 namespace j=pwg::j1;namespace f=pwg::field;namespace c=terrain::j3;
 using R=f::a2::J1RenderOwner;
@@ -89,6 +90,10 @@ int run(){
     if(!p1||!q1.coherent()){std::cerr<<"FAIL initial closure packet="<<bool(p1)<<" coherent="<<q1.coherent()<<"\n";return 3;}
     auto b1=wire::encode(*p1);if(!b1)return 4;
     check("independent local field root and canonical geometry",server.owner->diagnosticRoot()!=q1.committedRoot&&q1.closure->matches(*p1));
+    for(const auto& body:p1->seed.bodies)std::cout<<"CAPSULE_DESCRIPTOR key="<<body.key.id<<" radius="<<std::setprecision(10)<<body.half.x<<" half="<<body.half.z<<" mass="<<body.mass<<std::endl;
+    check("independently admitted AST descriptors match actual capsule floats",c::matchesRoster(p1->seed,roster,257));
+    auto wrongShape=roster;wrongShape[1].radius+=1.f;
+    check("materially wrong capsule descriptor rejected",!c::matchesRoster(p1->seed,wrongShape,257));
     auto wrongRecipient=server.packet(256);auto badRecipient=wrongRecipient?wire::encode(*wrongRecipient):std::nullopt;
     c::ClientDomain client(257),gapClient(257),bad(257);
     check("wrong recipient rejected before prediction",badRecipient&&bad.receive(*badRecipient,roster,q1)==c::Receive::Rejected&&!bad.ready());
