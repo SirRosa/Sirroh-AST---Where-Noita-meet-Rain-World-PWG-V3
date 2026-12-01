@@ -1,0 +1,59 @@
+{
+  "status": "PROPOSED_SOURCE_ONLY_NOT_AUTHORIZED",
+  "sourceCommit": "4f9e4f9a967941cdf90b549e3edc3844b719ba23",
+  "checkedD8Tree": "c9355bbcc91e766c6a5a9c1e32e3b5f3dfd3cc31",
+  "targetPreimages": "ABSENT verified full Git tree",
+  "files": [
+    {
+      "source": "Tools/GP-020/D/HybridPendulum/HybridPendulum.h",
+      "sourceBlob": "19bb95d49fcb642a33d6cae0d02aa64403e39210",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h",
+      "targetPreimage": "ABSENT",
+      "proposedBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "transform": "replace #include \"JointedSeed32.h\" with #include \"../GP020Topology/JointedSeed32.h\" only"
+    },
+    {
+      "source": "Tools/GP-020/D/HybridPendulum/NativeCandidate/Presentation32.h",
+      "sourceBlob": "02335c193f77d57e340d2ec092fbb93ca3150f44",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h",
+      "targetPreimage": "ABSENT",
+      "proposedBlob": "02335c193f77d57e340d2ec092fbb93ca3150f44",
+      "transform": "none"
+    },
+    {
+      "source": "Tools/GP-020/D/HybridPendulum/NativeCandidate/GP020HybridPendulumPresentation.h",
+      "sourceBlob": "e3e14a60b5c84d85889cac54c8a0255dc966ed17",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h",
+      "targetPreimage": "ABSENT",
+      "proposedBlob": "e3e14a60b5c84d85889cac54c8a0255dc966ed17",
+      "transform": "none"
+    },
+    {
+      "source": "Tools/GP-020/D/HybridPendulum/NativeCandidate/GP020HybridPendulumPresentation.cpp",
+      "sourceBlob": "f9b8bbd7b6f04b8a16d8fe8408a1d46cc072a6f0",
+      "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp",
+      "targetPreimage": "ABSENT",
+      "proposedBlob": "f9b8bbd7b6f04b8a16d8fe8408a1d46cc072a6f0",
+      "transform": "none"
+    }
+  ],
+  "commonDependencies": {
+    "assemblyProposal": {
+      "path": "Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch",
+      "blob": "0c8e9a86053eead6d286847ca1607e5efc2240b4",
+      "onlyLocalOverlay": true
+    },
+    "existingAuthorityReceipt": "b2204a70a3189b7d838d3bf5875656f33db08266",
+    "runtime": "d70d69b29695a727428433d492af2f8382b142f2",
+    "seed": "4bd38522c8f00e40732d268c07995bf4d49e3ec9",
+    "wire": "9b0d98aa761f35c88335aefd02edf619480f5447",
+    "clientDomain": "d218b9f825fb5700bdf8a4736c0005681cbabaa8"
+  },
+  "limitations": [
+    "No native build, role/runtime proof or production import",
+    "Presentation32 depends on reviewed common HybridPendulum assembly; legacy v1 remains denied",
+    "AST grip/query providers, native replication, actual field lease, D8 admission and lifecycle are not implemented in candidate",
+    "New cpp must be compiled only in existing Box2D-enabled module path; D8 reviews build gates"
+  ],
+  "rollback": "Revert exact new files and approved common delta only; destroy staged components through owner, no live asset edits. Shared Tester verifies protected paths and restores existing fixture; no host mutation by H."
+}
