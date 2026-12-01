@@ -1,0 +1,34 @@
+name: J3 CP71 hybrid boundary review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3HybridBoundaryReview/**'
+      - '.github/workflows/j3-hybrid-boundary-review.yml'
+permissions:
+  contents: read
+jobs:
+  boundary:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: 2ccd6bc4bf5b54f9132d32d40f78208a33f156bd
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - run: git -C h-input rev-parse HEAD
+      - run: python Tools/GP-020/D/J3HybridBoundaryReview/prepare.py j3-h-boundary-build
+      - run: cmake -S Tools/GP-020/D/J3HybridBoundaryReview -B j3-h-boundary-build -DCMAKE_BUILD_TYPE=Debug "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build j3-h-boundary-build --config Debug --target j3hboundary --parallel 2
+      - run: ctest --test-dir j3-h-boundary-build -C Debug -V --output-on-failure
