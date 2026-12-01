@@ -1,0 +1,29 @@
+name: J3 followthrough changed-risk review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3Followthrough/**'
+      - '.github/workflows/j3-followthrough-review.yml'
+permissions:
+  contents: read
+jobs:
+  followthrough:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: cmake -S Tools/GP-020/D/J3Followthrough -B j3-followthrough-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }}
+      - run: cmake --build j3-followthrough-build --config Debug --target j3followthrough --parallel 2
+      - run: ctest --test-dir j3-followthrough-build -C Debug -V
