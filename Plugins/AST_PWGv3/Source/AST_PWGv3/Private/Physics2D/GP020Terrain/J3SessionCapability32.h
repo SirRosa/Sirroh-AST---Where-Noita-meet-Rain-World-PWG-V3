@@ -89,7 +89,7 @@ public:
            !actualChannel.valid()||claim.exactChannel!=actualChannel||!claim.exactChannel.valid()||
            actualChannel==current_->issuedChannel)return {};
         claimHigh_=claim.proofSequence;
-        auto reservation=owner_.reserve(VerifiedConnection<Handle>{scope_.domainEpoch,*principal_,claim.proofSequence,actualChannel},
+        auto reservation=owner_.reserveVerified(VerifiedConnection<Handle>{scope_.domainEpoch,*principal_,claim.proofSequence,actualChannel},
                                         actualHost,now);
         if(reservation)current_.reset();
         return reservation;

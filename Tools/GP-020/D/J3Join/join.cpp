@@ -965,6 +965,8 @@ static void sessionCapabilityLifecycle(){
           f.step(1)&&owner.finishDeparture(h,singleton(f,m))==c::DepartureStatus::HostOnly);
     check("denied verified receipt cannot replay after departure",
           !cap.reserve(Claim{scope,third,{3},3},{3},h,t+seconds(62))&&cap.outstanding(t+seconds(62)));
+    check("selected session capability cannot be bypassed by direct verified-provider reservation",
+          !owner.reserve(V{epoch,rp,4,{4}},h,t+seconds(62))&&cap.outstanding(t+seconds(62)));
     const auto high=f.w.highWater(),frame=f.clock->tick();
     auto reserved=cap.reserve(Claim{scope,third,{4},4},{4},h,t+seconds(62));
     check("exact verified session claim consumes entitlement once and allocates only via owner",
@@ -1029,6 +1031,12 @@ static void nativeRejoinAfterFieldEdit(){
     c::NativeJoinOwner<O> owner(m,*f.runtime,*f.clock,ledger,live(f,roster),
         V{epoch,hp,1,h.connection},h,V{epoch,rp,2,r.connection},r,8);
     auto oldId=owner.connectionForController(r.controller);
+    const auto t=steady_clock::now();
+    const c::SessionScope scope{111,223,epoch};
+    c::SessionReconnectCapability<O> capability(owner,scope,seconds(120),4);
+    c::VerifierRef first{},rotated{};first[0]=1;rotated[0]=2; // synthetic refs only
+    check("initial exact active owner receives session-only verifier ref",
+          oldId&&capability.issue(*oldId,r,h,first,t));
     const auto originalBound=f.runtime->bundle()->bound;
     auto oldPacket=f.runtime->capture(live(f,roster),old.player);
     auto oldBytes=oldPacket?wire::encode(*oldPacket):std::nullopt;
@@ -1045,8 +1053,7 @@ static void nativeRejoinAfterFieldEdit(){
     auto expected=JA::expect(*f.runtime);
     check("actual successor field bound and original host ledger retained",expected&&expected->bound!=originalBound&&
           expected->bound->id.content.nextTx==2&&ledger.submit(hostId,intent,singleton(f,m)).status==c::RemovalStatus::Committed);
-    const auto t=steady_clock::now();
-    auto reserved=owner.reserve(V{epoch,rp,3,next.connection},h,t);
+    auto reserved=capability.reserve(c::TrustedSessionClaim<O>{scope,first,next.connection,3},next.connection,h,t);
     check("fresh stable slot reservation on existing destroyed world",reserved&&reserved->generation==old.generation+1);
     const c::Participant p{old.player,reserved->generation,k(f.w.highWater()+1),30,80,80};
     const PawnAdmission shape{p.capsule,{-400,126},{},30,80,80};
@@ -1103,6 +1110,10 @@ static void nativeRejoinAfterFieldEdit(){
     check("actual dormant authority cannot open client",dormantBytes&&!replica.alignAuthority(*dormantBytes,witness,pair));
     check("only exact current owner finalizes after independently installed field",
           owner.install(reserved->connection,next,h,live(f,pair),1,2,t+seconds(3))&&f.clock->topologyStable());
+    check("only actual new active owner can rotate consumed session entitlement",
+          !capability.issue(*oldId,r,h,rotated,t+seconds(4))&&
+          capability.issue(reserved->connection,next,h,rotated,t+seconds(4))&&
+          !capability.reserve(c::TrustedSessionClaim<O>{scope,first,{4},4},{4},h,t+seconds(4)));
     auto activated=owner.bindingProjection(reserved->connection,next,h,t+seconds(4));
     auto observed=witness;observed.remote.stage=c::ActorAdmissionStage::Active;
     observed.remoteActivationFrame=activated?activated->activationFrame:0;

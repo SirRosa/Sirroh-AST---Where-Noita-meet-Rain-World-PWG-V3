@@ -153,9 +153,17 @@ public:
         if(result==DepartureStatus::Poisoned)poison();
         return result;
     }
+    // Direct verified-provider seam remains available only when no
+    // session capability owner has been selected. Once selected, all
+    // reservations must pass that one policy gate for this epoch.
+    std::optional<Reservation> reserve(const Proof& proof,const Objects& actualHost,Clock::time_point now=Clock::now()){
+        if(capabilityClaimed_)return {};
+        return reserveVerified(proof,actualHost,now);
+    }
+private:
     // Admission burns a generation only via existing PeerBinding. Failed
     // logical reservation closes the just-created native row immediately.
-    std::optional<Reservation> reserve(const Proof& proof,const Objects& actualHost,Clock::time_point now=Clock::now()){
+    std::optional<Reservation> reserveVerified(const Proof& proof,const Objects& actualHost,Clock::time_point now){
         if(!hostMatches(actualHost))return {};
         auto id=registry_.reserve(proof);
         if(!id)return {};
@@ -171,6 +179,7 @@ public:
         remote_=BoundConnection{*id,proof.connection};
         return Reservation{*id,*generation};
     }
+public:
     // Exactly one attach. A malformed native observation can be retried
     // within the existing deadline, without binding or creating a body.
     // Once attached, rejected actual native admission is terminal for this
