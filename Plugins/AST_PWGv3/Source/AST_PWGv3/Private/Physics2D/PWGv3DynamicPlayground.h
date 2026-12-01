@@ -67,6 +67,7 @@ public:
     static bool Requested();
     static bool NativeOnly();
     static bool J1Requested();
+    static bool J3Requested();
     bool J1Interactive() const;
     bool RequestJ1Removal(AController* Controller);
     static APWGv3DynamicPlayground* Find(UWorld* World);
