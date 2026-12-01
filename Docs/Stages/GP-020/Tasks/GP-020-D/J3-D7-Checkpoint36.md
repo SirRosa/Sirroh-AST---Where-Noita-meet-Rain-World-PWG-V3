@@ -7,3 +7,5 @@ Exact source for next review: 309cebb4bc3d6f3482a9cfdd32da92afe4ee0ee3 (workflow
 Resume: inspect exact run 46640266268, update manifest portableTestedSource only on success; verify current Tester queue; then prepare exact source pinned focused UE compile and ordinary fixed-roster possession validation request, no repeat of accepted CUTOVER R02, no post-activation reconnect. Follow TESTER.md and resource gate. CP35 authenticated provider and logical roster protocol boundaries remain. RIG and PENDULUM integration hazards recorded CP35. No merge or shared/engine/assets changes.
 
 Checkpoint at end of response interval; D7 retains sole writer ownership. No context-exhaustion claim.
+
+Final queue reread: Tester Active.md now B004_NATIVE_RUNNING, RIG R03 / DRAGREF R02 on isolated C baseline, supervisor PID16276 and UE PID14980 as recorded by Tester (not independently observed locally). Exclusive slot HELD; do not interrupt, reuse or expand that grant. CP36 manifest reread confirms 64 unique paths, blob 820beab93a526d7e9aae2a74aa60f13a20906f64. Exact CI still in progress at last read.
