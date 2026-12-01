@@ -6,7 +6,8 @@
 namespace d32::hybrid {
 struct CommittedIdentity {
     uint64_t epoch=0, frame=0, topologyRevision=0, geometryRevision=0, origin=0;
-    uint64_t group=0, generation=0, feature=0;
+    uint64_t group=0, generation=0, feature=0, recipient=0;
+    int64_t nativeOrigin=-1;
     bool operator==(const CommittedIdentity&) const=default;
 };
 struct PresentationPair {
@@ -34,7 +35,8 @@ inline std::optional<PresentationPair> projectCommitted(
        expected.geometryRevision!=d.geometryRevision||
        s.epoch!=expected.epoch||s.frame!=expected.frame||
        s.revision!=expected.topologyRevision||s.geometryRevision!=expected.geometryRevision||
-       s.originId!=expected.origin||!valid(s))return {};
+       s.originId!=expected.origin||s.ownPlayer!=expected.recipient||
+       s.nativeOrigin!=expected.nativeOrigin||!valid(s))return {};
     auto g=std::find_if(s.groups.begin(),s.groups.end(),[&](const Group& x){return x.id==d.group;});
     if(g==s.groups.end()||g->kind!=Assembly::HybridPendulum||
        g->bodies!=layout->group.bodies||g->joints!=layout->group.joints)return {};

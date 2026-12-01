@@ -22,7 +22,7 @@ int main(){
     auto seed=AuthorityReceipt::capture(clock,reg,256);
     check("actual authority registry accepts full-contact layout",seed&&seed->groups.size()==1&&seed->bodies.size()==5);
     if(!seed)return 1;
-    auto id=[&](const Seed& s){return CommittedIdentity{s.epoch,s.frame,s.revision,s.geometryRevision,s.originId,d.group,d.generation,d.feature};};
+    auto id=[&](const Seed& s){return CommittedIdentity{s.epoch,s.frame,s.revision,s.geometryRevision,s.originId,d.group,d.generation,d.feature,s.ownPlayer,s.nativeOrigin};};
     check("presentation from actual owner receipt",bool(projectCommitted(d,*seed,id(*seed))));
     auto old=reg;old.groups[0].kind=Assembly::NativePendulum;
     check("legacy native identity cannot admit hybrid world",!AuthorityReceipt::capture(clock,old,256));
@@ -54,6 +54,7 @@ int main(){
     deny("stale geometry refused",[](auto& x){--x.geometryRevision;});deny("wrong topology refused",[](auto& x){++x.topologyRevision;});
     deny("wrong origin refused",[](auto& x){++x.origin;});deny("wrong generation refused",[](auto& x){++x.generation;});
     deny("wrong anchor feature refused",[](auto& x){++x.feature;});deny("wrong group refused",[](auto& x){++x.group;});
+    deny("wrong recipient refused",[](auto& x){++x.recipient;});deny("wrong native origin refused",[](auto& x){++x.nativeOrigin;});
     auto bad=*now;bad.bodies[4].mass+=1;check("different physical descriptor refused",!projectCommitted(d,bad,expected));
     bad=*now;bad.joints[1].localB.x+=1;check("changed local hinge refused",!projectCommitted(d,bad,expected));
     auto h=session.hash();std::vector<uint64_t> hashes;

@@ -66,6 +66,7 @@ bool FPresentation::Prepare(AActor& A,UStaticMesh& Mesh,const d32::hybrid::Descr
     }
     for(UPrimitiveComponent* C:{static_cast<UPrimitiveComponent*>(R),static_cast<UPrimitiveComponent*>(P),
             static_cast<UPrimitiveComponent*>(Grips[0].Get()),static_cast<UPrimitiveComponent*>(Grips[1].Get())}){
+        ConfigureInert(*C); // also after mesh assignment, before registration
         A.AddInstanceComponent(C);C->RegisterComponent();
         if(!Inert(C)){Shutdown();return false;}
     }
@@ -75,7 +76,10 @@ bool FPresentation::Publish(const d32::topology::Seed& Receipt,const d32::hybrid
     if(!IsInGameThread()||!bReady)return false;
     auto* R=Rod.Get();auto* P=Payload.Get();
     auto Pair=d32::hybrid::projectCommitted(Desc,Receipt,Expected);
-    if(!Owner.IsValid()||!Pair||!Inert(R)||!Inert(P)||!Inert(Grips[0].Get())||!Inert(Grips[1].Get())){
+    if(!Owner.IsValid()||!Inert(R)||!Inert(P)||!Inert(Grips[0].Get())||!Inert(Grips[1].Get())){
+        Shutdown();return false; // remove only our own invalidated components
+    }
+    if(!Pair){
         DisableQueries();if(IsValid(R))R->SetVisibility(false);if(IsValid(P))P->SetVisibility(false);return false;
     }
     // Both transforms from a single committed owner receipt. Visual only;

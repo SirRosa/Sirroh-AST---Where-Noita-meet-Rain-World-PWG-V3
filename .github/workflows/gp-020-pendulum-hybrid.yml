@@ -36,5 +36,5 @@ jobs:
         run: cmake --build hybrid-build --config Release --target hybrid_receipt_review --parallel 2
       - name: Run traced receipt probe (original failure retained)
         if: failure() && steps.receipt_tests.outcome == 'failure'
-        run: ctest --test-dir hybrid-build -C Release -V -R '^hybrid_receipt_review
+        run: ctest --test-dir hybrid-build -C Release -V -R hybrid_receipt_review
 
