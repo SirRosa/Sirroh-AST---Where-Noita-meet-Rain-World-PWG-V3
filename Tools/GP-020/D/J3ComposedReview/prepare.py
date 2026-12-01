@@ -103,7 +103,7 @@ save(p,s)
 
 # Consistent immutable H descriptor tolerance with actual B013 H2 projection.
 p,s=read("GP020Terrain/J3ClientDomain32.h")
-s=rep(s,"std::abs(a-b)<=.01f;","std::abs(a-b)<=.001f;")
+s=rep(s,"        auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.01f;};","        auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.001f;};")
 s=rep(s,"    std::array<topology::Joint,2> joints;\n    bool descriptor","    std::array<topology::Joint,2> joints;\n    uint64_t semanticFeature=0; // independently admitted, never wire segment ID\n    bool descriptor")
 s=rep(s,"if(!wire::stampValid(p,wire::Profile::Attached)||!topology::valid(s)||","if(!semanticFeature||!wire::stampValid(p,wire::Profile::Attached)||!topology::valid(s)||")
 save(p,s)
