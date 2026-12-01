@@ -101,6 +101,9 @@ public:
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
         return healthy()&&boundary_?boundary_->support(feature,lease):std::nullopt;
     }
+    // J3 authority gate reads the actual already-owned native world; never
+    // accepts a second world supplied by a network caller.
+    const World* authorityWorld()const noexcept{return healthy()&&boundary_?&boundary_->w:nullptr;}
     bool busy()const noexcept{return request_.has_value();}
     bool readyForCommit()const noexcept{return renderReady_&&content_&&token_;}
     std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
