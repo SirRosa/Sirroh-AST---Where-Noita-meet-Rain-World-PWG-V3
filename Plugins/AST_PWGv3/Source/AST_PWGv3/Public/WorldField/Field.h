@@ -117,6 +117,8 @@ public:
     uint16_t side()const{return side_;}
     MaterialId at(uint16_t x,uint16_t z)const{return dense_.empty()?uniform_:dense_[size_t(z)*side_+x];} // validated local indices
     size_t cellBytes()const{return dense_.empty()?sizeof(uniform_):dense_.size()*sizeof(MaterialId);}
+    // Allocated dense capacity, distinct from canonical logical cell bytes.
+    size_t allocatedCellBytes()const{return dense_.capacity()*sizeof(MaterialId);}
     std::vector<MaterialId> copyCells()const{
         return dense_.empty()?std::vector<MaterialId>(size_t(side_)*side_,uniform_):dense_;
     }

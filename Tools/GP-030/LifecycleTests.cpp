@@ -143,6 +143,14 @@ static void budgets(){
     CHECK(aliases->running()==1&&aliases->outputBytes()>0);
     CHECK(aliases->complete({gen,BuildError::None,std::move(copy),{}})==Code::Ok);
     CHECK(aliases->commit(gen,1)==Code::Ok);
+    // Loader must not smuggle a large reserved capacity through a small logical payload.
+    auto capacity=Lifecycle::create(cfg(),r,{});CHECK(capacity);
+    CHECK(capacity->request(key)==Code::Ok);w=capacity->take();CHECK(w);gen=w->generation;w.reset();
+    std::vector<MaterialId> oversized;oversized.reserve(65536);oversized.resize(16);oversized[0]=7;
+    auto dense=Chunk::create(key,4,std::move(oversized),*r);CHECK(dense&&dense->cellBytes()==32);
+    CHECK(dense->allocatedCellBytes()>=65536*sizeof(MaterialId));
+    CHECK(capacity->complete({gen,BuildError::None,std::move(dense),{}})==Code::Invalid);
+    CHECK(capacity->read()->chunks().empty()&&capacity->outputBytes()==0);
     // Old running load after cancel/re-request: generation cannot resurrect data.
     auto empty=Lifecycle::create(cfg(),r,{});CHECK(empty);Stamp s{{0,0},1,1};
     CHECK(empty->request(s)==Code::Ok);w=empty->take();CHECK(w);gen=w->generation;

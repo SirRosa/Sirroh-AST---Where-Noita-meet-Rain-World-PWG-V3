@@ -47,7 +47,7 @@ inline WorkerResult derive(const Work& w){
 inline size_t rootCharge(const Snapshot& s){
     size_t n=sizeof(Snapshot);
     for(const auto& item:s.chunks()){
-        n+=sizeof(Chunk)+item.second->cellBytes()+128;
+        n+=sizeof(Chunk)+item.second->allocatedCellBytes()+128;
         auto d=s.derived(item.first);
         if(d)n+=sizeof(Contour)+d->runs.capacity()*sizeof(Run)+128;
     }
@@ -237,7 +237,7 @@ public:
         if(w.kind==Kind::Load){
             valid=valid&&result.chunk&&!result.contour&&result.chunk->stamp()==w.expected&&
                   result.chunk->side()==w.root->config().side&&
-                  sizeof(Chunk)+result.chunk->cellBytes()<=w.outputReservation;
+                  sizeof(Chunk)+result.chunk->allocatedCellBytes()<=w.outputReservation;
             const auto& e=entries_.at(w.expected.key);
             if(valid&&e.persisted)valid=result.chunk->contentHash()==e.persisted->contentHash;
         }else{
