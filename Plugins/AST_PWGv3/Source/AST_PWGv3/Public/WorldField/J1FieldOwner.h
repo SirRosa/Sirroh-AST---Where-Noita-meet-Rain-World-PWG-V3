@@ -67,6 +67,7 @@ private:
     std::optional<Pending> pending_;
     std::vector<TrackedContent> contents_;
     j1::BoundLease active_;
+    std::optional<j1::ActivationId> initialOutcome_;
     j1::FixtureLimits limits_;
     j1::Origin origin_;
     uint64_t domainEpoch_=0,generation_=0,highestSeen_=0,highWater_=0,lastPermit_=0;
@@ -279,12 +280,12 @@ public:
     j1::Root diagnosticRoot()const noexcept{return field_->read();}
     j1::Outcome beginInitial(uint64_t domainEpoch,j1::Origin origin,const j1::FixtureLimits& limits)override{
         if(!onOwner()||poisoned_)return {Code::Poisoned,{}};
-        if(active_)return {Code::DuplicateCommitted,active_->id};
         if(!domainEpoch||!j1prep::validOrigin(origin)||limits.maxOwners!=2||
            limits.maxResidentChunks!=12||!limits.maxRuns||limits.maxRuns>128||
            limits.maxCells<12*size_t(j1prep::Side)*j1prep::Side||limits.maxCells>j1prep::MaxResidentCells||
            limits.maxPendingRequests!=1)return {Code::Invalid,{}};
         if(domainEpoch_&&(domainEpoch_!=domainEpoch||!(origin_==origin)))return {Code::Stale,{}};
+        if(initialOutcome_)return {Code::DuplicateCommitted,initialOutcome_};
         reapCancelled();if(pending_)return {Code::Busy,{}};
         domainEpoch_=domainEpoch;origin_=origin;limits_=limits;
         j1::Request req;req.key={field_->read()->config().world,fieldEpoch_,domainEpoch_,0};
@@ -317,7 +318,7 @@ public:
         auto mailbox=pending_->mailbox;
         if(!mailbox->done.load(std::memory_order_acquire))return {Code::Pending,{}};
         auto result=std::move(mailbox->output);
-        if(result.code!=Code::Ok||!result.content){pending_.reset();return {result.code,{}};}
+        if(result.code!=Code::Ok||!result.content){pending_.reset();return {result.code==Code::Ok?Code::Invalid:result.code,{}};}
         const auto& c=result.content;
         if(c->base!=field_->read()||c->id.job!=pending_->generation||!(c->id.request==key)||
            !(c->id.origin==origin_)){pending_.reset();return {Code::Stale,{}};}
@@ -363,7 +364,9 @@ public:
         auto entries=field_->entries_;
         for(const auto& item:bound->finalRoot->chunks()){
             auto i=entries.find(item.first);
-            if(i==entries.end()||i->second.retiring||i->second.generation)return {Code::Stale,{}};
+            auto old=bound->source->base->chunks().find(item.first);
+            if(i==entries.end()||old==bound->source->base->chunks().end()||
+               !(i->second.expected==old->second->stamp())||i->second.retiring||i->second.generation)return {Code::Stale,{}};
             i->second.expected=item.second->stamp();
             i->second.state=bound->finalRoot->derivedReady(item.first)?State::Active:State::DataReady;
         }
@@ -398,7 +401,7 @@ public:
             highWater_=t->record.request.key.id;
             history_[historyNext_].emplace(std::move(t->record));
             historyNext_=(historyNext_+1)%history_.size();
-        }
+        }else initialOutcome_=t->record.outcome;
         t->finished=true;pending_.reset();
     }
     void discard(j1::FieldCommitToken& token)noexcept override{
