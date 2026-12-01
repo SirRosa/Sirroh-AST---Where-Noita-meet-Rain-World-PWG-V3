@@ -80,7 +80,10 @@ public:
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         auto inspect=Domain->inspectField(*payload);
-        if(inspect==J::Code::DuplicateCommitted)return S::Duplicate;
+        if(inspect==J::Code::DuplicateCommitted){
+            if(!Interactive()||!Bound()||Bound()->id.content.nextTx!=Header.id.transaction)return S::Rejected;
+            Transfer=Header.id;return S::Duplicate;
+        }
         if(inspect!=J::Code::Ok)return S::Rejected;
         Domain->suspend();Transfer=Header.id;
         const auto local=Domain->committedRoot();const bool full=bSnapshot;
