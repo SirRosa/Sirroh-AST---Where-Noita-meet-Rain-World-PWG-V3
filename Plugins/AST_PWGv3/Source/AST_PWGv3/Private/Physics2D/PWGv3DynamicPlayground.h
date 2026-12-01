@@ -3,15 +3,18 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
+#include "PWGv3J3Transport.h"
 #include "PWGv3DynamicPlayground.generated.h"
 class FJsonObject;
 class AGameModeBase;
 class APWGv3SandboxGameState;
 class AController;
+class APWGv3SandboxController;
 struct FPWGv3D32SyncState;
 struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
 struct FPWGv3D32Prediction;
+struct FPWGv3J3Client;
 struct FPWGv3D32ClockState;
 // Waiting does not own a physics step; NP must supply an authoritative correction.
 enum class EPWGv3D32PredictResult : uint8 {Solved, AwaitAuthority, Rejected};
@@ -70,6 +73,14 @@ public:
     static bool J3Requested();
     bool J1Interactive() const;
     bool RequestJ1Removal(AController* Controller);
+    bool AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission);
+    bool ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part);
+    bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch);
+    bool J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index);
+    bool J3Installed(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction);
+    bool J3Resync(APWGv3SandboxController& Controller,int64 Serial);
+    bool J3Removal(APWGv3SandboxController& Controller,int64 Transaction,int64 Tick,int64 Nonce);
+    bool J3RemovalStamp(int64& Transaction,int64& Tick)const;
     static APWGv3DynamicPlayground* Find(UWorld* World);
     bool Activate();
     // Called only by the authority Sandbox reset admission, before pawn destruction.
@@ -91,6 +102,7 @@ private:
     TSharedPtr<FPWGv3DynamicWorld> Physics;
     TSharedPtr<FPWGv3D32Clock> D32Clock;
     TSharedPtr<FPWGv3D32Prediction> D32Prediction;
+    TSharedPtr<FPWGv3J3Client> J3Client;
     FDelegateHandle D32LogoutHandle;
     int32 D32ClosedReadyEpoch=INDEX_NONE;
     void OnD32Logout(AGameModeBase* Mode,AController* Exiting);
