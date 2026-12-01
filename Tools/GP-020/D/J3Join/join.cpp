@@ -416,6 +416,9 @@ static void dormantCorrectionBoundary(){
     const auto last=f.w.tick();
     hash=f.w.stateHash();
     check("historical correction cannot inject dormant input",!f.session->correct(first,{p.capsule,100,200,true})&&f.w.stateHash()==hash);
+    Input hostRecorded;
+    check("host replay across dormant interval remains valid without reopening remote",f.session->recordedInput(first,host.capsule,hostRecorded)&&f.session->correct(first,hostRecorded)&&f.session->healthy());
+    hash=f.w.stateHash();
     const c::Roster pair{host,p};
     auto receipt=JA::offer(m,*f.runtime,*f.clock,live(f,pair),1);
     check("actual current pair offered",bool(receipt));

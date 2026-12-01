@@ -2,7 +2,12 @@ name: J1 final combined source runtime and native boundary
 on:
   push:
     branches: [work/gp-030-gp020-f23]
-    paths: ['Tools/GP-020/D/JointRuntime/**','Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h','.github/workflows/j1-runtime-review.yml']
+    paths:
+      - 'Tools/GP-020/D/JointRuntime/**'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h'
+      - '.github/workflows/j1-runtime-review.yml'
 permissions:
   contents: read
 jobs:
