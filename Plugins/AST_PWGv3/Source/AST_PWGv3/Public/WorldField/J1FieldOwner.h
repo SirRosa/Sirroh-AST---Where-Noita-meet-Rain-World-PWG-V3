@@ -12,6 +12,8 @@
 // the only route to a joint CAS. A legacy mutable Lifecycle is never exposed.
 namespace pwg::field::a2 {
 class J1FieldOwner final : public j1::IFieldOwner {
+    friend class J3FieldCodec;
+    friend class J3ReplicaOwner;
 public:
     // Dispatcher returns true iff it accepted one asynchronous invocation.
     // The UE composition uses UE Tasks; portable tests use an actual thread.
