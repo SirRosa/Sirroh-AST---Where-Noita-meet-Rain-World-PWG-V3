@@ -61,7 +61,7 @@ public:
             const auto* w=runtime.authorityWorld();auto b=runtime.bundle();
             const auto& host=membership.host();const auto& retired=membership.remote();
             if(membership.phase()!=MembershipPhase::HostOnly||!w||!b||!runtime.healthy()||
-               !runtime.interactive()||runtime.busy()||!clock.healthy()||
+               !runtime.interactive()||runtime.busy()||!clock.healthy()||!runtime.ownsClock(clock)||
                expected.bound!=b->bound||expected.frame!=w->tick()||expected.revision!=w->rev()||
                expected.high!=w->highWater()||clock.tick()!=w->tick()||
                !w->bindingValid(host.capsule)||w->valid(retired.capsule)||
