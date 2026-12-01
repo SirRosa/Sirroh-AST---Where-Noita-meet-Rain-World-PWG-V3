@@ -1,0 +1,20 @@
+# Reuse exact D8-generated CP85 R02 source (82 pinned paths).
+# No live project operations; this script runs only in disposable CI workspace.
+import json,subprocess,sys
+from pathlib import Path
+d8=Path(sys.argv[1]).resolve();out=Path(sys.argv[2]).resolve()
+h=Path(sys.argv[3]).resolve();rig=Path(sys.argv[4]).resolve()
+def git(*args):return subprocess.check_output(["git","-C",str(d8),*map(str,args)],text=True).strip()
+if git("rev-parse","HEAD")!="5acd07505031f7057f78d9e8c6782982d8ad39c2":raise SystemExit("D8 exact source")
+# CP85 manifest.py emits actual candidate rows and validates every transform.
+source=d8/"Tools/GP-020/D/J3AttachedNativeRepair/manifest.py"
+if git("hash-object",source)!="5c74d8da8cbb8ee9df3d4c1ac59df759fb9a6b7c":raise SystemExit("generator pin")
+log=subprocess.check_output([sys.executable,str(source),str(out),str(h),str(rig)],cwd=d8,text=True)
+rows=[json.loads(line[len("CP85_ROW "):]) for line in log.splitlines() if line.startswith("CP85_ROW ")]
+# The final manifest was committed after the generator source; use explicit
+# independently pinned manifest file fetched in its own exact sparse checkout.
+manifest=Path(sys.argv[5]).resolve()
+if git("hash-object",manifest)!="38ccb4ff60301d338bfa0e8578fc80417adfa4ed":raise SystemExit("manifest pin")
+want=json.loads(manifest.read_text(encoding="utf-8"))["files"]
+if len(rows)!=82 or {x["path"]:x for x in rows}!={x["path"]:x for x in want}:raise SystemExit("R02 generated manifest mismatch")
+print("H_NP5_EXACT_R02_82_PATHS_READY")
