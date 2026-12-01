@@ -1,3 +1,14 @@
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
+State: IDLE_NO_READY_RUNTIME
+Ownership: EXCLUSIVE_TESTER_CLAIMED; Tester 01 retired per user activation. Scope GP-020/GP-030, original and hybrid Pendulum. D8 sole common integration writer per DEC-020 (supersedes D7).
+Handoff: b137ef3c03c9b217a7877539c95ce9812b131c93; preserved below. Main at activation: 1616613b4d63429b3aa825c80c7a4ed4f36aff48; latest reviewed DEC-015/018/019/020, GP024 conductor handoff, comparison F01–F09/P01, AGENTS/TESTER §7.
+Queue checked at activation: [{"gp":"GP-020","count":17,"pending":[]},{"gp":"GP-030","count":0,"pending":[]}]. Last completed batch TESTER01-B010; next TESTER02-B011; no historical tests repeated.
+Fresh ReMCP device online (0.2.277); read-only actual process census session8276 exit0 EMPTY at 2026-12-01T14:35:08.4597284Z. No UE/BUILD/HOST_MUTATION/HEAVY_IO/DESKTOP acquired by Tester02; prior release preserved. No new UE launch or mutation.
+Remaining: original DRAGREF 0/4, diagnostic candidate exact manifest/CI/approval and real solver clock needed; RIG M0–M3 deferred pending exact grants; D8 native changed-risk package/reconnect secure route pending; hybrid F01–F09 integrated NOT_RUN pending exact reviewed request/grant; GP-030 runtime stress NOT_RUN no request. No blind retry or routine consent. Recheck all queue folders and latest decisions on next activation; execute ready authorized batch immediately. Historical handoff wording below is provenance, not current owner/slot state.
+
+---
+
 # Tester — handoff 01 → 02
 Tester outgoing: PWG v3 — Tester 01
 State: HANDOFF_READY / B010_COMPLETE_SCOPED / NO_ACTIVE_PROCESS
