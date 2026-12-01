@@ -10,7 +10,7 @@
 namespace d32::topology {
 enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule };
 enum class Assembly:uint8_t { NativePendulum, PassiveRig };
-struct Segment { Key key{}; XZ a{},b{}; };
+struct Segment { Key key{}; XZ a{},b{}; bool oneSided=false; XZ ghostBefore{},ghostAfter{}; float friction=.7f; };
 struct Body {
     Key key{}; Shape shape=Shape::Box; XZ half{}; float mass=0,friction=0;
     bool lock=false,noContacts=false; Pose pose{};
@@ -46,7 +46,14 @@ inline bool valid(const Seed& s){
     std::set<uint64_t> all;
     auto take=[&](Key k,uint64_t& prev){if(k.epoch!=s.epoch||k.id<=prev||k.id>s.high||k.id==std::numeric_limits<uint64_t>::max()||!all.insert(k.id).second)return false;prev=k.id;return true;};
     uint64_t prev=0;
-    for(const auto& x:s.segments)if(!take(x.key,prev)||!bounded(x.a)||!bounded(x.b)||std::hypot(x.a.x-x.b.x,x.a.z-x.b.z)<1)return false;
+    for(const auto& x:s.segments){
+        if(!take(x.key,prev)||!bounded(x.a)||!bounded(x.b)||std::hypot(x.a.x-x.b.x,x.a.z-x.b.z)<1||
+           !std::isfinite(x.friction)||x.friction<0||x.friction>2)return false;
+        if(x.oneSided){
+            if(!bounded(x.ghostBefore)||!bounded(x.ghostAfter)||std::hypot(x.ghostBefore.x-x.a.x,x.ghostBefore.z-x.a.z)<1||
+               std::hypot(x.ghostAfter.x-x.b.x,x.ghostAfter.z-x.b.z)<1)return false;
+        }else if(!zero(x.ghostBefore)||!zero(x.ghostAfter))return false;
+    }
     prev=0;
     std::map<uint64_t,const Body*> bodies;
     for(const auto& b:s.bodies){
@@ -134,7 +141,7 @@ public:
             const auto bid=bi<seed.bodies.size()?seed.bodies[bi].key.id:std::numeric_limits<uint64_t>::max();
             const auto jid=ji<seed.joints.size()?seed.joints[ji].key.id:std::numeric_limits<uint64_t>::max();
             // Max uint64_t sentinel is reserved by validator below at admission.
-            if(sid<bid&&sid<jid){auto& x=seed.segments[si++];if(!w->segment(x.key,x.a,x.b))return {};}
+            if(sid<bid&&sid<jid){auto& x=seed.segments[si++];if(!(x.oneSided?w->chainSegment(x.key,x.ghostBefore,x.a,x.b,x.ghostAfter,x.friction):w->segment(x.key,x.a,x.b,x.friction)))return {};}
             else if(bid<jid){const auto& b=seed.bodies[bi++];bool ok=false;
                 switch(b.shape){
                 case Shape::StaticBox:case Shape::Box:ok=w->box(b.key,b.pose.p,b.half,b.mass,b.lock,b.friction,b.noContacts);break;

@@ -56,7 +56,9 @@ inline XZ distancePoint(const b2ShapeProxy& a,const b2ShapeProxy& b,b2Transform 
 }
 namespace p3 { class RigBoundary; }
 namespace terrain { class Boundary; }
+namespace topology { class AuthorityReceipt; }
 class World{
+    friend class topology::AuthorityReceipt;
     friend class terrain::Boundary; // isolated GP030 consumer candidate
     friend class p3::RigBoundary; // offline same-world boundary candidate
     static constexpr size_t maxRecords=2048,maxPending=8192;
@@ -220,6 +222,22 @@ public:
         if(poisoned||frame!=0||!newKey(k)||!finite(a)||!finite(b)||b2Length(b2Sub(meters(a),meters(b)))<.01f)return false;
         auto d=b2DefaultBodyDef();auto id=b2CreateBody(w,&d);auto s=b2DefaultShapeDef();s.material.friction=friction;s.enableContactEvents=true;
         b2Segment shape{meters(a),meters(b)};auto sh=b2CreateSegmentShape(id,&s,&shape);add({k,id,sh});return true;
+    }
+    // Cold authority reconstruction only; the live terrain owner stages its
+    // own boundary. Coordinates in application cm; native ghosts preserved.
+    bool chainSegment(Key k,XZ before,XZ a,XZ b,XZ after,float friction=.7f){
+        if(poisoned||frame!=0||!newKey(k)||!finite(before)||!finite(a)||!finite(b)||!finite(after)||
+           !std::isfinite(friction)||friction<0||friction>2||
+           b2Length(b2Sub(meters(a),meters(b)))<=.006f||
+           b2Length(b2Sub(meters(before),meters(a)))<=.006f||
+           b2Length(b2Sub(meters(after),meters(b)))<=.006f)return false;
+        auto d=b2DefaultBodyDef();auto id=b2CreateBody(w,&d);
+        if(!b2Body_IsValid(id))return false;
+        auto s=b2DefaultShapeDef();s.material.friction=friction;s.enableContactEvents=true;
+        b2ChainSegment g{meters(before),{meters(a),meters(b)},meters(after),-1};
+        auto sh=b2CreateChainSegmentShape(id,&s,&g);
+        if(!b2Shape_IsValid(sh)){b2DestroyBody(id);return false;}
+        add({k,id,sh});return true;
     }
     bool initialMotion(Key k,XZ v,float angle=0,float omega=0){
         auto b=nativeBody(k);if(poisoned||frame!=0||!b2Body_IsValid(b)||!finite(v)||!std::isfinite(angle)||!std::isfinite(omega))return false;
