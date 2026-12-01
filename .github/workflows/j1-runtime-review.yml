@@ -1,0 +1,40 @@
+name: J1 real A owner and renderer composition review
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths: ['Tools/GP-020/D/JointRuntime/**','.github/workflows/j1-runtime-review.yml']
+permissions:
+  contents: read
+jobs:
+  runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            sanitize: 'ON'
+          - os: windows-2022
+            sanitize: 'OFF'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 21781aed21b92ca769a6abcc20fbe76d928a85f7
+          path: a-review
+          persist-credentials: false
+      - run: cmake -S Tools/GP-020/D/JointRuntime -B runtime-build -DCMAKE_BUILD_TYPE=Debug -DPWG_SANITIZE=${{ matrix.sanitize }} "-DA_ROOT=${{ github.workspace }}/a-review"
+      - run: cmake --build runtime-build --config Debug --target jointruntime --parallel 2
+      - run: ctest --test-dir runtime-build -C Debug -V
+      - shell: python
+        run: |
+          import pathlib,hashlib
+          paths=sorted(pathlib.Path("runtime-build").glob("digest-*.bin"))
+          assert len(paths)>=3, paths
+          for p in paths:
+              actual=hashlib.sha256(p.read_bytes()).hexdigest()
+              assert actual==p.with_suffix(".sha").read_text().strip(),p
+              print("INDEPENDENT_SHA256_PASS",p.name,actual)
