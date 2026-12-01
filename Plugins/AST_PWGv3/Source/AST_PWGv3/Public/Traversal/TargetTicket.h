@@ -22,7 +22,9 @@ struct Scope {
 struct Ref {
     Source source=Source::Terrain;
     uint64_t owner=0,generation=0,feature=0,bundle=0;
-    bool valid()const{return unsigned(source)<=unsigned(Source::POI)&&owner&&generation&&feature&&bundle;}
+    double parameter=0; // normalized position on the feature, captured in action history
+    bool valid()const{return unsigned(source)<=unsigned(Source::POI)&&owner&&generation&&feature&&bundle&&
+        std::isfinite(parameter)&&parameter>=0&&parameter<=1;}
 };
 struct View {
     Scope scope;

@@ -1,4 +1,10 @@
 # GP-040 handoff — T2 native contracts verified, gameplay pending
+## Active continuation — no tests authorized (user, 2026-12-01)
+Work continues in isolated native Git checkout C:/Users/piski/.codex/worktrees/gp040-technical.
+New NativeMontagePresentation, TraversalDrive and FeatureProvider are implementation candidates, NOT_COMPILED / NOT_RUN. Original tested-source references below remain historical only. Commits use [skip ci] to respect the user's explicit no-tests instruction. Live UE project is untouched.
+Native montage consumer uses a paused, event-owner-free instance retained in AnimInstance.MontageInstances, identified by instance ID plus local generation. It deliberately does not use asset-keyed Montage_Play/Stop or feed native notifies. Root motion remains separate. Current D5 exposes only locomotion/jump commands; adding the traversal motor to its pending/history/solver contract is still required. Existing GP030-C query at fa3f40ec7bab8ee9200e014634b6b08ac270903f supports StandingSupport only, explicitly rejects Hang/Mantle/Vault. Do not call it full traversal clearance.
+New finding in installed UE5.8.1 AnimRootMotionLayeredMove.cpp GenerateMove_Async: named warp windows are processed as skew translation without honoring all native modifier flags (rotation, IgnoreZ, feet location, warp-point provider, etc.). A guarded native extraction adapter must reject unsupported windows instead of silently changing AST semantics. No engine source or licensed assets were modified.
+
 Branch work/gp-040-astra. Read GP-040-DetailedPlan.md, NativeBoundary.md, NativeVerification.md; no broad audit.
 Current tested source2b8c9b5adb04f42f486dc3892bee4a505cbc27a6: native MotionWarping ownership bridge, exact historical evaluator seam and three real UE tests PASS (UBT7/7, automation3/3). Full air grab/hang/destruction/MP integration NOT_RUN. T1 portable09ff23c1c0ad1b5a414b8cb69c73518e186bd9b7 unchanged, Windows/Linux45 eachPASS.
 ## Next
