@@ -1,0 +1,24 @@
+name: GP-040 traversal tickets
+on:
+  push:
+    branches: [work/gp-040-astra]
+    paths:
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Traversal/**'
+      - 'Tools/GP-040/**'
+      - '.github/workflows/gp-040-traversal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-040 -B build-gp040 -DPWG040_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+      - run: cmake --build build-gp040 --config Debug --parallel 2
+      - run: ctest --test-dir build-gp040 -C Debug --output-on-failure -V
