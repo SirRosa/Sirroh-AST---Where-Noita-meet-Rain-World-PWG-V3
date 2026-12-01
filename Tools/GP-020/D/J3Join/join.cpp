@@ -7,6 +7,7 @@
 #include "J3ClientJoinReplica32.h"
 #include "J3SessionCapability32.h"
 #include "J3VersionedAdmission32.h"
+#include "J3DormantJoinReceiver32.h"
 #include "../GP020P3/RigBoundary32.h"
 namespace FA=pwg::field::a2;
 using JR=c::JoinResult;
@@ -1218,8 +1219,16 @@ static void nativeRejoinAfterFieldEdit(){
     auto wrongActor=witness;wrongActor.remote.binding.generation=int32_t(old.generation);
     check("version negotiation cannot substitute actual new replicated actor identity",
           gate&&!Gate::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*advertised,actualWorld,wrongActor));
-    c::FieldAssembler assembler(channel);c::CutoverReceipt cutover(channel);
+    auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
+    FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
+    c::DormantJoinReceiver<O> receiver(*gate,localIdentity,channel);
+    auto unannounced=channel;unannounced.serial=2;
+    check("only explicit owner initial serial and exact v4 profile can announce receive",
+          !receiver.announce(legacy,channel,actualWorld,witness,t+seconds(2))&&
+          !receiver.announce(c::SessionRejoinProfile,unannounced,actualWorld,witness,t+seconds(2))&&
+          receiver.announce(c::SessionRejoinProfile,channel,actualWorld,witness,t+seconds(2)));
     std::optional<c::PartHeader> last;
+    size_t wireBytes=0;
     auto collect=[&](const c::PartHeader& header,std::span<const uint8_t> bytes,std::span<const uint8_t> receipt){
         auto wrongHeader=header;wrongHeader.id.fieldEpoch=channel.domainEpoch;
         auto staleHeader=header;staleHeader.id.pawnGeneration=old.generation;
@@ -1229,10 +1238,12 @@ static void nativeRejoinAfterFieldEdit(){
            gate->part(c::SessionRejoinProfile,channel,wrongHeader,bytes.size(),receipt.size(),actualWorld,witness)||
            gate->part(c::SessionRejoinProfile,channel,staleHeader,bytes.size(),receipt.size(),actualWorld,witness)||
            gate->part(c::SessionRejoinProfile,channel,wrongSerial,bytes.size(),receipt.size(),actualWorld,witness)||
-           !cutover.part(header,receipt,pair))return false;
-        const auto status=assembler.accept(header,bytes,t+seconds(2));
+           receiver.part(legacy,header,bytes,receipt,actualWorld,witness,pair,t+seconds(2))!=c::PartStatus::Rejected||
+           receiver.part(c::SessionRejoinProfile,wrongHeader,bytes,receipt,actualWorld,witness,pair,t+seconds(2))!=c::PartStatus::Rejected||
+           receiver.part(c::SessionRejoinProfile,wrongSerial,bytes,receipt,actualWorld,witness,pair,t+seconds(2))!=c::PartStatus::Rejected)return false;
+        const auto status=receiver.part(c::SessionRejoinProfile,header,bytes,receipt,actualWorld,witness,pair,t+seconds(2));
         if(status!=c::PartStatus::Pending&&status!=c::PartStatus::Complete)return false;
-        last=header;return true;
+        wireBytes+=bytes.size();last=header;return true;
     };
     bool assembled=false;
     for(size_t i=0;i<c::PartsMax;++i){
@@ -1242,17 +1253,16 @@ static void nativeRejoinAfterFieldEdit(){
         if(ack==c::AckProgress::Complete){assembled=true;break;}
         if(ack!=c::AckProgress::Progress)break;
     }
-    auto payload=assembler.take();
     auto raw=FA::J3FieldCodec::encode(expected->bound,FA::j3wire::Kind::Snapshot);
-    const auto compressedSize=payload?payload->size():0;
-    check("existing repair envelope is used on actual successor snapshot",assembled&&payload&&raw&&
-          c::hasFieldMagic(*payload,c::RepairMagic)&&compressedSize<raw->size());
-    auto unpacked=c::unpackRepairField(std::move(*payload),true);
-    check("repair bytes reconstruct exact canonical successor, not retired root",unpacked&&*unpacked==*raw);
-    auto localRegistry=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
-    FA::j3wire::Identity localIdentity{expected->bound->finalRoot->config(),localRegistry,channel.fieldEpoch,channel.domainEpoch,{{0,0},1,2}};
-    auto decoded=FA::J3FieldCodec::decode(*unpacked,localIdentity,{},true);
-    auto cutoverBytes=cutover.forTransfer(channel);
+    auto prepared=receiver.takeVerified(actualWorld,witness,pair);
+    const auto compressedSize=wireBytes;
+    check("exact complete receiver handoff uses existing repair snapshot and only one verified lease",
+          assembled&&prepared&&prepared->id==channel&&raw&&compressedSize<raw->size()&&
+          !receiver.takeVerified(actualWorld,witness,pair)&&!receiver.announce(c::SessionRejoinProfile,channel,actualWorld,witness,t+seconds(2)));
+    const auto reconstructed=FA::J3FieldCodec::encode(prepared->verified->bound(),FA::j3wire::Kind::Snapshot);
+    check("repair bytes reconstruct exact canonical successor, not retired root",reconstructed&&*reconstructed==*raw);
+    auto decoded=FA::J3FieldCodec::Decoded{FA::j3wire::Status::Ok,prepared->verified};
+    auto cutoverBytes=std::span<const uint8_t>(prepared->receipt);
     auto packet=wire::decode(cutoverBytes);
     check("versioned gate binds exact canonical receipt to independent roster and field",
           packet&&gate->receipt(channel,*packet,pair)&&!gate->receipt(channel,*oldPacket,pair));
