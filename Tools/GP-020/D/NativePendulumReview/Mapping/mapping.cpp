@@ -74,7 +74,12 @@ constexpr Start BobStart{12.339680956425648,99.02324834231449,.0839101462821691,
                          93.5225830078125,10.412519454956055,-.020452400669455528};
 b2BodyId makeBody(World& w,const Raw& raw,const Physical& p,Start s,bool noContacts=true) {
     auto d=b2DefaultBodyDef();d.type=b2_dynamicBody;d.position={float(.01*s.xCm),float(.01*s.zCm)};
-    d.rotation=b2MakeRot(float(s.pitchDeg*Pi/180));d.enableSleep=false;
+    // The pinned b2MakeRot uses deterministic approximate sin/cos and biases
+    // small input angles. Here generate a candidate canonical unit vector once
+    // from the native sample, not independently on network peers.
+    const double radians=s.pitchDeg*Pi/180;
+    d.rotation=b2MakeRotFromUnitVector({float(std::cos(radians)),float(std::sin(radians))});
+    d.enableSleep=false;
     d.enableContactRecycling=false;
     d.linearDamping=p.linear;d.angularDamping=p.angular;
     auto b=b2CreateBody(w.id,&d);
@@ -206,7 +211,11 @@ int main(){
         auto b=makeBody(w,Bob,*bob,BobStart);
         check("actual Box2D mass/COM/inertia/drag readback",actualMatches(b,*bob));
         auto q=b2Body_GetRotation(b);auto v=b2Body_GetLinearVelocity(b);auto center=b2Body_GetWorldCenter(b);auto origin=b2Body_GetPosition(b);
-        check("UE pitch and angular Y have opposite sign in XZ mapping",near(angleDeg(b),BobStart.pitchDeg,1.e-5)&&near(b2Body_GetAngularVelocity(b),-BobStart.omegaY,1.e-7));
+        const auto oldRot=b2MakeRot(float(BobStart.pitchDeg*Pi/180));
+        const double oldAngle=std::atan2(double(oldRot.s),double(oldRot.c))*180/Pi;
+        std::cout<<"ANGLE_SEED native_deg="<<BobStart.pitchDeg<<" b2MakeRot_deg="<<oldAngle<<" canonical_unit_deg="<<angleDeg(b)<<" omega="<<b2Body_GetAngularVelocity(b)<<"\n";
+        check("pinned angle approximation differs; original tight test detects gap",!near(oldAngle,BobStart.pitchDeg,1.e-5));
+        check("canonical unit vector preserves pitch and negative UE Y mapping",near(angleDeg(b),BobStart.pitchDeg,1.e-5)&&near(b2Body_GetAngularVelocity(b),-BobStart.omegaY,1.e-7));
         check("seed position stays component origin; COM velocity explicit",near(origin.x,BobStart.xCm*.01,1.e-6)&&near(origin.y,BobStart.zCm*.01,1.e-6)&&near(v.x,BobStart.vxCm*.01,1.e-6)&&near(v.y,BobStart.vzCm*.01,1.e-6));
         check("COM is transformed from local physical metres",near(center.x,origin.x+q.c*bob->cx-q.s*bob->cz,1.e-6)&&near(center.y,origin.y+q.s*bob->cx+q.c*bob->cz,1.e-6));
         auto wp=b2Body_GetWorldPoint(b,{.5f,-.2f});
@@ -219,6 +228,10 @@ int main(){
         auto c0=b2Body_GetWorldCenter(b);
         b2Body_ApplyLinearImpulse(b,{6,0},c0,true);
         check("center impulse preserves angular velocity and respects mass",near(b2Body_GetAngularVelocity(b),w0,1.e-7)&&near(b2Body_GetLinearVelocity(b).x,v.x+.1,1.e-6));
+        auto v0=b2Body_GetLinearVelocity(b);auto wc=b2Body_GetWorldCenter(b);auto spin0=b2Body_GetAngularVelocity(b);
+        auto off=b2Body_GetWorldPoint(b,{.5f,-.2f});
+        b2Body_ApplyLinearImpulse(b,{0,6},off,true);
+        check("off-center impulse uses actual COM lever and inertia",near(b2Body_GetAngularVelocity(b),spin0+6*(off.x-wc.x)/bob->inertia,1.e-6)&&near(b2Body_GetLinearVelocity(b).y,v0.y+.1,1.e-6));
         auto md=b2Body_GetMassData(b);md.rotationalInertia*=1.1f;b2Body_SetMassData(b,md);
         check("custom inertia mismatch denied by readback",!actualMatches(b,*bob));
         md.rotationalInertia=bob->inertia;md.center={0,0};b2Body_SetMassData(b,md);
@@ -231,6 +244,14 @@ int main(){
         const double observed=b2Body_GetAngularVelocity(b);
         check("pinned free-body discrete angular drag",near(observed,expected,3.e-6));
         std::cout<<"FREE_DRAG c="<<c<<" actual="<<observed<<" predicted="<<expected<<"\n";
+    }
+    for(float c:{0.f,.01f,10.f}){
+        World w(0);auto p=project(Bob,{c,0});auto b=makeBody(w,Bob,*p,{0,0,0,100,0,0});
+        b2World_Step(w.id,Dt,Substeps);
+        const double expected=std::pow(1.0/(1+c*double(Dt)/Substeps),Substeps);
+        const double observed=b2Body_GetLinearVelocity(b).x;
+        check("pinned free-body discrete linear drag",near(observed,expected,3.e-6));
+        std::cout<<"FREE_LINEAR_DRAG c="<<c<<" actual="<<observed<<" predicted="<<expected<<"\n";
     }
     {
         World w(-9.81f);
