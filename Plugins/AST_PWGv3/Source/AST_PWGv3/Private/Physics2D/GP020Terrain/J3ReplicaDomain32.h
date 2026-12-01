@@ -52,7 +52,8 @@ public:
     bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
     bool busy()const noexcept{return bool(verified_)||waitingDisplay_;}
     bool presentationReady()const noexcept{return healthy()&&!busy()&&active_->ready()&&installed().coherent();}
-    bool interactive()const noexcept{return presentationReady()&&(!requireNP_||resume_.allows(closure_->bound()->id.content.nextTx));}
+    bool npAuthorized()const noexcept{return !requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx));}
+    bool interactive()const noexcept{return presentationReady()&&npAuthorized();}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
     j::Code inspectField(std::span<const uint8_t> bytes)const noexcept{return !healthy()?j::Code::Poisoned:field_?field_->inspect(bytes):j::Code::Ok;}
@@ -171,17 +172,17 @@ public:
         return !requireNP_||resume_.alignedAuthority(p->geometry.transaction,p->seed.frame);
     }
     const topology::Seed* gameplay(const Roster& roster){
-        if(!interactive())return nullptr;
+        if(!healthy()||busy()||!npAuthorized())return nullptr;
         return active_->gameplay(roster,installed());
     }
-    bool advance(const Input& input,const Roster& roster){return interactive()&&active_->advance(input,roster,installed());}
+    bool advance(const Input& input,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->advance(input,roster,installed());}
     uint64_t confirmedFrame()const noexcept{const auto* p=active_->authority();return p?p->seed.frame:0;}
-    bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return interactive()&&active_->confirmExact(bytes,roster,installed());}
-    bool alignExact(std::span<const uint8_t> bytes,const Roster& roster){return interactive()&&active_->alignExact(bytes,roster,installed());}
+    bool confirmExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->confirmExact(bytes,roster,installed());}
+    bool alignExact(std::span<const uint8_t> bytes,const Roster& roster){return !busy()&&healthy()&&npAuthorized()&&active_->alignExact(bytes,roster,installed());}
     bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
-        return interactive()&&active_->restoreLocal(frame,stamp,roster,installed());
+        return !busy()&&healthy()&&npAuthorized()&&active_->restoreLocal(frame,stamp,roster,installed());
     }
-    ContactView ground(Key key,const Roster& roster){return interactive()?active_->ground(key,roster,installed()):ContactView{};}
+    ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()&&npAuthorized()?active_->ground(key,roster,installed()):ContactView{};}
 };
 using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;
 } // namespace d32::terrain::j3
