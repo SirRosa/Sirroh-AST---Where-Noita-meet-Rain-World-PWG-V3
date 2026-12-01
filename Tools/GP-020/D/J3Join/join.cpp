@@ -744,10 +744,21 @@ static void nativeJoinOwner(){
     auto admissionGate=c::RejoinAdmissionGate<O>::accept(c::SessionRejoinProfile,c::SessionRejoinProfile,*versioned,actualWorld,witness);
     check("versioned independent world and actor preflight before dormant client creation",bool(admissionGate));
     c::ClientJoinReplica<O> joining(*admissionGate,actualWorld,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
+    c::DormantJoinReceiver<O>::PreparedSnapshot initial{channel,decoded.value,*receiptBytes};
+    auto wrongTransfer=initial;wrongTransfer.id.pawnGeneration--;
+    check("dormant raw stage cannot bypass exact prepared snapshot or acknowledge before display",
+          decoded.value&&receiptBytes&&!joining.installationReceipt(actualWorld,witness,pair)&&
+          joining.stage(decoded.value,*receiptBytes,actualWorld,witness,pair)==j::Code::Stale&&
+          joining.stageDormant(wrongTransfer,actualWorld,witness,pair)==j::Code::Invalid&&
+          joining.stageDormant(initial,actualWorld,witness,pair)==j::Code::Pending&&
+          !joining.installationReceipt(actualWorld,witness,pair));
     check("independent dormant client stages and displays exact canonical snapshot",
-          decoded.value&&receiptBytes&&joining.stage(decoded.value,*receiptBytes,actualWorld,witness,pair)==j::Code::Pending&&
-          joining.pump(actualWorld,witness,pair)==j::Code::Pending&&joining.pump(actualWorld,witness,pair)==j::Code::Ok&&
+          joining.pump(actualWorld,witness,pair)==j::Code::Pending&&!joining.installationReceipt(actualWorld,witness,pair)&&
+          joining.pump(actualWorld,witness,pair)==j::Code::Ok&&
           joining.presentationReady(actualWorld,witness,pair)&&joining.bound()->id==expected->bound->id);
+    auto installed=joining.installationReceipt(actualWorld,witness,pair);
+    check("exact presented transfer produces only its own installation receipt",installed&&*installed==channel&&
+          joining.stageDormant(initial,actualWorld,witness,pair)==j::Code::Busy);
     check("new authentic NP frame may arrive while server member still dormant",f.step(2));
     auto dormantFrame=f.runtime->capture(live(f,pair),p.player);
     auto dormantBytes=dormantFrame?wire::encode(*dormantFrame):std::nullopt;
@@ -757,7 +768,7 @@ static void nativeJoinOwner(){
     check("stale receipt denied; exact owner ACK activates existing physics only",
           !owner.install(res->connection,stale,h,live(f,pair),2,1,t+seconds(39))&&
           !owner.install(res->connection,next,h,live(f,pair),1,1,t+seconds(39))&&
-          owner.install(res->connection,next,h,live(f,pair),2,1,t+seconds(40)));
+          owner.install(res->connection,next,h,live(f,pair),installed->serial,installed->transaction,t+seconds(40)));
     auto activeProjection=owner.bindingProjection(res->connection,next,h,t+seconds(40));
     auto activeWitness=witness;activeWitness.remote.stage=c::ActorAdmissionStage::Active;
     activeWitness.remoteActivationFrame=activeProjection?activeProjection->activationFrame:0;
@@ -1309,14 +1320,19 @@ static void nativeRejoinAfterFieldEdit(){
     c::ClientJoinReplica<O> replica(*gate,actualWorld,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
     auto wrongFieldPacket=*packet;wrongFieldPacket.geometry.fieldEpoch++;
     auto wrongFieldBytes=wire::encode(wrongFieldPacket);
+    auto wrongField=*prepared;wrongField.receipt=*wrongFieldBytes;
+    auto wrongGeneration=*prepared;wrongGeneration.receipt=*oldBytes;
     check("versioned client refuses wrong field epoch independently of accepted actor pair",
-          decoded.value&&wrongFieldBytes&&replica.stage(decoded.value,*wrongFieldBytes,actualWorld,witness,pair)==j::Code::Invalid&&!replica.bound());
+          decoded.value&&wrongFieldBytes&&replica.stageDormant(wrongField,actualWorld,witness,pair)==j::Code::Invalid&&!replica.bound());
     check("old generation NP topology cannot stage against current repair field",decoded.value&&
-          replica.stage(decoded.value,*oldBytes,actualWorld,witness,pair)==j::Code::Stale&&!replica.bound());
+          replica.stageDormant(wrongGeneration,actualWorld,witness,pair)==j::Code::Invalid&&!replica.bound());
     check("independent new actor and field install succeeds with no gameplay permission",
-          replica.stage(decoded.value,cutoverBytes,actualWorld,witness,pair)==j::Code::Pending&&replica.pump(actualWorld,witness,pair)==j::Code::Pending&&
+          replica.stageDormant(*prepared,actualWorld,witness,pair)==j::Code::Pending&&!replica.installationReceipt(actualWorld,witness,pair)&&
+          replica.pump(actualWorld,witness,pair)==j::Code::Pending&&!replica.installationReceipt(actualWorld,witness,pair)&&
           replica.pump(actualWorld,witness,pair)==j::Code::Ok&&replica.presentationReady(actualWorld,witness,pair)&&!replica.interactive(actualWorld,witness,pair)&&
           replica.bound()->id==expected->bound->id&&replica.bound()->finalRoot!=expected->bound->finalRoot);
+    auto installed=replica.installationReceipt(actualWorld,witness,pair);
+    check("only exact displayed successor can produce installation receipt",installed&&*installed==channel);
     check("exact owner ACK wrong tx and retired channel denied",
           !owner.install(reserved->connection,next,h,live(f,pair),1,1,t+seconds(3))&&
           !owner.install(*oldId,r,h,live(f,pair),1,2,t+seconds(3))&&f.clock->admissionPending(p.capsule));
@@ -1324,7 +1340,7 @@ static void nativeRejoinAfterFieldEdit(){
     auto dormantBytes=dormant?wire::encode(*dormant):std::nullopt;
     check("actual dormant authority cannot open client",dormantBytes&&!replica.alignAuthority(*dormantBytes,actualWorld,witness,pair));
     check("only exact current owner finalizes after independently installed field",
-          owner.install(reserved->connection,next,h,live(f,pair),1,2,t+seconds(3))&&f.clock->topologyStable());
+          owner.install(reserved->connection,next,h,live(f,pair),installed->serial,installed->transaction,t+seconds(3))&&f.clock->topologyStable());
     check("only actual new active owner can rotate consumed session entitlement",
           !delivered(capability,scope,*oldId,r,h,rotated,t+seconds(4))&&
           delivered(capability,scope,reserved->connection,next,h,rotated,t+seconds(4))&&
@@ -1363,8 +1379,8 @@ static void nativeRejoinAfterFieldEdit(){
     // independently of the already closed shape-mismatch instance.
     c::ClientJoinReplica<O> worldReplica(*gate,actualWorld,witness,std::make_unique<R>(std::make_unique<Mock>()),true);
     check("actual world change before field installation closes original versioned replica",
-          worldReplica.stage(decoded.value,cutoverBytes,wrongWorld,witness,pair)==j::Code::Stale&&
-          worldReplica.stage(decoded.value,cutoverBytes,actualWorld,witness,pair)==j::Code::Stale&&!worldReplica.bound());
+          worldReplica.stageDormant(*prepared,wrongWorld,witness,pair)==j::Code::Stale&&
+          worldReplica.stageDormant(*prepared,actualWorld,witness,pair)==j::Code::Stale&&!worldReplica.bound());
     std::cout<<"J3_REJOIN_REPAIR_RAW_BYTES "<<raw->size()<<" WIRE_BYTES "<<compressedSize<<std::endl;
 }
 

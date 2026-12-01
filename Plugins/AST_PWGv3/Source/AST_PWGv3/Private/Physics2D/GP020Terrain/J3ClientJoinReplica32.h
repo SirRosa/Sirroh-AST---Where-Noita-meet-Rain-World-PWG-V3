@@ -4,7 +4,7 @@
 // The caller of alignAuthority must still verify actual Mover/NP frame/pose
 // as in the existing adapter; portable tests exercise the lower-level seam.
 #pragma once
-#include "J3VersionedAdmission32.h"
+#include "J3DormantJoinReceiver32.h"
 #include "J3ReplicaDomain32.h"
 namespace d32::terrain::j3 {
 template<class Handle> class ClientJoinReplica final {
@@ -14,6 +14,7 @@ template<class Handle> class ClientJoinReplica final {
     const Witness pins_;
     ClientReplica replica_;
     std::optional<Roster> shapePins_;
+    std::optional<TransferId> initialOffer_;
     bool closed_=false;
     bool stampMatches(const wire::GeometryStamp& stamp)const noexcept{
         return stamp.world==uint64_t(world_.world)&&stamp.fieldEpoch==uint64_t(world_.fieldEpoch);
@@ -83,8 +84,9 @@ public:
     ClientJoinReplica& operator=(const ClientJoinReplica&)=delete;
     ClientJoinReplica(ClientJoinReplica&&)=delete;
     ClientJoinReplica& operator=(ClientJoinReplica&&)=delete;
-    void closeMembership()noexcept{closed_=true;replica_.suspend();}
-    j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+    void closeMembership()noexcept{closed_=true;initialOffer_.reset();replica_.suspend();}
+private:
+    j::Code stageVerified(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!observed(actualWorld,actual,roster))return j::Code::Stale;
         auto p=wire::decode(receipt);
         if(!p||!packetMatches(*p)||!verified||!verified->bound())return j::Code::Invalid;
@@ -94,6 +96,32 @@ public:
         if(result==j::Code::Pending&&!shapePins_)shapePins_=roster;
         return result;
     }
+public:
+    using PreparedSnapshot=typename DormantJoinReceiver<Handle>::PreparedSnapshot;
+    // The dormant receiver's exact, independently decoded initial snapshot.
+    // No acknowledgement until the original renderer and CAS have completed.
+    j::Code stageDormant(const PreparedSnapshot& prepared,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!observed(actualWorld,actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant)return j::Code::Stale;
+        if(initialOffer_)return j::Code::Busy;
+        const auto& id=prepared.id;
+        if(!id.valid()||id.world!=uint64_t(world_.world)||id.fieldEpoch!=uint64_t(world_.fieldEpoch)||
+           id.domainEpoch!=uint64_t(world_.domainEpoch)||id.player!=uint64_t(projection_.remote.player)||
+           id.pawnGeneration!=uint64_t(projection_.remote.generation)||id.serial>ProjectionKeyMax||id.transaction>ProjectionKeyMax||
+           !prepared.verified||!prepared.verified->bound()||
+           prepared.verified->kind()!=f::a2::j3wire::Kind::Snapshot||
+           prepared.verified->bound()->id.content.nextTx!=id.transaction)return j::Code::Invalid;
+        auto packet=wire::decode(prepared.receipt);
+        if(!packet||packet->geometry.transaction!=id.transaction)return j::Code::Invalid;
+        auto result=stageVerified(prepared.verified,prepared.receipt,actualWorld,actual,roster);
+        if(result==j::Code::Pending)initialOffer_=id;
+        return result;
+    }
+    // Later active terrain cutovers retain the existing replica owner. The
+    // initial dormant admission cannot be bypassed via this route.
+    j::Code stage(f::a2::J3FieldCodec::Lease verified,std::span<const uint8_t> receipt,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+        if(!active(actualWorld,actual,roster))return j::Code::Stale;
+        return stageVerified(std::move(verified),receipt,actualWorld,actual,roster);
+    }
     j::Code pump(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!observed(actualWorld,actual,roster))return j::Code::Stale;
         return replica_.pump(roster);
@@ -101,10 +129,26 @@ public:
     bool presentationReady(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
         return observed(actualWorld,actual,roster)&&replica_.presentationReady();
     }
+    // Forward actual viewport verification to the SAME replica. Future UE
+    // adapter must obtain a fresh observation for both probe and receipt.
+    std::optional<viewport::Target> viewportTarget(const RejoinWorld& world,const Witness& actual,const Roster& roster){
+        return observed(world,actual,roster)?replica_.viewportTarget():std::nullopt;
+    }
+    bool recordViewport(const RejoinWorld& world,const Witness& actual,const Roster& roster,
+            const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
+            uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
+        return observed(world,actual,roster)&&replica_.recordViewport(target,serial,requestFrame,captureFrame,bottom,thickness,half,plan,pixels);
+    }
     j::BoundLease bound()const noexcept{return replica_.committedBound();}
+    std::optional<TransferId> installationReceipt(const RejoinWorld& world,const Witness& actual,const Roster& roster){
+        if(!initialOffer_||projection_.remoteStage!=ActorAdmissionStage::Dormant||!presentationReady(world,actual,roster)||
+           !bound()||bound()->id.content.nextTx!=initialOffer_->transaction)return {};
+        return initialOffer_; // local readiness evidence, not proof of RPC delivery
+    }
     bool activate(const RejoinAdmission& next,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
         if(!actorBoundary(actualWorld,actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant||
            next.profile!=SessionRejoinProfile||next.world!=world_||!next.valid()||
+           !initialOffer_||!bound()||bound()->id.content.nextTx!=initialOffer_->transaction||
            !replica_.presentationReady()||next.member.activationFrame<replica_.confirmedFrame()||
            !pins_.acceptsActivation(projection_,next.member,actual))return false;
         projection_=next.member;return true;
