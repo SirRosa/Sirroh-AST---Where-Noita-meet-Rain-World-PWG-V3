@@ -12,6 +12,7 @@ struct JoinExpectation {
     uint64_t frame=0,revision=0,high=0;
 };
 enum class JoinResult {Rejected,NativeRejected,Admitted,Poisoned};
+enum class JoinExpiry {Inactive,Waiting,Retiring,Poisoned};
 // Owner-side context obtained from an authenticated existing install ACK,
 // not a new client-asserted player/geometry/pose field or wire protocol.
 struct JoinInstallAck {
@@ -19,6 +20,19 @@ struct JoinInstallAck {
     uint64_t serial=0,transaction=0;
 };
 class JoinAdmission final{
+    using Clock=std::chrono::steady_clock;
+    // Portable future owner policy, not a production UE timeout grant.
+    // The full admission has one absolute deadline, never extended by retries.
+    static constexpr auto JoinBudget=std::chrono::seconds(30);
+    static constexpr uint8_t MaxRetries=2;
+    static bool ownsPending(const Membership& m,const RemovalIdentity& id)noexcept{
+        if(m.phase_!=MembershipPhase::Joining||!m.joining_)return false;
+        const auto& p=m.joining_->participant;
+        return id.player==p.player&&id.generation==p.generation&&id.capsule==p.capsule;
+    }
+    static bool inTime(const Membership& m,Clock::time_point now)noexcept{
+        return m.phase_==MembershipPhase::Joining&&m.joining_&&now<m.joining_->deadline;
+    }
     // Conservative fixed J3 fixture clearance: require a half-centimetre
     // margin (the native penetration threshold) and known resident owners.
     // Test the whole rounded capsule against canonical solid cells, not
@@ -107,7 +121,7 @@ public:
     // gameplay; existing production fixed-member gates deliberately stay shut.
     static JoinResult admitNativeBoundary(Membership& membership,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
             topology::Registry registry,const JoinExpectation& expected,const Participant& incoming,const PawnAdmission& a,
-            std::vector<Event>& events){
+            std::vector<Event>& events,Clock::time_point now=Clock::now()){
         if(&removal.runtime_!=&runtime||!verify(membership,runtime,clock,registry,expected,incoming,a)||
            !removal.reserveJoin(incoming,std::move(registry)))return JoinResult::Rejected;
         const auto* w=runtime.authorityWorld();
@@ -123,26 +137,41 @@ public:
         // Native existence is not permission to send movement. The common
         // Coordinator marks this exact key dormant, and the old removal
         // authority slot remains retired until finalize().
-        membership.joining_=Membership::PendingJoin{incoming,expected.bound,expected.frame,w->rev(),w->highWater()};
+        membership.joining_=Membership::PendingJoin{incoming,expected.bound,expected.frame,w->rev(),w->highWater(),0,0,0,now+JoinBudget};
         membership.phase_=MembershipPhase::Joining;
         return JoinResult::Admitted;
     }
     // Existing owner transport would use this exact common-frame packet
-    // alongside the full snapshot. This portable prerequisite has no UE RPC
-    // caller; one serial only here, resync policy remains a separate gate.
+    // alongside the full snapshot. The current portable prerequisite has no UE RPC
+    // caller; the owner transport must authenticate all retry/install requests.
     static std::optional<wire::Packet> offer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
-                                             topology::Registry registry,uint64_t serial){
-        if(!serial||!m.joining_||m.joining_->serial)return {};
+                                             topology::Registry registry,uint64_t serial,Clock::time_point now=Clock::now()){
+        if(!serial||!inTime(m,now)||m.joining_->serial)return {};
         auto receipt=currentPair(m,runtime,clock,std::move(registry));
         if(!receipt)return {};
         m.joining_->serial=serial;m.joining_->offeredFrame=receipt->seed.frame;return receipt;
+    }
+    // Explicit recovery of the current uninstalled offer. Old serials cannot
+    // activate or reset the budget. The server chooses exactly the next serial.
+    // The identity is derived by the future owner channel, never by wire data.
+    static std::optional<wire::Packet> retryOffer(Membership& m,const JointRuntime& runtime,const Coordinator& clock,
+            topology::Registry registry,const RemovalIdentity& authenticated,uint64_t refusedSerial,uint64_t nextSerial,
+            Clock::time_point now=Clock::now()){
+        if(!inTime(m,now)||!ownsPending(m,authenticated))return {};
+        auto& pending=*m.joining_;
+        if(!refusedSerial||refusedSerial!=pending.serial||pending.serial==UINT64_MAX||
+           nextSerial!=pending.serial+1||pending.retries>=MaxRetries)return {};
+        auto receipt=currentPair(m,runtime,clock,std::move(registry));
+        if(!receipt||receipt->seed.frame<pending.offeredFrame)return {};
+        ++pending.retries;pending.serial=nextSerial;pending.offeredFrame=receipt->seed.frame;
+        return receipt;
     }
     // ACK is only authenticated owner-channel pacing evidence. The client
     // still independently requires the measured display and fresh real NP
     // alignment. Preserve the single existing removal ledger and high-water.
     static bool finalize(Membership& m,JointRuntime& runtime,Coordinator& clock,RemovalAuthority& removal,
-                         topology::Registry registry,const JoinInstallAck& ack){
-        if(!m.joining_||&removal.runtime_!=&runtime)return false;
+                         topology::Registry registry,const JoinInstallAck& ack,Clock::time_point now=Clock::now()){
+        if(!inTime(m,now)||!ownsPending(m,ack.authenticated)||&removal.runtime_!=&runtime)return false;
         const auto p=m.joining_->participant;const auto& id=ack.authenticated;
         if(!m.joining_->serial||ack.serial!=m.joining_->serial||
            ack.transaction!=m.joining_->bound->id.content.nextTx||
@@ -166,6 +195,17 @@ public:
            !runtime.cancelForMembership()||!clock.queueRetire(p.capsule))return false;
         m.before_=clock.tick();m.revision_=w->rev();m.high_=w->highWater();
         m.remote_=p;m.joining_.reset();m.phase_=MembershipPhase::Departing;return true;
+    }
+    // Owner watchdog: no peer cooperation needed. It only queues retirement
+    // on the existing clock; the normal membership boundary must finish it.
+    // A caller must use the runtime's actual Coordinator.
+    static JoinExpiry expire(Membership& m,JointRuntime& runtime,Coordinator& clock,Clock::time_point now=Clock::now()){
+        if(m.phase_!=MembershipPhase::Joining||!m.joining_)return JoinExpiry::Inactive;
+        if(!runtime.ownsClock(clock))return JoinExpiry::Poisoned;
+        if(now<m.joining_->deadline)return JoinExpiry::Waiting;
+        const auto p=m.joining_->participant;
+        if(cancel(m,runtime,clock,{p.player,p.generation,p.capsule}))return JoinExpiry::Retiring;
+        m.close();runtime.stop();return JoinExpiry::Poisoned;
     }
 };
 }

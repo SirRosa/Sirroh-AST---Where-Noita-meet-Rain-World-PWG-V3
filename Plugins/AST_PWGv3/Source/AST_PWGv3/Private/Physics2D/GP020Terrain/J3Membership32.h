@@ -5,12 +5,19 @@
 #pragma once
 #include "J3ClientDomain32.h"
 #include "JointRuntime32.h"
+#include <chrono>
 namespace d32::terrain::j3 {
 enum class MembershipPhase{Pair,Departing,HostOnly,Joining,Closed};
 class Membership final{
     friend class JoinAdmission;
     Participant host_,remote_;
-    struct PendingJoin{Participant participant;j::BoundLease bound;uint64_t frame=0,revision=0,high=0,serial=0,offeredFrame=0;};
+    struct PendingJoin{
+        Participant participant;
+        j::BoundLease bound;
+        uint64_t frame=0,revision=0,high=0,serial=0,offeredFrame=0;
+        uint8_t retries=0;
+        std::chrono::steady_clock::time_point deadline{};
+    };
     std::optional<PendingJoin> joining_;
     MembershipPhase phase_=MembershipPhase::Closed;
     uint64_t before_=0,revision_=0,high_=0;

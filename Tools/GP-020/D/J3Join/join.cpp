@@ -198,4 +198,88 @@ static void cancelledJoin(){
     check("retired admitted key stays absent; earlier uncommitted offer is stale",!f.w.valid(authentic.capsule)&&
         !JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a));
 }
-int main(){try{intact();changedField();cancelledJoin();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+
+static void boundedRecovery(){
+    using namespace std::chrono;
+    Fixture f;
+    check("retry fixture actual authority",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();
+    check("retry fixture retires actual remote",retire(f,m)&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    const auto exp=JA::expect(*f.runtime);
+    c::Participant p{old.player,old.generation+1,k(f.w.highWater()+1),30,80,80};
+    PawnAdmission a{p.capsule,{400,126},{},30,80,80};
+    const auto start=steady_clock::now();
+    const c::Roster next{host,p};
+    const c::RemovalIdentity auth{p.player,p.generation,p.capsule};
+    check("retry fixture admits actual dormant key",exp&&JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*exp,p,a,f.ev,start)==JR::Admitted&&f.step(1));
+    auto receipt=JA::offer(m,*f.runtime,*f.clock,live(f,next),1,start+seconds(1));
+    check("first authenticated channel offer captures current pair",bool(receipt));
+    auto stale=auth;stale.generation=old.generation;
+    auto wrong=auth;wrong.capsule=old.capsule;
+    check("stale generation and key cannot request recovery",!JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),stale,1,2,start+seconds(2))&&
+          !JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),wrong,1,2,start+seconds(2)));
+    check("wrong old serial and nonconsecutive next serial rejected",!JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,2,3,start+seconds(2))&&
+          !JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,1,3,start+seconds(2)));
+    check("clock advances while dormant",f.step(3));
+    auto retry=JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,1,2,start+seconds(5));
+    check("recovery captures actual newer native receipt for same field and key",retry&&retry->seed.frame>receipt->seed.frame&&retry->geometry==receipt->geometry&&c::matchesRoster(retry->seed,next,p.player));
+    check("old ACK and duplicate retry cannot activate or reset",!JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,1,1},start+seconds(6))&&
+        !JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,1,2,start+seconds(6))&&f.clock->admissionPending(p.capsule));
+    check("actual second recovery follows a new common frame",f.step(2)&&bool(JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,2,3,start+seconds(10))));
+    check("third recovery denied and dormant input still blocked",!JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,3,4,start+seconds(12))&&
+          f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown);
+    check("watchdog does not retire before absolute deadline",JA::expire(m,*f.runtime,*f.clock,start+seconds(29))==c::JoinExpiry::Waiting);
+    check("only latest authenticated install before deadline finalizes",!JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,2,1},start+seconds(29))&&
+          JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,3,1},start+seconds(29))&&m.phase()==Phase::Pair);
+    check("completed admission has no active watchdog or retry",JA::expire(m,*f.runtime,*f.clock,start+seconds(31))==c::JoinExpiry::Inactive&&
+          !JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,3,4,start+seconds(31))&&
+          f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Accepted&&f.step(1));
+}
+static void joinTimeouts(){
+    using namespace std::chrono;
+    // Test both a silent peer before first offer and an installed/ACK-late
+    // peer after a recovery request. No fabricated time or extra solver step
+    // is used to change physics; only the owner deadline is injected.
+    for(bool offered:{false,true}){
+        Fixture f;
+        check("watchdog actual fixture",f.init()&&f.step(60));
+        c::Membership m(roster[0],roster[1]);
+        c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+        const auto host=m.host(),old=m.remote();
+        check("watchdog fixture retires original remote",retire(f,m)&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+        const auto exp=JA::expect(*f.runtime);
+        c::Participant p{old.player,old.generation+1,k(f.w.highWater()+1),30,80,80};
+        PawnAdmission a{p.capsule,{400,126},{},30,80,80};
+        const auto start=steady_clock::now();
+        const c::Roster next{host,p};
+        const c::RemovalIdentity auth{p.player,p.generation,p.capsule};
+        check("watchdog admits real dormant member",exp&&JA::admitNativeBoundary(m,*f.runtime,*f.clock,gate,singleton(f,m),*exp,p,a,f.ev,start)==JR::Admitted&&f.step(1));
+        if(offered){
+            check("late recovery near deadline is allowed but cannot extend it",JA::offer(m,*f.runtime,*f.clock,live(f,next),1,start+seconds(1))&&
+                  f.step(1)&&JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,1,2,start+seconds(29)));
+            check("late install ACK at deadline cannot activate",!JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,2,1},start+seconds(30)));
+            check("expired retry denied even with one retry remaining",!JA::retryOffer(m,*f.runtime,*f.clock,live(f,next),auth,2,3,start+seconds(30)));
+        }else{
+            check("first offer cannot start after deadline",!JA::offer(m,*f.runtime,*f.clock,live(f,next),1,start+seconds(30)));
+        }
+        check("before deadline watchdog has no side effects",JA::expire(m,*f.runtime,*f.clock,start+seconds(29))==c::JoinExpiry::Waiting&&
+            m.phase()==Phase::Joining&&f.clock->admissionPending(p.capsule));
+        const auto frame=f.clock->tick(),high=f.w.highWater();
+        check("watchdog schedules only exact dormant capsule retirement",JA::expire(m,*f.runtime,*f.clock,start+seconds(30))==c::JoinExpiry::Retiring&&
+              m.phase()==Phase::Departing&&f.w.valid(p.capsule)&&f.clock->tick()==frame&&f.w.highWater()==high);
+        check("duplicate watchdog and delayed ACK cannot revive retirement",JA::expire(m,*f.runtime,*f.clock,start+seconds(31))==c::JoinExpiry::Inactive&&
+            !JA::finalize(m,*f.runtime,*f.clock,gate,live(f,next),{auth,2,1},start+seconds(31)));
+        check("normal common boundary retires key once and preserves root",f.step(1)&&m.finish(*f.clock,*f.runtime)&&
+            m.phase()==Phase::HostOnly&&f.clock->tick()==frame+1&&f.w.highWater()==high&&!f.w.valid(p.capsule)&&
+            !f.clock->admissionPending(p.capsule)&&f.runtime->bundle()->bound==exp->bound);
+        const auto fresh=JA::expect(*f.runtime);
+        p.capsule=a.key=k(f.w.highWater()+1);
+        check("timed out generation remains tombstoned, fresh generation may prepare",fresh&&
+            !JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a));
+        ++p.generation;
+        check("host continues and next logical generation is admissible",JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a)&&f.step(2));
+    }
+}
+int main(){try{intact();changedField();cancelledJoin();boundedRecovery();joinTimeouts();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
