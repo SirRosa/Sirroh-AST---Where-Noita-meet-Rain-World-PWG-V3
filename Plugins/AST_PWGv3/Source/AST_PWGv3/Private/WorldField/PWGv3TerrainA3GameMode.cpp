@@ -92,7 +92,7 @@ void APWGv3TerrainA3GameMode::StartPlay()
     Super::StartPlay();
     FString Why;
     if(!IsIsolatedPreview(GetWorld(),Why)){UE_LOG(LogTemp,Error,TEXT("GP030A3 DENIED %s"),*Why);FPlatformMisc::RequestExit(false);return;}
-    State=MakeUnique<FPWGv3TerrainA3State>();
+    State=MakeShared<FPWGv3TerrainA3State>();
     auto& S=*State;
     auto R=Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
     Config C;C.world=1;C.generatorVersion=1;C.generatorHash=8;C.seed=17;C.side=128;C.cellCmNumerator=5;C.cellCmDenominator=2;
@@ -135,7 +135,6 @@ void APWGv3TerrainA3GameMode::Tick(float DeltaSeconds)
     S.Next=FPlatformTime::Seconds()+3.0;
     switch(S.Phase++){
     case 0:
-        if(auto* PC=GetWorld()->GetFirstPlayerController())if(auto* V=GEngine->GameViewport) V->SetDisableSplitscreenOverride(true);
         S.Capture(TEXT("01-initial.png"));break;
     case 1:{
         auto Old=S.Field->read();

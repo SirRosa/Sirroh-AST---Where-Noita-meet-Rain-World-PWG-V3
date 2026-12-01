@@ -16,5 +16,5 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     static bool IsIsolatedPreview(const UWorld* World,FString& Reason);
 private:
-    TUniquePtr<FPWGv3TerrainA3State> State;
+    TSharedPtr<FPWGv3TerrainA3State> State;
 };
