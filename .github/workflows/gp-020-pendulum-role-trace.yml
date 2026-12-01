@@ -1,0 +1,18 @@
+name: GP-020 Native Pendulum role and authority trace review
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/RoleTrace/**'
+      - '.github/workflows/gp-020-pendulum-role-trace.yml'
+permissions:
+  contents: read
+jobs:
+  role-trace:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/NativePendulumReview/RoleTrace -B role-trace-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build role-trace-build --config Release --target role_trace --parallel 2
+      - run: ctest --test-dir role-trace-build -C Release -V
