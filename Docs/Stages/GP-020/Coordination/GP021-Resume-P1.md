@@ -1,3 +1,5 @@
+**HISTORICAL / SUPERSEDED AS EXECUTION ASSIGNMENT:** See [current D4 takeover](GP021-D4-Takeover.md), main AGENTS/CONDUCTORS and DetailedPlan. Evidence below retained; old ownership, idle and numerical resource gates are not current.
+
 # GP-021 — RESUME GP-020 / D2 P1
 2026-11-30 | explicit operator resume after AUTO-16. GP-021 is the sole successor conductor of GP-020, not a technology stage. Main at resume 94881f82670dc4a460bcee1044f030b0776dbaa7; D2 head 0badcfab8282918dc90cfd6f0447ea83cafc8b7f unchanged; AUTO P07 head 2266387cbc55fb4349091d055d139a9c3ceccb19. A/B/E closed; C reference; no additional executor.
 

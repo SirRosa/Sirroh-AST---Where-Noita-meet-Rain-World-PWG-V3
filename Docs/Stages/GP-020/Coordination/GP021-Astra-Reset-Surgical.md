@@ -1,3 +1,5 @@
+**HISTORICAL / SUPERSEDED AS EXECUTION ASSIGNMENT:** See [current D4 takeover](GP021-D4-Takeover.md), main AGENTS/CONDUCTORS and DetailedPlan. Evidence below retained; old ownership, idle and numerical resource gates are not current.
+
 # GP-021 — Astra surgical reset task / context-minimized
 2026-12-01 | Supersedes the broad Astra review and overlapping reset assignment in GP021-D3-Astra.md. Operator wants tightly selected context and productive use of scarce Astra quota. No new solver or broad architecture audit. D3 sole integrator on work/gp-020-d; Astra produces isolated candidate code on work/gp-020-astra-reset from 6be6e9509689503255457e8617e3198c31116d1c. No direct change to D branch/main; no concurrent reset patch by D3 while candidate being prepared. If D3 already started a reset fix, reconcile ownership before writing; if Astra cannot produce a safe candidate, D3 resumes reset ownership. No dependency on future consultation.
 

@@ -1,3 +1,5 @@
+**HISTORICAL / SUPERSEDED AS EXECUTION ASSIGNMENT:** See [current D4 takeover](GP021-D4-Takeover.md), main AGENTS/CONDUCTORS and DetailedPlan. Evidence below retained; old ownership, idle and numerical resource gates are not current.
+
 # GP-021 — P1 runtime / measured MP admission
 2026-11-30 | User explicitly rejects the ~20 GiB available-RAM forecast as a prerequisite and requests testing despite estimated limits, citing prior working host/client runs. This supersedes the conservative aggregate RSS entry estimate in GP021-Resume-P1, not data protection or actual runtime guards. P1 delivery 3b35d1ab10fbc5c8feb397587018d8304ee9daaa verified on GitHub; offline/compiled scoped accepted; runtime NOT_RUN. D2 confirms reading ASTRA A-001–004/A-012 and Physics §§1–7. No GP-020 acceptance.
 

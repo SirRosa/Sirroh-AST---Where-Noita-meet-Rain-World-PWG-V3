@@ -1,3 +1,5 @@
+**HISTORICAL / SUPERSEDED AS EXECUTION ASSIGNMENT:** See [current D4 takeover](GP021-D4-Takeover.md), main AGENTS/CONDUCTORS and DetailedPlan. Evidence below retained; old ownership, idle and numerical resource gates are not current.
+
 # GP-021 — Astra reset diagnostic handoff
 2026-12-01 | DIAGNOSTIC_DELIVERED / STATIC_REVIEW_SCOPED / BUILD_RUNTIME_NOT_RUN. Astra candidate e8b0ce97c756399753f38d46a018a065e24c8bce on work/gp-020-astra-reset. Compared both branches to D2 base 6be6e9509689503255457e8617e3198c31116d1c: Astra one commit, three files, 77 source additions and 40 documentation additions; D3 8b2b659a1bb59b6a2f304c1dba56778f2b1868ab four commits, only D3-LifecycleProbe.py and D3-AnalyzePrediction.py added. No file overlap at these pins. No integration performed by conductor. No actual fix or runtime evidence. 
 Probe spec: https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/blob/e8b0ce97c756399753f38d46a018a065e24c8bce/Docs/Stages/GP-020/Tasks/GP-020-Astra-Reset/ResetProbe.md

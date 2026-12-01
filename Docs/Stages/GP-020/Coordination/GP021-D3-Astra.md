@@ -1,3 +1,5 @@
+**HISTORICAL / SUPERSEDED AS EXECUTION ASSIGNMENT:** See [current D4 takeover](GP021-D4-Takeover.md), main AGENTS/CONDUCTORS and DetailedPlan. Evidence below retained; old ownership, idle and numerical resource gates are not current.
+
 # GP-021 — D3 succession and independent Astra consultation
 
 **SUPERSEDED IN PART:** [GP021-Astra-Reset-Surgical](GP021-Astra-Reset-Surgical.md) replaces the broad Astra review and reset work ownership. Remaining D3 scope and protections retained. Do not dispatch the previous Astra review.

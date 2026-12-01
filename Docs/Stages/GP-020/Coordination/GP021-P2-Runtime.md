@@ -1,3 +1,5 @@
+**HISTORICAL / SUPERSEDED AS EXECUTION ASSIGNMENT:** See [current D4 takeover](GP021-D4-Takeover.md), main AGENTS/CONDUCTORS and DetailedPlan. Evidence below retained; old ownership, idle and numerical resource gates are not current.
+
 # GP-021 — P2 build and runtime allocation
 2026-11-30 | OPT-G window closed. Verified optimization [DEC-015](https://github.com/SirRosa/Optymalizacja-Systemu/commit/38ed5246c684a6f90d81cc778d67234ab0b0de3d): HEAVY_IO and HOST_MUTATION released, no owned audit processes or installation changes reported, no competing optimization host work admitted. D2 current branch head 8494ca7b1423b009d23738c8ed60f02fdd67b15a verified. GP-020 active, same team.
 
