@@ -83,8 +83,11 @@ def validate(p, allow_synthetic=False):
         if row.get("kind") == "PACKAGE":
             require(sha(row.get("pre_sha256")) and row.get("pre_sha256") == row.get("sha256") == row.get("post_sha256"),
                     "package pre/post unchanged " + str(key))
-    def refs(x, label):
-        require(isinstance(x, list) and bool(x) and all(text(v) and v in evidence for v in x), label + " evidence refs")
+    def refs(x, label, kinds=()):
+        valid = require(isinstance(x, list) and bool(x) and all(text(v) and v in evidence for v in x), label + " evidence refs")
+        if valid:
+            for kind in kinds:
+                require(any(obj(evidence[v]).get("kind") == kind for v in x), label + " requires " + kind)
     for k in ("pawn", "mesh", "skeleton", "physics_asset"):
         require(any(obj(row).get("kind") == "PACKAGE" and obj(row).get("locator") == assets.get(k)
                     for row in evidence.values()), "package receipt for " + k)
@@ -93,7 +96,7 @@ def validate(p, allow_synthetic=False):
     require(all(finite(capsule.get(k)) and capsule[k] > 0 for k in ("radius_cm", "half_height_cm", "mass_kg")) and
             capsule.get("half_height_cm", 0) >= capsule.get("radius_cm", 1), "capsule geometry/mass")
     require(vector(capsule.get("root_offset_cm"), 3), "capsule root relation")
-    refs(capsule.get("refs"), "capsule")
+    refs(capsule.get("refs"), "capsule", ("MEASURED_VALUES",))
     bodies, names = seq(p.get("bodies")), set()
     require(bool(bodies), "measured bodies")
     for row in bodies:
@@ -126,7 +129,7 @@ def validate(p, allow_synthetic=False):
             dims = shape.get("dimensions_cm")
             require(isinstance(dims, dict) and bool(dims) and all(text(k) and finite(v) and v > 0 for k,v in dims.items()), name + " shape dimensions")
             refs(shape.get("refs"), name + " shape")
-        refs(row.get("refs"), name)
+        refs(row.get("refs"), name, ("MEASURED_VALUES",))
     joint_ids, edges = set(), []
     joints = seq(p.get("constraints"))
     require(bool(joints), "measured constraints")
@@ -151,7 +154,7 @@ def validate(p, allow_synthetic=False):
                 require(vector(spec.get("range"),2) and spec["range"][0]<=spec["range"][1], j+" "+axis+" range")
         require(text(row.get("linear_limits_receipt")) and text(row.get("drive_receipt")), j+" linear/drive fields")
         require(type(row.get("disable_collision")) is bool, j+" collision rule")
-        refs(row.get("refs"), j)
+        refs(row.get("refs"), j, ("MEASURED_VALUES",))
     if names:
         connected={next(iter(names))}
         for _ in names:
@@ -172,13 +175,15 @@ def validate(p, allow_synthetic=False):
     transition = obj(p.get("transition"))
     for k in ("state_manager", "mover", "input_producer", "input_consumer", "authority", "gating", "node_pin_chain"):
         require(text(transition.get(k)), "transition "+k)
-    refs(transition.get("refs"), "transition")
+    refs(transition.get("refs"), "transition", ("GRAPH",))
     action = obj(p.get("action"))
     if action.get("state") == "EXPLICITLY_ABSENT":
         require(text(action.get("absence_reason")), "explicit action absence rationale")
-        refs(action.get("refs"), "action absence")
+        refs(action.get("refs"), "action absence", ("GRAPH",))
     elif action.get("state") == "MEASURED":
         require(exact_object(action.get("asset")), "actual animation asset")
+        require(any(obj(row).get("kind") == "PACKAGE" and obj(row).get("locator") == action.get("asset")
+                    for row in evidence.values()), "animation package receipt")
         require(finite(action.get("duration_s")) and action["duration_s"] > 0, "action duration")
         require(text(action.get("root_motion_receipt")) and action.get("space") == "VERIFIED_COMMON_FRAME", "authored sample frame/root")
         frames = seq(action.get("samples"))
@@ -191,8 +196,8 @@ def validate(p, allow_synthetic=False):
                 previous=t
             endpoints=obj(frame.get("directions"))
             require(bool(endpoints) and all(text(k) and vector(v,3) and math.hypot(v[0],v[2])>=.001 for k,v in endpoints.items()), "actual nondegenerate directions")
-            refs(frame.get("refs"), "sample")
-        refs(action.get("refs"), "action")
+            refs(frame.get("refs"), "sample", ("AUTHORED_SAMPLE",))
+        refs(action.get("refs"), "action", ("GRAPH", "AUTHORED_SAMPLE"))
     else:
         errors.append("authored action unknown")
     return errors

@@ -64,6 +64,28 @@
       "kind": "REVIEW",
       "locator": "synthetic example not native",
       "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "graph": {
+      "kind": "GRAPH",
+      "locator": "synthetic graph fixture",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "measured": {
+      "kind": "MEASURED_VALUES",
+      "locator": "synthetic measured-value fixture",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "sample": {
+      "kind": "AUTHORED_SAMPLE",
+      "locator": "synthetic sample fixture",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    "animation": {
+      "kind": "PACKAGE",
+      "locator": "/Synthetic/Sequence.Sequence",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pre_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "post_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   },
   "capsule": {
@@ -76,7 +98,7 @@
       0
     ],
     "refs": [
-      "review"
+      "measured"
     ]
   },
   "bodies": [
@@ -151,7 +173,7 @@
         }
       ],
       "refs": [
-        "review"
+        "measured"
       ]
     },
     {
@@ -225,7 +247,7 @@
         }
       ],
       "refs": [
-        "review"
+        "measured"
       ]
     }
   ],
@@ -275,7 +297,7 @@
       "drive_receipt": "synthetic",
       "disable_collision": true,
       "refs": [
-        "review"
+        "measured"
       ]
     }
   ],
@@ -319,7 +341,7 @@
     "gating": "synthetic",
     "node_pin_chain": "synthetic",
     "refs": [
-      "review"
+      "graph"
     ]
   },
   "action": {
@@ -344,7 +366,7 @@
           ]
         },
         "refs": [
-          "review"
+          "sample"
         ]
       },
       {
@@ -362,12 +384,13 @@
           ]
         },
         "refs": [
-          "review"
+          "sample"
         ]
       }
     ],
     "refs": [
-      "review"
+      "graph",
+      "sample"
     ]
   }
 }

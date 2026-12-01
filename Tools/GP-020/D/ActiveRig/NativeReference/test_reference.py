@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import native_capture as c
 import sample_authored as s
 import validate_reference as v
+import package_hashes as h
 
 HERE = Path(__file__).parent
 
@@ -50,7 +51,7 @@ class ToolsTests(unittest.TestCase):
         self.packet["action"] = {"state":"UNKNOWN"}
         self.assertIn("authored action unknown", v.validate(self.packet, True))
     def test_explicit_absent_action(self):
-        self.packet["action"] = {"state":"EXPLICITLY_ABSENT","absence_reason":"synthetic absence","refs":["review"]}
+        self.packet["action"] = {"state":"EXPLICITLY_ABSENT","absence_reason":"synthetic absence","refs":["graph"]}
         self.assertEqual(v.validate(self.packet, True), [])
     def test_sample_order_and_frame(self):
         self.packet["action"]["samples"].reverse()
@@ -87,7 +88,7 @@ class ToolsTests(unittest.TestCase):
                 get_editor_subsystem=lambda t:SimpleNamespace(get_editor_world=lambda:RefObject("/Temp/Map")),
                 PluginBlueprintLibrary=SimpleNamespace(get_enabled_plugin_names=lambda:[]))
             out=saved/"GP020RigNativeReference"/"run"
-            self.assertEqual(c.guard(u,str(saved),str(project),str(out))[0],out)
+            self.assertEqual(c.guard(u,str(saved),str(project),str(out))[0],out.resolve())
             for bad in (saved/"not-allowed",project/"GP020RigNativeReference"/"run"):
                 with self.assertRaises(ValueError):
                     c.guard(u,str(saved),str(project),str(bad))
@@ -111,6 +112,45 @@ class ToolsTests(unittest.TestCase):
             self.assertEqual(p["status"],"COLLECTED_REVIEW_REQUIRED")
             self.assertTrue(all(x["status"]=="UNAVAILABLE" for x in p["graphs"]))
             self.assertTrue(p["gaps"])
+    def test_provenance_requires_graph_and_animation_package(self):
+        self.packet["transition"]["refs"]=["review"]
+        del self.packet["evidence"]["animation"]
+        errors=v.validate(self.packet,True)
+        self.assertIn("transition requires GRAPH",errors)
+        self.assertIn("animation package receipt",errors)
+    def test_package_hash_read_only_change_detection(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            source=root/"Content"
+            source.mkdir()
+            p=source/"Mesh.uasset"
+            q=source/"Mesh.uexp"
+            p.write_bytes(b"fixture")
+            q.write_bytes(b"sidecar")
+            spec={"schema":"gp020-rig-package-plan-v1","roots":[str(source)],
+                  "packages":[{"object":"/Synthetic/Mesh.Mesh","files":[str(p),str(q)]}]}
+            before=h.snapshot(spec)
+            after=h.snapshot(spec)
+            self.assertEqual(h.compare(before,after)["status"],"UNCHANGED")
+            self.assertEqual(p.read_bytes(),b"fixture")
+            q.write_bytes(b"modified")
+            self.assertEqual(h.compare(before,h.snapshot(spec))["status"],"CHANGED")
+            self.assertNotEqual(before["packages"][0]["bundle_sha256"],h.snapshot(spec)["packages"][0]["bundle_sha256"])
+    def test_package_hash_refuses_external_and_duplicate(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td).resolve()
+            source=root/"Content"
+            source.mkdir()
+            p=root/"outside.uasset"
+            p.write_bytes(b"fixture")
+            spec={"schema":"gp020-rig-package-plan-v1","roots":[str(source)],
+                  "packages":[{"object":"/Synthetic/Mesh.Mesh","files":[str(p)]}]}
+            with self.assertRaises(ValueError):
+                h.snapshot(spec)
+            p=source/"Mesh.uasset";p.write_bytes(b"fixture")
+            spec["packages"][0]["files"]=[str(p),str(p)]
+            with self.assertRaises(ValueError):
+                h.snapshot(spec)
     def test_sampling_mock_missing_bone(self):
         class Anim(RefObject):
             def get_play_length(self):return 1
