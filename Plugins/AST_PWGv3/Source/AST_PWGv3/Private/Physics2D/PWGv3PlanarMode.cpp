@@ -22,6 +22,7 @@
 #if PWGV3_WITH_BOX2D32
 #include "Backends/MoverNetworkPredictionLiaison.h"
 #include "NetworkPredictionWorldManager.h"
+#include "Physics2D/GP020Wire/TopologyWire32.h"
 #endif
 
 namespace P=PWGv3Physics2D;
@@ -199,6 +200,24 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
     EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
 }
 bool FPWGv3D32SyncState::Valid() const {
+#if PWGV3_WITH_BOX2D32
+    if(ProtocolVersion==3){
+        if(!APWGv3DynamicPlayground::J3Requested()||Epoch<=0||Frame<=0||Revision<=0||GeometryRevision<=0||
+           NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||OwnId<=0||!Bodies.IsEmpty()||
+           J3Topology.IsEmpty()||size_t(J3Topology.Num())>d32::wire::MaxPacket||
+           !FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||
+           !FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
+        auto p=d32::wire::decode(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())));
+        if(!p||p->seed.epoch!=uint64_t(Epoch)||p->seed.frame!=uint64_t(Frame)||
+           p->seed.revision!=uint64_t(Revision)||p->seed.geometryRevision!=uint64_t(GeometryRevision)||
+           p->seed.nativeOrigin!=NativeOrigin||p->seed.members.size()!=2||p->seed.bodies.size()!=2||
+           !p->seed.joints.empty()||!p->seed.groups.empty())return false;
+        return std::any_of(p->seed.members.begin(),p->seed.members.end(),[&](const auto& m){
+            return m.player==p->seed.ownPlayer&&m.capsule.id==uint64_t(OwnId)&&!m.rig;
+        });
+    }
+#endif
+    if(!J3Topology.IsEmpty())return false;
     if(ProtocolVersion!=2||GeometryRevision!=1||Epoch<=0||Frame<=0||NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||Revision<=0||OwnId<=0||Bodies.Num()<2||Bodies.Num()>16||!FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||!FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
     int32 Last=0;bool Own=false;
     for(const auto& B:Bodies){
@@ -213,9 +232,22 @@ bool FPWGv3D32SyncState::Valid() const {
 bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
     Ar<<ProtocolVersion;
-    if(ProtocolVersion!=2){bOutSuccess=false;return false;}
+    if(ProtocolVersion!=2&&ProtocolVersion!=3){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
     if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;}
+    if(ProtocolVersion==3){
+#if PWGV3_WITH_BOX2D32
+        if(Ar.IsSaving()&&!Valid()){bOutSuccess=false;return false;}
+        uint16 Bytes=Ar.IsSaving()?uint16(J3Topology.Num()):0;Ar<<Bytes;
+        if(Bytes<d32::wire::HeaderBytes||Bytes>d32::wire::MaxPacket||Ar.IsError()){bOutSuccess=false;return false;}
+        if(Ar.IsLoading()){Bodies.Reset();J3Topology.SetNumUninitialized(Bytes);}
+        Ar.Serialize(J3Topology.GetData(),Bytes);
+        bOutSuccess=!Ar.IsError()&&Valid();return bOutSuccess;
+#else
+        bOutSuccess=false;return false;
+#endif
+    }
+    if(Ar.IsLoading())J3Topology.Reset();
     uint8 Count=Ar.IsSaving()?uint8(Bodies.Num()):0;Ar<<Count;
     if(Count<2||Count>16){bOutSuccess=false;return false;}
     if(Ar.IsLoading())Bodies.SetNum(Count);
@@ -224,6 +256,13 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
+    if(ProtocolVersion==3||A.ProtocolVersion==3){
+        return ProtocolVersion!=A.ProtocolVersion||LocalResyncTicks>0||A.LocalResyncTicks>0||
+            GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||
+            NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||
+            PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
+            J3Topology!=A.J3Topology;
+    }
     const bool bCost=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe"));
     const bool bIdleStamp=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4IdleStampReconcile"));
     if(bCost||bIdleStamp){
