@@ -148,8 +148,9 @@ RoleSpec spec(Role role){
     // Synthetic external identities, not actual asset paths/approved templates.
     RoleSpec s{role,3,77,"fixture.ExternalPayload","fixture-policy-v3-64",ClientActionPolicy::AuthorityOnlyChildren,{},FilterLayout::UE58_Channel64};
     bool a=role==Role::Authority;
-    auto add=[&](std::string slot,std::string parent,Kind k,uint32_t ch=0,ChannelMask block=0,ChannelMask overlap=0,bool ev=false,bool local=false){
-        s.parts.push_back({slot,parent,"fixture."+slot,"template."+slot,k,ch,block,overlap,ev,local});
+    auto add=[&](std::string slot,std::string parent,Kind k,uint32_t ch=0,ChannelMask block=0,ChannelMask overlap=0,bool ev=false,bool local=false,bool primitive=false){
+        const auto applicable=primitive||k==Kind::Root||k==Kind::Trigger||k==Kind::Grip?FilterApplicability::Primitive64:FilterApplicability::NonPrimitive;
+        s.parts.push_back({slot,parent,"fixture."+slot,"template."+slot,k,ch,block,overlap,ev,local,applicable});
     };
     add("payload","",Kind::Actor,0,0,0,false,a);
     s.parts.back().exactClass=s.approvedClass;
@@ -163,23 +164,23 @@ RoleSpec spec(Role role){
         add("payload/warp/"+dir,"payload",Kind::Inert);
         add(park,"payload",Kind::Actor,0,0,0,false,true);
         add(park+"/scene",park,Kind::Inert);
-        add(park+"/spline",park,Kind::Inert);
-        add(park+"/generated/0",park,Kind::Inert);
-        add(park+"/generated/1",park,Kind::Inert);
+        add(park+"/spline",park,Kind::Inert,0,0,0,false,false,true);
+        add(park+"/generated/0",park,Kind::Inert,0,0,0,false,false,true);
+        add(park+"/generated/1",park,Kind::Inert,0,0,0,false,false,true);
         add(park+"/grip",park,Kind::Grip,17,Parkour);
         if(a){std::string p="payload/interaction/"+dir;add(p,"payload",Kind::Actor,0,0,0,false,true);
-            for(auto name:{"scene","sphere","skeletal","staticmesh","widget"})add(p+"/"+name,p,Kind::Inert);
+            for(auto name:{"scene","sphere","skeletal","staticmesh","widget"})add(p+"/"+name,p,Kind::Inert,0,0,0,false,false,std::string(name)!="scene");
         }
     }
     add("pendulum","",Kind::Actor,0,0,0,false,a);
     for(auto n:{"anchor","rod","joint/anchor","joint/payload","link/0","link/1","link/2","link/3","link/4","link/5"})
-        add(std::string("pendulum/")+n,"pendulum",Kind::Inert);
+        add(std::string("pendulum/")+n,"pendulum",Kind::Inert,0,0,0,false,false,!std::string(n).starts_with("joint/"));
     return s;
 }
 RoleObservation observed(const RoleSpec& s){
     RoleObservation o{s.role,s.version,s.owner,s.approvedClass,s.immutablePolicyDigest,{},FilterLayout::UE58_Channel64};
     // Synthetic complete readback only. No live evidence is generated here.
-    for(auto p:s.parts){ObservedPart row{p};row.observedChannels=AllChannels;o.parts.push_back(row);}
+    for(auto p:s.parts){ObservedPart row{p};row.observedChannels=p.filters==FilterApplicability::Primitive64?AllChannels:ChannelMask{0};o.parts.push_back(row);}
     return o;
 }
 TrustedPhysical physical(){return {3,77,"fixture-authority-hash","fixture-shape","fixture-calibration",true,true,true,3,60,2.251600195,40.04343125,0,0,0,2.086315796e-5};}
@@ -248,6 +249,15 @@ void roles(){
     for(auto& row:highTrigger.parts)if(row.kind==Kind::Trigger){row.overlaps|=High;break;}
     for(auto& row:highGrip.parts)if(row.kind==Kind::Grip){row.blocks|=High;break;}
     check("high bits cannot broaden inert trigger or grip policy",!validSpec(highInert)&&!validSpec(highTrigger)&&!validSpec(highGrip));
+    wrong=cc;wrong.parts[0].observedChannels=AllChannels;
+    check("nonprimitive actor cannot claim fabricated filter readback",!make().stage(aa,wrong,p));
+    auto rootNA=a;rootNA.parts[1].filters=FilterApplicability::NonPrimitive;
+    check("query root cannot hide behind nonprimitive classification",!validSpec(rootNA));
+    auto unknown=a;unknown.parts[2].filters=FilterApplicability::Unverified;
+    check("unverified inert filter applicability denied",!validSpec(unknown));
+    wrong=cc;
+    for(auto& row:wrong.parts)if(row.identityAndFilter.kind==Kind::Inert&&row.identityAndFilter.filters==FilterApplicability::Primitive64){row.observedChannels=0;break;}
+    check("inert primitive still needs full observed filter coverage",!make().stage(aa,wrong,p));
     auto cp=p;cp.fromAuthority=false;cp.rodMass=177.8279266357422;cp.rodI=29.6379875;
     check("B001 proxy rod getter cannot seed physical descriptor",!make().stage(aa,cc,cp));
     cp=p;cp.bobCz=0;check("zeroing measured COM denied",!make().stage(aa,cc,cp));
