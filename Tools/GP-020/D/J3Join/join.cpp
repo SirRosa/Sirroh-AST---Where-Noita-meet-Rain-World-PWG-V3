@@ -77,7 +77,7 @@ static void intact(){
     check("same proposal cannot be replayed",admit(p,a)==JR::Rejected);
     const c::Roster next{m.host(),p};
     check("pre-step receipt unavailable without actual new member input ledger",!f.runtime->capture(live(f,next),p.player));
-    check("old key denied, new key participates on existing clock",f.clock->submit(native,{m.remote().capsule,100,0,true})==SubmitResult::Unknown&&f.clock->submit(native,{p.capsule,0,0,false})==SubmitResult::Accepted&&f.step(1));
+    check("old key and dormant new key both reject input",f.clock->submit(native,{m.remote().capsule,100,0,true})==SubmitResult::Unknown&&f.clock->submit(native,{p.capsule,100,0,true})==SubmitResult::Unknown&&m.phase()==Phase::Joining&&f.clock->admissionPending(p.capsule)&&f.step(1));
     auto now=f.runtime->capture(live(f,next),m.host().player);
     auto own=f.runtime->capture(live(f,next),p.player);
     check("actual coherent pair receipts use new generation and exact old geometry",old&&now&&own&&now->geometry==old->geometry&&now->seed.frame==frame+1&&c::matchesRoster(now->seed,next,m.host().player)&&c::matchesRoster(own->seed,next,p.player)&&!c::matchesRoster(own->seed,roster,p.player));
@@ -100,8 +100,8 @@ static void changedField(){
     PawnAdmission a{p.capsule,{0,100},{},30,80,80};
     check("original solid floor refuses proposed capsule",!JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a));
     const auto& id=before->bound->id.content;
-    auto reply=removal.submit({host.player,host.generation,host.capsule},
-        {id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1},singleton(f,m));
+    const c::RemovalIntent original{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
+    auto reply=removal.submit({host.player,host.generation,host.capsule},original,singleton(f,m));
     check("actual authorized surviving host intent pending",reply.status==c::RemovalStatus::Pending&&!JA::expect(*f.runtime));
     check("pending terrain edit closes native admission",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*before,p,a,f.ev)==JR::Rejected);
     // Actual canonical change from existing owner path; no fabricated air.
@@ -116,7 +116,7 @@ static void changedField(){
     check("new native admission preserves committed destruction",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*expected,p,a,f.ev)==JR::Admitted&&f.runtime->bundle()->bound==expected->bound);
     const c::Roster next{m.host(),p};
     check("actual new pair common step",f.step(1));
-    auto receipt=f.runtime->capture(live(f,next),p.player);
+    auto receipt=JA::offer(m,*f.runtime,*f.clock,live(f,next),1);
     auto bytes=receipt?wire::encode(*receipt):std::nullopt;
     auto payload=FA::J3FieldCodec::encode(expected->bound,FA::j3wire::Kind::Snapshot);
     check("exact new generation receipt and current full field snapshot",bytes&&payload);
@@ -133,5 +133,58 @@ static void changedField(){
     auto fb=fresh?wire::encode(*fresh):std::nullopt;
     check("fresh actual native receipt aligns and resumes",fb&&replica.alignAuthority(*fb,next)&&replica.interactive()&&replica.gameplay(next)->frame==fresh->seed.frame);
     check("new generation predicts only on current destroyed geometry",replica.advance({p.capsule,0,0,false},next)&&replica.gameplay(next)->geometryRevision==2&&replica.committedRoot()->transaction()==2);
+    const c::JoinInstallAck ack{{p.player,p.generation,p.capsule},1,2};
+    auto bad=ack;bad.serial=2;
+    check("wrong transfer serial cannot activate dormant member",!JA::finalize(m,*f.runtime,*f.clock,removal,live(f,next),bad)&&f.clock->admissionPending(p.capsule));
+    bad=ack;bad.authenticated.generation=1;
+    check("stale authenticated generation cannot activate new member",!JA::finalize(m,*f.runtime,*f.clock,removal,live(f,next),bad));
+    bad=ack;bad.transaction=1;
+    check("old field install ACK cannot activate new member",!JA::finalize(m,*f.runtime,*f.clock,removal,live(f,next),bad));
+    check("movement remains blocked while host keeps common clock",f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown&&f.clock->submit(f.clock->nextNative(),{host.capsule,0,0,false})==SubmitResult::Accepted&&f.step(1));
+    check("exact matched install ACK activates existing native member and rebinds sole ledger",JA::finalize(m,*f.runtime,*f.clock,removal,live(f,next),ack)&&m.phase()==Phase::Pair&&m.remote().capsule==p.capsule&&!f.clock->admissionPending(p.capsule));
+    check("old host nonce and committed request survive new peer",removal.submit({host.player,host.generation,host.capsule},original,live(f,next)).status==c::RemovalStatus::Committed);
+    check("retired peer cannot issue destruction",removal.submit({remote.player,remote.generation,remote.capsule},original,live(f,next)).status==c::RemovalStatus::Denied);
+    const c::RemovalIntent freshIntent{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,2,f.clock->tick(),1};
+    check("new peer uses fresh nonce ledger but still obeys real reach",removal.submit({p.player,p.generation,p.capsule},freshIntent,live(f,next)).status==c::RemovalStatus::Denied);
+    check("replayed installation cannot reactivate",!JA::finalize(m,*f.runtime,*f.clock,removal,live(f,next),ack));
+    check("only new active key can submit native command",f.clock->submit(f.clock->nextNative(),{remote.capsule,100,0,true})==SubmitResult::Unknown&&f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Accepted&&f.step(1));
 }
-int main(){try{intact();changedField();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
+static void cancelledJoin(){
+    Fixture f;
+    check("cancelled admission fixture",f.init()&&f.step(60));
+    c::Membership m(roster[0],roster[1]);
+    c::RemovalAuthority gate(*f.runtime,roster,2,1,20);
+    const auto host=m.host(),old=m.remote();
+    const auto id=f.runtime->bundle()->bound->id.content;
+    const c::RemovalIntent original{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),1};
+    check("host has pending request before original peer logout",gate.submit({host.player,host.generation,host.capsule},original,f.registry()).status==c::RemovalStatus::Pending);
+    check("real retirement cancels pending edit without losing host ledger",retire(f,m)&&f.drain()&&f.runtime->pump()==j::Code::Cancelled&&gate.retire({old.player,old.generation,old.capsule},singleton(f,m)));
+    check("cancelled original intent recorded as aborted",gate.submit({host.player,host.generation,host.capsule},original,singleton(f,m)).status==c::RemovalStatus::Aborted);
+    auto exp=JA::expect(*f.runtime);
+    check("stable host-only expectation",bool(exp));
+    c::Participant p{old.player,2,k(f.w.highWater()+1),30,80,80};
+    PawnAdmission a{p.capsule,{400,126},{},30,80,80};
+    check("new dormant capsule exists",JA::admitNativeBoundary(m,*f.runtime,*f.clock,singleton(f,m),*exp,p,a,f.ev)==JR::Admitted&&f.step(1));
+    const c::Roster next{host,p};
+    auto offered=JA::offer(m,*f.runtime,*f.clock,live(f,next),1);
+    check("pending peer offered actual neutral pair snapshot",bool(offered));
+    const c::RemovalIdentity authentic{p.player,p.generation,p.capsule};
+    auto forged=authentic;forged.generation=1;
+    check("stale generation cannot cancel current admission",!JA::cancel(m,*f.runtime,*f.clock,forged));
+    check("actual pending peer cancels before install",JA::cancel(m,*f.runtime,*f.clock,authentic)&&m.phase()==Phase::Departing&&f.clock->submit(f.clock->nextNative(),{p.capsule,100,0,true})==SubmitResult::Unknown);
+    const auto boundary=f.clock->tick();const auto high=f.w.highWater();
+    check("cancelled dormant native member retired once, host continues",f.step(1)&&m.finish(*f.clock,*f.runtime)&&m.phase()==Phase::HostOnly&&f.clock->tick()==boundary+1&&!f.w.valid(p.capsule)&&!f.clock->admissionPending(p.capsule)&&f.w.highWater()==high&&f.runtime->bundle()->bound==exp->bound);
+    check("old install ACK after cancellation has no effect",!JA::finalize(m,*f.runtime,*f.clock,gate,singleton(f,m),{authentic,1,1}));
+    auto fresh=JA::expect(*f.runtime);
+    check("new expectation after cancelling join",bool(fresh));
+    p.capsule=a.key=k(f.w.highWater()+1);
+    check("attempted generation tombstone cannot be reused",!JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a));
+    ++p.generation;
+    check("next distinct generation may prepare but no implicit admission",JA::verify(m,*f.runtime,*f.clock,singleton(f,m),*fresh,p,a)&&!f.w.valid(p.capsule));
+    check("host native simulation advances after failed connection",f.step(16));
+    const c::RemovalIntent retry{id.request.world,id.request.fieldEpoch,id.request.domainEpoch,id.nextTx,f.clock->tick(),2};
+    auto reply=gate.submit({host.player,host.generation,host.capsule},retry,singleton(f,m));
+    check("next host request id continues after cancelled join and original abort",reply.status==c::RemovalStatus::Pending&&reply.request==2);
+    check("host commits actual terrain after cancelled admission",f.drain()&&f.runtime->pump()==j::Code::Ok&&f.runtime->step(f.clock->nextNative(),f.ev).committed&&f.present()&&f.runtime->bundle()->bound->id.content.nextTx==2&&!f.w.valid(a.key));
+}
+int main(){try{intact();changedField();cancelledJoin();std::cout<<"J3_JOIN_RESULT "<<total<<"/"<<total<<" PASS"<<std::endl;return 0;}catch(const std::exception& e){std::cerr<<"J3_JOIN_ABORT "<<e.what()<<std::endl;return 1;}}
