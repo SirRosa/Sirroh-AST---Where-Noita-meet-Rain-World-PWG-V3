@@ -4,6 +4,7 @@
 #include "fixture.h"
 #include "J3AttachedFixture32.h"
 #include "J3FixedProfile32.h"
+#include "NPCompact32.h"
 using P=wire::Profile;
 using namespace d32::topology;
 static c::NPStamp stamp(const wire::Packet& p,bool authority=true){
@@ -88,5 +89,70 @@ int main(){try{
     check("actual topology payload size stable and larger than same terrain NP3",minSize==maxSize&&minSize>oldSize&&maxSize<=wire::profileCap(P::Attached));
     std::cout<<"NP_PAYLOAD_DELTA topology_only_legacy_bytes="<<oldSize<<" topology_only_attached_bytes="<<minSize<<" delta_bytes="<<(minSize-oldSize)
              <<" attached_bits="<<minSize*8<<" cap="<<wire::profileCap(P::Attached)<<"\n";
+    // Changed-risk: CP87 peer packer on actual moving and contacting
+    // assembly. Do not copy or replace D8's encoding implementation.
+    // Test oracle uses actual world positions only to choose ordinary bounded
+    // two-member input commands; not AST/real network MP.
+    namespace compact=c::npcompact;
+    size_t minPacked=SIZE_MAX,maxPacked=0,maxContactPacked=0,packedSamples=0;
+    float impulses[2]={},maxBobSpeed=0,maxBobOmega=0;
+    bool roundTrip=true;
+    const auto rod=k(11),bob=k(12);
+    auto stepMotion=[&](Input host,Input client){
+        const auto n=h.clock->nextNative();
+        if(h.clock->submit(n,host)!=SubmitResult::Accepted||h.clock->submit(n,client)!=SubmitResult::Accepted)
+            throw std::runtime_error("motion input admission");
+        std::vector<PairSample> pairs{{k(1),rod},{k(1),bob},{k(2),rod},{k(2),bob}};
+        if(!h.runtime->step(n,h.ev,nullptr,&pairs).stepped)throw std::runtime_error("motion common step");
+        bool contact=false;
+        for(size_t i=0;i<pairs.size();++i){impulses[i/2]+=pairs[i].contact.impulse;contact|=pairs[i].contact.points>0&&pairs[i].contact.impulse>0;}
+        auto body=h.w.pose(bob);
+        maxBobSpeed=std::max(maxBobSpeed,std::hypot(body.v.x,body.v.z));
+        maxBobOmega=std::max(maxBobOmega,std::abs(body.omega));
+        auto registry=h.registry();for(auto& m:registry.members)m.lastCommand=h.w.tick();
+        for(uint64_t player:{256ull,257ull}){
+            auto packet=h.runtime->captureSelected(registry,player,roster);
+            auto raw=packet?wire::encode(*packet,P::Attached):std::nullopt;
+            auto packed=raw?compact::pack(*raw):std::nullopt;
+            auto unpacked=packed?compact::unpack(*packed,raw->size()):std::nullopt;
+            if(!packet||!raw||!packed||!unpacked||*raw!=*unpacked||
+               !c::npSyntax(*unpacked,c::AttachedNP,stamp(*packet))||
+               (player==257&&!contract.decodeNP(*unpacked,c::AttachedNP,stamp(*packet),roster))){roundTrip=false;continue;}
+            minPacked=std::min(minPacked,packed->size());maxPacked=std::max(maxPacked,packed->size());++packedSamples;
+            if(contact)maxContactPacked=std::max(maxContactPacked,packed->size());
+        }
+    };
+    auto neutral=[](Key who){return Input{who,0,0,false};};
+    auto move=[&](Key who,float target,float jump=0.f){
+        const float dx=target-h.w.pose(who).p.x;
+        const float speed=std::clamp(dx*4.f,-350.f,350.f);
+        return Input{who,std::abs(dx)>2?speed:0.f,jump,std::abs(dx)>2};
+    };
+    auto act=[&](int role,int frames,bool approach,bool doJump){
+        auto who=k(role+1);bool jumped=false;
+        for(int i=0;i<frames;++i){
+            auto target=approach?h.w.pose(bob).p.x+40.f:-1070.f;
+            const auto pose=h.w.pose(who);
+            const bool canJump=doJump&&!jumped&&std::abs(pose.p.x-target)<30&&h.w.ground(who).support.id;
+            auto in=move(who,target,canJump?550.f:0.f);jumped|=canJump;
+            if(role==0)stepMotion(in,neutral(k(2)));else stepMotion(neutral(k(1)),in);
+        }
+        if(doJump)std::cout<<"H_CONTACT_PHASE role="<<role<<" jumped="<<jumped<<" pawn_x="<<h.w.pose(who).p.x
+                            <<" bob_x="<<h.w.pose(bob).p.x<<" accumulated_impulse="<<impulses[role]<<"\\n";
+        return !doJump||jumped;
+    };
+    const bool hostJump=act(0,240,true,true);
+    const bool hostRetreat=act(0,220,false,false);
+    const bool clientJump=act(1,360,true,true);
+    check("actual two separate member jump/contact campaigns using existing common owner",
+          hostJump&&hostRetreat&&clientJump&&impulses[0]>0&&impulses[1]>0&&maxBobSpeed>1&&maxBobOmega>.001f);
+    check("all actual moving/contact receipt bytes survive exact CP87 roundtrip both recipients",
+          roundTrip&&packedSamples==2*(240+220+360)&&maxContactPacked>0);
+    check("actual moving receipts remain smaller than raw attached bytes",
+          maxPacked<minSize&&minPacked<=maxPacked);
+    std::cout<<"H_CP87_MOTION samples="<<packedSamples<<" raw="<<minSize<<" packed_min="<<minPacked
+             <<" packed_max="<<maxPacked<<" contact_packed_max="<<maxContactPacked
+             <<" host_impulse_ns="<<impulses[0]<<" client_impulse_ns="<<impulses[1]
+             <<" max_bob_speed_cmps="<<maxBobSpeed<<" max_bob_omega="<<maxBobOmega<<"\\n";
     std::cout<<"HYBRID_NP5_REVIEW_RESULT "<<total<<"/"<<total<<" PASS\n";return 0;
 }catch(const std::exception& e){std::cerr<<"HYBRID_NP5_REVIEW_ABORT "<<e.what()<<"\n";return 1;}}

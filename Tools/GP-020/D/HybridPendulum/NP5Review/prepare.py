@@ -18,3 +18,7 @@ if git("hash-object",manifest)!="38ccb4ff60301d338bfa0e8578fc80417adfa4ed":raise
 want=json.loads(manifest.read_text(encoding="utf-8"))["files"]
 if len(rows)!=82 or {x["path"]:x for x in rows}!={x["path"]:x for x in want}:raise SystemExit("R02 generated manifest mismatch")
 print("H_NP5_EXACT_R02_82_PATHS_READY")
+
+peer=Path(sys.argv[6]).resolve()
+if git("hash-object",peer/"Tools/GP-020/D/J3AttachedNPCompactReview/NPCompact32.h")!="f0a72542534cc727e2bba8adc1618ec00ffe1e11":raise SystemExit("CP87 exact packer pin")
+print("H_NP5_PEER_CP87_PACKER_READY")
