@@ -1,0 +1,20 @@
+name: GP-020-D4 P3 isolated portable rig
+on:
+  push:
+    branches: [work/gp-020-d]
+    paths: ['Tools/GP-020/D/P3/**', 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/**', '.github/workflows/gp-020-d4-p3.yml']
+permissions:
+  contents: read
+jobs:
+  rig:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/P3 -B p3-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build p3-build --config Release --target p3_rig --parallel 2
+      - run: ctest --test-dir p3-build -C Release -V
