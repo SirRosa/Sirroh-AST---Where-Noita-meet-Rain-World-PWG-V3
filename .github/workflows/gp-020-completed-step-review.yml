@@ -20,3 +20,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -B -m unittest discover -s Tools/GP-020/D/NativePendulumReview/CompletedStepReview -p 'test_*.py' -v
+      - run: cmake -S Tools/GP-020/D/NativePendulumReview/CompletedStepReview -B step-capture-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build step-capture-build --config Release
+      - run: ctest --test-dir step-capture-build -C Release -V
+      - run: python -B Tools/GP-020/D/NativePendulumReview/CompletedStepReview/check_cpp_fixture.py step-capture-build/capture-fixture.json
