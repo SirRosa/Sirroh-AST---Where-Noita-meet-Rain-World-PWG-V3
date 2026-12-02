@@ -74,13 +74,13 @@ int main(){try{
     using namespace d32::hybrid;
     static_assert(!std::is_convertible_v<LocalMeshPair,topology::Seed>);
     static_assert(!std::is_convertible_v<LocalMeshPair,PresentationPair>);
-    auto identity=[&](uint64_t confirmed){
+    auto confirmedIdentity=[&](uint64_t confirmed){
         return CommittedIdentity{a->descriptor.epoch,confirmed,h.w.rev(),
             bound->id.content.geometryRevision,bound->id.content.origin.revision,
             expected->group.id,expected->binding.generation,expected->semanticFeature,257,h.clock->origin()};
     };
     auto observe=[&](const LocalVisualExpected& e){return readLocalMeshPair(client,roster,a->descriptor,e);};
-    LocalVisualExpected e{identity(first),h.w.tick(),nf};
+    LocalVisualExpected e{confirmedIdentity(first),h.w.tick(),nf};
     check("H consumer denies preinstall owner",!observe(e));
     check("existing field and receipt stage independently",
           verified.value&&client.stage(verified.value,*unpacked,roster)==j::Code::Pending&&
@@ -127,7 +127,7 @@ int main(){try{
     auto corrected=correction?wire::encode(*correction,P::Attached):std::nullopt;
     check("fresh owner correction",corrected&&client.alignAuthority(*corrected,roster));
     check("old confirmed identity now denied even at same completed output",!observe(e));
-    e.confirmed=identity(h.w.tick());
+    e.confirmed=confirmedIdentity(h.w.tick());
     auto fresh=observe(e);
     check("fresh identity returns corrected current visual positions",fresh&&
         distance(fresh->payload.position,h.w.pose(bob).p)<.001f);
