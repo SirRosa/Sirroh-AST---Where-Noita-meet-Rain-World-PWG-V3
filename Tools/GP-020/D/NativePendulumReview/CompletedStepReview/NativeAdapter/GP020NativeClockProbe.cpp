@@ -65,8 +65,8 @@ CS::Body ReadBodyPT(Solver& S, const FPin& Pin)
     Out.token = Pin.Token;
     Out.state = CS::State::Dynamic;
     Out.valid = true;
-    // Only the future validated GT owner may produce FPin. This probe cannot
-    // be used as evidence that owner validation is already implemented.
+    // Only the locked original GT identity resolver may produce a valid pin.
+    // Native source alone does not establish runtime binding proof.
     Out.ownerVerified = Pin.OwnerValidated;
     Out.sameSolver = true;
     Out.disabled = false;
@@ -138,7 +138,10 @@ struct FState
         E.time = Actual->GetSolverTime();
         E.outerDt = Dt;
         E.settings = ReadSettingsPT(*Actual);
-        E.resim = Actual->IsResimming();
+        // B031 C2248: the concrete override is private, but the public base
+        // virtual dispatches to that same override on the already verified
+        // native FPBDRigidsSolver. Do not qualify the base implementation.
+        E.resim = static_cast<const Chaos::FPhysicsSolverBase&>(*Actual).IsResimming();
         if (Phase == CS::Phase::PreBuffer || Phase == CS::Phase::PostAdvance)
             E.bodies = {ReadBodyPT(*Actual, Rod), ReadBodyPT(*Actual, Payload)};
         (void)Segment.observe(E);
