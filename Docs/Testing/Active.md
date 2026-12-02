@@ -1,3 +1,7 @@
+## Tester03 — B042 actual MP execution checkpoint
+- B041 exact CP105 native 20/20 PASS, restored; retained DLL `f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7`.
+- B042 ordinary NP3 live supervisor PID 12792, preprobe exit 0; host PID 11292 init PASS, client PID 15644 launched. Test in progress; no result claimed. Exclusive local UE/build slot retained; no other runtime may launch until restore. Archive `20261202-TESTER03-B042-CP105LegacyMP`. Independent reviewer copied; next verify actual results/restore and only then attached MP.
+
 # Tester — active checkpoint / Tester 03
 Tester: PWG v3 — Tester 03
 State: B041_CP105_R07_NATIVE_PASS_RESTORED / B042_NP3_MP_ADMISSION
