@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
+MARKER = re.compile(r"\b(J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
 KV = re.compile(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)")
 POS = ("rod_x", "rod_z", "rod_a", "bob_x", "bob_z", "bob_a")
 LIMIT = 256 * 1024 * 1024
@@ -27,7 +27,9 @@ def read_log(path):
     encoding = "utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     return data.decode(encoding), hashlib.sha256(data).hexdigest()
 
-def events(text):
+COMPACT_TAGS = frozenset(('J3H_NP_ARCHIVE','J3H_NP_SERIALIZE_REFUSED','J3_NP_DESERIALIZED','J3_NP_RECEIPT_TX'))
+
+def events(text, compact_np5=False):
     out = {}
     for n, line in enumerate(text.splitlines(), 1):
         m = MARKER.search(line)
@@ -35,7 +37,10 @@ def events(text):
             continue
         tag, tail = m.groups()
         # Ignore quoted launch command / harness echo. Require actual UE category.
-        if not re.search(r"\bLog(?:GP020C|PWGv3Physics2D|Temp):\s*(?:(?:Display|Warning|Error|Verbose|VeryVerbose):\s*)?$", line[:m.start()]):
+        if tag in COMPACT_TAGS and not compact_np5:
+            continue
+        severity = r"(?:Warning:\s*)?" if tag == "J3H_NP_SERIALIZE_REFUSED" else r"(?:Display:\s*)?"
+        if not re.search(r"\bLog(?:GP020C|PWGv3Physics2D|Temp):\s*" + severity + "$", line[:m.start()]):
             continue
         pairs = KV.findall(tail)
         require(len(pairs) == len(dict(pairs)), f"duplicate key {tag} line {n}")
@@ -78,7 +83,7 @@ def stats(values):
 def angular(a,b):
     return abs(math.remainder(a-b, 2*math.pi))
 
-def compact_archive(H, C, epoch, client_key, aligned):
+def compact_archive(H, C, epoch, client_key):
     """R03 evidence inventory only: no wire receipt, causality or gameplay verdict.
 
     Archives can be invoked repeatedly or for different recipients. Match the
@@ -134,6 +139,23 @@ def compact_archive(H, C, epoch, client_key, aligned):
         return tuple(x[k] for k in ("epoch", "frame", "geometry", "own", "raw"))
     decoded_pairs = {(decoded_stamp(x), x["line"]) for x in cd}
     confirmed = [x for x in matches if (decoded_stamp(x), x["line"]+1) in decoded_pairs]
+    # Receipt is an observed new revision, not one marker per packet. Require
+    # a post-load tx1 receipt at the exact common frame. Alignment can occur
+    # later on another actually decoded frame of that same transaction.
+    receipt = [(n, integer(d,"frame",1)) for n,d in C.get("J3_NP_RECEIPT_TX", [])
+               if integer(d,"tx")==1]
+    align = [(n, integer(d,"frame",1)) for n,d in C.get("J3_CUTOVER_NP_ALIGNED", [])
+             if integer(d,"tx")==1]
+    # Use earliest local decode for each frame to avoid quadratic matching.
+    first_decode = {}
+    for x in confirmed:
+        first_decode.setdefault(x["frame"], x["line"]+1)
+    receipt_matches = [(n,f) for n,f in receipt if first_decode.get(f,n)<n]
+    first_receipt_line = min((n for n,_ in receipt_matches), default=None)
+    align_matches = [(n,f) for n,f in align if first_receipt_line is not None
+                     and first_receipt_line<n and first_decode.get(f,n)<n]
+    def first_marker(rows):
+        return {"line":rows[0][0],"frame":rows[0][1],"tx":1} if rows else None
     if not host_stamps:
         region = "NO_HOST_SAVE_FOR_CLIENT"
     elif not client_loads:
@@ -142,10 +164,12 @@ def compact_archive(H, C, epoch, client_key, aligned):
         region = "NO_EXACT_ARCHIVE_STAMP_MATCH"
     elif not confirmed:
         region = "NO_ADJACENT_DESERIALIZED_MARKER"
-    elif not aligned:
-        region = "LOAD_OBSERVED_ALIGNMENT_MISSING"
+    elif not receipt_matches:
+        region = "LOAD_OBSERVED_RECEIPT_MISSING"
+    elif not align_matches:
+        region = "RECEIPT_OBSERVED_ALIGNMENT_MISSING"
     else:
-        region = "ARCHIVE_AND_ALIGNMENT_MARKERS_OBSERVED"
+        region = "ARCHIVE_RECEIPT_ALIGNMENT_MARKERS_OBSERVED"
     return {"region": region, "host": h, "client": c,
             "unique_host_client_key_stamps": len(host_stamps),
             "client_own_load_count": len(client_loads),
@@ -154,6 +178,12 @@ def compact_archive(H, C, epoch, client_key, aligned):
             "first_matched_load": matches[0] if matches else None,
             "adjacent_deserialized_count": len(confirmed),
             "first_adjacent_deserialized": confirmed[0] if confirmed else None,
+            "receipt_tx1_count": len(receipt),
+            "first_receipt_tx1": first_marker(receipt),
+            "first_matched_receipt": first_marker(receipt_matches),
+            "align_tx1_count": len(align),
+            "first_alignment_tx1": first_marker(align),
+            "first_matched_alignment": first_marker(align_matches),
             "limitations": ["Archive markers are not packet/bunch size or delivery proof.",
                             "Repeated serializer calls are not unique network packets.",
                             "Adjacency is a conservative evidence check; interleaved logs may need manual review.",
@@ -167,7 +197,7 @@ def analyze(host_text, client_text, epoch, host_player, client_player, host_key,
             "independent epoch and distinct actual player IDs required")
     require({host_key,client_key} == {1,2}, "CP82 exact capsule keys must be 1,2")
     require(host_text != client_text, "host/client logs must differ")
-    H,C = events(host_text),events(client_text)
+    H,C = events(host_text,compact_np5),events(client_text,compact_np5)
     def matching(e,tag,fields):
         return [(n,d) for n,d in e.get(tag,[]) if all(integer(d,k)==v for k,v in fields.items())]
     ready = matching(H,"J3H_READY",{"epoch":epoch,"player":client_player,"protocol":5})
@@ -269,7 +299,7 @@ def analyze(host_text, client_text, epoch, host_player, client_player, host_key,
             "paired_frames":len(window_pairs),"capsule_xz_excursion_cm":(max(math.hypot(motion[f][0][0]-motion[motion_frames[0]][0][0],motion[f][0][2]-motion[motion_frames[0]][0][2]) for f in motion_frames) if len(motion_frames)>=2 else None),
             "payload_excursion_cm":displacement(hs,body_frames,3)})
     # A report is an evidence inventory, never a gameplay/visual/security verdict.
-    return {"compact_np5": compact_archive(H,C,epoch,client_key,bool(al)) if compact_np5 else None,
+    return {"compact_np5": compact_archive(H,C,epoch,client_key) if compact_np5 else None,
             "status":"MEASURED_SCOPED" if order and hd and hd==cd and same_serial and len(pairs)>=10 else "PARTIAL_EVIDENCE",
             "epoch":epoch,"host_player":host_player,"client_player":client_player,
             "native_origin":origin,"finalized_frame":final_frame,

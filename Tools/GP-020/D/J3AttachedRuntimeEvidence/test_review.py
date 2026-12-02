@@ -102,8 +102,9 @@ class CompactArchiveReview(unittest.TestCase):
 
     def report(self, h_extra="", c_extra="", aligned=True):
         h,c=logs()
-        if not aligned:
-            c="\n".join(x for x in c.splitlines() if "J3_CUTOVER_NP_ALIGNED" not in x)
+        c="\n".join(x for x in c.splitlines() if "J3_CUTOVER_NP_ALIGNED" not in x)
+        if aligned:
+            c_extra += "\nLogTemp: Display: J3_CUTOVER_NP_ALIGNED tx=1 frame=15"
         return analyze(h+"\n"+h_extra,c+"\n"+c_extra,9,256,257,1,2,compact_np5=True)["compact_np5"]
 
     def test_no_save(self):
@@ -129,15 +130,28 @@ class CompactArchiveReview(unittest.TestCase):
         self.assertEqual(self.report(self.marker(),self.marker(loading=1))["region"],
                          "NO_ADJACENT_DESERIALIZED_MARKER")
 
-    def test_load_without_alignment(self):
-        r=self.report(self.marker(),self.marker(loading=1)+"\n"+self.deserialize(),aligned=False)
-        self.assertEqual(r["region"],"LOAD_OBSERVED_ALIGNMENT_MISSING")
+    def receipt(self, frame=15):
+        return f"LogTemp: Display: J3_NP_RECEIPT_TX tx=1 frame={frame}"
+
+    def test_load_without_receipt(self):
+        r=self.report(self.marker(),self.marker(loading=1)+"\n"+self.deserialize())
+        self.assertEqual(r["region"],"LOAD_OBSERVED_RECEIPT_MISSING")
         self.assertEqual(r["adjacent_deserialized_count"],1)
+
+    def test_receipt_without_alignment(self):
+        c=self.marker(loading=1)+"\n"+self.deserialize()+"\n"+self.receipt()
+        r=self.report(self.marker(),c,aligned=False)
+        self.assertEqual(r["region"],"RECEIPT_OBSERVED_ALIGNMENT_MISSING")
+
+    def test_receipt_before_load_or_wrong_frame(self):
+        c=self.marker(loading=1)+"\n"+self.deserialize()
+        for row in (self.receipt()+"\n"+c,c+"\n"+self.receipt(16)):
+            self.assertEqual(self.report(self.marker(),row)["region"],"LOAD_OBSERVED_RECEIPT_MISSING")
 
     def test_duplicate_invocations_not_packets(self):
         h=self.marker();c=self.marker(loading=1)+"\n"+self.deserialize()
-        r=self.report(h+"\n"+h,c+"\n"+c)
-        self.assertEqual(r["region"],"ARCHIVE_AND_ALIGNMENT_MARKERS_OBSERVED")
+        r=self.report(h+"\n"+h,c+"\n"+c+"\n"+self.receipt())
+        self.assertEqual(r["region"],"ARCHIVE_RECEIPT_ALIGNMENT_MARKERS_OBSERVED")
         self.assertEqual(r["matched_load_count"],2)
         self.assertEqual(r["unique_matched_stamps"],1)
 
@@ -156,7 +170,9 @@ class CompactArchiveReview(unittest.TestCase):
                          "NO_HOST_SAVE_FOR_CLIENT")
 
     def test_opt_in_only(self):
-        self.assertIsNone(run(*logs())["compact_np5"])
+        h,c=logs()
+        malformed=self.marker()+" raw=1"
+        self.assertIsNone(run(h+"\n"+malformed,c)["compact_np5"])
 
 if __name__=="__main__":
     unittest.main(verbosity=2)
