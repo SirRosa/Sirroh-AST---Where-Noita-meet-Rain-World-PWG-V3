@@ -53,7 +53,7 @@ inline std::optional<CaptureProjection> projectCapture(
 }
 struct BalanceRead {
     Stamp stamp{};
-    double leftCm=0,rightCm=0,loadNs=0,comXCm=0,comZCm=0,comVxCmS=0,captureCm=0;
+    double leftCm=0,rightCm=0,loadNs=0,copCm=0,comXCm=0,comZCm=0,comVxCmS=0,captureCm=0;
     std::array<double,2> jac{},current{},lo{},hi{};
     unsigned points=0;
 };
@@ -67,7 +67,7 @@ inline std::optional<BalanceRead> readStaticBalance(const World& w,const State& 
        !w.bindingValid(support)||b2Body_GetType(floor)!=b2_staticBody)return {};
     BalanceRead out;out.stamp=s.stamp;
     out.leftCm=std::numeric_limits<double>::infinity();out.rightCm=-out.leftCm;
-    double floorZ=0;
+    double floorZ=0,weightedX=0;
     int count=b2Body_GetContactCapacity(foot);
     if(count<=0||count>256)return {};
     std::vector<b2ContactData> contacts(count);
@@ -88,11 +88,14 @@ inline std::optional<BalanceRead> readStaticBalance(const World& w,const State& 
             const auto pos=cm(b2OffsetPos(b2Body_GetWorldCenter(floor),footA?p.anchorB:p.anchorA));
             if(!finite(pos))return {};
             out.leftCm=std::min(out.leftCm,double(pos.x));out.rightCm=std::max(out.rightCm,double(pos.x));
-            floorZ+=double(pos.z)*p.totalNormalImpulse;out.loadNs+=p.totalNormalImpulse;++out.points;
+            floorZ+=double(pos.z)*p.totalNormalImpulse;weightedX+=double(pos.x)*p.totalNormalImpulse;
+            out.loadNs+=p.totalNormalImpulse;++out.points;
         }
     }
     if(!out.points||out.loadNs<minImpulse||!std::isfinite(out.loadNs))return {};
     floorZ/=out.loadNs;
+    if(!std::isfinite(weightedX))return {};
+    out.copCm=std::clamp(weightedX/out.loadNs,out.leftCm,out.rightCm);
     double mass=0;std::array<double,3> m{},z{};
     for(size_t i=0;i<3;++i){
         const auto id=w.nativeBody(s.links[i]);
@@ -128,10 +131,30 @@ inline std::optional<BalanceRead> readStaticBalance(const World& w,const State& 
     }
     return out;
 }
+// A conservative *actuator impulse* budget based on the previous native
+// contact manifold. The parent receives -J; the opposite normal reaction
+// would require +J from the existing contact span. No extra external torque.
+// Treat just one observed microstep's load as the whole application-tick
+// budget (do not multiply by an assumed refresh count or assert force parity).
+// This is an upper bound on this proposed actuation, NOT a proof of
+// realizable contact reaction, because the next native manifold may change.
+inline std::optional<double> supportTorqueCap(double left,double right,double cop,
+    double loadNs,double requestedNm,double configuredCapNm){
+    for(double x:{left,right,cop,loadNs,requestedNm,configuredCapNm})if(!std::isfinite(x))return {};
+    if(left>right||cop<left||cop>right||loadNs<=0||configuredCapNm<0||
+       configuredCapNm>activeTorqueLimit)return {};
+    if(requestedNm==0)return configuredCapNm;
+    const double leverCm=requestedNm>0?right-cop:cop-left;
+    const double cap=loadNs*(.01*leverCm)/activeDt;
+    if(!std::isfinite(cap)||cap<0)return {};
+    return std::min(cap,configuredCapNm);
+}
 struct BalancedRecoveryProposal{
     RecoveryDriveProposal drive;
     std::optional<BalanceRead> measured;
     std::optional<CaptureProjection> projection;
+    std::optional<double> rootTorqueCapNm;
+    bool rootCapped=false;
 };
 inline std::optional<BalancedRecoveryProposal> prepareBalancedRecovery(
     const World& w,const State& s,const std::array<Part,3>& actual,uint64_t confirmed,
@@ -144,11 +167,22 @@ inline std::optional<BalancedRecoveryProposal> prepareBalancedRecovery(
             auto& m=*out.measured;
             std::array<double,2> nominal{d->command.targets[0].angle,d->command.targets[1].angle};
             out.projection=projectCapture(m.captureCm,m.current,nominal,m.jac,m.lo,m.hi,m.leftCm,m.rightCm);
-            if(out.projection)for(size_t i=0;i<2;++i)
-                out.drive.command.targets[i].angle=float(out.projection->targets[i]);
+            if(out.projection){
+                for(size_t i=0;i<2;++i)out.drive.command.targets[i].angle=float(out.projection->targets[i]);
+                auto& root=out.drive.command.targets[0];
+                const auto requested=motor(float(m.current[0]),actual[1].pose.omega-actual[0].pose.omega,
+                                           root.angle,root.kp,root.kd,root.maxTorque);
+                if(requested){
+                    out.rootTorqueCapNm=supportTorqueCap(m.leftCm,m.rightCm,m.copCm,m.loadNs,*requested,root.maxTorque);
+                    if(out.rootTorqueCapNm){
+                        out.rootCapped=*out.rootTorqueCapNm<std::abs(double(*requested));
+                        root.maxTorque=capDown(*out.rootTorqueCapNm);
+                    }
+                }
+            }
         }
     }
-    out.drive.applyActive=d->applyActive&&bool(out.projection);
+    out.drive.applyActive=d->applyActive&&bool(out.projection)&&bool(out.rootTorqueCapNm);
     out.drive.converged=d->converged&&out.drive.applyActive&&out.measured&&
         out.measured->captureCm>=out.measured->leftCm&&out.measured->captureCm<=out.measured->rightCm&&
         !out.projection->corrected;

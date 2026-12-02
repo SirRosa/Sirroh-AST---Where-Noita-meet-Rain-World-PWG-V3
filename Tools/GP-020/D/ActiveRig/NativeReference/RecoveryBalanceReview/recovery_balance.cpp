@@ -29,6 +29,17 @@ static void projectionControls(){
     check("bounded solution saturates only reviewed joint envelope",edge&&edge->corrected&&
         edge->targets[0]<=.9&&edge->targets[1]<=.9&&std::abs(edge->projectedCaptureCm-1)<1e-6);
 }
+static void torqueControls(){
+    auto left=supportTorqueCap(-10,10,8,2,20,100);
+    auto right=supportTorqueCap(-10,10,8,2,-20,100);
+    check("actual-sign normal reaction reserve is smaller toward loaded edge",
+          left&&right&&std::abs(*left-2.4)<1e-8&&std::abs(*right-21.6)<1e-8);
+    auto edge=supportTorqueCap(-10,10,10,2,20,100);
+    check("no remaining support lever yields zero root drive, not extra torque",edge&&*edge==0);
+    check("invalid support read cannot emit a torque cap",!supportTorqueCap(-10,10,11,2,20,100));
+    auto budget=supportTorqueCap(-10,10,0,20,1,5);
+    check("support cap never increases configured actuator envelope",budget&&*budget==5);
+}
 static void run(bool airborne){
     World w(9,4,16*1024*1024,121);
     if(!w.box(k(1),{0,-20},{1000,20},0)||!w.capsule(k(2),{0,airborne?600.f:80.3f},30,80,80)||
@@ -55,7 +66,7 @@ static void run(bool airborne){
           !finishRecoveryDrive(*cursor,*first,*s,session.confirmedTick(),w)&&cursor->frames==0);
     auto stale=*parts;stale[0].pose.p.x+=1;
     check("stale supplied physical pose refused",!prepareRecoveryDrive(w,*s,stale,session.confirmedTick(),*cursor,true));
-    unsigned steps=0,active=0,passive=0,advanced=0,contacts=0,limitFallback=0,measured=0,corrected=0,unreachable=0;double maxSpan=0,maxCapture=0,initialHeight=0,finalHeight=0,peakHeight=0;bool coherent=true;
+    unsigned steps=0,active=0,passive=0,advanced=0,contacts=0,limitFallback=0,measured=0,corrected=0,unreachable=0,capped=0;double maxSpan=0,maxCapture=0,initialHeight=0,finalHeight=0,peakHeight=0,maxAppliedRoot=0;bool coherent=true;
     double maxWork=0,maxNativeWork=0,maxReaction=0,peakBend=0,firstBest=100.,secondBest=100.;
     const auto max=airborne?3u:240u;
     for(unsigned i=0;i<max&&cursor->phase==RecoveryDrivePhase::Tracking;++i){
@@ -70,6 +81,7 @@ static void run(bool airborne){
             maxCapture=std::max(maxCapture,std::abs(m.captureCm-(m.leftCm+m.rightCm)*.5));
             if(balance->projection&&balance->projection->corrected)++corrected;
             if(!balance->projection)++unreachable;
+            if(balance->rootCapped)++capped;
         }
         auto aggregate=massState(*s,*parts);
         if(!aggregate){coherent=false;break;}
@@ -88,7 +100,9 @@ static void run(bool airborne){
             ++active;maxWork=std::max(maxWork,evidence.planWorkUpperJ);
             maxNativeWork=std::max(maxNativeWork,evidence.nativeAbsWorkJ);
             maxReaction=std::max(maxReaction,evidence.nativeReaction);
-            coherent&=evidence.planWorkUpperJ<=1.25&&evidence.nativeAbsWorkJ<=evidence.planWorkUpperJ+1e-4;
+            maxAppliedRoot=std::max(maxAppliedRoot,std::abs(double(sample.torques[0])));
+            coherent&=balance->rootTorqueCapNm&&std::abs(double(sample.torques[0]))<=*balance->rootTorqueCapNm+1e-4&&
+                evidence.planWorkUpperJ<=1.25&&evidence.nativeAbsWorkJ<=evidence.planWorkUpperJ+1e-4;
         }else{
             if(!rig.advancePassive(s->stamp,true,ev)){coherent=false;break;}
             ++passive;
@@ -104,7 +118,7 @@ static void run(bool airborne){
     std::cout<<"RECOVERY_BALANCE airborne="<<airborne<<" steps="<<steps<<" active="<<active<<" passive="<<passive
              <<" limit_fallback="<<limitFallback<<" advanced="<<advanced<<" phase="<<int(cursor->phase)<<" peak_bend_rad="<<peakBend
              <<" first_best_rad="<<firstBest<<" second_best_rad="<<secondBest<<" floor_points="<<contacts
-             <<" balance_samples="<<measured<<" corrections="<<corrected<<" unreachable="<<unreachable<<" max_span_cm="<<maxSpan<<" max_capture_error_cm="<<maxCapture<<" initial_com_z="<<initialHeight<<" final_com_z="<<finalHeight<<" peak_com_z="<<peakHeight<<" work_max_J="<<maxWork<<" native_max_J="<<maxNativeWork<<" reaction_max="<<maxReaction<<"\n";
+             <<" balance_samples="<<measured<<" corrections="<<corrected<<" unreachable="<<unreachable<<" root_capped="<<capped<<" peak_root_torque_Nm="<<maxAppliedRoot<<" max_span_cm="<<maxSpan<<" max_capture_error_cm="<<maxCapture<<" initial_com_z="<<initialHeight<<" final_com_z="<<finalHeight<<" peak_com_z="<<peakHeight<<" work_max_J="<<maxWork<<" native_max_J="<<maxNativeWork<<" reaction_max="<<maxReaction<<"\n";
     check("one actual authority tick and history barrier per committed control step",coherent&&steps>0&&steps==active+passive);
     if(airborne){
         check("actual unsupported rig progresses passively only then times out",steps==3&&active==0&&passive==3&&
@@ -114,6 +128,7 @@ static void run(bool airborne){
               peakBend>.03&&maxWork>0&&maxNativeWork>0&&maxReaction<.001);
         check("actual static loaded support and capture projection evaluated",measured>0&&corrected>0&&maxSpan>0);
         check("native joint excursion never applies active drive",passive>=limitFallback);
+        check("actual contact-dependent cap is exercised without exceeding planned impulse budget",capped>0&&maxAppliedRoot>0&&coherent);
         check("supported waypoint physically converges and extends through actual feedback",
               advanced==1&&cursor->phase==RecoveryDrivePhase::ReadyForRecoveryReview);
     }
@@ -121,4 +136,4 @@ static void run(bool airborne){
     check("terminal review/timeout cannot emit another active command",s&&parts&&
           !prepareRecoveryDrive(w,*s,*parts,session.confirmedTick(),*cursor,true));
 }
-int main(){projectionControls();run(false);run(true);std::cout<<"RECOVERY_BALANCE_RESULT "<<total-failed<<"/"<<total<<(failed?" FAIL":" PASS")<<"\n";return failed?1:0;}
+int main(){projectionControls();torqueControls();run(false);run(true);std::cout<<"RECOVERY_BALANCE_RESULT "<<total-failed<<"/"<<total<<(failed?" FAIL":" PASS")<<"\n";return failed?1:0;}
