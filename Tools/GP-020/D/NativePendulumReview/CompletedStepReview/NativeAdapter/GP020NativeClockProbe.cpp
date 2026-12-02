@@ -325,16 +325,21 @@ class FBoundarySession final
     bool bAllSolverDelegatesRemoved = true;
     bool bAbortRequested = false;
 
-    bool SafeBoundary(FPhysScene_Chaos* Scene) const
+    bool SafeRemovalBoundary(FPhysScene_Chaos* Scene) const
     {
         if (!IsInGameThread() || State->Teardown.load(std::memory_order_acquire) ||
             !Scene || Scene->GetSolver() != State->Expected || !State->Expected)
             return false;
         const auto& S = *State->Expected;
         return !S.IsShuttingDown() && !S.IsGameThreadFrozen() &&
-               State->Threading != CS::Threading::Unknown && ReadSettingsPT(S).threading == State->Threading &&
-               !S.IsUsingAsyncResults() && S.GetRewindData() == nullptr &&
+               ReadSettingsPT(S).threading != CS::Threading::Unknown &&
                S.IsPendingTasksComplete() && !S.AreAnyTasksPending();
+    }
+    bool SafeBoundary(FPhysScene_Chaos* Scene) const
+    {
+        return SafeRemovalBoundary(Scene) &&
+               ReadSettingsPT(*State->Expected).threading==State->Threading &&
+               !State->Expected->IsUsingAsyncResults() && State->Expected->GetRewindData()==nullptr;
     }
 
     bool SameOriginalPins(FPhysScene_Chaos& Scene) const
@@ -405,18 +410,31 @@ public:
     }
     bool CanReleaseGT(FPhysScene_Chaos* Scene) const
     {
-        return IsInGameThread() && bRemovalComplete && SafeBoundary(Scene);
+        return IsInGameThread() && bRemovalComplete && SafeRemovalBoundary(Scene);
     }
     bool CanExportGT(FPhysScene_Chaos* Scene) const
     {
-        return CanReleaseGT(Scene) && State->Segment.phase()==CS::SegmentPhase::Sealed &&
+        return CanReleaseGT(Scene) && SafeBoundary(Scene) && State->Segment.phase()==CS::SegmentPhase::Sealed &&
                !State->Segment.failed() && SameOriginalPins(*Scene);
+    }
+    void OnWorldCleanupGT(FPhysScene_Chaos* Scene)
+    {
+        RequestAbortGT();
+        // Engine OnWorldCleanup is after its own WaitPhysScenes. This is
+        // only an abort/removal path, never a successful seal boundary.
+        if(!SafeRemovalBoundary(Scene)) return;
+        const auto P=State->Segment.phase();
+        if(P==CS::SegmentPhase::WaitingInit || P==CS::SegmentPhase::Recording ||
+           P==CS::SegmentPhase::TargetReached) Detach(*State->Expected,true);
     }
     void OnScenePreTick(FPhysScene_Chaos* Scene, float /*NotPhysicsDt*/)
     {
         // Only a native boundary invocation counts. No arbitrary GT call,
         // waiting, forcing a tick, changing async mode or pause state.
-        if (!SafeBoundary(Scene)) { State->Invalidate(); return; }
+        if (!SafeRemovalBoundary(Scene)) { State->Invalidate(); return; }
+        // A mode/settings transition permanently invalidates measurement,
+        // but must not prevent safe cleanup at a later quiescent boundary.
+        if (!SafeBoundary(Scene)) RequestAbortGT();
         ++Boundaries;
         auto& S = *State->Expected;
         const auto P = State->Segment.phase();
@@ -493,7 +511,7 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
     FString Run,Nonce,WorldPath;
     FDelegateHandle SceneHook,CleanupHook,TearDownHook,FinishDestroyHook;
     bool bStopped=false, bHooksRemoved=false, bExportEligible=false, bPacketTaken=false;
-    bool bWorldEnding=false;
+    bool bWorldEnding=false, bFinishDestroySeen=false;
 
     FPhysScene_Chaos* LiveScene() const
     {
@@ -506,6 +524,18 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
         bWorldEnding=true;
         if(Session) Session->RequestAbortGT();
     }
+    void Cleanup(UWorld* W)
+    {
+        if(!IsInGameThread() || World.Get()!=W) return;
+        Ending(W);
+        if(Session) Session->OnWorldCleanupGT(LiveScene());
+    }
+    void FinishDestroy(UWorld* W)
+    {
+        if(!IsInGameThread() || World.Get()!=W) return;
+        Ending(W);
+        bFinishDestroySeen=true;
+    }
     void PreTick(FPhysScene_Chaos* Scene,float Dt)
     {
         if(!IsInGameThread() || bStopped || !Session || Scene!=LiveScene()) return;
@@ -517,10 +547,10 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
         if(!IsInGameThread() || !Scene || Scene!=LiveScene()) return false;
         bStopped=true;
         // Outside the scene's broadcast. Remove only exact owned handles.
-        const bool A0=SceneHook.IsValid() && Scene->OnPhysScenePreTick.Remove(SceneHook);
-        const bool A1=CleanupHook.IsValid() && FWorldDelegates::OnWorldCleanup.Remove(CleanupHook);
-        const bool A2=TearDownHook.IsValid() && FWorldDelegates::OnWorldBeginTearDown.Remove(TearDownHook);
-        const bool A3=FinishDestroyHook.IsValid() && FWorldDelegates::OnPreWorldFinishDestroy.Remove(FinishDestroyHook);
+        const bool A0=!SceneHook.IsValid() || Scene->OnPhysScenePreTick.Remove(SceneHook);
+        const bool A1=!CleanupHook.IsValid() || FWorldDelegates::OnWorldCleanup.Remove(CleanupHook);
+        const bool A2=!TearDownHook.IsValid() || FWorldDelegates::OnWorldBeginTearDown.Remove(TearDownHook);
+        const bool A3=!FinishDestroyHook.IsValid() || FWorldDelegates::OnPreWorldFinishDestroy.Remove(FinishDestroyHook);
         if(A0) SceneHook.Reset();
         if(A1) CleanupHook.Reset();
         if(A2) TearDownHook.Reset();
@@ -583,13 +613,19 @@ public:
         SceneHook=Scene->OnPhysScenePreTick.AddLambda([Weak](FPhysScene_Chaos* Sc,float Dt)
         {if(auto Self=Weak.Pin())Self->PreTick(Sc,Dt);});
         CleanupHook=FWorldDelegates::OnWorldCleanup.AddLambda([Weak](UWorld* A0,bool,bool)
-        {if(auto Self=Weak.Pin())Self->Ending(A0);});
+        {if(auto Self=Weak.Pin())Self->Cleanup(A0);});
         TearDownHook=FWorldDelegates::OnWorldBeginTearDown.AddLambda([Weak](UWorld* A0)
         {if(auto Self=Weak.Pin())Self->Ending(A0);});
         FinishDestroyHook=FWorldDelegates::OnPreWorldFinishDestroy.AddLambda([Weak](UWorld* A0)
-        {if(auto Self=Weak.Pin())Self->Ending(A0);});
+        {if(auto Self=Weak.Pin())Self->FinishDestroy(A0);});
         if(!SceneHook.IsValid()||!CleanupHook.IsValid()||!TearDownHook.IsValid()||!FinishDestroyHook.IsValid())
-        {Session->RequestAbortGT(); return false;}
+        {
+            // No solver observer has yet been registered. Clean up the
+            // partially installed GT hooks synchronously outside broadcast.
+            Session->RequestAbortGT();
+            (void)RemoveHooksGT(Scene);
+            return false;
+        }
         return true;
     }
     void AbortGT()
@@ -604,7 +640,11 @@ public:
         if(!IsInGameThread()||!Session||!State)return false;
         if(bHooksRemoved)return true;
         auto* Scene=LiveScene();
-        if(!Session->CanReleaseGT(Scene))return false;
+        // The native scene destruction is synchronous in ReleasePhysicsScene.
+        // Do not infer completion just from a weak world pointer or a teardown
+        // delegate. Until independently reviewed cleanup closure exists, keep
+        // module retained on this path and deny all packet export.
+        if(bFinishDestroySeen || !Session->CanReleaseGT(Scene))return false;
         bExportEligible=!bWorldEnding&&Session->CanExportGT(Scene);
         return RemoveHooksGT(Scene);
     }
@@ -613,7 +653,7 @@ public:
     FString TakePacketGT()
     {
         if(!IsInGameThread()||!bHooksRemoved||!bExportEligible||bPacketTaken||
-           !Session||!State||!Session->CanExportGT(LiveScene()))return {};
+           !Session||!State||!World.IsValid()||World->bIsTearingDown||!Session->CanExportGT(LiveScene()))return {};
         const auto Updates=State->Segment.snapshot();
         if(Updates.empty()||Updates.size()>256)return {};
         J Root=Obj();
