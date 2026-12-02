@@ -7,6 +7,7 @@
 #include "Chaos/SimCallbackObject.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "CompletedStepLifecycle.h"
+#include "GP020NativeForceContactProbe.h"
 #include "GP020MeasurementLibrary.h"
 #include "CoreGlobals.h"
 #include "UObject/ObjectKey.h"
@@ -31,6 +32,7 @@
 namespace GP020NativeClock
 {
 namespace CS = gp020::completed_step;
+namespace FC = gp020::force_contact;
 using Solver = Chaos::FPBDRigidsSolver;
 using Proxy = Chaos::FSingleParticlePhysicsProxy;
 
@@ -46,8 +48,9 @@ struct FPin
     bool OwnerValidated = false; // only set after independent locked GT BI/owner validation
 };
 
-CS::Body ReadBodyPT(Solver& S, const FPin& Pin)
+CS::Body ReadBodyPT(Solver& S, const FPin& Pin,const Chaos::FPBDRigidParticleHandle** Resolved=nullptr)
 {
+    if(Resolved)*Resolved=nullptr;
     CS::Body Out;
     if (Pin.Index.Idx < 0 || !Pin.Address || !Pin.Object ||
         !Pin.Incarnation.IsValid() || !Pin.Token || !Pin.OwnerValidated) return Out;
@@ -74,6 +77,7 @@ CS::Body ReadBodyPT(Solver& S, const FPin& Pin)
     Out.disabled = false;
     Out.v = {double(V.X), double(V.Y), double(V.Z)};
     Out.w = {double(W.X), double(W.Y), double(W.Z)};
+    if(Resolved&&CS::validBody(Out,Pin.Token))*Resolved=Rigid;
     return Out;
 }
 
@@ -93,6 +97,13 @@ CS::Settings ReadSettingsPT(const Solver& S)
     return Out;
 }
 
+struct FStepWitness
+{
+    int32 Frame=INDEX_NONE;
+    std::array<FC::IntegrationInput,2> Pre{},Post{};
+    FC::PostSolveSnapshot Contact{};
+};
+
 struct FState
 {
     Solver* Expected; // compared, never used after teardown
@@ -103,6 +114,11 @@ struct FState
     const FName StatName; // construct on GT, not callback
     std::atomic<bool> Destroyed{false};
     std::atomic<bool> Teardown{false};
+    // Same recorder/window and exact completed index, not a second solver
+    // or an independent clock. All storage allocated before attachment.
+    std::array<FStepWitness,256> Witness{};
+    std::size_t WitnessCompleted=0;
+    std::atomic_flag WitnessWriter=ATOMIC_FLAG_INIT;
 
     FState(Solver* S, FPin R, FPin P, CS::Binding B, FName Name, std::size_t Target)
         : Expected(S), Rod(MoveTemp(R)), Payload(MoveTemp(P)), Binding(B),
@@ -111,10 +127,41 @@ struct FState
 
     void Invalidate() { Segment.invalidate(); }
 
+    void RecordWitnessPT(Solver& S,const CS::Event& E)
+    {
+        if(WitnessCompleted>=Witness.size()){Invalidate();return;}
+        auto& Row=Witness[WitnessCompleted];
+        if(E.phase==CS::Phase::PreSimulate){Row.Frame=E.frame;return;}
+        if(E.phase==CS::Phase::PostAdvance){++WitnessCompleted;return;}
+        if(E.phase!=CS::Phase::PreIntegrate&&E.phase!=CS::Phase::PostIntegrate&&E.phase!=CS::Phase::PostSolve)return;
+        if(E.frame!=Row.Frame){Invalidate();return;}
+        const Chaos::FPBDRigidParticleHandle* R=nullptr,*P=nullptr;
+        const auto RBody=ReadBodyPT(S,Rod,&R), PBody=ReadBodyPT(S,Payload,&P);
+        if(E.phase==CS::Phase::PostSolve)
+        {
+            if(R&&P&&R!=P&&CS::validBody(RBody,Rod.Token)&&CS::validBody(PBody,Payload.Token))
+            {
+                Row.Contact=GP020NativeForceContact::ReadPostSolvePT(S,R,P);
+                // The exact incarnation-checked native resolver above, not
+                // the standalone helper, establishes target pin provenance.
+                Row.Contact.originalPinsVerified=Row.Contact.frame==E.frame&&Row.Contact.allocatorEpoch>=0;
+            }
+            return;
+        }
+        const auto Phase=E.phase==CS::Phase::PreIntegrate?FC::Phase::PreIntegrate:FC::Phase::PostIntegrate;
+        auto& Inputs=Phase==FC::Phase::PreIntegrate?Row.Pre:Row.Post;
+        if(R)Inputs[0]=GP020NativeForceContact::ReadIntegrationPT(*R,Rod.Token,E.frame,Phase);
+        if(P)Inputs[1]=GP020NativeForceContact::ReadIntegrationPT(*P,Payload.Token,E.frame,Phase);
+    }
+
     // Only callable inside the six exact native solver phases. No UObject,
     // logging, allocation, waiting or engine setting mutation here.
     void OnPhase(Solver* Actual, CS::Phase Phase, double Dt)
     {
+        // Serialize the entire native callback body, including sidecar writes.
+        // Concurrent producer is a sticky failure, never a competing writer.
+        if(WitnessWriter.test_and_set(std::memory_order_acquire)){Invalidate();return;}
+        struct FGuard {std::atomic_flag& Flag;~FGuard(){Flag.clear(std::memory_order_release);}} Guard{WitnessWriter};
         if (Teardown.load(std::memory_order_acquire) ||
             !Actual || Actual != Expected ||
             Threading == CS::Threading::Unknown || ReadSettingsPT(*Actual).threading != Threading ||
@@ -146,7 +193,9 @@ struct FState
         E.resim = static_cast<const Chaos::FPhysicsSolverBase&>(*Actual).IsResimming();
         if (Phase == CS::Phase::PreBuffer || Phase == CS::Phase::PostAdvance)
             E.bodies = {ReadBodyPT(*Actual, Rod), ReadBodyPT(*Actual, Payload)};
-        (void)Segment.observe(E);
+        // Only an accepted event in the existing fixed recording window
+        // contributes to the same-index force/contact sidecar.
+        if(Segment.observe(E))RecordWitnessPT(*Actual,E);
     }
 
     void OnTeardown()
@@ -332,6 +381,7 @@ class FBoundarySession final
     bool bObserverEverRegistered = false;
     bool bTeardownEverInstalled = false;
     bool bDetachAttempted = false;
+    bool bTeardownRemovalAttempted = false;
 
     bool SafeRemovalBoundary(FPhysScene_Chaos* Scene) const
     {
@@ -409,13 +459,14 @@ class FBoundarySession final
     }
     void FinishDetachAtBoundary(Solver& S)
     {
-        if(!bDetachAttempted || bRemovalComplete || Boundaries<=DetachBoundary ||
+        if(!bDetachAttempted || bTeardownRemovalAttempted || bRemovalComplete || Boundaries<=DetachBoundary ||
            (bObserverEverRegistered&&!State->Destroyed.load(std::memory_order_acquire)))return;
         // For successful export, require a later natural advanced frame.
         // An aborted session with no registered observer may release resources
         // at a later quiescent boundary without claiming an integrated step.
         const bool bAdvanced=S.GetCurrentFrame()>DetachFrame;
         if(!bAdvanced&&!State->Segment.failed())return;
+        bTeardownRemovalAttempted=true;
         const bool bHadTeardown=TeardownHandle.IsValid();
         const bool bTeardown=bHadTeardown&&S.RemoveTeardownCallback(TeardownHandle);
         if(bTeardown)TeardownHandle.Reset();
@@ -529,6 +580,43 @@ FString ReceiptToken(TCHAR Prefix,uint64 Id)
 }
 constexpr const TCHAR* Phases[]={TEXT("PRE_SIMULATE"),TEXT("PRE_INTEGRATE"),
     TEXT("POST_INTEGRATE"),TEXT("POST_SOLVE"),TEXT("PRE_BUFFER"),TEXT("POST_ADVANCE")};
+J InputJson(const FC::IntegrationInput& X,const TCHAR* Role)
+{
+    J V=Obj();V->SetStringField(TEXT("role"),Role);V->SetBoolField(TEXT("valid"),X.valid);
+    if(!X.valid)return V; // never manufacture zero values on missing input
+    V->SetStringField(TEXT("body_token"),ReceiptToken(TEXT('b'),X.token));
+    V->SetNumberField(TEXT("frame"),X.frame);
+    V->SetStringField(TEXT("phase"),X.phase==FC::Phase::PreIntegrate?TEXT("PRE_INTEGRATE"):TEXT("POST_INTEGRATE"));
+    Vec(V,TEXT("v_cm_s"),X.v);Vec(V,TEXT("w_rad_s"),X.w);
+    if(X.phase==FC::Phase::PostIntegrate){Vec(V,TEXT("saved_pre_v_cm_s"),X.savedV);Vec(V,TEXT("saved_pre_w_rad_s"),X.savedW);}
+    Vec(V,TEXT("acceleration_cm_s2"),X.acceleration);Vec(V,TEXT("angular_acceleration_rad_s2"),X.angularAcceleration);
+    Vec(V,TEXT("linear_impulse_velocity_cm_s"),X.linearImpulseVelocity);Vec(V,TEXT("angular_impulse_velocity_rad_s"),X.angularImpulseVelocity);
+    V->SetNumberField(TEXT("linear_drag"),X.linearDrag);V->SetNumberField(TEXT("angular_drag"),X.angularDrag);
+    V->SetNumberField(TEXT("max_linear_speed_sq"),X.maxLinearSpeedSq);V->SetNumberField(TEXT("max_angular_speed_sq"),X.maxAngularSpeedSq);
+    V->SetBoolField(TEXT("gravity_enabled"),X.gravity);V->SetBoolField(TEXT("gyro_enabled"),X.gyro);
+    return V;
+}
+J ListJson(const FC::ListSummary& L)
+{
+    J V=Obj();V->SetNumberField(TEXT("expected_slots"),L.expected);V->SetNumberField(TEXT("visited_slots"),L.visited);
+    V->SetNumberField(TEXT("null_slots"),L.nullSlots);V->SetNumberField(TEXT("invalid_slots"),L.invalidSlots);
+    V->SetNumberField(TEXT("rod_foreign"),L.rodForeign);V->SetNumberField(TEXT("payload_foreign"),L.payloadForeign);
+    V->SetNumberField(TEXT("rod_payload"),L.rodPayload);V->SetNumberField(TEXT("other"),L.other);
+    V->SetNumberField(TEXT("enabled_target_entries"),L.enabledTargetEntries);V->SetNumberField(TEXT("active_target_points"),L.activeTargetPoints);
+    V->SetNumberField(TEXT("max_target_raw_component"),L.maxTargetRawComponent);
+    V->SetBoolField(TEXT("overflow"),L.overflow);V->SetBoolField(TEXT("complete_view"),L.completeView());return V;
+}
+J ContactJson(const FC::PostSolveSnapshot& C)
+{
+    J V=Obj();V->SetBoolField(TEXT("original_pins_verified"),C.originalPinsVerified);
+    V->SetBoolField(TEXT("complete_views"),C.completeViews());V->SetBoolField(TEXT("isolation_proven"),false);
+    if(C.originalPinsVerified)
+    {
+        V->SetNumberField(TEXT("frame"),C.frame);V->SetNumberField(TEXT("allocator_epoch"),C.allocatorEpoch);
+        V->SetObjectField(TEXT("ordinary"),ListJson(C.ordinary));V->SetObjectField(TEXT("ccd"),ListJson(C.ccd));
+    }
+    return V;
+}
 }
 
 // A GT owner is retained by its future module/fixture controller until
@@ -705,7 +793,8 @@ public:
         if(!IsInGameThread()||!bHooksRemoved||!bExportEligible||bPacketTaken||
            !Session||!State||!World.IsValid()||World->bIsTearingDown||!Session->CanExportGT(LiveScene()))return {};
         const auto Updates=State->Segment.snapshot();
-        if(Updates.empty()||Updates.size()>256)return {};
+        if(Updates.empty()||Updates.size()>256||State->WitnessCompleted!=Updates.size())return {};
+        for(std::size_t I=0;I<Updates.size();++I)if(State->Witness[I].Frame!=Updates[I].events[0].frame)return {};
         J Root=Obj();
         Root->SetStringField(TEXT("schema"),TEXT("GP020.CompletedStepReview.v1"));
         Root->SetNumberField(TEXT("engine_cl"),56057345);
@@ -728,7 +817,10 @@ public:
         Root->SetBoolField(TEXT("solver_delegates_detached"),true);
         Root->SetBoolField(TEXT("callback_destroyed"),true);
         Root->SetNumberField(TEXT("recorded_updates"),double(Updates.size()));
-        A Rows;
+        A Rows,WitnessRows;
+        Root->SetStringField(TEXT("force_contact_schema"),TEXT("GP020.ForceContactWitness.v1"));
+        Root->SetBoolField(TEXT("contact_absence_proven"),false);
+        Root->SetBoolField(TEXT("force_writer_closure_proven"),false);
         for(const auto& U:Updates)
         {
             J Row=Obj();Row->SetNumberField(TEXT("sequence"),U.sequence);
@@ -766,8 +858,14 @@ public:
                 Events.Add(O(V));
             }
             Row->SetArrayField(TEXT("events"),Events);Rows.Add(O(Row));
+            const auto& W=State->Witness[U.sequence];J WR=Obj();
+            WR->SetNumberField(TEXT("sequence"),U.sequence);WR->SetNumberField(TEXT("frame"),W.Frame);
+            WR->SetArrayField(TEXT("pre_integrate"),{O(InputJson(W.Pre[0],TEXT("rod"))),O(InputJson(W.Pre[1],TEXT("payload")))});
+            WR->SetArrayField(TEXT("post_integrate"),{O(InputJson(W.Post[0],TEXT("rod"))),O(InputJson(W.Post[1],TEXT("payload")))});
+            WR->SetObjectField(TEXT("post_solve"),ContactJson(W.Contact));WitnessRows.Add(O(WR));
         }
         Root->SetArrayField(TEXT("updates"),Rows);
+        Root->SetArrayField(TEXT("force_contact_witness"),WitnessRows);
         FString Out;
         auto Writer=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
         if(!FJsonSerializer::Serialize(Root,Writer)||FTCHARToUTF8(*Out).Length()>4*1024*1024)return {};
