@@ -1,12 +1,14 @@
 // GP020 source/link probe only. Not staged into the live diagnostic plugin.
 // Source candidate for future isolated native M0 clock observation.
-// Internal fixture owner and packet exporter; no public runtime entry point,
-// command, UFUNCTION or module startup integration. Review/build candidate only.
+// Explicit-call diagnostic fixture controller, review/build candidate only.
+// This newer source is NOT the immutable pending CLOCKRIG R02 package.
 #include "CoreMinimal.h"
 #include "PBDRigidsSolver.h"
 #include "Chaos/SimCallbackObject.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "CompletedStepLifecycle.h"
+#include "GP020NativeClockControl.h"
+#include "Misc/CoreDelegates.h"
 #include "GP020NativeForceContactProbe.h"
 #include "GP020MeasurementLibrary.h"
 #include "CoreGlobals.h"
@@ -873,4 +875,122 @@ public:
         return Out;
     }
 };
+
+namespace
+{
+FString ControlStatus(const TCHAR* Status,bool bClosed,bool bDestroyedWorld=false)
+{
+    J R=Obj();
+    R->SetStringField(TEXT("schema"),TEXT("GP020.ClockControl.v1"));
+    R->SetStringField(TEXT("status"),Status);
+    R->SetBoolField(TEXT("closed"),bClosed);
+    R->SetBoolField(TEXT("destroyed_world_closure"),bDestroyedWorld);
+    R->SetBoolField(TEXT("admission"),false);R->SetBoolField(TEXT("force_free_proven"),false);
+    FString Out;auto Writer=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+    FJsonSerializer::Serialize(R,Writer);return Out;
+}
+bool ExplicitControlIdentity(const FString& Run,const FString& Nonce)
+{
+    if(!IsInGameThread()||IsGarbageCollecting()||!Token(Run)||!Token(Nonce)||
+       !FParse::Param(FCommandLine::Get(),TEXT("GP020Measurement"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("GP020MeasurementClock")))return false;
+    FString R,N;
+    return FParse::Value(FCommandLine::Get(),TEXT("GP020MeasurementRun="),R)&&
+           FParse::Value(FCommandLine::Get(),TEXT("GP020MeasurementNonce="),N)&&R==Run&&N==Nonce;
+}
+}
+class FClockControl final : public IClockControl, public TSharedFromThis<FClockControl,ESPMode::ThreadSafe>
+{
+    TSharedPtr<FClockSessionOwner,ESPMode::ThreadSafe> Owner;
+    FString Run,Nonce,Packet;
+    FDelegateHandle EndFrameHook,PreExitHook;
+    bool bAttempted=false,bClosed=false,bDelivered=false,bEnding=false,bStartAccepted=false;
+    bool bHookRemovalFailed=false;
+    bool Matches(const FString& R,const FString& N) const
+    {return ExplicitControlIdentity(R,N)&&bAttempted&&R==Run&&N==Nonce;}
+    void TickGT()
+    {
+        if(!IsInGameThread()||IsGarbageCollecting()||!Owner||bClosed)return;
+        if(!Owner->PollClosedGT())return;
+        bClosed=true;
+        if(!bEnding&&bStartAccepted)Packet=Owner->TakePacketGT();
+    }
+    void EngineEndingGT()
+    {
+        if(!IsInGameThread())return;
+        bEnding=true;
+        if(Owner&&!bClosed)Owner->AbortGT();
+    }
+    // Never call from these hooks' own broadcast. The natural end-frame
+    // hook may mark closure; explicit poll/shutdown acknowledges removal.
+    bool RemoveControlHooksGT()
+    {
+        if(!IsInGameThread()||bHookRemovalFailed)return false;
+        const bool E=!EndFrameHook.IsValid()||FCoreDelegates::OnEndFrame.Remove(EndFrameHook);
+        const bool P=!PreExitHook.IsValid()||FCoreDelegates::OnEnginePreExit.Remove(PreExitHook);
+        if(E)EndFrameHook.Reset();
+        if(P)PreExitHook.Reset();
+        bHookRemovalFailed=!E||!P;
+        return !bHookRemovalFailed;
+    }
+public:
+    FString Start(AActor* Pendulum,AActor* Payload,int32 Target,const FString& R,const FString& N) override
+    {
+        if(!ExplicitControlIdentity(R,N)||bEnding||bAttempted||Target<1||Target>256)
+            return ControlStatus(TEXT("START_DENIED"),false);
+        bAttempted=true;Run=R;Nonce=N;
+        Owner=MakeShared<FClockSessionOwner,ESPMode::ThreadSafe>();
+        // Fixed receipt-local IDs; the independent tester must declare s1,
+        // b2, b3 in its expectation before seeing the native packet.
+        bStartAccepted=Owner->StartGT(Pendulum,Payload,CS::Binding{1,2,3},std::size_t(Target));
+        if(!Owner->HasNativeSessionGT())
+        {
+            Owner.Reset();bClosed=true;
+            return ControlStatus(TEXT("START_DENIED_NO_NATIVE_SESSION"),true);
+        }
+        TWeakPtr<FClockControl,ESPMode::ThreadSafe> Weak=AsShared();
+        EndFrameHook=FCoreDelegates::OnEndFrame.AddLambda([Weak]()
+        {if(auto Self=Weak.Pin())Self->TickGT();});
+        PreExitHook=FCoreDelegates::OnEnginePreExit.AddLambda([Weak]()
+        {if(auto Self=Weak.Pin())Self->EngineEndingGT();});
+        if(!EndFrameHook.IsValid()||!PreExitHook.IsValid())
+        {bStartAccepted=false;Owner->AbortGT();}
+        // A partially attached owner is retained and cannot be restarted.
+        return ControlStatus(bStartAccepted?TEXT("START_ACCEPTED_PENDING"):TEXT("START_FAILED_CLEANUP_PENDING"),false);
+    }
+    FString Poll(const FString& R,const FString& N) override
+    {
+        if(!Matches(R,N))return ControlStatus(TEXT("POLL_DENIED"),false);
+        TickGT();
+        if(!bClosed)return ControlStatus(bEnding?TEXT("ABORT_CLEANUP_PENDING"):TEXT("OBSERVATION_OR_CLEANUP_PENDING"),false);
+        if(!RemoveControlHooksGT())return ControlStatus(TEXT("CONTROL_HOOK_REMOVAL_UNVERIFIED"),false);
+        if(!Packet.IsEmpty()&&!bDelivered&&!bEnding)
+        {
+            bDelivered=true;return MoveTemp(Packet);
+        }
+        return ControlStatus(bDelivered?TEXT("PACKET_ALREADY_TAKEN"):TEXT("CLOSED_WITHOUT_PACKET"),true,
+            Owner&&Owner->DestroyedWorldClosureGT());
+    }
+    FString Abort(const FString& R,const FString& N) override
+    {
+        if(!Matches(R,N))return ControlStatus(TEXT("ABORT_DENIED"),false);
+        bEnding=true;Packet.Reset();
+        if(Owner&&!bClosed)Owner->AbortGT();
+        return Poll(R,N);
+    }
+    bool ShutdownGT() override
+    {
+        if(!IsInGameThread())return false;
+        // Late module shutdown may follow UObject/physics shutdown: do not
+        // dereference the world, wait, force a tick or claim missing closure.
+        const bool Closed=!Owner||bClosed;
+        if(!Closed&&Owner)Owner->AbortGT(); // atomic invalidation, no UObject access
+        const bool Hooks=RemoveControlHooksGT();
+        return Closed&&Hooks;
+    }
+};
+TSharedRef<IClockControl,ESPMode::ThreadSafe> MakeClockControl()
+{
+    return MakeShared<FClockControl,ESPMode::ThreadSafe>();
+}
 }

@@ -8,7 +8,7 @@
 class AActor;
 class USkeletalMeshComponent;
 
-// Explicit-call, editor-only candidate. No persistent observer or mutation.
+// Explicit-call, editor-only candidate. No automatic observer or physical mutation.
 UCLASS()
 class GP020MEASUREMENT_API UGP020MeasurementLibrary final : public UBlueprintFunctionLibrary
 {
@@ -18,6 +18,15 @@ public:
     static FString CapturePendulum(AActor* Pendulum, AActor* Payload);
     UFUNCTION(BlueprintCallable, Category="GP020|Diagnostic")
     static FString CaptureRig(USkeletalMeshComponent* Mesh);
+    // Explicit, one-shot passive M0 diagnostic only, additionally guarded
+    // by the exact command-line run/nonce, neutral fixture and clock opt-in.
+    // No action, input, force injection or automatic startup.
+    UFUNCTION(BlueprintCallable, Category="GP020|Diagnostic")
+    static FString StartPendulumClockObservation(AActor* Pendulum, AActor* Payload, int32 Target, const FString& Run, const FString& Nonce);
+    UFUNCTION(BlueprintCallable, Category="GP020|Diagnostic")
+    static FString PollPendulumClockObservation(const FString& Run, const FString& Nonce);
+    UFUNCTION(BlueprintCallable, Category="GP020|Diagnostic")
+    static FString AbortPendulumClockObservation(const FString& Run, const FString& Nonce);
 };
 
 
