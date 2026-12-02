@@ -97,17 +97,23 @@ static DriveResult trial(int role,bool drive){
     DriveResult out;out.frame=h.w.tick();out.hash=h.w.stateHash();
     out.startLocalX=capsuleLocal().x;
     const float r0=relative();
+    // Measured prior r0 approximately -sign*177 cm/s. A -sign*250
+    // target intentionally reverses the initial velocity error relative to
+    // zero; this is a discriminating experiment for saturation, not tuning.
+    const float target=drive?-sign*250.f:0.f;
+    check("initial driven and neutral target errors have opposing signs",
+        -sign*r0>120.f&&-sign*r0<230.f&&(-sign*250.f-r0)*(-r0)<0.f);
     for(int i=1;i<=6;++i){
         // Bounded ordinary relative drive; no transform write, no new force
         // source, no adding the support point velocity to the input.
-        tick(drive?-sign*100.f:0.f,0,drive);
+        tick(target,0,drive);
         const auto g=h.w.ground(who);
         if(g.support==bob&&g.nz>=.7f&&g.normalImpulse>0)++out.supported;
         if(i==1){out.firstRelative=relative();out.firstRelativeDelta=out.firstRelative-r0;out.firstBob=h.w.pose(bob);}
     }
     out.endLocalX=capsuleLocal().x;
     std::cout<<"H_RIDE_DRIVE role="<<role<<" input_drive="<<drive<<" start_frame="<<out.frame
-        <<" start_rel_cmps="<<r0<<" first_rel_cmps="<<out.firstRelative
+        <<" start_rel_cmps="<<r0<<" target_cmps="<<target<<" first_rel_cmps="<<out.firstRelative
         <<" support_ticks="<<out.supported<<" local_dx_cm="<<out.endLocalX-out.startLocalX<<std::endl;
     return out;
 }
