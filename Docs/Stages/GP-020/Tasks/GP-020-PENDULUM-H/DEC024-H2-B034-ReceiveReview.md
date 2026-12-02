@@ -29,3 +29,6 @@ Current Tester Active B036 CP99 native20/20 PASS per actual report, R05 same exi
 
 ## Final both-OS proof and runtime status
 Corrected exact bf9e66a65525b4df2511af8165b59c86eb96623c Actions46804292432 SUCCESS, Windows143198282595 and Linux143198282761 actual logs each 13/13, 32 actual receipts. Windows median capture3524.2us, fresh derive+match3478.8us, exact lease reuse+match0.9us. Linux3178.18/3157.07/0.471us. Initial f6ef274a run46804247956 both jobs failed compile; retained. No lowered gates. The isolated repeated proof costs roughly 3.2–3.5ms per call in these portable measurements. No native optimization yet, actual end-to-end benefit unknown. D9 may integrate exact immutable proof reuse in common owner only, no R05 modifications. R05 B036 actual native20/20 PASS, same guarded observation-only delta; B03 WAIVED_CHANGED_RISK by independent Tester byte-reconstruction review19100 (not new NP3 execution), B037 actual attached diagnostic supervisor8256 RUNNING per Active, exclusive Tester. Await actual terminal readiness/debt/proxy evidence; no unchanged repeat or independent H slot. CONTINUE_REQUIRED response safety budget. 
+
+## B037 causal result
+See DEC025-H2-B037-ReadinessReview.md, actual readiness/debt blockage, CP102 exact first causal field-packing candidate. Preserve prior source proof costs as separate D9 optimization, not mixed into CP102.
