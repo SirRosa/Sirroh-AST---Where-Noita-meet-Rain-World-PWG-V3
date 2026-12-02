@@ -114,7 +114,7 @@ static Exit trial(int role,bool jump){
     check("exit starts from sustained real support",g0.support==bob&&g0.normalImpulse>0&&streak==15);
     Exit out;out.frame=h.w.tick();out.hash=h.w.stateHash();
     out.startZ=initial.p.z;out.startVz=initial.v.z;out.maxVz=initial.v.z;
-    const auto local=b2Body_GetLocalPoint(h.w.nativeBody(bob),meters(g0.point));
+    const auto supportLocal=b2Body_GetLocalPoint(h.w.nativeBody(bob),meters(g0.point));
     std::cout<<"H_RIDE_EXIT_START role="<<role<<" input_jump="<<jump
         <<" frame="<<out.frame<<" pawn_z_cm="<<out.startZ<<" pawn_vz_cmps="<<out.startVz
         <<" support_vz_cmps="<<g0.pointVelocity.z<<" support_nz="<<g0.nz<<std::endl;
@@ -127,7 +127,7 @@ static Exit trial(int role,bool jump){
         out.peakRise=std::max(out.peakRise,q.p.z-out.startZ);
         if(i==1){
             out.firstVz=q.v.z;out.firstBob=body;
-            const auto bp=b2Body_GetWorldPoint(h.w.nativeBody(bob),local);
+            const auto bp=b2Body_GetWorldPoint(h.w.nativeBody(bob),supportLocal);
             out.firstRelativeVz=q.v.z-cm(b2Body_GetWorldPointVelocity(h.w.nativeBody(bob),bp)).z;
         }
         if(g.support==bob)++out.supportTicks;
