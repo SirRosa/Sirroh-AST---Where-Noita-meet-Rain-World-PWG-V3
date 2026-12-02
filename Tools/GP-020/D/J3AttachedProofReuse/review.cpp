@@ -108,6 +108,24 @@ int main(){try{
     h.runtime->stop();
     check("stopped owner cannot emit cached receipt",!h.runtime->healthy()&&!h.runtime->captureSelected(rr,257,roster));
     check("separate healthy owner unaffected by stop",foreign.runtime->healthy()&&foreign.runtime->captureSelected(foreign.registry(),257,roster));
+    // Deliberate invalid native state in a disposable portable world ONLY.
+    // The immutable canonical lease has not changed; the actual current
+    // native segment has. Verify per-receipt native validation is not cached.
+    const auto foreignLease=foreign.runtime->bundle()->bound;
+    const auto* foreignContract=foreign.runtime->selectedAttached();
+    const auto anchor=foreign.w.nativeBody(foreignContract->binding.anchorFeature);
+    check("actual terrain anchor body and lease valid before negative control",
+          b2Body_IsValid(anchor)&&foreign.w.bindingValid(foreignContract->binding.anchorFeature));
+    const auto p0=b2Body_GetPosition(anchor);const auto q0=b2Body_GetRotation(anchor);
+    b2Body_SetTransform(anchor,{p0.x+.02f,p0.y},q0);
+    check("real native segment displaced under unchanged immutable canonical lease",
+          foreign.runtime->bundle()->bound==foreignLease&&
+          std::abs(b2Body_GetPosition(anchor).x-p0.x)>.01f);
+    check("cached proof refuses changed actual native geometry",
+          !foreign.runtime->captureSelected(foreign.registry(),257,roster)&&
+          !fresh(foreign,foreign.registry(),257,roster,*foreignContract));
+    foreign.runtime->stop(); // never advance this deliberately invalid world
+    check("invalid disposable owner stopped without another tick",!foreign.runtime->healthy());
     Fixture legacy;check("legacy owner path unchanged",legacy.init(500)&&legacy.packet()&&wire::encode(*legacy.packet(),P::Legacy));
     std::cout<<"CP103_RECEIPT_COST samples="<<newTimes.size()<<" full_fresh_median_us="<<median(oldTimes)
         <<" candidate_median_us="<<median(newTimes)<<std::endl;
