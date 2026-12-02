@@ -1,3 +1,6 @@
+## Tester03 — B043 live supervisor
+- Actual B043 NP5 supervisor PID 11716 launched with independently reviewed B042 SHA. Archive `20261202-TESTER03-B043-CP105AttachedMP`. Exclusive UE/build slot held until verified terminal restore. No NP5 result yet; inspect supervisor and actual run evidence first on resume.
+
 ## Tester03 — B042 NP3 PASS / B043 admission
 - B042 actual MP exit 0; host/client exit 0; restore C66/SAVE3/SHARED6/meta705 and census EMPTY. Independent review exit 0, SHA `519c2e54fe883486016c6d71a53a62e8c04bc8f387043edf2eb9fe8648cc7ea0`. 75 actual NP3 656B deserializations, aligned frame 474, raw ordinary tx1 394508B/25 parts, host 1100 and client 82 forward commits. No repeat required. Source/DLL identical to B041.
 - B043 attached NP5 admitted on the same retained DLL, exclusive runtime only; wrapper `run_attached.py` requires exact independent B042 review SHA. RIG harness copies `_t03.py` prepared, source-grounded asset precedence fallback; syntax PASS (PID5244 exit0). Batch SHA5257d9f5945c811744103c2870be43ede5f6336c43a3cd22aa113bd25f4b161d; control fc30c57828930f138e8b42ac95878ff93239b30b28383e16420865702cf83bc9; positive 552e6e7868dfd6a5420740767de1180a460fb1752150abc5734eb8170f43dd7b. No original implementation edits, no duplicate build or map creation; RIG runtime still pending.
