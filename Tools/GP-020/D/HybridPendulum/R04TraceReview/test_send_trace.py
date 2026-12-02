@@ -61,6 +61,22 @@ class SendTrace(unittest.TestCase):
     def test_existing_compact_evidence_precedence(self):
         h="LogPWGv3Physics2D: Display: J3H_NP_ARCHIVE loading=0 epoch=9 frame=15 geometry=1 own=2 raw=1286 packed=701 codec=1"
         self.assertEqual(result(h)["send_trace"]["region"],"NO_CLIENT_LOAD")
+    def test_seedless_and_current_client_views_preserved(self):
+        def view(sample,role,seed,protocol,epoch,own,raw,frame,types):
+            return (f"LogGP020C: Display: J3H_NP_VIEW sample={sample} role={role} remote=3 player=257 kind=pending view=514 last=514 "
+                    f"count={len(types.split(','))} types={types} seed={seed} protocol={protocol} epoch={epoch} frame={frame} own={own} raw={raw}")
+        h=view(1,3,1,5,9,2,1286,15,"MoverDefaultSyncState,PWGv3D32SyncState")
+        c="\n".join((view(1,2,0,-1,-1,-1,-1,-1,"MoverDefaultSyncState"),
+                      view(2,2,1,5,9,2,1286,15,"MoverDefaultSyncState,PWGv3D32SyncState"),
+                      view(3,2,1,5,8,2,1286,15,"MoverDefaultSyncState,PWGv3D32SyncState"),
+                      view(4,1,1,5,9,2,1286,15,"MoverDefaultSyncState,PWGv3D32SyncState")))
+        r=result(h,c)["send_trace"]
+        self.assertEqual(len(r["host"]["selected_views"]),1)
+        self.assertEqual([x["seed"] for x in r["client"]["selected_views"]],[0,1,1])
+        self.assertEqual([x["selected_current_profile"] for x in r["client"]["selected_views"]],[False,True,False])
+    def test_signed_native_offset(self):
+        r=result(output(),tick(pending=700,offset=-180))["send_trace"]
+        self.assertTrue(r["both_headers_below_first_output_within_samples"])
     def test_opt_in_only(self):
         self.assertIsNone(result(trace("enter")+" seq=1",enabled=False)["send_trace"])
 if __name__=="__main__":unittest.main(verbosity=2)

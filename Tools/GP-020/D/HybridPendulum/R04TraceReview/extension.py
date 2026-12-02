@@ -69,21 +69,33 @@ def send_trace_inventory(H, C, epoch, client_player, client_key, origin, final_f
             outputs.append({"line":line,"frame":f,"native":native,"raw":integer(d,"raw",1),
                             "count":count,"types":types})
         views=[]
+        expected_role=3 if side=="host" else 2
         for line,d in e.get("J3H_NP_VIEW",[]):
-            if (integer(d,"player",-1)!=client_player or integer(d,"role")!=3 or
-                flag(d,"seed")!=1 or integer(d,"protocol",-1)!=5 or integer(d,"epoch",-1)!=epoch or
-                integer(d,"own",-1)!=client_key):continue
+            if integer(d,"player",-1)!=client_player or integer(d,"role")!=expected_role:continue
             kind=d.get("kind")
             require(kind in ("cached","pending","presentation"),"unexpected view kind")
-            views.append({"line":line,"sample":integer(d,"sample",1),"kind":kind,
-                          "frame":integer(d,"frame",1),"view":integer(d,"view",-1),
-                          "raw":integer(d,"raw",1)})
+            sample=integer(d,"sample",1);require(sample<=160,"trace view sample bound")
+            seed=flag(d,"seed");protocol=integer(d,"protocol",-1)
+            owner=integer(d,"own",-1);observed_epoch=integer(d,"epoch",-1)
+            frame=integer(d,"frame",-1);raw=integer(d,"raw",-1)
+            count=integer(d,"count");types=d.get("types","").split(",") if count else []
+            require(len(types)==count,"selected view collection/type count mismatch")
+            if seed:
+                require(any(t.endswith("PWGv3D32SyncState") for t in types),"view seed/type mismatch")
+            selected=bool(seed and protocol==5 and observed_epoch==epoch and owner==client_key and frame>0 and raw>0)
+            # Preserve actual role-bound seedless, wrong-epoch and other
+            # protocol views, not just successful typed views.
+            views.append({"line":line,"sample":sample,"kind":kind,
+                          "frame":frame,"view":integer(d,"view",-1),"raw":raw,
+                          "seed":seed,"protocol":protocol,"epoch":observed_epoch,
+                          "own":owner,"count":count,"types":types,
+                          "selected_current_profile":selected})
         ticks=[]
         for line,d in e.get("J3H_NP_TICK",[]):
             if not flag(d,"active"):continue
             sample=integer(d,"sample",1);require(sample<=160,"trace tick sample bound")
             ticks.append({"line":line,"sample":sample,"authority":flag(d,"authority"),
-                          "pending":integer(d,"pending",-1),"offset":integer(d,"offset",-1),
+                          "pending":integer(d,"pending",-1),"offset":integer(d,"offset",-(2**31)),
                           "latest_ap":integer(d,"latest_ap",-1),"latest_sp":integer(d,"latest_sp",-1),
                           "in_total":integer(d,"in_total",-1),"out_total":integer(d,"out_total",-1)})
         return {"role":side,"sampled_calls":inventory,"selected_outputs":outputs,
