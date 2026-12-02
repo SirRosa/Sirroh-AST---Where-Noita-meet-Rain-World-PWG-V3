@@ -32,6 +32,7 @@ jobs:
       planted_leg: ${{ steps.scope.outputs.planted_leg }}
       m0_receipt: ${{ steps.scope.outputs.m0_receipt }}
       m0_pair: ${{ steps.scope.outputs.m0_pair }}
+      m0_bundle: ${{ steps.scope.outputs.m0_bundle }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,6 +78,8 @@ jobs:
           planted_leg = any(p.startswith(prefix+'PlantedLegReview/') for p in paths)
           m0_receipt = any(p.startswith(prefix+'M0ReceiptReview/') for p in paths)
           m0_pair = any(p.startswith(prefix+'M0PairEvidence/') for p in paths)
+          m0_bundle = any(p.startswith(prefix+'M0BundleReview/') for p in paths)
+          if m0_bundle and all(p.startswith(prefix+'M0BundleReview/') or p==workflow for p in paths): native = False
           if m0_pair and all(p.startswith(prefix+'M0PairEvidence/') or p==workflow for p in paths): native = False
           if m0_receipt and all(p.startswith(prefix+'M0ReceiptReview/') or p==workflow for p in paths): native = False
           if planted_leg and all(p.startswith(prefix+'PlantedLegReview/') or p==workflow for p in paths): native = False
@@ -99,7 +102,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\nplanted_leg={str(planted_leg).lower()}\nm0_receipt={str(m0_receipt).lower()}\nm0_pair={str(m0_pair).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\nplanted_leg={str(planted_leg).lower()}\nm0_receipt={str(m0_receipt).lower()}\nm0_pair={str(m0_pair).lower()}\nm0_bundle={str(m0_bundle).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -746,4 +749,27 @@ jobs:
           path: pendulum-b035-pinned
           persist-credentials: false
       - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0PairEvidence/test_pair_evidence.py pendulum-b035-pinned/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py
+
+
+  m0_bundle:
+    needs: classify
+    if: needs.classify.outputs.m0_bundle == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: dbef9fe1e9ed4c414e718f3be8338a2536b224d4
+          path: pendulum-b035-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0BundleReview/test_bundle_review.py pendulum-b035-pinned/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py pendulum-b035-pinned/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp
+
 
