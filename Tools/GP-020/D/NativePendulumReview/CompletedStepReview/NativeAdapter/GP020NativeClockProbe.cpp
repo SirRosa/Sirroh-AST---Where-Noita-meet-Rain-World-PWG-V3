@@ -760,7 +760,7 @@ J ListJson(const FC::ListSummary& L)
     V->SetNumberField(TEXT("max_target_raw_component"),L.maxTargetRawComponent);
     V->SetBoolField(TEXT("overflow"),L.overflow);V->SetBoolField(TEXT("complete_view"),L.completeView());return V;
 }
-J JointJson(const FJointWitness& W)
+J JointJson(const FJointWitness& W,const CS::Binding& Binding,uint64 AnchorToken)
 {
     J Out=Obj();Out->SetBoolField(TEXT("complete_proxy_view"),W.Complete);
     Out->SetNumberField(TEXT("slots"),W.Slots);Out->SetNumberField(TEXT("visited"),W.Visited);
@@ -769,7 +769,7 @@ J JointJson(const FJointWitness& W)
     if(W.Complete)for(std::size_t I=0;I<2;++I)
     {
         const auto& S=W.Rows[I];J V=Obj();V->SetStringField(TEXT("id"),I==0?TEXT("AnchorJoint"):TEXT("PayloadJoint"));
-        V->SetStringField(TEXT("a"),TEXT("b2"));V->SetStringField(TEXT("b"),I==0?TEXT("b4"):TEXT("b3"));
+        V->SetStringField(TEXT("a"),ReceiptToken(TEXT('b'),Binding.rod));V->SetStringField(TEXT("b"),ReceiptToken(TEXT('b'),I==0?AnchorToken:Binding.payload));
         V->SetNumberField(TEXT("frame"),S.Frame);V->SetBoolField(TEXT("enabled"),S.Enabled);
         V->SetBoolField(TEXT("broken"),S.Broken);V->SetBoolField(TEXT("breaking"),S.Breaking);
         V->SetBoolField(TEXT("collision_enabled"),S.CollisionEnabled);V->SetBoolField(TEXT("linear_solver"),S.LinearSolver);
@@ -993,6 +993,7 @@ public:
         A Rows,WitnessRows;
         Root->SetStringField(TEXT("force_contact_schema"),TEXT("GP020.ForceContactWitness.v1"));
         Root->SetStringField(TEXT("joint_witness_schema"),TEXT("GP020.JointPostSolveWitness.v1"));
+        Root->SetStringField(TEXT("anchor_token"),ReceiptToken(TEXT('b'),State->Joints.Anchor.Token));
         Root->SetBoolField(TEXT("contact_absence_proven"),false);
         Root->SetBoolField(TEXT("force_writer_closure_proven"),false);
         for(const auto& U:Updates)
@@ -1037,7 +1038,7 @@ public:
             WR->SetArrayField(TEXT("pre_integrate"),{O(InputJson(W.Pre[0],TEXT("rod"))),O(InputJson(W.Pre[1],TEXT("payload")))});
             WR->SetArrayField(TEXT("post_integrate"),{O(InputJson(W.Post[0],TEXT("rod"))),O(InputJson(W.Post[1],TEXT("payload")))});
             WR->SetObjectField(TEXT("post_solve"),ContactJson(W.Contact));
-            WR->SetObjectField(TEXT("joint_post_solve"),JointJson(W.Joints));WitnessRows.Add(O(WR));
+            WR->SetObjectField(TEXT("joint_post_solve"),JointJson(W.Joints,State->Binding,State->Joints.Anchor.Token));WitnessRows.Add(O(WR));
         }
         Root->SetArrayField(TEXT("updates"),Rows);
         Root->SetArrayField(TEXT("force_contact_witness"),WitnessRows);

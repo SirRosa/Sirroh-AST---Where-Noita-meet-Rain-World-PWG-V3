@@ -145,7 +145,7 @@ def validate(raw,expected):
             "nativeAttestationVerified":False,"forceFreeProven":False,"isolationProven":False,
             "calibratedDamping":None,"admission":False}
 
-def validate_native_packet(raw, expected, target, expected_sha256, *, require_force_contact=False):
+def validate_native_packet(raw, expected, target, expected_sha256, *, require_force_contact=False, expected_anchor_token=None):
     """Check a detached native-format packet against a separately obtained
     target and raw evidence hash. This checks packet consistency, NOT
     authenticity of the native callbacks or independent runtime evidence.
@@ -164,10 +164,11 @@ def validate_native_packet(raw, expected, target, expected_sha256, *, require_fo
     result["nativePacketConsistencyChecked"]=True
     result["rawSha256"]=expected_sha256
     keys=("force_contact_schema","force_contact_witness","contact_absence_proven","force_writer_closure_proven")
-    if require_force_contact or any(k in p for k in keys):
+    joint_present=any(k in p for k in ("joint_witness_schema","anchor_token"))
+    if require_force_contact or joint_present or expected_anchor_token is not None or any(k in p for k in keys):
         require(p.get("control_hooks_detached") is True and p.get("one_shot_controller") is True,
                 "missing actual control hook closure marker")
-        result["forceContactWitness"]=validate_force_contact(p,expected,result["samples"])
+        result["forceContactWitness"]=validate_force_contact(p,expected,result["samples"],expected_anchor_token)
     return result
 
 # Optional only for older clock-only receipts. A new integrated native
@@ -215,19 +216,30 @@ def witness_list(x):
     require(x["complete_view"] is complete,"misclaimed complete contact view")
     return complete,target
 
-def validate_force_contact(p,expected,samples):
+def validate_force_contact(p,expected,samples,expected_anchor_token=None):
     require(p.get("force_contact_schema")==FORCE_SCHEMA and p.get("contact_absence_proven") is False
             and p.get("force_writer_closure_proven") is False,"force/contact scope")
     rows=p.get("force_contact_witness")
     require(type(rows) is list and len(rows)==len(samples),"force/contact must cover exact clock window")
+    joint_present=any(k in p for k in ("joint_witness_schema","anchor_token"))
+    with_joints=joint_present or expected_anchor_token is not None
+    if with_joints:
+        require(token(expected_anchor_token) and expected_anchor_token not in expected["body_tokens"].values()
+                and p.get("anchor_token")==expected_anchor_token and p.get("joint_witness_schema")=="GP020.JointPostSolveWitness.v1",
+                "independent original anchor token and joint schema")
     stats={"observedUpdates":len(rows),"validInputRows":0,"missingInputRows":0,
            "completePostSolveViews":0,"incompletePostSolveViews":0,
            "targetCandidateUpdates":0,"savedPreVelocityMismatchRows":0,
            "contactAbsenceProven":False,"forceWriterClosureProven":False,
            "forceFreeProven":False,"admission":False,"nativeAttestationVerified":False}
+    if with_joints:
+        stats["jointPostSolve"]={"boundPairUpdates":0,"missingPairUpdates":0,"disabledOrBrokenUpdates":0,
+                                "collisionEnabledUpdates":0,"currentStepWriterProven":False}
     for row,sample in zip(rows,samples):
         frame=sample["startFrame"]
-        require(type(row) is dict and set(row)=={"sequence","frame","pre_integrate","post_integrate","post_solve"}
+        keys={"sequence","frame","pre_integrate","post_integrate","post_solve"}
+        if with_joints:keys.add("joint_post_solve")
+        require(type(row) is dict and set(row)==keys
                 and integer(row.get("sequence")) and row["sequence"]==sample["sequence"]
                 and integer(row.get("frame")) and row["frame"]==frame,"force/contact clock association")
         pre=witness_inputs(row["pre_integrate"],"PRE_INTEGRATE",frame,expected["body_tokens"])
@@ -237,6 +249,9 @@ def validate_force_contact(p,expected,samples):
             stats["missingInputRows"]+=int(not x["valid"])+int(not y["valid"])
             if x["valid"] and y["valid"] and (x["v_cm_s"]!=y["saved_pre_v_cm_s"] or x["w_rad_s"]!=y["saved_pre_w_rad_s"]):
                 stats["savedPreVelocityMismatchRows"]+=1
+        if with_joints:
+            j=validate_joint_postsolve(row["joint_post_solve"],frame,expected["body_tokens"],expected_anchor_token)
+            for k,v in j.items():stats["jointPostSolve"][k]+=v
         c=row["post_solve"]
         require(type(c) is dict and type(c.get("original_pins_verified")) is bool and type(c.get("complete_views")) is bool
                 and c.get("isolation_proven") is False,"postsolve witness scope")
@@ -255,3 +270,28 @@ def validate_force_contact(p,expected,samples):
         # guess across the two allocator views.
         stats["targetCandidateUpdates"]+=int(bool(ta or tb))
     return stats
+
+def validate_joint_postsolve(w,frame,ids,anchor):
+    require(type(w) is dict and set(w)=={"complete_proxy_view","slots","visited","current_step_writer_proven","rows"} and
+            type(w["complete_proxy_view"]) is bool and w["current_step_writer_proven"] is False,
+            "joint scope and writer provenance")
+    slots=w["slots"];visited=w["visited"];rows=w["rows"]
+    require(integer(slots) and integer(visited) and visited<=min(slots,4096) and type(rows) is list,
+            "joint proxy view accounting")
+    if slots>4096:require(visited==0,"oversize joint list must not scan prefix")
+    if not w["complete_proxy_view"]:
+        require(not rows,"unbound pair must not fabricate physical rows")
+        return {"boundPairUpdates":0,"missingPairUpdates":1,"disabledOrBrokenUpdates":0,"collisionEnabledUpdates":0}
+    require(2<=slots<=4096 and visited==slots and len(rows)==2,"incomplete original joint proxy pair")
+    bools=("enabled","broken","breaking","collision_enabled","linear_solver")
+    vecs=("linear_solver_result_raw","angular_solver_result_raw")
+    nums=("linear_violation_raw","angular_violation_raw")
+    for x,name,other in zip(rows,("AnchorJoint","PayloadJoint"),(anchor,ids["payload"])):
+        require(type(x) is dict and set(x)=={"id","a","b","frame",*bools,*vecs,*nums} and x["id"]==name
+                and x["a"]==ids["rod"] and x["b"]==other and integer(x["frame"]) and x["frame"]==frame,
+                "ordered exact joint association")
+        require(all(type(x[k]) is bool for k in bools) and all(vector(x[k]) for k in vecs)
+                and all(finite(x[k]) and x[k]>=0 for k in nums),"joint raw result types")
+    return {"boundPairUpdates":1,"missingPairUpdates":0,
+            "disabledOrBrokenUpdates":int(any(not x["enabled"] or x["broken"] or x["breaking"] for x in rows)),
+            "collisionEnabledUpdates":int(any(x["collision_enabled"] for x in rows))}

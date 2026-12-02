@@ -60,6 +60,24 @@ def force_run(p):
     raw=json.dumps(p).encode("utf-8")
     return validate_native_packet(raw,EXPECTED,3,hashlib.sha256(raw).hexdigest(),require_force_contact=True)
 
+
+def joint_packet():
+    p=force_packet()
+    p.update(joint_witness_schema="GP020.JointPostSolveWitness.v1",anchor_token="b4")
+    for w in p["force_contact_witness"]:
+        rows=[]
+        for name,other in (("AnchorJoint","b4"),("PayloadJoint",EXPECTED["body_tokens"]["payload"])):
+            rows.append({"id":name,"a":EXPECTED["body_tokens"]["rod"],"b":other,"frame":w["frame"],
+                         "enabled":True,"broken":False,"breaking":False,"collision_enabled":False,"linear_solver":True,
+                         "linear_solver_result_raw":[10.,0.,2.],"angular_solver_result_raw":[0.,0.,0.],
+                         "linear_violation_raw":0.,"angular_violation_raw":0.})
+        w["joint_post_solve"]={"complete_proxy_view":True,"slots":2,"visited":2,"current_step_writer_proven":False,"rows":rows}
+    return p
+def joint_run(p,anchor="b4"):
+    raw=json.dumps(p).encode("utf-8")
+    return validate_native_packet(raw,EXPECTED,3,hashlib.sha256(raw).hexdigest(),
+                                  require_force_contact=True,expected_anchor_token=anchor)
+
 class TestCompletedStep(unittest.TestCase):
     def test_exact_completed_intervals(self):
         r=run(packet())
@@ -243,4 +261,41 @@ class TestCompletedStep(unittest.TestCase):
         p=force_packet();p["force_contact_witness"][0]["post_integrate"][0]["saved_pre_v_cm_s"]=[999,0,0]
         self.assertEqual(force_run(p)["forceContactWitness"]["savedPreVelocityMismatchRows"],1)
 
+
+    def test_native_joint_pair_raw_only(self):
+        p=joint_packet()
+        r=joint_run(p)["forceContactWitness"]["jointPostSolve"]
+        self.assertEqual(r["boundPairUpdates"],3)
+        self.assertFalse(r["currentStepWriterProven"])
+        p["force_contact_witness"][0]["joint_post_solve"]["rows"][1]["broken"]=True
+        p["force_contact_witness"][1]["joint_post_solve"]["rows"][0]["collision_enabled"]=True
+        r=joint_run(p)["forceContactWitness"]["jointPostSolve"]
+        self.assertEqual(r["disabledOrBrokenUpdates"],1);self.assertEqual(r["collisionEnabledUpdates"],1)
+    def test_native_joint_identity_and_order(self):
+        p=joint_packet()
+        with self.assertRaises(ValueError):joint_run(p,anchor=None)
+        with self.assertRaises(ValueError):joint_run(p,anchor=EXPECTED["body_tokens"]["rod"])
+        with self.assertRaises(ValueError):joint_run(p,anchor="another")
+        for key,val in (("id","Other"),("a","b4"),("b",EXPECTED["body_tokens"]["rod"]),("frame",-1)):
+            p=joint_packet();p["force_contact_witness"][0]["joint_post_solve"]["rows"][0][key]=val
+            with self.assertRaises(ValueError):joint_run(p)
+        p=joint_packet();p["force_contact_witness"][0]["joint_post_solve"]["rows"].reverse()
+        with self.assertRaises(ValueError):joint_run(p)
+    def test_native_joint_unbound_and_overflow(self):
+        p=joint_packet();w=p["force_contact_witness"][0]["joint_post_solve"]
+        w.update(complete_proxy_view=False,slots=4097,visited=0,rows=[])
+        self.assertEqual(joint_run(p)["forceContactWitness"]["jointPostSolve"]["missingPairUpdates"],1)
+        w["visited"]=1
+        with self.assertRaises(ValueError):joint_run(p)
+        p=joint_packet();p["force_contact_witness"][0]["joint_post_solve"]["complete_proxy_view"]=False
+        with self.assertRaises(ValueError):joint_run(p)
+        p=joint_packet();p["force_contact_witness"][0]["joint_post_solve"]["slots"]=3
+        with self.assertRaises(ValueError):joint_run(p)
+    def test_native_joint_no_false_writer_or_partial_window(self):
+        p=joint_packet();p["force_contact_witness"][0]["joint_post_solve"]["current_step_writer_proven"]=True
+        with self.assertRaises(ValueError):joint_run(p)
+        p=joint_packet();p["force_contact_witness"][0].pop("joint_post_solve")
+        with self.assertRaises(ValueError):joint_run(p)
+        p=joint_packet();p["force_contact_witness"][0]["joint_post_solve"]["rows"][0]["linear_solver_result_raw"]=[True,0,0]
+        with self.assertRaises(ValueError):joint_run(p)
 if __name__=="__main__":unittest.main(verbosity=2)
