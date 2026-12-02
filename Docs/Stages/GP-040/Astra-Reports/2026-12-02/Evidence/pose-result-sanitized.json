@@ -1,0 +1,19 @@
+{
+  "reportCreatedOn": "2026.12.02-01.25.15",
+  "succeeded": 1,
+  "succeededWithWarnings": 0,
+  "failed": 0,
+  "notRun": 0,
+  "inProcess": 0,
+  "totalDuration": 0.01675030216574669,
+  "tests": [
+    {
+      "testDisplayName": "OwnedPoseLifecycle",
+      "fullTestPath": "PWGv3.GP040.OwnedPoseLifecycle",
+      "state": "Success",
+      "duration": 0.01675030216574669,
+      "warnings": 0,
+      "errors": 0
+    }
+  ]
+}
