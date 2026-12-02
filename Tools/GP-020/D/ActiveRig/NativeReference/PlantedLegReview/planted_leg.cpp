@@ -82,9 +82,15 @@ static std::optional<Plan> atHeight(const Geometry& g,double dx,double reach){
     const XZ u=minus(knee,hip),v=minus(g.ankle,knee);
     p.angle[1]=float(std::remainder(std::atan2(u.z,u.x)-std::atan2(g.anchors[1].z,g.anchors[1].x),turn));
     p.angle[2]=float(std::remainder(std::atan2(v.z,v.x)-std::atan2(g.anchors[2].z,g.anchors[2].x),turn));
-    p.p[0]=minus(hip,g.anchors[0]);p.p[1]=plus(p.p[0],rot(g.anchors[0],p.angle[0]));
-    p.p[2]=plus(p.p[1],rot(g.anchors[1],p.angle[1]));p.p[3]=plus(p.p[2],rot(g.anchors[2],p.angle[2]));
-    if(std::hypot(p.p[3].x-g.ankle.x,p.p[3].z-g.ankle.z)>.001)return {};
+    // Construct from the planted ankle backwards using the actual pinned
+    // Box2D float rotation. Analytic IK selects angles only; composing
+    // approximate rotations forward cannot displace the stationary sole.
+    p.p[3]=g.ankle;
+    for(int i=2;i>=0;--i)p.p[i]=minus(p.p[i+1],rot(g.anchors[i],p.angle[i]));
+    const double analyticError=std::hypot(double(p.p[1].x)-hip.x,double(p.p[1].z)-hip.z);
+    // Compare the analytical and actual-float geometry, not an allowed
+    // native joint error. Native closure criterion remains .001 cm.
+    if(analyticError>.01){std::cout<<"IK_FLOAT_ERROR_CM "<<analyticError<<"\n";return {};}
     double sum=0;
     for(unsigned i=0;i<4;++i){
         const auto c=plus(p.p[i],rot(g.mass[i].localComCm,p.angle[i]));
@@ -101,7 +107,7 @@ static std::optional<Plan> centered(const Geometry& g,double bend){
     const double reach=std::sqrt(g.l1*g.l1+g.l2*g.l2+2*g.l1*g.l2*std::cos(bend));
     double lo=-reach*.8,hi=reach*.8;
     auto a=atHeight(g,lo,reach),b=atHeight(g,hi,reach);
-    if(!a||!b||a->cx>g.centerX||b->cx<g.centerX)return {};
+    if(!a||!b||a->cx>g.centerX||b->cx<g.centerX){std::cout<<"IK_BRACKET_FAIL "<<bend<<" left="<<(a?a->cx:999)<<" right="<<(b?b->cx:999)<<" target="<<g.centerX<<"\n";return {};}
     std::optional<Plan> p;
     for(int i=0;i<42;++i){
         const double x=(lo+hi)*.5;p=atHeight(g,x,reach);
@@ -109,7 +115,7 @@ static std::optional<Plan> centered(const Geometry& g,double bend){
         if(p->cx<g.centerX)lo=x;else hi=x;
     }
     if(!p||std::abs(p->cx-g.centerX)>.001||p->margin<=0||
-       std::any_of(p->q.begin(),p->q.end(),[](float q){return std::abs(q)>activeTargetLimit;}))return {};
+       std::any_of(p->q.begin(),p->q.end(),[](float q){return std::abs(q)>activeTargetLimit;})){if(p)std::cout<<"IK_CENTER_FAIL "<<bend<<" x="<<p->cx<<" target="<<g.centerX<<" margin="<<p->margin<<" q="<<p->q[0]<<","<<p->q[1]<<","<<p->q[2]<<"\n";return {};}
     return p;
 }
 struct Observation {AggregateMass mass{};double impulse=0,minX=0,maxX=0,speed=0;unsigned points=0;bool foreignLoad=false;};
