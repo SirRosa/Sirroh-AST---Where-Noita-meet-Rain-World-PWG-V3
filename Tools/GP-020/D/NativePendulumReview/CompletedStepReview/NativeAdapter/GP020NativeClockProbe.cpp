@@ -202,6 +202,8 @@ struct FState
     const CS::Threading Threading;
     CS::Segment<256> Segment;
     const FName StatName; // construct on GT, not callback
+    const std::size_t Target;
+    std::atomic<bool> NativeInitialized{false};
     std::atomic<bool> Destroyed{false};
     std::atomic<bool> Teardown{false};
     // Same recorder/window and exact completed index, not a second solver
@@ -213,7 +215,7 @@ struct FState
     FState(Solver* S, FPin R, FPin P,FJointPins J, CS::Binding B, FName Name, std::size_t Target)
         : Expected(S), Rod(MoveTemp(R)), Payload(MoveTemp(P)), Joints(MoveTemp(J)),Binding(B),
           Threading(S ? ReadSettingsPT(*S).threading : CS::Threading::Unknown),
-          Segment(B,Target), StatName(Name) {}
+          Segment(B,Target), StatName(Name),Target(Target) {}
 
     void Invalidate() { Segment.invalidate(); }
 
@@ -327,7 +329,7 @@ public:
     void OnPostInitialize_Internal() override
     {
         if (GetSolver() != State->Expected) { State->Invalidate(); return; }
-        (void)State->Segment.initialized();
+        if(State->Segment.initialized())State->NativeInitialized.store(true,std::memory_order_release);
     }
     void OnPreSimulate_Internal() override { Phase(CS::Phase::PreSimulate); }
     void OnPreIntegrate_Internal() override { Phase(CS::Phase::PreIntegrate); }
@@ -537,6 +539,11 @@ class FBoundarySession final
     bool bTeardownEverInstalled = false;
     bool bDetachAttempted = false;
     bool bTeardownRemovalAttempted = false;
+    // GT-only exact native receipt counters; no callbacks added.
+    unsigned InstalledMask=0,RemovedMask=0;
+    bool bRemovalSubmittedEver=false,bLaterQuiescentBoundary=false;
+    uint64 ReleaseBoundary=0;
+    int32 ReleaseFrame=INDEX_NONE;
 
     bool SafeRemovalBoundary(FPhysScene_Chaos* Scene) const
     {
@@ -545,8 +552,8 @@ class FBoundarySession final
             return false;
         const auto& S = *State->Expected;
         return !S.IsShuttingDown() && !S.IsGameThreadFrozen() &&
-               ReadSettingsPT(S).threading != CS::Threading::Unknown &&
-               S.IsPendingTasksComplete() && !S.AreAnyTasksPending();
+               S.IsPendingTasksComplete() && !S.AreAnyTasksPending() &&
+               ReadSettingsPT(S).threading != CS::Threading::Unknown;
     }
     bool SafeBoundary(FPhysScene_Chaos* Scene) const
     {
@@ -577,6 +584,7 @@ class FBoundarySession final
         bTeardownEverInstalled=TeardownHandle.IsValid();
         PreBufferHandle = S.AddPreBufferCallback(FDelegateTypes::PreBuffer(State));
         PostAdvanceHandle = S.AddPostAdvanceCallback(FDelegateTypes::PostAdvance(State));
+        InstalledMask=(PreBufferHandle.IsValid()?1u:0u)|(PostAdvanceHandle.IsValid()?2u:0u)|(TeardownHandle.IsValid()?4u:0u);
         if (!TeardownHandle.IsValid() || !PreBufferHandle.IsValid() ||
             !PostAdvanceHandle.IsValid()) State->Invalidate();
         Observer = S.CreateAndRegisterSimCallbackObject_External<FObserver>(State);
@@ -592,10 +600,10 @@ class FBoundarySession final
         // manufacture a resource to remove. Distinguish cleanup from success.
         const bool bHadPre=PreBufferHandle.IsValid(), bHadPost=PostAdvanceHandle.IsValid();
         const bool bPre = bHadPre && S.RemovePreBufferCallback(PreBufferHandle);
-        if(bPre) PreBufferHandle.Reset();
+        if(bPre){PreBufferHandle.Reset();RemovedMask|=1u;}
         (void)State->Segment.delegateRemoved(CS::Delegate::PreBuffer,bPre);
         const bool bPost = bHadPost && S.RemovePostAdvanceCallback(PostAdvanceHandle);
-        if(bPost) PostAdvanceHandle.Reset();
+        if(bPost){PostAdvanceHandle.Reset();RemovedMask|=2u;}
         (void)State->Segment.delegateRemoved(CS::Delegate::PostAdvance,bPost);
         bAllSolverDelegatesRemoved = (!bHadPre||bPre) && (!bHadPost||bPost);
         DetachBoundary = Boundaries;
@@ -604,7 +612,7 @@ class FBoundarySession final
         {
             if (State->Segment.removalRequested())
             {
-                bDetachSubmitted = true;
+                bDetachSubmitted = true;bRemovalSubmittedEver=true;
                 S.UnregisterAndFreeSimCallbackObject_External(Observer);
                 Observer = nullptr;
             }
@@ -623,7 +631,8 @@ class FBoundarySession final
         bTeardownRemovalAttempted=true;
         const bool bHadTeardown=TeardownHandle.IsValid();
         const bool bTeardown=bHadTeardown&&S.RemoveTeardownCallback(TeardownHandle);
-        if(bTeardown)TeardownHandle.Reset();
+        if(bTeardown){TeardownHandle.Reset();RemovedMask|=4u;}
+        bLaterQuiescentBoundary=true;ReleaseBoundary=Boundaries;ReleaseFrame=S.GetCurrentFrame();
         bAllSolverDelegatesRemoved=bAllSolverDelegatesRemoved&&(!bHadTeardown||bTeardown);
         (void)State->Segment.delegateRemoved(CS::Delegate::Teardown,bTeardown);
         if(bAdvanced&&bDetachSubmitted)(void)State->Segment.trySeal(true);
@@ -643,6 +652,30 @@ public:
         bAbortRequested=true;
         State->Invalidate();
         if(State->Segment.phase()==CS::SegmentPhase::Dormant) bRemovalComplete=true;
+    }
+    // Only on a native quiescent GT snapshot or proved destroyed-world
+    // closure. No reading the non-atomic recorder while PT may be writing.
+    bool CanInspectGT(FPhysScene_Chaos* Scene) const {return SafeRemovalBoundary(Scene);}
+    void EvidenceGT(FJsonObject& Out) const
+    {
+        check(IsInGameThread());
+        Out.SetNumberField(TEXT("target"),State->Target);
+        Out.SetNumberField(TEXT("completed_updates"),State->WitnessCompleted);
+        Out.SetNumberField(TEXT("natural_boundaries"),Boundaries);
+        Out.SetNumberField(TEXT("installed_solver_mask"),InstalledMask);
+        Out.SetNumberField(TEXT("removed_solver_mask"),RemovedMask);
+        Out.SetBoolField(TEXT("observer_registered"),bObserverEverRegistered);
+        Out.SetBoolField(TEXT("native_initialized"),State->NativeInitialized.load(std::memory_order_acquire));
+        Out.SetBoolField(TEXT("unregister_submitted"),bRemovalSubmittedEver);
+        Out.SetBoolField(TEXT("callback_destroyed"),State->Destroyed.load(std::memory_order_acquire));
+        Out.SetBoolField(TEXT("later_quiescent_boundary"),bLaterQuiescentBoundary);
+        Out.SetBoolField(TEXT("abort_requested"),bAbortRequested);
+        Out.SetBoolField(TEXT("invalidated"),State->Segment.failed());
+        Out.SetBoolField(TEXT("solver_teardown_seen"),State->Teardown.load(std::memory_order_acquire));
+        Out.SetNumberField(TEXT("detach_boundary"),DetachBoundary);
+        Out.SetNumberField(TEXT("detach_frame"),DetachFrame);
+        Out.SetNumberField(TEXT("release_boundary"),ReleaseBoundary);
+        Out.SetNumberField(TEXT("release_frame"),ReleaseFrame);
     }
     bool CanReleaseGT(FPhysScene_Chaos* Scene) const
     {
@@ -806,6 +839,7 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
     FDelegateHandle SceneHook,CleanupHook,TearDownHook,FinishDestroyHook;
     bool bStopped=false, bHooksRemoved=false, bExportEligible=false, bPacketTaken=false;
     bool bWorldEnding=false, bFinishDestroySeen=false, bDestroyedWorldClosure=false;
+    unsigned InstalledSceneMask=0,RemovedSceneMask=0;
 
     bool ExactWorldEvent(UWorld* W) const
     {return IsInGameThread()&&W&&FObjectKey(W)==WorldKey;}
@@ -852,10 +886,12 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
         const bool A1=!CleanupHook.IsValid() || FWorldDelegates::OnWorldCleanup.Remove(CleanupHook);
         const bool A2=!TearDownHook.IsValid() || FWorldDelegates::OnWorldBeginTearDown.Remove(TearDownHook);
         const bool A3=!FinishDestroyHook.IsValid() || FWorldDelegates::OnPreWorldFinishDestroy.Remove(FinishDestroyHook);
-        if(A0) SceneHook.Reset();
-        if(A1) CleanupHook.Reset();
-        if(A2) TearDownHook.Reset();
-        if(A3) FinishDestroyHook.Reset();
+        // Count only successful removal of a previously installed handle.
+        // Destroyed scene storage is not an explicit Remove acknowledgement.
+        if(A0){if(!bWorldGone&&SceneHook.IsValid())RemovedSceneMask|=1u;SceneHook.Reset();}
+        if(A1){if(CleanupHook.IsValid())RemovedSceneMask|=2u;CleanupHook.Reset();}
+        if(A2){if(TearDownHook.IsValid())RemovedSceneMask|=4u;TearDownHook.Reset();}
+        if(A3){if(FinishDestroyHook.IsValid())RemovedSceneMask|=8u;FinishDestroyHook.Reset();}
         bHooksRemoved=A0&&A1&&A2&&A3;
         if(!bHooksRemoved && State) State->Invalidate();
         return bHooksRemoved;
@@ -875,7 +911,7 @@ public:
         auto* Scene=W->GetPhysicsScene();
         auto* S=Scene->GetSolver();
         if(!S||S->IsShuttingDown()||S->IsGameThreadFrozen()||S->GetRewindData()||
-           !CS::validSettings(ReadSettingsPT(*S))||!S->IsPendingTasksComplete()||S->AreAnyTasksPending())return false;
+           !S->IsPendingTasksComplete()||S->AreAnyTasksPending()||!CS::validSettings(ReadSettingsPT(*S)))return false;
 
         // Reuse the single shared original fixture guard, not a second map/actor
         // whitelist. Only a fully collected M0 receipt with its intentional
@@ -919,6 +955,8 @@ public:
         {if(auto Self=Weak.Pin())Self->Ending(A0);});
         FinishDestroyHook=FWorldDelegates::OnPreWorldFinishDestroy.AddLambda([Weak](UWorld* A0)
         {if(auto Self=Weak.Pin())Self->FinishDestroy(A0);});
+        InstalledSceneMask=(SceneHook.IsValid()?1u:0u)|(CleanupHook.IsValid()?2u:0u)|
+            (TearDownHook.IsValid()?4u:0u)|(FinishDestroyHook.IsValid()?8u:0u);
         if(!SceneHook.IsValid()||!CleanupHook.IsValid()||!TearDownHook.IsValid()||!FinishDestroyHook.IsValid())
         {
             // No solver observer has yet been registered. Clean up the
@@ -959,6 +997,24 @@ public:
     bool HasNativeSessionGT() const {return IsInGameThread()&&State.IsValid();}
     bool ClosedGT() const {return IsInGameThread()&&bHooksRemoved;}
     bool DestroyedWorldClosureGT() const {return ClosedGT()&&bDestroyedWorldClosure;}
+    TSharedPtr<FJsonObject> LifecycleGT() const
+    {
+        if(!IsInGameThread()||IsGarbageCollecting()||!Session||!State)return {};
+        // Once exact hooks and state references are detached there are no
+        // remaining native producers. Otherwise require current natural
+        // scheduler quiescence. Omit the witness when not inspectable.
+        if(!bHooksRemoved&&!Session->CanInspectGT(LiveScene()))return {};
+        auto R=MakeShared<FJsonObject>();
+        R->SetStringField(TEXT("schema"),TEXT("GP020.ClockLifecycle.v1"));
+        R->SetStringField(TEXT("run"),Run);R->SetStringField(TEXT("nonce"),Nonce);
+        R->SetStringField(TEXT("world"),WorldPath);
+        R->SetBoolField(TEXT("quiescent_snapshot"),true);
+        R->SetBoolField(TEXT("scene_hooks_closed"),bHooksRemoved);
+        R->SetBoolField(TEXT("destroyed_world_closure"),bDestroyedWorldClosure);
+        R->SetNumberField(TEXT("installed_scene_mask"),InstalledSceneMask);
+        R->SetNumberField(TEXT("removed_scene_mask"),RemovedSceneMask);
+        Session->EvidenceGT(*R);return R;
+    }
     // Produces the same existing receiver schema, not a second clock or
     // calibration pipeline. No file write and no physical mutation.
     FString TakePacketGT()
@@ -1052,7 +1108,7 @@ public:
 
 namespace
 {
-FString ControlStatus(const TCHAR* Status,bool bClosed,bool bDestroyedWorld=false)
+FString ControlStatus(const TCHAR* Status,bool bClosed,bool bDestroyedWorld=false,TSharedPtr<FJsonObject> Lifecycle={})
 {
     J R=Obj();
     R->SetStringField(TEXT("schema"),TEXT("GP020.ClockControl.v1"));
@@ -1060,6 +1116,7 @@ FString ControlStatus(const TCHAR* Status,bool bClosed,bool bDestroyedWorld=fals
     R->SetBoolField(TEXT("closed"),bClosed);
     R->SetBoolField(TEXT("destroyed_world_closure"),bDestroyedWorld);
     R->SetBoolField(TEXT("admission"),false);R->SetBoolField(TEXT("force_free_proven"),false);
+    if(Lifecycle.IsValid())R->SetObjectField(TEXT("lifecycle"),Lifecycle);
     FString Out;auto Writer=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
     FJsonSerializer::Serialize(R,Writer);return Out;
 }
@@ -1079,7 +1136,19 @@ class FClockControl final : public IClockControl, public TSharedFromThis<FClockC
     FString Run,Nonce,Packet;
     FDelegateHandle EndFrameHook,PreExitHook;
     bool bAttempted=false,bClosed=false,bDelivered=false,bEnding=false,bStartAccepted=false;
-    bool bHookRemovalFailed=false;
+    bool bHookRemovalFailed=false,bExplicitAbort=false;
+    unsigned InstalledControlMask=0,RemovedControlMask=0;
+    FString Status(const TCHAR* Code,bool bStatusClosed) const
+    {
+        auto L=Owner?Owner->LifecycleGT():TSharedPtr<FJsonObject>{};
+        if(L.IsValid())
+        {
+            L->SetBoolField(TEXT("explicit_abort_sent"),bExplicitAbort);
+            L->SetNumberField(TEXT("installed_control_mask"),InstalledControlMask);
+            L->SetNumberField(TEXT("removed_control_mask"),RemovedControlMask);
+        }
+        return ControlStatus(Code,bStatusClosed,Owner&&Owner->DestroyedWorldClosureGT(),L);
+    }
     bool Matches(const FString& R,const FString& N) const
     {return ExplicitControlIdentity(R,N)&&bAttempted&&R==Run&&N==Nonce;}
     void TickGT()
@@ -1102,8 +1171,8 @@ class FClockControl final : public IClockControl, public TSharedFromThis<FClockC
         if(!IsInGameThread()||bHookRemovalFailed)return false;
         const bool E=!EndFrameHook.IsValid()||FCoreDelegates::OnEndFrame.Remove(EndFrameHook);
         const bool P=!PreExitHook.IsValid()||FCoreDelegates::OnEnginePreExit.Remove(PreExitHook);
-        if(E)EndFrameHook.Reset();
-        if(P)PreExitHook.Reset();
+        if(E){if(EndFrameHook.IsValid())RemovedControlMask|=1u;EndFrameHook.Reset();}
+        if(P){if(PreExitHook.IsValid())RemovedControlMask|=2u;PreExitHook.Reset();}
         bHookRemovalFailed=!E||!P;
         return !bHookRemovalFailed;
     }
@@ -1127,17 +1196,18 @@ public:
         {if(auto Self=Weak.Pin())Self->TickGT();});
         PreExitHook=FCoreDelegates::OnEnginePreExit.AddLambda([Weak]()
         {if(auto Self=Weak.Pin())Self->EngineEndingGT();});
+        InstalledControlMask=(EndFrameHook.IsValid()?1u:0u)|(PreExitHook.IsValid()?2u:0u);
         if(!EndFrameHook.IsValid()||!PreExitHook.IsValid())
         {bStartAccepted=false;Owner->AbortGT();}
         // A partially attached owner is retained and cannot be restarted.
-        return ControlStatus(bStartAccepted?TEXT("START_ACCEPTED_PENDING"):TEXT("START_FAILED_CLEANUP_PENDING"),false);
+        return Status(bStartAccepted?TEXT("START_ACCEPTED_PENDING"):TEXT("START_FAILED_CLEANUP_PENDING"),false);
     }
     FString Poll(const FString& R,const FString& N) override
     {
         if(!Matches(R,N))return ControlStatus(TEXT("POLL_DENIED"),false);
         TickGT();
-        if(!bClosed)return ControlStatus(bEnding?TEXT("ABORT_CLEANUP_PENDING"):TEXT("OBSERVATION_OR_CLEANUP_PENDING"),false);
-        if(!RemoveControlHooksGT())return ControlStatus(TEXT("CONTROL_HOOK_REMOVAL_UNVERIFIED"),false);
+        if(!bClosed)return Status(bEnding?TEXT("ABORT_CLEANUP_PENDING"):TEXT("OBSERVATION_OR_CLEANUP_PENDING"),false);
+        if(!RemoveControlHooksGT())return Status(TEXT("CONTROL_HOOK_REMOVAL_UNVERIFIED"),false);
         if(!Packet.IsEmpty()&&!bDelivered&&!bEnding)
         {
             // Stamp only AFTER both actual control-hook removals succeeded.
@@ -1155,15 +1225,14 @@ public:
             }
             Packet.Reset();
             if(!Out.IsEmpty()){bDelivered=true;return Out;}
-            return ControlStatus(TEXT("CLOSED_PACKET_SERIALIZATION_FAILED"),true);
+            return Status(TEXT("CLOSED_PACKET_SERIALIZATION_FAILED"),true);
         }
-        return ControlStatus(bDelivered?TEXT("PACKET_ALREADY_TAKEN"):TEXT("CLOSED_WITHOUT_PACKET"),true,
-            Owner&&Owner->DestroyedWorldClosureGT());
+        return Status(bDelivered?TEXT("PACKET_ALREADY_TAKEN"):TEXT("CLOSED_WITHOUT_PACKET"),true);
     }
     FString Abort(const FString& R,const FString& N) override
     {
         if(!Matches(R,N))return ControlStatus(TEXT("ABORT_DENIED"),false);
-        bEnding=true;Packet.Reset();
+        bExplicitAbort=true;bEnding=true;Packet.Reset();
         if(Owner&&!bClosed)Owner->AbortGT();
         return Poll(R,N);
     }
