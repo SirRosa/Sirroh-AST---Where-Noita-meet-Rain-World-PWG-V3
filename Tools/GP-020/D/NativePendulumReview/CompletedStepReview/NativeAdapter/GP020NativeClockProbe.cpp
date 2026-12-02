@@ -124,6 +124,7 @@ const Chaos::FGeometryParticleHandle* ResolveAnchorPT(Solver& S,const FPin& Pin)
     if(!Live||Live!=Pin.Address||Live->GetSolverBase()!=&S||Live->GetSyncTimestamp().Get()!=Pin.Incarnation.Get()||Live->GetPhysicsObject()!=Pin.Object)return nullptr;
     auto* H=Live->GetHandle_LowLevel();
     if(!H||H->UniqueIdx().Idx!=Pin.Index.Idx)return nullptr;
+    if(const auto* Rigid=H->CastToRigidParticle();Rigid&&Rigid->Disabled())return nullptr;
     const auto State=H->ObjectState();
     if(State!=Chaos::EObjectStateType::Static&&State!=Chaos::EObjectStateType::Kinematic)return nullptr;
     return H;
@@ -838,6 +839,7 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
     FString Run,Nonce,WorldPath;
     FDelegateHandle SceneHook,CleanupHook,TearDownHook,FinishDestroyHook;
     bool bStopped=false, bHooksRemoved=false, bExportEligible=false, bPacketTaken=false;
+    bool bHooksRemovalAttempted=false;
     bool bWorldEnding=false, bFinishDestroySeen=false, bDestroyedWorldClosure=false;
     unsigned InstalledSceneMask=0,RemovedSceneMask=0;
 
@@ -875,10 +877,10 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
     }
     bool RemoveHooksGT(FPhysScene_Chaos* Scene,bool bWorldGone=false)
     {
-        if(!IsInGameThread()||IsGarbageCollecting()||
+        if(!IsInGameThread()||IsGarbageCollecting()||bHooksRemovalAttempted||
            (!bWorldGone&&(!Scene||Scene!=LiveScene()))||
            (bWorldGone&&(!bFinishDestroySeen||WorldKey.ResolveObjectPtrEvenIfUnreachable()!=nullptr)))return false;
-        bStopped=true;
+        bStopped=true;bHooksRemovalAttempted=true;
         // Exact scene destruction is independently proved before using the
         // world-gone path. Never dereference a stale scene pointer. Its own
         // delegate storage was destroyed with the scene, unlike global hooks.
@@ -1231,7 +1233,7 @@ public:
     }
     FString Abort(const FString& R,const FString& N) override
     {
-        if(!Matches(R,N))return ControlStatus(TEXT("ABORT_DENIED"),false);
+        if(!Matches(R,N)||bDelivered||bExplicitAbort)return ControlStatus(TEXT("ABORT_DENIED"),false);
         bExplicitAbort=true;bEnding=true;Packet.Reset();
         if(Owner&&!bClosed)Owner->AbortGT();
         return Poll(R,N);

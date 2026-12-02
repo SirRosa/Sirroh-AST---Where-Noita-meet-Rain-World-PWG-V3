@@ -35,7 +35,7 @@ def lifecycle(p,expected,target):
         require(integer(x[a]) and integer(x[b]) and x[a]<=maxmask and x[b]&~x[a]==0,"lifecycle native handle accounting")
     require(not x["native_initialized"] or x["observer_registered"],"initialization without registration")
     require(not x["callback_destroyed"] or x["observer_registered"],"destruction without registration")
-    require(not x["unregister_submitted"] or x["observer_registered"],"unregister without registration")
+    require(not x["unregister_submitted"] or (x["observer_registered"] and x["detach_boundary"]>0 and x["detach_frame"]>=0),"unregister without registration/boundary")
     require(not x["completed_updates"] or x["native_initialized"],"updates without initialization")
     require(x["detach_boundary"]<=x["natural_boundaries"] and x["release_boundary"]<=x["natural_boundaries"],"future boundary")
     if x["later_quiescent_boundary"]:
@@ -145,8 +145,11 @@ class Trial:
             self.review=validate_native_packet(raw,self.expected,self.target,sha,
                                                 require_force_contact=True,expected_anchor_token="b4")
             self.state="VERIFY_ONE_SHOT";return self.state
-        except (ValueError,TypeError,KeyError,UnicodeError) as exc:
-            self._fail("invalid native receipt: "+str(exc))
+        except Exception as exc:
+            # Reflected-call and archive exceptions also leave the native
+            # session uncertain. Preserve the exact class, request at most
+            # one abort, never repeat the failed call or invent closure.
+            self._fail("native call/receipt failed: "+type(exc).__name__+": "+str(exc))
             if self.abort_sent:self.state="FAIL_UNRESOLVED"
             return self.state
     def _abort_result(self,p,x):

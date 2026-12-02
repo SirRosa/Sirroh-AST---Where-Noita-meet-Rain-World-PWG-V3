@@ -132,4 +132,18 @@ class ClockTrial(unittest.TestCase):
     def test_positive_without_normal_lifecycle_fails(self):
         t=self.make(control("START_ACCEPTED_PENDING",False),[self.packet(),control("PACKET_ALREADY_TAKEN",True)])
         t.advance();t.advance();self.assertEqual(t.advance(),"FAIL_CLOSED")
+    def test_reflection_exception_requests_one_abort(self):
+        t=self.make(control("START_ACCEPTED_PENDING",False),[],[control("CLOSED_WITHOUT_PACKET",True)])
+        def fail(*args):raise RuntimeError("actual reflected call failed")
+        t.poll=fail
+        t.advance();self.assertEqual(t.advance(),"FAIL_CLEANUP_PENDING")
+        self.assertIn("RuntimeError",t.reason)
+        self.assertEqual(t.advance(),"FAIL_CLOSED")
+    def test_abort_exception_keeps_native_closure_unknown(self):
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False,life())],[],"early_abort")
+        def fail(*args):raise OSError("abort call failed")
+        t.abort=fail;t.advance();t.advance()
+        self.assertEqual(t.advance(),"FAIL_UNRESOLVED")
+        self.assertIn("OSError",t.reason)
+        self.assertEqual(t.advance(),"FAIL_UNRESOLVED")
 if __name__=="__main__":unittest.main(verbosity=2)
