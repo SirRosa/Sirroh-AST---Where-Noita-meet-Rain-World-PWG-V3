@@ -1,12 +1,20 @@
 // GP020 source/link probe only. Not staged into the live diagnostic plugin.
-// No factory, world binding, registration, command, UFUNCTION or export.
-// The eventual GT owner must independently prove exact original BI identity,
-// safe boundary and removal acknowledgement before enabling this bridge.
+// Source candidate for future isolated native M0 clock observation.
+// Still no live caller, scene delegate installation, command, UFUNCTION or export.
+// The native pre-dispatch operations below are not authorization to run.
 #include "CoreMinimal.h"
 #include "PBDRigidsSolver.h"
 #include "Chaos/SimCallbackObject.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
-#include "CompletedStepCapture.h"
+#include "CompletedStepLifecycle.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Physics/Experimental/PhysScene_Chaos.h"
+#include "Physics/Experimental/PhysicsUserData_Chaos.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "Physics/PhysicsInterfaceCore.h"
 
 namespace GP020NativeClock
 {
@@ -76,24 +84,22 @@ struct FState
     Solver* Expected; // compared, never used after teardown
     const FPin Rod, Payload;
     const CS::Binding Binding;
-    CS::Capture<256> Capture;
+    CS::Segment<256> Segment;
     const FName StatName; // construct on GT, not callback
-    std::atomic<bool> Initialized{false}, Destroyed{false};
-    std::atomic<bool> Teardown{false}, Accept{false};
+    std::atomic<bool> Destroyed{false};
+    std::atomic<bool> Teardown{false};
 
-    FState(Solver* S, FPin R, FPin P, CS::Binding B, FName Name)
+    FState(Solver* S, FPin R, FPin P, CS::Binding B, FName Name, std::size_t Target)
         : Expected(S), Rod(MoveTemp(R)), Payload(MoveTemp(P)), Binding(B),
-          Capture(B), StatName(Name) {}
+          Segment(B,Target), StatName(Name) {}
 
-    void Invalidate() { Capture.invalidate(); }
+    void Invalidate() { Segment.invalidate(); }
 
     // Only callable inside the six exact native solver phases. No UObject,
     // logging, allocation, waiting or engine setting mutation here.
     void OnPhase(Solver* Actual, CS::Phase Phase, double Dt)
     {
-        if (!Accept.load(std::memory_order_acquire)) return;
         if (Teardown.load(std::memory_order_acquire) ||
-            !Initialized.load(std::memory_order_acquire) ||
             !Actual || Actual != Expected ||
             Actual->GetThreadingMode() != Chaos::EThreadingModeTemp::SingleThread ||
             Actual->IsUsingAsyncResults() ||
@@ -109,6 +115,11 @@ struct FState
         CS::Event E;
         E.phase = Phase;
         E.solver = Binding.solver;
+        if (Segment.phase() != CS::SegmentPhase::Recording)
+        {
+            (void)Segment.observe(E); // only phase matters outside the fixed window
+            return;
+        }
         E.frame = Actual->GetCurrentFrame();
         E.time = Actual->GetSolverTime();
         E.outerDt = Dt;
@@ -116,7 +127,7 @@ struct FState
         E.resim = Actual->IsResimming();
         if (Phase == CS::Phase::PreBuffer || Phase == CS::Phase::PostAdvance)
             E.bodies = {ReadBodyPT(*Actual, Rod), ReadBodyPT(*Actual, Payload)};
-        (void)Capture.record(E);
+        (void)Segment.observe(E);
     }
 
     void OnTeardown()
@@ -148,12 +159,16 @@ class FObserver final : public Chaos::TSimCallbackObject<
 public:
     explicit FObserver(TSharedRef<FState, ESPMode::ThreadSafe> S)
         : State(MoveTemp(S)) {}
-    ~FObserver() override { State->Destroyed.store(true, std::memory_order_release); }
+    ~FObserver() override
+    {
+        State->Segment.destroyed();
+        State->Destroyed.store(true, std::memory_order_release);
+    }
     FName GetFNameForStatId() const override { return State->StatName; }
     void OnPostInitialize_Internal() override
     {
         if (GetSolver() != State->Expected) { State->Invalidate(); return; }
-        State->Initialized.store(true, std::memory_order_release);
+        (void)State->Segment.initialized();
     }
     void OnPreSimulate_Internal() override { Phase(CS::Phase::PreSimulate); }
     void OnPreIntegrate_Internal() override { Phase(CS::Phase::PreIntegrate); }
@@ -178,9 +193,8 @@ public:
 
 static_assert(!std::is_abstract_v<FObserver>);
 
-// Type-check exact delegate signatures without registration.
-// The eventual safe GT owner supplies/removes handles and proves quiescence;
-// no access to Capture.snapshot(), no sealing/export in this probe.
+// Exact solver delegate signatures. Their handles are owned by one bounded
+// session below; never remove a solver delegate from inside its PT broadcast.
 struct FDelegateTypes
 {
     static FSolverPreAdvance::FDelegate PreBuffer(TSharedRef<FState, ESPMode::ThreadSafe> S)
@@ -202,6 +216,184 @@ struct FDelegateTypes
     static FSolverTeardown::FDelegate Teardown(TSharedRef<FState, ESPMode::ThreadSafe> S)
     {
         return FSolverTeardown::FDelegate::CreateLambda([S]() { S->OnTeardown(); });
+    }
+};
+
+// Resolve only original, already fixture-validated body slots. No UObject is
+// retained on the PT. This function does not replace CapturePendulum's exact
+// world/actor/roster gate, which the future GT owner must run first.
+bool ResolvePinLockedGT(UStaticMeshComponent& C, FBodyInstance* Original,
+                        Solver& S, uint64 Token, FPin& Out)
+{
+    if (!IsInGameThread() || !Token || !Original ||
+        Original != C.GetBodyInstance(NAME_None,false) ||
+        Original != C.GetBodyInstance(NAME_None,true) ||
+        Original->OwnerComponent.Get() != &C || Original->WeldParent ||
+        !C.IsRegistered() || !C.HasValidPhysicsState()) return false;
+    auto* H = Original->GetPhysicsActor();
+    if (!H || !FPhysicsInterface::IsValid(H) || H->GetMarkedDeleted() ||
+        H->GetType() != EPhysicsProxyType::SingleParticleProxy ||
+        H->GetSolverBase() != &S || !H->GetPhysicsObject()) return false;
+    const auto& External = H->GetGameThreadAPI();
+    if (External.ObjectState() != Chaos::EObjectStateType::Dynamic ||
+        External.Disabled() ||
+        FPhysicsUserData_Chaos::Get<FBodyInstance>(External.UserData()) != Original)
+        return false;
+    auto Incarnation = H->GetSyncTimestamp();
+    const auto Index = External.UniqueIdx();
+    if (!Incarnation.IsValid() || Index.Idx < 0) return false;
+    Out.Index = Index;
+    Out.Address = H;
+    Out.Object = H->GetPhysicsObject();
+    Out.Incarnation = MoveTemp(Incarnation);
+    Out.Token = Token;
+    Out.OwnerValidated = true;
+    return true;
+}
+
+bool ResolvePairGT(FPhysScene_Chaos& Scene, UStaticMeshComponent* Rod,
+                   UStaticMeshComponent* Payload, CS::Binding Binding,
+                   FPin& RodOut, FPin& PayloadOut)
+{
+    if (!IsInGameThread() || !CS::validBinding(Binding) ||
+        !IsValid(Rod) || !IsValid(Payload) || Rod == Payload ||
+        !IsValid(Rod->GetOwner()) || !IsValid(Payload->GetOwner()) ||
+        Rod->GetOwner() == Payload->GetOwner() ||
+        !Rod->GetOwner()->HasAuthority() || !Payload->GetOwner()->HasAuthority() ||
+        Rod->GetOwner()->IsActorBeingDestroyed() || Payload->GetOwner()->IsActorBeingDestroyed() ||
+        Rod->GetWorld() != Payload->GetWorld() || !Rod->GetWorld() ||
+        Rod->GetWorld()->GetPhysicsScene() != &Scene ||
+        Rod->GetFName() != TEXT("PhysicsRod") ||
+        Payload->GetFName() != TEXT("PullPushObject") ||
+        Payload->GetOwner()->GetRootComponent() != Payload ||
+        Rod->GetOwner()->GetClass()->GetPathName() != TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C") ||
+        Payload->GetOwner()->GetClass()->GetPathName() != TEXT("/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate.BP_Pushable_U_Crate_C") ||
+        !IsValid(Rod->GetStaticMesh()) || !IsValid(Payload->GetStaticMesh()) ||
+        Rod->GetStaticMesh()->GetPathName() != TEXT("/Engine/BasicShapes/Cube.Cube") ||
+        Payload->GetStaticMesh()->GetPathName() != TEXT("/Game/POIKit/Underground/Meshes/SM_Pushable_Crate.SM_Pushable_Crate"))
+        return false;
+    auto* S = Scene.GetSolver();
+    auto* RodBI = Rod->GetBodyInstance(NAME_None,false);
+    auto* PayloadBI = Payload->GetBodyInstance(NAME_None,false);
+    if (!S || !RodBI || !PayloadBI || RodBI == PayloadBI ||
+        RodBI->GetPhysicsScene() != &Scene || PayloadBI->GetPhysicsScene() != &Scene)
+        return false;
+    FPin R{}, P{};
+    bool bPair = false;
+    const bool bLocked = FPhysicsCommand::ExecuteRead(&Scene,[&]()
+    {
+        bPair = ResolvePinLockedGT(*Rod,RodBI,*S,Binding.rod,R) &&
+                ResolvePinLockedGT(*Payload,PayloadBI,*S,Binding.payload,P) &&
+                R.Index.Idx != P.Index.Idx && R.Address != P.Address &&
+                R.Object != P.Object && R.Incarnation.Get() != P.Incarnation.Get();
+    });
+    if (!bLocked || !bPair) return false;
+    RodOut = MoveTemp(R);
+    PayloadOut = MoveTemp(P);
+    return true;
+}
+
+// The only proposed entry point is the exact native OnPhysScenePreTick
+// callback (PhysScene_Chaos.cpp:2313; ChaosScene.cpp:374 before dispatch).
+// No public start API or hook installation exists in this review candidate.
+// A later reviewed owner must hold this object until cleanup is acknowledged,
+// bind it only to the independently validated fixture scene, and handle
+// world cleanup/module lifetime before runtime can be registered.
+class FBoundarySession final
+{
+    TSharedRef<FState, ESPMode::ThreadSafe> State;
+    FObserver* Observer = nullptr; // never dereference once destruction acknowledged
+    FDelegateHandle PreBufferHandle, PostAdvanceHandle, TeardownHandle;
+    uint64 Boundaries = 0, DetachBoundary = 0;
+    int32 DetachFrame = INDEX_NONE;
+    bool bDetachSubmitted = false;
+
+    bool SafeBoundary(FPhysScene_Chaos* Scene) const
+    {
+        if (!IsInGameThread() || State->Teardown.load(std::memory_order_acquire) ||
+            !Scene || Scene->GetSolver() != State->Expected || !State->Expected)
+            return false;
+        const auto& S = *State->Expected;
+        return !S.IsShuttingDown() && !S.IsGameThreadFrozen() &&
+               S.GetThreadingMode() == Chaos::EThreadingModeTemp::SingleThread &&
+               !S.IsUsingAsyncResults() && S.GetRewindData() == nullptr &&
+               S.IsPendingTasksComplete() && !S.AreAnyTasksPending();
+    }
+
+    void Attach(Solver& S)
+    {
+        if (!State->Segment.arm()) return;
+        // Teardown retained until the final later boundary; never rely on
+        // removal submission alone as a world-lifetime witness.
+        TeardownHandle = S.AddTeardownCallback(FDelegateTypes::Teardown(State));
+        PreBufferHandle = S.AddPreBufferCallback(FDelegateTypes::PreBuffer(State));
+        PostAdvanceHandle = S.AddPostAdvanceCallback(FDelegateTypes::PostAdvance(State));
+        if (!TeardownHandle.IsValid() || !PreBufferHandle.IsValid() ||
+            !PostAdvanceHandle.IsValid()) State->Invalidate();
+        Observer = S.CreateAndRegisterSimCallbackObject_External<FObserver>(State);
+        if (!Observer) State->Invalidate();
+    }
+
+    void Detach(Solver& S, bool Abort)
+    {
+        if (!State->Segment.beginDetach(Abort)) return;
+        // Exact handles and actual return values; no blanket ClearCallbacks.
+        const bool bPre = PreBufferHandle.IsValid() && S.RemovePreBufferCallback(PreBufferHandle);
+        (void)State->Segment.delegateRemoved(CS::Delegate::PreBuffer,bPre);
+        const bool bPost = PostAdvanceHandle.IsValid() && S.RemovePostAdvanceCallback(PostAdvanceHandle);
+        (void)State->Segment.delegateRemoved(CS::Delegate::PostAdvance,bPost);
+        DetachBoundary = Boundaries;
+        DetachFrame = S.GetCurrentFrame();
+        if (Observer && !State->Destroyed.load(std::memory_order_acquire))
+        {
+            if (State->Segment.removalRequested())
+            {
+                bDetachSubmitted = true;
+                S.UnregisterAndFreeSimCallbackObject_External(Observer);
+                Observer = nullptr;
+            }
+        }
+        else State->Invalidate();
+    }
+public:
+    explicit FBoundarySession(TSharedRef<FState, ESPMode::ThreadSafe> InState)
+        : State(MoveTemp(InState)) {}
+    FBoundarySession(const FBoundarySession&)=delete;
+    FBoundarySession& operator=(const FBoundarySession&)=delete;
+
+    void OnScenePreTick(FPhysScene_Chaos* Scene, float /*NotPhysicsDt*/)
+    {
+        // Only a native boundary invocation counts. No arbitrary GT call,
+        // waiting, forcing a tick, changing async mode or pause state.
+        if (!SafeBoundary(Scene)) { State->Invalidate(); return; }
+        ++Boundaries;
+        auto& S = *State->Expected;
+        const auto P = State->Segment.phase();
+        if (P == CS::SegmentPhase::Dormant)
+        {
+            Attach(S);
+            return;
+        }
+        if (P == CS::SegmentPhase::WaitingInit || P == CS::SegmentPhase::Recording ||
+            P == CS::SegmentPhase::TargetReached)
+        {
+            if (P == CS::SegmentPhase::TargetReached || State->Segment.failed() || Boundaries >= 1024)
+                Detach(S,State->Segment.failed() || P != CS::SegmentPhase::TargetReached);
+            return;
+        }
+        if (P != CS::SegmentPhase::Detaching || !bDetachSubmitted ||
+            !State->Destroyed.load(std::memory_order_acquire) ||
+            Boundaries <= DetachBoundary || S.GetCurrentFrame() <= DetachFrame)
+            return;
+        // The native destructor marker is inside the derived destructor;
+        // require a subsequent natural synchronous boundary after it returns.
+        const bool bTeardown = TeardownHandle.IsValid() && S.RemoveTeardownCallback(TeardownHandle);
+        TeardownHandle.Reset();
+        (void)State->Segment.delegateRemoved(CS::Delegate::Teardown,bTeardown);
+        (void)State->Segment.trySeal(true);
+        bDetachSubmitted = false; // no retry of missing acknowledgement
+        // No export or scene callback removal here. The future GT owner must
+        // detach its own scene hook and prove no pending tasks before export.
     }
 };
 }
