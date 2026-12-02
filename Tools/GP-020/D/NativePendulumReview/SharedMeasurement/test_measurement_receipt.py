@@ -9,7 +9,8 @@ from measurement_receipt import *
 
 W="/Game/__PWGv3_Tester01_B001/UEDPIE_0_L_NativeReference.L_NativeReference"
 PREFIX=W+":PersistentLevel."
-P=PREFIX+"BP_SirrohCharacter_C_0"
+RW="/Game/__PWGv3_Tester02_RIG_M0_R02/UEDPIE_0_L_RigNativeReference.L_RigNativeReference"
+P=RW+":PersistentLevel.BP_SirrohCharacter_C_0"
 M=P+".SkeletalMesh"
 RUN="tester-m0"
 NONCE="unique-receipt"
@@ -21,7 +22,7 @@ from rig_diagnostic_contract import validate as rig_validate
 
 T={"translation_cm":[1.,2.,3.],"rotation_xyzw":[0.,0.,0.,1.],"scale":[1.,1.,1.]}
 def ident(mode):
-    return {"mode":mode,"run":RUN,"nonce":NONCE,"world":W,"role":"authority_sp"}
+    return {"mode":mode,"run":RUN,"nonce":NONCE,"world":RW if mode=="RIG" else W,"role":"authority_sp"}
 def packet(mode):
     return {**ident(mode),"schema":SCHEMA,"status":"PARTIAL_OR_BLOCKED",
             "admission":False,"force_free_proven":False,"solver_time_verified":False,
@@ -61,7 +62,7 @@ def rig():
     expected={"scope":"M0","identity":{"engineCL":56057345,"candidateDllSha256":"a"*64,"sourceCommit":"b"*40,
                   "run":RUN,"nonce":NONCE,"worldId":"fixture","pawnId":"pawn","incarnation":"i1","role":"authority_sp"},
               "binding":{**{k:SPEC["assets"][k] for k in ("pawnClass","mesh","skeleton","physicsAsset","animationClass")},"componentOwnerId":"pawn"},
-              "native_paths":{"world":W,"pawn":P,"mesh_component":M}}
+              "native_paths":{"world":RW,"pawn":P,"mesh_component":M}}
     return p,expected
 
 class TestReceipt(unittest.TestCase):
@@ -194,4 +195,11 @@ class TestReceipt(unittest.TestCase):
         n=normalize_rig(p,SPEC,ident("RIG"),e);q=n["bodies"][0]
         self.assertEqual(q["state"],"ABSENT");self.assertTrue(q["rawOwnership"]["rowObserved"])
         self.assertFalse(rig_validate(n,SPEC,e)["parameterFieldsComplete"])
+    def test_rig_and_pendulum_worlds_not_interchangeable(self):
+        for mode,wrong in (("RIG",W),("PENDULUM",RW)):
+            p=packet(mode);p["world"]=wrong;e=ident(mode);e["world"]=wrong
+            with self.assertRaises(ValueError):validate(p,e)
+        p=packet("RIG");p["world"]=RW.replace("UEDPIE_0_","UEDPIE_12345_")
+        e=ident("RIG");e["world"]=p["world"]
+        with self.assertRaises(ValueError):validate(p,e)
 if __name__=="__main__":unittest.main(verbosity=2)

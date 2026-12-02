@@ -18,6 +18,11 @@
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/GameInstance.h"
+#include "Misc/Paths.h"
+#include "Camera/CameraActor.h"
 #include "GameplayDebuggerCategoryReplicator.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -175,6 +180,51 @@ bool FixtureWorld(UWorld* W)
     for(TCHAR Ch:Index)if(Ch<TEXT('0')||Ch>TEXT('9'))return false;
     return ExactClass(W->GetAuthGameMode(),TEXT("/Script/Engine.GameModeBase"));
 }
+// RIG has its own new, exact temporary map and ordinary pawn startup.
+constexpr const TCHAR* RigFixtureDirectory=TEXT("/Game/__PWGv3_Tester02_RIG_M0_R02/");
+constexpr const TCHAR* RigFixtureGameMode=TEXT("/Script/GP020Measurement.GP020RigM0GameMode");
+bool RigFixtureStartup(UWorld* W)
+{
+    if(!IsInGameThread()||!IsValid(W)||W->WorldType!=EWorldType::PIE||W->GetNetMode()!=NM_Standalone||
+       FEngineVersion::Current().GetChangelist()!=56057345||
+       !FParse::Param(FCommandLine::Get(),TEXT("GP020Measurement"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("GP020RigFixture"))||
+       !ExactClass(W->GetGameInstance(),TEXT("/Script/Engine.GameInstance")))return false;
+    Capture Identity(TEXT("RIG"));
+    if(!RunIdentity(Identity))return false;
+    const FString P=W->GetPathName(),Prefix=FString(RigFixtureDirectory)+TEXT("UEDPIE_"),
+                  Suffix=TEXT("_L_RigNativeReference.L_RigNativeReference");
+    if(!P.StartsWith(Prefix,ESearchCase::CaseSensitive)||!P.EndsWith(Suffix,ESearchCase::CaseSensitive))return false;
+    const FString Index=P.Mid(Prefix.Len(),P.Len()-Prefix.Len()-Suffix.Len());
+    if(Index.IsEmpty()||Index.Len()>4)return false;
+    for(TCHAR Ch:Index)if(Ch<TEXT('0')||Ch>TEXT('9'))return false;
+    FString ExpectedSaved;
+    if(!FParse::Value(FCommandLine::Get(),TEXT("GP020RigExpectedSaved="),ExpectedSaved)||ExpectedSaved.IsEmpty())return false;
+    auto Canonical=[](FString Value){
+        Value=FPaths::ConvertRelativePathToFull(Value);
+        FPaths::NormalizeDirectoryName(Value);FPaths::CollapseRelativeDirectories(Value);return Value;
+    };
+    const FString Actual=Canonical(FPaths::ProjectSavedDir());
+    const FString Root=Canonical(FPaths::ProjectDir()/TEXT("Saved/ChatGPT/PWGv3/GP-020"))+TEXT("/");
+    // OS reparse / exact protected and temporary-root checks are additionally
+    // enforced independently by the Tester before either process is launched.
+    return Actual.StartsWith(Root,ESearchCase::IgnoreCase)&&
+           Actual.Equals(Canonical(ExpectedSaved),ESearchCase::IgnoreCase);
+}
+bool RigFixtureWorld(UWorld* W)
+{
+    return RigFixtureStartup(W)&&W->GetPhysicsScene()&&W->GetPhysicsScene()->GetSolver()&&
+           ExactClass(W->GetAuthGameMode(),RigFixtureGameMode);
+}
+bool InitializedRigPawn(AActor* Owner,USkeletalMeshComponent* Mesh,UWorld* W)
+{
+    const APawn* Pawn=Cast<APawn>(Owner);
+    const APlayerController* PC=Pawn?Cast<APlayerController>(Pawn->GetController()):nullptr;
+    return Pawn&&Pawn->IsActorInitialized()&&Pawn->HasActorBegunPlay()&&
+           ExactClass(PC,TEXT("/Script/GP020Measurement.GP020RigM0PlayerController"))&&PC->IsLocalController()&&
+           PC->GetWorld()==W&&PC->GetPawn()==Pawn&&Mesh->IsRegistered()&&Mesh->HasBegunPlay();
+}
+
 bool ActorIdentity(AActor* Actor,UWorld* W,const TCHAR* ClassPath)
 {
     return ExactClass(Actor,ClassPath) && Actor->GetWorld()==W && Actor->HasAuthority() &&
@@ -745,13 +795,70 @@ FString UGP020MeasurementLibrary::CapturePendulum(AActor* Pendulum,AActor* Paylo
     return Out.Finish();
 }
 
+AGP020RigM0PlayerController::AGP020RigM0PlayerController()
+{
+    bAutoManageActiveCameraTarget=false;
+}
+void AGP020RigM0PlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+    AttachFixtureCamera();
+}
+void AGP020RigM0PlayerController::OnPossess(APawn* InPawn)
+{
+    Super::OnPossess(InPawn);
+    AttachFixtureCamera();
+}
+void AGP020RigM0PlayerController::AttachFixtureCamera()
+{
+    UWorld* W=GetWorld();
+    if(!RigFixtureStartup(W)||!IsLocalController()||!ExactClass(GetPawn(),RigClass))return;
+    ACameraActor* Found=nullptr;
+    for(TActorIterator<ACameraActor> It(W);It;++It)
+    {
+        if(!ExactClass(*It,TEXT("/Script/Engine.CameraActor"))||!It->ActorHasTag(TEXT("GP020RigM0Camera")))continue;
+        if(Found)return; // ambiguous, do not pick first
+        Found=*It;
+    }
+    if(Found)SetViewTarget(Found); // presentation only; no input, pose or physics writes
+}
+
+AGP020RigM0GameMode::AGP020RigM0GameMode()
+{
+    DefaultPawnClass=nullptr;
+    SpectatorClass=nullptr;
+    PlayerControllerClass=AGP020RigM0PlayerController::StaticClass();
+    bStartPlayersAsSpectators=false;
+}
+void AGP020RigM0GameMode::InitGame(const FString& MapName,const FString& Options,FString& ErrorMessage)
+{
+    DefaultPawnClass=nullptr;
+    if(!RigFixtureStartup(GetWorld()))
+    {
+        ErrorMessage=TEXT("GP020_RIG_FIXTURE_STARTUP_DENIED");
+        return;
+    }
+    UClass* PawnClass=LoadClass<APawn>(nullptr,RigClass);
+    if(!PawnClass||Path(PawnClass)!=RigClass)
+    {
+        ErrorMessage=TEXT("GP020_RIG_FIXTURE_ORIGINAL_PAWN_CLASS_MISSING");
+        return;
+    }
+    DefaultPawnClass=PawnClass;
+    // Inherited StartPlay/HandleStartingNewPlayer/RestartPlayer chooses the
+    // authored PlayerStart and creates/possesses the exact original pawn.
+    // No explicit SpawnActor, RestartPlayer call, mode change or input.
+    Super::InitGame(MapName,Options,ErrorMessage);
+    if(!ErrorMessage.IsEmpty())DefaultPawnClass=nullptr;
+}
+
 FString UGP020MeasurementLibrary::CaptureRig(USkeletalMeshComponent* Mesh)
 {
     Capture Out(TEXT("RIG"));
     if(!IsInGameThread()||!IsValid(Mesh)){Out.Gap(TEXT("GT_OR_MESH"));return Out.Finish();}
     if(!RunIdentity(Out)||!FParse::Param(FCommandLine::Get(),TEXT("GP020MeasurementRig"))){Out.Gap(TEXT("RIG_SCOPE_NOT_ENABLED"));return Out.Finish();}
     UWorld* W=Mesh->GetWorld();AActor* Owner=Mesh->GetOwner();
-    if(!FixtureWorld(W)||!ActorIdentity(Owner,W,RigClass)||!ExactClass(Mesh,TEXT("/Script/Engine.SkeletalMeshComponent"))||Path(Mesh->GetSkeletalMeshAsset())!=RigMesh)
+    if(!RigFixtureWorld(W)||!ActorIdentity(Owner,W,RigClass)||!ExactClass(Mesh,TEXT("/Script/Engine.SkeletalMeshComponent"))||Path(Mesh->GetSkeletalMeshAsset())!=RigMesh||!InitializedRigPawn(Owner,Mesh,W))
     {Out.Gap(TEXT("RIG_FIXTURE_OR_IDENTITY"));return Out.Finish();}
     if(Path(Mesh->GetSkeletalMeshAsset()->GetSkeleton())!=RigSkeleton)
     {Out.Gap(TEXT("RIG_SKELETON_IDENTITY"));return Out.Finish();}

@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
 #include "GP020MeasurementLibrary.generated.h"
 
 class AActor;
@@ -17,3 +19,28 @@ public:
     UFUNCTION(BlueprintCallable, Category="GP020|Diagnostic")
     static FString CaptureRig(USkeletalMeshComponent* Mesh);
 };
+
+
+/** Camera-only controller for the exact temporary RIG fixture. */
+UCLASS()
+class GP020MEASUREMENT_API AGP020RigM0PlayerController final : public APlayerController
+{
+    GENERATED_BODY()
+public:
+    AGP020RigM0PlayerController();
+    virtual void BeginPlay() override;
+    virtual void OnPossess(APawn* InPawn) override;
+private:
+    void AttachFixtureCamera();
+};
+
+/** Disposable editor-only fixture; standard GameMode startup, no forced pawn spawn. */
+UCLASS()
+class GP020MEASUREMENT_API AGP020RigM0GameMode final : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AGP020RigM0GameMode();
+    virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+};
+

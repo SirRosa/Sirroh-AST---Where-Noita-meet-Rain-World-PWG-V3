@@ -11,6 +11,7 @@ SCHEMA = "GP020Measurement.v1"
 LAYOUT = "UE5.8.1-56057345-Chaos.FShapeFilterData.Block64.Overlap64.Channel.Mask.Flags"
 BASE = "09bf7017698135c756debcf22ecaec7b0eaec26d"
 WORLD = re.compile(r"/Game/__PWGv3_Tester01_B001/UEDPIE_[0-9]{1,4}_L_NativeReference\.L_NativeReference")
+RIG_WORLD = re.compile(r"/Game/__PWGv3_Tester02_RIG_M0_R02/UEDPIE_[0-9]{1,4}_L_RigNativeReference\.L_RigNativeReference")
 HEX = re.compile(r"[0-9a-f]{16}")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 def req(ok, why):
@@ -59,7 +60,8 @@ def validate(p, expected):
     req(set(expected)=={"mode","run","nonce","world","role"},"expected fixture identity")
     req(p.get("role")=="authority_sp" and p.get("mode") in ("RIG","PENDULUM"),"current scoped fixture")
     req(all(p.get(k)==v for k,v in expected.items()),"identity mismatch")
-    req(WORLD.fullmatch(p["world"]) is not None and all(type(p[k]) is str and TOKEN.fullmatch(p[k]) for k in ("run","nonce")),"fixture")
+    world_pattern=RIG_WORLD if p["mode"]=="RIG" else WORLD
+    req(world_pattern.fullmatch(p["world"]) is not None and all(type(p[k]) is str and TOKEN.fullmatch(p[k]) for k in ("run","nonce")),"fixture")
     req(type(p.get("gt_frame")) is str and re.fullmatch(r"[0-9]{1,20}",p["gt_frame"]) is not None,"external frame metadata")
     issues=p.get("issues")
     req(type(issues) is list and 0<len(issues)<=128 and all(type(x) is str and x for x in issues),"explicit missing evidence")
