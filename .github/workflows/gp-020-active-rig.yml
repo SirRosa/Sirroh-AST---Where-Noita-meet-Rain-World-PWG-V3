@@ -24,6 +24,7 @@ jobs:
       recovery_drive: ${{ steps.scope.outputs.recovery_drive }}
       recovery_balance: ${{ steps.scope.outputs.recovery_balance }}
       multi_support: ${{ steps.scope.outputs.multi_support }}
+      hand_release: ${{ steps.scope.outputs.hand_release }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,6 +62,8 @@ jobs:
           recovery_drive = any(p.startswith(prefix+'RecoveryDriveReview/') for p in paths)
           recovery_balance = any(p.startswith(prefix+'RecoveryBalanceReview/') for p in paths)
           multi_support = any(p.startswith(prefix+'MultiSupportReview/') for p in paths)
+          hand_release = any(p.startswith(prefix+'HandReleaseReview/') for p in paths)
+          if hand_release and all(p.startswith(prefix+'HandReleaseReview/') or p==workflow for p in paths): native = False
           if multi_support and all(p.startswith(prefix+'MultiSupportReview/') or p==workflow for p in paths): native = False
           if recovery_balance and all(p.startswith(prefix+'RecoveryBalanceReview/') or p==workflow for p in paths): native = False
           if recovery_drive and all(p.startswith(prefix+'RecoveryDriveReview/') or p==workflow for p in paths): native = False
@@ -75,7 +78,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -480,5 +483,40 @@ jobs:
       - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-multi-support-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
       - run: cmake --build d8-rig-multi-support-build --config Release --target rig_multi_support --parallel 2
       - run: ctest --test-dir d8-rig-multi-support-build -C Release -R "^rig_multi_support$" -V
+
+
+
+  hand_release:
+    needs: classify
+    if: needs.classify.outputs.hand_release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ede5b3479ad22e55f28731d78f0acd3992382488
+          path: rig-d8-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-accepted-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a172a796b4c59b4be4c7bda943f5a6ee5aa24560
+          path: gp030-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/HandReleaseReview/prepare.py rig-d8-review rig-accepted-review Docs/Stages/GP-020/Tasks/GP-020-RIG/B010-CompleteAuthoredReference.json
+      - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-hand-release-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
+      - run: cmake --build d8-rig-hand-release-build --config Release --target rig_hand_release --parallel 2
+      - run: ctest --test-dir d8-rig-hand-release-build -C Release -R "^rig_hand_release$" -V
 
 
