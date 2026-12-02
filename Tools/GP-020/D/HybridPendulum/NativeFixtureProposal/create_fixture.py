@@ -2,14 +2,18 @@
 D9 exact map gate review and Tester exclusive staging. No spawned pawn.
 Uses same reflected editor APIs as actual B039 map creation.
 """
-import json,os,stat
+import json,os,stat,importlib.util
 from pathlib import Path
 import unreal as u
-from fixture_contract import validate_spec
 
 HERE=Path(__file__).resolve().parent
+# Explicit sibling path; UE commandlet need not add script directory to sys.path.
+_spec=importlib.util.spec_from_file_location("gp020_h_fixture_contract",HERE/"fixture_contract.py")
+if _spec is None or _spec.loader is None:raise RuntimeError("missing exact fixture contract")
+_contract=importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_contract)
 P=json.loads((HERE/"fixture.json").read_text(encoding="utf-8"))
-validate_spec(P)
+_contract.validate_spec(P)
 def req(ok,why):
     if not ok:raise RuntimeError(why)
 def no_reparse(p):
@@ -108,6 +112,6 @@ def main():
     result={"scope":"EDITOR_FIXTURE_CREATED_REVIEW_REQUIRED","map":path(world),"gameMode":path(gm),"pawnClass":path(pawn),
             "gameInstance":path(gi),"placedPawnCount":0,"actors":[{"label":k,"path":path(v),"class":path(v.get_class()),"location":vec(v.get_actor_location())} for k,v in sorted(made.items())],
             "visibility":"NOT_RUN","runtimePawnCount":None,"solverAdmission":False}
-    report.write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
+    with report.open("x",encoding="utf-8") as out:json.dump(result,out,indent=2,allow_nan=False)
     u.log("GP020_H_PHYSICAL_FIXTURE_CREATED "+str(report))
 if __name__=="__main__":main()

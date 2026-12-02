@@ -1,4 +1,5 @@
-import copy,json,unittest,ast
+import copy,json,unittest,ast,runpy,types,sys
+from unittest.mock import patch
 from pathlib import Path
 from fixture_contract import validate_spec
 P=Path(__file__).parent
@@ -7,6 +8,12 @@ class Contract(unittest.TestCase):
     def test_exact(self):
         self.assertFalse(validate_spec(SPEC)["nativeExecutionAllowed"])
         ast.parse((P/"create_fixture.py").read_text())
+    def test_sibling_loader_without_search_path(self):
+        # Import-only probe: no actual UE or calls to reflected APIs.
+        with patch.dict(sys.modules,{"unreal":types.ModuleType("unreal")}):
+            with patch.object(sys,"path",[x for x in sys.path if x and Path(x).resolve()!=P.resolve()]):
+                ns=runpy.run_path(str(P/"create_fixture.py"),run_name="fixture_import_only")
+        self.assertEqual(ns["P"],SPEC)
     def denied(self,edit):
         p=copy.deepcopy(SPEC);edit(p)
         with self.assertRaises((ValueError,KeyError,TypeError)):validate_spec(p)
