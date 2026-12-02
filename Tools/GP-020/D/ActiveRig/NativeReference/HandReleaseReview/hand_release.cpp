@@ -40,7 +40,9 @@ static std::optional<Pad> place(const ProjectedGeometry& geom,float x,float heig
 // The root crossbar and foot/elbow attachment are synthetic. The two
 // actual authored lowerarm->hand shape/anchor pairs are preserved. No
 // inferred effective native mass/limit/profile, no original AST admission.
-static XZ rot(XZ x,double a){return {float(std::cos(a)*x.x-std::sin(a)*x.z),float(std::sin(a)*x.x+std::cos(a)*x.z)};}
+// Match the pinned solver's float rotation, not an independently rounded
+// trigonometric basis, when constructing the exact native joint closure.
+static XZ rot(XZ x,double a){return cm(b2RotateVector(b2MakeRot(float(a)),meters(x)));}
 static size_t index(const char* bone){
     for(size_t i=0;i<samples.size();++i)if(std::string_view(samples[i].bone)==bone)return i;
     throw std::runtime_error("measured bone absent");
@@ -100,8 +102,9 @@ static void run(){
        !attach(k(15),k(4),k(9))||!w.hinge(k(16),k(9),k(10),handAnchors[1],{0,0})){
         check("seven connected fixture bodies",false);return;}
     joints.push_back(k(14));joints.push_back(k(16));
-    check("actual authored forearm-hand hinge anchors close at start",
-          w.jointErrorCm(k(14))<.001f&&w.jointErrorCm(k(16))<.001f);
+    const double closureL=w.jointErrorCm(k(14)),closureR=w.jointErrorCm(k(16));
+    std::cout<<"HAND_RELEASE_INITIAL_CLOSURE left_cm="<<closureL<<" right_cm="<<closureR<<"\n";
+    check("actual authored forearm-hand hinge anchors close at start",closureL<.001&&closureR<.001);
     Session session(w,9,{k(2),k(3)});Coordinator clock(session,9,500);
     MultiSupportPolicy policy{.001,.01,20,0,0,5};
     std::vector<Event> ev;
@@ -126,6 +129,12 @@ static void run(){
         if(o->handAssisted&&!o->feetOnlyReady&&o->roles[1].impulseNs>=policy.minRoleImpulseNs&&
            o->roles[2].impulseNs>=policy.minRoleImpulseNs){started=true;initialFraction=o->handLoadFraction;}
     }
+    // Require hand dependency at the EXACT last completed frame, not
+    // merely an earlier mixed contact in the settling interval.
+    const auto initial=observe();
+    started=coherent&&initial&&initial->handAssisted&&!initial->feetOnlyReady&&
+        initial->roles[1].impulseNs>=policy.minRoleImpulseNs&&initial->roles[2].impulseNs>=policy.minRoleImpulseNs;
+    initialFraction=initial?initial->handLoadFraction:0;
     for(unsigned i=0;i<2;++i)startZ[i]=w.pose(k(8+2*i)).p.z;
     check("actual mixed load established before active transfer",coherent&&started&&initialFraction>0);
     // Existing budgeted tree impulse math, three bodies (root, forearms).
@@ -172,13 +181,14 @@ static void run(){
         held=o->feetOnlyReady&&!o->handAssisted?held+1:0;peakHold=std::max(held,peakHold);
         if(held==10){ready=true;break;}
     }
+    const double finalRise=std::min(double(w.pose(k(8)).p.z)-startZ[0],double(w.pose(k(10)).p.z)-startZ[1]);
     std::cout<<"HAND_RELEASE initial_ticks="<<initialTicks<<" initial_hand_fraction="<<initialFraction
         <<" active_ticks="<<active<<" ticks="<<w.tick()<<" min_hand_fraction="<<minFraction
-        <<" held="<<peakHold<<" max_hand_rise_cm="<<maxHandRise<<" max_joint_error_cm="<<maxClosure
+        <<" held="<<peakHold<<" max_hand_rise_cm="<<maxHandRise<<" min_final_hand_rise_cm="<<finalRise<<" max_joint_error_cm="<<maxClosure
         <<" work_max_J="<<maxWork<<" reaction_max="<<maxReaction<<" ready="<<ready<<"\n";
     check("bounded reciprocal drive on actual bodies within one common clock",
           coherent&&active>0&&maxWork>0&&maxWork<=1.25&&maxReaction<.001&&maxClosure<2.);
     check("physical unloading of hands then sustained loaded feet without relocation",
-          coherent&&started&&ready&&peakHold==10&&maxHandRise>1&&minFraction==0);
+          coherent&&started&&ready&&peakHold==10&&maxHandRise>1&&finalRise>1&&minFraction==0);
 }
 int main(){run();std::cout<<"HAND_RELEASE_RESULT "<<total-failed<<"/"<<total<<(failed?" FAIL":" PASS")<<"\n";return failed?1:0;}
