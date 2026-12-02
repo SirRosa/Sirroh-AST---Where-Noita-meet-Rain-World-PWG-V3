@@ -20,7 +20,7 @@ static void trial(int role){
     const float sign=role==0?1.f:-1.f;
     f::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.side=128;cfg.cellCmNumerator=10;
     auto reg=f::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,1000,1,0,0,true},{42,2,1,2000,1,0,0,true}});
-    c::AttachedFixtureSpec spec;spec.overhead=52; // 80 cm lower than immutable R03, experiment only
+    c::AttachedFixtureSpec spec;spec.overhead=48; // 120 cm lower than immutable R03, experiment only
     auto local=c::previewAttachedFixture(cfg,reg,1,9,spec);
     auto a=c::authoredAttachedFixture(local,spec,roster);
     auto expected=a?c::deriveInitialAttached(a->unbound,local,roster):std::nullopt;
@@ -37,7 +37,7 @@ static void trial(int role){
         return c::stageAuthoredAttached(w,*a,roster);
     };
     auto reserve=[&](Fixture& x){return x.runtime->reserveAttached(a->unbound,roster,P::Attached,P::Attached);};
-    check("both actors start beside assembly, before common startup",h.init(500,stage,reserve,true,spec.overhead,-485.f,-795.f));
+    check("both actors start beside assembly, before common startup",h.init(500,stage,reserve,true,spec.overhead,-508.f,-772.f));
     auto tick=[&](float speed=0,float jump=0){
         auto n=h.clock->nextNative();
         for(const auto& m:roster){
@@ -58,13 +58,26 @@ static void trial(int role){
     const auto half=a->descriptor.payloadHalf;
     float peak=start.p.z,maxPointError=0;int samples=0;bool crossing=false,leftFloor=false,landed=false;
     uint64_t supportFrame=0;
+    int contactLogs=0;const float neutralX=h.w.pose(bob).p.x;
     tick(0,700.f); // same bounded portable input as predecessor vertical control
     for(int i=0;i<120;++i){
         auto q=h.w.pose(who),p=h.w.pose(bob);
         auto g=h.w.ground(who);
         peak=std::max(peak,q.p.z);
         leftFloor|=g.support!=floor.support;
-        if(!crossing&&q.p.z>top(p,half)+roster[role].half+8.f)crossing=true;
+        if(!crossing&&q.p.z>top(p,half)+roster[role].half+8.f){
+            crossing=true;
+            std::cout<<"H_SUPPORT_CROSS role="<<role<<" frame="<<h.w.tick()<<" pawn_x="<<q.p.x<<" pawn_z="<<q.p.z
+                <<" payload_top="<<top(p,half)<<std::endl;
+        }
+        auto bobContact=h.w.pair(who,bob),rodContact=h.w.pair(who,k(11));
+        if((bobContact.points||rodContact.points)&&contactLogs<8){
+            ++contactLogs;
+            std::cout<<"H_SUPPORT_CONTACT role="<<role<<" frame="<<h.w.tick()<<" pawn_x="<<q.p.x<<" pawn_z="<<q.p.z
+                <<" pawn_vx="<<q.v.x<<" pawn_vz="<<q.v.z<<" payload_x="<<p.p.x<<" payload_top="<<top(p,half)
+                <<" payload_angle="<<p.angle<<" bob_impulse="<<bobContact.impulse<<" rod_impulse="<<rodContact.impulse
+                <<" ground_id="<<g.support.id<<" ground_nz="<<g.nz<<std::endl;
+        }
         if(g.support==bob&&g.nz>=.7f&&g.normalImpulse>0){
             ++samples;supportFrame=h.w.tick();
             const XZ v{p.v.x-p.omega*(g.point.z-p.p.z),p.v.z+p.omega*(g.point.x-p.p.x)};
@@ -72,8 +85,8 @@ static void trial(int role){
             landed=true;break;
         }
         // Only ordinary bounded input, never change the pose or velocity.
-        float target=p.p.x+sign*60.f;
-        const float speed=crossing?std::clamp((target-q.p.x)*5.f,-350.f,350.f):0.f;
+        float target=neutralX+sign*60.f; // do not chase a body knocked sideways
+        const float speed=crossing&&std::abs(target-q.p.x)>2.f?std::clamp((target-q.p.x)*5.f,-350.f,350.f):0.f;
         tick(speed);
     }
     std::cout<<"H_SUPPORT_ACCESS role="<<role<<" overhead_row="<<spec.overhead
