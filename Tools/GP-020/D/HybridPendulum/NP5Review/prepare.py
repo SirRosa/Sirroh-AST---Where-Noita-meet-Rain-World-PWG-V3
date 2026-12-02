@@ -22,3 +22,19 @@ print("H_NP5_EXACT_R02_82_PATHS_READY")
 peer=Path(sys.argv[6]).resolve()
 if git("hash-object",peer/"Tools/GP-020/D/J3AttachedNPCompactReview/NPCompact32.h")!="f0a72542534cc727e2bba8adc1618ec00ffe1e11":raise SystemExit("CP87 exact packer pin")
 print("H_NP5_PEER_CP87_PACKER_READY")
+
+# Alternate support experiment ONLY. The original verified R02 generator,
+# fixture.h, source manifest and NP5 executable remain byte-identical.
+# This sibling header is not a native candidate and is never deployed.
+src=out/"generated/fixture.h"
+s=src.read_text(encoding="utf-8")
+def once(a,b):
+    global s
+    if s.count(a)!=1:raise SystemExit("support-only fixture anchor mismatch: "+a)
+    s=s.replace(a,b)
+once("bool hold=false)", "bool hold=false,uint16_t overhead=60,float hostX=0,float clientX=400)")
+once("for(int row:{2,60})", "for(int row:{2,int(overhead)})")
+once("w.capsule(k(1),{0,160}", "w.capsule(k(1),{hostX,160}")
+once("w.capsule(k(2),{400,160}", "w.capsule(k(2),{clientX,160}")
+(out/"generated/support_fixture.h").write_bytes(s.encode("utf-8"))
+print("H_SUPPORT_ALTERNATE_FIXTURE_ONLY_READY")
