@@ -13,18 +13,22 @@ struct RecoverySupportPolicy {
     double maxAngleErrorRad=0,maxOmegaRadS=0,maxAngularMomentum=0;
     double maxRelativeSpeedCmS=0,maxSupportVelocityDeltaCmS=0,maxSupportHeightDeltaCm=0;
     double minNormalZ=0,minFootImpulseNs=0,minVerticalImpulseNs=0,maxVerticalImpulseNs=0,minComMarginCm=0;
+    // Explicit recovery envelope; zero permits only exact zero residual.
+    double maxPartRelativeSpeedCmS=0,maxDiscardedKineticJ=0;
 };
 struct RecoverySupportCandidate {
     Stamp stamp{};
     OffsetRecoveryCandidate mass;
     std::array<ContactView,2> contacts{};
     double verticalImpulseEstimateNs=0,comMarginCm=0;
+    double maxPartRelativeSpeedCmS=0,discardedKineticJ=0;
     bool solverAdmission=false;
 };
 inline bool validRecoveryPolicy(const RecoverySupportPolicy& p) {
     for(double v:{p.maxAngleErrorRad,p.maxOmegaRadS,p.maxAngularMomentum,p.maxRelativeSpeedCmS,
                   p.maxSupportVelocityDeltaCmS,p.maxSupportHeightDeltaCm,p.minNormalZ,p.minFootImpulseNs,
-                  p.minVerticalImpulseNs,p.maxVerticalImpulseNs,p.minComMarginCm})
+                  p.minVerticalImpulseNs,p.maxVerticalImpulseNs,p.minComMarginCm,
+                  p.maxPartRelativeSpeedCmS,p.maxDiscardedKineticJ})
         if(!std::isfinite(v)||v<0)return false;
     return p.maxAngleErrorRad<=3.14159265358979323846&&p.maxOmegaRadS<=.5&&p.maxAngularMomentum<=1&&
         p.minNormalZ>0&&p.minNormalZ<=1&&p.minFootImpulseNs>0&&p.minVerticalImpulseNs>0&&
@@ -98,6 +102,28 @@ inline std::optional<RecoverySupportCandidate> planSupportedRecovery(
     const double ax=mass->total.vxCmS-a.pointVelocity.x,az=mass->total.vzCmS-a.pointVelocity.z;
     const double bx=mass->total.vxCmS-b.pointVelocity.x,bz=mass->total.vzCmS-b.pointVelocity.z;
     if(std::max(std::hypot(ax,az),std::hypot(bx,bz))>policy.maxRelativeSpeedCmS)return {};
+    // Capsule retains the mass-weighted COM velocity and discards residual
+    // translation/spin. Sum nonnegative terms directly instead of subtracting
+    // large nearly equal energies. Equal/opposite limb motion must not cancel
+    // in the aggregate and accidentally become a valid recovery.
+    for(const auto& part:samples){
+        const double dx=.01*(double(part.pose.v.x)-mass->total.vxCmS);
+        const double dz=.01*(double(part.pose.v.z)-mass->total.vzCmS);
+        const double omega=part.pose.omega;
+        const double relativeEnergy=.5*part.mass.massKg*(dx*dx+dz*dz)+
+            .5*part.mass.inertiaKgM2*omega*omega;
+        if(!std::isfinite(relativeEnergy))return {};
+        out.discardedKineticJ+=relativeEnergy;
+        for(const auto& c:out.contacts){
+            const double speed=std::hypot(double(part.pose.v.x)-c.pointVelocity.x,
+                                          double(part.pose.v.z)-c.pointVelocity.z);
+            if(!std::isfinite(speed))return {};
+            out.maxPartRelativeSpeedCmS=std::max(out.maxPartRelativeSpeedCmS,speed);
+        }
+    }
+    if(!std::isfinite(out.discardedKineticJ)||
+       out.discardedKineticJ>policy.maxDiscardedKineticJ||
+       out.maxPartRelativeSpeedCmS>policy.maxPartRelativeSpeedCmS)return {};
     if(!clear(w,current,mass->capsuleCenterCm,radiusCm,halfHeightCm,keys)||
        w.tick()!=current.tick||w.rev()!=current.revision)return {};
     return out;
