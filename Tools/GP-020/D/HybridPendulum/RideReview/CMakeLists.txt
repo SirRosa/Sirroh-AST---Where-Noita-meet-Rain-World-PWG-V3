@@ -20,7 +20,8 @@ set(INCLUDE_DIRS "${D8_COMPACT}" "${D8_GENERATED}/generated" "${H_SOURCE}" "${H_
 add_executable(h_support_ride review.cpp)
 add_executable(h_ride_exit exit_review.cpp)
 add_executable(h_ride_drive drive_review.cpp)
-foreach(t h_support_ride h_ride_exit h_ride_drive)
+add_executable(h_ride_phase phase_exit_review.cpp)
+foreach(t h_support_ride h_ride_exit h_ride_drive h_ride_phase)
  target_include_directories(${t} PRIVATE ${INCLUDE_DIRS})
  target_link_libraries(${t} PRIVATE Threads::Threads box2d::box2d)
  if(MSVC)
@@ -35,3 +36,5 @@ add_test(NAME h_support_ride COMMAND h_support_ride)
 add_test(NAME h_ride_exit COMMAND h_ride_exit)
 
 add_test(NAME h_ride_drive COMMAND h_ride_drive)
+
+add_test(NAME h_ride_phase COMMAND h_ride_phase)
