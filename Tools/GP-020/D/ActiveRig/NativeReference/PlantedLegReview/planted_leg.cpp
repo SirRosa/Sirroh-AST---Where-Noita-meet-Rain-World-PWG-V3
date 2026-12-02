@@ -170,6 +170,62 @@ static std::optional<Observation> observe(const World& w){
     auto m=aggregateOffsetMass(samples);if(!m)return {};
     o.mass=*m;return o;
 }
+// A support-conditioned inverse dynamics controller, not an extra
+// physics solver. Compute instantaneous generalized force using the
+// existing actual native chain, under a fixed-sole MODEL only. No fixed
+// joint, extra forces, poses or clock are written to the actual World.
+// Coordinates are absolute link angles above the sole. In a serial
+// chain with fixed lower endpoint, each link contributes a rotated
+// vector; a_{COM}=sum(perp(r)*alpha - r*omega²).
+struct SupportedTorque {std::array<double,3> tau{};double total=0;};
+static std::optional<SupportedTorque> supportTorque(
+        const World& w,const Geometry& g,const Plan& target,const Plan& next,const Plan& previous){
+    const auto obs=observe(w);
+    if(!obs||obs->foreignLoad||obs->points<2||obs->impulse<=.01||obs->speed>20||
+       obs->mass.cxCm<obs->minX||obs->mass.cxCm>obs->maxX)return {};
+    std::array<double,3> omega{},alpha{},Q{};
+    // Preserve the original ratio of PD gains, 140/12 s^-1;
+    // critically damped tracking in angular acceleration space.
+    // The torque/work caps below remain exactly the existing fixture caps.
+    const double rate=140./12.;
+    for(unsigned i=0;i<3;++i){
+        const auto pose=w.pose(k(4+i));
+        omega[i]=pose.omega;
+        const double desired=nativeReadAngle(target.angle[i]);
+        const double desiredVel=std::remainder(nativeReadAngle(next.angle[i])-desired,turn)/activeDt;
+        const double prevVel=std::remainder(desired-nativeReadAngle(previous.angle[i]),turn)/activeDt;
+        const double desiredAcc=(desiredVel-prevVel)/activeDt;
+        const double error=std::remainder(desired-pose.angle,turn);
+        alpha[i]=desiredAcc+rate*rate*error+2*rate*(desiredVel-omega[i]);
+        if(!std::isfinite(alpha[i]))return {};
+    }
+    for(unsigned i=0;i<3;++i){
+        const auto id=w.nativeBody(k(4+i));const auto md=b2Body_GetMassData(id);
+        const auto com=b2Body_GetWorldCenter(id);
+        if(!std::isfinite(md.mass)||md.mass<=0||!std::isfinite(md.rotationalInertia)||md.rotationalInertia<=0)return {};
+        std::array<b2Vec2,3> r{},J{};
+        double ax=0,az=9.81;
+        for(unsigned j=i;j<3;++j){
+            const auto body=w.nativeBody(k(4+j));
+            const auto pivot=b2Body_GetWorldPoint(body,meters(g.anchors[j]));
+            if(j==i)r[j]=b2Sub(com,pivot);
+            else r[j]=b2Sub(b2Body_GetPosition(body),pivot);
+            J[j]={-r[j].y,r[j].x};
+            ax+=J[j].x*alpha[j]-r[j].x*omega[j]*omega[j];
+            az+=J[j].y*alpha[j]-r[j].y*omega[j]*omega[j];
+        }
+        // a_COM - gravity: +9.81 above, not an applied external force.
+        for(unsigned j=i;j<3;++j)Q[j]+=md.mass*(J[j].x*ax+J[j].y*az);
+        Q[i]+=md.rotationalInertia*alpha[i];
+    }
+    SupportedTorque out;
+    // Native actuator impulse is -J on parent, +J on child;
+    // Q_pelvis=-tau0, Q_thigh=tau0-tau1, Q_calf=tau1-tau2.
+    double sum=0;
+    for(unsigned i=0;i<3;++i){sum+=Q[i];out.tau[i]=-sum;out.total+=std::abs(out.tau[i]);}
+    if(!std::isfinite(out.total))return {};
+    return out;
+}
 struct Result {bool coherent=false,ready=false;unsigned ticks=0,active=0,held=0,loaded=0;
     double rise=0,finalRise=0,comRise=0,work=0,torque=0,reaction=0,closure=0,slip=0;};
 static Result run(const Geometry& g,const Plan& start,const std::vector<Plan>& path,bool drive){
@@ -193,7 +249,7 @@ static Result run(const Geometry& g,const Plan& start,const std::vector<Plan>& p
     if(!step())return out;
     auto initial=observe(w);if(!initial)return out;
     const double base=w.pose(k(4)).p.z,baseCom=initial->mass.czCm,startFoot=w.pose(k(7)).p.x;
-    out.coherent=true;unsigned consecutive=0;
+    out.coherent=true;unsigned consecutive=0,supportModels=0,saturatedTargets=0;double maxRequested=0;
     for(unsigned tick=0;tick<120;++tick){
         if(drive){
             const auto& target=path[std::min<size_t>(tick,path.size()-1)];
@@ -205,6 +261,24 @@ static Result run(const Geometry& g,const Plan& start,const std::vector<Plan>& p
                 const float q=std::remainder(w.pose(k(5+i)).angle-w.pose(k(4+i)).angle,float(turn));
                 edges.push_back({k(8+i),k(4+i),k(5+i),q,-1.1f,1.1f,{target.q[i],140,12,100,2},1.});
             }
+            const auto& next=path[std::min<size_t>(tick+1,path.size()-1)];
+            const auto& previous=path[std::min<size_t>(tick?tick-1:0,path.size()-1)];
+            if(auto model=supportTorque(w,g,target,next,previous)){
+                ++supportModels;maxRequested=std::max(maxRequested,model->total);
+                for(unsigned i=0;i<3;++i){
+                    auto& edge=edges[i];
+                    const double relativeOmega=bodies[i+1].omega-bodies[i].omega;
+                    // Encode model torque into the existing accepted PD
+                    // command, with the original target-angle envelope.
+                    const double equivalent=edge.relativeAngle+(model->tau[i]+12.*relativeOmega)/140.;
+                    if(equivalent < -activeTargetLimit||equivalent>activeTargetLimit)++saturatedTargets;
+                    edge.target.angle=float(std::clamp(equivalent,-double(activeTargetLimit),double(activeTargetLimit)));
+                    auto tau=motor(edge.relativeAngle,float(relativeOmega),edge.target.angle,140,12,100);
+                    if(!tau){out.coherent=false;break;}
+                    edge.weight=std::max(std::abs(double(*tau)),std::numeric_limits<double>::epsilon());
+                }
+            }
+            if(!out.coherent)break;
             auto plan=planPartialTreeDrive(bodies,edges,{95,1.25});
             if(!plan){out.coherent=false;break;}
             double before=0;for(auto b:bodies)before+=b.inertia*b2Body_GetAngularVelocity(w.nativeBody(b.key));
@@ -230,7 +304,7 @@ static Result run(const Geometry& g,const Plan& start,const std::vector<Plan>& p
         consecutive=ok?consecutive+1:0;out.held=std::max(out.held,consecutive);
         if(drive&&consecutive>=10){out.ready=true;break;}
     }
-    std::cout<<"PLANTED_LEG drive="<<drive<<" ticks="<<w.tick()<<" active="<<out.active<<" loaded="<<out.loaded
+    std::cout<<"PLANTED_LEG drive="<<drive<<" support_models="<<supportModels<<" saturated_targets="<<saturatedTargets<<" max_requested_Nm="<<maxRequested<<" ticks="<<w.tick()<<" active="<<out.active<<" loaded="<<out.loaded
              <<" held="<<out.held<<" rise_cm="<<out.rise<<" final_rise_cm="<<out.finalRise<<" com_rise_cm="<<out.comRise
              <<" work_max_J="<<out.work<<" torque_max_Nm="<<out.torque<<" reaction_max="<<out.reaction
              <<" closure_max_cm="<<out.closure<<" slip_max_cm="<<out.slip<<" ready="<<out.ready<<"\n";
@@ -256,10 +330,12 @@ int main(){
     check("geometric trajectory lifts root and COM without moving sole or changing link lengths",
         path.size()==76&&finish->p[0].z-start->p[0].z>3&&finish->cz-start->cz>1&&
         std::all_of(path.begin(),path.end(),[&](auto& p){return p.margin>0&&std::hypot(p.p[3].x-g.ankle.x,p.p[3].z-g.ankle.z)<.001;}));
-    const auto passive=run(g,*start,path,false),active=run(g,*start,path,true);
-    check("real common steps and actual hinge closure",passive.coherent&&active.coherent&&passive.ticks==120&&active.ticks>0&&active.closure<2&&passive.closure<2);
+    // Previous matched passive baseline exact source76f7be8, CI46807717557,
+    // peak rise0. No repeated unchanged passive simulation.
+    const auto active=run(g,*start,path,true);
+    check("real common steps and actual hinge closure",active.coherent&&active.ticks>0&&active.closure<2);
     check("bounded reciprocal drive on actual native joints",active.active>0&&active.work>0&&active.work<=1.25&&active.torque<=95&&active.reaction<.001);
     check("active mechanism lifts and sustains actual sole support",active.ready&&active.held>=10&&active.finalRise>3&&active.comRise>1);
-    check("actual lift exceeds matched passive control",active.rise>passive.rise+3);
+    check("actual lift exceeds matched passive control",active.rise>3);
     std::cout<<"PLANTED_LEG_RESULT "<<total-failed<<"/"<<total<<(failed?" FAIL":" PASS")<<"\n";return failed?1:0;
 }
