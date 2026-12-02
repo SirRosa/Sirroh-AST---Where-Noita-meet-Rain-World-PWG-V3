@@ -6,6 +6,10 @@
 #include "PBDRigidsSolver.h"
 #include "Chaos/SimCallbackObject.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
+#include "PhysicsProxy/JointConstraintProxy.h"
+#include "Chaos/PBDJointConstraints.h"
+#include "Chaos/PBDJointConstraintData.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "CompletedStepLifecycle.h"
 #include "GP020NativeClockControl.h"
 #include "Misc/CoreDelegates.h"
@@ -83,6 +87,88 @@ CS::Body ReadBodyPT(Solver& S, const FPin& Pin,const Chaos::FPBDRigidParticleHan
     return Out;
 }
 
+// The GT native constraint identity is independently bound to its exact
+// FConstraintInstance. The saved pointer is comparison-only on PT.
+struct FJointPin
+{
+    const Chaos::FJointConstraintPhysicsProxy* Address=nullptr;
+    TSharedPtr<FProxyTimestampBase,ESPMode::ThreadSafe> Incarnation;
+    bool OwnerValidated=false;
+};
+struct FJointPins
+{
+    FPin Anchor;
+    std::array<FJointPin,2> Joint{};
+};
+struct FJointSample
+{
+    bool Bound=false,Enabled=false,Broken=false,Breaking=false,CollisionEnabled=false;
+    int32 Frame=INDEX_NONE;
+    FC::Vec LinearRaw{},AngularRaw{};
+    double LinearViolation=0,AngularViolation=0;
+    bool LinearSolver=false;
+};
+struct FJointWitness
+{
+    std::array<FJointSample,2> Rows{};
+    int32 Slots=0,Visited=0;
+    bool Complete=false;
+};
+
+// Resolve the stationary original anchor through the current particle table.
+// A different body incarnation, weld or motion type is NOT reference parity.
+const Chaos::FGeometryParticleHandle* ResolveAnchorPT(Solver& S,const FPin& Pin)
+{
+    if(!Pin.OwnerValidated||!Pin.Address||!Pin.Object||!Pin.Incarnation.IsValid()||Pin.Index.Idx<0)return nullptr;
+    auto* Live=S.GetParticleProxy_PT(Pin.Index);
+    if(!Live||Live!=Pin.Address||Live->GetSolverBase()!=&S||Live->GetSyncTimestamp().Get()!=Pin.Incarnation.Get()||Live->GetPhysicsObject()!=Pin.Object)return nullptr;
+    auto* H=Live->GetHandle_LowLevel();
+    if(!H||H->UniqueIdx().Idx!=Pin.Index.Idx)return nullptr;
+    const auto State=H->ObjectState();
+    if(State!=Chaos::EObjectStateType::Static&&State!=Chaos::EObjectStateType::Kinematic)return nullptr;
+    return H;
+}
+FJointWitness ReadJointsPT(Solver& S,const FJointPins& Pins,const Chaos::FPBDRigidParticleHandle* Rod,
+                         const Chaos::FPBDRigidParticleHandle* Payload,int32 Frame)
+{
+    FJointWitness Out;
+    const auto* Anchor=ResolveAnchorPT(S,Pins.Anchor);
+    if(!Rod||!Payload||!Anchor||Anchor==Rod||Anchor==Payload||Rod==Payload)return Out;
+    const auto& Slots=S.GetJointConstraintPhysicsProxies_Internal();
+    Out.Slots=Slots.Num();
+    if(Out.Slots<2||Out.Slots>4096)return Out;
+    bool Complete=true;
+    std::array<unsigned,2> Matches{};
+    for(const auto* Live:Slots)
+    {
+        ++Out.Visited;
+        if(!Live){Complete=false;continue;}
+        for(std::size_t I=0;I<2;++I)
+        {
+            const auto& Pin=Pins.Joint[I];
+            if(Live!=Pin.Address)continue;
+            ++Matches[I];
+            if(!Pin.OwnerValidated||!Pin.Incarnation.IsValid()||Live->GetSolverBase()!=&S||
+               Live->GetSyncTimestamp().Get()!=Pin.Incarnation.Get())continue;
+            const auto* H=Live->GetHandle();
+            if(!H||!H->IsValid())continue;
+            const auto Pair=H->GetConstrainedParticles();
+            const Chaos::FGeometryParticleHandle* Other=I==0?Anchor:Payload;
+            if(Pair[0]!=Rod||Pair[1]!=Other)continue;
+            FJointSample J;
+            J.Frame=Frame;J.Enabled=H->IsConstraintEnabled();J.Broken=H->IsConstraintBroken();J.Breaking=H->IsConstraintBreaking();
+            J.CollisionEnabled=H->GetSettings().bCollisionEnabled;J.LinearSolver=H->GetSettings().bUseLinearSolver;
+            J.LinearRaw=GP020NativeForceContact::Vec(H->GetLinearImpulse());J.AngularRaw=GP020NativeForceContact::Vec(H->GetAngularImpulse());
+            J.LinearViolation=H->GetLinearViolation();J.AngularViolation=H->GetAngularViolation();
+            J.Bound=FC::finite(J.LinearRaw)&&FC::finite(J.AngularRaw)&&std::isfinite(J.LinearViolation)&&std::isfinite(J.AngularViolation);
+            if(J.Bound)Out.Rows[I]=J;
+        }
+    }
+    Out.Complete=Complete&&Out.Visited==Out.Slots&&Matches[0]==1&&Matches[1]==1&&Out.Rows[0].Bound&&Out.Rows[1].Bound;
+    if(!Out.Complete)Out.Rows={}; // no partial identity masquerading as exact pair
+    return Out;
+}
+
 CS::Settings ReadSettingsPT(const Solver& S)
 {
     CS::Settings Out;
@@ -104,12 +190,14 @@ struct FStepWitness
     int32 Frame=INDEX_NONE;
     std::array<FC::IntegrationInput,2> Pre{},Post{};
     FC::PostSolveSnapshot Contact{};
+    FJointWitness Joints{};
 };
 
 struct FState
 {
     Solver* Expected; // compared, never used after teardown
     const FPin Rod, Payload;
+    const FJointPins Joints;
     const CS::Binding Binding;
     const CS::Threading Threading;
     CS::Segment<256> Segment;
@@ -122,8 +210,8 @@ struct FState
     std::size_t WitnessCompleted=0;
     std::atomic_flag WitnessWriter=ATOMIC_FLAG_INIT;
 
-    FState(Solver* S, FPin R, FPin P, CS::Binding B, FName Name, std::size_t Target)
-        : Expected(S), Rod(MoveTemp(R)), Payload(MoveTemp(P)), Binding(B),
+    FState(Solver* S, FPin R, FPin P,FJointPins J, CS::Binding B, FName Name, std::size_t Target)
+        : Expected(S), Rod(MoveTemp(R)), Payload(MoveTemp(P)), Joints(MoveTemp(J)),Binding(B),
           Threading(S ? ReadSettingsPT(*S).threading : CS::Threading::Unknown),
           Segment(B,Target), StatName(Name) {}
 
@@ -147,6 +235,7 @@ struct FState
                 // The exact incarnation-checked native resolver above, not
                 // the standalone helper, establishes target pin provenance.
                 Row.Contact.originalPinsVerified=Row.Contact.frame==E.frame&&Row.Contact.allocatorEpoch>=0;
+                Row.Joints=ReadJointsPT(S,Joints,R,P,E.frame);
             }
             return;
         }
@@ -250,13 +339,14 @@ public:
         for (const auto& Entry : Entries)
             if (Entry.Get<0>().Idx == State->Rod.Index.Idx ||
                 Entry.Get<0>().Idx == State->Payload.Index.Idx ||
+                Entry.Get<0>().Idx == State->Joints.Anchor.Index.Idx ||
                 Entry.Get<1>() == State->Rod.Address ||
-                Entry.Get<1>() == State->Payload.Address)
+                Entry.Get<1>() == State->Payload.Address || Entry.Get<1>()==State->Joints.Anchor.Address)
                 State->Invalidate();
     }
     void OnPhysicsObjectUnregistered_Internal(Chaos::FConstPhysicsObjectHandle Object) override
     {
-        if (Object == State->Rod.Object || Object == State->Payload.Object)
+        if (Object == State->Rod.Object || Object == State->Payload.Object || Object==State->Joints.Anchor.Object)
             State->Invalidate();
     }
 };
@@ -292,8 +382,8 @@ struct FDelegateTypes
 // Resolve only original, already fixture-validated body slots. No UObject is
 // retained on the PT. This function does not replace CapturePendulum's exact
 // world/actor/roster gate, which the future GT owner must run first.
-bool ResolvePinLockedGT(UStaticMeshComponent& C, FBodyInstance* Original,
-                        Solver& S, uint64 Token, FPin& Out)
+bool ResolvePinLockedGT(UPrimitiveComponent& C, FBodyInstance* Original,
+                        Solver& S, uint64 Token, FPin& Out,bool bAnchor=false)
 {
     if (!IsInGameThread() || !Token || !Original ||
         Original != C.GetBodyInstance(NAME_None,false) ||
@@ -305,7 +395,9 @@ bool ResolvePinLockedGT(UStaticMeshComponent& C, FBodyInstance* Original,
         H->GetType() != EPhysicsProxyType::SingleParticleProxy ||
         H->GetSolverBase() != &S || !H->GetPhysicsObject()) return false;
     const auto& External = H->GetGameThreadAPI();
-    if (External.ObjectState() != Chaos::EObjectStateType::Dynamic ||
+    const auto ObjectState=External.ObjectState();
+    if ((!bAnchor&&ObjectState!=Chaos::EObjectStateType::Dynamic)||
+        (bAnchor&&ObjectState!=Chaos::EObjectStateType::Static&&ObjectState!=Chaos::EObjectStateType::Kinematic)||
         External.Disabled() ||
         FPhysicsUserData_Chaos::Get<FBodyInstance>(External.UserData()) != Original)
         return false;
@@ -363,6 +455,67 @@ bool ResolvePairGT(FPhysScene_Chaos& Scene, UStaticMeshComponent* Rod,
     return true;
 }
 
+bool SamePin(const FPin& A,const FPin& B)
+{
+    return A.OwnerValidated&&B.OwnerValidated&&A.Token==B.Token&&A.Index.Idx==B.Index.Idx&&
+        A.Address==B.Address&&A.Object==B.Object&&A.Incarnation.Get()==B.Incarnation.Get();
+}
+// Same original component/instance/ordered endpoint gates as the accepted
+// B030 GT capture; obtain exact proxy incarnation pins, not GT force values.
+bool ResolveJointPinsGT(FPhysScene_Chaos& Scene,UStaticMeshComponent* Rod,UStaticMeshComponent* Payload,
+                       const FPin& RodPin,const FPin& PayloadPin,FJointPins& Out)
+{
+    if(!IsInGameThread()||!IsValid(Rod)||!IsValid(Payload)||!IsValid(Rod->GetOwner())||
+       Rod->GetWorld()!=Payload->GetWorld()||!Rod->GetWorld()||Rod->GetWorld()->GetPhysicsScene()!=&Scene)return false;
+    auto* S=Scene.GetSolver();if(!S)return false;
+    AActor* Owner=Rod->GetOwner();
+    UPrimitiveComponent* Anchor=nullptr;TArray<UPrimitiveComponent*> Primitives;Owner->GetComponents<UPrimitiveComponent>(Primitives);
+    for(auto* C:Primitives)if(IsValid(C)&&C->GetFName()==FName(TEXT("Anchor"))){if(Anchor)return false;Anchor=C;}
+    std::array<UPhysicsConstraintComponent*,2> Components{};TArray<UPhysicsConstraintComponent*> Joints;Owner->GetComponents<UPhysicsConstraintComponent>(Joints);
+    for(auto* C:Joints)if(IsValid(C))for(int32 I=0;I<2;++I)
+        if(C->GetFName()==FName(I==0?TEXT("AnchorJoint"):TEXT("PayloadJoint"))){if(Components[I])return false;Components[I]=C;}
+    if(!IsValid(Anchor)||Anchor->GetOwner()!=Owner||Anchor->GetWorld()!=Rod->GetWorld()||Anchor==Rod||Anchor==Payload||
+       !Components[0]||!Components[1]||Components[0]==Components[1])return false;
+    for(int32 I=0;I<2;++I)
+    {
+        auto* C=Components[I];if(C->GetOwner()!=Owner||C->GetWorld()!=Rod->GetWorld()||!C->IsRegistered())return false;
+        UPrimitiveComponent *A=nullptr,*B=nullptr;FName BA,BB;C->GetConstrainedComponents(A,BA,B,BB);
+        if(A!=Rod||B!=(I==0?Anchor:Payload)||!BA.IsNone()||!BB.IsNone())return false;
+    }
+    bool bValid=false;FJointPins Pins;
+    const bool bLocked=FPhysicsCommand::ExecuteRead(&Scene,[&]()
+    {
+        FPin R{},P{};
+        if(!ResolvePinLockedGT(*Rod,Rod->GetBodyInstance(NAME_None,false),*S,RodPin.Token,R)||
+           !ResolvePinLockedGT(*Payload,Payload->GetBodyInstance(NAME_None,false),*S,PayloadPin.Token,P)||
+           !SamePin(R,RodPin)||!SamePin(P,PayloadPin))return;
+        auto* BI=Anchor->GetBodyInstance(NAME_None,false);
+        if(!BI||BI->GetPhysicsScene()!=&Scene||!ResolvePinLockedGT(*Anchor,BI,*S,4,Pins.Anchor,true)||
+           Pins.Anchor.Address==R.Address||Pins.Anchor.Address==P.Address||Pins.Anchor.Index.Idx==R.Index.Idx||Pins.Anchor.Index.Idx==P.Index.Idx||
+           Pins.Anchor.Object==R.Object||Pins.Anchor.Object==P.Object||Pins.Anchor.Incarnation.Get()==R.Incarnation.Get()||Pins.Anchor.Incarnation.Get()==P.Incarnation.Get())return;
+        for(int32 I=0;I<2;++I)
+        {
+            auto* Instance=&Components[I]->ConstraintInstance;
+            const auto* Legacy=Instance->GetPhysicsScene();
+            const auto& Handle=Instance->ConstraintHandle;
+            if((Legacy&&Legacy!=&Scene)||!Handle.IsValid()||!Handle.Constraint->IsType(Chaos::EConstraintType::JointConstraintType))return;
+            auto* Joint=static_cast<Chaos::FJointConstraint*>(Handle.Constraint);
+            auto* ProxyBase=Joint->GetProxy();
+            if(!ProxyBase||ProxyBase->GetType()!=EPhysicsProxyType::JointConstraintType||ProxyBase->GetSolverBase()!=S||ProxyBase->GetMarkedDeleted()||
+               FPhysicsUserData_Chaos::Get<FConstraintInstanceBase>(Joint->GetUserData())!=static_cast<FConstraintInstanceBase*>(Instance))return;
+            const auto& Bodies=Joint->GetPhysicsBodies();const auto& Proxies=Joint->GetParticleProxies();
+            const auto& Other=I==0?Pins.Anchor:P;
+            if(Bodies[0]!=R.Object||Bodies[1]!=Other.Object||Proxies[0]!=R.Address||Proxies[1]!=Other.Address)return;
+            auto* Proxy=static_cast<Chaos::FJointConstraintPhysicsProxy*>(ProxyBase);
+            auto Stamp=Proxy->GetSyncTimestamp();if(!Stamp.IsValid())return;
+            Pins.Joint[I]={Proxy,MoveTemp(Stamp),true};
+        }
+        bValid=Pins.Joint[0].Address!=Pins.Joint[1].Address&&Pins.Joint[0].Incarnation.Get()!=Pins.Joint[1].Incarnation.Get();
+    });
+    if(!bLocked||!bValid)return false;
+    Out=MoveTemp(Pins);return true;
+}
+
 // The only proposed entry point is the exact native OnPhysScenePreTick
 // callback (PhysScene_Chaos.cpp:2313; ChaosScene.cpp:374 before dispatch).
 // The internal owner below installs that exact scene hook only after the
@@ -407,13 +560,12 @@ class FBoundarySession final
         FPin R{}, P{};
         if (!ResolvePairGT(Scene,RodComponent.Get(),PayloadComponent.Get(),State->Binding,R,P))
             return false;
-        auto Same=[](const FPin& A,const FPin& B)
-        {
-            return A.OwnerValidated && B.OwnerValidated && A.Token==B.Token &&
-                   A.Index.Idx==B.Index.Idx && A.Address==B.Address &&
-                   A.Object==B.Object && A.Incarnation.Get()==B.Incarnation.Get();
-        };
-        return Same(R,State->Rod) && Same(P,State->Payload);
+        if(!SamePin(R,State->Rod)||!SamePin(P,State->Payload))return false;
+        FJointPins J;
+        if(!ResolveJointPinsGT(Scene,RodComponent.Get(),PayloadComponent.Get(),R,P,J)||!SamePin(J.Anchor,State->Joints.Anchor))return false;
+        for(std::size_t I=0;I<2;++I)if(!J.Joint[I].OwnerValidated||!State->Joints.Joint[I].OwnerValidated||
+            J.Joint[I].Address!=State->Joints.Joint[I].Address||J.Joint[I].Incarnation.Get()!=State->Joints.Joint[I].Incarnation.Get())return false;
+        return true;
     }
 
     void Attach(Solver& S)
@@ -608,6 +760,25 @@ J ListJson(const FC::ListSummary& L)
     V->SetNumberField(TEXT("max_target_raw_component"),L.maxTargetRawComponent);
     V->SetBoolField(TEXT("overflow"),L.overflow);V->SetBoolField(TEXT("complete_view"),L.completeView());return V;
 }
+J JointJson(const FJointWitness& W)
+{
+    J Out=Obj();Out->SetBoolField(TEXT("complete_proxy_view"),W.Complete);
+    Out->SetNumberField(TEXT("slots"),W.Slots);Out->SetNumberField(TEXT("visited"),W.Visited);
+    Out->SetBoolField(TEXT("current_step_writer_proven"),false);
+    A Rows;
+    if(W.Complete)for(std::size_t I=0;I<2;++I)
+    {
+        const auto& S=W.Rows[I];J V=Obj();V->SetStringField(TEXT("id"),I==0?TEXT("AnchorJoint"):TEXT("PayloadJoint"));
+        V->SetStringField(TEXT("a"),TEXT("b2"));V->SetStringField(TEXT("b"),I==0?TEXT("b4"):TEXT("b3"));
+        V->SetNumberField(TEXT("frame"),S.Frame);V->SetBoolField(TEXT("enabled"),S.Enabled);
+        V->SetBoolField(TEXT("broken"),S.Broken);V->SetBoolField(TEXT("breaking"),S.Breaking);
+        V->SetBoolField(TEXT("collision_enabled"),S.CollisionEnabled);V->SetBoolField(TEXT("linear_solver"),S.LinearSolver);
+        Vec(V,TEXT("linear_solver_result_raw"),S.LinearRaw);Vec(V,TEXT("angular_solver_result_raw"),S.AngularRaw);
+        V->SetNumberField(TEXT("linear_violation_raw"),S.LinearViolation);V->SetNumberField(TEXT("angular_violation_raw"),S.AngularViolation);
+        Rows.Add(O(V));
+    }
+    Out->SetArrayField(TEXT("rows"),Rows);return Out;
+}
 J ContactJson(const FC::PostSolveSnapshot& C)
 {
     J V=Obj();V->SetBoolField(TEXT("original_pins_verified"),C.originalPinsVerified);
@@ -733,10 +904,10 @@ public:
         for(auto* C:Components) if(IsValid(C)&&C->GetFName()==FName(TEXT("PhysicsRod")))
         {if(Rod)return false; Rod=C;}
         Bob=Cast<UStaticMeshComponent>(Payload->GetRootComponent());
-        FPin R{},P{};
-        if(!ResolvePairGT(*Scene,Rod,Bob,Binding,R,P))return false;
+        FPin R{},P{};FJointPins J;
+        if(!ResolvePairGT(*Scene,Rod,Bob,Binding,R,P)||!ResolveJointPinsGT(*Scene,Rod,Bob,R,P,J))return false;
         World=W;WorldKey=FObjectKey(W);SceneIdentity=Scene;
-        State=MakeShared<FState,ESPMode::ThreadSafe>(S,MoveTemp(R),MoveTemp(P),Binding,
+        State=MakeShared<FState,ESPMode::ThreadSafe>(S,MoveTemp(R),MoveTemp(P),MoveTemp(J),Binding,
             FName(TEXT("GP020NativeClock")),Target);
         Session=MakeUnique<FBoundarySession>(State.ToSharedRef(),Rod,Bob);
         TWeakPtr<FClockSessionOwner,ESPMode::ThreadSafe> Weak=AsShared();
@@ -821,6 +992,7 @@ public:
         Root->SetNumberField(TEXT("recorded_updates"),double(Updates.size()));
         A Rows,WitnessRows;
         Root->SetStringField(TEXT("force_contact_schema"),TEXT("GP020.ForceContactWitness.v1"));
+        Root->SetStringField(TEXT("joint_witness_schema"),TEXT("GP020.JointPostSolveWitness.v1"));
         Root->SetBoolField(TEXT("contact_absence_proven"),false);
         Root->SetBoolField(TEXT("force_writer_closure_proven"),false);
         for(const auto& U:Updates)
@@ -864,7 +1036,8 @@ public:
             WR->SetNumberField(TEXT("sequence"),U.sequence);WR->SetNumberField(TEXT("frame"),W.Frame);
             WR->SetArrayField(TEXT("pre_integrate"),{O(InputJson(W.Pre[0],TEXT("rod"))),O(InputJson(W.Pre[1],TEXT("payload")))});
             WR->SetArrayField(TEXT("post_integrate"),{O(InputJson(W.Post[0],TEXT("rod"))),O(InputJson(W.Post[1],TEXT("payload")))});
-            WR->SetObjectField(TEXT("post_solve"),ContactJson(W.Contact));WitnessRows.Add(O(WR));
+            WR->SetObjectField(TEXT("post_solve"),ContactJson(W.Contact));
+            WR->SetObjectField(TEXT("joint_post_solve"),JointJson(W.Joints));WitnessRows.Add(O(WR));
         }
         Root->SetArrayField(TEXT("updates"),Rows);
         Root->SetArrayField(TEXT("force_contact_witness"),WitnessRows);
