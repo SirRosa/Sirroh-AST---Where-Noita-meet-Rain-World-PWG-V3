@@ -2,7 +2,7 @@ name: GP-020 Hybrid Pendulum
 on:
   push:
     branches: [work/gp-020-pendulum-hybrid]
-    paths: ['Tools/GP-020/D/HybridPendulum/**', '!Tools/GP-020/D/HybridPendulum/NP5Review/support_access.cpp', '!Tools/GP-020/D/HybridPendulum/LocalVisualReview/**', '!Tools/GP-020/D/HybridPendulum/GripSurfaceReview/**', '!Tools/GP-020/D/HybridPendulum/RideReview/**', '!Tools/GP-020/D/HybridPendulum/R04TraceReview/**', '!Tools/GP-020/D/HybridPendulum/LoadedMountReview/**', '!Tools/GP-020/D/HybridPendulum/GeometryCostReview/**', '!Tools/GP-020/D/HybridPendulum/NativeShapeReview/**', '.github/workflows/gp-020-pendulum-hybrid.yml']
+    paths: ['Tools/GP-020/D/HybridPendulum/**', '!Tools/GP-020/D/HybridPendulum/NP5Review/support_access.cpp', '!Tools/GP-020/D/HybridPendulum/LocalVisualReview/**', '!Tools/GP-020/D/HybridPendulum/GripSurfaceReview/**', '!Tools/GP-020/D/HybridPendulum/RideReview/**', '!Tools/GP-020/D/HybridPendulum/R04TraceReview/**', '!Tools/GP-020/D/HybridPendulum/LoadedMountReview/**', '!Tools/GP-020/D/HybridPendulum/GeometryCostReview/**', '!Tools/GP-020/D/HybridPendulum/NativeShapeReview/**', '!Tools/GP-020/D/HybridPendulum/NativeFixtureProposal/**', '.github/workflows/gp-020-pendulum-hybrid.yml']
 permissions:
   contents: read
 jobs:
