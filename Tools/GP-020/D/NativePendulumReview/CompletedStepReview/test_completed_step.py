@@ -136,4 +136,33 @@ class TestCompletedStep(unittest.TestCase):
         p=packet()
         for e in all_events(p):e["threading_mode"]="SingleThread"
         self.assertEqual(run(p)["completedIntervals"],3)
+    def test_nonzero_initial_sequence_and_wrong_body_order(self):
+        p=packet()
+        for u in p["updates"]:u["sequence"]+=1
+        with self.assertRaises(ValueError):run(p)
+        p=packet()
+        for e in all_events(p):
+            if "bodies" in e:e["bodies"].reverse()
+        with self.assertRaises(ValueError):run(p)
+    def test_overflow_integer_invalid(self):
+        p=packet()
+        p["updates"][0]["events"][4]["bodies"][0]["v_cm_s"][0]=10**400
+        with self.assertRaises(ValueError):run(p)
+    def test_native_packet_hash_target_and_lifecycle(self):
+        p=packet()
+        p.update(scene_hooks_detached=True,solver_delegates_detached=True,callback_destroyed=True,recorded_updates=3)
+        def native(q,target=3,sha=None):
+            raw=json.dumps(q).encode("utf-8")
+            return validate_native_packet(raw,EXPECTED,target,sha or hashlib.sha256(raw).hexdigest())
+        r=native(p)
+        self.assertTrue(r["nativePacketConsistencyChecked"])
+        self.assertFalse(r["nativeAttestationVerified"])
+        self.assertFalse(r["admission"])
+        for k in ("scene_hooks_detached","solver_delegates_detached","callback_destroyed","recorded_updates"):
+            q=copy.deepcopy(p);q.pop(k)
+            with self.assertRaises(ValueError):native(q)
+        with self.assertRaises(ValueError):native(p,sha="0"*64)
+        with self.assertRaises(ValueError):native(p,target=2)
+        q=copy.deepcopy(p);q["updates"].pop()
+        with self.assertRaises(ValueError):native(q)
 if __name__=="__main__":unittest.main(verbosity=2)

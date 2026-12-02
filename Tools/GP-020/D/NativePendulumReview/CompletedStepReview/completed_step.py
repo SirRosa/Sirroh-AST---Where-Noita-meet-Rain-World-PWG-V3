@@ -2,6 +2,7 @@
 clock observer. Does not observe physics, register native delegates, run UE or
 grant force-free calibration. Synthetic records are not native evidence.
 """
+import hashlib
 import json
 import math
 import re
@@ -19,7 +20,10 @@ def require(ok,why):
     if not ok:
         raise ValueError(why)
 def finite(v):
-    return type(v) in (float,int) and math.isfinite(v)
+    try:
+        return type(v) in (float,int) and math.isfinite(v)
+    except OverflowError:
+        return False
 def integer(v):
     return type(v) is int and 0<=v<=2147483647
 def near(a,b):
@@ -49,8 +53,8 @@ def body_read(event,expected_ids):
     bodies=event.get("bodies")
     require(type(bodies) is list and len(bodies)==2,"actual paired PT body count")
     result={}
-    for x in bodies:
-        require(type(x) is dict and x.get("role") in ROLES and x["role"] not in result,"unique exact role")
+    for index,x in enumerate(bodies):
+        require(type(x) is dict and x.get("role")==ROLES[index],"ordered exact role")
         role=x["role"]
         require(x.get("body_token")==expected_ids[role],"body incarnation mismatch")
         require(x.get("valid") is True and x.get("original_owner_verified") is True and x.get("same_solver_verified") is True,"body lifetime/owner unproved")
@@ -85,12 +89,12 @@ def validate(raw,expected):
     # Current proposal only supports non-async-result mode. Actual scheduler
     # quiescence / no concurrent settings writers remains external evidence.
     require(p.get("async_results") is False,"async results unsupported")
-    next_sequence=None;prev_frame=None;prev_end=None;stable_settings=None;stable_threading=None
+    next_sequence=0;prev_frame=None;prev_end=None;stable_settings=None;stable_threading=None
     samples=[];elapsed=0.
     for u in updates:
         require(type(u) is dict and integer(u.get("sequence")),"update sequence")
         seq=u["sequence"]
-        if next_sequence is not None:require(seq==next_sequence,"skipped/duplicate update")
+        require(seq==next_sequence,"skipped/duplicate update or truncated prefix")
         next_sequence=seq+1
         events=u.get("events")
         # No cherry picking substeps. Each expected callback must have occurred
@@ -140,3 +144,23 @@ def validate(raw,expected):
             "completedIntervals":len(samples),"elapsedIntegrationS":elapsed,
             "nativeAttestationVerified":False,"forceFreeProven":False,"isolationProven":False,
             "calibratedDamping":None,"admission":False}
+
+def validate_native_packet(raw, expected, target, expected_sha256):
+    """Check a detached native-format packet against a separately obtained
+    target and raw evidence hash. This checks packet consistency, NOT
+    authenticity of the native callbacks or independent runtime evidence.
+    The caller must attest the binary, fixture and lifecycle independently.
+    """
+    require(type(raw) is bytes,"exact native UTF-8 bytes required")
+    require(type(target) is int and 1<=target<=256,"independent native target")
+    require(type(expected_sha256) is str and re.fullmatch(r"[a-f0-9]{64}",expected_sha256)
+            and hashlib.sha256(raw).hexdigest()==expected_sha256,"native raw hash mismatch")
+    p=strict_load(raw)
+    for k in ("scene_hooks_detached","solver_delegates_detached","callback_destroyed"):
+        require(p.get(k) is True,"missing lifecycle marker "+k)
+    require(type(p.get("recorded_updates")) is int and p["recorded_updates"]==target,"native target mismatch")
+    result=validate(raw,expected)
+    require(result["completedIntervals"]==target,"truncated or excessive native segment")
+    result["nativePacketConsistencyChecked"]=True
+    result["rawSha256"]=expected_sha256
+    return result
