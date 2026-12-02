@@ -5,7 +5,6 @@ A GT snapshot is not a coherent completed physics step or active calibration.
 """
 import argparse
 import hashlib
-import importlib.util
 import json
 import math
 from pathlib import Path
@@ -110,6 +109,81 @@ def project_row(row,raw,plane,peer):
     except (ValueError,TypeError,KeyError,OverflowError) as e:
         return unavailable(row,str(e))
 
+def read_capsule(raw,expect,known_mass):
+    result={"status":"UNAVAILABLE","massKg":None,"observedDifferenceKg":None,
+            "reason":"independent capsule component identity not supplied","massMatchProven":False}
+    path=expect.get("capsule_path")
+    if not isinstance(path,str) or not path.startswith(raw["pawn"]+"."):return result
+    rows=[b for b in raw["bodies"] if b["id"]=="capsule"]
+    components=[c for c in raw["components"] if c["path"]==path]
+    if len(rows)!=1 or len(components)!=1:
+        result["reason"]="exact capsule body/component missing";return result
+    row,c=rows[0],components[0]
+    handle=row.get("snapshot_handle_id")
+    m=row.get("mass_kg")
+    independent=(c.get("owner")==raw["pawn"] and c.get("class")=="/Script/Engine.CapsuleComponent" and
+        c.get("valid_physics_state") is True and row.get("component")==path and row.get("bone")=="None" and
+        all(row.get(k) is True for k in ("valid_body","original_instance_present","original_handle_present","original_component_matches")) and
+        row.get("body_instance_id")=="capsule" and row.get("welded") is False and row.get("weld_root_id")=="capsule" and
+        isinstance(row.get("original_body_setup"),str) and bool(row["original_body_setup"]) and
+        row["original_body_setup"]==c.get("body_setup") and rd.token(handle) and
+        sum(b.get("snapshot_handle_id")==handle for b in raw["bodies"])==1 and not row.get("measurement_gap") and
+        row.get("native_external_state") in ("KINEMATIC","SIMULATED","SLEEPING") and a.number(m) and m>0)
+    if not independent:
+        result["reason"]="capsule actor identity, independence or measured positive mass unproved";return result
+    result.update(status="GT_SEPARATE_CAPSULE_MASS_ONLY",massKg=m,reason=None,
+                  nativeState=row["native_external_state"])
+    if len(known_mass)==23:
+        difference=math.fsum(known_mass)-m
+        req(a.number(difference),"nonfinite mass comparison")
+        result["observedDifferenceKg"]=difference
+    return result
+
+def read_joint(specrow,rawrow,by,peer):
+    result={"template":specrow["template"],"child":specrow["child"],"parent":specrow["parent"],
+            "status":"UNAVAILABLE","proxy":None,"reason":"actual ordered native GT joint binding unavailable",
+            "planarLimitRad":None,"solverPairDecision":"UNKNOWN","forceStepVerified":False,"solverAdmission":False}
+    if not rawrow:return result
+    # Native B035 ReadJoint verifies exact original constraint/proxy/solver
+    # user-data and ordered physics objects. Bind those receipt-local
+    # handles back to the independently normalized body rows.
+    child,parent=by[specrow["child"]],by[specrow["parent"]]
+    actor_a,actor_b=child["actorId"]["value"],parent["actorId"]["value"]
+    required_true=("native_handle_present","native_instance_userdata_matches","native_joint_solver_matches",
+                   "native_endpoint_a_matches","native_endpoint_b_matches","native_endpoint_binding_verified","valid_joint_handle")
+    if (child["actorId"]["status"]!="MEASURED" or parent["actorId"]["status"]!="MEASURED" or
+        actor_a==actor_b or not actor_a or not actor_b or rawrow.get("endpoint_a")!=specrow["child"] or
+        rawrow.get("endpoint_b")!=specrow["parent"] or rawrow.get("native_endpoint_a_handle_id")!=actor_a or
+        rawrow.get("native_endpoint_b_handle_id")!=actor_b or not all(rawrow.get(k) is True for k in required_true) or
+        rawrow.get("native_joint_read_lock")!="EXACT_FIXTURE_SCENE_EXTERNAL" or
+        rawrow.get("legacy_scene_relation") not in ("MATCH","NULL") or rawrow.get("instance_terminated") is not False or
+        rawrow.get("broken") is not False or rawrow.get("breaking") is not False or
+        rawrow.get("force_step_verified") is not False):return result
+    try:
+        # Keep configured instance frame and native proxy connector frame
+        # separate. They are not asserted to share a coordinate basis or
+        # the same capture group as body-world. No inferred scalar limit.
+        frames={name:peer.frame(rawrow[name]) for name in
+                ("instance_frame_a","instance_frame_b","native_proxy_frame_a","native_proxy_frame_b")}
+        for frame in frames.values():rigid(frame)
+        motion={name:rawrow[name] for name in ("linear_motion_raw","angular_motion_raw")}
+        req(all(isinstance(v,list) and len(v)==3 and all(type(x) is int and 0<=x<=255 for x in v)
+                for v in motion.values()),"typed raw native motion enums")
+        angular=rawrow["native_proxy_angular_limits_raw_rad"]
+        linear=rawrow["native_proxy_linear_limit_cm"]
+        req(a.vector(angular,3) and a.number(linear),"finite raw native limits")
+        flags={name:rawrow[name] for name in ("native_proxy_collision_enabled","profile_disable_collision",
+              "projection_enabled","mass_conditioning_enabled","shock_propagation_enabled")}
+        req(all(type(v) is bool for v in flags.values()),"typed native/configured flags")
+        result.update(status="GT_ORDERED_PROXY_BOUND_READ_ONLY",reason=None,
+                      proxy={"endpointActorIds":[actor_a,actor_b],"frames":frames,"motionEnumsRaw":motion,
+                             "angularLimitsRawRad":angular,"linearLimitRawCm":linear,"flags":flags,
+                             "activeSolverConstraintProven":False,"effectiveProfileProven":False,
+                             "frameBasisEquivalenceProven":False,"completedStepForceProven":False})
+    except (ValueError,KeyError,TypeError,OverflowError) as e:
+        result["reason"]=str(e)
+    return result
+
 def extract(raw_bytes,raw_sha256,spec_bytes,expect,receiver_path):
     req(isinstance(raw_bytes,bytes) and rd.digest(raw_sha256) and hashlib.sha256(raw_bytes).hexdigest()==raw_sha256,
         "actual independently supplied raw packet hash mismatch")
@@ -133,6 +207,10 @@ def extract(raw_bytes,raw_sha256,spec_bytes,expect,receiver_path):
     rows=[project_row(row,by.get(row["bone"],{}),plane,peer) for row in normalized["bodies"]]
     projected=[row for row in rows if row["projection"] is not None]
     known_mass=[row["massKg"] for row in rows if row["massKg"] is not None]
+    normalized_by={row["bone"]:row for row in normalized["bodies"]}
+    raw_joints={row["id"]:row for row in raw["constraints"]}
+    joints=[read_joint(row,raw_joints.get(row["template"]),normalized_by,peer) for row in spec["constraintIds"]]
+    capsule=read_capsule(raw,expect,known_mass);
     # Per-body field evidence can be useful while constraints, profiles,
     # contacts and effective pair policy are UNKNOWN. No whole-rig COM,
     # capsule matching, gravity transfer or common frame/clock inference.
@@ -141,7 +219,9 @@ def extract(raw_bytes,raw_sha256,spec_bytes,expect,receiver_path):
             "identity":identity,"planeFrame":plane,"oracleResult":result,
             "bodyCount":len(rows),"projectedCount":len(projected),
             "projectedKinematicCount":sum(r["nativeState"]=="KINEMATIC" for r in projected),
-            "observedIndependentMassCount":len(known_mass),"observedIndependentMassSumKg":math.fsum(known_mass),
+            "observedIndependentMassCount":len(known_mass),"observedIndependentMassSumKg":math.fsum(known_mass) if known_mass else None,
+            "capsule":capsule,"jointCount":len(joints),"orderedProxyReadCount":sum(r["proxy"] is not None for r in joints),
+            "joints":joints,
             "wholeRigMassMatchProven":False,"coherentCompletedStep":False,"nativeAttestationVerifiedByThisTool":False,
             "solverAdmission":False,"rows":rows}
 

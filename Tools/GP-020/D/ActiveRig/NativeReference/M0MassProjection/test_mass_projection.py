@@ -83,6 +83,55 @@ class Tests(unittest.TestCase):
         self.assertEqual(x["projectedCount"],20)
         for bone in (missing,b["id"],raw["bodies"][0]["id"]):
             r=row_for(x,bone);self.assertIsNone(r["massKg"]);self.assertIsNone(r["projection"])
+    def test_separate_capsule_comparison_is_not_mass_admission(self):
+        raw,e=fixture()
+        path=raw["pawn"]+".CapsuleComponent"
+        b=copy.deepcopy(raw["bodies"][0])
+        b.update(id="capsule",component=path,bone="None",body_instance_id="capsule",
+                 original_body_setup=path+":BodySetup",weld_root_id="capsule",snapshot_handle_id="h23",mass_kg=80.)
+        for shape in b["shapes"]:
+            shape.update(actual_actor_id="h23",original_body_id="capsule")
+        raw["bodies"].append(b)
+        raw["components"].append({"path":path,"owner":raw["pawn"],"class":"/Script/Engine.CapsuleComponent",
+                                  "body_setup":b["original_body_setup"],"valid_physics_state":True})
+        self.assertIsNone(run(raw,e)["capsule"]["massKg"])
+        e["capsule_path"]=path
+        x=run(raw,e)
+        self.assertEqual(x["capsule"]["massKg"],80)
+        self.assertEqual(x["capsule"]["observedDifferenceKg"],-11)
+        self.assertFalse(x["capsule"]["massMatchProven"])
+        self.assertFalse(x["wholeRigMassMatchProven"])
+        raw["bodies"].pop(0)
+        x=run(raw,e)
+        self.assertEqual(x["capsule"]["massKg"],80)
+        self.assertIsNone(x["capsule"]["observedDifferenceKg"])
+        raw["components"][-1]["owner"]="foreign"
+        self.assertIsNone(run(raw,e)["capsule"]["massKg"])
+    def test_ordered_native_proxy_read_preserves_raw_frames_and_unknown_admission(self):
+        raw,e=fixture();j=raw["constraints"][0];by={b["id"]:b for b in raw["bodies"]}
+        j.update(endpoint_a=j["bone_a"],endpoint_b=j["bone_b"],
+                 native_endpoint_a_handle_id=by[j["bone_a"]]["snapshot_handle_id"],
+                 native_endpoint_b_handle_id=by[j["bone_b"]]["snapshot_handle_id"],
+                 native_joint_read_lock="EXACT_FIXTURE_SCENE_EXTERNAL",legacy_scene_relation="NULL",
+                 instance_terminated=False,broken=False,breaking=False,force_step_verified=False,
+                 native_proxy_collision_enabled=True,profile_disable_collision=False,
+                 projection_enabled=False,mass_conditioning_enabled=False,shock_propagation_enabled=False,
+                 linear_motion_raw=[0,1,2],angular_motion_raw=[2,1,0],
+                 native_proxy_angular_limits_raw_rad=[.1,.2,.3],native_proxy_linear_limit_cm=2.)
+        for key in ("native_handle_present","native_instance_userdata_matches","native_joint_solver_matches",
+                    "native_endpoint_a_matches","native_endpoint_b_matches","native_endpoint_binding_verified","valid_joint_handle"):
+            j[key]=True
+        for key in ("instance_frame_a","instance_frame_b","native_proxy_frame_a","native_proxy_frame_b"):
+            j[key]=copy.deepcopy(raw["bodies"][0]["body_world"])
+        x=run(raw,e);row=x["joints"][0]
+        self.assertEqual(x["orderedProxyReadCount"],1)
+        self.assertEqual(row["proxy"]["angularLimitsRawRad"],[.1,.2,.3])
+        self.assertIsNone(row["planarLimitRad"])
+        self.assertEqual(row["solverPairDecision"],"UNKNOWN")
+        self.assertFalse(row["proxy"]["activeSolverConstraintProven"])
+        self.assertFalse(row["forceStepVerified"])
+        j["native_endpoint_a_handle_id"],j["native_endpoint_b_handle_id"]=j["native_endpoint_b_handle_id"],j["native_endpoint_a_handle_id"]
+        self.assertEqual(run(raw,e)["orderedProxyReadCount"],0)
     def test_identity_raw_hash_and_plane_drift_refused(self):
         raw,e=fixture();data=packet_bytes(raw)
         with self.assertRaises(ValueError):extract(data,"0"*64,SPEC,e,PEER)
