@@ -1,3 +1,7 @@
+## Tester03 — B042 NP3 PASS / B043 admission
+- B042 actual MP exit 0; host/client exit 0; restore C66/SAVE3/SHARED6/meta705 and census EMPTY. Independent review exit 0, SHA `519c2e54fe883486016c6d71a53a62e8c04bc8f387043edf2eb9fe8648cc7ea0`. 75 actual NP3 656B deserializations, aligned frame 474, raw ordinary tx1 394508B/25 parts, host 1100 and client 82 forward commits. No repeat required. Source/DLL identical to B041.
+- B043 attached NP5 admitted on the same retained DLL, exclusive runtime only; wrapper `run_attached.py` requires exact independent B042 review SHA. RIG harness copies `_t03.py` prepared, source-grounded asset precedence fallback; syntax PASS (PID5244 exit0). Batch SHA5257d9f5945c811744103c2870be43ede5f6336c43a3cd22aa113bd25f4b161d; control fc30c57828930f138e8b42ac95878ff93239b30b28383e16420865702cf83bc9; positive 552e6e7868dfd6a5420740767de1180a460fb1752150abc5734eb8170f43dd7b. No original implementation edits, no duplicate build or map creation; RIG runtime still pending.
+
 ## Tester03 — B042 actual MP execution checkpoint
 - B041 exact CP105 native 20/20 PASS, restored; retained DLL `f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7`.
 - B042 ordinary NP3 live supervisor PID 12792, preprobe exit 0; host PID 11292 init PASS, client PID 15644 launched. Test in progress; no result claimed. Exclusive local UE/build slot retained; no other runtime may launch until restore. Archive `20261202-TESTER03-B042-CP105LegacyMP`. Independent reviewer copied; next verify actual results/restore and only then attached MP.
