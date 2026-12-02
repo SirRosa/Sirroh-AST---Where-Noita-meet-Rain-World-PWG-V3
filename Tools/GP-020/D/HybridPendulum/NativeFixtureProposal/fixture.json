@@ -1,0 +1,146 @@
+{
+  "schema": "GP020-H-PHYSICAL-R01-PROPOSAL",
+  "scope": "REVIEW_ONLY_NOT_AUTHORIZED",
+  "map": "/Game/__PWGv3_Tester03_H_Physical_R01/L_HybridPendulumPhysical",
+  "gameMode": "/Script/AST_PWGv3.PWGv3SandboxGameMode",
+  "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C",
+  "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+  "runtime": "NM_ListenServer_PLUS_NM_Client_NO_PIE",
+  "requiredOptIn": [
+    "PWGv3Sandbox",
+    "PWGv3D32",
+    "PWGv3D32FixedNP",
+    "PWGv3J1Terrain",
+    "PWGv3J3TerrainMP",
+    "PWGv3J3AttachedPilot",
+    "PWGv3J3PhysicalFixturePilot"
+  ],
+  "nativeAdmission": {
+    "radius": 30,
+    "half": 86,
+    "mass": 80
+  },
+  "authored": {
+    "floorBottom": 2,
+    "floorThickness": 1,
+    "overhead": 48,
+    "mountX": -640,
+    "standoff": 5,
+    "rodHalf": [
+      5,
+      150
+    ],
+    "payloadHalf": [
+      100,
+      30
+    ]
+  },
+  "floor": {
+    "label": "H_Physical_Floor",
+    "location": [
+      0,
+      0,
+      5
+    ],
+    "sizeCm": [
+      2560,
+      240,
+      50
+    ],
+    "collision": true
+  },
+  "background": {
+    "label": "H_Physical_Background",
+    "location": [
+      0,
+      -300,
+      380
+    ],
+    "sizeCm": [
+      2700,
+      20,
+      900
+    ],
+    "collision": false,
+    "material": "/AST_PWGv3/Materials/M_Back.M_Back"
+  },
+  "playerStarts": [
+    {
+      "label": "H_Physical_Start1",
+      "location": [
+        -390,
+        0,
+        126
+      ],
+      "tag": "PWGv3_P1"
+    },
+    {
+      "label": "H_Physical_Start2",
+      "location": [
+        -890,
+        0,
+        126
+      ],
+      "tag": "PWGv3_P2"
+    }
+  ],
+  "camera": {
+    "label": "H_Physical_Camera",
+    "location": [
+      0,
+      2000,
+      440
+    ],
+    "rotationPitchYawRoll": [
+      0,
+      -90,
+      0
+    ],
+    "orthoWidthCm": 2680,
+    "tag": "PWGv3FixtureCamera"
+  },
+  "lights": [
+    {
+      "label": "H_Physical_Key",
+      "location": [
+        0,
+        300,
+        450
+      ],
+      "rotationPitchYawRoll": [
+        -35,
+        -90,
+        0
+      ],
+      "intensity": 5
+    },
+    {
+      "label": "H_Physical_Fill",
+      "location": [
+        0,
+        -200,
+        300
+      ],
+      "rotationPitchYawRoll": [
+        -25,
+        90,
+        0
+      ],
+      "intensity": 2
+    }
+  ],
+  "expectedActors": [
+    "H_Physical_Floor",
+    "H_Physical_Background",
+    "H_Physical_Start1",
+    "H_Physical_Start2",
+    "H_Physical_Camera",
+    "H_Physical_Key",
+    "H_Physical_Fill"
+  ],
+  "noPreplacedPawn": true,
+  "noForcedMovement": true,
+  "noExistingAssetEdit": true,
+  "requiresSeparateConductorDecision": true,
+  "requiresD9ExactMapGateAndCP108Review": true
+}

@@ -1,0 +1,20 @@
+name: GP-020 H physical fixture proposal contract
+on:
+  push:
+    branches: [work/gp-020-pendulum-hybrid]
+    paths: ['Tools/GP-020/D/HybridPendulum/NativeFixtureProposal/**', '.github/workflows/gp-020-h-physical-proposal.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python Tools/GP-020/D/HybridPendulum/NativeFixtureProposal/test_fixture.py
+      - run: python Tools/GP-020/D/HybridPendulum/NativeFixtureProposal/fixture_contract.py
