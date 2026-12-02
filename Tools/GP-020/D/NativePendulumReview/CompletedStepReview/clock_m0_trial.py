@@ -28,8 +28,11 @@ class Trial:
         require(type(raw) is str,"exact native reflected FString")
         data=raw.encode("utf-8")
         sha=hashlib.sha256(data).hexdigest()
-        self.archive(self.calls,label,data,sha)
-        self.receipts.append({"call":self.calls,"operation":label,"sha256":sha})
+        # Archive callback must return an independently read-back SHA256 of
+        # persisted raw bytes, not simply echo the digest supplied here.
+        observed=self.archive(self.calls,label,data,sha)
+        self.receipts.append({"call":self.calls,"operation":label,"sha256":sha,"archiveSha256":observed})
+        require(observed==sha,"raw archive read-back mismatch")
         p=strict_load(data)
         if p.get("schema")==CONTROL:
             require(type(p.get("status")) is str and type(p.get("closed")) is bool and
@@ -103,4 +106,6 @@ class Trial:
     def result(self):
         return {"status":self.state,"reason":self.reason,"scenario":self.scenario,
                 "review":self.review,"receipts":self.receipts.copy(),
-                "nativeAttestationVerified":False,"forceFreeProven":False,"admission":False}
+                "controlReceiptConsistencyChecked":self.state=="PASS_SCOPED",
+                "nativeAttestationVerified":False,"nativeAbortRegistrationProven":False,
+                "nativeAbortRemovalProven":False,"forceFreeProven":False,"admission":False}

@@ -18,8 +18,12 @@ class ClockTrial(unittest.TestCase):
             def call(*args):
                 self.calls.append((name,args));return next(it)
             return call
+        def archive(*a):
+            self.archives.append(a)
+            # Synthetic tests rehash archived bytes, never claim native IO.
+            return hashlib.sha256(self.archives[-1][2]).hexdigest()
         return Trial(start=fn("start",[start]),poll=fn("poll",polls),abort=fn("abort",aborts),
-                     archive=lambda *a:self.archives.append(a),expected=expected,
+                     archive=archive,expected=expected,
                      target=8 if scenario=="positive" else 256,scenario=scenario)
     def packet(self):
         p=joint_packet()
@@ -51,6 +55,8 @@ class ClockTrial(unittest.TestCase):
         for expected in ("RECORDING","ABORTING","PASS_SCOPED"):self.assertEqual(t.advance(),expected)
         self.assertEqual([x[0] for x in self.calls],["start","abort","poll"])
         self.assertIsNone(t.result()["review"])
+        self.assertFalse(t.result()["nativeAbortRegistrationProven"])
+        self.assertFalse(t.result()["nativeAbortRemovalProven"])
     def test_deadline_requests_abort_once(self):
         t=self.make(control("START_ACCEPTED_PENDING",False),[control("CLOSED_WITHOUT_PACKET",True)],[control("ABORT_CLEANUP_PENDING",False)])
         self.assertEqual(t.advance(),"RECORDING")
@@ -73,4 +79,11 @@ class ClockTrial(unittest.TestCase):
         t=self.make(control("START_ACCEPTED_PENDING",False),['{"schema":"GP020.CompletedStepReview.v1"}'],[control("CLOSED_WITHOUT_PACKET",True)])
         t.advance();self.assertEqual(t.advance(),"FAIL_CLEANUP_PENDING");self.assertEqual(len(self.archives),2)
         self.assertEqual(t.advance(),"FAIL_CLOSED")
+    def test_archive_mismatch_not_pass(self):
+        t=self.make(control("START_ACCEPTED_PENDING",False),[],[control("CLOSED_WITHOUT_PACKET",True)])
+        archive=t.archive
+        t.archive=lambda *a:"bad" if a[0]==1 else archive(*a)
+        self.assertEqual(t.advance(),"FAIL_CLEANUP_PENDING")
+        self.assertEqual(t.advance(),"FAIL_CLOSED")
+        self.assertFalse(t.result()["controlReceiptConsistencyChecked"])
 if __name__=="__main__":unittest.main(verbosity=2)
