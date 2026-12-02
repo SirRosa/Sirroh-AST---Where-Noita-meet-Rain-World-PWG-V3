@@ -1,5 +1,11 @@
 # Tester — active checkpoint / Tester 03
 Tester: PWG v3 — Tester 03
+State: B041_CP105_R07_NATIVE_BUILD_RUNNING / EXCLUSIVE_UE_BUILD_HOST_MUTATION_HEAVY_IO
+Actual supervisor ReMCP13064, UBT process18680, verified stage83/83, preflight10 absent dirs/0 residue, backup705 metadata and exact Box2D archive, build20 actions started. Original DLL baseline verified; preserve transaction and slot until actual exit/rollback. Actual root GP-020/20261202-TESTER02-CP105Prep. Reuse existing supervisor, do not launch another UE/build. Native compile/link outcome pending, NP3/H not run. Runtime prep18644 exit0, exact new runners/wrappers compiled syntactically; pins runtime-preparation-pins.json; legacy runner f036126f8af4cdf38005d012119b8f8e7d366bf8938a7f9dd81c0eed3830cd17, wrapper6746f996f044d125b6ea1c7f9c380a2641e7c6ad7232165b9f51da6d6dd84a92; attached runner bf981cdf81568c5466d24fccd8d191704bd6369cf0b581d9ac5ad39427f7f936, wrapper9361c9d46d8789dff15db991cdea06d2da519d0a2a7c363f0269076fe9efcc9d; independent legacy reviewer4a3f584ef3bddb31d3c558d56d4239bdcf4350e55b28cee9a596a12dbb6ec1d2. Need verify actual raw/packed log parser semantics and review legacy evidence before H. No production source edits by Tester, no desktop use. RIG/CLOCKM0 ready after release. 
+---
+
+# Tester — active checkpoint / Tester 03
+Tester: PWG v3 — Tester 03
 State: B041_CP105_R07_BUILD_ADMISSION / EXCLUSIVE_UE_BUILD_HOST_MUTATION_HEAVY_IO
 Ownership: Tester02 retired. Actual generator17008 exit0: exact three detached source refs, 83/83 CP105_ROW, generator log a96ecec803abbb57491a2c76c51e679b19779d8145fbb42278ca026e2aa027de. Independent review15436 exit0: all83 exact bytes/blobs vs R06/R05; 82/79 unchanged, only braces on UE_LOG branches vs R06, evidence debfc44d403cb1ec5a7e2d28b098f1794a1534b0aea8d1003c3677ecec7a93d9. Original live C DLL independently confirmed b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690. Exact prepared wrapper reads verified; guarded supervisor will recheck live 83 preimages, full C/saves/shared/meta/absence before staging and restore on completion. Reserve exclusive resources for B041 native compile, no DESKTOP. Do not start parallel UE. Next: launch verified run_build.py, record actual supervisor PID then poll. NP3 and H NOT_RUN. RIG and CLOCKM0 pending independent after restore.
 ---
