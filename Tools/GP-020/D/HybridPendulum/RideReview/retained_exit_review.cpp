@@ -186,13 +186,24 @@ static void trial(int role){
     // exact local replay/correction. No fabricated product network SLA.
     bool positive=rPawn.v.z>10.f&&aPawn.v.z>10.f&&!retained->ground(who,roster).support.id&&!h.w.ground(who).support.id;
     bool better=warmReaction<coldReaction;
-    auto rbytes=wire::encode({packet->geometry,*rs},P::Attached);
-    check("retained exact history restores actual loaded contact without new tick",
-        rbytes&&retained->restore(at,packet->geometry,roster)&&retained->ground(who,roster).support==bob&&
-        retained->gameplay(roster)->frame==at&&h.w.tick()==at+1&&h.w.stateHash()!=authHash);
+    // Preserve the actual admitted attached binding when encoding local
+    // history for byte comparison. Local history bytes never become authority.
+    auto localPacket=*packet;localPacket.seed=*rs;
+    auto rbytes=wire::encode(localPacket,P::Attached);
+    check("local comparison encoding retains actual attached profile binding",bool(rbytes));
+    const auto hostAfter=h.w.stateHash();
+    check("authority actually advanced exactly once",h.w.tick()==at+1&&hostAfter!=authHash);
+    check("retained exact history restores without new authority tick",retained->restore(at,packet->geometry,roster));
+    auto restored=retained->gameplay(roster);auto restoredGround=retained->ground(who,roster);
+    std::cout<<"H_RETAINED_RESTORE role="<<role<<" frame="<<(restored?restored->frame:0)
+        <<" support="<<restoredGround.support.id<<" load="<<restoredGround.normalImpulse<<std::endl;
+    check("restored actual loaded contact and frame, no authority mutation",
+        restored&&restored->frame==at&&restoredGround.support==bob&&restoredGround.normalImpulse>0&&
+        h.w.tick()==at+1&&h.w.stateHash()==hostAfter);
+    check("same retained history advances replay exactly once",retained->advance({who,0,700,false},roster)&&retained->gameplay(roster));
+    localPacket.seed=*retained->gameplay(roster);
     check("same retained history reproduces exact next seed and reaction",
-        retained->advance({who,0,700,false},roster)&&retained->gameplay(roster)&&
-        wire::encode({packet->geometry,*retained->gameplay(roster)},P::Attached)==rbytes);
+        wire::encode(localPacket,P::Attached)==rbytes&&h.w.stateHash()==hostAfter);
     auto actual=capture();auto bytes=actual?wire::encode(*actual,P::Attached):std::nullopt;
     check("actual fresh receipt corrects same retained owner exactly",
         bytes&&retained->alignAuthority(*bytes,roster)&&retained->confirmedFrame()==at+1&&retained->gameplay(roster)&&
