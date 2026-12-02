@@ -165,6 +165,8 @@ def validate_native_packet(raw, expected, target, expected_sha256, *, require_fo
     result["rawSha256"]=expected_sha256
     keys=("force_contact_schema","force_contact_witness","contact_absence_proven","force_writer_closure_proven")
     if require_force_contact or any(k in p for k in keys):
+        require(p.get("control_hooks_detached") is True and p.get("one_shot_controller") is True,
+                "missing actual control hook closure marker")
         result["forceContactWitness"]=validate_force_contact(p,expected,result["samples"])
     return result
 

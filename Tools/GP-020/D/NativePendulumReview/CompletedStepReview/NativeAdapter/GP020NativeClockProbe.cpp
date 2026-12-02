@@ -966,7 +966,22 @@ public:
         if(!RemoveControlHooksGT())return ControlStatus(TEXT("CONTROL_HOOK_REMOVAL_UNVERIFIED"),false);
         if(!Packet.IsEmpty()&&!bDelivered&&!bEnding)
         {
-            bDelivered=true;return MoveTemp(Packet);
+            // Stamp only AFTER both actual control-hook removals succeeded.
+            // This preserves the sealed native record values, and the tester
+            // hashes the final delivered UTF-8 bytes independently.
+            TSharedPtr<FJsonObject> Root;
+            auto Reader=TJsonReaderFactory<TCHAR>::Create(Packet);
+            FString Out;
+            if(FJsonSerializer::Deserialize(Reader,Root)&&Root.IsValid())
+            {
+                Root->SetBoolField(TEXT("control_hooks_detached"),true);
+                Root->SetBoolField(TEXT("one_shot_controller"),true);
+                auto Writer=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+                if(!FJsonSerializer::Serialize(Root,Writer)||FTCHARToUTF8(*Out).Length()>4*1024*1024)Out.Reset();
+            }
+            Packet.Reset();
+            if(!Out.IsEmpty()){bDelivered=true;return Out;}
+            return ControlStatus(TEXT("CLOSED_PACKET_SERIALIZATION_FAILED"),true);
         }
         return ControlStatus(bDelivered?TEXT("PACKET_ALREADY_TAKEN"):TEXT("CLOSED_WITHOUT_PACKET"),true,
             Owner&&Owner->DestroyedWorldClosureGT());

@@ -35,7 +35,8 @@ def all_events(p):
 def force_packet():
     p=packet()
     p.update(scene_hooks_detached=True,solver_delegates_detached=True,callback_destroyed=True,recorded_updates=3,
-             force_contact_schema=FORCE_SCHEMA,contact_absence_proven=False,force_writer_closure_proven=False,force_contact_witness=[])
+             force_contact_schema=FORCE_SCHEMA,contact_absence_proven=False,force_writer_closure_proven=False,force_contact_witness=[],
+             control_hooks_detached=True,one_shot_controller=True)
     for u in p["updates"]:
         f=u["events"][0]["frame"]
         def inputs(phase):
@@ -233,6 +234,9 @@ class TestCompletedStep(unittest.TestCase):
     def test_force_witness_no_false_isolation_or_writer_closure(self):
         for k in ("contact_absence_proven","force_writer_closure_proven"):
             p=force_packet();p[k]=True
+            with self.assertRaises(ValueError):force_run(p)
+        for k in ("control_hooks_detached","one_shot_controller"):
+            p=force_packet();p[k]=False
             with self.assertRaises(ValueError):force_run(p)
         p=force_packet();p["force_contact_witness"][0]["post_solve"]["isolation_proven"]=True
         with self.assertRaises(ValueError):force_run(p)
