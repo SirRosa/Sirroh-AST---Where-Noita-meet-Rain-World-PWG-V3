@@ -117,7 +117,7 @@ static std::optional<Observation> observe(const World& w){
     std::vector<MassPartSample> samples;Observation o;
     const auto floor=w.nativeBody(k(1));
     for(unsigned i=0;i<4;++i){
-        const auto key=k(4+i),body=w.nativeBody(key);
+        const auto key=k(4+i);const auto body=w.nativeBody(key);
         if(!b2Body_IsValid(body)||!w.bindingValid(key))return {};
         const auto m=b2Body_GetMassData(body);
         samples.push_back({key,w.pose(key),{m.mass,cm(m.center),m.rotationalInertia}});
