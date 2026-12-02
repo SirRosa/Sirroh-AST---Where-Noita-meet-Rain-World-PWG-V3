@@ -135,7 +135,7 @@ static Result run(bool drive){
     MultiSupportPolicy policy{.001,.01,20,0,0,5};
     std::vector<Event> ev;
     auto step=[&](){
-        const auto n=clock.nextNative(),t=w.tick();
+        const auto n=clock.nextNative();const auto t=w.tick();
         if(clock.submit(n,{k(2),0,0,false})!=SubmitResult::Accepted||
            clock.submit(n,{k(3),0,0,false})!=SubmitResult::Accepted||!clock.advance(n,ev))return false;
         session.confirm(w.tick());return w.tick()==t+1&&session.confirmedTick()==w.tick();
