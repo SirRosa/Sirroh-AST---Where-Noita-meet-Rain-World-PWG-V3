@@ -292,7 +292,9 @@ def send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key
         for n,d in e.get("J3H_NP_TICK",[]):
             row={"line":n,"sample":integer(d,"sample",1),"authority":bit(d,"authority"),
                  "active":bit(d,"active"),"monotonic":number(d,"monotonic"),
-                 **{k:integer(d,k,-1) for k in ("sequence","pending","offset","confirmed","latest_ap","latest_sp","in_total","out_total")}}
+                 **{k:integer(d,k,-1) for k in ("sequence","pending","confirmed","latest_ap","latest_sp","in_total","out_total")},
+                 "offset":integer(d,"offset",-(2**31))}
+            require(row["offset"]<=2**31-1,"offset outside signed int32")
             require(row["sample"]<=160,"GT sample budget exceeded")
             ticks.append(row)
         views=[]
@@ -347,7 +349,24 @@ def send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key
     first=out_client[0] if out_client else None
     latest_ap=max((t["latest_ap"] for t in c["ticks"] if not t["authority"]),default=-1)
     latest_sp=max((t["latest_sp"] for t in c["ticks"] if not t["authority"]),default=-1)
+    # Coverage in the *observed native frame coordinate*, not synchronized
+    # wall time. Require unambiguous active samples with actual pending >=0
+    # and both valid observed AP/SP headers. No conclusion across worlds or
+    # when sample coverage is absent; one reached header defeats "both below".
+    sample_counts={}
+    for t in c["ticks"]:sample_counts[t["sample"]]=sample_counts.get(t["sample"],0)+1
+    eligible=[t for t in c["ticks"] if t["active"] and not t["authority"]
+              and sample_counts[t["sample"]]==1 and t["pending"]>=0]
+    covered=[t for t in eligible if first and t["pending"]+t["offset"]>=first["native"]]
+    known=[t for t in covered if t["latest_ap"]>=0 and t["latest_sp"]>=0]
+    reached=[t for t in covered if max(t["latest_ap"],t["latest_sp"])>=first["native"]]
+    frame_coverage={"coordinate":"client pending+offset vs first observed mapped authority output",
+                    "covered":brief(covered),"both_headers_known":brief(known),
+                    "either_header_reached":brief(reached),
+                    "all_covered_both_below":bool(covered and len(known)==len(covered) and not reached),
+                    "not_wall_clock_order_or_continuous_stall_proof":True}
     return {"region":region,"host":h,"client":c,"actual_mapped_host_output":brief(out_client),
+            "client_frame_coordinate_coverage":frame_coverage,
             "host_client_key_pending":brief(pending_client),"host_client_key_cached":brief(cache_client),
             "host_np5_client_key_calls":brief(host_calls),"client_np5_client_key_calls":brief(load_calls),
             "unattributed_client_np5_failures":brief(prefix_errors),
