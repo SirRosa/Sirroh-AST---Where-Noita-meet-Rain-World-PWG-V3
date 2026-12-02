@@ -18,6 +18,21 @@ static constexpr double turn=6.283185307179586;
 static XZ plus(XZ a,XZ b){return {a.x+b.x,a.z+b.z};}
 static XZ minus(XZ a,XZ b){return {a.x-b.x,a.z-b.z};}
 static XZ rot(XZ x,double a){return cm(b2RotateVector(b2MakeRot(float(a)),meters(x)));}
+static double nativeReadAngle(float input){const auto r=b2MakeRot(input);return std::atan2(double(r.s),double(r.c));}
+// The pinned Box2D approximate sin/cos maps an input angle to a slightly
+// different rotation. Invert that actual map, never relax native closure.
+static float nativeInputAngle(double ideal){
+    ideal=std::remainder(ideal,turn);
+    double lo=ideal-.01,hi=ideal+.01;
+    float best=float(ideal);double error=std::abs(std::remainder(nativeReadAngle(best)-ideal,turn));
+    for(int i=0;i<32;++i){
+        const float q=float((lo+hi)*.5);
+        const double e=std::remainder(nativeReadAngle(q)-ideal,turn);
+        if(std::abs(e)<error){best=q;error=std::abs(e);}
+        if(e<0)lo=q;else hi=q;
+    }
+    return best;
+}
 static size_t index(const char* bone){
     for(size_t i=0;i<samples.size();++i)if(std::string_view(samples[i].bone)==bone)return i;
     throw std::runtime_error("measured bone absent");
@@ -39,14 +54,15 @@ static std::optional<Sole> sole(const ProjectedGeometry& geom){
     for(int i=0;i<p.count;++i){
         auto a=p.vertices[i],b=p.vertices[(i+1)%p.count];
         const double t=std::remainder(-std::atan2(double(b.y)-a.y,double(b.x)-a.x),turn);
-        const double c=std::cos(t),sn=std::sin(t),z=sn*a.x+c*a.y;
+        const float angle=nativeInputAngle(t);const auto actual=b2MakeRot(angle);
+        const double c=actual.c,sn=actual.s,z=sn*a.x+c*a.y;
         bool low=true;for(int j=0;j<p.count;++j)low&=sn*p.vertices[j].x+c*p.vertices[j].y>=z-1e-7;
         if(!low||std::abs(t)>=best)continue;
         best=std::abs(t);
         const double x0=c*a.x-sn*a.y,x1=c*b.x-sn*b.y;
-        out={float(t),float(100*(z-p.radius)),float(100*std::min(x0,x1)),float(100*std::max(x0,x1)),{}};
+        out={angle,float(100*(z-p.radius)),float(100*std::min(x0,x1)),float(100*std::max(x0,x1)),{}};
         const XZ footCom{(out.left+out.right)*.5f,out.low+3.5f};
-        out.localCom=rot(footCom,-t);
+        out.localCom=cm(b2InvRotateVector(actual,meters(footCom)));
     }
     if(best==1e9||out.right<=out.left)return {};
     return out;
@@ -80,8 +96,8 @@ static std::optional<Plan> atHeight(const Geometry& g,double dx,double reach){
     const XZ knee{float(hip.x+ex*along-ez*h),float(hip.z+ez*along+ex*h)};
     Plan p;p.angle[0]=0;p.angle[3]=g.foot.angle;
     const XZ u=minus(knee,hip),v=minus(g.ankle,knee);
-    p.angle[1]=float(std::remainder(std::atan2(u.z,u.x)-std::atan2(g.anchors[1].z,g.anchors[1].x),turn));
-    p.angle[2]=float(std::remainder(std::atan2(v.z,v.x)-std::atan2(g.anchors[2].z,g.anchors[2].x),turn));
+    p.angle[1]=nativeInputAngle(std::atan2(double(u.z),u.x)-std::atan2(double(g.anchors[1].z),g.anchors[1].x));
+    p.angle[2]=nativeInputAngle(std::atan2(double(v.z),v.x)-std::atan2(double(g.anchors[2].z),g.anchors[2].x));
     // Construct from the planted ankle backwards using the actual pinned
     // Box2D float rotation. Analytic IK selects angles only; composing
     // approximate rotations forward cannot displace the stationary sole.
@@ -95,7 +111,7 @@ static std::optional<Plan> atHeight(const Geometry& g,double dx,double reach){
     for(unsigned i=0;i<4;++i){
         const auto c=plus(p.p[i],rot(g.mass[i].localComCm,p.angle[i]));
         p.cx+=g.mass[i].massKg*c.x;p.cz+=g.mass[i].massKg*c.z;sum+=g.mass[i].massKg;
-        if(i){p.q[i-1]=float(std::remainder(p.angle[i]-p.angle[i-1],turn));}
+        if(i){p.q[i-1]=float(std::remainder(nativeReadAngle(p.angle[i])-nativeReadAngle(p.angle[i-1]),turn));}
     }
     p.cx/=sum;p.cz/=sum;p.margin=std::min(p.cx-g.foot.left,g.foot.right-p.cx);
     return p;
