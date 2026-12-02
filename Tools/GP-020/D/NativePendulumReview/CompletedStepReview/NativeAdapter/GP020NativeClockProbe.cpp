@@ -263,8 +263,8 @@ bool ResolvePairGT(FPhysScene_Chaos& Scene, UStaticMeshComponent* Rod,
         Rod->GetOwner()->IsActorBeingDestroyed() || Payload->GetOwner()->IsActorBeingDestroyed() ||
         Rod->GetWorld() != Payload->GetWorld() || !Rod->GetWorld() ||
         Rod->GetWorld()->GetPhysicsScene() != &Scene ||
-        Rod->GetFName() != TEXT("PhysicsRod") ||
-        Payload->GetFName() != TEXT("PullPushObject") ||
+        Rod->GetFName() != FName(TEXT("PhysicsRod")) ||
+        Payload->GetFName() != FName(TEXT("PullPushObject")) ||
         Payload->GetOwner()->GetRootComponent() != Payload ||
         Rod->GetOwner()->GetClass()->GetPathName() != TEXT("/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C") ||
         Payload->GetOwner()->GetClass()->GetPathName() != TEXT("/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate.BP_Pushable_U_Crate_C") ||
@@ -302,6 +302,8 @@ bool ResolvePairGT(FPhysScene_Chaos& Scene, UStaticMeshComponent* Rod,
 class FBoundarySession final
 {
     TSharedRef<FState, ESPMode::ThreadSafe> State;
+    // GT-only weak identities. Never accessed from any solver callback.
+    TWeakObjectPtr<UStaticMeshComponent> RodComponent, PayloadComponent;
     FObserver* Observer = nullptr; // never dereference once destruction acknowledged
     FDelegateHandle PreBufferHandle, PostAdvanceHandle, TeardownHandle;
     uint64 Boundaries = 0, DetachBoundary = 0;
@@ -318,6 +320,20 @@ class FBoundarySession final
                S.GetThreadingMode() == Chaos::EThreadingModeTemp::SingleThread &&
                !S.IsUsingAsyncResults() && S.GetRewindData() == nullptr &&
                S.IsPendingTasksComplete() && !S.AreAnyTasksPending();
+    }
+
+    bool SameOriginalPins(FPhysScene_Chaos& Scene) const
+    {
+        FPin R{}, P{};
+        if (!ResolvePairGT(Scene,RodComponent.Get(),PayloadComponent.Get(),State->Binding,R,P))
+            return false;
+        auto Same=[](const FPin& A,const FPin& B)
+        {
+            return A.OwnerValidated && B.OwnerValidated && A.Token==B.Token &&
+                   A.Index.Idx==B.Index.Idx && A.Address==B.Address &&
+                   A.Object==B.Object && A.Incarnation.Get()==B.Incarnation.Get();
+        };
+        return Same(R,State->Rod) && Same(P,State->Payload);
     }
 
     void Attach(Solver& S)
@@ -356,8 +372,9 @@ class FBoundarySession final
         else State->Invalidate();
     }
 public:
-    explicit FBoundarySession(TSharedRef<FState, ESPMode::ThreadSafe> InState)
-        : State(MoveTemp(InState)) {}
+    explicit FBoundarySession(TSharedRef<FState, ESPMode::ThreadSafe> InState,
+                              UStaticMeshComponent* Rod, UStaticMeshComponent* Payload)
+        : State(MoveTemp(InState)), RodComponent(Rod), PayloadComponent(Payload) {}
     FBoundarySession(const FBoundarySession&)=delete;
     FBoundarySession& operator=(const FBoundarySession&)=delete;
 
@@ -369,6 +386,10 @@ public:
         ++Boundaries;
         auto& S = *State->Expected;
         const auto P = State->Segment.phase();
+        // Re-resolve the current original BI and incarnation under the scene
+        // lock at every natural GT boundary, including the final one.
+        // A missing/replaced owner invalidates data, not the cleanup path.
+        if (P != CS::SegmentPhase::Sealed && !SameOriginalPins(*Scene)) State->Invalidate();
         if (P == CS::SegmentPhase::Dormant)
         {
             Attach(S);
