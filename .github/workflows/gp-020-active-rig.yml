@@ -28,6 +28,7 @@ jobs:
       leg_extension: ${{ steps.scope.outputs.leg_extension }}
       partial_drive: ${{ steps.scope.outputs.partial_drive }}
       load_drive: ${{ steps.scope.outputs.load_drive }}
+      m0_mass: ${{ steps.scope.outputs.m0_mass }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +70,8 @@ jobs:
           leg_extension = any(p.startswith(prefix+'LegExtensionReview/') for p in paths)
           partial_drive = any(p.startswith(prefix+'PartialDriveReview/') for p in paths)
           load_drive = any(p.startswith(prefix+'LoadDriveReview/') for p in paths)
+          m0_mass = any(p.startswith(prefix+'M0MassProjection/') for p in paths)
+          if m0_mass and all(p.startswith(prefix+'M0MassProjection/') or p==workflow for p in paths): native = False
           if load_drive and all(p.startswith(prefix+'LoadDriveReview/') or p==workflow for p in paths): native = False
           if partial_drive and all(p.startswith(prefix+'PartialDriveReview/') or p==workflow for p in paths): native = False
           if leg_extension and all(p.startswith(prefix+'LegExtensionReview/') or p==workflow for p in paths): native = False
@@ -87,7 +90,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -634,3 +637,24 @@ jobs:
       - run: ctest --test-dir d8-rig-load-drive-build -C Release -R "^rig_load_drive$" -V
 
 
+
+  m0_mass:
+    needs: classify
+    if: needs.classify.outputs.m0_mass == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: dbef9fe1e9ed4c414e718f3be8338a2536b224d4
+          path: pendulum-b035-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0MassProjection/test_mass_projection.py pendulum-b035-pinned/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py
