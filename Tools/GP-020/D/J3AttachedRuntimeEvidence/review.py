@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(J3H_NP_CONN|J3H_NP_PROXY|J3H_NP_TRACE|J3H_NP_OUTPUT|J3H_NP_TICK|J3H_NP_VIEW|J3H_NP_REP_PROPERTY|J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
+MARKER = re.compile(r"\b(J3_INITIAL_FIELD_PACK|J3_INITIAL_FIELD_UNPACK|J3_SERVER_TRANSFER|J3_FIELD_ENCODE|J3_CUTOVER_PRESENTED|J3H_NP_CONN|J3H_NP_PROXY|J3H_NP_TRACE|J3H_NP_OUTPUT|J3H_NP_TICK|J3H_NP_VIEW|J3H_NP_REP_PROPERTY|J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
 KV = re.compile(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)")
 POS = ("rod_x", "rod_z", "rod_a", "bob_x", "bob_z", "bob_a")
 LIMIT = 256 * 1024 * 1024
@@ -29,7 +29,7 @@ def read_log(path):
 
 COMPACT_TAGS = frozenset(('J3H_NP_ARCHIVE','J3H_NP_SERIALIZE_REFUSED','J3_NP_DESERIALIZED','J3_NP_RECEIPT_TX'))
 
-SEND_TRACE_TAGS = frozenset(('J3H_NP_TRACE','J3H_NP_OUTPUT','J3H_NP_TICK','J3H_NP_VIEW','J3H_NP_REP_PROPERTY','J3H_NP_CONN','J3H_NP_PROXY'))
+SEND_TRACE_TAGS = frozenset(('J3H_NP_TRACE','J3H_NP_OUTPUT','J3H_NP_TICK','J3H_NP_VIEW','J3H_NP_REP_PROPERTY','J3H_NP_CONN','J3H_NP_PROXY','J3_INITIAL_FIELD_PACK','J3_INITIAL_FIELD_UNPACK','J3_SERVER_TRANSFER','J3_FIELD_ENCODE','J3_CUTOVER_PRESENTED'))
 
 def events(text, compact_np5=False, send_trace=False):
     out = {}
@@ -506,6 +506,72 @@ def send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key
                 "Missing samples or markers do not prove absence; no inference beyond observed sample coverage.",
                 "No gameplay verdict, actual transport cause, or wire bit count; compare original role logs and existing native evidence."]}
 
+def initial_field_inventory(H,C,client_player,ready,agree,finalized,hd,cd,hi,ci):
+    """CP104 exact R06 tx1/serial1 observations. No transport causality."""
+    cap,part=1024*1024,16*1024  # existing fixed J3FieldFraming32.h limits
+    def take(e,tag,fields,parse):
+        result=[]
+        for n,d in e.get(tag,[]):
+            if all(integer(d,k)==v for k,v in fields.items()):
+                result.append({"line":n,**parse(d)})
+        return result
+    def sizes(d):
+        raw,packed=integer(d,"raw",1),integer(d,"packed",1)
+        require(0<packed<=raw<=cap,"invalid initial field sizes")
+        return {"raw":raw,"packed":packed}
+    def pack_row(d):
+        a=sizes(d);flag=integer(d,"envelope")
+        require(flag in (0,1) and ((a["packed"]<a["raw"]) if flag else (a["packed"]==a["raw"])),
+                "incoherent initial field envelope flag")
+        return {**a,"envelope":flag}
+    def transfer_row(d):
+        total,count,snapshot=integer(d,"bytes",1),integer(d,"parts",1),integer(d,"snapshot")
+        require(total<=cap and count==(total+part-1)//part and snapshot in (0,1),"invalid transfer part/size")
+        return {"bytes":total,"parts":count,"snapshot":snapshot}
+    def encode_row(d):
+        elapsed=number(d,"elapsed_ms")
+        require(elapsed>=0,"negative encode duration")
+        return {"elapsed_ms":elapsed,"window":integer(d,"window",1)}
+    pack=take(H,"J3_INITIAL_FIELD_PACK",{"tx":1},pack_row)
+    unpack=take(C,"J3_INITIAL_FIELD_UNPACK",{"tx":1},sizes)
+    transfer=take(H,"J3_SERVER_TRANSFER",{"tx":1,"player":client_player,"serial":1},transfer_row)
+    # Pack/unpack markers do not carry serial. Only a single selected run and
+    # a single observed initial transfer/pack/unpack are attributable.
+    all_transfers=take(H,"J3_SERVER_TRANSFER",{"tx":1,"player":client_player},
+                       lambda d:{"serial":integer(d,"serial",1)})
+    encode=take(H,"J3_FIELD_ENCODE",{"serial":1},encode_row)
+    shown=take(C,"J3_CUTOVER_PRESENTED",{"tx":1,"serial":1},lambda d:{"prepared_frame":integer(d,"prepared_frame",1)})
+    host_content=take(H,"J3_SERVER_CONTENT",{"tx":1},lambda d:{"digest":d.get("digest")})
+    client_content=take(C,"J3_CLIENT_CONTENT",{"tx":1},lambda d:{"digest":d.get("digest")})
+    ack=[n for n,d in hi if integer(d,"serial")==1]
+    installed=[n for n,d in ci if integer(d,"serial")==1]
+    unique_transfer=len(pack)==len(transfer)==len(all_transfers)==1
+    same_transfer=bool(unique_transfer and transfer[0]["bytes"]==pack[0]["packed"] and transfer[0]["snapshot"]==1)
+    ordered_host=bool(same_transfer and len(ready)==len(finalized)==len(host_content)==len(hi)==len(ack)==1 and
+        ready[0][0]<finalized[0][0]<host_content[0]["line"]<pack[0]["line"]<transfer[0]["line"]<ack[0])
+    ordered_client=bool(len(agree)==len(unpack)==len(shown)==len(client_content)==len(ci)==len(installed)==1 and
+        agree[0][0]<unpack[0]["line"]<shown[0]["line"]<installed[0] and
+        unpack[0]["line"]<client_content[0]["line"]<installed[0])
+    same_sizes=bool(unique_transfer and len(unpack)==1 and
+                    all(pack[0][k]==unpack[0][k] for k in ("raw","packed")))
+    complete=bool(same_sizes and same_transfer and ordered_host and ordered_client and hd and hd==cd and pack[0]["envelope"]==1)
+    if not pack:region="NO_INITIAL_PACK_OBSERVED"
+    elif not unique_transfer:region="AMBIGUOUS_OR_MISSING_INITIAL_TRANSFER"
+    elif not same_transfer:region="PACK_TRANSFER_SIZE_OR_KIND_MISMATCH"
+    elif not pack[0]["envelope"]:region="RAW_FALLBACK_OBSERVED"
+    elif not unpack:region="PACK_OBSERVED_UNPACK_MISSING"
+    elif not same_sizes:region="UNPACK_SIZE_MISMATCH_OR_AMBIGUOUS"
+    elif complete:region="PACK_UNPACK_DIGEST_INSTALL_MARKERS_MATCH"
+    else:region="PACK_UNPACK_OBSERVED_INSTALL_OR_ORDER_PARTIAL"
+    saved=pack[0]["raw"]-pack[0]["packed"] if unique_transfer and same_transfer else None
+    return {"region":region,"pack":pack,"unpack":unpack,"transfer":transfer,"all_initial_transfers":all_transfers,
+            "encode":encode,"display":shown,"same_sizes":same_sizes,"same_transfer":same_transfer,
+            "same_digest":bool(hd and hd==cd),"host_order":ordered_host,"client_order":ordered_client,
+            "matched_install_markers":complete,"application_payload_saved_bytes":saved,
+            "limitations":["Fixed attached pilot tx1/serial1, unique log observations only; multiple transfers are ambiguous.",
+                "Matched application sizes and canonical digest are not actual wire-bit identity or transport causality.",
+                "No gameplay/NP alignment acceptance inferred; use the existing independent actual archive and forward-frame gates."]}
+
 def analyze(host_text, client_text, epoch, host_player, client_player, host_key, client_key, windows=(), compact_np5=False, send_trace=False):
     require(epoch > 0 and host_player > 0 and client_player > 0 and host_player != client_player,
             "independent epoch and distinct actual player IDs required")
@@ -613,7 +679,8 @@ def analyze(host_text, client_text, epoch, host_player, client_player, host_key,
             "paired_frames":len(window_pairs),"capsule_xz_excursion_cm":(max(math.hypot(motion[f][0][0]-motion[motion_frames[0]][0][0],motion[f][0][2]-motion[motion_frames[0]][0][2]) for f in motion_frames) if len(motion_frames)>=2 else None),
             "payload_excursion_cm":displacement(hs,body_frames,3)})
     # A report is an evidence inventory, never a gameplay/visual/security verdict.
-    return {"send_trace":send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key,origin,final_frame) if send_trace else None,
+    return {"initial_field_pack":initial_field_inventory(H,C,client_player,ready,agree,finalized,hd,cd,hi,ci) if send_trace else None,
+            "send_trace":send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key,origin,final_frame) if send_trace else None,
             "compact_np5": compact_archive(H,C,epoch,client_key) if compact_np5 else None,
             "status":"MEASURED_SCOPED" if order and hd and hd==cd and same_serial and len(pairs)>=10 else "PARTIAL_EVIDENCE",
             "epoch":epoch,"host_player":host_player,"client_player":client_player,
