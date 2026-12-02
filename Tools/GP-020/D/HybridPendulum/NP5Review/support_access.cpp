@@ -15,7 +15,13 @@ static c::NPStamp stamp(const wire::Packet& p){
 static float top(const Pose& q,XZ half){
     return q.p.z+std::abs(std::sin(q.angle))*half.x+std::abs(std::cos(q.angle))*half.z;
 }
-static void trial(int role){
+struct ExitResult {
+    uint64_t frame=0,hash=0;
+    float beforeVz=0,afterVz=0,maxVz=0;
+    Pose afterPayload{};
+    bool detached=false;
+};
+static ExitResult trial(int role,bool issueJump){
     const auto who=k(role+1),bob=k(12);
     const float sign=role==0?1.f:-1.f;
     f::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.side=128;cfg.cellCmNumerator=10;
@@ -71,7 +77,7 @@ static void trial(int role){
                 <<" payload_top="<<top(p,half)<<std::endl;
         }
         auto bobContact=h.w.pair(who,bob),rodContact=h.w.pair(who,k(11));
-        if((bobContact.points||rodContact.points)&&contactLogs<8){
+        if((bobContact.impulse>0||rodContact.impulse>0)&&contactLogs<8){
             ++contactLogs;
             std::cout<<"H_SUPPORT_CONTACT role="<<role<<" frame="<<h.w.tick()<<" pawn_x="<<q.p.x<<" pawn_z="<<q.p.z
                 <<" pawn_vx="<<q.v.x<<" pawn_vz="<<q.v.z<<" payload_x="<<p.p.x<<" payload_top="<<top(p,half)
@@ -98,7 +104,7 @@ static void trial(int role){
     check("actual floor launch reaches physical payload support",crossing&&leftFloor&&landed&&samples>0);
     check("support velocity belongs to actual rotating body point",maxPointError<=.02f);
     auto registry=h.registry();for(auto& m:registry.members)m.lastCommand=h.w.tick();
-    for(uint64_t recipient:{256ull,257ull}){
+    if(issueJump)for(uint64_t recipient:{256ull,257ull}){
         auto packet=h.runtime->captureSelected(registry,recipient,roster);
         auto bytes=packet?wire::encode(*packet,P::Attached):std::nullopt;
         check("support-frame receipt is current, valid attached NP5 for recipient",
@@ -106,16 +112,37 @@ static void trial(int role){
         if(recipient==257)check("independent remote admission of real support-frame receipt",
             bool(contract.decodeNP(*bytes,c::AttachedNP,stamp(*packet),roster)));
     }
-    auto before=h.w.pose(who);
-    tick(0,550.f);bool detached=false;float maxVz=h.w.pose(who).v.z;
-    for(int i=0;i<15;++i){detached|=h.w.ground(who).support!=bob;maxVz=std::max(maxVz,h.w.pose(who).v.z);tick();}
-    std::cout<<"H_SUPPORT_EXIT role="<<role<<" before_vz_cmps="<<before.v.z
-        <<" peak_vz_cmps="<<maxVz<<" detached="<<detached<<std::endl;
-    check("actual common input jumps off payload without forced movement",detached&&maxVz>before.v.z+10.f);
+    const auto before=h.w.pose(who);
+    ExitResult result;result.frame=h.w.tick();result.hash=h.w.stateHash();result.beforeVz=before.v.z;
+    tick(0,issueJump?550.f:0.f);
+    result.afterVz=h.w.pose(who).v.z;result.afterPayload=h.w.pose(bob);
+    result.maxVz=result.afterVz;
+    for(int i=0;i<15;++i){
+        result.detached|=h.w.ground(who).support!=bob;
+        result.maxVz=std::max(result.maxVz,h.w.pose(who).v.z);
+        tick();
+    }
+    std::cout<<"H_SUPPORT_EXIT role="<<role<<" input_jump="<<issueJump
+        <<" before_vz_cmps="<<result.beforeVz<<" after_vz_cmps="<<result.afterVz
+        <<" peak_vz_cmps="<<result.maxVz<<" detached="<<result.detached<<std::endl;
+    return result;
 }
 int main(){
     int failed=0;
-    for(int role=0;role<2;++role)try{trial(role);}catch(const std::exception& e){
+    for(int role=0;role<2;++role)try{
+        const auto j=trial(role,true),control=trial(role,false);
+        check("jump and neutral control start from exact same actual support frame and world hash",
+            j.frame==control.frame&&j.hash==control.hash&&j.beforeVz==control.beforeVz);
+        const float deltaPawn=j.afterVz-control.afterVz;
+        const float deltaBody=std::hypot(j.afterPayload.v.x-control.afterPayload.v.x,j.afterPayload.v.z-control.afterPayload.v.z);
+        const float deltaOmega=j.afterPayload.omega-control.afterPayload.omega;
+        std::cout<<"H_SUPPORT_EXIT_CONTROL role="<<role<<" delta_pawn_vz_cmps="<<deltaPawn
+            <<" delta_payload_v_cmps="<<deltaBody<<" delta_payload_omega="<<deltaOmega
+            <<" jump_lost_support="<<j.detached<<" neutral_lost_support="<<control.detached<<std::endl;
+        check("bounded jump input has actual incremental acceleration and reciprocal payload effect vs no-jump",
+            deltaPawn>10.f&&(deltaBody>1.f||std::abs(deltaOmega)>.01f));
+        check("support loss observed after jump input (not causality of detachment)",j.detached);
+    }catch(const std::exception& e){
         ++failed;std::cerr<<"H_SUPPORT_ACCESS_ABORT role="<<role<<" "<<e.what()<<std::endl;
     }
     std::cout<<"H_SUPPORT_ACCESS_RESULT roles="<<2-failed<<"/2 assertions="<<total-fail<<"/"<<total<<std::endl;
