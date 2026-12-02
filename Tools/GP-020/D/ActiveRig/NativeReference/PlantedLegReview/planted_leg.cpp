@@ -1,0 +1,243 @@
+// Mechanistic reduction, not original full RIG: exact measured B010
+// pelvis->thigh_l->calf_l->foot_l shapes and anchors; explicit synthetic
+// mass/inertia, no bilateral depth-collapse policy guess or wide crossbar.
+// Same accepted Box2D world, common tick, reciprocal angular drive envelope.
+#include "RigBoundary32.h"
+#include "MassTransfer32.h"
+#include "PartialTreeDrive32.h"
+#include <iostream>
+#include <string_view>
+using namespace d32;using namespace d32::p3;
+struct Sample{const char* bone;ProjectedGeometry geom;XZ bind;};
+struct MeasuredEdge{size_t parent,child;XZ parentAnchor,childAnchor;};
+#include "measured_shapes.inc"
+static int total=0,failed=0;
+static void check(const char* label,bool pass){++total;failed+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<"\n";}
+static Key k(uint64_t i){return {9,i};}
+static constexpr double turn=6.283185307179586;
+static XZ plus(XZ a,XZ b){return {a.x+b.x,a.z+b.z};}
+static XZ minus(XZ a,XZ b){return {a.x-b.x,a.z-b.z};}
+static XZ rot(XZ x,double a){return cm(b2RotateVector(b2MakeRot(float(a)),meters(x)));}
+static size_t index(const char* bone){
+    for(size_t i=0;i<samples.size();++i)if(std::string_view(samples[i].bone)==bone)return i;
+    throw std::runtime_error("measured bone absent");
+}
+static XZ center(const ProjectedGeometry& g){
+    XZ p{};for(auto v:g.pointsCm){p.x+=v.x;p.z+=v.z;}
+    p.x/=float(g.pointsCm.size());p.z/=float(g.pointsCm.size());return p;
+}
+static XZ measuredAnchor(size_t parent,size_t child){
+    auto it=std::find_if(allEdges.begin(),allEdges.end(),[&](const auto& e){return e.parent==parent&&e.child==child;});
+    if(it==allEdges.end()||it->childAnchor.x!=0||it->childAnchor.z!=0)throw std::runtime_error("exact measured edge absent");
+    return it->parentAnchor;
+}
+struct Sole {float angle=0,low=0,left=0,right=0;XZ localCom{};};
+static std::optional<Sole> sole(const ProjectedGeometry& geom){
+    auto s=prepareProjected(geom,1.);
+    if(!s||s->kind!=ProjectedKind::Convex)return {};
+    const auto& p=s->polygon;double best=1e9;Sole out;
+    for(int i=0;i<p.count;++i){
+        auto a=p.vertices[i],b=p.vertices[(i+1)%p.count];
+        const double t=std::remainder(-std::atan2(double(b.y)-a.y,double(b.x)-a.x),turn);
+        const double c=std::cos(t),sn=std::sin(t),z=sn*a.x+c*a.y;
+        bool low=true;for(int j=0;j<p.count;++j)low&=sn*p.vertices[j].x+c*p.vertices[j].y>=z-1e-7;
+        if(!low||std::abs(t)>=best)continue;
+        best=std::abs(t);
+        const double x0=c*a.x-sn*a.y,x1=c*b.x-sn*b.y;
+        out={float(t),float(100*(z-p.radius)),float(100*std::min(x0,x1)),float(100*std::max(x0,x1)),{}};
+        const XZ footCom{(out.left+out.right)*.5f,out.low+3.5f};
+        out.localCom=rot(footCom,-t);
+    }
+    if(best==1e9||out.right<=out.left)return {};
+    return out;
+}
+struct Plan {
+    std::array<XZ,4> p{};
+    std::array<float,4> angle{};
+    std::array<float,3> q{};
+    double cx=0,cz=0,margin=0;
+};
+struct Geometry {
+    std::array<size_t,4> ids{index("pelvis"),index("thigh_l"),index("calf_l"),index("foot_l")};
+    std::array<XZ,3> anchors{measuredAnchor(ids[0],ids[1]),measuredAnchor(ids[1],ids[2]),measuredAnchor(ids[2],ids[3])};
+    Sole foot=*sole(samples[ids[3]].geom);
+    std::array<ProjectedMass,4> mass{{{5,center(samples[ids[0]].geom),.1},
+        {6,center(samples[ids[1]].geom),.1},{3,center(samples[ids[2]].geom),.05},{4,foot.localCom,.1}}};
+    double l1=std::hypot(anchors[1].x,anchors[1].z),l2=std::hypot(anchors[2].x,anchors[2].z);
+    XZ ankle{0,-foot.low+.25f}; // cold geometry only; no pose writes after start
+    double centerX=(foot.left+foot.right)*.5;
+};
+static std::optional<Plan> atHeight(const Geometry& g,double dx,double reach){
+    // Solve the actual two-link triangle with stationary level sole.
+    // Forward knee branch is chosen from the authored get-up knee direction.
+    if(!std::isfinite(dx)||!std::isfinite(reach)||reach<=std::abs(g.l1-g.l2)||reach>=g.l1+g.l2||std::abs(dx)>=reach)return {};
+    const double dz=std::sqrt(reach*reach-dx*dx);
+    XZ hip{float(g.ankle.x+dx),float(g.ankle.z+dz)};
+    XZ d=minus(g.ankle,hip);
+    const double len=std::hypot(d.x,d.z),ex=d.x/len,ez=d.z/len;
+    const double along=(g.l1*g.l1-g.l2*g.l2+len*len)/(2*len);
+    const double h=std::sqrt(std::max(0.,g.l1*g.l1-along*along));
+    const XZ knee{float(hip.x+ex*along-ez*h),float(hip.z+ez*along+ex*h)};
+    Plan p;p.angle[0]=0;p.angle[3]=g.foot.angle;
+    const XZ u=minus(knee,hip),v=minus(g.ankle,knee);
+    p.angle[1]=float(std::remainder(std::atan2(u.z,u.x)-std::atan2(g.anchors[1].z,g.anchors[1].x),turn));
+    p.angle[2]=float(std::remainder(std::atan2(v.z,v.x)-std::atan2(g.anchors[2].z,g.anchors[2].x),turn));
+    p.p[0]=minus(hip,g.anchors[0]);p.p[1]=plus(p.p[0],rot(g.anchors[0],p.angle[0]));
+    p.p[2]=plus(p.p[1],rot(g.anchors[1],p.angle[1]));p.p[3]=plus(p.p[2],rot(g.anchors[2],p.angle[2]));
+    if(std::hypot(p.p[3].x-g.ankle.x,p.p[3].z-g.ankle.z)>.001)return {};
+    double sum=0;
+    for(unsigned i=0;i<4;++i){
+        const auto c=plus(p.p[i],rot(g.mass[i].localComCm,p.angle[i]));
+        p.cx+=g.mass[i].massKg*c.x;p.cz+=g.mass[i].massKg*c.z;sum+=g.mass[i].massKg;
+        if(i){p.q[i-1]=float(std::remainder(p.angle[i]-p.angle[i-1],turn));}
+    }
+    p.cx/=sum;p.cz/=sum;p.margin=std::min(p.cx-g.foot.left,g.foot.right-p.cx);
+    return p;
+}
+static std::optional<Plan> centered(const Geometry& g,double bend){
+    // Exact reach implied by a chosen fixture knee flexion. Solve
+    // horizontal hip placement so the complete fixture COM is over the
+    // measured foot midline. No change to measured link lengths.
+    const double reach=std::sqrt(g.l1*g.l1+g.l2*g.l2+2*g.l1*g.l2*std::cos(bend));
+    double lo=-reach*.8,hi=reach*.8;
+    auto a=atHeight(g,lo,reach),b=atHeight(g,hi,reach);
+    if(!a||!b||a->cx>g.centerX||b->cx<g.centerX)return {};
+    std::optional<Plan> p;
+    for(int i=0;i<42;++i){
+        const double x=(lo+hi)*.5;p=atHeight(g,x,reach);
+        if(!p)return {};
+        if(p->cx<g.centerX)lo=x;else hi=x;
+    }
+    if(!p||std::abs(p->cx-g.centerX)>.001||p->margin<=0||
+       std::any_of(p->q.begin(),p->q.end(),[](float q){return std::abs(q)>activeTargetLimit;}))return {};
+    return p;
+}
+struct Observation {AggregateMass mass{};double impulse=0,minX=0,maxX=0,speed=0;unsigned points=0;bool foreignLoad=false;};
+static std::optional<Observation> observe(const World& w){
+    std::vector<MassPartSample> samples;Observation o;
+    const auto floor=w.nativeBody(k(1));
+    for(unsigned i=0;i<4;++i){
+        const auto key=k(4+i),body=w.nativeBody(key);
+        if(!b2Body_IsValid(body)||!w.bindingValid(key))return {};
+        const auto m=b2Body_GetMassData(body);
+        samples.push_back({key,w.pose(key),{m.mass,cm(m.center),m.rotationalInertia}});
+        const int cap=b2Body_GetContactCapacity(body);if(cap<0||cap>256)return {};
+        std::vector<b2ContactData> rows(cap);
+        if(cap)rows.resize(b2Body_GetContactData(body,rows.data(),cap));
+        for(auto& c:rows){
+            const auto a=b2Shape_GetBody(c.shapeIdA),b=b2Shape_GetBody(c.shapeIdB);
+            const bool first=B2_ID_EQUALS(a,body);
+            if(!first&&!B2_ID_EQUALS(b,body))return {};
+            const auto other=first?b:a;
+            bool internal=false;for(unsigned j=0;j<4;++j)internal|=B2_ID_EQUALS(other,w.nativeBody(k(4+j)));
+            if(internal)continue;
+            const auto n=first?b2Neg(c.manifold.normal):c.manifold.normal;
+            for(int j=0;j<c.manifold.pointCount;++j){
+                const auto p=c.manifold.points[j];
+                if(p.separation>.005f||p.totalNormalImpulse<=0)continue;
+                if(i!=3||!B2_ID_EQUALS(other,floor)||n.y<.999f||std::abs(n.x)>.01f){o.foreignLoad=true;continue;}
+                const auto point=b2OffsetPos(b2Body_GetWorldCenter(other),first?p.anchorB:p.anchorA);
+                const auto x=cm(point);const auto v=b2Sub(b2Body_GetWorldPointVelocity(body,point),b2Body_GetWorldPointVelocity(other,point));
+                if(!finite(x)||!std::isfinite(p.totalNormalImpulse))return {};
+                if(!o.points)o.minX=o.maxX=x.x;
+                else{o.minX=std::min(o.minX,double(x.x));o.maxX=std::max(o.maxX,double(x.x));}
+                ++o.points;o.impulse+=p.totalNormalImpulse*n.y;o.speed=std::max(o.speed,100.*std::hypot(double(v.x),v.y));
+            }
+        }
+    }
+    auto m=aggregateOffsetMass(samples);if(!m)return {};
+    o.mass=*m;return o;
+}
+struct Result {bool coherent=false,ready=false;unsigned ticks=0,active=0,held=0,loaded=0;
+    double rise=0,finalRise=0,comRise=0,work=0,torque=0,reaction=0,closure=0,slip=0;};
+static Result run(const Geometry& g,const Plan& start,const std::vector<Plan>& path,bool drive){
+    World w(9,4,32*1024*1024,121);Result out;
+    if(!w.box(k(1),{0,-20},{1200,20},0,true,.35f)||!w.capsule(k(2),{-700,80.3f},30,80,80)||
+       !w.capsule(k(3),{700,80.3f},30,80,80)||!w.setPawn(k(2))||!w.setPawn(k(3)))return out;
+    for(unsigned i=0;i<4;++i)if(!RigBoundary::reviewColdProjected(w,k(4+i),samples[g.ids[i]].geom,1.,g.mass[i],
+             {start.p[i],{0,0},start.angle[i],0},nullptr))return out;
+    for(unsigned i=0;i<3;++i){
+        if(!w.hinge(k(8+i),k(4+i),k(5+i),g.anchors[i],{0,0}))return out;
+        const auto id=w.nativeJoint(k(8+i));b2RevoluteJoint_SetLimits(id,-1.1f,1.1f);b2RevoluteJoint_EnableLimit(id,true);
+        if(w.jointErrorCm(k(8+i))>.001f||!b2RevoluteJoint_IsLimitEnabled(id))return out;
+    }
+    Session session(w,9,{k(2),k(3)});Coordinator clock(session,9,500);std::vector<Event> ev;
+    auto step=[&](){
+        const auto n=clock.nextNative();const auto t=w.tick();
+        if(clock.submit(n,{k(2),0,0,false})!=SubmitResult::Accepted||
+           clock.submit(n,{k(3),0,0,false})!=SubmitResult::Accepted||!clock.advance(n,ev))return false;
+        session.confirm(w.tick());return w.tick()==t+1&&session.confirmedTick()==w.tick();
+    };
+    if(!step())return out;
+    auto initial=observe(w);if(!initial)return out;
+    const double base=w.pose(k(4)).p.z,baseCom=initial->mass.czCm,startFoot=w.pose(k(7)).p.x;
+    out.coherent=true;unsigned consecutive=0;
+    for(unsigned tick=0;tick<120;++tick){
+        if(drive){
+            const auto& target=path[std::min<size_t>(tick,path.size()-1)];
+            std::vector<TreeDriveBody> bodies;
+            for(unsigned i=0;i<4;++i){const auto body=w.nativeBody(k(4+i));
+                bodies.push_back({k(4+i),b2Body_GetRotationalInertia(body),b2Body_GetAngularVelocity(body)});}
+            std::vector<TreeDriveJoint> edges;
+            for(unsigned i=0;i<3;++i){
+                const float q=std::remainder(w.pose(k(5+i)).angle-w.pose(k(4+i)).angle,float(turn));
+                edges.push_back({k(8+i),k(4+i),k(5+i),q,-1.1f,1.1f,{target.q[i],140,12,100,2},1.});
+            }
+            auto plan=planPartialTreeDrive(bodies,edges,{95,1.25});
+            if(!plan){out.coherent=false;break;}
+            double before=0;for(auto b:bodies)before+=b.inertia*b2Body_GetAngularVelocity(w.nativeBody(b.key));
+            for(auto v:plan->steps){
+                b2Body_ApplyAngularImpulse(w.nativeBody(v.parent),-v.impulse,true);
+                b2Body_ApplyAngularImpulse(w.nativeBody(v.child),v.impulse,true);
+            }
+            double after=0;for(auto b:bodies)after+=b.inertia*b2Body_GetAngularVelocity(w.nativeBody(b.key));
+            out.reaction=std::max(out.reaction,std::abs(after-before));out.work=std::max(out.work,plan->workUpperJ);
+            out.torque=std::max(out.torque,plan->torqueNm);if(!plan->steps.empty())++out.active;
+        }
+        if(!step()){out.coherent=false;break;}++out.ticks;
+        auto o=observe(w);if(!o){out.coherent=false;break;}
+        out.finalRise=w.pose(k(4)).p.z-base;out.rise=std::max(out.rise,out.finalRise);out.comRise=o->mass.czCm-baseCom;
+        out.slip=std::max(out.slip,std::abs(double(w.pose(k(7)).p.x)-startFoot));
+        for(unsigned j=0;j<3;++j)out.closure=std::max(out.closure,double(w.jointErrorCm(k(8+j))));
+        if(o->points&&o->impulse>.001&&!o->foreignLoad)++out.loaded;
+        const double margin=std::min(o->mass.cxCm-o->minX,o->maxX-o->mass.cxCm);
+        // Same physical rise/COM/dwell requirements as CP06; one
+        // actual foot only (mechanism isolation, never recovery admission).
+        const bool ok=o->points>=2&&o->impulse>.01&&!o->foreignLoad&&margin>=0&&o->speed<=20&&
+           out.finalRise>3&&out.comRise>1&&std::abs(w.pose(k(4)).angle)<.15f;
+        consecutive=ok?consecutive+1:0;out.held=std::max(out.held,consecutive);
+        if(drive&&consecutive>=10){out.ready=true;break;}
+    }
+    std::cout<<"PLANTED_LEG drive="<<drive<<" ticks="<<w.tick()<<" active="<<out.active<<" loaded="<<out.loaded
+             <<" held="<<out.held<<" rise_cm="<<out.rise<<" final_rise_cm="<<out.finalRise<<" com_rise_cm="<<out.comRise
+             <<" work_max_J="<<out.work<<" torque_max_Nm="<<out.torque<<" reaction_max="<<out.reaction
+             <<" closure_max_cm="<<out.closure<<" slip_max_cm="<<out.slip<<" ready="<<out.ready<<"\n";
+    return out;
+}
+int main(){
+    Geometry g;
+    // Explicit changed-risk synthetic stance. Use the same authored
+    // 1.25s sample interval for the target proposal, not native action timing.
+    auto start=centered(g,.75),finish=centered(g,.08);
+    check("actual authored leg anchors yield centered initial and final support geometry",start&&finish);
+    if(!start||!finish)return 1;
+    std::vector<Plan> path;
+    for(int i=0;i<=75;++i){
+        const double t=i/75.,smooth=t*t*(3-2*t);
+        auto p=centered(g,.75+(.08-.75)*smooth);
+        if(!p){check("continuous feasible leg target samples",false);return 1;}
+        path.push_back(*p);
+    }
+    std::cout<<"PLANTED_PATH root_delta_cm="<<finish->p[0].z-start->p[0].z<<" com_delta_cm="<<finish->cz-start->cz
+             <<" initial_margin_cm="<<start->margin<<" final_margin_cm="<<finish->margin<<" q0="
+             <<start->q[0]<<","<<start->q[1]<<","<<start->q[2]<<" q1="<<finish->q[0]<<","<<finish->q[1]<<","<<finish->q[2]<<"\n";
+    check("geometric trajectory lifts root and COM without moving sole or changing link lengths",
+        path.size()==76&&finish->p[0].z-start->p[0].z>3&&finish->cz-start->cz>1&&
+        std::all_of(path.begin(),path.end(),[&](auto& p){return p.margin>0&&std::hypot(p.p[3].x-g.ankle.x,p.p[3].z-g.ankle.z)<.001;}));
+    const auto passive=run(g,*start,path,false),active=run(g,*start,path,true);
+    check("real common steps and actual hinge closure",passive.coherent&&active.coherent&&passive.ticks==120&&active.ticks>0&&active.closure<2&&passive.closure<2);
+    check("bounded reciprocal drive on actual native joints",active.active>0&&active.work>0&&active.work<=1.25&&active.torque<=95&&active.reaction<.001);
+    check("active mechanism lifts and sustains actual sole support",active.ready&&active.held>=10&&active.finalRise>3&&active.comRise>1);
+    check("actual lift exceeds matched passive control",active.rise>passive.rise+3);
+    std::cout<<"PLANTED_LEG_RESULT "<<total-failed<<"/"<<total<<(failed?" FAIL":" PASS")<<"\n";return failed?1:0;
+}
