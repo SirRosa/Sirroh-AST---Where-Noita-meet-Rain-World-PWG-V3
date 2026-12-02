@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(J3H_NP_TRACE|J3H_NP_OUTPUT|J3H_NP_TICK|J3H_NP_VIEW|J3H_NP_REP_PROPERTY|J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
+MARKER = re.compile(r"\b(J3H_NP_CONN|J3H_NP_PROXY|J3H_NP_TRACE|J3H_NP_OUTPUT|J3H_NP_TICK|J3H_NP_VIEW|J3H_NP_REP_PROPERTY|J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
 KV = re.compile(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)")
 POS = ("rod_x", "rod_z", "rod_a", "bob_x", "bob_z", "bob_a")
 LIMIT = 256 * 1024 * 1024
@@ -29,7 +29,7 @@ def read_log(path):
 
 COMPACT_TAGS = frozenset(('J3H_NP_ARCHIVE','J3H_NP_SERIALIZE_REFUSED','J3_NP_DESERIALIZED','J3_NP_RECEIPT_TX'))
 
-SEND_TRACE_TAGS = frozenset(('J3H_NP_TRACE','J3H_NP_OUTPUT','J3H_NP_TICK','J3H_NP_VIEW','J3H_NP_REP_PROPERTY'))
+SEND_TRACE_TAGS = frozenset(('J3H_NP_TRACE','J3H_NP_OUTPUT','J3H_NP_TICK','J3H_NP_VIEW','J3H_NP_REP_PROPERTY','J3H_NP_CONN','J3H_NP_PROXY'))
 
 def events(text, compact_np5=False, send_trace=False):
     out = {}
@@ -195,6 +195,129 @@ def compact_archive(H, C, epoch, client_key):
                             "Refusals before epoch attribution are retained; inspect role, line and stage.",
                             "R03 H01 still requires actual independent AP receipt, alignment and forward commits."]}
 
+
+def connection_inventory(H,C,h,c,first,host_player,client_player,epoch,final_frame):
+    """CP100: bounded R05 connection/proxy evidence on the existing GT sample.
+    A readiness sample is not a recorded scheduler call. Never equate
+    cached pending frame or a bound callback with the actual sent ring slot.
+    """
+    def brief(xs):
+        return {"count":len(xs),"first":xs[0] if xs else None,"last":xs[-1] if xs else None}
+    def bit(d,k,unknown=False):
+        v=integer(d,k,-1 if unknown else 0)
+        require(v in ((-1,0,1) if unknown else (0,1)),"invalid "+k)
+        return v
+    def i32(d,k):
+        v=integer(d,k,-(2**31))
+        require(v<=2**31-1,"invalid signed int32 "+k)
+        return v
+    def collect(e,side):
+        ticks=side["ticks"]
+        by_sample={}
+        for t in ticks:by_sample.setdefault(t["sample"],[]).append(t)
+        def local_tick(row):
+            ts=by_sample.get(row["sample"],[])
+            if len(ts)!=1 or ts[0]["line"]>=row["line"]:return None
+            t=ts[0]
+            if any(t["line"]<q["line"]<row["line"] for q in ticks):return None
+            return t
+        conns,proxies=[],[]
+        for n,d in e.get("J3H_NP_CONN",[]):
+            row={"line":n,"sample":integer(d,"sample",1),"authority":bit(d,"authority"),
+                 "count":integer(d,"count"),"present":bit(d,"present"),"state":integer(d,"state",-1),
+                 "ready":bit(d,"ready",True),"queued_bits":i32(d,"queued_bits"),
+                 "send_buffer_bits":integer(d,"send_buffer_bits",-1),"net_speed":i32(d,"net_speed")}
+            require(row["sample"]<=160,"connection sample budget")
+            if row["present"]:
+                require(row["count"]==1 and row["state"]>=0 and row["ready"]>=0 and row["send_buffer_bits"]>=0,
+                        "incoherent present connection")
+            else:
+                require(all(row[k]==-1 for k in ("state","ready","queued_bits","send_buffer_bits","net_speed")),
+                        "missing connection has invented values")
+            t=local_tick(row)
+            row["tick_line"]=t["line"] if t and t["authority"]==row["authority"] and t["active"] else None
+            row["combined_debt_bits"]=row["queued_bits"]+row["send_buffer_bits"] if row["present"] else None
+            # A static arithmetic scenario only; no new traffic, rate change,
+            # clamped engine dt or alternate congestion controller assumed.
+            row["debt_div_rate_seconds"]=max(0,row["combined_debt_bits"])/(8*row["net_speed"]) if row["present"] and row["net_speed"]>0 else None
+            conns.append(row)
+        for n,d in e.get("J3H_NP_PROXY",[]):
+            row={"line":n,"sample":integer(d,"sample",1),"player":integer(d,"player",-1),
+                 "role":integer(d,"role"),"remote":integer(d,"remote"),"kind":d.get("kind"),
+                 "typed":bit(d,"typed"),"present":bit(d,"present"),"cached":integer(d,"cached",-1),
+                 "callback":bit(d,"callback",True),"sim_proxy":bit(d,"sim_proxy",True)}
+            require(row["sample"]<=160 and row["kind"] in ("ap","sp"),"invalid proxy kind/sample")
+            require(not row["present"] or row["typed"],"untyped proxy present")
+            if row["present"]:
+                require(row["callback"]>=0 and row["sim_proxy"]>=0,"missing proxy observation")
+            else:
+                require(all(row[k]==-1 for k in ("cached","callback","sim_proxy")),"absent proxy has invented values")
+            t=local_tick(row)
+            row["tick_line"]=t["line"] if t and t["active"] else None
+            proxies.append(row)
+        return {"connections":conns,"proxies":proxies}
+    hosts,clients=collect(H,h),collect(C,c)
+    ack=[n for n,d in H.get("J3_SERVER_CLIENT_INSTALLED",[]) if integer(d,"player")==client_player
+         and integer(d,"tx")==1 and integer(d,"serial")==1]
+    # The candidate is the fixed epoch, tx1/serial1 pilot, not reconnect.
+    # Require exactly one actual ACK and matching actual finalized context.
+    ack_line=ack[0] if len(ack)==1 and final_frame is not None else None
+    hcounts={}
+    for t in h["ticks"]:hcounts[t["sample"]]=hcounts.get(t["sample"],0)+1
+    covered=[]
+    for t in h["ticks"]:
+        if not (first and ack_line is not None and t["line"]>ack_line and t["line"]>first["line"] and
+                t["active"] and t["authority"] and t["pending"]>=first["native"] and hcounts[t["sample"]]==1):
+            continue
+        conn=[x for x in hosts["connections"] if x["tick_line"]==t["line"]]
+        conn=conn[0] if len(conn)==1 and conn[0]["present"] else None
+        observed={}
+        for kind,player,remote in (("ap",client_player,2),("sp",host_player,1)):
+            ps=[x for x in hosts["proxies"] if x["tick_line"]==t["line"] and x["player"]==player
+                and x["role"]==3 and x["remote"]==remote and x["kind"]==kind]
+            p=ps[0] if len(ps)==1 else None
+            vs=[v for v in h["views"] if v["unambiguous_tick_line"]==t["line"] and
+                v["player"]==player and v["role"]==3 and v["remote"]==remote and v["kind"]=="pending" and v["selected"]]
+            bound=bool(p and p["present"] and p["typed"] and p["callback"]==1 and p["sim_proxy"]==1)
+            observed[kind]={"proxy":p,"bound":bound,"pending_selected":len(vs)==1,
+                            "cached_reaches_first_output":bool(bound and p["cached"]>=first["native"]),
+                            "pending":vs[0] if len(vs)==1 else None}
+        covered.append({"tick":t,"connection":conn,**observed})
+    paired=[x for x in covered if x["connection"] is not None]
+    ready=[x for x in paired if x["connection"]["ready"]==1]
+    blocked=[x for x in paired if x["connection"]["ready"]==0]
+    debt_blocked=[x for x in blocked if x["connection"]["combined_debt_bits"]>0]
+    bound=[x for x in paired if x["ap"]["bound"] and x["sp"]["bound"] and
+           x["ap"]["pending_selected"] and x["sp"]["pending_selected"]]
+    missing_ready=[x for x in ready if any(y["pending_selected"] and y["proxy"] is not None and not y["bound"] for y in (x["ap"],x["sp"]))]
+    stale_ready=[x for x in ready if any(y["pending_selected"] and y["bound"] and not y["cached_reaches_first_output"] for y in (x["ap"],x["sp"]))]
+    current_ready=[x for x in ready if all(y["pending_selected"] and y["cached_reaches_first_output"] for y in (x["ap"],x["sp"]))]
+    all_blocked=bool(covered and len(covered)==len(debt_blocked))
+    # Do not let a single sampled observation assert continuous saturation;
+    # every label below is explicitly scoped to samples.
+    if not covered:region="NO_MAPPED_POST_ACK_SAMPLES"
+    elif not paired:region="NO_UNAMBIGUOUS_POST_ACK_CONNECTION_OBSERVED"
+    elif all_blocked:region="ALL_COVERED_CONNECTION_SAMPLES_NOT_READY_POSITIVE_DEBT"
+    elif ready and missing_ready:region="READY_SAMPLE_WITH_OBSERVED_PROXY_ABSENT_OR_UNBOUND"
+    elif stale_ready:region="READY_SAMPLE_WITH_PROXY_CACHE_BELOW_FIRST_SEED"
+    elif current_ready:region="READY_SAMPLE_WITH_BOUND_PROXY_CACHE_REACHING_SEED"
+    else:region="MIXED_OR_PARTIAL_READINESS_OBSERVATIONS"
+    span=covered[-1]["tick"]["monotonic"]-covered[0]["tick"]["monotonic"] if covered else None
+    return {"region":region,"host":hosts,"client":clients,"fixed_pilot_ack_line":ack_line,
+            "covered_post_ack":brief(covered),"paired_connection":brief(paired),
+            "ready":brief(ready),"not_ready":brief(blocked),"not_ready_positive_debt":brief(debt_blocked),
+            "both_expected_proxies_bound_and_pending":brief(bound),
+            "ready_observed_unbound":brief(missing_ready),"ready_observed_stale_cache":brief(stale_ready),
+            "ready_observed_current_cache":brief(current_ready),"all_covered_not_ready_positive_debt":all_blocked,
+            "covered_sample_span_seconds":span if span is not None and span>=0 else None,
+            "debt_bits":stats([x["connection"]["combined_debt_bits"] for x in paired]),
+            "observed_net_speed":stats([x["connection"]["net_speed"] for x in paired]),
+            "limitations":["Read-only actor-tick samples, not actual scheduler calls; no continuous readiness proof.",
+                "Signed queue debt and buffer bits are not wire occupancy. Const readiness may use an alternate congestion controller.",
+                "Debt divided by sampled rate is arithmetic, not measured drain time or a prediction.",
+                "Only uniquely associated same-world samples and exact pilot role/player; no cross-process time matching.",
+                "CachedPendingFrame and bound callbacks do not prove selected native ring slot or actual NetSerialize dispatch.",
+                "No transport causality, gameplay acceptance or policy change inferred."]}
 
 def send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key,origin,final_frame):
     """CP97: actual R04 sampled observations, not a proof of native NetSend.
@@ -366,6 +489,7 @@ def send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key
                     "all_covered_both_below":bool(covered and len(known)==len(covered) and not reached),
                     "not_wall_clock_order_or_continuous_stall_proof":True}
     return {"region":region,"host":h,"client":c,"actual_mapped_host_output":brief(out_client),
+            "connection_trace":connection_inventory(H,C,h,c,first,host_player,client_player,epoch,final_frame),
             "client_frame_coordinate_coverage":frame_coverage,
             "host_client_key_pending":brief(pending_client),"host_client_key_cached":brief(cache_client),
             "host_np5_client_key_calls":brief(host_calls),"client_np5_client_key_calls":brief(load_calls),
