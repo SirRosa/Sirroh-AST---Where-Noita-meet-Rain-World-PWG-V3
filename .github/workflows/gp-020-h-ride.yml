@@ -52,5 +52,5 @@ jobs:
       - run: python Tools/GP-020/D/HybridPendulum/NP5Review/prepare.py d8-input np5-generated h-input/Tools/GP-020/D/HybridPendulum rig-input manifest-input/Docs/Stages/GP-020/Tasks/GP-020-D/J3-D8-CP85-AttachedNativeRepairManifest.json compact-input
       - run: python Tools/GP-020/D/HybridPendulum/NativeShapeReview/prepare.py np5-generated
       - run: cmake -S Tools/GP-020/D/HybridPendulum/RideReview -B np5-review-build -DCMAKE_BUILD_TYPE=Debug "-DD8_COMPACT=${{ github.workspace }}/compact-input/Tools/GP-020/D/J3AttachedNPCompactReview" "-DD8_ROOT=${{ github.workspace }}/d8-input" "-DD8_GENERATED=${{ github.workspace }}/np5-generated" "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
-      - run: cmake --build np5-review-build --config Debug --target h_ride_dual_mp --parallel 2
-      - run: ctest --test-dir np5-review-build -C Debug -V -R h_ride_dual_mp --output-on-failure
+      - run: cmake --build np5-review-build --config Debug --target h_ride_simultaneous --parallel 2
+      - run: ctest --test-dir np5-review-build -C Debug -V -R h_ride_simultaneous --output-on-failure
