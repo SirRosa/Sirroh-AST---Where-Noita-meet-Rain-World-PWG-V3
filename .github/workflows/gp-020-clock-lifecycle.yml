@@ -1,0 +1,24 @@
+name: GP-020 Native clock lifecycle review
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepLifecycle.h'
+      - 'Tools/GP-020/D/NativePendulumReview/CompletedStepReview/lifecycle_test.cpp'
+      - 'Tools/GP-020/D/NativePendulumReview/CompletedStepReview/LifecycleCMake/**'
+      - '.github/workflows/gp-020-clock-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/NativePendulumReview/CompletedStepReview/LifecycleCMake -B lifecycle-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build lifecycle-build --config Release --parallel 2
+      - run: ctest --test-dir lifecycle-build -C Release -V
