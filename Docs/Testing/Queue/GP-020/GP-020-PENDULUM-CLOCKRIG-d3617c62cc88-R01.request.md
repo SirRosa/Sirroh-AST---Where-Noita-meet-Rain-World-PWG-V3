@@ -1,0 +1,15 @@
+# GP-020-PENDULUM-CLOCKRIG-d3617c62cc88-R01
+ID: GP-020-PENDULUM-CLOCKRIG-d3617c62cc88-R01
+STAGE / CONDUCTOR / OWNER: GP-020 / GP-024 / GP-020-PENDULUM-2
+STATE: READY_FOR_BUILD_ONLY (CONDITIONAL ON EXISTING JOINT J01 PASS)
+PRIORITY: after pending D9 MP and existing M0 joint request; no interrupt. If joint J01 fails hold this build, not a blind retry.
+DECISION: AGENTS §§25–26 DEC-023/024; native compile only default granted. RIG fixture native compile in same batch, no runtime authorization.
+SOURCE: work/gp-020-pendulum d3617c62cc88cadd975b506974ec954ae316ec8d; exact manifest ce6d39b8a128b98f91470d370f465cb6073f67bc blob 7d531656ebcc4c0cdc3fbf206a46dd5306080069. UE5.8.1 CL56057345, C09bf7017698135c756debcf22ecaec7b0eaec26d DLL b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690.
+DELTA / DEPENDENCIES: [seven exact source blobs and paths](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/blob/ce6d39b8a128b98f91470d370f465cb6073f67bc/Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/NativeClock-RIG-BuildOnlyManifest.json). Five shared measurement files plus private portable recorder header and native probe TU. Existing GP-020-PENDULUM-M0JOINT-da80ae422ae2-R02 immutable J01 must pass; its J02/J03 remain unchanged. No replacement/duplication of R02. Coordinate RIG-2: no additional same-source fixture compilation.
+CI: RIG receiver/fixture delta d3c5279f4ab87cbdb9ba1904f373d0791884b937 exact46786464114 Windows143137588882/Linux143137588353 41/41 PASS each. Native-only later probe not compiled by CI; original portable recorder unchanged, prior 63/63 each. This request is specifically to obtain native compiler/link diagnostics.
+SCENARIOS:
+- CB01 fresh actual exclusive resource/preimage/absence/full protected baseline check, confirm all 7 source paths and blobs/bytes. BuildPlugin Win64 exact UE in new disposable source/output directory, UHT + real compile probe TU + link. No live plugin stage, no project descriptor/engine modifications. Record actual compiler standard, all new warnings/errors/exit codes, module build ID and full package hash inventory on success. No silently dropping probe or forcing settings. Unused native symbols may be dead-stripped, so link coverage scoped; no runtime validation claim.
+- CB02 preserve previous B012/B019/B024/R02 archives, no active plugin/map, restore protected C/descriptor and actual resource state; retain isolated exact build outputs/logs, no further launch. 
+ACCEPTANCE: BUILD_ONLY PASS if actual required TU and RIG fixture source/UHT compile and DLL link; otherwise exact error and no retry unchanged. No native clock, joint, RIG fixture presence, force/contact, MP or decay acceptance. 
+ISOLATION: no UE gameplay/editor session, no runtime staging, no registration or UFUNCTION exposure, no fixture creation, no mutation or action. SingleThread restriction in inert probe not permission to change native setting. Local owner slots DENIED.
+REPORT: https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/blob/ce6d39b8a128b98f91470d370f465cb6073f67bc/Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/PENDULUM-2-Checkpoint01.md
