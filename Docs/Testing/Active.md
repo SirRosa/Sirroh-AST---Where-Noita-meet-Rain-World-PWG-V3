@@ -1,3 +1,12 @@
+# Tester — active checkpoint / Tester 03
+Tester: PWG v3 — Tester 03
+State: SUCCESSION_CLAIMED / CP105_R07_PREFLIGHT / CONTINUE_REQUIRED
+Ownership: EXCLUSIVE_SHARED_TESTER; Tester02 retired by explicit user activation. Main 66c5cec0cf4772d128eed17932108dec343eca03; current DEC-025 and TESTER03 handoff reviewed. Queue GP020 38 requests/35 terminal/3 pending (D9 CP105 R07, RIG M0 R02, PENDULUM CLOCKM0 R04); GP030 1/1 terminal, no GP040 request folder. No accepted work repeated.
+Actual ReMCP 0.2.278 online, list_sessions 10 records/0 active, process list no matching UE/build, fresh census316 exit0 EMPTY at 04:34:33 UTC. B040 receipt independently rehashed 6580788623443db61a4098305fa50d8ce2c1e4a77b8f39e90d32078dd83dbaed, restored=true, exact CP102 failed native. No active slot inherited; before live staging require full protected/preimage guard. CP105 local generator and build wrapper read, SHA256 exactly match handoff 46ce4144aacdcf95d95efb6b50f6996d22fcf1b972735f07b67f4ae12e242060 / 211f0a9108af1290d5240eda7cd20d4e0a9c7bc6043bf4dcd800ee3b4ee0b3eb. Next run isolated generator, exact 83 rows, then native compile once following immutable request; required NP3 MP then H01 conditionally. RIG reuse B035/B039; CLOCKM0 independent. UE/BUILD/HOST_MUTATION not yet acquired; DESKTOP unused. No new decisions needed.
+Prior Tester02 checkpoint preserved verbatim below.
+
+---
+
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
 State: B040_TERMINAL_FAIL_RESTORED / B039_FIXTURE_CREATED_RESTORED / B041_CP105_PREPARED / CONTINUE_REQUIRED
