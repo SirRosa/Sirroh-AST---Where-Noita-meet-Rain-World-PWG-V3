@@ -1,0 +1,97 @@
+{
+  "schema": "GP020-SHARED-MEASUREMENT-OVERLAY-v1",
+  "status": "READY_FOR_BUILD_ONLY_AFTER_JOINT_J01_PASS",
+  "candidateSource": "d3617c62cc88cadd975b506974ec954ae316ec8d",
+  "owner": "GP-020-PENDULUM-2",
+  "integrator": "GP-020-D9",
+  "tester": "PWG v3 — Tester 02",
+  "baseline": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "engineCL": 56057345,
+    "projectDescriptor": {
+      "path": "AST_V1_18.uproject",
+      "observedSha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+      "action": "KEEP_UNCHANGED"
+    },
+    "existingPluginRoot": "ABSENT_GIT_AND_READ_ONLY_HOST_OBSERVATION_RECHECK_REQUIRED"
+  },
+  "sourceFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/GP020Measurement.uplugin",
+      "gitBlob": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14",
+      "size": 540,
+      "destination": "Plugins/GP020Measurement/GP020Measurement.uplugin",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "gitBlob": "252692c8235c36310b98c0e96e55bf7c191b2449",
+      "size": 479,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "gitBlob": "28754edf9cda61e5891bc86e1fc2a43e40a3ea56",
+      "size": 57491,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "gitBlob": "7ef6126e2c3e6cb7caba2e226059581a6dc7d1c4",
+      "size": 90,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "gitBlob": "d5d827373577948609e92f643da14b613049c175",
+      "size": 1439,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepCapture.h",
+      "gitBlob": "631c85b95bb887b97805212a483fdd21d870b64f",
+      "size": 8518,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/CompletedStepCapture.h",
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockProbe.cpp",
+      "gitBlob": "5743658a2a326597345f3984d23fcad0f83edee1",
+      "size": 8583,
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeClockProbe.cpp",
+      "baselineGitBlob": "ABSENT"
+    }
+  ],
+  "ci": {
+    "source": "d3c5279f4ab87cbdb9ba1904f373d0791884b937",
+    "run": 46786464114,
+    "linux": {
+      "job": 143137588353,
+      "tests": "41/41 PASS"
+    },
+    "windows": {
+      "job": 143137588882,
+      "tests": "41/41 PASS"
+    },
+    "scope": "RIG fixture/receiver changes only; newer delta native-only compile probe, no claim of CI compilation; portable capture unchanged (prior 63/63 each)"
+  },
+  "scope": "BuildPlugin Win64 in new disposable source/output directory only. Batch RIG fixture UHT/native source and native clock probe compile. No launch, deploy, fixture creation, registration, use, force/damping or physical claim.",
+  "dependency": "Existing GP-020-PENDULUM-M0JOINT-da80ae422ae2-R02 J01 successful native build (avoid obscuring joint defect); if J01 fails hold and correct first. J02 joint runtime remains separate, no source replacement.",
+  "build": {
+    "method": "BuildPlugin Win64, exact UE 5.8.1 CL56057345, isolated package; UHT, compile probe TU and link, report actual compiler standard and compile/link diagnostics. Do not silently drop probe or switch engine flags. Unused probe symbols may be dead-stripped, so link success is scoped.",
+    "stageRoot": "New Tester-owned isolated Saved evidence directory; no live plugin stage, no descriptor normalization needed.",
+    "activation": "PROHIBITED",
+    "generatedManifest": "Actual complete output inventory/hash/module BuildId; never use previous package hashes."
+  },
+  "authorization": {
+    "nativeBuild": "DEFAULT_GRANTED_IN_SCOPE",
+    "temporaryRuntimeDeployment": "NOT_AUTHORIZED",
+    "resourceSlot": "TESTER_EXCLUSIVE_ACTUAL_PREFLIGHT"
+  },
+  "rollback": "Preserve all old archives and protected C full inventory/project descriptor. Remove only exact new owned temporary stage or retain isolated package as evidence; no live plugin/map present; report actual restore and release."
+}
