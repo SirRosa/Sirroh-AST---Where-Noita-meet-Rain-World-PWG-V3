@@ -1,0 +1,138 @@
+{
+  "schema": "GP020-SHARED-MEASUREMENT-OVERLAY-v1",
+  "status": "READY_FOR_LINKED_CLOCK_CONTROL_BUILD_ONLY_R03",
+  "candidateSource": "0455afe5c025886569f52067fb404c2f424ff918",
+  "owner": "GP-020-PENDULUM-2",
+  "integrator": "GP-020-D9",
+  "tester": "PWG v3 — Tester 02",
+  "baseline": {
+    "source": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "dllSha256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "engineCL": 56057345,
+    "projectDescriptor": {
+      "path": "AST_V1_18.uproject",
+      "observedSha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+      "action": "KEEP_UNCHANGED"
+    },
+    "existingPluginRoot": "ABSENT_GIT_AND_READ_ONLY_HOST_OBSERVATION_RECHECK_REQUIRED"
+  },
+  "sourceFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/GP020Measurement.uplugin",
+      "destination": "Plugins/GP020Measurement/GP020Measurement.uplugin",
+      "gitBlob": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14",
+      "size": 540,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "gitBlob": "252692c8235c36310b98c0e96e55bf7c191b2449",
+      "size": 479,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "gitBlob": "28754edf9cda61e5891bc86e1fc2a43e40a3ea56",
+      "size": 57491,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "gitBlob": "2e9e136349292817d53d749d6d572e54b3de2fbc",
+      "size": 2527,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "gitBlob": "9643c8829b8e37f831cfd765ed28254d04a299ad",
+      "size": 2173,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepCapture.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/CompletedStepCapture.h",
+      "gitBlob": "631c85b95bb887b97805212a483fdd21d870b64f",
+      "size": 8518,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockProbe.cpp",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeClockProbe.cpp",
+      "gitBlob": "07e30823044f69b1682a320f683ddc268a5a2e88",
+      "size": 62071,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepLifecycle.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/CompletedStepLifecycle.h",
+      "gitBlob": "43232b4e98aacff31e04b140e5a2d0e2cfd45700",
+      "size": 6653,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/ForceContactReview/ForceContactSummary.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/ForceContactSummary.h",
+      "gitBlob": "bc8d73158c06fbf6bc9b74a174b04bcfeaee7755",
+      "size": 3418,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/ForceContactReview/NativeAdapter/GP020NativeForceContactProbe.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeForceContactProbe.h",
+      "gitBlob": "59f79f904ee84dd559506ad16316a32caea33c9c",
+      "size": 4838,
+      "baselineGitBlob": "ABSENT"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockControl.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeClockControl.h",
+      "gitBlob": "fa8366ae384750a366fd91f693e42d2b711525bb",
+      "size": 660,
+      "baselineGitBlob": "ABSENT"
+    }
+  ],
+  "ci": {
+    "scope": "Native module/control/witness source not compiled. Exact changed-risk receiver plus unchanged portable capture.",
+    "source": "0455afe5c025886569f52067fb404c2f424ff918",
+    "run": 46803871714,
+    "windows": {
+      "job": 143196857828,
+      "tests": "34 Python + 40 C++ PASS"
+    },
+    "linux": {
+      "job": 143196858282,
+      "tests": "34 Python + 40 C++ PASS"
+    },
+    "previousContactReducer": "46798670510 15/15 each",
+    "previousBox2D": "46798242158 16/16 each"
+  },
+  "scope": "Isolated build only, exact eleven blobs. UHT, compile explicit module/UFUNCTION targets, current observer including force/contact and exact original joint proxy witnesses, actual DLL link. No runtime, stage, automatic observer, force or gameplay activation. RIG-2 may reuse independent accepted B035 raw package after exact normalization/fixture review; do not make RIG dependent on R03 or duplicate its build.",
+  "dependency": "B035 native R02 PASS_SCOPED and restore independently reported, preserve exact prior raw archive. No repeat joint tests or unchanged build. Actual new callable control and witness source has not previously been linked. Coordinate MP-first and RIG-2 existing B035 reuse.",
+  "build": {
+    "method": "Isolated BuildPlugin Win64 UE5.8.1 CL56057345, C++20, exact 11-file source closure. UHT generated functions Start/Poll/AbortPendulumClockObservation, real GP020MeasurementModule.cpp->MakeClockControl factory reference, current GP020NativeClockProbe.cpp including joint/force/contact, shared GP020MeasurementLibrary.cpp; actual DLL and module metadata. Verify source/output hashes and linker success, not complete runtime coverage. No source patches by Tester.",
+    "stageRoot": "New Tester-owned isolated Saved evidence directory; no live plugin stage, no descriptor normalization needed.",
+    "activation": "PROHIBITED_WITHOUT_SEPARATELY_REVIEWED_M0_SCOPE",
+    "generatedManifest": "Actual complete output inventory/hash/module BuildId; never use previous package hashes."
+  },
+  "authorization": {
+    "nativeBuild": "DEFAULT_GRANTED_IN_SCOPE",
+    "temporaryRuntimeDeployment": "NOT_AUTHORIZED",
+    "resourceSlot": "TESTER_EXCLUSIVE_ACTUAL_PREFLIGHT"
+  },
+  "rollback": "Preserve all old archives and protected C full inventory/project descriptor. Remove only exact new owned temporary stage or retain isolated package as evidence; no live plugin/map present; report actual restore and release.",
+  "previousCandidate": {
+    "source": "dbef9fe1e9ed4c414e718f3be8338a2536b224d4",
+    "manifest": "6b56d5c0fa4d25e722147d75d822d21ade7c1a1f",
+    "request": "05c2aa8690c1b42f309f08b04198d5d88dc5798a",
+    "resultCommit": "780405e2d9820197f89d0ebee6eec620101b9441",
+    "resultBlob": "7ef7213016b0436b5896e12551c606ca3e69b20e",
+    "status": "B035_PASS_SCOPED_NATIVE_BUILD_RESTORE_PASS",
+    "dllSha256": "8af9e624b2a1589c4d64a33c6fe9551b9b6886b9223ae57336410291a30c17d2",
+    "packageManifestSha256": "217f5dbef4bab1cdeb2e64f7e9ae9b6fc127143ccc68b26f142c0fd454a2acde",
+    "actualNativeActions": "9/9 PASS"
+  }
+}
