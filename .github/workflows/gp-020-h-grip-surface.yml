@@ -1,0 +1,27 @@
+name: GP-020 H grip surface geometry
+on:
+  push:
+    branches: [work/gp-020-pendulum-hybrid]
+    paths: ['Tools/GP-020/D/HybridPendulum/GripSurfaceReview/**', '.github/workflows/gp-020-h-grip-surface.yml']
+permissions:
+  contents: read
+jobs:
+  grip:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: python Tools/GP-020/D/HybridPendulum/GripSurfaceReview/prepare.py
+      - run: git apply --check Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch
+      - run: git apply Tools/GP-020/D/HybridPendulum/D7-local-closure-review.patch
+      - run: cmake -S Tools/GP-020/D/HybridPendulum/GripSurfaceReview/ -B grip-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build grip-build --config Release --target h_grip_surface --parallel 2
+      - run: ctest --test-dir grip-build -C Release -V --output-on-failure
