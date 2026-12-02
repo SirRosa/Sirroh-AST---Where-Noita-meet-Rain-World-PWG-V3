@@ -6,6 +6,7 @@
 #include <string_view>
 using namespace d32;using namespace d32::p3;
 struct Sample{const char* bone;ProjectedGeometry geom;XZ bind;};
+struct MeasuredEdge{size_t parent,child;XZ parentAnchor,childAnchor;};
 #include "measured_shapes.inc"
 static int total=0,failed=0;
 static void check(const char* label,bool pass){++total;failed+=!pass;std::cout<<(pass?"PASS ":"FAIL ")<<label<<"\n";}
