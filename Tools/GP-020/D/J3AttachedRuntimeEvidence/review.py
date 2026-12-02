@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
+MARKER = re.compile(r"\b(J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
 KV = re.compile(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)")
 POS = ("rod_x", "rod_z", "rod_a", "bob_x", "bob_z", "bob_a")
 LIMIT = 256 * 1024 * 1024
@@ -35,7 +35,7 @@ def events(text):
             continue
         tag, tail = m.groups()
         # Ignore quoted launch command / harness echo. Require actual UE category.
-        if not re.search(r"\bLog(?:GP020C|PWGv3Physics2D|Temp):\s*(?:Display:\s*)?$", line[:m.start()]):
+        if not re.search(r"\bLog(?:GP020C|PWGv3Physics2D|Temp):\s*(?:(?:Display|Warning|Error|Verbose|VeryVerbose):\s*)?$", line[:m.start()]):
             continue
         pairs = KV.findall(tail)
         require(len(pairs) == len(dict(pairs)), f"duplicate key {tag} line {n}")
@@ -78,7 +78,91 @@ def stats(values):
 def angular(a,b):
     return abs(math.remainder(a-b, 2*math.pi))
 
-def analyze(host_text, client_text, epoch, host_player, client_player, host_key, client_key, windows=()):
+def compact_archive(H, C, epoch, client_key, aligned):
+    """R03 evidence inventory only: no wire receipt, causality or gameplay verdict.
+
+    Archives can be invoked repeatedly or for different recipients. Match the
+    complete logged stamp, not timestamps, frame alone or aggregate counts.
+    Save/load records do not establish packet identity or actual delivery.
+    """
+    def collect(e, role):
+        saves, loads, refusals, decoded = [], [], [], []
+        for n, d in e.get("J3H_NP_ARCHIVE", []):
+            if integer(d, "epoch") != epoch:
+                continue
+            loading = integer(d, "loading")
+            raw, packed = integer(d, "raw", 180), integer(d, "packed", 1)
+            require(loading in (0, 1) and integer(d, "codec") == 1
+                    and raw <= 65535 and packed <= 65535
+                    and packed <= raw + (raw + 127)//128,
+                    "invalid compact archive marker line " + str(n))
+            row = {"line": n, "epoch": epoch, "frame": integer(d, "frame", 1),
+                   "geometry": integer(d, "geometry", 1), "own": integer(d, "own", 1),
+                   "raw": raw, "packed": packed, "codec": 1}
+            (loads if loading else saves).append(row)
+        for n, d in e.get("J3H_NP_SERIALIZE_REFUSED", []):
+            # Early refusal can precede a valid epoch or stamp. Preserve it,
+            # even if it is not attributable to the selected epoch.
+            stage = d.get("stage", "")
+            require(re.fullmatch(r"[a-z_]+", stage) is not None, "invalid refusal stage")
+            loading, ar_error = integer(d, "loading"), integer(d, "ar_error")
+            require(loading in (0, 1) and ar_error in (0, 1), "invalid refusal flags")
+            refusals.append({"line": n, "stage": stage, "loading": loading,
+                             "epoch": integer(d, "epoch", -1), "frame": integer(d, "frame", -1),
+                             "own": integer(d, "own", -1), "ar_error": ar_error})
+        for n,d in e.get("J3_NP_DESERIALIZED", []):
+            if integer(d, "epoch") == epoch:
+                decoded.append({"line": n, "epoch": epoch, "frame": integer(d, "frame", 1),
+                                "geometry": integer(d, "geometry", 1), "own": integer(d, "own", 1),
+                                "raw": integer(d, "bytes", 1)})
+        def summary(rows):
+            return {"count": len(rows), "first": rows[0] if rows else None,
+                    "max_raw": max((x["raw"] for x in rows), default=None),
+                    "max_packed": max((x["packed"] for x in rows), default=None)}
+        return saves, loads, decoded, {"role": role, "save": summary(saves),
+                                        "load": summary(loads), "refusals": refusals}
+    hs, hl, hd, h = collect(H, "host")
+    cs, cl, cd, c = collect(C, "client")
+    def stamp(x):
+        return tuple(x[k] for k in ("epoch", "frame", "geometry", "own", "raw", "packed", "codec"))
+    host_stamps = {stamp(x) for x in hs if x["own"] == client_key}
+    client_loads = [x for x in cl if x["own"] == client_key]
+    matches = [x for x in client_loads if stamp(x) in host_stamps]
+    # Successful compact load and legacy-named deserialize marker are emitted
+    # consecutively by the same R03 branch. Require local order and exact stamp.
+    def decoded_stamp(x):
+        return tuple(x[k] for k in ("epoch", "frame", "geometry", "own", "raw"))
+    decoded_pairs = {(decoded_stamp(x), x["line"]) for x in cd}
+    confirmed = [x for x in matches if (decoded_stamp(x), x["line"]+1) in decoded_pairs]
+    if not host_stamps:
+        region = "NO_HOST_SAVE_FOR_CLIENT"
+    elif not client_loads:
+        region = "NO_CLIENT_LOAD"
+    elif not matches:
+        region = "NO_EXACT_ARCHIVE_STAMP_MATCH"
+    elif not confirmed:
+        region = "NO_ADJACENT_DESERIALIZED_MARKER"
+    elif not aligned:
+        region = "LOAD_OBSERVED_ALIGNMENT_MISSING"
+    else:
+        region = "ARCHIVE_AND_ALIGNMENT_MARKERS_OBSERVED"
+    return {"region": region, "host": h, "client": c,
+            "unique_host_client_key_stamps": len(host_stamps),
+            "client_own_load_count": len(client_loads),
+            "matched_load_count": len(matches),
+            "unique_matched_stamps": len({stamp(x) for x in matches}),
+            "first_matched_load": matches[0] if matches else None,
+            "adjacent_deserialized_count": len(confirmed),
+            "first_adjacent_deserialized": confirmed[0] if confirmed else None,
+            "limitations": ["Archive markers are not packet/bunch size or delivery proof.",
+                            "Repeated serializer calls are not unique network packets.",
+                            "Adjacency is a conservative evidence check; interleaved logs may need manual review.",
+                            "No matching marker is not proof of no serializer attempt.",
+                            "Refusals before epoch attribution are retained; inspect role, line and stage.",
+                            "R03 H01 still requires actual independent AP receipt, alignment and forward commits."]}
+
+
+def analyze(host_text, client_text, epoch, host_player, client_player, host_key, client_key, windows=(), compact_np5=False):
     require(epoch > 0 and host_player > 0 and client_player > 0 and host_player != client_player,
             "independent epoch and distinct actual player IDs required")
     require({host_key,client_key} == {1,2}, "CP82 exact capsule keys must be 1,2")
@@ -185,7 +269,8 @@ def analyze(host_text, client_text, epoch, host_player, client_player, host_key,
             "paired_frames":len(window_pairs),"capsule_xz_excursion_cm":(max(math.hypot(motion[f][0][0]-motion[motion_frames[0]][0][0],motion[f][0][2]-motion[motion_frames[0]][0][2]) for f in motion_frames) if len(motion_frames)>=2 else None),
             "payload_excursion_cm":displacement(hs,body_frames,3)})
     # A report is an evidence inventory, never a gameplay/visual/security verdict.
-    return {"status":"MEASURED_SCOPED" if order and hd and hd==cd and same_serial and len(pairs)>=10 else "PARTIAL_EVIDENCE",
+    return {"compact_np5": compact_archive(H,C,epoch,client_key,bool(al)) if compact_np5 else None,
+            "status":"MEASURED_SCOPED" if order and hd and hd==cd and same_serial and len(pairs)>=10 else "PARTIAL_EVIDENCE",
             "epoch":epoch,"host_player":host_player,"client_player":client_player,
             "native_origin":origin,"finalized_frame":final_frame,
             "startup":{"ready":bool(ready),"independent_agreement":bool(agree),"same_digest":bool(hd and hd==cd),
@@ -206,11 +291,12 @@ def main():
     for k in ("epoch","host-player","client-player","host-key","client-key"):
         p.add_argument("--"+k,required=True,type=int)
     p.add_argument("--action-window",action="append",nargs=3,metavar=("ROLE","FIRST","LAST"),default=[])
+    p.add_argument("--compact-np5",action="store_true",help="Inventory R03 NP5 archive markers; does not change gameplay verdict")
     a=p.parse_args()
     try:
         h,hh=read_log(a.host);c,ch=read_log(a.client)
         r=analyze(h,c,a.epoch,a.host_player,a.client_player,a.host_key,a.client_key,
-                  [(x,int(y),int(z)) for x,y,z in a.action_window])
+                  [(x,int(y),int(z)) for x,y,z in a.action_window],compact_np5=a.compact_np5)
         r["inputs"]={"host_sha256":hh,"client_sha256":ch}
         print(json.dumps(r,indent=2,allow_nan=False))
         return 0 if r["status"]=="MEASURED_SCOPED" else 2

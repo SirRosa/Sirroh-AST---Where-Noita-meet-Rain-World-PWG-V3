@@ -91,5 +91,72 @@ class Review(unittest.TestCase):
         c="\n".join([x for x in rows if "J3H_CLIENT_PREDICT" not in x]+[x for x in rows if "J3H_CLIENT_PREDICT" in x])
         self.assertEqual(run(h,c)["sample_counts"]["exact_paired_frames"],0)
 
+
+class CompactArchiveReview(unittest.TestCase):
+    def marker(self, loading=0, frame=15, own=2, raw=1286, packed=701, geometry=1):
+        return (f"LogPWGv3Physics2D: Display: J3H_NP_ARCHIVE loading={loading} "
+                f"epoch=9 frame={frame} geometry={geometry} own={own} raw={raw} packed={packed} codec=1")
+
+    def deserialize(self, frame=15, own=2):
+        return f"LogPWGv3Physics2D: Display: J3_NP_DESERIALIZED epoch=9 frame={frame} geometry=1 own={own} bytes=1286"
+
+    def report(self, h_extra="", c_extra="", aligned=True):
+        h,c=logs()
+        if not aligned:
+            c="\n".join(x for x in c.splitlines() if "J3_CUTOVER_NP_ALIGNED" not in x)
+        return analyze(h+"\n"+h_extra,c+"\n"+c_extra,9,256,257,1,2,compact_np5=True)["compact_np5"]
+
+    def test_no_save(self):
+        self.assertEqual(self.report()["region"],"NO_HOST_SAVE_FOR_CLIENT")
+
+    def test_wrong_recipient_save(self):
+        self.assertEqual(self.report(self.marker(own=1), self.marker(loading=1))["region"],"NO_HOST_SAVE_FOR_CLIENT")
+
+    def test_no_load(self):
+        r=self.report(self.marker())
+        self.assertEqual(r["region"],"NO_CLIENT_LOAD")
+        self.assertEqual(r["host"]["save"]["max_packed"],701)
+
+    def test_wrong_frame(self):
+        self.assertEqual(self.report(self.marker(),self.marker(loading=1,frame=16))["region"],
+                         "NO_EXACT_ARCHIVE_STAMP_MATCH")
+
+    def test_wrong_geometry_or_size(self):
+        for row in (self.marker(loading=1,geometry=2),self.marker(loading=1,packed=700)):
+            self.assertEqual(self.report(self.marker(),row)["region"],"NO_EXACT_ARCHIVE_STAMP_MATCH")
+
+    def test_load_without_deserialized(self):
+        self.assertEqual(self.report(self.marker(),self.marker(loading=1))["region"],
+                         "NO_ADJACENT_DESERIALIZED_MARKER")
+
+    def test_load_without_alignment(self):
+        r=self.report(self.marker(),self.marker(loading=1)+"\n"+self.deserialize(),aligned=False)
+        self.assertEqual(r["region"],"LOAD_OBSERVED_ALIGNMENT_MISSING")
+        self.assertEqual(r["adjacent_deserialized_count"],1)
+
+    def test_duplicate_invocations_not_packets(self):
+        h=self.marker();c=self.marker(loading=1)+"\n"+self.deserialize()
+        r=self.report(h+"\n"+h,c+"\n"+c)
+        self.assertEqual(r["region"],"ARCHIVE_AND_ALIGNMENT_MARKERS_OBSERVED")
+        self.assertEqual(r["matched_load_count"],2)
+        self.assertEqual(r["unique_matched_stamps"],1)
+
+    def test_refusal_pre_epoch(self):
+        row="LogPWGv3Physics2D: Warning: J3H_NP_SERIALIZE_REFUSED stage=header loading=1 epoch=0 frame=0 own=0 ar_error=1"
+        r=self.report(self.marker(),row)
+        self.assertEqual(r["region"],"NO_CLIENT_LOAD")
+        self.assertEqual(r["client"]["refusals"][0]["stage"],"header")
+
+    def test_invalid_framing(self):
+        with self.assertRaises(ValueError):
+            self.report(self.marker(packed=65535))
+
+    def test_echo_not_archive(self):
+        self.assertEqual(self.report(self.marker().replace("LogPWGv3Physics2D: Display:","python echo"))["region"],
+                         "NO_HOST_SAVE_FOR_CLIENT")
+
+    def test_opt_in_only(self):
+        self.assertIsNone(run(*logs())["compact_np5"])
+
 if __name__=="__main__":
     unittest.main(verbosity=2)
