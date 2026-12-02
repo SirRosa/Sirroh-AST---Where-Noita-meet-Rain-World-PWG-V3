@@ -50,7 +50,7 @@ int main(){try{
             const tr::View view{{17,d.epoch,700+role,19},w.tick(),77,1000+w.tick()*2+role,true};
             GripFeatureContext ctx{id,actor,view,{}};
             for(uint8_t i=0;i<2;++i)ctx.bindings[i]={{d.group,d.generation,d.feature,k(12),i},
-                 {tr::Source::Body,901,31,500+i,902,0},uint64_t(1)<<i};
+                 {tr::Source::Body,901,31,500ull+i,902,0},uint64_t(1)<<i};
             auto records=projectGripFeatures(d,*packet,Assembly::HybridPendulum,ctx,id,actor,view);
             check("both actual grip points projected with independently bound opaque identity",records&&
                   (*records)[0].ref.feature!=(*records)[1].ref.feature);
