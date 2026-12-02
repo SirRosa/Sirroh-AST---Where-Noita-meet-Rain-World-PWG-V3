@@ -1,5 +1,11 @@
 # Tester — active checkpoint / Tester 03
 Tester: PWG v3 — Tester 03
+State: B041_CP105_R07_NATIVE_PASS_RESTORED / B042_NP3_MP_ADMISSION
+Actual B041 supervisor13064 exit0/UBT18680 exit0, 20/20 native actions and actual UHT attached RPCs, five required TUs and Box2D enabled, link. DLL f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7 independently rehashed retained; candidate manifest7e5605afde2a469caf1bd39edc2be751a26ab88cf6a97d707a0f8a38a13f48c9; receipt3e0de07c74ee7a1f2fb6e8b207d712586813254dd7a34393c8a3acbe9883da74; build.log bfd1f5ec46daa8f4f91d471237a279cec17af7f95f89bd095750d223781d839d. Actual restore C66/SAVE3/SHARED6/meta705/76 absent/10 dirs PASS, protectedc4d85f666b429ce5ea97d21cb9327de44896507df8571aa4de05651f4020a82b, live baseline DLL independently rehashed b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690, final census EMPTY, ReMCP no active sessions. No duplicate build. Reserve slot B042 exact ordinary NP3 two-role runtime required before H, fresh wrapper guard and restore. DESKTOP unused; no H runtime yet. 
+---
+
+# Tester — active checkpoint / Tester 03
+Tester: PWG v3 — Tester 03
 State: B041_CP105_R07_NATIVE_BUILD_RUNNING / EXCLUSIVE_UE_BUILD_HOST_MUTATION_HEAVY_IO
 Actual supervisor ReMCP13064, UBT process18680, verified stage83/83, preflight10 absent dirs/0 residue, backup705 metadata and exact Box2D archive, build20 actions started. Original DLL baseline verified; preserve transaction and slot until actual exit/rollback. Actual root GP-020/20261202-TESTER02-CP105Prep. Reuse existing supervisor, do not launch another UE/build. Native compile/link outcome pending, NP3/H not run. Runtime prep18644 exit0, exact new runners/wrappers compiled syntactically; pins runtime-preparation-pins.json; legacy runner f036126f8af4cdf38005d012119b8f8e7d366bf8938a7f9dd81c0eed3830cd17, wrapper6746f996f044d125b6ea1c7f9c380a2641e7c6ad7232165b9f51da6d6dd84a92; attached runner bf981cdf81568c5466d24fccd8d191704bd6369cf0b581d9ac5ad39427f7f936, wrapper9361c9d46d8789dff15db991cdea06d2da519d0a2a7c363f0269076fe9efcc9d; independent legacy reviewer4a3f584ef3bddb31d3c558d56d4239bdcf4350e55b28cee9a596a12dbb6ec1d2. Need verify actual raw/packed log parser semantics and review legacy evidence before H. No production source edits by Tester, no desktop use. RIG/CLOCKM0 ready after release. 
 ---
