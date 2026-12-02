@@ -41,7 +41,7 @@ static void run(bool airborne){
           !finishRecoveryDrive(*cursor,*first,*s,session.confirmedTick(),w)&&cursor->frames==0);
     auto stale=*parts;stale[0].pose.p.x+=1;
     check("stale supplied physical pose refused",!prepareRecoveryDrive(w,*s,stale,session.confirmedTick(),*cursor,true));
-    unsigned steps=0,active=0,passive=0,advanced=0,contacts=0;bool coherent=true;
+    unsigned steps=0,active=0,passive=0,advanced=0,contacts=0,limitFallback=0;bool coherent=true;
     double maxWork=0,maxNativeWork=0,maxReaction=0,peakBend=0,firstBest=100.,secondBest=100.;
     const auto max=airborne?3u:240u;
     for(unsigned i=0;i<max&&cursor->phase==RecoveryDrivePhase::Tracking;++i){
@@ -55,6 +55,7 @@ static void run(bool airborne){
         if(clock.submit(n,{k(3),0,0,false})!=SubmitResult::Accepted||
            clock.submit(n,{k(4),0,0,false})!=SubmitResult::Accepted){coherent=false;break;}
         ActiveSample sample;TreeDriveEvidence evidence;
+        if(!d->withinLimits)++limitFallback;
         if(d->applyActive){
             if(!rig.advanceActive(d->command,true,ev,sample,nullptr,&cursor->program.budget,&evidence)){coherent=false;break;}
             ++active;maxWork=std::max(maxWork,evidence.planWorkUpperJ);
@@ -74,7 +75,7 @@ static void run(bool airborne){
         for(auto key:after->links)contacts+=w.pair(key,k(1)).points;
     }
     std::cout<<"RECOVERY_DRIVE airborne="<<airborne<<" steps="<<steps<<" active="<<active<<" passive="<<passive
-             <<" advanced="<<advanced<<" phase="<<int(cursor->phase)<<" peak_bend_rad="<<peakBend
+             <<" limit_fallback="<<limitFallback<<" advanced="<<advanced<<" phase="<<int(cursor->phase)<<" peak_bend_rad="<<peakBend
              <<" first_best_rad="<<firstBest<<" second_best_rad="<<secondBest<<" floor_points="<<contacts
              <<" work_max_J="<<maxWork<<" native_max_J="<<maxNativeWork<<" reaction_max="<<maxReaction<<"\n";
     check("one actual authority tick and history barrier per committed control step",coherent&&steps>0&&steps==active+passive);
@@ -84,6 +85,7 @@ static void run(bool airborne){
     }else{
         check("actual supported feedback applies bounded reciprocal actuation",active>0&&contacts>0&&
               peakBend>.03&&maxWork>0&&maxNativeWork>0&&maxReaction<.001);
+        check("actual transient native joint limit excursion uses passive owner tick",limitFallback>0&&passive>=limitFallback);
         check("supported waypoint physically converges and extends through actual feedback",
               advanced==1&&cursor->phase==RecoveryDrivePhase::ReadyForRecoveryReview);
     }

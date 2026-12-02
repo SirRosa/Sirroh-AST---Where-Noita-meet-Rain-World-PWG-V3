@@ -26,7 +26,7 @@ struct RecoveryDriveProposal {
     RecoveryDriveCursor next{};
     ActiveCommand command{};
     bool applyActive=false;
-    bool supported=false,converged=false;
+    bool supported=false,converged=false,withinLimits=true;
     double maxErrorRad=0,maxRelativeOmegaRadS=0;
 };
 inline bool validRecoveryDriveProgram(const RecoveryDriveProgram& p){
@@ -85,14 +85,26 @@ inline std::optional<RecoveryDriveProposal> prepareRecoveryDrive(
     out.supported=g.support==c.allowedSupport&&std::isfinite(g.normalImpulse)&&
         g.normalImpulse>=p.minSupportImpulseNs&&std::isfinite(g.nz)&&g.nz>=p.minNormalZ;
     for(size_t i=0;i<2;++i){
-        const double a=std::remainder(double(actual[i+1].pose.angle)-actual[i].pose.angle,6.283185307179586);
+        // Match the exact CP73 joint/angle representation. The native solver
+        // can transiently overshoot its physical stop; do not widen the
+        // reviewed interval or submit an active command the owner must reject.
+        const auto joint=w.nativeJoint(s.joints[i]);
+        if(!b2Joint_IsValid(joint)||!w.bindingValid(s.joints[i])||
+           b2Joint_GetType(joint)!=b2_revoluteJoint||
+           !B2_ID_EQUALS(b2Joint_GetBodyA(joint),w.nativeBody(s.links[i]))||
+           !B2_ID_EQUALS(b2Joint_GetBodyB(joint),w.nativeBody(s.links[i+1]))||
+           !b2RevoluteJoint_IsLimitEnabled(joint))return {};
+        const float lo=b2RevoluteJoint_GetLowerLimit(joint),hi=b2RevoluteJoint_GetUpperLimit(joint);
+        if(!std::isfinite(lo)||!std::isfinite(hi)||lo>hi||target[i].angle<lo||target[i].angle>hi)return {};
+        const float a=std::remainder(actual[i+1].pose.angle-actual[i].pose.angle,6.283185307179586f);
+        out.withinLimits&=a>=lo&&a<=hi;
         out.maxErrorRad=std::max(out.maxErrorRad,std::abs(std::remainder(double(target[i].angle)-a,6.283185307179586)));
         out.maxRelativeOmegaRadS=std::max(out.maxRelativeOmegaRadS,
             std::abs(double(actual[i+1].pose.omega)-actual[i].pose.omega));
     }
-    out.converged=out.supported&&out.maxErrorRad<=p.angleErrorRad&&
+    out.converged=out.supported&&out.withinLimits&&out.maxErrorRad<=p.angleErrorRad&&
         out.maxRelativeOmegaRadS<=p.relativeOmegaRadS;
-    out.applyActive=out.supported;
+    out.applyActive=out.supported&&out.withinLimits;
     ++out.next.frames;
     out.next.held=out.converged?c.held+1:0;
     if(out.next.held==p.holdFrames){
