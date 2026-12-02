@@ -9,6 +9,8 @@
 #include "CompletedStepLifecycle.h"
 #include "GP020MeasurementLibrary.h"
 #include "CoreGlobals.h"
+#include "UObject/ObjectKey.h"
+#include "UObject/UObjectGlobals.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Dom/JsonObject.h"
@@ -327,6 +329,9 @@ class FBoundarySession final
     bool bRemovalComplete = false;
     bool bAllSolverDelegatesRemoved = true;
     bool bAbortRequested = false;
+    bool bObserverEverRegistered = false;
+    bool bTeardownEverInstalled = false;
+    bool bDetachAttempted = false;
 
     bool SafeRemovalBoundary(FPhysScene_Chaos* Scene) const
     {
@@ -361,29 +366,34 @@ class FBoundarySession final
 
     void Attach(Solver& S)
     {
-        if (!State->Segment.arm()) return;
+        if (!State->Segment.arm()) { bRemovalComplete=true; return; }
         // Teardown retained until the final later boundary; never rely on
         // removal submission alone as a world-lifetime witness.
         TeardownHandle = S.AddTeardownCallback(FDelegateTypes::Teardown(State));
+        bTeardownEverInstalled=TeardownHandle.IsValid();
         PreBufferHandle = S.AddPreBufferCallback(FDelegateTypes::PreBuffer(State));
         PostAdvanceHandle = S.AddPostAdvanceCallback(FDelegateTypes::PostAdvance(State));
         if (!TeardownHandle.IsValid() || !PreBufferHandle.IsValid() ||
             !PostAdvanceHandle.IsValid()) State->Invalidate();
         Observer = S.CreateAndRegisterSimCallbackObject_External<FObserver>(State);
+        bObserverEverRegistered=Observer!=nullptr;
         if (!Observer) State->Invalidate();
     }
 
     void Detach(Solver& S, bool Abort)
     {
-        if (!State->Segment.beginDetach(Abort)) return;
-        // Exact handles and actual return values; no blanket ClearCallbacks.
-        const bool bPre = PreBufferHandle.IsValid() && S.RemovePreBufferCallback(PreBufferHandle);
+        if (bDetachAttempted || !State->Segment.beginDetach(Abort)) return;
+        bDetachAttempted=true;
+        // Missing registration invalidates a successful receipt but does not
+        // manufacture a resource to remove. Distinguish cleanup from success.
+        const bool bHadPre=PreBufferHandle.IsValid(), bHadPost=PostAdvanceHandle.IsValid();
+        const bool bPre = bHadPre && S.RemovePreBufferCallback(PreBufferHandle);
         if(bPre) PreBufferHandle.Reset();
         (void)State->Segment.delegateRemoved(CS::Delegate::PreBuffer,bPre);
-        const bool bPost = PostAdvanceHandle.IsValid() && S.RemovePostAdvanceCallback(PostAdvanceHandle);
+        const bool bPost = bHadPost && S.RemovePostAdvanceCallback(PostAdvanceHandle);
         if(bPost) PostAdvanceHandle.Reset();
         (void)State->Segment.delegateRemoved(CS::Delegate::PostAdvance,bPost);
-        bAllSolverDelegatesRemoved = bPre && bPost;
+        bAllSolverDelegatesRemoved = (!bHadPre||bPre) && (!bHadPost||bPost);
         DetachBoundary = Boundaries;
         DetachFrame = S.GetCurrentFrame();
         if (Observer && !State->Destroyed.load(std::memory_order_acquire))
@@ -396,6 +406,24 @@ class FBoundarySession final
             }
         }
         else State->Invalidate();
+    }
+    void FinishDetachAtBoundary(Solver& S)
+    {
+        if(!bDetachAttempted || bRemovalComplete || Boundaries<=DetachBoundary ||
+           (bObserverEverRegistered&&!State->Destroyed.load(std::memory_order_acquire)))return;
+        // For successful export, require a later natural advanced frame.
+        // An aborted session with no registered observer may release resources
+        // at a later quiescent boundary without claiming an integrated step.
+        const bool bAdvanced=S.GetCurrentFrame()>DetachFrame;
+        if(!bAdvanced&&!State->Segment.failed())return;
+        const bool bHadTeardown=TeardownHandle.IsValid();
+        const bool bTeardown=bHadTeardown&&S.RemoveTeardownCallback(TeardownHandle);
+        if(bTeardown)TeardownHandle.Reset();
+        bAllSolverDelegatesRemoved=bAllSolverDelegatesRemoved&&(!bHadTeardown||bTeardown);
+        (void)State->Segment.delegateRemoved(CS::Delegate::Teardown,bTeardown);
+        if(bAdvanced&&bDetachSubmitted)(void)State->Segment.trySeal(true);
+        bDetachSubmitted=false;
+        bRemovalComplete=bAllSolverDelegatesRemoved;
     }
 public:
     explicit FBoundarySession(TSharedRef<FState, ESPMode::ThreadSafe> InState,
@@ -413,7 +441,20 @@ public:
     }
     bool CanReleaseGT(FPhysScene_Chaos* Scene) const
     {
-        return IsInGameThread() && bRemovalComplete && SafeRemovalBoundary(Scene);
+        // Exactly the owner + FBoundarySession references must remain.
+        // This is a supplementary check, not a substitute for quiescence
+        // and acknowledged native callback/handle removal.
+        return IsInGameThread() && bRemovalComplete && SafeRemovalBoundary(Scene) &&
+               State.GetSharedReferenceCount()==2;
+    }
+    bool CanReleaseDestroyedWorldGT() const
+    {
+        // Called only after independently proved exact world destruction,
+        // outside GC and all broadcasts; never access the saved solver.
+        return IsInGameThread() && State->Segment.failed() &&
+            (!bObserverEverRegistered||State->Destroyed.load(std::memory_order_acquire)) &&
+            (!bTeardownEverInstalled||!TeardownHandle.IsValid()||State->Teardown.load(std::memory_order_acquire)) &&
+            State.GetSharedReferenceCount()==2;
     }
     bool CanExportGT(FPhysScene_Chaos* Scene) const
     {
@@ -458,19 +499,7 @@ public:
                 Detach(S,bAbortRequested || State->Segment.failed() || P != CS::SegmentPhase::TargetReached);
             return;
         }
-        if (P != CS::SegmentPhase::Detaching || !bDetachSubmitted ||
-            !State->Destroyed.load(std::memory_order_acquire) ||
-            Boundaries <= DetachBoundary || S.GetCurrentFrame() <= DetachFrame)
-            return;
-        // The native destructor marker is inside the derived destructor;
-        // require a subsequent natural synchronous boundary after it returns.
-        const bool bTeardown = TeardownHandle.IsValid() && S.RemoveTeardownCallback(TeardownHandle);
-        if(bTeardown) TeardownHandle.Reset();
-        bAllSolverDelegatesRemoved = bAllSolverDelegatesRemoved && bTeardown;
-        (void)State->Segment.delegateRemoved(CS::Delegate::Teardown,bTeardown);
-        (void)State->Segment.trySeal(true);
-        bDetachSubmitted = false; // no retry of missing acknowledgement
-        bRemovalComplete = bAllSolverDelegatesRemoved;
+        if (P == CS::SegmentPhase::Detaching) FinishDetachAtBoundary(S);
         // Scene-hook removal and packet copy happen outside this broadcast.
     }
 };
@@ -508,13 +537,17 @@ constexpr const TCHAR* Phases[]={TEXT("PRE_SIMULATE"),TEXT("PRE_INTEGRATE"),
 class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMode::ThreadSafe>
 {
     TWeakObjectPtr<UWorld> World;
+    FObjectKey WorldKey;
     FPhysScene_Chaos* SceneIdentity=nullptr; // compare only; re-resolve through live world
     TSharedPtr<FState,ESPMode::ThreadSafe> State;
     TUniquePtr<FBoundarySession> Session;
     FString Run,Nonce,WorldPath;
     FDelegateHandle SceneHook,CleanupHook,TearDownHook,FinishDestroyHook;
     bool bStopped=false, bHooksRemoved=false, bExportEligible=false, bPacketTaken=false;
-    bool bWorldEnding=false, bFinishDestroySeen=false;
+    bool bWorldEnding=false, bFinishDestroySeen=false, bDestroyedWorldClosure=false;
+
+    bool ExactWorldEvent(UWorld* W) const
+    {return IsInGameThread()&&W&&FObjectKey(W)==WorldKey;}
 
     FPhysScene_Chaos* LiveScene() const
     {
@@ -523,19 +556,19 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
     }
     void Ending(UWorld* W)
     {
-        if(!IsInGameThread() || World.Get()!=W) return;
+        if(!ExactWorldEvent(W)) return;
         bWorldEnding=true;
         if(Session) Session->RequestAbortGT();
     }
     void Cleanup(UWorld* W)
     {
-        if(!IsInGameThread() || World.Get()!=W) return;
+        if(!ExactWorldEvent(W)) return;
         Ending(W);
         if(Session) Session->OnWorldCleanupGT(LiveScene());
     }
     void FinishDestroy(UWorld* W)
     {
-        if(!IsInGameThread() || World.Get()!=W) return;
+        if(!ExactWorldEvent(W)) return;
         Ending(W);
         bFinishDestroySeen=true;
     }
@@ -545,12 +578,16 @@ class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMo
         if(bWorldEnding) Session->RequestAbortGT();
         Session->OnScenePreTick(Scene,Dt);
     }
-    bool RemoveHooksGT(FPhysScene_Chaos* Scene)
+    bool RemoveHooksGT(FPhysScene_Chaos* Scene,bool bWorldGone=false)
     {
-        if(!IsInGameThread() || !Scene || Scene!=LiveScene()) return false;
+        if(!IsInGameThread()||IsGarbageCollecting()||
+           (!bWorldGone&&(!Scene||Scene!=LiveScene()))||
+           (bWorldGone&&(!bFinishDestroySeen||WorldKey.ResolveObjectPtrEvenIfUnreachable()!=nullptr)))return false;
         bStopped=true;
-        // Outside the scene's broadcast. Remove only exact owned handles.
-        const bool A0=!SceneHook.IsValid() || Scene->OnPhysScenePreTick.Remove(SceneHook);
+        // Exact scene destruction is independently proved before using the
+        // world-gone path. Never dereference a stale scene pointer. Its own
+        // delegate storage was destroyed with the scene, unlike global hooks.
+        const bool A0=bWorldGone||!SceneHook.IsValid()||Scene->OnPhysScenePreTick.Remove(SceneHook);
         const bool A1=!CleanupHook.IsValid() || FWorldDelegates::OnWorldCleanup.Remove(CleanupHook);
         const bool A2=!TearDownHook.IsValid() || FWorldDelegates::OnWorldBeginTearDown.Remove(TearDownHook);
         const bool A3=!FinishDestroyHook.IsValid() || FWorldDelegates::OnPreWorldFinishDestroy.Remove(FinishDestroyHook);
@@ -608,7 +645,7 @@ public:
         Bob=Cast<UStaticMeshComponent>(Payload->GetRootComponent());
         FPin R{},P{};
         if(!ResolvePairGT(*Scene,Rod,Bob,Binding,R,P))return false;
-        World=W;SceneIdentity=Scene;
+        World=W;WorldKey=FObjectKey(W);SceneIdentity=Scene;
         State=MakeShared<FState,ESPMode::ThreadSafe>(S,MoveTemp(R),MoveTemp(P),Binding,
             FName(TEXT("GP020NativeClock")),Target);
         Session=MakeUnique<FBoundarySession>(State.ToSharedRef(),Rod,Bob);
@@ -640,17 +677,27 @@ public:
     // false, retain the module and owner, and do not export.
     bool PollClosedGT()
     {
-        if(!IsInGameThread()||!Session||!State)return false;
+        if(!IsInGameThread()||IsGarbageCollecting()||!Session||!State)return false;
         if(bHooksRemoved)return true;
+        if(bFinishDestroySeen)
+        {
+            // UWorld::FinishDestroy broadcasts BEFORE synchronous scene
+            // deletion. The even-if-unreachable key must later resolve null
+            // outside GC, with no remaining native state references and real
+            // observer destruction (if registered). Never seal/export here.
+            if(WorldKey.ResolveObjectPtrEvenIfUnreachable()!=nullptr||!Session->CanReleaseDestroyedWorldGT())return false;
+            bExportEligible=false;
+            bDestroyedWorldClosure=RemoveHooksGT(nullptr,true);
+            return bDestroyedWorldClosure;
+        }
         auto* Scene=LiveScene();
-        // The native scene destruction is synchronous in ReleasePhysicsScene.
-        // Do not infer completion just from a weak world pointer or a teardown
-        // delegate. Until independently reviewed cleanup closure exists, keep
-        // module retained on this path and deny all packet export.
-        if(bFinishDestroySeen || !Session->CanReleaseGT(Scene))return false;
+        if(!Session->CanReleaseGT(Scene))return false;
         bExportEligible=!bWorldEnding&&Session->CanExportGT(Scene);
         return RemoveHooksGT(Scene);
     }
+    bool HasNativeSessionGT() const {return IsInGameThread()&&State.IsValid();}
+    bool ClosedGT() const {return IsInGameThread()&&bHooksRemoved;}
+    bool DestroyedWorldClosureGT() const {return ClosedGT()&&bDestroyedWorldClosure;}
     // Produces the same existing receiver schema, not a second clock or
     // calibration pipeline. No file write and no physical mutation.
     FString TakePacketGT()
