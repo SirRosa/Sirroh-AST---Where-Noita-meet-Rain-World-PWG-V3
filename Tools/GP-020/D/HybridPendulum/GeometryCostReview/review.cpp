@@ -76,7 +76,7 @@ int main(){try{
             const auto t1=Timer::now();
             if(!packet||packet->seed.frame!=h.w.tick()||!admitted->descriptor(*packet,roster,recipient))
                 throw std::runtime_error("actual current receipt");
-            const auto hash=h.w.stateHash(),tick=h.w.tick(),next=h.clock->nextNative();
+            const auto hash=h.w.stateHash(),tick=h.w.tick();const auto next=h.clock->nextNative();
             const auto before=Timer::now();
             auto fresh=c::GeometryClosure::deriveVerified(active->bound);
             const bool freshOK=fresh&&admitted->geometry(*packet,*fresh);
