@@ -1,0 +1,55 @@
+name: GP-020 H immutable geometry cost review
+on:
+  push:
+    branches: [work/gp-020-pendulum-hybrid]
+    paths: ['Tools/GP-020/D/HybridPendulum/GeometryCostReview/**', '.github/workflows/gp-020-h-geometry-cost.yml']
+permissions:
+  contents: read
+jobs:
+  support:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5acd07505031f7057f78d9e8c6782982d8ad39c2
+          path: d8-input
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-input
+          sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 361bb440269126f3ce7e1787ac68e39205d5070b
+          path: manifest-input
+          sparse-checkout: Docs/Stages/GP-020/Tasks/GP-020-D
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a3696a199481a2901d3a4acc4429735b1985396
+          path: compact-input
+          sparse-checkout: Tools/GP-020/D/J3AttachedNPCompactReview
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: git -C d8-input rev-parse HEAD
+      - run: python Tools/GP-020/D/HybridPendulum/NP5Review/prepare.py d8-input np5-generated h-input/Tools/GP-020/D/HybridPendulum rig-input manifest-input/Docs/Stages/GP-020/Tasks/GP-020-D/J3-D8-CP85-AttachedNativeRepairManifest.json compact-input
+      - run: cmake -S Tools/GP-020/D/HybridPendulum/GeometryCostReview -B np5-review-build -DCMAKE_BUILD_TYPE=Release "-DD8_COMPACT=${{ github.workspace }}/compact-input/Tools/GP-020/D/J3AttachedNPCompactReview" "-DD8_ROOT=${{ github.workspace }}/d8-input" "-DD8_GENERATED=${{ github.workspace }}/np5-generated" "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build np5-review-build --config Release --target h_geometry_cost --parallel 2
+      - run: ctest --test-dir np5-review-build -C Release -V -R h_geometry_cost --output-on-failure
