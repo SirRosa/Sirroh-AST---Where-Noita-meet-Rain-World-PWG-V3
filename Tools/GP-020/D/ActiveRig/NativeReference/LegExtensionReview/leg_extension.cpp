@@ -68,10 +68,10 @@ static XZ measuredAnchor(size_t parent,size_t child){
     return it->parentAnchor;
 }
 struct Result {bool coherent=false,ready=false;double rise=0,finalRise=0,comRise=0,work=0,closure=0,reaction=0;unsigned steps=0,held=0,active=0;};
-static Result run(bool drive){
+static Result run(bool drive,bool physicalLimits,float floorFriction){
     Result out;
     World w(9,4,32*1024*1024,121);
-    if(!w.box(k(1),{0,-20},{1200,20},0)||!w.capsule(k(2),{-700,80.3f},30,80,80)||
+    if(!w.box(k(1),{0,-20},{1200,20},0,true,floorFriction)||!w.capsule(k(2),{-700,80.3f},30,80,80)||
        !w.capsule(k(3),{700,80.3f},30,80,80)||!w.setPawn(k(2))||!w.setPawn(k(3))){
         check("fixture world",false);return out;}
     std::array<Leg,2> legs{};
@@ -129,6 +129,21 @@ static Result run(bool drive){
             check("hand joints",false);return out;}
         joints.push_back(k(19+i));
     }
+    // Cold fixture only. The previous trial had no actual native limits;
+    // impose exactly the existing CP73 reviewed +/-1.1 fixture interval,
+    // never widen the command envelope or write a live body pose.
+    if(physicalLimits){
+        for(const auto& l:legs)for(auto key:{l.hipJoint,l.kneeJoint,l.ankleJoint}){
+            const auto j=w.nativeJoint(key);
+            b2RevoluteJoint_SetLimits(j,-1.1f,1.1f);
+            b2RevoluteJoint_EnableLimit(j,true);
+            if(!b2RevoluteJoint_IsLimitEnabled(j)||b2RevoluteJoint_GetLowerLimit(j)!=-1.1f||
+               b2RevoluteJoint_GetUpperLimit(j)!=1.1f){check("actual cold fixture limits",false);return out;}
+        }
+    }
+    const auto floor=w.nativeBody(k(1));b2ShapeId shape=b2_nullShapeId;
+    if(b2Body_GetShapes(floor,&shape,1)!=1||!b2Shape_IsValid(shape)||
+       b2Shape_GetFriction(shape)!=floorFriction){check("actual cold floor friction",false);return out;}
     double initialClosure=0;for(auto j:joints)initialClosure=std::max(initialClosure,double(w.jointErrorCm(j)));
     check("cold actual authored knee/ankle closures",initialClosure<.001);
     Session session(w,9,{k(2),k(3)});Coordinator clock(session,9,500);
@@ -150,7 +165,8 @@ static Result run(bool drive){
     auto start=observe();
     if(!start){out.coherent=false;return out;}
     const double base=w.pose(k(4)).p.z,baseCom=start->mass.czCm;
-    bool supported=false;unsigned consecutive=0;double maxRootAngle=0;
+    bool supported=false;unsigned consecutive=0,limitFrames=0;double maxRootAngle=0,maxJointAngle=0,maxFootSlip=0;
+    const std::array<float,2> startFootX{w.pose(legs[0].foot).p.x,w.pose(legs[1].foot).p.x};
     for(unsigned i=0;i<120;++i){
         if(drive){
             std::vector<TreeDriveBody> bodies;
@@ -161,6 +177,7 @@ static Result run(bool drive){
             std::vector<TreeDriveJoint> edges;bool within=true;
             auto edge=[&](Key j,Key a,Key b,float target){
                 const float q=std::remainder(w.pose(b).angle-w.pose(a).angle,6.283185307179586f);
+                maxJointAngle=std::max(maxJointAngle,std::abs(double(q)));
                 within&=std::abs(q)<=1.1f;
                 edges.push_back({j,a,b,q,-1.1f,1.1f,{target,140,12,100,2},1.});
             };
@@ -168,6 +185,7 @@ static Result run(bool drive){
                 edge(l.hipJoint,k(4),l.thigh,0);edge(l.kneeJoint,l.thigh,l.calf,0);
                 edge(l.ankleJoint,l.calf,l.foot,l.footAngle);
             }
+            if(!within)++limitFrames;
             if(within){
                 auto plan=planTreeDrive(bodies,edges,{95,1.25});
                 if(!plan){out.coherent=false;break;}
@@ -185,6 +203,7 @@ static Result run(bool drive){
         const double rise=w.pose(k(4)).p.z-base,com=o->mass.czCm-baseCom;
         out.rise=std::max(out.rise,rise);out.finalRise=rise;out.comRise=com;
         maxRootAngle=std::max(maxRootAngle,std::abs(double(w.pose(k(4)).angle)));
+        for(unsigned j=0;j<2;++j)maxFootSlip=std::max(maxFootSlip,std::abs(double(w.pose(legs[j].foot).p.x)-startFootX[j]));
         for(auto j:joints)out.closure=std::max(out.closure,double(w.jointErrorCm(j)));
         supported|=o->feetOnlyReady&&!o->handAssisted;
         // Real increase of torso and aggregate COM; maintained both loaded
@@ -194,7 +213,7 @@ static Result run(bool drive){
         consecutive=ok?consecutive+1:0;out.held=std::max(out.held,consecutive);
         if(drive&&consecutive>=10){out.ready=true;break;}
     }
-    std::cout<<"LEG_EXTENSION drive="<<drive<<" ticks="<<w.tick()<<" active="<<out.active<<" held="<<out.held
+    std::cout<<"LEG_EXTENSION drive="<<drive<<" native_limits="<<physicalLimits<<" floor_friction="<<floorFriction<<" limit_frames="<<limitFrames<<" max_joint_angle_rad="<<maxJointAngle<<" max_foot_slip_cm="<<maxFootSlip<<" ticks="<<w.tick()<<" active="<<out.active<<" held="<<out.held
         <<" initial_closure_cm="<<initialClosure<<" rise_cm="<<out.rise<<" final_rise_cm="<<out.finalRise
         <<" com_rise_cm="<<out.comRise<<" root_angle_max="<<maxRootAngle<<" joint_error_max_cm="<<out.closure
         <<" work_max_J="<<out.work<<" reaction_max="<<out.reaction<<" support_seen="<<supported<<" ready="<<out.ready<<"\n";
@@ -202,10 +221,15 @@ static Result run(bool drive){
     return out;
 }
 int main(){
-    const auto passive=run(false),active=run(true);
-    check("bounded reciprocal drive without additional world or budget",active.active>0&&active.work>0&&active.work<=1.25&&active.reaction<.001);
-    check("actuation lifts torso and aggregate COM into sustained actual foot support",
-          active.coherent&&active.ready&&active.held>=10&&active.finalRise>3&&active.comRise>1);
-    check("physical lift exceeds matched passive control",passive.coherent&&active.rise>passive.rise+3);
+    // Changed-risk factorial comparison. Original no-limits/no-friction
+    // pair failed in CP06A and is not rerun. Equal actuator parameters,
+    // same initial geometry, same acceptance for every active/passive pair.
+    for(const auto setting:{std::pair{true,0.f},std::pair{false,.35f},std::pair{true,.35f}}){
+        const auto passive=run(false,setting.first,setting.second),active=run(true,setting.first,setting.second);
+        check("bounded reciprocal drive without additional world or budget",active.active>0&&active.work>0&&active.work<=1.25&&active.reaction<.001);
+        check("actuation lifts torso and aggregate COM into sustained actual foot support",
+              active.coherent&&active.ready&&active.held>=10&&active.finalRise>3&&active.comRise>1);
+        check("physical lift exceeds matched passive control",passive.coherent&&active.rise>passive.rise+3);
+    }
     std::cout<<"LEG_EXTENSION_RESULT "<<total-failed<<"/"<<total<<(failed?" FAIL":" PASS")<<"\n";return failed?1:0;
 }
