@@ -12,3 +12,5 @@ d3617c62cc88cadd975b506974ec954ae316ec8d includes GP020NativeClockProbe.cpp only
 
 ## Next
 Batch build-only manifest NativeClock-RIG-BuildOnlyManifest.json, seven exact paths, no deployment, after existing joint J01 PASS. RIG fixture build included to avoid a second same-source build; separate technical runtime decision still required. If native compile fails preserve exact errors; no blind retry. Implement locked GT owner/lifecycle only from proven source and actual natural solver setting; separate reviewed M0 read-only activation later. Do not activate M1/injection/decay or production. Consume joint R02 actual result and coordinate with peers. 
+
+Queue registration verified: 3d00c2177b039bf0acc5d9f4932fa13a6094b228, GP-020-PENDULUM-CLOCKRIG-d3617c62cc88-R01; manifest readback all 7/7 exact source blobs, immutable request content readback identical. Native build NOT_RUN, condition existing joint J01 PASS. No peer read/ack claimed.
