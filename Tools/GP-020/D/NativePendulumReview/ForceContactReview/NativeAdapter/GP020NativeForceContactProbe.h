@@ -81,7 +81,10 @@ inline FC::PostSolveSnapshot ReadPostSolvePT(Chaos::FPBDRigidsSolver& Solver,
     if(!Rod||!Payload||Rod==Payload||Rod->Disabled()||Payload->Disabled()||
        Rod->ObjectState()!=Chaos::EObjectStateType::Dynamic||Payload->ObjectState()!=Chaos::EObjectStateType::Dynamic||
        static_cast<const Chaos::FPhysicsSolverBase&>(Solver).IsResimming()||!Solver.GetEvolution())return Out;
-    Out.originalPinsVerified=true;Out.frame=Solver.GetCurrentFrame();
+    // This local helper cannot attest original BI/incarnation identity by
+    // itself. Leave originalPinsVerified false; the existing exact pin
+    // resolver must supply that evidence when integrated at the call site.
+    Out.frame=Solver.GetCurrentFrame();
     auto& Alloc=Solver.GetEvolution()->GetCollisionConstraints().GetConstraintAllocator();
     Out.allocatorEpoch=Alloc.GetCurrentEpoch();
     ScanList(Alloc.GetConstraints(),Rod,Payload,Out.ordinary);
