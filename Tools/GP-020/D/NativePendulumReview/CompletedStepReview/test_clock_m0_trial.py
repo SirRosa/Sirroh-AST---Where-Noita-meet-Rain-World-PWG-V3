@@ -5,8 +5,22 @@ import unittest
 from clock_m0_trial import Trial
 from test_completed_step import joint_packet, EXPECTED
 
-def control(status,closed):
-    return json.dumps({"schema":"GP020.ClockControl.v1","status":status,"closed":closed,"admission":False,"force_free_proven":False})
+def life(target=256,completed=1,closed=False,abort=False):
+    return {"schema":"GP020.ClockLifecycle.v1",**{k:EXPECTED[k] for k in ("world","run","nonce")},
+            "target":target,"completed_updates":completed,"natural_boundaries":5 if closed else 2,
+            "quiescent_snapshot":True,"scene_hooks_closed":closed,"destroyed_world_closure":False,
+            "observer_registered":True,"native_initialized":True,"unregister_submitted":closed,
+            "callback_destroyed":closed,"later_quiescent_boundary":closed,
+            "abort_requested":abort,"explicit_abort_sent":abort,"invalidated":abort,"solver_teardown_seen":False,
+            "installed_solver_mask":7,"removed_solver_mask":7 if closed else 0,
+            "installed_scene_mask":15,"removed_scene_mask":15 if closed else 0,
+            "installed_control_mask":3,"removed_control_mask":3 if closed else 0,
+            "detach_boundary":3 if closed else 0,"release_boundary":5 if closed else 0,
+            "detach_frame":20 if closed else -1,"release_frame":21 if closed else -1}
+def control(status,closed,witness=None):
+    p={"schema":"GP020.ClockControl.v1","status":status,"closed":closed,"admission":False,"force_free_proven":False}
+    if witness is not None:p.update(lifecycle=witness,destroyed_world_closure=witness["destroyed_world_closure"])
+    return json.dumps(p)
 class ClockTrial(unittest.TestCase):
     def make(self,start,polls,aborts=(),scenario="positive"):
         self.calls=[];self.archives=[]
@@ -45,15 +59,16 @@ class ClockTrial(unittest.TestCase):
         p.update(updates=allu,force_contact_witness=allw,recorded_updates=8)
         return json.dumps(p)
     def test_positive_one_shot(self):
-        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False),self.packet(),control("PACKET_ALREADY_TAKEN",True)])
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False),self.packet(),control("PACKET_ALREADY_TAKEN",True,life(8,8,True))])
         for expected in ("RECORDING","RECORDING","VERIFY_ONE_SHOT","PASS_SCOPED"):self.assertEqual(t.advance(),expected)
         self.assertEqual(len(self.archives),4)
         self.assertTrue(all(hashlib.sha256(a[2]).hexdigest()==a[3] for a in self.archives))
         self.assertEqual(t.result()["review"]["completedIntervals"],8);self.assertFalse(t.result()["admission"])
     def test_early_abort(self):
-        t=self.make(control("START_ACCEPTED_PENDING",False),[control("CLOSED_WITHOUT_PACKET",True)],[control("ABORT_CLEANUP_PENDING",False)],"early_abort")
-        for expected in ("RECORDING","ABORTING","PASS_SCOPED"):self.assertEqual(t.advance(),expected)
-        self.assertEqual([x[0] for x in self.calls],["start","abort","poll"])
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False),control("OBSERVATION_OR_CLEANUP_PENDING",False,life()),control("CLOSED_WITHOUT_PACKET",True,life(256,2,True,True))],[control("ABORT_CLEANUP_PENDING",False)],"early_abort")
+        for expected in ("RECORDING","RECORDING","ATTACHED_READY","ABORTING","PASS_SCOPED"):self.assertEqual(t.advance(),expected)
+        self.assertEqual([x[0] for x in self.calls],["start","poll","poll","abort","poll"])
+        self.assertTrue(t.result()["abortLifecycleReceiptConsistent"])
         self.assertIsNone(t.result()["review"])
         self.assertFalse(t.result()["nativeAbortRegistrationProven"])
         self.assertFalse(t.result()["nativeAbortRemovalProven"])
@@ -71,8 +86,8 @@ class ClockTrial(unittest.TestCase):
         self.assertEqual(t.advance(),"FAIL_CLEANUP_PENDING")
         self.assertEqual(t.advance(),"FAIL_CLOSED")
     def test_unresolved_not_success(self):
-        t=self.make(control("START_ACCEPTED_PENDING",False),[],[control("ABORT_CLEANUP_PENDING",False)],"early_abort")
-        t.advance();t.advance()
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False)], [control("ABORT_CLEANUP_PENDING",False)],"early_abort")
+        t.advance();t.advance();t.advance(deadline=True)
         self.assertEqual(t.exhausted_cleanup_budget(),"FAIL_UNRESOLVED")
         self.assertFalse(t.result()["admission"])
     def test_bad_packet_archived_and_abort_requested(self):
@@ -86,4 +101,35 @@ class ClockTrial(unittest.TestCase):
         self.assertEqual(t.advance(),"FAIL_CLEANUP_PENDING")
         self.assertEqual(t.advance(),"FAIL_CLOSED")
         self.assertFalse(t.result()["controlReceiptConsistencyChecked"])
+    def test_abort_without_prior_attachment_never_passes(self):
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("CLOSED_WITHOUT_PACKET",True,life(256,2,True,True))],
+                    [control("ABORT_CLEANUP_PENDING",False)],"early_abort")
+        t.advance();self.assertEqual(t.advance(deadline=True),"ABORTING")
+        self.assertEqual(t.advance(),"FAIL_CLOSED");self.assertFalse(t.result()["abortLifecycleReceiptConsistent"])
+    def test_closed_status_alone_insufficient(self):
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False,life())],
+                    [control("CLOSED_WITHOUT_PACKET",True)],"early_abort")
+        t.advance();self.assertEqual(t.advance(),"ATTACHED_READY")
+        self.assertEqual(t.advance(),"FAIL_CLOSED")
+    def test_abort_missing_exact_removal_or_later_frame(self):
+        for key,val in (("removed_solver_mask",3),("removed_scene_mask",7),("removed_control_mask",1),
+                        ("callback_destroyed",False),("release_frame",20),("invalidated",False),
+                        ("solver_teardown_seen",True),("destroyed_world_closure",True),("completed_updates",256)):
+            w=life(256,2,True,True);w[key]=val
+            t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False,life())],
+                        [control("CLOSED_WITHOUT_PACKET",True,w)],"early_abort")
+            t.advance();t.advance();self.assertEqual(t.advance(),"FAIL_CLOSED",key)
+    def test_lifecycle_identity_and_type_rejected(self):
+        for key,val in (("run","foreign"),("target",8),("native_initialized",1),("quiescent_snapshot",False),("removed_solver_mask",8)):
+            w=life();w[key]=val
+            t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False,w)],[], "early_abort")
+            t.advance();self.assertEqual(t.advance(),"FAIL_CLEANUP_PENDING",key)
+    def test_lifecycle_regression_rejected(self):
+        x=life(completed=2);y=life(completed=1)
+        t=self.make(control("START_ACCEPTED_PENDING",False),[control("OBSERVATION_OR_CLEANUP_PENDING",False,x)],
+                    [control("ABORT_CLEANUP_PENDING",False,y)],"early_abort")
+        t.advance();t.advance();self.assertEqual(t.advance(),"FAIL_UNRESOLVED")
+    def test_positive_without_normal_lifecycle_fails(self):
+        t=self.make(control("START_ACCEPTED_PENDING",False),[self.packet(),control("PACKET_ALREADY_TAKEN",True)])
+        t.advance();t.advance();self.assertEqual(t.advance(),"FAIL_CLOSED")
 if __name__=="__main__":unittest.main(verbosity=2)
