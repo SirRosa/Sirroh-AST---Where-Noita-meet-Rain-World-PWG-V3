@@ -10,7 +10,7 @@ import math
 import re
 from pathlib import Path
 
-MARKER = re.compile(r"\b(J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
+MARKER = re.compile(r"\b(J3H_NP_TRACE|J3H_NP_OUTPUT|J3H_NP_TICK|J3H_NP_VIEW|J3H_NP_REP_PROPERTY|J3H_NP_ARCHIVE|J3H_NP_SERIALIZE_REFUSED|J3_NP_DESERIALIZED|J3_NP_RECEIPT_TX|J3H_READY|J3H_CLIENT_AGREEMENT|J3H_FINALIZED|J3H_HOST_SOLVER|J3H_CLIENT_PREDICT|J3H_HOST_PRESENT|J3H_CLIENT_PRESENT|J3_SERVER_CONTENT|J3_CLIENT_CONTENT|J3_SERVER_CLIENT_INSTALLED|J3_CLIENT_INSTALLED|J3_CUTOVER_NP_ALIGNED|GP020D32_DOMAIN_ORIGIN|GP020D32_COMMIT|GP020D32_PAIR)\s+(.*)")
 KV = re.compile(r"([a-zA-Z_][a-zA-Z_0-9]*)=([^\s]+)")
 POS = ("rod_x", "rod_z", "rod_a", "bob_x", "bob_z", "bob_a")
 LIMIT = 256 * 1024 * 1024
@@ -29,7 +29,9 @@ def read_log(path):
 
 COMPACT_TAGS = frozenset(('J3H_NP_ARCHIVE','J3H_NP_SERIALIZE_REFUSED','J3_NP_DESERIALIZED','J3_NP_RECEIPT_TX'))
 
-def events(text, compact_np5=False):
+SEND_TRACE_TAGS = frozenset(('J3H_NP_TRACE','J3H_NP_OUTPUT','J3H_NP_TICK','J3H_NP_VIEW','J3H_NP_REP_PROPERTY'))
+
+def events(text, compact_np5=False, send_trace=False):
     out = {}
     for n, line in enumerate(text.splitlines(), 1):
         m = MARKER.search(line)
@@ -37,7 +39,9 @@ def events(text, compact_np5=False):
             continue
         tag, tail = m.groups()
         # Ignore quoted launch command / harness echo. Require actual UE category.
-        if tag in COMPACT_TAGS and not compact_np5:
+        if tag in COMPACT_TAGS and not (compact_np5 or send_trace):
+            continue
+        if tag in SEND_TRACE_TAGS and not send_trace:
             continue
         severity = r"(?:Warning:\s*)?" if tag == "J3H_NP_SERIALIZE_REFUSED" else r"(?:Display:\s*)?"
         if not re.search(r"\bLog(?:GP020C|PWGv3Physics2D|Temp):\s*" + severity + "$", line[:m.start()]):
@@ -192,12 +196,179 @@ def compact_archive(H, C, epoch, client_key):
                             "R03 H01 still requires actual independent AP receipt, alignment and forward commits."]}
 
 
-def analyze(host_text, client_text, epoch, host_player, client_player, host_key, client_key, windows=(), compact_np5=False):
+def send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key,origin,final_frame):
+    """CP97: actual R04 sampled observations, not a proof of native NetSend.
+    Archive counters are process-local and direction-local. Load entry
+    values predate deserialization. Never pair cross-process sequence IDs.
+    """
+    identities={host_player:host_key,client_player:client_key}
+    def bit(d,k):
+        v=integer(d,k)
+        require(v in (0,1),"invalid bit "+k)
+        return v
+    def brief(rows):
+        return {"count":len(rows),"first":rows[0] if rows else None,
+                "last":rows[-1] if rows else None}
+    def collection(d):
+        count=integer(d,"count")
+        types=d.get("types","").split(",") if d.get("types","") else []
+        require(count==len(types),"collection count/type mismatch")
+        present=bit(d,"seed")
+        has_type=any(x in ("PWGv3D32SyncState","FPWGv3D32SyncState") for x in types)
+        require(bool(present)==has_type,"seed/type presence mismatch")
+        return {"count":count,"types":types,"seed":present,
+                **{k:integer(d,k,-1) for k in ("protocol","epoch","frame","own","raw")}}
+    def selected(row):
+        return (row["seed"]==1 and row["protocol"]==5 and row["epoch"]==epoch
+                and row["frame"]>0 and row["raw"]>0 and identities.get(row["player"])==row["own"])
+    def collect(e,side):
+        groups={}
+        phase_order={"enter":0,"protocol":1,"header":2,"exit":3}
+        for n,d in e.get("J3H_NP_TRACE",[]):
+            loading,saving=bit(d,"loading"),bit(d,"saving")
+            direction="save" if saving else ("load" if loading else "other")
+            seq=integer(d,"seq",1)
+            require(seq<=64 or (seq<=8192 and seq%128==0),"unexpected trace sample serial")
+            phase=d.get("phase")
+            require(phase in phase_order,"unknown archive trace phase")
+            known=bit(d,"success_known")
+            require(known==int(phase=="exit"),"invalid success-known phase")
+            row={"line":n,"phase":phase,"seq":seq,"direction":direction,
+                 "loading":loading,"saving":saving,"authority":bit(d,"authority"),
+                 "error":bit(d,"error"),"success_known":known,"success":bit(d,"success"),
+                 "monotonic":number(d,"monotonic"),
+                 **{k:integer(d,k,-1) for k in ("protocol","epoch","frame","geometry","own","bytes","pos")}}
+            require(known or not row["success"],"unobserved success value")
+            require(0<=row["protocol"]<=255,"invalid protocol byte")
+            g=groups.setdefault((direction,seq),{})
+            require(phase not in g,"duplicate archive phase "+direction+":"+str(seq))
+            g[phase]=row
+        calls=[]
+        for (direction,seq),g in groups.items():
+            ordered=sorted(g.values(),key=lambda x:x["line"])
+            require([phase_order[x["phase"]] for x in ordered]==sorted(phase_order[x["phase"]] for x in ordered),
+                    "archive phases out of local order")
+            require(len({(x["loading"],x["saving"]) for x in ordered})==1,"archive direction flags changed")
+            en,proto,header,end=(g.get(k) for k in ("enter","protocol","header","exit"))
+            # A save entry already observes the actual input struct. On load
+            # only the post-read protocol/header are relevant.
+            observed_proto=(proto["protocol"] if proto and not proto["error"] else
+                            en["protocol"] if direction=="save" and en else None)
+            stamp_source=header if header and not header["error"] else (en if direction=="save" else None)
+            own_stamp=(stamp_source and stamp_source["epoch"]==epoch and stamp_source["own"]==client_key
+                       and stamp_source["frame"]>0 and stamp_source["authority"]==1)
+            complete=bool(en and proto and header and end)
+            # A failed exit without header is an observed early refusal/error
+            # only when the prefix itself was actually observed.
+            calls.append({"direction":direction,"seq":seq,"phases":list(g),
+                          "first_line":ordered[0]["line"],"last_line":ordered[-1]["line"],
+                          "observed_protocol":observed_proto,"client_authority_stamp":bool(own_stamp),
+                          "stamp":({k:stamp_source[k] for k in ("epoch","frame","geometry","own","authority")} if stamp_source else None),
+                          "complete":complete,"exit_observed":end is not None,
+                          "success":bool(end["success"] and not end["error"]) if end else None,
+                          "exit_error":end["error"] if end else None,
+                          "failed_before_header_observed":bool(en and proto and end and not header and (end["error"] or not end["success"])),
+                          "phase_rows":ordered})
+        calls.sort(key=lambda x:x["first_line"])
+        coverage={}
+        for direction in ("save","load","other"):
+            seqs=sorted({x["seq"] for x in calls if x["direction"]==direction})
+            mx=max(seqs,default=0)
+            expected=set(range(1,min(64,mx)+1))|set(range(128,mx+1,128))
+            coverage[direction]={"sampled_invocations":len(seqs),"largest_observed_seq":mx or None,
+                "missing_expected_samples_through_observed_max":sorted(expected-set(seqs)),
+                "sparse_sampling_beyond_64":mx>64,
+                "incomplete_phase_sequences":sum(1 for x in calls if x["direction"]==direction and not x["complete"]),
+                "total_invocations_known":False}
+        output=[]
+        for n,d in e.get("J3H_NP_OUTPUT",[]):
+            row={"line":n,"player":integer(d,"player",-1),"role":integer(d,"role"),
+                 "native":integer(d,"native",-1),"authority":integer(d,"authority",-1),
+                 "prior":bit(d,"prior"),**collection(d)}
+            row["selected"]=selected(row)
+            row["mapping_matches"]=bool(row["selected"] and origin is not None and row["native"]==origin+row["frame"]-1)
+            output.append(row)
+        ticks=[]
+        for n,d in e.get("J3H_NP_TICK",[]):
+            row={"line":n,"sample":integer(d,"sample",1),"authority":bit(d,"authority"),
+                 "active":bit(d,"active"),"monotonic":number(d,"monotonic"),
+                 **{k:integer(d,k,-1) for k in ("sequence","pending","offset","confirmed","latest_ap","latest_sp","in_total","out_total")}}
+            require(row["sample"]<=160,"GT sample budget exceeded")
+            ticks.append(row)
+        views=[]
+        tick_by_sample={}
+        for t in ticks:tick_by_sample.setdefault(t["sample"],[]).append(t)
+        for n,d in e.get("J3H_NP_VIEW",[]):
+            kind=d.get("kind")
+            require(kind in ("cached","pending","presentation"),"unexpected view kind")
+            row={"line":n,"sample":integer(d,"sample",1),"player":integer(d,"player",-1),
+                 "role":integer(d,"role"),"remote":integer(d,"remote"),"kind":kind,
+                 "view":integer(d,"view",-1),"last":integer(d,"last",-1),**collection(d)}
+            row["selected"]=selected(row)
+            ts=tick_by_sample.get(row["sample"],[])
+            # Different worlds in one process can reuse sample numbers. The
+            # trace has no world ID: only unambiguous earlier same-sample tick.
+            row["unambiguous_tick_line"]=ts[0]["line"] if len(ts)==1 and ts[0]["line"]<n else None
+            views.append(row)
+        metadata=[]
+        for n,d in e.get("J3H_NP_REP_PROPERTY",[]):
+            metadata.append({"line":n,"player":integer(d,"player",-1),"role":integer(d,"role"),
+                             "property":d.get("property"),"type":d.get("type")})
+        return {"side":side,"coverage":coverage,"calls":calls,"output":output,"ticks":ticks,
+                "views":views,"reflected_properties":metadata}
+    h,c=collect(H,"host"),collect(C,"client")
+    out=[x for x in h["output"] if x["selected"] and x["authority"]==1 and x["role"]==3
+         and x["mapping_matches"] and (final_frame is None or x["frame"]>final_frame)]
+    pending=[x for x in h["views"] if x["kind"]=="pending" and x["selected"] and x["role"]==3]
+    cache=[x for x in h["views"] if x["kind"]=="cached" and x["selected"] and x["role"]==3]
+    # Do not silently attribute other owners' saves or failed load entry to AP.
+    host_calls=[x for x in h["calls"] if x["direction"]=="save" and x["observed_protocol"]==5 and x["client_authority_stamp"]]
+    load_calls=[x for x in c["calls"] if x["direction"]=="load" and x["observed_protocol"]==5 and x["client_authority_stamp"]]
+    prefix_errors=[x for x in c["calls"] if x["direction"]=="load" and x["observed_protocol"]==5 and x["success"] is False
+                   and not x["client_authority_stamp"]]
+    archive=compact_archive(H,C,epoch,client_key)
+    out_client=[x for x in out if x["player"]==client_player]
+    pending_client=[x for x in pending if x["player"]==client_player]
+    cache_client=[x for x in cache if x["player"]==client_player]
+    if archive["unique_host_client_key_stamps"]:
+        region=archive["region"]
+    elif any(x["complete"] and x["success"] for x in host_calls):
+        region="HOST_NP5_SUCCESS_TRACE_WITHOUT_COMPACT_MARKER"
+    elif any(x["success"] is False for x in host_calls):
+        region="HOST_NP5_SERIALIZER_FAILURE_OBSERVED"
+    elif host_calls:
+        region="HOST_NP5_ENTRY_OBSERVED_RESULT_UNCONFIRMED"
+    elif out_client and pending_client:
+        region="HOST_OUTPUT_AND_PENDING_SEEDED_NO_NP5_SAVE_OBSERVED"
+    elif out_client:
+        region="HOST_SEEDED_OUTPUT_PENDING_UNCONFIRMED"
+    else:
+        region="NO_MAPPED_HOST_CLIENT_KEY_OUTPUT_OBSERVED"
+    first=out_client[0] if out_client else None
+    latest_ap=max((t["latest_ap"] for t in c["ticks"] if not t["authority"]),default=-1)
+    latest_sp=max((t["latest_sp"] for t in c["ticks"] if not t["authority"]),default=-1)
+    return {"region":region,"host":h,"client":c,"actual_mapped_host_output":brief(out_client),
+            "host_client_key_pending":brief(pending_client),"host_client_key_cached":brief(cache_client),
+            "host_np5_client_key_calls":brief(host_calls),"client_np5_client_key_calls":brief(load_calls),
+            "unattributed_client_np5_failures":brief(prefix_errors),
+            "client_latest_ap_observed":latest_ap if latest_ap>=0 else None,
+            "client_latest_sp_observed":latest_sp if latest_sp>=0 else None,
+            "first_output_minus_latest_ap_frames":first["native"]-latest_ap if first and latest_ap>=0 else None,
+            "first_output_minus_latest_sp_frames":first["native"]-latest_sp if first and latest_sp>=0 else None,
+            "compact_np5":archive,
+            "limitations":["Sampled archive entry/exit only, no total invocation count or selected native replication proxy.",
+                "Load entry protocol/stamp is pre-read local data, never wire evidence; header bytes field is not actual incoming payload length.",
+                "GT pending/cached and reflected properties are observations, not actual NetSend or receiver dispatch.",
+                "No cross-process seq matching or time-based packet identity; frame difference is not latency.",
+                "Missing samples or markers do not prove absence; no inference beyond observed sample coverage.",
+                "No gameplay verdict, actual transport cause, or wire bit count; compare original role logs and existing native evidence."]}
+
+def analyze(host_text, client_text, epoch, host_player, client_player, host_key, client_key, windows=(), compact_np5=False, send_trace=False):
     require(epoch > 0 and host_player > 0 and client_player > 0 and host_player != client_player,
             "independent epoch and distinct actual player IDs required")
     require({host_key,client_key} == {1,2}, "CP82 exact capsule keys must be 1,2")
     require(host_text != client_text, "host/client logs must differ")
-    H,C = events(host_text,compact_np5),events(client_text,compact_np5)
+    H,C = events(host_text,compact_np5,send_trace),events(client_text,compact_np5,send_trace)
     def matching(e,tag,fields):
         return [(n,d) for n,d in e.get(tag,[]) if all(integer(d,k)==v for k,v in fields.items())]
     ready = matching(H,"J3H_READY",{"epoch":epoch,"player":client_player,"protocol":5})
@@ -299,7 +470,8 @@ def analyze(host_text, client_text, epoch, host_player, client_player, host_key,
             "paired_frames":len(window_pairs),"capsule_xz_excursion_cm":(max(math.hypot(motion[f][0][0]-motion[motion_frames[0]][0][0],motion[f][0][2]-motion[motion_frames[0]][0][2]) for f in motion_frames) if len(motion_frames)>=2 else None),
             "payload_excursion_cm":displacement(hs,body_frames,3)})
     # A report is an evidence inventory, never a gameplay/visual/security verdict.
-    return {"compact_np5": compact_archive(H,C,epoch,client_key) if compact_np5 else None,
+    return {"send_trace":send_trace_inventory(H,C,epoch,host_player,client_player,host_key,client_key,origin,final_frame) if send_trace else None,
+            "compact_np5": compact_archive(H,C,epoch,client_key) if compact_np5 else None,
             "status":"MEASURED_SCOPED" if order and hd and hd==cd and same_serial and len(pairs)>=10 else "PARTIAL_EVIDENCE",
             "epoch":epoch,"host_player":host_player,"client_player":client_player,
             "native_origin":origin,"finalized_frame":final_frame,
@@ -322,11 +494,12 @@ def main():
         p.add_argument("--"+k,required=True,type=int)
     p.add_argument("--action-window",action="append",nargs=3,metavar=("ROLE","FIRST","LAST"),default=[])
     p.add_argument("--compact-np5",action="store_true",help="Inventory R03 NP5 archive markers; does not change gameplay verdict")
+    p.add_argument("--send-trace",action="store_true",help="Inventory R04 sampled native trace; no gameplay verdict")
     a=p.parse_args()
     try:
         h,hh=read_log(a.host);c,ch=read_log(a.client)
         r=analyze(h,c,a.epoch,a.host_player,a.client_player,a.host_key,a.client_key,
-                  [(x,int(y),int(z)) for x,y,z in a.action_window],compact_np5=a.compact_np5)
+                  [(x,int(y),int(z)) for x,y,z in a.action_window],compact_np5=a.compact_np5,send_trace=a.send_trace)
         r["inputs"]={"host_sha256":hh,"client_sha256":ch}
         print(json.dumps(r,indent=2,allow_nan=False))
         return 0 if r["status"]=="MEASURED_SCOPED" else 2
