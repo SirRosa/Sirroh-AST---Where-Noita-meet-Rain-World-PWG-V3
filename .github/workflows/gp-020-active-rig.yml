@@ -22,6 +22,7 @@ jobs:
       rig_fixture: ${{ steps.scope.outputs.rig_fixture }}
       recovery_support: ${{ steps.scope.outputs.recovery_support }}
       recovery_drive: ${{ steps.scope.outputs.recovery_drive }}
+      recovery_balance: ${{ steps.scope.outputs.recovery_balance }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,6 +58,8 @@ jobs:
           rig_fixture = any(p.startswith(prefix+'M0FixtureR02/') for p in paths)
           recovery_support = any(p.startswith(prefix+'RecoverySupportReview/') for p in paths)
           recovery_drive = any(p.startswith(prefix+'RecoveryDriveReview/') for p in paths)
+          recovery_balance = any(p.startswith(prefix+'RecoveryBalanceReview/') for p in paths)
+          if recovery_balance and all(p.startswith(prefix+'RecoveryBalanceReview/') or p==workflow for p in paths): native = False
           if recovery_drive and all(p.startswith(prefix+'RecoveryDriveReview/') or p==workflow for p in paths): native = False
           if recovery_support and all(p.startswith(prefix+'RecoverySupportReview/') or p==workflow for p in paths): native = False
           if rig_fixture and all(p.startswith(prefix+'M0FixtureR02/') or p==workflow for p in paths): native = False
@@ -69,7 +72,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -410,4 +413,34 @@ jobs:
       - run: cmake -S rig-cp73-review/Tools/GP-020/D/J3RigOccupationReview -B rig-recovery-drive-build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build rig-recovery-drive-build --config Release --target rig_recovery_drive --parallel 2
       - run: ctest --test-dir rig-recovery-drive-build -C Release -R "^rig_recovery_drive$" -V
+
+
+  recovery_balance:
+    needs: classify
+    if: needs.classify.outputs.recovery_balance == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e1030ff233f0639d13508ba764b40fe6640cab35
+          path: rig-cp73-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-accepted-review
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/RecoveryBalanceReview/prepare.py rig-cp73-review rig-accepted-review Docs/Stages/GP-020/Tasks/GP-020-RIG/B010-CompleteAuthoredReference.json
+      - run: cmake -S rig-cp73-review/Tools/GP-020/D/J3RigOccupationReview -B rig-recovery-balance-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build rig-recovery-balance-build --config Release --target rig_recovery_balance --parallel 2
+      - run: ctest --test-dir rig-recovery-balance-build -C Release -R "^rig_recovery_balance$" -V
 
