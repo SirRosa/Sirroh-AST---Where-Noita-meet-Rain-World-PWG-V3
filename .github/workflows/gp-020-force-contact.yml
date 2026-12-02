@@ -1,0 +1,22 @@
+name: GP-020 force/contact witness review
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/ForceContactReview/**'
+      - '.github/workflows/gp-020-force-contact.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/NativePendulumReview/ForceContactReview -B force-review-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build force-review-build --config Release --parallel 2
+      - run: ctest --test-dir force-review-build -C Release -V
