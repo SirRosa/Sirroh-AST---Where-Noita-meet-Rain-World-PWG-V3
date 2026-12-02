@@ -1,0 +1,29 @@
+name: GP-020 H reciprocal existing CP89 R04 trace review
+on:
+  push:
+    branches: [work/gp-020-pendulum-hybrid]
+    paths: ['Tools/GP-020/D/HybridPendulum/R04TraceReview/**', '.github/workflows/gp-020-h-r04-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a54add9097354f871a7f28a75c02fe71abf99da9
+          path: d9-reader
+          sparse-checkout: Tools/GP-020/D/J3AttachedRuntimeEvidence
+          persist-credentials: false
+      - run: python Tools/GP-020/D/HybridPendulum/R04TraceReview/prepare.py d9-reader
+      - run: python -m unittest -v test_send_trace
+        working-directory: d9-reader/Tools/GP-020/D/J3AttachedRuntimeEvidence
