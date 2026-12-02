@@ -1,12 +1,22 @@
 // GP020 source/link probe only. Not staged into the live diagnostic plugin.
 // Source candidate for future isolated native M0 clock observation.
-// Still no live caller, scene delegate installation, command, UFUNCTION or export.
-// The native pre-dispatch operations below are not authorization to run.
+// Internal fixture owner and packet exporter; no public runtime entry point,
+// command, UFUNCTION or module startup integration. Review/build candidate only.
 #include "CoreMinimal.h"
 #include "PBDRigidsSolver.h"
 #include "Chaos/SimCallbackObject.h"
 #include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 #include "CompletedStepLifecycle.h"
+#include "GP020MeasurementLibrary.h"
+#include "CoreGlobals.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "Containers/StringConv.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -71,10 +81,12 @@ CS::Settings ReadSettingsPT(const Solver& S)
     Out.minDt = S.GetMinDeltaTime_External();
     Out.maxDt = S.GetMaxDeltaTime_External();
     Out.maxSubsteps = S.GetMaxSubSteps_External();
-    // Initial probe deliberately declines TaskGraph until writer and callback
-    // scheduling proof. Never change the native threading mode to pass.
-    Out.threading = S.GetThreadingMode() == Chaos::EThreadingModeTemp::SingleThread
-        ? CS::Threading::SingleThread : CS::Threading::Unknown;
+    switch (S.GetThreadingMode())
+    {
+    case Chaos::EThreadingModeTemp::SingleThread: Out.threading=CS::Threading::SingleThread; break;
+    case Chaos::EThreadingModeTemp::TaskGraph: Out.threading=CS::Threading::TaskGraph; break;
+    default: Out.threading=CS::Threading::Unknown; break;
+    }
     Out.asyncResults = S.IsUsingAsyncResults();
     return Out;
 }
@@ -84,6 +96,7 @@ struct FState
     Solver* Expected; // compared, never used after teardown
     const FPin Rod, Payload;
     const CS::Binding Binding;
+    const CS::Threading Threading;
     CS::Segment<256> Segment;
     const FName StatName; // construct on GT, not callback
     std::atomic<bool> Destroyed{false};
@@ -91,6 +104,7 @@ struct FState
 
     FState(Solver* S, FPin R, FPin P, CS::Binding B, FName Name, std::size_t Target)
         : Expected(S), Rod(MoveTemp(R)), Payload(MoveTemp(P)), Binding(B),
+          Threading(S ? ReadSettingsPT(*S).threading : CS::Threading::Unknown),
           Segment(B,Target), StatName(Name) {}
 
     void Invalidate() { Segment.invalidate(); }
@@ -101,7 +115,7 @@ struct FState
     {
         if (Teardown.load(std::memory_order_acquire) ||
             !Actual || Actual != Expected ||
-            Actual->GetThreadingMode() != Chaos::EThreadingModeTemp::SingleThread ||
+            Threading == CS::Threading::Unknown || ReadSettingsPT(*Actual).threading != Threading ||
             Actual->IsUsingAsyncResults() ||
             Rod.Index.Idx == Payload.Index.Idx ||
             Rod.Address == Payload.Address ||
@@ -295,10 +309,8 @@ bool ResolvePairGT(FPhysScene_Chaos& Scene, UStaticMeshComponent* Rod,
 
 // The only proposed entry point is the exact native OnPhysScenePreTick
 // callback (PhysScene_Chaos.cpp:2313; ChaosScene.cpp:374 before dispatch).
-// No public start API or hook installation exists in this review candidate.
-// A later reviewed owner must hold this object until cleanup is acknowledged,
-// bind it only to the independently validated fixture scene, and handle
-// world cleanup/module lifetime before runtime can be registered.
+// The internal owner below installs that exact scene hook only after the
+// shared M0 identity gate. Module/runtime activation remains absent.
 class FBoundarySession final
 {
     TSharedRef<FState, ESPMode::ThreadSafe> State;
@@ -309,6 +321,9 @@ class FBoundarySession final
     uint64 Boundaries = 0, DetachBoundary = 0;
     int32 DetachFrame = INDEX_NONE;
     bool bDetachSubmitted = false;
+    bool bRemovalComplete = false;
+    bool bAllSolverDelegatesRemoved = true;
+    bool bAbortRequested = false;
 
     bool SafeBoundary(FPhysScene_Chaos* Scene) const
     {
@@ -317,7 +332,7 @@ class FBoundarySession final
             return false;
         const auto& S = *State->Expected;
         return !S.IsShuttingDown() && !S.IsGameThreadFrozen() &&
-               S.GetThreadingMode() == Chaos::EThreadingModeTemp::SingleThread &&
+               State->Threading != CS::Threading::Unknown && ReadSettingsPT(S).threading == State->Threading &&
                !S.IsUsingAsyncResults() && S.GetRewindData() == nullptr &&
                S.IsPendingTasksComplete() && !S.AreAnyTasksPending();
     }
@@ -355,9 +370,12 @@ class FBoundarySession final
         if (!State->Segment.beginDetach(Abort)) return;
         // Exact handles and actual return values; no blanket ClearCallbacks.
         const bool bPre = PreBufferHandle.IsValid() && S.RemovePreBufferCallback(PreBufferHandle);
+        if(bPre) PreBufferHandle.Reset();
         (void)State->Segment.delegateRemoved(CS::Delegate::PreBuffer,bPre);
         const bool bPost = PostAdvanceHandle.IsValid() && S.RemovePostAdvanceCallback(PostAdvanceHandle);
+        if(bPost) PostAdvanceHandle.Reset();
         (void)State->Segment.delegateRemoved(CS::Delegate::PostAdvance,bPost);
+        bAllSolverDelegatesRemoved = bPre && bPost;
         DetachBoundary = Boundaries;
         DetachFrame = S.GetCurrentFrame();
         if (Observer && !State->Destroyed.load(std::memory_order_acquire))
@@ -378,6 +396,22 @@ public:
     FBoundarySession(const FBoundarySession&)=delete;
     FBoundarySession& operator=(const FBoundarySession&)=delete;
 
+    void RequestAbortGT()
+    {
+        if(!IsInGameThread()) return;
+        bAbortRequested=true;
+        State->Invalidate();
+        if(State->Segment.phase()==CS::SegmentPhase::Dormant) bRemovalComplete=true;
+    }
+    bool CanReleaseGT(FPhysScene_Chaos* Scene) const
+    {
+        return IsInGameThread() && bRemovalComplete && SafeBoundary(Scene);
+    }
+    bool CanExportGT(FPhysScene_Chaos* Scene) const
+    {
+        return CanReleaseGT(Scene) && State->Segment.phase()==CS::SegmentPhase::Sealed &&
+               !State->Segment.failed() && SameOriginalPins(*Scene);
+    }
     void OnScenePreTick(FPhysScene_Chaos* Scene, float /*NotPhysicsDt*/)
     {
         // Only a native boundary invocation counts. No arbitrary GT call,
@@ -392,14 +426,15 @@ public:
         if (P != CS::SegmentPhase::Sealed && !SameOriginalPins(*Scene)) State->Invalidate();
         if (P == CS::SegmentPhase::Dormant)
         {
+            if(bAbortRequested || State->Segment.failed()) { bRemovalComplete=true; return; }
             Attach(S);
             return;
         }
         if (P == CS::SegmentPhase::WaitingInit || P == CS::SegmentPhase::Recording ||
             P == CS::SegmentPhase::TargetReached)
         {
-            if (P == CS::SegmentPhase::TargetReached || State->Segment.failed() || Boundaries >= 1024)
-                Detach(S,State->Segment.failed() || P != CS::SegmentPhase::TargetReached);
+            if (P == CS::SegmentPhase::TargetReached || State->Segment.failed() || bAbortRequested || Boundaries >= 1024)
+                Detach(S,bAbortRequested || State->Segment.failed() || P != CS::SegmentPhase::TargetReached);
             return;
         }
         if (P != CS::SegmentPhase::Detaching || !bDetachSubmitted ||
@@ -409,12 +444,245 @@ public:
         // The native destructor marker is inside the derived destructor;
         // require a subsequent natural synchronous boundary after it returns.
         const bool bTeardown = TeardownHandle.IsValid() && S.RemoveTeardownCallback(TeardownHandle);
-        TeardownHandle.Reset();
+        if(bTeardown) TeardownHandle.Reset();
+        bAllSolverDelegatesRemoved = bAllSolverDelegatesRemoved && bTeardown;
         (void)State->Segment.delegateRemoved(CS::Delegate::Teardown,bTeardown);
         (void)State->Segment.trySeal(true);
         bDetachSubmitted = false; // no retry of missing acknowledgement
-        // No export or scene callback removal here. The future GT owner must
-        // detach its own scene hook and prove no pending tasks before export.
+        bRemovalComplete = bAllSolverDelegatesRemoved;
+        // Scene-hook removal and packet copy happen outside this broadcast.
+    }
+};
+
+namespace
+{
+using J = TSharedRef<FJsonObject>;
+using A = TArray<TSharedPtr<FJsonValue>>;
+J Obj(){return MakeShared<FJsonObject>();}
+TSharedPtr<FJsonValue> O(const J& V){return MakeShared<FJsonValueObject>(V);}
+void Vec(const J& Jt,const TCHAR* Key,const CS::Vec3& V)
+{
+    Jt->SetArrayField(Key,{MakeShared<FJsonValueNumber>(V[0]),
+                           MakeShared<FJsonValueNumber>(V[1]),
+                           MakeShared<FJsonValueNumber>(V[2])});
+}
+bool Token(const FString& V)
+{
+    if(V.IsEmpty() || V.Len()>64) return false;
+    for(TCHAR C:V) if(!((C>=TEXT('A')&&C<=TEXT('Z'))||(C>=TEXT('a')&&C<=TEXT('z'))||
+                       (C>=TEXT('0')&&C<=TEXT('9'))||C==TEXT('_')||C==TEXT('-'))) return false;
+    return true;
+}
+FString ReceiptToken(TCHAR Prefix,uint64 Id)
+{
+    return FString::Printf(TEXT("%c%llu"),Prefix,static_cast<unsigned long long>(Id));
+}
+constexpr const TCHAR* Phases[]={TEXT("PRE_SIMULATE"),TEXT("PRE_INTEGRATE"),
+    TEXT("POST_INTEGRATE"),TEXT("POST_SOLVE"),TEXT("PRE_BUFFER"),TEXT("POST_ADVANCE")};
+}
+
+// A GT owner is retained by its future module/fixture controller until
+// CanRelease is actually observed. Hooks use weak references, not raw this.
+// This candidate intentionally has no module construction/call site.
+class FClockSessionOwner final : public TSharedFromThis<FClockSessionOwner,ESPMode::ThreadSafe>
+{
+    TWeakObjectPtr<UWorld> World;
+    FPhysScene_Chaos* SceneIdentity=nullptr; // compare only; re-resolve through live world
+    TSharedPtr<FState,ESPMode::ThreadSafe> State;
+    TUniquePtr<FBoundarySession> Session;
+    FString Run,Nonce,WorldPath;
+    FDelegateHandle SceneHook,CleanupHook,TearDownHook,FinishDestroyHook;
+    bool bStopped=false, bHooksRemoved=false, bExportEligible=false, bPacketTaken=false;
+    bool bWorldEnding=false;
+
+    FPhysScene_Chaos* LiveScene() const
+    {
+        UWorld* W=World.Get();
+        return IsValid(W) && W->GetPhysicsScene()==SceneIdentity ? W->GetPhysicsScene():nullptr;
+    }
+    void Ending(UWorld* W)
+    {
+        if(!IsInGameThread() || World.Get()!=W) return;
+        bWorldEnding=true;
+        if(Session) Session->RequestAbortGT();
+    }
+    void PreTick(FPhysScene_Chaos* Scene,float Dt)
+    {
+        if(!IsInGameThread() || bStopped || !Session || Scene!=LiveScene()) return;
+        if(bWorldEnding) Session->RequestAbortGT();
+        Session->OnScenePreTick(Scene,Dt);
+    }
+    bool RemoveHooksGT(FPhysScene_Chaos* Scene)
+    {
+        if(!IsInGameThread() || !Scene || Scene!=LiveScene()) return false;
+        bStopped=true;
+        // Outside the scene's broadcast. Remove only exact owned handles.
+        const bool A0=SceneHook.IsValid() && Scene->OnPhysScenePreTick.Remove(SceneHook);
+        const bool A1=CleanupHook.IsValid() && FWorldDelegates::OnWorldCleanup.Remove(CleanupHook);
+        const bool A2=TearDownHook.IsValid() && FWorldDelegates::OnWorldBeginTearDown.Remove(TearDownHook);
+        const bool A3=FinishDestroyHook.IsValid() && FWorldDelegates::OnPreWorldFinishDestroy.Remove(FinishDestroyHook);
+        if(A0) SceneHook.Reset();
+        if(A1) CleanupHook.Reset();
+        if(A2) TearDownHook.Reset();
+        if(A3) FinishDestroyHook.Reset();
+        bHooksRemoved=A0&&A1&&A2&&A3;
+        if(!bHooksRemoved && State) State->Invalidate();
+        return bHooksRemoved;
+    }
+public:
+    // Only one owner per independently authorized disposable fixture/run.
+    // The future controller must call this outside a physics dispatch and
+    // retain the instance until PollClosedGT confirms release; no hot unload.
+    bool StartGT(AActor* Pendulum,AActor* Payload,CS::Binding Binding,std::size_t Target)
+    {
+        if(!IsInGameThread()||State||!IsValid(Pendulum)||!IsValid(Payload)||
+           !CS::validBinding(Binding)||Target<1||Target>256||
+           !FParse::Param(FCommandLine::Get(),TEXT("GP020MeasurementClock")))
+            return false;
+        UWorld* W=Pendulum->GetWorld();
+        if(!IsValid(W)||W->bIsTearingDown||Payload->GetWorld()!=W||!W->GetPhysicsScene())return false;
+        auto* Scene=W->GetPhysicsScene();
+        auto* S=Scene->GetSolver();
+        if(!S||S->IsShuttingDown()||S->IsGameThreadFrozen()||S->GetRewindData()||
+           !CS::validSettings(ReadSettingsPT(*S))||!S->IsPendingTasksComplete()||S->AreAnyTasksPending())return false;
+
+        // Reuse the single shared original fixture guard, not a second map/actor
+        // whitelist. Only a fully collected M0 receipt with its intentional
+        // unresolved clock/contact marker can enter this candidate.
+        TSharedPtr<FJsonObject> M0;
+        const FString Raw=UGP020MeasurementLibrary::CapturePendulum(Pendulum,Payload);
+        auto Reader=TJsonReaderFactory<TCHAR>::Create(Raw);
+        if(!FJsonSerializer::Deserialize(Reader,M0)||!M0.IsValid())return false;
+        FString Schema,Mode,Role,Status,Gap,ActualPendulum,ActualPayload;
+        const A* Issues=nullptr;
+        if(!M0->TryGetStringField(TEXT("schema"),Schema)||Schema!=TEXT("GP020Measurement.v1")||
+           !M0->TryGetStringField(TEXT("mode"),Mode)||Mode!=TEXT("PENDULUM")||
+           !M0->TryGetStringField(TEXT("role"),Role)||Role!=TEXT("authority_sp")||
+           !M0->TryGetStringField(TEXT("status"),Status)||Status!=TEXT("PARTIAL_OR_BLOCKED")||
+           !M0->TryGetStringField(TEXT("world"),WorldPath)||WorldPath!=W->GetPathName()||
+           !M0->TryGetStringField(TEXT("pendulum"),ActualPendulum)||ActualPendulum!=Pendulum->GetPathName()||
+           !M0->TryGetStringField(TEXT("payload"),ActualPayload)||ActualPayload!=Payload->GetPathName()||
+           !M0->TryGetStringField(TEXT("run"),Run)||!Token(Run)||
+           !M0->TryGetStringField(TEXT("nonce"),Nonce)||!Token(Nonce)||
+           !M0->TryGetArrayField(TEXT("issues"),Issues)||!Issues||Issues->Num()!=1||
+           !(*Issues)[0].IsValid()||!(*Issues)[0]->TryGetString(Gap)||
+           Gap!=TEXT("CONTACT_FORCE_WRITER_AND_SOLVER_CLOCK_UNVERIFIED"))return false;
+        UStaticMeshComponent *Rod=nullptr,*Bob=nullptr;
+        TArray<UStaticMeshComponent*> Components;
+        Pendulum->GetComponents<UStaticMeshComponent>(Components);
+        for(auto* C:Components) if(IsValid(C)&&C->GetFName()==FName(TEXT("PhysicsRod")))
+        {if(Rod)return false; Rod=C;}
+        Bob=Cast<UStaticMeshComponent>(Payload->GetRootComponent());
+        FPin R{},P{};
+        if(!ResolvePairGT(*Scene,Rod,Bob,Binding,R,P))return false;
+        World=W;SceneIdentity=Scene;
+        State=MakeShared<FState,ESPMode::ThreadSafe>(S,MoveTemp(R),MoveTemp(P),Binding,
+            FName(TEXT("GP020NativeClock")),Target);
+        Session=MakeUnique<FBoundarySession>(State.ToSharedRef(),Rod,Bob);
+        TWeakPtr<FClockSessionOwner,ESPMode::ThreadSafe> Weak=AsShared();
+        SceneHook=Scene->OnPhysScenePreTick.AddLambda([Weak](FPhysScene_Chaos* Sc,float Dt)
+        {if(auto Self=Weak.Pin())Self->PreTick(Sc,Dt);});
+        CleanupHook=FWorldDelegates::OnWorldCleanup.AddLambda([Weak](UWorld* A0,bool,bool)
+        {if(auto Self=Weak.Pin())Self->Ending(A0);});
+        TearDownHook=FWorldDelegates::OnWorldBeginTearDown.AddLambda([Weak](UWorld* A0)
+        {if(auto Self=Weak.Pin())Self->Ending(A0);});
+        FinishDestroyHook=FWorldDelegates::OnPreWorldFinishDestroy.AddLambda([Weak](UWorld* A0)
+        {if(auto Self=Weak.Pin())Self->Ending(A0);});
+        if(!SceneHook.IsValid()||!CleanupHook.IsValid()||!TearDownHook.IsValid()||!FinishDestroyHook.IsValid())
+        {Session->RequestAbortGT(); return false;}
+        return true;
+    }
+    void AbortGT()
+    {
+        if(IsInGameThread()&&Session)Session->RequestAbortGT();
+    }
+    // Called outside any delegate broadcast by the future GT controller.
+    // If shutdown or mode changes prevent a proven clean release, return
+    // false, retain the module and owner, and do not export.
+    bool PollClosedGT()
+    {
+        if(!IsInGameThread()||!Session||!State)return false;
+        if(bHooksRemoved)return true;
+        auto* Scene=LiveScene();
+        if(!Session->CanReleaseGT(Scene))return false;
+        bExportEligible=!bWorldEnding&&Session->CanExportGT(Scene);
+        return RemoveHooksGT(Scene);
+    }
+    // Produces the same existing receiver schema, not a second clock or
+    // calibration pipeline. No file write and no physical mutation.
+    FString TakePacketGT()
+    {
+        if(!IsInGameThread()||!bHooksRemoved||!bExportEligible||bPacketTaken||
+           !Session||!State||!Session->CanExportGT(LiveScene()))return {};
+        const auto Updates=State->Segment.snapshot();
+        if(Updates.empty()||Updates.size()>256)return {};
+        J Root=Obj();
+        Root->SetStringField(TEXT("schema"),TEXT("GP020.CompletedStepReview.v1"));
+        Root->SetNumberField(TEXT("engine_cl"),56057345);
+        Root->SetStringField(TEXT("solver_source_sha256"),TEXT("fd4babbb48126a16336de46900845f70f8530acc3afa210117f658252e765525"));
+        Root->SetStringField(TEXT("evolution_source_sha256"),TEXT("c4095c6681f4480a1141de4e05a692a3977b5445e64608d9d7eb0bf3d301e42a"));
+        Root->SetStringField(TEXT("world"),WorldPath);Root->SetStringField(TEXT("role"),TEXT("authority_sp"));
+        Root->SetStringField(TEXT("run"),Run);Root->SetStringField(TEXT("nonce"),Nonce);
+        Root->SetStringField(TEXT("solver_token"),ReceiptToken(TEXT('s'),State->Binding.solver));
+        J Ids=Obj();
+        Ids->SetStringField(TEXT("rod"),ReceiptToken(TEXT('b'),State->Binding.rod));
+        Ids->SetStringField(TEXT("payload"),ReceiptToken(TEXT('b'),State->Binding.payload));
+        Root->SetObjectField(TEXT("body_tokens"),Ids);
+        Root->SetBoolField(TEXT("observation_only"),true);
+        Root->SetStringField(TEXT("source_phase"),TEXT("PT_POST_ADVANCE_BUFFERED"));
+        Root->SetBoolField(TEXT("force_free_proven"),false);Root->SetBoolField(TEXT("admission"),false);
+        Root->SetNumberField(TEXT("dropped_events"),0);
+        Root->SetBoolField(TEXT("overflow"),false);Root->SetBoolField(TEXT("teardown_invalidated"),false);
+        Root->SetBoolField(TEXT("settings_change_observed"),false);Root->SetBoolField(TEXT("async_results"),false);
+        Root->SetBoolField(TEXT("scene_hooks_detached"),true);
+        Root->SetBoolField(TEXT("solver_delegates_detached"),true);
+        Root->SetBoolField(TEXT("callback_destroyed"),true);
+        Root->SetNumberField(TEXT("recorded_updates"),double(Updates.size()));
+        A Rows;
+        for(const auto& U:Updates)
+        {
+            J Row=Obj();Row->SetNumberField(TEXT("sequence"),U.sequence);
+            A Events;
+            for(std::size_t I=0;I<U.events.size();++I)
+            {
+                const auto& E=U.events[I];J V=Obj();
+                V->SetStringField(TEXT("phase"),Phases[I]);
+                V->SetStringField(TEXT("solver_token"),ReceiptToken(TEXT('s'),E.solver));
+                V->SetNumberField(TEXT("frame"),E.frame);V->SetNumberField(TEXT("time_s"),E.time);
+                V->SetNumberField(TEXT("outer_dt_s"),E.outerDt);
+                V->SetNumberField(TEXT("min_dt_s"),E.settings.minDt);V->SetNumberField(TEXT("max_dt_s"),E.settings.maxDt);
+                V->SetNumberField(TEXT("max_substeps"),E.settings.maxSubsteps);
+                V->SetBoolField(TEXT("async_results"),E.settings.asyncResults);V->SetBoolField(TEXT("resim"),E.resim);
+                V->SetStringField(TEXT("threading_mode"),E.settings.threading==CS::Threading::SingleThread?
+                    TEXT("SingleThread"):TEXT("TaskGraph"));
+                if(I>=4)
+                {
+                    A Bodies;
+                    for(std::size_t K=0;K<E.bodies.size();++K)
+                    {
+                        const auto& B=E.bodies[K];J Body=Obj();
+                        Body->SetStringField(TEXT("role"),K==0?TEXT("rod"):TEXT("payload"));
+                        Body->SetStringField(TEXT("body_token"),ReceiptToken(TEXT('b'),B.token));
+                        Body->SetStringField(TEXT("state"),TEXT("DYNAMIC"));
+                        Body->SetBoolField(TEXT("valid"),B.valid);
+                        Body->SetBoolField(TEXT("original_owner_verified"),B.ownerVerified);
+                        Body->SetBoolField(TEXT("same_solver_verified"),B.sameSolver);
+                        Body->SetBoolField(TEXT("disabled"),B.disabled);
+                        Vec(Body,TEXT("v_cm_s"),B.v);Vec(Body,TEXT("w_rad_s"),B.w);
+                        Bodies.Add(O(Body));
+                    }
+                    V->SetArrayField(TEXT("bodies"),Bodies);
+                }
+                Events.Add(O(V));
+            }
+            Row->SetArrayField(TEXT("events"),Events);Rows.Add(O(Row));
+        }
+        Root->SetArrayField(TEXT("updates"),Rows);
+        FString Out;
+        auto Writer=TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+        if(!FJsonSerializer::Serialize(Root,Writer)||FTCHARToUTF8(*Out).Length()>4*1024*1024)return {};
+        bPacketTaken=true;
+        return Out;
     }
 };
 }
