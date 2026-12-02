@@ -1,5 +1,13 @@
 # Tester — active checkpoint / Tester 02
 Tester: PWG v3 — Tester 02
+State: B029_TERMINAL_FAIL_RESTORED / B030_JOINT_BUILD_PREFLIGHT
+B029 terminal R03 result4a705d21cfe3c366bbc8cef680a89b360e916eca verified. CP88 B027 native and B028 NP3 PASS; actual attached host18492/client8 both exit0, agreement/finalized52/tx1 digest+ACK PASS, host2714 commits,87 solver/present, zero observed NP5 save/load/refusal, zero client deserialize/receipt/align/predict. H01 FAIL, H02 host partial, H03 NOT_RUN, H04 shutdown only. Independent review5492 exit0 hashfe789279b6f841cd8ad91cb8c045dc9656ee070648e46f3cfd775cc1d5230823; actual supervisor5200 exit2 full restore PASS protectedc4d85f666b429ce5ea97d21cb9327de44896507df8571aa4de05651f4020a82b final census EMPTY. No unchanged retry.
+B030 J01 next exact M0 joint da80ae422ae2cf9787bcbd286dfb0e9ac333de73 manifestbf2819bbb4df4b041cb1d1b4efd548636fba7399. Existing isolated source GP020/20261202-TESTER02-M0JointPrep. Targeted receiver three exact blobs (joint_receipt fd0bd8964b99540add0ca129e63425a6b8a073b1, measurement_receipt e37b13c048931eeb53d6553eb0dd9ff4ce89c9f7, test_joint_receipt af1684443ca40c5ad5ad1290596eabd19e76606c). New tester wrappers prepared after correcting offline occurrence mismatch11692; session20252 exit0, joint_batch SHA25649c8aab8a89806083410706c1dc1f659ae6cda4de33de44327849c64ff1e0785, run_joint b9e7eb47a96d49462dcf43836280bbe30e3b002766b06134c8c04d75ace74174. Only positive and swapped, no RIG flag, exact new DLL/13-file verification and old archives preserved. J01 fresh build preflight; after actual success J02 targeted runtime only. CLOCKRIG CB01 conditional on J01 PASS. No routine consent or new scope.
+
+---
+
+# Tester — active checkpoint / Tester 02
+Tester: PWG v3 — Tester 02
 State: B029_NP5_SUPERVISOR_RUNNING / EXCLUSIVE_TESTER_SLOT
 User requested current queue; standing execution performed exact ready R03 B01/B02/B03, not just status. Main at end7d0c206c4a590f07f6d3bc835887948e62b8549b archives Astra report only; DEC-024 and scope unchanged. New GP040 local code a4e3ff0abde88d5cbe054d5e79adabb6713582f2 NOT_PUBLISHED, owner reported native link PASS and synthetic OwnedPoseLifecycle1/1 plus 41 runtime/35 field/45 ticket portable checks; archive expressly not independent Tester evidence. Old B025 diagnostic refers to published98d7965 only; no new GP040 queued request, no repeat/one-time authorization extension. See main Docs/Stages/GP-040/README.md. 
 ## R03 exact partial receipt (keep request OPEN, no repeat accepted scopes)
