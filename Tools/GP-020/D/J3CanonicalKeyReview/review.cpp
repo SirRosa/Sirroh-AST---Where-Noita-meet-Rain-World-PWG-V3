@@ -77,7 +77,7 @@ int main(){try{
     worst.push_back(1999);check("129th row denied before allocation",!kr::packIDs(worst,2000)&&!kr::readIDs(*max,129,2000));
     // Not a complete active RIG packet. Remaining fields still need a
     // separate exact supported descriptor and dynamic-state budget.
-    constexpr auto legacy=128*wire::SegmentBytes,projected=128*8;
+    constexpr size_t legacy=128*wire::SegmentBytes,projected=128*8;
     static_assert(legacy==6784&&projected==1024);
     std::cout<<"CP92_CANONICAL_BUDGET initial_runs="<<old->rows.size()<<" successor_runs="<<next->rows.size()
              <<" old_id="<<(*keys)[oldI]<<" successor_id="<<(*newKeys)[newI]
