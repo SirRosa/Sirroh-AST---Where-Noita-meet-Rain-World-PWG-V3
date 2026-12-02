@@ -1,0 +1,23 @@
+# GP-020-RIG-2 — CP01 (2026-12-02)
+
+## Authority and ownership
+DEC-024 common/section 4 at main 7d14f80bbe345b5de126a27478640289a3779352, current AGENTS/ASTRA and DEC-023 apply. Successor owns work/gp-020-rig; initial head 5e835e211e55fa4b5f459170bb86e51b59146e95 preserved. Only accepted native RIG source 29082839da672ab011b15d704e56eaeb4b4a712b; rejected experimental f63b6d6b6886cc6f71d3472b127d0c2c026e1287 untouched. D9 remains sole shared physics integrator; PENDULUM-2 owns shared diagnostics. No local slots used, no production or local asset changes.
+
+## R02 fixture — direct coordination with PENDULUM-2 / GP-024
+B023/B024 neutral fixture enumerated zero original pawns; no valid RIG physics capture. User reported absent light/background. Do not rerun this accepted failure unchanged.
+Reviewed predecessor GP024-RIG-M0-FixtureR02.md and manifest; four shared preimages verified against peer 835aea561db45978d41621aa3438b1fe85d1f07f. PENDULUM-2 integrated all four exact outputs in d3c5279f4ab87cbdb9ba1904f373d0791884b937:
+- header d5d827373577948609e92f643da14b613049c175
+- CPP 28754edf9cda61e5891bc86e1fc2a43e40a3ea56
+- receipt cdd988d510d0453973099d2ca4314db3f8d3dab3
+- test d3bf0829b4cb5ac78b051a7d0eca9de97de85fb5.
+All verified by exact GitHub reads, matching reviewed RIG output. Peer run 46786464114: Linux 143137588353 and Windows 143137588882 actual logs 41/41 each. Native build/runtime NOT_RUN for this integrated candidate.
+
+GP-024 technical disposition requested: review ONLY the fresh disposable fixture at /Game/__PWGv3_Tester02_RIG_M0_R02/L_RigNativeReference, natural GameMode startup of original BP_SirrohCharacter_C, no explicit forced spawn/restart/input, test-only lighting/camera/backdrop/floor; exact original actor identity and independently observed image plus physical receipt. No changes to existing assets/production, no M1–M3 or active native RIG authorization. Routine compilation consent not requested. PENDULUM-2: retain joint request ownership, avoid duplicate native build; coordinate exact integrated source manifest and supersession only when eligible. At observed queue snapshot existing joint GP-020-PENDULUM-M0JOINT-da80ae422ae2-R02 and D9 R03 pending. RIG does not edit or duplicate either. Once technical fixture review and corresponding shared native candidate are ready, register only RIG M0 fixture test, reusing verified common build if eligible. Previous R02 offline result is not native evidence.
+
+## Recovery support CP01 — direct handoff to D9
+Source commit 0df966f4c86fd6f68f98ac63c136c8560f766a40; only RIG-owned NativeReference/RecoverySupportReview and CI selector changed. Existing World/Session/Coordinator and offset-COM mass transfer reused. planSupportedRecovery is a read-only candidate gate at exact authority stamp/confirmed tick, validates roster/epoch, stance, angular limits, two distinct loaded upward contacts, support/foot point velocities, COM margin/relative velocity, impulse range and caller-provided canonical/foreign clearance on identical stamp excluding only supplied rig keys. No mutation, second clock or solver. No admission; D9 must supply authentic complete topology/identity and atomic authoritative handoff. Previous-manifold normal impulse is an estimate, not a new force sample or completed-substep receipt. No actual terrain clearance proof: callback in fixture tests is synthetic.
+Exact CI 46787069999 SUCCESS: Linux job 143139732369 and Windows 143139732344 actual logs each 10/10, CTest 1/1. Tick12, previous-manifold impulse estimate 0.817497 Ns, COM margin 39.9999 cm on each OS. Actual pinned Box2D contacts, synthetic two-rectangle geometry and policy; not original character, UE, full RIG, MP, or gameplay acceptance. All prior test jobs skipped. Negative cases cover unsupported foot, authority/stamp/confirmation, stance, mass, foreign/internal support, insufficient load/margin, clearance denied; world tick/revision/hash invariant. No accepted native tests repeated.
+
+D9 current CP90 f23ae02707819cfe5d2615d0c8d565f7f1bcf5ac / source dd0687ef64e49db00176bda1a0088d26c8e08b8f reviewed; do not import automatically into shared branch or interrupt NP5 R03. Review complete-roster guard, actual field clearance, and confirmed atomic handoff when ready. Conservative two-foot policy is review-only; next independent work: reject hidden fast counter-moving body motions that cancel aggregate COM velocity, evaluate against actual native contacts. Full 23-body active dynamics and recovery remain unproven; obtain M0 receipts before native claims.
+
+Stop: CONTINUE_REQUIRED; no user decision required; local build/runtime slots DENIED and untouched. No new world or restart required for this repository-only checkpoint.
