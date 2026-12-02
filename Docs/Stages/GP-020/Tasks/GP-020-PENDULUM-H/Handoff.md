@@ -114,3 +114,5 @@ Keep all full integrated gates unaccepted until actual scope passes.
 | F09 | Scoped native build/runtime restore evidence B013/B020/B022/B027/B029/B032 actual Tester; no production merge or full asset compatibility acceptance. |
 | P01 | Original separate native reference, no substitute by H. |
 No aggregate percentages; latest actual source/CI/raw evidence in existing reports. Next concrete dependency B033/B034 actual runtime evidence, while H supplies exact reviewed read-only seam to D9. No changed main, shared candidate, queue or local operations. No user decision needed.
+
+- H verified four archived B028/B029 JSON SHA256; replicated Samples count 2 in both roles at all sampled endpoints (pawn IDs1/2), despite BodyCount6 vs10. No wire byte/scheduler conclusion. Details in DEC024-H2-B029-TraceReview.md. B033 actual NP3 smoke PASS 55 deserializations, B034 actual NP5 diagnostic running under Tester; no H slot or queue change. Next actual terminal evidence.
