@@ -31,6 +31,34 @@ def all_events(p):
     for u in p["updates"]:
         yield from u["events"]
 
+
+def force_packet():
+    p=packet()
+    p.update(scene_hooks_detached=True,solver_delegates_detached=True,callback_destroyed=True,recorded_updates=3,
+             force_contact_schema=FORCE_SCHEMA,contact_absence_proven=False,force_writer_closure_proven=False,force_contact_witness=[])
+    for u in p["updates"]:
+        f=u["events"][0]["frame"]
+        def inputs(phase):
+            out=[]
+            for role in ROLES:
+                x={"role":role,"valid":True,"frame":f,"phase":phase,"body_token":EXPECTED["body_tokens"][role],
+                   **{k:[0,0,0] for k in INPUT_VECS},**{k:0. for k in INPUT_NUMS},**{k:False for k in INPUT_BOOLS}}
+                if phase=="POST_INTEGRATE":x.update(saved_pre_v_cm_s=[0,0,0],saved_pre_w_rad_s=[0,0,0])
+                out.append(x)
+            return out
+        def slots():
+            return {**{k:0 for k in LIST_COUNTS},"max_target_raw_component":0.,"overflow":False,"complete_view":True}
+        ordinary=slots();ccd=slots()
+        if u["sequence"]==2:
+            ordinary.update(expected_slots=1,visited_slots=1,rod_payload=1,enabled_target_entries=1,active_target_points=1,max_target_raw_component=1.)
+            ccd.update(expected_slots=1,visited_slots=1,rod_payload=1,enabled_target_entries=1,active_target_points=1,max_target_raw_component=1.)
+        p["force_contact_witness"].append({"sequence":u["sequence"],"frame":f,"pre_integrate":inputs("PRE_INTEGRATE"),"post_integrate":inputs("POST_INTEGRATE"),
+             "post_solve":{"original_pins_verified":True,"complete_views":True,"isolation_proven":False,"frame":f,"allocator_epoch":f,"ordinary":ordinary,"ccd":ccd}})
+    return p
+def force_run(p):
+    raw=json.dumps(p).encode("utf-8")
+    return validate_native_packet(raw,EXPECTED,3,hashlib.sha256(raw).hexdigest(),require_force_contact=True)
+
 class TestCompletedStep(unittest.TestCase):
     def test_exact_completed_intervals(self):
         r=run(packet())
@@ -165,4 +193,50 @@ class TestCompletedStep(unittest.TestCase):
         with self.assertRaises(ValueError):native(p,target=2)
         q=copy.deepcopy(p);q["updates"].pop()
         with self.assertRaises(ValueError):native(q)
+
+    def test_force_witness_window_and_partial_evidence(self):
+        p=force_packet()
+        r=force_run(p)["forceContactWitness"]
+        self.assertEqual(r["validInputRows"],12)
+        self.assertEqual(r["completePostSolveViews"],3)
+        self.assertEqual(r["targetCandidateUpdates"],1)
+        self.assertFalse(r["contactAbsenceProven"]);self.assertFalse(r["admission"])
+        p["force_contact_witness"][0]["pre_integrate"][0]={"role":"rod","valid":False}
+        p["force_contact_witness"][1]["post_solve"]={"original_pins_verified":False,"complete_views":False,"isolation_proven":False}
+        r=force_run(p)["forceContactWitness"]
+        self.assertEqual(r["missingInputRows"],1);self.assertEqual(r["incompletePostSolveViews"],1)
+    def test_force_witness_association_and_missing_sidecar(self):
+        for k,v in (("sequence",1),("frame",11)):
+            p=force_packet();p["force_contact_witness"][0][k]=v
+            with self.assertRaises(ValueError):force_run(p)
+        p=force_packet();p["force_contact_witness"].pop()
+        with self.assertRaises(ValueError):force_run(p)
+        p=force_packet()
+        for k in ("force_contact_schema","force_contact_witness","contact_absence_proven","force_writer_closure_proven"):p.pop(k)
+        with self.assertRaises(ValueError):force_run(p)
+    def test_force_witness_body_order_frame_and_fake_zero(self):
+        p=force_packet();p["force_contact_witness"][0]["pre_integrate"].reverse()
+        with self.assertRaises(ValueError):force_run(p)
+        for k,v in (("frame",11),("body_token","another"),("phase","POST_INTEGRATE"),("valid",False),("linear_drag",True)):
+            p=force_packet();p["force_contact_witness"][0]["pre_integrate"][0][k]=v
+            with self.assertRaises(ValueError):force_run(p)
+        p=force_packet();p["force_contact_witness"][0]["post_integrate"][0].pop("saved_pre_v_cm_s")
+        with self.assertRaises(ValueError):force_run(p)
+    def test_force_witness_contact_roster_and_bounds(self):
+        for k,v in (("visited_slots",1),("null_slots",1),("enabled_target_entries",1),("active_target_points",1),("max_target_raw_component",1),("complete_view",False)):
+            p=force_packet();p["force_contact_witness"][0]["post_solve"]["ordinary"][k]=v
+            with self.assertRaises(ValueError):force_run(p)
+        p=force_packet();c=p["force_contact_witness"][0]["post_solve"];c["ordinary"].update(expected_slots=4097,overflow=True,complete_view=False);c["complete_views"]=False
+        self.assertEqual(force_run(p)["forceContactWitness"]["incompletePostSolveViews"],1)
+        p=force_packet();c=p["force_contact_witness"][0]["post_solve"];c["ordinary"].update(expected_slots=1,visited_slots=1,null_slots=1,complete_view=False);c["complete_views"]=False
+        self.assertEqual(force_run(p)["forceContactWitness"]["incompletePostSolveViews"],1)
+    def test_force_witness_no_false_isolation_or_writer_closure(self):
+        for k in ("contact_absence_proven","force_writer_closure_proven"):
+            p=force_packet();p[k]=True
+            with self.assertRaises(ValueError):force_run(p)
+        p=force_packet();p["force_contact_witness"][0]["post_solve"]["isolation_proven"]=True
+        with self.assertRaises(ValueError):force_run(p)
+        p=force_packet();p["force_contact_witness"][0]["post_integrate"][0]["saved_pre_v_cm_s"]=[999,0,0]
+        self.assertEqual(force_run(p)["forceContactWitness"]["savedPreVelocityMismatchRows"],1)
+
 if __name__=="__main__":unittest.main(verbosity=2)

@@ -145,7 +145,7 @@ def validate(raw,expected):
             "nativeAttestationVerified":False,"forceFreeProven":False,"isolationProven":False,
             "calibratedDamping":None,"admission":False}
 
-def validate_native_packet(raw, expected, target, expected_sha256):
+def validate_native_packet(raw, expected, target, expected_sha256, *, require_force_contact=False):
     """Check a detached native-format packet against a separately obtained
     target and raw evidence hash. This checks packet consistency, NOT
     authenticity of the native callbacks or independent runtime evidence.
@@ -163,4 +163,93 @@ def validate_native_packet(raw, expected, target, expected_sha256):
     require(result["completedIntervals"]==target,"truncated or excessive native segment")
     result["nativePacketConsistencyChecked"]=True
     result["rawSha256"]=expected_sha256
+    keys=("force_contact_schema","force_contact_witness","contact_absence_proven","force_writer_closure_proven")
+    if require_force_contact or any(k in p for k in keys):
+        result["forceContactWitness"]=validate_force_contact(p,expected,result["samples"])
     return result
+
+# Optional only for older clock-only receipts. A new integrated native
+# candidate must call validate_native_packet(..., require_force_contact=True).
+# A structurally valid raw witness remains partial evidence, not force-free
+# admission. An incomplete view is represented as incomplete, never zeros.
+FORCE_SCHEMA="GP020.ForceContactWitness.v1"
+INPUT_VECS=("v_cm_s","w_rad_s","acceleration_cm_s2","angular_acceleration_rad_s2",
+            "linear_impulse_velocity_cm_s","angular_impulse_velocity_rad_s")
+INPUT_NUMS=("linear_drag","angular_drag","max_linear_speed_sq","max_angular_speed_sq")
+INPUT_BOOLS=("gravity_enabled","gyro_enabled")
+LIST_COUNTS=("expected_slots","visited_slots","null_slots","invalid_slots","rod_foreign",
+             "payload_foreign","rod_payload","other","enabled_target_entries","active_target_points")
+
+def witness_inputs(rows,phase,frame,ids):
+    require(type(rows) is list and len(rows)==2,"force input pair count")
+    for role,x in zip(ROLES,rows):
+        require(type(x) is dict and x.get("role")==role and type(x.get("valid")) is bool,"force input identity")
+        if not x["valid"]:
+            require(set(x)=={"role","valid"},"invalid input must not fabricate fields")
+            continue
+        extra=("saved_pre_v_cm_s","saved_pre_w_rad_s") if phase=="POST_INTEGRATE" else ()
+        keys={"role","valid","body_token","frame","phase",*INPUT_VECS,*INPUT_NUMS,*INPUT_BOOLS,*extra}
+        require(set(x)==keys and x.get("body_token")==ids[role] and integer(x.get("frame"))
+                and x["frame"]==frame and x.get("phase")==phase,"wrong input phase/frame/identity")
+        require(all(vector(x[k]) for k in (*INPUT_VECS,*extra)),"force input vector")
+        require(all(finite(x[k]) for k in INPUT_NUMS) and all(type(x[k]) is bool for k in INPUT_BOOLS),"force input scalar")
+    return rows
+
+def witness_list(x):
+    require(type(x) is dict and set(x)=={*LIST_COUNTS,"max_target_raw_component","overflow","complete_view"},"contact view fields")
+    require(all(integer(x[k]) for k in LIST_COUNTS) and type(x["overflow"]) is bool and type(x["complete_view"]) is bool,"contact view counts")
+    expected=x["expected_slots"];visited=x["visited_slots"]
+    require(visited<=min(expected,4096),"contact slot cap")
+    if expected>4096:
+        require(x["overflow"] and visited==0,"oversize view must not scan prefix")
+    if not x["overflow"]:
+        require(visited==expected,"incomplete scan without overflow")
+    target=x["rod_foreign"]+x["payload_foreign"]+x["rod_payload"]
+    require(target+x["other"]+x["null_slots"]+x["invalid_slots"]==visited,"contact roster accounting")
+    require(x["enabled_target_entries"]<=target and x["active_target_points"]<=64*x["enabled_target_entries"],"contact active points accounting")
+    raw=x["max_target_raw_component"]
+    require(finite(raw) and raw>=0 and (target>0 or raw==0),"contact raw maximum")
+    complete=not x["overflow"] and visited==expected and x["null_slots"]==0 and x["invalid_slots"]==0
+    require(x["complete_view"] is complete,"misclaimed complete contact view")
+    return complete,target
+
+def validate_force_contact(p,expected,samples):
+    require(p.get("force_contact_schema")==FORCE_SCHEMA and p.get("contact_absence_proven") is False
+            and p.get("force_writer_closure_proven") is False,"force/contact scope")
+    rows=p.get("force_contact_witness")
+    require(type(rows) is list and len(rows)==len(samples),"force/contact must cover exact clock window")
+    stats={"observedUpdates":len(rows),"validInputRows":0,"missingInputRows":0,
+           "completePostSolveViews":0,"incompletePostSolveViews":0,
+           "targetCandidateUpdates":0,"savedPreVelocityMismatchRows":0,
+           "contactAbsenceProven":False,"forceWriterClosureProven":False,
+           "forceFreeProven":False,"admission":False,"nativeAttestationVerified":False}
+    for row,sample in zip(rows,samples):
+        frame=sample["startFrame"]
+        require(type(row) is dict and set(row)=={"sequence","frame","pre_integrate","post_integrate","post_solve"}
+                and integer(row.get("sequence")) and row["sequence"]==sample["sequence"]
+                and integer(row.get("frame")) and row["frame"]==frame,"force/contact clock association")
+        pre=witness_inputs(row["pre_integrate"],"PRE_INTEGRATE",frame,expected["body_tokens"])
+        post=witness_inputs(row["post_integrate"],"POST_INTEGRATE",frame,expected["body_tokens"])
+        for x,y in zip(pre,post):
+            stats["validInputRows"]+=int(x["valid"])+int(y["valid"])
+            stats["missingInputRows"]+=int(not x["valid"])+int(not y["valid"])
+            if x["valid"] and y["valid"] and (x["v_cm_s"]!=y["saved_pre_v_cm_s"] or x["w_rad_s"]!=y["saved_pre_w_rad_s"]):
+                stats["savedPreVelocityMismatchRows"]+=1
+        c=row["post_solve"]
+        require(type(c) is dict and type(c.get("original_pins_verified")) is bool and type(c.get("complete_views")) is bool
+                and c.get("isolation_proven") is False,"postsolve witness scope")
+        if not c["original_pins_verified"]:
+            require(set(c)=={"original_pins_verified","complete_views","isolation_proven"} and c["complete_views"] is False,
+                    "unbound contact view must not fabricate fields")
+            stats["incompletePostSolveViews"]+=1
+            continue
+        require(set(c)=={"original_pins_verified","complete_views","isolation_proven","frame","allocator_epoch","ordinary","ccd"}
+                and integer(c.get("frame")) and c["frame"]==frame and integer(c.get("allocator_epoch")),"postsolve clock association")
+        ca,ta=witness_list(c["ordinary"]);cb,tb=witness_list(c["ccd"])
+        require(c["complete_views"] is (ca and cb),"postsolve completeness mismatch")
+        stats["completePostSolveViews"]+=int(ca and cb)
+        stats["incompletePostSolveViews"]+=int(not(ca and cb))
+        # Count updates, never add raw impulse magnitudes or deduplicate by
+        # guess across the two allocator views.
+        stats["targetCandidateUpdates"]+=int(bool(ta or tb))
+    return stats
