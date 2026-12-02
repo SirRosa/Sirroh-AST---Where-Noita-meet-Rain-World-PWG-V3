@@ -1,0 +1,22 @@
+name: GP-020 isolated Box2D drag transfer review
+on:
+  push:
+    branches: [work/gp-020-pendulum]
+    paths:
+      - 'Tools/GP-020/D/NativePendulumReview/DragTransferReview/**'
+      - '.github/workflows/gp-020-drag-transfer.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tools/GP-020/D/NativePendulumReview/DragTransferReview -B drag-transfer-build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build drag-transfer-build --config Release --target drag_transfer --parallel 2
+      - run: ctest --test-dir drag-transfer-build -C Release -V
