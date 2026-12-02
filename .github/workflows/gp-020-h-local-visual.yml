@@ -1,0 +1,42 @@
+name: GP-020 H CP91 presentation consumer
+on:
+  push:
+    branches: [work/gp-020-pendulum-hybrid]
+    paths: ['Tools/GP-020/D/HybridPendulum/LocalVisualReview/**', '.github/workflows/gp-020-h-local-visual.yml']
+permissions:
+  contents: read
+jobs:
+  visual:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6aac8003af66e38e110267cede2b863597cc24cb
+          path: d9-input
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-input
+          sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: python Tools/GP-020/D/HybridPendulum/LocalVisualReview/prepare.py d9-input visual-generated h-input/Tools/GP-020/D/HybridPendulum rig-input
+      - run: cmake -S Tools/GP-020/D/HybridPendulum/LocalVisualReview/ -B visual-build -DCMAKE_BUILD_TYPE=Debug "-DD9_ROOT=${{ github.workspace }}/d9-input" "-DD9_GENERATED=${{ github.workspace }}/visual-generated" "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build visual-build --config Debug --target h_local_visual --parallel 2
+      - run: ctest --test-dir visual-build -C Debug -V --output-on-failure
