@@ -23,13 +23,14 @@ struct FPin
     Chaos::FConstPhysicsObjectHandle Object = nullptr;
     TSharedPtr<FProxyTimestampBase, ESPMode::ThreadSafe> Incarnation;
     uint64 Token = 0;
+    bool OwnerValidated = false; // only set after independent locked GT BI/owner validation
 };
 
 CS::Body ReadBodyPT(Solver& S, const FPin& Pin)
 {
     CS::Body Out;
     if (Pin.Index.Idx < 0 || !Pin.Address || !Pin.Object ||
-        !Pin.Incarnation.IsValid() || !Pin.Token) return Out;
+        !Pin.Incarnation.IsValid() || !Pin.Token || !Pin.OwnerValidated) return Out;
     // Resolve through the solver's CURRENT PT table, never the saved address.
     auto* Live = S.GetParticleProxy_PT(Pin.Index);
     if (!Live || Live != Pin.Address || Live->GetSolverBase() != &S ||
@@ -48,7 +49,7 @@ CS::Body ReadBodyPT(Solver& S, const FPin& Pin)
     Out.valid = true;
     // Only the future validated GT owner may produce FPin. This probe cannot
     // be used as evidence that owner validation is already implemented.
-    Out.ownerVerified = true;
+    Out.ownerVerified = Pin.OwnerValidated;
     Out.sameSolver = true;
     Out.disabled = false;
     Out.v = {double(V.X), double(V.Y), double(V.Z)};
