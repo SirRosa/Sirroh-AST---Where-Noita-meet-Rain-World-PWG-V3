@@ -1,0 +1,338 @@
+{
+  "package": "GP-030-C DEC-021 independent CP112 FeatureKey resolver review",
+  "status": "RECOMMEND_ACCEPTED_OFFLINE_SCOPED",
+  "decision": "48c88aa28e9f633163f5aa58942d3e13c12561e3",
+  "state_main": "ed321aa55d46a6105e23b8dee7f37252188395b4",
+  "branch": "work/gp-030-c-traversal",
+  "accepted_base": "26bfdb8505f0982518a39d5be0e272e87b7102b2",
+  "tested": "22f07110222ddf50beb6e660facb9b0446d59a3a",
+  "source_delta": [
+    {
+      "path": ".github/workflows/gp-030-c-resolver-review.yml",
+      "blob": "0759462eb24e91aa36108764b8fee5f6a7b83060",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Docs/Stages/GP-030/Tasks/GP-030-C/DEC021-Checkpoint.md",
+      "blob": "62bedbd257b4c25d8e80298f15be58c36d9458c2",
+      "base": null,
+      "D10": null,
+      "role": "checkpoint"
+    },
+    {
+      "path": "Tools/GP-030/ResolverReview/CMakeLists.txt",
+      "blob": "9502280a5f0583907ef872fdb2ae73cacf1dd5cd",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Tools/GP-030/ResolverReview/Review.cpp",
+      "blob": "a8431c2ac4bbaa7f7b66d1648868bbd9f6d7a7ce",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    }
+  ],
+  "accepted_query": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Traversal/Query.h",
+    "blob": "941770ae0bf7aec5f451c94a5d976351bf3e4fd7",
+    "unchanged": true
+  },
+  "dependencies": {
+    "D10": {
+      "handoff": "98c3d92c50b215295cf3d06f27e8924ecfd217b1",
+      "commit": "63d7750d2a00687200dd8ebdb2ddb1406d7e359e",
+      "checkout": "immutable pin; only prepare.py generates 3 headers in disposable CI checkout; original source is not modified",
+      "prior_DEC020_raw_pins": [
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+          "blob": "edafc52a26a67973659260b5f16e57c9fd70f700"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+          "blob": "118fbd8bf084725a0a269824c98791d9a7859ffd"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+          "blob": "d70d69b29695a727428433d492af2f8382b142f2"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+          "blob": "f4d49f3dd08501150346b464e72cfcd4a1653a0c"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+          "blob": "6357906eb5ac634d08b7764085a23b58b12c7d56"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+          "blob": "d218b9f825fb5700bdf8a4736c0005681cbabaa8"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+          "blob": "74a49f121d1135d9d2a2a9eeb52f74be0d5e079f"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+          "blob": "f024f41f001e7eefe8952897341bcd514d79da0f"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+          "blob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+          "blob": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+          "blob": "69ac76989b2004ba9ceaa7514469b292c2b13a7e"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+          "blob": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h",
+          "blob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+          "blob": "7f97d2bddae5d247cd6103cf90c1532acd2702f0"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+          "blob": "f38e211600fa17e65adce4d501ecc03a418305dd"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+          "blob": "e789210f2b754d761ef42f6610469de4866b68f6"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+          "blob": "b2204a70a3189b7d838d3bf5875656f33db08266"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+          "blob": "4bd38522c8f00e40732d268c07995bf4d49e3ec9"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+          "blob": "9b0d98aa761f35c88335aefd02edf619480f5447"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+          "blob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+          "blob": "54c02007024268e498cb5592a1d33963e6705021"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+          "blob": "aebccb0917920bc0cdf05348b1986a609c9a8948"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+          "blob": "d9fe68feb7aafe20507c9de3b87f222eb779739a"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+          "blob": "1da2c383171118dc405dfc582b94ff1b37d99c48"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+          "blob": "87f1598b19d7b5879f5ed8ded29f68e150f81ca6"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+          "blob": "d44a3745c619abbeff4564d89eb92285a329d12d"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h",
+          "blob": "88173be8dbb111eedabe81ca1ebbb930755b5597"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+          "blob": "e3449a183ad4411b7e37828051a929cd616fcafb"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+          "blob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+          "blob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+          "blob": "b5347504fe72365409ced8f15bceb8499b2fe693"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+          "blob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f"
+        },
+        {
+          "path": "Tools/GP-020/D/J3Followthrough/fixture.h",
+          "blob": "81a0c9c0e422783cb959f2f1f12af4563d183506"
+        }
+      ],
+      "review_sources": [
+        {
+          "path": "Tools/GP-020/D/J3ClientFeatureResolver/prepare.py",
+          "blob": "dc546a7edb96b3479c15b8e941705f93fa26c67a"
+        },
+        {
+          "path": "Tools/GP-020/D/J3ClientFeatureResolver/resolver.cpp",
+          "blob": "ea43fec023691110af1c3d270005b17c262ffeec"
+        },
+        {
+          "path": "Tools/GP-020/D/J3ClientFeatureResolver/CMakeLists.txt",
+          "blob": "591a810122a7f4d49eb40d4c3470c21fac8b8fe8"
+        }
+      ],
+      "generated_overlay": [
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+          "preimage": "d218b9f825fb5700bdf8a4736c0005681cbabaa8",
+          "generated": "e223c1bf5b7207f6c6a7d305ab108f9c47d98eab",
+          "raw_R07": "d218b9f825fb5700bdf8a4736c0005681cbabaa8",
+          "compiled_portable": true
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+          "preimage": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf",
+          "generated": "065f34c228c6d16a062866ad0efd38a3c936b2a6",
+          "raw_R07": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf",
+          "compiled_portable": true
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+          "preimage": "69ac76989b2004ba9ceaa7514469b292c2b13a7e",
+          "generated": "0be1f3f0a10bd37aad4bc1989e665b58133c887a",
+          "raw_R07": "69ac76989b2004ba9ceaa7514469b292c2b13a7e",
+          "compiled_portable": false
+        }
+      ]
+    },
+    "box2d": {
+      "repo": "https://github.com/erincatto/box2d.git",
+      "commit": "178495ba35695aefe9c321e569d2277f06db3b90"
+    },
+    "raw_R07": {
+      "commit": "2643baa7c19a470693897587b06e9df663c76054",
+      "matching_preimages": 3,
+      "generated_attached_profile_reconciliation": "NOT_RUN"
+    }
+  },
+  "ci": {
+    "run": 47099482884,
+    "conclusion": "success",
+    "previous_run": {
+      "run": 47099333245,
+      "windows": "failed before compilation on raw hash (checkout line endings); corrected CI checkout config, not resolver or probe logic",
+      "ubuntu": "61/61 PASS"
+    },
+    "jobs": [
+      {
+        "job": 144229150164,
+        "name": "review (ubuntu-24.04)",
+        "checks": 61,
+        "ctest": "1/1",
+        "conclusion": "success",
+        "sanitizers": "ASan/UBSan",
+        "oracle_runs": {
+          "original": 4,
+          "permuted_fresh": 4
+        },
+        "proof": "original job logs exact source and overlay hashes, C_DEC021_REVIEW 61/61 PASS"
+      },
+      {
+        "job": 144229150730,
+        "name": "review (windows-2022)",
+        "checks": 61,
+        "ctest": "1/1",
+        "conclusion": "success",
+        "sanitizers": "none",
+        "oracle_runs": {
+          "original": 4,
+          "permuted_fresh": 4
+        },
+        "proof": "original job logs exact source and overlay hashes, C_DEC021_REVIEW 61/61 PASS"
+      }
+    ],
+    "case_labels": [
+      "setup authority",
+      "setup packet",
+      "setup snapshot",
+      "setup multiple distinct segments",
+      "permuted fresh seed is wire-valid, not a permitted live ID transition",
+      "setup real local replica CAS",
+      "independent local field",
+      "query current exact candidate",
+      "query full descriptor",
+      "adapter current pending presentation = GatePending, both phases",
+      "foreign lease while pending = OwnerRejected",
+      "bad identity while pending rejects, not pending",
+      "adapter presentation alone remains pending NP",
+      "setup portable NP alignment",
+      "selected ID differs from host ID and matches full oracle",
+      "actual Query consumer GeometryOnly start/continuation",
+      "oracle independent native witness constructed",
+      "oracle independent local closure",
+      "permuted fresh replica exact full descriptor",
+      "permuted fresh replica exact full descriptor",
+      "permuted fresh replica exact full descriptor",
+      "permuted fresh replica exact full descriptor",
+      "oracle complete contour/segment bijection",
+      "setup original fresh replica",
+      "oracle independent native witness constructed",
+      "oracle independent local closure",
+      "original replica exact full descriptor",
+      "original replica exact full descriptor",
+      "original replica exact full descriptor",
+      "original replica exact full descriptor",
+      "oracle complete contour/segment bijection",
+      "setup closure for controlled negatives",
+      "closure selection independent of iteration order; wire rejects unsorted IDs",
+      "wrong ghostBefore = OwnerRejected",
+      "wrong ghostAfter = OwnerRejected",
+      "wrong direction = OwnerRejected",
+      "wrong endpoint = OwnerRejected",
+      "missing key ready = OwnerRejected",
+      "incorrect halo refused by actual field owner",
+      "ready stale/foreign bound = OwnerRejected",
+      "setup exact selected segment",
+      "ambiguous duplicate full shape rejected by closure/admission",
+      "wire-valid wrong ghost shape rejected by closure/admission",
+      "wire-valid wrong friction rejected by closure/admission",
+      "wire-valid wrong sidedness rejected by closure/admission",
+      "zero selected ID refused by closure and wire validator",
+      "wrong epoch selected ID refused by closure and wire validator",
+      "duplicate app key cannot be admitted by wire/native seed validator",
+      "unknown native ID fails real binding API (separate witness)",
+      "setup normal old query",
+      "setup real seam cut",
+      "setup successor receipt",
+      "setup successor data",
+      "new authority before local geometry = GatePending",
+      "setup successor CAS",
+      "removed feature = LostHandle before callback even while pending",
+      "setup new distinct query",
+      "old lease after CAS = OwnerRejected, not pending",
+      "setup successor alignment",
+      "successor new exact query GeometryOnly",
+      "ready wrong roster actual owner rejection"
+    ]
+  },
+  "scope": {
+    "DEC020": "SUPPORT_LOSS and GEOMETRY_NP_GATE PASS_OFFLINE_SCOPED preserved; Query.h untouched; only minimal new consumer state witnesses",
+    "positive": "actual resolver + Query.validateGameplay = GeometryOnly on ready current lease",
+    "negative": "actual owner rejects wrong full descriptor/feature/roster/lease; closure/admission rejects duplicate shape and wrong wire-valid shape; wire/native seed validation rejects invalid/duplicate keys; direct private post-admission binding corruption and internal duplicate-feature branch NOT_EXERCISED",
+    "runtime": "NOT_RUN: generated attached-profile R07 reconciliation, native UHT/UBT, actual wrapper/game thread/LatestTx/NP/presentation/AST/MP/abort. No runtime readiness or final F2/F3 acceptance.",
+    "owner": "D10 sole integrator; C independent recommendation only; no production import or shared branch edits"
+  }
+}
