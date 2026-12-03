@@ -1,0 +1,32 @@
+# GP-030-B — DEC024-B / F5 independent acknowledged-head witness
+2026-12-03 | COMPLETE_OFFLINE_SCOPED / FINAL_DELIVERY | technical acceptance pending GP-030.
+
+## Pinned scope and evidence
+Decision 45b9e26de85492b4ad37dbed4701a381023193ea, branch work/gp-030-b-f5, base d055b05a9414684dd728225032790e31dd929825; prior accepted F5 tested 24f86da6c16f88de3f2985e653af4060149fc209, CI 46674284183 unchanged, not rerun. Actual reviewed F5Journal.h cf72867b70d662b0dcb64ff34d4fd3af33da7bb8 (Recovery, Receipt, recover, append, finishCheckpoint), F5/Tests.cpp 88cda46222fa26d1adb6c4d10ff5cd92e5b7dbdd, F5/Run.py df710bbdfb5b6b60964c82c43eca7240aace0e33; blobs unchanged. No equivalent F5HeadWitness path on base. Existing recover verifies sequential records from trusted anchor, stops at absent terminal generation; cannot distinguish a valid older prefix from complete deletion of all files for an acknowledged suffix. Existing Receipt contains tx, record/root digests and ledger but no independently durable acknowledged head or tick/identity/provenance. Current Recovery contains final root, ledger, lastRecord, tail, needsManifest and highestRequest, not the per-tx verified prefix proof. No inference of actual prior corruption.
+
+Early checkpoint and exact tested SHA: 96a31a0d9ee54de3efff5f6c59e8b987f3857aec. CI [47170609503](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/actions/runs/47170609503) completed SUCCESS, Ubuntu job 144482620078 and Windows job 144482619573 completed SUCCESS, both logs independently read: 8/8 named tests, OK; Python 3.12, stdlib unittest only, no C++ build or F5 old matrix. Tested source delta, all new paths:
+- Tools/GP-030/F5HeadWitness/review.py — c8fa61498ee203d95dea08d6ef0422af920f3cbc
+- Tools/GP-030/F5HeadWitness/test_review.py — 3757d25f746c738c973274a026574a9ca5cad269
+- .github/workflows/gp-030-f5-head-witness.yml — 5249b17aa87df112d918b8299a09c77775ad0e98
+No other source paths changed. This report is the only post-test documentation addition. No integration/merge, D10 write, queue or Tester action, host access, UE, production/test save access, real deletion, new recovery or receipt semantics.
+
+## Data-only contract
+Frozen records hold world, actual combined J3 identityHash (exact configuration and registry), field/domain epoch, tx/tick, record/root SHA256 and cumulative material-7/material-42 ledger, plus explicit provenance (source ID and evidence reference). Scope remains fixed F5 tx cap 8 and initial anchor tx0/no receipt; no new canonical store or wire identity scheme. Witness must be independently supplied and externally verified as CURRENT_TRUSTED (not stale, untrusted, conflicting, missing or same recovery source); provenance strings and enum are not cryptographic proof. Recovery status/provenance similarly comes from trusted verifier, not unchecked local files or client claims. This model checks shape and compares evidence; cannot authenticate, prove independence or freshness, verify actual journal, or create a receipt. A positive match is only a comparison, never admission/repair authorization. An uncommitted tail is separately flagged; it does not advance committed head. Repairable missing terminal manifest is separately flagged and never called a complete acknowledged-head match. Malformed or incomplete evidence fails closed.
+
+| Synthetic test group | Expected disposition (both OS PASS) |
+|---|---|
+| 01 exact complete head / uncommitted tail | MATCH_ACKNOWLEDGED, tail separately flagged |
+| 02 entire acknowledged terminal generation missing; valid tx1/tx0 older prefix | ACKNOWLEDGED_HEAD_LOST, cause unknown |
+| 03 same tx different record/root/tick | FORK |
+| 04 same tx different cumulative ledger | FORK |
+| 05 world/config/registry/field/domain epoch | FOREIGN_IDENTITY |
+| 06 missing/untrusted/stale/conflicting/nonindependent/invalid witness | TRUST_UNAVAILABLE |
+| 07 newer commit with exact verified acknowledged prefix, with/without missing terminal manifest | NEWER_RECONCILIATION_REQUIRED, no rollback/receipt; missing ancestry ANCESTRY_UNAVAILABLE; divergence at acknowledged tx FORK |
+| 08 corrupt/incomplete vs valid commit missing manifest | RECOVERY_CORRUPT / RECOVERY_INCOMPLETE / MANIFEST_REVIEW_REQUIRED |
+
+Newer local head alone cannot prove ancestry: optional bounded tuple of externally verified committed heads tx1..head.tx must be consistent with observed head and exact witness at its tx. Model checks shape/order/tick/ledger monotonicity, not record-chain cryptography. Existing C++ recovery does not export this tuple; absent proof explicitly returns ANCESTRY_UNAVAILABLE. Older head with valid identity and current trusted witness proves acknowledged head absent from recovered result, not cause (deletion, media failure, or fork); same tx differences are conflicting evidence even if both locally valid. All test inputs/digests are synthetic; no fault injected into existing saves.
+
+## Missing integration contract (not implemented)
+Independent trusted last-acknowledged-head source must be provisioned and survive same storage deletion/rollback/failure domain; authenticated exact world/config/registry/epochs and full head tuple, authorized single writer, monotonic durable updates and anti-rollback/freshness proof (not merely a signed old head), independent verification with explicit missing/stale/conflicting status. Define durable ordering: acknowledged external witness must be durably advanced before acknowledgement can escape, with explicit ambiguity/reconciliation when journal commit or witness publication succeeds but CAS/ack is interrupted; no silent rollback of committed data, no speculative new receipt or admission on a newer or conflicting head. Define verified prefix export bound to same recovery evidence, atomic observation/source identity and head, and supported epoch transition policy; no auto-migration. Decide failure/restore policy including external witness unavailable, independently authenticated backups and recovery evidence. These requirements need future reviewed A/D10 integration contract, not implementation here. Native receipt permit, irreversible CAS, UE cold restart/MP rejoin remain NOT_RUN; F5 offline acceptance DEC019 unchanged. No new user decision or native eligibility from this package.
+
+Reason FINAL_DELIVERY: exact DEC024-B data-only comparison, eight new Python test groups and two-OS CI evidence complete; integration deliberately outside scope.
