@@ -1,0 +1,35 @@
+name: GP030 DEC024-A F6 R02 byte accounting Python only
+on:
+  push:
+    branches: [work/gp-030-a]
+    paths:
+      - '.github/workflows/gp030-f6-r02-budget.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  budget:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: abed75cb0eb78367bd1d0430630c96c9b5ddea76
+          path: common-pin
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exact source and immutable read-only pins
+        run: |
+          git rev-parse HEAD
+          python -B Tools/GP-030/F6R02Budget/review.py --verify-common common-pin
+      - name: New Python-only synthetic cases
+        run: python -B -m unittest discover -s Tools/GP-030/F6R02Budget -p test_review.py -v
