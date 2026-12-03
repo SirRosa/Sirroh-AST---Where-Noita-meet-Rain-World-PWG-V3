@@ -1,0 +1,30 @@
+{
+  "schema": "GP020-DEC035-R-CP10A-AGGREGATE-v1",
+  "decision": "a524388fabd85e5711823345798a2148198ebe76",
+  "sourceCommit": "aebc42ed775479a853e400c878c2f431512c5469",
+  "sourceBlobs": {
+    "CoordinatedDriveReview/coordinated_drive.cpp": "80088ae168d66cda7e3e043cbd5384651f2564d5",
+    "CoordinatedDriveReview/CoordinatedDrive32.h": "1113da1e07e0e6c468bb99be67e4474eace4680f",
+    "geometric_support.py": "9684b07198adb7dfbe02bff9102f81b451a983ed"
+  },
+  "reportCommit": "eb359aceaeafc37d95b05eda3f4196c2ca9977a6",
+  "reportPath": "Docs/Stages/GP-020/Tasks/GP-020-RIG/RIG-2-Checkpoint.md",
+  "run": 47028705376,
+  "jobs": [
+    {
+      "os": "Windows",
+      "job": 143988038350,
+      "utc": "2026-12-03T03:35:42.4228013Z",
+      "summary": "COORDINATED_LEG drive=1 native_kinetic_max_J=1.25 kinetic_bound_error_J=4.08663e-08 omega_error=4.88374e-07 support_models=44 saturated_targets=22 max_requested_Nm=290.65 ticks=121 active=120 loaded=79 held=0 rise_cm=0 final_rise_cm=-73.8473 com_rise_cm=-38.9669 work_max_J=1.25 torque_max_Nm=30.7309 reaction_max=5.96046e-08 closure_max_cm=0.504159 slip_max_cm=30.6413 ready=0",
+      "result": "COORDINATED_LEG_RESULT 11/13 FAIL"
+    },
+    {
+      "os": "Linux",
+      "job": 143988038357,
+      "utc": "2026-12-03T03:35:18.8318354Z",
+      "summary": "COORDINATED_LEG drive=1 native_kinetic_max_J=1.25 kinetic_bound_error_J=1.58633e-08 omega_error=3.77971e-07 support_models=44 saturated_targets=22 max_requested_Nm=290.733 ticks=121 active=120 loaded=79 held=0 rise_cm=0 final_rise_cm=-73.8473 com_rise_cm=-38.9759 work_max_J=1.25 torque_max_Nm=31.7476 reaction_max=4.76837e-08 closure_max_cm=0.507724 slip_max_cm=30.5811 ready=0",
+      "result": "COORDINATED_LEG_RESULT 11/13 FAIL"
+    }
+  ],
+  "scope": "original CI verbatim payload after timestamp/CTest prefix; portable Box2D reduced synthetic four-body fixture; no UE-native receipt"
+}
