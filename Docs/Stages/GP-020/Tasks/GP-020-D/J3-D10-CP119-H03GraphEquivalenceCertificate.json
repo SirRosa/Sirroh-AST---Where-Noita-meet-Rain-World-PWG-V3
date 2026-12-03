@@ -1,0 +1,1711 @@
+{
+  "status": "INPUT_GRAPH_EQUIVALENCE_BLOCKED_FIRST_HISTORICAL_TARGET_RULE_IDENTITY_MISSING",
+  "decision": "cd2cb13de8e56e05c5ad67b03ceac832fb60532d",
+  "decisionBlob": "d5cc488838208b7a8b1b9977dea2257196f540d1",
+  "parent": "0af17729d8e214bf9ce0c92b25b853e2599bf93e",
+  "owner": "GP-020-D10",
+  "branch": "work/gp-030-gp020-f23",
+  "continuityAnchor": {
+    "head": "0af17729d8e214bf9ce0c92b25b853e2599bf93e",
+    "checkpointBlob": "f732881e9e991c141ebb14100ed1f6645f0284de",
+    "evidenceBlob": "a82ef95a1e81163821d6b6ebbbc9716330922603",
+    "rotation": false,
+    "emergencyRule": "If actual limit/transfer occurs require predecessor stop-writing and explicit safe ownership reconciliation; checkpoint before termination."
+  },
+  "prior": {
+    "b041Archive": "cf3bff6151b1ba61719eba9ec6297dc1af59960fb20446133fb659fe94dd337d",
+    "nativeSource": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+    "r07": "2643baa7c19a470693897587b06e9df663c76054",
+    "r07Manifest": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+    "manifestBlob": "642bbcfeca28c40750f7b3c1a81161146a833578",
+    "primaryArtifact": {
+      "id": 15737821299,
+      "name": "CP116-H03-handoff-from-windows",
+      "bytes": 357380,
+      "sha256": "3a4881d0aac5cf2320ec9904667a8902d7060b42acf5f7f04587a1f589e5c8e9",
+      "pinsBlob": "619e68fa361819c7bc89a2f7773f725a6d2b53ad",
+      "members": 93,
+      "expiry": "2026-12-10T14:58:50Z"
+    },
+    "reviewer": {
+      "commit": "20422f7181ad7f1a9188df9ca02bc7bdb3d27f95",
+      "blob": "0787b05bb17861fc7dcbb7d3d31a2df947f938bb",
+      "testBlob": "e5c420e5b0fa790d30e867a18f0219432df9dae4",
+      "ci": 47121901226,
+      "independent": "21c882e2eaeb4f4ac39d845b0ef6c11eb73c0934"
+    },
+    "captureInstructionBlob": "3b9c9046af7767596a1f26935088085874f4e258",
+    "cp117Blob": "49d2a48c836d9a224183981bd787e4a1d0e4378b",
+    "cp118Accepted": "DEC032_ARCHIVE_RECORD_CLOSURE_HISTORICAL_CORRESPONDENCE_SCOPED"
+  },
+  "deltas": {
+    "files": 83,
+    "changed": 4,
+    "unchanged": 79,
+    "patchGeneratorBlob": "8e37e96f7205e22bf3092ac11156280f5c02731f",
+    "changes": [
+      {
+        "pid": 10608,
+        "exit": 0,
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+        "old": "31d8adaa00bd49c3221ffd74e2dcfb3293ee3320",
+        "new": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+        "anchors": 3,
+        "reversible": true,
+        "oldBytes": 72924,
+        "newBytes": 75055,
+        "addedLines": 30,
+        "removedLines": 1,
+        "oldIncludes": 58,
+        "newIncludes": 58,
+        "includesEqual": true,
+        "preprocessorEqual": true,
+        "uhtMacroSequenceEqual": true,
+        "oldUhtMacros": 0,
+        "newUhtMacros": 0
+      },
+      {
+        "pid": 17872,
+        "exit": 0,
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+        "old": "4407172d78357efe3634928b65e253273cd42361",
+        "new": "bee83e62c26e880edd2c178dd344b2e1a94d33d9",
+        "anchors": 1,
+        "reversible": true,
+        "oldBytes": 7243,
+        "newBytes": 7333,
+        "addedLines": 1,
+        "removedLines": 0,
+        "oldIncludes": 8,
+        "newIncludes": 8,
+        "includesEqual": true,
+        "preprocessorEqual": true,
+        "uhtMacroSequenceEqual": true,
+        "oldUhtMacros": 39,
+        "newUhtMacros": 39
+      },
+      {
+        "pid": 2016,
+        "exit": 0,
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+        "old": "c5feefd0fae52390ab2f4f8e75995d497b2fbcbe",
+        "new": "389000ac002297f897bce5de261ce8400d047b9c",
+        "anchors": 3,
+        "reversible": true,
+        "oldBytes": 86550,
+        "newBytes": 89237,
+        "addedLines": 21,
+        "removedLines": 0,
+        "oldIncludes": 23,
+        "newIncludes": 23,
+        "includesEqual": true,
+        "preprocessorEqual": true,
+        "uhtMacroSequenceEqual": true,
+        "oldUhtMacros": 0,
+        "newUhtMacros": 0
+      },
+      {
+        "pid": 13436,
+        "exit": 0,
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+        "old": "6357906eb5ac634d08b7764085a23b58b12c7d56",
+        "new": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+        "anchors": 1,
+        "reversible": true,
+        "oldBytes": 31880,
+        "newBytes": 32179,
+        "addedLines": 5,
+        "removedLines": 0,
+        "oldIncludes": 11,
+        "newIncludes": 11,
+        "includesEqual": true,
+        "preprocessorEqual": true,
+        "uhtMacroSequenceEqual": true,
+        "oldUhtMacros": 0,
+        "newUhtMacros": 0
+      }
+    ],
+    "affectedHistoricalUnits": [
+      "GP020HybridPendulumPresentation.cpp.dep.json",
+      "J3D8ComposedCompileProbe.cpp.dep.json",
+      "Module.AST_PWGv3.cpp.dep.json",
+      "PWGv3D2Runtime.cpp.dep.json",
+      "PWGv3D4SPTraceSubsystem.cpp.dep.json",
+      "PWGv3DynamicPlayground.cpp.dep.json",
+      "PWGv3FixtureBlock.cpp.dep.json",
+      "PWGv3PlanarMode.cpp.dep.json",
+      "PWGv3SandboxGameMode.cpp.dep.json",
+      "PWGv3SandboxPanelHUD.cpp.dep.json",
+      "PWGv3SandboxPanelObservation.cpp.dep.json",
+      "PWGv3SandboxPanelService.cpp.dep.json",
+      "PWGv3SandboxPersistence.cpp.dep.json"
+    ],
+    "dependencyEvidence": {
+      "count": 17,
+      "union": 508,
+      "project": 111,
+      "engine": 249,
+      "pch": [
+        "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch"
+      ],
+      "affected": {
+        "pwgv3sandboxgamemode.cpp": [
+          "PWGv3SandboxGameMode.cpp.dep.json"
+        ],
+        "pwgv3sandboxgamemode.h": [
+          "J3D8ComposedCompileProbe.cpp.dep.json",
+          "Module.AST_PWGv3.cpp.dep.json",
+          "PWGv3D2Runtime.cpp.dep.json",
+          "PWGv3D4SPTraceSubsystem.cpp.dep.json",
+          "PWGv3DynamicPlayground.cpp.dep.json",
+          "PWGv3FixtureBlock.cpp.dep.json",
+          "PWGv3PlanarMode.cpp.dep.json",
+          "PWGv3SandboxGameMode.cpp.dep.json",
+          "PWGv3SandboxPanelHUD.cpp.dep.json",
+          "PWGv3SandboxPanelObservation.cpp.dep.json",
+          "PWGv3SandboxPanelService.cpp.dep.json",
+          "PWGv3SandboxPersistence.cpp.dep.json"
+        ],
+        "runtime32.inl": [
+          "PWGv3DynamicPlayground.cpp.dep.json"
+        ],
+        "world32.h": [
+          "GP020HybridPendulumPresentation.cpp.dep.json",
+          "J3D8ComposedCompileProbe.cpp.dep.json",
+          "PWGv3DynamicPlayground.cpp.dep.json",
+          "PWGv3PlanarMode.cpp.dep.json"
+        ]
+      },
+      "rows": [
+        {
+          "file": "AST_PWGv3.cpp.dep.json",
+          "sha": "b10cbc5ff0848015f8c4af011854391d3ca73c294aaeed02f146d70e10be85a5",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/ast_pwgv3.cpp",
+          "includeCount": 1,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "AST_PWGv3.cpp.obj.rsp",
+          "rspSHA": "538309972acdcff4e06078f8955de37d84b0ff5dd55df28e21e8db0d2f452764",
+          "hits": []
+        },
+        {
+          "file": "GP020HybridPendulumPresentation.cpp.dep.json",
+          "sha": "70e23b4f2f00a0fbde53b48e0ec6034251f84fc590332a068fd32fca98744f96",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/physics2d/gp020hybridpendulum/gp020hybridpendulumpresentation.cpp",
+          "includeCount": 36,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "GP020HybridPendulumPresentation.cpp.obj.rsp",
+          "rspSHA": "a833758754c345537c1a84ef4a46fefa1bf79b194c74133b1d8fafa0cef2ee6c",
+          "hits": [
+            "world32.h"
+          ]
+        },
+        {
+          "file": "J3D8ComposedCompileProbe.cpp.dep.json",
+          "sha": "c86b09b6ef2eede856bd0693a8ba39dfb444e38434658ef6ac33bab41ba05a6a",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/physics2d/gp020terrain/j3d8composedcompileprobe.cpp",
+          "includeCount": 167,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "J3D8ComposedCompileProbe.cpp.obj.rsp",
+          "rspSHA": "c453b1500547588136db321641c4903a107d4373eb996911f5a6df3b43f2e660",
+          "hits": [
+            "pwgv3sandboxgamemode.h",
+            "world32.h"
+          ]
+        },
+        {
+          "file": "Module.AST_PWGv3.cpp.dep.json",
+          "sha": "4171b7233162cef937a003c55e1bf574344db7df592eb85932ef8b80f33bf287",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/intermediate/build/win64/x64/unrealeditor/development/ast_pwgv3/module.ast_pwgv3.cpp",
+          "includeCount": 146,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "Module.AST_PWGv3.cpp.obj.rsp",
+          "rspSHA": "b4b8804b28a2b4fa612f74986a7419d14e260c1ca05c3651baa04126963ef5c9",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3D2Runtime.cpp.dep.json",
+          "sha": "80c90bf43ac6869dcd6badfee30e8b628d42b748b0e2baf628520cbc7080b387",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/persistence/pwgv3d2runtime.cpp",
+          "includeCount": 243,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3D2Runtime.cpp.obj.rsp",
+          "rspSHA": "8678d9371aef9ad0c40d5132a05334470e3c2aecc9a45bce647cf9ba89c74156",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3D4SPTraceSubsystem.cpp.dep.json",
+          "sha": "71ad517db710ef88b1d0f478c1256e7aa30bae2e3d24edea434abbfbc2ffab98",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/physics2d/pwgv3d4sptracesubsystem.cpp",
+          "includeCount": 143,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3D4SPTraceSubsystem.cpp.obj.rsp",
+          "rspSHA": "9c41a88aa5ecc19cbc84d1b7f9a1fc487e4f19cdc3988f0aa6ca7684f5de0596",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3DynamicPlayground.cpp.dep.json",
+          "sha": "5722c1a9abf7a17a18e89c608cc31e8cae4b15a9f4c8dc3dc268bf3e74a84134",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/physics2d/pwgv3dynamicplayground.cpp",
+          "includeCount": 313,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3DynamicPlayground.cpp.obj.rsp",
+          "rspSHA": "46335c8a075746251130255a1da1cd4907b5aa65cd26fb6888d87a77e01bdcc8",
+          "hits": [
+            "pwgv3sandboxgamemode.h",
+            "runtime32.inl",
+            "world32.h"
+          ]
+        },
+        {
+          "file": "PWGv3FixtureBlock.cpp.dep.json",
+          "sha": "cc985a8736b31f6e4c6b1a6eaa4209d66ca9e0cefa975654b4c902a9008d9173",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/sandboxpanel/pwgv3fixtureblock.cpp",
+          "includeCount": 19,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3FixtureBlock.cpp.obj.rsp",
+          "rspSHA": "eeebd9bdc440295b8134a7b785dff4618edb5bea3f89833ed18a72d48f6c7342",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3J1RenderUE.cpp.dep.json",
+          "sha": "b004fa63e179ea2b0dcda412d3cf151cdfbf476769ef16a03d728f9f70906d6b",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/worldfield/pwgv3j1renderue.cpp",
+          "includeCount": 84,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3J1RenderUE.cpp.obj.rsp",
+          "rspSHA": "eaef221a0652e97dc6c8938e43e4f281bf2d4b810b05fa9a36957da9a11e1d73",
+          "hits": []
+        },
+        {
+          "file": "PWGv3PlanarMode.cpp.dep.json",
+          "sha": "c8a1a1757b22cde9ee968402ece0b19381e868bb8dd782a509f9a892b6ca9008",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/physics2d/pwgv3planarmode.cpp",
+          "includeCount": 265,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3PlanarMode.cpp.obj.rsp",
+          "rspSHA": "d2303e7b9a5e7ff93f5fb7f5337987126206e47c53d93b7b34f0934bcd68edcc",
+          "hits": [
+            "pwgv3sandboxgamemode.h",
+            "world32.h"
+          ]
+        },
+        {
+          "file": "PWGv3SandboxGameMode.cpp.dep.json",
+          "sha": "abf2d6535b2dd66b69773ad2c0e9b4182018d9c358bb9717d77ed3187a6144ea",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/pwgv3sandboxgamemode.cpp",
+          "includeCount": 314,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3SandboxGameMode.cpp.obj.rsp",
+          "rspSHA": "955767079afeee363b937d0c02bd7ea16e4c2f1f1fb9ab102ff15de4e480fc77",
+          "hits": [
+            "pwgv3sandboxgamemode.cpp",
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3SandboxPanelHUD.cpp.dep.json",
+          "sha": "d14a8ce8bf91cd562b438c73d79a6b19f9a035da2583ca7e0f4754e4c42bb89e",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/sandboxpanel/pwgv3sandboxpanelhud.cpp",
+          "includeCount": 103,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3SandboxPanelHUD.cpp.obj.rsp",
+          "rspSHA": "4292266632b4d4c84e2fe5e837ec25f9ab4e884d4db0e416749f07b284eab7af",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3SandboxPanelObservation.cpp.dep.json",
+          "sha": "5ee8425c2cd8852b671920f0588a6a194acf1bf81452960496a1908015f0d61d",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/sandboxpanel/pwgv3sandboxpanelobservation.cpp",
+          "includeCount": 168,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3SandboxPanelObservation.cpp.obj.rsp",
+          "rspSHA": "b3baf74c221ad006d4bc13e21f9a0af5115bab7446658c412069ce83a7f749b0",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3SandboxPanelService.cpp.dep.json",
+          "sha": "f91a72403d68274587be0b2466899e7bcfce8a840beebbb4664eabcd30e1459b",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/sandboxpanel/pwgv3sandboxpanelservice.cpp",
+          "includeCount": 167,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3SandboxPanelService.cpp.obj.rsp",
+          "rspSHA": "365e6cd3edbc47b5aee1bc7625cddf59c7840b23632cbf3615835054cfd22f9e",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3SandboxPersistence.cpp.dep.json",
+          "sha": "c3256c4b61ed2355380ef1abcff64f2c9dc4c776c5989fca96c716829b6b97f8",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/persistence/pwgv3sandboxpersistence.cpp",
+          "includeCount": 158,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3SandboxPersistence.cpp.obj.rsp",
+          "rspSHA": "e2fa5b109c72f3cd5c302dcc6b3a181ce20aa8bdf7400174fd50c548d0ddaeef",
+          "hits": [
+            "pwgv3sandboxgamemode.h"
+          ]
+        },
+        {
+          "file": "PWGv3TerrainA3GameMode.cpp.dep.json",
+          "sha": "e098cb8895a86e8a11038025a9b1a8b3b719ae64f06c10b5be6a2c5b40b66194",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/worldfield/pwgv3terraina3gamemode.cpp",
+          "includeCount": 27,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3TerrainA3GameMode.cpp.obj.rsp",
+          "rspSHA": "9da20d1f3ea5ab412d55e7da5649833f9994446a2b40ae55aa449fdb7c7f16bf",
+          "hits": []
+        },
+        {
+          "file": "PWGv3TerrainPreviewA2.cpp.dep.json",
+          "sha": "2addf09ec349183d2a9f21f5d195afc29eb28921ca1b2026bb3852532eb40e85",
+          "source": "d:/0 sirro/unreal projects/ast_v1_18/plugins/ast_pwgv3/source/ast_pwgv3/private/worldfield/pwgv3terrainpreviewa2.cpp",
+          "includeCount": 23,
+          "pch": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+          "rsp": "PWGv3TerrainPreviewA2.cpp.obj.rsp",
+          "rspSHA": "720a950aab1bfd28457bae64eab095b6cb5933f10c0ad358683824df7883ef7c",
+          "hits": []
+        }
+      ]
+    },
+    "auxiliaryFiles": [
+      {
+        "file": "AST_PWGv3.Shared.rsp",
+        "sha": "e913a660a88716cc80fc5704ad24861425ce0658252ca867e26769ab9faf2b61",
+        "size": 17897,
+        "lines": 379
+      },
+      {
+        "file": "Definitions.AST_PWGv3.h",
+        "sha": "f20b7304aeb8648189864f59abcf01c66c57e05a4ec46e798fd0b39237ed7b4a",
+        "size": 2042,
+        "lines": 48
+      },
+      {
+        "file": "Module.AST_PWGv3.cpp",
+        "sha": "c62a5d5528d55d3b2a4dd934176dc51720d410878414601660c91bf4588cbc01",
+        "size": 1623,
+        "lines": 11
+      },
+      {
+        "file": "Module.AST_PWGv3.cpp.old",
+        "sha": "570d7b0affb724d744d38861f5e4a43e71678591e95226c9121ca205281b1563",
+        "size": 1166,
+        "lines": 8
+      },
+      {
+        "file": "UnrealEditor-AST_PWGv3.dll.rsp",
+        "sha": "7600cc6d4542fb98ab06701a2b2d7febd84e5742d46ad8a46068741af9776080",
+        "size": 5820,
+        "lines": 99
+      },
+      {
+        "file": "UnrealEditor-AST_PWGv3.lib.rsp",
+        "sha": "69e9dbd020674efbdd28e6aaca0344feef2db0f1c2365605cf77fce9db947288",
+        "size": 3068,
+        "lines": 28
+      }
+    ],
+    "limit": "Literal patch projection in memory and historical dependency membership; not native UHT/UBT or compile correctness."
+  },
+  "historicalInputEvidence": {
+    "auditPID": 3120,
+    "exit": 0,
+    "groupAuditPID": 10512,
+    "groupExit": 0,
+    "archive": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep",
+    "baselineSHA256": "48dba604badc458da00ed4a0eb267c3f52028d87ca8123132a1ae8fed7a5b609",
+    "protectedSHA256": "c4d85f666b429ce5ea97d21cb9327de44896507df8571aa4de05651f4020a82b",
+    "candidateSHA256": "7e5605afde2a469caf1bd39edc2be751a26ab88cf6a97d707a0f8a38a13f48c9",
+    "receiptSHA256": "3e0de07c74ee7a1f2fb6e8b207d712586813254dd7a34393c8a3acbe9883da74",
+    "argvSHA256": "bfb590bd264d7ddda5171995fb16fb48592cd06f6ee038212913d89bb4595d16",
+    "logSHA256": "bfd1f5ec46daa8f4f91d471237a279cec17af7f95f89bd095750d223781d839d",
+    "groups": {
+      "baseC": 66,
+      "baseShared": 6,
+      "baseMetadata": 705,
+      "candidate": 155,
+      "protected/C": 66,
+      "protected/shared": 6,
+      "protected/saves": 3,
+      "protected/meta": 705,
+      "protected/native": 13,
+      "protected/dir:Binaries/Win64": 16,
+      "protected/dir:Plugins/AST_PWGv3/Binaries": 3,
+      "protected/dir:Plugins/AST_PWGv3/Intermediate": 73
+    },
+    "keys": [
+      {
+        "path": "AST_V1_18.uproject",
+        "history": [
+          [
+            "baseC",
+            "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+          ],
+          [
+            "candidate",
+            "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+          ],
+          [
+            "protected/C",
+            "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+          ]
+        ],
+        "now": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Source/AST_V1_18Editor.Target.cs",
+        "history": [],
+        "now": "ab78eaea9eb8c1bec1d158f8051a8b22d706c28fdd2c78aed56d2e9bddf65e11",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": false
+      },
+      {
+        "path": "Source/AST_V1_18.Target.cs",
+        "history": [],
+        "now": "865172456510d61cb63da17f0542f2016d483bb0749b8231090abf7ea4973bc9",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": false
+      },
+      {
+        "path": "Source/AST_V1_18/AST_V1_18.Build.cs",
+        "history": [],
+        "now": "e174575f8799e8eae9207b0c8feaef6b311bf3a299e1dfbba54a085047299174",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": false
+      },
+      {
+        "path": "Source/Sirroh_Reimagineg_v3/Sirroh_Reimagineg_v3.Build.cs",
+        "history": [],
+        "now": "8b2a3433a61f9dec34eb77553220858cb2365d822ccf231f5c72cb507460e92a",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": false
+      },
+      {
+        "path": "Plugins/AST_PWGv3/AST_PWGv3.uplugin",
+        "history": [
+          [
+            "baseC",
+            "fdf58789fa3e7b42c8065be44b5c20444d4b97d49f595218c06f6e6b7489a481"
+          ],
+          [
+            "candidate",
+            "fdf58789fa3e7b42c8065be44b5c20444d4b97d49f595218c06f6e6b7489a481"
+          ],
+          [
+            "protected/C",
+            "fdf58789fa3e7b42c8065be44b5c20444d4b97d49f595218c06f6e6b7489a481"
+          ]
+        ],
+        "now": "fdf58789fa3e7b42c8065be44b5c20444d4b97d49f595218c06f6e6b7489a481",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": true
+        },
+        "match": true
+      },
+      {
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+        "history": [
+          [
+            "baseC",
+            "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1"
+          ],
+          [
+            "candidate",
+            "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c"
+          ],
+          [
+            "protected/C",
+            "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1"
+          ]
+        ],
+        "now": "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1",
+        "archived": {
+          "Baseline": true,
+          "Stage": true,
+          "Retained": true,
+          "checkout": true
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultDeviceProfiles.ini",
+        "history": [
+          [
+            "baseC",
+            "1964e3cc60bf356d3466acc96ae867a77e7fc42ec6ece1abbbb9f84fd992b01d"
+          ],
+          [
+            "candidate",
+            "1964e3cc60bf356d3466acc96ae867a77e7fc42ec6ece1abbbb9f84fd992b01d"
+          ],
+          [
+            "protected/C",
+            "1964e3cc60bf356d3466acc96ae867a77e7fc42ec6ece1abbbb9f84fd992b01d"
+          ]
+        ],
+        "now": "1964e3cc60bf356d3466acc96ae867a77e7fc42ec6ece1abbbb9f84fd992b01d",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultEditor.ini",
+        "history": [
+          [
+            "baseC",
+            "0a4979c9341c56dc706a3336aab2d7ad5b7ac4cea49d09546d4a6e344574b683"
+          ],
+          [
+            "candidate",
+            "0a4979c9341c56dc706a3336aab2d7ad5b7ac4cea49d09546d4a6e344574b683"
+          ],
+          [
+            "protected/C",
+            "0a4979c9341c56dc706a3336aab2d7ad5b7ac4cea49d09546d4a6e344574b683"
+          ]
+        ],
+        "now": "0a4979c9341c56dc706a3336aab2d7ad5b7ac4cea49d09546d4a6e344574b683",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultEngine.ini",
+        "history": [
+          [
+            "baseC",
+            "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024"
+          ],
+          [
+            "candidate",
+            "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024"
+          ],
+          [
+            "protected/C",
+            "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024"
+          ]
+        ],
+        "now": "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultGame.ini",
+        "history": [
+          [
+            "baseC",
+            "2fd0cd82feeb805cca0cdfb8ac3ea974db06994bd1c7f1dea1a88be662db4f7a"
+          ],
+          [
+            "candidate",
+            "2fd0cd82feeb805cca0cdfb8ac3ea974db06994bd1c7f1dea1a88be662db4f7a"
+          ],
+          [
+            "protected/C",
+            "2fd0cd82feeb805cca0cdfb8ac3ea974db06994bd1c7f1dea1a88be662db4f7a"
+          ]
+        ],
+        "now": "2fd0cd82feeb805cca0cdfb8ac3ea974db06994bd1c7f1dea1a88be662db4f7a",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultGameUserSettings.ini",
+        "history": [
+          [
+            "baseC",
+            "211d4c1160ee9c5425718c0f077ebc6000e5e8a935e0269a2bbe60ecd2a9f8ca"
+          ],
+          [
+            "candidate",
+            "211d4c1160ee9c5425718c0f077ebc6000e5e8a935e0269a2bbe60ecd2a9f8ca"
+          ],
+          [
+            "protected/C",
+            "211d4c1160ee9c5425718c0f077ebc6000e5e8a935e0269a2bbe60ecd2a9f8ca"
+          ]
+        ],
+        "now": "211d4c1160ee9c5425718c0f077ebc6000e5e8a935e0269a2bbe60ecd2a9f8ca",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultGameplayTags.ini",
+        "history": [
+          [
+            "baseC",
+            "4e307c87a59e38677911e6f504661ed272e4adffc66ac88f85d43d098d9f5514"
+          ],
+          [
+            "candidate",
+            "4e307c87a59e38677911e6f504661ed272e4adffc66ac88f85d43d098d9f5514"
+          ],
+          [
+            "protected/C",
+            "4e307c87a59e38677911e6f504661ed272e4adffc66ac88f85d43d098d9f5514"
+          ]
+        ],
+        "now": "4e307c87a59e38677911e6f504661ed272e4adffc66ac88f85d43d098d9f5514",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultInput.ini",
+        "history": [
+          [
+            "baseC",
+            "2d33cab8a939164c2f0226caf7befec87f9b0f5ac38e0f30e710de6de954435d"
+          ],
+          [
+            "candidate",
+            "2d33cab8a939164c2f0226caf7befec87f9b0f5ac38e0f30e710de6de954435d"
+          ],
+          [
+            "protected/C",
+            "2d33cab8a939164c2f0226caf7befec87f9b0f5ac38e0f30e710de6de954435d"
+          ]
+        ],
+        "now": "2d33cab8a939164c2f0226caf7befec87f9b0f5ac38e0f30e710de6de954435d",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      },
+      {
+        "path": "Config/DefaultNetworkPrediction.ini",
+        "history": [
+          [
+            "baseC",
+            "6bd705a456abe7911dda0095205ff95473a4470e74e04d7563c190e3a662a017"
+          ],
+          [
+            "candidate",
+            "6bd705a456abe7911dda0095205ff95473a4470e74e04d7563c190e3a662a017"
+          ],
+          [
+            "protected/C",
+            "6bd705a456abe7911dda0095205ff95473a4470e74e04d7563c190e3a662a017"
+          ]
+        ],
+        "now": "6bd705a456abe7911dda0095205ff95473a4470e74e04d7563c190e3a662a017",
+        "archived": {
+          "Baseline": false,
+          "Stage": false,
+          "Retained": false,
+          "checkout": false
+        },
+        "match": true
+      }
+    ],
+    "descriptor": {
+      "hash": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+      "modules": [
+        "AST_V1_18",
+        "Sirroh_Reimagineg_v3"
+      ],
+      "plugins": [
+        {
+          "name": "Fab",
+          "enabled": false
+        },
+        {
+          "name": "ModelingToolsEditorMode",
+          "enabled": true
+        },
+        {
+          "name": "AnimationWarping",
+          "enabled": true
+        },
+        {
+          "name": "RigLogic",
+          "enabled": true
+        },
+        {
+          "name": "LiveLink",
+          "enabled": true
+        },
+        {
+          "name": "LiveLinkControlRig",
+          "enabled": true
+        },
+        {
+          "name": "PoseSearch",
+          "enabled": true
+        },
+        {
+          "name": "AnimationLocomotionLibrary",
+          "enabled": true
+        },
+        {
+          "name": "MotionWarping",
+          "enabled": true
+        },
+        {
+          "name": "HairStrands",
+          "enabled": true
+        },
+        {
+          "name": "Chooser",
+          "enabled": true
+        },
+        {
+          "name": "Mover",
+          "enabled": true
+        },
+        {
+          "name": "NetworkPrediction",
+          "enabled": true
+        },
+        {
+          "name": "ChaosMover",
+          "enabled": true
+        },
+        {
+          "name": "AnimationLayering",
+          "enabled": true
+        },
+        {
+          "name": "MoverExamples",
+          "enabled": true
+        },
+        {
+          "name": "MovieSceneAnimMixer",
+          "enabled": true
+        },
+        {
+          "name": "DrawDebugLibrary",
+          "enabled": true
+        },
+        {
+          "name": "SmartObjects",
+          "enabled": true
+        },
+        {
+          "name": "Locomotor",
+          "enabled": true
+        },
+        {
+          "name": "CurveExpression",
+          "enabled": true
+        },
+        {
+          "name": "GameplayInteractions",
+          "enabled": true
+        },
+        {
+          "name": "DragonIKPlugin",
+          "enabled": true
+        },
+        {
+          "name": "PhysicsControl",
+          "enabled": true
+        },
+        {
+          "name": "ProceduralMeshComponent",
+          "enabled": true
+        },
+        {
+          "name": "ASTFireRuntime",
+          "enabled": true
+        },
+        {
+          "name": "ASTCharacterFireBounce",
+          "enabled": true
+        },
+        {
+          "name": "Aura",
+          "enabled": false
+        },
+        {
+          "name": "LudusAI",
+          "enabled": true
+        }
+      ]
+    },
+    "ruleManifest": {
+      "path": "Baseline/Intermediate/Build/BuildRules/AST_V1_18ModuleRulesManifest.json",
+      "sha256": "fec3611e2ae5031db9b3f69be0176323f8644a955dda2a53afd1ef87ac7f4755",
+      "engineVersion": "5.8.1",
+      "rows": [
+        {
+          "path": "Source/AST_V1_18/AST_V1_18.Build.cs",
+          "currentSHA256": "e174575f8799e8eae9207b0c8feaef6b311bf3a299e1dfbba54a085047299174",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Source/Sirroh_Reimagineg_v3/Sirroh_Reimagineg_v3.Build.cs",
+          "currentSHA256": "8b2a3433a61f9dec34eb77553220858cb2365d822ccf231f5c72cb507460e92a",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Plugins/ASTCharacterFireBounce/Source/ASTCharacterFireBounce/ASTCharacterFireBounce.Build.cs",
+          "currentSHA256": "f3c3a1abe6ebcaa8e62384b46d87f5f723d6202c7b05ebfcba30566c6b4e5bf3",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Plugins/ASTFireRuntime/Source/ASTFireEditor/ASTFireEditor.Build.cs",
+          "currentSHA256": "92f868730ce4bcb6a4dcca3f3fd523af92789bbcb0a508b6801013d71b4ea447",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Plugins/ASTFireRuntime/Source/ASTFireRuntime/ASTFireRuntime.Build.cs",
+          "currentSHA256": "4deba1e3b4bd534eabaa5f8bec1f02463438adffad84d9981b266f1354a1f238",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+          "currentSHA256": "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1",
+          "historicalCandidateSHA256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+          "archiveStage": true,
+          "archiveRetained": true,
+          "gitR07TreeBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+          "status": "HISTORICAL_STAGED_BYTES_PINNED"
+        },
+        {
+          "path": "Plugins/BlueprintAnalyzer/Source/BlueprintAnalyzer/BlueprintAnalyzer.Build.cs",
+          "currentSHA256": "80539429e7e32673cc07429f0d7ccb2fb9e6ceacf094f2da13cf21719e5f0d48",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Source/DragonIKPluginEditor/DragonIKPluginEditor.Build.cs",
+          "currentSHA256": "74eec1b22b9ba633d5816d838e8182cad25f4a91eea606d83fdbd2a902586690",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Source/DragonIKPlugin/DragonIKPlugin.Build.cs",
+          "currentSHA256": "382b69564bc2e5cc6688be417b795128c59ae770036762fff69e6fb84fac1550",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Source/AST_V1_18.Target.cs",
+          "currentSHA256": "865172456510d61cb63da17f0542f2016d483bb0749b8231090abf7ea4973bc9",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        },
+        {
+          "path": "Source/AST_V1_18Editor.Target.cs",
+          "currentSHA256": "ab78eaea9eb8c1bec1d158f8051a8b22d706c28fdd2c78aed56d2e9bddf65e11",
+          "historicalCandidateSHA256": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "gitR07TreeBlob": null,
+          "status": "HISTORICAL_RULE_CONTENT_UNPINNED"
+        }
+      ],
+      "identifiedPaths": 11,
+      "contentPinned": 1,
+      "contentUnpinned": 10
+    },
+    "uhtManifest": {
+      "sha256": "c3e71d222099d43a622b050970e133d7ff530c3e7a576dfb7b20694a11cd477c",
+      "total": 649,
+      "engineModules": 641,
+      "projectModules": [
+        {
+          "name": "AST_PWGv3",
+          "type": "GameRuntime",
+          "ruleCandidate": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+          "currentExists": true,
+          "currentHash": "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1",
+          "historicalHash": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+          "archiveStage": true,
+          "archiveRetained": true,
+          "headerCount": 8,
+          "stageHash": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c"
+        },
+        {
+          "name": "DragonIKPlugin",
+          "type": "GameRuntime",
+          "ruleCandidate": "Plugins/DragonIKf1113040316bV16-5.8.0/Source/DragonIKPlugin/DragonIKPlugin.Build.cs",
+          "currentExists": true,
+          "currentHash": "382b69564bc2e5cc6688be417b795128c59ae770036762fff69e6fb84fac1550",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 25
+        },
+        {
+          "name": "ASTFireRuntime",
+          "type": "GameRuntime",
+          "ruleCandidate": "Plugins/ASTFireRuntime/Source/ASTFireRuntime/ASTFireRuntime.Build.cs",
+          "currentExists": true,
+          "currentHash": "4deba1e3b4bd534eabaa5f8bec1f02463438adffad84d9981b266f1354a1f238",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 4
+        },
+        {
+          "name": "ASTCharacterFireBounce",
+          "type": "GameRuntime",
+          "ruleCandidate": "Plugins/ASTCharacterFireBounce/Source/ASTCharacterFireBounce/ASTCharacterFireBounce.Build.cs",
+          "currentExists": true,
+          "currentHash": "f3c3a1abe6ebcaa8e62384b46d87f5f723d6202c7b05ebfcba30566c6b4e5bf3",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 1
+        },
+        {
+          "name": "Sirroh_Reimagineg_v3",
+          "type": "GameRuntime",
+          "ruleCandidate": "Source/Sirroh_Reimagineg_v3/Sirroh_Reimagineg_v3.Build.cs",
+          "currentExists": true,
+          "currentHash": "8b2a3433a61f9dec34eb77553220858cb2365d822ccf231f5c72cb507460e92a",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 78
+        },
+        {
+          "name": "DragonIKPluginEditor",
+          "type": "GameUncooked",
+          "ruleCandidate": "Plugins/DragonIKf1113040316bV16-5.8.0/Source/DragonIKPluginEditor/DragonIKPluginEditor.Build.cs",
+          "currentExists": true,
+          "currentHash": "74eec1b22b9ba633d5816d838e8182cad25f4a91eea606d83fdbd2a902586690",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 14
+        },
+        {
+          "name": "ASTFireEditor",
+          "type": "GameEditor",
+          "ruleCandidate": "Plugins/ASTFireRuntime/Source/ASTFireEditor/ASTFireEditor.Build.cs",
+          "currentExists": true,
+          "currentHash": "92f868730ce4bcb6a4dcca3f3fd523af92789bbcb0a508b6801013d71b4ea447",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 1
+        },
+        {
+          "name": "BlueprintAnalyzer",
+          "type": "GameEditor",
+          "ruleCandidate": "Plugins/BlueprintAnalyzer/Source/BlueprintAnalyzer/BlueprintAnalyzer.Build.cs",
+          "currentExists": true,
+          "currentHash": "80539429e7e32673cc07429f0d7ccb2fb9e6ceacf094f2da13cf21719e5f0d48",
+          "historicalHash": null,
+          "archiveStage": false,
+          "archiveRetained": false,
+          "headerCount": 1
+        }
+      ]
+    },
+    "targetReceipt": {
+      "sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "keys": [
+        "TargetName",
+        "Platform",
+        "Configuration",
+        "BuildSettingsVersion",
+        "TargetBuildEnvironment",
+        "TargetType",
+        "IsTestTarget",
+        "Architecture",
+        "Project",
+        "Launch",
+        "LaunchCmd",
+        "Version",
+        "BuildProducts",
+        "RuntimeDependencies",
+        "BuildPlugins",
+        "AdditionalProperties"
+      ],
+      "identity": {
+        "TargetName": "AST_V1_18Editor",
+        "Platform": "Win64",
+        "Configuration": "Development",
+        "Architecture": "x64",
+        "Project": "../../AST_V1_18.uproject",
+        "Version": {
+          "MajorVersion": 5,
+          "MinorVersion": 8,
+          "PatchVersion": 1,
+          "Changelist": 56057345,
+          "CompatibleChangelist": 55116800,
+          "IsLicenseeVersion": 0,
+          "IsPromotedBuild": 0,
+          "BranchName": "++UE5+Release-5.8",
+          "BuildId": "55116800"
+        }
+      },
+      "buildProducts": 1333,
+      "runtimeDependencies": 6266,
+      "buildPlugins": 294,
+      "enabledPlugins": 0
+    },
+    "metadata": [
+      {
+        "path": "Intermediate/Build/BuildRules/AST_V1_18ModuleRulesManifest.json",
+        "historicalHash": "fec3611e2ae5031db9b3f69be0176323f8644a955dda2a53afd1ef87ac7f4755",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": false
+      },
+      {
+        "path": "Intermediate/Build/SourceFileCache.bin",
+        "historicalHash": "122f94e10d422ea2bc66106369fa18ba39d7efaee6af468aa70d55d81e76f6fa",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": true
+      },
+      {
+        "path": "Intermediate/Build/Win64/ActionHistory.bin",
+        "historicalHash": "af69b006596c4bffeed03329aa6b2bef834c1c5bc8d77bd932661fe06319cb31",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": true
+      },
+      {
+        "path": "Intermediate/Build/Win64/x64/AST_V1_18Editor/ActionHistory.bin",
+        "historicalHash": "58050e244d17abe94e45b1678e8e70edf1eab570290a4b8cb56723ea98dc1890",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": false
+      },
+      {
+        "path": "Intermediate/Build/Win64/x64/AST_V1_18Editor/Development/DependencyCache.bin",
+        "historicalHash": "e6ac2aaecf3b561494b2e7fa04ecf9dd05cf6d5651fd493591c4c052a30753dc",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": false
+      },
+      {
+        "path": "Intermediate/Build/Win64/x64/AST_V1_18Editor/Development/Makefile.bin",
+        "historicalHash": "297955c61d14c6916e7269c2888a3468695b56542ad097ed506bce8dac13cc66",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": true
+      },
+      {
+        "path": "Intermediate/Build/Win64/x64/UnrealEditor/ActionHistory.bin",
+        "historicalHash": "b9cdf78366a780fe1bbed550a72c278dc8a6a33828010eb95f784feba7391035",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": true
+      },
+      {
+        "path": "Intermediate/Build/Win64/x64/UnrealEditor/Development/DependencyCache.bin",
+        "historicalHash": "4dcf27dffc9efa2ce678c9841f5346a63507c1e3f6806d322bd09b1734cf824e",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": false
+      },
+      {
+        "path": "Intermediate/Build/XmlConfigCache.bin",
+        "historicalHash": "274c62e3c3cb63d948c5c13e4bbe4fe49e77a8a1fe479e8b4e63d116b304a3ca",
+        "archived": true,
+        "archivedMatch": true,
+        "retained": false
+      }
+    ],
+    "box": {
+      "archiveHash": "d0f531e05f489af35a861b44e0c5ad74a7932c8c41436b3d6ba8575574aeef5a",
+      "sumsHash": "a2bf3050b847aa5ac5804128aa615abd585c842193275bdb552a8b9469ae4041",
+      "files": [
+        {
+          "path": "LICENSE.txt",
+          "sha256": "0085a12e93e9f9fdc25a3fa206042302f9298d3d472ada43844c10ccad700a0b"
+        },
+        {
+          "path": "PIN.txt",
+          "sha256": "384c316753be583b66808f178add0ed327be7fd0cd2ba598ed7d501f485f666d"
+        },
+        {
+          "path": "include/box2d/base.h",
+          "sha256": "e9dd76707c0a3d09e1a6bc0eef7f8e512bd61ce93fcda1b75a436a6a79eb9215"
+        },
+        {
+          "path": "include/box2d/box2d.h",
+          "sha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28"
+        },
+        {
+          "path": "include/box2d/collision.h",
+          "sha256": "3f738f1b538933902635502cd9272bae56b39a76fdea6ecdcfd0d5e03fc947b1"
+        },
+        {
+          "path": "include/box2d/config.h",
+          "sha256": "49f4b25c368da4cf5a5843fc59f96fed537a24b07cbb5ff5adf9cd22f8d41daf"
+        },
+        {
+          "path": "include/box2d/constants.h",
+          "sha256": "42107039336f5bd7c4e5561f446de553f81046803b0cbc990fecd37814c784ab"
+        },
+        {
+          "path": "include/box2d/id.h",
+          "sha256": "78135fa8548a274e00d9e6d2c486a748ff8a901b6b614daf7bcc6ad55a2f4cc1"
+        },
+        {
+          "path": "include/box2d/math_functions.h",
+          "sha256": "de7a4053c140971daa4e3c6ccd672a5a4b1edfdb2e095aa1c4b39732bd08f428"
+        },
+        {
+          "path": "include/box2d/math_types.h",
+          "sha256": "8b03c10e2448088fec1945e45ee1b8b0a90ddbd12ba478a075ad7ca7f4b1d7b6"
+        },
+        {
+          "path": "include/box2d/types.h",
+          "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15"
+        },
+        {
+          "path": "lib/Win64/box2d.lib",
+          "sha256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1"
+        }
+      ],
+      "retainedVerified": 12
+    },
+    "currentTools": [
+      {
+        "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\Build.version",
+        "exists": true,
+        "hash": "d35d3d5f4de0636fbb62386b63dee8056889fb2baf199d012dc32ee77f7a2997"
+      },
+      {
+        "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Binaries\\DotNET\\UnrealBuildTool\\UnrealBuildTool.dll",
+        "exists": true,
+        "hash": "b0931427529b907eea171f1913ed8a50c5753a3cae733ac2773be537f633d1a8"
+      },
+      {
+        "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Source\\Programs\\UnrealBuildTool\\Modes\\BuildMode.cs",
+        "exists": true,
+        "hash": "ce590c3cafd3a2e039f966ec0a75b372ba98d5e699a6bda64a896be8c7531a96"
+      },
+      {
+        "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Source\\Programs\\UnrealBuildTool\\System\\SourceFileWorkingSet.cs",
+        "exists": true,
+        "hash": "0ac2091969808e70eaeb828538076c997f1435fc82f6c914813b5ed6256fb8b3"
+      },
+      {
+        "path": "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe",
+        "exists": true,
+        "hash": "88c8344236a27a6e727e0a8edc49aaa2690bdc7a9464b9d18cc7abe70a9f1c0d"
+      },
+      {
+        "path": "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\link.exe",
+        "exists": true,
+        "hash": "ca11e6c45debd34bf652dfe984c5360a531a005ed78bf72852330c9c2590cf0d"
+      },
+      {
+        "path": "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.22621.0\\x64\\rc.exe",
+        "exists": true,
+        "hash": "81a1f310dcdd045a33a8f8807fe9ebeb6ccb08ef1949971253d1f1843a6503c0"
+      }
+    ],
+    "currentRoots": [
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18",
+        "exists": true,
+        "git": false,
+        "readOnlyTopFiles": 0
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects",
+        "exists": true,
+        "git": false,
+        "readOnlyTopFiles": 0
+      },
+      {
+        "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8",
+        "exists": true,
+        "git": false,
+        "readOnlyTopFiles": 0
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P",
+        "exists": false,
+        "git": false,
+        "readOnlyTopFiles": null
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B",
+        "exists": false,
+        "git": false,
+        "readOnlyTopFiles": null
+      }
+    ]
+  },
+  "graph": {
+    "beforeModuleFilter": {
+      "historicalRecords": 262,
+      "vc": 217,
+      "templates": 17,
+      "default": 28,
+      "guardPaths": 1395,
+      "outputItems": 25,
+      "moduleOutputs": 9,
+      "maxProjected": 233,
+      "guardReplay": "ACCEPTED_CP118_SCOPED",
+      "futureRecords": null
+    },
+    "oldArgv": [
+      "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat",
+      "AST_V1_18Editor",
+      "Win64",
+      "Development",
+      "-Project=D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\AST_V1_18.uproject",
+      "-WaitMutex",
+      "-NoHotReloadFromIDE",
+      "-NoUBTMakefiles",
+      "-NoXGE",
+      "-NoUBA",
+      "-NoFASTBuild",
+      "-NoSNDBS",
+      "-MaxParallelActions=2"
+    ],
+    "newArgv": [
+      "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat",
+      "AST_V1_18Editor",
+      "Win64",
+      "Development",
+      "-Project=D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\AST_V1_18.uproject",
+      "-WaitMutex",
+      "-NoHotReloadFromIDE",
+      "-NoUBTMakefiles",
+      "-NoXGE",
+      "-NoUBA",
+      "-NoFASTBuild",
+      "-NoSNDBS",
+      "-MaxParallelActions=2",
+      "-Module=AST_PWGv3",
+      "-Log=D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\L\\ubt.txt"
+    ],
+    "oldWorkingDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18",
+    "newWorkingDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P",
+    "oldRootLength": 36,
+    "newRootLength": 70,
+    "rootDelta": 34,
+    "oldPrivateRootProjectionOnly": true,
+    "moduleSelection": {
+      "old": "all 25 target output items",
+      "new": "only AST_PWGv3 module output mapping .lib + .dll, dependency closure unknown",
+      "oldLoggedMetadataRecord": 261,
+      "metadataInNewClosure": "NOT_ESTABLISHED",
+      "sourcePin": "ce590c3cafd3a2e039f966ec0a75b372ba98d5e699a6bda64a896be8c7531a96",
+      "lines": "L466–481 CheckForConflicts and CheckPathLengths on all makefile actions; L486–551 Link/GatherPrerequisiteActions; L1549–1574 GatherOutputItems"
+    },
+    "workingSet": {
+      "oldArchivedWorkingCount": 438,
+      "oldCandidatesCount": 149,
+      "oldAdaptiveExclusions": [
+        {
+          "module": "DragonIKPlugin",
+          "count": 26,
+          "files": [
+            "AnimNode_ChineseDragonSolver.cpp",
+            "AnimNode_DragonAimSolver.cpp",
+            "AnimNode_DragonControlBase.cpp",
+            "AnimNode_DragonFabrikSolver.cpp",
+            "AnimNode_DragonFatSolver.cpp",
+            "AnimNode_DragonFeetSolver.cpp",
+            "AnimNode_DragonFeetSolverV2.cpp",
+            "AnimNode_DragonPhysicsSolver.cpp",
+            "AnimNode_DragonSpineSolver.cpp",
+            "AnimNode_DragonSpineSolverV2.cpp",
+            "AnimNode_DragonTransformRelayer.cpp",
+            "AnimNode_DragonTwistArmSolver.cpp",
+            "AnimNode_DragonWarpSolver.cpp",
+            "AnimNode_DragonWeaponArmSolver.cpp",
+            "AnimNode_TailSolver.cpp",
+            "DragonIKFootStepsComponent.cpp",
+            "DragonIKPhysicsComponent.cpp",
+            "DragonIKPhysicsHolder.cpp",
+            "DragonIKPlugin.cpp",
+            "DragonIKTraceManagerComponent.cpp",
+            "DragonIKTransformReceiverComp.cpp",
+            "DragonIKWeaponPhysicsComponent.cpp",
+            "DragonIK_Library.cpp",
+            "DragonFeetSolverV2Preset.cpp",
+            "DragonSpeedWarperSolverPreset.cpp",
+            "DragonSpineSolverV2Preset.cpp"
+          ]
+        },
+        {
+          "module": "DragonIKPluginEditor",
+          "count": 26,
+          "files": [
+            "AnimGraphNode_ChineseDragonSolver.cpp",
+            "AnimGraphNode_DragonAimSolver.cpp",
+            "AnimGraphNode_DragonControlBase.cpp",
+            "AnimGraphNode_DragonFatSolver.cpp",
+            "AnimGraphNode_DragonFeetSolver.cpp",
+            "AnimGraphNode_DragonFeetSolverV2.cpp",
+            "AnimGraphNode_DragonPhysicsSolver.cpp",
+            "AnimGraphNode_DragonSpineSolver.cpp",
+            "AnimGraphNode_DragonSpineSolverV2.cpp",
+            "AnimGraphNode_DragonTransformRelayer.cpp",
+            "AnimGraphNode_DragonTwistArmSolver.cpp",
+            "AnimGraphNode_DragonWarpSolver.cpp",
+            "AnimGraphNode_DragonWeaponArmSolver.cpp",
+            "AnimGraphNode_TailSolver.cpp",
+            "ChineseDragonSolverEditMode.cpp",
+            "DragonAimSolverEditMode.cpp",
+            "DragonControlBaseEditMode.cpp",
+            "DragonFeetSolverV2EditMode.cpp",
+            "DragonFootSolverEditMode.cpp",
+            "DragonIKPluginEditor.cpp",
+            "DragonPhysicsSolverEditMode.cpp",
+            "DragonSpineSolverV2EditMode.cpp",
+            "DragonTwistArmSolverEditMode.cpp",
+            "DragonWarpSolverEditMode.cpp",
+            "DragonWeaponArmSolverEditMode.cpp",
+            "TailSolverEditMode.cpp"
+          ]
+        },
+        {
+          "module": "AST_PWGv3",
+          "count": 16,
+          "files": [
+            "AST_PWGv3.cpp",
+            "PWGv3SandboxGameMode.cpp",
+            "PWGv3D2Runtime.cpp",
+            "PWGv3SandboxPersistence.cpp",
+            "PWGv3D4SPTraceSubsystem.cpp",
+            "PWGv3DynamicPlayground.cpp",
+            "PWGv3PlanarMode.cpp",
+            "GP020HybridPendulumPresentation.cpp",
+            "J3D8ComposedCompileProbe.cpp",
+            "PWGv3FixtureBlock.cpp",
+            "PWGv3SandboxPanelHUD.cpp",
+            "PWGv3SandboxPanelObservation.cpp",
+            "PWGv3SandboxPanelService.cpp",
+            "PWGv3J1RenderUE.cpp",
+            "PWGv3TerrainA3GameMode.cpp",
+            "PWGv3TerrainPreviewA2.cpp"
+          ]
+        },
+        {
+          "module": "ASTCharacterFireBounce",
+          "count": 2,
+          "files": [
+            "ASTCharacterFireBounceModule.cpp",
+            "ASTCharacterFireBounceSubsystem.cpp"
+          ]
+        },
+        {
+          "module": "ASTFireRuntime",
+          "count": 7,
+          "files": [
+            "ASTFireBlueprintLibrary.cpp",
+            "ASTFireFreeFlameComponent.cpp",
+            "ASTFireIgnitionZoneComponent.cpp",
+            "ASTFireMotionAudit.cpp",
+            "ASTFireReactiveComponent.cpp",
+            "ASTFireRuntimeModule.cpp",
+            "ASTFireWoodAudit.cpp"
+          ]
+        },
+        {
+          "module": "BlueprintAnalyzer",
+          "count": 3,
+          "files": [
+            "BlueprintAnalyzer.cpp",
+            "BlueprintAnalyzerLibrary.cpp",
+            "BlueprintAnalyzerMenuExtension.cpp"
+          ]
+        },
+        {
+          "module": "Sirroh_Reimagineg_v3",
+          "count": 115,
+          "files": [
+            "Sirroh_Reimagineg_v3.cpp",
+            "SirrohASTCombatBridgeComponent.cpp",
+            "SirrohASTNPCComponent.cpp",
+            "SirrohCharacterBodyParts.cpp",
+            "SirrohCharacterCustomizationCatalog.cpp",
+            "SirrohCharacterCustomizationComponent.cpp",
+            "SirrohCharacterIdentityComponent.cpp",
+            "SirrohPoseBridgeComponent.cpp",
+            "SirrohProceduralHairComponent.cpp",
+            "AnimNotify_CombatPoseHint.cpp",
+            "CombatBodySolver.cpp",
+            "CombatContactSubsystem.cpp",
+            "CombatDefenseProjectile.cpp",
+            "CombatDefenseResolver.cpp",
+            "CombatDirectionalPlanner.cpp",
+            "CombatDragonBodyAdapter.cpp",
+            "CombatDragonWeaponAdapter.cpp",
+            "CombatEffectsComponent.cpp",
+            "CombatFootPlanner.cpp",
+            "CombatGripAdapter.cpp",
+            "CombatGripMode.cpp",
+            "CombatIndicatorDefense.cpp",
+            "CombatInertiaMove.cpp",
+            "CombatLibraryActions.cpp",
+            "CombatMotionCatalog.cpp",
+            "CombatMotionContactSubsystem.cpp",
+            "CombatMotionLibrary.cpp",
+            "CombatMotionReactions.cpp",
+            "CombatMotionTransitions.cpp",
+            "CombatPhysicsTargets.cpp",
+            "CombatReactionCatalog.cpp",
+            "CombatStyleSelection.cpp",
+            "CombatTrainingNPC.cpp",
+            "CombatTwoHandSolver.cpp",
+            "CombatVitalityComponent.cpp",
+            "DirectionalCombatAttacks.cpp",
+            "DirectionalCombatBodyAttacks.cpp",
+            "DirectionalCombatComponent.cpp",
+            "DirectionalCombatMotionCore.cpp",
+            "DirectionalCombatRuntime.cpp",
+            "GrimEffectsSubsystem.cpp",
+            "SirrohDebugSubsystem.cpp",
+            "SirrohASTInventoryComponent.cpp",
+            "SirrohCarryProps.cpp",
+            "SirrohCarryPropsTests.cpp",
+            "SirrohWorldItem.cpp",
+            "PlaceholderBackSlots.cpp",
+            "PlaceholderBerry.cpp",
+            "PlaceholderHandsComponent.cpp",
+            "PlaceholderHandsRig.cpp",
+            "POIArtPool.cpp",
+            "POICorridorTools.cpp",
+            "POIGenerator.cpp",
+            "POIInteractiveProp.cpp",
+            "POIKitBlock.cpp",
+            "POIModule.cpp",
+            "POIModuleAuthor.cpp",
+            "POIMovingTraversalComponent.cpp",
+            "POIPendulum.cpp",
+            "POIPhysicalPushComponent.cpp",
+            "POIPlannerTests.cpp",
+            "POIProp.cpp",
+            "POIPublishedTests.cpp",
+            "POIPushSupportTests.cpp",
+            "POIPushTraversalComponent.cpp",
+            "POIRoomChainTests.cpp",
+            "POIShaft.cpp",
+            "POIShaftTerrainTests.cpp",
+            "POIShaftTests.cpp",
+            "POIStateComponent.cpp",
+            "POITerrain.cpp",
+            "POIVisibility.cpp",
+            "POIWorkshopGameMode.cpp",
+            "PWGSpawnGeometryAudit.cpp",
+            "PWGStreamingCostTests.cpp",
+            "PWGGrassPatch.cpp",
+            "PWGGrassSubsystem.cpp",
+            "PWGLivingEnvSubsystem.cpp",
+            "PWGProceduralTree.cpp",
+            "PWGv2AuthoredPOI.cpp",
+            "PWGv2CardMesh.cpp",
+            "PWGv2Debug.cpp",
+            "PWGv2Decorations.cpp",
+            "PWGv2DepthPrototypeTests.cpp",
+            "PWGv2Generator.cpp",
+            "PWGv2Grass.cpp",
+            "PWGv2IndependentCave.cpp",
+            "PWGv2IndependentCaveTests.cpp",
+            "PWGv2LivingEnv.cpp",
+            "PWGv2PixelBackground.cpp",
+            "PWGv2PixelFieldTests.cpp",
+            "PWGv2Plan.cpp",
+            "PWGv2ShaftTerrain.cpp",
+            "PWGv2Underground.cpp",
+            "PWGv2VisualMasks.cpp",
+            "PWGEnvironmentV2.cpp",
+            "PWGEnvironmentV2SemanticVerification.cpp",
+            "PWGEnvironmentV2Verification.cpp",
+            "PWGGameMode.cpp",
+            "PWGGenerator.cpp",
+            "PWGGeneratorRocks.cpp",
+            "PWGLedgeActor.cpp",
+            "PWGNavigationBounds.cpp",
+            "PWGPhysicsContactComponent.cpp",
+            "PWGPlayerController.cpp",
+            "PWGSidescrollerCamera.cpp",
+            "PWGSidescrollerInputComponent.cpp",
+            "PWGVisualProfileTests.cpp",
+            "ProceduralSword.cpp",
+            "SwordWorldSubsystem.cpp",
+            "SirrohCharacterCreator.cpp",
+            "SirrohMainMenu.cpp",
+            "SirrohUIResources.cpp",
+            "SirrohUISubsystem.cpp",
+            "SirrohWorldPicker.cpp"
+          ]
+        },
+        {
+          "module": "ASTFireEditor",
+          "count": 2,
+          "files": [
+            "ASTFireEditorLibrary.cpp",
+            "ASTFireEditorModule.cpp"
+          ]
+        }
+      ],
+      "totalExcludedCpp": 197,
+      "providerSource": "Source/Programs/UnrealBuildTool/System/SourceFileWorkingSet.cs",
+      "providerSHA256": "0ac2091969808e70eaeb828538076c997f1435fc82f6c914813b5ed6256fb8b3",
+      "effectiveOldProvider": "UNKNOWN",
+      "futureProviderAndAttributes": "NOT_ESTABLISHED",
+      "baselineXmlCache": {
+        "sha256": "274c62e3c3cb63d948c5c13e4bbe4fe49e77a8a1fe479e8b4e63d116b304a3ca",
+        "bytes": 282,
+        "archivedAndHashMatched": true,
+        "decoded": false,
+        "scope": "baseline before B041, not full effective post-flag configuration"
+      }
+    },
+    "cleanState": {
+      "oldExecutedActions": 20,
+      "oldCompiledTUs": 17,
+      "oldPCHUserCount": 17,
+      "pch": {
+        "path": "d:/0 sirro/unreal projects/ast_v1_18/intermediate/build/win64/x64/ast_v1_18editor/development/unrealed/sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+        "oldBaselineRecorded": false,
+        "oldBaselineFile": false,
+        "oldRetainedFile": false,
+        "currentExists": true,
+        "oldPhysical": "d:\\0 sirro\\unreal projects\\ast_v1_18\\intermediate\\build\\win64\\x64\\ast_v1_18editor\\development\\unrealed\\sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+        "proposedPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\intermediate\\build\\win64\\x64\\ast_v1_18editor\\development\\unrealed\\sharedpch.unrealed.project.valapi.valexpapi.cpp20.inclorderunreal5_6.h.pch",
+        "oldUTF16": 177,
+        "newUTF16": 211
+      },
+      "oldPCHCompiledInLog": false,
+      "newPCHReuseAllowed": false,
+      "logicalWitness": "If original compile recipe is kept, PCH must be newly generated; if recipe is changed, graph/commands differ. Identical 20 executed actions not a valid expectation.",
+      "oldActionHistoryAndDependencyCache": "pinned archived metadata only, no reuse/decode",
+      "futureExecutedCount": null
+    }
+  },
+  "firstConcreteMissing": {
+    "path": "Source/AST_V1_18Editor.Target.cs",
+    "currentSHA256": "ab78eaea9eb8c1bec1d158f8051a8b22d706c28fdd2c78aed56d2e9bddf65e11",
+    "historicalCandidateSHA256": null,
+    "archiveStage": false,
+    "archiveRetained": false,
+    "gitR07TreeBlob": null,
+    "status": "HISTORICAL_RULE_CONTENT_UNPINNED",
+    "oldRuleManifestSHA256": "fec3611e2ae5031db9b3f69be0176323f8644a955dda2a53afd1ef87ac7f4755",
+    "description": "Historical manifest names this target rules source but has no content hash; no baseline/protected/candidate pin or archived source copy and no R07 Git tree blob. Current file hash alone does not establish historical rules/target graph identity. Cannot reconstruct equivalent private compile-input closure from these exact retained witnesses.",
+    "scope": "within inspected immutable B041/R07 evidence; not claim unrecoverable from every possible source"
+  },
+  "disposition": {
+    "graphEquivalence": "NOT_ESTABLISHED",
+    "B0": "B0_PATH_BUDGET_BLOCKED",
+    "B1": "NOT_RUN",
+    "B2": "NOT_RUN",
+    "globalLmax": null,
+    "queue": "NOT_REGISTERED",
+    "slot": "NONE",
+    "independentReview": "PENDING_NOT_DISPATCHED",
+    "h04": "UNCHANGED",
+    "visual": "VISUAL_NOT_RUN_VISUAL_TIMING_UNCONFIRMED",
+    "b045": "TRACE_COVERAGE_INCOMPLETE / route+sync PASS_SCOPED / jump FAIL_NO_RISE / contact NOT_RUN / cause unproven",
+    "remaining": [
+      "exact historical rule identity for 10/11 and full source/engine/config/working-set input closure; accept only bounded claims, do not invent unknowable history",
+      "future graph/rules/root/clean-state and module dependency closure, no reuse of prior artifacts",
+      "later H03-specific non-graph/implicit/temp/cache/log/UBA path/restore closure, no duplication of R03 analysis"
+    ]
+  }
+}
