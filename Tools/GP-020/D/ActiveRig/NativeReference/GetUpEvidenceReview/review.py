@@ -14,6 +14,7 @@ IDENTITY=("domain","sourceCommit","run","world","actor","role","baseline")
 PHASES={"clock":"COMPLETED","supportBefore":"PRE","command":"PRE","actuation":"PRE_APPLY_READBACK",
         "supportAfter":"POST","response":"POST"}
 DOMAINS={"SYNTHETIC","PORTABLE_BOX2D","NATIVE_UE"}
+STEP_FIELDS=("completedStep","supportBefore","supportAfter","command","actuation","actuatorSaturation","planBudget","response","targetAngleClamp")
 AGGREGATES=("drive","native_kinetic_max_J","kinetic_bound_error_J","omega_error","support_models",
  "saturated_targets","max_requested_Nm","ticks","active","loaded","held","rise_cm","final_rise_cm",
  "com_rise_cm","work_max_J","torque_max_Nm","reaction_max","closure_max_cm","slip_max_cm","ready")
@@ -79,12 +80,15 @@ def actuation(d,c,e):
         return UNKNOWN,"missing isolated actual applied resultant/readback"
     rows=d.get("bodyReadbacks")
     if type(rows) is not dict or set(rows)!=set(e["bodyIds"]):return UNKNOWN,"missing exact body readback roster"
-    observed=[]
+    observed=[];intended=[]
     for row in rows.values():
         names=("plannedImpulseJs","observedImpulseJs","resolutionJs")
         if type(row) is not dict or not all(num(row.get(k)) for k in names) or row["resolutionJs"]<=0:
             return UNKNOWN,"missing signed actual/plan impulse or measurement resolution"
         planned,actual,resolution=(row[k] for k in names)
+        if abs(planned)>resolution:intended.append(True)
+        elif planned==0:intended.append(False)
+        else:return UNKNOWN,"planned resultant below measurement resolution"
         if abs(actual)>resolution:observed.append(True)
         elif actual==0:observed.append(False)
         else:return UNKNOWN,"actual impulse inside nonzero measurement resolution"
@@ -92,8 +96,10 @@ def actuation(d,c,e):
         # evidence that this command was applied as planned.
         if observed[-1] and abs(actual-planned)>resolution:return UNKNOWN,"applied resultant inconsistent with command plan"
     if d["nonzeroApplied"]!=any(observed):return UNKNOWN,"contradictory applied assertion"
-    if any(observed):return "NONZERO_APPLIED",None
-    return "ZERO_APPLIED",None
+    if not any(intended):return "ZERO_RESULTANT_PLANNED",None
+    if not any(observed):return "ZERO_APPLIED",None
+    if any(p and not a for p,a in zip(intended,observed)):return "PARTIAL_APPLIED",None
+    return "NONZERO_APPLIED",None
 
 def saturation(d):
     # Target-angle clamp is distinct. A limit hit is only an explicit
@@ -127,7 +133,7 @@ def response(d):
 
 def classify(expected,receipts):
     out={"classification":UNKNOWN,"domain":expected.get("domain",UNKNOWN) if isinstance(expected,dict) else UNKNOWN,
-         "fields":{},"findings":[],"missing":[],"causalConclusion":UNKNOWN,
+         "fields":{k:UNKNOWN for k in STEP_FIELDS},"findings":[],"missing":[],"causalConclusion":UNKNOWN,
          "fullGetUpAccepted":False,"nativeUEAcceptance":False,"solverAdmission":False}
     if not identity_ok(expected):
         out["missing"]=["independent expected authority/interval/source/original limits"];return out
@@ -160,8 +166,11 @@ def classify(expected,receipts):
     findings=out["findings"]
     for phase,state in (("PRE",pre),("POST",post)):
         if state!="LOADED_SUPPORT":findings.append(phase+"_"+state)
-    if cmd=="NONZERO_REQUEST" and act=="ZERO_APPLIED":findings.append("COMMAND_NOT_APPLIED")
-    if cmd=="NO_NONZERO_REQUEST" and act=="NONZERO_APPLIED":
+    if cmd=="NONZERO_REQUEST":
+        if act=="ZERO_APPLIED":findings.append("COMMAND_NOT_APPLIED")
+        elif act=="PARTIAL_APPLIED":findings.append("COMMAND_PARTIALLY_APPLIED")
+        elif act=="ZERO_RESULTANT_PLANNED":findings.append("NONZERO_REQUEST_ZERO_RESULTANT_PLAN")
+    if cmd=="NO_NONZERO_REQUEST" and act in ("NONZERO_APPLIED","PARTIAL_APPLIED","ZERO_APPLIED"):
         out["missing"].append("nonzero actuation without matching nonzero command");out["findings"]=[];return out
     if sat=="EXPLICIT_LIMIT_REDUCTION":findings.append("ACTUATOR_SATURATION_OBSERVED_NOT_CAUSAL")
     if cmd=="NONZERO_REQUEST" and act=="NONZERO_APPLIED" and pre==post=="LOADED_SUPPORT":
@@ -185,8 +194,7 @@ def historical(line):
         values[k]=v
     if set(values)!=set(AGGREGATES):raise ValueError("missing aggregate")
     return {"domain":"PORTABLE_BOX2D_AGGREGATE","emitted":values,"classification":UNKNOWN,
-            "fields":{k:UNKNOWN for k in ("completedStep","supportBefore","supportAfter","command","actuation",
-                "actuatorSaturation","planBudget","response","targetAngleClamp")},
+            "fields":{k:UNKNOWN for k in STEP_FIELDS},
             "firstMissing":"same completed-step keyed pre-support/contact, command, applied resultant readback and post-step contact/response",
             "causalConclusion":UNKNOWN,"fullGetUpAccepted":False,"nativeUEAcceptance":False,"solverAdmission":False}
 

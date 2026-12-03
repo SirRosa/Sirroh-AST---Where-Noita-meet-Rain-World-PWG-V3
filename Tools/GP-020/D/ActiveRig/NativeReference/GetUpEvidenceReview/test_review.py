@@ -46,6 +46,14 @@ class Cases(unittest.TestCase):
         self.assertIn("COMMAND_NOT_APPLIED",r.classify(e,s)["findings"])
         s["actuation"]["data"]["readbackComplete"]=False
         self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
+    def test_zero_planned_resultant_not_missed_command(self):
+        e,s=get();a=s["actuation"]["data"];a["nonzeroApplied"]=False
+        for row in a["bodyReadbacks"].values():row.update(plannedImpulseJs=0.,observedImpulseJs=0.)
+        x=r.classify(e,s);self.assertIn("NONZERO_REQUEST_ZERO_RESULTANT_PLAN",x["findings"]);self.assertNotIn("COMMAND_NOT_APPLIED",x["findings"])
+    def test_partial_application_not_complete_command(self):
+        e,s=get();s["actuation"]["data"]["bodyReadbacks"]["foot"]["observedImpulseJs"]=0.
+        x=r.classify(e,s);self.assertIn("COMMAND_PARTIALLY_APPLIED",x["findings"])
+        self.assertNotIn("NO_RISE_DESPITE_APPLIED_COMMAND_AND_LOAD",x["findings"])
     def test_boolean_only_and_bad_resultant_unknown(self):
         e,s=get();del s["actuation"]["data"]["bodyReadbacks"]
         self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
