@@ -69,9 +69,23 @@ def plan(s,role,origin):
         if role=="client" and c.x-h.x<120:return "ABORT",0
         return "READY",0
     if s[role].x<lo:return "ABORT",0 # never chase overshoot across player
-    return "A",min(.30,max(.10,(s[role].x-hi)/375))
+    # B044 actual planned .30 s pulses produced 18.70–38.24 cm;
+    # tapering to .10 s produced only .206 cm. 375 cm/s is not
+    # a settled displacement/hold-time model. Preserve the existing
+    # maximum and early target release, not the unverified taper.
+    return "A",.30
 def observed_progress(s,role,previous_x):
     return s[role].x<previous_x-1
+def pulse_observations(raw,epoch,player,after,previous_x):
+    # Actual role-3 forward samples after the pre-pulse observation.
+    # This window includes latency and settling, not keydown duration.
+    selected=sorted((f,p) for f,p in rows(raw,epoch,player,3).items() if f>after)
+    if not selected:return {"count":0}
+    first,last=selected[0],selected[-1]
+    return {"count":len(selected),"first_frame":first[0],"last_frame":last[0],
+            "max_left_cm":max(previous_x-p.x for _,p in selected),
+            "end_left_cm":previous_x-last[1].x,
+            "max_abs_vx_cm_s":max(abs(p.vx) for _,p in selected)}
 def plain(s):
     return {**s,"host":vars(s["host"]),"client":vars(s["client"])}
 def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,post,record):
@@ -134,15 +148,40 @@ def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,
                 if action=="READY":break
                 previous=state(q);need(valid(role,previous) is not None,"missing local input gate")
                 hi=origin-(200 if role=="host" else -70)
+                pulse={"phase":role+"_pulse","number":i+1,"key":action,
+                       "hold_limit_s":duration,"before_frame":current["frame"],
+                       "before_x":current[role].x,"release_target_x":hi,
+                       "stop_callback_calls":0,"stop_reason":"hold_limit_or_wrapper_exit"}
+                events.append(pulse);save()
                 def stop(v):
                     guard()
-                    if valid(role,v) is None:return True # release promptly
-                    return v["seq"]>previous["seq"] and v["state"]["position_cm"]["x"]<=hi
-                post(q,action,duration,stop=stop)
-                s,H,C=fresh(current["frame"],origin,progress=(role,current[role].x))
-                no_unintended(s)
+                    pulse["stop_callback_calls"]+=1
+                    if valid(role,v) is None:
+                        pulse["stop_reason"]="invalid_bridge"
+                        return True # release promptly, never extend the hold
+                    if v["seq"]>previous["seq"] and v["state"]["position_cm"]["x"]<=hi:
+                        pulse["stop_reason"]="target_observed"
+                        return True
+                    return False
+                started=time.monotonic()
+                try:
+                    post(q,action,duration,stop=stop)
+                finally:
+                    # Wall time of wrapper call includes callback/guard overhead;
+                    # neither this nor planned limit proves native held duration.
+                    pulse["post_elapsed_s"]=time.monotonic()-started
+                    save()
+                need(pulse["stop_reason"]!="invalid_bridge","pulse released on invalid bridge")
+                try:
+                    s,H,C=fresh(current["frame"],origin,progress=(role,current[role].x))
+                    no_unintended(s)
+                finally:
+                    pulse["forward_observations"]=pulse_observations(native_log(h),ep,pid,current["frame"],current[role].x)
+                    save()
                 events.append({"phase":role+"_move","key":action,"hold_limit_s":duration,"authority":plain(s),"host":H,"client":C});save()
                 current=s
+                # A valid arrival on the final allowed pulse is not exhaustion.
+                if plan(current,role,origin)[0]=="READY":break
             else:raise RuntimeError("CP109 route action budget exhausted")
         need(plan(current,"host",origin)[0]=="READY" and plan(current,"client",origin)[0]=="READY","takeoff not reached")
         no_unintended(current)

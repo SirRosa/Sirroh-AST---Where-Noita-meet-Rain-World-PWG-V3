@@ -44,6 +44,37 @@ class Route(unittest.TestCase):
         self.assertFalse(observed_progress(snap(-440,-240),"client",-240))
         self.assertTrue(observed_progress(snap(-442,-240),"host",-440))
         self.assertTrue(observed_progress(snap(-880,-570),"client",-240))
+    def test_b044_recorded_approach_no_taper(self):
+        # Actual settled B044 authority x rows, original mount -639.999939.
+        # These are observed past positions, not simulated future responses.
+        positions=[-440.0,-465.502167,-487.443817,-521.085327,-546.589294,
+            -565.288513,-590.79071,-624.43219,-649.934509,-683.575989,
+            -721.811401,-751.215881,-764.375732,-777.536133,-780.679443,
+            -786.178711,-791.67804,-795.891663,-797.478271,-802.977478,-803.183472]
+        for x in positions:
+            self.assertEqual(plan(snap(x,-239.999985),"host",-640),("A",.30))
+        self.assertFalse(observed_progress(snap(positions[-1],-240),"host",positions[-2]))
+        self.assertEqual(plan(snap(-840,-240),"host",-640),("READY",0))
+    def test_client_no_taper_and_same_safe_limits(self):
+        self.assertEqual(plan(snap(-880,-569),"client",-640),("A",.30))
+        self.assertEqual(plan(snap(-880,-570),"client",-640),("READY",0))
+        self.assertEqual(plan(snap(-880,-711),"client",-640),("ABORT",0))
+        self.assertEqual(plan(snap(-840,-710),"client",-640),("READY",0))
+        self.assertEqual(plan(snap(-840,-715),"client",-640),("ABORT",0))
+    def test_pulse_observation_actual_last_b044_samples(self):
+        # Actual last nonresim host samples from verified B044 raw archive.
+        x=[(1028,-802.986267,-.529420),(1029,-803.012939,-1.605461),
+           (1030,-803.070923,-3.486181),(1031,-803.173157,-6.126547),
+           (1032,-803.183472,0)]
+        raw="\n".join(row(256,3,f+5388,f,p,vx=v) for f,p,v in x)
+        # Exclude old frame, another role, resimulation and different epoch.
+        raw+="\n"+row(256,3,6396,1008,-900)+"\n"+row(257,3,6421,1033,-900)+"\n"+row(256,3,6421,1033,-900,resim=1)+"\n"+row(256,3,6422,1034,-900,ep=2)
+        q=pulse_observations(raw,1,256,1008,-802.977478)
+        self.assertEqual(q["count"],5)
+        self.assertEqual(q["last_frame"],1032)
+        self.assertAlmostEqual(q["max_left_cm"],.205994,places=6)
+        self.assertAlmostEqual(q["max_abs_vx_cm_s"],6.126547,places=6)
+        self.assertEqual(pulse_observations(raw,1,256,1032,-803.183472),{"count":0})
     def test_patch_scope(self):
         s='def mp():\n    # These are genuine native tx1 viewport images.\n    client=act(c,pidC,cc,"client")\n    close(c)\n    close(h)\n\nguard();protected();require(w.shared_digest(DLL)==a.dll_sha)\n'
         out=transform(s)
