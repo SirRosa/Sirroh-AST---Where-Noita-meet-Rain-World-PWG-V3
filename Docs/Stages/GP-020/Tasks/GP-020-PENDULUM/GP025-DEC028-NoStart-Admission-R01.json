@@ -1,0 +1,8 @@
+{
+  "schema": "GP020.NoStartAdmission.v1",
+  "scenario": "CLOCKM0_NO_START_CONTROL",
+  "authorized": true,
+  "decision_commit": "658384cdae737f550550ace7d907fc699905dc2e",
+  "manifest_sha256": "5424eeb059df4f1a728a3eda6b8440a89749f0b8975fe9b10fe991d68048dafe",
+  "run": "T03_NOSTART_DEC028_CP10_R01"
+}
