@@ -5,6 +5,8 @@ HERE=Path(__file__).resolve().parent
 PEER=Path(sys.argv.pop(1)).resolve()
 sys.path.insert(0,str(HERE.parent/"M0FixtureR02"))
 from test_fixture import example
+# Resolve the R03 helper, not the same-named archived R02 helper.
+sys.path.insert(0,str(HERE))
 import roster_contract as rc
 import prepare_peer as pp
 def observed():
