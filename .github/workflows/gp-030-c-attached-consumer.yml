@@ -1,0 +1,77 @@
+name: GP-030-C DEC-022 attached R07 consumer review
+on:
+  push:
+    branches: [work/gp-030-c-traversal]
+    paths:
+      - '.github/workflows/gp-030-c-attached-consumer.yml'
+      - 'Tools/GP-030/AttachedConsumerReview/**'
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: c
+          sparse-checkout: |
+            Tools/GP-030/AttachedConsumerReview
+            Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Traversal
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 3136c283ac63b0ed12db99a541fb6e2b769f8c8c
+          path: d10
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a561f7686ade60a55fd52deddb908f9d8222eecb
+          path: cp114-delivery
+          sparse-checkout: Docs/Stages/GP-020/Tasks/GP-020-D
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-input
+          sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 925b4488ee82018fa5710d2141daaf2375f34009
+          path: c-input
+          sparse-checkout: |
+            Tools/GP-030/ResolverReview
+            Docs/Stages/GP-030/Tasks/GP-030-C
+          persist-credentials: false
+      - name: Pin and generate CP114 (no prior suite)
+        shell: bash
+        run: |
+          git -C c rev-parse HEAD
+          for pair in "d10:3136c283ac63b0ed12db99a541fb6e2b769f8c8c" "cp114-delivery:a561f7686ade60a55fd52deddb908f9d8222eecb" "h-input:4c97c3803a58c22d900bfd9595b89739485518c3" "rig-input:29082839da672ab011b15d704e56eaeb4b4a712b" "c-input:925b4488ee82018fa5710d2141daaf2375f34009"; do
+            dir="${pair%%:*}"; sha="${pair#*:}"
+            actual="$(git -C "$dir" rev-parse HEAD)"
+            echo "DEC022_INPUT $dir $actual"
+            test "$actual" = "$sha"
+          done
+          cd d10
+          git diff --exit-code
+          test "$(git hash-object --no-filters Tools/GP-020/D/J3AttachedFeatureResolver/prepare.py)" = "ec25028659788c3b6031d7f6ebabc9a59f08bf4f"
+          python Tools/GP-020/D/J3AttachedFeatureResolver/prepare.py ../build-review ../h-input ../rig-input ../c-input
+      - name: Compare exact generated R07 to committed CP114 manifest
+        run: python c/Tools/GP-030/AttachedConsumerReview/verify.py d10 cp114-delivery c-input c build-review
+      - name: Configure four-observation consumer probe
+        run: cmake -S c/Tools/GP-030/AttachedConsumerReview -B build-review -DCMAKE_BUILD_TYPE=Debug "-DD10_ROOT=${{ github.workspace }}/d10" "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build build-review --config Debug --target c_attached_consumer --parallel 2
+      - run: ctest --test-dir build-review -C Debug -R "^c_attached_consumer$" --output-on-failure -V
