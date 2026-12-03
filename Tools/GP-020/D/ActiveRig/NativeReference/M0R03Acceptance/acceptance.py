@@ -92,21 +92,27 @@ def mass_witness(raw,roster,normalized,control,launch):
     row=next((x for x in normalized["bodies"] if x["bone"]=="pelvis"),None)
     candidates=roster["rawOriginalShapeOwnershipCandidates"]
     # Alias rejection is the normalizer's independent actor proof; raw
-    # shape candidate alone is insufficient. Do not equate reported mass
-    # with a calibrated body/shape or choose a product tolerance here.
+    # shape candidate alone is insufficient. Native CP11 source already
+    # performs GetBoneMass(pelvis,false) as a separate GT read. Never
+    # invent a second getter or substitute a value from a different packet.
     valid=row is not None and row["actorId"]["status"]=="MEASURED" and row["massKg"]["status"]=="MEASURED" and "pelvis" in candidates
     if not valid:return {"status":"PARTIAL_NO_ATTRIBUTABLE_PELVIS_MASS"}
-    if not isinstance(control,dict):return {"status":"PARTIAL_SEPARATE_MASS_CONTROL_MISSING"}
-    req(control.get("method")=="INDEPENDENT_SUPPORTED_PELVIS_MASS_READ" and control.get("pid")==launch["pid"]
+    native_control=raw.get("positive_control_separate_read")
+    value=native_control.get("pelvis_get_bone_mass_unscaled_kg") if isinstance(native_control,dict) else None
+    if type(value) not in (int,float) or not math.isfinite(value) or value<=0:
+        return {"status":"PARTIAL_NATIVE_SEPARATE_MASS_CONTROL_MISSING_OR_INVALID"}
+    measured=row["massKg"]["value"]
+    out={"status":"TWO_NATIVE_READS_PENDING_INDEPENDENT_REVIEW","nativeMassKg":measured,
+         "controlMassKg":value,"differenceKg":measured-value,"calibrationAccepted":False}
+    if not isinstance(control,dict):return out
+    req(control.get("method")=="INDEPENDENT_REVIEW_OF_SUPPORTED_PELVIS_MASS_READ" and control.get("pid")==launch["pid"]
         and control.get("run")==launch["run"] and control.get("nonce")==launch["nonce"]
         and control.get("component")==launch["meshComponent"] and control.get("bone")=="pelvis"
-        and control.get("readOnly") is True and type(control.get("api")) is str and bool(control["api"])
-        and sha256(control.get("evidenceSha256")) and type(control.get("massKg")) in (int,float)
-        and math.isfinite(control["massKg"]) and control["massKg"]>0,"separate supported pelvis mass evidence binding")
-    measured=row["massKg"]["value"]
-    return {"status":"TWO_REPORTED_MASS_READS_PENDING_INDEPENDENT_REVIEW","nativeMassKg":measured,
-        "controlMassKg":control["massKg"],"differenceKg":measured-control["massKg"],
-        "calibrationAccepted":False}
+        and control.get("readOnly") is True and control.get("api")=="USkeletalMeshComponent::GetBoneMass(pelvis,false)"
+        and control.get("evidenceSha256")==launch["rawSha256"] and sha256(control["evidenceSha256"])
+        and type(control.get("massKg")) in (int,float) and control["massKg"]==value,"separate supported pelvis mass evidence binding")
+    out["status"]="TWO_NATIVE_READS_CROSSBOUND_TO_REPORTED_REVIEW_NOT_CALIBRATION"
+    return out
 def review(p,raw_bytes,obs_bytes,launch,expected,rig_expected,control,peer,spec):
     b=build_pins(p)
     check_hash(raw_bytes,launch["rawSha256"]);check_hash(obs_bytes,launch["observationSha256"])
@@ -114,6 +120,7 @@ def review(p,raw_bytes,obs_bytes,launch,expected,rig_expected,control,peer,spec)
     pawn,roster=bind_launch(p,b,launch,expected,o)
     header(raw,expected,peer)
     out={"rawSha256":launch["rawSha256"],"run":expected["run"],"nonce":expected["nonce"],
+         "sourceCommit":b["sourceCommit"],"dllSha256":b["dllSha256"],"mapSha256":p["mapSha256"],"pid":launch["pid"],
          "B":"PINS_MATCH_REPORTED_BUILD_NOT_EXTERNAL_ATTESTATION","I":"INDEPENDENT_REPORTED_ROSTER_ONLY",
          "N":"NOT_RUN_THIS_PACKET","M":"NOT_RUN_THIS_PACKET","V":visual(roster),"R":"PENDING_EXTERNAL_RESTORE_REVIEW",
          "Vd":"NOT_AUTHORIZED","independentUnavailable":roster["independentUnavailable"],
@@ -121,30 +128,46 @@ def review(p,raw_bytes,obs_bytes,launch,expected,rig_expected,control,peer,spec)
     if not launch["rigMeasurementFlag"]:
         negative(raw);out["N"]="EXACT_EARLY_REJECTION_PACKET";return out
     req(not any(i.startswith(rr.FATAL_PREFIX+("RIG_R03_",)) for i in raw.get("issues",[])),"native guard rejected")
-    structure=peer.validate(raw,expected)
     checked=rc.review_native(o,raw)
+    original=next(m for m in pawn["meshes"] if m["path"]==launch["meshComponent"])
+    req(all(raw.get(k)==original[j] for k,j in (("mesh","mesh"),("skeleton","skeleton"),("physics_asset","physicsAsset"),("animation_class","animClass")))
+        and raw.get("mesh_template_verified")==rc.P["meshTemplate"],"native original asset/template cross-binding")
     ident=rig_expected["identity"]
     req(rig_expected.get("scope")=="M0" and ident["sourceCommit"]==b["sourceCommit"]
-        and ident["candidateDllSha256"]==b["dllSha256"] and rig_expected.get("native_paths")=={"world":o["world"],"pawn":pawn["path"],"mesh_component":launch["meshComponent"]},"new R03 oracle binding")
-    for c in raw["components"]:
-        if c["path"]==o["capsulePath"]:req(c.get("class")==o["capsuleClass"],"raw capsule class")
-    norm=peer.normalize_rig(raw,spec,expected,rig_expected)
-    oracle=rd.validate(norm,spec,rig_expected)
-    witness=mass_witness(raw,checked,norm,control,launch)
-    out.update(I="POSTGUARD_ROSTER_PACKET_MATCH",M="PARTIAL_READONLY_GT_EVIDENCE",structure=structure,
-               oracle=oracle,normalized=norm,massControl=witness,
-               capsule=mp.read_capsule(raw,{"capsule_path":o["capsulePath"]},[]),
-               nativeRoster=checked)
+        and ident["candidateDllSha256"]==b["dllSha256"] and ident["run"]==expected["run"]
+        and ident["nonce"]==expected["nonce"] and ident["role"]==expected["role"] and ident["engineCL"]==p["engineCL"]
+        and rig_expected.get("native_paths")=={"world":o["world"],"pawn":pawn["path"],"mesh_component":launch["meshComponent"]},"new R03 oracle binding")
+    out.update(I="POSTGUARD_ROSTER_PACKET_MATCH",nativeRoster=checked)
+    # A physical normalization failure is NOT an identity or visibility
+    # failure. Retain the checked identity; never claim an M measurement
+    # from malformed/absent physical data or an oracle rejection.
+    try:
+        structure=peer.validate(raw,expected)
+        for c in raw["components"]:
+            if c["path"]==o["capsulePath"]:req(c.get("class")==o["capsuleClass"],"raw capsule class")
+        norm=peer.normalize_rig(raw,spec,expected,rig_expected)
+        oracle=rd.validate(norm,spec,rig_expected)
+        witness=mass_witness(raw,checked,norm,control,launch)
+        out.update(M="PARTIAL_READONLY_GT_EVIDENCE",structure=structure,
+                   oracle=oracle,normalized=norm,massControl=witness,
+                   capsule=mp.read_capsule(raw,{"capsule_path":o["capsulePath"]},[]))
+    except (ValueError,TypeError,KeyError,OverflowError) as e:
+        out.update(M="REJECTED_OR_INCOMPLETE_PHYSICAL_PACKET",physicalGap=str(e))
     return out
 def main():
     a=argparse.ArgumentParser(description=__doc__)
     for k in ("pins","raw","observation","launch","expected","rig-expected","mass-control","peer","spec"):
         a.add_argument("--"+k,type=Path,required=k not in ("rig-expected","mass-control"))
     a.add_argument("--pins-sha256",required=True)
+    for k in ("launch","expected","rig-expected","mass-control"):
+        a.add_argument("--"+k+"-sha256",required=k in ("launch","expected"))
     opt=a.parse_args()
     p=load_pins(opt.pins.read_bytes(),opt.pins_sha256);build_pins(p)
     peer,spec=verify_sources(p,opt.peer,opt.spec.read_bytes())
-    decode=lambda f:rr.decode(f.read_bytes()) if f else None
-    print(json.dumps(review(p,opt.raw.read_bytes(),opt.observation.read_bytes(),decode(opt.launch),decode(opt.expected),
-        decode(opt.rig_expected),decode(opt.mass_control),peer,spec),indent=2,allow_nan=False))
+    def decode(f,h):
+        if f is None:
+            req(h is None,"digest without evidence file");return None
+        data=f.read_bytes();check_hash(data,h);return rr.decode(data)
+    print(json.dumps(review(p,opt.raw.read_bytes(),opt.observation.read_bytes(),decode(opt.launch,opt.launch_sha256),decode(opt.expected,opt.expected_sha256),
+        decode(opt.rig_expected,opt.rig_expected_sha256),decode(opt.mass_control,opt.mass_control_sha256),peer,spec),indent=2,allow_nan=False))
 if __name__=="__main__":main()
