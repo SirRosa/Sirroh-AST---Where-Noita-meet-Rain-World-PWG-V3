@@ -33,6 +33,7 @@ jobs:
       m0_receipt: ${{ steps.scope.outputs.m0_receipt }}
       m0_pair: ${{ steps.scope.outputs.m0_pair }}
       m0_bundle: ${{ steps.scope.outputs.m0_bundle }}
+      coordinated_drive: ${{ steps.scope.outputs.coordinated_drive }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,6 +80,8 @@ jobs:
           m0_receipt = any(p.startswith(prefix+'M0ReceiptReview/') for p in paths)
           m0_pair = any(p.startswith(prefix+'M0PairEvidence/') for p in paths)
           m0_bundle = any(p.startswith(prefix+'M0BundleReview/') for p in paths)
+          coordinated_drive = any(p.startswith(prefix+'CoordinatedDriveReview/') for p in paths)
+          if coordinated_drive and all(p.startswith(prefix+'CoordinatedDriveReview/') or p==workflow for p in paths): native = False
           if m0_bundle and all(p.startswith(prefix+'M0BundleReview/') or p==workflow for p in paths): native = False
           if m0_pair and all(p.startswith(prefix+'M0PairEvidence/') or p==workflow for p in paths): native = False
           if m0_receipt and all(p.startswith(prefix+'M0ReceiptReview/') or p==workflow for p in paths): native = False
@@ -102,7 +105,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\nplanted_leg={str(planted_leg).lower()}\nm0_receipt={str(m0_receipt).lower()}\nm0_pair={str(m0_pair).lower()}\nm0_bundle={str(m0_bundle).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\nplanted_leg={str(planted_leg).lower()}\nm0_receipt={str(m0_receipt).lower()}\nm0_pair={str(m0_pair).lower()}\nm0_bundle={str(m0_bundle).lower()}\ncoordinated_drive={str(coordinated_drive).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -771,5 +774,42 @@ jobs:
           path: pendulum-b035-pinned
           persist-credentials: false
       - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0BundleReview/test_bundle_review.py pendulum-b035-pinned/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py pendulum-b035-pinned/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp
+
+
+
+  coordinated_drive:
+    needs: classify
+    if: needs.classify.outputs.coordinated_drive == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ede5b3479ad22e55f28731d78f0acd3992382488
+          path: rig-d8-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-accepted-review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a172a796b4c59b4be4c7bda943f5a6ee5aa24560
+          path: gp030-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/CoordinatedDriveReview/prepare.py rig-d8-review rig-accepted-review Docs/Stages/GP-020/Tasks/GP-020-RIG/B010-CompleteAuthoredReference.json
+      - run: cmake -S rig-d8-review/Tools/GP-020/D/ActiveRig -B d8-rig-coordinated-drive-build -DCMAKE_BUILD_TYPE=Release "-DGP030_ROOT=${{ github.workspace }}/gp030-pinned"
+      - run: cmake --build d8-rig-coordinated-drive-build --config Release --target rig_coordinated_drive --parallel 2
+      - run: ctest --test-dir d8-rig-coordinated-drive-build -C Release -R "^rig_coordinated_drive$" -V
+
+
 
 
