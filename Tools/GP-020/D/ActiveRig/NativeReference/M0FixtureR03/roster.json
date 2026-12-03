@@ -1,0 +1,15 @@
+{
+  "schema": "GP020-RIG-M0-R03-roster-v1",
+  "originalComponentName": "SkeletalMesh",
+  "accessory": {
+    "componentNamePattern": "SkeletalMeshComponent_[0-9]{1,10}",
+    "mesh": "/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack",
+    "skeletonName": "SKM_Backpack_Skeleton",
+    "physicsAssetName": "SKM_Backpack_PhysicsAsset",
+    "animClass": "/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C",
+    "nativeAssetRule": "EFFECTIVE_PHYSICS_ASSET_POINTER_EQUALS_EXACT_BACKPACK_MESH_DEFAULT_ASSET"
+  },
+  "expectedSkeletalComponents": 2,
+  "scopeFlag": "GP020RigRosterR03",
+  "scope": "REVIEW_ONLY_NOT_RUNTIME"
+}
