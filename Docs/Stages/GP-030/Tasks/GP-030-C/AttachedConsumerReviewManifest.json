@@ -1,0 +1,172 @@
+{
+  "package": "GP-030-C DEC-022 independent attached R07 CP114 consumer delta",
+  "status": "RECOMMEND_ACCEPTED_OFFLINE_SCOPED",
+  "decision": "762d1e317efa89d663ba049c220aee0ef592347f",
+  "main": "4677f28d9ba8df0618a2eab19214b65d683ecf92",
+  "branch": "work/gp-030-c-traversal",
+  "accepted_base": "925b4488ee82018fa5710d2141daaf2375f34009",
+  "tested": "737cbaf56e18263aa64aee76be9993ba5fcd3f48",
+  "source_delta": [
+    {
+      "path": ".github/workflows/gp-030-c-attached-consumer.yml",
+      "blob": "1ffa837d37f0f918bd2ac3fdc8b3d497ef646835",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Docs/Stages/GP-030/Tasks/GP-030-C/DEC022-Checkpoint.md",
+      "blob": "d5b9895a6ef47fcd8f9136a3e15796ca5ca05987",
+      "base": null,
+      "D10": null,
+      "role": "checkpoint"
+    },
+    {
+      "path": "Tools/GP-030/AttachedConsumerReview/CMakeLists.txt",
+      "blob": "3e8bfbac3aefb742a2e4db9d419ad7815173be21",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Tools/GP-030/AttachedConsumerReview/Review.cpp",
+      "blob": "db3172d4c2c51a8fadbdbd2e30a384d9ed3d1dc1",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Tools/GP-030/AttachedConsumerReview/verify.py",
+      "blob": "9cb156d5f9a7d09816e76b44cf62e77b45464bba",
+      "base": null,
+      "D10": null,
+      "role": "test_only"
+    }
+  ],
+  "accepted_query": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Traversal/Query.h",
+    "blob": "941770ae0bf7aec5f451c94a5d976351bf3e4fd7",
+    "unchanged": true
+  },
+  "dependencies": {
+    "cp114": {
+      "delivery": "a561f7686ade60a55fd52deddb908f9d8222eecb",
+      "tested": "3136c283ac63b0ed12db99a541fb6e2b769f8c8c",
+      "manifest_path": "Docs/Stages/GP-020/Tasks/GP-020-D/J3-D10-CP114-FeatureKeyManifest.json",
+      "manifest_blob": "9d8a69e097227303eff87fb601989c2820a80af9",
+      "prepare_blob": "ec25028659788c3b6031d7f6ebabc9a59f08bf4f",
+      "r07_source": "2643baa7c19a470693897587b06e9df663c76054",
+      "r07_manifest_blob": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+      "cp112_script_blob": "dc546a7edb96b3479c15b8e941705f93fa26c67a",
+      "generated_delta": [
+        {
+          "baselineGitBlob": "ABSENT",
+          "blob": "3a6c05a9ec03635343364645560b7de80fb79770",
+          "cp69Preimage": "d218b9f825fb5700bdf8a4736c0005681cbabaa8",
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+          "r07Blob": "93e4d41b9242f07f21c6a206d9012855f46fd866"
+        },
+        {
+          "baselineGitBlob": "ABSENT",
+          "blob": "fa80aa5c03f547bf63a8515b8feeef4f488ffd2b",
+          "cp69Preimage": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf",
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+          "r07Blob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75"
+        },
+        {
+          "baselineGitBlob": "ABSENT",
+          "blob": "f7ec46a323c5cd603e8944723694d632779d2d45",
+          "cp69Preimage": "69ac76989b2004ba9ceaa7514469b292c2b13a7e",
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+          "r07Blob": "aaf06c5b1c772093b3f81dd7b658506e9064d056"
+        }
+      ],
+      "verified_all_rows": 83,
+      "unchanged_vs_r07": 80
+    },
+    "inputs": {
+      "d10": "3136c283ac63b0ed12db99a541fb6e2b769f8c8c",
+      "cp114-delivery": "a561f7686ade60a55fd52deddb908f9d8222eecb",
+      "h-input": "4c97c3803a58c22d900bfd9595b89739485518c3",
+      "rig-input": "29082839da672ab011b15d704e56eaeb4b4a712b",
+      "c-input": "925b4488ee82018fa5710d2141daaf2375f34009"
+    },
+    "box2d": "178495ba35695aefe9c321e569d2277f06db3b90",
+    "prior_C_oracle_source": "a8431c2ac4bbaa7f7b66d1648868bbd9f6d7a7ce",
+    "generated_test_inputs": {
+      "fixture.h": "163f7b8bf36ce3692fa7b7f086b212da9b8c5011",
+      "CP114IndependentOracle.h": "fcce21ee8e145d657cba3d143450594acc7c97a4",
+      "CConsumerAdapter.h": "ed2de6ff67ee4c25f4766ea1316b97b03e2f7fcc",
+      "J3AttachedFixture32.h": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c",
+      "J3FixedProfile32.h": "e38d878f2c872e3b720052c91d1ea33bfaa90636"
+    }
+  },
+  "ci": {
+    "run": 47121519908,
+    "conclusion": "success",
+    "jobs": [
+      {
+        "job": 144306523382,
+        "name": "review (windows-2022)",
+        "conclusion": "success",
+        "cases": [
+          {
+            "case": "01_PENDING_PRESENTATION_OR_NP",
+            "result": "PASS"
+          },
+          {
+            "case": "02_FOREIGN_LEASE_WHILE_PENDING",
+            "result": "PASS"
+          },
+          {
+            "case": "03_EXACT_DESCRIPTOR_GEOMETRY_ONLY",
+            "result": "PASS"
+          },
+          {
+            "case": "04_WRONG_GHOST_OWNER_REJECTED",
+            "result": "PASS"
+          }
+        ],
+        "ctest": "1/1",
+        "manifestRows": "83/83",
+        "sanitizers": "none"
+      },
+      {
+        "job": 144306523973,
+        "name": "review (ubuntu-24.04)",
+        "conclusion": "success",
+        "cases": [
+          {
+            "case": "01_PENDING_PRESENTATION_OR_NP",
+            "result": "PASS"
+          },
+          {
+            "case": "02_FOREIGN_LEASE_WHILE_PENDING",
+            "result": "PASS"
+          },
+          {
+            "case": "03_EXACT_DESCRIPTOR_GEOMETRY_ONLY",
+            "result": "PASS"
+          },
+          {
+            "case": "04_WRONG_GHOST_OWNER_REJECTED",
+            "result": "PASS"
+          }
+        ],
+        "ctest": "1/1",
+        "manifestRows": "83/83",
+        "sanitizers": "ASan/UBSan"
+      }
+    ],
+    "first_run": {
+      "run": 47121376544,
+      "result": "both failed before compilation in C verifier due to incorrect fixture header path; corrected verifier path only"
+    }
+  },
+  "scope": {
+    "DEC020_021": "accepted unchanged, no prior suite rerun",
+    "new_observations": "single fixed attached tx1 local lease; exactly 4 scored observations, setup prerequisites not scored; no legacy/destruction/CP112/CP114 suite",
+    "runtime": "PortableMock; exact generated UE header hash checked not compiled. UHT/UBT, game-thread/Interactive/LatestTx native NP+presentation, actual AST action/MP/cancellation NOT_RUN. Fixed attached R07 cannot authorize successor/destruction.",
+    "owner": "D10 sole integrator; independent recommendation only; no common write or queue"
+  }
+}
