@@ -1,0 +1,449 @@
+{
+  "schema": "pwg-r07-j3-canonical-export-candidate-v1",
+  "status": "SOURCE_PREPARED_STATIC_SCOPE_NOT_BUILT",
+  "decision": "79a6d29d19128cc0a2e2111ae082f69442ebd8bb",
+  "contract": "2330656cb2b1c051cf186d02f70b7dc4c368d161",
+  "commonPreserved": "ac191e7facf3d3a5a2d3bbcc4bce1ae82c7dac6a",
+  "r07Source": "2643baa7c19a470693897587b06e9df663c76054",
+  "r07ManifestCommit": "48de224e03386da28c4673460e05024a8bcc118a",
+  "r07ManifestBlob": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+  "r07Generator": {
+    "path": "Tools/GP-020/D/J3InitialFieldPackRepair/manifest.py",
+    "blob": "320a8518ec95fd7038f51b274627dd687dc58500"
+  },
+  "counts": {
+    "files": 83,
+    "changed": 1,
+    "unchanged": 82
+  },
+  "nativeDelta": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+    "preimage": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+    "postimage": "a9166d3e5627833e082eb94728d8f109cfb29d75",
+    "preimageFile": "Tools/GP-020/D/J3CanonicalExportCandidate/preimage/J3AuthorityUE.h",
+    "postimageFile": "Tools/GP-020/D/J3CanonicalExportCandidate/generated/J3AuthorityUE.h",
+    "patchFile": "Tools/GP-020/D/J3CanonicalExportCandidate/R07-J3AuthorityUE.patch"
+  },
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "r07Blob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "candidateBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "r07Blob": "31d8adaa00bd49c3221ffd74e2dcfb3293ee3320",
+      "candidateBlob": "31d8adaa00bd49c3221ffd74e2dcfb3293ee3320"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "r07Blob": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "candidateBlob": "be6cbb42e3b0752065be5665d974b3dd44d50721"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+      "r07Blob": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "candidateBlob": "118fbd8bf084725a0a269824c98791d9a7859ffd"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "r07Blob": "c5feefd0fae52390ab2f4f8e75995d497b2fbcbe",
+      "candidateBlob": "c5feefd0fae52390ab2f4f8e75995d497b2fbcbe"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
+      "r07Blob": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "candidateBlob": "74315b97ddbb09598e920dca6fedaf6906662357"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "r07Blob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "candidateBlob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "r07Blob": "6357906eb5ac634d08b7764085a23b58b12c7d56",
+      "candidateBlob": "6357906eb5ac634d08b7764085a23b58b12c7d56"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp",
+      "r07Blob": "2cfcd620eb88b1516e3755e3de05db1801081d9a",
+      "candidateBlob": "2cfcd620eb88b1516e3755e3de05db1801081d9a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h",
+      "r07Blob": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "candidateBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h",
+      "r07Blob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "candidateBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h",
+      "r07Blob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "candidateBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/StageFootprint32.h",
+      "r07Blob": "9366f8f5d1e6e50bf0d43a04304751f1453f2338",
+      "candidateBlob": "9366f8f5d1e6e50bf0d43a04304751f1453f2338"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/AuthoredCrateReview.h",
+      "r07Blob": "9668d3ca13b79ec6c89c82df9e055249faf78c81",
+      "candidateBlob": "9668d3ca13b79ec6c89c82df9e055249faf78c81"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/CrateProjection32.h",
+      "r07Blob": "4a483c226c826aab43ec0f8f6ed7430943569c2a",
+      "candidateBlob": "4a483c226c826aab43ec0f8f6ed7430943569c2a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+      "r07Blob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "candidateBlob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "r07Blob": "65f1f38238f3030c4bdd709a6fe605526172c838",
+      "candidateBlob": "65f1f38238f3030c4bdd709a6fe605526172c838"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "r07Blob": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "candidateBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+      "r07Blob": "8c206dd959b4c9e4b15365a6aa1833427842a609",
+      "candidateBlob": "8c206dd959b4c9e4b15365a6aa1833427842a609"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AdmissionProjection32.h",
+      "r07Blob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89",
+      "candidateBlob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedAgreement32.h",
+      "r07Blob": "3a2110475b6354cbea0effa001bc46a587805d74",
+      "candidateBlob": "3a2110475b6354cbea0effa001bc46a587805d74"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedFixture32.h",
+      "r07Blob": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c",
+      "candidateBlob": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+      "r07Blob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "candidateBlob": "a9166d3e5627833e082eb94728d8f109cfb29d75"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "r07Blob": "93e4d41b9242f07f21c6a206d9012855f46fd866",
+      "candidateBlob": "93e4d41b9242f07f21c6a206d9012855f46fd866"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h",
+      "r07Blob": "c19daf3a045119204cf04c4ef265a9ff74a78863",
+      "candidateBlob": "c19daf3a045119204cf04c4ef265a9ff74a78863"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientRosterObservation32.h",
+      "r07Blob": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd",
+      "candidateBlob": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+      "r07Blob": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832",
+      "candidateBlob": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3D8ComposedCompileProbe.cpp",
+      "r07Blob": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60",
+      "candidateBlob": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h",
+      "r07Blob": "fbe6605c54857439d3053302e3879f38bc4e5444",
+      "candidateBlob": "fbe6605c54857439d3053302e3879f38bc4e5444"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ExactReceipt32.h",
+      "r07Blob": "b00c9faae0874a4831209df9e8585512e51f0a1b",
+      "candidateBlob": "b00c9faae0874a4831209df9e8585512e51f0a1b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+      "r07Blob": "f024f41f001e7eefe8952897341bcd514d79da0f",
+      "candidateBlob": "f024f41f001e7eefe8952897341bcd514d79da0f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h",
+      "r07Blob": "e38d878f2c872e3b720052c91d1ea33bfaa90636",
+      "candidateBlob": "e38d878f2c872e3b720052c91d1ea33bfaa90636"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h",
+      "r07Blob": "8af725f68f85fb9568ada3f1fda8c335a607557d",
+      "candidateBlob": "8af725f68f85fb9568ada3f1fda8c335a607557d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+      "r07Blob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "candidateBlob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h",
+      "r07Blob": "d0087b61eb328d86163412c50f81df56e6c9a91b",
+      "candidateBlob": "d0087b61eb328d86163412c50f81df56e6c9a91b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NPCompact32.h",
+      "r07Blob": "f0a72542534cc727e2bba8adc1618ec00ffe1e11",
+      "candidateBlob": "f0a72542534cc727e2bba8adc1618ec00ffe1e11"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h",
+      "r07Blob": "1f36e1674d17d5e37113ca1b538f280a8667bb97",
+      "candidateBlob": "1f36e1674d17d5e37113ca1b538f280a8667bb97"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h",
+      "r07Blob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7",
+      "candidateBlob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistryUE.h",
+      "r07Blob": "8c27698757da24096d302ee281afec7dd9eb13d0",
+      "candidateBlob": "8c27698757da24096d302ee281afec7dd9eb13d0"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerBinding32.h",
+      "r07Blob": "9ab9924883f1161d134cc0f197cbd16d672650c5",
+      "candidateBlob": "9ab9924883f1161d134cc0f197cbd16d672650c5"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerIdentity32.h",
+      "r07Blob": "054da6a8dd235fdc51014eec0ca7a22bf114070e",
+      "candidateBlob": "054da6a8dd235fdc51014eec0ca7a22bf114070e"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+      "r07Blob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "candidateBlob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h",
+      "r07Blob": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4",
+      "candidateBlob": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "r07Blob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75",
+      "candidateBlob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "r07Blob": "aaf06c5b1c772093b3f81dd7b658506e9064d056",
+      "candidateBlob": "aaf06c5b1c772093b3f81dd7b658506e9064d056"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3SessionCapability32.h",
+      "r07Blob": "221e4fc5637cb793ba743e26e909591aeb44ad5b",
+      "candidateBlob": "221e4fc5637cb793ba743e26e909591aeb44ad5b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h",
+      "r07Blob": "b4ed47325bed93cf3fb37c252bf76759a08633ab",
+      "candidateBlob": "b4ed47325bed93cf3fb37c252bf76759a08633ab"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h",
+      "r07Blob": "4d57bad236cb7685fc732596b71b56a38e032903",
+      "candidateBlob": "4d57bad236cb7685fc732596b71b56a38e032903"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "r07Blob": "98810986a0b86632b711089545d14aa48964bcde",
+      "candidateBlob": "98810986a0b86632b711089545d14aa48964bcde"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h",
+      "r07Blob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18",
+      "candidateBlob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "r07Blob": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "candidateBlob": "f35389917f0cabad49ab6493d50c3a795cf2e559"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+      "r07Blob": "f38e211600fa17e65adce4d501ecc03a418305dd",
+      "candidateBlob": "f38e211600fa17e65adce4d501ecc03a418305dd"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "r07Blob": "8ad2d82219419bd63680b3dd273863bccf917441",
+      "candidateBlob": "8ad2d82219419bd63680b3dd273863bccf917441"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+      "r07Blob": "785da5bab96ac65920ea98670a5d743ab73a52d7",
+      "candidateBlob": "785da5bab96ac65920ea98670a5d743ab73a52d7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "r07Blob": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138",
+      "candidateBlob": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "r07Blob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+      "candidateBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp",
+      "r07Blob": "272a84cfd534f48a13b754d29d987a2e68a72997",
+      "candidateBlob": "272a84cfd534f48a13b754d29d987a2e68a72997"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h",
+      "r07Blob": "422e6af68464ea9e6663f77f319af1acff05ad12",
+      "candidateBlob": "422e6af68464ea9e6663f77f319af1acff05ad12"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+      "r07Blob": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "candidateBlob": "c59ab7fa5908661581476383691bd54e8a7d4859"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+      "r07Blob": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "candidateBlob": "c6f5705979f22059fd0c6cceeacf854b03ce062c"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+      "r07Blob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "candidateBlob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h",
+      "r07Blob": "ca09b009d1199e09019136407976afe4c95b774a",
+      "candidateBlob": "ca09b009d1199e09019136407976afe4c95b774a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp",
+      "r07Blob": "fd4e4982840966a7fce63d6cbd981182be633936",
+      "candidateBlob": "fd4e4982840966a7fce63d6cbd981182be633936"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.h",
+      "r07Blob": "b41a3947a8dcf65477c5bb11f60899def1f9144f",
+      "candidateBlob": "b41a3947a8dcf65477c5bb11f60899def1f9144f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp",
+      "r07Blob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+      "candidateBlob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h",
+      "r07Blob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+      "candidateBlob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp",
+      "r07Blob": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+      "candidateBlob": "d7913edbed77c10767b58794ccacaabee1ebe93e"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h",
+      "r07Blob": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+      "candidateBlob": "89ca05a32bb2013bc3c7801055bd44ca737f9060"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+      "r07Blob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "candidateBlob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h",
+      "r07Blob": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de",
+      "candidateBlob": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "r07Blob": "4407172d78357efe3634928b65e253273cd42361",
+      "candidateBlob": "4407172d78357efe3634928b65e253273cd42361"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+      "r07Blob": "54c02007024268e498cb5592a1d33963e6705021",
+      "candidateBlob": "54c02007024268e498cb5592a1d33963e6705021"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+      "r07Blob": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "candidateBlob": "aebccb0917920bc0cdf05348b1986a609c9a8948"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+      "r07Blob": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "candidateBlob": "d9fe68feb7aafe20507c9de3b87f222eb779739a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+      "r07Blob": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "candidateBlob": "1da2c383171118dc405dfc582b94ff1b37d99c48"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "r07Blob": "9f9a4086c3995fed38dbbeb65b820244bf9f5590",
+      "candidateBlob": "9f9a4086c3995fed38dbbeb65b820244bf9f5590"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+      "r07Blob": "d44a3745c619abbeff4564d89eb92285a329d12d",
+      "candidateBlob": "d44a3745c619abbeff4564d89eb92285a329d12d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h",
+      "r07Blob": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+      "candidateBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+      "r07Blob": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "candidateBlob": "e3449a183ad4411b7e37828051a929cd616fcafb"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+      "r07Blob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8",
+      "candidateBlob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+      "r07Blob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "candidateBlob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+      "r07Blob": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "candidateBlob": "b5347504fe72365409ced8f15bceb8499b2fe693"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+      "r07Blob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "candidateBlob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f"
+    }
+  ],
+  "build": null,
+  "nativePass": false,
+  "readyForRuntime": false,
+  "ci": "NOT_RUN",
+  "qualification": "NOT_ADMITTED"
+}
