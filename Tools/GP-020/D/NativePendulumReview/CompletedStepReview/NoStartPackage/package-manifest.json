@@ -1,0 +1,23 @@
+{
+  "schema": "GP020.NoStartPackage.v1",
+  "scenario": "CLOCKM0_NO_START_CONTROL",
+  "status": "REVIEW_ONLY_NOT_ADMITTED",
+  "source": "8f7c8cbca1239c70f166e84190965bd4f6a03205",
+  "decision": "2b02d6754339020ab39df3155e506c054a71eb2d",
+  "r04": {
+    "source": "bb4f57ea6f1d55204cea31eb96f5827fdf68d7e6",
+    "result": "b3bdc041333de7e685dda04ffedbac0ea22e5641",
+    "dll": "24a64d8a969447136f9fad858e2a01be0dec5eae0860aff9c6c8e9eea9badb9a",
+    "normalizedManifest": "9cd05bfc9eda810fbee4b0e098173e16ea54542e51b96c32c3602984d16a1ab3",
+    "map": "2da393a0ee941f0098dd2b8d052b6bcd48572b87a28c7dc9e0ab681fa2fad140"
+  },
+  "files": {
+    "no_start_pins.py": "236a9ee3dc7364f96255c2d842f3bc97d054ffbd50e9a3584a43c148f6a8dbce",
+    "no_start_supervisor.py": "ebeb1a913f9d98d80ba3821643e4d946d95a2ef06089d7bb01002bf322517926",
+    "no_start_review.py": "700053143a574a401d505eba181cf7c8a64ebd90c04d46455a65d3c39882c357",
+    "clock_batch_no_start_control.py.txt": "2da960155af172ffe9e818536914ad2415901ecab1cd9e62aa0293c2db4c882a",
+    "referenceMP05-helper-prefix.py.txt": "4637416885efc8f4ce231fddcee5b62d6148dd6b07448fcfeda91f36e115bcd1",
+    "../shutdown_control.py": "8d6a3a6ea151eb8bcb855a5ad738cf474328bff79422286d181954afe79ecb6d"
+  },
+  "scope": "One no-Start control only, no M0P/M0A/compile, separate future admission; independently reviewed actual terminal and restoration evidence required."
+}
