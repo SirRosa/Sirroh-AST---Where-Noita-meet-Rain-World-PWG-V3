@@ -1,0 +1,2356 @@
+{
+  "id": "GP-020-D10-CP117-H03DIAG-BUILD-cb7df576d8b9-PROPOSAL",
+  "status": "B0_PATH_BUDGET_BLOCKED_NOT_READY_TO_QUEUE",
+  "scope": "ONE_BUILD_ONLY_PROPOSAL_NOT_AUTHORIZATION",
+  "owner": "GP-020-D10",
+  "conductor": "GP-025",
+  "parent": "23ad1a9d4a197b2016b7947a58084fc9cb7a6c71",
+  "review": {
+    "commit": "448e1e29b8a5423cb286b049dee29e8b91d807c8",
+    "blob": "1e46b94038877b8ed7018d1d85c0e8ee6eb80256",
+    "package": "ACCEPTED_OFFLINE_SCOPED",
+    "capture": "ACCEPTED_CONDITIONAL"
+  },
+  "native": {
+    "source": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+    "r07": "2643baa7c19a470693897587b06e9df663c76054",
+    "r07Manifest": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+    "manifestPath": "Docs/Stages/GP-020/Tasks/GP-020-D/J3-D10-CP113-H03JumpTraceManifest.json",
+    "manifestBlob": "642bbcfeca28c40750f7b3c1a81161146a833578",
+    "files": 83,
+    "changed": 4,
+    "unchanged": 79,
+    "delta": [
+      {
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+        "r07": "31d8adaa00bd49c3221ffd74e2dcfb3293ee3320",
+        "diagnostic": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd"
+      },
+      {
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+        "r07": "c5feefd0fae52390ab2f4f8e75995d497b2fbcbe",
+        "diagnostic": "389000ac002297f897bce5de261ce8400d047b9c"
+      },
+      {
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+        "r07": "6357906eb5ac634d08b7764085a23b58b12c7d56",
+        "diagnostic": "33fb9d9c5fa0c5c3b53635702151676b597d9219"
+      },
+      {
+        "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+        "r07": "4407172d78357efe3634928b65e253273cd42361",
+        "diagnostic": "bee83e62c26e880edd2c178dd344b2e1a94d33d9"
+      }
+    ],
+    "hInput": "4c97c3803a58c22d900bfd9595b89739485518c3",
+    "rigInput": "29082839da672ab011b15d704e56eaeb4b4a712b",
+    "box2d": "178495ba35695aefe9c321e569d2277f06db3b90",
+    "baselineC": "09bf7017698135c756debcf22ecaec7b0eaec26d",
+    "cp69": "2874d2df7151b83ac1e9716756e2fec61b4ec849",
+    "buildCsBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+    "pluginDescriptorBlob": "a73adc574615fee4ccaec5fef10ad4c48f6fa7f8",
+    "nativeGeneratorBlob": "8e37e96f7205e22bf3092ac11156280f5c02731f",
+    "nativeGenerationCI": 47085369207,
+    "originalPackagingCI": 47108729182
+  },
+  "cp116": {
+    "commit": "23ad1a9d4a197b2016b7947a58084fc9cb7a6c71",
+    "sourcePackageCommit": "e035fafbd61a8efacfa39c102b0d1b791d6a0932",
+    "handoffPinsBlob": "8068fc16f23d9bd985fe8bafa4099e58b85e602d",
+    "ci": 47132957492,
+    "primaryArtifact": {
+      "id": 15737821299,
+      "name": "CP116-H03-handoff-from-windows",
+      "bytes": 357380,
+      "sha256": "3a4881d0aac5cf2320ec9904667a8902d7060b42acf5f7f04587a1f589e5c8e9",
+      "pinsBlob": "619e68fa361819c7bc89a2f7773f725a6d2b53ad",
+      "members": 93,
+      "expiry": "2026-12-10T14:58:50Z"
+    },
+    "independentCrosscheckOnly": {
+      "id": 15740030144,
+      "bytes": 357371,
+      "sha256": "5dcb3258442a1bbd258b3586f09fa12536d90a6a692959c3b439b70fd506d3e1",
+      "pinsBlob": "33eacd1cf235af82151949e07b563f1ff6087f24"
+    },
+    "reviewer": {
+      "commit": "20422f7181ad7f1a9188df9ca02bc7bdb3d27f95",
+      "blob": "0787b05bb17861fc7dcbb7d3d31a2df947f938bb",
+      "testBlob": "e5c420e5b0fa790d30e867a18f0219432df9dae4",
+      "ci": 47121901226,
+      "independent": "21c882e2eaeb4f4ac39d845b0ef6c11eb73c0934"
+    },
+    "routeBlob": "57fae67f4be417b5ae2b043cf3217f7dd946096b",
+    "launcherBlob": "59a6e41ea1065127258723882c7ef6b1d7ad5a2f",
+    "captureInstructionBlob": "3b9c9046af7767596a1f26935088085874f4e258",
+    "captureScriptBlob": "8041ebd60d25061b1c179c02643d520e92e6328a"
+  },
+  "box": {
+    "archive": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261130-GP020D-04C\\box2d32.zip",
+    "archiveSHA256": "d0f531e05f489af35a861b44e0c5ad74a7932c8c41436b3d6ba8575574aeef5a",
+    "sumsSHA256": "a2bf3050b847aa5ac5804128aa615abd585c842193275bdb552a8b9469ae4041",
+    "librarySHA256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+    "filesIncludingSums": 13,
+    "definition": "PWGV3_WITH_BOX2D32=1"
+  },
+  "observedEngine": {
+    "version": "5.8.1",
+    "CL": 56057345,
+    "compatibleCL": 55116800,
+    "buildVersionSHA256": "d35d3d5f4de0636fbb62386b63dee8056889fb2baf199d012dc32ee77f7a2997",
+    "ubtSHA256": "b0931427529b907eea171f1913ed8a50c5753a3cae733ac2773be537f633d1a8",
+    "root": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine",
+    "descriptorSHA256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+    "targetDescriptorSHA256": "1fce6738877689a0d4e50019d1123e40bf902705321e6f0daa002b1d73956c53",
+    "buildModeSHA256": "ce590c3cafd3a2e039f966ec0a75b372ba98d5e699a6bda64a896be8c7531a96",
+    "actionGraphSHA256": "6d59cba99a87d17b33485a1a183525cb0c14f20550c068cff2f9339fadf57ff7",
+    "ueBuildTargetSHA256": "e1e1aa973fd160251c56b31b66d87aac6576c383be46ee0b25a6ccde05183867",
+    "globalOptionsSHA256": "7981d3e552e971b22ec0cf2021d86c944c764d84e4515085d6d3467599af393a",
+    "toolchainHistorical": "MSVC 14.44.35228 (14.44.35207 folder), SDK 10.0.22621.0, bundled .NET 10 win-x64, ISPC 1.24.0"
+  },
+  "b041": {
+    "resultCommit": "82ceffdbb4a915babc3f3c406684a68383c94116",
+    "resultBlob": "448a60f3a4d873cd18646f0666f59b60a937dc23",
+    "archive": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep",
+    "buildArgsSHA256": "bfb590bd264d7ddda5171995fb16fb48592cd06f6ee038212913d89bb4595d16",
+    "buildLogSHA256": "bfd1f5ec46daa8f4f91d471237a279cec17af7f95f89bd095750d223781d839d",
+    "receiptSHA256": "3e0de07c74ee7a1f2fb6e8b207d712586813254dd7a34393c8a3acbe9883da74",
+    "baselineSHA256": "48dba604badc458da00ed4a0eb267c3f52028d87ca8123132a1ae8fed7a5b609",
+    "restoreSHA256": "53a57be28adc7945ec202280de96a9c35b8bbd080a9b3adb18744a34cf67bf94",
+    "protectedSHA256": "c4d85f666b429ce5ea97d21cb9327de44896507df8571aa4de05651f4020a82b",
+    "buildRestoreSHA256": "6352ccde496e6729727b312799a760e2292234814232f12f157a47c8bccc5693",
+    "r07DllSHA256": "f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7",
+    "liveOriginalDllSHA256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "r07ModuleMetadataSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "historicalActions": 20,
+    "makefile": {
+      "path": "Retained/Intermediate/Build/Win64/x64/AST_V1_18Editor/Development/Makefile.bin",
+      "bytes": 6291639,
+      "sha256": "cf3bff6151b1ba61719eba9ec6297dc1af59960fb20446133fb659fe94dd337d",
+      "preBuildBaselineSHA256": "297955c61d14c6916e7269c2888a3468695b56542ad097ed506bce8dac13cc66",
+      "prefix64Base64": "JQAAAADdPabsLVDfCBEAAABpAAAAVXNpbmcgSVNQQyBjb21waWxlciAoRDpcMCBTaXJyb1xVRSA1LjguMVxVRQ==",
+      "version": 37,
+      "vProject": false,
+      "decoded": false,
+      "graphEquivalence": "NOT_ESTABLISHED"
+    },
+    "uhtManifest": {
+      "path": "Retained/Intermediate/Build/Win64/AST_V1_18Editor/AST_V1_18Editor.uhtmanifest",
+      "sha256": "c3e71d222099d43a622b050970e133d7ff530c3e7a576dfb7b20694a11cd477c",
+      "bytes": 2635092
+    },
+    "uhtTimestamps": {
+      "sha256": "a612acf0453665113d047d577e1035b9c5954b6b95594295b50b095fcac27e07",
+      "bytes": 26911
+    }
+  },
+  "plan": {
+    "roots": [
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B",
+        "utf16": 68,
+        "status": "PROPOSED_NOT_CREATED_OR_RESERVED"
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P",
+        "utf16": 70,
+        "status": "PROPOSED_NOT_CREATED_OR_RESERVED"
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\L",
+        "utf16": 70,
+        "status": "PROPOSED_NOT_CREATED_OR_RESERVED"
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\T",
+        "utf16": 70,
+        "status": "PROPOSED_NOT_CREATED_OR_RESERVED"
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S",
+        "utf16": 70,
+        "status": "PROPOSED_NOT_CREATED_OR_RESERVED"
+      },
+      {
+        "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\R",
+        "utf16": 70,
+        "status": "PROPOSED_NOT_CREATED_OR_RESERVED"
+      }
+    ],
+    "argv": [
+      "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat",
+      "AST_V1_18Editor",
+      "Win64",
+      "Development",
+      "-Project=D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\AST_V1_18.uproject",
+      "-WaitMutex",
+      "-NoHotReloadFromIDE",
+      "-NoUBTMakefiles",
+      "-NoXGE",
+      "-NoUBA",
+      "-NoFASTBuild",
+      "-NoSNDBS",
+      "-MaxParallelActions=2",
+      "-Module=AST_PWGv3",
+      "-Log=D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\L\\ubt.txt"
+    ],
+    "cwd": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P",
+    "perProcessEnv": {
+      "PWGV3_BOX2D_VERSION": "3.2.0",
+      "TEMP": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\T",
+      "TMP": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\T"
+    },
+    "noUAT": true,
+    "maxAttempts": 1,
+    "projectClone": "COPY_ONLY_COMPLETE_PINNED_BUILD_CLOSURE_NOT_ESTABLISHED",
+    "noLiveStage": true,
+    "noOldASTArtifacts": true,
+    "noGlobalConfigChanges": true,
+    "commandStatus": "PROPOSED_STATIC_ONLY_NO_EXECUTION"
+  },
+  "pathBudget": {
+    "status": "B0_PATH_BUDGET_BLOCKED",
+    "limitUtf16": 239,
+    "lastSafeUtf16": 259,
+    "minMargin": 20,
+    "actualCompleteLmax": null,
+    "knownSubset": {
+      "count": 292,
+      "maxUtf16": 197,
+      "longest": [
+        "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.dep.json"
+      ],
+      "marginOfKnownSubset": 62,
+      "notACompleteUpperBound": true
+    },
+    "summary": {
+      "nativeDestinations": {
+        "count": 83,
+        "maxUtf16": 179,
+        "longest": [
+          "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.cpp"
+        ]
+      },
+      "extractedStage": {
+        "count": 83,
+        "maxUtf16": 185,
+        "longest": [
+          "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.cpp"
+        ]
+      },
+      "historicalModuleFamilies": [
+        {
+          "name": "module-intermediate",
+          "count": 85,
+          "maxUtf16": 197,
+          "longest": [
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.dep.json"
+          ]
+        },
+        {
+          "name": "uht",
+          "count": 18,
+          "maxUtf16": 180,
+          "longest": [
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3D4SPTraceSubsystem.generated.h"
+          ]
+        },
+        {
+          "name": "module-binaries",
+          "count": 3,
+          "maxUtf16": 130,
+          "longest": [
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll",
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.pdb"
+          ]
+        },
+        {
+          "name": "box-headers",
+          "count": 9,
+          "maxUtf16": 149,
+          "longest": [
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\math_functions.h"
+          ]
+        },
+        {
+          "name": "box-lib",
+          "count": 1,
+          "maxUtf16": 138,
+          "longest": [
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\lib\\Win64\\box2d.lib"
+          ]
+        },
+        {
+          "name": "box-root-files",
+          "count": 3,
+          "maxUtf16": 133,
+          "longest": [
+            "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\SHA256SUMS.txt"
+          ]
+        }
+      ],
+      "knownOtherPaths": {
+        "count": 7,
+        "maxUtf16": 141,
+        "longest": [
+          "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Intermediate\\Build\\Win64\\AST_V1_18Editor\\AST_V1_18Editor.uhttimestamps"
+        ]
+      }
+    },
+    "nativeDestinations": [
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\AST_PWGv3.Build.cs",
+        "utf16": 124,
+        "gitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\PWGv3SandboxGameMode.cpp",
+        "utf16": 138,
+        "gitBlob": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Coordinator32.h",
+        "utf16": 148,
+        "gitBlob": "be6cbb42e3b0752065be5665d974b3dd44d50721"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Prediction32.h",
+        "utf16": 147,
+        "gitBlob": "118fbd8bf084725a0a269824c98791d9a7859ffd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Runtime32.inl",
+        "utf16": 146,
+        "gitBlob": "389000ac002297f897bce5de261ce8400d047b9c"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\SPStartupPolicy32.h",
+        "utf16": 152,
+        "gitBlob": "74315b97ddbb09598e920dca6fedaf6906662357"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Session32.h",
+        "utf16": 144,
+        "gitBlob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h",
+        "utf16": 142,
+        "gitBlob": "33fb9d9c5fa0c5c3b53635702151676b597d9219"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.cpp",
+        "utf16": 179,
+        "gitBlob": "2cfcd620eb88b1516e3755e3de05db1801081d9a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.h",
+        "utf16": 177,
+        "gitBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\HybridPendulum.h",
+        "utf16": 160,
+        "gitBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\Presentation32.h",
+        "utf16": 160,
+        "gitBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/StageFootprint32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\StageFootprint32.h",
+        "utf16": 162,
+        "gitBlob": "9366f8f5d1e6e50bf0d43a04304751f1453f2338"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/AuthoredCrateReview.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Native\\AuthoredCrateReview.h",
+        "utf16": 157,
+        "gitBlob": "9668d3ca13b79ec6c89c82df9e055249faf78c81"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/CrateProjection32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Native\\CrateProjection32.h",
+        "utf16": 155,
+        "gitBlob": "4a483c226c826aab43ec0f8f6ed7430943569c2a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\ActiveRig32.h",
+        "utf16": 145,
+        "gitBlob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\RigBoundary32.h",
+        "utf16": 147,
+        "gitBlob": "65f1f38238f3030c4bdd709a6fe605526172c838"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\RigPlan32.h",
+        "utf16": 143,
+        "gitBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J2ViewportUE.h",
+        "utf16": 151,
+        "gitBlob": "8c206dd959b4c9e4b15365a6aa1833427842a609"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AdmissionProjection32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AdmissionProjection32.h",
+        "utf16": 162,
+        "gitBlob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedAgreement32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AttachedAgreement32.h",
+        "utf16": 160,
+        "gitBlob": "3a2110475b6354cbea0effa001bc46a587805d74"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedFixture32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AttachedFixture32.h",
+        "utf16": 158,
+        "gitBlob": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AuthorityUE.h",
+        "utf16": 152,
+        "gitBlob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientDomain32.h",
+        "utf16": 155,
+        "gitBlob": "93e4d41b9242f07f21c6a206d9012855f46fd866"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientJoinReplica32.h",
+        "utf16": 160,
+        "gitBlob": "c19daf3a045119204cf04c4ef265a9ff74a78863"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientRosterObservation32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientRosterObservation32.h",
+        "utf16": 166,
+        "gitBlob": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3CutoverReceipt32.h",
+        "utf16": 157,
+        "gitBlob": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3D8ComposedCompileProbe.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3D8ComposedCompileProbe.cpp",
+        "utf16": 165,
+        "gitBlob": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3DormantJoinReceiver32.h",
+        "utf16": 162,
+        "gitBlob": "fbe6605c54857439d3053302e3879f38bc4e5444"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ExactReceipt32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ExactReceipt32.h",
+        "utf16": 155,
+        "gitBlob": "b00c9faae0874a4831209df9e8585512e51f0a1b"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3FieldFraming32.h",
+        "utf16": 155,
+        "gitBlob": "f024f41f001e7eefe8952897341bcd514d79da0f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3FixedProfile32.h",
+        "utf16": 155,
+        "gitBlob": "e38d878f2c872e3b720052c91d1ea33bfaa90636"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h",
+        "utf16": 156,
+        "gitBlob": "8af725f68f85fb9568ada3f1fda8c335a607557d"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h",
+        "utf16": 155,
+        "gitBlob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3Membership32.h",
+        "utf16": 153,
+        "gitBlob": "d0087b61eb328d86163412c50f81df56e6c9a91b"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NPCompact32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NPCompact32.h",
+        "utf16": 152,
+        "gitBlob": "f0a72542534cc727e2bba8adc1618ec00ffe1e11"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeJoinOwner32.h",
+        "utf16": 158,
+        "gitBlob": "1f36e1674d17d5e37113ca1b538f280a8667bb97"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeRegistry32.h",
+        "utf16": 157,
+        "gitBlob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistryUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeRegistryUE.h",
+        "utf16": 157,
+        "gitBlob": "8c27698757da24096d302ee281afec7dd9eb13d0"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerBinding32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3PeerBinding32.h",
+        "utf16": 154,
+        "gitBlob": "9ab9924883f1161d134cc0f197cbd16d672650c5"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerIdentity32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3PeerIdentity32.h",
+        "utf16": 155,
+        "gitBlob": "054da6a8dd235fdc51014eec0ca7a22bf114070e"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3RemovalAuthority32.h",
+        "utf16": 159,
+        "gitBlob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3RepairPacking32.h",
+        "utf16": 156,
+        "gitBlob": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaDomain32.h",
+        "utf16": 156,
+        "gitBlob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaUE.h",
+        "utf16": 150,
+        "gitBlob": "aaf06c5b1c772093b3f81dd7b658506e9064d056"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3SessionCapability32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3SessionCapability32.h",
+        "utf16": 160,
+        "gitBlob": "221e4fc5637cb793ba743e26e909591aeb44ad5b"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3TransferWindow32.h",
+        "utf16": 157,
+        "gitBlob": "b4ed47325bed93cf3fb37c252bf76759a08633ab"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3VersionedAdmission32.h",
+        "utf16": 161,
+        "gitBlob": "4d57bad236cb7685fc732596b71b56a38e032903"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointBoundary32.h",
+        "utf16": 154,
+        "gitBlob": "98810986a0b86632b711089545d14aa48964bcde"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointContentDigest32.h",
+        "utf16": 159,
+        "gitBlob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointRuntime32.h",
+        "utf16": 153,
+        "gitBlob": "f35389917f0cabad49ab6493d50c3a795cf2e559"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointViewportWitness32.h",
+        "utf16": 161,
+        "gitBlob": "f38e211600fa17e65adce4d501ecc03a418305dd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\TerrainBoundary32.h",
+        "utf16": 156,
+        "gitBlob": "8ad2d82219419bd63680b3dd273863bccf917441"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Topology\\AuthorityReceipt32.h",
+        "utf16": 158,
+        "gitBlob": "785da5bab96ac65920ea98670a5d743ab73a52d7"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Topology\\JointedSeed32.h",
+        "utf16": 153,
+        "gitBlob": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Wire\\TopologyWire32.h",
+        "utf16": 150,
+        "gitBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3D4SPTraceSubsystem.cpp",
+        "utf16": 151,
+        "gitBlob": "272a84cfd534f48a13b754d29d987a2e68a72997"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3D4SPTraceSubsystem.h",
+        "utf16": 149,
+        "gitBlob": "422e6af68464ea9e6663f77f319af1acff05ad12"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.cpp",
+        "utf16": 150,
+        "gitBlob": "c59ab7fa5908661581476383691bd54e8a7d4859"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.h",
+        "utf16": 148,
+        "gitBlob": "c6f5705979f22059fd0c6cceeacf854b03ce062c"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.cpp",
+        "utf16": 143,
+        "gitBlob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.h",
+        "utf16": 141,
+        "gitBlob": "ca09b009d1199e09019136407976afe4c95b774a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3J1RenderUE.cpp",
+        "utf16": 144,
+        "gitBlob": "fd4e4982840966a7fce63d6cbd981182be633936"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3J1RenderUE.h",
+        "utf16": 142,
+        "gitBlob": "b41a3947a8dcf65477c5bb11f60899def1f9144f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainA3GameMode.cpp",
+        "utf16": 151,
+        "gitBlob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainA3GameMode.h",
+        "utf16": 149,
+        "gitBlob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainPreviewA2.cpp",
+        "utf16": 150,
+        "gitBlob": "d7913edbed77c10767b58794ccacaabee1ebe93e"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainPreviewA2.h",
+        "utf16": 148,
+        "gitBlob": "89ca05a32bb2013bc3c7801055bd44ca737f9060"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\Integration\\GP020GP030J1.h",
+        "utf16": 139,
+        "gitBlob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\PWGv3J3Transport.h",
+        "utf16": 131,
+        "gitBlob": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\PWGv3SandboxGameMode.h",
+        "utf16": 135,
+        "gitBlob": "bee83e62c26e880edd2c178dd344b2e1a94d33d9"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\ConsumerA1.h",
+        "utf16": 136,
+        "gitBlob": "54c02007024268e498cb5592a1d33963e6705021"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Contour.h",
+        "utf16": 133,
+        "gitBlob": "aebccb0917920bc0cdf05348b1986a609c9a8948"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Field.h",
+        "utf16": 131,
+        "gitBlob": "d9fe68feb7aafe20507c9de3b87f222eb779739a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1DigestA.h",
+        "utf16": 135,
+        "gitBlob": "1da2c383171118dc405dfc582b94ff1b37d99c48"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1FieldOwner.h",
+        "utf16": 138,
+        "gitBlob": "9f9a4086c3995fed38dbbeb65b820244bf9f5590"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1RenderOwner.h",
+        "utf16": 139,
+        "gitBlob": "d44a3745c619abbeff4564d89eb92285a329d12d"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J3FieldWireA.h",
+        "utf16": 138,
+        "gitBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J3ReplicaOwnerA.h",
+        "utf16": 141,
+        "gitBlob": "e3449a183ad4411b7e37828051a929cd616fcafb"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\JointFixtureA.h",
+        "utf16": 139,
+        "gitBlob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\LifecycleA2.h",
+        "utf16": 137,
+        "gitBlob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Publication.h",
+        "utf16": 137,
+        "gitBlob": "b5347504fe72365409ced8f15bceb8499b2fe693"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\RasterA2.h",
+        "utf16": 134,
+        "gitBlob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f"
+      }
+    ],
+    "extractedStage": [
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\AST_PWGv3.Build.cs",
+        "utf16": 130,
+        "gitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\PWGv3SandboxGameMode.cpp",
+        "utf16": 144,
+        "gitBlob": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Coordinator32.h",
+        "utf16": 154,
+        "gitBlob": "be6cbb42e3b0752065be5665d974b3dd44d50721"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Prediction32.h",
+        "utf16": 153,
+        "gitBlob": "118fbd8bf084725a0a269824c98791d9a7859ffd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Runtime32.inl",
+        "utf16": 152,
+        "gitBlob": "389000ac002297f897bce5de261ce8400d047b9c"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\SPStartupPolicy32.h",
+        "utf16": 158,
+        "gitBlob": "74315b97ddbb09598e920dca6fedaf6906662357"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Session32.h",
+        "utf16": 150,
+        "gitBlob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h",
+        "utf16": 148,
+        "gitBlob": "33fb9d9c5fa0c5c3b53635702151676b597d9219"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.cpp",
+        "utf16": 185,
+        "gitBlob": "2cfcd620eb88b1516e3755e3de05db1801081d9a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.h",
+        "utf16": 183,
+        "gitBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\HybridPendulum.h",
+        "utf16": 166,
+        "gitBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\Presentation32.h",
+        "utf16": 166,
+        "gitBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/StageFootprint32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\StageFootprint32.h",
+        "utf16": 168,
+        "gitBlob": "9366f8f5d1e6e50bf0d43a04304751f1453f2338"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/AuthoredCrateReview.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Native\\AuthoredCrateReview.h",
+        "utf16": 163,
+        "gitBlob": "9668d3ca13b79ec6c89c82df9e055249faf78c81"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/CrateProjection32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Native\\CrateProjection32.h",
+        "utf16": 161,
+        "gitBlob": "4a483c226c826aab43ec0f8f6ed7430943569c2a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\ActiveRig32.h",
+        "utf16": 151,
+        "gitBlob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\RigBoundary32.h",
+        "utf16": 153,
+        "gitBlob": "65f1f38238f3030c4bdd709a6fe605526172c838"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\RigPlan32.h",
+        "utf16": 149,
+        "gitBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J2ViewportUE.h",
+        "utf16": 157,
+        "gitBlob": "8c206dd959b4c9e4b15365a6aa1833427842a609"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AdmissionProjection32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AdmissionProjection32.h",
+        "utf16": 168,
+        "gitBlob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedAgreement32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AttachedAgreement32.h",
+        "utf16": 166,
+        "gitBlob": "3a2110475b6354cbea0effa001bc46a587805d74"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedFixture32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AttachedFixture32.h",
+        "utf16": 164,
+        "gitBlob": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AuthorityUE.h",
+        "utf16": 158,
+        "gitBlob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientDomain32.h",
+        "utf16": 161,
+        "gitBlob": "93e4d41b9242f07f21c6a206d9012855f46fd866"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientJoinReplica32.h",
+        "utf16": 166,
+        "gitBlob": "c19daf3a045119204cf04c4ef265a9ff74a78863"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientRosterObservation32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientRosterObservation32.h",
+        "utf16": 172,
+        "gitBlob": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3CutoverReceipt32.h",
+        "utf16": 163,
+        "gitBlob": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3D8ComposedCompileProbe.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3D8ComposedCompileProbe.cpp",
+        "utf16": 171,
+        "gitBlob": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3DormantJoinReceiver32.h",
+        "utf16": 168,
+        "gitBlob": "fbe6605c54857439d3053302e3879f38bc4e5444"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ExactReceipt32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ExactReceipt32.h",
+        "utf16": 161,
+        "gitBlob": "b00c9faae0874a4831209df9e8585512e51f0a1b"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3FieldFraming32.h",
+        "utf16": 161,
+        "gitBlob": "f024f41f001e7eefe8952897341bcd514d79da0f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3FixedProfile32.h",
+        "utf16": 161,
+        "gitBlob": "e38d878f2c872e3b720052c91d1ea33bfaa90636"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h",
+        "utf16": 162,
+        "gitBlob": "8af725f68f85fb9568ada3f1fda8c335a607557d"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h",
+        "utf16": 161,
+        "gitBlob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3Membership32.h",
+        "utf16": 159,
+        "gitBlob": "d0087b61eb328d86163412c50f81df56e6c9a91b"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NPCompact32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NPCompact32.h",
+        "utf16": 158,
+        "gitBlob": "f0a72542534cc727e2bba8adc1618ec00ffe1e11"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeJoinOwner32.h",
+        "utf16": 164,
+        "gitBlob": "1f36e1674d17d5e37113ca1b538f280a8667bb97"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeRegistry32.h",
+        "utf16": 163,
+        "gitBlob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistryUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeRegistryUE.h",
+        "utf16": 163,
+        "gitBlob": "8c27698757da24096d302ee281afec7dd9eb13d0"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerBinding32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3PeerBinding32.h",
+        "utf16": 160,
+        "gitBlob": "9ab9924883f1161d134cc0f197cbd16d672650c5"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerIdentity32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3PeerIdentity32.h",
+        "utf16": 161,
+        "gitBlob": "054da6a8dd235fdc51014eec0ca7a22bf114070e"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3RemovalAuthority32.h",
+        "utf16": 165,
+        "gitBlob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3RepairPacking32.h",
+        "utf16": 162,
+        "gitBlob": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaDomain32.h",
+        "utf16": 162,
+        "gitBlob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaUE.h",
+        "utf16": 156,
+        "gitBlob": "aaf06c5b1c772093b3f81dd7b658506e9064d056"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3SessionCapability32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3SessionCapability32.h",
+        "utf16": 166,
+        "gitBlob": "221e4fc5637cb793ba743e26e909591aeb44ad5b"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3TransferWindow32.h",
+        "utf16": 163,
+        "gitBlob": "b4ed47325bed93cf3fb37c252bf76759a08633ab"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3VersionedAdmission32.h",
+        "utf16": 167,
+        "gitBlob": "4d57bad236cb7685fc732596b71b56a38e032903"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointBoundary32.h",
+        "utf16": 160,
+        "gitBlob": "98810986a0b86632b711089545d14aa48964bcde"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointContentDigest32.h",
+        "utf16": 165,
+        "gitBlob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointRuntime32.h",
+        "utf16": 159,
+        "gitBlob": "f35389917f0cabad49ab6493d50c3a795cf2e559"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointViewportWitness32.h",
+        "utf16": 167,
+        "gitBlob": "f38e211600fa17e65adce4d501ecc03a418305dd"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\TerrainBoundary32.h",
+        "utf16": 162,
+        "gitBlob": "8ad2d82219419bd63680b3dd273863bccf917441"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Topology\\AuthorityReceipt32.h",
+        "utf16": 164,
+        "gitBlob": "785da5bab96ac65920ea98670a5d743ab73a52d7"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Topology\\JointedSeed32.h",
+        "utf16": 159,
+        "gitBlob": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Wire\\TopologyWire32.h",
+        "utf16": 156,
+        "gitBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3D4SPTraceSubsystem.cpp",
+        "utf16": 157,
+        "gitBlob": "272a84cfd534f48a13b754d29d987a2e68a72997"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3D4SPTraceSubsystem.h",
+        "utf16": 155,
+        "gitBlob": "422e6af68464ea9e6663f77f319af1acff05ad12"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.cpp",
+        "utf16": 156,
+        "gitBlob": "c59ab7fa5908661581476383691bd54e8a7d4859"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.h",
+        "utf16": 154,
+        "gitBlob": "c6f5705979f22059fd0c6cceeacf854b03ce062c"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.cpp",
+        "utf16": 149,
+        "gitBlob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.h",
+        "utf16": 147,
+        "gitBlob": "ca09b009d1199e09019136407976afe4c95b774a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3J1RenderUE.cpp",
+        "utf16": 150,
+        "gitBlob": "fd4e4982840966a7fce63d6cbd981182be633936"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3J1RenderUE.h",
+        "utf16": 148,
+        "gitBlob": "b41a3947a8dcf65477c5bb11f60899def1f9144f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainA3GameMode.cpp",
+        "utf16": 157,
+        "gitBlob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainA3GameMode.h",
+        "utf16": 155,
+        "gitBlob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainPreviewA2.cpp",
+        "utf16": 156,
+        "gitBlob": "d7913edbed77c10767b58794ccacaabee1ebe93e"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainPreviewA2.h",
+        "utf16": 154,
+        "gitBlob": "89ca05a32bb2013bc3c7801055bd44ca737f9060"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\Integration\\GP020GP030J1.h",
+        "utf16": 145,
+        "gitBlob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\PWGv3J3Transport.h",
+        "utf16": 137,
+        "gitBlob": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\PWGv3SandboxGameMode.h",
+        "utf16": 141,
+        "gitBlob": "bee83e62c26e880edd2c178dd344b2e1a94d33d9"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\ConsumerA1.h",
+        "utf16": 142,
+        "gitBlob": "54c02007024268e498cb5592a1d33963e6705021"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Contour.h",
+        "utf16": 139,
+        "gitBlob": "aebccb0917920bc0cdf05348b1986a609c9a8948"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Field.h",
+        "utf16": 137,
+        "gitBlob": "d9fe68feb7aafe20507c9de3b87f222eb779739a"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1DigestA.h",
+        "utf16": 141,
+        "gitBlob": "1da2c383171118dc405dfc582b94ff1b37d99c48"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1FieldOwner.h",
+        "utf16": 144,
+        "gitBlob": "9f9a4086c3995fed38dbbeb65b820244bf9f5590"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1RenderOwner.h",
+        "utf16": 145,
+        "gitBlob": "d44a3745c619abbeff4564d89eb92285a329d12d"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J3FieldWireA.h",
+        "utf16": 144,
+        "gitBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J3ReplicaOwnerA.h",
+        "utf16": 147,
+        "gitBlob": "e3449a183ad4411b7e37828051a929cd616fcafb"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\JointFixtureA.h",
+        "utf16": 145,
+        "gitBlob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\LifecycleA2.h",
+        "utf16": 143,
+        "gitBlob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Publication.h",
+        "utf16": 143,
+        "gitBlob": "b5347504fe72365409ced8f15bceb8499b2fe693"
+      },
+      {
+        "relative": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\S\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\RasterA2.h",
+        "utf16": 140,
+        "gitBlob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f"
+      }
+    ],
+    "historicalModuleFamilies": [
+      {
+        "name": "module-intermediate",
+        "archivedDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3",
+        "rows": [
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/AST_PWGv3.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.dep.json",
+            "utf16": 175,
+            "bytes": 686,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.dep.json",
+            "historicalUtf16": 141
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/AST_PWGv3.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.obj",
+            "utf16": 170,
+            "bytes": 480434,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.obj",
+            "historicalUtf16": 136
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/AST_PWGv3.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.obj.rsp",
+            "utf16": 174,
+            "bytes": 1441,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.obj.rsp",
+            "historicalUtf16": 140
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/AST_PWGv3.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.sarif",
+            "utf16": 172,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.sarif",
+            "historicalUtf16": 138
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/AST_PWGv3.Shared.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.Shared.rsp",
+            "utf16": 173,
+            "bytes": 17897,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.Shared.rsp",
+            "historicalUtf16": 139
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/AST_PWGv3.Shared.rsp.old",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.Shared.rsp.old",
+            "utf16": 177,
+            "bytes": 17897,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.Shared.rsp.old",
+            "historicalUtf16": 143
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Default.rc2.res",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Default.rc2.res",
+            "utf16": 168,
+            "bytes": 24996,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Default.rc2.res",
+            "historicalUtf16": 134
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Default.rc2.res.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Default.rc2.res.rsp",
+            "utf16": 172,
+            "bytes": 3126,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Default.rc2.res.rsp",
+            "historicalUtf16": 138
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Definitions.AST_PWGv3.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Definitions.AST_PWGv3.h",
+            "utf16": 176,
+            "bytes": 2042,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Definitions.AST_PWGv3.h",
+            "historicalUtf16": 142
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Definitions.AST_PWGv3.h.old",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Definitions.AST_PWGv3.h.old",
+            "utf16": 180,
+            "bytes": 2012,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Definitions.AST_PWGv3.h.old",
+            "historicalUtf16": 146
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/GP020HybridPendulumPresentation.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.dep.json",
+            "utf16": 197,
+            "bytes": 4868,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.dep.json",
+            "historicalUtf16": 163
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/GP020HybridPendulumPresentation.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.obj",
+            "utf16": 192,
+            "bytes": 1248706,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.obj",
+            "historicalUtf16": 158
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/GP020HybridPendulumPresentation.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.obj.rsp",
+            "utf16": 196,
+            "bytes": 1559,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.obj.rsp",
+            "historicalUtf16": 162
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/GP020HybridPendulumPresentation.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.sarif",
+            "utf16": 194,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.sarif",
+            "historicalUtf16": 160
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/J3D8ComposedCompileProbe.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.dep.json",
+            "utf16": 190,
+            "bytes": 20729,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.dep.json",
+            "historicalUtf16": 156
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/J3D8ComposedCompileProbe.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.obj",
+            "utf16": 185,
+            "bytes": 7603488,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.obj",
+            "historicalUtf16": 151
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/J3D8ComposedCompileProbe.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.obj.rsp",
+            "utf16": 189,
+            "bytes": 1524,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.obj.rsp",
+            "historicalUtf16": 155
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/J3D8ComposedCompileProbe.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.sarif",
+            "utf16": 187,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.sarif",
+            "historicalUtf16": 153
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/LiveCodingInfo.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\LiveCodingInfo.json",
+            "utf16": 172,
+            "bytes": 1039,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\LiveCodingInfo.json",
+            "historicalUtf16": 138
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/LiveCodingInfo.json.old",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\LiveCodingInfo.json.old",
+            "utf16": 176,
+            "bytes": 686,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\LiveCodingInfo.json.old",
+            "historicalUtf16": 142
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Module.AST_PWGv3.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp",
+            "utf16": 173,
+            "bytes": 1623,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp",
+            "historicalUtf16": 139
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Module.AST_PWGv3.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.dep.json",
+            "utf16": 182,
+            "bytes": 21236,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.dep.json",
+            "historicalUtf16": 148
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Module.AST_PWGv3.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.obj",
+            "utf16": 177,
+            "bytes": 3313926,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.obj",
+            "historicalUtf16": 143
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Module.AST_PWGv3.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.obj.rsp",
+            "utf16": 181,
+            "bytes": 1508,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.obj.rsp",
+            "historicalUtf16": 147
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Module.AST_PWGv3.cpp.old",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.old",
+            "utf16": 177,
+            "bytes": 1166,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.old",
+            "historicalUtf16": 143
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/Module.AST_PWGv3.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.sarif",
+            "utf16": 179,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.sarif",
+            "historicalUtf16": 145
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PerModuleInline.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PerModuleInline.gen.cpp",
+            "utf16": 176,
+            "bytes": 301,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PerModuleInline.gen.cpp",
+            "historicalUtf16": 142
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D2Runtime.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.dep.json",
+            "utf16": 180,
+            "bytes": 31478,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.dep.json",
+            "historicalUtf16": 146
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D2Runtime.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.obj",
+            "utf16": 175,
+            "bytes": 4553027,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.obj",
+            "historicalUtf16": 141
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D2Runtime.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.obj.rsp",
+            "utf16": 179,
+            "bytes": 1473,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.obj.rsp",
+            "historicalUtf16": 145
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D2Runtime.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.sarif",
+            "utf16": 177,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.sarif",
+            "historicalUtf16": 143
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D4SPTraceSubsystem.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.dep.json",
+            "utf16": 189,
+            "bytes": 21655,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.dep.json",
+            "historicalUtf16": 155
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D4SPTraceSubsystem.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.obj",
+            "utf16": 184,
+            "bytes": 2811599,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.obj",
+            "historicalUtf16": 150
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D4SPTraceSubsystem.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.obj.rsp",
+            "utf16": 188,
+            "bytes": 1507,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.obj.rsp",
+            "historicalUtf16": 154
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3D4SPTraceSubsystem.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.sarif",
+            "utf16": 186,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.sarif",
+            "historicalUtf16": 152
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3DynamicPlayground.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.dep.json",
+            "utf16": 188,
+            "bytes": 42493,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.dep.json",
+            "historicalUtf16": 154
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3DynamicPlayground.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.obj",
+            "utf16": 183,
+            "bytes": 16180266,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.obj",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3DynamicPlayground.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.obj.rsp",
+            "utf16": 187,
+            "bytes": 1503,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.obj.rsp",
+            "historicalUtf16": 153
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3DynamicPlayground.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.sarif",
+            "utf16": 185,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.sarif",
+            "historicalUtf16": 151
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3FixtureBlock.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.dep.json",
+            "utf16": 183,
+            "bytes": 3156,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.dep.json",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3FixtureBlock.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.obj",
+            "utf16": 178,
+            "bytes": 839487,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.obj",
+            "historicalUtf16": 144
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3FixtureBlock.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.obj.rsp",
+            "utf16": 182,
+            "bytes": 1486,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.obj.rsp",
+            "historicalUtf16": 148
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3FixtureBlock.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.sarif",
+            "utf16": 180,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.sarif",
+            "historicalUtf16": 146
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3J1RenderUE.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.dep.json",
+            "utf16": 181,
+            "bytes": 8885,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.dep.json",
+            "historicalUtf16": 147
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3J1RenderUE.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.obj",
+            "utf16": 176,
+            "bytes": 2441784,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.obj",
+            "historicalUtf16": 142
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3J1RenderUE.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.obj.rsp",
+            "utf16": 180,
+            "bytes": 1476,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.obj.rsp",
+            "historicalUtf16": 146
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3J1RenderUE.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.sarif",
+            "utf16": 178,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.sarif",
+            "historicalUtf16": 144
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3PlanarMode.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.dep.json",
+            "utf16": 181,
+            "bytes": 36404,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.dep.json",
+            "historicalUtf16": 147
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3PlanarMode.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.obj",
+            "utf16": 176,
+            "bytes": 5444233,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.obj",
+            "historicalUtf16": 142
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3PlanarMode.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.obj.rsp",
+            "utf16": 180,
+            "bytes": 1475,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.obj.rsp",
+            "historicalUtf16": 146
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3PlanarMode.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.sarif",
+            "utf16": 178,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.sarif",
+            "historicalUtf16": 144
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxGameMode.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.dep.json",
+            "utf16": 186,
+            "bytes": 41450,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.dep.json",
+            "historicalUtf16": 152
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxGameMode.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.obj",
+            "utf16": 181,
+            "bytes": 7931332,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.obj",
+            "historicalUtf16": 147
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxGameMode.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.obj.rsp",
+            "utf16": 185,
+            "bytes": 1485,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.obj.rsp",
+            "historicalUtf16": 151
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxGameMode.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.sarif",
+            "utf16": 183,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.sarif",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelHUD.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.dep.json",
+            "utf16": 186,
+            "bytes": 11617,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.dep.json",
+            "historicalUtf16": 152
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelHUD.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.obj",
+            "utf16": 181,
+            "bytes": 1630378,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.obj",
+            "historicalUtf16": 147
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelHUD.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.obj.rsp",
+            "utf16": 185,
+            "bytes": 1498,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.obj.rsp",
+            "historicalUtf16": 151
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelHUD.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.sarif",
+            "utf16": 183,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.sarif",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelObservation.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.dep.json",
+            "utf16": 194,
+            "bytes": 21708,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.dep.json",
+            "historicalUtf16": 160
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelObservation.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.obj",
+            "utf16": 189,
+            "bytes": 2764618,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.obj",
+            "historicalUtf16": 155
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelObservation.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.obj.rsp",
+            "utf16": 193,
+            "bytes": 1530,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.obj.rsp",
+            "historicalUtf16": 159
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelObservation.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.sarif",
+            "utf16": 191,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.sarif",
+            "historicalUtf16": 157
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelService.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.dep.json",
+            "utf16": 190,
+            "bytes": 21555,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.dep.json",
+            "historicalUtf16": 156
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelService.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.obj",
+            "utf16": 185,
+            "bytes": 3126645,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.obj",
+            "historicalUtf16": 151
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelService.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.obj.rsp",
+            "utf16": 189,
+            "bytes": 1514,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.obj.rsp",
+            "historicalUtf16": 155
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPanelService.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.sarif",
+            "utf16": 187,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.sarif",
+            "historicalUtf16": 153
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPersistence.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.dep.json",
+            "utf16": 189,
+            "bytes": 18910,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.dep.json",
+            "historicalUtf16": 155
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPersistence.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.obj",
+            "utf16": 184,
+            "bytes": 2812052,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.obj",
+            "historicalUtf16": 150
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPersistence.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.obj.rsp",
+            "utf16": 188,
+            "bytes": 1509,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.obj.rsp",
+            "historicalUtf16": 154
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3SandboxPersistence.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.sarif",
+            "utf16": 186,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.sarif",
+            "historicalUtf16": 152
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainA3GameMode.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.dep.json",
+            "utf16": 188,
+            "bytes": 3794,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.dep.json",
+            "historicalUtf16": 154
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainA3GameMode.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.obj",
+            "utf16": 183,
+            "bytes": 2501758,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.obj",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainA3GameMode.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.obj.rsp",
+            "utf16": 187,
+            "bytes": 1504,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.obj.rsp",
+            "historicalUtf16": 153
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainA3GameMode.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.sarif",
+            "utf16": 185,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.sarif",
+            "historicalUtf16": 151
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainPreviewA2.cpp.dep.json",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.dep.json",
+            "utf16": 187,
+            "bytes": 3310,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.dep.json",
+            "historicalUtf16": 153
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainPreviewA2.cpp.obj",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.obj",
+            "utf16": 182,
+            "bytes": 1469890,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.obj",
+            "historicalUtf16": 148
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainPreviewA2.cpp.obj.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.obj.rsp",
+            "utf16": 186,
+            "bytes": 1500,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.obj.rsp",
+            "historicalUtf16": 152
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/PWGv3TerrainPreviewA2.cpp.sarif",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.sarif",
+            "utf16": 184,
+            "bytes": 572,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.sarif",
+            "historicalUtf16": 150
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.dll.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.dll.rsp",
+            "utf16": 183,
+            "bytes": 5820,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.dll.rsp",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.dll.rsp.old",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.dll.rsp.old",
+            "utf16": 187,
+            "bytes": 4555,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.dll.rsp.old",
+            "historicalUtf16": 153
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.exp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.exp",
+            "utf16": 179,
+            "bytes": 73670,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.exp",
+            "historicalUtf16": 145
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.lib",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib",
+            "utf16": 179,
+            "bytes": 125002,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib",
+            "historicalUtf16": 145
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.lib.rsp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib.rsp",
+            "utf16": 183,
+            "bytes": 3068,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib.rsp",
+            "historicalUtf16": 149
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.lib.rsp.old",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib.rsp.old",
+            "utf16": 187,
+            "bytes": 2146,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib.rsp.old",
+            "historicalUtf16": 153
+          }
+        ]
+      },
+      {
+        "name": "uht",
+        "archivedDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT",
+        "rows": [
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/AST_PWGv3.init.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\AST_PWGv3.init.gen.cpp",
+            "utf16": 167,
+            "bytes": 1571,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\AST_PWGv3.init.gen.cpp",
+            "historicalUtf16": 133
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/AST_PWGv3Classes.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\AST_PWGv3Classes.h",
+            "utf16": 163,
+            "bytes": 353,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\AST_PWGv3Classes.h",
+            "historicalUtf16": 129
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3D4SPTraceSubsystem.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3D4SPTraceSubsystem.gen.cpp",
+            "utf16": 176,
+            "bytes": 6122,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3D4SPTraceSubsystem.gen.cpp",
+            "historicalUtf16": 142
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3D4SPTraceSubsystem.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3D4SPTraceSubsystem.generated.h",
+            "utf16": 180,
+            "bytes": 3412,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3D4SPTraceSubsystem.generated.h",
+            "historicalUtf16": 146
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3DynamicPlayground.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3DynamicPlayground.gen.cpp",
+            "utf16": 175,
+            "bytes": 41683,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3DynamicPlayground.gen.cpp",
+            "historicalUtf16": 141
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3DynamicPlayground.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3DynamicPlayground.generated.h",
+            "utf16": 179,
+            "bytes": 4336,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3DynamicPlayground.generated.h",
+            "historicalUtf16": 145
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3FixtureBlock.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3FixtureBlock.gen.cpp",
+            "utf16": 170,
+            "bytes": 11095,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3FixtureBlock.gen.cpp",
+            "historicalUtf16": 136
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3FixtureBlock.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3FixtureBlock.generated.h",
+            "utf16": 174,
+            "bytes": 3633,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3FixtureBlock.generated.h",
+            "historicalUtf16": 140
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3J3Transport.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3J3Transport.gen.cpp",
+            "utf16": 169,
+            "bytes": 38770,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3J3Transport.gen.cpp",
+            "historicalUtf16": 135
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3J3Transport.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3J3Transport.generated.h",
+            "utf16": 173,
+            "bytes": 3802,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3J3Transport.generated.h",
+            "historicalUtf16": 139
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3PlanarMode.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3PlanarMode.gen.cpp",
+            "utf16": 168,
+            "bytes": 45202,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3PlanarMode.gen.cpp",
+            "historicalUtf16": 134
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3PlanarMode.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3PlanarMode.generated.h",
+            "utf16": 172,
+            "bytes": 5666,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3PlanarMode.generated.h",
+            "historicalUtf16": 138
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3SandboxGameMode.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxGameMode.gen.cpp",
+            "utf16": 173,
+            "bytes": 88590,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxGameMode.gen.cpp",
+            "historicalUtf16": 139
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3SandboxGameMode.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxGameMode.generated.h",
+            "utf16": 177,
+            "bytes": 15260,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxGameMode.generated.h",
+            "historicalUtf16": 143
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3SandboxPanelHUD.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxPanelHUD.gen.cpp",
+            "utf16": 173,
+            "bytes": 6729,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxPanelHUD.gen.cpp",
+            "historicalUtf16": 139
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3SandboxPanelHUD.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxPanelHUD.generated.h",
+            "utf16": 177,
+            "bytes": 3365,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3SandboxPanelHUD.generated.h",
+            "historicalUtf16": 143
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3TerrainA3GameMode.gen.cpp",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3TerrainA3GameMode.gen.cpp",
+            "utf16": 175,
+            "bytes": 6135,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3TerrainA3GameMode.gen.cpp",
+            "historicalUtf16": 141
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Intermediate/Build/Win64/UnrealEditor/Inc/AST_PWGv3/UHT/PWGv3TerrainA3GameMode.generated.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3TerrainA3GameMode.generated.h",
+            "utf16": 179,
+            "bytes": 3162,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\PWGv3TerrainA3GameMode.generated.h",
+            "historicalUtf16": 145
+          }
+        ]
+      },
+      {
+        "name": "module-binaries",
+        "archivedDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Plugins\\AST_PWGv3\\Binaries\\Win64",
+        "rows": [
+          {
+            "relative": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll",
+            "utf16": 130,
+            "bytes": 2820096,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll",
+            "historicalUtf16": 96
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.pdb",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.pdb",
+            "utf16": 130,
+            "bytes": 84480000,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.pdb",
+            "historicalUtf16": 96
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor.modules",
+            "utf16": 124,
+            "bytes": 96,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor.modules",
+            "historicalUtf16": 90
+          }
+        ]
+      },
+      {
+        "name": "box-headers",
+        "archivedDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d",
+        "rows": [
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/base.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\base.h",
+            "utf16": 139,
+            "bytes": 6037,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\base.h",
+            "historicalUtf16": 105
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/box2d.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\box2d.h",
+            "utf16": 140,
+            "bytes": 77210,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\box2d.h",
+            "historicalUtf16": 106
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/collision.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\collision.h",
+            "utf16": 144,
+            "bytes": 33483,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\collision.h",
+            "historicalUtf16": 110
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/config.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\config.h",
+            "utf16": 141,
+            "bytes": 1177,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\config.h",
+            "historicalUtf16": 107
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/constants.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\constants.h",
+            "utf16": 144,
+            "bytes": 3992,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\constants.h",
+            "historicalUtf16": 110
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/id.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\id.h",
+            "utf16": 137,
+            "bytes": 5720,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\id.h",
+            "historicalUtf16": 103
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_functions.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\math_functions.h",
+            "utf16": 149,
+            "bytes": 24879,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\math_functions.h",
+            "historicalUtf16": 115
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_types.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\math_types.h",
+            "utf16": 145,
+            "bytes": 2276,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\math_types.h",
+            "historicalUtf16": 111
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\types.h",
+            "utf16": 140,
+            "bytes": 57609,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\include\\box2d\\types.h",
+            "historicalUtf16": 106
+          }
+        ]
+      },
+      {
+        "name": "box-lib",
+        "archivedDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\lib\\Win64",
+        "rows": [
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/lib/Win64/box2d.lib",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\lib\\Win64\\box2d.lib",
+            "utf16": 138,
+            "bytes": 1610774,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\lib\\Win64\\box2d.lib",
+            "historicalUtf16": 104
+          }
+        ]
+      },
+      {
+        "name": "box-root-files",
+        "archivedDirectory": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0",
+        "rows": [
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/LICENSE.txt",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\LICENSE.txt",
+            "utf16": 130,
+            "bytes": 1088,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\LICENSE.txt",
+            "historicalUtf16": 96
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/PIN.txt",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\PIN.txt",
+            "utf16": 126,
+            "bytes": 40,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\PIN.txt",
+            "historicalUtf16": 92
+          },
+          {
+            "relative": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/SHA256SUMS.txt",
+            "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\SHA256SUMS.txt",
+            "utf16": 133,
+            "bytes": 1049,
+            "historicalPhysical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\ThirdParty\\Box2D-3.2.0\\SHA256SUMS.txt",
+            "historicalUtf16": 99
+          }
+        ]
+      }
+    ],
+    "knownOtherPaths": [
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\AST_V1_18.uproject",
+        "utf16": 89
+      },
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\L\\build.log",
+        "utf16": 80
+      },
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\L\\ubt.txt",
+        "utf16": 78
+      },
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\T\\",
+        "utf16": 71
+      },
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Intermediate\\Build\\Win64\\x64\\AST_V1_18Editor\\Development\\Makefile.bin",
+        "utf16": 140
+      },
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Intermediate\\Build\\Win64\\AST_V1_18Editor\\AST_V1_18Editor.uhtmanifest",
+        "utf16": 139
+      },
+      {
+        "physical": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P\\Intermediate\\Build\\Win64\\AST_V1_18Editor\\AST_V1_18Editor.uhttimestamps",
+        "utf16": 141
+      }
+    ],
+    "missing": [
+      "complete decoded B041 v37 action graph with integrity and exact historical guard replay",
+      "complete project clone input/target/descriptor/rules/dependency and working-set closure, equivalence of exact new module-only target action graph",
+      "all external engine/SDK/toolchain/config/response/implicit/generated/temp/log/cache/UBA path families and noninterference/restore proof"
+    ],
+    "guard": "ActionGraph.CheckPathLengths tests >=260 on all Makefile.Actions prerequisites/produced before module output selection; no exclusions from conservative bound"
+  },
+  "resultContract": {
+    "B0": "BLOCKED",
+    "B1": "NOT_RUN",
+    "B2": "NOT_RUN",
+    "dllSHA256": null,
+    "pdbSHA256": null,
+    "buildLogSHA256": null,
+    "restoreReceiptSHA256": null,
+    "actualUHTGeneratedFiles": null,
+    "actualCppActions": null,
+    "actualLinkActions": null,
+    "rawInventorySHA256": null,
+    "normalizedInventorySHA256": null,
+    "runtimeReady": false,
+    "queue": "NOT_REGISTERED",
+    "slot": "NONE",
+    "visual": "VISUAL_NOT_RUN_VISUAL_TIMING_UNCONFIRMED"
+  },
+  "retained": {
+    "b045": "TRACE_COVERAGE_INCOMPLETE",
+    "sync": "PASS_SCOPED",
+    "route": "PASS_SCOPED",
+    "jump": "FAIL_NO_RISE",
+    "contact": "NOT_RUN",
+    "cause": "UNPROVEN",
+    "h04": "UNCHANGED",
+    "featureKey": "a561f7686ade60a55fd52deddb908f9d8222eecb",
+    "rigR03": "UNCHANGED_TERMINAL_FAIL_PATH_LENGTH_RESTORE_PASS"
+  }
+}
