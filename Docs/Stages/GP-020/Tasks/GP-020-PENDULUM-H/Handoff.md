@@ -1,3 +1,8 @@
+# GP-020-PENDULUM-H — current checkpoint (2026-12-03)
+**H2 PARTIAL / H01 PASS_SCOPED / H02 PARTIAL / H03 ROUTE_PASS, JUMP_RESPONSE_FAIL_NO_RISE, CLIENT_CONTACT_NOT_RUN (B045) / H04 PARTIAL.** See [DEC025-H2-D10-B043-B045-Review.md](DEC025-H2-D10-B043-B045-Review.md) for immutable evidence and the minimal successor review packet. B043 historical client-directed contact FAIL and host positive contact remain distinct; B045 normal close is not H04 acceptance. B041 build and B042 NP3 PASS; actual B043 initial NP5 synchronization repaired, no repeat. B045 route accepted, actual native jump-edge admission unconfirmed, zero rise, contact-conditioned prediction NOT_RUN. D10 first CP111 offline diagnosis; sole common writer on activation, Tester03 sole local slot. No new runtime request, shared write, CI rerun or UE launch by H. H3/live detach and AST grip remain not accepted. All following entries are historical checkpoints, not current assignments/status. Parent facb801f9b61fe846071e411e9da7f2e17cb5dff; current delivery only this offline review.
+
+---
+
 # GP-020-PENDULUM-H — checkpoint H2/H3 physical readiness
 DEC-019 / GP024 conductor handoff; fixed CP68 base 6af7af4a50a7370fc9a089490c3ab26c994c65f9. Sole common integrator now D8. H branch only; no local slots, production, original asset, shared file, Build.cs or main changes. Earlier H0/H1 history preserved in 28a3256f717ec01e502a4c06c3e42c98410d023f Handoff.md. H0 COMPLETE_OFFLINE_SCOPED; H1 PASS_OFFLINE_SCOPED. H2 SOURCE_READY / COMMON_SEAM_BLOCKED; H3 PHYSICAL_READINESS_PASS_OFFLINE_SCOPED / COMMON_TERRAIN_AND_WIRE_BLOCKED. No claim integrated F01–F09, actual AST/UE MP, native parity or final functionality.
 

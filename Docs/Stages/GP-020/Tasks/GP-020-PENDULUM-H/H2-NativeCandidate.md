@@ -1,3 +1,8 @@
+# H2 opt-in candidate — current disposition (2026-12-03)
+**Actual scoped integration exists in R07; no production deployment or stage acceptance.** B041 actual native compile/link20/20 PASS, B042 ordinary NP3 PASS; B043 H01 actual initial NP5 synchronization PASS_SCOPED. H02 visual/component observation PARTIAL. H03 B043 host positive contact, historical client-directed contact FAIL; B045 route PASS, jump FAIL_NO_RISE, client contact and contact-conditioned prediction NOT_RUN. H04 PARTIAL unchanged; B045 normal close/restore not H04. [Current D10 review packet and exact pins](DEC025-H2-D10-B043-B045-Review.md). Next CP111: prove actual AST edge and native intent/response before further contact testing. No alternate fixture import, shared-source change, new test request or UE execution in this checkpoint. The original source-only proposal and its CI below are preserved as historical evidence, superseded for current compile/initial-sync status only.
+
+---
+
 # H2 opt-in candidate — source-only, not deployed
 DEC-019 and GP024 handoff: same CP68 base 6af7af4a50a7370fc9a089490c3ab26c994c65f9. D8 observed ede5b3479ad22e55f28731d78f0acd3992382488: Runtime32.inl d70d69b29695a727428433d492af2f8382b142f2, JointedSeed32.h 4bd38522c8f00e40732d268c07995bf4d49e3ec9, AuthorityReceipt32.h b2204a70a3189b7d838d3bf5875656f33db08266, TopologyWire32.h 9b0d98aa761f35c88335aefd02edf619480f5447, J3ClientDomain32.h d218b9f825fb5700bdf8a4736c0005681cbabaa8 unchanged. Local topology overlay not integrated.
 ## New code
