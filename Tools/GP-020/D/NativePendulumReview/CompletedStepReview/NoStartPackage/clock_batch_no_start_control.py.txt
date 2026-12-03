@@ -1,0 +1,214 @@
+from pathlib import Path
+import sys,os,traceback,json,time,hashlib
+import unreal as u
+R=Path(os.environ['GP020_RESULT'])
+OLD=Path(os.environ['TESTER_OLD'])
+prefix=(OLD/'referenceMP05.py').read_text(encoding='utf-8-sig').split('game_settings=u.get_default_object(u.GameMapsSettings)',1)[0]
+exec(compile(prefix,str(OLD/'referenceMP05.py')+':helpers','exec'),globals())
+assert ed.get_editor_world() and ed.get_editor_world().get_path_name().startswith('/Temp/')
+MAPPATH='/Game/__PWGv3_Tester01_B001/L_NativeReference'
+MODE=os.environ['M0_MODE'];RUN=os.environ['M0_RUN'];NONCE=os.environ['M0_NONCE']
+assert MODE in ('positive','early_abort')
+sys.path.insert(0,str(Path(os.environ['CLOCK_RECEIVER'])))
+from clock_m0_trial import Trial
+trial=None
+state={'phase':'setup','mode':MODE,'run':RUN,'nonce':NONCE}
+handle=None;owned=None
+def req(v,msg):
+ if not v:raise RuntimeError(msg)
+def write():persist('state.json',state)
+def cls(path):
+ c=u.load_class(None,path);req(c and c.get_path_name()==path,('class',path));return c
+def setup():
+ req('GP020Measurement' in list(u.PluginBlueprintLibrary.get_enabled_plugin_names()),'explicit plugin not enabled')
+ req(all(callable(getattr(u.Actor,k,None)) for k in ('get_all_child_actors','get_parent_component','get_parent_actor','get_components_by_class')),'reflected actor binding unavailable')
+ lib=getattr(u,'GP020MeasurementLibrary',None)
+ req(lib is not None and all(callable(getattr(lib,k,None)) for k in ('start_pendulum_clock_observation','poll_pendulum_clock_observation','abort_pendulum_clock_observation')),'exact clock UFUNCTION bindings unavailable')
+ state['binding']={'clock_start':True,'clock_poll':True,'clock_abort':True}
+ settings=u.get_default_object(u.GameMapsSettings)
+ vals={k:safe(lambda k=k:settings.get_editor_property(k).export_text()) for k in ('game_instance_class','global_default_game_mode')}
+ req('Engine.GameInstance' in str(vals['game_instance_class']) and 'Engine.GameModeBase' in str(vals['global_default_game_mode']),vals)
+ req(not lev.is_in_play_in_editor(),'unexpected PIE')
+ f=Path(os.environ['TESTER_MAP_DIR'])/'L_NativeReference.umap'
+ req(hashlib.sha256(f.read_bytes()).hexdigest()=='2da393a0ee941f0098dd2b8d052b6bcd48572b87a28c7dc9e0ab681fa2fad140','fixture hash')
+ w=u.EditorLoadingAndSavingUtils.load_map(MAPPATH);req(w and w.get_path_name().startswith(MAPPATH+'.'),'map identity')
+ ws=u.GameplayStatics.get_all_actors_of_class(w,u.WorldSettings)
+ req(len(ws)==1 and ws[0].get_editor_property('default_game_mode').get_path_name()=='/Script/Engine.GameModeBase','neutral GameMode')
+ play=u.get_default_object(u.load_class(None,'/Script/UnrealEd.LevelEditorPlaySettings'))
+ keys=['PlayNetMode','RunUnderOneProcess','PlayNumberOfClients','GameGetsMouseControl','bShouldMinimizeEditorOnNonVRPIE','AutoRecompileBlueprints','ViewportGetsHMDControl','bLaunchSeparateServer']
+ settings={k:prop(play,k) for k in keys};net=settings['PlayNetMode']
+ req('PIE_STANDALONE' in str(net).upper() or (isinstance(net,dict) and "Failed to convert property 'PlayNetMode' (ByteProperty)" in net.get('unavailable','') and "Cannot pythonize '0' (int64) as 'EnumBase" in net.get('unavailable','')),settings)
+ req(settings['RunUnderOneProcess'] is True and settings['PlayNumberOfClients']==1 and all(settings[k] is False for k in keys[3:]),settings)
+ pc=cls('/Game/POIKit/Underground/Actors/BP_Pendulum.BP_Pendulum_C');bc=cls('/Game/POIKit/Underground/Actors/BP_Pushable_U_Crate.BP_Pushable_U_Crate_C')
+ rc=cls('/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C')
+ req(not u.GameplayStatics.get_all_actors_of_class(w,pc) and not u.GameplayStatics.get_all_actors_of_class(w,bc),'fixture not neutral')
+ state['fixture']={'world':w.get_path_name(),'settings':settings,'map_sha256':hashlib.sha256(f.read_bytes()).hexdigest()}
+ cdo=u.get_default_object(u.GameplayStatics);direct=callable(getattr(u.GameplayStatics,'begin_deferred_actor_spawn_from_class',None)) and callable(getattr(u.GameplayStatics,'finish_spawning_actor',None))
+ req(direct or callable(getattr(cdo,'call_method',None)),'spawn API')
+ return lib,pc,bc,rc,cdo,direct
+def spawn(gw):
+ req(u.SystemLibrary.is_server(gw) and not u.SystemLibrary.is_dedicated_server(gw),'not authority world')
+ req(not u.GameplayStatics.get_all_actors_of_class(gw,pc) and not u.GameplayStatics.get_all_actors_of_class(gw,bc),'not fresh')
+ t=u.Transform();t.translation=u.Vector(10000,0,500);coll=u.SpawnActorCollisionHandlingMethod.UNDEFINED;scale=u.SpawnActorScaleMethod.MULTIPLY_WITH_ROOT
+ if direct:
+  a=u.GameplayStatics.begin_deferred_actor_spawn_from_class(gw,pc,t,coll,None,scale);req(a,'deferred spawn');a=u.GameplayStatics.finish_spawning_actor(a,t,scale)
+ else:
+  a=cdo.call_method('BeginDeferredActorSpawnFromClass',args=(gw,pc,t,coll,None,scale));req(a,'deferred spawn');a=cdo.call_method('FinishSpawningActor',args=(a,t,scale))
+ req(a and a.has_authority() and a.get_world().get_path_name()==gw.get_path_name() and a.get_class().get_path_name()==pc.get_path_name(),'spawn identity')
+ return a
+def rig(gw):
+ # Independent enumeration only; no forced pawn or alternate fixture.
+ actors=u.GameplayStatics.get_all_actors_of_class(gw,rc)
+ rows=[]
+ for a in actors:
+  meshes=a.get_components_by_class(u.SkeletalMeshComponent)
+  rows.append({'actor':a.get_path_name(),'authority':a.has_authority(),'class':a.get_class().get_path_name(),'meshes':[{'component':m.get_path_name(),'class':m.get_class().get_path_name(),'mesh':prop(m,'skeletal_mesh_asset'),'anim':safe(lambda:m.get_anim_instance().get_class().get_path_name()),'asset':safe(lambda:m.get_physics_asset().get_path_name())} for m in meshes]})
+ state['rig']={'count':len(actors),'actors':rows,'status':'BLOCKED_FIXTURE' if not actors else 'PRESENT_REVIEW_REQUIRED'}
+ # Exact original pawn expected absent in neutral GameModeBase. If present,
+ # retain independent readback and do not call without exact identity proof.
+ return actors
+def roster(gw,a,b):
+ req(a!=b and a.has_authority() and b.has_authority() and a.get_world()==gw and b.get_world()==gw,'pair identity')
+ out=[a,b,*list(a.get_all_child_actors(True)),*list(b.get_all_child_actors(True))]
+ by={q.get_path_name():q for q in out}
+ req(len(by)==10 and all(q.get_world()==gw and q.has_authority() for q in by.values()),'actual actor closure')
+ slots=[]
+ children=list(b.get_all_child_actors(True))
+ expected_classes={k:'/AST_InventorySystem/Blueprints/Actors/ChildItems/PullPushObject/BP_PullpushObject.BP_PullpushObject_C' for k in ('BackActor','FrontActor','RightActor','LeftActor')}
+ expected_classes.update({k:'/AST_ParkourSystem/Blueprints/Actor/ParkourActor.ParkourActor_C' for k in ('ParkourActor2','ParkourActor','ParkourActor3','ParkourActor4')})
+ req(len(children)==8 and len({ch.get_path_name() for ch in children})==8,'independent unique child closure')
+ cacs={c.get_path_name():c for c in b.get_components_by_class(u.ChildActorComponent)}
+ req(all(callable(getattr(ch,'get_parent_component',None)) and callable(getattr(ch,'get_parent_actor',None)) for ch in children),'actual reflected Actor parent binding')
+ for ch in children:
+  cac=ch.get_parent_component()
+  req(isinstance(cac,u.ChildActorComponent) and cac.get_path_name() in cacs and cac.get_owner()==b and ch.get_parent_actor()==b,'child parent binding')
+  req(ch.get_class().get_path_name()==expected_classes.get(cac.get_name()),'exact slot class')
+  slots.append({'slot':cac.get_name(),'component':cac.get_path_name(),'child':ch.get_path_name(),'class':ch.get_class().get_path_name(),'parent':ch.get_parent_actor().get_path_name(),'parent_component':cac.get_path_name()})
+ req(len({s['component'] for s in slots})==8,'unique child actor component bindings')
+ req({s['slot'] for s in slots}=={'BackActor','FrontActor','RightActor','LeftActor','ParkourActor2','ParkourActor','ParkourActor3','ParkourActor4'},('child slots',slots))
+ comp={};roots={};details=[]
+ for owner in by.values():
+  for c in owner.get_components_by_class(u.PrimitiveComponent):
+   name=c.get_name();path=c.get_path_name();req(path not in comp and c.get_owner()==owner,'primitive ownership')
+   comp[path]={'owner':owner.get_path_name(),'class':c.get_class().get_path_name()}
+   details.append({'name':name,'path':path,'owner':owner.get_path_name(),'class':c.get_class().get_path_name(),'mesh':prop(c,'static_mesh') if isinstance(c,u.StaticMeshComponent) else None,'collision':call(c,'get_collision_enabled'),'sim':call(c,'is_simulating_physics')})
+   if owner==a and name=='PhysicsRod':roots['rod']=c
+   if owner==b and name=='PullPushObject':roots['payload']=c
+ req(len(comp)==45 and set(roots)=={'rod','payload'},('primitive count',len(comp),list(roots)))
+ req(all(isinstance(x,u.StaticMeshComponent) for x in roots.values()),'root class')
+ mass={k:v.get_mass() for k,v in roots.items()}
+ req(all(type(v) in (float,int) and math.isfinite(v) and v>0 for v in mass.values()),'positive mass getters')
+ state['identity']={'expected':{'mode':'PENDULUM','run':RUN,'nonce':NONCE,'world':gw.get_path_name(),'role':'authority_sp'},'roster':{'pendulum':a.get_path_name(),'payload':b.get_path_name(),'components':comp},'slots':slots,'component_details':details,'independent_mass_kg':mass}
+ write()
+def archive_clock(number,label,data,sha):
+ f=R/('clock-%04d-%s.json'%(number,label))
+ req(not f.exists(),'duplicate clock receipt')
+ with f.open('xb') as out:out.write(data)
+ return hashlib.sha256(f.read_bytes()).hexdigest()
+def bind_clock(gw,a,b):
+ anchors=[c for c in a.get_components_by_class(u.PrimitiveComponent) if c.get_name()=='Anchor']
+ joints=[c for c in a.get_components_by_class(u.PhysicsConstraintComponent) if c.get_name() in ('AnchorJoint','PayloadJoint')]
+ req(len(anchors)==1 and len(joints)==2 and {c.get_name() for c in joints}=={'AnchorJoint','PayloadJoint'},'exact original anchor and joint roles')
+ req(all(c.get_owner()==a for c in anchors+joints),'joint owner')
+ rod=[c for c in a.get_components_by_class(u.StaticMeshComponent) if c.get_name()=='PhysicsRod']
+ payload=[c for c in b.get_components_by_class(u.StaticMeshComponent) if c.get_name()=='PullPushObject']
+ req(len(rod)==len(payload)==1,'unique named original roots')
+ # UE5.8.1 Actor.h: RootComponent is reflected UPROPERTY BlueprintGetter
+ # K2_GetRootComponent; inline native GetRootComponent is not reflected.
+ # Record actual observed property or exact reflected getter, never assume.
+ root=None;root_errors=[]
+ for method,read in [('root_component',lambda:getattr(b,'root_component')),('get_editor_property',lambda:b.get_editor_property('root_component')),('K2_GetRootComponent',lambda:b.call_method('K2_GetRootComponent',args=()))]:
+  try:
+   root=read();state['payload_root_observation']={'method':method,'path':root.get_path_name() if root else None,'prior_errors':root_errors};write();break
+  except Exception as e:root_errors.append(method+': '+str(e))
+ state['payload_root_read_errors']=root_errors;write()
+ req(root is not None and root==payload[0],'exact reflected original payload root')
+
+ endpoints={}
+ for c in joints:
+  fn=getattr(c,'get_constrained_components',None)
+  vals=fn() if callable(fn) else c.call_method('GetConstrainedComponents',args=())
+
+  req(isinstance(vals,tuple) and len(vals)==4,'unexpected joint endpoint result type')
+  left,bone1,right,bone2=vals
+  endpoints[c.get_name()]={'first':left.get_path_name() if left else None,'second':right.get_path_name() if right else None,'bone1':str(bone1),'bone2':str(bone2)}
+  state['joint_endpoint_observations']=endpoints;write()
+  req(left==rod[0] and right==(anchors[0] if c.get_name()=='AnchorJoint' else payload[0]) and str(bone1)=='None' and str(bone2)=='None','actual ordered joint endpoint mismatch')
+ state['joint_endpoint_observations']=endpoints
+ state['clock_root_paths']={'rod':rod[0].get_path_name(),'payload':payload[0].get_path_name()}
+
+ expected={'run':RUN,'nonce':NONCE,'world':gw.get_path_name(),'solver_token':'s1','body_tokens':{'rod':'b2','payload':'b3'}}
+ state['clock_expected']=expected
+ state['clock_anchor']=anchors[0].get_path_name()
+ state['clock_joints']={c.get_name():c.get_path_name() for c in joints}
+ state['clock_anchor_token']='b4'
+ write()
+ return Trial(start=lambda target,run,nonce:lib.start_pendulum_clock_observation(a,b,target,run,nonce),poll=lib.poll_pendulum_clock_observation,abort=lib.abort_pendulum_clock_observation,archive=archive_clock,expected=expected,target=8 if MODE=='positive' else 256,scenario=MODE)
+def quit_safe():
+ try:
+  if handle is not None:u.unregister_ticker_callback(handle)
+ except Exception:pass
+ try:u.EditorPythonScripting.set_keep_python_script_alive(False)
+ except Exception:pass
+ u.SystemLibrary.quit_editor()
+def finish():
+ if state['phase']!='ending':
+  state['phase']='ending';state['ending_at']=time.monotonic();write()
+  if lev.is_in_play_in_editor():lev.editor_request_end_play()
+def tick(dt):
+ global owned,trial
+ try:
+  if state['phase']=='ending':
+   if not lev.is_in_play_in_editor():state['phase']='ended';write();quit_safe();return False
+   req(time.monotonic()-state['ending_at']<15,'PIE end timeout');return True
+  req(time.monotonic()-started<85,'bounded M0 timeout')
+  if not lev.is_in_play_in_editor():return True
+  worlds=[w for w in u.EditorLevelLibrary.get_pie_worlds(True) if '/__PWGv3_Tester01_B001/' in w.get_path_name() and 'UEDPIE_' in w.get_path_name()]
+  if not worlds:return True
+  req(len(worlds)==1,'world count');gw=worlds[0]
+  gm=u.GameplayStatics.get_game_mode(gw)
+  if not gm:return True
+  req(gm.get_class().get_path_name()=='/Script/Engine.GameModeBase' and u.SystemLibrary.is_server(gw) and not u.SystemLibrary.is_dedicated_server(gw),'actual GameMode/authority')
+  state['actual_world']={'world':gw.get_path_name(),'authority':True,'mode':gm.get_class().get_path_name()}
+  if state['phase']=='waiting':
+   write()
+   if not (R/'module-verified.json').is_file():return True
+   proof=json.loads((R/'module-verified.json').read_text(encoding='utf-8'))
+   req(proof['pid']==os.getpid() and proof['dll_sha256']==os.environ['M0_DLL_SHA256'],'module proof')
+   owned=spawn(gw);state['phase']='spawned';state['spawn_at']=time.monotonic();write();return True
+  if state['phase']=='spawned':
+   pairs=u.GameplayStatics.get_all_actors_of_class(gw,bc)
+   if not pairs:req(time.monotonic()-state['spawn_at']<10,'payload not naturally spawned');return True
+   req(len(pairs)==1 and len(u.GameplayStatics.get_all_actors_of_class(gw,pc))==1,'exact pair count')
+   b=pairs[0]
+   # Native initialized roots; no mutation or reconfiguration.
+   roots=[c for a in (owned,b) for c in a.get_components_by_class(u.StaticMeshComponent) if c.get_name() in ('PhysicsRod','PullPushObject')]
+   if len(roots)!=2 or not all(c.is_simulating_physics() and c.get_mass()>0 for c in roots):
+    req(time.monotonic()-state['spawn_at']<10,'original roots not ready');return True
+   roster(gw,owned,b);write()
+   trial=bind_clock(gw,owned,b);state['phase']='clock';write();return True
+  if state['phase']=='clock':
+   req(MODE=='positive','control requires retained positive binding')
+   req(time.monotonic()-started<65,'control exposure deadline')
+   req(trial is not None and owned is not None and trial.state=='READY' and trial.calls==0 and not trial.receipts and not trial.abort_sent,'control native call prohibited')
+   control=state.setdefault('shutdown_control',{'schema':'GP020.ClockNoStartControl.v1','ticker_deltas_s':[]})
+   req(len(control['ticker_deltas_s'])<6,'control callback overflow')
+   control['ticker_deltas_s'].append(float(dt))
+   control['trial_calls']=trial.calls
+   control['trial_state']=trial.state
+   control['trial_receipt_count']=len(trial.receipts)
+   control['abort_sent']=trial.abort_sent
+   control['references_retained']=trial is not None and owned is not None
+   control['exposure_complete']=len(control['ticker_deltas_s'])==6
+   write()
+   if control['exposure_complete']:finish()
+   return True
+ except Exception:
+  state['error']=traceback.format_exc();write();u.log_warning('M0_BLOCKED '+state['error']);finish()
+ return True
+try:
+ lib,pc,bc,rc,cdo,direct=setup()
+ u.EditorPythonScripting.set_keep_python_script_alive(True);started=time.monotonic();state['phase']='waiting';write()
+ handle=u.register_ticker_callback(tick,0.0);lev.editor_request_begin_play();u.log('M0_PIE_REQUESTED')
+except Exception:
+ state['error']=traceback.format_exc();state['phase']='blocked_setup';write();u.log_warning('M0_SETUP_BLOCKED '+state['error']);quit_safe()

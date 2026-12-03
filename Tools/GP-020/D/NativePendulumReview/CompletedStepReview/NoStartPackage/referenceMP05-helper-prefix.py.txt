@@ -1,0 +1,67 @@
+# Observation only: no shared code, asset, map or config saves; no input.
+import unreal as u, os, json, pathlib as pl, stat, traceback, time, math
+R=pl.Path(os.environ["GP020_RESULT"])
+actual=pl.Path(u.Paths.convert_relative_path_to_full(u.Paths.project_saved_dir())).absolute()
+assert str(actual).casefold()==str(pl.Path(os.environ["GP020_EXPECTED_SAVED"]).absolute()).casefold()
+assert all(not (q.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT) for q in [actual,*actual.parents] if q.exists())
+assert "LudusAI" not in list(u.PluginBlueprintLibrary.get_enabled_plugin_names())
+ed=u.get_editor_subsystem(u.UnrealEditorSubsystem)
+lev=u.get_editor_subsystem(u.LevelEditorSubsystem)
+actor_sys=u.get_editor_subsystem(u.EditorActorSubsystem)
+def encode(v):
+    if v is None or isinstance(v,(bool,int,float,str)):return v
+    if isinstance(v,u.Vector):return [v.x,v.y,v.z]
+    if isinstance(v,u.Rotator):return [v.pitch,v.yaw,v.roll]
+    if isinstance(v,u.Quat):return [v.x,v.y,v.z,v.w]
+    if isinstance(v,u.Transform):return {"translation":encode(v.translation),"rotation":encode(v.rotation),"scale":encode(v.scale3d)}
+    if isinstance(v,u.Object):return v.get_path_name()
+    try:return [encode(x) for x in v]
+    except Exception:return str(v)
+def safe(f):
+    try:return encode(f())
+    except Exception as e:return {"unavailable":str(e)}
+def prop(o,k):return safe(lambda:o.get_editor_property(k))
+def call(o,k,*a):return safe(lambda:getattr(o,k)(*a))
+def props(o,ks):return {k:prop(o,k) for k in ks}
+def calls(o,ks):return {k:call(o,k) for k in ks}
+def xyz(v):return isinstance(v,list) and len(v)==3 and all(isinstance(q,(float,int)) and math.isfinite(q) for q in v)
+def snapshot(c):
+    row={"name":c.get_name(),"path":c.get_path_name(),"class":c.get_class().get_path_name(),"owner":call(c,"get_owner"),"archetype":call(c,"get_archetype"),"property":props(c,["relative_location","relative_rotation","relative_scale3d","component_tags","replicates"])}
+    if isinstance(c,u.PrimitiveComponent):
+        row.update(calls(c,["get_mass","get_center_of_mass","get_inertia_tensor","get_linear_damping","get_angular_damping","is_simulating_physics","get_physics_linear_velocity","get_physics_angular_velocity_in_radians","get_world_location","get_world_rotation","get_world_scale","get_world_transform","get_collision_profile_name","get_collision_enabled","get_collision_object_type","is_gravity_enabled"]))
+        row["pawn_response"]=call(c,"get_collision_response_to_channel",u.CollisionChannel.ECC_PAWN)
+        row["visibility_response"]=call(c,"get_collision_response_to_channel",u.CollisionChannel.ECC_VISIBILITY)
+        row["all_channels"]={n:call(c,"get_collision_response_to_channel",getattr(u.CollisionChannel,n)) for n in dir(u.CollisionChannel) if n.startswith("ECC_") and n!="ECC_MAX"}
+        try:
+            bi=c.get_editor_property("body_instance")
+            row["body_instance"]=props(bi,["mass_in_kg_override","override_mass","mass_scale","com_nudge","simulate_physics","enable_gravity","auto_weld","linear_damping","angular_damping","use_ccd","lock_y_translation","lock_x_rotation","lock_z_rotation","dof_mode"])
+            row["body_instance_export"]=safe(lambda:bi.export_text())
+        except Exception as e:row["body_instance_error"]=str(e)
+        # Component rotation only (no scale): physical local COM relative to actual body origin.
+        com=row["get_center_of_mass"];loc=row["get_world_location"]
+        if xyz(com) and xyz(loc):
+            delta=u.Vector(com[0]-loc[0],com[1]-loc[1],com[2]-loc[2])
+            row["local_com_cm"]=safe(lambda:u.MathLibrary.unrotate_vector(delta,c.get_world_rotation()))
+            if not xyz(row["local_com_cm"]):
+                row["local_com_cm"]=safe(lambda:u.MathLibrary.inverse_transform_direction(c.get_world_transform(),delta))
+        if xyz(row["get_inertia_tensor"]):row["inertia_kg_m2"]=[x*.0001 for x in row["get_inertia_tensor"]]
+    if isinstance(c,u.StaticMeshComponent):row["mesh"]=prop(c,"static_mesh")
+    if isinstance(c,u.SplineMeshComponent):row["spline_mesh"]=props(c,["start_pos","end_pos","start_tangent","end_tangent","forward_axis"])
+    if isinstance(c,u.PrimitiveComponent):row["overlap_events"]=prop(c,"generate_overlap_events")
+    if isinstance(c,u.ChildActorComponent):
+        row["child_class"]=prop(c,"child_actor_class");row["child"]=call(c,"get_child_actor")
+    if isinstance(c,u.PhysicsConstraintComponent):
+        row["constraint"]=calls(c,["get_constrained_components","get_constraint_force","is_broken","get_world_location","get_world_rotation","get_constraint"])
+        row["instance"]=prop(c,"constraint_instance")
+        try:
+            ci=c.get_editor_property("constraint_instance")
+            row["instance_fields"]=props(ci,["pos1","pos2","pri_axis1","pri_axis2","sec_axis1","sec_axis2","profile_instance","constraint_bone1","constraint_bone2"])
+            row["instance_export"]=safe(lambda:ci.export_text())
+            row["instance_frame_accessors"]=[n for n in dir(ci) if "frame" in n.lower() or "position" in n.lower() or "axis" in n.lower()]
+        except Exception as e:row["instance_error"]=str(e)
+    return row
+def actor_row(a):
+    return {"name":a.get_name(),"path":a.get_path_name(),"class":a.get_class().get_path_name(),"authority":call(a,"has_authority"),"role":call(a,"get_local_role"),"remote_role":call(a,"get_remote_role"),"begun_play":call(a,"has_actor_begun_play"),"replication":props(a,["replicates","replicate_movement","net_update_frequency"]),"parent_actor":call(a,"get_parent_actor"),"owner":call(a,"get_owner"),"components":[snapshot(c) for c in a.get_components_by_class(u.ActorComponent)]}
+def persist(name,data):R.joinpath(name).write_text(json.dumps(data,indent=2),encoding="utf-8")
+def sample_part(c):
+    return {"name":c.get_name(),**calls(c,["get_world_location","get_world_rotation","get_physics_linear_velocity","get_physics_angular_velocity_in_radians","is_simulating_physics"])}
