@@ -53,7 +53,7 @@ def pair():
                 "latest": {"tx": 1 if ready else 0, "frame": frame if ready else 0,
                            "receipt": auth["receipt"] if ready else None,
                            "source": src(name + "-latest", "LATEST_RECEIPT")},
-                "order": {"sequence": sequence, "domain_frame": frame, "phase": "FORWARD",
+                "order": {"stream": "client-domain-clock-1", "sequence": sequence, "domain_frame": frame, "phase": "FORWARD",
                           "source": src(name + "-clock", "CLOCK")},
                 "thread": {"game_thread": True, "source": src(name + "-thread", "THREAD")},
                 "healthy": True, "np_required": True, "interactive": ready,
@@ -258,6 +258,31 @@ class Cases(unittest.TestCase):
         d = pair()
         d["before"]["lease"]["lease"] = "0x1234abcd"
         self.expect(d, "INVALID", "lease.lease")
+
+    def test_36_different_clock_stream(self):
+        d = pair()
+        d["after"]["order"]["stream"] = "other-clock"
+        self.expect(d, "INVALID", "different observation clock stream")
+
+    def test_37_different_clock_producer(self):
+        d = pair()
+        d["sources"]["after-clock"]["producer"] = "other-producer"
+        self.expect(d, "INVALID", "different clock producer")
+
+    def test_38_changed_presentation_reuses_event(self):
+        d = pair()
+        d["after"]["presentation"]["source"] = d["before"]["presentation"]["source"]
+        self.expect(d, "INVALID", "pair.presentation: reused source event")
+
+    def test_39_np_aliases_same_event_locator(self):
+        d = pair()
+        d["sources"]["after-np"]["locator"] = d["sources"]["before-np"]["locator"]
+        self.expect(d, "INVALID", "pair.np: same event locator")
+
+    def test_40_same_frame_forward_order_is_possible(self):
+        d = pair()
+        d["before"]["order"]["domain_frame"] = 6
+        self.expect(d, "REVIEW_REQUIRED")
 
 
 if __name__ == "__main__":

@@ -139,7 +139,7 @@ OBSERVATION = {
     "module": MODULE, "local": LOCAL, "lease": LEASE, "feature": FEATURE,
     "run": RUN, "authority": AUTHORITY, "presentation": PRESENTATION,
     "np": NP, "latest": LATEST,
-    "order": {"sequence": pos, "domain_frame": pos,
+    "order": {"stream": token, "sequence": pos, "domain_frame": pos,
               "phase": one_of("FORWARD", "RESIM", "ROLLBACK"),
               "source": token},
     "thread": {"game_thread": boolean, "source": token},
@@ -314,20 +314,33 @@ def review(record):
         r.require(before[field] == after[field], "pair." + field + ": changed identity/descriptor")
     r.require(before["presentation"]["transfer_serial"] == after["presentation"]["transfer_serial"],
               "pair: transfer changed")
+    r.require(before["order"]["stream"] == after["order"]["stream"],
+              "pair: different observation clock stream")
     r.require(before["order"]["sequence"] < after["order"]["sequence"] and
               before["order"]["domain_frame"] <= after["order"]["domain_frame"],
               "pair: stale/nonforward observation order")
+    def distinct_event(a, b, path, same_producer=False):
+        r.require(a != b, path + ": reused source event")
+        if a in sources and b in sources:
+            x, y = sources[a], sources[b]
+            r.require((x["artifact_sha256"], x["locator"]) !=
+                      (y["artifact_sha256"], y["locator"]), path + ": same event locator")
+            if same_producer:
+                r.require(x["producer"] == y["producer"], path + ": different clock producer")
+    distinct_event(before["order"]["source"], after["order"]["source"],
+                   "pair.clock", same_producer=True)
+    for field in ("presentation", "np", "latest", "authority"):
+        a, b = before[field], after[field]
+        if {k: v for k, v in a.items() if k != "source"} != {
+                k: v for k, v in b.items() if k != "source"}:
+            distinct_event(a["source"], b["source"], "pair." + field)
     r.require(before["authority"]["frame"] <= after["authority"]["frame"] and
               before["latest"]["frame"] <= after["latest"]["frame"] and
               before["latest"]["tx"] <= after["latest"]["tx"],
               "pair: authority/latest regressed")
     if before["authority"]["receipt"] == after["authority"]["receipt"]:
         r.require(before["authority"] == after["authority"], "pair: receipt identity changed")
-    r.require(before["source"] != after["source"], "pair: reused Support event")
-    if before["source"] in sources and after["source"] in sources:
-        a, b = sources[before["source"]], sources[after["source"]]
-        r.require((a["artifact_sha256"], a["locator"]) != (b["artifact_sha256"], b["locator"]),
-                  "pair: same event locator")
+    distinct_event(before["source"], after["source"], "pair.support")
     r.require(not before["interactive"] and before["support"] is None and
               (before["presentation"]["state"] == "PENDING" or before["np"]["state"] == "PENDING"),
               "before: no genuine presentation/NP pending denial")
