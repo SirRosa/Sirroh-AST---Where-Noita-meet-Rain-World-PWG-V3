@@ -36,6 +36,7 @@ jobs:
       coordinated_drive: ${{ steps.scope.outputs.coordinated_drive }}
       m0_roster: ${{ steps.scope.outputs.m0_roster }}
       m0_delivery: ${{ steps.scope.outputs.m0_delivery }}
+      m0_acceptance: ${{ steps.scope.outputs.m0_acceptance }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,6 +86,8 @@ jobs:
           coordinated_drive = any(p.startswith(prefix+'CoordinatedDriveReview/') for p in paths)
           m0_roster = any(p.startswith(prefix+'M0FixtureR03/') for p in paths)
           m0_delivery = any(p.startswith(prefix+'M0R03Delivery/') for p in paths)
+          m0_acceptance = any(p.startswith(prefix+'M0R03Acceptance/') for p in paths)
+          if m0_acceptance and all(p.startswith(prefix+'M0R03Acceptance/') or p==workflow for p in paths): native = False
           if m0_delivery and all(p.startswith(prefix+'M0R03Delivery/') or p==workflow for p in paths): native = False
           if m0_roster and all(p.startswith(prefix+'M0FixtureR03/') or p==workflow for p in paths): native = False
           if coordinated_drive and all(p.startswith(prefix+'CoordinatedDriveReview/') or p==workflow for p in paths): native = False
@@ -111,7 +114,7 @@ jobs:
           if tree_drive and all(p.startswith(prefix+'GetUpReview/') or p==workflow for p in paths): native = False
           print('scope', paths, 'active=', active, 'native=', native, 'integration=', integration)
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
-              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\nplanted_leg={str(planted_leg).lower()}\nm0_receipt={str(m0_receipt).lower()}\nm0_pair={str(m0_pair).lower()}\nm0_bundle={str(m0_bundle).lower()}\ncoordinated_drive={str(coordinated_drive).lower()}\nm0_roster={str(m0_roster).lower()}\nm0_delivery={str(m0_delivery).lower()}\n')
+              f.write(f'active={str(active).lower()}\nnative={str(native).lower()}\nintegration={str(integration).lower()}\ntree_drive={str(tree_drive).lower()}\nshape_review={str(shape_review).lower()}\nmass_transfer={str(mass_transfer).lower()}\ncp73_composition={str(cp73_composition).lower()}\nmotion_path={str(motion_path).lower()}\nscaled_pair={str(scaled_pair).lower()}\nangular_frames={str(angular_frames).lower()}\nrig_fixture={str(rig_fixture).lower()}\nrecovery_support={str(recovery_support).lower()}\nrecovery_drive={str(recovery_drive).lower()}\nrecovery_balance={str(recovery_balance).lower()}\nmulti_support={str(multi_support).lower()}\nhand_release={str(hand_release).lower()}\nleg_extension={str(leg_extension).lower()}\npartial_drive={str(partial_drive).lower()}\nload_drive={str(load_drive).lower()}\nm0_mass={str(m0_mass).lower()}\nplanted_leg={str(planted_leg).lower()}\nm0_receipt={str(m0_receipt).lower()}\nm0_pair={str(m0_pair).lower()}\nm0_bundle={str(m0_bundle).lower()}\ncoordinated_drive={str(coordinated_drive).lower()}\nm0_roster={str(m0_roster).lower()}\nm0_delivery={str(m0_delivery).lower()}\nm0_acceptance={str(m0_acceptance).lower()}\n')
           PY
   native_reference:
     needs: classify
@@ -863,3 +866,20 @@ jobs:
           path: pendulum-r03-delivery-pinned
           persist-credentials: false
       - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0R03Delivery/verify_delivery.py pendulum-r03-delivery-pinned
+
+  m0_acceptance:
+    needs: classify
+    if: needs.classify.outputs.m0_acceptance == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0R03Acceptance/test_acceptance.py

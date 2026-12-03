@@ -1,0 +1,97 @@
+{
+  "schema": "GP020-RIG-M0-R03-EXPECTED-v1",
+  "state": "PENDING_ACTUAL_OWNER_BUILD",
+  "runtimeReady": false,
+  "owner": "GP-020-RIG-3",
+  "deliveryCommit": "b86349142e81422db13a37142f40e455e87ae9a2",
+  "deliveryBlob": "03304acbd22285bda5dcce05e5cc368e2986f2d0",
+  "peerObserved": "b683108f45953208de3cac8f560e0e0470dcfa8f",
+  "decisionCommit": "7fc235c6ee6306339102ee6dafe2ecaea7396c65",
+  "mapSha256": "bad0617dba36230d30f5ee333225445abc389adcb56f15f84b932abab687d91c",
+  "engineCL": 56057345,
+  "buildId": "55116800",
+  "oldSources": [
+    "dbef9fe1e9ed4c414e718f3be8338a2536b224d4",
+    "bb4f57ea6f1d55204cea31eb96f5827fdf68d7e6",
+    "b683108f45953208de3cac8f560e0e0470dcfa8f"
+  ],
+  "oldDlls": [
+    "8af9e624b2a1589c4d64a33c6fe9551b9b6886b9223ae57336410291a30c17d2",
+    "24a64d8a969447136f9fad858e2a01be0dec5eae0860aff9c6c8e9eea9badb9a"
+  ],
+  "nativeFiles": [
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/GP020Measurement.uplugin",
+      "blob": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "blob": "252692c8235c36310b98c0e96e55bf7c191b2449"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "blob": "45c26148921c61bd8812ca46be9d78736dc2ec38"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "blob": "2e9e136349292817d53d749d6d572e54b3de2fbc"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "blob": "9643c8829b8e37f831cfd765ed28254d04a299ad"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepCapture.h",
+      "blob": "631c85b95bb887b97805212a483fdd21d870b64f"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockProbe.cpp",
+      "blob": "59a79cf0d2c0f56b01f6b286685c3af826760a3c"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepLifecycle.h",
+      "blob": "43232b4e98aacff31e04b140e5a2d0e2cfd45700"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/ForceContactReview/ForceContactSummary.h",
+      "blob": "bc8d73158c06fbf6bc9b74a174b04bcfeaee7755"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/ForceContactReview/NativeAdapter/GP020NativeForceContactProbe.h",
+      "blob": "59f79f904ee84dd559506ad16316a32caea33c9c"
+    },
+    {
+      "path": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockControl.h",
+      "blob": "fa8366ae384750a366fd91f693e42d2b711525bb"
+    }
+  ],
+  "receiver": {
+    "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py",
+    "blob": "cdd988d510d0453973099d2ca4314db3f8d3dab3"
+  },
+  "specBlob": "9d56e9c9d6b92090d73297a6dae883cb5d48da36",
+  "rosterBlob": "ec0f8b606889285387f86f26e78e2b84f3568d0b",
+  "oracleBlob": "b375e56f55ce18a2522c5dd40c6918119e61b7f8",
+  "build": null,
+  "requiredBuildFields": [
+    "sourceCommit",
+    "manifestBlob",
+    "resultCommit",
+    "resultBlob",
+    "dllSha256",
+    "rawInventorySha256",
+    "normalizedInventorySha256",
+    "buildLogSha256",
+    "restoreReceiptSha256",
+    "status"
+  ],
+  "gates": {
+    "B": "BLOCKED_NO_NEW_BUILD",
+    "I": "NOT_RUN_R03",
+    "N": "NOT_RUN",
+    "M": "NOT_RUN",
+    "V": "B039_PROPERTY_FAIL_R03_NOT_RUN",
+    "R": "NOT_RUN",
+    "Vd": "NOT_AUTHORIZED"
+  }
+}
