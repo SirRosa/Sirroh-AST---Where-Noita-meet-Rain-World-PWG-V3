@@ -1,4 +1,4 @@
-# DEC034 fresh-baseline declaration verifier (CP120)
+# DEC034 fresh-baseline declaration verifier (CP120/CP121)
 Portable Python 3.10+ standard library only. Data-only; does not inspect any
 declared Windows path, evaluate rules, run toolchains, load binaries, generate
 a graph, or take ownership. Only explicit JSON inputs are read. No historical
@@ -28,9 +28,11 @@ coverage against it. Manifest schema pwg-fresh-input-manifest-v1:
   to a disjoint declared namespace by component boundary.
 - namespaces: id, root, mode (readonly/mutable). No overlaps or aliases.
 - prefilter: scope=full_target_before_module_filter, includes_non_candidate=true,
-  action_count, non_candidate_count. Counts describe the complete claimed
+  action_count, non_candidate_count (both positive, non_candidate_count <= action_count).
+  A true includes_non_candidate declaration with zero noncandidate actions is rejected.
+  Counts describe the complete claimed
   pre-module graph, not the scheduled subset.
-Certificate schema pwg-fresh-evidence-certificate-v1:
+Certificate schema pwg-fresh-evidence-certificate-v2 (CP121):
 - baseline_id and manifest_sha256 bind exact manifest bytes to external pin.
 - proofs: array of id, kind, subject, sha256. Subject and kind exact-bound in
   checks. These are references to immutable supporting evidence, NOT evidence
@@ -41,7 +43,15 @@ Certificate schema pwg-fresh-evidence-certificate-v1:
   historical_witness (historical-identity, same subject) or null for current.
   group_evidence: every required group -> input-group-closure proof, subject group.
 - dependency_coverage: consumer, requires, witness of dependency-identity
-  (subject consumer->requires); exact edge set.
+  (subject canonical JSON encoding of the ordered two-string array
+  [consumer, requires], ensure_ascii=True, separators=(",", ":")); exact edge set.
+  For example, ["source","rules->x"] and ["source->rules","x"] are
+  distinct subjects even though their old delimiter concatenations collide.
+  Each edge must reference a proof of its exact ordered pair. Shared or
+  swapped proof IDs across distinct pairs cannot satisfy this check.
+  Certificate v1 delimiter subjects are not accepted by v2; reissue the
+  certificate with explicit pair-bound evidence and the same independently
+  pinned manifest v1. No automatic migration or historical reinterpretation.
 - prefilter: same four manifest fields plus prefilter-closure witness
   with subject full_target_before_module_filter.
 - family_evidence: all 11 fixed families, each {closed:true,count,derivation,
@@ -74,6 +84,8 @@ No dynamic probes, no repair, no auto approval.
 python Tools/GP-020/D/FreshBaselineEvidence/verify.py certificate.json --manifest inputs.json --manifest-sha256 <independently-pinned-SHA256>
 python -m unittest discover -s Tools/GP-020/D/FreshBaselineEvidence -p test_verify.py -v
 ```
+CP121 changed-risk CI runs only the two new regression methods and the existing
+239 boundary positive control. The full suite remains available via the command above.
 The complete fictional in-memory example is fixture() in test_verify.py.
 It deliberately includes external readonly + mutable namespaces and one
 supplementary character at 239 UTF-16 units. All tests are fictitious except

@@ -48,7 +48,8 @@ def fixture():
                          {"consumer": "target", "requires": "rules"}]
     for e in m["dependencies"]:
         c["dependency_coverage"].append({**e, "witness": proof(
-            "dependency-identity", e["consumer"] + "->" + e["requires"])})
+            "dependency-identity", json.dumps([e["consumer"], e["requires"]],
+                                               ensure_ascii=True, separators=(",", ":")))})
     c["prefilter"] = {**m["prefilter"],
                       "witness": proof("prefilter-closure", "full_target_before_module_filter")}
     for family in sorted(v.FAMILIES - {"source_rules"}):
@@ -166,6 +167,83 @@ class CertificateTests(unittest.TestCase):
         self.m["prefilter"]["includes_non_candidate"] = False
         self.c["prefilter"]["includes_non_candidate"] = False
         self.blocked("path_families", "noncandidate")
+
+    def test_cp121_zero_noncandidate_count(self):
+        for x in (self.m["prefilter"], self.c["prefilter"]):
+            x["non_candidate_count"] = 0
+        self.blocked("path_families", "noncandidate actions")
+        r = check(self.m, self.c)
+        self.assertEqual(r["verdicts"]["path_budget"]["status"], "DECLARATION_CHECK_OK")
+        self.assertEqual((r["declared_lmax_utf16"], r["declared_margin"]), (239, 20))
+        self.assertFalse(r["physical_completeness_verified"])
+        self.assertTrue(r["independent_b0_required"])
+        self.assertFalse(r["runtime_ready"])
+
+    def test_cp121_dependency_subject_collision(self):
+        # CP05 F2: same old delimiter subject for two different ordered pairs.
+        def add_proof(kind, subject):
+            key = "H3P" + str(len(self.c["proofs"]))
+            self.c["proofs"].append(dict(id=key, kind=kind, subject=subject,
+                                         sha256=v.sha(key.encode())))
+            return key
+
+        for i, group, leaf in (("rules->x", "rules", "r2"),
+                               ("source->rules", "source", "s2"),
+                               ("x", "dependencies", "d2")):
+            p = self.m["private_root"] + "\\" + leaf + ".txt"
+            h = v.sha(i.encode())
+            self.m["inputs"].append(dict(
+                id=i, group=group, path=p, sha256=h, origin="current",
+                kind="pinned_dependency" if group == "dependencies" else "data"))
+            self.m["paths"].append(dict(path=p, namespace="private",
+                                        families=["source_rules"], access=["read"]))
+            self.c["input_coverage"].append(dict(
+                id=i, sha256=h, witness=add_proof("input-identity", i + ":" + h),
+                historical_witness=None))
+        self.c["family_evidence"]["source_rules"]["count"] += 3
+        pairs = (("source", "rules->x"), ("source->rules", "x"))
+        # Independent literal expected encodings; do not generate the oracle
+        # through the implementation under test.
+        subjects = ('["source","rules->x"]', '["source->rules","x"]')
+        self.assertEqual("->".join(pairs[0]), "->".join(pairs[1]))
+        self.assertEqual(tuple(v.dependency_subject(*p) for p in pairs), subjects)
+        self.assertNotEqual(*subjects)
+        legacy = add_proof("dependency-identity", "source->rules->x")
+        for a, b in pairs:
+            edge = dict(consumer=a, requires=b)
+            self.m["dependencies"].append(edge)
+            self.c["dependency_coverage"].append(dict(**edge, witness=legacy))
+        with self.subTest(case="legacy ambiguous witness"):
+            self.blocked("rule_dependency_provenance", "proof scope mismatch")
+        first = add_proof("dependency-identity", subjects[0])
+        second = add_proof("dependency-identity", subjects[1])
+        with self.subTest(case="shared canonical proof ID"):
+            for e in self.c["dependency_coverage"][-2:]:
+                e["witness"] = first
+            self.blocked("rule_dependency_provenance", "proof scope mismatch")
+        with self.subTest(case="swapped distinct proof IDs"):
+            self.c["dependency_coverage"][-2]["witness"] = second
+            self.c["dependency_coverage"][-1]["witness"] = first
+            self.blocked("rule_dependency_provenance", "proof scope mismatch")
+        with self.subTest(case="distinct exact canonical proof IDs"):
+            self.c["dependency_coverage"][-2]["witness"] = first
+            self.c["dependency_coverage"][-1]["witness"] = second
+            r = check(self.m, self.c)
+            self.assertEqual(r["status"], "DECLARATIONS_CONSISTENT_REVIEW_REQUIRED", r)
+            self.assertEqual((r["declared_lmax_utf16"], r["declared_margin"]), (239, 20))
+            self.assertTrue(all(g["status"] == "DECLARATION_CHECK_OK"
+                                for g in r["verdicts"].values()))
+            self.assertFalse(r["b0_admitted"])
+            self.assertFalse(r["build_qualified"])
+            self.assertFalse(r["runtime_ready"])
+            self.assertFalse(r["physical_completeness_verified"])
+            self.assertTrue(r["independent_b0_required"])
+        with self.subTest(case="old certificate schema not silently accepted"):
+            old = copy.deepcopy(self.c)
+            old["schema"] = "pwg-fresh-evidence-certificate-v1"
+            r = check(self.m, old)
+            self.assertEqual(r["status"], "INCOMPLETE_NOT_READY")
+            self.assertEqual(r["verdicts"]["structural_identity"]["status"], "BLOCKED")
 
     def test_prefix_false_match(self):
         self.m["paths"][-1]["path"] = self.m["private_root"] + r"Sibling\out"

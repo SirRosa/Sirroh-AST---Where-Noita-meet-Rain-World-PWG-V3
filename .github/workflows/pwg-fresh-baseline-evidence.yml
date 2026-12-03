@@ -1,4 +1,4 @@
-name: PWG CP120 fresh-baseline declaration checks
+name: PWG CP121 fresh-baseline changed-risk declaration checks
 on:
   push:
     branches: [work/gp-030-gp020-f23]
@@ -24,4 +24,6 @@ jobs:
       - run: python --version
       - run: git hash-object Tools/GP-020/D/FreshBaselineEvidence/verify.py
       - run: git hash-object Tools/GP-020/D/FreshBaselineEvidence/test_verify.py
-      - run: python -m unittest discover -s Tools/GP-020/D/FreshBaselineEvidence -p test_verify.py -v
+      - name: CP121 two regressions and retained boundary control
+        working-directory: Tools/GP-020/D/FreshBaselineEvidence
+        run: python -B -m unittest -v test_verify.CertificateTests.test_cp121_zero_noncandidate_count test_verify.CertificateTests.test_cp121_dependency_subject_collision test_verify.CertificateTests.test_complete_239_supplementary

@@ -11,7 +11,7 @@ import sys
 import unicodedata
 
 MANIFEST_SCHEMA = "pwg-fresh-input-manifest-v1"
-CERT_SCHEMA = "pwg-fresh-evidence-certificate-v1"
+CERT_SCHEMA = "pwg-fresh-evidence-certificate-v2"
 GROUPS = frozenset(("target", "descriptor", "rules", "source", "plugins",
                     "toolchain", "dependencies", "config", "working_set", "candidate"))
 FAMILIES = frozenset(("prefilter", "source_rules", "uht", "unity_pch",
@@ -94,6 +94,10 @@ def beneath(path, root):
 
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
+
+def dependency_subject(consumer, requires):
+    """Injective ordered pair encoding, not delimiter concatenation."""
+    return json.dumps([consumer, requires], ensure_ascii=True, separators=(",", ":"))
 
 def decode(raw):
     def pairs(xs):
@@ -254,7 +258,7 @@ def validate(certificate_raw, manifest_raw=None, expected_manifest_sha256=None):
         need(required <= {b for a, b in edges}, "unreferenced dependency input")
         for (a, b), e in ec.items():
             need(a in inputs and b in inputs and a != b, "dangling/self dependency edge")
-            proof(e["witness"], "dependency-identity", a + "->" + b)
+            proof(e["witness"], "dependency-identity", dependency_subject(a, b))
 
     def families():
         pc, pm = c["prefilter"], m["prefilter"]
@@ -263,9 +267,9 @@ def validate(certificate_raw, manifest_raw=None, expected_manifest_sha256=None):
              pm["includes_non_candidate"] is True and pc["includes_non_candidate"] is True,
              "prefilter must include noncandidate actions")
         total = integer(pm["action_count"], "prefilter actions", 1)
-        other = integer(pm["non_candidate_count"], "noncandidate actions")
+        other = integer(pm["non_candidate_count"], "noncandidate actions", 1)
         integer(pc["action_count"], "certificate actions", 1)
-        integer(pc["non_candidate_count"], "certificate noncandidate actions")
+        integer(pc["non_candidate_count"], "certificate noncandidate actions", 1)
         need(other <= total, "prefilter inconsistent counts")
         proof(pc["witness"], "prefilter-closure", "full_target_before_module_filter")
         fe = c["family_evidence"]
