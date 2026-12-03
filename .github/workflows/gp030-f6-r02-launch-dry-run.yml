@@ -1,0 +1,38 @@
+name: GP030 DEC028-A F6 R02 inert launch dry-run Python only
+on:
+  push:
+    branches: [work/gp-030-a]
+    paths:
+      - '.github/workflows/gp030-f6-r02-launch-dry-run.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Exact source and new dry-run cases
+        run: |
+          git rev-parse HEAD
+          python -B -m unittest discover -s Tools/GP-030/F6R02Launch -p test_launch_spec.py -v
+      - name: Candidate CLI emits inert specification only
+        run: python -B Tools/GP-030/F6R02Launch/launch_spec.py --width 1600 --height 900
+      - name: Historical viewport CLI must fail closed
+        shell: bash
+        run: |
+          set +e
+          python -B Tools/GP-030/F6R02Launch/launch_spec.py --width 880 --height 540
+          status=$?
+          set -e
+          test "$status" = 2
