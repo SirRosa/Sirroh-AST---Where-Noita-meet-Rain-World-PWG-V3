@@ -1,0 +1,248 @@
+{
+  "status": "READY_FOR_INDEPENDENT_H03_CHANGED_PULSE_MP_ONLY",
+  "candidateSource": "8f38bbc384d011a3ac34ecc5e37fc9acaec21f4b",
+  "priorHarness": "cfff5544a63626cadb9e2302c184f168b29b2de3",
+  "priorPins": {
+    "commit": "1ee8f5569309c9d430d4b81431bde1b12f192318",
+    "blob": "39593c4094e86672ac61515c52f8e7cef80af94f"
+  },
+  "native": {
+    "source": "2643baa7c19a470693897587b06e9df663c76054",
+    "manifestBlob": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+    "rows": 83,
+    "changed": 0,
+    "retainedDllSHA256": "f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7",
+    "originalDllSHA256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690"
+  },
+  "CI": {
+    "run": 47055859391,
+    "jobs": [
+      144078914388,
+      144078914800
+    ],
+    "exactHeadVerified": true,
+    "all83RowsMatchR07": true,
+    "pythonTestsPerOS": 22,
+    "portableBox2DAssertionsPerOS": 9,
+    "ctestPerOS": "1/1",
+    "scope": "Python route policy/observation tests; unchanged portable witness re-executed by existing workflow, not another native session"
+  },
+  "blobs": {
+    "Tools/GP-020/D/J3H03RouteReview/h03_route.py": "57fae67f4be417b5ae2b043cf3217f7dd946096b",
+    "Tools/GP-020/D/J3H03RouteReview/test_route.py": "0e9c967113a508b4e40fc947cc7fe82a2262139e",
+    "Tools/GP-020/D/J3H03RouteReview/prepare_probe.py": "06e32a69108860557f81bf939f3953d27d4b8f76"
+  },
+  "B044": {
+    "resultCommit": "7921915a8e8795e9a57427c19d1120116fd6ddc2",
+    "resultBlob": "04f8b1741d10fa8356f7c163850a142da9a31955",
+    "queue": "1b51b218b144953d92daf70aed0e09eeab279d94",
+    "archive": "20261203-TESTER03-B044-CP109B-H03Route",
+    "hostLogSHA256": "f9e8e834ae6787c0cb564cef2da848014bdc0aec66da9250cc6f836ba2c92d25",
+    "routeSHA256": "52b34a0a3c95ad54701a98db70cbeacaaaa51e28899c5fcbe16dcbb366eb0930",
+    "eventsSHA256": "062d47237805fcb09acd4435d0ce650242d0768589217c7f623c8e4ba6cd94f7",
+    "failureAnalysisSHA256": "3e43313fbdcc85d0aacd6410f36f5974fa16c46facf485c9f5e171f24269fe06",
+    "observations": [
+      {
+        "pulse": 1,
+        "plannedLimitS": 0.3,
+        "previousFrame": 179,
+        "frame": 225,
+        "previousXcm": -440,
+        "xcm": -465.502167,
+        "leftDisplacementCm": 25.502167,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 2,
+        "plannedLimitS": 0.3,
+        "previousFrame": 225,
+        "frame": 268,
+        "previousXcm": -465.502167,
+        "xcm": -487.443817,
+        "leftDisplacementCm": 21.94165,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 3,
+        "plannedLimitS": 0.3,
+        "previousFrame": 268,
+        "frame": 315,
+        "previousXcm": -487.443817,
+        "xcm": -521.085327,
+        "leftDisplacementCm": 33.64151,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 4,
+        "plannedLimitS": 0.3,
+        "previousFrame": 315,
+        "frame": 363,
+        "previousXcm": -521.085327,
+        "xcm": -546.589294,
+        "leftDisplacementCm": 25.503967,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 5,
+        "plannedLimitS": 0.3,
+        "previousFrame": 363,
+        "frame": 408,
+        "previousXcm": -546.589294,
+        "xcm": -565.288513,
+        "leftDisplacementCm": 18.699219,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 6,
+        "plannedLimitS": 0.3,
+        "previousFrame": 408,
+        "frame": 456,
+        "previousXcm": -565.288513,
+        "xcm": -590.79071,
+        "leftDisplacementCm": 25.502197,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 7,
+        "plannedLimitS": 0.3,
+        "previousFrame": 456,
+        "frame": 507,
+        "previousXcm": -590.79071,
+        "xcm": -624.43219,
+        "leftDisplacementCm": 33.64148,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 8,
+        "plannedLimitS": 0.3,
+        "previousFrame": 507,
+        "frame": 560,
+        "previousXcm": -624.43219,
+        "xcm": -649.934509,
+        "leftDisplacementCm": 25.502319,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 9,
+        "plannedLimitS": 0.3,
+        "previousFrame": 560,
+        "frame": 611,
+        "previousXcm": -649.934509,
+        "xcm": -683.575989,
+        "leftDisplacementCm": 33.64148,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 10,
+        "plannedLimitS": 0.3,
+        "previousFrame": 611,
+        "frame": 664,
+        "previousXcm": -683.575989,
+        "xcm": -721.811401,
+        "leftDisplacementCm": 38.235412,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 11,
+        "plannedLimitS": 0.3,
+        "previousFrame": 664,
+        "frame": 718,
+        "previousXcm": -721.811401,
+        "xcm": -751.215881,
+        "leftDisplacementCm": 29.40448,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 12,
+        "plannedLimitS": 0.23675748800000018,
+        "previousFrame": 718,
+        "frame": 756,
+        "previousXcm": -751.215881,
+        "xcm": -764.375732,
+        "leftDisplacementCm": 13.159851,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 13,
+        "plannedLimitS": 0.2016645520000002,
+        "previousFrame": 756,
+        "frame": 803,
+        "previousXcm": -764.375732,
+        "xcm": -777.536133,
+        "leftDisplacementCm": 13.160401,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 14,
+        "plannedLimitS": 0.16657014933333358,
+        "previousFrame": 803,
+        "frame": 836,
+        "previousXcm": -777.536133,
+        "xcm": -780.679443,
+        "leftDisplacementCm": 3.14331,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 15,
+        "plannedLimitS": 0.15818798933333347,
+        "previousFrame": 836,
+        "frame": 869,
+        "previousXcm": -780.679443,
+        "xcm": -786.178711,
+        "leftDisplacementCm": 5.499268,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 16,
+        "plannedLimitS": 0.14352327466666673,
+        "previousFrame": 869,
+        "frame": 904,
+        "previousXcm": -786.178711,
+        "xcm": -791.67804,
+        "leftDisplacementCm": 5.499329,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 17,
+        "plannedLimitS": 0.1288583973333334,
+        "previousFrame": 904,
+        "frame": 939,
+        "previousXcm": -791.67804,
+        "xcm": -795.891663,
+        "leftDisplacementCm": 4.213623,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 18,
+        "plannedLimitS": 0.11762206933333345,
+        "previousFrame": 939,
+        "frame": 971,
+        "previousXcm": -795.891663,
+        "xcm": -797.478271,
+        "leftDisplacementCm": 1.586608,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 19,
+        "plannedLimitS": 0.1133911146666669,
+        "previousFrame": 971,
+        "frame": 1008,
+        "previousXcm": -797.478271,
+        "xcm": -802.977478,
+        "leftDisplacementCm": 5.499207,
+        "acceptedSettledObservation": true
+      },
+      {
+        "pulse": 20,
+        "plannedLimitS": 0.1,
+        "previousFrame": 1008,
+        "frame": 1032,
+        "previousXcm": -802.977478,
+        "xcm": -803.183472,
+        "leftDisplacementCm": 0.205994,
+        "acceptedSettledObservation": false
+      }
+    ],
+    "lastPulseNote": "20th row is actual terminal minimum from raw log, NOT accepted route observation. Actual native held duration unmeasured."
+  }
+}
