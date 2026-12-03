@@ -1,0 +1,33 @@
+name: GP-030-C DEC024-C native witness data-only
+on:
+  push:
+    branches: [work/gp-030-c-traversal]
+    paths:
+      - '.github/workflows/gp-030-c-native-resolver-witness.yml'
+      - 'Tools/GP-030/NativeResolverWitness/**'
+permissions:
+  contents: read
+jobs:
+  witness:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: Tools/GP-030/NativeResolverWitness
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exact source and Python-only correlation cases
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          git hash-object --no-filters Tools/GP-030/NativeResolverWitness/review.py
+          git hash-object --no-filters Tools/GP-030/NativeResolverWitness/test_review.py
+          python Tools/GP-030/NativeResolverWitness/test_review.py
