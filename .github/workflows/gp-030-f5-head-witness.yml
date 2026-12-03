@@ -1,0 +1,24 @@
+name: GP-030 F5 head witness review
+on:
+  push:
+    branches: [work/gp-030-b-f5]
+    paths:
+      - 'Tools/GP-030/F5HeadWitness/**'
+      - '.github/workflows/gp-030-f5-head-witness.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Eight synthetic witness scenarios
+        run: python -m unittest discover -s Tools/GP-030/F5HeadWitness -p test_review.py -v
