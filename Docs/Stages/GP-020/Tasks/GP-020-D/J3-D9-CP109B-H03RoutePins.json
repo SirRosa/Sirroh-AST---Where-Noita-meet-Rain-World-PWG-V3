@@ -1,0 +1,84 @@
+{
+  "status": "READY_FOR_INDEPENDENT_H03_CHANGED_ROUTE_MP_ONLY",
+  "candidateSource": "cfff5544a63626cadb9e2302c184f168b29b2de3",
+  "priorCandidate": "1bcbeeb086d6624a5b9857ce13d7d09b99adec46",
+  "native": {
+    "source": "2643baa7c19a470693897587b06e9df663c76054",
+    "manifestCommit": "48de224e03386da28c4673460e05024a8bcc118a",
+    "manifestBlob": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+    "rows": 83,
+    "changed": 0,
+    "retainedDllSHA256": "f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7",
+    "retainedManifestSHA256": "7e5605afde2a469caf1bd39edc2be751a26ab88cf6a97d707a0f8a38a13f48c9",
+    "originalDllSHA256": "b0cf22314563360ae3204e46dd04982ee370dc3c6628a6586dd6c8560ca10690",
+    "ue": "5.8.1 CL56057345",
+    "retainedRoot": "GP-020/20261202-TESTER02-CP105Prep/Retained"
+  },
+  "CI": {
+    "run": 47045169633,
+    "conclusion": "success",
+    "jobs": [
+      {
+        "id": 144043029153,
+        "os": "ubuntu-24.04"
+      },
+      {
+        "id": 144043029534,
+        "os": "windows-2022"
+      }
+    ],
+    "exactHeadVerified": true,
+    "all83RowsMatchR07": true,
+    "pythonTestsPerOS": 19,
+    "portableBox2DAssertionsPerOS": 9,
+    "ctestPerOS": "1/1",
+    "metrics": {
+      "hostParkedXcm": -843.715,
+      "clientTakeoffXcm": -571.285,
+      "clientTakeoffZcm": 115.993,
+      "firstContactCommonFrame": 481,
+      "positiveContactObservations": 6,
+      "peakImpulseNs": 6.33949,
+      "bobMotionCm": 58.5971,
+      "riseCm": 67.6104
+    },
+    "scope": "Actual portable Box2D route from B043-shaped starts and Python parser/planner unit tests; not UE input, native MP, end-to-end transformed harness, or H04."
+  },
+  "blobs": {
+    "Tools/GP-020/D/J3H03RouteReview/prepare.py": "8802e4cb1b65e3833f56fa6234bf14d4b92470c0",
+    "Tools/GP-020/D/J3H03RouteReview/review.cpp": "8520b7d92a36a37a95e7deaaa37364e36c6799db",
+    "Tools/GP-020/D/J3H03RouteReview/h03_route.py": "b2884777de37e58c4e2221118a4c709e63187f0b",
+    "Tools/GP-020/D/J3H03RouteReview/prepare_probe.py": "06e32a69108860557f81bf939f3953d27d4b8f76",
+    "Tools/GP-020/D/J3H03RouteReview/test_route.py": "2ea3ac6d080196361ca94373e2f393cff08e2901",
+    "Tools/GP-020/D/J3H03RouteReview/CMakeLists.txt": "655243af902c23b891de276fe714302b2596fcb1",
+    ".github/workflows/j3-h03-route-review.yml": "92ee7451e78aebd11c93f0cd0e15623b34a116fd"
+  },
+  "B043": {
+    "resultCommit": "82ceffdbb4a915babc3f3c406684a68383c94116",
+    "resultBlob": "448a60f3a4d873cd18646f0666f59b60a937dc23",
+    "archive": "20261202-TESTER03-B043-CP105AttachedMP",
+    "hostLogSHA256": "ebed3c6f5c00393a73d5f2c82f9b2b3a3d1da5adf657b400c08d5663b9c81d67",
+    "clientLogSHA256": "a05795ae32e59f2dffd21d53edc57cd3b3d978a729cb3f419f50787a642cd151",
+    "receiptSHA256": "3456345e889247bf64521cad742ae7081558b8c57b5d1c942144b9cf5aa87b20",
+    "harnessSHA256": "bf981cdf81568c5466d24fccd8d191704bd6369cf0b581d9ac5ad39427f7f936",
+    "winPySHA256": "fd31c383ad9d0a8aa1805bcfead482411fa1634ccca41087289f81c0b2886fc7",
+    "corePySHA256": "d12bce5f6f3e7faf77626233c964ff376ca9d65e4b53fe38bdff9ac1c2753b95",
+    "routeFailure": {
+      "window": [
+        176,
+        318
+      ],
+      "bothAuthorityCommitRows": 143,
+      "firstPawnContactFrame": 227,
+      "firstPawnContactImpulseNs": 142.926514,
+      "positivePawnPairRows": 41,
+      "clientClosestXcm": -453.284393,
+      "clientClosestCommonFrame": 277,
+      "hostXAtThatFrameCm": -513.249878,
+      "neutralPayloadXcm": -639.999939,
+      "clientAssemblyPairRows": 0
+    }
+  },
+  "queueObserved": "5a40abf2ea3d8473df53b30bd66617071185ea8e",
+  "mainObserved": "66c5cec0cf4772d128eed17932108dec343eca03"
+}
