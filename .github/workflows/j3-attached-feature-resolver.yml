@@ -1,0 +1,47 @@
+name: J3 CP114 generated R07 FeatureKey reconciliation
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3AttachedFeatureResolver/**'
+      - '.github/workflows/j3-attached-feature-resolver.yml'
+permissions:
+  contents: read
+jobs:
+  reconcile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-input
+          sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 925b4488ee82018fa5710d2141daaf2375f34009
+          path: c-input
+          sparse-checkout: |
+            Tools/GP-030/ResolverReview
+            Docs/Stages/GP-030/Tasks/GP-030-C
+          persist-credentials: false
+      - run: python Tools/GP-020/D/J3AttachedFeatureResolver/prepare.py cp114-build h-input rig-input c-input
+      - run: cmake -S Tools/GP-020/D/J3AttachedFeatureResolver -B cp114-build -DCMAKE_BUILD_TYPE=Debug "-DH_SOURCE=${{ github.workspace }}/h-input/Tools/GP-020/D/HybridPendulum"
+      - run: cmake --build cp114-build --config Debug --target attached_resolver --parallel 2
+      - run: ctest --test-dir cp114-build -C Debug -V --output-on-failure
