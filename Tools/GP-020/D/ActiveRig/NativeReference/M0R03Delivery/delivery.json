@@ -1,0 +1,269 @@
+{
+  "schema": "GP020-RIG-M0FIXTURE-R03-DELIVERY-v1",
+  "state": "OFFLINE_REVIEW_PACKAGE_ONLY_NOT_RUNTIME_REQUEST",
+  "owner": "GP-020-RIG-2",
+  "sharedOwner": "GP-020-PENDULUM-2",
+  "tester": "PWG v3 — Tester 03",
+  "conductor": "GP-025",
+  "parentCheckpoint": "eb359aceaeafc37d95b05eda3f4196c2ca9977a6",
+  "originalProposal": "87a85867b3e75d3242198dc713025d49f991be84",
+  "observedMain": "16520ee31a1eea3580d7bb8e0be9f9df3f807400",
+  "observedQueue": "4392fa865b77d20b953d0efbbdf04eb70e522231",
+  "observedPeer": {
+    "commit": "25f3c1558d4196bd049fb0d912f1231a518a1e2a",
+    "tree": "03245d4a887a3f5fbef6e1b08173003cb8f2dcf8",
+    "priorGeneratorPeer": "37f85cc6857f28751dc0553736889d7fdf6777d7"
+  },
+  "previousNativeBuild": {
+    "id": "CB07",
+    "source": "bb4f57ea6f1d55204cea31eb96f5827fdf68d7e6",
+    "manifestBlob": "1074303d3bbd37b4289da7d0764c226b40f862b1",
+    "resultCommit": "b3bdc041333de7e685dda04ffedbac0ea22e5641",
+    "resultBlob": "fb8c9b6c04530d7a64f9de31d3b8c1e3fff6b71a",
+    "dllSha256": "24a64d8a969447136f9fad858e2a01be0dec5eae0860aff9c6c8e9eea9badb9a",
+    "notR03": true
+  },
+  "retainedB039": {
+    "resultCommit": "966405a26eaca38294391ce856326eb7ff73918c",
+    "resultBlob": "d35929993ee5c6e02cc573b1bd8fcbeafada2632",
+    "requestBlob": "d63a8701af199a0fa6ef0f079675f5ed8258895d",
+    "mapSha256": "bad0617dba36230d30f5ee333225445abc389adcb56f15f84b932abab687d91c",
+    "originalNaturalPawn": "PASS_SCOPED",
+    "originalVisible": false,
+    "originalHiddenInGame": true,
+    "independentImage": "NOT_RUN",
+    "capture": "NOT_RUN",
+    "restore": "PASS_REPORTED"
+  },
+  "patch": {
+    "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+    "before": "28754edf9cda61e5891bc86e1fc2a43e40a3ea56",
+    "after": "45c26148921c61bd8812ca46be9d78736dc2ec38",
+    "diffFile": "R03.patch",
+    "diffBlob": "dbdae24fd1bb8155db3a39d1fc6bfba4aa7a7d9f",
+    "hunks": [
+      {
+        "oldStart": 872,
+        "oldCount": 8,
+        "newStart": 872,
+        "newCount": 64
+      },
+      {
+        "oldStart": 883,
+        "oldCount": 7,
+        "newStart": 939,
+        "newCount": 16
+      }
+    ],
+    "sourceFileCount": 11,
+    "changedSourceFileCount": 1,
+    "unchangedSourceFileCount": 10
+  },
+  "nativeFiles": [
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/GP020Measurement.uplugin",
+      "destination": "Plugins/GP020Measurement/GP020Measurement.uplugin",
+      "before": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14",
+      "after": "2c2c11485fd37bbd04cc5ee2cdd0b51b96477d14",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/GP020Measurement.Build.cs",
+      "before": "252692c8235c36310b98c0e96e55bf7c191b2449",
+      "after": "252692c8235c36310b98c0e96e55bf7c191b2449",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp",
+      "before": "28754edf9cda61e5891bc86e1fc2a43e40a3ea56",
+      "after": "45c26148921c61bd8812ca46be9d78736dc2ec38",
+      "change": "R03_CAPTURE_RIG_ONLY"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementModule.cpp",
+      "before": "2e9e136349292817d53d749d6d572e54b3de2fbc",
+      "after": "2e9e136349292817d53d749d6d572e54b3de2fbc",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Public/GP020MeasurementLibrary.h",
+      "before": "9643c8829b8e37f831cfd765ed28254d04a299ad",
+      "after": "9643c8829b8e37f831cfd765ed28254d04a299ad",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepCapture.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/CompletedStepCapture.h",
+      "before": "631c85b95bb887b97805212a483fdd21d870b64f",
+      "after": "631c85b95bb887b97805212a483fdd21d870b64f",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockProbe.cpp",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeClockProbe.cpp",
+      "before": "59a79cf0d2c0f56b01f6b286685c3af826760a3c",
+      "after": "59a79cf0d2c0f56b01f6b286685c3af826760a3c",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/CompletedStepLifecycle.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/CompletedStepLifecycle.h",
+      "before": "43232b4e98aacff31e04b140e5a2d0e2cfd45700",
+      "after": "43232b4e98aacff31e04b140e5a2d0e2cfd45700",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/ForceContactReview/ForceContactSummary.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/ForceContactSummary.h",
+      "before": "bc8d73158c06fbf6bc9b74a174b04bcfeaee7755",
+      "after": "bc8d73158c06fbf6bc9b74a174b04bcfeaee7755",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/ForceContactReview/NativeAdapter/GP020NativeForceContactProbe.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeForceContactProbe.h",
+      "before": "59f79f904ee84dd559506ad16316a32caea33c9c",
+      "after": "59f79f904ee84dd559506ad16316a32caea33c9c",
+      "change": "UNCHANGED"
+    },
+    {
+      "sourcePath": "Tools/GP-020/D/NativePendulumReview/CompletedStepReview/NativeAdapter/GP020NativeClockControl.h",
+      "destination": "Plugins/GP020Measurement/Source/GP020Measurement/Private/GP020NativeClockControl.h",
+      "before": "fa8366ae384750a366fd91f693e42d2b711525bb",
+      "after": "fa8366ae384750a366fd91f693e42d2b711525bb",
+      "change": "UNCHANGED"
+    }
+  ],
+  "peerReceiver": {
+    "path": "Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py",
+    "blob": "cdd988d510d0453973099d2ca4314db3f8d3dab3"
+  },
+  "rigPins": [
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR03/peer-patch.json",
+      "blob": "754e54779af347c173ca56c19fb54d223eec8ca8"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR03/prepare_peer.py",
+      "blob": "4da8ea5a4f62c0e1168d282c5d4a2fe632dcd13a"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR03/roster.json",
+      "blob": "c1837d96075f5508835843e3c12e548af82fb86b"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR03/roster_contract.py",
+      "blob": "ec0f8b606889285387f86f26e78e2b84f3568d0b"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR03/test_roster.py",
+      "blob": "1ebea61b2afd6d8d4d816c515ba469bd137eb394"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR02/fixture.json",
+      "blob": "f0831fb29cb9222db15f34ed87403a365b31af3c"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/M0FixtureR02/fixture_contract.py",
+      "blob": "68d2d96921d8f1d293555115e76c13e5c454a292"
+    },
+    {
+      "path": "Tools/GP-020/D/ActiveRig/NativeReference/rig_diagnostic_contract.py",
+      "blob": "b375e56f55ce18a2522c5dd40c6918119e61b7f8"
+    },
+    {
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-RIG/RIG-DiagnosticRequirements-v1.json",
+      "blob": "9d56e9c9d6b92090d73297a6dae883cb5d48da36"
+    },
+    {
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-RIG/B010-CompleteAuthoredReference.json",
+      "blob": "c0f2aa045010ffbc8a3a97745ca5df1ec1c321e5"
+    }
+  ],
+  "engine": {
+    "version": "5.8.1",
+    "cl": 56057345,
+    "buildId": "55116800"
+  },
+  "priorOfflineCI": {
+    "source": "87a85867b3e75d3242198dc713025d49f991be84",
+    "run": 47029813237,
+    "jobs": [
+      {
+        "os": "Windows",
+        "job": 143991665285,
+        "tests": "9/9 PASS"
+      },
+      {
+        "os": "Linux",
+        "job": 143991665287,
+        "tests": "9/9 PASS"
+      }
+    ],
+    "scope": "exact old-peer generator and synthetic roster tests; no native build"
+  },
+  "gates": [
+    {
+      "id": "B",
+      "name": "NATIVE_BUILD_AND_PROVENANCE",
+      "status": "NOT_RUN",
+      "criterion": "Exact integrated 11-source manifest, actual UHT/UBT/UAT link, DLL SHA256, module BuildId, package inventory and restore; no old DLL."
+    },
+    {
+      "id": "I",
+      "name": "ORIGINAL_COMPONENT_IDENTITY",
+      "status": "OFFLINE_CONTRACT_PASS_NATIVE_NOT_RUN",
+      "criterion": "Natural original pawn/reciprocal local PC, exact two-component roster, original .SkeletalMesh + known excluded backpack, native lineage/23/22 guards and full paths crossbound to independent observation; visibility not identity."
+    },
+    {
+      "id": "N",
+      "name": "SCOPE_NEGATIVE",
+      "status": "NOT_RUN",
+      "criterion": "Fresh standalone PIE R03 flag, omit only Rig measurement flag; one original component call, exact RIG_SCOPE_NOT_ENABLED/no physical or postguard identity rows; independent run/nonce, closure and restore."
+    },
+    {
+      "id": "M",
+      "name": "M0_READONLY_MEASUREMENT",
+      "status": "NOT_RUN",
+      "criterion": "Separate fresh process/run/nonce; add Rig flag; actual one CaptureRig original mesh; bounded raw, correct loaded DLL/run/nonce/phase and independent expected, exact receiver/roster/oracle; explicit unknowns and separate measured mass control."
+    },
+    {
+      "id": "V",
+      "name": "NATURAL_ORIGINAL_VISIBILITY",
+      "status": "B039_PROPERTY_FAIL_PIXELS_NOT_RUN",
+      "criterion": "Original visible=true, hiddenInGame=false, owner not hidden; actual camera/framing and lighting/background/floor evidence; independently reviewed actual screenshot recognizing original mesh, not backpack/hash/brightness."
+    },
+    {
+      "id": "Vd",
+      "name": "OPTIONAL_SEPARATE_DIAGNOSTIC_VISUAL",
+      "status": "PROPOSAL_ONLY",
+      "criterion": "Separately reviewed visual-only scope after natural M0 and restore; reversible original-mesh reveal if still hidden; actual image and flag restore; no physical capture, no natural-visibility PASS substitution."
+    },
+    {
+      "id": "R",
+      "name": "RESTORE_AND_TERMINAL",
+      "status": "NOT_RUN_FOR_R03",
+      "criterion": "Actual normal process closure and protected baseline/Content/archives equality, temporary path absence, fresh empty census; preserve raw logs and explicit failures."
+    }
+  ],
+  "blockers": {
+    "nativeR03": "NO_INTEGRATED_R03_NATIVE_SOURCE_COMMIT_OR_LINKED_DLL_AT_OBSERVED_PEER",
+    "visibility": "B039_ORIGINAL_HIDDEN_CAUSE_UNKNOWN_NO_INDEPENDENT_PIXELS",
+    "consumer": "CP07_CP09_B035_PINS_MUST_NOT_BE_REUSED_AS_R03_NEW_NATIVE_ATTESTATION_AND_PINNED_R03_EXPECTED_INPUT_REQUIRED"
+  },
+  "authorization": {
+    "offlineOnly": true,
+    "sharedBranchMutation": false,
+    "queueMutation": false,
+    "slotReservation": false,
+    "ueLaunch": false,
+    "repeatB039": false,
+    "nativeBuildRun": false,
+    "visualSetterRun": false,
+    "solverAdmission": false
+  }
+}

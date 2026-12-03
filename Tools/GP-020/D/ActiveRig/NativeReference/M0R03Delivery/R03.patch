@@ -1,0 +1,89 @@
+diff --git a/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp b/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp
+index 28754edf9cda61e5891bc86e1fc2a43e40a3ea56..45c26148921c61bd8812ca46be9d78736dc2ec38 100644
+--- a/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp
++++ b/Tools/GP-020/D/NativePendulumReview/SharedMeasurement/Plugin/GP020Measurement/Source/GP020Measurement/Private/GP020MeasurementLibrary.cpp
+@@ -872,8 +872,64 @@
+     if(!bArchetype){Out.Gap(TEXT("RIG_TEMPLATE_LINEAGE_UNPROVEN"));return Out.Finish();}
+     if(!Mesh->GetAnimInstance()||Path(Mesh->GetAnimInstance()->GetClass())!=RigAnimClass)
+     {Out.Gap(TEXT("RIG_ANIM_CLASS_IDENTITY"));return Out.Finish();}
+-    TArray<USkeletalMeshComponent*> Meshes;Owner->GetComponents<USkeletalMeshComponent>(Meshes);
+-    if(Meshes.Num()!=1||Meshes[0]!=Mesh){Out.Gap(TEXT("AMBIGUOUS_SKELETAL_COMPONENT"));return Out.Finish();}
++    TArray<USkeletalMeshComponent*> Meshes;Owner->GetComponents<USkeletalMeshComponent>(Meshes);
++    // R03 only: B039 observed exactly one original and one runtime
++    // backpack component. The earlier R02 strict single-component
++    // behavior remains unchanged without this explicit new scope.
++    const bool bRosterR03=FParse::Param(FCommandLine::Get(),TEXT("GP020RigRosterR03"));
++    A RigRoster;
++    if(bRosterR03)
++    {
++        if(Meshes.Num()!=2||Mesh->GetFName()!=FName(TEXT("SkeletalMesh"))||
++           Path(Mesh)!=Path(Owner)+TEXT(".SkeletalMesh"))
++        {Out.Gap(TEXT("RIG_R03_ROSTER_OR_ORIGINAL_PATH"));return Out.Finish();}
++        int32 OriginalCount=0,AccessoryCount=0;
++        for(USkeletalMeshComponent* Candidate:Meshes)
++        {
++            if(!ExactClass(Candidate,TEXT("/Script/Engine.SkeletalMeshComponent"))||
++               Candidate->GetOwner()!=Owner||Candidate->GetWorld()!=W)
++            {Out.Gap(TEXT("RIG_R03_ROSTER_OWNER_CLASS_WORLD"));return Out.Finish();}
++            const bool bOriginal=Candidate==Mesh;
++            if(bOriginal)++OriginalCount;
++            else
++            {
++                ++AccessoryCount;
++                // This is the exact observed backpack mesh and animation
++                // class, not an arbitrary non-original component. Runtime
++                // object suffix is a bounded numeric instance identity.
++                const FString Name=Candidate->GetName(),Prefix=TEXT("SkeletalMeshComponent_");
++                const FString Suffix=Name.StartsWith(Prefix,ESearchCase::CaseSensitive)?Name.RightChop(Prefix.Len()):FString();
++                bool bNumeric=!Suffix.IsEmpty()&&Suffix.Len()<=10;
++                for(TCHAR Ch:Suffix)bNumeric&=Ch>=TEXT('0')&&Ch<=TEXT('9');
++                USkeletalMesh* AccessoryMesh=Candidate->GetSkeletalMeshAsset();
++                if(!bNumeric||Path(Candidate)!=Path(Owner)+TEXT(".")+Name||
++                   Path(AccessoryMesh)!=TEXT("/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack")||
++                   !IsValid(AccessoryMesh)||!IsValid(AccessoryMesh->GetSkeleton())||
++                   AccessoryMesh->GetSkeleton()->GetFName()!=FName(TEXT("SKM_Backpack_Skeleton"))||
++                   !IsValid(AccessoryMesh->GetPhysicsAsset())||
++                   AccessoryMesh->GetPhysicsAsset()->GetFName()!=FName(TEXT("SKM_Backpack_PhysicsAsset"))||
++                   Candidate->GetPhysicsAsset()!=AccessoryMesh->GetPhysicsAsset()||
++                   !Candidate->GetAnimInstance()||
++                   Path(Candidate->GetAnimInstance()->GetClass())!=TEXT("/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C"))
++                {Out.Gap(TEXT("RIG_R03_UNREVIEWED_ACCESSORY"));return Out.Finish();}
++            }
++            J Entry=Obj();
++            Entry->SetStringField(TEXT("role"),bOriginal?TEXT("ORIGINAL"):TEXT("OBSERVED_BACKPACK_EXCLUDED"));
++            Entry->SetStringField(TEXT("path"),Path(Candidate));
++            Entry->SetStringField(TEXT("owner"),Path(Candidate->GetOwner()));
++            Entry->SetStringField(TEXT("class"),Path(Candidate->GetClass()));
++            Entry->SetStringField(TEXT("mesh"),Path(Candidate->GetSkeletalMeshAsset()));
++            Entry->SetStringField(TEXT("skeleton"),Path(Candidate->GetSkeletalMeshAsset()->GetSkeleton()));
++            Entry->SetStringField(TEXT("physicsAsset"),Path(Candidate->GetPhysicsAsset()));
++            Entry->SetStringField(TEXT("animClass"),Path(Candidate->GetAnimInstance()->GetClass()));
++            Entry->SetBoolField(TEXT("registered"),Candidate->IsRegistered());
++            Entry->SetBoolField(TEXT("begunPlay"),Candidate->HasBegunPlay());
++            Entry->SetBoolField(TEXT("physicalReadSelected"),bOriginal);
++            RigRoster.Add(O(Entry));
++        }
++        if(OriginalCount!=1||AccessoryCount!=1){Out.Gap(TEXT("RIG_R03_ROSTER_CARDINALITY"));return Out.Finish();}
++    }
++    else if(Meshes.Num()!=1||Meshes[0]!=Mesh){Out.Gap(TEXT("AMBIGUOUS_SKELETAL_COMPONENT"));return Out.Finish();}
+     int32 Count=0;for(TActorIterator<AActor> It(W);It;++It)Count+=ExactClass(*It,RigClass)?1:0;
+     if(Count!=1){Out.Gap(TEXT("AMBIGUOUS_RIG_ACTOR"));return Out.Finish();}
+     UPhysicsAsset* Asset=Mesh->GetPhysicsAsset();
+@@ -883,7 +939,16 @@
+     Out.Root->SetStringField(TEXT("pawn"),Path(Owner));Out.Root->SetStringField(TEXT("mesh_component"),Path(Mesh));
+     Out.Root->SetStringField(TEXT("physics_asset"),Path(Asset));
+     Out.Root->SetStringField(TEXT("mesh"),Path(Mesh->GetSkeletalMeshAsset()));Out.Root->SetStringField(TEXT("skeleton"),RigSkeleton);
+-    Out.Root->SetStringField(TEXT("mesh_template_verified"),RigTemplate);Out.Root->SetStringField(TEXT("animation_class"),RigAnimClass);
++    Out.Root->SetStringField(TEXT("mesh_template_verified"),RigTemplate);Out.Root->SetStringField(TEXT("animation_class"),RigAnimClass);
++    if(bRosterR03)
++    {
++        Out.Root->SetStringField(TEXT("rig_roster_scope"),TEXT("R03_ORIGINAL_PLUS_ONE_KNOWN_ACCESSORY"));
++        Out.Root->SetArrayField(TEXT("rig_component_roster"),RigRoster);
++        // No accessory actor/shape/contact or effective weld/suppression
++        // admission. Keep the existing 23 original bodies and separate capsule.
++        Out.Root->SetBoolField(TEXT("rig_accessory_measurement_excluded"),true);
++        Out.Root->SetBoolField(TEXT("rig_accessory_physical_independence_proven"),false);
++    }
+     TArray<Slot> Slots;A Pose;TArray<int32> Indices;
+     for(const TCHAR* Bone:Bones)
+     {
