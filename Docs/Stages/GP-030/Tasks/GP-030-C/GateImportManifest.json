@@ -1,0 +1,224 @@
+{
+  "package": "GP-030-C DEC-019 F2/F3 gate probe",
+  "status": "DELIVERED_OFFLINE_SCOPED_CLIENT_RESOLVER_MISSING",
+  "decision": "437d34bbb7660bcb4d6cd9f9a36a07ac5efe9d31",
+  "branch": "work/gp-030-c-traversal",
+  "accepted_base": "fa3f40ec7bab8ee9200e014634b6b08ac270903f",
+  "tested": "aaeebb6da5f70ceff95f400556abe0a9ccad4537",
+  "source_delta": [
+    {
+      "path": ".github/workflows/gp-030-c-gate.yml",
+      "blob": "ae475160af4f54c292bf5e852eda3fc42269ed38",
+      "base": null,
+      "d9": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Docs/Stages/GP-030/Tasks/GP-030-C/DEC019-Checkpoint.md",
+      "blob": "3a04be9e05b56b2577fb20b6bd3c7bbeb4ecec1d",
+      "base": null,
+      "d9": null,
+      "role": "checkpoint"
+    },
+    {
+      "path": "Tools/GP-030/TraversalGate/CMakeLists.txt",
+      "blob": "fcfae81a13eb75adaf3eaf1bde1183afacd457a0",
+      "base": null,
+      "d9": null,
+      "role": "test_only"
+    },
+    {
+      "path": "Tools/GP-030/TraversalGate/GateProbe.cpp",
+      "blob": "da9ea7795b326e72b45f455d66e8f6da0556d35b",
+      "base": null,
+      "d9": null,
+      "role": "test_only"
+    }
+  ],
+  "accepted_query": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Traversal/Query.h",
+    "blob": "941770ae0bf7aec5f451c94a5d976351bf3e4fd7",
+    "unchanged": true
+  },
+  "dependencies": {
+    "D9": {
+      "commit": "1ee8f5569309c9d430d4b81431bde1b12f192318",
+      "checkout": "immutable disposable read-only sparse checkout; all transitive source pinned by commit; no copied/modified D9 files",
+      "reviewed_blobs": [
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+          "blob": "edafc52a26a67973659260b5f16e57c9fd70f700"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+          "blob": "118fbd8bf084725a0a269824c98791d9a7859ffd"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+          "blob": "d70d69b29695a727428433d492af2f8382b142f2"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+          "blob": "f4d49f3dd08501150346b464e72cfcd4a1653a0c"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+          "blob": "6357906eb5ac634d08b7764085a23b58b12c7d56"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+          "blob": "d218b9f825fb5700bdf8a4736c0005681cbabaa8"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+          "blob": "74a49f121d1135d9d2a2a9eeb52f74be0d5e079f"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+          "blob": "f024f41f001e7eefe8952897341bcd514d79da0f"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+          "blob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+          "blob": "85ec2e0dc1cbe60a0efa49f9aa8fdc6bb5e567cf"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+          "blob": "69ac76989b2004ba9ceaa7514469b292c2b13a7e"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+          "blob": "7e44c95e45aabc19f8e9c6e3db4c63e32cdbcea7"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h",
+          "blob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+          "blob": "7f97d2bddae5d247cd6103cf90c1532acd2702f0"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+          "blob": "f38e211600fa17e65adce4d501ecc03a418305dd"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+          "blob": "e789210f2b754d761ef42f6610469de4866b68f6"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+          "blob": "b2204a70a3189b7d838d3bf5875656f33db08266"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+          "blob": "4bd38522c8f00e40732d268c07995bf4d49e3ec9"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+          "blob": "9b0d98aa761f35c88335aefd02edf619480f5447"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+          "blob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+          "blob": "54c02007024268e498cb5592a1d33963e6705021"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+          "blob": "aebccb0917920bc0cdf05348b1986a609c9a8948"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+          "blob": "d9fe68feb7aafe20507c9de3b87f222eb779739a"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+          "blob": "1da2c383171118dc405dfc582b94ff1b37d99c48"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+          "blob": "87f1598b19d7b5879f5ed8ded29f68e150f81ca6"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+          "blob": "d44a3745c619abbeff4564d89eb92285a329d12d"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h",
+          "blob": "88173be8dbb111eedabe81ca1ebbb930755b5597"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+          "blob": "e3449a183ad4411b7e37828051a929cd616fcafb"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+          "blob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+          "blob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+          "blob": "b5347504fe72365409ced8f15bceb8499b2fe693"
+        },
+        {
+          "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+          "blob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f"
+        },
+        {
+          "path": "Tools/GP-020/D/J3Followthrough/fixture.h",
+          "blob": "81a0c9c0e422783cb959f2f1f12af4563d183506"
+        }
+      ]
+    },
+    "box2d": {
+      "repo": "https://github.com/erincatto/box2d.git",
+      "commit": "178495ba35695aefe9c321e569d2277f06db3b90"
+    },
+    "fixture": {
+      "path": "Tools/GP-020/D/J3Followthrough/fixture.h",
+      "blob": "81a0c9c0e422783cb959f2f1f12af4563d183506",
+      "render": "PortableMock",
+      "capsule": "30/80 test fixture; accepted Query geometry profile 30/86, NOT actual action/capsule proof"
+    }
+  },
+  "ci": {
+    "run": 47053042400,
+    "conclusion": "success",
+    "jobs": [
+      {
+        "job": 144069483519,
+        "name": "gate (ubuntu-24.04)",
+        "checks": 41,
+        "ctest": "1/1",
+        "conclusion": "success",
+        "sanitizers": "ASan/UBSan",
+        "proof": "original job logs exact C and D9 SHAs, GATE_PROBE 41/41 PASS"
+      },
+      {
+        "job": 144069483813,
+        "name": "gate (windows-2022)",
+        "checks": 41,
+        "ctest": "1/1",
+        "conclusion": "success",
+        "sanitizers": "none",
+        "proof": "original job logs exact C and D9 SHAs, GATE_PROBE 41/41 PASS"
+      }
+    ]
+  },
+  "scope": {
+    "host": "GeometryOnly with exact actual owner support/current lease/native binding; stale affected support loss",
+    "client": "actual verified CAS and replica readiness/NP barrier; exact native support resolver absent, fail closed even after alignment",
+    "runtime": "NOT_READY; no native AST/UE/MP action proof",
+    "import": "test-only C-owned files; no common source edits or forced import; accepted Query.h existing delivery unchanged; D9 may review exact selective addition after CP109B priority and own/GP025 agreement",
+    "rollback": "remove only C test additions via new commit after checking unchanged blobs; no shared branch operations"
+  }
+}
