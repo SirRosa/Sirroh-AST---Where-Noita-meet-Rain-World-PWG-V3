@@ -1,0 +1,36 @@
+name: J3 CP115 H03 classifier changed-risk regression
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3H03JumpTrace/review.py'
+      - 'Tools/GP-020/D/J3H03JumpTrace/test_trace.py'
+      - '.github/workflows/j3-h03-jump-review.yml'
+permissions:
+  contents: read
+jobs:
+  classify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: cb7df576d8b9809bec6d71e26319932f9fdc0afc
+          path: old-review
+          sparse-checkout: Tools/GP-020/D/J3H03JumpTrace
+          persist-credentials: false
+      - run: git -C old-review rev-parse HEAD
+      - run: git -C old-review hash-object Tools/GP-020/D/J3H03JumpTrace/review.py
+      - run: git -C old-review hash-object Tools/GP-020/D/J3H03JumpTrace/test_trace.py
+      - run: python -m unittest discover -s Tools/GP-020/D/J3H03JumpTrace -p test_trace.py -v
+        env:
+          CP111_ORIGINAL: ${{ github.workspace }}/old-review/Tools/GP-020/D/J3H03JumpTrace

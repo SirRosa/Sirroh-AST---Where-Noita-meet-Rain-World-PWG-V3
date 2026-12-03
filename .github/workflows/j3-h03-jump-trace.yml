@@ -3,8 +3,7 @@ on:
   push:
     branches: [work/gp-030-gp020-f23]
     paths:
-      - 'Tools/GP-020/D/J3H03JumpTrace/**'
-      - '.github/workflows/j3-h03-jump-trace.yml'
+      - 'Tools/GP-020/D/J3H03JumpTrace/manifest.py'
 permissions:
   contents: read
 jobs:
@@ -34,4 +33,4 @@ jobs:
           sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
           persist-credentials: false
       - run: python Tools/GP-020/D/J3H03JumpTrace/manifest.py j3-h03-jump-trace-build h-input/Tools/GP-020/D/HybridPendulum rig-input
-      - run: python -m unittest discover -s Tools/GP-020/D/J3H03JumpTrace -p test_trace.py -v
+      - run: python -m py_compile Tools/GP-020/D/J3H03JumpTrace/manifest.py
