@@ -1,0 +1,29 @@
+name: GP-030 F5 portable actual head witness
+on:
+  push:
+    branches: [work/gp-030-b-f5]
+    paths:
+      - 'Tools/GP-030/F5HeadWitnessPortable/**'
+      - '.github/workflows/gp-030-f5-portable-head-witness.yml'
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build only isolated portable exporter
+        run: |
+          g++ -std=c++20 -O2 -pthread -I Plugins/AST_PWGv3/Source/AST_PWGv3/Public Tools/GP-030/F5HeadWitnessPortable/Export.cpp -o "$RUNNER_TEMP/f5-export"
+      - name: Compare actual receipt and recovered heads
+        run: python Tools/GP-030/F5HeadWitnessPortable/run.py "$RUNNER_TEMP/f5-export" "$RUNNER_TEMP/f5-head-witness"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f5-portable-head-witness
+          path: ${{ runner.temp }}/f5-head-witness/
+          if-no-files-found: warn
