@@ -6,9 +6,10 @@ PEER=Path(sys.argv.pop(1)).resolve()
 sys.path.insert(0,str(HERE.parent/"M0FixtureR02"))
 from test_fixture import example
 # Resolve the R03 helper, not the same-named archived R02 helper.
-sys.path.insert(0,str(HERE))
+import importlib.util
+helper=importlib.util.spec_from_file_location("rig_r03_prepare_peer",HERE/"prepare_peer.py")
+pp=importlib.util.module_from_spec(helper);helper.loader.exec_module(pp)
 import roster_contract as rc
-import prepare_peer as pp
 def observed():
     o=example();o["schema"]="GP020-RIG-M0-R03-observed-v1"
     p=o["pawns"][0];m=p["meshes"][0];m["visible"]=False;m["hiddenInGame"]=True
