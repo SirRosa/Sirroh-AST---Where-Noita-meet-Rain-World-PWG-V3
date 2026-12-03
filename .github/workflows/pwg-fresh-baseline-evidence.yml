@@ -1,0 +1,27 @@
+name: PWG CP120 fresh-baseline declaration checks
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/FreshBaselineEvidence/**'
+      - '.github/workflows/pwg-fresh-baseline-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  declarations:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - run: python --version
+      - run: git hash-object Tools/GP-020/D/FreshBaselineEvidence/verify.py
+      - run: git hash-object Tools/GP-020/D/FreshBaselineEvidence/test_verify.py
+      - run: python -m unittest discover -s Tools/GP-020/D/FreshBaselineEvidence -p test_verify.py -v
