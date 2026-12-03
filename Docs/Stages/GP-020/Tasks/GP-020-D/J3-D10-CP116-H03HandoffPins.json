@@ -1,0 +1,109 @@
+{
+  "status": "OFFLINE_PREPARATION_ONLY",
+  "cp113": {
+    "sourcePackageCommit": "bd3f385dd3b51906660570a585ee76c52d127d0a",
+    "checkpoint": "7646209bb1d0387f7988c650f367e2f3024542ab",
+    "nativeManifestPath": "Docs/Stages/GP-020/Tasks/GP-020-D/J3-D10-CP113-H03JumpTraceManifest.json",
+    "nativeManifestBlob": "642bbcfeca28c40750f7b3c1a81161146a833578",
+    "source": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+    "r07Source": "2643baa7c19a470693897587b06e9df663c76054",
+    "artifactRun": 47108729182,
+    "artifacts": {
+      "ubuntu": {
+        "id": 15719228562,
+        "name": "CP113-H03-source-ubuntu-24.04",
+        "sha256": "f71575667bce17813aec4f3726b7fb9e338db25afd76d5f0c8ce3a4283f71540",
+        "bytes": 340289
+      },
+      "windows": {
+        "id": 15720079815,
+        "name": "CP113-H03-source-windows-2022",
+        "sha256": "dcd161ed881ba8a744e176536d7948c1b3c284d23160c60e4c7778c8f88d9c33",
+        "bytes": 340289
+      }
+    },
+    "oldReviewerBlob": "f182dcf61fcc760ee6d6e60a26851865d6987ec5",
+    "oldRegressionBlob": "ae507ba8d4dca6ec4bdb162e7775fcfe251ce7a2",
+    "oldReviewerStatus": "REJECTED_DO_NOT_USE"
+  },
+  "reviewer": {
+    "commit": "20422f7181ad7f1a9188df9ca02bc7bdb3d27f95",
+    "path": "Tools/GP-020/D/J3H03JumpTrace/review.py",
+    "blob": "0787b05bb17861fc7dcbb7d3d31a2df947f938bb",
+    "testPath": "Tools/GP-020/D/J3H03JumpTrace/test_trace.py",
+    "testBlob": "e5c420e5b0fa790d30e867a18f0219432df9dae4",
+    "ci": 47121901226,
+    "checksPerOS": 33,
+    "status": "ACCEPTED_OFFLINE_SCOPED",
+    "independent": {
+      "commit": "21c882e2eaeb4f4ac39d845b0ef6c11eb73c0934",
+      "path": "Docs/Stages/GP-020/Tasks/GP-020-PENDULUM-H/H3-CP02-D10-CP115-IndependentReview.md",
+      "blob": "f0c6c39a667a98132526cbb1b6e54d804504e038",
+      "cp01": "5b527a755858c076f2b645aaf1746b9353706c50",
+      "selectedChecks": 7
+    }
+  },
+  "unchanged": {
+    "launcher": {
+      "blob": "59a6e41ea1065127258723882c7ef6b1d7ad5a2f",
+      "preparedSHA256": "bd3ead2c345151cf6dbcbfe15ab26518e11cc9bbde1589c4788bbd0def15877e",
+      "archivedSHA256": "4268259b47ca4499413f836d726c050a304000bc6345a457b2c989e57116262e",
+      "nativeFlag": "-PWGv3H03JumpTrace",
+      "requiredCLI": "--h03-jump-trace",
+      "runSuffix": "-CP113-H03JumpTrace",
+      "attempt": 1
+    },
+    "route": {
+      "blob": "57fae67f4be417b5ae2b043cf3217f7dd946096b",
+      "sha256": "c0bb9aca361472c8ff8811f5d7f32a14a3372fd45b074246a3a78b9c8a7a7928",
+      "status": "PASS_SCOPED"
+    },
+    "featureKey": {
+      "commit": "a561f7686ade60a55fd52deddb908f9d8222eecb",
+      "manifestBlob": "9d8a69e097227303eff87fb601989c2820a80af9",
+      "status": "GENERATED_R07_OFFLINE_VERIFIED_SEPARATE_NOT_IN_H03"
+    },
+    "h04": "UNCHANGED"
+  },
+  "capture": {
+    "path": "Tools/GP-010-A/capture-window.ps1",
+    "blob": "8041ebd60d25061b1c179c02643d520e92e6328a",
+    "priorReportBlob": "444899b3cc6501f3cdf6c228b441ac294d80b310",
+    "method": "PrintWindow-owned-PID-HWND-flags3",
+    "status": "EXISTING_METHOD_HISTORICALLY_VERIFIED_NOT_RUN_H03_MP",
+    "instructions": "Tools/GP-020/D/J3H03JumpHandoff/Tester-H03-Capture.md",
+    "clientPhases": [
+      "PRE",
+      "INPUT",
+      "POST"
+    ],
+    "host": "OPTIONAL_NONINTERFERING",
+    "focusFallback": false
+  },
+  "historical": {
+    "resultCommit": "f3c961f98d81ec7830b4a2bcfb836ccb17b1848b",
+    "resultBlob": "bbf3a39445356a42ce0746d2ad8163a04725a1e2",
+    "hostLogSHA256": "848b5e69b470c63e3c0cd5368cf33b3033a92f59f069d3df0e03928c36301dc3",
+    "clientLogSHA256": "9db3c1023e6b3cfb440a307e9a2493aa20311818597da36118dacfb89d13e3e4",
+    "review": "TRACE_COVERAGE_INCOMPLETE",
+    "matchedForwardFrames": 100,
+    "nativeOffset": 6446,
+    "riseCm": 0,
+    "route": "PASS_SCOPED",
+    "sync": "PASS_SCOPED",
+    "jump": "FAIL_NO_RISE",
+    "contact": "NOT_RUN",
+    "cause": "UNPROVEN"
+  },
+  "native": {
+    "files": 83,
+    "changed": 4,
+    "unchanged": 79,
+    "build": "NOT_RUN",
+    "uht": "NOT_RUN",
+    "ubt": "NOT_RUN",
+    "mp": "NOT_RUN",
+    "screenshots": "NOT_RUN",
+    "registration": "NOT_REGISTERED"
+  }
+}

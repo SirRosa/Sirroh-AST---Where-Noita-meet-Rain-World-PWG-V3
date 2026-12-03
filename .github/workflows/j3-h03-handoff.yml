@@ -1,0 +1,55 @@
+name: J3 CP116 repin accepted H03 reviewer and visual handoff
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3H03JumpHandoff/**'
+      - 'Docs/Stages/GP-020/Tasks/GP-020-D/J3-D10-CP116-H03HandoffPins.json'
+      - '.github/workflows/j3-h03-handoff.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repin:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - origin: ubuntu
+            artifact: CP113-H03-source-ubuntu-24.04
+          - origin: windows
+            artifact: CP113-H03-source-windows-2022
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: 20422f7181ad7f1a9188df9ca02bc7bdb3d27f95
+          path: cp115-review
+          sparse-checkout: Tools/GP-020/D/J3H03JumpTrace
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 21c882e2eaeb4f4ac39d845b0ef6c11eb73c0934
+          path: h3-cp02
+          sparse-checkout: Docs/Stages/GP-020/Tasks/GP-020-PENDULUM-H
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          run-id: 47108729182
+          github-token: ${{ github.token }}
+          path: cp113-input
+      - run: python Tools/GP-020/D/J3H03JumpHandoff/repin_package.py --archive cp113-input --review-checkout cp115-review --independent-checkout h3-cp02 --output cp116-out --origin ${{ matrix.origin }}
+      - run: python Tools/GP-020/D/J3H03JumpHandoff/test_repin.py --archive cp113-input --review-checkout cp115-review --independent-checkout h3-cp02 --output cp116-out --origin ${{ matrix.origin }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CP116-H03-handoff-from-${{ matrix.origin }}
+          path: cp116-out
+          if-no-files-found: error
+          retention-days: 7
