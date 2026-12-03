@@ -193,5 +193,9 @@ def main():
     t=root/p.R04/("runtime-NOSTART-"+d["run"])
     rec=transaction(t,root,w,d["run"],uuid.uuid4().hex,ns.manifest_sha256,ns.admission_sha256)
     # This is only transport/restore completion, not a diagnostic verdict.
-    return 0 if rec["restored"] and rec["launch_attempts"]==1 and "error" not in rec else 2
+    terminal=rec.get("process",{})
+    return 0 if (rec["restored"] and rec["launch_attempts"]==1 and "error" not in rec
+                 and type(terminal.get("exit")) is int and terminal.get("timeout") is False
+                 and terminal.get("forced_cleanup") is False and "error" not in terminal
+                 and "cleanup_error" not in terminal) else 2
 if __name__=="__main__":sys.exit(main())
