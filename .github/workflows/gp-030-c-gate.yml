@@ -1,0 +1,41 @@
+name: GP-030-C DEC-019 gate integration probe
+on:
+  push:
+    branches: [work/gp-030-c-traversal]
+    paths:
+      - '.github/workflows/gp-030-c-gate.yml'
+      - 'Tools/GP-030/TraversalGate/**'
+permissions:
+  contents: read
+jobs:
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1ee8f5569309c9d430d4b81431bde1b12f192318
+          path: d9
+          persist-credentials: false
+          sparse-checkout: |
+            Plugins/AST_PWGv3/Source/AST_PWGv3
+            Tools/GP-020/D/J3Followthrough
+      - name: Exact source pins
+        shell: bash
+        run: |
+          git -C c rev-parse HEAD
+          git -C d9 rev-parse HEAD
+          test "$(git -C d9 rev-parse HEAD)" = "1ee8f5569309c9d430d4b81431bde1b12f192318"
+          git -C d9 diff --exit-code
+      - name: Configure changed-risk probe
+        run: cmake -S c/Tools/GP-030/TraversalGate -B build-gate "-DD9_ROOT=${{ github.workspace }}/d9" -DCMAKE_BUILD_TYPE=Release -DPWG_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+      - run: cmake --build build-gate --config Release --parallel 2
+      - run: ctest --test-dir build-gate -C Release -R "^gp030c_gate$" --output-on-failure -V
