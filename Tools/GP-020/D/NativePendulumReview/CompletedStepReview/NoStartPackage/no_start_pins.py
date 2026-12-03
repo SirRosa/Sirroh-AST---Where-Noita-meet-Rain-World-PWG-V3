@@ -164,7 +164,7 @@ def snapshot(w,root):
     # Old protected inventory already includes original live DLL; find exact
     # expected entry independently and rehash it.
     inv=g["inventory"]
-    matches=[(k,h) for group in inv.values() for k,h in group.items()
-             if Path(k).name=="UnrealEditor-AST_PWGv3.dll"]
+    matches=list({(k,h) for group in inv.values() for k,h in group.items()
+             if Path(k).name=="UnrealEditor-AST_PWGv3.dll"})
     require(len(matches)==1 and matches[0][1]==BASE_DLL and sha(PROJECT/matches[0][0])==BASE_DLL,"original live DLL")
     return {"protected":g,"content":ct,"raw":raw,"normal":normal,"pins":pinned,"original_dll_sha256":BASE_DLL}
