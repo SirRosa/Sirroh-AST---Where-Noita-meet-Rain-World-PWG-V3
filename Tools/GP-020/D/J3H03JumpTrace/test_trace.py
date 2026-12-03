@@ -16,7 +16,7 @@ def fixture(*,edge=1,auth_edge=1,jump=480,applied=1,missing=0,duplicate=0,action
         if omit and active:continue
         c+=line("CLIENT",**{**ident,"player":client_role,"epoch":wrong_epoch},common=f,native=n-1,engine=f,resim=resim,cmd=1,edge=edge if active else 0,held=edge if active else 0,intent_z=jump if active else 0,support=5,prior_jump=0,next_jump=jump if active else 0,z=116,vz=0)
     for f in range(100,111):
-        c+=line("ACTION",player=257,generation=3,engine=f,space=int(f==103),mapping=1,instance=1,event=4 if f==103 and action else 0,value=1 if f==103 and action else 0,bp_edge=-1,paused=0)
+        c+=line("ACTION",player=257,generation=3,engine=f,space=int(f==103),mapping=1,instance=1,event=action if f==103 else 0,value=1 if f==103 and action else 0,bp_edge=-1,paused=0)
     if key:
         for ev,f in [(0,103),(1,104)]:
             c+=line("KEY",player=257,generation=3,engine=f,event=ev,gate="received")
@@ -31,6 +31,8 @@ class Review(unittest.TestCase):
     def test_posted_not_received(self):self.assertEqual(run(key=0),"POSTED_NO_CONTROLLER_RECEIPT")
     def test_guard(self):self.assertEqual(run(gate="not_interactive"),"CONTROLLER_GATE_DENIED")
     def test_no_action(self):self.assertEqual(run(action=0,edge=0),"FORWARDED_NO_ACTION_OBSERVED")
+    def test_ongoing_is_not_started_or_triggered(self):self.assertEqual(run(action=4,edge=0),"FORWARDED_NO_ACTION_OBSERVED")
+    def test_started_without_trigger(self):self.assertEqual(run(action=2,edge=0),"ACTION_NO_MOVER_EDGE")
     def test_action_not_consumed(self):self.assertEqual(run(edge=0),"ACTION_NO_MOVER_EDGE")
     def test_no_authority_edge(self):self.assertEqual(run(auth_edge=0),"CLIENT_EDGE_NO_AUTHORITY_EDGE")
     def test_no_submit(self):self.assertEqual(run(jump=0),"AUTHORITY_EDGE_NO_JUMP_SUBMIT")

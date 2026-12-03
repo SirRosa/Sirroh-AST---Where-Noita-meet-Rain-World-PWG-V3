@@ -85,9 +85,9 @@ def assess(host,client,*,player,generation,epoch,capsule,first,last,
             if outcomes[0]["gate"]!="forwarded":return "CONTROLLER_GATE_DENIED"
         if not all(r["mapping"]==1 and r["instance"]==1 and r["paused"]==0 for r in actions):
             return "ACTION_MAPPING_OR_INSTANCE_UNCONFIRMED"
-        # Triggered is 1<<2 in ETriggerEvent. A nonzero value is corroboration,
-        # not enough by itself; STARTED may be observed without TRIGGERED.
-        action=any(r["event"]&4 and r["value"]>0 for r in actions)
+        # UE 5.8.1 InputTriggers.h: Triggered=1, Started=2, Ongoing=4.
+        # Started is evaluation, not proof of callback or consumption.
+        action=any((r["event"]&2) or ((r["event"]&1) and r["value"]>0) for r in actions)
         edge=any(r["edge"]==1 for r in c.values())
         if not action and not edge:return "FORWARDED_NO_ACTION_OBSERVED"
         if not edge:return "ACTION_NO_MOVER_EDGE"
