@@ -27,13 +27,15 @@ def load_pins(data,expected_sha):
         {k:v for k,v in baseline.items() if k not in ("state","runtimeReady","build")},"immutable R03 expected contract")
     return p
 def build_pins(p):
-    req(p.get("state")=="OWNER_BUILD_ACCEPTED_PINS_REVIEW_REQUIRED" and p.get("runtimeReady") is True
+    req(p.get("state")=="OWNER_BUILD_ACCEPTED_AND_REPINNED" and p.get("runtimeReady") is True
         and type(p.get("build")) is dict,"B pending: no actual reviewed R03 owner build pins")
     b=p["build"]
     req(set(b)==set(p["requiredBuildFields"]) and b["status"]=="ACCEPTED_NATIVE_BUILD_AND_RESTORE",
         "exact build result fields")
     req(all(sha1(b[k]) for k in ("sourceCommit","manifestBlob","resultCommit","resultBlob"))
         and b["sourceCommit"] not in p["oldSources"],"new exact owner source/result pins")
+    owner=p["ownerCandidate"]
+    req(b["sourceCommit"]==owner["sourceCommit"] and b["manifestBlob"]==owner["manifestBlob"],"exact independently checked owner source/manifest candidate")
     req(all(sha256(b[k]) for k in ("dllSha256","rawInventorySha256","normalizedInventorySha256","buildLogSha256","restoreReceiptSha256"))
         and b["dllSha256"] not in p["oldDlls"],"new DLL and independent build artifacts required")
     return b
@@ -44,6 +46,15 @@ def verify_sources(p,peer_root,spec_bytes):
     req(len(p["nativeFiles"])==11 and len({x["path"] for x in p["nativeFiles"]})==11,"native closure")
     for x in p["nativeFiles"]:
         req(mp.blob((peer_root/x["path"]).read_bytes())==x["blob"],"source closure: "+x["path"])
+    owner=p["ownerCandidate"]
+    manifest_bytes=(peer_root/owner["manifestPath"]).read_bytes()
+    req(mp.blob(manifest_bytes)==owner["manifestBlob"],"exact owner build-only manifest bytes")
+    manifest=rr.decode(manifest_bytes)
+    req(manifest.get("candidateSource")==owner["sourceCommit"] and manifest["peer"]["afterTree"]==owner["sourceTree"]
+        and manifest["peer"]["receiver"]==p["receiver"] and len(manifest["sourceFiles"])==11
+        and {f["sourcePath"]:f["gitBlob"] for f in manifest["sourceFiles"]}=={f["path"]:f["blob"] for f in p["nativeFiles"]},"owner manifest/source closure")
+    for f in p["consumerDependencies"]:
+        req(mp.blob((HERE.parent/f["path"]).read_bytes())==f["blob"],"exact consumer dependency: "+f["path"])
     receiver=peer_root/p["receiver"]["path"]
     req(mp.blob(receiver.read_bytes())==p["receiver"]["blob"],"exact receiver")
     req(mp.blob(spec_bytes)==p["specBlob"] and mp.blob((HERE.parent/"M0FixtureR03/roster_contract.py").read_bytes())==p["rosterBlob"]

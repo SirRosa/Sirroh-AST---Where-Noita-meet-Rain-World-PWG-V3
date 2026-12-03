@@ -887,4 +887,9 @@ jobs:
           ref: b683108f45953208de3cac8f560e0e0470dcfa8f
           path: pendulum-r03-consumer-pinned
           persist-credentials: false
-      - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0R03Acceptance/test_acceptance.py pendulum-r03-consumer-pinned
+      - uses: actions/checkout@v4
+        with:
+          ref: 878b9d0bacb90c6b006eda0a55d404af77dc4776
+          path: pendulum-r03-integrated-pinned
+          persist-credentials: false
+      - run: python Tools/GP-020/D/ActiveRig/NativeReference/M0R03Acceptance/test_acceptance.py pendulum-r03-consumer-pinned pendulum-r03-integrated-pinned

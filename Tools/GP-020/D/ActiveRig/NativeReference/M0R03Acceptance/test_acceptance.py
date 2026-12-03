@@ -7,9 +7,9 @@ from test_fixture import example
 import acceptance as a
 def pins():return json.loads((HERE/"expected.json").read_text())
 def future():
-    p=pins();p.update(state="OWNER_BUILD_ACCEPTED_PINS_REVIEW_REQUIRED",runtimeReady=True)
+    p=pins();p.update(state="OWNER_BUILD_ACCEPTED_AND_REPINNED",runtimeReady=True)
     p["build"]={k:("a"*40 if k in ("sourceCommit","manifestBlob","resultCommit","resultBlob") else "b"*64) for k in p["requiredBuildFields"]}
-    p["build"]["status"]="ACCEPTED_NATIVE_BUILD_AND_RESTORE"
+    p["build"].update(status="ACCEPTED_NATIVE_BUILD_AND_RESTORE",sourceCommit=p["ownerCandidate"]["sourceCommit"],manifestBlob=p["ownerCandidate"]["manifestBlob"])
     return p
 def observed():
     o=example();o["schema"]="GP020-RIG-M0-R03-observed-v1"
@@ -38,6 +38,10 @@ class Tests(unittest.TestCase):
             for v in values:
                 p=future();p["build"][k]=v
                 with self.assertRaises(ValueError):a.build_pins(p)
+    def test_wrong_new_owner_source_or_manifest_rejected(self):
+        for k in ("sourceCommit","manifestBlob"):
+            p=future();p["build"][k]="f"*40
+            with self.assertRaises(ValueError):a.build_pins(p)
     def test_expected_contract_hash_and_immutability(self):
         p=pins();raw=json.dumps(p).encode();h=a.hashlib.sha256(raw).hexdigest()
         self.assertEqual(a.load_pins(raw,h),p)
@@ -86,6 +90,7 @@ class Tests(unittest.TestCase):
 
 # The existing peer's synthetic shape is used solely as input to NEW
 # end-to-end changed-risk checks. Its old test suite is not executed.
+OLD_PEER=Path(sys.argv.pop(1)).resolve()
 PEER=Path(sys.argv.pop(1)).resolve()
 ROOT=HERE.parents[5]
 RECEIVER=PEER/"Tools/GP-020/D/NativePendulumReview/SharedMeasurement/measurement_receipt.py"
@@ -147,5 +152,9 @@ class Chain(unittest.TestCase):
         self.assertEqual(x["M"],"NOT_RUN_THIS_PACKET")
     def test_old_peer_source_closure_rejected_without_patch_replay(self):
         with self.assertRaisesRegex(ValueError,"source closure"):
-            a.verify_sources(pins(),PEER,SPEC_BYTES)
+            a.verify_sources(pins(),OLD_PEER,SPEC_BYTES)
+    def test_exact_integrated_owner_manifest_and_source_closure(self):
+        checked,s=a.verify_sources(pins(),PEER,SPEC_BYTES)
+        self.assertEqual(checked.BASE,peer.BASE);self.assertEqual(s,spec)
+        self.assertFalse(pins()["runtimeReady"]);self.assertIsNone(pins()["build"])
 if __name__=="__main__":unittest.main(verbosity=2)

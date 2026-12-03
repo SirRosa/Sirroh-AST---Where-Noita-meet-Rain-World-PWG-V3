@@ -86,12 +86,57 @@
     "status"
   ],
   "gates": {
-    "B": "BLOCKED_NO_NEW_BUILD",
+    "B": "BLOCKED_ACTUAL_R03_BUILD_NOT_RUN",
     "I": "NOT_RUN_R03",
     "N": "NOT_RUN",
     "M": "NOT_RUN",
     "V": "B039_PROPERTY_FAIL_R03_NOT_RUN",
     "R": "NOT_RUN",
     "Vd": "NOT_AUTHORIZED"
-  }
+  },
+  "ownerCandidate": {
+    "sourceCommit": "01368b62dfa4fbdba8dadbfa48b69093ead2efd0",
+    "sourceTree": "16a23e708b4788ab9e94e97c15430e6fddbb7160",
+    "manifestCommit": "878b9d0bacb90c6b006eda0a55d404af77dc4776",
+    "manifestPath": "Docs/Stages/GP-020/Tasks/GP-020-PENDULUM/Native-RIG-M0FIXTURE-R03-BuildOnlyManifest.json",
+    "manifestBlob": "ebe4eb3c02bb119aaf7eb2bb93b7565831070e14",
+    "ciRun": 47117827758,
+    "windowsJob": 144293513434,
+    "linuxJob": 144293512945,
+    "build": "NOT_RUN_AT_OBSERVATION"
+  },
+  "consumerDependencies": [
+    {
+      "path": "M0FixtureR02/fixture.json",
+      "blob": "f0831fb29cb9222db15f34ed87403a365b31af3c"
+    },
+    {
+      "path": "M0FixtureR02/fixture_contract.py",
+      "blob": "68d2d96921d8f1d293555115e76c13e5c454a292"
+    },
+    {
+      "path": "M0FixtureR03/roster.json",
+      "blob": "c1837d96075f5508835843e3c12e548af82fb86b"
+    },
+    {
+      "path": "M0MassProjection/mass_projection.py",
+      "blob": "08324cf84fa0e8d4c9ab6cee42a59ec0fa23ff87"
+    },
+    {
+      "path": "M0ReceiptReview/review_receipt.py",
+      "blob": "5247076cfebfedbe7e8323aed189f9c3d73f9d05"
+    },
+    {
+      "path": "authored_projection.py",
+      "blob": "ec1e8bc950bca00755669c47d3e7b1cc8ba72c45"
+    },
+    {
+      "path": "complete_reference.py",
+      "blob": "b3164c45eb0b8feca5b5288daad91f0628542d69"
+    },
+    {
+      "path": "planar_reference.py",
+      "blob": "f66721bf47df1ab27289f9c7141c42c91e5100b8"
+    }
+  ]
 }
