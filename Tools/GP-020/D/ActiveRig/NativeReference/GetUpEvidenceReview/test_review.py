@@ -4,16 +4,18 @@ from pathlib import Path
 import review as r
 def example():
     e=dict(domain="SYNTHETIC",sourceCommit="a"*40,run="mock",world="isolated",actor="rig",
-        role="AUTHORITY",baseline="baseline-1",preTick=8,postTick=9,limits=dict(r.LIMITS))
+        role="AUTHORITY",baseline="baseline-1",preTick=8,postTick=9,limits=dict(r.LIMITS),bodyIds=["pelvis","foot"],jointIds=["joint"])
     def section(name,data):
         return dict(identity={k:e[k] for k in r.IDENTITY},preTick=e["preTick"],postTick=e["postTick"],
             phase=r.PHASES[name],origin=e["domain"],evidenceSha256="b"*64,data=data)
     s=dict(contactEnumerationComplete=True,foreignLoad=False,points=2,normalImpulseNs=.5,relativeSpeedCmS=2.,comMarginCm=.2)
-    a=dict(commandId="c1",readbackComplete=True,nonzeroApplied=True,
+    a=dict(commandId="c1",readbackComplete=True,noInterveningSolverOrWriter=True,nonzeroApplied=True,
+        bodyReadbacks={"pelvis":dict(plannedImpulseJs=1.,observedImpulseJs=1.,resolutionJs=.001),
+                       "foot":dict(plannedImpulseJs=-1.,observedImpulseJs=-1.,resolutionJs=.001)},
         limiter=dict(kind="NONE",reduced=False),
         planBudget=dict(origin="MODEL",globalTorqueNm=80,globalWorkJ=1,individualTorqueNm=40,individualWorkJ=.8))
     return e,{k:section(k,d) for k,d in dict(clock=dict(completed=True,confirmedTick=9),
-        supportBefore=copy.deepcopy(s),supportAfter=copy.deepcopy(s),command=dict(commandId="c1",nonzeroRequested=True,targetClamped=False),
+        supportBefore=copy.deepcopy(s),supportAfter=copy.deepcopy(s),command=dict(commandId="c1",nonzeroRequested=True,targetClamped=False,requestedTorqueNmByJoint={"joint":60.}),
         actuation=a,response=dict(rootBeforeCm=0.,rootAfterCm=-1.,comBeforeCm=0.,comAfterCm=-.2,rootAngleAfterRad=.03)).items()}
 def get():
     e,s=example();return e,s
@@ -40,8 +42,18 @@ class Cases(unittest.TestCase):
         x=r.classify(e,s);self.assertEqual(x["findings"],["PRE_FOREIGN_LOAD","POST_SUPPORT_SLIPPING"])
     def test_command_not_applied_requires_explicit_readback(self):
         e,s=get();s["actuation"]["data"]["nonzeroApplied"]=False
+        for row in s["actuation"]["data"]["bodyReadbacks"].values():row["observedImpulseJs"]=0.
         self.assertIn("COMMAND_NOT_APPLIED",r.classify(e,s)["findings"])
         s["actuation"]["data"]["readbackComplete"]=False
+        self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
+    def test_boolean_only_and_bad_resultant_unknown(self):
+        e,s=get();del s["actuation"]["data"]["bodyReadbacks"]
+        self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
+        e,s=get();s["actuation"]["data"]["bodyReadbacks"]["foot"]["observedImpulseJs"]=.0001
+        self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
+        e,s=get();s["actuation"]["data"]["bodyReadbacks"]["foot"]["observedImpulseJs"]=-2
+        self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
+        e,s=get();del s["command"]["data"]["requestedTorqueNmByJoint"]
         self.assertEqual(r.classify(e,s)["classification"],r.UNKNOWN)
     def test_explicit_saturation_not_cause(self):
         e,s=get();s["actuation"]["data"]["limiter"]=dict(kind="globalTorqueNm",reduced=True,requested=120,allowed=95)

@@ -24,10 +24,11 @@ def token(x):return type(x) is str and bool(x.strip()) and len(x)<=256
 def sha(x,n):return type(x) is str and re.fullmatch("[0-9a-f]{"+str(n)+"}",x) is not None
 def digest(x):return sha(x,64)
 def identity_ok(e):
-    return (type(e) is dict and set(e)==set(IDENTITY)|{"preTick","postTick","limits"}
-        and e["domain"] in DOMAINS and sha(e["sourceCommit"],40) and all(token(e[k]) for k in ("run","world","actor","baseline"))
+    return (type(e) is dict and set(e)==set(IDENTITY)|{"preTick","postTick","limits","bodyIds","jointIds"}
+        and type(e["domain"]) is str and e["domain"] in DOMAINS and sha(e["sourceCommit"],40) and all(token(e[k]) for k in ("run","world","actor","baseline"))
         and e["role"]=="AUTHORITY" and type(e["preTick"]) is int and e["preTick"]>=0
         and type(e["postTick"]) is int and e["postTick"]==e["preTick"]+1
+        and all(type(e[k]) is list and bool(e[k]) and all(token(v) for v in e[k]) and len(set(e[k]))==len(e[k]) for k in ("bodyIds","jointIds"))
         and type(e["limits"]) is dict and set(e["limits"])==set(LIMITS)
         and all(num(e["limits"][k]) and e["limits"][k]==v for k,v in LIMITS.items()))
 
@@ -60,18 +61,38 @@ def support(d):
     if m<0:return "COM_OUTSIDE_SUPPORT",None
     return "LOADED_SUPPORT",None
 
-def command(d):
+def command(d,e):
     if d is None or not token(d.get("commandId")) or not flag(d.get("nonzeroRequested")) or not flag(d.get("targetClamped")):
         return UNKNOWN,"missing command identity/nonzero demand/target clamp"
+    q=d.get("requestedTorqueNmByJoint")
+    if type(q) is not dict or set(q)!=set(e["jointIds"]) or not all(num(v) for v in q.values()):
+        return UNKNOWN,"missing exact signed per-joint command witness"
+    if d["nonzeroRequested"]!=any(v!=0 for v in q.values()):return UNKNOWN,"contradictory nonzero command"
     return ("NONZERO_REQUEST" if d["nonzeroRequested"] else "NO_NONZERO_REQUEST"),None
 
-def actuation(d,c):
+def actuation(d,c,e):
     if d is None or c is None or not token(c.get("commandId")) or d.get("commandId")!=c["commandId"]:
         return UNKNOWN,"missing or mismatched command/actuation identity"
-    # Verified explicit readback is necessary; an absent field is not zero.
-    if d.get("readbackComplete") is not True or not flag(d.get("nonzeroApplied")):
-        return UNKNOWN,"missing actual applied resultant/readback"
-    if d["nonzeroApplied"]:return "NONZERO_APPLIED",None
+    # The receipt must contain actual immediate pre-solver resultants,
+    # not just the planned impulses or an applied=true assertion.
+    if d.get("readbackComplete") is not True or d.get("noInterveningSolverOrWriter") is not True or not flag(d.get("nonzeroApplied")):
+        return UNKNOWN,"missing isolated actual applied resultant/readback"
+    rows=d.get("bodyReadbacks")
+    if type(rows) is not dict or set(rows)!=set(e["bodyIds"]):return UNKNOWN,"missing exact body readback roster"
+    observed=[]
+    for row in rows.values():
+        names=("plannedImpulseJs","observedImpulseJs","resolutionJs")
+        if type(row) is not dict or not all(num(row.get(k)) for k in names) or row["resolutionJs"]<=0:
+            return UNKNOWN,"missing signed actual/plan impulse or measurement resolution"
+        planned,actual,resolution=(row[k] for k in names)
+        if abs(actual)>resolution:observed.append(True)
+        elif actual==0:observed.append(False)
+        else:return UNKNOWN,"actual impulse inside nonzero measurement resolution"
+        # A nonzero observed resultant inconsistent with the plan is not
+        # evidence that this command was applied as planned.
+        if observed[-1] and abs(actual-planned)>resolution:return UNKNOWN,"applied resultant inconsistent with command plan"
+    if d["nonzeroApplied"]!=any(observed):return UNKNOWN,"contradictory applied assertion"
+    if any(observed):return "NONZERO_APPLIED",None
     return "ZERO_APPLIED",None
 
 def saturation(d):
@@ -81,7 +102,7 @@ def saturation(d):
     l=d["limiter"]
     if l.get("kind")=="NONE" and l.get("reduced") is False:return "NOT_REDUCED_REPORTED",None
     key=l.get("kind")
-    if key not in LIMITS or l.get("reduced") is not True:return UNKNOWN,"unknown or contradictory limiter"
+    if type(key) is not str or key not in LIMITS or l.get("reduced") is not True:return UNKNOWN,"unknown or contradictory limiter"
     v,a=l.get("requested"),l.get("allowed")
     if not num(v) or not num(a) or not 0<=a<=LIMITS[key] or v<=a:
         return UNKNOWN,"missing requested/allowed reduction under original cap"
@@ -126,8 +147,8 @@ def classify(expected,receipts):
     mark("completedStep",("CONFIRMED",None) if completed else (UNKNOWN,"no completed clock witness"))
     pre=mark("supportBefore",support(data["supportBefore"]))
     post=mark("supportAfter",support(data["supportAfter"]))
-    cmd=mark("command",command(data["command"]))
-    act=mark("actuation",actuation(data["actuation"],data["command"]))
+    cmd=mark("command",command(data["command"],expected))
+    act=mark("actuation",actuation(data["actuation"],data["command"],expected))
     sat=mark("actuatorSaturation",saturation(data["actuation"]))
     b=mark("planBudget",budget(data["actuation"]))
     rise=mark("response",response(data["response"]))
