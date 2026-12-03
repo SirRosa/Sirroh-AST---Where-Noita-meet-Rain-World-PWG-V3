@@ -1,0 +1,3175 @@
+{
+  "status": "ARCHIVE_RECORD_CLOSURE_PASS_SCOPED_HISTORICAL_GRAPH_CORRESPONDENCE_PASS_SCOPED_B0_BLOCKED",
+  "parent": "1c3de35bc67c4ff634b601ec88ecc6f8a3fce4fe",
+  "decision": "31c229d5415c827148e290682dd9d6f1f0df3de8",
+  "decisionBlob": "5dcd8917d65061dd57b93cb44c259e5cb1ca1340",
+  "schemaMethod": {
+    "cp16": "2bb813356b006e34aeb84d97f9681952fa76fc64",
+    "blob": "8fea7ef48504c8a599990d083ffb233fd3a981e8",
+    "pins": [
+      {
+        "path": "Shared/EpicGames.Core/BinaryArchiveReader.cs",
+        "sha256": "c888dbe8dc5fd16ca1ca973c5728b173e6e58b1ef50e1e5cc9583178e3810a5e",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/BinaryArchiveWriter.cs",
+        "sha256": "c1980b6d46dfdd3c807bba41103967e92f2b60f53cd17200f14e7fa6678c0ea4",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/BinaryArchive.cs",
+        "sha256": "c52d046dc7687d372cf4b463890c84532e0f6481f0ed226c6efb4e463f63d8a2",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/FileReference.cs",
+        "sha256": "f6d7884445f84ebdb51503a217d6db1122bf65ab3ce49daa1db5173d8cf92404",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/DirectoryReference.cs",
+        "sha256": "ffce5228c3b186a7360a8e93b8b167fef25a8588b3c5cbcc8bf72d8a5efebfb2",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/FileSystemReference.cs",
+        "sha256": "22e84e04d1f67692e279229fbce42618fd6d4f22ff0189ee4e88c4211e03e86f",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/UHTTypes.cs",
+        "sha256": "8861e1a7464ee15ac507e9ed2cabf8dfb6bfd2d41d1adde2ce9bd472e6a595fb",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Core/Logging/LogEvent.cs",
+        "sha256": "304bbe340c46d14237a61ade5e7a7e0f9cb534f7e2090841a7f44c0d6254f8c0",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Build/System/DirectoryItem.cs",
+        "sha256": "e76ca652d41de1d5649dc3c429f82d9cab8db88953f167ab273ddcb3bca87af9",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "Shared/EpicGames.Build/System/FileItem.cs",
+        "sha256": "a67dca97d0730cb7cbaa08ca8dd3656393c3f3644c0f3af0bc2035a954958d74",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Configuration/Ini/ConfigValueTracker.cs",
+        "sha256": "8f703e50928d9df103cd744868c20526c74c6d3b12c8648e97b2f17ff25e2571",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Configuration/UEBuildTarget.cs",
+        "sha256": "e1e1aa973fd160251c56b31b66d87aac6576c383be46ee0b25a6ccde05183867",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Configuration/Descriptors/TargetInfo.cs",
+        "sha256": "76620f764da48efa89dd2413da8c299327b047e483dc0b6fc2825f7a64902691",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/System/TargetMakefile.cs",
+        "sha256": "4c79d251d26960b9612e4be0326eed8eea33429ce56219f7320b0db47d4c4487",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/System/CppRootPaths.cs",
+        "sha256": "e17be2077289fbe138347b3b1adb2de53260f9dffcc208c04d55eec46a302576",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/System/UHTExecution.cs",
+        "sha256": "872325fbab18e0d7ff347569162b69c5fd91571f12481f13b2018e4c2881b48b",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Actions/ActionSerializer.cs",
+        "sha256": "f2cac4d53ba87b6eb8ab4921b138694d802637ba6001520ad393bc17c5413481",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Actions/Action.cs",
+        "sha256": "900060320e46cba7ba1ce783a3669245859ceb06016a673193c597b6abeb7edc",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Platform/Windows/VCCompileAction.cs",
+        "sha256": "d18ba1b42b5681f0d3219edb17152e316c5e97c771cfeb3343e4c393e2a5a96a",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Platform/Windows/VCSpecificFileAction.cs",
+        "sha256": "813963ac4375bde203d2a68e4f3ce53e7b045d961fcc7ceaee0650852af6f287",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Actions/ActionGraph.cs",
+        "sha256": "6d59cba99a87d17b33485a1a183525cb0c14f20550c068cff2f9339fadf57ff7",
+        "independentRehash": "MATCH"
+      },
+      {
+        "path": "UnrealBuildTool/Modes/BuildMode.cs",
+        "sha256": "ce590c3cafd3a2e039f966ec0a75b372ba98d5e699a6bda64a896be8c7531a96",
+        "independentRehash": "MATCH"
+      }
+    ],
+    "extraBuildConfigurationSHA256": "f4b9bf6414fbcd270b775e61b97666b1094ab12623e23e65beb0f70c0bdfa8a7",
+    "reuse": "schema/grammar only; no R03 graph/results"
+  },
+  "archive": {
+    "path": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER02-CP105Prep\\Retained\\Intermediate\\Build\\Win64\\x64\\AST_V1_18Editor\\Development\\Makefile.bin",
+    "sha256": "cf3bff6151b1ba61719eba9ec6297dc1af59960fb20446133fb659fe94dd337d",
+    "bytes": 6291639,
+    "version": 37,
+    "vProject": false,
+    "baselineSHA256": "297955c61d14c6916e7269c2888a3468695b56542ad097ed506bce8dac13cc66",
+    "times": {
+      "transactionStarted": "2026-12-02T04:37:06.732Z",
+      "buildArgsCreated": "2026-12-02T04:37:08.160Z",
+      "buildLogCreated": "2026-12-02T04:37:08.160Z",
+      "makefileCreatedTicks": "639317830283967965",
+      "makefileCreatedUTC": "2026-12-02T04:37:08.3967965Z",
+      "makefileModified": "2026-12-02T04:37:13.350Z",
+      "buildLogModified": "2026-12-02T04:38:15.429Z",
+      "retainedFileCreated": "2026-12-02T04:38:20.611Z",
+      "restored": "2026-12-02T04:38:21.937Z",
+      "receiptCreated": "2026-12-02T04:38:24.405Z"
+    }
+  },
+  "readers": {
+    "A": {
+      "pid": 16908,
+      "exit": 0,
+      "roundTripSHA256": "cf3bff6151b1ba61719eba9ec6297dc1af59960fb20446133fb659fe94dd337d",
+      "refStats": [
+        [
+          "F",
+          {
+            "new": 13675,
+            "existing": 14169,
+            "null": 1551
+          }
+        ],
+        [
+          "R",
+          {
+            "new": 1593,
+            "existing": 3213,
+            "null": 0
+          }
+        ],
+        [
+          "S",
+          {
+            "new": 3,
+            "existing": 259,
+            "null": 0
+          }
+        ]
+      ],
+      "actionDigest": "54b5d503b35862d18c1cd7db39580b0c4e8508eb4a4d6173510dade2d713e5b5",
+      "counts": {
+        "bytes": 6291639,
+        "sha": "cf3bff6151b1ba61719eba9ec6297dc1af59960fb20446133fb659fe94dd337d",
+        "records": 262,
+        "types": {
+          "VCCompileActionSerializer": 217,
+          "VcSpecificFileActionSerializer": 17,
+          "DefaultActionSerializer": 28
+        },
+        "kinds": {
+          "3": 243,
+          "6": 18,
+          "7": 1
+        },
+        "refs": 15271,
+        "oldFailures": [],
+        "newFailureCount": 0,
+        "newFailureExamples": [],
+        "excluded": 0,
+        "matched": 20,
+        "logRows": 20,
+        "actionDigest": "54b5d503b35862d18c1cd7db39580b0c4e8508eb4a4d6173510dade2d713e5b5"
+      },
+      "sections": [
+        [
+          "version",
+          0,
+          4,
+          null
+        ],
+        [
+          "vproject",
+          4,
+          5,
+          null
+        ],
+        [
+          "created",
+          5,
+          13,
+          null
+        ],
+        [
+          "diagnostics",
+          13,
+          6982,
+          17
+        ],
+        [
+          "externalMetadata",
+          6982,
+          7063,
+          null
+        ],
+        [
+          "executable",
+          7063,
+          7132,
+          null
+        ],
+        [
+          "receipt",
+          7132,
+          7210,
+          null
+        ],
+        [
+          "intermediate",
+          7210,
+          7307,
+          null
+        ],
+        [
+          "intermediateNoArch",
+          7307,
+          7400,
+          null
+        ],
+        [
+          "targetType",
+          7400,
+          7404,
+          null
+        ],
+        [
+          "test",
+          7404,
+          7405,
+          null
+        ],
+        [
+          "config",
+          7405,
+          14170,
+          51
+        ],
+        [
+          "deploy",
+          14170,
+          14171,
+          null
+        ],
+        [
+          "ubtPlugins",
+          14171,
+          14307,
+          1
+        ],
+        [
+          "enabledUbt",
+          14307,
+          14311,
+          0
+        ],
+        [
+          "enabledUht",
+          14311,
+          14315,
+          0
+        ],
+        [
+          "additionalArgs",
+          14315,
+          14319,
+          0
+        ],
+        [
+          "uhtArgs",
+          14319,
+          14323,
+          null
+        ],
+        [
+          "prebuildScripts",
+          14323,
+          14327,
+          0
+        ],
+        [
+          "prebuildTargets",
+          14327,
+          14331,
+          0
+        ],
+        [
+          "logEvents",
+          14331,
+          3636930,
+          20838
+        ],
+        [
+          "actions",
+          3636930,
+          4088106,
+          262
+        ],
+        [
+          "environment",
+          4088106,
+          4093012,
+          64
+        ],
+        [
+          "output",
+          4093012,
+          4093116,
+          25
+        ],
+        [
+          "moduleOutput",
+          4093116,
+          4093402,
+          9
+        ],
+        [
+          "hotReload",
+          4093402,
+          4093580,
+          9
+        ],
+        [
+          "sourceDirs",
+          4093580,
+          4093620,
+          9
+        ],
+        [
+          "directorySource",
+          4093620,
+          4101332,
+          69
+        ],
+        [
+          "headers",
+          4101332,
+          4130716,
+          239
+        ],
+        [
+          "working",
+          4130716,
+          4132472,
+          438
+        ],
+        [
+          "candidates",
+          4132472,
+          4133072,
+          149
+        ],
+        [
+          "uhtModules",
+          4133072,
+          6019976,
+          649
+        ],
+        [
+          "uhtModuleHeaders",
+          6019976,
+          6066321,
+          649
+        ],
+        [
+          "uhtSettings",
+          6066321,
+          6066334,
+          null
+        ],
+        [
+          "plugins",
+          6066334,
+          6160886,
+          916
+        ],
+        [
+          "external",
+          6160886,
+          6287066,
+          2021
+        ],
+        [
+          "internal",
+          6287066,
+          6291136,
+          318
+        ],
+        [
+          "sdk",
+          6291136,
+          6291393,
+          8
+        ],
+        [
+          "ubaDisallowed",
+          6291393,
+          6291397,
+          0
+        ],
+        [
+          "ubaCross",
+          6291397,
+          6291537,
+          1
+        ],
+        [
+          "ubaHashes",
+          6291537,
+          6291631,
+          3
+        ],
+        [
+          "memory",
+          6291631,
+          6291639,
+          null
+        ]
+      ],
+      "meta": {
+        "ticks": "639317830283967965",
+        "meta": {
+          "executable": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Binaries\\Win64\\UnrealEditor.exe",
+          "receipt": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Binaries\\Win64\\AST_V1_18Editor.target",
+          "intermediate": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Intermediate\\Build\\Win64\\x64\\AST_V1_18Editor\\Development",
+          "intermediateNoArch": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Intermediate\\Build\\Win64\\AST_V1_18Editor\\Development"
+        },
+        "outputCount": 25,
+        "astOutput": [
+          [
+            "AST_PWGv3",
+            [
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib",
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll"
+            ]
+          ]
+        ],
+        "args": []
+      },
+      "uht": {
+        "name": "AST_PWGv3",
+        "rule": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\AST_PWGv3.Build.cs",
+        "dirs": [
+          "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3"
+        ],
+        "headers": 8,
+        "gen": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT",
+        "base": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AST_PWGv3\\UHT\\AST_PWGv3.gen"
+      },
+      "paths": {
+        "guard": {
+          "count": 1395,
+          "remapped": 1333,
+          "oldMax": 199,
+          "newMax": 233,
+          "over239": 0,
+          "top": [
+            [
+              233,
+              199,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonTransformRelayer.cpp.dep.json"
+            ],
+            [
+              232,
+              198,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonWeaponArmSolver.cpp.dep.json"
+            ],
+            [
+              232,
+              198,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonTransformRelayer.cpp.obj.rsp"
+            ]
+          ]
+        },
+        "explicit": {
+          "count": 1762,
+          "remapped": 1368,
+          "oldMax": 199,
+          "newMax": 233,
+          "over239": 0,
+          "top": [
+            [
+              233,
+              199,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonTransformRelayer.cpp.dep.json"
+            ],
+            [
+              232,
+              198,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonWeaponArmSolver.cpp.dep.json"
+            ],
+            [
+              232,
+              198,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonTransformRelayer.cpp.obj.rsp"
+            ]
+          ]
+        },
+        "file": {
+          "count": 13675,
+          "remapped": 1626,
+          "oldMax": 199,
+          "newMax": 233,
+          "over239": 0,
+          "top": [
+            [
+              233,
+              199,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonTransformRelayer.cpp.dep.json"
+            ],
+            [
+              232,
+              198,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonWeaponArmSolver.cpp.dep.json"
+            ],
+            [
+              232,
+              198,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor\\AnimGraphNode_DragonTransformRelayer.cpp.obj.rsp"
+            ]
+          ]
+        },
+        "dir": {
+          "count": 1593,
+          "remapped": 87,
+          "oldMax": 158,
+          "newMax": 183,
+          "over239": 0,
+          "top": [
+            [
+              183,
+              149,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPluginEditor"
+            ],
+            [
+              178,
+              144,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\ASTCharacterFireBounce\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\ASTCharacterFireBounce"
+            ],
+            [
+              177,
+              143,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\DragonIKPlugin"
+            ]
+          ]
+        },
+        "direct": {
+          "count": 2896,
+          "remapped": 42,
+          "oldMax": 192,
+          "newMax": 200,
+          "over239": 0,
+          "top": [
+            [
+              200,
+              166,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\DragonIKf1113040316bV16-5.8.0\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\DragonIKPluginEditor\\UHT\\DragonIKPluginEditor.gen"
+            ],
+            [
+              197,
+              163,
+              "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\ASTCharacterFireBounce\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\ASTCharacterFireBounce\\UHT\\ASTCharacterFireBounce.gen"
+            ],
+            [
+              192,
+              192,
+              "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Plugins\\Runtime\\AndroidDeviceProfileSelector\\Intermediate\\Build\\Win64\\UnrealEditor\\Inc\\AndroidDeviceProfileCommandlets\\UHT\\AndroidDeviceProfileCommandlets.gen"
+            ]
+          ]
+        }
+      },
+      "loggedMatches": [
+        [
+          1,
+          20,
+          "Compile",
+          "AST_PWGv3.cpp",
+          [
+            59
+          ]
+        ],
+        [
+          2,
+          20,
+          "Compile",
+          "GP020HybridPendulumPresentation.cpp",
+          [
+            79
+          ]
+        ],
+        [
+          3,
+          20,
+          "Compile",
+          "Module.AST_PWGv3.cpp",
+          [
+            52
+          ]
+        ],
+        [
+          4,
+          20,
+          "Compile",
+          "J3D8ComposedCompileProbe.cpp",
+          [
+            82
+          ]
+        ],
+        [
+          5,
+          20,
+          "Compile",
+          "PWGv3D2Runtime.cpp",
+          [
+            67
+          ]
+        ],
+        [
+          6,
+          20,
+          "Compile",
+          "PWGv3D4SPTraceSubsystem.cpp",
+          [
+            72
+          ]
+        ],
+        [
+          7,
+          20,
+          "Compile",
+          "PWGv3FixtureBlock.cpp",
+          [
+            86
+          ]
+        ],
+        [
+          8,
+          20,
+          "Compile",
+          "PWGv3J1RenderUE.cpp",
+          [
+            101
+          ]
+        ],
+        [
+          9,
+          20,
+          "Compile",
+          "PWGv3DynamicPlayground.cpp",
+          [
+            75
+          ]
+        ],
+        [
+          10,
+          20,
+          "Compile",
+          "PWGv3PlanarMode.cpp",
+          [
+            77
+          ]
+        ],
+        [
+          11,
+          20,
+          "Compile",
+          "PWGv3SandboxPanelHUD.cpp",
+          [
+            90
+          ]
+        ],
+        [
+          12,
+          20,
+          "Compile",
+          "PWGv3SandboxGameMode.cpp",
+          [
+            64
+          ]
+        ],
+        [
+          13,
+          20,
+          "Compile",
+          "PWGv3SandboxPanelObservation.cpp",
+          [
+            93
+          ]
+        ],
+        [
+          14,
+          20,
+          "Compile",
+          "PWGv3SandboxPanelService.cpp",
+          [
+            97
+          ]
+        ],
+        [
+          15,
+          20,
+          "Compile",
+          "PWGv3SandboxPersistence.cpp",
+          [
+            68
+          ]
+        ],
+        [
+          16,
+          20,
+          "Compile",
+          "PWGv3TerrainA3GameMode.cpp",
+          [
+            106
+          ]
+        ],
+        [
+          17,
+          20,
+          "Compile",
+          "PWGv3TerrainPreviewA2.cpp",
+          [
+            109
+          ]
+        ],
+        [
+          18,
+          20,
+          "Link",
+          "UnrealEditor-AST_PWGv3.lib",
+          [
+            249
+          ]
+        ],
+        [
+          19,
+          20,
+          "Link",
+          "UnrealEditor-AST_PWGv3.dll",
+          [
+            257
+          ]
+        ],
+        [
+          20,
+          20,
+          "WriteMetadata",
+          "AST_V1_18Editor.target",
+          [
+            261
+          ]
+        ]
+      ]
+    },
+    "B": {
+      "pid": 18132,
+      "exit": 0,
+      "summary": {
+        "bytes": 6291639,
+        "sha": "cf3bff6151b1ba61719eba9ec6297dc1af59960fb20446133fb659fe94dd337d",
+        "records": 262,
+        "types": {
+          "VCCompileActionSerializer": 217,
+          "VcSpecificFileActionSerializer": 17,
+          "DefaultActionSerializer": 28
+        },
+        "refs": 15271,
+        "guard": 1395,
+        "oldMax": 199,
+        "newMax": 233,
+        "oldFailures": 0,
+        "newFailures": 0,
+        "oldNew239": 0,
+        "spans": [
+          [
+            "version",
+            0,
+            4,
+            null
+          ],
+          [
+            "vproject",
+            4,
+            5,
+            null
+          ],
+          [
+            "created",
+            5,
+            13,
+            null
+          ],
+          [
+            "diagnostics",
+            13,
+            6982,
+            17
+          ],
+          [
+            "externalMetadata",
+            6982,
+            7063,
+            null
+          ],
+          [
+            "executable",
+            7063,
+            7132,
+            null
+          ],
+          [
+            "receipt",
+            7132,
+            7210,
+            null
+          ],
+          [
+            "intermediate",
+            7210,
+            7307,
+            null
+          ],
+          [
+            "intermediateNoArch",
+            7307,
+            7400,
+            null
+          ],
+          [
+            "targetType",
+            7400,
+            7404,
+            null
+          ],
+          [
+            "test",
+            7404,
+            7405,
+            null
+          ],
+          [
+            "config",
+            7405,
+            14170,
+            51
+          ],
+          [
+            "deploy",
+            14170,
+            14171,
+            null
+          ],
+          [
+            "ubtPlugins",
+            14171,
+            14307,
+            1
+          ],
+          [
+            "enabledUbt",
+            14307,
+            14311,
+            0
+          ],
+          [
+            "enabledUht",
+            14311,
+            14315,
+            0
+          ],
+          [
+            "additionalArgs",
+            14315,
+            14319,
+            0
+          ],
+          [
+            "uhtArgs",
+            14319,
+            14323,
+            null
+          ],
+          [
+            "prebuildScripts",
+            14323,
+            14327,
+            0
+          ],
+          [
+            "prebuildTargets",
+            14327,
+            14331,
+            0
+          ],
+          [
+            "logEvents",
+            14331,
+            3636930,
+            20838
+          ],
+          [
+            "actions",
+            3636930,
+            4088106,
+            262
+          ],
+          [
+            "environment",
+            4088106,
+            4093012,
+            64
+          ],
+          [
+            "output",
+            4093012,
+            4093116,
+            25
+          ],
+          [
+            "moduleOutput",
+            4093116,
+            4093402,
+            9
+          ],
+          [
+            "hotReload",
+            4093402,
+            4093580,
+            9
+          ],
+          [
+            "sourceDirs",
+            4093580,
+            4093620,
+            9
+          ],
+          [
+            "directorySource",
+            4093620,
+            4101332,
+            69
+          ],
+          [
+            "headers",
+            4101332,
+            4130716,
+            239
+          ],
+          [
+            "working",
+            4130716,
+            4132472,
+            438
+          ],
+          [
+            "candidates",
+            4132472,
+            4133072,
+            149
+          ],
+          [
+            "uhtModules",
+            4133072,
+            6019976,
+            649
+          ],
+          [
+            "uhtModuleHeaders",
+            6019976,
+            6066321,
+            649
+          ],
+          [
+            "uhtSettings",
+            6066321,
+            6066334,
+            3
+          ],
+          [
+            "plugins",
+            6066334,
+            6160886,
+            916
+          ],
+          [
+            "external",
+            6160886,
+            6287066,
+            2021
+          ],
+          [
+            "internal",
+            6287066,
+            6291136,
+            318
+          ],
+          [
+            "sdk",
+            6291136,
+            6291393,
+            8
+          ],
+          [
+            "ubaDisallowed",
+            6291393,
+            6291397,
+            0
+          ],
+          [
+            "ubaCross",
+            6291397,
+            6291537,
+            1
+          ],
+          [
+            "ubaHashes",
+            6291537,
+            6291631,
+            3
+          ],
+          [
+            "memory",
+            6291631,
+            6291639,
+            null
+          ]
+        ],
+        "objectReceipt": 5,
+        "rspReceipt": 5,
+        "products": 20,
+        "createdTicks": "639317830283967965"
+      },
+      "actionSpans": [
+        [
+          0,
+          "VCCompileActionSerializer",
+          3,
+          3636934,
+          3639130
+        ],
+        [
+          1,
+          "VCCompileActionSerializer",
+          3,
+          3639130,
+          3641056
+        ],
+        [
+          2,
+          "VCCompileActionSerializer",
+          3,
+          3641056,
+          3642388
+        ],
+        [
+          3,
+          "VCCompileActionSerializer",
+          3,
+          3642388,
+          3645059
+        ],
+        [
+          4,
+          "VCCompileActionSerializer",
+          3,
+          3645059,
+          3671551
+        ],
+        [
+          5,
+          "VCCompileActionSerializer",
+          3,
+          3671551,
+          3674306
+        ],
+        [
+          6,
+          "VCCompileActionSerializer",
+          3,
+          3674306,
+          3676781
+        ],
+        [
+          7,
+          "VCCompileActionSerializer",
+          3,
+          3676781,
+          3679564
+        ],
+        [
+          8,
+          "VCCompileActionSerializer",
+          3,
+          3679564,
+          3682074
+        ],
+        [
+          9,
+          "VcSpecificFileActionSerializer",
+          3,
+          3682074,
+          3682867
+        ],
+        [
+          10,
+          "VcSpecificFileActionSerializer",
+          3,
+          3682867,
+          3683777
+        ],
+        [
+          11,
+          "VcSpecificFileActionSerializer",
+          3,
+          3683777,
+          3684651
+        ],
+        [
+          12,
+          "VcSpecificFileActionSerializer",
+          3,
+          3684651,
+          3685591
+        ],
+        [
+          13,
+          "VcSpecificFileActionSerializer",
+          3,
+          3685591,
+          3686551
+        ],
+        [
+          14,
+          "VcSpecificFileActionSerializer",
+          3,
+          3686551,
+          3687431
+        ],
+        [
+          15,
+          "VcSpecificFileActionSerializer",
+          3,
+          3687431,
+          3688407
+        ],
+        [
+          16,
+          "VcSpecificFileActionSerializer",
+          3,
+          3688407,
+          3689231
+        ],
+        [
+          17,
+          "VcSpecificFileActionSerializer",
+          3,
+          3689231,
+          3689620
+        ],
+        [
+          18,
+          "VcSpecificFileActionSerializer",
+          3,
+          3689620,
+          3690026
+        ],
+        [
+          19,
+          "VcSpecificFileActionSerializer",
+          3,
+          3690026,
+          3690422
+        ],
+        [
+          20,
+          "VcSpecificFileActionSerializer",
+          3,
+          3690422,
+          3690812
+        ],
+        [
+          21,
+          "VcSpecificFileActionSerializer",
+          3,
+          3690812,
+          3691223
+        ],
+        [
+          22,
+          "VcSpecificFileActionSerializer",
+          3,
+          3691223,
+          3691628
+        ],
+        [
+          23,
+          "VcSpecificFileActionSerializer",
+          3,
+          3691628,
+          3692001
+        ],
+        [
+          24,
+          "VcSpecificFileActionSerializer",
+          3,
+          3692001,
+          3692831
+        ],
+        [
+          25,
+          "VcSpecificFileActionSerializer",
+          3,
+          3692831,
+          3693211
+        ],
+        [
+          26,
+          "VCCompileActionSerializer",
+          3,
+          3693211,
+          3699147
+        ],
+        [
+          27,
+          "VCCompileActionSerializer",
+          3,
+          3699147,
+          3699965
+        ],
+        [
+          28,
+          "VCCompileActionSerializer",
+          3,
+          3699965,
+          3700821
+        ],
+        [
+          29,
+          "VCCompileActionSerializer",
+          3,
+          3700821,
+          3701736
+        ],
+        [
+          30,
+          "VCCompileActionSerializer",
+          3,
+          3701736,
+          3703765
+        ],
+        [
+          31,
+          "VCCompileActionSerializer",
+          3,
+          3703765,
+          3704901
+        ],
+        [
+          32,
+          "VCCompileActionSerializer",
+          3,
+          3704901,
+          3706017
+        ],
+        [
+          33,
+          "VCCompileActionSerializer",
+          3,
+          3706017,
+          3707143
+        ],
+        [
+          34,
+          "VCCompileActionSerializer",
+          3,
+          3707143,
+          3708274
+        ],
+        [
+          35,
+          "VCCompileActionSerializer",
+          3,
+          3708274,
+          3709390
+        ],
+        [
+          36,
+          "VCCompileActionSerializer",
+          3,
+          3709390,
+          3710511
+        ],
+        [
+          37,
+          "VCCompileActionSerializer",
+          3,
+          3710511,
+          3711642
+        ],
+        [
+          38,
+          "VCCompileActionSerializer",
+          3,
+          3711642,
+          3712778
+        ],
+        [
+          39,
+          "VCCompileActionSerializer",
+          3,
+          3712778,
+          3713904
+        ],
+        [
+          40,
+          "VCCompileActionSerializer",
+          3,
+          3713904,
+          3715040
+        ],
+        [
+          41,
+          "VCCompileActionSerializer",
+          3,
+          3715040,
+          3716191
+        ],
+        [
+          42,
+          "VCCompileActionSerializer",
+          3,
+          3716191,
+          3717332
+        ],
+        [
+          43,
+          "VCCompileActionSerializer",
+          3,
+          3717332,
+          3718453
+        ],
+        [
+          44,
+          "VCCompileActionSerializer",
+          3,
+          3718453,
+          3719599
+        ],
+        [
+          45,
+          "VCCompileActionSerializer",
+          3,
+          3719599,
+          3720690
+        ],
+        [
+          46,
+          "VCCompileActionSerializer",
+          3,
+          3720690,
+          3721816
+        ],
+        [
+          47,
+          "VCCompileActionSerializer",
+          3,
+          3721816,
+          3722932
+        ],
+        [
+          48,
+          "VCCompileActionSerializer",
+          3,
+          3722932,
+          3724033
+        ],
+        [
+          49,
+          "VCCompileActionSerializer",
+          3,
+          3724033,
+          3725099
+        ],
+        [
+          50,
+          "VCCompileActionSerializer",
+          3,
+          3725099,
+          3729315
+        ],
+        [
+          51,
+          "VCCompileActionSerializer",
+          3,
+          3729315,
+          3730456
+        ],
+        [
+          52,
+          "VCCompileActionSerializer",
+          3,
+          3730456,
+          3732908
+        ],
+        [
+          53,
+          "VCCompileActionSerializer",
+          3,
+          3732908,
+          3734049
+        ],
+        [
+          54,
+          "VCCompileActionSerializer",
+          3,
+          3734049,
+          3735195
+        ],
+        [
+          55,
+          "VCCompileActionSerializer",
+          3,
+          3735195,
+          3736920
+        ],
+        [
+          56,
+          "VCCompileActionSerializer",
+          3,
+          3736920,
+          3737996
+        ],
+        [
+          57,
+          "VCCompileActionSerializer",
+          3,
+          3737996,
+          3739122
+        ],
+        [
+          58,
+          "VCCompileActionSerializer",
+          3,
+          3739122,
+          3740273
+        ],
+        [
+          59,
+          "VCCompileActionSerializer",
+          3,
+          3740273,
+          3741189
+        ],
+        [
+          60,
+          "VCCompileActionSerializer",
+          3,
+          3741189,
+          3742380
+        ],
+        [
+          61,
+          "VCCompileActionSerializer",
+          3,
+          3742380,
+          3743511
+        ],
+        [
+          62,
+          "VCCompileActionSerializer",
+          3,
+          3743511,
+          3744652
+        ],
+        [
+          63,
+          "VCCompileActionSerializer",
+          3,
+          3744652,
+          3745823
+        ],
+        [
+          64,
+          "VCCompileActionSerializer",
+          3,
+          3745823,
+          3746794
+        ],
+        [
+          65,
+          "VCCompileActionSerializer",
+          3,
+          3746794,
+          3747950
+        ],
+        [
+          66,
+          "VCCompileActionSerializer",
+          3,
+          3747950,
+          3749131
+        ],
+        [
+          67,
+          "VCCompileActionSerializer",
+          3,
+          3749131,
+          3750084
+        ],
+        [
+          68,
+          "VCCompileActionSerializer",
+          3,
+          3750084,
+          3751082
+        ],
+        [
+          69,
+          "VCCompileActionSerializer",
+          3,
+          3751082,
+          3752253
+        ],
+        [
+          70,
+          "VCCompileActionSerializer",
+          3,
+          3752253,
+          3753429
+        ],
+        [
+          71,
+          "VCCompileActionSerializer",
+          3,
+          3753429,
+          3755037
+        ],
+        [
+          72,
+          "VCCompileActionSerializer",
+          3,
+          3755037,
+          3756033
+        ],
+        [
+          73,
+          "VCCompileActionSerializer",
+          3,
+          3756033,
+          3757219
+        ],
+        [
+          74,
+          "VCCompileActionSerializer",
+          3,
+          3757219,
+          3769368
+        ],
+        [
+          75,
+          "VCCompileActionSerializer",
+          3,
+          3769368,
+          3770359
+        ],
+        [
+          76,
+          "VCCompileActionSerializer",
+          3,
+          3770359,
+          3771550
+        ],
+        [
+          77,
+          "VCCompileActionSerializer",
+          3,
+          3771550,
+          3772506
+        ],
+        [
+          78,
+          "VCCompileActionSerializer",
+          3,
+          3772506,
+          3773687
+        ],
+        [
+          79,
+          "VCCompileActionSerializer",
+          3,
+          3773687,
+          3774743
+        ],
+        [
+          80,
+          "VCCompileActionSerializer",
+          3,
+          3774743,
+          3775934
+        ],
+        [
+          81,
+          "VCCompileActionSerializer",
+          3,
+          3775934,
+          3776970
+        ],
+        [
+          82,
+          "VCCompileActionSerializer",
+          3,
+          3776970,
+          3777984
+        ],
+        [
+          83,
+          "VCCompileActionSerializer",
+          3,
+          3777984,
+          3779030
+        ],
+        [
+          84,
+          "VCCompileActionSerializer",
+          3,
+          3779030,
+          3780236
+        ],
+        [
+          85,
+          "VCCompileActionSerializer",
+          3,
+          3780236,
+          3781272
+        ],
+        [
+          86,
+          "VCCompileActionSerializer",
+          3,
+          3781272,
+          3782241
+        ],
+        [
+          87,
+          "VCCompileActionSerializer",
+          3,
+          3782241,
+          3783302
+        ],
+        [
+          88,
+          "VCCompileActionSerializer",
+          3,
+          3783302,
+          3784373
+        ],
+        [
+          89,
+          "VCCompileActionSerializer",
+          3,
+          3784373,
+          3785569
+        ],
+        [
+          90,
+          "VCCompileActionSerializer",
+          3,
+          3785569,
+          3786553
+        ],
+        [
+          91,
+          "VCCompileActionSerializer",
+          3,
+          3786553,
+          3787564
+        ],
+        [
+          92,
+          "VCCompileActionSerializer",
+          3,
+          3787564,
+          3788740
+        ],
+        [
+          93,
+          "VCCompileActionSerializer",
+          3,
+          3788740,
+          3789764
+        ],
+        [
+          94,
+          "VCCompileActionSerializer",
+          3,
+          3789764,
+          3790865
+        ],
+        [
+          95,
+          "VCCompileActionSerializer",
+          3,
+          3790865,
+          3791906
+        ],
+        [
+          96,
+          "VCCompileActionSerializer",
+          3,
+          3791906,
+          3793107
+        ],
+        [
+          97,
+          "VCCompileActionSerializer",
+          3,
+          3793107,
+          3794111
+        ],
+        [
+          98,
+          "VCCompileActionSerializer",
+          3,
+          3794111,
+          3795132
+        ],
+        [
+          99,
+          "VCCompileActionSerializer",
+          3,
+          3795132,
+          3796060
+        ],
+        [
+          100,
+          "VCCompileActionSerializer",
+          3,
+          3796060,
+          3797206
+        ],
+        [
+          101,
+          "VCCompileActionSerializer",
+          3,
+          3797206,
+          3798163
+        ],
+        [
+          102,
+          "VCCompileActionSerializer",
+          3,
+          3798163,
+          3799164
+        ],
+        [
+          103,
+          "VCCompileActionSerializer",
+          3,
+          3799164,
+          3800160
+        ],
+        [
+          104,
+          "VCCompileActionSerializer",
+          3,
+          3800160,
+          3801684
+        ],
+        [
+          105,
+          "VCCompileActionSerializer",
+          3,
+          3801684,
+          3802845
+        ],
+        [
+          106,
+          "VCCompileActionSerializer",
+          3,
+          3802845,
+          3803837
+        ],
+        [
+          107,
+          "VCCompileActionSerializer",
+          3,
+          3803837,
+          3804788
+        ],
+        [
+          108,
+          "VCCompileActionSerializer",
+          3,
+          3804788,
+          3805929
+        ],
+        [
+          109,
+          "VCCompileActionSerializer",
+          3,
+          3805929,
+          3806916
+        ],
+        [
+          110,
+          "VCCompileActionSerializer",
+          3,
+          3806916,
+          3807882
+        ],
+        [
+          111,
+          "VCCompileActionSerializer",
+          3,
+          3807882,
+          3809033
+        ],
+        [
+          112,
+          "VCCompileActionSerializer",
+          3,
+          3809033,
+          3810189
+        ],
+        [
+          113,
+          "VCCompileActionSerializer",
+          3,
+          3810189,
+          3811210
+        ],
+        [
+          114,
+          "VCCompileActionSerializer",
+          3,
+          3811210,
+          3812241
+        ],
+        [
+          115,
+          "VCCompileActionSerializer",
+          3,
+          3812241,
+          3813387
+        ],
+        [
+          116,
+          "VCCompileActionSerializer",
+          3,
+          3813387,
+          3814393
+        ],
+        [
+          117,
+          "VCCompileActionSerializer",
+          3,
+          3814393,
+          3815519
+        ],
+        [
+          118,
+          "VCCompileActionSerializer",
+          3,
+          3815519,
+          3816535
+        ],
+        [
+          119,
+          "VCCompileActionSerializer",
+          3,
+          3816535,
+          3817506
+        ],
+        [
+          120,
+          "VCCompileActionSerializer",
+          3,
+          3817506,
+          3818517
+        ],
+        [
+          121,
+          "VCCompileActionSerializer",
+          3,
+          3818517,
+          3819678
+        ],
+        [
+          122,
+          "VCCompileActionSerializer",
+          3,
+          3819678,
+          3820669
+        ],
+        [
+          123,
+          "VCCompileActionSerializer",
+          3,
+          3820669,
+          3821830
+        ],
+        [
+          124,
+          "VCCompileActionSerializer",
+          3,
+          3821830,
+          3822996
+        ],
+        [
+          125,
+          "VCCompileActionSerializer",
+          3,
+          3822996,
+          3823964
+        ],
+        [
+          126,
+          "VCCompileActionSerializer",
+          3,
+          3823964,
+          3825110
+        ],
+        [
+          127,
+          "VCCompileActionSerializer",
+          3,
+          3825110,
+          3826033
+        ],
+        [
+          128,
+          "VCCompileActionSerializer",
+          3,
+          3826033,
+          3827204
+        ],
+        [
+          129,
+          "VCCompileActionSerializer",
+          3,
+          3827204,
+          3828157
+        ],
+        [
+          130,
+          "VCCompileActionSerializer",
+          3,
+          3828157,
+          3829273
+        ],
+        [
+          131,
+          "VCCompileActionSerializer",
+          3,
+          3829273,
+          3830231
+        ],
+        [
+          132,
+          "VCCompileActionSerializer",
+          3,
+          3830231,
+          3831179
+        ],
+        [
+          133,
+          "VCCompileActionSerializer",
+          3,
+          3831179,
+          3832142
+        ],
+        [
+          134,
+          "VCCompileActionSerializer",
+          3,
+          3832142,
+          3833100
+        ],
+        [
+          135,
+          "VCCompileActionSerializer",
+          3,
+          3833100,
+          3834068
+        ],
+        [
+          136,
+          "VCCompileActionSerializer",
+          3,
+          3834068,
+          3835021
+        ],
+        [
+          137,
+          "VCCompileActionSerializer",
+          3,
+          3835021,
+          3835949
+        ],
+        [
+          138,
+          "VCCompileActionSerializer",
+          3,
+          3835949,
+          3836877
+        ],
+        [
+          139,
+          "VCCompileActionSerializer",
+          3,
+          3836877,
+          3837790
+        ],
+        [
+          140,
+          "VCCompileActionSerializer",
+          3,
+          3837790,
+          3838743
+        ],
+        [
+          141,
+          "VCCompileActionSerializer",
+          3,
+          3838743,
+          3839671
+        ],
+        [
+          142,
+          "VCCompileActionSerializer",
+          3,
+          3839671,
+          3840614
+        ],
+        [
+          143,
+          "VCCompileActionSerializer",
+          3,
+          3840614,
+          3841552
+        ],
+        [
+          144,
+          "VCCompileActionSerializer",
+          3,
+          3841552,
+          3842535
+        ],
+        [
+          145,
+          "VCCompileActionSerializer",
+          3,
+          3842535,
+          3843473
+        ],
+        [
+          146,
+          "VCCompileActionSerializer",
+          3,
+          3843473,
+          3844421
+        ],
+        [
+          147,
+          "VCCompileActionSerializer",
+          3,
+          3844421,
+          3845379
+        ],
+        [
+          148,
+          "VCCompileActionSerializer",
+          3,
+          3845379,
+          3846322
+        ],
+        [
+          149,
+          "VCCompileActionSerializer",
+          3,
+          3846322,
+          3847270
+        ],
+        [
+          150,
+          "VCCompileActionSerializer",
+          3,
+          3847270,
+          3848213
+        ],
+        [
+          151,
+          "VCCompileActionSerializer",
+          3,
+          3848213,
+          3849141
+        ],
+        [
+          152,
+          "VCCompileActionSerializer",
+          3,
+          3849141,
+          3850079
+        ],
+        [
+          153,
+          "VCCompileActionSerializer",
+          3,
+          3850079,
+          3851037
+        ],
+        [
+          154,
+          "VCCompileActionSerializer",
+          3,
+          3851037,
+          3852000
+        ],
+        [
+          155,
+          "VCCompileActionSerializer",
+          3,
+          3852000,
+          3852983
+        ],
+        [
+          156,
+          "VCCompileActionSerializer",
+          3,
+          3852983,
+          3853956
+        ],
+        [
+          157,
+          "VCCompileActionSerializer",
+          3,
+          3853956,
+          3854934
+        ],
+        [
+          158,
+          "VCCompileActionSerializer",
+          3,
+          3854934,
+          3855897
+        ],
+        [
+          159,
+          "VCCompileActionSerializer",
+          3,
+          3855897,
+          3856840
+        ],
+        [
+          160,
+          "VCCompileActionSerializer",
+          3,
+          3856840,
+          3857782
+        ],
+        [
+          161,
+          "VCCompileActionSerializer",
+          3,
+          3857782,
+          3858759
+        ],
+        [
+          162,
+          "VCCompileActionSerializer",
+          3,
+          3858759,
+          3859681
+        ],
+        [
+          163,
+          "VCCompileActionSerializer",
+          3,
+          3859681,
+          3860628
+        ],
+        [
+          164,
+          "VCCompileActionSerializer",
+          3,
+          3860628,
+          3861545
+        ],
+        [
+          165,
+          "VCCompileActionSerializer",
+          3,
+          3861545,
+          3862493
+        ],
+        [
+          166,
+          "VCCompileActionSerializer",
+          3,
+          3862493,
+          3863421
+        ],
+        [
+          167,
+          "VCCompileActionSerializer",
+          3,
+          3863421,
+          3864394
+        ],
+        [
+          168,
+          "VCCompileActionSerializer",
+          3,
+          3864394,
+          3865337
+        ],
+        [
+          169,
+          "VCCompileActionSerializer",
+          3,
+          3865337,
+          3866227
+        ],
+        [
+          170,
+          "VCCompileActionSerializer",
+          3,
+          3866227,
+          3867147
+        ],
+        [
+          171,
+          "VCCompileActionSerializer",
+          3,
+          3867147,
+          3868047
+        ],
+        [
+          172,
+          "VCCompileActionSerializer",
+          3,
+          3868047,
+          3868977
+        ],
+        [
+          173,
+          "VCCompileActionSerializer",
+          3,
+          3868977,
+          3869872
+        ],
+        [
+          174,
+          "VCCompileActionSerializer",
+          3,
+          3869872,
+          3870757
+        ],
+        [
+          175,
+          "VCCompileActionSerializer",
+          3,
+          3870757,
+          3871672
+        ],
+        [
+          176,
+          "VCCompileActionSerializer",
+          3,
+          3871672,
+          3872647
+        ],
+        [
+          177,
+          "VCCompileActionSerializer",
+          3,
+          3872647,
+          3873542
+        ],
+        [
+          178,
+          "VCCompileActionSerializer",
+          3,
+          3873542,
+          3874502
+        ],
+        [
+          179,
+          "VCCompileActionSerializer",
+          3,
+          3874502,
+          3875417
+        ],
+        [
+          180,
+          "VCCompileActionSerializer",
+          3,
+          3875417,
+          3876292
+        ],
+        [
+          181,
+          "VCCompileActionSerializer",
+          3,
+          3876292,
+          3877217
+        ],
+        [
+          182,
+          "VCCompileActionSerializer",
+          3,
+          3877217,
+          3878152
+        ],
+        [
+          183,
+          "VCCompileActionSerializer",
+          3,
+          3878152,
+          3879117
+        ],
+        [
+          184,
+          "VCCompileActionSerializer",
+          3,
+          3879117,
+          3880042
+        ],
+        [
+          185,
+          "VCCompileActionSerializer",
+          3,
+          3880042,
+          3880922
+        ],
+        [
+          186,
+          "VCCompileActionSerializer",
+          3,
+          3880922,
+          3881862
+        ],
+        [
+          187,
+          "VCCompileActionSerializer",
+          3,
+          3881862,
+          3882767
+        ],
+        [
+          188,
+          "VCCompileActionSerializer",
+          3,
+          3882767,
+          3883692
+        ],
+        [
+          189,
+          "VCCompileActionSerializer",
+          3,
+          3883692,
+          3884582
+        ],
+        [
+          190,
+          "VCCompileActionSerializer",
+          3,
+          3884582,
+          3885487
+        ],
+        [
+          191,
+          "VCCompileActionSerializer",
+          3,
+          3885487,
+          3886422
+        ],
+        [
+          192,
+          "VCCompileActionSerializer",
+          3,
+          3886422,
+          3887367
+        ],
+        [
+          193,
+          "VCCompileActionSerializer",
+          3,
+          3887367,
+          3888312
+        ],
+        [
+          194,
+          "VCCompileActionSerializer",
+          3,
+          3888312,
+          3889240
+        ],
+        [
+          195,
+          "VCCompileActionSerializer",
+          3,
+          3889240,
+          3890188
+        ],
+        [
+          196,
+          "VCCompileActionSerializer",
+          3,
+          3890188,
+          3891156
+        ],
+        [
+          197,
+          "VCCompileActionSerializer",
+          3,
+          3891156,
+          3892104
+        ],
+        [
+          198,
+          "VCCompileActionSerializer",
+          3,
+          3892104,
+          3893047
+        ],
+        [
+          199,
+          "VCCompileActionSerializer",
+          3,
+          3893047,
+          3893975
+        ],
+        [
+          200,
+          "VCCompileActionSerializer",
+          3,
+          3893975,
+          3894888
+        ],
+        [
+          201,
+          "VCCompileActionSerializer",
+          3,
+          3894888,
+          3895831
+        ],
+        [
+          202,
+          "VCCompileActionSerializer",
+          3,
+          3895831,
+          3896814
+        ],
+        [
+          203,
+          "VCCompileActionSerializer",
+          3,
+          3896814,
+          3897747
+        ],
+        [
+          204,
+          "VCCompileActionSerializer",
+          3,
+          3897747,
+          3898660
+        ],
+        [
+          205,
+          "VCCompileActionSerializer",
+          3,
+          3898660,
+          3899623
+        ],
+        [
+          206,
+          "VCCompileActionSerializer",
+          3,
+          3899623,
+          3900611
+        ],
+        [
+          207,
+          "VCCompileActionSerializer",
+          3,
+          3900611,
+          3901544
+        ],
+        [
+          208,
+          "VCCompileActionSerializer",
+          3,
+          3901544,
+          3902507
+        ],
+        [
+          209,
+          "VCCompileActionSerializer",
+          3,
+          3902507,
+          3903470
+        ],
+        [
+          210,
+          "VCCompileActionSerializer",
+          3,
+          3903470,
+          3904378
+        ],
+        [
+          211,
+          "VCCompileActionSerializer",
+          3,
+          3904378,
+          3905326
+        ],
+        [
+          212,
+          "VCCompileActionSerializer",
+          3,
+          3905326,
+          3906269
+        ],
+        [
+          213,
+          "VCCompileActionSerializer",
+          3,
+          3906269,
+          3907212
+        ],
+        [
+          214,
+          "VCCompileActionSerializer",
+          3,
+          3907212,
+          3908132
+        ],
+        [
+          215,
+          "VCCompileActionSerializer",
+          3,
+          3908132,
+          3909152
+        ],
+        [
+          216,
+          "VCCompileActionSerializer",
+          3,
+          3909152,
+          3910132
+        ],
+        [
+          217,
+          "VCCompileActionSerializer",
+          3,
+          3910132,
+          3911027
+        ],
+        [
+          218,
+          "VCCompileActionSerializer",
+          3,
+          3911027,
+          3911927
+        ],
+        [
+          219,
+          "VCCompileActionSerializer",
+          3,
+          3911927,
+          3912852
+        ],
+        [
+          220,
+          "VCCompileActionSerializer",
+          3,
+          3912852,
+          3913757
+        ],
+        [
+          221,
+          "VCCompileActionSerializer",
+          3,
+          3913757,
+          3914692
+        ],
+        [
+          222,
+          "VCCompileActionSerializer",
+          3,
+          3914692,
+          3915662
+        ],
+        [
+          223,
+          "VCCompileActionSerializer",
+          3,
+          3915662,
+          3916597
+        ],
+        [
+          224,
+          "VCCompileActionSerializer",
+          3,
+          3916597,
+          3917542
+        ],
+        [
+          225,
+          "VCCompileActionSerializer",
+          3,
+          3917542,
+          3918527
+        ],
+        [
+          226,
+          "VCCompileActionSerializer",
+          3,
+          3918527,
+          3919472
+        ],
+        [
+          227,
+          "VCCompileActionSerializer",
+          3,
+          3919472,
+          3920389
+        ],
+        [
+          228,
+          "VCCompileActionSerializer",
+          3,
+          3920389,
+          3921326
+        ],
+        [
+          229,
+          "VCCompileActionSerializer",
+          3,
+          3921326,
+          3922275
+        ],
+        [
+          230,
+          "VCCompileActionSerializer",
+          3,
+          3922275,
+          3923184
+        ],
+        [
+          231,
+          "VCCompileActionSerializer",
+          3,
+          3923184,
+          3924108
+        ],
+        [
+          232,
+          "VCCompileActionSerializer",
+          3,
+          3924108,
+          3925032
+        ],
+        [
+          233,
+          "VCCompileActionSerializer",
+          3,
+          3925032,
+          3925956
+        ],
+        [
+          234,
+          "DefaultActionSerializer",
+          3,
+          3925956,
+          3930077
+        ],
+        [
+          235,
+          "DefaultActionSerializer",
+          3,
+          3930077,
+          3933712
+        ],
+        [
+          236,
+          "DefaultActionSerializer",
+          3,
+          3933712,
+          3937258
+        ],
+        [
+          237,
+          "DefaultActionSerializer",
+          3,
+          3937258,
+          3940938
+        ],
+        [
+          238,
+          "DefaultActionSerializer",
+          3,
+          3940938,
+          3944569
+        ],
+        [
+          239,
+          "DefaultActionSerializer",
+          3,
+          3944569,
+          3948169
+        ],
+        [
+          240,
+          "DefaultActionSerializer",
+          3,
+          3948169,
+          3951759
+        ],
+        [
+          241,
+          "DefaultActionSerializer",
+          3,
+          3951759,
+          3955463
+        ],
+        [
+          242,
+          "DefaultActionSerializer",
+          3,
+          3955463,
+          3959119
+        ],
+        [
+          243,
+          "DefaultActionSerializer",
+          6,
+          3959119,
+          3960979
+        ],
+        [
+          244,
+          "DefaultActionSerializer",
+          6,
+          3960979,
+          3963101
+        ],
+        [
+          245,
+          "DefaultActionSerializer",
+          6,
+          3963101,
+          3965825
+        ],
+        [
+          246,
+          "DefaultActionSerializer",
+          6,
+          3965825,
+          3967456
+        ],
+        [
+          247,
+          "DefaultActionSerializer",
+          6,
+          3967456,
+          3969518
+        ],
+        [
+          248,
+          "DefaultActionSerializer",
+          6,
+          3969518,
+          3976312
+        ],
+        [
+          249,
+          "DefaultActionSerializer",
+          6,
+          3976312,
+          3980288
+        ],
+        [
+          250,
+          "DefaultActionSerializer",
+          6,
+          3980288,
+          3986780
+        ],
+        [
+          251,
+          "DefaultActionSerializer",
+          6,
+          3986780,
+          4005459
+        ],
+        [
+          252,
+          "DefaultActionSerializer",
+          6,
+          4005459,
+          4010529
+        ],
+        [
+          253,
+          "DefaultActionSerializer",
+          6,
+          4010529,
+          4014195
+        ],
+        [
+          254,
+          "DefaultActionSerializer",
+          6,
+          4014195,
+          4018154
+        ],
+        [
+          255,
+          "DefaultActionSerializer",
+          6,
+          4018154,
+          4027516
+        ],
+        [
+          256,
+          "DefaultActionSerializer",
+          6,
+          4027516,
+          4033379
+        ],
+        [
+          257,
+          "DefaultActionSerializer",
+          6,
+          4033379,
+          4041198
+        ],
+        [
+          258,
+          "DefaultActionSerializer",
+          6,
+          4041198,
+          4049098
+        ],
+        [
+          259,
+          "DefaultActionSerializer",
+          6,
+          4049098,
+          4059482
+        ],
+        [
+          260,
+          "DefaultActionSerializer",
+          6,
+          4059482,
+          4086599
+        ],
+        [
+          261,
+          "DefaultActionSerializer",
+          7,
+          4086599,
+          4088106
+        ]
+      ],
+      "products": [
+        {
+          "i": 1,
+          "kind": "Compile",
+          "label": "AST_PWGv3.cpp",
+          "record": 59,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\AST_PWGv3.cpp.obj",
+          "bytes": 480434,
+          "sha": "5b028194e127583995b2f0bf215d3ed72d0edfe4f6730d89ec89c95156d0de1a"
+        },
+        {
+          "i": 2,
+          "kind": "Compile",
+          "label": "GP020HybridPendulumPresentation.cpp",
+          "record": 79,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\GP020HybridPendulumPresentation.cpp.obj",
+          "bytes": 1248706,
+          "sha": "5ade9ffc8c18853858934717e62ccb13d3c3c0582f5bf8873ea3418dd6694bbc",
+          "objectReceipt": true,
+          "rspReceipt": "a833758754c345537c1a84ef4a46fefa1bf79b194c74133b1d8fafa0cef2ee6c"
+        },
+        {
+          "i": 3,
+          "kind": "Compile",
+          "label": "Module.AST_PWGv3.cpp",
+          "record": 52,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\Module.AST_PWGv3.cpp.obj",
+          "bytes": 3313926,
+          "sha": "581418fd1c4b6c26f72033db6b417e4b26a43eaeb95fa134e50fd0fba28a9444"
+        },
+        {
+          "i": 4,
+          "kind": "Compile",
+          "label": "J3D8ComposedCompileProbe.cpp",
+          "record": 82,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\J3D8ComposedCompileProbe.cpp.obj",
+          "bytes": 7603488,
+          "sha": "00ba2e419fea1b20fa227bca318afef622bb7eea8cbfef866dc1cc38050dc466",
+          "objectReceipt": true,
+          "rspReceipt": "c453b1500547588136db321641c4903a107d4373eb996911f5a6df3b43f2e660"
+        },
+        {
+          "i": 5,
+          "kind": "Compile",
+          "label": "PWGv3D2Runtime.cpp",
+          "record": 67,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D2Runtime.cpp.obj",
+          "bytes": 4553027,
+          "sha": "35ddb114f1e1f38509e0b63998b6a6b90ff884764e2cac4b392c9d80f799979a"
+        },
+        {
+          "i": 6,
+          "kind": "Compile",
+          "label": "PWGv3D4SPTraceSubsystem.cpp",
+          "record": 72,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3D4SPTraceSubsystem.cpp.obj",
+          "bytes": 2811599,
+          "sha": "629e53f7aa9c49ece2991bff4dcfaab657f8bd8d8673c75bc5808558d0760389"
+        },
+        {
+          "i": 7,
+          "kind": "Compile",
+          "label": "PWGv3FixtureBlock.cpp",
+          "record": 86,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3FixtureBlock.cpp.obj",
+          "bytes": 839487,
+          "sha": "a198fe6fbef97078f973fb275900d7a43dfbda66b255b826db5f2648e46235f6"
+        },
+        {
+          "i": 8,
+          "kind": "Compile",
+          "label": "PWGv3J1RenderUE.cpp",
+          "record": 101,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3J1RenderUE.cpp.obj",
+          "bytes": 2441784,
+          "sha": "2a5f5fa9b9acec363c6386f8fa6affe1c860a081289e891037f93f88777da2ad"
+        },
+        {
+          "i": 9,
+          "kind": "Compile",
+          "label": "PWGv3DynamicPlayground.cpp",
+          "record": 75,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3DynamicPlayground.cpp.obj",
+          "bytes": 16180266,
+          "sha": "28838613b6b2a9f93e378e9fed1fae6d0c38cff7fe05060aacc23c51526e3ead",
+          "objectReceipt": true,
+          "rspReceipt": "46335c8a075746251130255a1da1cd4907b5aa65cd26fb6888d87a77e01bdcc8"
+        },
+        {
+          "i": 10,
+          "kind": "Compile",
+          "label": "PWGv3PlanarMode.cpp",
+          "record": 77,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3PlanarMode.cpp.obj",
+          "bytes": 5444233,
+          "sha": "1d22fe1baf809d4a9abca1ed09ccf5fea8d4429ad364d413c477b199ed9d4d66",
+          "objectReceipt": true,
+          "rspReceipt": "d2303e7b9a5e7ff93f5fb7f5337987126206e47c53d93b7b34f0934bcd68edcc"
+        },
+        {
+          "i": 11,
+          "kind": "Compile",
+          "label": "PWGv3SandboxPanelHUD.cpp",
+          "record": 90,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelHUD.cpp.obj",
+          "bytes": 1630378,
+          "sha": "4dbfde4e5509fa6d461e262331f7507dd13afc20521aa5be52f6b52bf5cfb155"
+        },
+        {
+          "i": 12,
+          "kind": "Compile",
+          "label": "PWGv3SandboxGameMode.cpp",
+          "record": 64,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxGameMode.cpp.obj",
+          "bytes": 7931332,
+          "sha": "2cb7b8a2a2742e56d006e00dc9c4c3500409aca3d1fac4a43a543fb19f719c68",
+          "objectReceipt": true,
+          "rspReceipt": "955767079afeee363b937d0c02bd7ea16e4c2f1f1fb9ab102ff15de4e480fc77"
+        },
+        {
+          "i": 13,
+          "kind": "Compile",
+          "label": "PWGv3SandboxPanelObservation.cpp",
+          "record": 93,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelObservation.cpp.obj",
+          "bytes": 2764618,
+          "sha": "face443150e786d3a6df0faca055df712284a81e64a056f25ff7dc513ed122c9"
+        },
+        {
+          "i": 14,
+          "kind": "Compile",
+          "label": "PWGv3SandboxPanelService.cpp",
+          "record": 97,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPanelService.cpp.obj",
+          "bytes": 3126645,
+          "sha": "d997fab7af587004e8397f67c328c1c188a3abaded37c24fb626d12ee3bb3918"
+        },
+        {
+          "i": 15,
+          "kind": "Compile",
+          "label": "PWGv3SandboxPersistence.cpp",
+          "record": 68,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3SandboxPersistence.cpp.obj",
+          "bytes": 2812052,
+          "sha": "a650f0647dd6a4a87aab47e1a126c4bfe38bb7c177e2b1059735011a6649a144"
+        },
+        {
+          "i": 16,
+          "kind": "Compile",
+          "label": "PWGv3TerrainA3GameMode.cpp",
+          "record": 106,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainA3GameMode.cpp.obj",
+          "bytes": 2501758,
+          "sha": "a697f3ce739de37625fdb2f48704169797bda04f8d3f38769f7ebe1f4b0c542b"
+        },
+        {
+          "i": 17,
+          "kind": "Compile",
+          "label": "PWGv3TerrainPreviewA2.cpp",
+          "record": 109,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\PWGv3TerrainPreviewA2.cpp.obj",
+          "bytes": 1469890,
+          "sha": "aca6adedafb81149a3825246b3040d28f4b444c92213075cc2759e23fbe16392"
+        },
+        {
+          "i": 18,
+          "kind": "Link",
+          "label": "UnrealEditor-AST_PWGv3.lib",
+          "record": 249,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.lib",
+          "bytes": 125002,
+          "sha": "081479b9d0910c641bd662d679b78ecdbbd389c81484f3a335d4115540392639"
+        },
+        {
+          "i": 19,
+          "kind": "Link",
+          "label": "UnrealEditor-AST_PWGv3.dll",
+          "record": 257,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll",
+          "bytes": 2820096,
+          "sha": "f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7"
+        },
+        {
+          "i": 20,
+          "kind": "WriteMetadata",
+          "label": "AST_V1_18Editor.target",
+          "record": 261,
+          "product": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Binaries\\Win64\\AST_V1_18Editor.target",
+          "bytes": 971238,
+          "sha": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694"
+        }
+      ]
+    },
+    "sourceAudit": {
+      "pid": 1040,
+      "exit": 0,
+      "source": "2643baa7c19a470693897587b06e9df663c76054",
+      "manifest": "7a5af847762faad77d2b5ac12fb2bda79322c840",
+      "stage": 83,
+      "retained": 83,
+      "candidateManifest": "7e5605afde2a469caf1bd39edc2be751a26ab88cf6a97d707a0f8a38a13f48c9",
+      "receipt": "3e0de07c74ee7a1f2fb6e8b207d712586813254dd7a34393c8a3acbe9883da74",
+      "uhtFiles": {
+        "PWGv3J3Transport.gen.cpp": "79c0a07326a3f4811a6285d95bb04f7464d79790806e1deee92d22e67c3b1633",
+        "PWGv3SandboxGameMode.gen.cpp": "410f326872a0c607bbd827ecb274a286d915bdbd956dc94f229cd6a8d9e20510"
+      },
+      "uhtSymbols": {
+        "FPWGv3J3AttachedOffer": [
+          "PWGv3J3Transport.gen.cpp",
+          "PWGv3SandboxGameMode.gen.cpp"
+        ],
+        "ClientJ3AttachedAdmission": [
+          "PWGv3SandboxGameMode.gen.cpp"
+        ],
+        "ServerJ3AttachedReady": [
+          "PWGv3SandboxGameMode.gen.cpp"
+        ]
+      },
+      "uhtManifest": "c3e71d222099d43a622b050970e133d7ff530c3e7a576dfb7b20694a11cd477c",
+      "moduleMetadata": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "buildId": "55116800",
+      "successLog": true
+    },
+    "codePins": [
+      {
+        "path": "Tools/GP-020/D/J3H03BuildReview/decode_b041.py",
+        "gitBlob": "e0808b6e0ddac07b3054d6d4fd5f7bf82ed41a85"
+      },
+      {
+        "path": "Tools/GP-020/D/J3H03BuildReview/verify_b041_source.py",
+        "gitBlob": "0b5f9ee520f261a63223cea3f1d2cc437eeb6e39"
+      }
+    ],
+    "verification": {
+      "same42SectionByteSpans": true,
+      "sectionCountRepresentationException": "UHT settings: A scalar tuple null count; B fixed three fields reports 3; both exact identical bytes",
+      "contiguous262ActionSpans": true,
+      "actionTypeCountsMatch": true,
+      "typedReferenceDefinitionCountsMatch": true,
+      "oldGuardReplayZero": true,
+      "projectionGuardMatches": true,
+      "twentyUniqueLoggedActionsAndProducts": true,
+      "topPathLengthsIndependentlyRecomputedJS": true
+    }
+  },
+  "rootProjection": {
+    "old": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18",
+    "proposed": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\H03B\\P",
+    "oldLength": 36,
+    "newLength": 70,
+    "delta": 34,
+    "maxArchiveSubset": 233,
+    "nominalMargin259": 26,
+    "remainingBelow239": 6,
+    "globalLmax": null
+  },
+  "history": {
+    "buildArgsSHA256": "bfb590bd264d7ddda5171995fb16fb48592cd06f6ee038212913d89bb4595d16",
+    "buildLogSHA256": "bfd1f5ec46daa8f4f91d471237a279cec17af7f95f89bd095750d223781d839d",
+    "receiptSHA256": "3e0de07c74ee7a1f2fb6e8b207d712586813254dd7a34393c8a3acbe9883da74",
+    "source": "2643baa7c19a470693897587b06e9df663c76054",
+    "fullCommandAttestation": "NOT_ESTABLISHED: AdditionalArguments serialized count0; historical argv/log/receipt and source/product/timestamps corroborate scope, not full execution-command transcript of all graph records"
+  },
+  "remaining": [
+    "exact historical command/config/working-set provenance beyond scoped corroboration; archived AdditionalArguments empty, no complete per-action execution-command transcript",
+    "private full input/rules/dependencies/working-set closure and new four-delta/module-only graph equivalence",
+    "all outside-graph/relative/bare/implicit generated path and external write/cache/temp/log/Trace.uba closure"
+  ],
+  "B0": "B0_PATH_BUDGET_BLOCKED",
+  "B1": "NOT_RUN",
+  "queue": "NOT_REGISTERED",
+  "H04": "UNCHANGED",
+  "visual": "VISUAL_NOT_RUN_VISUAL_TIMING_UNCONFIRMED"
+}
