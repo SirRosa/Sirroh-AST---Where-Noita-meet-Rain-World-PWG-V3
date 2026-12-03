@@ -1,0 +1,46 @@
+name: GP-030-C DEC-021 independent resolver review
+on:
+  push:
+    branches: [work/gp-030-c-traversal]
+    paths:
+      - '.github/workflows/gp-030-c-resolver-review.yml'
+      - 'Tools/GP-030/ResolverReview/**'
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: c
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 63d7750d2a00687200dd8ebdb2ddb1406d7e359e
+          path: d10
+          persist-credentials: false
+          sparse-checkout: |
+            Plugins/AST_PWGv3/Source/AST_PWGv3
+            Tools/GP-020/D/J3Followthrough
+            Tools/GP-020/D/J3ClientFeatureResolver
+      - name: Pin and generate exact CP112 overlay in disposable checkout
+        shell: bash
+        run: |
+          git -C c rev-parse HEAD
+          git -C d10 rev-parse HEAD
+          test "$(git -C d10 rev-parse HEAD)" = "63d7750d2a00687200dd8ebdb2ddb1406d7e359e"
+          git -C d10 diff --exit-code
+          cd d10
+          test "$(git hash-object --no-filters Tools/GP-020/D/J3ClientFeatureResolver/prepare.py)" = "dc546a7edb96b3479c15b8e941705f93fa26c67a"
+          python Tools/GP-020/D/J3ClientFeatureResolver/prepare.py
+          git diff --name-only
+      - name: Configure changed-risk review
+        run: cmake -S c/Tools/GP-030/ResolverReview -B build-review "-DD10_ROOT=${{ github.workspace }}/d10" -DCMAKE_BUILD_TYPE=Release -DPWG_SANITIZE=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+      - run: cmake --build build-review --config Release --parallel 2
+      - run: ctest --test-dir build-review -C Release -R "^c_resolver_review$" --output-on-failure -V
