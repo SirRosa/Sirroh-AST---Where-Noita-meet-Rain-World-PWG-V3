@@ -70,6 +70,8 @@ def plan(s,role,origin):
         return "READY",0
     if s[role].x<lo:return "ABORT",0 # never chase overshoot across player
     return "A",min(.30,max(.10,(s[role].x-hi)/375))
+def observed_progress(s,role,previous_x):
+    return s[role].x<previous_x-1
 def plain(s):
     return {**s,"host":vars(s["host"]),"client":vars(s["client"])}
 def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,post,record):
@@ -89,7 +91,7 @@ def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,
         need(n["epoch"]==ep and n["own_id"]==clock["own_id"],"NP owner or epoch changed")
         need(v["state"]["capsule_radius_cm"]==30 and v["state"]["capsule_half_height_cm"]==86,"shape changed")
         return n
-    def fresh(after,origin=None,seconds=5):
+    def fresh(after,origin=None,seconds=5,progress=None):
         end=time.monotonic()+seconds
         while time.monotonic()<end:
             guard()
@@ -99,7 +101,9 @@ def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,
             if hn and cn:
                 s=common_snapshot(native_log(h),ep,pidH,pidC)
                 if s and s["frame"]>after and abs(s["frame"]-hn["seed_frame"])<=30 and abs(s["frame"]-cn["seed_frame"])<=30:
-                    if neutral_geometry(s,s["body"][3] if origin is None else origin):
+                    if (H["state"].get("grounded") is True and C["state"].get("grounded") is True and
+                        neutral_geometry(s,s["body"][3] if origin is None else origin) and
+                        (progress is None or observed_progress(s,*progress))):
                         same=True
                         for role,v in (("host",H),("client",C)):
                             p=v["state"]["position_cm"];a=s[role]
@@ -135,10 +139,9 @@ def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,
                     if valid(role,v) is None:return True # release promptly
                     return v["seq"]>previous["seq"] and v["state"]["position_cm"]["x"]<=hi
                 post(q,action,duration,stop=stop)
-                s,H,C=fresh(current["frame"],origin)
+                s,H,C=fresh(current["frame"],origin,progress=(role,current[role].x))
                 no_unintended(s)
                 events.append({"phase":role+"_move","key":action,"hold_limit_s":duration,"authority":plain(s),"host":H,"client":C});save()
-                need(s[role].x<current[role].x-1,"no measured approach progress")
                 current=s
             else:raise RuntimeError("CP109 route action budget exhausted")
         need(plan(current,"host",origin)[0]=="READY" and plan(current,"client",origin)[0]=="READY","takeoff not reached")
@@ -158,9 +161,18 @@ def run_route(*,h,c,pidH,pidC,hc,cc,ep,OUT,guard,state,full,ng_clock,native_log,
         hits=positive_pairs(rawH,ep,before+1,after["frame"],cc["own_id"],{11,12})
         hr,cr=rows(rawH,ep,pidC,3),rows(rawC,ep,pidC,2)
         matched=[f for f in sorted(hr.keys()&cr.keys()) if before<f<=after["frame"] and hr[f].native==cr[f].native]
+        # Body markers have no explicit resim flag. Preserve those samples
+        # separately from exact paired forward commit evidence.
+        body=[(int(f),tuple(map(float,v))) for e,f,*v in BODY.findall(rawH) if int(e)==ep and before<int(f)<=after["frame"]]
+        motion=max((math.dist(v[3:5],current["body"][3:5]) for _,v in body),default=0)
+        rise=max((p.z-current["client"].z for f,p in hr.items() if before<f<=after["frame"]),default=0)
+        errors=[math.dist((hr[f].x,hr[f].y,hr[f].z),(cr[f].x,cr[f].y,cr[f].z)) for f in matched]
         events.append({"phase":"jump_observations","start_frame":before,"end_frame":after["frame"],"hits":hits,
-                       "matched_forward_frames":matched,"authority_after":plain(after)})
+                       "matched_forward_frames":matched,"forward_position_errors_cm":errors,
+                       "body_samples":body,"body_motion_cm":motion,"client_rise_cm":rise,"authority_after":plain(after)})
         save()
-        record("H03_CP109_CONTACT_OBSERVATIONS",True,client_hits=len(hits),forward_frames=len(matched),
-               scope="actual observations only; Tester independently reviews contact, mechanism response and prediction")
+        observed=bool(hits) and len(matched)>=10 and motion>.1 and rise>10
+        record("H03_CP109_CONTACT_OBSERVATIONS",observed,client_hits=len(hits),forward_frames=len(matched),
+               body_motion_cm=motion,client_rise_cm=rise,
+               scope="changed-risk contact/forward observation gate only; Tester independently reviews physical response and prediction")
     finally:save()

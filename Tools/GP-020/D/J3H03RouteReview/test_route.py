@@ -39,6 +39,11 @@ class Route(unittest.TestCase):
         self.assertEqual([x["frame"] for x in positive_pairs(s,1,100,103,2,{11,12})],[101])
     def test_divergent_duplicate(self):
         with self.assertRaises(RuntimeError):common_snapshot(raw()+"\n"+row(257,3,600,100,-241),1,256,257)
+    def test_delayed_progress(self):
+        self.assertFalse(observed_progress(snap(-440,-240),"host",-440))
+        self.assertFalse(observed_progress(snap(-440,-240),"client",-240))
+        self.assertTrue(observed_progress(snap(-442,-240),"host",-440))
+        self.assertTrue(observed_progress(snap(-880,-570),"client",-240))
     def test_patch_scope(self):
         s='def mp():\n    # These are genuine native tx1 viewport images.\n    client=act(c,pidC,cc,"client")\n    close(c)\n    close(h)\n\nguard();protected();require(w.shared_digest(DLL)==a.dll_sha)\n'
         out=transform(s)
