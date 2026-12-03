@@ -1,0 +1,57 @@
+name: J3 CP113 exact diagnostic source package
+on:
+  push:
+    branches: [work/gp-030-gp020-f23]
+    paths:
+      - 'Tools/GP-020/D/J3H03JumpPackage/**'
+      - 'Docs/Stages/GP-020/Tasks/GP-020-D/J3-D10-CP113-H03JumpTraceManifest.json'
+      - '.github/workflows/j3-h03-jump-package.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: actions/checkout@v4
+        with:
+          ref: cb7df576d8b9809bec6d71e26319932f9fdc0afc
+          path: r07-diag-src
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c97c3803a58c22d900bfd9595b89739485518c3
+          path: h-input
+          sparse-checkout: Tools/GP-020/D/HybridPendulum
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 29082839da672ab011b15d704e56eaeb4b4a712b
+          path: rig-input
+          sparse-checkout: Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3
+          persist-credentials: false
+      - run: python Tools/GP-020/D/J3H03JumpPackage/prepare_package.py --source r07-diag-src --h-input h-input --rig-input rig-input --output cp113-out
+      - run: python -m unittest discover -s Tools/GP-020/D/J3H03JumpPackage -p test_package.py -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CP113-H03-source-${{ matrix.os }}
+          path: |
+            cp113-out/Stage
+            cp113-out/manifest.json
+            cp113-out/source-pins.json
+            cp113-out/package-pins.json
+            cp113-out/h03_route.py
+            cp113-out/prepare_launcher.py
+            cp113-out/review.py
+            cp113-out/test_trace.py
+          if-no-files-found: error
+          retention-days: 7
