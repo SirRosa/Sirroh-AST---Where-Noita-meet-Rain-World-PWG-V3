@@ -36,7 +36,10 @@ def main():
     gen=out/"generated"
     require((gen/"CP114IndependentOracle.h").read_bytes()==("// Exact C DEC-021 oracle functions, test only.\n"+oracle).encode(),"oracle mismatch")
     (gen/"CConsumerAdapter.h").write_bytes(adapter.encode())
-    for name in ("fixture.h","J3AttachedFixture32.h","J3FixedProfile32.h","CP114IndependentOracle.h","CConsumerAdapter.h"):
+    for name in ("fixture.h","CP114IndependentOracle.h","CConsumerAdapter.h"):
         print("DEC022_TEST_INPUT",name,blob((gen/name).read_bytes()))
+    for name in ("J3AttachedFixture32.h","J3FixedProfile32.h"):
+        row=next(x for x in rows if x["path"].endswith("/"+name))
+        print("DEC022_TEST_INPUT",name,blob((d10/row["path"]).read_bytes()))
     print("DEC022_MANIFEST 83/83 exact bytes; delta=3 unchanged=80; Query/adapter/oracle pinned")
 if __name__=="__main__":main()
