@@ -1,0 +1,127 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T13:55:14.167023+01:00",
+  "exit": 0,
+  "failure": null,
+  "candidateManifestSHA256": "e7108dfe99b765863e0572beebd7500bc094302389c823ce5f4ecea5dc555654",
+  "runtime": {
+    "status": "MARKER_OBSERVED",
+    "run": "20261204-RIG-CP45-54474167",
+    "F9": 1,
+    "exit": 0,
+    "pid": 22200,
+    "witnessEnd": "GP020_RIG_WITNESS27_END stamp=117,1,1,14,256,2,14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 mesh=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox ref=CAPTURED_COM_WORLD_XZ_ZERO asset_ref=COMPONENT_REST_NOT_PHYSICS_BIND bodies=23 joints=22 gt=22 pt=0 priority=3 started=0 rollback=0 fatal=0 before_hash=0000000000000000 after_hash=0000000000000000 admission=0 get_up=NOT_RUN",
+    "processDrain": {
+      "status": "CLEAR",
+      "relatedSeen": []
+    },
+    "elapsedSeconds": 93.578,
+    "timing": {
+      "map_load": {
+        "utc": "2026-12-04T13:54:39.537130+01:00",
+        "elapsed": 64.344,
+        "line": "[2026.12.04-12.54.39:232][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player"
+      },
+      "game_mode": {
+        "utc": "2026-12-04T13:54:39.538131+01:00",
+        "elapsed": 64.344,
+        "line": "[2026.12.04-12.54.39:425][  0]LogLoad: Game class is 'PWGv3SandboxGameMode'"
+      },
+      "physical_probe": {
+        "utc": "2026-12-04T13:54:40.782019+01:00",
+        "elapsed": 65.594,
+        "line": "[2026.12.04-12.54.40:621][  0]LogPWGv3Sandbox: Display: PWGv3_PHYSICAL_PROBE ok=1 bytes=2157 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261204-RIG-CP45-54474167/GP-010-B/roles/standalone/1/Saved/SaveGames/PWGv3CProbe_E9E26E1F4826B774EAA90AA4E01C501C.sav"
+      },
+      "gate_open": {
+        "utc": "2026-12-04T13:54:40.783020+01:00",
+        "elapsed": 65.594,
+        "line": "[2026.12.04-12.54.40:650][  0]LogPWGv3Sandbox: Display: PWGv3_GATE_OPEN saved=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261204-RIG-CP45-54474167/GP-010-B/roles/standalone/1/Saved map=L_PWGv3_Sandbox pawn=BP_SirrohCharacter_C"
+      },
+      "possess": {
+        "utc": "2026-12-04T13:54:40.962054+01:00",
+        "elapsed": 65.781,
+        "line": "[2026.12.04-12.54.40:705][  0]LogPWGv3Sandbox: Display: PWGv3_POSSESS pawn=BP_SirrohCharacter_C_0 authority=1"
+      },
+      "world_ready": {
+        "utc": "2026-12-04T13:54:45.698853+01:00",
+        "elapsed": 70.516,
+        "line": "[2026.12.04-12.54.45:412][  0]LogPWGv3Sandbox: Display: PWGv3_WORLD_READY legacy_actor_count=0 persistence=awaiting_D2"
+      },
+      "map_complete": {
+        "utc": "2026-12-04T13:54:45.700853+01:00",
+        "elapsed": 70.516,
+        "line": "[2026.12.04-12.54.45:412][  0]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+      },
+      "first_fresh_state": {
+        "utc": "2026-12-04T13:55:01.272938+01:00",
+        "elapsed": 86.078,
+        "stateUTC": "2026-12-04T12:55:01.186Z",
+        "phase": "pawn_changed",
+        "possessed": false,
+        "fixture": false
+      },
+      "native_c_ready": {
+        "utc": "2026-12-04T13:55:01.455980+01:00",
+        "elapsed": 86.266,
+        "line": "[2026.12.04-12.55.01:174][  1]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=99AC50BC4F06243EB92798A243138238 mode=Walking"
+      },
+      "d2_fixture": {
+        "utc": "2026-12-04T13:55:03.636019+01:00",
+        "elapsed": 88.453,
+        "line": "[2026.12.04-12.55.03:499][  1]LogPWGv3D2: Display: D2_INITIAL_FIXTURE status=0"
+      },
+      "c_ready_observed": {
+        "utc": "2026-12-04T13:55:03.792055+01:00",
+        "elapsed": 88.609
+      },
+      "writer_log_observed": {
+        "utc": "2026-12-04T13:55:04.207151+01:00",
+        "elapsed": 89.016,
+        "line": "[2026.12.04-12.55.04:014][ 14]LogPWGv3Sandbox: Display: D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=2 ready_epoch=0"
+      },
+      "writer_receipt_observed": {
+        "utc": "2026-12-04T13:55:04.211152+01:00",
+        "elapsed": 89.031,
+        "pawn_epoch": 2,
+        "ready_epoch": 0
+      },
+      "full_observed": {
+        "utc": "2026-12-04T13:55:04.211152+01:00",
+        "elapsed": 89.031,
+        "pawn_epoch": 2,
+        "ready_epoch": 0
+      },
+      "ue_terminal": {
+        "utc": "2026-12-04T13:55:08.406057+01:00",
+        "elapsed": 93.219,
+        "exit": 0,
+        "forced": false
+      }
+    },
+    "lastUnmet": null,
+    "logSHA256": "b27373d1f7edafcf7b40621f8e8cd8398643002e14fdb8fa676807aeb8afd232",
+    "remainingReady": [],
+    "roleSaves": [],
+    "persistence": false,
+    "readerExit": 2,
+    "readerSHA256": "096fb3472c31a54b31639b0e26daaae390d5d09a0ce0d8035c4a9543e3122d89"
+  },
+  "trees": 12,
+  "source": 112,
+  "protected": 20,
+  "saves": 2,
+  "baselineBinaries": {
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+    "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+    "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+  },
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": "ac71aabee12f1ae24e8c67d5e03f794e6eca039c3101602a990bc68db058c593",
+  "ubtSHA256": "bd3021ad74135305244e62f5955ef9e4abd013404c4ebb1b7e319e7469ac2f10",
+  "disposableTreesRetained": "D:\\PWGT\\RIG-CP45-SP-ADMISSION-NATIVE-31\\WorkingTrees",
+  "freeAfter": 59066699776
+}
