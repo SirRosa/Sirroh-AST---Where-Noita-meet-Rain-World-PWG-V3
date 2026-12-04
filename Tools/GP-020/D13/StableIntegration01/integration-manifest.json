@@ -1,0 +1,348 @@
+{
+  "schema": "GP020-D13-STABLE-INTEGRATION-01-v1",
+  "status": "SOURCE_DIFF_COMPOSED_PREIMAGE_VERIFIED_NATIVE_NOT_RUN",
+  "owner": "GP-020-D13",
+  "base": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+  "artifact": {
+    "id": 15737821299,
+    "sha256": "3a4881d0aac5cf2320ec9904667a8902d7060b42acf5f7f04587a1f589e5c8e9",
+    "stageFiles": 83,
+    "stageBlobVerification": "83/83 independently rehashed from downloaded GitHub artifact",
+    "sourceManifestCommit": "23ad1a9d4a197b2016b7947a58084fc9cb7a6c71"
+  },
+  "patch": {
+    "path": "Tools/GP-020/D13/StableIntegration01/CP116-H03-Logout.patch",
+    "commit": "1207cfd792441065398613d445bd0b4323763504",
+    "gitBlob": "14fa5793b28f9e56fa7d480d538694299277ef01",
+    "files": 12,
+    "hunks": 34,
+    "additions": 409,
+    "deletions": 24,
+    "application": "Fresh extracted CP116 Stage only; verify full preimages then apply once, never also apply individual CP03-07 or FIX01 patches. Before build, verify all expected historical postimages and unchanged 71 sources; reverse check and exact restore required.",
+    "verification": "All original 34 hunk preimage ranges matched downloaded stage; six input patch hunks composed symbolically in original order with exact intermediate text and hunk counts; merged file readback exact; full local git apply/reverse and full postimage hash check NOT_RUN. FIX01 one-line forward/reverse bytes verified independently."
+  },
+  "sourcePatches": [
+    {
+      "owner": "P3/FIX01",
+      "commit": "988dcb45b98166577416be6eb0b3115c58b85d1f",
+      "blob": "c80ea67290e0e9f8be4539e26ea099fe116e3e16"
+    },
+    {
+      "owner": "H4 CP03",
+      "commit": "371c40dedbf94e417b689be6b74f782ea27787c5",
+      "blob": "39d20f56ab93b33601f78160dbe2887aa738dc6e"
+    },
+    {
+      "owner": "H4 CP04",
+      "commit": "bb08b06bfc845edf82d25a86aad00e89b9d36fa1",
+      "blob": "7b3306262ac1a1e34b6260846e4886f612776672"
+    },
+    {
+      "owner": "H4 CP05",
+      "commit": "e5fa3013e46cd3d703fc2470f153d23dc69fcc89",
+      "blob": "f315a5478a1af7ffa6f97c8beee09e259d97e37a"
+    },
+    {
+      "owner": "H4 CP06",
+      "commit": "1b16ecb792395db3dc36cc559decc66606eac3e7",
+      "blob": "ed444e717d444eb02bf47aa4858b3d83b36f5573"
+    },
+    {
+      "owner": "H4 CP07",
+      "commit": "46b0d63c816967942bbdc4afae477a8a44b65224",
+      "blob": "abcdacdf944ee5f9a83cc979304be075314e0b07"
+    }
+  ],
+  "nativeChanged": [
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "preimageGitBlob": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+      "expectedHistoricalPostimageGitBlob": "3e01702d00dac9fbc2d030005192f7e81dcfe418"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h",
+      "preimageGitBlob": "d0087b61eb328d86163412c50f81df56e6c9a91b",
+      "expectedHistoricalPostimageGitBlob": "f47a9560fecb9c8e2bd506f91617c238859506d9"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+      "preimageGitBlob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "expectedHistoricalPostimageGitBlob": "18377e397c534891ede10f94a5d40079e2dce40b"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "preimageGitBlob": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+      "expectedHistoricalPostimageGitBlob": "5c9d0a11371ddae56c188e8111c5f77e42bf4c64"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "preimageGitBlob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "expectedHistoricalPostimageGitBlob": "ca6c8d22046a18a15ad13d3f36ae045febf7f9f6"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "preimageGitBlob": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "expectedHistoricalPostimageGitBlob": "759b38f2ea1d4d85cc20884397d725046727b574"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "preimageGitBlob": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "expectedHistoricalPostimageGitBlob": "6016f8d8a1f6348d599caf06c9a6d7afe621a3d9"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "preimageGitBlob": "389000ac002297f897bce5de261ce8400d047b9c",
+      "expectedHistoricalPostimageGitBlob": "17fb58e3474d3b64579085ab534377fc19051ab3"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+      "preimageGitBlob": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "expectedHistoricalPostimageGitBlob": "9d5537f082681fa339abfef6ca1d82bcf90f5aa3"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+      "preimageGitBlob": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "expectedHistoricalPostimageGitBlob": "31b27b730376481674da6625e701bbea3774b736"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+      "preimageGitBlob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "expectedHistoricalPostimageGitBlob": "6c0f2c77259a0e979eb031eddc938f692803d80c"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+      "preimageGitBlob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "expectedHistoricalPostimageGitBlob": "01fbe137fbfdaf1e7590b983543bf0b0e5e0ffef"
+    }
+  ],
+  "unchangedNative": 71,
+  "counts": {
+    "nativeSource": 83,
+    "box2d": 13,
+    "nativeBuildInputs": 96,
+    "runtimeAssets": 1,
+    "total": 97
+  },
+  "configuration": {
+    "processEnvironment": {
+      "PWGV3_BOX2D_VERSION": "3.2.0"
+    },
+    "buildCsGitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+    "buildCsSHA256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+    "requiredMacro": "PWGV3_WITH_BOX2D32=1",
+    "otherMacro": "PWGV3_WITH_BOX2D=0",
+    "cppStandard": "Cpp20",
+    "exceptions": true,
+    "probeSHA256": "c9049ca26e4a322add8423aa7efdcfbd4435171d5e796d7f1feba04ff5018007",
+    "noBypass": true
+  },
+  "box2dCommit": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "box2dFiles": [
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/LICENSE.txt",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\LICENSE.txt",
+      "sha256": "0085a12e93e9f9fdc25a3fa206042302f9298d3d472ada43844c10ccad700a0b",
+      "bytes": 1088,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/PIN.txt",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\PIN.txt",
+      "sha256": "384c316753be583b66808f178add0ed327be7fd0cd2ba598ed7d501f485f666d",
+      "bytes": 40,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/SHA256SUMS.txt",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\SHA256SUMS.txt",
+      "sha256": "a2bf3050b847aa5ac5804128aa615abd585c842193275bdb552a8b9469ae4041",
+      "bytes": 1049,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/base.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\base.h",
+      "sha256": "e9dd76707c0a3d09e1a6bc0eef7f8e512bd61ce93fcda1b75a436a6a79eb9215",
+      "bytes": 6037,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/box2d.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\box2d.h",
+      "sha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28",
+      "bytes": 77210,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/collision.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\collision.h",
+      "sha256": "3f738f1b538933902635502cd9272bae56b39a76fdea6ecdcfd0d5e03fc947b1",
+      "bytes": 33483,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/config.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\config.h",
+      "sha256": "49f4b25c368da4cf5a5843fc59f96fed537a24b07cbb5ff5adf9cd22f8d41daf",
+      "bytes": 1177,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/constants.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\constants.h",
+      "sha256": "42107039336f5bd7c4e5561f446de553f81046803b0cbc990fecd37814c784ab",
+      "bytes": 3992,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/id.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\id.h",
+      "sha256": "78135fa8548a274e00d9e6d2c486a748ff8a901b6b614daf7bcc6ad55a2f4cc1",
+      "bytes": 5720,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_functions.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\math_functions.h",
+      "sha256": "de7a4053c140971daa4e3c6ccd672a5a4b1edfdb2e095aa1c4b39732bd08f428",
+      "bytes": 24879,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_types.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\math_types.h",
+      "sha256": "8b03c10e2448088fec1945e45ee1b8b0a90ddbd12ba478a075ad7ca7f4b1d7b6",
+      "bytes": 2276,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\types.h",
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "bytes": 57609,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/lib/Win64/box2d.lib",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\lib\\Win64\\box2d.lib",
+      "sha256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+      "bytes": 1610774,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    }
+  ],
+  "runtimeAssetSourceCommit": "133e089820bef46030a046e991b370ff0af13878",
+  "runtimeAssets": [
+    {
+      "destination": "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261203-TESTER03-B045-CP110-H03Pulse\\A3Material\\Plugins\\AST_PWGv3\\Content\\GP030A3\\M_TerrainA3.uasset",
+      "bytes": 5843,
+      "sha256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+      "required": true,
+      "scope": "H03_RUNTIME_BOTH_ROLES",
+      "unrealObjectPath": "/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3",
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "baselineParentDirectory": "Plugins/AST_PWGv3/Content/GP030A3",
+      "baselineParentPreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalSelftest03Preimage": "ABSENT_VERIFIED",
+      "sourcePrecedent": "B045",
+      "sourcePrecedentResult": "f3c961f98d81ec7830b4a2bcfb836ccb17b1848b",
+      "sourceIdentityEvidence": "SELFTEST03-Admission.md and SELFTEST03-Result.md at 1f5440445a0fd600cb7ab7f769fca9bc39463f51; B042 retained copy also matched same SHA256",
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES_READ_ONLY; no substitute, no fallback, no asset generation or binary publication",
+      "rollback": "After both owned processes exit and census is empty, remove only the owned staged file after SHA256 equality; restore expected absence and remove newly created GP030A3 directory only if empty and owned. Stop on any unexpected file/directory, hash or ownership mismatch; never overwrite existing bytes or modify archive/original.",
+      "distribution": "LOCAL_RETAINED_REFERENCE_ONLY_RIGHT_TO_REDISTRIBUTE_NOT_ESTABLISHED"
+    }
+  ],
+  "history": {
+    "H03": {
+      "result": "1f5440445a0fd600cb7ab7f769fca9bc39463f51",
+      "independent": "1a12165e1290d505f7a0280035d394a4fdc48378",
+      "dllSHA256": "f8bb4ccb7927e5373e0fa011ff8d751b35c43c20ece068578b363312a740b685",
+      "scope": "historical H03 jump/contact, not combined candidate"
+    },
+    "logout": {
+      "source": "71991dc11566380b8fc98067c28c9536fbe1cd01",
+      "result": "c6bb1b81d341fe92e841736dbd02671ae70200c1",
+      "independent": "1e6aac71f85895b664cc6c5936acc1d5d01e9238",
+      "dllSHA256": "0ce31c27dfca66a9474948ee328ca0ec23ca8c8a859c532b1adc535ea2ca223b",
+      "scope": "CP08 ordinary build on FIX01 common Stage plus H4 CP03-07; historical logout only, H03 not exercised in that run; no binary equivalence asserted for D13"
+    }
+  },
+  "firstRawTreeConflict": {
+    "file": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+    "rawCP116": "f2396e458e835d1153eb6e97aac178d071465e8a",
+    "actualStage": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+    "symbol": "APWGv3SandboxController::PostProcessInput",
+    "resolution": "compose on artifact Stage, not raw CP116 generator tree; D13 owner"
+  },
+  "nextOwners": [
+    {
+      "owner": "D12",
+      "source": "b477aafec760cf1785c9dfca3dcd6009d66655a4",
+      "status": "FAIL_CLOSED; correction under investigation; exclude CP12",
+      "overlap": "Coordinator32::seal/nextNative; first shared file expected be6cbb42e3b0752065be5665d974b3dd44d50721 vs D13 expected 759b38f2ea1d4d85cc20884397d725046727b574; Runtime32::PumpJ3 signature and early AttachedLogout cleanup; SealForFixtureReset, Resolve, StepDomain; DynamicPlayground::PrepareD32FixtureReset/TickD32Domain and PlanarMode::SimulationTick_Implementation",
+      "resume": "verified corrected delta and exact preimages, then D13 reconcile symbols. Preserve logout/hostonly guards and reset native pair release barrier; CP15 epoch 2 native 6202 never released."
+    },
+    {
+      "owner": "H4",
+      "source": "e0ecabad4881bf7520cac2eb7cdeb1cd499cc6e4",
+      "status": "PREPARED/admission not delivered as verified delta",
+      "overlap": "GameMode PreLogin/Login remain closed; Runtime32::PumpJ3/StepDomain and Session32::join/retireMembers; Coordinator32 admission and pending departure; exact future handoff outside active solver before admission, NP5 pair only after actual capsule admission; do not extend H4 CP03-07 into CP11-15"
+    },
+    {
+      "owner": "RIG-3",
+      "source": "5690911585cdadd6926b9fb6f7e8a93832f16fab",
+      "status": "adapter draft not active policy; do not apply CP21-based header blindly",
+      "overlap": "Runtime32::StepDomain before Joint->step/Clock->advance, same epoch/key/revision; original RigPrepareUE.h absent from CP116 Stage; RIG owns verified adapter and separate policy header; D13 integrates owner contract only after exact delivery and verifies no parallel solver/ownership."
+    }
+  ],
+  "excluded": [
+    "CP114",
+    "CP127",
+    "D12 failed CP12 delta",
+    "H4 CP11-16 active admission",
+    "RIG unverified adapter/active policy"
+  ],
+  "combinedBuild": "NOT_RUN",
+  "combinedRuntime": "NOT_RUN",
+  "binaryPublication": false,
+  "physicalStageWrites": false
+}
