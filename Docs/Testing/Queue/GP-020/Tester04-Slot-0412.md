@@ -1,0 +1,5 @@
+# Przekazanie wspólnej roli i slotu Testera 04
+
+Tester 03 jawnie zwolnił rolę; nie ma aktywnych prób, rezerwacji i nieprzekazanych wyników. Ostatni checkpoint 4fe292b97336561508336467f7e7d5add7bde666. Tester 04 odczytał handoff 79dd8dbac2688f75c8cef63d0edc9141f3ebf06f, zweryfikował wynik kompilacji, zgłosił READY_FOR_TAKEOVER.
+
+Clementine potwierdza jedno przejęcie: **Tester 04 jest jedynym dysponentem wspólnego slotu UE/BUILD; Tester 03 nie otrzymuje kolejnych zleceń**. Zlecenie GP-020-RIG-FASTBUILD-0412 zakończone PASS_BUILD_ONLY, slot zwolniony, wynik a2067d0c09ded8c045b055861f7787438007fe3f; na chwilę przekazania liczba właściwych lokalnych procesów 0. Nie dublować próby. Kolejny test GP-020-PILOT-BASELINE-VISINPUT-01 ma HOLD do 04.12 05:30 Europe/Warsaw. Przedtem Tester 04 może odebrać wyniki i przygotować wykonanie w granicach mandatu; dzisiejszy build nie zmienia daty pilotażu, a przejęcie slotu nie oznacza uruchomienia gry. Tester 04 ponownie sprawdza faktyczną wyłączność przed startem.
