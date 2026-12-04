@@ -121,8 +121,8 @@ bool CombatBodySolver::BeginBindRig(USkeletalMeshComponent& Mesh, const FCombatS
     }
     auto* Asset=Mesh.GetSkeletalMeshAsset();
     auto* Base=Style.BasePose.LoadSynchronous();
-    OutRig.Catalog=UCombatMotionCatalog::GetProfile(Style);
-    const auto Library=OutRig.Catalog?UCombatMotionCatalog::RuntimeSources(*OutRig.Catalog):LibrarySources(Style);
+    const auto Catalog=UCombatMotionCatalog::GetProfile(Style);
+    const auto Library=Catalog?UCombatMotionCatalog::RuntimeSources(*Catalog):LibrarySources(Style);
     float GuardPriority=-FLT_MAX;
     for (const auto& Entry:Library)
         if (Entry.Action==TEXT("Guard") && Entry.Priority>GuardPriority)
