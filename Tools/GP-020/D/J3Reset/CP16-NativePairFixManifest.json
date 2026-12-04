@@ -1,0 +1,1242 @@
+{
+  "schema": 1,
+  "scope": "GP020-RESET-NATIVE-PAIR-FIX-16; exact CP15 failure evidence and isolated correction of native clock release boundary",
+  "status": "BOUNDARY_DEFECT_CORRECTED_STATIC_NOT_BUILT",
+  "branch": "work/gp-020-d11-j3-reset",
+  "cp09ManifestCommit": "58aefde45a2f43d655b276167db73ffb18e18b8c",
+  "cp09CodeCommit": "92693b4ee5f24f601c49819749675a494c5f4343",
+  "codeCommit": "f963d69abf6b933bc41ac80370a6f12cc32705a0",
+  "basePackage": {
+    "name": "CP116-native-common.zip",
+    "sha256": "91f387f275086f7a60419c7891dcde65b61d01e9a07cc8c570d28f691ee7ae9c",
+    "sourceCount": 83,
+    "box2DCount": 13,
+    "verifiedZipEntries": 96,
+    "retainedPath": "D:/PWGT/CP116-NATIVE-INPUTS-04/CP116-native-common.zip",
+    "rawArchiveNotAccepted": true
+  },
+  "patch": {
+    "path": "Tools/GP-020/D/J3Reset/CP116-native-common-J3-RESET-CP16-FIX.patch",
+    "bytes": 112100,
+    "sha256": "66b72b243769b2bf44688f236aac0b23a4438643b558850a0500d1964f0de588",
+    "gitBlob": "173db20aaf53d21bf5e6ac4f98c73b0c5eed76e8",
+    "changedPaths": 13,
+    "replacesCP12": true
+  },
+  "additionalGitSources": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "ref": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+      "preimage": "a978ca43e5d0598780c46ad3634709ecd3f22103",
+      "sha256": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946",
+      "bytes": 17079,
+      "postimage": "963858768754e35b1c71fafa738221e03f227371"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h",
+      "ref": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+      "preimage": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "sha256": "3ca91e80e89639b788bbd64b0da8003c37366d25d4be858dd3f38ac561b3f96e",
+      "bytes": 4604,
+      "postimage": "0da665683ea92c5208b239ca91f22752e6a8edc2"
+    }
+  ],
+  "getPawn": {
+    "originalRawBlob": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+    "nativeCommonBlob": "3e01702d00dac9fbc2d030005192f7e81dcfe418",
+    "cp09RawOverlayBlob": "b2a9af409ace61411736b8acd4dacb8e05a820c4",
+    "cp10Postimage": "402ef00c93020ad2b63076bdc1e6624be1dfe670",
+    "preservedLine": "const APawn* P=GetPawn().Get();",
+    "reason": "CP10 common GetPawn fix retained exactly, CP11 changes only three entry paths; no separate GetPawn patch",
+    "cp11Postimage": "e9834421e562c0b0291985ea84a70e0e9ab04f28",
+    "cp12FixPostimage": "c2890119f853780d994214c9298d8e21a5a7b0c1"
+  },
+  "apply": [
+    "Tester only, after RIG releases the single slot and separately authorizes ordinary build. No build issued by CP11.",
+    "Verify exact ZIP SHA-256, CRC, unique 96 entries and all 96 preimages (83 plugin source, 13 unchanged Box2D); extract/stage by exact relative path. Fetch two additional files at sourceCommit and verify pinned bytes, not branch HEAD. Total 98 inputs.",
+    "For live-copy transaction, independently record actual target preimages/absence and recoverable rollback for all 98 inputs plus required runtime assets if staged; do not overwrite unknown or other agent changes. Do not copy entire projects or binaries from another run.",
+    "Apply ONLY CP116-native-common-J3-RESET-CP16-FIX.patch against exact 98-input native-common baseline. Do not stack prior cumulative patches. Verify all 98 postimages.",
+    "After ordinary build/test, restore exact original target bytes or absence, independently verify hashes and process/slot state. Reverse patch on staged baseline is proven, not proof of actual target transaction. No engine build/runtime executed here."
+  ],
+  "mapInputs": {
+    "runtimeOnly": true,
+    "map": {
+      "package": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+      "path": "Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap",
+      "source": "CP10 PWGv3SandboxGameMode.cpp:62",
+      "condition": "Must exist and load; map binary not part of 98 inputs. Verify actual retained/base-copy identity before launch; no map SHA claimed here."
+    },
+    "material": {
+      "package": "/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3",
+      "path": "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",
+      "bytes": 5843,
+      "sha256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+      "evidenceCommit": "1f5440445a0fd600cb7ab7f769fca9bc39463f51",
+      "origin": "Retained B045 A3Material archive; no publication of binary asset",
+      "condition": "Verify exact bytes, record preimage/absence before staging and restore; no fallback material."
+    },
+    "requiredClasses": [
+      {
+        "object": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "path": "Content/SirrohIntegration/BP_SirrohCharacter.uasset"
+      },
+      {
+        "object": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C",
+        "condition": "Resolve existing plugin package; do not replace asset."
+      }
+    ],
+    "note": "Use existing authorized sandbox map/config, controller/GameInstance and attached NP5 setup; no new H03 test or map edit. These asset dependencies are not inputs to source-only compilation."
+  },
+  "runtimeMeasurement": {
+    "status": "CP15 failed closed; CP16 NOT_RUN",
+    "next": "Integrate exact two-file delta in D10 or use one cumulative native-common patch; separate authorized build and real MP proof required. No claim of reset PASS.",
+    "test": "One listen-host/client Attached reset, same scenario/seed, two real controllers; one F7 press on the local authority host only, PWGv3D32Diagnostics both as appropriate, PWGv3J3PhaseTrace; capture both logs, independent roster and actual StartState. No synthetic ACK or state mutation.",
+    "criteria": [
+      "Before physical trigger verify same live epoch, both native NP5 seeds at current common frame and pair, writer gate and no persistence, exact host role, isolated map and saves. Observe one USED, exactly two BEFORE identity rows and one STARTED matching AWAIT_OLD_ACK; REFUSED or missing STARTED means reset NOT_RUN/FAIL at entry, no second press. No test claim on build alone.",
+      "Before reset: native authority/AP state establishes active J3 Attached NP5; record player ID, PawnEpoch, capsule/own ID, ReadyEpoch/domain epoch and native/common frame for both participants.",
+      "One J3_RESET_AWAIT_OLD_ACK -> CLIENT_OLD_CLOSED -> OLD_ACK for same ResetId. Verify old session sealed and no later old-epoch domain step or command. NEW_FIXTURE_READY for next epoch and both actual pawn replacements (each PawnEpoch +1, same PlayerId and scenario/seed; independent roster on client and host).",
+      "Bootstrap logical 1 neutral pair only; snapshot installed serial=1 tx=1 and matching Field/Receipt and offer. Native priority clock arms P; both real Mover A::Commit outputs at P; both actual StartState reads at P+1; J3_RESET_NATIVE_PAIR_OBSERVED reported on subsequent clock P+2. No domain advance during hold. CP10 existing summary is conditional proof of pair; add bounded per-pawn observation if required to independently audit.",
+      "Prepared AP exact native StartState observed then final release ACK in correct phase, same ResetId/offer/serial/tx/digests/point with lead >=30; no release from RESUME_AGREED alone. One AUTH_RELEASE at F=FirstServerFrame, immediately same clock invocation GP020D32_COMMON frame=2 native_frame=F players=2, both authority GP020D32_COMMIT seed_epoch=new seed_frame=2; no prior frame-2 during hold.",
+      "AP_RELEASE only on genuine authority StartState with new epoch, frame k>=2 and physical server frame F+k-1; no old frame or locally fabricated output. Then at least 60 consecutive logical/common authority frames and corresponding native frames, real independent motion input for both pawns and matching NP5 client prediction/authority output, no FAIL_CLOSED, identity loss or duplicate release. Verify new PawnEpoch for both independently (not merely seed_epoch).",
+      "Any missing proof, late ACK, failed start, wrong order/epoch, duplicate or unmatched identity => FAIL/NOT_RUN as appropriate; report first failing boundary, not PASS; rollback and release slot."
+    ],
+    "evidence": "Retain both raw logs, exact command/flags, DLL SHA, staged manifest, bounded before/after roster including actual PawnEpoch, frame/pose traces, terminal transaction and hashes. No H03/RIG/H4 evidence counts as reset PASS."
+  },
+  "staticEvidence": {
+    "checks": "98/98 exact CP12 retained Stage input bytes; two-file delta; 85/85 source bytes and index verified after apply/reverse; 13/13 Box2D unchanged; cumulative patch exact from CP116 native common. No build/runtime.",
+    "sourceFilesChecked": 85,
+    "box2DUnchanged": 13,
+    "changed": 13,
+    "unchanged": 85,
+    "entryDeltaFiles": 3,
+    "build": "CP16 NOT_RUN; CP13 predecessor PASS",
+    "runtime": "CP15 FAIL; CP16 NOT_RUN",
+    "publicReset": "CLOSED",
+    "nativeCallbackOrder": "Not observed; exact cached seed freshness at F7 and callback ordering must be proven in native trial. Refuse rather than relax.",
+    "firstVerificationAttempt": "git apply --index required refresh after scratch read-tree; corrected by update-index --refresh, entire fresh verification rerun exit 0."
+  },
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs": {
+      "origin": "native-common.zip",
+      "bytes": 2329,
+      "preimage": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "sha256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+      "postimage": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "postSha256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+      "postBytes": 2329
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 75062,
+      "preimage": "3e01702d00dac9fbc2d030005192f7e81dcfe418",
+      "sha256": "114c579dcdfe1fa669e181abbdc81662bee54b43e30766259d640bf420f83236",
+      "postimage": "c2890119f853780d994214c9298d8e21a5a7b0c1",
+      "postSha256": "c2381a7d2c2256dd5bd72f659a5c861d2708333c13e8f5386923f77c57edb977",
+      "postBytes": 80239
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h": {
+      "origin": "native-common.zip",
+      "bytes": 8058,
+      "preimage": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "sha256": "8fa8a7826b0f16f8ef3e4c6ca869c78e0142dc672cbfe389a3b3aca11f1cdb89",
+      "postimage": "44d4ea12b2507a612958f1bd71e52c8e9390d3c9",
+      "postSha256": "8112c4fe87fb53b7ab3bd042daecbc4966caed30a2c2f6362df4cf1b658b935e",
+      "postBytes": 9447
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h": {
+      "origin": "native-common.zip",
+      "bytes": 12001,
+      "preimage": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "sha256": "50d00fab6010b34c6ce33babf7b7af99905ddf8a4bf5526778d0bea26805183c",
+      "postimage": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "postSha256": "50d00fab6010b34c6ce33babf7b7af99905ddf8a4bf5526778d0bea26805183c",
+      "postBytes": 12001
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "origin": "native-common.zip",
+      "bytes": 89237,
+      "preimage": "389000ac002297f897bce5de261ce8400d047b9c",
+      "sha256": "de2183a452472196b7b9673d3a51ad59332172782368da70e408680adeff3360",
+      "postimage": "1638ea109c86242ea33893032af2c168b07e739f",
+      "postSha256": "6be6084627d60647e4230d237b5112c8d4bc1ee05bfa896afba8e658994a8c89",
+      "postBytes": 110782
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h": {
+      "origin": "native-common.zip",
+      "bytes": 2101,
+      "preimage": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "sha256": "7bef9ea478183ad7f2103d6ec515c4a31b27aa4283affed6e31c454d2a106182",
+      "postimage": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "postSha256": "7bef9ea478183ad7f2103d6ec515c4a31b27aa4283affed6e31c454d2a106182",
+      "postBytes": 2101
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h": {
+      "origin": "native-common.zip",
+      "bytes": 9529,
+      "preimage": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "sha256": "84be0f6f48e329ca63682921933fbf12c0dfa42110163b64f53917440534de9b",
+      "postimage": "938710cdd7c5229d10724685926cf0cc857519dd",
+      "postSha256": "f53e59466860ee6e573b7bc7861a6708014fe9403ec57da1ba0d5c0b4fbed93f",
+      "postBytes": 10198
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h": {
+      "origin": "native-common.zip",
+      "bytes": 32179,
+      "preimage": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+      "sha256": "09106c75327b27ee5dfec1f0e3233e0464f38818dcadadc14ab298d8b7902196",
+      "postimage": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+      "postSha256": "09106c75327b27ee5dfec1f0e3233e0464f38818dcadadc14ab298d8b7902196",
+      "postBytes": 32179
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 5356,
+      "preimage": "2cfcd620eb88b1516e3755e3de05db1801081d9a",
+      "sha256": "d039e1b085eff5dd0cdc0ea9428d3cdd00053178b2ee6407bfede7624980b46d",
+      "postimage": "2cfcd620eb88b1516e3755e3de05db1801081d9a",
+      "postSha256": "d039e1b085eff5dd0cdc0ea9428d3cdd00053178b2ee6407bfede7624980b46d",
+      "postBytes": 5356
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h": {
+      "origin": "native-common.zip",
+      "bytes": 1701,
+      "preimage": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "sha256": "af8c10e012c54560623c16bc6a7ed535bf17c7890d077f2548769bf61bc18c49",
+      "postimage": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "postSha256": "af8c10e012c54560623c16bc6a7ed535bf17c7890d077f2548769bf61bc18c49",
+      "postBytes": 1701
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h": {
+      "origin": "native-common.zip",
+      "bytes": 4370,
+      "preimage": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "sha256": "b3bea85d08466ad74e4b50b6a52c5c8e44222feb071edaf8e338a32bffc96c89",
+      "postimage": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "postSha256": "b3bea85d08466ad74e4b50b6a52c5c8e44222feb071edaf8e338a32bffc96c89",
+      "postBytes": 4370
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3795,
+      "preimage": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "sha256": "a542743f1cb3db9de166fb6b9e4bc048bb2291c609b815b9644d1094349aa829",
+      "postimage": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "postSha256": "a542743f1cb3db9de166fb6b9e4bc048bb2291c609b815b9644d1094349aa829",
+      "postBytes": 3795
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/StageFootprint32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3089,
+      "preimage": "9366f8f5d1e6e50bf0d43a04304751f1453f2338",
+      "sha256": "a303c2f7d12e30c1bea2de7e899f1eaf0ac2a9060bf162691624fc87dd9bb2e5",
+      "postimage": "9366f8f5d1e6e50bf0d43a04304751f1453f2338",
+      "postSha256": "a303c2f7d12e30c1bea2de7e899f1eaf0ac2a9060bf162691624fc87dd9bb2e5",
+      "postBytes": 3089
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/AuthoredCrateReview.h": {
+      "origin": "native-common.zip",
+      "bytes": 3327,
+      "preimage": "9668d3ca13b79ec6c89c82df9e055249faf78c81",
+      "sha256": "4dd797566101e9f69578593134e2e20c7a47b649b73f7d3cb678886d17018983",
+      "postimage": "9668d3ca13b79ec6c89c82df9e055249faf78c81",
+      "postSha256": "4dd797566101e9f69578593134e2e20c7a47b649b73f7d3cb678886d17018983",
+      "postBytes": 3327
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/CrateProjection32.h": {
+      "origin": "native-common.zip",
+      "bytes": 2697,
+      "preimage": "4a483c226c826aab43ec0f8f6ed7430943569c2a",
+      "sha256": "7a530ec4bc2b5f2a73a2ebc888b011c3fc468337deda6ed196be751315cf76dd",
+      "postimage": "4a483c226c826aab43ec0f8f6ed7430943569c2a",
+      "postSha256": "7a530ec4bc2b5f2a73a2ebc888b011c3fc468337deda6ed196be751315cf76dd",
+      "postBytes": 2697
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3337,
+      "preimage": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "sha256": "5e9f1cd869044deb95123c1049dd38f9775e08b040015af33069fa22c98e3e19",
+      "postimage": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "postSha256": "5e9f1cd869044deb95123c1049dd38f9775e08b040015af33069fa22c98e3e19",
+      "postBytes": 3337
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h": {
+      "origin": "native-common.zip",
+      "bytes": 18830,
+      "preimage": "65f1f38238f3030c4bdd709a6fe605526172c838",
+      "sha256": "68d00074137b37cd4bc6bdc89a0c697817fb8cba60f01d70d08b7ccf9e1fe4c4",
+      "postimage": "65f1f38238f3030c4bdd709a6fe605526172c838",
+      "postSha256": "68d00074137b37cd4bc6bdc89a0c697817fb8cba60f01d70d08b7ccf9e1fe4c4",
+      "postBytes": 18830
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h": {
+      "origin": "native-common.zip",
+      "bytes": 7491,
+      "preimage": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "sha256": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+      "postimage": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "postSha256": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+      "postBytes": 7491
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h": {
+      "origin": "native-common.zip",
+      "bytes": 11323,
+      "preimage": "8c206dd959b4c9e4b15365a6aa1833427842a609",
+      "sha256": "2d0293ba762a2048173c66c7ce445245a6c1770c88e4878eac7be1c1856c3fab",
+      "postimage": "8c206dd959b4c9e4b15365a6aa1833427842a609",
+      "postSha256": "2d0293ba762a2048173c66c7ce445245a6c1770c88e4878eac7be1c1856c3fab",
+      "postBytes": 11323
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AdmissionProjection32.h": {
+      "origin": "native-common.zip",
+      "bytes": 6399,
+      "preimage": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89",
+      "sha256": "6d0402198cca5714017fcac12644b703bca268e4ab1133fc41ddf41aa9589519",
+      "postimage": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89",
+      "postSha256": "6d0402198cca5714017fcac12644b703bca268e4ab1133fc41ddf41aa9589519",
+      "postBytes": 6399
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedAgreement32.h": {
+      "origin": "native-common.zip",
+      "bytes": 8231,
+      "preimage": "3a2110475b6354cbea0effa001bc46a587805d74",
+      "sha256": "7b8bbc06692aaa498743a257ca9db2bee3ae7e404f6b0e5c032037064c92bd45",
+      "postimage": "3a2110475b6354cbea0effa001bc46a587805d74",
+      "postSha256": "7b8bbc06692aaa498743a257ca9db2bee3ae7e404f6b0e5c032037064c92bd45",
+      "postBytes": 8231
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedFixture32.h": {
+      "origin": "native-common.zip",
+      "bytes": 7136,
+      "preimage": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c",
+      "sha256": "030add53cb3d4c44da927ab52750e017183e6620dfcc581cd92c09cb4847af46",
+      "postimage": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c",
+      "postSha256": "030add53cb3d4c44da927ab52750e017183e6620dfcc581cd92c09cb4847af46",
+      "postBytes": 7136
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "origin": "native-common.zip",
+      "bytes": 10723,
+      "preimage": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "sha256": "5f6b913939c4afd4ef6d22079bb1605be6dcf087b63931cb61e3b4dd59eeb236",
+      "postimage": "97a50c633a88b0387c130268bf7080940340e05b",
+      "postSha256": "8471d4e9df2e5466de2e6b7af718f46d810a08e11e8c2453685207ab4649ffc6",
+      "postBytes": 11910
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h": {
+      "origin": "native-common.zip",
+      "bytes": 29983,
+      "preimage": "93e4d41b9242f07f21c6a206d9012855f46fd866",
+      "sha256": "4834fa2aa8d5584e98c86e0884a7add23d300a6a09e1d65a6825c55b5e9d49a9",
+      "postimage": "93e4d41b9242f07f21c6a206d9012855f46fd866",
+      "postSha256": "4834fa2aa8d5584e98c86e0884a7add23d300a6a09e1d65a6825c55b5e9d49a9",
+      "postBytes": 29983
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h": {
+      "origin": "native-common.zip",
+      "bytes": 15648,
+      "preimage": "c19daf3a045119204cf04c4ef265a9ff74a78863",
+      "sha256": "f60aaaea67a67bcb1517b98db210e3b44807a8face55cfa664f1341f94b973a5",
+      "postimage": "c19daf3a045119204cf04c4ef265a9ff74a78863",
+      "postSha256": "f60aaaea67a67bcb1517b98db210e3b44807a8face55cfa664f1341f94b973a5",
+      "postBytes": 15648
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientRosterObservation32.h": {
+      "origin": "native-common.zip",
+      "bytes": 1381,
+      "preimage": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd",
+      "sha256": "4bbe0d1544ceed3ba5ba263c4b2bd6bd00a061adaa751c7dd44c81ee145f80e1",
+      "postimage": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd",
+      "postSha256": "4bbe0d1544ceed3ba5ba263c4b2bd6bd00a061adaa751c7dd44c81ee145f80e1",
+      "postBytes": 1381
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3376,
+      "preimage": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832",
+      "sha256": "1aa2e0d5fe976eb5c38d221c45113cc6005f1fcc0510883236158b4459d1f78d",
+      "postimage": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832",
+      "postSha256": "1aa2e0d5fe976eb5c38d221c45113cc6005f1fcc0510883236158b4459d1f78d",
+      "postBytes": 3376
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3D8ComposedCompileProbe.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 2893,
+      "preimage": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60",
+      "sha256": "c9049ca26e4a322add8423aa7efdcfbd4435171d5e796d7f1feba04ff5018007",
+      "postimage": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60",
+      "postSha256": "c9049ca26e4a322add8423aa7efdcfbd4435171d5e796d7f1feba04ff5018007",
+      "postBytes": 2893
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h": {
+      "origin": "native-common.zip",
+      "bytes": 9656,
+      "preimage": "fbe6605c54857439d3053302e3879f38bc4e5444",
+      "sha256": "66c4de22581180612a44cf09f1c6fecca9ae1e67feb4b82721d3af3ba5982ce7",
+      "postimage": "fbe6605c54857439d3053302e3879f38bc4e5444",
+      "postSha256": "66c4de22581180612a44cf09f1c6fecca9ae1e67feb4b82721d3af3ba5982ce7",
+      "postBytes": 9656
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ExactReceipt32.h": {
+      "origin": "native-common.zip",
+      "bytes": 1964,
+      "preimage": "b00c9faae0874a4831209df9e8585512e51f0a1b",
+      "sha256": "d269b5737bff5176a137d7f059d5903501e786f03c84b20ac510e3f7deeb42d6",
+      "postimage": "b00c9faae0874a4831209df9e8585512e51f0a1b",
+      "postSha256": "d269b5737bff5176a137d7f059d5903501e786f03c84b20ac510e3f7deeb42d6",
+      "postBytes": 1964
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h": {
+      "origin": "native-common.zip",
+      "bytes": 4631,
+      "preimage": "f024f41f001e7eefe8952897341bcd514d79da0f",
+      "sha256": "f9ae2b4ff5bd7ac1f63247841b6eef6bb4564e15e9e38c68d33fb886d1f9b378",
+      "postimage": "f024f41f001e7eefe8952897341bcd514d79da0f",
+      "postSha256": "f9ae2b4ff5bd7ac1f63247841b6eef6bb4564e15e9e38c68d33fb886d1f9b378",
+      "postBytes": 4631
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h": {
+      "origin": "native-common.zip",
+      "bytes": 6752,
+      "preimage": "e38d878f2c872e3b720052c91d1ea33bfaa90636",
+      "sha256": "3e5648844717b2774baee17d00fddac4ad6c80688cdf8cbba80bfae3bc0e661c",
+      "postimage": "e38d878f2c872e3b720052c91d1ea33bfaa90636",
+      "postSha256": "3e5648844717b2774baee17d00fddac4ad6c80688cdf8cbba80bfae3bc0e661c",
+      "postBytes": 6752
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h": {
+      "origin": "native-common.zip",
+      "bytes": 15352,
+      "preimage": "8af725f68f85fb9568ada3f1fda8c335a607557d",
+      "sha256": "0c26d9262db4bee0b6eab20b28353c7647833d0c3d4dc9f951aa902fbe1ef44e",
+      "postimage": "8af725f68f85fb9568ada3f1fda8c335a607557d",
+      "postSha256": "0c26d9262db4bee0b6eab20b28353c7647833d0c3d4dc9f951aa902fbe1ef44e",
+      "postBytes": 15352
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h": {
+      "origin": "native-common.zip",
+      "bytes": 5126,
+      "preimage": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "sha256": "44896793f394fc1da0b2d7ff77ca78d43adbe4c35a3ca6a38667555e2b489cfc",
+      "postimage": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "postSha256": "44896793f394fc1da0b2d7ff77ca78d43adbe4c35a3ca6a38667555e2b489cfc",
+      "postBytes": 5126
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3554,
+      "preimage": "d0087b61eb328d86163412c50f81df56e6c9a91b",
+      "sha256": "58fa58fb74b8d161e1747568354a96bdf72024133c3ce258eb4a74de49983bb5",
+      "postimage": "d0087b61eb328d86163412c50f81df56e6c9a91b",
+      "postSha256": "58fa58fb74b8d161e1747568354a96bdf72024133c3ce258eb4a74de49983bb5",
+      "postBytes": 3554
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NPCompact32.h": {
+      "origin": "native-common.zip",
+      "bytes": 2882,
+      "preimage": "f0a72542534cc727e2bba8adc1618ec00ffe1e11",
+      "sha256": "e373ae113a5bd72fe212f7839eb719ff2684bf90a39aeaad661ac2ca48e42c7d",
+      "postimage": "f0a72542534cc727e2bba8adc1618ec00ffe1e11",
+      "postSha256": "e373ae113a5bd72fe212f7839eb719ff2684bf90a39aeaad661ac2ca48e42c7d",
+      "postBytes": 2882
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h": {
+      "origin": "native-common.zip",
+      "bytes": 18832,
+      "preimage": "1f36e1674d17d5e37113ca1b538f280a8667bb97",
+      "sha256": "a5ec5cbf62b12a826fe6b2a4d884611c20c2a68db01345a45f1608afd2b915db",
+      "postimage": "1f36e1674d17d5e37113ca1b538f280a8667bb97",
+      "postSha256": "a5ec5cbf62b12a826fe6b2a4d884611c20c2a68db01345a45f1608afd2b915db",
+      "postBytes": 18832
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h": {
+      "origin": "native-common.zip",
+      "bytes": 6380,
+      "preimage": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7",
+      "sha256": "5652ace1790a2701f7586c2233a17316acf9b3bf1021bd3b61cf257961b6d8eb",
+      "postimage": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7",
+      "postSha256": "5652ace1790a2701f7586c2233a17316acf9b3bf1021bd3b61cf257961b6d8eb",
+      "postBytes": 6380
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistryUE.h": {
+      "origin": "native-common.zip",
+      "bytes": 2444,
+      "preimage": "8c27698757da24096d302ee281afec7dd9eb13d0",
+      "sha256": "d87da4cf8511d9c681be117872be26aebd6184cd1e6ab94744303ec88b7bb096",
+      "postimage": "8c27698757da24096d302ee281afec7dd9eb13d0",
+      "postSha256": "d87da4cf8511d9c681be117872be26aebd6184cd1e6ab94744303ec88b7bb096",
+      "postBytes": 2444
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerBinding32.h": {
+      "origin": "native-common.zip",
+      "bytes": 14206,
+      "preimage": "9ab9924883f1161d134cc0f197cbd16d672650c5",
+      "sha256": "752c6650b73a4c05df65abd99a2fd1fc072307185efbc667cc3b901f611c7615",
+      "postimage": "9ab9924883f1161d134cc0f197cbd16d672650c5",
+      "postSha256": "752c6650b73a4c05df65abd99a2fd1fc072307185efbc667cc3b901f611c7615",
+      "postBytes": 14206
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerIdentity32.h": {
+      "origin": "native-common.zip",
+      "bytes": 938,
+      "preimage": "054da6a8dd235fdc51014eec0ca7a22bf114070e",
+      "sha256": "7c617f5bf8e349fc567e9681778172d3107ccd16869c155e4424405019e2ce08",
+      "postimage": "054da6a8dd235fdc51014eec0ca7a22bf114070e",
+      "postSha256": "7c617f5bf8e349fc567e9681778172d3107ccd16869c155e4424405019e2ce08",
+      "postBytes": 938
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h": {
+      "origin": "native-common.zip",
+      "bytes": 12499,
+      "preimage": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "sha256": "5639fa73fffc9f0dc4609336dfaba975c1409904f5303c833de1c72252b06022",
+      "postimage": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "postSha256": "5639fa73fffc9f0dc4609336dfaba975c1409904f5303c833de1c72252b06022",
+      "postBytes": 12499
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3927,
+      "preimage": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4",
+      "sha256": "87c9a59f279d4ac9f900fde3a61d2eb6531d38b782d6f25fae97ae64388e025c",
+      "postimage": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4",
+      "postSha256": "87c9a59f279d4ac9f900fde3a61d2eb6531d38b782d6f25fae97ae64388e025c",
+      "postBytes": 3927
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h": {
+      "origin": "native-common.zip",
+      "bytes": 13692,
+      "preimage": "235c479cc81ed8db9c522b378ba8f0b33edd1f75",
+      "sha256": "fc7be01541cec8e8c27f610f283ec75a8884e83dd00a8818d87129bdb4d28d28",
+      "postimage": "235c479cc81ed8db9c522b378ba8f0b33edd1f75",
+      "postSha256": "fc7be01541cec8e8c27f610f283ec75a8884e83dd00a8818d87129bdb4d28d28",
+      "postBytes": 13692
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h": {
+      "origin": "native-common.zip",
+      "bytes": 16746,
+      "preimage": "aaf06c5b1c772093b3f81dd7b658506e9064d056",
+      "sha256": "1e91b5d41b23439ace9db0180ab8c07a8b307280f000d831ca15eaddff983b82",
+      "postimage": "aaf06c5b1c772093b3f81dd7b658506e9064d056",
+      "postSha256": "1e91b5d41b23439ace9db0180ab8c07a8b307280f000d831ca15eaddff983b82",
+      "postBytes": 16746
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3SessionCapability32.h": {
+      "origin": "native-common.zip",
+      "bytes": 8082,
+      "preimage": "221e4fc5637cb793ba743e26e909591aeb44ad5b",
+      "sha256": "4ac3e56174464797e26c6f85fb646b670fdf2cf5b34ce79bbc4e885db176a5f9",
+      "postimage": "221e4fc5637cb793ba743e26e909591aeb44ad5b",
+      "postSha256": "4ac3e56174464797e26c6f85fb646b670fdf2cf5b34ce79bbc4e885db176a5f9",
+      "postBytes": 8082
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h": {
+      "origin": "native-common.zip",
+      "bytes": 3164,
+      "preimage": "b4ed47325bed93cf3fb37c252bf76759a08633ab",
+      "sha256": "c7648a2956f5924385958e88f7db0df83aa2056b9a8ccea0a6e642712a98acdf",
+      "postimage": "b4ed47325bed93cf3fb37c252bf76759a08633ab",
+      "postSha256": "c7648a2956f5924385958e88f7db0df83aa2056b9a8ccea0a6e642712a98acdf",
+      "postBytes": 3164
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h": {
+      "origin": "native-common.zip",
+      "bytes": 6475,
+      "preimage": "4d57bad236cb7685fc732596b71b56a38e032903",
+      "sha256": "317a66291cae9ebea7fcf07d4619b043b9c5ee01ad75ff505d8213946b9e201a",
+      "postimage": "4d57bad236cb7685fc732596b71b56a38e032903",
+      "postSha256": "317a66291cae9ebea7fcf07d4619b043b9c5ee01ad75ff505d8213946b9e201a",
+      "postBytes": 6475
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h": {
+      "origin": "native-common.zip",
+      "bytes": 23366,
+      "preimage": "98810986a0b86632b711089545d14aa48964bcde",
+      "sha256": "79b786eb0d326fb7d59fd8aca6853faf321800c5435ed54ae12bff35f3f321c5",
+      "postimage": "98810986a0b86632b711089545d14aa48964bcde",
+      "postSha256": "79b786eb0d326fb7d59fd8aca6853faf321800c5435ed54ae12bff35f3f321c5",
+      "postBytes": 23366
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h": {
+      "origin": "native-common.zip",
+      "bytes": 2976,
+      "preimage": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18",
+      "sha256": "a0ee2498d5ae481201ba97e03cd037cfab9ab3dba313f7f63ded974205f2eb62",
+      "postimage": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18",
+      "postSha256": "a0ee2498d5ae481201ba97e03cd037cfab9ab3dba313f7f63ded974205f2eb62",
+      "postBytes": 2976
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+      "origin": "native-common.zip",
+      "bytes": 21416,
+      "preimage": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "sha256": "0ee6c50c630326711a87abccd7ee94da5e456428dcb3317aac824979c94b6261",
+      "postimage": "236f5c5533f9f79b6ee67344cf8b84cf776dac89",
+      "postSha256": "ae76a4cb1f64f4a5f5524f1f5eff45f5c885c9cad089ba3c2f4230753c5bc108",
+      "postBytes": 22930
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h": {
+      "origin": "native-common.zip",
+      "bytes": 5505,
+      "preimage": "f38e211600fa17e65adce4d501ecc03a418305dd",
+      "sha256": "524c0f6c7fc71620aaa760adfcaa7e98eaba33e554aaac50d41437a49119eefa",
+      "postimage": "f38e211600fa17e65adce4d501ecc03a418305dd",
+      "postSha256": "524c0f6c7fc71620aaa760adfcaa7e98eaba33e554aaac50d41437a49119eefa",
+      "postBytes": 5505
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h": {
+      "origin": "native-common.zip",
+      "bytes": 12868,
+      "preimage": "8ad2d82219419bd63680b3dd273863bccf917441",
+      "sha256": "e54f954a422a5bac2f208b4cf9e9061592c6464c9af79e4acdfa590189ad8b5c",
+      "postimage": "8ad2d82219419bd63680b3dd273863bccf917441",
+      "postSha256": "e54f954a422a5bac2f208b4cf9e9061592c6464c9af79e4acdfa590189ad8b5c",
+      "postBytes": 12868
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h": {
+      "origin": "native-common.zip",
+      "bytes": 9413,
+      "preimage": "785da5bab96ac65920ea98670a5d743ab73a52d7",
+      "sha256": "0b2c021d55439c01385a4c3d16a4558d1488d66d67eb92815ecbbf309b064962",
+      "postimage": "785da5bab96ac65920ea98670a5d743ab73a52d7",
+      "postSha256": "0b2c021d55439c01385a4c3d16a4558d1488d66d67eb92815ecbbf309b064962",
+      "postBytes": 9413
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h": {
+      "origin": "native-common.zip",
+      "bytes": 13143,
+      "preimage": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138",
+      "sha256": "e6763bcf3f66e478d03413c7fa3106c0e96135aea1b0d4c662eeb4181e2936c7",
+      "postimage": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138",
+      "postSha256": "e6763bcf3f66e478d03413c7fa3106c0e96135aea1b0d4c662eeb4181e2936c7",
+      "postBytes": 13143
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h": {
+      "origin": "native-common.zip",
+      "bytes": 14798,
+      "preimage": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+      "sha256": "e6229706b0ffe1db2cbf88ef562a9ac22741e54eedf09c96f7fb8b1763638f6d",
+      "postimage": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+      "postSha256": "e6229706b0ffe1db2cbf88ef562a9ac22741e54eedf09c96f7fb8b1763638f6d",
+      "postBytes": 14798
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 14934,
+      "preimage": "272a84cfd534f48a13b754d29d987a2e68a72997",
+      "sha256": "58a997bef4efb5411d2baa97bb03e1585affc2b15ad76157515b43a5ebb62e13",
+      "postimage": "272a84cfd534f48a13b754d29d987a2e68a72997",
+      "postSha256": "58a997bef4efb5411d2baa97bb03e1585affc2b15ad76157515b43a5ebb62e13",
+      "postBytes": 14934
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h": {
+      "origin": "native-common.zip",
+      "bytes": 1554,
+      "preimage": "422e6af68464ea9e6663f77f319af1acff05ad12",
+      "sha256": "d53670529662cbe924f642fe615e4db7629b3a477556d5971f3aebd06f765967",
+      "postimage": "422e6af68464ea9e6663f77f319af1acff05ad12",
+      "postSha256": "d53670529662cbe924f642fe615e4db7629b3a477556d5971f3aebd06f765967",
+      "postBytes": 1554
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 60705,
+      "preimage": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "sha256": "83af143be95ef533ab514524170dd487dd569464e1909a7c3effb793f3b40ac6",
+      "postimage": "71b6b1a0814d62131063af7a6b7e072dd0812574",
+      "postSha256": "89b45295bc5ec89df1f0d54ec2a1df48094c8204d22a808f64b6c26bdee9026f",
+      "postBytes": 99244
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+      "origin": "native-common.zip",
+      "bytes": 5724,
+      "preimage": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "sha256": "6e5198d967abfc6021be43789eee593549b2f36133f6cdce4be21ea2fb66f89d",
+      "postimage": "b03a9515c559672292a6ed1c4ca958bae87c668b",
+      "postSha256": "530e4d572e9b15acd06d6bf80cd910949f7f6262c620246e4079edc7aa68b2da",
+      "postBytes": 9359
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 63184,
+      "preimage": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "sha256": "cbca9a544a2c31391eda48481812a2d4fa277e03f7cf2402aad55332d592f10d",
+      "postimage": "0d2067a05d2696eb2d709e89335e246ac381ee1f",
+      "postSha256": "651e42dbc52a6fe649c71666f9ebdf8a727731cb5263d574ceeb5675e1b7e0de",
+      "postBytes": 63867
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h": {
+      "origin": "native-common.zip",
+      "bytes": 7074,
+      "preimage": "ca09b009d1199e09019136407976afe4c95b774a",
+      "sha256": "1e330e63d1ad84c8167f5d1828f12560551c483f12bf66a8954ab79bca69e2f3",
+      "postimage": "ca09b009d1199e09019136407976afe4c95b774a",
+      "postSha256": "1e330e63d1ad84c8167f5d1828f12560551c483f12bf66a8954ab79bca69e2f3",
+      "postBytes": 7074
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 10522,
+      "preimage": "fd4e4982840966a7fce63d6cbd981182be633936",
+      "sha256": "d86286bab825642c0725083a66c10dc75ca9075b2e8da661db2cc803598dc0d0",
+      "postimage": "fd4e4982840966a7fce63d6cbd981182be633936",
+      "postSha256": "d86286bab825642c0725083a66c10dc75ca9075b2e8da661db2cc803598dc0d0",
+      "postBytes": 10522
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.h": {
+      "origin": "native-common.zip",
+      "bytes": 983,
+      "preimage": "b41a3947a8dcf65477c5bb11f60899def1f9144f",
+      "sha256": "ef0ab2648de63facc01363a68960a023548752024435cc3e4633a9cb0aefbdab",
+      "postimage": "b41a3947a8dcf65477c5bb11f60899def1f9144f",
+      "postSha256": "ef0ab2648de63facc01363a68960a023548752024435cc3e4633a9cb0aefbdab",
+      "postBytes": 983
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 12412,
+      "preimage": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+      "sha256": "e8390e3877f4951492dfef18fb80312609ce4b8a3a3bfb711d9ff468ed6f88f3",
+      "postimage": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+      "postSha256": "e8390e3877f4951492dfef18fb80312609ce4b8a3a3bfb711d9ff468ed6f88f3",
+      "postBytes": 12412
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h": {
+      "origin": "native-common.zip",
+      "bytes": 615,
+      "preimage": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+      "sha256": "af5235079badc045d0e07c685a25667e8d90bee472fd0c1561778b278e760562",
+      "postimage": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+      "postSha256": "af5235079badc045d0e07c685a25667e8d90bee472fd0c1561778b278e760562",
+      "postBytes": 615
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp": {
+      "origin": "native-common.zip",
+      "bytes": 7292,
+      "preimage": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+      "sha256": "ae6083e9797bb4d7f30cd46fb067b8dda14f7d5c8055544da16bb74a9a1a0b26",
+      "postimage": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+      "postSha256": "ae6083e9797bb4d7f30cd46fb067b8dda14f7d5c8055544da16bb74a9a1a0b26",
+      "postBytes": 7292
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h": {
+      "origin": "native-common.zip",
+      "bytes": 1877,
+      "preimage": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+      "sha256": "d804fd2dc4ab9cb946cf44bf201e4107bd56e46be6a5db46e87d2bb849648f0f",
+      "postimage": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+      "postSha256": "d804fd2dc4ab9cb946cf44bf201e4107bd56e46be6a5db46e87d2bb849648f0f",
+      "postBytes": 1877
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h": {
+      "origin": "native-common.zip",
+      "bytes": 7518,
+      "preimage": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "sha256": "c44bedf27a60ce4281bbf09335cfe4371148b6cc8c3186d4b56fc2d137d9f3a2",
+      "postimage": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "postSha256": "c44bedf27a60ce4281bbf09335cfe4371148b6cc8c3186d4b56fc2d137d9f3a2",
+      "postBytes": 7518
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "origin": "native-common.zip",
+      "bytes": 4682,
+      "preimage": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de",
+      "sha256": "065b79c07910fd5f9a335be731926e3c4b4a08016cd64e08e2936b16194ca7a5",
+      "postimage": "42c585f1ed6ca0c474cdfd1e6d35e43d60519974",
+      "postSha256": "6f564e12d9afc781d3c7df6ad48917c30d96541095b05325264560854b4404a7",
+      "postBytes": 5877
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "origin": "native-common.zip",
+      "bytes": 7333,
+      "preimage": "bee83e62c26e880edd2c178dd344b2e1a94d33d9",
+      "sha256": "5915d0d7a105f533c3f49e7bda5e3e99af14a497c5184b5ffe5ef19a4c2abaa3",
+      "postimage": "67a3f0211b28f5a39d805f400a57e34e8ae4efc7",
+      "postSha256": "213e1348594edb95b2e819bc0bd54d65767ddd0186321a383e09fab6bd52864e",
+      "postBytes": 8509
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h": {
+      "origin": "native-common.zip",
+      "bytes": 8726,
+      "preimage": "54c02007024268e498cb5592a1d33963e6705021",
+      "sha256": "2bde533ecf48733bb527c8aa914ebeed41dc4026f79f220b09317298e0c4b4d5",
+      "postimage": "54c02007024268e498cb5592a1d33963e6705021",
+      "postSha256": "2bde533ecf48733bb527c8aa914ebeed41dc4026f79f220b09317298e0c4b4d5",
+      "postBytes": 8726
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h": {
+      "origin": "native-common.zip",
+      "bytes": 4962,
+      "preimage": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "sha256": "461a240df611f817858e4da01113335d3cf633313922841f43253aac95653178",
+      "postimage": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "postSha256": "461a240df611f817858e4da01113335d3cf633313922841f43253aac95653178",
+      "postBytes": 4962
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h": {
+      "origin": "native-common.zip",
+      "bytes": 6997,
+      "preimage": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "sha256": "46f0df9345526fce47be4e155ea41296d990ac07b1909c7bddbdaec4ad6eb784",
+      "postimage": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "postSha256": "46f0df9345526fce47be4e155ea41296d990ac07b1909c7bddbdaec4ad6eb784",
+      "postBytes": 6997
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h": {
+      "origin": "native-common.zip",
+      "bytes": 6562,
+      "preimage": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "sha256": "5be990acf8564023cf98b33e0e6862e509b64cb65b7c628fa7fa0729d58dd7e8",
+      "postimage": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "postSha256": "5be990acf8564023cf98b33e0e6862e509b64cb65b7c628fa7fa0729d58dd7e8",
+      "postBytes": 6562
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h": {
+      "origin": "native-common.zip",
+      "bytes": 26282,
+      "preimage": "9f9a4086c3995fed38dbbeb65b820244bf9f5590",
+      "sha256": "8ffc7d3d867f2c5754999ebeaa22fed70bc3a54b5aa92a89bdb079b5bb72e187",
+      "postimage": "9f9a4086c3995fed38dbbeb65b820244bf9f5590",
+      "postSha256": "8ffc7d3d867f2c5754999ebeaa22fed70bc3a54b5aa92a89bdb079b5bb72e187",
+      "postBytes": 26282
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h": {
+      "origin": "native-common.zip",
+      "bytes": 13574,
+      "preimage": "d44a3745c619abbeff4564d89eb92285a329d12d",
+      "sha256": "56ca2ba0faa2b717d8be7e71e8e7395b034f1f2692aa60c67ea7481b8013be93",
+      "postimage": "d44a3745c619abbeff4564d89eb92285a329d12d",
+      "postSha256": "56ca2ba0faa2b717d8be7e71e8e7395b034f1f2692aa60c67ea7481b8013be93",
+      "postBytes": 13574
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h": {
+      "origin": "native-common.zip",
+      "bytes": 16801,
+      "preimage": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+      "sha256": "a75711d744e4c50ae8a313b0bd697eb2ec5179f03e16853b14d2baeb14f5a410",
+      "postimage": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+      "postSha256": "a75711d744e4c50ae8a313b0bd697eb2ec5179f03e16853b14d2baeb14f5a410",
+      "postBytes": 16801
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h": {
+      "origin": "native-common.zip",
+      "bytes": 11226,
+      "preimage": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "sha256": "2120941d576d97635c68c4415db639d51c7776afbdfdc8ca1edb117f31880c27",
+      "postimage": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "postSha256": "2120941d576d97635c68c4415db639d51c7776afbdfdc8ca1edb117f31880c27",
+      "postBytes": 11226
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h": {
+      "origin": "native-common.zip",
+      "bytes": 11786,
+      "preimage": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8",
+      "sha256": "d6980414e3343d9905c0a67dba3ff1bd4a7379bc1c193ae53d2bd222af9f8ab7",
+      "postimage": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8",
+      "postSha256": "d6980414e3343d9905c0a67dba3ff1bd4a7379bc1c193ae53d2bd222af9f8ab7",
+      "postBytes": 11786
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h": {
+      "origin": "native-common.zip",
+      "bytes": 19694,
+      "preimage": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "sha256": "64b57550cbb8138c42f4367753712a076cba82f9ca415262ca7a8069db2ac09b",
+      "postimage": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "postSha256": "64b57550cbb8138c42f4367753712a076cba82f9ca415262ca7a8069db2ac09b",
+      "postBytes": 19694
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h": {
+      "origin": "native-common.zip",
+      "bytes": 15060,
+      "preimage": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "sha256": "61c12543a6de1d037eb200bd7a4408fdff2c11f7db020dcb2538c58487b08de9",
+      "postimage": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "postSha256": "61c12543a6de1d037eb200bd7a4408fdff2c11f7db020dcb2538c58487b08de9",
+      "postBytes": 15060
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h": {
+      "origin": "native-common.zip",
+      "bytes": 1319,
+      "preimage": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "sha256": "13c5819fe9549b8ae92d0c664a0507e986bc427e4b01613388e539e3ab4f68e5",
+      "postimage": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "postSha256": "13c5819fe9549b8ae92d0c664a0507e986bc427e4b01613388e539e3ab4f68e5",
+      "postBytes": 1319
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp": {
+      "origin": "pinned Git source cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+      "bytes": 17079,
+      "preimage": "a978ca43e5d0598780c46ad3634709ecd3f22103",
+      "sha256": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946",
+      "postimage": "963858768754e35b1c71fafa738221e03f227371",
+      "postSha256": "a88fbcea71a09b0e81bde20b55be0edc7d74b130f8cba35f21b2df99091d8f94",
+      "postBytes": 18584
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h": {
+      "origin": "pinned Git source cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+      "bytes": 4604,
+      "preimage": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "sha256": "3ca91e80e89639b788bbd64b0da8003c37366d25d4be858dd3f38ac561b3f96e",
+      "postimage": "0da665683ea92c5208b239ca91f22752e6a8edc2",
+      "postSha256": "0e3786fcf03fe5469a7f2e24014736906b6b3ea290285ca38b7279aead045ff8",
+      "postBytes": 4778
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/LICENSE.txt": {
+      "origin": "native-common.zip",
+      "bytes": 1088,
+      "preimage": "bd55df17349c914580a7817e48bb814050321665",
+      "sha256": "0085a12e93e9f9fdc25a3fa206042302f9298d3d472ada43844c10ccad700a0b",
+      "postimage": "bd55df17349c914580a7817e48bb814050321665",
+      "postSha256": "0085a12e93e9f9fdc25a3fa206042302f9298d3d472ada43844c10ccad700a0b",
+      "postBytes": 1088
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/PIN.txt": {
+      "origin": "native-common.zip",
+      "bytes": 40,
+      "preimage": "9fdbff82d56ae4d51578fa2583087f9ab0fdd29c",
+      "sha256": "384c316753be583b66808f178add0ed327be7fd0cd2ba598ed7d501f485f666d",
+      "postimage": "9fdbff82d56ae4d51578fa2583087f9ab0fdd29c",
+      "postSha256": "384c316753be583b66808f178add0ed327be7fd0cd2ba598ed7d501f485f666d",
+      "postBytes": 40
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/SHA256SUMS.txt": {
+      "origin": "native-common.zip",
+      "bytes": 1049,
+      "preimage": "2de3c2bdc37aa244f20586ed3a6b3fc07f8e90c4",
+      "sha256": "a2bf3050b847aa5ac5804128aa615abd585c842193275bdb552a8b9469ae4041",
+      "postimage": "2de3c2bdc37aa244f20586ed3a6b3fc07f8e90c4",
+      "postSha256": "a2bf3050b847aa5ac5804128aa615abd585c842193275bdb552a8b9469ae4041",
+      "postBytes": 1049
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/base.h": {
+      "origin": "native-common.zip",
+      "bytes": 6037,
+      "preimage": "4702bb5abf50eec8a5555684f02cf53590b9c1a6",
+      "sha256": "e9dd76707c0a3d09e1a6bc0eef7f8e512bd61ce93fcda1b75a436a6a79eb9215",
+      "postimage": "4702bb5abf50eec8a5555684f02cf53590b9c1a6",
+      "postSha256": "e9dd76707c0a3d09e1a6bc0eef7f8e512bd61ce93fcda1b75a436a6a79eb9215",
+      "postBytes": 6037
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/box2d.h": {
+      "origin": "native-common.zip",
+      "bytes": 77210,
+      "preimage": "221a697b2d540ca84a6b3463a7e41f96973373ae",
+      "sha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28",
+      "postimage": "221a697b2d540ca84a6b3463a7e41f96973373ae",
+      "postSha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28",
+      "postBytes": 77210
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/collision.h": {
+      "origin": "native-common.zip",
+      "bytes": 33483,
+      "preimage": "2bd4a839f3a15af92b927150aa12b64fb44da762",
+      "sha256": "3f738f1b538933902635502cd9272bae56b39a76fdea6ecdcfd0d5e03fc947b1",
+      "postimage": "2bd4a839f3a15af92b927150aa12b64fb44da762",
+      "postSha256": "3f738f1b538933902635502cd9272bae56b39a76fdea6ecdcfd0d5e03fc947b1",
+      "postBytes": 33483
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/config.h": {
+      "origin": "native-common.zip",
+      "bytes": 1177,
+      "preimage": "a0bd7878ae60d8cb0b2c48bb801894efd11eac50",
+      "sha256": "49f4b25c368da4cf5a5843fc59f96fed537a24b07cbb5ff5adf9cd22f8d41daf",
+      "postimage": "a0bd7878ae60d8cb0b2c48bb801894efd11eac50",
+      "postSha256": "49f4b25c368da4cf5a5843fc59f96fed537a24b07cbb5ff5adf9cd22f8d41daf",
+      "postBytes": 1177
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/constants.h": {
+      "origin": "native-common.zip",
+      "bytes": 3992,
+      "preimage": "1a1a55070819bdc67d225a856adf6926b4e01619",
+      "sha256": "42107039336f5bd7c4e5561f446de553f81046803b0cbc990fecd37814c784ab",
+      "postimage": "1a1a55070819bdc67d225a856adf6926b4e01619",
+      "postSha256": "42107039336f5bd7c4e5561f446de553f81046803b0cbc990fecd37814c784ab",
+      "postBytes": 3992
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/id.h": {
+      "origin": "native-common.zip",
+      "bytes": 5720,
+      "preimage": "e9f404a5d7072a8f0b3dc585affe128a091a1ab5",
+      "sha256": "78135fa8548a274e00d9e6d2c486a748ff8a901b6b614daf7bcc6ad55a2f4cc1",
+      "postimage": "e9f404a5d7072a8f0b3dc585affe128a091a1ab5",
+      "postSha256": "78135fa8548a274e00d9e6d2c486a748ff8a901b6b614daf7bcc6ad55a2f4cc1",
+      "postBytes": 5720
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_functions.h": {
+      "origin": "native-common.zip",
+      "bytes": 24879,
+      "preimage": "d8a0b3a60957aa8e1ba149ba844f3d8728f52c31",
+      "sha256": "de7a4053c140971daa4e3c6ccd672a5a4b1edfdb2e095aa1c4b39732bd08f428",
+      "postimage": "d8a0b3a60957aa8e1ba149ba844f3d8728f52c31",
+      "postSha256": "de7a4053c140971daa4e3c6ccd672a5a4b1edfdb2e095aa1c4b39732bd08f428",
+      "postBytes": 24879
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_types.h": {
+      "origin": "native-common.zip",
+      "bytes": 2276,
+      "preimage": "e305880a3aafa7e5370fcb59b0c563afc8932a01",
+      "sha256": "8b03c10e2448088fec1945e45ee1b8b0a90ddbd12ba478a075ad7ca7f4b1d7b6",
+      "postimage": "e305880a3aafa7e5370fcb59b0c563afc8932a01",
+      "postSha256": "8b03c10e2448088fec1945e45ee1b8b0a90ddbd12ba478a075ad7ca7f4b1d7b6",
+      "postBytes": 2276
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h": {
+      "origin": "native-common.zip",
+      "bytes": 57609,
+      "preimage": "25967b6da337d5c4fca2a050fd5bfd7b4b81f391",
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "postimage": "25967b6da337d5c4fca2a050fd5bfd7b4b81f391",
+      "postSha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "postBytes": 57609
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/lib/Win64/box2d.lib": {
+      "origin": "native-common.zip",
+      "bytes": 1610774,
+      "preimage": "2a3b571622dc1ef899d87ae3a3105f7631b4742e",
+      "sha256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+      "postimage": "2a3b571622dc1ef899d87ae3a3105f7631b4742e",
+      "postSha256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+      "postBytes": 1610774
+    }
+  },
+  "cp10ManifestCommit": "9957c8de48247d85e8ce374020d4812adcc72dfb",
+  "cp10CodeCommit": "b491fed12ab9892a845f74ce0e06996a65af12a1",
+  "entry": {
+    "trigger": "One physical F7 press on the verified isolated local listen-server host only, after active J3 Attached NP5",
+    "flag": "-PWGv3J3ResetPilot",
+    "requiredExistingFlags": [
+      "-PWGv3D32Diagnostics",
+      "-PWGv3J3AttachedPilot",
+      "-PWGv3Role=host"
+    ],
+    "default": "No flag: F7 not intercepted. No client initiation, console, new RPC/UFUNCTION, public reset or permission change.",
+    "guard": "Existing InputKey local route, CanRunController, host role, no legacy diagnostic, panel closed; private method rechecks isolated host, authority/game thread and flags, GM gate, no persistence, local writer readiness, live exact epoch, installed interactive pair, healthy coordinator, native clock, unique participants and actual native possession/connection, current authority NP5 seeds for both at exact current logical frame, own ID and origin.",
+    "latch": "Process-local static bool guarded by game thread, consumed BEFORE preflight of first eligible physical press, even if refused; no retry or automatic timer. Early flag/host/isolation gate refusal does not consume. Never reset on fixture or world replacement.",
+    "logs": [
+      "J3_RESET_PILOT_USED epoch=<old>",
+      "J3_RESET_PILOT_BEFORE epoch/player/generation/capsule/local/common/next_native (two rows)",
+      "J3_RESET_PILOT_STARTED epoch/id",
+      "J3_RESET_PILOT_REFUSED reason"
+    ],
+    "nativeCall": "Exactly one new call site: TryJ3ResetPilot -> BeginJ3ResetBarrier(*GS), no fabricated ACKs or phase mutations by entry.",
+    "entryPaths": {
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+        "cp10": "402ef00c93020ad2b63076bdc1e6624be1dfe670",
+        "cp11": "e9834421e562c0b0291985ea84a70e0e9ab04f28"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+        "cp10": "5aca61873af0a0997109a9e061fda6f177ccf533",
+        "cp11": "89f9dd2f0214286acf3f9395a8efc6a01034760c"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+        "cp10": "1a647ed336a353d7bb516e4bfbb5e306c0700ec0",
+        "cp11": "cb36769efeeeb02fc0c4662d9b6c13ee8add046f"
+      }
+    },
+    "incrementalEvidence": {
+      "bytes": 8972,
+      "sha256": "e33b9983c36fa0ffb0b4ec153e5da873168924e40e9e9dfa94fbde5357148d47",
+      "gitBlob": "11d6010bdc6cf12b860ee45a6191e7ace6f2fe78",
+      "localOnly": true
+    }
+  },
+  "cp11ManifestCommit": "29d559807801e7f6d9a1dda9f2a8ca05de1e8b8e",
+  "cp11CodeCommit": "9e930a1c3b2996a75e1828ba0da4694b2ee01b08",
+  "nativeBuild": {
+    "testedManifest": "29d559807801e7f6d9a1dda9f2a8ca05de1e8b8e",
+    "testedPatchBlob": "11b92b953e3ef5415a345a257f35c447088ab82a",
+    "command": "Build.bat AST_V1_18Editor Win64 Development -Project=\"D:\\PWG\\AST_V1_18.uproject\" -WaitMutex -NoHotReloadFromIDE",
+    "environment": "PWGV3_BOX2D_VERSION=3.2.0; ordinary UBT/UBA profile; UE5.8.1",
+    "run": "D:/PWGT/D12-RESET-BUILD-12",
+    "start": "2026-12-04T08:22:20.150462+01:00",
+    "exitTime": "2026-12-04T08:22:58.821441+01:00",
+    "result": "FAIL (OtherCompilationError), exit6; UHT ran, 17/20 compile actions reported, no link/candidate; runtime NOT_RUN",
+    "errors": [
+      {
+        "file": "PWGv3SandboxGameMode.cpp",
+        "line": 697,
+        "code": "C2181",
+        "cause": "UE_LOG single unbraced if body before else",
+        "fix": "Brace both branches"
+      },
+      {
+        "file": "PWGv3DynamicPlayground.cpp",
+        "line": 862,
+        "code": "C4458",
+        "cause": "FString Role shadows inherited AActor::Role",
+        "fix": "Rename PilotRole"
+      }
+    ],
+    "transaction": {
+      "state": "RESTORED_SLOT_RELEASED",
+      "time": "2026-12-04T08:23:03.449895+01:00",
+      "exit": 6,
+      "failure": null,
+      "candidate": null,
+      "trees": 12,
+      "source": 98,
+      "protected": 20,
+      "saves": 2,
+      "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "processes": 0,
+      "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+      "stdoutSHA256": "9adc419d8da4deb5605438fb04867669ed55223e8bbed67730cf3a50f84aaba3",
+      "ubtSHA256": "83914abfe3a27acaaa18e1acf8312c4e16f094e2191caf12e15c86cf336c3a4b",
+      "disposableTreesRetained": "D:\\PWGT\\D12-RESET-BUILD-12\\WorkingTrees"
+    },
+    "transactionSha256": "c70f6dbfecd2b81ce9bd2b31ef7ab6333f30666d45965610ec07437bb5fffeea",
+    "rollbackManifestSha256": "318c5406a5c1a3b9070eb1854f1a4b8a2dc22184643525a88b03c62af35d6e36",
+    "treeManifestSha256": "855eda271004ef60f24dc213ae7a958b7315c2f4981db73738f3b454f18d4999",
+    "buildScriptSha256": "33d09d7d4a1d4e93df2968af801cc35ce1901e632e40283c7707f99361ecdb81",
+    "restoration": "98/98 paths, 12/12 compiler trees, 20 protected, 2 saves, map/DLL exact, census 0 at terminal. No second build. Original/backup not touched."
+  },
+  "fix": {
+    "delta": {
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+        "cp11": "e9834421e562c0b0291985ea84a70e0e9ab04f28",
+        "cp12fix": "c2890119f853780d994214c9298d8e21a5a7b0c1"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+        "cp11": "89f9dd2f0214286acf3f9395a8efc6a01034760c",
+        "cp12fix": "57cc667f5ecbf5536ecdbb8d89e417648fc6794f"
+      }
+    },
+    "incrementalGitBlob": "e2f999896ebf29ebfee50cd07f01a3ce0fe062b2",
+    "incrementalSha256": "80a159eefde95bdc19b2e874684c6ff2b23b2e18e7668d17fd90ca99357345a7",
+    "scope": "two observed compiler diagnostics only; no gate or reset logic changes",
+    "checks": "98 inputs pinned; 2 compile error corrections only; exact incremental and cumulative diff check/apply/reverse/index byte verification completed in cp12fix.py before report serialization error; independent index and final pins verified here. No second build.",
+    "build": "NOT_RUN"
+  },
+  "cp12ManifestCommit": "14df062b89048d2c82e03c18768c352431c0ac6b",
+  "cp13BuildCommit": "aab8af95ce0555d309a481cc89540b4d361205ec",
+  "cp15ResultCommit": "b477aafec760cf1785c9dfca3dcd6009d66655a4",
+  "integrationDelta": {
+    "commit": "797fa6e0476ac341edbc83771c16b49bd81f60cb",
+    "path": "Tools/GP-020/D/J3Reset/CP12-J3-RESET-NATIVE-PAIR-FIX-16.patch",
+    "bytes": 4326,
+    "sha256": "cb76f3189f79441db43df1a23f8bb72c665a74cd10674787fd7592e56fc4b75a",
+    "gitBlob": "745e8d8a41595d5fb13ff6d54588dad5f8163dab",
+    "changedPaths": 2,
+    "pins": {
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+        "cp12": "57cc667f5ecbf5536ecdbb8d89e417648fc6794f",
+        "cp12SHA256": "6ac0506e5ecd1005599f378dfaa73d45b59f3b8728ce0a974debdefa257f1f75",
+        "cp16": "71b6b1a0814d62131063af7a6b7e072dd0812574",
+        "cp16SHA256": "89b45295bc5ec89df1f0d54ec2a1df48094c8204d22a808f64b6c26bdee9026f"
+      },
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+        "cp12": "cb36769efeeeb02fc0c4662d9b6c13ee8add046f",
+        "cp12SHA256": "96abfe46a2f828ba49703a1f19870840878f304eb4236215b0d41cddaa0fe0de",
+        "cp16": "b03a9515c559672292a6ed1c4ca958bae87c668b",
+        "cp16SHA256": "530e4d572e9b15acd06d6bf80cd910949f7f6262c620246e4079edc7aa68b2da"
+      }
+    },
+    "rule": "Use only on exact CP12 postimages; D10 owns integration/conflict resolution. No H4/PREPARED or admission changes. For native-common baseline use cumulative CP16 only, not CP12 plus cumulative CP16."
+  },
+  "cp15Evidence": {
+    "archive": "D:/PWGT/D12-RESET-MP-14/evidence.zip",
+    "archiveSHA256": "89484ccdaa64dfb4959f2c2cdc375362080388ad461ddab424a33aadb48a2712",
+    "hostLogSHA256": "91733a6965f1e021ee031c06f147c7090f5b1dd95df901172ccdb0e0ca43b40a",
+    "clientLogSHA256": "3e44aff89ddb842a35118588e75c017cda519a2a77c4b673fa12472a5719e309",
+    "clientEnsureCopySHA256": "c41f96e0464b3f45830026acdf2ba76e9daa325f07f4a31afb038c82f3d5141d",
+    "resetId": "03660B584E8E380720E88FAC48685792",
+    "timesZone": "UTC in raw log",
+    "sequence": [
+      {
+        "time": "07:48:57.201",
+        "hostLines": "4503–4508",
+        "event": "one F7, old epoch1 generation2 both players 256/257 capsules1/2, common276 next5902; seal and await old ACK"
+      },
+      {
+        "time": "07:48:57.227",
+        "clientLine": 3302,
+        "event": "old client closed"
+      },
+      {
+        "time": "07:48:57.258",
+        "hostLine": 4519,
+        "event": "old ACK"
+      },
+      {
+        "time": "07:48:59.243",
+        "hostLine": 4541,
+        "event": "epoch2 fixture seed847; generation3 confirmed independently both writer receipts"
+      },
+      {
+        "time": "07:48:59.333",
+        "hostLine": 4583,
+        "event": "epoch2 logical1 native5938 neutral two"
+      },
+      {
+        "time": "07:49:01.717",
+        "hostLine": 4719,
+        "event": "installed serial1 tx1"
+      },
+      {
+        "time": "07:49:01.724",
+        "hostLine": 4720,
+        "event": "resume staged first common2 native6202 origin5938"
+      },
+      {
+        "time": "07:49:01.767",
+        "hostLine": 4721,
+        "event": "frozen native pair observed publish6082 and StartState6083"
+      },
+      {
+        "time": "07:49:01.777",
+        "clientLine": 3416,
+        "event": "wait native AP"
+      },
+      {
+        "time": "07:49:01.816",
+        "hostLine": 4742,
+        "event": "ResumeAgreed: prepared ACK only, final release ACK not independently logged"
+      },
+      {
+        "time": "07:49:03.732",
+        "hostLine": 4995,
+        "event": "native_pair_incomplete; no authority or AP release; exact callback frame not printed"
+      }
+    ],
+    "commitAndStartState": {
+      "host": "Both authority pawns at P=6082: A::Commit success and frozen NP5 output inferred necessarily from PublishResetMover setting bWritten only after Commit+ResetPublishedState, then pair observation requires both bWritten and LastObservedFrame=6083. No separate GP020D32_COMMIT marker in held path; no normal epoch2 COMMIT on either process. Both real authority StartState observed P+1 through observed pair and cached state for both at 6200, frozen epoch2/frame1. Source Runtime32.inl:619–684 and PlanarMode.cpp:581–587,729.",
+      "client": "Actual load epoch2/frame1 own1 89 times, own2 48; own2 AP prepared ACK proven via ResumeAgreed because ObserveFrozenResetAP guards actual StartState before ServerJ3ResetResumePrepared. Simulated proxy is deserialized/observed via cached state, not proof of A::Commit. No AP release or ordinary A::Commit epoch2. Last AP native6218 frozen frame1; host both native6200 frame1 in final bridge sample. Final release ACK status unknown.",
+      "hostArchiveCounts": {
+        "own1": 89,
+        "own2": 48
+      },
+      "clientArchiveCounts": {
+        "own1": 89,
+        "own2": 48
+      },
+      "resumedCommitMarkers": 0
+    },
+    "ensure": {
+      "utc": "07:48:44.481",
+      "clientLine": 2453,
+      "condition": "ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()",
+      "source": "NetworkPredictionService_Interpolate.inl:131",
+      "relationship": "Handled ensure 12.720s before F7, same ensure in client crash-directory copy ending at line2471; live client continues, both initial agreement and new epoch/NP5 receipts later observed, normal close recorded. Not evidence of a post-reset fatal crash or demonstrated cause of boundary failure. Separate interpolation risk remains."
+    }
+  },
+  "boundaryDefect": {
+    "source": "PWGv3DynamicPlayground.cpp:652–668,1196–1222",
+    "engineEvidence": [
+      {
+        "path": "NetworkPredictionWorldManager.cpp",
+        "lines": "298–308",
+        "sha256": "4b3a2618fd91cd30c56b5d7c7d8ea8cd0f80f8ec8ac9bea0a30b911de2908522",
+        "fact": "PendingFrame increments before FixedTick services"
+      },
+      {
+        "path": "NetworkPredictionTickState.h",
+        "lines": "89–96",
+        "sha256": "f7b0fe2a3707d82af1762014e755e6185eb7069235102917342c38d0ac82477a",
+        "fact": "GetNextTimeStep.Frame=PendingFrame+1+Offset"
+      }
+    ],
+    "deduction": "At exact release callback F=6202 with Offset0 and PendingFrame==F as required by TickD32Domain, the original helper necessarily compares 6203<=6202, false; it denies before release even if both ACKs valid. CP15 timing and last real samples are consistent with this deterministic blocker; combined fail reason does not log the exact failing subcondition or frame, so not proven exclusive first runtime cause.",
+    "fix": "Only TickD32Domain passes explicit active NativeFrame; private helper requires equality to actual PendingFrame, nonnegative, <= agreed FirstServerFrame. Other callers retain original next-frame check. Both exact ACK gates, 30-frame lead, deadline, per-frame pair check, ResumeCommitted, owner, roster, native origin, snapshots and physical mapping unchanged. No timeout change. No H4 delta.",
+    "remaining": "Final release ACK and actual common2/authority and AP release plus 60 frames/motion unverified. If a distinct predicate fails, record exact first failure rather than broaden."
+  }
+}
