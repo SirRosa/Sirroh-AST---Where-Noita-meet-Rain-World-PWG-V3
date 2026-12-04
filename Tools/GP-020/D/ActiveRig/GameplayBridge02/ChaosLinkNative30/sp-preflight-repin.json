@@ -1,0 +1,119 @@
+{
+  "status": "SP_PREFLIGHT_REPIN_READY_NOT_RUN",
+  "candidateManifestSHA256": "fd8a0132179920d3688b898a26a273d87a443e59ffe216f79bf317fd83b412f6",
+  "parentLaunchManifestSHA256": "7bb2eb7a10b90c7d7cbc11b6bfda8486a13f9e4fc0b6f0e01c083eb0cf050cfa",
+  "parentComposeProofSHA256": "0dc48008621a5c3a37086965c89e94dd9c04265665b7597da0a4103987a7331f",
+  "baselineCheck": "all original 7 files verified after restore",
+  "rows": [
+    {
+      "path": "AST_V1_18.uproject",
+      "baseline": {
+        "bytes": 2394,
+        "sha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+      },
+      "candidate": {
+        "sha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60",
+        "bytes": 2394
+      },
+      "changed": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap",
+      "baseline": {
+        "bytes": 66194,
+        "sha256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36"
+      },
+      "candidate": {
+        "sha256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+        "bytes": 66194
+      },
+      "changed": false
+    },
+    {
+      "path": "Content/SirrohIntegration/BP_SirrohCharacter.uasset",
+      "baseline": {
+        "bytes": 35904,
+        "sha256": "1a9c2ae28d14f25fdcc9c1d411edd3d3f403a84649dee032e9de6494ef76cf34"
+      },
+      "candidate": {
+        "sha256": "1a9c2ae28d14f25fdcc9c1d411edd3d3f403a84649dee032e9de6494ef76cf34",
+        "bytes": 35904
+      },
+      "changed": false
+    },
+    {
+      "path": "Config/DefaultEngine.ini",
+      "baseline": {
+        "bytes": 27250,
+        "sha256": "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024"
+      },
+      "candidate": {
+        "sha256": "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024",
+        "bytes": 27250
+      },
+      "changed": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.cpp",
+      "baseline": {
+        "bytes": 26217,
+        "sha256": "af1ea046fe1a17cc61f1b7969a5be692734eb456237dde129a23eb366f4d9829"
+      },
+      "candidate": {
+        "sha256": "af1ea046fe1a17cc61f1b7969a5be692734eb456237dde129a23eb366f4d9829",
+        "bytes": 26217
+      },
+      "changed": false
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "baseline": {
+        "bytes": 17079,
+        "sha256": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946"
+      },
+      "candidate": {
+        "sha256": "a88fbcea71a09b0e81bde20b55be0edc7d74b130f8cba35f21b2df99091d8f94",
+        "bytes": 18584
+      },
+      "changed": true
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h",
+      "baseline": {
+        "bytes": 4136,
+        "sha256": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0"
+      },
+      "candidate": {
+        "sha256": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0",
+        "bytes": 4136
+      },
+      "changed": false
+    }
+  ],
+  "changed": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "baseline": {
+        "bytes": 17079,
+        "sha256": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946"
+      },
+      "candidate": {
+        "sha256": "a88fbcea71a09b0e81bde20b55be0edc7d74b130f8cba35f21b2df99091d8f94",
+        "bytes": 18584
+      },
+      "changed": true
+    }
+  ],
+  "policy": "Before source overlay check baseline pins. After overlay check candidate pins. If using binary-only staging keep baseline pins for untouched source and verify actual candidate build source from retained Stage. Do not mix phases or weaken protected asset/map/identity checks.",
+  "sourceStage": "D:\\PWGT\\RIG-CP42-CHAOS-LINK-NATIVE-30\\Stage",
+  "retainedCandidate": "D:\\PWGT\\RIG-CP42-CHAOS-LINK-NATIVE-30\\Candidate",
+  "runtimeAsset": {
+    "path": "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",
+    "source": "D:\\PWGT\\D13-CP04-H03-LOGOUT-05\\M_TerrainA3.uasset",
+    "before": "ABSENT",
+    "beforeSHA256": null,
+    "afterSHA256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5"
+  },
+  "runtime": "NOT_RUN",
+  "F9": 0
+}
