@@ -1,0 +1,84 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h
+@@ -10,6 +10,7 @@
+ enum class MembershipPhase{Pair,Departing,HostOnly,Joining,Closed};
+ class Membership final{
+     friend class JoinAdmission;
++    friend class JoinTransfer; // read-only Attached dormant-offer preparation
+     Participant host_,remote_;
+     struct PendingJoin{
+         Participant participant;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -25,9 +25,8 @@
+         if(!window_.complete()&&now-*firstSent_>=std::chrono::seconds(10)){expired_=true;return false;}
+         return true;
+     }
+-public:
+-    static std::optional<JoinTransfer> prepare(const j::BoundLease& bound,const wire::Packet& packet,
+-                                               const AdmissionProjection& projection,uint64_t serial){
++    static std::optional<JoinTransfer> prepareProfile(const j::BoundLease& bound,const wire::Packet& packet,
++                                               const AdmissionProjection& projection,uint64_t serial,wire::Profile profile){
+         try{
+             if(!projection.valid()||projection.remoteStage!=ActorAdmissionStage::Dormant||!serial||serial>ProjectionKeyMax||
+                !bound||!bound->source||!npSeedFits(packet.seed,1))return {};
+@@ -46,9 +45,9 @@
+                 if(it==packet.seed.members.end())return {};
+             }
+             auto raw=pwg::field::a2::J3FieldCodec::encode(bound,pwg::field::a2::j3wire::Kind::Snapshot);
+-            auto bytes=wire::encode(packet);
++            auto bytes=wire::encode(packet,profile);
+             if(!raw||raw->empty()||raw->size()>FieldMax||!bytes||bytes->size()<wire::HeaderBytes||bytes->size()>CutoverReceiptMax)return {};
+-            auto packed=packRepairField(*raw,id.nextTx>1); // existing accepted repair rule, not tx1 optimization
++            auto packed=packRepairField(*raw,fieldPackingAllowed(true,id.nextTx,profile==wire::Profile::Attached));
+             if(!packed||packed->empty()||packed->size()>FieldMax)return {};
+             JoinTransfer out;
+             out.id_={id.request.world,id.request.fieldEpoch,id.request.domainEpoch,uint64_t(projection.remote.player),
+@@ -57,6 +56,47 @@
+             out.digest_=payloadHash(out.payload_);out.count_=uint16_t((out.payload_.size()+PartMax-1)/PartMax);
+             if(!out.window_.begin(serial,out.count_))return {};
+             return out;
++        }catch(...){return {};}
++    }
++public:
++    static std::optional<JoinTransfer> prepare(const j::BoundLease& bound,const wire::Packet& packet,
++                                               const AdmissionProjection& projection,uint64_t serial){
++        return prepareProfile(bound,packet,projection,serial,wire::Profile::Legacy);
++    }
++    // Build actual NP5 snapshot + cutover bytes for ONE already-reserved dormant
++    // member. No login, new body, activation, acknowledgement or second owner.
++    // The future authenticated owner must retain the result and publish only
++    // through its existing reservation/transfer barrier. Never call from an RPC
++    // with peer-supplied identity, registry, pose or receipt.
++    static std::optional<JoinTransfer> prepareAttached(const Membership& m,const JointRuntime& runtime,
++            const Coordinator& clock,topology::Registry registry,uint64_t serial,Clock::time_point now=Clock::now()){
++        try{
++            if(m.phase_!=MembershipPhase::Joining||!m.joining_||serial!=1)return {};
++            const auto& pending=*m.joining_;const auto& incoming=pending.participant;
++            const auto& host=m.host_;const auto& retired=m.remote_;
++            const auto* w=runtime.authorityWorld();const auto active=runtime.bundle();
++            if(now>=pending.deadline||pending.serial||!w||!active||!runtime.ownsClock(clock)||
++               !runtime.healthy()||!runtime.interactive()||runtime.busy()||!clock.healthy()||
++               runtime.selectedProfile()!=wire::Profile::Attached||!clock.attachedOccupied()||clock.attachedPending()||
++               active->bound!=pending.bound||w->tick()!=clock.tick()||w->tick()<=pending.frame||
++               w->rev()!=pending.revision||w->highWater()!=pending.high||incoming.capsule.id!=pending.high||
++               incoming.player==host.player||incoming.generation<=retired.generation||
++               incoming.capsule==retired.capsule||incoming.capsule.epoch!=host.capsule.epoch||
++               !w->bindingValid(host.capsule)||!w->bindingValid(incoming.capsule)||w->valid(retired.capsule)||
++               !clock.admissionPending(incoming.capsule))return {};
++            const auto& used=clock.lastUsed();
++            const auto u=std::find_if(used.begin(),used.end(),[&](const auto& x){return x.input.pawn==incoming.capsule;});
++            if(used.size()!=2||u==used.end()||!u->missing||u->input!=Input{incoming.capsule,0,0,false})return {};
++            auto projection=projectAdmission({host.player,host.generation,host.capsule},
++                {incoming.player,incoming.generation,incoming.capsule},ActorAdmissionStage::Dormant);
++            if(!projection)return {};
++            const Roster roster{host,incoming};
++            // JointRuntime selects its independent, originally bound assembly
++            // and canonical geometry. Never rederive its anchor from the new key.
++            auto packet=runtime.captureSelected(std::move(registry),incoming.player,roster);
++            if(!packet||packet->seed.frame!=w->tick()||packet->seed.revision!=pending.revision||
++               packet->seed.high!=pending.high||packet->seed.nativeOrigin!=clock.origin())return {};
++            return prepareProfile(active->bound,*packet,*projection,serial,wire::Profile::Attached);
+         }catch(...){return {};}
+     }
+     const TransferId& id()const noexcept{return id_;}
