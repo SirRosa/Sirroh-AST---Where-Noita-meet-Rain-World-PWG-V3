@@ -1,0 +1,446 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+@@ -204,3 +204,32 @@
+         return Serial==Other.Serial&&Frame==Other.Frame&&DigestA==Other.DigestA&&DigestB==Other.DigestB;
+     }
+ };
++
++// Distinct final cooperative NP alignment report. Authority is an exact
++// echo of the server's observed live NP bytes; Output identifies the actual
++// client's neutral committed prediction, not a second authority receipt.
++USTRUCT()
++struct FPWGv3J3PreparedAlignedReceipt
++{
++    GENERATED_BODY()
++    UPROPERTY() FPWGv3J3PreparedPairTag Offer;
++    UPROPERTY() FPWGv3J3PreparedPairTag Authority;
++    UPROPERTY() FPWGv3J3PreparedPairTag Output;
++    UPROPERTY() int32 Epoch=0;
++    UPROPERTY() int32 Generation=0;
++    UPROPERTY() int32 Revision=0;
++    UPROPERTY() int32 NativeOrigin=0;
++    UPROPERTY() int64 Capsule=0;
++    UPROPERTY() int64 Transaction=0;
++    bool Valid()const{
++        return Offer.Valid()&&Authority.Valid()&&Output.Valid()&&Offer.Serial==Authority.Serial&&
++            Offer.Serial==Output.Serial&&Authority.Frame>=Offer.Frame&&Authority.Frame<MAX_int32&&
++            Output.Frame==Authority.Frame+1&&Epoch>0&&Generation>0&&Revision>0&&NativeOrigin>=0&&
++            Capsule>0&&Capsule<=MAX_int32&&Transaction>0;
++    }
++    bool operator==(const FPWGv3J3PreparedAlignedReceipt& X)const{
++        return Offer==X.Offer&&Authority==X.Authority&&Output==X.Output&&Epoch==X.Epoch&&
++            Generation==X.Generation&&Revision==X.Revision&&NativeOrigin==X.NativeOrigin&&
++            Capsule==X.Capsule&&Transaction==X.Transaction;
++    }
++};
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -92,7 +92,8 @@
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedPresented(int64 Serial);
+     UFUNCTION(Client, Reliable) void ClientJ3PreparedPair(const FPWGv3J3PreparedPairOffer& Offer);
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedPairStaged(const FPWGv3J3PreparedPairTag& Tag);
+-    UFUNCTION(Client, Reliable) void ClientJ3PreparedPairCommit(const FPWGv3J3PreparedPairTag& Tag);
++    UFUNCTION(Client, Reliable) void ClientJ3PreparedPairCommit(const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame);
++    UFUNCTION(Server, Reliable) void ServerJ3PreparedAligned(const FPWGv3J3PreparedAlignedReceipt& Receipt);
+     UFUNCTION(Client, Reliable) void ClientJ3PreparedPart(const FPWGv3J3PreparedPart& Part);
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedPartAck(int64 Serial,uint16 Index);
+     UFUNCTION(Server, Reliable) void ServerJ3Ready(int32 Epoch);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -610,11 +610,17 @@
+        !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid())return;
+     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPairStaged(*this,Tag);
+ }
+-void APWGv3SandboxController::ClientJ3PreparedPairCommit_Implementation(const FPWGv3J3PreparedPairTag& Tag)
++void APWGv3SandboxController::ClientJ3PreparedPairCommit_Implementation(const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame)
+ {
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+-       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid())return;
+-    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->PermitJ3PreparedPairCommit(*this,Tag);
++       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid()||LiveFrame<Tag.Frame)return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->PermitJ3PreparedPairCommit(*this,Tag,LiveFrame);
++}
++void APWGv3SandboxController::ServerJ3PreparedAligned_Implementation(const FPWGv3J3PreparedAlignedReceipt& Receipt)
++{
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
++       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Receipt.Valid())return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedAligned(*this,Receipt);
+ }
+ void APWGv3SandboxController::ClientJ3PreparedPart_Implementation(const FPWGv3J3PreparedPart& Part)
+ {
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -109,6 +109,8 @@
+     static EPWGv3D32PredictResult PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+     void Observe(FJsonObject& State) const;
+     bool IsPendingD32Pawn(UMoverComponent& M) const;
++    // Local Mover post-commit witness only; no RPC or authority grant.
++    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
+     bool IsRetiredJoiningD32Pawn(UMoverComponent& M,const FPWGv3D32SyncState* Prior) const;
+     void TickD32Domain(int32 NativeFrame,int32 StepMs);
+     // Driver state belongs only to the local NP scheduling model, not replicated physics.
+@@ -124,7 +126,8 @@
+     bool J3PreparedPresented(APWGv3SandboxController& Controller,int64 Serial);
+     bool ReceiveJ3PreparedPair(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairOffer& Offer);
+     bool J3PreparedPairStaged(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag);
+-    bool PermitJ3PreparedPairCommit(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag);
++    bool PermitJ3PreparedPairCommit(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame);
++    bool J3PreparedAligned(APWGv3SandboxController& Controller,const FPWGv3J3PreparedAlignedReceipt& Receipt);
+     bool AcceptJ3PreparedClient(APWGv3SandboxController& Controller,UNetConnection& VerifiedServer,
+         const PWGv3J3UE::FPreparedClientContract& Contract,int32 RemainingMs);
+     friend class APWGv3SandboxGameMode;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -499,10 +499,19 @@
+     return false;
+ #endif
+ }
+-bool APWGv3DynamicPlayground::PermitJ3PreparedPairCommit(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag){
+-#if PWGV3_WITH_BOX2D32
+-    return IsInGameThread()&&!HasAuthority()&&J3Client&&Tag.Valid()&&Controller.GetWorld()==GetWorld()&&
+-        J3Client->PermitPreparedPairCommit(Controller,Tag);
++bool APWGv3DynamicPlayground::PermitJ3PreparedPairCommit(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame){
++#if PWGV3_WITH_BOX2D32
++    return IsInGameThread()&&!HasAuthority()&&J3Client&&Tag.Valid()&&LiveFrame>=Tag.Frame&&Controller.GetWorld()==GetWorld()&&
++        J3Client->PermitPreparedPairCommit(Controller,Tag,LiveFrame);
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::J3PreparedAligned(APWGv3SandboxController& Controller,const FPWGv3J3PreparedAlignedReceipt& Receipt){
++#if PWGV3_WITH_BOX2D32
++    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
++    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&Receipt.Valid()&&
++        Controller.GetWorld()==GetWorld()&&Physics->AckPreparedAligned(*GS,Controller,Receipt);
+ #else
+     return false;
+ #endif
+@@ -794,6 +803,12 @@
+     }catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PREDICT %s"),UTF8_TO_TCHAR(E.what()));return Result::Rejected;}
+ #else
+     return Result::Rejected;
++#endif
++}
++void APWGv3DynamicPlayground::ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
++#if PWGV3_WITH_BOX2D32
++    if(IsInGameThread()&&!HasAuthority()&&J3Client&&M.GetWorld()==GetWorld())
++        J3Client->ObservePreparedAlignedMoverOutput(M,Actual,NativeFrame);
+ #endif
+ }
+ bool APWGv3DynamicPlayground::IsRetiredJoiningD32Pawn(UMoverComponent& M,const FPWGv3D32SyncState* Prior)const{
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -29,12 +29,15 @@
+ d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
+ FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
+ // Same immutable wire hash already used by the J3 part assembler.
+-FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
+-    FPWGv3J3PreparedPairTag Tag;Tag.Serial=O.Serial;Tag.Frame=O.Frame;
+-    const auto D=d32::terrain::j3::payloadHash(std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
++FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<const uint8_t> Bytes){
++    FPWGv3J3PreparedPairTag Tag;Tag.Serial=Serial;Tag.Frame=Frame;
++    const auto D=d32::terrain::j3::payloadHash(Bytes);
+     auto U=[&](size_t i){return uint32(D[i])|(uint32(D[i+1])<<8)|(uint32(D[i+2])<<16)|(uint32(D[i+3])<<24);};
+     Tag.DigestA=FGuid(U(0),U(4),U(8),U(12));Tag.DigestB=FGuid(U(16),U(20),U(24),U(28));
+     return Tag;
++}
++FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
++    return PreparedBytesTag32(O.Serial,O.Frame,std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
+ }
+ struct FPawn32{
+     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
+@@ -105,6 +108,11 @@
+         std::optional<FPWGv3J3PreparedPairTag> PairTag;
+         std::optional<d32::wire::Packet> LiveRemote,LiveHost;
+         bool CommitSent=false;
++        int32 CommitAuthorityFrame=0;
++        // Fixed 30s joining budget at 60Hz, bounded to 2048 exact live
++        // writer witnesses. No reconstructed or proposed receipts.
++        std::vector<FPWGv3J3PreparedPairTag> AlignedAuthorityWitnesses;
++        std::optional<FPWGv3J3PreparedAlignedReceipt> AlignedReceipt;
+         bool CancelRequested=false,Retired=false,CloseRequested=false;
+         FPawn32 RetiredPawn;
+         uint64_t RetiredFrame=0;
+@@ -1248,6 +1256,7 @@
+         // incarnation once. Reject all subsequent stage/commit/ACK use.
+         if(!D.Registry->close(D.Remote.connection,D.RemoteObjects.connection))return false;
+         D.CancelRequested=true;D.LiveRemote.reset();D.Offer.reset();D.Installed.reset();
++        D.AlignedReceipt.reset();D.AlignedAuthorityWitnesses.clear();
+         // Keep only the already captured HOST receipt for the current
+         // completed frame, if Logout arrived before its Mover writer.
+         UE_LOG(LogGP020C,Display,TEXT("J3H_JOINING_CANCEL_REQUEST serial=%lld epoch=%llu capsule=%llu"),
+@@ -1376,13 +1385,14 @@
+             C->binding.generation,C->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum))return false;
+         D.LiveHost=std::move(Host);D.LiveRemote=std::move(Remote);return true;
+     }
+-    // Actor pump only: require actual A::Commit / NP pending output of both
+-    // writers for this completed live frame, not Resolve's proposed output.
+-    void PumpLivePreparedCommit(const APWGv3SandboxGameState& GS){
+-        if(!AttachedDormantMatches(GS))return;
++    // Actual pending NP outputs of both writers. Observe on actor pump
++    // and at the next common boundary before replacing the live receipt.
++    // No RPC dispatch from a native simulation callback.
++    std::optional<FPWGv3J3PreparedPairTag> ObserveLivePreparedOutput(const APWGv3SandboxGameState& GS){
++        if(!AttachedDormantMatches(GS))return {};
+         auto& D=*AttachedDormant;
+-        if(!D.PairTag||D.CommitSent||!D.LiveRemote||
+-           std::chrono::steady_clock::now()>=D.Deadline||!AttachedMoverBoundary(true))return;
++        if(!D.PairTag||!D.LiveRemote||Session->tick()>uint64_t(MAX_int32)||
++           std::chrono::steady_clock::now()>=D.Deadline||!AttachedMoverBoundary(true))return {};
+         const auto* R=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
+         auto* P=R?R->Pawn.Get():nullptr;
+         auto* PC=R?Cast<APWGv3SandboxController>(R->Controller.Get()):nullptr;
+@@ -1391,7 +1401,7 @@
+         FMoverSyncState Pending;
+         if(!R||!P||!PC||!M||!L||M->IsBackendAsync()||!PWGv3PhysicsRuntime::IsInstalled(*M)||
+            R->Key!=D.Fresh.capsule||R->CommittedFrame!=int32(Session->tick())||
+-           int64_t(R->LastNativeFrame)+1!=Clock->nextNative()||!L->ReadPendingSyncState(Pending))return;
++           int64_t(R->LastNativeFrame)+1!=Clock->nextNative()||!L->ReadPendingSyncState(Pending))return {};
+         const auto* Pose=Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         const auto* Seed=Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+         const auto Actual=Solver->pose(R->Key);
+@@ -1404,11 +1414,75 @@
+            !std::equal(Bytes->begin(),Bytes->end(),Seed->J3Topology.GetData())||
+            !Pose->GetLocation_WorldSpace().Equals(Vector32(Actual.p),.1)||
+            !Pose->GetVelocity_WorldSpace().Equals(Vector32(Actual.v),.1)||
+-           !P->GetActorLocation().Equals(Vector32(Actual.p),.1))return;
+-        D.CommitSent=true;
+-        PC->ClientJ3PreparedPairCommit(*D.PairTag);
+-        UE_LOG(LogGP020C,Display,TEXT("J3H_PREPARED_LIVE_COMMIT serial=%lld offer=%d actual=%llu"),
+-            D.PairTag->Serial,D.PairTag->Frame,(unsigned long long)Session->tick());
++           !P->GetActorLocation().Equals(Vector32(Actual.p),.1))return {};
++        const auto Tag=PreparedBytesTag32(D.PairTag->Serial,Seed->Frame,*Bytes);
++        auto& H=D.AlignedAuthorityWitnesses;
++        if(!H.empty()&&H.back().Frame>=Tag.Frame)
++            return H.back()==Tag?std::optional<FPWGv3J3PreparedPairTag>(Tag):std::nullopt;
++        if(H.size()>=2048)return {}; // never evict a valid outstanding witness
++        try{H.push_back(Tag);}catch(...){return {};}
++        return Tag;
++    }
++    void PumpLivePreparedCommit(const APWGv3SandboxGameState& GS){
++        const auto Witness=ObserveLivePreparedOutput(GS);
++        if(!Witness||!AttachedDormant||AttachedDormant->CommitSent)return;
++        auto& D=*AttachedDormant;
++        auto* PC=Cast<APWGv3SandboxController>(D.RemoteObjects.controller.Object.Get());
++        if(!PC)return;
++        D.CommitAuthorityFrame=Witness->Frame;D.CommitSent=true;
++        PC->ClientJ3PreparedPairCommit(*D.PairTag,D.CommitAuthorityFrame);
++        UE_LOG(LogGP020C,Display,TEXT("J3H_PREPARED_LIVE_COMMIT serial=%lld offer=%d actual=%d"),
++            D.PairTag->Serial,D.PairTag->Frame,D.CommitAuthorityFrame);
++    }
++    // Final client report is NOT an independent remote attestation.
++    // The source is this exact authenticated channel and a retained actual
++    // server-writer witness, never client-supplied identity or topology.
++    bool AckPreparedAligned(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,
++                            const FPWGv3J3PreparedAlignedReceipt& Receipt){
++        if(!AttachedDormant||!AttachedDormant->PairTag||
++           PWGv3J3UE::FWeakNativeObject(&PC)!=AttachedDormant->RemoteObjects.controller){
++            UE_LOG(LogGP020C,Display,TEXT("J3H_ALIGNED_ACK_REJECT no_matching_owner"));return false;
++        }
++        auto& D=*AttachedDormant;
++        if(D.CancelRequested||D.Retired||JoiningChannelDeparted()||std::chrono::steady_clock::now()>=D.Deadline){
++            UE_LOG(LogGP020C,Display,TEXT("J3H_ALIGNED_ACK_REJECT disconnected_or_expired"));
++            return false; // CP28 cancellation owns all physics
++        }
++        if(!Receipt.Valid()||!D.CommitSent||!AttachedDormantMatches(GS)||
++           !(Receipt.Offer==*D.PairTag)||uint64_t(Receipt.Epoch)!=Epoch||
++           uint64_t(Receipt.Generation)!=D.Fresh.generation||uint64_t(Receipt.Capsule)!=D.Fresh.capsule.id||
++           uint64_t(Receipt.Revision)!=D.Revision||Receipt.NativeOrigin!=Clock->origin()||
++           uint64_t(Receipt.Transaction)!=D.Bundle->bound->id.content.nextTx||
++           Receipt.Authority.Frame<D.CommitAuthorityFrame||uint64_t(Receipt.Authority.Frame)>Session->tick()){
++            UE_LOG(LogGP020C,Display,TEXT("J3H_ALIGNED_ACK_REJECT stale_or_foreign"));
++            return false;
++        }
++        if(D.AlignedReceipt){
++            const bool Same=*D.AlignedReceipt==Receipt;
++            UE_LOG(LogGP020C,Display,TEXT("J3H_ALIGNED_ACK_REPEAT same=%d"),int32(Same));
++            return Same;
++        }
++        const auto& H=D.AlignedAuthorityWitnesses;
++        if(std::find(H.begin(),H.end(),Receipt.Authority)==H.end()){
++            UE_LOG(LogGP020C,Display,TEXT("J3H_ALIGNED_ACK_REJECT no_live_writer_witness"));
++            return false;
++        }
++        D.AlignedReceipt=Receipt;
++        UE_LOG(LogGP020C,Display,TEXT("J3H_ALIGNED_ACK serial=%lld authority=%d output=%d"),
++            D.PairTag->Serial,Receipt.Authority.Frame,Receipt.Output.Frame);
++        // Keep Joining, remote neutral, no peer creation or activation.
++        return true;
++    }
++    // Integration precondition only: a retained valid ACK still needs
++    // fresh server ownership + actual common boundary output. This does
++    // NOT construct an FAuthorityPeer or release the native quarantine.
++    bool PreparedAlignedForAdoption(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        if(!AttachedDormant||!AttachedDormant->AlignedReceipt||!AttachedDormantMatches(GS)||
++           int64_t(NativeFrame)!=Clock->nextNative())return false;
++        const auto& D=*AttachedDormant;const auto& Ack=*D.AlignedReceipt;
++        return D.CommitSent&&D.PairTag&&Ack.Offer==*D.PairTag&&
++            std::find(D.AlignedAuthorityWitnesses.begin(),D.AlignedAuthorityWitnesses.end(),Ack.Authority)!=D.AlignedAuthorityWitnesses.end()&&
++            bool(ObserveLivePreparedOutput(GS));
+     }
+     bool PrepareVerifiedAttachedOffer(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         if(!AttachedDormantMatches(GS))return AbortAttachedDormant(TEXT("offer_owner"));
+@@ -1701,6 +1775,7 @@
+             if(AttachedDormant->PairTag){
+                 if(!AttachedDormant->LiveRemote||AttachedDormant->LiveRemote->seed.frame!=Session->tick()||
+                    !AttachedMoverBoundary(true))return AbortAttachedDormant(TEXT("joining_previous_native_output"));
++                (void)ObserveLivePreparedOutput(GS); // witness only, never blocks host
+             }else if(AttachedDormant->Offer||int64_t(NativeFrame)!=AttachedDormant->Native||Session->tick()!=AttachedDormant->Before)
+                 return AbortAttachedDormant(TEXT("awaiting_install_owner"));
+         }
+@@ -2017,6 +2092,14 @@
+     uint64_t AckedSerial=0,RequestedResyncSerial=0;
+     bool bClosed=false,bPreparedPresentedSent=false,bPreparedPairCommitted=false;
+     std::optional<FPWGv3J3PreparedPairTag> PreparedPairTag;
++    int32 PreparedMinLiveFrame=0;
++    struct FPendingAlignedOutput {
++        FPWGv3J3PreparedAlignedReceipt Receipt;
++        FVector Position,Velocity;
++        bool MoverCommitted=false;
++    };
++    std::optional<FPendingAlignedOutput> PendingAlignedOutput;
++    bool bPreparedAlignedSent=false;
+     std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
+     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
+     TWeakObjectPtr<AActor> PresentationOwner;
+@@ -2117,7 +2200,7 @@
+         if(PreparedContract||bPreparedPairCommitted){
+             auto* W=PC->GetWorld();auto* N=W?W->GetNetDriver():nullptr;auto* S=PreparedServer.Get();
+             if(!S||!N||N->ServerConnection!=S||S->GetDriver()!=N||S->IsClosingOrClosed()||
+-               (PreparedContract&&std::chrono::steady_clock::now()>=PreparedDeadline))return {};
++               std::chrono::steady_clock::now()>=PreparedDeadline)return {};
+         }
+         auto Observed=Describe(*PC,Admission);
+         if(!Observed||!NativePins.matches(Observed->Native,uint64_t(Admission.Recipient)))return {};
+@@ -2166,10 +2249,59 @@
+         PreparedPairTag=PreparedPairTag32(Offer);
+         PC.ServerJ3PreparedPairStaged(*PreparedPairTag);return true;
+     }
+-    bool PermitPreparedPairCommit(APWGv3SandboxController& PC,const FPWGv3J3PreparedPairTag& Tag){
+-        return PreparedContract&&PreparedPairTag&&Tag.Valid()&&*PreparedPairTag==Tag&&
+-            Owner.Get()==&PC&&uint64_t(Tag.Serial)==PreparedContract->Field.id.serial&&
+-            bool(CurrentRoster())&&Replica&&Replica->PermitPreparedPairCommit(PreparedContract->Field,uint64_t(Tag.Frame));
++    bool PermitPreparedPairCommit(APWGv3SandboxController& PC,const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame){
++        if(!PreparedContract||!PreparedPairTag||!Tag.Valid()||!(*PreparedPairTag==Tag)||
++           LiveFrame<Tag.Frame||PreparedMinLiveFrame||Owner.Get()!=&PC||uint64_t(Tag.Serial)!=PreparedContract->Field.id.serial||
++           !CurrentRoster()||!Replica||!Replica->PermitPreparedPairCommit(PreparedContract->Field,uint64_t(Tag.Frame)))return false;
++        PreparedMinLiveFrame=LiveFrame;return true;
++    }
++    bool MatchesPreparedAlignedOutput(UMoverComponent& M,const FMoverSyncState& Actual){
++        if(!bPreparedPairCommitted||bPreparedAlignedSent||!PendingAlignedOutput||!PreparedPairTag||
++           !CurrentRoster()||!Replica||!Replica->Interactive())return false;
++        const auto& C=*PendingAlignedOutput;const auto& Ack=C.Receipt;
++        auto* P=LocalPawn.Get();
++        if(!P||M.GetOwner()!=P||!P->IsLocallyControlled()||P->GetLocalRole()!=ROLE_AutonomousProxy||
++           M.IsBackendAsync()||!PWGv3PhysicsRuntime::IsInstalled(M)||M.OnPostMovement.IsBound())return false;
++        const auto* Pose=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        const auto* Seed=Actual.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++        auto Bound=Replica->Bound();
++        if(!Ack.Valid()||!(Ack.Offer==*PreparedPairTag)||!Bound||
++           Bound->id.content.nextTx!=uint64_t(Ack.Transaction)||
++           !Pose||!Seed||!Seed->Valid()||Seed->ProtocolVersion!=5||Seed->bAuthorityBundle||Seed->bColdReseed||
++           Seed->LocalResyncTicks||Seed->Epoch!=Ack.Epoch||Seed->Frame!=Ack.Output.Frame||
++           Seed->Revision!=Ack.Revision||Seed->NativeOrigin!=Ack.NativeOrigin||
++           Seed->OwnId!=Ack.Capsule||Seed->J3LastAuthorityFrame!=Ack.Authority.Frame||
++           Seed->PendingTarget!=0||Seed->PendingJump!=0||Seed->bPendingActive||
++           !(PreparedBytesTag32(Ack.Offer.Serial,Seed->Frame,std::span<const uint8_t>(Seed->J3Topology.GetData(),size_t(Seed->J3Topology.Num())))==Ack.Output)||
++           !Pose->GetLocation_WorldSpace().Equals(C.Position,.1)||!Pose->GetVelocity_WorldSpace().Equals(C.Velocity,.1)||
++           !P->GetActorLocation().Equals(C.Position,.1))return false;
++        return true;
++    }
++    // Called only after real A::Commit and insertion of the actual NP5
++    // into the output collection. A proposed Predict result is not enough.
++    void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
++        if(!PendingAlignedOutput)return;
++        const auto& Ack=PendingAlignedOutput->Receipt;
++        if(int64(NativeFrame)!=int64(Ack.NativeOrigin)+Ack.Authority.Frame||
++           !MatchesPreparedAlignedOutput(M,Actual))return;
++        PendingAlignedOutput->MoverCommitted=true;
++    }
++    // Actor pump independently reads the real pending NP output, not the
++    // simulation callback's proposed value. Never send from that callback.
++    void PumpPreparedAligned(APWGv3SandboxController& PC){
++        if(Owner.Get()!=&PC||!PendingAlignedOutput||!PendingAlignedOutput->MoverCommitted)return;
++        auto* P=LocalPawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
++        auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++        FMoverSyncState Pending;
++        if(!M||!L||!L->ReadPendingSyncState(Pending)||!MatchesPreparedAlignedOutput(*M,Pending))return;
++        const auto Ack=PendingAlignedOutput->Receipt;
++        // Local transfer is genuinely installed and aligned. No generic
++        // Installed RPC, no local input activation, no repeated send.
++        Replica->MarkInstalled();AckedSerial=Replica->Serial();
++        bPreparedAlignedSent=true;
++        PC.ServerJ3PreparedAligned(Ack);
++        UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_ALIGNED_ACK serial=%lld authority=%d output=%d"),
++            Ack.Offer.Serial,Ack.Authority.Frame,Ack.Output.Frame);
+     }
+     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+         namespace C=d32::terrain::j3;
+@@ -2208,7 +2340,8 @@
+             }
+             return true;
+         }
+-        if(C!=J::Ok&&C!=J::Pending&&C!=J::NotReady)return RequestResync();
++        if(C!=J::Ok&&C!=J::Pending&&C!=J::NotReady)return bPreparedPairCommitted?false:RequestResync();
++        if(bPreparedPairCommitted)PumpPreparedAligned(*PC);
+         const auto S=Replica->InstalledSerial();auto Bound=Replica->Bound();
+         if(S&&S>AckedSerial&&Bound&&!bPreparedPairCommitted){
+             FString Digest;for(auto Byte:Bound->id.content.digest)Digest+=FString::Printf(TEXT("%02x"),uint32(Byte));
+@@ -2258,7 +2391,10 @@
+         if((!PreparedContract&&!Replica->PresentationReady())||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+            Prior.LocalResyncTicks>0)return Result::AwaitAuthority;
+         if(PreparedContract&&(!Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||
++           !PreparedMinLiveFrame||Prior.Frame<PreparedMinLiveFrame||
+            Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0))return Result::AwaitAuthority;
++        if(bPreparedPairCommitted&&(Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0))
++            return Result::AwaitAuthority;
+         const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
+         const auto& ownMember=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+         if(Own.id!=uint64_t(ownMember.Capsule))return Result::Rejected;
+@@ -2271,7 +2407,7 @@
+             // All existing actual NP/native pose and frame checks above
+             // succeeded. RPC alone never reaches here or steps physics.
+             if(!Replica->CommitPreparedPair(PreparedContract->Field,bytes,*roster))return Result::AwaitAuthority;
+-            bPreparedPairCommitted=true;PreparedPairTag.reset();PreparedContract.reset();PreparedDeadline={};
++            bPreparedPairCommitted=true;PreparedContract.reset(); // keep exact tag, channel and original deadline
+         }
+         if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle))return Result::AwaitAuthority;
+         // Never advance the watermark during resimulation: a later observed
+@@ -2315,7 +2451,23 @@
+         Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+         // No remote input just because the local staged replica aligned.
+         // Do not reopen until the server's distinct final activation gate.
+-        if(bPreparedPairCommitted){Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;}
++        if(bPreparedPairCommitted){
++            Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
++            // A proposed result is not a committed Mover output. Retain
++            // this candidate ONLY after real authoritative Align and
++            // successful neutral Advance; Pump independently reads it back.
++            if(!bPreparedAlignedSent&&PreparedPairTag&&Prior.bAuthorityBundle&&!Params.TimeStep.bIsResimulating&&
++               Prior.Frame>=PreparedMinLiveFrame&&Prior.Frame<MAX_int32&&Seed.Valid()&&
++               Seed.J3LastAuthorityFrame==Prior.Frame&&Seed.Frame==Prior.Frame+1&&Replica->Interactive()){
++                FPWGv3J3PreparedAlignedReceipt Ack;
++                Ack.Offer=*PreparedPairTag;
++                Ack.Authority=PreparedBytesTag32(Ack.Offer.Serial,Prior.Frame,bytes);
++                Ack.Output=PreparedBytesTag32(Ack.Offer.Serial,Seed.Frame,*Encoded);
++                Ack.Epoch=Prior.Epoch;Ack.Generation=ownMember.Generation;Ack.Revision=Prior.Revision;
++                Ack.NativeOrigin=Prior.NativeOrigin;Ack.Capsule=ownMember.Capsule;Ack.Transaction=int64(Packet->geometry.transaction);
++                if(Ack.Valid())PendingAlignedOutput=FPendingAlignedOutput{Ack,Vector32(Pose.p),Vector32(Pose.v)};
++            }
++        }
+         if(AttachedFixture&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace"))){
+             const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+             const auto* Pn=Cast<APawn>(M.GetOwner());const auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -751,6 +751,10 @@
+         }else Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
+     }
+     if(bJ1&&!DynamicWorld->J1Interactive())Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
++    // A::Commit succeeded and actual NP5 was inserted above. No ACK here;
++    // the local replica owner must independently observe pending NP output.
++    if(DynamicWorld&&bJ3&&bD32Prediction&&!bAuthorityWorld&&!Params.TimeStep.bIsResimulating)
++        DynamicWorld->ObservePreparedAlignedMoverOutput(*M,Out.SyncState,Params.TimeStep.ServerFrame);
+     if(DynamicWorld&&DynamicWorld->IsActive()){
+         auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
+         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f seed_epoch=%d seed_frame=%d seed_bodies=%d resolve_us=%.3f cold=%d"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z,D32Seed.Epoch,D32Seed.Frame,D32Seed.Bodies.Num(),Us,int32(bD32Prediction&&D32Seed.bColdReseed));
