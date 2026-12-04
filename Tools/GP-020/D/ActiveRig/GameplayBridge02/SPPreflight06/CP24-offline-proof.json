@@ -1,0 +1,85 @@
+{
+  "status": "OFFLINE_PASS",
+  "nativeRuntime": "NOT_RUN",
+  "tests": [
+    {
+      "name": "real_git_apply_reverse_exact_bytes",
+      "pass": true
+    },
+    {
+      "name": "actual_CP23_native_log_parses",
+      "pass": true
+    },
+    {
+      "name": "partial_log_waits",
+      "pass": true
+    },
+    {
+      "name": "no_log_waits",
+      "pass": true
+    },
+    {
+      "name": "native_denial",
+      "pass": true
+    },
+    {
+      "name": "legacy_active_denial",
+      "pass": true
+    },
+    {
+      "name": "wrong_epoch",
+      "pass": true
+    },
+    {
+      "name": "wrong_path_count",
+      "pass": true
+    },
+    {
+      "name": "stale_log",
+      "pass": true
+    },
+    {
+      "name": "duplicate_log",
+      "pass": true
+    },
+    {
+      "name": "same_binding",
+      "pass": true
+    },
+    {
+      "name": "receipt_ahead_of_current_state_waits",
+      "pass": true
+    },
+    {
+      "name": "stale_receipt_refused",
+      "pass": true
+    },
+    {
+      "name": "wrong_nonce_refused",
+      "pass": true
+    },
+    {
+      "name": "changed_pawn_refused",
+      "pass": true
+    },
+    {
+      "name": "actual_joint_predicate_receipt_then_partial_then_log_and_timeout_denial",
+      "pass": true
+    },
+    {
+      "name": "ownership_related_foreign_orphan_pid_reuse",
+      "pass": true
+    },
+    {
+      "name": "actual_readonly_cim_schema",
+      "pass": true
+    },
+    {
+      "name": "one_popen_one_F9_150_220_no_build_unchanged_gates",
+      "pass": true
+    }
+  ],
+  "count": 19,
+  "actualLogSHA256": "6fa1f7b95b9a263379ca57f59d400f195f2c6e7abb103d8b13965b3bd3c24f20",
+  "receiptFixture": "synthetic from retained CP23 actual state; no original receipt retained"
+}

@@ -1,0 +1,9 @@
+{
+  "baseSHA256": "3a6ee8be9165c2081f645903a10ea21b0c15b051b9bf3cdac45384ec1af0b9e9",
+  "launcherSHA256": "746501d14e17c5985f618e2d6a8f0354f83cd5ee012b5bd72882adacd115ed1e",
+  "patchSHA256": "6e59095280b843e489828cfe0492bdc23065e79c857fb583ca14dcdce82ce046",
+  "patchBytes": 19727,
+  "launcherBytes": 34706,
+  "runtime": "NOT_RUN",
+  "command": "python -B -X utf8 -u D:\\PWGT\\RIG-SP-WRITER-11\\transaction-rig.py --authorized-once"
+}

@@ -1,0 +1,308 @@
+--- a/CP23-runtime-only.py
++++ b/CP23-runtime-only.py
+@@ -1,5 +1,5 @@
+ import pathlib,hashlib,json,shutil,os,stat,subprocess,datetime,sys,traceback,zipfile,time
+-p=pathlib.Path(r'D:\PWG');r=pathlib.Path(r'D:\PWGT\RIG-SP-READY-10')
++p=pathlib.Path(r'D:\PWG');r=pathlib.Path(r'D:\PWGT\RIG-SP-WRITER-11')
+ src=pathlib.Path(r'D:\PWGT\CP116-NATIVE-INPUTS-04');old=pathlib.Path(r'D:\PWGT\H4-CP07-BUILD-06')
+ def sha(f):
+  with f.open('rb') as s:return hashlib.file_digest(s,'sha256').hexdigest()
+@@ -18,7 +18,89 @@
+ def census():
+  cmd="$p=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match 'Unreal|UBT|UAT|AutomationTool|Uba|ShaderCompile|MSBuild|^cl\.exe$|^link\.exe$' -or ($_.Name -match 'dotnet|cmd|powershell|python' -and $_.CommandLine -match 'UnrealBuildTool|AutomationTool|RunUAT|BuildPlugin|UnrealEditor' -and $_.ProcessId -ne $PID -and $_.CommandLine -notmatch 'Get-CimInstance')}); Write-Output $p.Count"
+  return int(subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',cmd],text=True,timeout=25).strip())
++# CP24: pure writer/ownership decisions, independently testable without UE.
++import re
++def parse_utc(value):
++ q=datetime.datetime.fromisoformat(value.replace('Z','+00:00'))
++ if q.tzinfo is None:raise ValueError('UTC offset absent')
++ return q.astimezone(datetime.timezone.utc)
++def writer_line(raw,report,not_before):
++ hits=[]
++ for chunk in raw.splitlines(keepends=True):
++  if not chunk.endswith(('\n','\r')):continue # partial final write: poll again
++  line=chunk.rstrip('\r\n')
++  if 'D2_WRITER_OBSERVATION' not in line:continue
++  m=re.fullmatch(r'\[(\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}:\d{3})\]\[\s*\d+\]LogPWGv3Sandbox: Display: D2_WRITER_OBSERVATION accepted=(\d+) legacy_active=(\d+) paths=(\d+) pawn_epoch=(\d+) ready_epoch=(\d+)\s*',line)
++  if not m:raise RuntimeError('WRITER_LOG_MALFORMED')
++  stamp,accepted,legacy,paths,pe,re_=m.groups()
++  if accepted!='1' or legacy!='0':raise RuntimeError('WRITER_DENIED_NATIVE: '+line)
++  if int(paths)!=len(report['writer_paths']):raise RuntimeError('WRITER_LOG_PATH_COUNT_MISMATCH')
++  if (int(pe),int(re_))!=(report['pawn_epoch'],report['ready_epoch']):raise RuntimeError('WRITER_LOG_EPOCH_MISMATCH')
++  utc=datetime.datetime.strptime(stamp,'%Y.%m.%d-%H.%M.%S:%f').replace(tzinfo=datetime.timezone.utc)
++  if utc<parse_utc(not_before):raise RuntimeError('WRITER_LOG_STALE')
++  hits.append((line,utc))
++ if len(hits)>1:raise RuntimeError('WRITER_LOG_DUPLICATE')
++ return hits[0] if hits else None
++def writer_binding(state,receipt,report,not_before):
++ # State freshness and existing full readiness are checked by caller.
++ keys=('version','pid','run_id','role','nonce','commit','build_id','pawn_epoch','ready_epoch')
++ if any(state.get(k)!=report.get(k) for k in keys) or state.get('player_id')!=report['connection_id']:
++  raise RuntimeError('WRITER_STATE_IDENTITY_OR_EPOCH_CHANGED')
++ if state.get('pawn_id')!=report['connection_id']+':'+str(report['pawn_epoch']):
++  raise RuntimeError('WRITER_STATE_PAWN_MISMATCH')
++ if receipt is None:return False
++ if any(receipt.get(k)!=state.get(k) for k in (*keys,'map','player_id','pawn_id')):
++  raise RuntimeError('WRITER_RECEIPT_IDENTITY_OR_EPOCH_MISMATCH')
++ try:
++  rt=parse_utc(receipt['utc']);st=parse_utc(state['utc'])
++  if rt<parse_utc(not_before):raise RuntimeError('WRITER_RECEIPT_STALE')
++  if rt>st:return False # receipt can be published after the sampled state
++ except (KeyError,ValueError,TypeError) as e:raise RuntimeError('WRITER_RECEIPT_INVALID_UTC') from e
++ return True
++def process_snapshot(timeout=5):
++ # Include all process nodes for lineage, but classify the same scope as census().
++ # No raw command lines are retained. The query itself is excluded.
++ cmd=r"""[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$rows=@(Get-CimInstance Win32_Process | ForEach-Object {$hit=($_.Name -match 'Unreal|UBT|UAT|AutomationTool|Uba|ShaderCompile|MSBuild|^cl\.exe$|^link\.exe$' -or ($_.Name -match 'dotnet|cmd|powershell|python' -and $_.CommandLine -match 'UnrealBuildTool|AutomationTool|RunUAT|BuildPlugin|UnrealEditor' -and $_.ProcessId -ne $PID -and $_.CommandLine -notmatch 'Get-CimInstance')); if($_.CreationDate){[PSCustomObject]@{pid=[int]$_.ProcessId;parent=[int]$_.ParentProcessId;born=[string]$_.CreationDate.ToUniversalTime().Ticks;name=[string]$_.Name;relevant=[bool]$hit}} elseif($hit){throw 'relevant process lacks CreationDate'}});ConvertTo-Json -Compress -InputObject $rows"""
++ try:
++  rows=json.loads(subprocess.check_output(['powershell','-NoProfile','-NonInteractive','-Command',cmd],encoding='utf-8',timeout=timeout))
++  if not isinstance(rows,list):raise ValueError('not array')
++  if len({x['pid'] for x in rows})!=len(rows):raise ValueError('duplicate pid')
++  return rows
++ except Exception as e:raise RuntimeError('PROCESS_CENSUS_FAILED: '+str(e)) from e
++def classify_processes(rows,root_pid,supervisor_pid,root_live,known):
++ # Claim only exact creation identities and children of a currently observed
++ # proven parent. Never infer ownership of an unknown orphan or reused PID.
++ bypid={x['pid']:x for x in rows}
++ def key(x):return (x['pid'],x['born'])
++ result=set(known)
++ root=bypid.get(root_pid)
++ if root_live and root:
++  if root['parent']!=supervisor_pid or root['name'].lower()!='unrealeditor.exe':
++   raise RuntimeError('PROCESS_ROOT_IDENTITY_MISMATCH')
++  prior=[v for v in known if v[0]==root_pid]
++  if prior and key(root) not in prior:raise RuntimeError('PROCESS_ROOT_PID_REUSED')
++  result.add(key(root))
++ changed=True
++ while changed:
++  changed=False
++  for x in rows:
++   parent=bypid.get(x['parent'])
++   if key(x) not in result and parent and key(parent) in result and int(parent['born'])<=int(x['born']):
++    result.add(key(x));changed=True
++ own=[x for x in rows if x['relevant'] and key(x) in result]
++ foreign=[x for x in rows if x['relevant'] and key(x) not in result]
++ return result,own,foreign
++def await_joint(poll,deadline,clock,sleep):
++ # One shared absolute deadline, no second submission or independent timeout.
++ while clock()<deadline:
++  value=poll()
++  if value is not None and clock()<deadline:return value
++  remaining=deadline-clock()
++  if remaining>0:sleep(min(.15,remaining))
++ raise RuntimeError('WRITER_JOINT_TIMEOUT')
++
+ def saves():return inventory(p/'Saved/SaveGames')
++assert sys.argv[1:]==['--authorized-once'],'STOP_NO_EXPLICIT_RUNTIME_OPT_IN'
+ previous=pathlib.Path(r'D:\PWGT\RIG-SP-RENAME-08')
+ assert not (r/'transaction.json').exists()
+ assert census()==0;free=shutil.disk_usage(p).free;assert free>=40*1024**3
+@@ -72,11 +154,7 @@
+ for name in trees:assert (p/name).is_dir();safe(p/name)
+ orig={};moved=[];overlaid=[];rc=None;candidate=None;failure=None;runpath=None;runparents=[];runtime_result={'status':'NOT_RUN','F9':0,'exit':None}
+ def rollback():
+- if census()!=0:
+-  for _ in range(10):
+-   time.sleep(2)
+-   if census()==0:break
+-  else:raise RuntimeError('UE/BUILD still active; preserve rollback trees')
++ if census()!=0:raise RuntimeError('ROLLBACK_BLOCKED_ACTIVE_PROCESS: preserve rollback trees; do not wait on or kill foreign process')
+  if runpath is not None and runpath.exists():
+   dest=r/'disposable-run';assert not dest.exists();safe(runpath);runpath.rename(dest)
+   assert not runpath.exists()
+@@ -118,7 +196,7 @@
+  assert sha(preflight/'standalone-launch-manifest.json')=='7bb2eb7a10b90c7d7cbc11b6bfda8486a13f9e4fc0b6f0e01c083eb0cf050cfa'
+  for row in manifest['files']:
+   f=pathlib.Path(row['path']);safe(f);assert f.stat().st_size==row['bytes'] and sha(f)==row['sha256'],row['path']
+- run='20261204-RIG-SP10-'+uuid.uuid4().hex[:8];nonce=uuid.uuid4().hex
++ run='20261204-RIG-SP11-'+uuid.uuid4().hex[:8];nonce=uuid.uuid4().hex
+  runpath=p/'Saved/ChatGPT/PWGv3/GP-010'/run
+  root=runpath/'GP-010-B/roles/standalone/1';bridge=root/'bridge';private=root/'d2-private';save=root/'Saved/SaveGames';log=root/'UE.log'
+  for f in (runpath,*runpath.parents):safe(f)
+@@ -220,10 +298,43 @@
+   assert sha(dll)==newsha,'candidate DLL drift'
+   assert sha(modules)==modsha,'modules drift'
+   assert sha(backup/dllrel)==baseline,'baseline DLL backup drift'
++ known=set();next_scan=0.0
++ def scan_related(force=False,strict=True,deadline=None):
++  nonlocal known,next_scan
++  if not force and time.monotonic()<next_scan:return None
++  bound=global_deadline if deadline is None else min(global_deadline,deadline)
++  remaining=bound-time.monotonic()
++  if remaining<=0:raise RuntimeError('PROCESS_CENSUS_DEADLINE')
++  rows=process_snapshot(timeout=min(5,remaining))
++  live=ue.poll() is None
++  known,owned,foreign=classify_processes(rows,ue.pid,os.getpid(),live,known)
++  if live and not any(q['pid']==ue.pid for q in owned):raise RuntimeError('PROCESS_ROOT_NOT_OBSERVED')
++  next_scan=time.monotonic()+4
++  if foreign:
++   runtime_result['foreignSeen']=foreign[:20]
++   if strict:raise RuntimeError('FOREIGN_UE_BUILD_PROCESS: '+str(foreign[:20]))
++  return owned,foreign
++ def drain_related():
++  deadline=min(global_deadline,time.monotonic()+10)
++  observed=[]
++  while time.monotonic()<deadline:
++   owned,foreign=scan_related(force=True,strict=False,deadline=deadline)
++   if foreign:
++    runtime_result['processDrain']={'status':'FOREIGN_BLOCKER','foreign':foreign[:20],'related':owned[:20]}
++    raise RuntimeError('FOREIGN_UE_BUILD_PROCESS_AFTER_QUIT: '+str(foreign[:20]))
++   if not owned:
++    runtime_result['processDrain']={'status':'CLEAR','relatedSeen':observed}
++    return
++   for q in owned:
++    if q not in observed and len(observed)<20:observed.append(q)
++   time.sleep(max(0,min(.25,deadline-time.monotonic())))
++  runtime_result['processDrain']={'status':'RELATED_DRAIN_TIMEOUT','relatedSeen':observed}
++  raise RuntimeError('RELATED_DRAIN_TIMEOUT')
+  def wait(predicate,seconds):
+   end=min(time.monotonic()+seconds,global_deadline-40)
+   while time.monotonic()<end:
+    assert ue.poll() is None,'UE exited '+str(ue.returncode)
++   scan_related()
+    raw=native()
+    if 'PWGv3_GATE_DENIED' in raw or 'GP020_DENY ' in raw or 'GP020D32_DENY ' in raw:raise RuntimeError('native gate/domain denial; see UE.log')
+    for tag,needle in (('map_load','LogLoad: LoadMap:'),('game_mode','Game class is'),('physical_probe','PWGv3_PHYSICAL_PROBE'),('gate_open','PWGv3_GATE_OPEN'),('possess','PWGv3_POSSESS'),('world_ready','PWGv3_WORLD_READY'),('map_complete','Load map complete'),('d2_fixture','D2_INITIAL_FIXTURE'),('native_c_ready','PWGv3_C_INPUT_READY')):
+@@ -240,10 +351,8 @@
+   except (OSError,ValueError):return miss('c-input-ready.json absent/unreadable')
+   # C-ready may have been published before fixture readiness; require matching pawn generation, not stale time.
+   return ident(v) and v.get('kind')=='c_input_ready' and v.get('pawn_id')==s['pawn_id'] and v.get('pawn_epoch')==s['pawn_epoch'] and paths(v) or miss('C receipt identity/path mismatch')
+- def full(s):
++ def full(s,v):
+   if not ready(s):return False
+-  try:v=readjson(bridge/'input-ready.json')
+-  except (OSError,ValueError):return miss('input-ready.json absent/unreadable')
+   # input-ready is one-shot per epoch, current state must be fresh.
+   return ident(v) and all(v.get(key)==s.get(key) for key in ('pawn_id','player_id','pawn_epoch','ready_epoch')) and v.get('kind')=='input_ready' and v.get('legacy_writers_active') is False and paths(v) and {pathlib.Path(x) for x in v['writer_paths']}=={save} or miss('full writer receipt identity/paths mismatch')
+  runtime_result={'status':'STARTING','run':run,'F9':0,'exit':None}
+@@ -262,18 +371,60 @@
+   probes=re.findall(r'PWGv3_PHYSICAL_PROBE ok=(\d+) bytes=(\d+) file=([^\r\n]+)',raw)
+   assert probes and all(ok=='1' and int(n)>0 and pathlib.Path(path).parent==save and not pathlib.Path(path).exists() for ok,n,path in probes),'physical probe mismatch'
+   assert save.is_dir() and not list(save.rglob('*.sav')) and not (root/'Saved/PWGv3Persistence').exists()
+-  assert not (bridge/'input-ready.json').exists()
++  assert not (bridge/'input-ready.json').exists(),'WRITER_PREEXISTING_RECEIPT'
++  if 'D2_WRITER_OBSERVATION' in raw:raise RuntimeError('WRITER_PREEXISTING_LOG')
++  writer_not_before=s['utc']
+   report=dict(version=1,pid=ue.pid,nonce=nonce,run_id=run,role='standalone',commit=commit,build_id=dllhash,connection_id=s['player_id'],pawn_epoch=s['pawn_epoch'],ready_epoch=s['ready_epoch'],scope='D2_known_writers_observed',legacy_writers_active=False,writer_paths=[str(save)])
+   (r/'writer-evidence.json').write_text(json.dumps({'report':report,'state':s,'physical_probes':probes,'protected':len(protected),'savesMatch':True},indent=2),encoding='utf-8')
+   tmp=private/'writer-observation.pending';dest=private/'writer-observation.json'
+   assert not dest.exists()
+   with tmp.open('x',encoding='utf-8') as f:json.dump(report,f);f.flush();os.fsync(f.fileno())
+   os.replace(tmp,dest)
+-  s=wait(full,20);raw=native()
+-  assert 'D2_WRITER_OBSERVATION accepted=1 legacy_active=0' in raw
+-  (r/'ready.json').write_text(json.dumps({'state':s,'receipt':readjson(bridge/'input-ready.json')},indent=2),encoding='utf-8')
+-  guard();w=windows();assert len(w)==1,'ambiguous owned window '+str(w)
+-  hwnd=w[0][0];scan=u.MapVirtualKeyW(0x78,0)
++  writer_deadline=min(time.monotonic()+20,global_deadline-40)
++  def writer_poll():
++   if ue.poll() is not None:raise RuntimeError('WRITER_UE_EXITED: '+str(ue.returncode))
++   scan_related()
++   raw=native()
++   if any(x in raw for x in ('PWGv3_GATE_DENIED','GP020_DENY ','GP020D32_DENY ')):
++    raise RuntimeError('WRITER_NATIVE_GATE_DENIED')
++   hit=writer_line(raw,report,writer_not_before)
++   if hit:event('writer_log_observed',line=hit[0])
++   cur=getstate()
++   if cur is None:return None
++   writer_binding(cur,None,report,writer_not_before)
++   if not ready(cur):return None
++   try:v=readjson(bridge/'input-ready.json')
++   except (OSError,ValueError):
++    miss('WRITER_RECEIPT_ABSENT_OR_UNREADABLE');return None
++   if not writer_binding(cur,v,report,writer_not_before):
++    miss('WRITER_RECEIPT_AHEAD_OF_STATE');return None
++   if not full(cur,v):raise RuntimeError('WRITER_FULL_RECEIPT_GATE_MISMATCH: '+last_gap)
++   if 'writer_receipt_observed' not in events:
++    (r/'writer-receipt-observed.json').write_text(json.dumps({'state':cur,'receipt':v},indent=2),encoding='utf-8')
++    event('writer_receipt_observed',pawn_epoch=cur['pawn_epoch'],ready_epoch=cur['ready_epoch'])
++   if hit is None:
++    miss('WRITER_ACCEPT_LOG_NOT_VISIBLE');return None
++   if hit[1]>parse_utc(cur['utc']):
++    miss('WRITER_ACCEPT_LOG_AHEAD_OF_STATE');return None
++   return cur,v,hit[0]
++  def joint():
++   try:return await_joint(writer_poll,writer_deadline,time.monotonic,time.sleep)
++   except RuntimeError as e:
++    if str(e)=='WRITER_JOINT_TIMEOUT':raise RuntimeError('WRITER_JOINT_TIMEOUT: '+last_gap) from e
++    raise
++  s,v,line=joint()
++  event('full_observed',pawn_epoch=s['pawn_epoch'],ready_epoch=s['ready_epoch'])
++  (r/'ready.json').write_text(json.dumps({'state':s,'receipt':v,'writerLog':line},indent=2),encoding='utf-8')
++  guard();scan_related(force=True)
++  w=windows();assert len(w)==1,'ambiguous owned window '+str(w)
++  # Reconfirm current fresh state and the SAME report/receipt/log after guard.
++  s,v,line=joint()
++  (r/'ready.json').write_text(json.dumps({'state':s,'receipt':v,'writerLog':line},indent=2),encoding='utf-8')
++  assert fresh(s) and time.monotonic()<writer_deadline,'WRITER_FINAL_FRESHNESS_LOST'
++  hwnd=w[0][0];owner=W.DWORD();u.GetWindowThreadProcessId(hwnd,C.byref(owner))
++  assert owner.value==ue.pid and ue.poll() is None,'F9_WINDOW_OWNER_CHANGED'
++  assert runtime_result['F9']==0,'F9_ALREADY_SENT'
++  scan=u.MapVirtualKeyW(0x78,0)
+   assert u.PostMessageW(hwnd,0x100,0x78,1|(scan<<16)),'F9 press'
+   runtime_result['F9']=1
+   try:time.sleep(.12)
+@@ -281,6 +432,7 @@
+   state('SP_F9_ONCE',pid=ue.pid,epoch=s['pawn_epoch'],ready=s['ready_epoch'],window=w[0][1])
+   deadline=min(time.monotonic()+8,global_deadline-40)
+   while time.monotonic()<deadline:
++   scan_related()
+    raw=native()
+    markers=re.findall(r'GP020_RIG_PREP02 native_frame=[^\r\n]+',raw)
+    if markers:
+@@ -294,27 +446,44 @@
+    time.sleep(.1)
+   else:raise RuntimeError('GP020_RIG_PREP02 timeout after one F9')
+  except Exception as e:
+-  runtime_result.update(status='SP_STOP',reason=str(e));print(traceback.format_exc(),flush=True)
++  runtime_result.update(status='SP_STOP',reason=str(e) or type(e).__name__);print(traceback.format_exc(),flush=True)
+  finally:
++  cleanup_error=None
+   if ue is not None:
+-   if ue.poll() is None:
+-    for hwnd,title in windows():u.PostMessageW(hwnd,0x10,0,0)
+-    try:ue.wait(timeout=max(0.1,min(35,global_deadline-time.monotonic()-5)))
+-    except subprocess.TimeoutExpired:
+-     runtime_result['forcedOwnedStop']=True
+-     subprocess.run(['taskkill','/PID',str(ue.pid),'/T','/F'],timeout=max(.1,min(4,global_deadline-time.monotonic()-1)),capture_output=True);ue.wait(timeout=max(.1,global_deadline-time.monotonic()))
++   try:
++    # First record observed ownership; a foreign process must not prevent
++    # closing our own UE, nor be treated as an owned drain candidate.
++    try:scan_related(force=True,strict=False)
++    except Exception as e:runtime_result['preQuitCensusError']=str(e)
++    if ue.poll() is None:
++     for hwnd,title in windows():u.PostMessageW(hwnd,0x10,0,0)
++     try:ue.wait(timeout=max(.1,min(30,global_deadline-time.monotonic()-10)))
++     except subprocess.TimeoutExpired:
++      runtime_result['forcedOwnedStop']=True
++      # Popen owns the process handle; do not kill a PID tree or other processes.
++      if ue.poll() is None:ue.kill()
++      ue.wait(timeout=max(.1,min(5,global_deadline-time.monotonic()-5)))
++    runtime_result['exit']=ue.returncode
++    event('ue_terminal',exit=ue.returncode,forced=runtime_result.get('forcedOwnedStop',False))
++    drain_related()
++   except Exception as e:
++    cleanup_error=str(e) or type(e).__name__
++    runtime_result['cleanupError']=cleanup_error
++    runtime_result['exit']=ue.poll()
++    print(traceback.format_exc(),flush=True)
+    runtime_result['elapsedSeconds']=round(time.monotonic()-started,3)
+    runtime_result['timing']=events
+-   runtime_result['lastUnmet']=last_gap
+-   runtime_result['exit']=ue.returncode
++   runtime_result['lastUnmet']=last_gap if runtime_result['status']=='SP_STOP' else None
+    if log.exists():runtime_result['logSHA256']=sha(log)
+    runtime_result['remainingReady']=[str(f.name) for f in (bridge/'input-ready.json',bridge/'c-input-ready.json') if f.exists()]
+    runtime_result['roleSaves']=[str(f.relative_to(root)) for f in save.rglob('*.sav')]
+    runtime_result['persistence']=(root/'Saved/PWGv3Persistence').exists()
+   (r/'runtime-result.json').write_text(json.dumps(runtime_result,indent=2),encoding='utf-8')
+   print('RUNTIME_RESULT',json.dumps(runtime_result),flush=True)
+-  assert census()==0,'runtime processes remain'
+- if runtime_result.get('exit')!=0 or runtime_result.get('forcedOwnedStop') or runtime_result.get('remainingReady') or runtime_result.get('roleSaves') or runtime_result.get('persistence'):raise RuntimeError('SP cleanup not clean; evidence preserved')
++ if ue is None:raise RuntimeError('SP_NOT_STARTED: '+runtime_result.get('reason','unknown'))
++ if runtime_result.get('foreignSeen'):raise RuntimeError('FOREIGN_UE_BUILD_PROCESS_OBSERVED')
++ if cleanup_error:raise RuntimeError('SP_CLEANUP: '+cleanup_error)
++ if runtime_result.get('exit')!=0 or runtime_result.get('forcedOwnedStop') or runtime_result.get('remainingReady') or runtime_result.get('roleSaves') or runtime_result.get('persistence'):raise RuntimeError('SP_CLEANUP_NOT_CLEAN')
+  if runtime_result['status']!='MARKER_OBSERVED':raise RuntimeError(runtime_result.get('reason','SP stopped'))
+ 
+ try:
