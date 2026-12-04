@@ -1,0 +1,1513 @@
+{
+  "task": "GP020-D13-CP04-NATIVE-H03-LOGOUT-05",
+  "status": "PASS_MP_SCOPED_H03_CONTACT_AND_CLIENT_LOGOUT_RESTORED_SLOT_RELEASED",
+  "sourceManifest": "807128aea42a8a0b8adb08ea4abff59767099617",
+  "sourcePatch": "2c7abf12e38513ccbb098499a8deca23f2641fd5",
+  "buildResult": "e73ae38bc7a59c8de8d2fa1e9d8027bed8f9b17f",
+  "priorIndependentReset": "e8fed789",
+  "dllSHA256": "69a9e9a7188ed2db8fc7b2ffb5c68c1457435d66234f7ef688f930694455d901",
+  "runnerCommit": "0b19fedc17e19bd28e8bb630b73f96372130cb9c",
+  "supervisorCommit": "d66710ad5853e62a03d35b966d71ca7dbdd5d720",
+  "run": "20261204-D13-CP04-H03Logout05",
+  "root": "D:/PWGT/D13-CP04-H03-LOGOUT-05/",
+  "supervisorPID": 20116,
+  "supervisorExit": 0,
+  "runnerPID": 26852,
+  "runnerExit": 0,
+  "preprobeExit": 0,
+  "admitted": "2026-12-04T09:43:11.568893+01:00",
+  "runtimeStarted": "2026-12-04T09:43:49.201323+01:00",
+  "noBuild": true,
+  "scope": {
+    "H03": "PASS_MP_SCOPED",
+    "ordinaryLogout": "PASS_MP_SCOPED",
+    "visual": "NOT_ACCEPTED: 880x540 game-only frames show UI and sparse horizontal lines but not identifiable pawns or pendulum",
+    "reset": "NOT_RUN (prior CP08 independently accepted)",
+    "lateJoin": "NOT_RUN",
+    "rig": "NOT_RUN",
+    "fullStage": "NOT_ACCEPTED",
+    "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+    "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+    "candidatePins": 156
+  },
+  "pins": {
+    "build": "e73ae38bc7a59c8de8d2fa1e9d8027bed8f9b17f",
+    "files": {
+      "candidate.json": "462cf49a0ef55bd38aec5440af03d370e904eb442b0fc594cce728aa9eea0bb1",
+      "core.py": "d12bce5f6f3e7faf77626233c964ff376ca9d65e4b53fe38bdff9ac1c2753b95",
+      "h03_route.py": "c0bb9aca361472c8ff8811f5d7f32a14a3372fd45b074246a3a78b9c8a7a7928",
+      "j3_mp_probe.py": "acecf965cb1f5fdea27ffd6d4eb306d521ab23b8719a30c58d9be95c83eba610",
+      "preprobe_f2.py": "1745a5af388bdeeb5f2360c8c7773bbe9ac1c8f5eb60d7b7f933fdf3254d3907",
+      "probe_f2.py": "5f46ae0f99a9872922901fd2623a9f4390d211eac50038e3004a6d2d656dc0dc",
+      "production-before.json": "4b9b250dea4ed3855ce1892d9e43fb1601d516da79fa75a8ab88887bde5eb395",
+      "win.py": "fd31c383ad9d0a8aa1805bcfead482411fa1634ccca41087289f81c0b2886fc7"
+    },
+    "runner": "4bee983164ccad6fda16a4ed3c9d02bfc85b36225c25ecc8283671d4138c2a7d",
+    "dll": "69a9e9a7188ed2db8fc7b2ffb5c68c1457435d66234f7ef688f930694455d901",
+    "modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "asset": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+    "stage": 98,
+    "priorRollback": "5d9bc2b2430b67c5737d753fbc80f9dc75296c385f53de66a451c9eda04e70bf",
+    "source": "D13 CP04 same DLL; exact H03 route and historical H4 logout body; no F7; CP08 single close; foreground only SPACE with idle gate",
+    "traceSuppression": {
+      "switch": "-notraceserver",
+      "engineCoreSHA256": "699c363afb106fef627df463f93c861fd4d618b22a2be9a9161efa680e66d4ca",
+      "engineSourceSHA256": "2b22138854ce293b9ada5065da500f17b814cbfc1a5b9ece09701a5de337501a",
+      "CP25": "observed UnrealTraceServer startup blocker, prevention before first attempt"
+    },
+    "historicalH03": {
+      "j3_mp_probe.py": "259c0c4a5be3f0999acbbbf1a50e48f4439047b6501ab86b0f21007dcfbd7df8",
+      "h03_route.py": "c0bb9aca361472c8ff8811f5d7f32a14a3372fd45b074246a3a78b9c8a7a7928",
+      "core.py": "d12bce5f6f3e7faf77626233c964ff376ca9d65e4b53fe38bdff9ac1c2753b95",
+      "win.py": "fd31c383ad9d0a8aa1805bcfead482411fa1634ccca41087289f81c0b2886fc7"
+    },
+    "historicalLogoutBody": "f57d44a8c34d1c1abf04b5f39625486cd0327c439e4b486cdb3342777e3af85b"
+  },
+  "hashes": {
+    "packagePins": "cf707650ad9ebf992de37787ced8496ccce2adc0c0d46b6c57ebb7fa641ad437",
+    "extract": "95c9c485a24024bf58b8fa389f539fe80125455ad945c90545bfa5cdaef05d5b",
+    "transaction": "351c90ca29053a1d2942b837b5c8b139ab7136c8a54e9c0f702348b6db5586ba",
+    "runtimeStdout": "d07e5b9f42fe0c1aed6b5374b3da5a516c8ccec4f643cb95d26fcea02e806f50",
+    "preprobeStdout": "7c0af043e7b5a3915eeb21159f8d6e541596674bb8425a9b3c9cb3ea919b7106",
+    "routeSupplement": "6c4ec180020bbbb7c1f656e97d42cd0b3a719c966511b05489a46057f0789bf0",
+    "rawRoute": "5210d943ec7bd8d9556cd0f771d6d0ffac253511240c290d4ad3aa3b5d355347"
+  },
+  "transaction": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T09:47:38.463665+01:00",
+    "verdict": "PASS_MP_SCOPED",
+    "failure": null,
+    "preprobeExit": 0,
+    "runtimeExit": 0,
+    "source": 99,
+    "dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "protected": 20,
+    "saves": 2,
+    "processes": 0,
+    "evidenceSHA256": "51e61298678a5440305cbda512beff9be5b1d65b622bc2165dfb9b0cac28f200",
+    "evidenceBytes": 3788108,
+    "evidenceFiles": 34,
+    "rawLogSHA256": {
+      "GP-010-B/roles/client/1/stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "GP-010-B/roles/client/1/UE.log": "21285f5f69873914e694b17f09d89ded81d7a257a3fb692723a57bafc78905d4",
+      "GP-010-B/roles/client/1/Saved/Crashes/UECC-Windows-5B71EDB845AB05A7FCF328BDD5A94A88_0000/UE.log": "01d53f41167a256e10c16083f457768fa682787319303dfdbc1c972fdb57bc43",
+      "GP-010-B/roles/host/1/stdout.log": "e54cbe5ce629cf6e78503cf1de7d26a4f37cf6b464b354fe8832e746433d76e2",
+      "GP-010-B/roles/host/1/UE.log": "532cd5f6c1e2fc22cf37523da21f898e88032c154d004db47cd402ea6689c530",
+      "GP-010-F/preprobes/client-1/stdout.log": "6938228ac5277fb464ece28a43e522c0dbf57573382aaea7a87185e5978f4328",
+      "GP-010-F/preprobes/client-1/UE.log": "62c5e7301a8475550c09b5fab182eb4abfe987f8efefb52b104d7576f2965050",
+      "GP-010-F/preprobes/host-1/stdout.log": "df4e48b438070d5ab1ab20f46b48aacbfbe6f16857fddc368041baa4e03b2f74",
+      "GP-010-F/preprobes/host-1/UE.log": "b7dece1237ec9c917865eea567e8e08264100686947f4cb660e943b0fada2224"
+    },
+    "ownedRunRemoved": true,
+    "rollbackManifestSHA256": "dc0bfc54c5f85fc7c505e1348214ef1b0d9f0fe00c6a196217858e09eeba5902",
+    "free": 114585776128
+  },
+  "rawEvidence": {
+    "summary": {
+      "mode": "mp",
+      "commit": "e73ae38bc7a59c8de8d2fa1e9d8027bed8f9b17f",
+      "build": "69a9e9a7188ed2db8fc7b2ffb5c68c1457435d66234f7ef688f930694455d901",
+      "results": [
+        {
+          "label": "R07_PACKED_TX1",
+          "pass_": true,
+          "raw": 394508,
+          "packed": 9539,
+          "parts": 1,
+          "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6",
+          "serial": 1,
+          "elapsed_s": 2.577999999994063,
+          "scope": "actual pack/unpack, content and ACK; application payload not wire bytes; no encode-only timer"
+        },
+        {
+          "label": "H01_NP5_ARCHIVE",
+          "pass_": true,
+          "matched": [
+            [
+              0,
+              1,
+              118,
+              1,
+              2,
+              1286,
+              694,
+              1
+            ],
+            [
+              1,
+              1,
+              118,
+              1,
+              2,
+              1286,
+              694,
+              1
+            ]
+          ],
+          "host_saves": 3,
+          "client_loads": 3,
+          "scope": "matching actual save/load and AP receipt; complete alignment separately required"
+        },
+        {
+          "label": "H01_AGREEMENT_ALIGN",
+          "pass_": true,
+          "ready": [
+            "257",
+            "1"
+          ],
+          "agreement": [
+            "1",
+            "257"
+          ],
+          "finalized": [
+            "53",
+            "1"
+          ],
+          "serial": "1",
+          "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6",
+          "host_player": 256,
+          "client_player": 257,
+          "host_clock": {
+            "epoch": 1,
+            "seed_frame": 140,
+            "own_id": 1,
+            "native_frame": 5734,
+            "view_frame": 5734,
+            "pending_local_frame": 5734,
+            "server_frame_offset": 0,
+            "confirmed_local_frame": -1,
+            "step_ms": 16,
+            "step_real_ms": 16.666667938232422
+          },
+          "client_clock": {
+            "epoch": 1,
+            "seed_frame": 167,
+            "own_id": 2,
+            "native_frame": 5761,
+            "view_frame": 5761,
+            "pending_local_frame": 376,
+            "server_frame_offset": 5385,
+            "confirmed_local_frame": 349,
+            "step_ms": 16,
+            "step_real_ms": 16.666667938232422
+          },
+          "elapsed_s": 2.75,
+          "scope": "native negotiation and matching role/clock evidence; neutral prepublication/NP5 first seed separately reviewed"
+        },
+        {
+          "label": "H03_CP109_CONTACT_OBSERVATIONS",
+          "pass_": true,
+          "client_hits": 90,
+          "forward_frames": 902,
+          "body_motion_cm": 44.242702390913976,
+          "client_rise_cm": 53.100251000000014,
+          "scope": "changed-risk contact/forward observation gate only; Tester independently reviews physical response and prediction"
+        },
+        {
+          "label": "H4_HOSTONLY_CONTINUITY",
+          "pass_": true,
+          "flags": {
+            "capture": 1,
+            "cleanup": 1,
+            "hostonly": 1,
+            "seed_cleared": 1,
+            "denial": 0
+          },
+          "seed_free_singleton_rows": 122,
+          "native_frames": [
+            8609,
+            8613,
+            8617,
+            8626,
+            8631,
+            8635,
+            8644,
+            8649,
+            8654,
+            8658,
+            8667,
+            8672,
+            8680,
+            8685,
+            8690,
+            8694,
+            8703,
+            8708,
+            8712,
+            8721,
+            8726,
+            8730,
+            8739,
+            8744,
+            8748,
+            8757,
+            8762,
+            8766,
+            8775,
+            8779,
+            8784,
+            8788,
+            8798,
+            8802,
+            8806,
+            8815,
+            8820,
+            8825,
+            8829,
+            8838,
+            8843,
+            8847,
+            8856,
+            8861,
+            8865,
+            8874,
+            8879,
+            8883,
+            8888,
+            8897,
+            8901,
+            8910,
+            8915,
+            8919,
+            8928,
+            8933,
+            8937,
+            8946,
+            8951,
+            8955,
+            8964,
+            8969,
+            8973,
+            8982,
+            8986,
+            8991,
+            8996,
+            9005,
+            9009,
+            9014,
+            9023,
+            9027,
+            9031,
+            9040,
+            9045,
+            9050,
+            9059,
+            9063,
+            9068,
+            9077,
+            9081,
+            9086,
+            9090,
+            9099,
+            9104,
+            9108,
+            9117,
+            9121,
+            9126,
+            9135,
+            9140,
+            9144,
+            9153,
+            9157,
+            9162,
+            9171,
+            9176,
+            9180,
+            9189,
+            9194,
+            9198,
+            9234,
+            9239,
+            9243,
+            9252,
+            9257,
+            9261,
+            9270,
+            9275,
+            9284,
+            9288,
+            9293,
+            9302,
+            9306,
+            9311,
+            9319,
+            9324,
+            9329,
+            9333,
+            9342,
+            9347,
+            9351
+          ],
+          "host_pid": 26944,
+          "client_pid": 3332,
+          "host_exit": null,
+          "client_exit": 0,
+          "local_motion_cm": 25.502197265625
+        },
+        {
+          "label": "H4_NATIVE_MOVE",
+          "pass_": true,
+          "local_motion_cm": 25.502197265625
+        },
+        {
+          "label": "H03_OWNED_CLOSE",
+          "pass_": true,
+          "scope": "normal cleanup after real client-only logout"
+        }
+      ],
+      "closed": [
+        {
+          "role": "host",
+          "attempt": 1,
+          "pid": 26944,
+          "exit": 0,
+          "held": [],
+          "ready_remains": false,
+          "c_ready_remains": false,
+          "role_saves": [],
+          "persistence": false
+        },
+        {
+          "role": "client",
+          "attempt": 1,
+          "pid": 3332,
+          "exit": 0,
+          "held": [],
+          "ready_remains": false,
+          "c_ready_remains": false,
+          "role_saves": [],
+          "persistence": false
+        }
+      ],
+      "production_saves_match": true,
+      "protected_files": 156,
+      "failure": null
+    },
+    "keys": [
+      {
+        "kind": "background_native_key",
+        "utc": 1796374019.8660207,
+        "key": "A",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796374021.0552988,
+        "key": "A",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796374022.2445755,
+        "key": "A",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796374023.7199209,
+        "key": "A",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "foreground_space_down",
+        "utc": 1796374035.0010877,
+        "pid": 3332,
+        "hwnd": 25233262,
+        "controller_method": "APWGv3SandboxController::PostProcessInput",
+        "pawn_class": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "grounded": true,
+        "position": {
+          "x": -585.509521484375,
+          "y": 0,
+          "z": 115.99317932128906
+        },
+        "pre_utc": 1796374034.9660792
+      },
+      {
+        "kind": "foreground_space_up",
+        "utc": 1796374035.1481214,
+        "pid": 3332,
+        "hwnd": 25233262,
+        "hold_s": 0.15600000000267755
+      },
+      {
+        "kind": "foreground_visual",
+        "utc": 1796374035.390179,
+        "pre_utc": 1796374034.9660792,
+        "input_utc": 1796374035.031095,
+        "post_utc": 1796374035.3831782,
+        "pid": 3332,
+        "hwnd": 25233262
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796374050.7375872,
+        "key": "D",
+        "foreground_unchanged": true
+      }
+    ],
+    "closes": [
+      {
+        "kind": "CLOSE_REQUEST",
+        "utc": 1796374040.2071266,
+        "role": "client",
+        "pid": 3332,
+        "hwnd": 25233262,
+        "return_": true,
+        "count": 1
+      },
+      {
+        "kind": "CLOSE_EXIT_OBSERVED",
+        "utc": 1796374044.226066,
+        "role": "client",
+        "pid": 3332,
+        "hwnd": 25233262,
+        "window_destroyed": true,
+        "exit": 0
+      },
+      {
+        "kind": "client_exit_observed",
+        "utc": 1796374044.2320676,
+        "exit": 0,
+        "host_exit": null
+      },
+      {
+        "kind": "CLOSE_REQUEST",
+        "utc": 1796374052.8810892,
+        "role": "host",
+        "pid": 26944,
+        "hwnd": 23527980,
+        "return_": true,
+        "count": 1
+      },
+      {
+        "kind": "CLOSE_EXIT_OBSERVED",
+        "utc": 1796374055.3198218,
+        "role": "host",
+        "pid": 26944,
+        "hwnd": 23527980,
+        "window_destroyed": true,
+        "exit": 0
+      }
+    ],
+    "ensures": {
+      "host": [],
+      "client": [
+        {
+          "line": 2454,
+          "text": "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] ",
+          "context": [
+            "[2026.12.04-08.46.22:404][192]LogStats: FPlatformStackWalk::StackWalkAndDump -  0.047 s",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: === Handled ensure: ===",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: ",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] ",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: ",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: Stack: ",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: [Callstack] 0x000001e9665d0d03 UnrealEditor-Mover.dll!UnknownFunction []",
+            "[2026.12.04-08.46.22:404][192]LogOutputDevice: Error: [Callstack] 0x000001e951ea1640 UnrealEditor-NetworkPrediction.dll!UnknownFunction []"
+          ]
+        }
+      ]
+    },
+    "markers": {
+      "host": [
+        {
+          "line": 27791,
+          "text": "[2026.12.04-08.47.20:268][223]LogGP020C: Display: J3H_LOGOUT_CAPTURED epoch=1 frame=3008 player=257 generation=2"
+        },
+        {
+          "line": 27792,
+          "text": "[2026.12.04-08.47.20:269][223]LogGP020C: Display: J3H_LOGOUT_CLEANUP_CONFIRMED epoch=1 native=8603 retired=2"
+        },
+        {
+          "line": 27794,
+          "text": "[2026.12.04-08.47.20:269][223]LogGP020C: Display: J3_MEMBERSHIP_HOST_ONLY frame=3009 revision=16 tx=1 retired=2"
+        },
+        {
+          "line": 27797,
+          "text": "[2026.12.04-08.47.20:270][223]LogPWGv3Physics2D: Display: GP020D32_HOSTONLY_SEED_CLEARED native_frame=8603 prior=1 removed=0"
+        },
+        {
+          "line": 30149,
+          "text": "[2026.12.04-08.47.32:916][521]LogGP020C: Error: J3H_LOGOUT_DENY reason=logout_identity epoch=1"
+        }
+      ],
+      "client": []
+    },
+    "startup": {
+      "host": [
+        {
+          "line": 1962,
+          "text": "[2026.12.04-08.44.31:841][  0]LogLoad: Game class is 'PWGv3SandboxGameMode'"
+        },
+        {
+          "line": 1992,
+          "text": "[2026.12.04-08.44.37:853][  0]LogTemp: Combat rig preparation BP_SirrohCharacter_C_0: 3057.6 ms (ready=1)"
+        },
+        {
+          "line": 1997,
+          "text": "[2026.12.04-08.44.37:861][  0]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+        },
+        {
+          "line": 2021,
+          "text": "[2026.12.04-08.44.51:980][  0]LogNet: UNetDriver::TickDispatch: Very long time between ticks. DeltaTime: 0.00, Realtime: 20.14. IpNetDriver_0"
+        },
+        {
+          "line": 2460,
+          "text": "[2026.12.04-08.46.13:156][ 47]LogTemp: Combat rig preparation BP_SirrohCharacter_C_1: 701.4 ms (ready=1)"
+        },
+        {
+          "line": 2500,
+          "text": "[2026.12.04-08.46.25:995][289]LogTemp: Combat rig preparation BP_SirrohCharacter_C_2: 688.9 ms (ready=1)"
+        },
+        {
+          "line": 2510,
+          "text": "[2026.12.04-08.46.27:017][289]LogTemp: Combat rig preparation BP_SirrohCharacter_C_3: 637.6 ms (ready=1)"
+        }
+      ],
+      "client": [
+        {
+          "line": 2002,
+          "text": "[2026.12.04-08.46.06:400][  0]LogNet: UNetDriver::TickDispatch: Very long time between ticks. DeltaTime: 0.00, Realtime: 23.22. IpNetDriver_0"
+        },
+        {
+          "line": 2421,
+          "text": "[2026.12.04-08.46.11:967][  3]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+        },
+        {
+          "line": 2437,
+          "text": "[2026.12.04-08.46.18:922][191]LogTemp: Combat rig preparation BP_SirrohCharacter_C_0: 5648.2 ms (ready=1)"
+        },
+        {
+          "line": 2439,
+          "text": "[2026.12.04-08.46.22:257][191]LogTemp: Combat rig preparation BP_SirrohCharacter_C_1: 3306.8 ms (ready=1)"
+        },
+        {
+          "line": 2446,
+          "text": "[2026.12.04-08.46.22:355][192]LogNet: UNetDriver::TickDispatch: Very long time between ticks. DeltaTime: 9.18, Realtime: 9.18. IpNetDriver_0"
+        },
+        {
+          "line": 2702,
+          "text": "[2026.12.04-08.46.28:056][413]LogTemp: Combat rig preparation BP_SirrohCharacter_C_2: 987.6 ms (ready=1)"
+        },
+        {
+          "line": 2711,
+          "text": "[2026.12.04-08.46.29:100][413]LogTemp: Combat rig preparation BP_SirrohCharacter_C_3: 999.1 ms (ready=1)"
+        }
+      ]
+    },
+    "shutdown": {
+      "host": [
+        {
+          "line": 30146,
+          "text": "[2026.12.04-08.47.32:894][521]LogSlate: Window 'AST_V1_18 (64-bit Development PCD3D_SM6) ' being destroyed"
+        },
+        {
+          "line": 30151,
+          "text": "[2026.12.04-08.47.32:919][521]LogEngine: All Windows Closed"
+        },
+        {
+          "line": 30152,
+          "text": "[2026.12.04-08.47.32:919][521]LogWindows: FPlatformMisc::RequestExit(0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 30153,
+          "text": "[2026.12.04-08.47.32:919][521]LogWindows: FPlatformMisc::RequestExitWithStatus(0, 0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 30154,
+          "text": "[2026.12.04-08.47.32:919][521]LogCore: Engine exit requested (reason: Win RequestExit)"
+        },
+        {
+          "line": 30155,
+          "text": "[2026.12.04-08.47.32:920][522]LogCore: Engine exit requested (reason: EngineExit() was called; note: exit was already requested)"
+        }
+      ],
+      "client": [
+        {
+          "line": 19643,
+          "text": "[2026.12.04-08.47.20:223][418]LogSlate: Window 'AST_V1_18 (64-bit Development PCD3D_SM6) ' being destroyed"
+        },
+        {
+          "line": 19646,
+          "text": "[2026.12.04-08.47.20:234][418]LogEngine: All Windows Closed"
+        },
+        {
+          "line": 19647,
+          "text": "[2026.12.04-08.47.20:234][418]LogWindows: FPlatformMisc::RequestExit(0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 19648,
+          "text": "[2026.12.04-08.47.20:234][418]LogWindows: FPlatformMisc::RequestExitWithStatus(0, 0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 19649,
+          "text": "[2026.12.04-08.47.20:234][418]LogCore: Engine exit requested (reason: Win RequestExit)"
+        },
+        {
+          "line": 19650,
+          "text": "[2026.12.04-08.47.20:235][419]LogCore: Engine exit requested (reason: EngineExit() was called; note: exit was already requested)"
+        }
+      ]
+    },
+    "images": {
+      "H03-client-PRE.png": {
+        "path": "GP-010-F/regression-mp-1/H03-client-PRE.png",
+        "bytes": 11557,
+        "sha256": "1f14618326d5ad8cd182473bf4ed05d3ebbddd53847cb5aec8d73eb82234eb8d",
+        "width": 880,
+        "height": 540,
+        "gitBlob": "96d4de50e3325579be4f4ca18970064ce62aae3b",
+        "repositoryPath": "Tools/GP-020/D13/StableIntegration02/NativeH03Logout05/H03-client-PRE.png"
+      },
+      "H03-client-INPUT.png": {
+        "path": "GP-010-F/regression-mp-1/H03-client-INPUT.png",
+        "bytes": 11514,
+        "sha256": "f116515d98cefe798016c326082786f77211ba347be49bebfb31232cdc657b4c",
+        "width": 880,
+        "height": 540,
+        "gitBlob": "35a08eae53035dd3d65823bc462480ea895854f8",
+        "repositoryPath": "Tools/GP-020/D13/StableIntegration02/NativeH03Logout05/H03-client-INPUT.png"
+      },
+      "H03-client-POST.png": {
+        "path": "GP-010-F/regression-mp-1/H03-client-POST.png",
+        "bytes": 11629,
+        "sha256": "c5fcae95365c9979ba0bc519835d2a569cc5de39b6bf7dcc54a66626233d1254",
+        "width": 880,
+        "height": 540,
+        "gitBlob": "eed3231773be231c0aa70f5cd46ae5f443ab6b5a",
+        "repositoryPath": "Tools/GP-020/D13/StableIntegration02/NativeH03Logout05/H03-client-POST.png"
+      }
+    },
+    "jump": {
+      "phase": "jump_observations",
+      "start_frame": 2039,
+      "end_frame": 2960,
+      "hits": [
+        {
+          "frame": 2706,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 105.551941
+        },
+        {
+          "frame": 2707,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 35.942772
+        },
+        {
+          "frame": 2708,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 30.595058
+        },
+        {
+          "frame": 2709,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 6.052763
+        },
+        {
+          "frame": 2754,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 18.995464
+        },
+        {
+          "frame": 2755,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 13.432224
+        },
+        {
+          "frame": 2756,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 13.363549
+        },
+        {
+          "frame": 2757,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 7.617796
+        },
+        {
+          "frame": 2758,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 2.165587
+        },
+        {
+          "frame": 2759,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 0.848941
+        },
+        {
+          "frame": 2760,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 2.415215
+        },
+        {
+          "frame": 2761,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.229895
+        },
+        {
+          "frame": 2762,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 6.884449
+        },
+        {
+          "frame": 2763,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 6.722064
+        },
+        {
+          "frame": 2764,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.555667
+        },
+        {
+          "frame": 2765,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 4.554342
+        },
+        {
+          "frame": 2766,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 4.347679
+        },
+        {
+          "frame": 2767,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 4.814398
+        },
+        {
+          "frame": 2768,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.439233
+        },
+        {
+          "frame": 2769,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.793498
+        },
+        {
+          "frame": 2770,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.775796
+        },
+        {
+          "frame": 2771,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.553208
+        },
+        {
+          "frame": 2772,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.359066
+        },
+        {
+          "frame": 2773,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.325569
+        },
+        {
+          "frame": 2774,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.440283
+        },
+        {
+          "frame": 2775,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.604856
+        },
+        {
+          "frame": 2776,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.724877
+        },
+        {
+          "frame": 2777,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.76368
+        },
+        {
+          "frame": 2778,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.744455
+        },
+        {
+          "frame": 2779,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.714703
+        },
+        {
+          "frame": 2780,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.710579
+        },
+        {
+          "frame": 2781,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.74053
+        },
+        {
+          "frame": 2782,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.789872
+        },
+        {
+          "frame": 2783,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.836486
+        },
+        {
+          "frame": 2784,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.865952
+        },
+        {
+          "frame": 2785,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.876784
+        },
+        {
+          "frame": 2786,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.877125
+        },
+        {
+          "frame": 2787,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.876853
+        },
+        {
+          "frame": 2788,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.881951
+        },
+        {
+          "frame": 2789,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.892446
+        },
+        {
+          "frame": 2790,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.903259
+        },
+        {
+          "frame": 2791,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.909979
+        },
+        {
+          "frame": 2792,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.910268
+        },
+        {
+          "frame": 2793,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.904594
+        },
+        {
+          "frame": 2794,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.895558
+        },
+        {
+          "frame": 2795,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.88537
+        },
+        {
+          "frame": 2796,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.874442
+        },
+        {
+          "frame": 2797,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.862181
+        },
+        {
+          "frame": 2798,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.848493
+        },
+        {
+          "frame": 2799,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.831916
+        },
+        {
+          "frame": 2800,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.812096
+        },
+        {
+          "frame": 2801,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.789058
+        },
+        {
+          "frame": 2802,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.764041
+        },
+        {
+          "frame": 2803,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.737361
+        },
+        {
+          "frame": 2804,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.709432
+        },
+        {
+          "frame": 2805,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.680209
+        },
+        {
+          "frame": 2806,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.649018
+        },
+        {
+          "frame": 2807,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.615505
+        },
+        {
+          "frame": 2808,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.580153
+        },
+        {
+          "frame": 2809,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.543591
+        },
+        {
+          "frame": 2810,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.506092
+        },
+        {
+          "frame": 2811,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.467199
+        },
+        {
+          "frame": 2812,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.427297
+        },
+        {
+          "frame": 2813,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.386453
+        },
+        {
+          "frame": 2814,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.345115
+        },
+        {
+          "frame": 2815,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.302406
+        },
+        {
+          "frame": 2816,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.258654
+        },
+        {
+          "frame": 2817,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.214574
+        },
+        {
+          "frame": 2818,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.170566
+        },
+        {
+          "frame": 2819,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.126331
+        },
+        {
+          "frame": 2820,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.08143
+        },
+        {
+          "frame": 2821,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 5.036121
+        },
+        {
+          "frame": 2822,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 4.990463
+        },
+        {
+          "frame": 2823,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 4.945057
+        },
+        {
+          "frame": 2824,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 4.877086
+        },
+        {
+          "frame": 2825,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 4.500851
+        },
+        {
+          "frame": 2826,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 4.390662
+        },
+        {
+          "frame": 2827,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 4.336255
+        },
+        {
+          "frame": 2828,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 4.348338
+        },
+        {
+          "frame": 2829,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 4.345688
+        },
+        {
+          "frame": 2830,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 4.21813
+        },
+        {
+          "frame": 2831,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 3.856078
+        },
+        {
+          "frame": 2832,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 3.138114
+        },
+        {
+          "frame": 2833,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 1.895
+        },
+        {
+          "frame": 2834,
+          "a": 2,
+          "b": 12,
+          "points": 1,
+          "impulse_ns": 0.108015
+        },
+        {
+          "frame": 2879,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 47.257084
+        },
+        {
+          "frame": 2880,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 24.195461
+        },
+        {
+          "frame": 2881,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 23.953014
+        },
+        {
+          "frame": 2882,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 13.678288
+        },
+        {
+          "frame": 2883,
+          "a": 2,
+          "b": 12,
+          "points": 2,
+          "impulse_ns": 1.060543
+        }
+      ],
+      "body_motion_cm": 44.242702390913976,
+      "client_rise_cm": 53.100251000000014
+    },
+    "logout": {
+      "flags": {
+        "capture": 1,
+        "cleanup": 1,
+        "hostonly": 1,
+        "seed_cleared": 1,
+        "denial": 0
+      },
+      "seed_free_singleton_rows": 122,
+      "native_frames": [
+        8609,
+        8613,
+        8617,
+        8626,
+        8631,
+        8635,
+        8644,
+        8649,
+        8654,
+        8658,
+        8667,
+        8672,
+        8680,
+        8685,
+        8690,
+        8694,
+        8703,
+        8708,
+        8712,
+        8721,
+        8726,
+        8730,
+        8739,
+        8744,
+        8748,
+        8757,
+        8762,
+        8766,
+        8775,
+        8779,
+        8784,
+        8788,
+        8798,
+        8802,
+        8806,
+        8815,
+        8820,
+        8825,
+        8829,
+        8838,
+        8843,
+        8847,
+        8856,
+        8861,
+        8865,
+        8874,
+        8879,
+        8883,
+        8888,
+        8897,
+        8901,
+        8910,
+        8915,
+        8919,
+        8928,
+        8933,
+        8937,
+        8946,
+        8951,
+        8955,
+        8964,
+        8969,
+        8973,
+        8982,
+        8986,
+        8991,
+        8996,
+        9005,
+        9009,
+        9014,
+        9023,
+        9027,
+        9031,
+        9040,
+        9045,
+        9050,
+        9059,
+        9063,
+        9068,
+        9077,
+        9081,
+        9086,
+        9090,
+        9099,
+        9104,
+        9108,
+        9117,
+        9121,
+        9126,
+        9135,
+        9140,
+        9144,
+        9153,
+        9157,
+        9162,
+        9171,
+        9176,
+        9180,
+        9189,
+        9194,
+        9198,
+        9234,
+        9239,
+        9243,
+        9252,
+        9257,
+        9261,
+        9270,
+        9275,
+        9284,
+        9288,
+        9293,
+        9302,
+        9306,
+        9311,
+        9319,
+        9324,
+        9329,
+        9333,
+        9342,
+        9347,
+        9351
+      ],
+      "host_exit_before_cleanup": null,
+      "client_exit": 0,
+      "local_motion_cm": 25.502197265625
+    },
+    "traces": {
+      "GP-010-B/roles/client/1/NPNet.utrace": {
+        "bytes": 3373082,
+        "sha256": "36f5bcb8bf92969ff3a37ee734e6ba55d47eecd37ff6f5c49530e868a989058c"
+      },
+      "GP-010-B/roles/host/1/NPNet.utrace": {
+        "bytes": 7509895,
+        "sha256": "0ecd6820f2132e75e1ce0f2a6637cdd700b25d7810f44c8a0f32aba3fe54cca9"
+      }
+    },
+    "archiveEntries": [
+      "GP-010-B/roles/client/1/launch.json",
+      "GP-010-B/roles/client/1/NPNet.utrace",
+      "GP-010-B/roles/client/1/stdout.log",
+      "GP-010-B/roles/client/1/UE.log",
+      "GP-010-B/roles/client/1/bridge/state.json",
+      "GP-010-B/roles/client/1/Saved/Crashes/UECC-Windows-5B71EDB845AB05A7FCF328BDD5A94A88_0000/UE.log",
+      "GP-010-B/roles/host/1/launch.json",
+      "GP-010-B/roles/host/1/NPNet.utrace",
+      "GP-010-B/roles/host/1/stdout.log",
+      "GP-010-B/roles/host/1/UE.log",
+      "GP-010-B/roles/host/1/bridge/state.json",
+      "GP-010-F/candidate.json",
+      "GP-010-F/production-before.json",
+      "GP-010-F/preprobes/client-1/launch.json",
+      "GP-010-F/preprobes/client-1/stdout.log",
+      "GP-010-F/preprobes/client-1/UE.log",
+      "GP-010-F/preprobes/client-1/verified.json",
+      "GP-010-F/preprobes/host-1/launch.json",
+      "GP-010-F/preprobes/host-1/stdout.log",
+      "GP-010-F/preprobes/host-1/UE.log",
+      "GP-010-F/preprobes/host-1/verified.json",
+      "GP-010-F/regression-mp-1/events.jsonl",
+      "GP-010-F/regression-mp-1/H-aligned-pair.json",
+      "GP-010-F/regression-mp-1/H-archive-prealign.json",
+      "GP-010-F/regression-mp-1/H-client-preactive-ready.json",
+      "GP-010-F/regression-mp-1/H-client-preactive-writer.json",
+      "GP-010-F/regression-mp-1/H-host-preactive-ready.json",
+      "GP-010-F/regression-mp-1/H-host-preactive-writer.json",
+      "GP-010-F/regression-mp-1/H-preactive-pair.json",
+      "GP-010-F/regression-mp-1/H03-client-INPUT.png",
+      "GP-010-F/regression-mp-1/H03-client-POST.png",
+      "GP-010-F/regression-mp-1/H03-client-PRE.png",
+      "GP-010-F/regression-mp-1/logout-observations.json",
+      "GP-010-F/regression-mp-1/summary.json"
+    ]
+  },
+  "interpretation": {
+    "H03": "One actual SPACE, 0.156 s held, 53.100251 cm authority rise, 90 positive contact observations, 902 paired forward frames, 44.242702 cm payload body motion. Three actual cropped owned client window frames, not visual acceptance.",
+    "logout": "Capture epoch1 common3008; cleanup epoch1 native8603 retired capsule2; HostOnly common3009 rev16; seed clear at8603, 122 singleton seed-free observations, 25.502197 cm native host motion, same host alive until own normal close. Exactly one WM_CLOSE per window, both exit0.",
+    "startup": "Client line2454 handled Interpolate.inl:131 ensure 08:46:22.404 UTC after combat rig prep 5648.2+3306.8 ms and 9.18s tick gap. P3 owns startup correction.",
+    "hostShutdown": "One additional J3H_LOGOUT_DENY reason=logout_identity epoch=1, host raw line30149 at 08:47:32.916 UTC, AFTER host's own window destruction line30146 and AFTER scoped client-only departure and host motion. No denial in the live continuation window. Not a clean full-shutdown claim; D13/H4 inspect teardown owner. No SceneViewport.IsValid ensure observed.",
+    "restoration": "99 source/asset inputs, 20 protected, 2 saves, baseline DLL restored, owned run removed from project, zero related processes in fresh census. Archive omitted route JSON due case-sensitive filename filter; preserved exact raw route in separate route-evidence.zip, verified CRC/hash. Disposable run retained for independent review only, no foreign deletion.",
+    "limits": "No new C++ edit, no repeat build or F7, no showcase. H4/RIG/P3 and actual visual criteria remain outstanding. Independent Tester acceptance pending."
+  }
+}
