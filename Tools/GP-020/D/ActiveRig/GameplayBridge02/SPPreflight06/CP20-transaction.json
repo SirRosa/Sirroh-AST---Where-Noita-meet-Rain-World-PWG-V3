@@ -1,0 +1,23 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T07:55:15.249569+01:00",
+  "exit": 6,
+  "failure": null,
+  "candidate": null,
+  "runtime": {
+    "status": "NOT_RUN",
+    "F9": 0,
+    "exit": null
+  },
+  "ownedRunRemoved": true,
+  "trees": 12,
+  "source": 97,
+  "protected": 20,
+  "saves": 2,
+  "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": "f4172d0b629c1a6b78d95fd8327576506c311961cdf5a65f8d3efb7adbb9c4ea",
+  "ubtSHA256": "ab0ec0c45c3113961daffc0b35766bee2ea0f9431b54d9d47d504cae21315dac",
+  "disposableTreesRetained": "D:\\PWGT\\RIG-SP-RUNTIME-07\\WorkingTrees"
+}
