@@ -12,6 +12,7 @@
 #include "HAL/PlatformProcess.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #include <intrin.h>
@@ -117,6 +118,22 @@ class FCanonicalExport final {
     static bool Argument(const TCHAR* Key,FString& Out){
         return FParse::Value(FCommandLine::Get(),Key,Out)&&!Out.IsEmpty();
     }
+    static bool SamePath(FString A,FString B){
+        FPaths::NormalizeDirectoryName(A);FPaths::NormalizeDirectoryName(B);
+        return A.Equals(B,ESearchCase::CaseSensitive);
+    }
+    static bool PrivateHostRoot(const FString& Run){
+        FString User,Saved,Evidence;
+        if(!Argument(TEXT("UserDir="),User)||!Argument(TEXT("PWGv3ExpectedSavedDir="),Saved)||
+           !Argument(TEXT("PWGv3Evidence="),Evidence))return false;
+        const FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+        const FString Root=FPaths::Combine(Project,TEXT("Saved/ChatGPT/PWGv3/GP-010"),Run,TEXT("GP-010-B/roles/host/1"));
+        const FString PrivateSaved=FPaths::Combine(Root,TEXT("Saved"));
+        return !FPaths::IsRelative(User)&&!FPaths::IsRelative(Saved)&&!FPaths::IsRelative(Evidence)&&
+            SamePath(User,Root)&&SamePath(Saved,PrivateSaved)&&
+            SamePath(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),PrivateSaved)&&
+            SamePath(Evidence,FPaths::Combine(Root,TEXT("bridge")));
+    }
     static std::string Narrow(const FString& S){
         std::string R;R.reserve(S.Len());
         for(int32 I=0;I<S.Len();++I)R.push_back(char(S[I]));return R;
@@ -155,13 +172,13 @@ public:
         try{
             FString ID,Role;
             if(!Argument(TEXT("PWGv3J3MapId="),ID)||!Token(ID,32,32,true)||
-               !Argument(TEXT("PWGv3Role="),Role)||Role!=TEXT("host")||
+               !Argument(TEXT("PWGv3Role="),Role)||!Role.Equals(TEXT("host"),ESearchCase::CaseSensitive)||
                !Argument(TEXT("PWGv3Run="),Run)||!Token(Run,1,80)||
                !Argument(TEXT("PWGv3Nonce="),Nonce)||!Token(Nonce,32,32,true)||
                !Argument(TEXT("PWGv3Commit="),Source)||!Token(Source,40,40,true)||
                !Argument(TEXT("PWGv3Build="),Build)||!Token(Build,64,64,true)||
                Source==TEXT("2643baa7c19a470693897587b06e9df663c76054")||
-               Build==TEXT("f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7")){
+               Build==TEXT("f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7")||!PrivateHostRoot(Run)){
                 Fail(0,TEXT("provenance"));return;
             }
             const FString Name=FString(TEXT("Local\\PWGv3-J3Export-v1-"))+ID;
@@ -220,7 +237,7 @@ public:
             const bool First=Attempts==0&&Tx==1&&Serial==1&&Acked==0&&K==Kind::Snapshot;
             const bool Second=Attempts==1&&Tx==2&&Serial==2&&Acked==1&&K==Kind::Delta;
             if((!First&&!Second)||Profile!=d32::wire::Profile::Legacy||Repair||InitialPacked||
-               A.Bottom!=2||A.Thickness!=1||A.Half!=6||!A.Valid()||
+               A.World!=17||A.Epoch!=1||A.Seed!=847||A.Bottom!=2||A.Thickness!=1||A.Half!=6||!A.Valid()||
                Payload.empty()||Payload.size()>FPWGv3J3Part::MaxMessage||
                Cutover.size()<180||Cutover.size()>FPWGv3J3Part::MaxCutover||
                Raw!=Payload||d32::terrain::j3::hasFieldMagic(Payload,d32::terrain::j3::RepairMagic)||

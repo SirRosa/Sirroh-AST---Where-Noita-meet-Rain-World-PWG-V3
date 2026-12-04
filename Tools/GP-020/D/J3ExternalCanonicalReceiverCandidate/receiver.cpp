@@ -372,6 +372,12 @@ int wmain(int argc,wchar_t** argv){
             ipc::read(V.p,ipc::ProducerState)==ipc::Released&&
             ipc::read(ipc::slot(V.p,0),ipc::State)==ipc::Ready&&ipc::read(ipc::slot(V.p,1),ipc::State)==ipc::Ready,
             "terminal_state_changed");
+        // Immutable publication must still match both independently copied bodies.
+        for(unsigned I=0;I<2;++I){
+            const auto& W=I?TX2:TX1;const auto* S=ipc::slot(V.p,I);
+            need(ipc::get(S,ipc::Length)==W.Body.size()&&
+                 std::memcmp(S+ipc::SlotHeader,W.Body.data(),W.Body.size())==0,"published_bytes_changed");
+        }
         // Explicitly observe successful receiver cleanup. No action on game.
         const bool Unmapped=V.close();const bool Closed=Mapping.close();need(Unmapped&&Closed,"receiver_mapping_release");
         std::cout<<"RECEIVER_DURABLE_REVIEW_REQUIRED producer_pid="<<PID<<" id="<<MapID

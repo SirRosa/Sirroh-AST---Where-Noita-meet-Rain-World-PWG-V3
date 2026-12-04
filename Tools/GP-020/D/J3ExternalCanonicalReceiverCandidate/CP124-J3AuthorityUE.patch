@@ -1,0 +1,420 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index a9166d3e5627..b4a1c717fc91 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -15,11 +15,64 @@
+ #include "Misc/Paths.h"
+ #if PLATFORM_WINDOWS
+ #include "Windows/WindowsHWrapper.h"
+-#include <atomic>
+-#include <filesystem>
+-#include <memory>
++#include <intrin.h>
++#include <cstring>
+ #include <string>
+-#include <thread>
++#include <string_view>
++// DEC031 fixed Windows x64 pagefile mapping framing, version 1.
++// Same text embedded in the native candidate and included by standalone receiver.
++// All integers in immutable byte ranges are LE. No native struct padding/ABI.
++namespace pwgj3ipc {
++inline constexpr size_t HeaderMax=1024, PayloadMax=1048576, CutoverMax=8192, FooterBytes=72;
++inline constexpr size_t BodyMax=HeaderMax+PayloadMax+CutoverMax, RecordMax=BodyMax+FooterBytes;
++inline constexpr size_t Page=4096, Control=Page, SlotHeader=64;
++inline constexpr size_t Stride=((SlotHeader+BodyMax+Page-1)/Page)*Page, Total=Control+2*Stride;
++inline constexpr size_t Prepared=512, ProducerState=516, Invalid=520, ProducerPid=524;
++inline constexpr size_t MapId=32, Run=64, Nonce=144, Source=224, Build=264;
++inline constexpr size_t State=0, Length=4, Tx=8, Serial=12;
++inline constexpr long Empty=0, Writing=1, Ready=2, Unbound=0, Bound=1, Released=2;
++inline constexpr char Magic[]="PWGJ3SM1";
++static_assert(sizeof(long)==4 && sizeof(void*)==8 && BodyMax==1057792 && RecordMax==1057864);
++static_assert(Stride==1060864 && Total==2125824 && Total%Page==0);
++static_assert(Prepared%4==0 && ProducerState%4==0 && Invalid%4==0 && ProducerPid%4==0 && State%4==0);
++inline uint32_t get(const uint8_t* P,size_t O) noexcept {
++    uint32_t V=0; for(unsigned I=0;I<4;++I)V|=uint32_t(P[O+I])<<(8*I);return V;
++}
++inline void put(uint8_t* P,size_t O,uint32_t V) noexcept {
++    for(unsigned I=0;I<4;++I)P[O+I]=uint8_t(V>>(8*I));
++}
++inline volatile long* word(uint8_t* P,size_t O) noexcept {return reinterpret_cast<volatile long*>(P+O);}
++inline long read(uint8_t* P,size_t O) noexcept {return _InterlockedCompareExchange(word(P,O),0,0);}
++inline long cas(uint8_t* P,size_t O,long Desired,long Expected) noexcept {
++    return _InterlockedCompareExchange(word(P,O),Desired,Expected);
++}
++inline void set(uint8_t* P,size_t O,long V) noexcept {(void)_InterlockedExchange(word(P,O),V);}
++inline uint8_t* slot(uint8_t* P,unsigned I) noexcept {return P+Control+size_t(I)*Stride;}
++inline bool fixed(const uint8_t* P,size_t O,size_t N,std::string_view S) noexcept {
++    if(S.size()>N)return false;
++    for(size_t I=0;I<N;++I)if(P[O+I]!=(I<S.size()?uint8_t(S[I]):0))return false;
++    return true;
++}
++inline void fixedPut(uint8_t* P,size_t O,std::string_view S) noexcept {
++    std::memcpy(P+O,S.data(),S.size()); // caller validated lengths, zero-initialized entire map
++}
++inline bool viewValid(uint8_t* P) noexcept {
++    SYSTEM_INFO SI{};::GetSystemInfo(&SI);
++    MEMORY_BASIC_INFORMATION M{};
++    return P && SI.dwPageSize==Page && reinterpret_cast<uintptr_t>(P)%Page==0 &&
++        ::VirtualQuery(P,&M,sizeof(M))==sizeof(M) && M.BaseAddress==P && M.AllocationBase==P &&
++        M.RegionSize==Total && M.State==MEM_COMMIT && M.Type==MEM_MAPPED && M.Protect==PAGE_READWRITE;
++}
++inline bool header(uint8_t* P,uint32_t Session,std::string_view ID,std::string_view R,
++                   std::string_view N,std::string_view S,std::string_view B) noexcept {
++    return read(P,Prepared)==1 && std::memcmp(P,Magic,8)==0 && get(P,8)==1 &&
++        get(P,12)==Total && get(P,16)==Stride && get(P,20)==BodyMax &&
++        get(P,24)!=0 && get(P,28)==Session &&
++        fixed(P,MapId,32,ID)&&fixed(P,Run,80,R)&&fixed(P,Nonce,80,N)&&
++        fixed(P,Source,40,S)&&fixed(P,Build,64,B)&&
++        std::all_of(P+328,P+Prepared,[](uint8_t V){return V==0;});
++}
++} // namespace pwgj3ipc
+ #endif
+ namespace PWGv3J3UE {
+ inline FPWGv3J3AttachedOffer MakeAttachedOffer(const FPWGv3J3Admission& A,const d32::terrain::j3::AttachedAgreement& G){
+@@ -28,31 +81,24 @@
+     for(size_t i=0;i<32;++i)*Words[i/8]|=uint64(G.contract[i])<<((i%8)*8);
+     return O;
+ }
+-// DEC-028/029: authority-only, test-only canonical witness. No gameplay state
+-// is owned here. A missing/failed export is evidence failure, not a transfer veto.
++// DEC031: synchronous bounded publication only. The receiver process owns
++// storage and its own mapping reference. No writer task/thread or UE unload callback.
+ class FCanonicalExport final {
++    bool bEnabled=false;
+ #if PLATFORM_WINDOWS
+     using Kind=pwg::field::a2::j3wire::Kind;
+     using Clock=std::chrono::steady_clock;
+     using Writer=pwg::field::a2::j3wire::Writer;
+-    static constexpr size_t HeaderMax=1024, FooterBytes=72;
+-    static constexpr size_t RecordMax=HeaderMax+FPWGv3J3Part::MaxMessage+FPWGv3J3Part::MaxCutover+FooterBytes;
+-    static_assert(FPWGv3J3Part::MaxMessage==d32::terrain::j3::FieldMax);
+-    static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
+-    struct FGate { bool Claimed=false, Invalid=false; };
+-    static FGate& Gate(){static FGate G;return G;} // game thread only
+-    struct FRecord {
+-        std::wstring Directory;
+-        std::vector<uint8_t> Bytes; // header + exact wire Payload + Cutover
+-        size_t Header=0, Field=0, Topology=0;
+-        int64 Tx=0;
+-        pwg::j1::Digest TransferDigest{};
+-    };
++    static_assert(FPWGv3J3Part::MaxMessage==pwgj3ipc::PayloadMax);
++    static_assert(FPWGv3J3Part::MaxCutover==pwgj3ipc::CutoverMax);
++    static_assert(FPWGv3J3Part::MaxPart==16*1024&&FPWGv3J3Part::MaxParts==64);
++    struct FGate{bool Attempted=false,Invalid=false;};
++    static FGate& Gate(){static FGate G;return G;} // sole game-thread owner
++    HANDLE Mapping=nullptr;
++    uint8_t* View=nullptr;
++    bool bOwns=false;
+     unsigned Attempts=0;
+-    std::shared_ptr<std::atomic_bool> WriterFailed;
+-    // Own the work, never detach or capture the authority peer/UObject.
+-    // Destroy workers first: join only diagnostic teardown, not Pump.
+-    std::array<std::jthread,2> Workers{};
++    FString Run,Nonce,Source,Build;
+     static bool Token(const FString& S,int32 Min,int32 Max,bool Hex=false){
+         if(S.Len()<Min||S.Len()>Max)return false;
+         for(int32 I=0;I<S.Len();++I){
+@@ -72,106 +118,126 @@
+     static bool Argument(const TCHAR* Key,FString& Out){
+         return FParse::Value(FCommandLine::Get(),Key,Out)&&!Out.IsEmpty();
+     }
+-    static bool Same(FString A,FString B){
++    static bool SamePath(FString A,FString B){
+         FPaths::NormalizeDirectoryName(A);FPaths::NormalizeDirectoryName(B);
+         return A.Equals(B,ESearchCase::CaseSensitive);
+     }
+-    static bool Directory(const FString& Run,FString& Out){
+-        FString User,Saved,Requested,Role,Evidence;
++    static bool PrivateHostRoot(const FString& Run){
++        FString User,Saved,Evidence;
+         if(!Argument(TEXT("UserDir="),User)||!Argument(TEXT("PWGv3ExpectedSavedDir="),Saved)||
+-           !Argument(TEXT("PWGv3J3ExportDir="),Requested)||!Argument(TEXT("PWGv3Role="),Role)||
+-           !Argument(TEXT("PWGv3Evidence="),Evidence)||!Role.Equals(TEXT("host"),ESearchCase::CaseSensitive))return false;
+-        // Exact fresh supervisor-owned private host namespace, never normal
+-        // ProjectSavedDir or an arbitrary path supplied via command line.
++           !Argument(TEXT("PWGv3Evidence="),Evidence))return false;
+         const FString Project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+         const FString Root=FPaths::Combine(Project,TEXT("Saved/ChatGPT/PWGv3/GP-010"),Run,TEXT("GP-010-B/roles/host/1"));
+         const FString PrivateSaved=FPaths::Combine(Root,TEXT("Saved"));
+-        Out=FPaths::Combine(PrivateSaved,TEXT("ChatGPT/J3CanonicalExport"));
+-        FPaths::NormalizeDirectoryName(Out);
+-        return !FPaths::IsRelative(User)&&!FPaths::IsRelative(Saved)&&!FPaths::IsRelative(Requested)&&
+-            !FPaths::IsRelative(Evidence)&&Same(User,Root)&&Same(Saved,PrivateSaved)&&
+-            Same(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),PrivateSaved)&&
+-            Same(Evidence,FPaths::Combine(Root,TEXT("bridge")))&&Same(Requested,Out)&&
+-            Out.Len()<=220; // diagnostic path only; no build/transport limit change
+-    }
+-    static bool PrivateDirectory(const std::filesystem::path& D){
+-        if(!D.is_absolute()||D.root_name().native().size()!=2||
+-           D.root_name().native()[1]!=L':'||D!=D.lexically_normal())return false;
+-        // Refuse existing junction/symlink/reparse ancestors and remote drives.
+-        // Supervisor must own this already-created directory exclusively, with
+-        // no concurrent path replacement; this is not a security sandbox.
+-        if(::GetDriveTypeW(D.root_path().c_str())!=DRIVE_FIXED)return false;
+-        for(auto P=D;;P=P.parent_path()){
+-            const auto A=::GetFileAttributesW(P.c_str());
+-            if(A==INVALID_FILE_ATTRIBUTES||!(A&FILE_ATTRIBUTE_DIRECTORY)||(A&FILE_ATTRIBUTE_REPARSE_POINT))return false;
+-            if(P==P.root_path())break;
+-            if(P.parent_path()==P||P.parent_path().empty())return false;
+-        }
+-        std::error_code EC;
+-        const auto Actual=std::filesystem::canonical(D,EC);
+-        return !EC&&Actual==D;
++        return !FPaths::IsRelative(User)&&!FPaths::IsRelative(Saved)&&!FPaths::IsRelative(Evidence)&&
++            SamePath(User,Root)&&SamePath(Saved,PrivateSaved)&&
++            SamePath(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),PrivateSaved)&&
++            SamePath(Evidence,FPaths::Combine(Root,TEXT("bridge")));
+     }
+-    static bool WriteRecord(const FRecord& R) noexcept {
+-        try{
+-            if(IsInGameThread()||!R.Header||R.Header>HeaderMax||
+-               !R.Field||R.Field>FPWGv3J3Part::MaxMessage||
+-               !R.Topology||R.Topology>FPWGv3J3Part::MaxCutover||
+-               R.Bytes.size()!=R.Header+R.Field+R.Topology||R.Bytes.size()+FooterBytes>RecordMax||
+-               (R.Tx!=1&&R.Tx!=2))return false;
+-            const auto All=std::span<const uint8_t>(R.Bytes);
+-            const auto Field=All.subspan(R.Header,R.Field), Topology=All.subspan(R.Header+R.Field,R.Topology);
+-            if(d32::terrain::j3::payloadHash(Field)!=R.TransferDigest)return false;
+-            const auto CutoverHash=d32::terrain::j3::payloadHash(Topology);
+-            const auto RecordHash=d32::terrain::j3::payloadHash(All);
+-            std::array<uint8_t,FooterBytes> Footer{};
+-            std::copy(CutoverHash.begin(),CutoverHash.end(),Footer.begin());
+-            std::copy(RecordHash.begin(),RecordHash.end(),Footer.begin()+32);
+-            constexpr uint8_t End[8]={'P','W','G','J','3','E','N','D'};
+-            std::copy(End,End+8,Footer.begin()+64);
+-            auto D=std::filesystem::path(R.Directory).make_preferred();
+-            if(!PrivateDirectory(D))return false;
+-            const auto File=D/(R.Tx==1?L"TX1.pwg":L"TX2.pwg");
+-            // Exclusive CREATE_NEW: existing/partial files are never replaced,
+-            // renamed or removed. No directory creation and no GT file I/O.
+-            const auto H=::CreateFileW(File.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,
+-                                     FILE_ATTRIBUTE_NORMAL|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+-            if(H==INVALID_HANDLE_VALUE)return false;
+-            unsigned long N=0;
+-            const auto Size=static_cast<unsigned long>(R.Bytes.size());
+-            bool Ok=::WriteFile(H,R.Bytes.data(),Size,&N,nullptr)!=0&&N==Size;
+-            if(Ok){N=0;Ok=::WriteFile(H,Footer.data(),static_cast<unsigned long>(Footer.size()),&N,nullptr)!=0&&N==Footer.size();}
+-            if(Ok)Ok=::FlushFileBuffers(H)!=0;
+-            const bool Closed=::CloseHandle(H)!=0;
+-            return Ok&&Closed;
+-        }catch(...){return false;}
++    static std::string Narrow(const FString& S){
++        std::string R;R.reserve(S.Len());
++        for(int32 I=0;I<S.Len();++I)R.push_back(char(S[I]));return R;
+     }
+-    static void Fail(FGate& G,int64 Tx,const TCHAR* Why) noexcept {
+-        if(G.Invalid)return;
+-        G.Invalid=true;
++    void Fail(int64 Tx,const TCHAR* Why) noexcept {
++        Gate().Invalid=true;
++        if(bOwns&&View)pwgj3ipc::set(View,pwgj3ipc::Invalid,1);
+         UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED tx=%lld reason=%s"),Tx,Why);
+     }
++    void DropView() noexcept {
++        // No callback, file I/O, receiver ACK, wait, join or retry. Each
++        // reference is released once even on partial initialization failure.
++        bool Ok=true;
++        if(View){auto* P=View;View=nullptr;Ok=::UnmapViewOfFile(P)!=0;}
++        if(Mapping){auto H=Mapping;Mapping=nullptr;const bool Closed=::CloseHandle(H)!=0;Ok=Ok&&Closed;}
++        bOwns=false;
++        if(!Ok)Fail(0,TEXT("mapping_release"));
++    }
++#endif
+ public:
++    FCanonicalExport()=default;
++    FCanonicalExport(const FCanonicalExport&)=delete;
++    FCanonicalExport& operator=(const FCanonicalExport&)=delete;
++    ~FCanonicalExport(){Release();}
++    bool Enabled()const noexcept{return bEnabled;}
++    // Called exactly once, in validated FAuthorityPeer constructor, before
++    // first Pump can send admission. Not from transfer observation.
++    void Bind() noexcept {
++        bEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3CanonicalExport"));
++        if(!bEnabled)return;
++#if PLATFORM_WINDOWS
++        if(!IsInGameThread()){UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED reason=setup_thread"));return;}
++        auto& G=Gate();
++        if(G.Attempted){Fail(0,TEXT("duplicate_setup"));return;}
++        G.Attempted=true;
++        try{
++            FString ID,Role;
++            if(!Argument(TEXT("PWGv3J3MapId="),ID)||!Token(ID,32,32,true)||
++               !Argument(TEXT("PWGv3Role="),Role)||!Role.Equals(TEXT("host"),ESearchCase::CaseSensitive)||
++               !Argument(TEXT("PWGv3Run="),Run)||!Token(Run,1,80)||
++               !Argument(TEXT("PWGv3Nonce="),Nonce)||!Token(Nonce,32,32,true)||
++               !Argument(TEXT("PWGv3Commit="),Source)||!Token(Source,40,40,true)||
++               !Argument(TEXT("PWGv3Build="),Build)||!Token(Build,64,64,true)||
++               Source==TEXT("2643baa7c19a470693897587b06e9df663c76054")||
++               Build==TEXT("f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7")||!PrivateHostRoot(Run)){
++                Fail(0,TEXT("provenance"));return;
++            }
++            const FString Name=FString(TEXT("Local\\PWGv3-J3Export-v1-"))+ID;
++            unsigned long Session=0;
++            if(!::ProcessIdToSessionId(FPlatformProcess::GetCurrentProcessId(),&Session)||!Session){
++                Fail(0,TEXT("session"));return;
++            }
++            // Existing local section only. No creator, file backing or rights escalation.
++            Mapping=::OpenFileMappingW(FILE_MAP_READ|FILE_MAP_WRITE,0,*Name);
++            if(!Mapping){Fail(0,TEXT("mapping_missing_or_denied"));return;}
++            View=static_cast<uint8_t*>(::MapViewOfFile(Mapping,FILE_MAP_READ|FILE_MAP_WRITE,0,0,pwgj3ipc::Total));
++            if(!pwgj3ipc::viewValid(View)||!pwgj3ipc::header(View,uint32_t(Session),Narrow(ID),Narrow(Run),Narrow(Nonce),Narrow(Source),Narrow(Build))||
++               pwgj3ipc::read(View,pwgj3ipc::Invalid)!=0||pwgj3ipc::get(View,pwgj3ipc::ProducerPid)!=0||
++               pwgj3ipc::read(pwgj3ipc::slot(View,0),pwgj3ipc::State)!=pwgj3ipc::Empty||
++               pwgj3ipc::read(pwgj3ipc::slot(View,1),pwgj3ipc::State)!=pwgj3ipc::Empty||
++               pwgj3ipc::cas(View,pwgj3ipc::ProducerState,pwgj3ipc::Bound,pwgj3ipc::Unbound)!=pwgj3ipc::Unbound){
++                Fail(0,TEXT("mapping_contract"));DropView();return;
++            }
++            bOwns=true;
++            pwgj3ipc::put(View,pwgj3ipc::ProducerPid,FPlatformProcess::GetCurrentProcessId());
++            UE_LOG(LogTemp,Display,TEXT("J3_CANONICAL_EXPORT_BOUND id=%s"),*ID);
++        }catch(...){Fail(0,TEXT("mapping_setup_exception"));DropView();}
++#else
++        UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED reason=unsupported_platform"));
++#endif
++    }
++    // Called on legacy Close; destructor covers reset/EndPlay and errors.
++    // Synchronous producer owns this view, never transfers it or a reference.
++    void Release() noexcept {
++#if PLATFORM_WINDOWS
++        if(!Mapping&&!View)return;
++        if(bOwns&&View){
++            if(Attempts!=2||pwgj3ipc::read(pwgj3ipc::slot(View,0),pwgj3ipc::State)!=pwgj3ipc::Ready||
++               pwgj3ipc::read(pwgj3ipc::slot(View,1),pwgj3ipc::State)!=pwgj3ipc::Ready)
++                Fail(0,TEXT("incomplete_release"));
++            pwgj3ipc::set(View,pwgj3ipc::ProducerState,pwgj3ipc::Released);
++            // RELEASED is a memory-lifetime notice, not evidence acceptance.
++        }
++        DropView();
++        if(!Gate().Invalid)UE_LOG(LogTemp,Display,TEXT("J3_CANONICAL_EXPORT_RELEASED"));
++#endif
++    }
++#if PLATFORM_WINDOWS
+     template<class Receipt> void Observe(const FPWGv3J3Admission& A,const FPWGv3J3Member& M,
+         d32::wire::Profile Profile,Kind K,bool Repair,bool InitialPacked,int64 Acked,int64 Tx,int64 Serial,
+         uint16 Count,const pwg::j1::ActivationId& Activation,const Receipt& R,
+         const std::vector<uint8_t>& Raw,const std::vector<uint8_t>& Payload,const std::vector<uint8_t>& Cutover,
+         const pwg::j1::Digest& Digest) noexcept {
+-        if(!IsInGameThread()){
+-            UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED tx=%lld reason=wrong_thread"),Tx);
+-            return;
+-        }
+-        auto& G=Gate();
+-        if(G.Invalid)return;
++        if(!IsInGameThread()){UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED reason=wrong_thread"));return;}
++        if(!bEnabled||Gate().Invalid)return;
+         const auto Start=Clock::now();
+         try{
+-            if(WriterFailed&&WriterFailed->load(std::memory_order_acquire)){Fail(G,Tx,TEXT("prior_writer_failed"));return;}
+-            // One process, one peer instance, exactly TX1 then ordinary TX2.
+-            // Any retry, repair, packed/attached transfer or third transaction
+-            // invalidates the diagnostic, never the existing transfer.
+-            const bool First=Attempts==0&&Tx==1&&Serial==1&&Acked==0&&K==Kind::Snapshot&&!G.Claimed;
+-            const bool Second=Attempts==1&&Tx==2&&Serial==2&&Acked==1&&K==Kind::Delta&&G.Claimed;
++            if(!bOwns||!View||pwgj3ipc::read(View,pwgj3ipc::Invalid)!=0){
++                Fail(Tx,TEXT("not_bound"));return;
++            }
++            const bool First=Attempts==0&&Tx==1&&Serial==1&&Acked==0&&K==Kind::Snapshot;
++            const bool Second=Attempts==1&&Tx==2&&Serial==2&&Acked==1&&K==Kind::Delta;
+             if((!First&&!Second)||Profile!=d32::wire::Profile::Legacy||Repair||InitialPacked||
+-               A.Bottom!=2||A.Thickness!=1||A.Half!=6||!A.Valid()||
++               A.World!=17||A.Epoch!=1||A.Seed!=847||A.Bottom!=2||A.Thickness!=1||A.Half!=6||!A.Valid()||
+                Payload.empty()||Payload.size()>FPWGv3J3Part::MaxMessage||
+                Cutover.size()<180||Cutover.size()>FPWGv3J3Part::MaxCutover||
+                Raw!=Payload||d32::terrain::j3::hasFieldMagic(Payload,d32::terrain::j3::RepairMagic)||
+@@ -180,21 +246,14 @@
+                R.geometry.transaction!=uint64_t(Tx)||R.geometry.digest!=Activation.content.digest||
+                R.geometry.world!=uint64_t(A.World)||R.geometry.fieldEpoch!=uint64_t(A.Epoch)||
+                R.seed.epoch!=uint64_t(A.Epoch)||R.seed.ownPlayer!=uint64_t(A.Recipient)||
+-               M.Player!=A.Recipient){Fail(G,Tx,TEXT("unexpected_transfer"));return;}
+-            FString Run,Nonce,Source,Build,Dir;
+-            if(!Argument(TEXT("PWGv3Run="),Run)||!Token(Run,1,80)||
+-               !Argument(TEXT("PWGv3Nonce="),Nonce)||!Token(Nonce,1,80)||
+-               !Argument(TEXT("PWGv3Commit="),Source)||!Token(Source,40,40,true)||
+-               !Argument(TEXT("PWGv3Build="),Build)||!Token(Build,64,64,true)||
+-               Source.Equals(TEXT("2643baa7c19a470693897587b06e9df663c76054"),ESearchCase::CaseSensitive)||
+-               Build.Equals(TEXT("f856536d091da50178f15e524c78e8fe0552d2ed4feb86cb6ac9ad5d0b120dc7"),ESearchCase::CaseSensitive)||
+-               !Directory(Run,Dir)){Fail(G,Tx,TEXT("private_provenance"));return;}
+-            // Claim before allocation/thread creation; failures cannot be retried.
+-            G.Claimed=true;const unsigned Slot=Attempts++;
+-            if(First)WriterFailed=std::make_shared<std::atomic_bool>(false);
+-            if(!WriterFailed||Slot>=Workers.size()){Fail(G,Tx,TEXT("writer_slot"));return;}
++               M.Player!=A.Recipient){Fail(Tx,TEXT("unexpected_transfer"));return;}
++            // Single writer, reserve once before allocating or copying. No reuse.
++            auto* S=pwgj3ipc::slot(View,Attempts++);
++            if(pwgj3ipc::cas(S,pwgj3ipc::State,pwgj3ipc::Writing,pwgj3ipc::Empty)!=pwgj3ipc::Empty){
++                Fail(Tx,TEXT("slot_not_empty"));return;
++            }
+             Writer W;
+-            W.bytes.reserve(HeaderMax+Payload.size()+Cutover.size());
++            W.bytes.reserve(pwgj3ipc::HeaderMax+Payload.size()+Cutover.size());
+             W.u(0x315845334a475750ull,8); // PWGJ3EX1
+             W.u(1,2);const size_t HeaderOffset=W.bytes.size();W.u(0,4);
+             for(auto V:{uint64_t(A.World),uint64_t(A.Epoch),uint64_t(A.Epoch),uint64_t(A.Recipient),
+@@ -212,32 +271,25 @@
+             String(W,TEXT("2643baa7c19a470693897587b06e9df663c76054"));
+             String(W,TEXT("b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6"));
+             const size_t Header=W.bytes.size();
+-            if(Header>HeaderMax){Fail(G,Tx,TEXT("header_bound"));return;}
++            if(Header>pwgj3ipc::HeaderMax){Fail(Tx,TEXT("header_bound"));return;}
+             for(unsigned I=0;I<4;++I)W.bytes[HeaderOffset+I]=uint8_t(Header>>(8u*I));
+             W.bytes.insert(W.bytes.end(),Payload.begin(),Payload.end());
+             W.bytes.insert(W.bytes.end(),Cutover.begin(),Cutover.end());
+-            FRecord Record{std::wstring(*Dir),std::move(W.bytes),Header,Payload.size(),Cutover.size(),Tx,Digest};
+-            Workers[Slot]=std::jthread([Record=std::move(Record),Failed=WriterFailed](){
+-                const auto Begin=Clock::now();
+-                const bool Ok=WriteRecord(Record);
+-                const double Ms=std::chrono::duration<double,std::milli>(Clock::now()-Begin).count();
+-                if(!Ok){
+-                    Failed->store(true,std::memory_order_release);
+-                    UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED tx=%lld reason=writer writer_ms=%.3f"),Record.Tx,Ms);
+-                }else{
+-                    UE_LOG(LogTemp,Display,TEXT("J3_CANONICAL_EXPORT_WRITTEN tx=%lld bytes=%d writer_ms=%.3f"),
+-                        Record.Tx,int32(Record.Bytes.size()+FooterBytes),Ms);
+-                }
+-            });
+-            UE_LOG(LogTemp,Display,TEXT("J3_CANONICAL_EXPORT_QUEUED tx=%lld copy_enqueue_ms=%.3f"),
+-                Tx,std::chrono::duration<double,std::milli>(Clock::now()-Start).count());
+-        }catch(...){Fail(G,Tx,TEXT("allocation_or_worker_start"));}
++            if(W.bytes.size()!=Header+Payload.size()+Cutover.size()||W.bytes.size()>pwgj3ipc::BodyMax){
++                Fail(Tx,TEXT("body_bound"));return;
++            }
++            std::memcpy(S+pwgj3ipc::SlotHeader,W.bytes.data(),W.bytes.size());
++            pwgj3ipc::put(S,pwgj3ipc::Length,uint32_t(W.bytes.size()));
++            pwgj3ipc::put(S,pwgj3ipc::Tx,uint32_t(Tx));
++            pwgj3ipc::put(S,pwgj3ipc::Serial,uint32_t(Serial));
++            // Full Windows interlocked barrier: immutable data/length precede READY.
++            pwgj3ipc::set(S,pwgj3ipc::State,pwgj3ipc::Ready);
++            UE_LOG(LogTemp,Display,TEXT("J3_CANONICAL_EXPORT_PUBLISHED tx=%lld bytes=%d publish_ms=%.3f"),
++                Tx,int32(W.bytes.size()),std::chrono::duration<double,std::milli>(Clock::now()-Start).count());
++        }catch(...){Fail(Tx,TEXT("publication_exception"));}
+     }
+ #else
+-public:
+-    template<class... Args> void Observe(Args&&...) noexcept {
+-        UE_LOG(LogTemp,Error,TEXT("J3_CANONICAL_EXPORT_FAILED reason=unsupported_platform"));
+-    }
++    template<class... Args> void Observe(Args&&...) noexcept {}
+ #endif
+ };
+ class FAuthorityPeer final {
+@@ -272,8 +324,9 @@
+         Admission(std::move(A)),Profile(Selected),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)){
+         if(!Admission.Valid()||!Owns(PC)||
+            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
++        CanonicalExport.Bind();
+     }
+-    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();Owner.Reset();}
++    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();Owner.Reset();CanonicalExport.Release();}
+     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
+     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
+     bool Ready(APWGv3SandboxController& PC,int32 Epoch){
+@@ -361,7 +414,7 @@
+             SentTx=int64(id.nextTx);++Serial;
+             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
+             if(!Window.begin(uint64_t(Serial),Count))return false;
+-            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3CanonicalExport"))){
++            if(CanonicalExport.Enabled()){
+                 CanonicalExport.Observe(Admission,Member(),Profile,kind,repair,initialPacked,AckedTx,SentTx,Serial,Count,
+                     B->id,*receipt,*bytes,Payload,Cutover,Digest);
+             }

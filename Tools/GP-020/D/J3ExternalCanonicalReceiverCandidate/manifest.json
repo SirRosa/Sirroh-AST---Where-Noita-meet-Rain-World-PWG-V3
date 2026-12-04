@@ -1,6 +1,6 @@
 {
   "schema": "pwg-r07-j3-external-receiver-candidate-v1",
-  "status": "SOURCE_IN_PROGRESS_NOT_BUILT",
+  "status": "SOURCE_PREPARED_STATIC_SCOPED_NOT_BUILT",
   "decision": "d6e8a8ce82f938b1332bd445b80afa6a5b7562da",
   "priorCheckpoint": "af0a8104567546cf7147a5a6a02de7edc57dc7f5",
   "priorRejectedSource": "e8226a9e26e4e5548e6243352ee757dbc64e8d59",
@@ -21,9 +21,11 @@
   "nativeDelta": {
     "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
     "preimage": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
-    "postimage": "5cb049f1e03c02b0bb70c5bd476c83de77ca851c",
+    "postimage": "b4a1c717fc914fcfda63019b65bb7bc82daa7f25",
     "preimageFile": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/preimage/J3AuthorityUE.h",
-    "postimageFile": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/generated/J3AuthorityUE.h"
+    "postimageFile": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/generated/J3AuthorityUE.h",
+    "patchFile": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/R07-J3AuthorityUE.patch",
+    "priorPatchFile": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/CP124-J3AuthorityUE.patch"
   },
   "mappingABI": {
     "blob": "b793b6607a9437f9f1427b749c823a0b818f4f01",
@@ -147,7 +149,7 @@
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
       "r07Blob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
-      "candidateBlob": "5cb049f1e03c02b0bb70c5bd476c83de77ca851c"
+      "candidateBlob": "b4a1c717fc914fcfda63019b65bb7bc82daa7f25"
     },
     {
       "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
@@ -454,5 +456,28 @@
   "nativePass": false,
   "readyForRuntime": false,
   "ci": "NOT_RUN",
-  "qualification": "NOT_ADMITTED"
+  "qualification": "NOT_ADMITTED",
+  "receiver": {
+    "path": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/receiver.cpp",
+    "blob": "50164e8083872c413b392a2dddac76f05a71e0b2",
+    "includes": "exact generated R07 public/private roots; MappingABI.h local",
+    "fieldCodecBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+    "topologyCodecBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+    "build": null
+  },
+  "checks": {
+    "patchR07": {
+      "plus": 283,
+      "minus": 1,
+      "hunks": 5
+    },
+    "patchCP124": {
+      "plus": 193,
+      "minus": 140,
+      "hunks": 7
+    },
+    "roundtripExact": true,
+    "abiEmbeddedExact": true,
+    "actualExecution": "NOT_RUN"
+  }
 }
