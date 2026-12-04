@@ -21,6 +21,7 @@ class AProceduralSword;
 class UCombatContactSubsystem;
 class UCombatDragonWeaponAdapter;
 class UCombatMotionContactSubsystem;
+struct FCombatRigStartupPreparation;
 
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnCombatContact, const FCombatContactEvent&);
@@ -364,6 +365,9 @@ UPROPERTY(Replicated) bool bCombatActive=false;
     void RemoveStyleControls();
     void ResetMotionCore();
     void PrepareMotionRig();
+    bool UsesSlicedMotionStartup() const;
+    bool TickSlicedMotionStartup();
+    TSharedPtr<FCombatRigStartupPreparation> SlicedStartup;
     bool bMotionWarmupAttempted=false;
     void FailMotionCore(const FString& Reason);
     FString MotionCoreFailure;

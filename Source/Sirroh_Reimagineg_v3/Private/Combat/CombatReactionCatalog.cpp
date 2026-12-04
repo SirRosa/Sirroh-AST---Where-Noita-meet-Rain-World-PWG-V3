@@ -123,16 +123,23 @@ FName CombatReactions::Select(FName Action,FName Region,const FVector& Incoming,
     }
     return Result;
 }
-bool CombatReactions::LoadRig(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatBodyRig& Out)
+bool CombatReactions::ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Style)
 {
     const auto* E=Find(Id,&Source); if (!E || !Mesh.GetSkeletalMeshAsset()) return false;
     auto* Animation=LoadObject<UAnimSequence>(nullptr,*E->Path);
     if (!Animation || Animation->GetSkeleton()!=Mesh.GetSkeletalMeshAsset()->GetSkeleton()) return false;
-    FCombatStyleDefinition Style=Source;
+    Style=Source;
     Style.BasePose=Animation; Style.BasePoseTime=0; Style.bReadAnimationHints=false;
     Style.MotionLibrary.Reset(); Style.MotionSources.Reset(); Style.ThrustMotionSources.Reset();
     FCombatMotionSource Clip; Clip.Animation=Animation; Clip.Action=E->Action;
     Style.MotionSources.Add(Clip);
+    return true;
+}
+
+bool CombatReactions::LoadRig(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatBodyRig& Out)
+{
+    FCombatStyleDefinition Style;
+    if (!ResolveRigStyle(Mesh,Source,Id,Style)) return false;
     FString Error;
     if (!CombatBodySolver::BindRig(Mesh,Style,Out,Error)) return false;
     return Out.Motions.Num()>0 && Out.Motions[0].IsValid();

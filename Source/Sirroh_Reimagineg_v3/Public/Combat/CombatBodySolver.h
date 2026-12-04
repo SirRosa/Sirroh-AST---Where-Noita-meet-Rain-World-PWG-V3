@@ -5,6 +5,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 class USkeletalMeshComponent;
+class USkeletalMesh;
 struct FCombatWeaponDefinition;
 
 struct FCombatPoseHints
@@ -68,6 +69,18 @@ struct FCombatBodyRig
     FQuat ClavicleAnatomicalFrame = FQuat::Identity;
 };
 
+// Game-thread-only preparation cursor. No partial rig is published to a combatant.
+enum class ECombatRigBindStep : uint8 { Pending, Ready, Invalidated };
+struct FCombatRigBindCursor
+{
+    TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+    TWeakObjectPtr<USkeletalMesh> Asset;
+    FCombatStyleDefinition Style, Sampling;
+    FCombatBodyRig Rig;
+    FCombatSampledMotion Current;
+    int32 SourceIndex=0, FrameIndex=0, FrameCount=0;
+};
+
 /** Smoothing is local simulation state, not replicated bones. Reset on rig/equipment/teleport. */
 struct FCombatBodySolverState
 {
@@ -128,6 +141,11 @@ namespace CombatBodySolver
         const FCombatWeaponDefinition& Weapon, const FCombatIntent& Intent, const FCombatBodyDrive& Drive,
         float BlendAlpha, float DeltaSeconds, FCombatBodySolverState& State,
         FCombatMotionPlan& OutPlan, FCombatFinalPose& OutPose, FCombatBodySolverDiagnostics& OutDiagnostics);
+    // Begin performs rig-local validation/base pose work; each Advance processes at most
+    // one source setup or one sampled frame. Both must run on the game thread.
+    SIRROH_REIMAGINEG_V3_API bool BeginBindRig(USkeletalMeshComponent& Mesh,
+        const FCombatStyleDefinition& Style, FCombatRigBindCursor& Out, FString& OutError);
+    SIRROH_REIMAGINEG_V3_API ECombatRigBindStep AdvanceBindRig(FCombatRigBindCursor& Cursor);
     SIRROH_REIMAGINEG_V3_API bool BindRig(USkeletalMeshComponent& Mesh,
         const FCombatStyleDefinition& Style, FCombatBodyRig& OutRig, FString& OutError);
 

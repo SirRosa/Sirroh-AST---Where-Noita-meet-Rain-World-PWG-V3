@@ -79,6 +79,7 @@ void UDirectionalCombatComponent::UpdateWeapon(float Delta)
 
 bool UDirectionalCombatComponent::CanFight() const
 {
+    if (bUseMotionCoreV3 && UsesSlicedMotionStartup() && (!bMotionWarmupAttempted || !bMotionRigReady)) return false;
     const auto* H=GetOwner()->FindComponentByClass<UCombatVitalityComponent>();
     return !H || (H->CanUseArm(false) && (!IsTwoHandedGrip() || H->CanUseArm(true)));
 }

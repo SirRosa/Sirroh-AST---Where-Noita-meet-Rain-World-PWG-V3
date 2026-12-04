@@ -120,6 +120,8 @@ void UDirectionalCombatComponent::BeginMotionReaction(FName Bone,const FVector& 
 const FCombatBodyRig* UDirectionalCombatComponent::GetReactionRig(FName Id)
 {
     if (!Mesh || Id.IsNone()) return nullptr;
+    // External consumers (including vitality) must not bypass the startup cursor.
+    if (UsesSlicedMotionStartup() && bUseMotionCoreV3 && (!bMotionWarmupAttempted || !bMotionRigReady)) return nullptr;
     if (auto* Cached=ReactionRigs.Find(Id))
         if (Cached->Names==MotionRig.Names) return Cached;
     FCombatBodyRig CachedRig;

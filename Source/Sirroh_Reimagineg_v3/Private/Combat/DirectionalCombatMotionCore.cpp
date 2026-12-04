@@ -8,6 +8,13 @@
 #include "CombatDragonBodyAdapter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/DataTable.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/PackageName.h"
 #include "TwoBoneIK.h"
 #include "Placeholder/PlaceholderHandsComponent.h"
 #include "Sword/ProceduralSword.h"
@@ -81,6 +88,7 @@ void UDirectionalCombatComponent::FailMotionCore(const FString& Reason)
 
 void UDirectionalCombatComponent::OnRep_MotionCoreConfiguration()
 {
+    SlicedStartup.Reset();
     OtherGripRig=FCombatBodyRig(); bOtherGripReady=false;
     if (GripMode.Serial>0) MotionCoreStyle.bTwoHanded=GripMode.bTwoHanded;
     ResetMotionCore();
@@ -95,6 +103,250 @@ void UDirectionalCombatComponent::OnRep_MotionCoreConfiguration()
         if (GetWorld()) GetWorld()->GetSubsystem<UCombatContactSubsystem>()->UnregisterCombatant(this);
     }
     if (PoseBridge) PoseBridge->ClearCombatPose();
+}
+
+// Opt-in only for a PWG sandbox network client. All UObject access and the
+// preparation cursor stay on the game thread; async streaming owns package IO.
+struct FCombatRigStartupPreparation
+{
+    enum class EPhase : uint8 { Tables, Assets, PrimaryBegin, PrimaryFrames, OtherBegin, OtherFrames, ReactionBegin, ReactionFrames, Done, Failed };
+    EPhase Phase=EPhase::Tables;
+    TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+    TWeakObjectPtr<USkeletalMesh> Asset;
+    FQuat RelativeRotation;
+    FCombatStyleDefinition Style, OtherStyle, DefenseStyle, ReactionStyle;
+    FName DefenseProfile;
+    bool bHasOther=false, bHasDefense=false, bOtherReady=false, bFallback=false;
+    FCombatRigBindCursor Cursor;
+    FCombatBodyRig Primary, Other;
+    TMap<FName,FCombatBodyRig> Reactions;
+    TArray<FName> ReactionIds;
+    int32 ReactionIndex=0;
+    double Started=0, MaxSliceMs=0;
+    FString Error;
+    TSharedPtr<FStreamableHandle> Pending;
+    TArray<TSharedPtr<FStreamableHandle>> KeepLoaded;
+
+    static void AddPath(TArray<FSoftObjectPath>& Paths,const FSoftObjectPath& Path)
+    {
+        if (!Path.IsNull()) Paths.AddUnique(Path);
+    }
+    static void CollectStyle(TArray<FSoftObjectPath>& Paths,const FCombatStyleDefinition& Style)
+    {
+        AddPath(Paths,Style.BasePose.ToSoftObjectPath());
+        AddPath(Paths,Style.LightHints.Animation.ToSoftObjectPath());
+        AddPath(Paths,Style.HeavyHints.Animation.ToSoftObjectPath());
+        AddPath(Paths,Style.PierceHints.Animation.ToSoftObjectPath());
+        for (const auto& Entry:Style.MotionSources) AddPath(Paths,Entry.Animation.ToSoftObjectPath());
+        for (const auto& Entry:Style.ThrustMotionSources) AddPath(Paths,Entry.Animation.ToSoftObjectPath());
+        const auto Profile=UCombatMotionCatalog::GetProfile(Style);
+        const auto Library=Profile?UCombatMotionCatalog::RuntimeSources(*Profile):CombatBodySolver::LibrarySources(Style);
+        for (const auto& Entry:Library) AddPath(Paths,Entry.Animation.ToSoftObjectPath());
+        for (const auto& Entry:CombatReactions::Catalog(&Style))
+        {
+            // Legacy catalog entries use package paths rather than object paths.
+            FString Path=Entry.Path;
+            if (FPackageName::IsValidLongPackageName(Path))
+                Path+=TEXT(".")+FPackageName::GetLongPackageAssetName(Path);
+            AddPath(Paths,FSoftObjectPath(Path));
+        }
+    }
+    bool Queue(const TArray<FSoftObjectPath>& Paths)
+    {
+        Pending.Reset();
+        if (Paths.IsEmpty()) return true;
+        Pending=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,FStreamableDelegate());
+        if (!Pending) return false;
+        KeepLoaded.Add(Pending);
+        return true;
+    }
+    bool Waiting() const { return Pending && !Pending->HasLoadCompleted(); }
+    void NextReaction()
+    {
+        Cursor=FCombatRigBindCursor();
+        ++ReactionIndex;
+        bFallback=false;
+        Phase=EPhase::ReactionBegin;
+    }
+    void ReactionFailed()
+    {
+        Cursor=FCombatRigBindCursor();
+        if (!bFallback && bHasDefense) { bFallback=true; Phase=EPhase::ReactionBegin; }
+        else NextReaction();
+    }
+};
+
+bool UDirectionalCombatComponent::UsesSlicedMotionStartup() const
+{
+    return GetWorld() && GetNetMode()==NM_Client &&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3CombatRigSlicedStartup"));
+}
+
+bool UDirectionalCombatComponent::TickSlicedMotionStartup()
+{
+    check(IsInGameThread());
+    if (!Mesh || !Mesh->GetSkeletalMeshAsset()) return false;
+    auto* Asset=Mesh->GetSkeletalMeshAsset();
+    const auto Rotation=Mesh->GetRelativeTransform().GetRotation();
+    const bool bMeshChanged=MotionRigMesh!=Asset ||
+        !MotionRigRelativeTransform.GetRotation().Equals(Rotation);
+    if (SlicedStartup)
+    {
+        const auto& Job=*SlicedStartup;
+        if (Job.Mesh.Get()!=Mesh.Get() || Job.Asset.Get()!=Asset || !Job.RelativeRotation.Equals(Rotation) ||
+            !FCombatStyleDefinition::StaticStruct()->CompareScriptStruct(&Job.Style,&MotionCoreStyle,0) ||
+            Job.DefenseProfile!=MotionReaction.DefenseProfile)
+        {
+            SlicedStartup.Reset();
+            bMotionWarmupAttempted=false;
+            bMotionRigAttempted=false;
+        }
+    }
+    if (!SlicedStartup)
+    {
+        if (!bMeshChanged && bMotionWarmupAttempted && bMotionRigAttempted) return bMotionRigReady;
+        if (bMeshChanged && bMotionCoreValid) ResetMotionCore();
+        MotionRigMesh=Mesh->GetSkeletalMeshAsset();
+        MotionRigRelativeTransform=Mesh->GetRelativeTransform();
+        bMotionRigAttempted=false;
+        bMotionWarmupAttempted=false;
+        bMotionRigReady=false;
+        bOtherGripReady=false;
+        MotionRig=FCombatBodyRig(); OtherGripRig=FCombatBodyRig(); ReactionRigs.Reset();
+        SlicedStartup=MakeShared<FCombatRigStartupPreparation>();
+        auto& Job=*SlicedStartup;
+        Job.Mesh=Mesh.Get(); Job.Asset=Mesh->GetSkeletalMeshAsset(); Job.RelativeRotation=Rotation;
+        Job.Style=MotionCoreStyle; Job.DefenseProfile=MotionReaction.DefenseProfile;
+        Job.Started=FPlatformTime::Seconds();
+        UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_PREP_BEGIN pawn=%s role=%d"),*GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()));
+    }
+
+    auto& Job=*SlicedStartup;
+    using P=FCombatRigStartupPreparation::EPhase;
+    using B=ECombatRigBindStep;
+    const double SliceStart=FPlatformTime::Seconds();
+    // Budget is a scheduling target, not a hard bound on a single engine call.
+    // Yield to world/NP ticks after a source setup or a sampled frame.
+    do
+    {
+        if (Job.Pending && Job.Pending->WasCanceled()) { Job.Error=TEXT("Startup asset request canceled."); Job.Phase=P::Failed; break; }
+        if (Job.Waiting()) break;
+        switch (Job.Phase)
+        {
+        case P::Tables:
+        {
+            TArray<FSoftObjectPath> Paths;
+            Job.AddPath(Paths,Job.Style.MotionLibrary.ToSoftObjectPath());
+            if (!Job.DefenseProfile.IsNone()) Job.AddPath(Paths,FSoftObjectPath(TEXT("/Game/Systems/Procedural_Combat/DT_Combat_Motion_v3.DT_Combat_Motion_v3")));
+            if (!Job.Queue(Paths)) { Job.Error=TEXT("Startup rig table streaming request failed."); Job.Phase=P::Failed; break; }
+            Job.Phase=P::Assets;
+            break;
+        }
+        case P::Assets:
+        {
+            if (!Job.Style.MotionLibrary.IsNull() && !Job.Style.MotionLibrary.Get())
+            { Job.Error=TEXT("Startup motion library unavailable."); Job.Phase=P::Failed; break; }
+            FString Error;
+            Job.bHasOther=UCombatMotionCatalog::StyleForGrip(Job.Style,!Job.Style.bTwoHanded,Job.OtherStyle,Error);
+            if (!Job.DefenseProfile.IsNone())
+            {
+                auto* Table=FindObject<UDataTable>(nullptr,TEXT("/Game/Systems/Procedural_Combat/DT_Combat_Motion_v3.DT_Combat_Motion_v3"));
+                Job.bHasDefense=Table && UCombatMotionCatalog::StyleForProfile(Table,Job.DefenseProfile,Job.DefenseStyle,Error);
+            }
+            TArray<FSoftObjectPath> Paths;
+            Job.CollectStyle(Paths,Job.Style);
+            if (Job.bHasOther) Job.CollectStyle(Paths,Job.OtherStyle);
+            if (Job.bHasDefense) Job.CollectStyle(Paths,Job.DefenseStyle);
+            // Copy IDs: never hold a reference into the catalog cache across ticks.
+            for (const auto& Entry:CombatReactions::Catalog(&Job.Style)) Job.ReactionIds.Add(Entry.Id);
+            if (!Job.Queue(Paths)) { Job.Error=TEXT("Startup rig animation streaming request failed."); Job.Phase=P::Failed; break; }
+            Job.Phase=P::PrimaryBegin;
+            break;
+        }
+        case P::PrimaryBegin:
+            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.Style,Job.Cursor,Job.Error)?P::PrimaryFrames:P::Failed;
+            break;
+        case P::PrimaryFrames:
+        {
+            const B Result=CombatBodySolver::AdvanceBindRig(Job.Cursor);
+            if (Result==B::Invalidated) { Job.Error=TEXT("Primary startup binding invalidated."); Job.Phase=P::Failed; }
+            else if (Result==B::Ready)
+            {
+                Job.Primary=MoveTemp(Job.Cursor.Rig); Job.Cursor=FCombatRigBindCursor();
+                Job.Phase=Job.bHasOther?P::OtherBegin:P::ReactionBegin;
+            }
+            break;
+        }
+        case P::OtherBegin:
+        {
+            FString Error;
+            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.OtherStyle,Job.Cursor,Error)?P::OtherFrames:P::ReactionBegin;
+            break;
+        }
+        case P::OtherFrames:
+        {
+            const B Result=CombatBodySolver::AdvanceBindRig(Job.Cursor);
+            if (Result!=B::Pending)
+            {
+                Job.bOtherReady=Result==B::Ready;
+                if (Job.bOtherReady) Job.Other=MoveTemp(Job.Cursor.Rig);
+                Job.Cursor=FCombatRigBindCursor();
+                Job.Phase=P::ReactionBegin;
+            }
+            break;
+        }
+        case P::ReactionBegin:
+        {
+            if (!Job.ReactionIds.IsValidIndex(Job.ReactionIndex)) { Job.Phase=P::Done; break; }
+            const FName Id=Job.ReactionIds[Job.ReactionIndex];
+            if (Job.Reactions.Contains(Id)) { Job.NextReaction(); break; }
+            FString Error;
+            const auto& Source=Job.bFallback?Job.DefenseStyle:Job.Style;
+            if (!CombatReactions::ResolveRigStyle(*Mesh,Source,Id,Job.ReactionStyle) ||
+                !CombatBodySolver::BeginBindRig(*Mesh,Job.ReactionStyle,Job.Cursor,Error))
+                Job.ReactionFailed();
+            else Job.Phase=P::ReactionFrames;
+            break;
+        }
+        case P::ReactionFrames:
+        {
+            const B Result=CombatBodySolver::AdvanceBindRig(Job.Cursor);
+            if (Result==B::Invalidated) Job.ReactionFailed();
+            else if (Result==B::Ready)
+            {
+                if (Job.Cursor.Rig.Motions.Num()>0 && Job.Cursor.Rig.Motions[0].IsValid())
+                {
+                    Job.Reactions.Add(Job.ReactionIds[Job.ReactionIndex],MoveTemp(Job.Cursor.Rig));
+                    Job.NextReaction();
+                }
+                else Job.ReactionFailed();
+            }
+            break;
+        }
+        default: break;
+        }
+    } while (Job.Phase!=P::Done && Job.Phase!=P::Failed && FPlatformTime::Seconds()-SliceStart<0.002);
+
+    Job.MaxSliceMs=FMath::Max(Job.MaxSliceMs,(FPlatformTime::Seconds()-SliceStart)*1000.0);
+    if (Job.Phase!=P::Done && Job.Phase!=P::Failed) return false;
+    const bool bPrimaryReady=Job.Phase==P::Done;
+    if (bPrimaryReady)
+    {
+        MotionRig=MoveTemp(Job.Primary);
+        OtherGripRig=MoveTemp(Job.Other);
+        bOtherGripReady=Job.bOtherReady;
+        bOtherGripTwoHanded=Job.OtherStyle.bTwoHanded;
+        ReactionRigs=MoveTemp(Job.Reactions);
+    }
+    else MotionCoreFailure=Job.Error;
+    // Publish only at terminal completion; no partial primary/other/reaction state is visible.
+    bMotionWarmupAttempted=true; bMotionRigAttempted=true; bMotionRigReady=bPrimaryReady;
+    UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_PREP_END pawn=%s role=%d elapsed_ms=%.1f max_slice_ms=%.3f primary=%d other=%d reactions=%d/%d ready=%d error=%s"),
+        *GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()),(FPlatformTime::Seconds()-Job.Started)*1000.0,
+        Job.MaxSliceMs,bMotionRigReady,bOtherGripReady,ReactionRigs.Num(),Job.ReactionIds.Num(),IsMotionRigPrepared(),*Job.Error);
+    SlicedStartup.Reset();
+    return bPrimaryReady;
 }
 
 void UDirectionalCombatComponent::PrepareMotionRig()
@@ -158,7 +410,8 @@ void UDirectionalCombatComponent::TickMotionCore(float Delta)
         bMotionRigReady=false;
         ResetMotionCore();
     }
-    PrepareMotionRig();
+    if (!UsesSlicedMotionStartup()) PrepareMotionRig();
+    else if (!bMotionRigReady) return; // the earlier component tick owns cooperative preparation
     if (!bMotionRigReady)
     {
         const FString Reason=MotionCoreFailure;
@@ -174,7 +427,7 @@ void UDirectionalCombatComponent::TickMotionCore(float Delta)
         BodyAttack.MotionSourceIndex=MotionRig.Sources.IndexOfByPredicate([&](const auto& Source)
         { return Source.CatalogVariantId==BodyAttack.MotionVariantId; });
     }
-    WarmOtherGrip();
+    if (!UsesSlicedMotionStartup()) WarmOtherGrip();
 
     const FVector Root=GetOwner()->GetActorLocation();
     if (MotionWeaponId!=EquippedSword.InstanceId || !FMath::IsNearlyEqual(MotionPixelScale,Rig.PixelScale)

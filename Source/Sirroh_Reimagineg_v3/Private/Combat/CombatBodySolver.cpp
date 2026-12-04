@@ -89,10 +89,11 @@ namespace
     }
 }
 
-bool CombatBodySolver::BindRig(USkeletalMeshComponent& Mesh, const FCombatStyleDefinition& Style,
-    FCombatBodyRig& OutRig, FString& OutError)
+bool CombatBodySolver::BeginBindRig(USkeletalMeshComponent& Mesh, const FCombatStyleDefinition& Style,
+    FCombatRigBindCursor& Out, FString& OutError)
 {
-    OutRig=FCombatBodyRig();
+    check(IsInGameThread());
+    Out=FCombatRigBindCursor();
     OutError.Reset();
     const auto& Limits=Style.Anatomy;
     const float Values[]={Style.BasePoseTime,Style.GuardResponseSpeed,Style.AttackResponseSpeed,Style.CounterLoadDegrees,
@@ -364,7 +365,26 @@ bool CombatBodySolver::BindRig(USkeletalMeshComponent& Mesh, const FCombatStyleD
     }
     }
     Rig.Motions.SetNum(Rig.Sources.Num());
-    for (int32 Index=0; Index<Rig.Motions.Num(); ++Index)
+    Out.Mesh=&Mesh;
+    Out.Asset=Asset;
+    Out.Style=Style;
+    Out.Rig=MoveTemp(Rig);
+    return true;
+}
+
+ECombatRigBindStep CombatBodySolver::AdvanceBindRig(FCombatRigBindCursor& Cursor)
+{
+    check(IsInGameThread());
+    auto* MeshPtr=Cursor.Mesh.Get();
+    auto* Asset=Cursor.Asset.Get();
+    if (!MeshPtr || !Asset || !MeshPtr->GetOwner() || MeshPtr->GetSkeletalMeshAsset()!=Asset)
+        return ECombatRigBindStep::Invalidated;
+    auto& Mesh=*MeshPtr;
+    auto& Rig=Cursor.Rig;
+    if (Cursor.SourceIndex==Rig.Motions.Num()) return ECombatRigBindStep::Ready;
+    if (!Rig.Motions.IsValidIndex(Cursor.SourceIndex)) return ECombatRigBindStep::Invalidated;
+    const int32 Index=Cursor.SourceIndex;
+    if (Cursor.FrameCount==0)
     {
         const auto& Input=Rig.Sources[Index];
         UAnimSequence* Animation=Input.Animation.LoadSynchronous();
@@ -377,65 +397,99 @@ bool CombatBodySolver::BindRig(USkeletalMeshComponent& Mesh, const FCombatStyleD
             || Animation->GetPlayLength()<=0)
         {
             UE_LOG(LogTemp,Warning,TEXT("Combat motion source %d ignored: invalid sequence or phase interval."),Index);
-            continue;
+            ++Cursor.SourceIndex;
+            return ECombatRigBindStep::Pending;
         }
-        FCombatSampledMotion Motion;
+        Cursor.Current=FCombatSampledMotion();
+        auto& Motion=Cursor.Current;
         Motion.Length=Animation->GetPlayLength();
         Motion.Sequence.Reset(Animation);
         Motion.bSameSkeleton=Animation->GetSkeleton()==Asset->GetSkeleton();
         Motion.bAdditive=Animation->IsValidAdditive();
         for (FName Name:Rig.Names) Motion.SourceBones.Add(Animation->GetSkeleton()->GetReferenceSkeleton().FindBoneIndex(Name));
-        const int32 Count=FMath::Clamp(FMath::CeilToInt(Motion.Length*30)+1,2,121);
-        FCombatStyleDefinition Sampling=Style;
+        Cursor.FrameCount=FMath::Clamp(FMath::CeilToInt(Motion.Length*30)+1,2,121);
+        Cursor.FrameIndex=0;
+        auto& Sampling=Cursor.Sampling;
+        Sampling=Cursor.Style;
         Sampling.bReadAnimationHints=false;
         Sampling.MotionLibrary.Reset();
         Sampling.MotionSources.Reset();
         Sampling.ThrustMotionSources.Reset();
         Sampling.BasePose=Animation;
-        for (int32 Frame=0; Frame<Count; ++Frame)
-        {
-            Sampling.BasePoseTime=Motion.Length*Frame/(Count-1);
-            FCombatMotionFrame Key;
-            if (Motion.bSameSkeleton)
-            {
-                for (int32 Bone=0; Bone<Rig.Names.Num(); ++Bone)
-                {
-                    FTransform Sample;
-                    Animation->GetBoneTransform(Sample,FSkeletonPoseBoneIndex(Motion.SourceBones[Bone]),FAnimExtractContext(double(Sampling.BasePoseTime)),false);
-                    Key.LocalRotations.Add(Sample.GetRotation());
-                }
-            }
-            else
-            {
-                FCombatBodyRig Sampled; FString Error;
-                if (!BindRig(Mesh,Sampling,Sampled,Error)) { Motion.Frames.Reset(); break; }
-                Key.LocalRotations=MoveTemp(Sampled.StyleLocalRotations);
-            }
-            const auto& SourceRef=Animation->GetSkeleton()->GetReferenceSkeleton();
-            const int32 PelvisIndex=SourceRef.FindBoneIndex(TEXT("pelvis"));
-            FTransform PelvisSample;
-            Animation->GetBoneTransform(PelvisSample,FSkeletonPoseBoneIndex(PelvisIndex),
-                FAnimExtractContext(double(Sampling.BasePoseTime)),false);
-            Key.PelvisTranslation=PelvisSample.GetLocation();
-            FTransform RootSample;
-            Animation->GetBoneTransform(RootSample,FSkeletonPoseBoneIndex(0),FAnimExtractContext(double(Sampling.BasePoseTime)),false);
-            Key.RootTranslation=RootSample.GetLocation();
-            if (Key.PelvisTranslation.ContainsNaN()) { Motion.Frames.Reset(); break; }
-            TArray<FTransform> Component=Ref.GetRefBonePose();
-            for (int32 Bone=0; Bone<Component.Num(); ++Bone)
-            {
-                // Exclude source root travel/rotation. Gameplay motion belongs to Mover.
-                if (Rig.Parents[Bone]!=INDEX_NONE) Component[Bone].SetRotation(Key.LocalRotations[Bone]);
-                if (Rig.Parents[Bone]!=INDEX_NONE) Component[Bone]*=Component[Rig.Parents[Bone]];
-            }
-            for (int32 Side=0; Side<2; ++Side) Key.Feet[Side]=Component[Rig.Feet[Side]].GetLocation();
-            Key.Grip=Rig.GripLocal*Component[Rig.GripBone];
-            Motion.Frames.Add(MoveTemp(Key));
-        }
-        Rig.Motions[Index]=MoveTemp(Motion);
+        return ECombatRigBindStep::Pending;
     }
-    OutRig=MoveTemp(Rig);
-    return true;
+    auto& Motion=Cursor.Current;
+    auto* Animation=Motion.Sequence.Get();
+    if (!Animation) return ECombatRigBindStep::Invalidated;
+    auto& Sampling=Cursor.Sampling;
+    const auto& Ref=Asset->GetRefSkeleton();
+    const int32 Frame=Cursor.FrameIndex, Count=Cursor.FrameCount;
+    const auto FinishMotion=[&]()
+    {
+        Rig.Motions[Index]=MoveTemp(Motion);
+        Cursor.Current=FCombatSampledMotion();
+        Cursor.FrameCount=Cursor.FrameIndex=0;
+        ++Cursor.SourceIndex;
+    };
+    Sampling.BasePoseTime=Motion.Length*Frame/(Count-1);
+    FCombatMotionFrame Key;
+    if (Motion.bSameSkeleton)
+    {
+        for (int32 Bone=0; Bone<Rig.Names.Num(); ++Bone)
+        {
+            FTransform Sample;
+            Animation->GetBoneTransform(Sample,FSkeletonPoseBoneIndex(Motion.SourceBones[Bone]),FAnimExtractContext(double(Sampling.BasePoseTime)),false);
+            Key.LocalRotations.Add(Sample.GetRotation());
+        }
+    }
+    else
+    {
+        FCombatBodyRig Sampled; FString Error;
+        if (!BindRig(Mesh,Sampling,Sampled,Error)) { Motion.Frames.Reset(); FinishMotion(); return ECombatRigBindStep::Pending; }
+        Key.LocalRotations=MoveTemp(Sampled.StyleLocalRotations);
+    }
+    const auto& SourceRef=Animation->GetSkeleton()->GetReferenceSkeleton();
+    const int32 PelvisIndex=SourceRef.FindBoneIndex(TEXT("pelvis"));
+    FTransform PelvisSample;
+    Animation->GetBoneTransform(PelvisSample,FSkeletonPoseBoneIndex(PelvisIndex),
+        FAnimExtractContext(double(Sampling.BasePoseTime)),false);
+    Key.PelvisTranslation=PelvisSample.GetLocation();
+    FTransform RootSample;
+    Animation->GetBoneTransform(RootSample,FSkeletonPoseBoneIndex(0),FAnimExtractContext(double(Sampling.BasePoseTime)),false);
+    Key.RootTranslation=RootSample.GetLocation();
+    if (Key.PelvisTranslation.ContainsNaN()) { Motion.Frames.Reset(); FinishMotion(); return ECombatRigBindStep::Pending; }
+    TArray<FTransform> Component=Ref.GetRefBonePose();
+    for (int32 Bone=0; Bone<Component.Num(); ++Bone)
+    {
+        // Exclude source root travel/rotation. Gameplay motion belongs to Mover.
+        if (Rig.Parents[Bone]!=INDEX_NONE) Component[Bone].SetRotation(Key.LocalRotations[Bone]);
+        if (Rig.Parents[Bone]!=INDEX_NONE) Component[Bone]*=Component[Rig.Parents[Bone]];
+    }
+    for (int32 Side=0; Side<2; ++Side) Key.Feet[Side]=Component[Rig.Feet[Side]].GetLocation();
+    Key.Grip=Rig.GripLocal*Component[Rig.GripBone];
+    Motion.Frames.Add(MoveTemp(Key));
+    if (++Cursor.FrameIndex==Count) FinishMotion();
+    return ECombatRigBindStep::Pending;
+}
+
+bool CombatBodySolver::BindRig(USkeletalMeshComponent& Mesh, const FCombatStyleDefinition& Style,
+    FCombatBodyRig& OutRig, FString& OutError)
+{
+    OutRig=FCombatBodyRig();
+    FCombatRigBindCursor Cursor;
+    if (!BeginBindRig(Mesh,Style,Cursor,OutError)) return false;
+    for (;;)
+    {
+        const auto Step=AdvanceBindRig(Cursor);
+        if (Step==ECombatRigBindStep::Pending) continue;
+        if (Step==ECombatRigBindStep::Invalidated)
+        {
+            OutError=TEXT("Rig binding invalidated by mesh change.");
+            return false;
+        }
+        OutRig=MoveTemp(Cursor.Rig);
+        return true;
+    }
 }
 
 bool CombatBodySolver::SampleMotion(const FCombatBodyRig& Rig, int32 Index, float Time,

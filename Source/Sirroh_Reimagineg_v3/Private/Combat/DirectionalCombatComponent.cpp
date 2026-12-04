@@ -60,7 +60,7 @@ void UDirectionalCombatComponent::BeginPlay()
         BindComponents();
         InitializeCombatStyles();
         // Prepare both grips and reaction poses during level startup, not on first Loot.
-        PrepareMotionRig();
+        if (!UsesSlicedMotionStartup()) PrepareMotionRig();
         if (GetNetMode()!=NM_DedicatedServer && !GetOwner()->FindComponentByClass<UCombatEffectsComponent>())
         {
             auto* Effects=NewObject<UCombatEffectsComponent>(GetOwner());
@@ -68,7 +68,8 @@ void UDirectionalCombatComponent::BeginPlay()
         }
         GetWorld()->GetSubsystem<UCombatMotionContactSubsystem>()->RegisterCombatant(this);
         PreviousOwnerPosition=GetOwner()->GetActorLocation();
-        UE_LOG(LogTemp,Log,TEXT("Motion Core V3 on %s: body-driven attacks and Dragon physical weapon; legacy contacts disabled."),*GetOwner()->GetName());
+        if (!UsesSlicedMotionStartup())
+            UE_LOG(LogTemp,Log,TEXT("Motion Core V3 on %s: body-driven attacks and Dragon physical weapon; legacy contacts disabled."),*GetOwner()->GetName());
         return;
     }
     const TCHAR* PoseNames[]={TEXT("UEFNLongsword_Attack_R"),TEXT("UEFNLongsword_Attack_D"),TEXT("UEFNLongsword_Attack_Thrust")};
@@ -291,9 +292,17 @@ void UDirectionalCombatComponent::ApplyMoveScale(float Scale)
 void UDirectionalCombatComponent::TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function)
 {
     Super::TickComponent(Delta,Tick,Function);
+    // Do not enter combat/defense updates with a partially prepared client rig.
+    const bool bSlicedStartup=bUseMotionCoreV3 && UsesSlicedMotionStartup();
+    if (bSlicedStartup)
+    {
+        if (UGameplayStatics::IsGamePaused(this)) return;
+        BindComponents();
+        if (!TickSlicedMotionStartup()) return;
+    }
     UpdateIndicatorDefense();
     if (UGameplayStatics::IsGamePaused(this)) return;
-    BindComponents();
+    if (!bSlicedStartup) BindComponents();
     if (const auto* Health=GetOwner()->FindComponentByClass<UCombatVitalityComponent>(); Health && Health->IsRecoveryBlocked())
     {
         if (bMotionCoreValid) ResetMotionCore();
@@ -458,6 +467,7 @@ void UDirectionalCombatComponent::ApplyPose(float Delta,AProceduralSword* Sword)
 }
 void UDirectionalCombatComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+    SlicedStartup.Reset();
     if (auto* Contacts=GetWorld()->GetSubsystem<UCombatContactSubsystem>()) Contacts->UnregisterCombatant(this);
     ApplyMoveScale(1);
     if (PoseBridge) { PoseBridge->ClearCombatPose(); PoseBridge->RemoveTickPrerequisiteComponent(this); }
