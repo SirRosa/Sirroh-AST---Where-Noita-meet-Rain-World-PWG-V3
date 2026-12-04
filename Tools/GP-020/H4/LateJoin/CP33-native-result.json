@@ -1,0 +1,143 @@
+{
+  "status": "CP32_PRIMARY_DIAGNOSTICS_ABSENT_CP33_NEW_CPP_BLOCKER",
+  "buildExit": 6,
+  "supervisorExit": 2,
+  "firstError": {
+    "line": 112,
+    "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaDomain32.h(115,46): error C2228: po lewej \".code\" musi by\u2020 typ struct/union"
+  },
+  "distinctErrors": [
+    {
+      "line": 112,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaDomain32.h(115,46): error C2228: po lewej \".code\" musi by\u2020 typ struct/union"
+    }
+  ],
+  "mp": "NOT_RUN",
+  "transaction": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T12:29:40.543992+01:00",
+    "exit": 6,
+    "failure": null,
+    "candidateManifestSHA256": null,
+    "trees": 12,
+    "source": 110,
+    "protected": 20,
+    "saves": 2,
+    "baselineBinaries": {
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+    },
+    "processes": 0,
+    "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+    "stdoutSHA256": "676d519e97c6df89eea2c5d1849aa7abdaa1c3c4260935c221889958d437de87",
+    "ubtSHA256": "60ac01dad9dfbd40dfb68850df7e060a8c724c16983432f545e92de10caeb018",
+    "disposableTreesRetained": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\WorkingTrees",
+    "freeAfter": 74101706752
+  },
+  "transactionSHA256": "4b8ee97a3f2161102c505eac527d22fd8f09c1128059b4481227c37d9348f686",
+  "rollbackManifestSHA256": "842af32ca4b1ebf8382e0bd0feeb9f30a90f0a542b87642dfb5b93464788ce58",
+  "treePreimagesSHA256": "855eda271004ef60f24dc213ae7a958b7315c2f4981db73738f3b454f18d4999",
+  "sourcePatchSHA256": "43cd3fb22adbe051b55caa440718f3077a02140ae5c7845fbec329219d751b97",
+  "compileFixSHA256": "a95d336bb08a10b99ed903c025700deff951f7041ec894ba9d26b4c86171c62f",
+  "compileFixManifestSHA256": "8a64e73eeb790229c83d22fae0df4369427073d73c71e48cb15e4b05480d8317",
+  "queueHead": "739d583f29cd62ad5a75fdadac34c366da4b7f5a",
+  "freshObjects": {
+    "CombatBodySolver.cpp": {
+      "sourceSHA256": "d993b0bbd043c63b08493c595a9ad59e9e0506ff75719b27a193939d920d5fea",
+      "sourceMtimeNs": 1796383698658495000,
+      "oldObjectSHA256": "cf743cf056dceeed8f7feeeaa3d451b95f54ee91e27aecc7cf521a4d6cb9b813",
+      "objectPath": "Intermediate/Build/Win64/x64/UnrealEditor/Development/Sirroh_Reimagineg_v3/CombatBodySolver.cpp.obj",
+      "invalidated": true,
+      "compileObserved": true,
+      "newObjectSHA256": "22d0799c5fb04324cb3b17cfe265ad4a0f376986195613453763ee11309356ce",
+      "newObjectMtimeNs": 1796383717355231900,
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\EvidenceObjects\\CombatBodySolver.cpp.obj"
+    },
+    "CombatReactionCatalog.cpp": {
+      "sourceSHA256": "842cfc9fe5eea266ae335f6a57873a17568f9999bc36ce9d15af33c7d05b6610",
+      "sourceMtimeNs": 1796383698663540300,
+      "oldObjectSHA256": "ce7443374e6081a1dc3853508befab39bb7bbe0264aabe5e1b4a9b093153ab52",
+      "objectPath": "Intermediate/Build/Win64/x64/UnrealEditor/Development/Sirroh_Reimagineg_v3/CombatReactionCatalog.cpp.obj",
+      "invalidated": true,
+      "compileObserved": true,
+      "newObjectSHA256": "b4b10eccc41086e73221aa1f25e562b67a3d8e7131e49a3e1e28fc70c6e1ba12",
+      "newObjectMtimeNs": 1796383722334369800,
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\EvidenceObjects\\CombatReactionCatalog.cpp.obj"
+    }
+  },
+  "failedBuildArtifacts": {
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": {
+      "sha256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "bytes": 50688,
+      "baselineSHA256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": null
+    },
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": {
+      "sha256": "8e190e7daef239d5fe493f6fc055a2de1dac4c2529d444b47950aa85a16ab326",
+      "bytes": 6263808,
+      "baselineSHA256": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+      "changed": true,
+      "status": "PARTIAL_NOT_ACCEPTED",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\FailedBuildArtifacts\\Binaries\\Win64\\UnrealEditor-Sirroh_Reimagineg_v3.dll"
+    },
+    "Binaries/Win64/UnrealEditor.modules": {
+      "sha256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "bytes": 164,
+      "baselineSHA256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\FailedBuildArtifacts\\Binaries\\Win64\\UnrealEditor.modules"
+    },
+    "Binaries/Win64/AST_V1_18Editor.target": {
+      "sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "bytes": 971238,
+      "baselineSHA256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\FailedBuildArtifacts\\Binaries\\Win64\\AST_V1_18Editor.target"
+    },
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": {
+      "sha256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "bytes": 1258496,
+      "baselineSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": null
+    },
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": {
+      "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "bytes": 96,
+      "baselineSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\FailedBuildArtifacts\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor.modules"
+    }
+  },
+  "readinessReturnTypes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+      "line": 155,
+      "text": "virtual Code pollReady(RenderToken&)=0;"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+      "line": 162,
+      "text": "Code pollReady(j1::RenderToken& t)override{"
+    }
+  ],
+  "ownedWorkingTreeBytesBeforeCleanup": 4286731617,
+  "retainedEvidenceBytes": 17211768,
+  "freeBeforeCleanup": 74091618304,
+  "processes": 0,
+  "time": "2026-12-04T12:30:40.084306+01:00",
+  "cleanup": "STOP_ON_OS_ERROR_NO_BYPASS",
+  "cleanupError": "[WinError 5] Odmowa dost\u0119pu: 'D:\\\\PWGT\\\\H4-LATEJOIN-NATIVE-COMPILE-FIX-33\\\\WorkingTrees\\\\Plugins\\\\ASTCharacterFireBounce\\\\Binaries\\\\Win64'",
+  "ownedWorkingTreesRemoved": false,
+  "freeAfterCleanup": 77652357120
+}
