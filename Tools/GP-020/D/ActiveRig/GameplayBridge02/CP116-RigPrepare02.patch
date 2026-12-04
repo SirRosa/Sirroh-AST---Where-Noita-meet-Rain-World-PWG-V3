@@ -63,16 +63,19 @@ index d70d69b29695..9189d7acc3a9 100644
              for(auto& O:Objects)if(O.Key!=Rod)PairSamples.push_back({Pn.Key,O.Key});
 diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
 new file mode 100644
-index 000000000000..037fa8b70e26
+index 000000000000..1c883d29fb01
 --- /dev/null
 +++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,353 @@
 +// GP020-RIG-GAMEPLAY-BRIDGE-02: opt-in real original-pawn preparation,
 +// called only by existing authority common domain at a completed boundary.
 +// No new world, step, force, collision/pose setter or ownership mutation.
 +// The portable three-box RigBoundary::enterRig is deliberately NOT called.
 +#pragma once
 +#include "RigPlan32.h"
++#include "Engine/World.h"
++#include "GameFramework/Pawn.h"
++#include "GameFramework/Controller.h"
 +#include "Components/SkeletalMeshComponent.h"
 +#include "Components/CapsuleComponent.h"
 +#include "Engine/SkeletalMesh.h"
@@ -87,6 +90,8 @@ index 000000000000..037fa8b70e26
 +#include "Physics/PhysicsInterfaceCore.h"
 +#include "PhysicsProxy/SingleParticlePhysicsProxy.h"
 +#include "Chaos/ImplicitObject.h"
++#include "Chaos/CollisionFilterData.h"
++#include "PhysicsEngine/ConstraintInstance.h"
 +#include "Chaos/PBDJointConstraintData.h"
 +#include "PBDRigidsSolver.h"
 +
@@ -180,6 +185,7 @@ index 000000000000..037fa8b70e26
 +    d32::ContactView CapsuleSupport{};
 +    FString Pawn,Mesh,World,Gap;
 +    int32 NativeFrame=INDEX_NONE;
++    uint64 BoundaryTick=0,BoundaryRevision=0,BoundaryEpoch=0;
 +    TArray<FBodyRow> Bodies;TArray<FJointRow> Joints;
 +    // Projection of measured COM/linear momentum only; no AABB-as-shape.
 +    double MassKg=0;FVector COM=FVector::ZeroVector,LinearMomentumKgCmS=FVector::ZeroVector;
@@ -229,6 +235,7 @@ index 000000000000..037fa8b70e26
 +inline FPrepared Prepare(APawn& Pawn,d32::World& Solver,d32::Key Capsule,uint64 Player,uint64 Generation,
 +                         float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame){
 +    FPrepared Out;Out.Pawn=Path(&Pawn);Out.World=Path(Pawn.GetWorld());Out.NativeFrame=NativeFrame;
++    Out.BoundaryTick=Tick;Out.BoundaryRevision=Revision;Out.BoundaryEpoch=Capsule.epoch;
 +    auto Stop=[&](const TCHAR* Why){Out.Gap=Why;return MoveTemp(Out);};
 +    if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
 +       Pawn.GetNetMode()!=NM_Standalone||Path(Pawn.GetClass())!=PawnClass||
@@ -263,7 +270,7 @@ index 000000000000..037fa8b70e26
 +        const FName Key(Bone);const int32 Index=Asset->FindBodyIndex(Key);
 +        if(Index<0||Index>=23||BodyIndices.Contains(Index)||Mesh->GetBoneIndex(Key)<0)
 +            return Stop(TEXT("BODY_BONE_ROSTER"));
-+        auto* Setup=Asset->SkeletalBodySetups[Index].Get();
++        USkeletalBodySetup* Setup=Asset->SkeletalBodySetups[Index];
 +        auto* BI=Mesh->GetBodyInstance(Key,false);
 +        if(!IsValid(Setup)||Setup->GetFName()!=FName(ExpectedRigSetup(Key))||!BI||
 +           BI->OwnerComponent.Get()!=Mesh||BI->WeldParent||Mesh->GetBodyInstance(Key,true)!=BI||
@@ -391,10 +398,10 @@ index 000000000000..037fa8b70e26
 +    return Out;
 +}
 +inline void Emit(const FPrepared& P){
-+    const auto Frame=(unsigned long long)P.Capsule.stamp.tick;
-+    const auto Rev=(unsigned long long)P.Capsule.stamp.revision;
-+    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
-+        P.NativeFrame,Frame,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
++    const auto Frame=(unsigned long long)P.BoundaryTick;
++    const auto Rev=(unsigned long long)P.BoundaryRevision;
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu epoch=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
++        P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
 +    if(P.bCapsuleObserved)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_CAP native_frame=%d app_frame=%llu key=%llu mass_kg=%.9g x_cm=%.9g z_cm=%.9g vx_cm_s=%.9g vz_cm_s=%.9g support=%llu normal_impulse_ns=%.9g"),
 +        P.NativeFrame,Frame,(unsigned long long)P.Capsule.capsule.id,P.Capsule.mass,P.CapsulePose.p.x,P.CapsulePose.p.z,
 +        P.CapsulePose.v.x,P.CapsulePose.v.z,(unsigned long long)P.CapsuleSupport.support.id,P.CapsuleSupport.normalImpulse);
