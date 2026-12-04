@@ -1,0 +1,18 @@
+{
+  "files": {
+    "GP020D32/Coordinator32.h": "9260fea9eac7d710ecb79e524953be0b434975d4d142c7a67f4d2a30aa200d3a",
+    "GP020D32/Session32.h": "e3bb12bd00a4932afde34a00784f6ff0e62ffbe097c3a5397e2292c97503bbe2",
+    "GP020D32/World32.h": "b0f7de06da93843875e4fa114a26d77ab2cf0c763cc0010332d88f7cb6aafb6e",
+    "GP020P3/ActiveRig32.h": "5e9f1cd869044deb95123c1049dd38f9775e08b040015af33069fa22c98e3e19",
+    "GP020P3/RigBoundary32.h": "68d00074137b37cd4bc6bdc89a0c697817fb8cba60f01d70d08b7ccf9e1fe4c4",
+    "GP020P3/RigDesignedOwner32.h": "929cf1760c2cec88955bc8dfd6d73c1d9af818a1399030536ea268b13b526f57",
+    "GP020P3/RigDesignedPlanar32.h": "b5896fc7e74c7d60bb17ddf44ee1f8ef9da4a3272e87917b9ff2d4411f455662",
+    "GP020P3/RigDesignedTerrain32.h": "e1db8d451483d98eeb36c661161202ea9425497be48fd5c9fc802c920e92508c",
+    "GP020P3/RigPlan32.h": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+    "GP020P3/RigPolicy32.h": "422a3518b81601200a9f4c9b4041ee52991ff2cfb6c16084d7abb3f441eed75a",
+    "test.cpp": "816615efc64716810232cc1010aa5f276633a9ceefc3b9e7bd7dd5f16d91a3ff"
+  },
+  "zipSHA256": "9f009eb8eb618cafc29331648a12bcbf99732f04a80101928203b72b77caa3b1",
+  "sourceProof": "5184eadfbc2574ab47a119f1957964a5b6c64258498b21f01548ec816a40a650",
+  "scope": "focused native filter graph, no 23/22 rerun"
+}
