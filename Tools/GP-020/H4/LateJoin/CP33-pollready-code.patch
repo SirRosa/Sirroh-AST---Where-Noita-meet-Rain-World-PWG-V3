@@ -1,0 +1,11 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+@@ -112,7 +112,7 @@
+            Clock::now()>=deadline_||!verified_||!token_||!field_||!stagedClosure_||
+            field_->committedRoot()||field_->stagedBound()!=stagedClosure_->bound()||
+            !(verified_->bound()->id==expected)||npAuthorized())return false;
+-        return renderer_->pollReady(*token_).code==j::Code::Ok;
++        return renderer_->pollReady(*token_)==j::Code::Ok;
+     }
+     bool preparedFieldPresented(const j::ActivationId& expected){
+         if(!healthy()||!fieldOnlyCommitted_||!fieldOnlyPresented_||!preparedLimit_||
