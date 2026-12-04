@@ -1,0 +1,163 @@
+{
+  "status": "SP_ADMISSION_REFUSED_BEFORE_RIG_WITNESS",
+  "candidateManifestSHA256": "fd8a0132179920d3688b898a26a273d87a443e59ffe216f79bf317fd83b412f6",
+  "transactionSHA256": "52d13c8aef78251346410421418f8b5926c9d67ff61a7d6da377f6e1b5bd27ad",
+  "preflightSHA256": "0983daf0d2d53853fd14dc5aa32b00978b94aa448da5101297f39d7c62c99f75",
+  "rawLogSHA256": "ce8804439a2b14a337aca5f4930a70ffd607acd8f7f1b775cb42dc5ff9d099a1",
+  "readerSHA256": "9b1a885a318589fcb9778ff9b2c31ebc8b9bd76ef34799039255feee4e596a1c",
+  "reader": {
+    "status": "INCOMPLETE_OR_FOREIGN_REJECTED",
+    "gap": "expected one GP020_RIG_D32_OWNER25",
+    "admission": false,
+    "getUp": "NOT_RUN"
+  },
+  "markerCounts": {
+    "GP020C_ACTIVATION_REFUSED": 1,
+    "GP020D32_DOMAIN_ORIGIN": 0,
+    "GP020_RIG_D32_NATIVE25 ": 0,
+    "GP020_RIG_D32_OWNER25 ": 0,
+    "GP020_RIG_WITNESS27_BODY ": 0,
+    "GP020_RIG_WITNESS27_JOINT ": 0,
+    "GP020_RIG_WITNESS27_END ": 0,
+    "GP020_RIG_PREP02 ": 0
+  },
+  "refusal": {
+    "line": 2437,
+    "text": "[2026.12.04-12.27.28:204][ 80]LogPWGv3Sandbox: Warning: GP020C_ACTIVATION_REFUSED"
+  },
+  "observed": {
+    "pawnEpoch": 2,
+    "readyEpoch": 0,
+    "authority": true,
+    "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+    "rootCount": 1,
+    "rootRole": 3,
+    "active": false,
+    "fixtureReady": true,
+    "j1Flag": false,
+    "rigFlags": true
+  },
+  "source": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "sha256": "01021bdaa38fdfe5ee1c9d0e3058f68114d370802fa6336aa2337b9b2c05eb1c",
+      "ranges": [
+        {
+          "start": 1241,
+          "end": 1263,
+          "lines": [
+            "bool APWGv3DynamicPlayground::Activate(){",
+            "    if(J3ResetBlocked())return false;",
+            "#if PWGV3_WITH_BOX2D32",
+            "    if(!FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3D32\"))||!Requested()||!HasAuthority()||bActive||bReference)return false;",
+            "    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();",
+            "    const bool bJ1=J1Requested();",
+            "    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch)return false;",
+            "    if(bJ1?(GS->bPersistenceEnabled||(J3Requested()?(GetNetMode()!=NM_ListenServer||GS->PlayerArray.Num()!=2):",
+            "       (GetNetMode()!=NM_Standalone||GS->PlayerArray.Num()!=1))):(GS->PlayerArray.Num()<2||GS->PlayerArray.Num()>8))return false;",
+            "    const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();",
+            "    if(!D32Clock||!D32Clock->Proxy.ReadSyncState<FPWGv3D32ClockState>(ENetworkPredictionStateRead::Simulation)||!NP||",
+            "       !FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3D32FixedNP\"))||NP->GetFixedTickState().Offset!=0||",
+            "       !FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f))return false;",
+            "    const int32 First=NP->GetFixedTickState().GetNextTimeStep().Frame;",
+            "    try{",
+            "        if(bJ1){",
+            "            if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS)){Physics.Reset();return false;}}",
+            "            if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint()){Physics.Reset();return false;}",
+            "            if(!Physics->Joint->initialReady())return true; // accepted asynchronous activation, no NP domain step yet",
+            "        }else Physics=MakeShared<FPWGv3DynamicWorld>();",
+            "        if(!Physics->Init(*this,*GS,First)){Physics.Reset();return false;}",
+            "        Physics->Publish(Sequence,BodyCount,ContactCount,Samples);",
+            "    }"
+          ]
+        }
+      ]
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "sha256": "6290f203d9ffd9e9634944421bad798d195de0bce3812704e5423fa17e773f5e",
+      "ranges": [
+        {
+          "start": 2093,
+          "end": 2116,
+          "lines": [
+            "        // Separate opt-in RIG preparation only. No command, world step,",
+            "        // ownership change or change to the original mode gate. Never MP,",
+            "        // terrain joint runtime, native pendulum, or H03 diagnostic scope.",
+            "        if(!bRigPrepare02Attempted&&FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3RigPrepare02\"))&&",
+            "           !FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3H03JumpTrace\"))&&",
+            "           !Joint&&!bJ3&&!bAttached&&!bNativeRequested&&PendingRetire.empty()&&Pawns.Num()==1&&",
+            "           GS.GetNetMode()==NM_Standalone&&GS.HasAuthority()&&Session->tick()>0&&",
+            "           Solver&&Clock->topologyStable()&&Session->members().size()==1){",
+            "            auto& V=Pawns[0];auto* Pn=V.Pawn.Get();",
+            "            if(Pn&&V.bLocal&&Session->members()[0]==V.Key&&V.PlayerId>0&&V.PawnEpoch>0&&",
+            "               V.Controller.Get()==Pn->GetController()&&V.PlayerState.Get()==Pn->GetPlayerState()){",
+            "                bRigPrepare02Attempted=true;",
+            "                const auto Prepared=PWGv3RigPrepare02::Prepare(*Pn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),",
+            "                    V.HX,V.HZ,Session->tick(),Session->rev(),NativeFrame);",
+            "                PWGv3RigPrepare02::Emit(Prepared);",
+            "                // Separate opt-in diagnostic. Same owner, same completed",
+            "                // frame, no additional physics step or fixture admission.",
+            "                if(FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3RigDisabledOwnerProbe25\"))){",
+            "                    const auto Receipt=PWGv3RigPrepare02::ProbeDisabledAtOwner(Prepared,*Solver);",
+            "                    PWGv3RigPrepare02::EmitDisabledOwnerProbe(Prepared,Receipt);",
+            "                    if(Receipt.fatal)return false; // never advance a failed restore",
+            "                }",
+            "            }",
+            "        }"
+          ]
+        }
+      ]
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "sha256": "62d364b6f240d5304a054d2b54758919600e7078f7427ecfee86e5cca3001ba7",
+      "ranges": [
+        {
+          "start": 769,
+          "end": 779,
+          "lines": [
+            "    }",
+            "    if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&",
+            "        (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){",
+            "        if(Params.Event==IE_Pressed){",
+            "            if(Params.Key==EKeys::F9){",
+            "                if(HasAuthority()){",
+            "                    if(APWGv3DynamicPlayground::Requested()){",
+            "                        auto* P=APWGv3DynamicPlayground::Find(GetWorld());",
+            "                        if(!bWriterObservationValid||!P||(P->IsReference()?!P->SpawnNativeReference():!P->Activate()))UE_LOG(LogPWGv3Sandbox,Warning,TEXT(\"GP020C_ACTIVATION_REFUSED\"));",
+            "                    }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT(\"GP020_EVENT_REFUSED\"));",
+            "                }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();"
+          ]
+        }
+      ]
+    },
+    "priorCP38": {
+      "sha256": "88dd87851e9b798786184904d808b616d9c0f21ce9e6c4555da82510cc4e1559",
+      "lines": [
+        "bool APWGv3DynamicPlayground::Activate(){",
+        "#if PWGV3_WITH_BOX2D32",
+        "    if(!FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3D32\"))||!Requested()||!HasAuthority()||bActive||bReference)return false;",
+        "    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();",
+        "    const bool bJ1=J1Requested();",
+        "    if(!GM||!GM->IsGateOpen()||!GS||!GS->bFixtureReady||GS->ReadyEpoch<0||GS->ReadyEpoch<=D32ClosedReadyEpoch)return false;",
+        "    // Only the explicit original-pawn standalone RIG preparation pilot.",
+        "    // The existing J1/J3 and ordinary 2..8-player admission are unchanged.",
+        "    const bool bRigPrepareSP=GetNetMode()==NM_Standalone&&FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3RigPrepare02\"));",
+        "    if(bRigPrepareSP){",
+        "        FString ProcessRole;",
+        "        if(bJ1||GS->bPersistenceEnabled||GS->PlayerArray.Num()!=1||",
+        "           FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3J3TerrainMP\"))||",
+        "           FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3J3AttachedPilot\"))||",
+        "           FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3D32NativePendulum\"))||",
+        "           FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3Physics2DNativeRef\"))||",
+        "           FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3H03JumpTrace\"))||",
+        "           !FParse::Value(FCommandLine::Get(),TEXT(\"PWGv3Role=\"),ProcessRole)||ProcessRole!=TEXT(\"standalone\"))return false;",
+        "        const auto* PS=Cast<APWGv3SandboxPlayerState>(GS->PlayerArray[0].Get());",
+        "        auto* Pawn=PS?PS->GetPawn():nullptr;",
+        "        auto* PC=Pawn?Cast<APWGv3SandboxController>(Pawn->GetController()):nullptr;",
+        "        if(!PS||!Pawn||!PC||!PS->HasAuthority()||PS->GetPlayerId()<=0||",
+        "           PS->PawnEpoch<=0||PS->ConnectionId.IsEmpty()||!Pawn->HasAuthority()||"
+      ],
+      "start": 501
+    }
+  },
+  "conclusion": "Pinned non-J1 Activate roster requires 2..8; RIG StepDomain requires exactly 1 local standalone. Raw refusal has no subreason, so earlier unlogged predicates cannot be uniquely excluded, but this count predicate independently makes the authorized scenario impossible. PT guard not reached. No source modification or retry."
+}
