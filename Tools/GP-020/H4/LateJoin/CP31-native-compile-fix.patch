@@ -1,0 +1,68 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
+@@ -419,8 +419,8 @@
+     // Only the existing Attached Session owner invokes this transaction.
+     // Save the current SAME native world, including contact state, before
+     // touching confirmation/history. Never install a detached candidate.
+-    template<class Verify> bool joinAttachedPawn(uint64_t at,const PawnAdmission& a,
+-            std::vector<Event>& events,const TerrainJoinPermit& permit,Verify&& verify){
++    template<class ValidateJoined> bool joinAttachedPawn(uint64_t at,const PawnAdmission& a,
++            std::vector<Event>& events,const TerrainJoinPermit& permit,ValidateJoined&& validateJoined){
+         if(poisoned||at!=frame||history.empty()||history.back().frame!=frame||
+            history.back().revision!=revision)return false;
+         Entry saved;uint64_t beforeHash=0;const auto beforeConfirmed=confirmed;
+@@ -436,7 +436,7 @@
+         originalHistory.swap(history);const auto originalBytes=bytes;bytes=0;
+         std::vector<Event> attempt;
+         try{
+-            if(joinPawn(at,a,attempt,&permit)&&verify()){
++            if(joinPawn(at,a,attempt,&permit)&&validateJoined()){
+                 events.swap(attempt);return true;
+             }
+         }catch(...){}
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+@@ -86,8 +86,9 @@
+     // canonical local J1 closure. IDs here are LOCAL to this non-stepping
+     // staging world, never authoritative application IDs or wire topology.
+     std::unique_ptr<World> prepareTerrainOnly()const{
++        if(!bound_||!bound_->source)return {};
+         const auto& c=bound_->id.content;
+-        if(c.baseTx||c.nextTx!=1||c.request.id||!c.invalidated.empty()||runs_.empty())return {};
++        if(c.baseTx||c.nextTx!=1||c.request.id||!bound_->source->invalidated.empty()||runs_.empty())return {};
+         auto world=std::make_unique<World>(c.request.domainEpoch);
+         for(size_t i=0;i<runs_.size();++i){
+             const auto& s=runs_[i];
+@@ -97,10 +98,11 @@
+     }
+     template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
+     proveTerrainOnly(const World& world,Resolve&& resolve)const{
++        if(!bound_||!bound_->source)return {};
+         auto proof=topology::AuthorityReceipt::captureTerrainOnly(world);
+         if(!proof||proof->epoch!=bound_->id.content.request.domainEpoch||
+            proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size()||
+-           !bound_->id.content.invalidated.empty())return {};
++           !bound_->source->invalidated.empty())return {};
+         for(size_t i=0;i<runs_.size();++i){
+             // Exact native cm -> m -> cm representation used by the existing
+             // chainSegment creation; no geometry tolerance or fake contacts.
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
+@@ -7,6 +7,7 @@
+ #include "J3Membership32.h"
+ #include "J3RemovalAuthority32.h"
+ #include "J3AdmissionProjection32.h"
++#include "WorldField/J3FieldWireA.h"
+ namespace d32::terrain::j3 {
+ struct JoinExpectation {
+     j::BoundLease bound;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -3,6 +3,7 @@
+ // authority or clock. Portable owner integration only, UE login stays shut.
+ #pragma once
+ #include "J3AdmissionProjection32.h"
++#include "J3Membership32.h"
+ #include "J3CutoverReceipt32.h"
+ #include "J3RepairPacking32.h"
+ #include "J3TransferWindow32.h"
