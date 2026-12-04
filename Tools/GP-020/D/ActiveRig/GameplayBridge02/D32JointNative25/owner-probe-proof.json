@@ -1,0 +1,39 @@
+{
+  "parent": "deff10283fa7c8fdfe846ad74de58b5cec04c46c",
+  "nativeSource": 22,
+  "mapped": 0,
+  "patchSHA256": "34228c53f8c45be76d9b94a5c5a655b34a0c3b83be2876542f81e43dadda0dbb",
+  "patchBytes": 23159,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h": {
+      "beforeSHA256": "8c766943e1c764833a5491891bc83437221e3c863f4b0ac5e51d199c4770aac5",
+      "afterSHA256": "422a3518b81601200a9f4c9b4041ee52991ff2cfb6c16084d7abb3f441eed75a",
+      "beforeBlob": "a757fb82626182659569bd942dd5150fbf74bb91",
+      "afterBlob": "a056da3b6b11ea3cd40d845a0d03d52c6db9db1f",
+      "beforeBytes": 7762,
+      "afterBytes": 23377
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": {
+      "beforeSHA256": "abc39c3d75bb3c61e95e7a6e58b1a729fa93cba89fa2e147808f2f701f991045",
+      "afterSHA256": "285b85b97b98d1b9846c074cb0b1b2a4a5f327cb8c2a1e74ab5d9e76e90cee74",
+      "beforeBlob": "88e5291704df4ba5c72048d3f331bded27a5c6f0",
+      "afterBlob": "6229dc6ea0c32960df0ee10a2204556b697402b5",
+      "beforeBytes": 81820,
+      "afterBytes": 86512
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "beforeSHA256": "3012113d9a2cc085cc4d6f1f12bcccf38af7e0d7644cad220c4b373cffe2b747",
+      "afterSHA256": "4cb0c6c271936b4545b8707df1dbf83fc6b73bf53176eef53f2e47687ae62fcc",
+      "beforeBlob": "f136dd875464c943ec7ca04dce1bb6daf7783354",
+      "afterBlob": "cc1ed6223a0a1b448507d8e2c1a16d26ffdaab6d",
+      "beforeBytes": 90532,
+      "afterBytes": 91056
+    }
+  },
+  "applyCheck": "PASS",
+  "reverseCheck": "PASS",
+  "nativeCompile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "commonBranchEdited": false,
+  "liveTreeEdited": false
+}
