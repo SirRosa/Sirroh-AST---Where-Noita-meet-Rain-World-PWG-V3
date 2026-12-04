@@ -1,0 +1,43 @@
+{
+  "schema": "GP020-RIG-GAMEPLAY-BRIDGE-02-OVERLAY-v1",
+  "status": "SOURCE_ONLY_PREPARATION_SLICE_NOT_BUILT_NOT_ADMITTED",
+  "owner": "GP-020-RIG-3",
+  "baseRig": "06a6a54562b4afe5758c5780020e00266b2cc8e4",
+  "cp116": "23ad1a9d4a197b2016b7947a58084fc9cb7a6c71",
+  "nativeSource": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+  "cp116Pins": "8068fc16f23d9bd985fe8bafa4099e58b85e602d",
+  "nativeReadSource": "01368b62dfa4fbdba8dadbfa48b69093ead2efd0",
+  "nativeReadBlob": "45c26148921c61bd8812ca46be9d78736dc2ec38",
+  "acceptedPlanner": "79efe4cc9bd055f03974dab2c6b520665c8b64bc",
+  "acceptedBoundary": "11f7a03bb09b0d73c9bb0a4ca1be5a7c504f7597",
+  "unchangedCommon": {
+    "World32": "6357906eb5ac634d08b7764085a23b58b12c7d56",
+    "Session32": "f4d49f3dd08501150346b464e72cfcd4a1653a0c",
+    "Coordinator32": "edafc52a26a67973659260b5f16e57c9fd70f700"
+  },
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "before": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "after": "1b8f4539ceac3903a340e6de7689f463aecd18fd"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before": "d70d69b29695a727428433d492af2f8382b142f2",
+      "after": "9189d7acc3a9a4e30da30145674d7c216ec2e6d4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+      "before": null,
+      "after": "037fa8b70e266bcc09771d49056ba31eca63d7c5"
+    }
+  ],
+  "patch": "CP116-RigPrepare02.patch",
+  "optIn": "-PWGv3RigPrepare02",
+  "scope": "SP authority only, existing primitive non-Joint D32 domain, pre-step after a completed tick; no H03, no reset or membership changes",
+  "ownershipChanged": false,
+  "cp13Status": "NOT_RUN_NO_REAL_ACTUATION_TRACE",
+  "firstMissing": "Actual original-pawn pre-Chaos request/ownership handshake and compatible 23-body SP boundary; current enter() constructs 3 synthetic boxes, enterRig requires >=2 capsule members; exact planar shape/material/pair policy unproven",
+  "build": "NOT_RUN",
+  "runtime": "NOT_RUN"
+}
