@@ -1,0 +1,60 @@
+{
+  "status": "EXACT_CP51_LOCAL_BINDING_DELTA_APPLY_REVERSE_PASS",
+  "parent": "b2d2087ae78dae36fc30e221c4453c3cbefd7871",
+  "file": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "preimage": {
+    "sha256": "aa7d03cc914808b3bf905a6b1eb79cb0a63c8aac9cf17e892ad06146046a7e5e",
+    "gitBlob": "482af50cb7b25126b858aa94e21aa23dad28c6eb",
+    "bytes": 100096
+  },
+  "postimage": {
+    "sha256": "1fb805c5d0061b4913b525642260de370d1e6bc66922fe76a4b8ed04344aa8b4",
+    "gitBlob": "cbfd28b8bbd856b31feeb5fc868b34ccc3c30958",
+    "bytes": 100773
+  },
+  "patch": {
+    "sha256": "22967df8f60bff9c70c8aaae124b5cc5adeb3eddd56fb7abd95379595587650b",
+    "gitBlob": "c1bb3cb03ed99db369da1fd3427d0c89eb215948",
+    "bytes": 8635
+  },
+  "selector": {
+    "sha256": "743381537d6bc71467c2a4dd1b021435deb7dee51c24d94db5464bab83823d38",
+    "gitBlob": "7ae69a671396b60213b26cb6363ea302f9a2acf9",
+    "bytes": 1193
+  },
+  "parentCP52ComposeSHA256": "94af3d959d407287f93028598715f711691ec72fc183ef50ba02660efd9ede9e",
+  "parentCP53BindingSHA256": "3b632399da462d296ab8781147ac239dde8ad5831fa45fa488026abf02757522",
+  "localCornerIndices": [
+    1,
+    5,
+    6,
+    2
+  ],
+  "localSigns": [
+    [
+      -1,
+      -1,
+      1
+    ],
+    [
+      1,
+      -1,
+      1
+    ],
+    [
+      1,
+      1,
+      -1
+    ],
+    [
+      -1,
+      1,
+      -1
+    ]
+  ],
+  "stageFiles": 111,
+  "stageUnchanged": true,
+  "scope": "only opt-in original mesh/asset/body9/setup44/native shape0 bare Box single shape; current actual local SupportCore points, no historical coordinates; radius and strict policy unchanged",
+  "add": 38,
+  "delete": 37
+}
