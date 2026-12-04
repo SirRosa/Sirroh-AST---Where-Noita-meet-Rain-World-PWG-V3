@@ -1,0 +1,151 @@
+{
+  "status": "DOMAIN_PASS_GT_WITNESS_PARTIAL_DISABLED_OWNER_REFUSED_PT_SAFE_REFUSAL",
+  "manifestSHA256": "e7108dfe99b765863e0572beebd7500bc094302389c823ce5f4ecea5dc555654",
+  "transactionSHA256": "93a513d6a3d17ead2e306a96fffc788553461f992128b104f934cd090f557c77",
+  "rawLogSHA256": "b27373d1f7edafcf7b40621f8e8cd8398643002e14fdb8fa676807aeb8afd232",
+  "rawLogBytes": 490083,
+  "origin": {
+    "line": 2462,
+    "text": "[2026.12.04-12.55.04:805][ 82]LogGP020C: Display: GP020D32_DOMAIN_ORIGIN epoch=1 first_native=116 rate_num=60 rate_den=1"
+  },
+  "firstCommon": {
+    "line": 2463,
+    "text": "[2026.12.04-12.55.04:815][ 83]LogGP020C: Display: GP020D32_COMMON frame=1 native_frame=116 players=1 missing=1 total_missing=1"
+  },
+  "lastCommon": {
+    "line": 2919,
+    "text": "[2026.12.04-12.55.05:412][137]LogGP020C: Display: GP020D32_COMMON frame=37 native_frame=152 players=1 missing=0 total_missing=1"
+  },
+  "commonFrames": 37,
+  "missingFirst": "1",
+  "missingAfterFirst": 0,
+  "prep": {
+    "line": 2472,
+    "text": "[2026.12.04-12.55.04:829][ 84]LogGP020C: Display: GP020_RIG_PREP02 native_frame=117 app_frame=1 epoch=1 revision=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 mesh=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox capsule_observed=1 bodies=23 joints=22 source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF"
+  },
+  "owner": {
+    "line": 2589,
+    "text": "[2026.12.04-12.55.04:832][ 84]LogGP020C: Display: GP020_RIG_D32_OWNER25 app_frame=1 revision=14 epoch=1 generation=2 capsule=14 shapes=0/23 source_joints=0/22 mapped=0/22 native_joints=0/22 started=0 rollback=0 fatal=0 before_hash=0000000000000000 after_hash=0000000000000000 first_index=9 gap=D32_DISABLED_NATIVE_HULL_LOSS admission=0"
+  },
+  "end": {
+    "line": 2635,
+    "text": "[2026.12.04-12.55.04:833][ 84]LogGP020C: Display: GP020_RIG_WITNESS27_END stamp=117,1,1,14,256,2,14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 mesh=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox ref=CAPTURED_COM_WORLD_XZ_ZERO asset_ref=COMPONENT_REST_NOT_PHYSICS_BIND bodies=23 joints=22 gt=22 pt=0 priority=3 started=0 rollback=0 fatal=0 before_hash=0000000000000000 after_hash=0000000000000000 admission=0 get_up=NOT_RUN"
+  },
+  "stamp": "117,1,1,14,256,2,14",
+  "bodyCount": 23,
+  "jointCount": 22,
+  "gtCount": 22,
+  "ptCount": 0,
+  "disabledNativeShapes": 0,
+  "disabledNativeJoints": 0,
+  "priority": [
+    {
+      "stamp": "117,1,1,14,256,2,14",
+      "index": "4",
+      "joint": "UserConstraint_4",
+      "child": "spine_05",
+      "parent": "spine_04",
+      "priority": "1",
+      "local_a": "1.5035416981015738e-08,-1.2756403709079183e-09,-5.9215131837792814e-11;-4.2829637059149671e-10,-2.5684241105466965e-10,-1.032370633424762e-07,0.99999999999999467;1,1,1",
+      "local_b": "10.014616966247559,3.5527136788005009e-14,4.9484474677619072e-12;-3.4112108553780638e-11,6.2834187568034024e-10,0.001493968350983264,0.99999888402866044;1,1,1",
+      "gt": "1,1;0;100000,1000,100000,1000;1,1,1;0.17453292012214661,0.17453292012214661,0.17453292012214661",
+      "pt": "NA",
+      "overrides": "NA",
+      "effective": "NA",
+      "flags": "NA",
+      "tolerances": "NA",
+      "container": "NA",
+      "chaos_frame": "-1",
+      "pt_read": "0",
+      "gap": "PT_NO_QUIESCENT_SINGLE_THREAD_BOUNDARY",
+      "admission": "0"
+    },
+    {
+      "stamp": "117,1,1,14,256,2,14",
+      "index": "13",
+      "joint": "UserConstraint_9",
+      "child": "neck_01",
+      "parent": "spine_05",
+      "priority": "1",
+      "local_a": "-2.4969910469291992e-10,7.3807195153340945e-10,1.733523516099637e-11;-1.5210758486094995e-09,1.9072332047009874e-09,-1.0320944471287069e-07,0.99999999999999467;1,1,1",
+      "local_b": "11.313824653625488,0.15286180377006531,-2.3156801996770948e-12;-4.6756320220196789e-10,-1.7547216302351835e-10,0.18017210935113584,0.98363510053879355;1,1,1",
+      "gt": "1,1;0;100000,1000,100000,1000;1,1,1;0.34906584024429321,0.17453292012214661,0.17453292012214661",
+      "pt": "NA",
+      "overrides": "NA",
+      "effective": "NA",
+      "flags": "NA",
+      "tolerances": "NA",
+      "container": "NA",
+      "chaos_frame": "-1",
+      "pt_read": "0",
+      "gap": "PT_NO_QUIESCENT_SINGLE_THREAD_BOUNDARY",
+      "admission": "0"
+    },
+    {
+      "stamp": "117,1,1,14,256,2,14",
+      "index": "19",
+      "joint": "foot_r",
+      "child": "foot_r",
+      "parent": "calf_r",
+      "priority": "1",
+      "local_a": "0,0,0;0.70710687659527149,-1.627930470225745e-06,0.70710668577168156,2.4531121198901095e-06;1,1,1",
+      "local_b": "42.561164855957031,-0.12065678358078004,-0.48070993423461916;0.73939829714002114,0.063951927432083042,0.67013878877016386,-0.010691723425918068;0.99999999999998568,0.99999999999996847,0.99999999999995426",
+      "gt": "1,1;0;100000,1000,100000,1000;1,1,1;0.34906584024429321,0.17453292012214661,0.17453292012214661",
+      "pt": "NA",
+      "overrides": "NA",
+      "effective": "NA",
+      "flags": "NA",
+      "tolerances": "NA",
+      "container": "NA",
+      "chaos_frame": "-1",
+      "pt_read": "0",
+      "gap": "PT_NO_QUIESCENT_SINGLE_THREAD_BOUNDARY",
+      "admission": "0"
+    }
+  ],
+  "handLBody": {
+    "line": 2600,
+    "text": "[2026.12.04-12.55.04:832][ 84]LogGP020C: Display: GP020_RIG_WITNESS27_BODY stamp=117,1,1,14,256,2,14 index=9 bone=hand_l body_world=-957.42063575454881,-25.54150440183534,85.232927982670077;0.76241421699523926,0.093826398253440857,-0.58417409658432007,0.26203390955924988;1,1,1 mass_world=-955.20861949369396,-26.744442760756488,78.299509301570964;0.76241421699523926,0.093826398253440857,-0.58417409658432007,0.26203390955924988;1,1,1 mass_local=7.3764742971896817,-2.0516921495072893e-13,1.5823298227246596e-08;0,0,0,1;1,1,1 asset_rest_component=51.972735082832649,4.0883130283365219,102.69353143911761;0.62045760975603681,0.4612589232425176,-0.17933677244520962,0.60836739086995373;1,1,1"
+  },
+  "handLProjectedShape": {
+    "line": 2519,
+    "text": "[2026.12.04-12.55.04:830][ 84]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=117 app_frame=1 bone=hand_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=0.126 Y=-2.750 Z=-4.750 raw_max=X=14.626 Y=2.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-6.9695665861570433,5.0322639605300452;-2.7863178205398071,-8.0798525577585281;4.74594736825577,-6.4674414798925568;6.9695665861569296,-5.0322639605300594;2.7863178205396935,8.0798525577585139;-4.7459473682558837,6.4674414798925426} radius_cm=0.27500000596046448 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+  },
+  "reader": {
+    "status": "INCOMPLETE_OR_FOREIGN_REJECTED",
+    "gap": "owner did not restore",
+    "admission": false,
+    "getUp": "NOT_RUN"
+  },
+  "readerExit": 2,
+  "readerSHA256": "096fb3472c31a54b31639b0e26daaae390d5d09a0ce0d8035c4a9543e3122d89",
+  "ownerGate": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h",
+    "sha256": "422a3518b81601200a9f4c9b4041ee52991ff2cfb6c16084d7abb3f441eed75a",
+    "start": 168,
+    "end": 172,
+    "lines": [
+      "                    const auto hull=b2ComputeHull(b.core.data(),b.count);",
+      "                    if(hull.count!=b.count||!pointsEqual(b.core.data(),hull.points,b.count))",
+      "                        return fail(\"D32_DISABLED_NATIVE_HULL_LOSS\",int(i));",
+      "                    polygons[i]=b2MakePolygon(&hull,b.radius);",
+      "                    if(polygons[i].count!=b.count||polygons[i].radius!=b.radius||"
+    ]
+  },
+  "ptGate": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+    "sha256": "d3ae538bcc59113551bc936e016e499da42139e6670833662d0cebd1a7d9d7e7",
+    "start": 404,
+    "end": 410,
+    "lines": [
+      "inline bool WitnessQuietSolver27(const Chaos::FPBDRigidsSolver& Solver){",
+      "    // Engine single-thread dispatch is inline; never use a GT scene read",
+      "    // as a PT fence for TaskGraph/DedicatedThread. No wait or mode setter.",
+      "    return IsInGameThread()&&Solver.GetThreadingMode()==Chaos::EThreadingModeTemp::SingleThread&&",
+      "        !Solver.IsGameThreadFrozen()&&!Solver.IsShuttingDown()&&Solver.IsPendingTasksComplete()&&",
+      "        !Solver.AreAnyTasksPending()&&!static_cast<const Chaos::FPhysicsSolverBase&>(Solver).IsResimming();",
+      "}"
+    ]
+  },
+  "limitation": "Hull count or exact pointsEqual comparison failed; raw receipt does not distinguish which subcondition. PT composite guard failed; exact component not logged. GT values are real external source, not PT or solved torque. No owner mutation begun, no native Box2D material proof. Reader strict rejection unchanged."
+}
