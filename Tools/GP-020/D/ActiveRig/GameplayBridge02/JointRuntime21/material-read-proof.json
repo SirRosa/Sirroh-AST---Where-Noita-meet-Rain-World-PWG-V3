@@ -1,0 +1,141 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "beforeSHA256": "76fcf629937843dcee9c5bbac2019f9258470b12ad8a6b4b8b62e059d0dd744f",
+  "beforeBlob": "61735572d3a08ad9b3671664b74a4a556a041655",
+  "afterSHA256": "596dabff24185d510a7ad3d1725e1412f19fd83f1d15308d1cd9852abaa140a9",
+  "afterBlob": "0eb48f60a775ffee685e9d31ff1ad24e7be3b1c0",
+  "patchSHA256": "f3817b5a9f60b805d9c4546b4a7f6c1db16f1f8c5bcc6063d8f8eb516c389209",
+  "patchBlob": "fb6a9f9a2e9091afeaab7a40c07331c5ec53c0a7",
+  "patchBytes": 12263,
+  "postimageBytes": 57152,
+  "runtimeWitness": {
+    "logSHA256": "4f20561552dd24ec6c101ad0c1faa89ea39cda41165afc5b51ad0151308a17cc",
+    "transactionSHA256": "543d0a6e0ab29ab2ada38e22b922d285048205f182b3c62dd5f1c9e218223a4d",
+    "runtimeSHA256": "d1ca36f3ec2135a105a490482c8688fd34948b7b94950f13fac75e7c0574b7c5",
+    "counts": {
+      "bodies": 23,
+      "joints": 22,
+      "shapes": 23,
+      "projected": 23,
+      "oneShapeMaterialHandle": 23,
+      "nonExactUnitScaleJointRows": 20
+    },
+    "types": [
+      {
+        "projected": "1",
+        "nativeIndex": "0",
+        "leaf": "3",
+        "count": 19
+      },
+      {
+        "projected": "1",
+        "nativeIndex": "0",
+        "leaf": "1",
+        "count": 4
+      }
+    ],
+    "hand_l": {
+      "line": 2493,
+      "text": "[2026.12.04-09.37.43:858][ 81]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=114 app_frame=1 bone=hand_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=0.126 Y=-2.750 Z=-4.750 raw_max=X=14.626 Y=2.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-6.9733185989609865,5.0261720579196236;-2.7801640001048327,-8.0821225652939575;4.7534701793517797,-6.4636609221777803;6.9733185989609865,-5.0261720579196236;2.7801640001048327,8.0821225652939575;-4.7534701793517797,6.4636609221777803} radius_cm=0.27500000596046448 material_count=1 gap="
+    },
+    "policy": "GP020_RIG_POLICY15 app_frame=1 revision=14 draft=1 internal_suppress=68 internal_pending=185 env_suppress=0 env_pending=13 admission=0 gap=XZ_POLICY_ACTIVE_MAPPING_MATERIAL_JOINT_LIMITS_AND_EFFECTIVE_PAIR_RECEIPT_REQUIRED"
+  },
+  "engineSources": {
+    "Engine/Private/PhysicsEngine/Experimental/PhysInterface_Chaos.cpp": {
+      "sha256": "3dfed84fa226872771ce57e6d94f11ddba9bfafbc5fc2f1fe4832796f4fdf8c1",
+      "lines": {
+        "return Solver->GetQueryMaterials_External().Get(Materials[0].InnerHandle);": [
+          83
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/PBDRigidsSolver.h": {
+      "sha256": "e84b06d5bef8eee414d7ea8e0679f9a9ec1f55a0c84ae7c9c1a76941da94c28f",
+      "lines": {
+        "GetQueryMaterials_External() const": [
+          301
+        ],
+        "SyncQueryMaterials_External();": [
+          307
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/ShapeInstance.h": {
+      "sha256": "7b8f589b2f495123800052f7e485f4a1e000e405d33558d9e49b69723b324697",
+      "lines": {
+        "const TArray<FMaterialHandle>& GetMaterials() const;": [
+          132
+        ],
+        "const TArray<FMaterialMaskHandle>& GetMaterialMasks() const;": [
+          137
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Defines.h": {
+      "sha256": "80e2b9cb8e039e67ec7a55a93c85ec1bc1d9e3539e2d1955fc86364fc4403361",
+      "lines": {
+        "class FChaosPhysicsMaterial": [
+          84,
+          199
+        ],
+        "FReal StaticFriction;": [
+          100
+        ],
+        "ECombineMode FrictionCombineMode;": [
+          116
+        ],
+        "FRealSingle BaseFrictionImpulse;": [
+          113
+        ],
+        "EChaosPhysicsMaterialSoftCollisionMode SoftCollisionMode;": [
+          122
+        ]
+      }
+    },
+    "Experimental/ChaosCore/Public/Chaos/HandleArray.h": {
+      "sha256": "95f7edaddafcb4276902cf49519ad994bef908ca9a72bb1e5583eb2b2d865f37",
+      "lines": {
+        "uint32 AsUint() const": [
+          55
+        ],
+        "bool IsValid() const": [
+          49
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/PhysicsMaterialUtilities.cpp": {
+      "sha256": "fdaf1873cb5e5b4fe754b9b5c8e8882ee849c6abad7463fffb8815bbe3e14973",
+      "lines": {
+        "Use the per-particle material if it exists": [
+          18
+        ],
+        "Particle->AuxilaryValue(*PerParticlePhysicsMaterials).Get()": [
+          21
+        ],
+        "SimMaterials->Get(Shape->GetMaterialInternal": [
+          54
+        ]
+      }
+    },
+    "PhysicsCore/Public/Chaos/ChaosScene.h": {
+      "sha256": "1fb14d65839b697a302f8f00309f6258d6abf4de042014200fe80b11ec6944b6",
+      "lines": {
+        "Chaos::FPhysicsSolver* GetSolver() const": [
+          101
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Declares.h": {
+      "sha256": "e9b2d93c5caeaef7570ea08cc1e19473b047236d758135f2f8c9924ff823003e",
+      "lines": {
+        "typedef FPBDRigidsSolver FPhysicsSolver;": [
+          10
+        ]
+      }
+    }
+  },
+  "scope": "GT query mirror source material value receipt only, not active pair permission or effective PT material. No solver mutation or transfer."
+}

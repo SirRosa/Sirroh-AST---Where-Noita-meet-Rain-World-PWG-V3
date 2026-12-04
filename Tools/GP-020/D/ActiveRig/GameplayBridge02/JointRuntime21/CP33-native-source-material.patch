@@ -1,0 +1,164 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index 61735572d3a08ad9b3671664b74a4a556a041655..0eb48f60a775ffee685e9d31ff1ad24e7be3b1c0 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -27,6 +27,8 @@
+ #include "Chaos/Box.h"
+ #include "Chaos/ImplicitObjectTransformed.h"
+ #include "Chaos/ShapeInstance.h"
++#include "Chaos/PhysicalMaterials.h"
++#include "Chaos/Defines.h"
+ #include "Chaos/Collision/CollisionFilter.h"
+ #include "Chaos/CollisionFilterData.h"
+ #include "PhysicsEngine/ConstraintInstance.h"
+@@ -107,6 +109,44 @@
+ // World-X/Z aligned reference axes at this capture: local offsets are relative
+ // to the actual measured COM, before any 2D motion. A future owner must choose
+ // the exact realization and verify material/effective pair/limit contracts.
++// Source-side material value receipt from the actual shape handle's GT
++// query mirror, not a proof of the prospective PT effective material.
++// Never persist the native pointer or silently use fallback defaults.
++struct FXZSourceMaterial{
++    uint32 PackedHandle=0;
++    double Friction=0,StaticFriction=0,Restitution=0,Density=0;
++    double LinearDrag=0,AngularDrag=0,BaseImpulse=0,SoftThickness=0;
++    int32 FrictionMode=INDEX_NONE,RestitutionMode=INDEX_NONE,SoftMode=INDEX_NONE;
++};
++inline TOptional<FXZSourceMaterial> ReadSourceMaterial(const FPhysicsShapeHandle& Shape,
++                      const Chaos::FPBDRigidsSolver& Solver,FString& Gap){
++    auto Fail=[&](const TCHAR* Why)->TOptional<FXZSourceMaterial>{Gap=Why;return {};};
++    if(!IsInGameThread()||!Shape.IsValid())return Fail(TEXT("SOURCE_MATERIAL_WRONG_CONTEXT"));
++    const auto& Handles=Shape.Shape->GetMaterials();
++    if(Handles.Num()!=1||!Shape.Shape->GetMaterialMasks().IsEmpty()||
++       !Shape.Shape->GetMaterialMaskMaps().IsEmpty()||!Shape.Shape->GetMaterialMaskMapMaterials().IsEmpty())
++        return Fail(TEXT("SOURCE_MATERIAL_AMBIGUOUS_OR_MASKED"));
++    const auto& H=Handles[0].InnerHandle;
++    if(!H.IsValid())return Fail(TEXT("SOURCE_MATERIAL_HANDLE_INVALID"));
++    // Same solver query mirror used by UE's GetMaterialFromInternalFaceIndex.
++    const auto* M=Solver.GetQueryMaterials_External().Get(H);
++    if(!M)return Fail(TEXT("SOURCE_MATERIAL_QUERY_MIRROR_MISSING"));
++    using E=Chaos::FChaosPhysicsMaterial::ECombineMode;
++    auto Known=[](E Mode){return Mode==E::Avg||Mode==E::Min||Mode==E::Multiply||Mode==E::Max;};
++    using S=Chaos::EChaosPhysicsMaterialSoftCollisionMode;
++    if(!Known(M->FrictionCombineMode)||!Known(M->RestitutionCombineMode)||
++       (M->SoftCollisionMode!=S::None&&M->SoftCollisionMode!=S::RelativeThickness&&M->SoftCollisionMode!=S::AbsoluteThickness))
++        return Fail(TEXT("SOURCE_MATERIAL_UNKNOWN_MODE"));
++    for(double V:{double(M->Friction),double(M->StaticFriction),double(M->Restitution),double(M->Density),
++                  double(M->LinearEtherDrag),double(M->AngularEtherDrag),double(M->BaseFrictionImpulse),double(M->SoftCollisionThickness)})
++        if(!FMath::IsFinite(V)||V<0)return Fail(TEXT("SOURCE_MATERIAL_INVALID_VALUE"));
++    FXZSourceMaterial R;R.PackedHandle=H.AsUint();
++    R.Friction=M->Friction;R.StaticFriction=M->StaticFriction;R.Restitution=M->Restitution;R.Density=M->Density;
++    R.LinearDrag=M->LinearEtherDrag;R.AngularDrag=M->AngularEtherDrag;R.BaseImpulse=M->BaseFrictionImpulse;
++    R.SoftThickness=M->SoftCollisionThickness;R.FrictionMode=int32(M->FrictionCombineMode);
++    R.RestitutionMode=int32(M->RestitutionCombineMode);R.SoftMode=int32(M->SoftCollisionMode);
++    Gap=TEXT("SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY");return R;
++}
+ struct FXZShape{
+     int32 NativeIndex=INDEX_NONE,LeafType=INDEX_NONE;
+     TArray<FTransform> Wrappers; // outer -> inner, rigid only
+@@ -115,6 +155,7 @@
+     Chaos::Filter::FShapeFilterData Filter;
+     bool bSimulation=false,bQuery=false,bProbe=false,bNativeSimEligible=false;
+     int32 MaterialCount=0;
++    TOptional<FXZSourceMaterial> SourceMaterial;FString MaterialGap=TEXT("SOURCE_MATERIAL_NOT_READ");
+ };
+ struct FXZBody{
+     FName Bone;int32 AssetIndex=INDEX_NONE;
+@@ -188,7 +229,7 @@
+ // PhysicsInterface::GetLocalTransform returns the outer wrapper itself;
+ // applying it again would double-transform the shape.
+ inline bool ReadShapeXZ(const FPhysicsShapeHandle& Shape,const FTransform& BodyWorld,
+-                        const FTransform& MassWorld,FXZShape& Out,FString& Gap){
++                        const FTransform& MassWorld,const Chaos::FPBDRigidsSolver& Solver,FXZShape& Out,FString& Gap){
+     auto Fail=[&](const TCHAR* Why){Gap=Why;return false;};
+     if(!Shape.IsValid()||!Rigid(BodyWorld)||!Rigid(MassWorld))
+         return Fail(TEXT("XZ_SHAPE_OR_BODY_FRAME"));
+@@ -247,6 +288,7 @@
+     if(bBox){if(!BoxCoreHull(Out.CoreCm))return Fail(TEXT("XZ_BOX_PROJECTED_CORE_DEGENERATE"));}
+     else if(Out.CoreCm.Num()==2&&Out.CoreCm[0]==Out.CoreCm[1])Out.CoreCm.SetNum(1);
+     Out.bNativeSimEligible=Chaos::DoCollide(Leaf->GetType(),Shape.Shape);
++    Out.SourceMaterial=ReadSourceMaterial(Shape,Solver,Out.MaterialGap);
+     return true;
+ }
+ 
+@@ -276,6 +318,8 @@
+     d32::p3::RigD32PolicySnapshot Domain;
+     TArray<FXZInternalRule> Internal;
+     int32 InternalSuppressed=0,InternalPending=0,EnvironmentSuppressed=0,EnvironmentPending=0;
++    int32 SourceMaterialsRead=0,SourceMaterialShapes=0;
++    FString FirstSourceMaterialGap;
+ };
+ 
+ struct FPrepared{
+@@ -418,6 +462,14 @@
+     auto Readback=d32::p3::RigPolicyBoundary::read(Solver,P.Capsule);
+     if(!Readback)return Fail(TEXT("XZ_POLICY_D32_BOUNDARY_OR_RECORD_CLOSURE"));
+     FXZPolicyDraft Result;Result.Descriptor=D;Result.Domain=MoveTemp(*Readback);
++    // The value-owned descriptor now carries real material source values.
++    // Unknown source material stays explicitly unresolved, not zero/default.
++    for(const auto& Body:D.Bodies)for(const auto& S:Body.Shapes){
++        ++Result.SourceMaterialShapes;
++        if(S.SourceMaterial.IsSet())++Result.SourceMaterialsRead;
++        else if(Result.FirstSourceMaterialGap.IsEmpty())
++            Result.FirstSourceMaterialGap=FString::Printf(TEXT("XZ_MATERIAL_%s_SHAPE_%d:%s"),*Body.Bone.ToString(),S.NativeIndex,*S.MaterialGap);
++    }
+     using namespace d32::p3;
+     auto Shape=[&](int32 BodyID,int32 ShapeID)->const FXZShape*{
+         if(!D.Bodies.IsValidIndex(BodyID)||D.Bodies[BodyID].AssetIndex!=BodyID)return nullptr;
+@@ -465,7 +517,11 @@
+     // Readback of existing D32 materials/joint suppression is authoritative
+     // for the existing bodies only. No material assignment or hinge limits
+     // are derivable for a new rig from those values.
+-    Gap=TEXT("XZ_POLICY_ACTIVE_MAPPING_MATERIAL_JOINT_LIMITS_AND_EFFECTIVE_PAIR_RECEIPT_REQUIRED");
++    // Even complete GT source material values do not prove the actual PT
++    // per-particle override, contact mixing, or prospective D32 policy.
++    Gap=Result.FirstSourceMaterialGap.IsEmpty()?
++        TEXT("XZ_POLICY_EFFECTIVE_PAIR_MATERIAL_MAPPING_AND_JOINT_LIMITS_REQUIRED"):
++        Result.FirstSourceMaterialGap;
+     return MoveTemp(Result);
+ }
+ 
+@@ -696,7 +752,7 @@
+                 // Retain original diagnostic rows even if the new candidate
+                 // is refused. Exact shape access only inside this scene read.
+                 G.NativeIndex=Shape.Shape->GetShapeIndex();FXZShape X;
+-                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,X,G.ProjectionGap))
++                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,*NativeSolver,X,G.ProjectionGap))
+                     G.Projected=MoveTemp(X);
+                 R.Shapes.Add(MoveTemp(G));
+             }
+@@ -756,9 +812,10 @@
+     UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu epoch=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
+         P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
+     const auto* Policy=P.PolicyDraft.IsSet()?&P.PolicyDraft.GetValue():nullptr;
+-    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d admission=0 gap=%s"),
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d admission=0 gap=%s"),
+         Frame,Rev,int32(Policy!=nullptr),Policy?Policy->InternalSuppressed:0,Policy?Policy->InternalPending:0,
+-        Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,*P.PolicyGap);
++        Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,
++        Policy?Policy->SourceMaterialsRead:0,Policy?Policy->SourceMaterialShapes:0,*P.PolicyGap);
+     if(P.bCapsuleObserved)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_CAP native_frame=%d app_frame=%llu key=%llu mass_kg=%.9g x_cm=%.9g z_cm=%.9g vx_cm_s=%.9g vz_cm_s=%.9g support=%llu normal_impulse_ns=%.9g"),
+         P.NativeFrame,Frame,(unsigned long long)P.Capsule.capsule.id,P.Capsule.mass,P.CapsulePose.p.x,P.CapsulePose.p.z,
+         P.CapsulePose.v.x,P.CapsulePose.v.z,(unsigned long long)P.CapsuleSupport.support.id,P.CapsuleSupport.normalImpulse);
+@@ -768,15 +825,18 @@
+             *B.MassLocal.ToString(),*B.Velocity.ToString(),*B.Omega.ToString(),*B.PrincipalInertia.ToString(),B.Shapes.Num());
+         for(int32 I=0;I<B.Shapes.Num();++I){const auto& G=B.Shapes[I];
+             const auto* X=G.Projected.IsSet()?&G.Projected.GetValue():nullptr;
+-            FString Core;
++            FString Core,Material;
++            const auto* M=X&&X->SourceMaterial.IsSet()?&X->SourceMaterial.GetValue():nullptr;
++            if(M)Material=FString::Printf(TEXT("handle=%u;friction=%.17g;static_friction=%.17g;restitution=%.17g;density=%.17g;linear_drag=%.17g;angular_drag=%.17g;base_impulse=%.17g;soft_thickness=%.17g;friction_mode=%d;restitution_mode=%d;soft_mode=%d"),
++                M->PackedHandle,M->Friction,M->StaticFriction,M->Restitution,M->Density,M->LinearDrag,M->AngularDrag,M->BaseImpulse,M->SoftThickness,M->FrictionMode,M->RestitutionMode,M->SoftMode);
+             if(X)for(const auto& V:X->CoreCm){
+                 if(!Core.IsEmpty())Core+=TEXT(";");
+                 Core+=FString::Printf(TEXT("%.17g,%.17g"),V.X,V.Y);
+             }
+-            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_SHAPE native_frame=%d app_frame=%llu bone=%s index=%d type=%d implicit=%d wrapper=%s raw_min=%s raw_max=%s simulation=%d query=%d filter_valid=%d sim_filter_valid=%d channel=%d block=%016llx overlap=%016llx projected=%d native_index=%d leaf=%d core_cm={%s} radius_cm=%.17g material_count=%d gap=%s"),
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_SHAPE native_frame=%d app_frame=%llu bone=%s index=%d type=%d implicit=%d wrapper=%s raw_min=%s raw_max=%s simulation=%d query=%d filter_valid=%d sim_filter_valid=%d channel=%d block=%016llx overlap=%016llx projected=%d native_index=%d leaf=%d core_cm={%s} radius_cm=%.17g material_count=%d source_material={%s} source_material_gap=%s gap=%s"),
+                 P.NativeFrame,Frame,*B.Bone.ToString(),I,G.Type,G.ImplicitType,*G.WrapperLocal.ToString(),*G.Min.ToString(),*G.Max.ToString(),
+                 int32(G.bSimulation),int32(G.bQuery),int32(G.bFilterValid),int32(G.bSimFilterValid),G.Channel,(unsigned long long)G.BlockMask,(unsigned long long)G.OverlapMask,
+-                int32(X!=nullptr),G.NativeIndex,X?X->LeafType:INDEX_NONE,*Core,X?X->RadiusCm:0.0,X?X->MaterialCount:INDEX_NONE,*G.ProjectionGap);}
++                int32(X!=nullptr),G.NativeIndex,X?X->LeafType:INDEX_NONE,*Core,X?X->RadiusCm:0.0,X?X->MaterialCount:INDEX_NONE,*Material,X?*X->MaterialGap:TEXT("SOURCE_MATERIAL_NOT_READ"),*G.ProjectionGap);}
+     }
+     for(const auto& J:P.Joints){
+         const auto SA=J.NativeA.GetScale3D(),SB=J.NativeB.GetScale3D();
