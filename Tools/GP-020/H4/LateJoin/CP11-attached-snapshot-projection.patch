@@ -1,0 +1,113 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -8,10 +8,79 @@
+ #include "J3TransferWindow32.h"
+ #include "WorldField/J3FieldWireA.h"
+ namespace d32::terrain::j3 {
++// Separate trusted owner expectation, NOT decoded from the snapshot or a
++// client's echo. Preserve the originally finalized assembly; the new roster
++// cannot change its app keys. A future adapter must bind these pins to the
++// independently observed owner channel before reading the transfer.
++class AttachedJoinSnapshot final {
++    AttachedAdmission assembly_;
++    j::ActivationId activation_;
++    AdmissionProjection projection_;
++    Roster roster_;
++    TransferId id_;
++    uint64_t frame_,revision_,high_;
++    int64_t origin_;
++    AttachedJoinSnapshot(const AttachedAdmission& a,const j::ActivationId& act,
++            const AdmissionProjection& projection,const Roster& roster,const TransferId& id,
++            uint64_t frame,uint64_t revision,uint64_t high,int64_t origin):
++        assembly_(a),activation_(act),projection_(projection),roster_(roster),id_(id),
++        frame_(frame),revision_(revision),high_(high),origin_(origin){}
++    friend class JoinTransfer;
++    std::optional<wire::Packet> readCutover(const TransferId& id,const j::BoundLease& bound,
++                                             std::span<const uint8_t> receipt)const{
++        try{
++            if(id!=id_||!bound||!(bound->id==activation_)||
++               receipt.size()<wire::HeaderBytes||receipt.size()>CutoverReceiptMax)return {};
++            auto closure=GeometryClosure::deriveVerified(bound);
++            auto packet=wire::decode(receipt,wire::Profile::Attached);
++            if(!closure||!packet||!npSeedFits(packet->seed,1)||
++               packet->seed.frame!=frame_||packet->seed.revision!=revision_||
++               packet->seed.high!=high_||packet->seed.nativeOrigin!=origin_||
++               !assembly_.descriptor(*packet,roster_,id_.player)||
++               !assembly_.geometry(*packet,*closure))return {};
++            return packet;
++        }catch(...){return {};}
++    }
++public:
++    // Only independent owner/native observations, never packet-derived pins.
++    static std::optional<AttachedJoinSnapshot> pin(const AttachedAdmission& original,
++            const j::BoundLease& bound,const AdmissionProjection& projection,const Roster& roster,
++            const TransferId& id,uint64_t frame,uint64_t revision,uint64_t high,int64_t origin){
++        try{
++            const auto actual=projectAdmission({roster[0].player,roster[0].generation,roster[0].capsule},
++                {roster[1].player,roster[1].generation,roster[1].capsule},ActorAdmissionStage::Dormant);
++            if(!actual||*actual!=projection||!bound||!GeometryClosure::deriveVerified(bound)||
++               !id.valid()||id.serial!=1||id.transaction!=1||!frame||!revision||revision>ProjectionIdMax||
++               !npFrameFits(origin,frame,1)||high!=roster[1].capsule.id||high<=roster[0].capsule.id)return {};
++            const auto& c=bound->id.content;
++            if(id.world!=c.request.world||id.fieldEpoch!=c.request.fieldEpoch||id.domainEpoch!=c.request.domainEpoch||
++               id.domainEpoch!=uint64_t(projection.domainEpoch)||id.player!=roster[1].player||
++               id.pawnGeneration!=roster[1].generation||c.nextTx!=id.transaction||
++               original.world!=id.world||original.fieldEpoch!=id.fieldEpoch||original.domainEpoch!=id.domainEpoch||
++               original.origin!=c.origin.revision||!original.fixedContent||*original.fixedContent!=c.digest||
++               !original.binding.generation||!original.binding.anchorFeature.id||
++               original.binding.anchorFeature.epoch!=id.domainEpoch||
++               original.binding.anchorFeature.id>=high)return {};
++            for(auto k:original.group.bodies)if(!k.id||k.epoch!=id.domainEpoch||k.id>=high)return {};
++            for(auto k:original.group.joints)if(!k.id||k.epoch!=id.domainEpoch||k.id>=high)return {};
++            return AttachedJoinSnapshot(original,bound->id,projection,roster,id,frame,revision,high,origin);
++        }catch(...){return {};}
++    }
++    const AdmissionProjection& members()const noexcept{return projection_;}
++    const AttachedAdmission& assembly()const noexcept{return assembly_;}
++    // Receiver-side read after existing canonical field codec has verified
++    // a Snapshot. No world creation, input gate, ACK or installation here.
++    std::optional<wire::Packet> read(const TransferId& id,const pwg::field::a2::J3FieldCodec::Lease& verified,
++                                     std::span<const uint8_t> receipt)const{
++        if(!verified||verified->kind()!=pwg::field::a2::j3wire::Kind::Snapshot)return {};
++        return readCutover(id,verified->bound(),receipt);
++    }
++};
+ enum class JoinPartSend {Sent,Waiting,Rejected};
+ class JoinTransfer final {
+     using Clock=std::chrono::steady_clock;
+     TransferId id_{};
++    std::optional<AttachedJoinSnapshot> attachedSnapshot_;
+     std::vector<uint8_t> payload_,receipt_;
+     pwg::j1::Digest digest_{};
+     uint16_t count_=0;
+@@ -91,6 +160,11 @@
+                 {incoming.player,incoming.generation,incoming.capsule},ActorAdmissionStage::Dormant);
+             if(!projection)return {};
+             const Roster roster{host,incoming};
++            const auto* original=runtime.selectedAttached();
++            if(!original||runtime.support(original->feature,active)!=original->binding.anchorFeature||
++               !w->bindingValid(original->binding.anchorFeature))return {};
++            for(auto k:original->group.bodies)if(!w->bindingValid(k))return {};
++            for(auto k:original->group.joints)if(!w->bindingValid(k))return {};
+             // JointRuntime selects its independent, originally bound assembly
+             // and canonical geometry. Never rederive its anchor from the new key.
+             auto packet=runtime.captureSelected(std::move(registry),incoming.player,roster);
+@@ -98,6 +172,10 @@
+                packet->seed.high!=pending.high||packet->seed.nativeOrigin!=clock.origin())return {};
+             auto offer=prepareProfile(active->bound,*packet,*projection,serial,wire::Profile::Attached);
+             if(!offer)return {};
++            auto pinned=AttachedJoinSnapshot::pin(*original,active->bound,*projection,roster,
++                offer->id_,clock.tick(),pending.revision,pending.high,clock.origin());
++            if(!pinned||!pinned->readCutover(offer->id_,active->bound,offer->receipt_))return {};
++            offer->attachedSnapshot_=std::move(pinned);
+             // Bind the exact prepared bytes to the one pending generation.
+             // No send/ACK or activation; a second preparation cannot replace
+             // this serial, and remote input remains admissionPending.
+@@ -106,6 +184,7 @@
+         }catch(...){return {};}
+     }
+     const TransferId& id()const noexcept{return id_;}
++    const std::optional<AttachedJoinSnapshot>& attachedSnapshot()const noexcept{return attachedSnapshot_;}
+     bool complete()const noexcept{return window_.complete();}
+     // Trusted synchronous emit copies both views before returning; no
+     // reentrant owner calls. Failed emission consumes no credit.
