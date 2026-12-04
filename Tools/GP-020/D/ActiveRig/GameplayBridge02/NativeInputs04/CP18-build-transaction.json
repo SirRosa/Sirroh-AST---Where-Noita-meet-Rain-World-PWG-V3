@@ -1,0 +1,21 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T07:27:52.183344+01:00",
+  "exit": 0,
+  "failure": null,
+  "candidate": {
+    "dllSHA256": "420cc78f746f8059440cdf1ea46ee332ea94ce73875dd471239897887767d4b5",
+    "dllBytes": 2889216,
+    "modulesSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+  },
+  "trees": 12,
+  "source": 97,
+  "protected": 20,
+  "saves": 2,
+  "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": "4c1babd89617857bff138a77c74dfb42451b356af1676c9907127cd7764b780e",
+  "ubtSHA256": "f596c6db4f584e10757846bb8954ea1c38d5f43af8e4439cd7bff9e87b9a5e59",
+  "disposableTreesRetained": "D:\\PWGT\\RIG-COMMON-BUILD-05\\WorkingTrees"
+}
