@@ -1,0 +1,431 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+@@ -236,6 +236,18 @@
+         capsule.stamp.tick=w.frame;capsule.stamp.revision=w.revision;capsule.high=w.high;return true;
+     }
+     const std::array<Key,23>& bodies()const{return links;}
++    // Read the actual aggregate COM and linear momentum of the occupied
++    // rig. The upright UE capsule is a noncolliding presentation carrier,
++    // not a second solver or an invented upright physical limb pose.
++    std::optional<Pose> outputPose()const{
++        if(!occupied||!stable())return {};
++        Receipt R;Vec C{};
++        if(!massState(R,C))return {};
++        auto V=R.momentum*(1/R.mass);
++        Pose P{{float(C.x*100),float(C.z*100)},{float(V.x*100),float(V.z*100)},0,0};
++        if(!finite(P.p)||!finite(P.v))return {};
++        return P;
++    }
+     Receipt enter(const Stamp& expected,bool authority,const RigD32PolicySnapshot& capture,
+         const designedSP::CapsuleInput& cap,const std::array<designedSP::BodyInput,23>& b,
+         const std::array<designedSP::JointInput,22>& j,const std::array<DisabledRigBodyProbe,23>& shapes,
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOutputFrames32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOutputFrames32.h
+new file mode 100644
+--- /dev/null
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOutputFrames32.h
+@@ -0,0 +1,45 @@
++// Value-only sequencing for the SP native output writer. It cannot grant
++// authority or a native lease. One domain advance and one writer per frame.
++#pragma once
++#include <cstdint>
++#include <limits>
++namespace d32::p3 {
++struct DesignedOutputFrames {
++    enum class Phase {Idle,Rig,Recovery,Released};
++    Phase phase=Phase::Idle;
++    int64_t frame=-1,issued=-1,observed=-1;
++    bool request=false;
++    bool held()const noexcept{return phase==Phase::Rig||phase==Phase::Recovery;}
++    bool begin(int64_t f)noexcept{
++        if(phase!=Phase::Idle||f<0||f==std::numeric_limits<int64_t>::max())return false;
++        phase=Phase::Rig;frame=f;return true;
++    }
++    bool canWrite(int64_t f)const noexcept{return held()&&frame==f&&issued<f;}
++    bool wrote(int64_t f,bool recoverRequest)noexcept{
++        if(!canWrite(f))return false;
++        issued=f;request=phase==Phase::Rig&&recoverRequest;return true;
++    }
++    bool canObserve(int64_t next)const noexcept{
++        return held()&&issued==frame&&observed<issued&&issued>=0&&issued<std::numeric_limits<int64_t>::max()&&next==issued+1;
++    }
++    bool observe(int64_t next,bool exactReceipt)noexcept{
++        if(!exactReceipt||!canObserve(next))return false;
++        observed=issued;return true;
++    }
++    bool canAdvance(int64_t f)const noexcept{
++        return phase==Phase::Rig&&observed==frame&&issued==frame&&frame<std::numeric_limits<int64_t>::max()&&f==frame+1;
++    }
++    bool nextRig(int64_t f)noexcept{
++        if(!canAdvance(f))return false;
++        frame=f;request=false;return true;
++    }
++    bool startRecovery(int64_t f)noexcept{
++        if(!canAdvance(f)||!request)return false;
++        phase=Phase::Recovery;frame=f;request=false;return true;
++    }
++    bool release(int64_t f)noexcept{
++        if(phase!=Phase::Recovery||observed!=frame||issued!=frame||frame==std::numeric_limits<int64_t>::max()||f!=frame+1)return false;
++        phase=Phase::Released;request=false;return true;
++    }
++};
++}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -3,6 +3,7 @@
+ #include "Physics2D/GP020D32/Coordinator32.h"
+ #include "Physics2D/GP020D32/Prediction32.h"
+ #include "Physics2D/GP020P3/RigPrepareUE.h"
++#include "Physics2D/GP020P3/RigDesignedOutputFrames32.h"
+ #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
+ #include "Physics2D/GP020Terrain/JointRuntime32.h"
+ #include "Components/SceneComponent.h"
+@@ -234,9 +235,91 @@
+             bOwned=bToRig;return true;
+         }
+     };
+-    // These lifetimes precede Clock/Session/World destruction. There is no
+-    // active lease installation in CP58: the existing writer still owns
+-    // capsule output. Do not introduce a fixture or second solver.
++    // Concrete native SP fence. The common NP model owns the one physics
++    // tick; the original PlanarMode owns the one root/sync write. No manual
++    // writes to NP ring history. A failed later native receipt is terminal.
++    struct FDesignedOutput59 final : FDesignedSPLease58::FOutputFence {
++        d32::Coordinator& Clock;
++        d32::p3::DesignedOutputFrames Frames;
++        FName Mode=NAME_None;
++        bool bOriginalCollision=false;
++        FVector Position=FVector::ZeroVector,Velocity=FVector::ZeroVector;
++        FQuat Rotation=FQuat::Identity;
++        TOptional<FMoverSyncState> Written;
++        explicit FDesignedOutput59(d32::Coordinator& C):Clock(C){}
++        bool Held()const noexcept{return Frames.held();}
++        bool Quiet(const FDesignedSPLease58& L)const noexcept{
++            if(!L.ExactObjects())return false;
++            auto* Scene=L.Pawn->GetWorld()->GetPhysicsScene();auto* S=Scene?Scene->GetSolver():nullptr;
++            return S&&PWGv3RigPrepare02::WitnessQuietSolver27(*S)&&
++                !L.Mover->OnPostMovement.IsBound()&&L.Mover->GetMovementModeName()==Mode;
++        }
++        bool CanTransfer(const FDesignedSPLease58& L,const d32::p3::Stamp& Stamp,bool bToRig)const noexcept override{
++            if(!Quiet(L)||Stamp.tick!=Clock.tick()||Clock.nextNative()<0||
++               L.Controller->IsMoveInputIgnored())return false;
++            if(bToRig)return Frames.phase==d32::p3::DesignedOutputFrames::Phase::Idle&&
++                bOriginalCollision&&L.Pawn->GetActorEnableCollision()&&L.Mover->GetSimBlackboard_Mutable()&&
++                !L.Mover->PersistentSyncStateDataTypes.ContainsByPredicate([](const FMoverDataPersistence& E){
++                    return E.RequiredType==FPWGv3D32SyncState::StaticStruct();});
++            return Owns(L)&&Frames.canAdvance(Clock.nextNative())&&Frames.request;
++        }
++        bool Transfer(const FDesignedSPLease58& L,const d32::p3::Stamp& Stamp,bool bToRig)noexcept override{
++            if(!CanTransfer(L,Stamp,bToRig))return false;
++            if(!bToRig){
++                // Box2D capsule is staged but root/sync has not been
++                // published yet. Hold UE collision and input until ACK.
++                return Frames.startRecovery(Clock.nextNative());
++            }
++            // No simulation step between this and CP57 publication. Only
++            // the actual original pawn's prior collision is disabled.
++            // Reentrant writer sees the held phase, not normal drive.
++            if(!Frames.begin(Clock.nextNative()))return false;
++            L.Pawn->SetActorEnableCollision(false);
++            if(!L.ExactObjects()||L.Pawn->GetActorEnableCollision()){
++                if(L.Pawn.IsValid())L.Pawn->SetActorEnableCollision(bOriginalCollision);
++                Frames={};
++                if(!L.ExactObjects()||L.Pawn->GetActorEnableCollision()!=bOriginalCollision)
++                    FPlatformMisc::RequestExitWithStatus(false,43,TEXT("GP020_RIG_OUTPUT_ROLLBACK"));
++                return false;
++            }
++            return true;
++        }
++        bool Owns(const FDesignedSPLease58& L)const noexcept override{
++            return Held()&&Quiet(L)&&!L.Pawn->GetActorEnableCollision();
++        }
++        bool Match(const FDesignedSPLease58& L,const FMoverSyncState& S)const{
++            if(!Written.IsSet()||!L.ExactObjects()||!S.HasSameContents(Written.GetValue()))return false;
++            const auto* P=S.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++            return P&&S.MovementMode==Mode&&P->GetLocation_WorldSpace().Equals(Position,.1)&&
++                P->GetVelocity_WorldSpace().Equals(Velocity,.1)&&P->GetOrientation_WorldSpace().Equals(Rotation.Rotator(),.1)&&
++                P->GetAngularVelocityDegrees_WorldSpace().IsNearlyZero(.1)&&P->MoveDirectionIntent.IsNearlyZero(.01)&&
++                L.Capsule->GetComponentLocation().Equals(Position,.1)&&L.Capsule->GetComponentRotation().Equals(Rotation.Rotator(),.1)&&
++                L.Capsule->ComponentVelocity.Equals(Velocity,.1);
++        }
++        bool Observe(const FDesignedSPLease58& L,int32 NativeFrame){
++            if(!Owns(L)||!Frames.canObserve(NativeFrame))return false;
++            FMoverSyncState Pending;
++            if(int64(L.Liaison->GetCurrentSimFrame())<int64(NativeFrame)-1||L.Liaison->GetCurrentSimFrame()>NativeFrame||
++               !L.Liaison->ReadPendingSyncState(Pending)||!Match(L,Pending))return false;
++            return Frames.observe(NativeFrame,true);
++        }
++        bool Release(const FDesignedSPLease58& L,int32 NativeFrame){
++            if(!Owns(L)||L.bOwned||Frames.phase!=d32::p3::DesignedOutputFrames::Phase::Recovery||
++               Frames.observed!=Frames.frame||int64(NativeFrame)!=Frames.frame+1)return false;
++            // Keep the output fence closed while restoring collision. The
++            // normal GenerateMove/Resolve path resumes only after readback.
++            L.Pawn->SetActorEnableCollision(bOriginalCollision);
++            if(!L.ExactObjects()||L.Pawn->GetActorEnableCollision()!=bOriginalCollision||
++               L.Controller->IsMoveInputIgnored()){
++                if(L.Pawn.IsValid())L.Pawn->SetActorEnableCollision(false);
++                return false;
++            }
++            return Frames.release(NativeFrame);
++        }
++    };
++    // These lifetimes precede Clock/Session/World destruction.
++    std::unique_ptr<FDesignedOutput59> DesignedOutput59;
++
+     struct FDesignedSPTerrain58 final : d32::p3::TerrainClearance {
+         std::vector<d32::Key> Keys;
+         explicit FDesignedSPTerrain58(const std::vector<d32::Key>& K):Keys(K){}
+@@ -1996,7 +2079,7 @@
+         // Never submit input or publish a different seed during the hold.
+         if(FrozenResetSeeds.IsSet())return false;
+         // An occupied designed rig must never fall back to capsule input.
+-        if(DesignedOwner58&&DesignedOwner58->active())return false;
++        if(DesignedOutput59&&DesignedOutput59->Held())return false;
+         auto* Pn=Cast<APawn>(M.GetOwner());auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+         const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         const int32 F=Params.TimeStep.ServerFrame;
+@@ -2195,6 +2278,12 @@
+             if(bTerrain){const auto Route=d32::p3::designTerrainRoute(Input.GetValue().Domain,Terrain);
+                 bRoute=bool(Route);bRecode=Route&&Route->recoded;}
+         }
++        auto Writer=std::make_unique<FDesignedOutput59>(*Clock);
++        if(L->bNativeReceipt&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDesignedSP59"))){
++            Writer->Mode=L->Mover->GetMovementModeName();Writer->bOriginalCollision=L->Pawn->GetActorEnableCollision();
++            L->Output=Writer.get();
++            L->Gap=TEXT("DESIGNED_UE_OUTPUT_BOUND");
++        }
+         const bool bGranted=L->prepare(Prepared.Capsule.stamp,V.Key,true);
+         UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP58_OWNER native_frame=%d app_frame=%llu native_receipt=%d input=%d terrain=%d/%d route=%d recode=%d lease=%d gap=%s owner_changed=0 admission=0"),
+             NativeFrame,(unsigned long long)Session->tick(),int32(L->bNativeReceipt),int32(Input.IsSet()),TerrainCount,int32(Terrain.size()),
+@@ -2203,7 +2292,8 @@
+         // missing. In particular don't confirm history or relabel an old
+         // Mover output as a rig output just to pass CP57's entry gate.
+         if(!bGranted||!bRoute||!Input.IsSet()){
+-            DesignedLease58=std::move(L);return true;
++            // The unacquired writer dies here; never retain its pointer.
++            L->Output=nullptr;DesignedLease58=std::move(L);return true;
+         }
+         // Real CP57 entry wiring, guarded by the unbound native output
+         // fence. No confirmation watermark is advanced by this bridge.
+@@ -2213,25 +2303,128 @@
+         UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP58_ENTRY committed=%d restored=%d fatal=%d gap=%s"),
+             int32(R.committed),int32(R.restored),int32(R.fatal),UTF8_TO_TCHAR(R.gap));
+         if(R.fatal)return false;
+-        if(R.committed){DesignedLease58=std::move(L);DesignedTerrain58=std::move(Provider);DesignedOwner58=std::move(Candidate);}
++        if(R.committed){
++            DesignedOutput59=std::move(Writer);DesignedLease58=std::move(L);
++            DesignedTerrain58=std::move(Provider);DesignedOwner58=std::move(Candidate);
++        }
+         return true;
+     }
+-    // Separate dispatch before AdmitReadyPlayers and the ordinary mode/
+-    // input gate. Until the real output fence is installed, no live
+-    // DesignedOwner58 can be created or stepped.
++    bool DesignedOutputHeld59(const UMoverComponent& M)const{
++        return DesignedOutput59&&DesignedOutput59->Held()&&DesignedLease58&&
++            DesignedLease58->Mover.Get()==&M&&M.GetWorld()->GetNetMode()==NM_Standalone;
++    }
+     bool StepDesignedSP58(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+-        if(!DesignedSP58Requested(GS)||!DesignedOwner58||!DesignedOwner58->active()||
+-           !DesignedLease58||!DesignedLease58->OwnsActive())return false;
+-        // The CP57 same-world step is the only allowed solver advance.
++        using Phase=d32::p3::DesignedOutputFrames::Phase;
++        if(!DesignedSP58Requested(GS)||!DesignedOwner58||!DesignedLease58||!DesignedOutput59||
++           !DesignedOutput59->Owns(*DesignedLease58)||!Clock->healthy()||int64_t(NativeFrame)!=Clock->nextNative())return false;
++        auto& W=*DesignedOutput59;auto& L=*DesignedLease58;
++        const bool bFirst=W.Frames.issued<0;
++        if(!bFirst){
++            if(!W.Observe(L,NativeFrame))return false;
++            if(W.Frames.phase==Phase::Recovery){
++                if(DesignedOwner58->active()||!W.Release(L,NativeFrame))return false;
++                UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP59_RECOVERY_ACK native=%d app_frame=%llu collision_restored=1 input_released=1"),
++                    NativeFrame,(unsigned long long)Session->tick());
++                return false; // caller re-enters ordinary branch in this same frame
++            }
++        }
++        if(!DesignedOwner58->active()||!L.OwnsActive())return false;
+         std::vector<d32::Event> Events;
++        if(!bFirst&&W.Frames.request){
++            const auto R=DesignedOwner58->recover(DesignedOwner58->current(),true,Events);
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP59_RECOVERY native=%d committed=%d restored=%d fatal=%d gap=%s"),
++                NativeFrame,int32(R.committed),int32(R.restored),int32(R.fatal),UTF8_TO_TCHAR(R.gap));
++            if(R.fatal)return false;
++            if(R.committed){
++                // Real recovered capsule, still no native Mover input.
++                // Consume the same current NP frame with one neutral
++                // coordinator step before publishing its actual result.
++                if(W.Frames.phase!=Phase::Recovery||W.Frames.frame!=NativeFrame||DesignedOwner58->active()||
++                   !Clock->advance(NativeFrame,Events))return false;
++                auto& V=Pawns[0];V.LastApplied={V.Key,0,0,false};V.Input=V.LastApplied;
++                V.LastUsedNativeFrame=NativeFrame;V.bMissing=true;V.LastCommandFrame=0;
++                return true;
++            }
++        }
++        if(bFirst){if(W.Frames.frame!=NativeFrame)return false;}
++        else if(!W.Frames.nextRig(NativeFrame))return false;
+         return DesignedOwner58->advance(DesignedOwner58->current(),NativeFrame,true,Events);
++    }
++    // Actual native writer, called from the original installed PlanarMode.
++    // No original GenerateMove, no capsule Resolve, no alternative solver.
++    bool PublishDesignedOutput59(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,
++                                 double MinGroundNormal,bool bWalking,FName WalkMode,FName AirMode){
++        using Phase=d32::p3::DesignedOutputFrames::Phase;
++        if(!DesignedOutputHeld59(M)||!DesignedOutput59->Owns(*DesignedLease58)||
++           !Clock->healthy()||Params.TimeStep.bIsResimulating||Params.TimeStep.StepMs!=16.)return false;
++        auto& W=*DesignedOutput59;auto& L=*DesignedLease58;
++        const int32 F=Params.TimeStep.ServerFrame;
++        if(!W.Frames.canWrite(F)||int64_t(F)+1!=Clock->nextNative()||Pawns.Num()!=1||
++           Params.MovingComps.UpdatedComponent.Get()!=L.Capsule.Get()||
++           Params.StartState.SyncState.MovementMode!=W.Mode)return false;
++        const auto* Start=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        if(!Start||!Start->GetLocation_WorldSpace().Equals(L.Capsule->GetComponentLocation(),.1)||
++           !Start->GetOrientation_WorldSpace().Equals(L.Capsule->GetComponentRotation(),.1)||
++           !L.Capsule->GetUpVector().Equals(FVector::UpVector,.001))return false;
++        if(W.Written.IsSet()&&!W.Match(L,Params.StartState.SyncState))return false;
++        const bool bRecovery=W.Frames.phase==Phase::Recovery;
++        std::optional<d32::Pose> Pose;
++        if(bRecovery){
++            if(DesignedOwner58->active()||L.bOwned||Session->members().size()!=1||
++               Session->members().front()!=L.Key||!Solver->bindingValid(L.Key)||
++               !b2Body_IsEnabled(Solver->nativeBody(L.Key)))return false;
++            Pose=Solver->pose(L.Key);
++        }else Pose=DesignedOwner58->outputPose();
++        if(!Pose||!d32::finite(Pose->p)||!d32::finite(Pose->v)||Pose->angle!=0||Pose->omega!=0)return false;
++        A::FResolvedTick R;R.Start=A::ToPlane(Start->GetLocation_WorldSpace());R.Move.valid=true;
++        R.Move.center={Pose->p.x,Pose->p.z};R.Move.velocity={Pose->v.x,Pose->v.z};R.Move.displacement=R.Move.center-R.Start;
++        R.TargetRotation=Start->GetOrientation_WorldSpace().Quaternion();R.AngularVelocity=FVector::ZeroVector;
++        R.Revision=int32(Session->rev());R.Substeps=4;R.bReady=true;
++        // Rig root is its measured aggregate COM carrier. While occupied
++        // there is deliberately no capsule support claim or mode transition.
++        // On recovery, use actual recovered capsule support.
++        if(bRecovery){const auto G=Solver->ground(L.Key);
++            if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Session->rev())};
++                R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
++        }
++        auto& V=Pawns[0];
++        FPWGv3D32SyncState Seed;
++        if(bRecovery&&!MakeSeed(V,Seed))return false; // real capsule only, never fake rig seed
++        // Preserve the actual start sync/aux, then exactly one native root write.
++        Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
++        if(!A::Commit(M,Params,Out,R,bWalking,WalkMode,AirMode))return false;
++        auto& Collection=Out.SyncState.SyncStateCollection;
++        Collection.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
++        if(bRecovery)Collection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=Seed;
++        else{
++            const bool Had=Collection.FindDataByType<FPWGv3D32SyncState>()!=nullptr;
++            const bool Removed=Collection.RemoveDataByType(FPWGv3D32SyncState::StaticStruct());
++            if((Had&&!Removed)||Collection.FindDataByType<FPWGv3D32SyncState>())return false;
++        }
++        // Keep the actual installed synchronous mode until ACK. Its normal
++        // ground/air transitions resume after the fence releases.
++        Out.MovementEndState.NextModeName=W.Mode;Out.MovementEndState.RemainingMs=0;
++        Out.SyncState.MovementMode=W.Mode;
++        W.Position=Vector32(Pose->p);W.Velocity=Vector32(Pose->v);W.Rotation=R.TargetRotation;
++        W.Written=Out.SyncState;
++        if(!W.Match(L,Out.SyncState))return false;
++        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
++        if(!W.Frames.wrote(F,!bRecovery&&Cmd&&Cmd->bIsJumpJustPressed))return false;
++        V.LastNativeFrame=F;V.CommittedFrame=int32(Session->tick());V.CommittedPosition=W.Position;
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP59_OUTPUT native=%d app_frame=%llu recovery=%d x=%.6f z=%.6f vx=%.6f vz=%.6f input_held=1 writes=1"),
++            F,(unsigned long long)Session->tick(),int32(bRecovery),W.Position.X,W.Position.Z,W.Velocity.X,W.Velocity.Z);
++        return true;
+     }
+     // Called by the independent authority-only NP model, before any Mover
+     // model at the same fixed output frame. Actor Tick never advances physics.
+     bool StepDomain(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         // A prepared pair is not an armed continuation of the native clock.
+         if(FrozenResetSeeds.IsSet())return false;
+-        if(DesignedOwner58&&DesignedOwner58->active())return StepDesignedSP58(GS,NativeFrame);
++        if(DesignedOutput59&&DesignedOutput59->Held()){
++            const bool Ok=StepDesignedSP58(GS,NativeFrame);
++            if(DesignedOutput59->Held())return Ok;
++            if(Ok)return false; // a release ACK cannot have stepped the clock
++        }
+         using Phase=d32::terrain::j3::MembershipPhase;
+         // No skipped/catch-up ticks: either cleanup is proven at the very next
+         // native frame, or the original domain is terminally closed.
+@@ -2433,7 +2626,12 @@
+             for(auto& Pair:PairSamples)if(Pair.a==Key||Pair.b==Key){S.Contacts+=Pair.contact.points;S.Impulse+=Pair.contact.impulse;S.MinSeparation=FMath::Min(S.MinSeparation,Pair.contact.minSepCm*.01f);if(Pair.b==Key)S.PeakSpeedCm=FMath::Max(S.PeakSpeedCm,Pair.peakSpeedB);}
+         };
+         for(auto& V:Objects){FPWGv3DynamicSample S;Fill(V.Key,S);S.HalfX=V.HX;S.HalfZ=V.HZ;S.bBall=V.bBall;Samples.Add(S);}
+-        for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
++        for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);
++            if(DesignedOwner58&&DesignedOwner58->active()){
++                const auto P=DesignedOwner58->outputPose();if(!P)throw std::runtime_error("designed output pose");
++                S.Position=Vector32(P->p);S.Velocity=Vector32(P->v);S.Angle=P->angle;S.AngularVelocity=P->omega;
++            }
++            S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
+         Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
+     }
+     // Conditional factory. The parent asset hook is NOT currently available/proven.
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -111,6 +111,10 @@
+     bool IsReference() const{return bReference;}
+     bool IsActive() const{return bActive;}
+     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
++    // SP-only designed native output; true means ordinary writer must not run.
++    bool IsDesignedRigOutputHeld(UMoverComponent& M)const;
++    bool PublishDesignedRigOutput(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,
++                                  double MinGroundNormal,bool bWalking,FName WalkMode,FName AirMode);
+     bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal);
+     static EPWGv3D32PredictResult PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+     void Observe(FJsonObject& State) const;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -1363,6 +1363,23 @@
+     return false;
+ #endif
+ }
++bool APWGv3DynamicPlayground::IsDesignedRigOutputHeld(UMoverComponent& M)const{
++#if PWGV3_WITH_BOX2D32
++    return bActive&&Physics&&HasAuthority()&&GetNetMode()==NM_Standalone&&Physics->DesignedOutputHeld59(M);
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::PublishDesignedRigOutput(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,
++    double MinGroundNormal,bool bWalking,FName WalkMode,FName AirMode){
++#if PWGV3_WITH_BOX2D32
++    if(!IsInGameThread()||!IsDesignedRigOutputHeld(M))return false;
++    try{return Physics->PublishDesignedOutput59(M,Params,Out,MinGroundNormal,bWalking,WalkMode,AirMode);}
++    catch(...){return false;}
++#else
++    return false;
++#endif
++}
+ bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal){
+     HostOnlyLocal=false;
+     if(J3ResetBlocked())return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -507,6 +507,10 @@
+ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
+     if(!Original)return;
+ #if PWGV3_WITH_BOX2D32
++    if(auto* M=GetMoverComponent();M&&M->GetWorld()->GetNetMode()==NM_Standalone)
++        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigOutputHeld(*M)){
++            Out=FProposedMove{};return; // suppress only this acquired old drive
++        }
+     if(auto* M=GetMoverComponent())D32ResetProbe(TEXT("generate_enter"),*M,&Start.SyncState,Time.ServerFrame,Time.bIsResimulating);
+ #endif
+     const auto* Support=Start.SyncState.SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
+@@ -531,6 +535,14 @@
+     if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
+     const auto* Settings=M->FindSharedSettings<UCommonLegacyMovementSettings>();
+     if(!Settings){Deny(TEXT("missing_native_settings"));return;}
++#if PWGV3_WITH_BOX2D32
++    if(M->GetWorld()->GetNetMode()==NM_Standalone)
++        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigOutputHeld(*M)){
++            if(!W->PublishDesignedRigOutput(*M,Params,Out,Settings->MaxWalkSlopeCosine,bWalking,
++                   Settings->GroundMovementModeName,Settings->AirMovementModeName))Deny(TEXT("designed_rig_native_output_failed"));
++            return; // never fall through to ordinary Resolve/A::Commit
++        }
++#endif
+     const auto* Backend=SelectBackend();
+     if(!Backend){Deny(TEXT("candidate_missing_or_ambiguous"));return;}
+     FPWGv3PlanarSyncState Clock;
