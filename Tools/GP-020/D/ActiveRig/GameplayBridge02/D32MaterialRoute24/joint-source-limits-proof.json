@@ -1,0 +1,142 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "beforeSHA256": "596fd17a2e15c61f77304aa5d3ec9489b78aeedd30075209576c0a6ff6dfed1b",
+  "beforeBlob": "dddef8beae8ca1cee22ce238229c66f2e6bcbb75",
+  "afterSHA256": "abc39c3d75bb3c61e95e7a6e58b1a729fa93cba89fa2e147808f2f701f991045",
+  "afterBlob": "88e5291704df4ba5c72048d3f331bded27a5c6f0",
+  "patchSHA256": "e9a3b2512a775d371a30181736b066a6c807daa07aa259a9fbca49260c82ae82",
+  "patchBlob": "ace4737745a80423895314e4107da3b4342c5ce6",
+  "patchBytes": 19002,
+  "postimageBytes": 81820,
+  "buildOnlyReceipt": {
+    "transactionSHA256": "d81ea0ec97bb96f38d877b838b210abed286225f0a1ee81ad015965faadef7f8",
+    "candidateSHA256": "79ae316a3f31fefd89b98c1bf7e2801a9900ebf2b8458ba1c25e63974581e3c6",
+    "state": "RESTORED_SLOT_RELEASED",
+    "runtime": {
+      "status": "NOT_RUN_PLAN_ONLY",
+      "F9": 0,
+      "exit": null
+    }
+  },
+  "sourcePins": {
+    "Experimental/Chaos/Public/Chaos/PBDJointConstraintData.h": {
+      "sha256": "ab7967c3af55cc78a1973c2230acc127f06923767eb59239d2dcf640739dc332",
+      "lines": {
+        "const FPBDJointSettings& GetJointSettings()const { return JointSettings.Read(); }": [
+          47
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/PBDJointConstraintTypes.h": {
+      "sha256": "3ffb0f5c89c1a3e2d6976b80bd208b0348da6b4de8ef94eb2f1a10be1f8ec4da",
+      "lines": {
+        "enum class EJointMotionType": [
+          22
+        ],
+        "enum class EJointAngularConstraintIndex": [
+          47
+        ],
+        "TVector<EJointMotionType, 3> LinearMotionTypes;": [
+          159
+        ],
+        "TVector<EJointMotionType, 3> AngularMotionTypes;": [
+          163
+        ],
+        "static inline const FVec3 TwistAxis()": [
+          63
+        ],
+        "bool bSoftTwistLimitsEnabled;": [
+          168
+        ],
+        "bool bAngularSLerpPositionDriveEnabled;": [
+          199
+        ],
+        "FReal ContactTransferScale;": [
+          219
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/Joint/JointSolverConstraints.cpp": {
+      "sha256": "d3182a0a7acb798b8076dbb3b2969a578a5801c7575dc2074e5bec2b9f339c81",
+      "lines": {
+        "EJointMotionType TwistMotion = JointSettings.AngularMotionTypes[(int32)EJointAngularConstraintIndex::Twist];": [
+          214
+        ],
+        "RowData.Limit = JointSettings.AngularLimits[(int32)EJointAngularConstraintIndex::Twist];": [
+          606
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/Joint/PBDJointSolverGaussSeidel.cpp": {
+      "sha256": "5ab8b06a9e9f2c3c179c34af70ad8cd3d433e295e863cd61485d321935d359d0",
+      "lines": {
+        "if (bLinearLocked[0] && bLinearLocked[1] && bLinearLocked[2])": [
+          621,
+          763,
+          2714
+        ],
+        "FReal TwistAngleMax = JointSettings.AngularLimits[(int32)EJointAngularConstraintIndex::Twist];": [
+          1607
+        ],
+        "else if (TwistAngle < -TwistAngleMax)": [
+          1612
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/PBDJointConstraintUtilities.h": {
+      "sha256": "ff7fdd19e4354f3328412c3d1aa65d78af539d91ddb1f1c50583bb2c72d45711",
+      "lines": {
+        "static CHAOS_API void GetTwistAxisAngle(": [
+          56
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/PBDJointConstraintUtilities.cpp": {
+      "sha256": "9bf45da04e40fd15dfb4776e38b370f1bae9b041a633f8b741d3adc47995813a",
+      "lines": {
+        "const FRotation3 R01 = R0.Inverse() * R1;": [
+          165
+        ],
+        "Axis = R1 * FJointConstants::TwistAxis();": [
+          205
+        ],
+        "Angle = FPBDJointUtilities::GetTwistAngle(R01Twist);": [
+          206
+        ]
+      }
+    },
+    "Experimental/ChaosCore/Public/Chaos/Rotation.h": {
+      "sha256": "beaac15c369c091a45b59b6589da50c67a700b3a16ea23c496d0191c32081159",
+      "lines": {
+        "TRotation(const BaseQuat& Quat)": [
+          54,
+          273
+        ]
+      }
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h": {
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "lines": {
+        "typedef struct b2JointDef": [
+          629
+        ],
+        "The local frames are measured from the body": [
+          624
+        ],
+        "typedef struct b2RevoluteJointDef": [
+          895
+        ],
+        "Minimum of -0.99*pi radians.": [
+          915
+        ],
+        "Maximum of 0.99*pi radians.": [
+          918
+        ]
+      }
+    }
+  },
+  "scope": "actual original native joint motion/limit/drive settings read; exact narrow geometric reduction only; no native Box2D creation/readback, no dynamic equivalence, no active transfer, no global callback"
+}

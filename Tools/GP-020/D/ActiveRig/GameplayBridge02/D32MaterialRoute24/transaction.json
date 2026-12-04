@@ -1,0 +1,28 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T11:30:15.971378+01:00",
+  "build": "CP36_NATIVE",
+  "exit": 0,
+  "failure": null,
+  "candidate": {
+    "dllSHA256": "79ae316a3f31fefd89b98c1bf7e2801a9900ebf2b8458ba1c25e63974581e3c6",
+    "dllBytes": 2991616,
+    "modulesSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+  },
+  "runtime": {
+    "status": "NOT_RUN_PLAN_ONLY",
+    "F9": 0,
+    "exit": null
+  },
+  "ownedRunRemoved": true,
+  "trees": 12,
+  "source": 98,
+  "protected": 20,
+  "saves": 2,
+  "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": "1e2c0fda121019cc21d3d6b5b38c023d3637fdda4ff48e4542aad87aca6ff5bf",
+  "ubtSHA256": "794d6fdd74e35d90fdae7926f5f164f600b309bcc55f982698a2adf713860f0d",
+  "disposableTreesRetained": "D:\\PWGT\\RIG-CP36-D32-MATERIAL-ROUTE-24\\WorkingTrees"
+}

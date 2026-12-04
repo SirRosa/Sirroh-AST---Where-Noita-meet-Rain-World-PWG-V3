@@ -1,0 +1,265 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index dddef8beae8ca1cee22ce238229c66f2e6bcbb75..88e5291704df4ba5c72048d3f331bded27a5c6f0 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -33,6 +33,7 @@
+ #include "Chaos/CollisionFilterData.h"
+ #include "PhysicsEngine/ConstraintInstance.h"
+ #include "Chaos/PBDJointConstraintData.h"
++#include "Chaos/PBDJointConstraintUtilities.h"
+ #include "PBDRigidsSolver.h"
+ 
+ namespace PWGv3RigPrepare02 {
+@@ -165,12 +166,87 @@
+     bool bKinematicAtCapture=false;
+     TArray<FXZShape> Shapes;
+ };
++// Source-side joint constraints from the actual GT native joint settings.
++// Keep named angular axes, not a guessed mapping of vector indices.
++// This receipt is not a prospective PT constraint/solver equivalence.
++struct FXZJointSourceLimits{
++    int32 Linear[3]{INDEX_NONE,INDEX_NONE,INDEX_NONE};
++    int32 Twist=INDEX_NONE,Swing1=INDEX_NONE,Swing2=INDEX_NONE;
++    double LinearLimitNative=0,TwistRad=0,Swing1Rad=0,Swing2Rad=0;
++    uint32 LinearDriveMask=0,AngularDriveMask=0;
++    bool bSoftLinear=false,bSoftTwist=false,bSoftSwing=false;
++    bool bProjection=false,bShock=false,bMassConditioning=false,bLinearSolver=false;
++    double Stiffness=0,ParentInvMassScale=0,LinearBreakForce=0,AngularBreakTorque=0;
++    double LinearPlasticityLimit=0,AngularPlasticityLimit=0,ContactTransferScale=0;
++    FVector SoftStiffness=FVector::ZeroVector,SoftDamping=FVector::ZeroVector;
++    FVector Restitution=FVector::ZeroVector,ContactDistance=FVector::ZeroVector;
++};
++inline TOptional<FXZJointSourceLimits> ReadJointSourceLimits(const Chaos::FPBDJointSettings& S,FString& Gap){
++    auto Fail=[&](const TCHAR* Why)->TOptional<FXZJointSourceLimits>{Gap=Why;return {};};
++    using E=Chaos::EJointMotionType;using I=Chaos::EJointAngularConstraintIndex;
++    auto Known=[](E M){return M==E::Free||M==E::Limited||M==E::Locked;};
++    FXZJointSourceLimits R;
++    for(int32 Axis=0;Axis<3;++Axis){
++        if(!Known(S.LinearMotionTypes[Axis]))return Fail(TEXT("JOINT_SOURCE_UNKNOWN_LINEAR_MODE"));
++        R.Linear[Axis]=int32(S.LinearMotionTypes[Axis]);
++        if(S.bLinearPositionDriveEnabled[Axis])R.LinearDriveMask|=1u<<Axis;
++        if(S.bLinearVelocityDriveEnabled[Axis])R.LinearDriveMask|=1u<<(Axis+3);
++    }
++    const auto T=S.AngularMotionTypes[int32(I::Twist)],A=S.AngularMotionTypes[int32(I::Swing1)],
++        B=S.AngularMotionTypes[int32(I::Swing2)];
++    if(!Known(T)||!Known(A)||!Known(B))return Fail(TEXT("JOINT_SOURCE_UNKNOWN_ANGULAR_MODE"));
++    R.Twist=int32(T);R.Swing1=int32(A);R.Swing2=int32(B);
++    R.LinearLimitNative=S.LinearLimit;R.TwistRad=S.AngularLimits[int32(I::Twist)];
++    R.Swing1Rad=S.AngularLimits[int32(I::Swing1)];R.Swing2Rad=S.AngularLimits[int32(I::Swing2)];
++    if(!FMath::IsFinite(R.LinearLimitNative)||!FMath::IsFinite(R.TwistRad)||
++       !FMath::IsFinite(R.Swing1Rad)||!FMath::IsFinite(R.Swing2Rad))
++        return Fail(TEXT("JOINT_SOURCE_NONFINITE_LIMIT"));
++    for(int32 Axis=0;Axis<3;++Axis)
++        if(R.Linear[Axis]==int32(E::Limited)&&R.LinearLimitNative<0)
++            return Fail(TEXT("JOINT_SOURCE_NEGATIVE_ACTIVE_LINEAR_LIMIT"));
++    if((T==E::Limited&&R.TwistRad<0)||(A==E::Limited&&R.Swing1Rad<0)||(B==E::Limited&&R.Swing2Rad<0))
++        return Fail(TEXT("JOINT_SOURCE_NEGATIVE_ACTIVE_ANGULAR_LIMIT"));
++    R.AngularDriveMask=(S.bAngularSLerpPositionDriveEnabled?1u:0u)|(S.bAngularSLerpVelocityDriveEnabled?2u:0u)|
++        (S.bAngularTwistPositionDriveEnabled?4u:0u)|(S.bAngularTwistVelocityDriveEnabled?8u:0u)|
++        (S.bAngularSwingPositionDriveEnabled?16u:0u)|(S.bAngularSwingVelocityDriveEnabled?32u:0u);
++    R.bSoftLinear=S.bSoftLinearLimitsEnabled;R.bSoftTwist=S.bSoftTwistLimitsEnabled;R.bSoftSwing=S.bSoftSwingLimitsEnabled;
++    R.bProjection=S.bProjectionEnabled;R.bShock=S.bShockPropagationEnabled;
++    R.bMassConditioning=S.bMassConditioningEnabled;R.bLinearSolver=S.bUseLinearSolver;
++    R.Stiffness=S.Stiffness;R.ParentInvMassScale=S.ParentInvMassScale;
++    R.LinearBreakForce=S.LinearBreakForce;R.AngularBreakTorque=S.AngularBreakTorque;
++    R.LinearPlasticityLimit=S.LinearPlasticityLimit;R.AngularPlasticityLimit=S.AngularPlasticityLimit;
++    R.ContactTransferScale=S.ContactTransferScale;
++    R.SoftStiffness=FVector(S.SoftLinearStiffness,S.SoftTwistStiffness,S.SoftSwingStiffness);
++    R.SoftDamping=FVector(S.SoftLinearDamping,S.SoftTwistDamping,S.SoftSwingDamping);
++    R.Restitution=FVector(S.LinearRestitution,S.TwistRestitution,S.SwingRestitution);
++    R.ContactDistance=FVector(S.LinearContactDistance,S.TwistContactDistance,S.SwingContactDistance);
++    // Keep break/plasticity sentinel values exactly as supplied; no
++    // interpretation of disabled sentinels or solver-wide override settings.
++    if(!FMath::IsFinite(R.Stiffness)||!FMath::IsFinite(R.ParentInvMassScale)||
++       !FMath::IsFinite(R.ContactTransferScale)||!Finite(R.SoftStiffness)||!Finite(R.SoftDamping)||
++       !Finite(R.Restitution)||!Finite(R.ContactDistance))
++        return Fail(TEXT("JOINT_SOURCE_NONFINITE_RESPONSE"));
++    Gap=TEXT("JOINT_SOURCE_GT_SETTINGS_ONLY");return R;
++}
++// Geometric revolute fields only. Valid for the documented owner convention
++// (body origin at measured COM and angle zero in captured world X/Z axes).
++// Not a complete b2JointDef, material permit, or dynamic equivalence.
++struct FXZRevoluteGeometry{
++    b2Transform LocalA{},LocalB{};
++    bool bEnableLimit=false;
++    float Lower=0,Upper=0;
++    double NativeTwistRad=0;
++};
+ struct FXZJoint{
+     FName Name,Child,Parent;int32 AssetIndex=INDEX_NONE;
+     FTransform NativeA,NativeB,WorldA,WorldB;
+     FVector2D LocalAnchorA,LocalAnchorB; // COM relative, captured world X/Z axes
+     FVector RawAngularLimitsRad;
+     bool bNativeCollisionEnabled=false;
++    TOptional<FXZJointSourceLimits> SourceLimits;
++    FString SourceLimitGap=TEXT("JOINT_SOURCE_NOT_READ");
++    TOptional<FXZRevoluteGeometry> RevoluteGeometry;
++    FString RevoluteGap=TEXT("JOINT_REVOLUTE_NOT_MAPPED");
+ };
+ struct FXZPair{
+     int32 BodyA=INDEX_NONE,BodyB=INDEX_NONE,ShapeA=INDEX_NONE,ShapeB=INDEX_NONE;
+@@ -306,6 +382,8 @@
+ struct FJointRow{
+     FName Name,Child,Parent;int32 AssetIndex=INDEX_NONE;FTransform NativeA,NativeB;
+     FVector AngularLimitsRad;bool bCollisionEnabled=false;
++    TOptional<FXZJointSourceLimits> SourceLimits;
++    FString SourceLimitGap=TEXT("JOINT_SOURCE_NOT_READ");
+ };
+ // Value-owned, exact CP27 descriptor and the current D32 policy readback.
+ // Never an admission permit. PendingActivePolicy is not Allow.
+@@ -379,6 +457,57 @@
+     TArray<FXZD32DisabledShape> Shapes;
+     int32 PendingMixMatches=0,SuppressedBlocked=0,PendingBlocked=0,EnvironmentBlocked=0;
+ };
++// Exact geometric reduction for the limited cases whose source constraint
++// has three locked translation axes and either all angular axes free, or
++// a pure twist about the world plane normal with both swing axes locked.
++// Nonaligned axes, cone limits, drives and soft twist remain unresolved.
++inline TOptional<FXZRevoluteGeometry> MapRevoluteGeometry(const FXZJoint& J,FString& Gap){
++    auto Fail=[&](const TCHAR* Why)->TOptional<FXZRevoluteGeometry>{Gap=Why;return {};};
++    using E=Chaos::EJointMotionType;
++    if(!J.SourceLimits.IsSet()){Gap=J.SourceLimitGap;return {};}
++    const auto& S=J.SourceLimits.GetValue();
++    for(int32 M:S.Linear)if(M!=int32(E::Locked))
++        return Fail(TEXT("JOINT_REVOLUTE_NONLOCKED_TRANSLATION"));
++    if(S.LinearDriveMask||S.AngularDriveMask)return Fail(TEXT("JOINT_REVOLUTE_NATIVE_DRIVE"));
++    FXZRevoluteGeometry R;
++    R.LocalA.p={float(J.LocalAnchorA.X*.01),float(J.LocalAnchorA.Y*.01)};
++    R.LocalB.p={float(J.LocalAnchorB.X*.01),float(J.LocalAnchorB.Y*.01)};
++    if(!std::isfinite(R.LocalA.p.x)||!std::isfinite(R.LocalA.p.y)||
++       !std::isfinite(R.LocalB.p.x)||!std::isfinite(R.LocalB.p.y))
++        return Fail(TEXT("JOINT_REVOLUTE_FLOAT_ANCHOR"));
++    R.LocalA.q=b2MakeRot(0);R.LocalB.q=b2MakeRot(0);
++    if(S.Twist==int32(E::Free)&&S.Swing1==int32(E::Free)&&S.Swing2==int32(E::Free)){
++        Gap=TEXT("JOINT_REVOLUTE_FREE_GEOMETRY_ONLY");return R;
++    }
++    if(S.Swing1!=int32(E::Locked)||S.Swing2!=int32(E::Locked)||
++       (S.Twist!=int32(E::Limited)&&S.Twist!=int32(E::Free)&&S.Twist!=int32(E::Locked)))
++        return Fail(TEXT("JOINT_REVOLUTE_COUPLED_SWING_TWIST"));
++    if(S.Twist==int32(E::Limited)&&S.bSoftTwist)return Fail(TEXT("JOINT_REVOLUTE_SOFT_TWIST"));
++    const auto QA=J.WorldA.GetRotation(),QB=J.WorldB.GetRotation();
++    const FVector A=QA.RotateVector(FVector(1,0,0)),B=QB.RotateVector(FVector(1,0,0));
++    // No invented angular tolerance: exact common plane-normal alignment
++    // is required by this narrow pure-twist path. Oblique axes need the
++    // actual projected cone/lock semantics, not an approximated hinge.
++    if(A.X!=0||A.Z!=0||FMath::Abs(A.Y)!=1||B.X!=0||B.Z!=0||B.Y!=A.Y)
++        return Fail(TEXT("JOINT_REVOLUTE_TWIST_NOT_EXACT_PLANE_NORMAL"));
++    Chaos::FVec3 NativeAxis;Chaos::FReal NativeAngle=0;
++    Chaos::FPBDJointUtilities::GetTwistAxisAngle(Chaos::FRotation3(QA),Chaos::FRotation3(QB),NativeAxis,NativeAngle);
++    if(!FMath::IsFinite(NativeAngle)||!Finite(FVector(NativeAxis)))
++        return Fail(TEXT("JOINT_REVOLUTE_NATIVE_TWIST_INVALID"));
++    R.NativeTwistRad=NativeAngle;
++    // The projected +angle rotates +X toward +Z (world -Y). Native
++    // relative twist is R_A^-1 R_B around the aligned native X axis.
++    const float Relative=float(-A.Y*NativeAngle);
++    if(!std::isfinite(Relative))return Fail(TEXT("JOINT_REVOLUTE_FLOAT_TWIST"));
++    R.LocalB.q=b2MakeRot(Relative);
++    if(S.Twist!=int32(E::Free)){
++        const double L=S.Twist==int32(E::Locked)?0:S.TwistRad;
++        if(L<0||L>.99*UE_PI||!FMath::IsFinite(L))
++            return Fail(TEXT("JOINT_REVOLUTE_NATIVE_LIMIT_OUTSIDE_B2_RANGE"));
++        R.bEnableLimit=true;R.Lower=-float(L);R.Upper=float(L);
++    }
++    Gap=TEXT("JOINT_REVOLUTE_TWIST_GEOMETRY_ONLY");return R;
++}
+ struct FXZPolicyDraft{
+     FXZOwnerDraft Descriptor;
+     d32::p3::RigD32PolicySnapshot Domain;
+@@ -389,6 +518,8 @@
+     FString FirstSourceMaterialGap;
+     TOptional<FXZD32DisabledRoute> DisabledRoute;
+     FString DisabledRouteGap=TEXT("D32_DISABLED_ROUTE_NOT_BUILT");
++    int32 JointSourceRead=0,JointRevoluteMapped=0;
++    FString FirstJointLimitGap;
+ };
+ 
+ // Limited two-material factorization of the *actual* pending graph.
+@@ -579,7 +710,10 @@
+         if(!Finite(DA)||!Finite(DB))return JointFail(TEXT("ANCHOR"));
+         R.LocalAnchorA=XZ(DA);R.LocalAnchorB=XZ(DB);
+         R.RawAngularLimitsRad=J.AngularLimitsRad;R.bNativeCollisionEnabled=J.bCollisionEnabled;
+-        // No reduction of twist/swing limits into a guessed planar hinge.
++        R.SourceLimits=J.SourceLimits;R.SourceLimitGap=J.SourceLimitGap;
++        R.RevoluteGeometry=MapRevoluteGeometry(R,R.RevoluteGap);
++        // Unknown/oblique/coupled angular policy is not reduced to a guessed
++        // hinge; retain the exact measured source settings and explicit gap.
+         D.Joints.Add(MoveTemp(R));
+     }
+     D.Joints.Sort([](const FXZJoint& A,const FXZJoint& B){return A.AssetIndex<B.AssetIndex;});
+@@ -631,6 +765,12 @@
+         if(S.SourceMaterial.IsSet())++Result.SourceMaterialsRead;
+         else if(Result.FirstSourceMaterialGap.IsEmpty())
+             Result.FirstSourceMaterialGap=FString::Printf(TEXT("XZ_MATERIAL_%s_SHAPE_%d:%s"),*Body.Bone.ToString(),S.NativeIndex,*S.MaterialGap);
++    }
++    for(const auto& J:D.Joints){
++        if(J.SourceLimits.IsSet())++Result.JointSourceRead;
++        if(J.RevoluteGeometry.IsSet())++Result.JointRevoluteMapped;
++        else if(Result.FirstJointLimitGap.IsEmpty())
++            Result.FirstJointLimitGap=FString::Printf(TEXT("XZ_JOINT_%s_INDEX_%d:%s"),*J.Name.ToString(),J.AssetIndex,*J.RevoluteGap);
+     }
+     using namespace d32::p3;
+     auto Shape=[&](int32 BodyID,int32 ShapeID)->const FXZShape*{
+@@ -699,9 +839,9 @@
+     else if(Result.PendingScalarTargets!=Result.InternalPending)Gap=TEXT("XZ_POLICY_NONSCALAR_SOURCE_CONTACT_TARGET_REQUIRED");
+     else{
+         Result.DisabledRoute=BuildDisabledD32Route(Result,Result.DisabledRouteGap);
+-        Gap=Result.DisabledRoute.IsSet()?
+-            TEXT("XZ_POLICY_EFFECTIVE_PT_PAIR_RECEIPT_DEFAULT_MIX_PROVENANCE_ENVIRONMENT_JOINT_LIMITS_AND_TRANSFER_REQUIRED"):
+-            Result.DisabledRouteGap;
++        if(!Result.DisabledRoute.IsSet())Gap=Result.DisabledRouteGap;
++        else if(!Result.FirstJointLimitGap.IsEmpty())Gap=Result.FirstJointLimitGap;
++        else Gap=TEXT("XZ_POLICY_EFFECTIVE_PT_PAIR_RECEIPT_DEFAULT_MIX_PROVENANCE_ENVIRONMENT_JOINT_RESPONSE_AND_TRANSFER_REQUIRED");
+     }
+     return MoveTemp(Result);
+ }
+@@ -972,6 +1112,7 @@
+             R.NativeB=FPhysicsInterface::GetLocalPose(H,EConstraintFrame::Frame2);
+             const auto& Settings=Native->GetJointSettings();
+             R.AngularLimitsRad=FVector(Settings.AngularLimits);R.bCollisionEnabled=Settings.bCollisionEnabled;
++            R.SourceLimits=ReadJointSourceLimits(Settings,R.SourceLimitGap);
+             if(!ValidTransform(R.NativeA)||!ValidTransform(R.NativeB)||!Finite(R.AngularLimitsRad)){
+                 Out.Gap=TEXT("INVALID_ACTUAL_JOINT_FRAME_OR_LIMIT");return;
+             }
+@@ -994,7 +1135,7 @@
+         P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
+     const auto* Policy=P.PolicyDraft.IsSet()?&P.PolicyDraft.GetValue():nullptr;
+     const auto* Route=Policy&&Policy->DisabledRoute.IsSet()?&Policy->DisabledRoute.GetValue():nullptr;
+-    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d source_pair_mixes=%d/%d pending_scalar_targets=%d/%d pending_default_mismatch=%d disabled_route=%d route_shapes=%d route_mix_matches=%d route_internal_blocked=%d route_env_blocked=%d admission=0 gap=%s"),
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d source_pair_mixes=%d/%d pending_scalar_targets=%d/%d pending_default_mismatch=%d disabled_route=%d route_shapes=%d route_mix_matches=%d route_internal_blocked=%d route_env_blocked=%d joint_source=%d/%d joint_revolute_geometry=%d/%d admission=0 gap=%s"),
+         Frame,Rev,int32(Policy!=nullptr),Policy?Policy->InternalSuppressed:0,Policy?Policy->InternalPending:0,
+         Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,
+         Policy?Policy->SourceMaterialsRead:0,Policy?Policy->SourceMaterialShapes:0,
+@@ -1002,7 +1143,8 @@
+         Policy?Policy->PendingScalarTargets:0,Policy?Policy->InternalPending:0,
+         Policy?Policy->PendingNominalDefaultMismatches:0,int32(Route!=nullptr),Route?Route->Shapes.Num():0,
+         Route?Route->PendingMixMatches:0,Route?Route->SuppressedBlocked+Route->PendingBlocked:0,
+-        Route?Route->EnvironmentBlocked:0,*P.PolicyGap);
++        Route?Route->EnvironmentBlocked:0,Policy?Policy->JointSourceRead:0,Policy?Policy->Descriptor.Joints.Num():0,
++        Policy?Policy->JointRevoluteMapped:0,Policy?Policy->Descriptor.Joints.Num():0,*P.PolicyGap);
+     if(Route)for(const auto& S:Route->Shapes)
+         UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_D32_DISABLED23 app_frame=%llu revision=%llu epoch=%llu capsule=%llu high=%llu world_hash=%016llx body=%d shape=%d handle=%u friction=%.17g restitution=%.17g category=%016llx mask=%016llx group=%d applied=0"),
+             Frame,Rev,(unsigned long long)Route->Stamp.epoch,(unsigned long long)Route->Capsule.id,
+@@ -1035,6 +1177,23 @@
+         UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_JOINT native_frame=%d app_frame=%llu joint=%s child=%s parent=%s native_a=%s native_b=%s limits_raw_rad=%s collision=%d asset_index=%d raw_scale_a=%.17g,%.17g,%.17g raw_scale_b=%.17g,%.17g,%.17g"),
+             P.NativeFrame,Frame,*J.Name.ToString(),*J.Child.ToString(),*J.Parent.ToString(),*J.NativeA.ToString(),*J.NativeB.ToString(),*J.AngularLimitsRad.ToString(),int32(J.bCollisionEnabled),J.AssetIndex,SA.X,SA.Y,SA.Z,SB.X,SB.Y,SB.Z);
+     }
++    if(P.XZDraft.IsSet())for(const auto& J:P.XZDraft.GetValue().Joints){
++        const auto* S=J.SourceLimits.IsSet()?&J.SourceLimits.GetValue():nullptr;
++        const auto* H=J.RevoluteGeometry.IsSet()?&J.RevoluteGeometry.GetValue():nullptr;
++        const FVector A=J.WorldA.GetRotation().RotateVector(FVector(1,0,0)),
++            B=J.WorldB.GetRotation().RotateVector(FVector(1,0,0));
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_JOINT_LIMIT24 app_frame=%llu revision=%llu epoch=%llu generation=%llu joint=%s index=%d source=%d linear_modes=%d,%d,%d twist=%d swing1=%d swing2=%d linear_limit_native=%.17g angular_limits_named_rad=%.17g,%.17g,%.17g linear_drives=%u angular_drives=%u soft=%d,%d,%d stiffness=%.17g parent_inv_mass=%.17g projection=%d shock=%d mass_condition=%d linear_solver=%d break_force=%.17g break_torque=%.17g linear_plasticity=%.17g angular_plasticity=%.17g transfer_scale=%.17g twist_axis_a=%.17g,%.17g,%.17g twist_axis_b=%.17g,%.17g,%.17g mapped=%d limit=%d lower=%.9g upper=%.9g native_twist=%.17g source_gap=%s geometry_gap=%s applied=0"),
++            Frame,Rev,(unsigned long long)P.BoundaryEpoch,(unsigned long long)P.Capsule.stamp.pawnGeneration,
++            *J.Name.ToString(),J.AssetIndex,int32(S!=nullptr),S?S->Linear[0]:INDEX_NONE,S?S->Linear[1]:INDEX_NONE,S?S->Linear[2]:INDEX_NONE,
++            S?S->Twist:INDEX_NONE,S?S->Swing1:INDEX_NONE,S?S->Swing2:INDEX_NONE,
++            S?S->LinearLimitNative:0.0,S?S->TwistRad:0.0,S?S->Swing1Rad:0.0,S?S->Swing2Rad:0.0,
++            S?S->LinearDriveMask:0u,S?S->AngularDriveMask:0u,int32(S&&S->bSoftLinear),int32(S&&S->bSoftTwist),int32(S&&S->bSoftSwing),
++            S?S->Stiffness:0.0,S?S->ParentInvMassScale:0.0,int32(S&&S->bProjection),int32(S&&S->bShock),
++            int32(S&&S->bMassConditioning),int32(S&&S->bLinearSolver),S?S->LinearBreakForce:0.0,S?S->AngularBreakTorque:0.0,
++            S?S->LinearPlasticityLimit:0.0,S?S->AngularPlasticityLimit:0.0,S?S->ContactTransferScale:0.0,
++            A.X,A.Y,A.Z,B.X,B.Y,B.Z,int32(H!=nullptr),int32(H&&H->bEnableLimit),H?double(H->Lower):0.0,H?double(H->Upper):0.0,
++            H?H->NativeTwistRad:0.0,*J.SourceLimitGap,*J.RevoluteGap);
++    }
+     if(P.bMassProjectionReady)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_MASS native_frame=%d app_frame=%llu mass_kg=%.9g com_cm=%s momentum_kgcm_s=%s scope=MEASURED_ORIGINAL_ONLY"),
+         P.NativeFrame,Frame,P.MassKg,*P.COM.ToString(),*P.LinearMomentumKgCmS.ToString());
+ }
