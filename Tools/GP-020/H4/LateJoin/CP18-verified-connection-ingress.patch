@@ -1,0 +1,181 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -8,6 +8,8 @@
+ #include "PWGv3J3Transport.h"
+ #include "PWGv3SandboxGameMode.generated.h"
+ 
++namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
++namespace PWGv3J3UE { struct FWeakNativeObject; }
+ class FJsonObject;
+ class FPWGv3D2Runtime;
+ class FPWGv3SandboxPanelService;
+@@ -150,6 +152,10 @@
+     virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform) override;
+     static bool IsIsolatedSandbox(const UWorld* World, FString& Reason);
+     bool IsGateOpen() const { return bGateOpen; }
++    // Server C++ only. Called by the approved authentication provider AFTER
++    // independent exact-channel verification; never a reflected/client RPC.
++    // This receives proof, it cannot authenticate or grant Login itself.
++    bool AcceptJ3VerifiedConnection(const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof);
+ private:
+     bool bGateOpen = false;
+     TSharedPtr<FPWGv3D2Runtime> PersistenceRuntime;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -1303,6 +1303,16 @@
+     Super::InitGame(MapName, Options, ErrorMessage);
+     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_GATE_OPEN saved=%s map=%s pawn=%s"), *Canonical(FPaths::ProjectSavedDir()), *MapName, *GetNameSafe(DefaultPawnClass));
+ }
++// Single ingress for an upstream verified, fresh, same-session provider
++// result. The public PreLogin/Login gates below are intentionally unchanged.
++bool APWGv3SandboxGameMode::AcceptJ3VerifiedConnection(
++        const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof){
++    auto* W=GetWorld();
++    if(!IsInGameThread()||!bGateOpen||!HasAuthority()||GetNetMode()!=NM_ListenServer||
++       !W||W->GetAuthGameMode()!=this||!APWGv3DynamicPlayground::J3AttachedRequested())return false;
++    auto* P=APWGv3DynamicPlayground::Find(W);
++    return P&&P->IsActive()&&P->AcceptJ3VerifiedConnection(*this,Proof);
++}
+ void APWGv3SandboxGameMode::PreLogin(const FString& Options, const FString& Address,
+     const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+ {
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -5,6 +5,9 @@
+ #include "Physics2D/PWGv3MoverPhysics2D.h"
+ #include "PWGv3J3Transport.h"
+ #include "PWGv3DynamicPlayground.generated.h"
++namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
++namespace PWGv3J3UE { struct FWeakNativeObject; }
++class APWGv3SandboxGameMode;
+ class FJsonObject;
+ class AGameModeBase;
+ class APWGv3SandboxGameState;
+@@ -102,6 +105,9 @@
+     void FinalizeFrame(const FPWGv3D32ClockState*,const void*){}
+     void RestoreFrame(const FPWGv3D32ClockState*,const void*){}
+ private:
++    friend class APWGv3SandboxGameMode;
++    bool AcceptJ3VerifiedConnection(APWGv3SandboxGameMode& Mode,
++        const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof);
+     TSharedPtr<FPWGv3DynamicWorld> Physics;
+     TSharedPtr<FPWGv3D32Clock> D32Clock;
+     TSharedPtr<FPWGv3D32Prediction> D32Prediction;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -416,6 +416,16 @@
+ bool APWGv3DynamicPlayground::J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index){
+ #if PWGV3_WITH_BOX2D32
+     return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckPart(Controller,Serial,Index);
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::AcceptJ3VerifiedConnection(APWGv3SandboxGameMode& Mode,
++        const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof){
++#if PWGV3_WITH_BOX2D32
++    auto* W=GetWorld();const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
++    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&W->GetAuthGameMode()==&Mode&&
++        Mode.IsGateOpen()&&GS->ReadyEpoch==ReadyEpoch&&Physics->ReceiveAttachedVerifiedConnection(*GS,Proof);
+ #else
+     return false;
+ #endif
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -107,6 +107,11 @@
+         bool Cancelled=false;
+     };
+     std::optional<FAttachedPrepared> AttachedPrepared;
++    // One ledger for this actual domain lifetime, using the existing native
++    // registry. No implicit local-player proof, no reset/rebootstrap on denial.
++    std::shared_ptr<PWGv3J3UE::FNativeRegistry> VerifiedAttachedRegistry;
++    std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
++    bool bVerifiedAttachedBootstrap=false;
+     bool bJ3=false,bAttached=false;
+     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
+     std::unique_ptr<PWGv3Hybrid::FPresentation> HPresentation;
+@@ -466,6 +471,17 @@
+         // exact epoch/incarnation and frame; close the J3 RPC owner immediately.
+         AttachedLogout=FAttachedLogout{*Host->NativeIdentity,*Remote.NativeIdentity,Net,GS,std::move(Bundle),
+             Epoch,Clock->tick(),Session->rev(),Solver->highWater(),Clock->nextNative(),FPlatformTime::Seconds()+.250};
++        // Preserve the verified initial remote tombstone on the exact
++        // successful CP07 logout path. A missing/mixed ledger disables
++        // future rejoin only; never change accepted logout physics.
++        if(VerifiedAttachedInitialRemote){
++            const auto Id=*VerifiedAttachedInitialRemote;
++            if(!VerifiedAttachedRegistry||
++               VerifiedAttachedRegistry->connectionForController(Remote.NativeIdentity->controller)!=Id||
++               !VerifiedAttachedRegistry->closePossession(Id,Remote.NativeIdentity->controller))
++                bVerifiedAttachedBootstrap=false;
++            VerifiedAttachedInitialRemote.reset();
++        }
+         J3DepartedState=Remote.PlayerState;J3Peer->Close();J3Peer.reset();
+         UE_LOG(LogGP020C,Display,TEXT("J3H_LOGOUT_CAPTURED epoch=%llu frame=%llu player=%d generation=%d"),
+             (unsigned long long)Epoch,(unsigned long long)Clock->tick(),Remote.PlayerId,Remote.PawnEpoch);
+@@ -724,6 +740,66 @@
+         UE_LOG(LogGP020C,Display,TEXT("J3H_PREPARED_RESERVED epoch=%llu player=%d generation=%d capsule=%llu serial=%llu"),
+             (unsigned long long)Epoch,V.PlayerId,V.PawnEpoch,(unsigned long long)V.Key.id,(unsigned long long)Pin->serial);
+         return true;
++    }
++    // Accept an existing provider result, NOT a fabricated proof. This
++    // scoped seam requires actual complete possession already observed by
++    // the trusted provider and the completed domain boundary. It does not
++    // authorize creating that possession or opening the pre-spawn gate.
++    bool ReceiveAttachedVerifiedConnection(const APWGv3SandboxGameState& GS,
++            const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof){
++        using namespace d32::terrain::j3;
++        if(!IsInGameThread()||!bAttached||!bJ3||!J3Members||!Joint||!Joint->healthy()||
++           !Clock||!Clock->healthy()||!Session||!Solver||AttachedLogout||AttachedDormant||
++           !GS.HasAuthority()||GS.GetNetMode()!=NM_ListenServer||!GS.bFixtureReady||
++           uint64_t(GS.ReadyEpoch)+1!=Epoch||Proof.epoch!=Epoch||
++           !Proof.principal.valid()||!Proof.proofSequence||!Proof.connection.valid())return false;
++        auto* W=GS.GetWorld();auto* Net=W?W->GetNetDriver():nullptr;
++        auto* Channel=Cast<UPlayer>(Proof.connection.Object.Get());
++        auto* PC=Channel?Cast<APWGv3SandboxController>(Channel->PlayerController.Get()):nullptr;
++        auto Actual=PC?PWGv3J3UE::ObserveNativePossession(*PC):std::nullopt;
++        if(!PC||PC->GetWorld()!=W||!Actual||Actual->connection!=Proof.connection||
++           !Net||Net->ServerConnection||Net->ClientConnections.Num()!=1)return false;
++        if(!PC->IsLocalController()){
++            auto* Conn=Cast<UNetConnection>(Channel);
++            if(!Conn||Conn->GetDriver()!=Net||Conn->IsClosingOrClosed()||!Conn->Children.IsEmpty()||
++               Net->ClientConnections[0].Get()!=Conn)return false;
++        }
++        const auto Phase=J3Members->phase();
++        if(Phase==MembershipPhase::Pair){
++            // Bootstrap only against the existing actually installed pair.
++            // BOTH initial owner proofs must come from the upstream provider.
++            if(bVerifiedAttachedBootstrap||!JointInteractive()||Pawns.Num()!=2||GS.PlayerArray.Num()!=2)return false;
++            const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==PC;});
++            if(!V||!V->NativeIdentity||*V->NativeIdentity!=*Actual||!J3NativeMatches(*V)||
++               !(V->bLocal?J3Members->isHost(uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key):
++                           J3Members->isRemote(uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key)))return false;
++            auto& Slot=V->bLocal?VerifiedAttachedHost:VerifiedAttachedInitialRemote;
++            if(Slot)return false;
++            // Bounded pilot history; no evictions or recreation of the ledger.
++            if(!VerifiedAttachedRegistry)VerifiedAttachedRegistry=std::make_shared<PWGv3J3UE::FNativeRegistry>(Epoch,64);
++            auto Id=VerifiedAttachedRegistry->reserve(Proof);
++            if(!Id)return false;
++            if(!PWGv3J3UE::AttachReservedPossession(*VerifiedAttachedRegistry,*Id,*PC,*Actual)){
++                VerifiedAttachedRegistry->close(*Id,Proof.connection);return false;
++            }
++            Slot=*Id;bVerifiedAttachedBootstrap=bool(VerifiedAttachedHost)&&bool(VerifiedAttachedInitialRemote);
++            return true;
++        }
++        if(Phase!=MembershipPhase::HostOnly||!bVerifiedAttachedBootstrap||!VerifiedAttachedRegistry||
++           !VerifiedAttachedHost||VerifiedAttachedInitialRemote||AttachedPrepared||PC->IsLocalController()||
++           Clock->nextNative()<0||Clock->nextNative()>MAX_int32)return false;
++        const auto* H=AttachedHost();auto* HPC=H?Cast<APWGv3SandboxController>(H->Controller.Get()):nullptr;
++        auto HostActual=HPC?PWGv3J3UE::ObserveNativePossession(*HPC):std::nullopt;
++        if(!H||!H->NativeIdentity||!HostActual||*HostActual!=*H->NativeIdentity||!J3NativeMatches(*H)||
++           !VerifiedAttachedRegistry->observe(*VerifiedAttachedHost,*HostActual))return false;
++        // Reserve only this exact verified connection. CP18 independently
++        // checks physical quarantine, same live field and prior Mover frame.
++        auto Id=VerifiedAttachedRegistry->reserve(Proof);
++        if(!Id)return false;
++        if(!BindVerifiedAttachedPossession(GS,int32(Clock->nextNative()),VerifiedAttachedRegistry,*VerifiedAttachedHost,*Id,*PC)){
++            VerifiedAttachedRegistry->close(*Id,Proof.connection);return false;
++        }
++        return true; // PREPARED reservation only, no field install/NP5/ACK.
+     }
+     // Only the verified owner can request the field-only offer for this
+     // exact remote. No caller/transport is opened and no install ACK is
