@@ -1,0 +1,286 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -87,6 +87,9 @@
+     UFUNCTION(Client, Reliable) void ClientJ3Part(const FPWGv3J3Part& Part);
+     UFUNCTION(Client, Reliable) void ClientJ3PreparedContract(const FPWGv3J3PreparedContractOffer& Offer);
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedContractReady(int64 Serial);
++    // Peer presentation report on its existing owned channel, not an auth
++    // grant or a command to activate the solver.
++    UFUNCTION(Server, Reliable) void ServerJ3PreparedPresented(int64 Serial);
+     UFUNCTION(Client, Reliable) void ClientJ3PreparedPart(const FPWGv3J3PreparedPart& Part);
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedPartAck(int64 Serial,uint16 Index);
+     UFUNCTION(Server, Reliable) void ServerJ3Ready(int32 Epoch);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -592,6 +592,12 @@
+        !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
+     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedContractReady(*this,Serial);
+ }
++void APWGv3SandboxController::ServerJ3PreparedPresented_Implementation(int64 Serial)
++{
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
++       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||Serial<=0)return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPresented(*this,Serial);
++}
+ void APWGv3SandboxController::ClientJ3PreparedPart_Implementation(const FPWGv3J3PreparedPart& Part)
+ {
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -120,6 +120,7 @@
+     friend class APWGv3SandboxController;
+     bool ReceiveJ3PreparedContract(APWGv3SandboxController& Controller,const FPWGv3J3PreparedContractOffer& Offer);
+     bool J3PreparedContractReady(APWGv3SandboxController& Controller,int64 Serial);
++    bool J3PreparedPresented(APWGv3SandboxController& Controller,int64 Serial);
+     bool AcceptJ3PreparedClient(APWGv3SandboxController& Controller,UNetConnection& VerifiedServer,
+         const PWGv3J3UE::FPreparedClientContract& Contract,int32 RemainingMs);
+     friend class APWGv3SandboxGameMode;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -109,6 +109,8 @@
+         std::optional<d32::terrain::j3::PreparedFieldSender> Transfer;
+         std::optional<PWGv3J3UE::FPreparedClientContract> OfferedContract;
+         bool ContractReady=false;
++        std::optional<d32::terrain::j3::PreparedFieldPin> Presented;
++        bool BoundaryConfirmed=false,CloseRequested=false;
+     };
+     std::optional<FAttachedPrepared> AttachedPrepared;
+     // One ledger for this actual domain lifetime, using the existing native
+@@ -230,6 +232,7 @@
+         // only checks the completed cleanup; only StepDomain may retire.
+         if(AttachedLogout){if(!AttachedCleanupConfirmed(GS))return AbortAttachedLogout(TEXT("cleanup_pump"));return true;}
+         if(AttachedPrepared&&!PollAttachedPrepared(GS))return false;
++        CloseCancelledPreparedConnection(GS); // actor pump, never NP callback
+         PumpPreparedTransfer(GS);
+         if(!Joint||!Clock||!J3Members||!J3KnownPlayers(GS))return false;
+         using Phase=d32::terrain::j3::MembershipPhase;
+@@ -670,8 +673,44 @@
+         // merely because the deadline elapses between domain and Mover ticks.
+         return RP&&*RP==D.Remote;
+     }
++    // Cancelled reservation still has no solver body. Tolerate only the
++    // exact previously quarantined actor/connection during normal cleanup.
++    bool CancelledPreparedContext(const APWGv3SandboxGameState& GS)const{
++        using Phase=d32::terrain::j3::MembershipPhase;
++        if(!IsInGameThread()||!AttachedPrepared||!AttachedPrepared->Cancelled||AttachedDormant||AttachedLogout||J3Peer||
++           !J3Members||J3Members->phase()!=Phase::HostOnly||!Clock||!Clock->healthy()||!Session||!Solver||
++           !Joint||!Joint->healthy()||Clock->admissionPending()||Pawns.Num()!=1||!PendingRetire.empty()||
++           !GS.HasAuthority()||GS.GetNetMode()!=NM_ListenServer||!GS.bFixtureReady||uint64_t(GS.ReadyEpoch)+1!=Epoch)return false;
++        const auto& D=*AttachedPrepared;const auto* H=AttachedHost();auto* W=GS.GetWorld();auto* N=W?W->GetNetDriver():nullptr;
++        if(!H||!H->NativeIdentity||*H->NativeIdentity!=D.HostObjects||!J3NativeMatches(*H)||
++           !N||N!=D.Net.Get()||N->ServerConnection||!D.Registry||
++           !GS.PlayerArray.Contains(H->PlayerState.Get())||Session->members().size()!=1||Session->members().front()!=H->Key||
++           !Solver->bindingValid(H->Key)||Solver->valid(D.Pin.participant.capsule)||Solver->valid(J3Members->remote().capsule)||
++           Solver->rev()!=D.Pin.revision||Solver->highWater()!=D.Pin.high||!Joint->bundle()||Joint->bundle()->bound!=D.Pin.bound)return false;
++        const auto HP=D.Registry->observe(D.Host.connection,D.HostObjects);if(!HP||*HP!=D.Host)return false;
++        for(const auto& C:N->ClientConnections){
++            if(!C||PWGv3J3UE::FWeakNativeObject(C.Get())!=D.RemoteObjects.connection||C->GetDriver()!=N||!C->Children.IsEmpty())return false;
++        }
++        for(const auto& PS:GS.PlayerArray)
++            if(!PS||(PS.Get()!=H->PlayerState.Get()&&PS.Get()!=D.Candidate.PlayerState.Get()))return false;
++        int Hosts=0;
++        for(FConstPlayerControllerIterator It=W->GetPlayerControllerIterator();It;++It){
++            if(It->Get()==H->Controller.Get())++Hosts;
++            else if(It->Get()!=D.Candidate.Controller.Get())return false;
++        }
++        if(Hosts!=1)return false;
++        if(auto* P=D.Candidate.Pawn.Get()){
++            if(P->GetWorld()!=W||P->GetActorEnableCollision())return false;
++            TArray<UPrimitiveComponent*> Parts;P->GetComponents(Parts);
++            for(auto* Part:Parts)if(!Part||Part->IsSimulatingPhysics())return false;
++            if(P->GetController()&&(P->GetController()!=D.Candidate.Controller.Get()||!PreparedPawnQuarantined(D.Candidate)))return false;
++        }
++        return true;
++    }
+     bool AttachedHostContext(const APWGv3SandboxGameState& GS)const{
+-        return AttachedHostAlone(GS)||(AttachedPrepared&&AttachedPreparedMatches(GS));
++        if(AttachedPrepared)
++            return AttachedPrepared->Cancelled?CancelledPreparedContext(GS):AttachedPreparedMatches(GS);
++        return AttachedHostAlone(GS);
+     }
+     void CancelAttachedPrepared(){
+         if(!AttachedPrepared||AttachedPrepared->Cancelled)return;
+@@ -679,15 +718,33 @@
+         if(J3Members)d32::terrain::j3::JoinAdmission::cancelPrepared(*J3Members,D.Pin.serial);
+         D.Registry->close(D.Remote.connection,D.RemoteObjects.connection);
+         D.Transfer.reset();D.OfferedContract.reset();D.ContractReady=false;
++        D.Presented.reset();D.BoundaryConfirmed=false;
+         D.Cancelled=true; // no body to destroy, no host clock reset
+     }
+     bool PollAttachedPrepared(const APWGv3SandboxGameState& GS){
+         if(!AttachedPrepared)return true;
+-        if(AttachedHostAlone(GS)){CancelAttachedPrepared();AttachedPrepared.reset();return true;}
++        if(AttachedHostAlone(GS)&&!AttachedPrepared->Candidate.Pawn.IsValid()){
++            CancelAttachedPrepared();AttachedPrepared.reset();return true;
++        }
+         if(std::chrono::steady_clock::now()>=AttachedPrepared->Pin.deadline||
+            (AttachedPrepared->Transfer&&!AttachedPrepared->Transfer->complete()&&AttachedPrepared->Transfer->expired()))
+             CancelAttachedPrepared();
+-        return AttachedPreparedMatches(GS);
++        if(!AttachedPrepared->Cancelled&&!AttachedPreparedMatches(GS))CancelAttachedPrepared();
++        return AttachedHostContext(GS);
++    }
++    void CloseCancelledPreparedConnection(const APWGv3SandboxGameState& GS){
++        if(!AttachedPrepared||!AttachedPrepared->Cancelled||AttachedPrepared->CloseRequested||!CancelledPreparedContext(GS))return;
++        auto& D=*AttachedPrepared;
++        auto* Conn=Cast<UNetConnection>(D.RemoteObjects.connection.Object.Get());
++        auto* PC=Cast<APWGv3SandboxController>(D.Candidate.Controller.Get());
++        auto* Net=D.Net.Get();
++        if(!Conn||!Net||Conn->GetDriver()!=Net||!Net->ClientConnections.Contains(Conn)||
++           Conn->IsClosingOrClosed()||!PC||PC->GetNetConnection()!=Conn||
++           Conn->OwningActor.Get()!=PC||!Conn->Children.IsEmpty())return;
++        // Exact canceled native incarnation only. UE owns ordinary cleanup;
++        // no manual Logout, destroy, forced process termination or host close.
++        D.CloseRequested=true;
++        Conn->Close();
+     }
+     // Called only by a future verified native possession callback at the
+     // completed common boundary before the next domain-owned NP frame.
+@@ -917,6 +974,84 @@
+         // Pacing only. Never call confirmPrepared or admitAttachedBoundary.
+         return A==AckProgress::Progress||A==AckProgress::Complete||A==AckProgress::Ignored;
+     }
++    bool AckPreparedPresented(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,uint64_t Serial){
++        if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->ContractReady||
++           !AttachedPrepared->OfferedContract||!AttachedPrepared->Transfer||!AttachedPrepared->Transfer->complete()||
++           AttachedPrepared->Presented||AttachedPrepared->Candidate.Controller.Get()!=&PC||
++           !AttachedPreparedMatches(GS)||Serial!=AttachedPrepared->Pin.serial||
++           std::chrono::steady_clock::now()>=AttachedPrepared->Pin.deadline)return false;
++        auto& D=*AttachedPrepared;const auto& P=D.Pin;const auto& F=D.OfferedContract->Field;
++        if(F!=D.Transfer->pin()||F.id.serial!=P.serial||F.id.domainEpoch!=Epoch||
++           F.id.player!=P.participant.player||F.id.pawnGeneration!=P.participant.generation||
++           F.capsule!=P.participant.capsule.id||F.revision!=P.revision||
++           !P.bound||!(F.activation==P.bound->id)||D.Remote.connection.epoch!=Epoch)return false;
++        // Server maps the peer report to its own immutable pin. This RPC
++        // is not independent proof of remote execution or authorization.
++        D.Presented=F;
++        UE_LOG(LogGP020C,Display,TEXT("J3H_PREPARED_PRESENT_ACK epoch=%llu serial=%llu capsule=%llu revision=%llu"),
++            (unsigned long long)Epoch,(unsigned long long)Serial,(unsigned long long)F.capsule,(unsigned long long)F.revision);
++        return true;
++    }
++    // A real, current owner-side boundary witness. No snapshot from the
++    // earlier RPC is used as the current spawn pose or common frame.
++    bool CheckPresentedBoundary(const APWGv3SandboxGameState& GS,int32 NativeFrame,
++            FPawn32& V,d32::PawnAdmission& A){
++        using namespace d32::terrain::j3;
++        if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->Presented||
++           !AttachedPreparedMatches(GS)||!AttachedMoverBoundary(false)||
++           NativeFrame<0||int64_t(NativeFrame)!=Clock->nextNative()||
++           std::chrono::steady_clock::now()>=AttachedPrepared->Pin.deadline)return false;
++        const auto& D=*AttachedPrepared;const auto& P=D.Pin;
++        if(!DescribePawn(D.Candidate.PlayerState.Get(),V,A)||!V.NativeIdentity||*V.NativeIdentity!=D.RemoteObjects||
++           V.Controller!=D.Candidate.Controller||V.Pawn!=D.Candidate.Pawn||V.PlayerId!=D.Candidate.PlayerId||
++           V.PawnEpoch!=D.Candidate.PawnEpoch||V.Key!=P.participant.capsule||
++           !PreparedPawnQuarantined(V)||std::hypot(A.velocity.x,A.velocity.z)>3)return false;
++        auto Expected=JoinAdmission::expect(*Joint);auto Topology=AuthorityRegistry();
++        if(!Expected||!Topology||Expected->bound!=P.bound||Expected->revision!=P.revision||Expected->high!=P.high)return false;
++        auto Fresh=JoinAdmission::prepareAttachedIdentity(*J3Members,*Joint,*Clock,std::move(*Topology),*Expected,uint64_t(V.PlayerId),A);
++        return Fresh&&Fresh->player==P.participant.player&&Fresh->generation==P.participant.generation&&
++            Fresh->capsule==P.participant.capsule&&Fresh->radius==P.participant.radius&&
++            Fresh->half==P.participant.half&&Fresh->mass==P.participant.mass;
++    }
++    // StepDomain invokes this exactly once after a presented report. It
++    // only consumes the confirmation gate, not the physical reservation.
++    bool ConfirmPresentedBoundary(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        using namespace d32::terrain::j3;
++        if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->Presented||AttachedPrepared->BoundaryConfirmed)return true;
++        FPawn32 V;d32::PawnAdmission A;
++        if(!CheckPresentedBoundary(GS,NativeFrame,V,A)){CancelAttachedPrepared();return true;}
++        auto& D=*AttachedPrepared;const auto& P=D.Pin;
++        if(!JoinAdmission::confirmPrepared(*J3Members,{P.participant.player,P.participant.generation,P.participant.capsule},
++                P.serial,D.Presented->activation)){CancelAttachedPrepared();return true;}
++        D.BoundaryConfirmed=true;
++        UE_LOG(LogGP020C,Display,TEXT("J3H_PREPARED_BOUNDARY_CONFIRMED serial=%llu native=%d"),
++            (unsigned long long)P.serial,NativeFrame);
++        return true;
++    }
++    // Integration seam for the complete post-admission pair handoff owner.
++    // DELIBERATELY NOT called by StepDomain yet: CP14 Joining stops at
++    // the next tick and CP22 FReplica still rejects the full pair transfer.
++    // Opening this call before resolving BOTH would interrupt the host.
++    d32::terrain::j3::JoinResult AdmitPresentedAtBoundary(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        using namespace d32::terrain::j3;
++        if(!AttachedPrepared||!AttachedPrepared->BoundaryConfirmed)return JoinResult::Rejected;
++        FPawn32 V;d32::PawnAdmission A;
++        if(!CheckPresentedBoundary(GS,NativeFrame,V,A)){CancelAttachedPrepared();return JoinResult::Rejected;}
++        auto Expected=JoinAdmission::expect(*Joint);auto Topology=AuthorityRegistry();auto Bundle=Joint->bundle();
++        if(!Expected||!Topology||!Bundle){CancelAttachedPrepared();return JoinResult::Rejected;}
++        auto& D=*AttachedPrepared;
++        // All allocation and identity checks precede the one actual native
++        // join. CP17 consumes the exact reservation before native mutation.
++        Pawns.Reserve(2);std::vector<d32::Event> Events;
++        const auto Result=JoinAdmission::admitAttachedBoundary(*J3Members,*Joint,*Clock,std::move(*Topology),
++            *Expected,D.Pin.participant,A,Events);
++        if(Result!=JoinResult::Admitted){CancelAttachedPrepared();return Result;}
++        Pawns.Add(V);
++        AttachedDormant.emplace(FAttachedDormant{D.Registry,D.Host,D.Remote,D.HostObjects,D.RemoteObjects,D.Net,
++            Bundle,D.Pin.participant,Expected->frame,Expected->revision+1,D.Pin.participant.capsule.id,NativeFrame,D.Pin.deadline,{},{}});
++        AttachedPrepared.reset();
++        return JoinResult::Admitted; // still Joining, never Pair/NP activation
++    }
+     bool AttachedDormantMatches(const APWGv3SandboxGameState& GS)const{
+         using namespace d32::terrain::j3;
+         if(!IsInGameThread()||!AttachedDormant||!Joint||!Clock||!Session||!Solver||!J3Members||J3Peer||AttachedLogout||
+@@ -1197,6 +1332,7 @@
+         if(bAttached&&J3Members&&J3Members->phase()==Phase::HostOnly&&
+            (!AttachedHostContext(GS)||!AttachedMoverBoundary(false)))return AbortAttachedLogout(TEXT("hostonly_previous_output"));
+         if(!Clock||!Clock->healthy()||int64_t(NativeFrame)!=Clock->nextNative()||!GS.bFixtureReady||uint64_t(GS.ReadyEpoch)+1!=Epoch||!AdmitReadyPlayers(GS))return false;
++        if(!ConfirmPresentedBoundary(GS,NativeFrame))return false;
+         // Fail closed before advancing if a departing/HostOnly Attached
+         // roster still has a live transport owner or lacks the original host.
+         if(bAttached&&J3Members&&(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)){
+@@ -1490,7 +1626,7 @@
+     TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox;
+     uint64_t ExactConfirmed=0;
+     uint64_t AckedSerial=0,RequestedResyncSerial=0;
+-    bool bClosed=false;
++    bool bClosed=false,bPreparedPresentedSent=false;
+     std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
+     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
+     TWeakObjectPtr<AActor> PresentationOwner;
+@@ -1655,7 +1791,17 @@
+         const auto C=Replica->Pump(*R);
+         if(C==J::Poisoned){bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;}
+         // PREPARED has no admitted pair, final Installed, resync or NP ACK.
+-        if(PreparedContract)return C==J::Pending||C==J::NotReady;
++        if(PreparedContract){
++            if(C!=J::Pending&&C!=J::NotReady)return false;
++            const auto Serial=PreparedContract->Field.id.serial;
++            // CP22 only: actual committed root + coherent viewport witness
++            // + native static geometry/J1 feature proof, no NP authorization.
++            if(!bPreparedPresentedSent&&PreparedFieldPresented(*PC,Serial)){
++                bPreparedPresentedSent=true;
++                PC->ServerJ3PreparedPresented(int64(Serial));
++            }
++            return true;
++        }
+         if(C!=J::Ok&&C!=J::Pending&&C!=J::NotReady)return RequestResync();
+         const auto S=Replica->InstalledSerial();auto Bound=Replica->Bound();
+         if(S&&S>AckedSerial&&Bound){
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -474,6 +474,15 @@
+     return false;
+ #endif
+ }
++bool APWGv3DynamicPlayground::J3PreparedPresented(APWGv3SandboxController& Controller,int64 Serial){
++#if PWGV3_WITH_BOX2D32
++    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
++    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&Serial>0&&
++        Controller.GetWorld()==GetWorld()&&Physics->AckPreparedPresented(*GS,Controller,uint64_t(Serial));
++#else
++    return false;
++#endif
++}
+ bool APWGv3DynamicPlayground::AcceptJ3PreparedClient(APWGv3SandboxController& Controller,UNetConnection& VerifiedServer,
+         const PWGv3J3UE::FPreparedClientContract& Contract,int32 RemainingMs){
+ #if PWGV3_WITH_BOX2D32
+@@ -771,7 +780,7 @@
+     auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
+     if(Physics->bAttached&&Physics->J3Members&&Physics->J3Members->phase()==d32::terrain::j3::MembershipPhase::HostOnly)
+         return GS&&Physics->AttachedPrepared&&Physics->AttachedPrepared->Candidate.Pawn.Get()==Pn&&
+-            Physics->AttachedPreparedMatches(*GS)&&!Physics->IsMember(Pn);
++            Physics->AttachedHostContext(*GS)&&Physics->PreparedPawnQuarantined(Physics->AttachedPrepared->Candidate)&&!Physics->IsMember(Pn);
+     return Pn&&PS&&GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&GS->PlayerArray.Contains(PS)&&PS->GetPawn()==Pn&&Pn->HasAuthority()&&C&&!C->IsSimulatingPhysics()&&!Physics->IsMember(Pn);
+ #else
+     return false;
