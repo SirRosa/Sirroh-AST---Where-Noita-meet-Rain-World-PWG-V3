@@ -1,0 +1,153 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+@@ -150,6 +150,33 @@
+         if(admittedKey&&std::find(keys.begin(),keys.end(),*admittedKey)!=keys.end()){admittedKey.reset();activatedAt.reset();}
+         confirmed=at;journal.clear();return true;
+     }
++    // A finalized Attached owner may add only its one independent remote
++    // capsule, using the existing canonical-field permit and dormant fence.
++    bool joinAttachedRemote(uint64_t at,const terrain::JointRuntime* owner,Key host,Key retired,
++                            const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit& permit){
++        if(!owner||!healthy()||!attachedOccupied()||attachedPending()||
++           rigOccupation_->attachedOwner!=owner||rigOccupation_->owner||admissionPending()||
++           at!=world.tick()||players.size()!=1||players.front()!=host||
++           host.epoch!=epoch||retired.epoch!=epoch||a.key.epoch!=epoch||host==retired||a.key==retired||
++           world.valid(retired)||world.highWater()>=std::numeric_limits<uint64_t>::max()||
++           a.key.id!=world.highWater()+1||world.rev()>=std::numeric_limits<uint64_t>::max()||
++           !world.detachedPawnForRetirement(host)||
++           !std::all_of(rigOccupation_->links.begin(),rigOccupation_->links.end(),[&](Key k){return world.bindingValid(k);})||
++           !std::all_of(rigOccupation_->joints.begin(),rigOccupation_->joints.end(),[&](Key k){return world.bindingValid(k);}))return false;
++        const auto revision=world.rev();
++        try{
++            if(!world.joinPawn(at,a,events,&permit)){if(!world.healthy())failed=true;return false;}
++            if(world.tick()!=at||world.rev()!=revision+1||world.highWater()!=a.key.id||
++               !world.detachedPawnForRetirement(host)||!world.detachedPawnForRetirement(a.key)||world.valid(retired)||
++               !std::all_of(rigOccupation_->links.begin(),rigOccupation_->links.end(),[&](Key k){return world.bindingValid(k);})||
++               !std::all_of(rigOccupation_->joints.begin(),rigOccupation_->joints.end(),[&](Key k){return world.bindingValid(k);})){
++                failed=true;return false;
++            }
++            players.push_back(a.key); // strictly higher than every previous key
++            admittedKey=a.key;activatedAt.reset();confirmed=at;journal.clear();
++            return true;
++        }catch(...){failed=true;return false;}
++    }
+ public:
+     bool join(uint64_t at,const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit* permit=nullptr){
+         if(!healthy()||structuralOccupied()||admissionPending()||at!=world.tick()||players.size()>=8||a.key.epoch!=epoch||
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
+@@ -56,6 +56,14 @@
+         departures.push_back(remote);
+         attachedDeparture_=AttachedDeparture{&owner,host,remote,session.tick(),session.rev()};
+         return true;
++    }
++    // JoinAdmission alone can construct the synchronous TerrainJoinPermit.
++    // No new clock, no queued input for the freshly allocated dormant key.
++    bool joinAttachedRemote(const terrain::JointRuntime& owner,Key host,Key retired,
++                            const PawnAdmission& a,std::vector<Event>& events,const TerrainJoinPermit& permit){
++        if(!healthy()||nativeOwnerClaimed||peerOwnerClaimed_||attachedDeparture_||!departures.empty()||
++           !session.joinAttachedRemote(session.tick(),&owner,host,retired,a,events,permit))return false;
++        discard(retired);discard(a.key);used.clear();return true;
+     }
+ public:
+     Coordinator(Session& s,uint64_t e,int64_t first):session(s),epoch(e),firstNative(first){
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
+@@ -6,6 +6,7 @@
+ #pragma once
+ #include "J3Membership32.h"
+ #include "J3RemovalAuthority32.h"
++#include "J3AdmissionProjection32.h"
+ namespace d32::terrain::j3 {
+ struct JoinExpectation {
+     j::BoundLease bound;
+@@ -116,6 +117,58 @@
+             return clearField(expected.bound,a);
+         }catch(...){return false;}
+     }
++    // A candidate only: the future trusted UE adapter must independently
++    // authenticate and bind this exact fresh generation to real PC/PS/pawn.
++    // It may not treat a client-supplied ID or this value as authentication.
++    static std::optional<Participant> prepareAttachedIdentity(const Membership& m,const JointRuntime& runtime,
++            const Coordinator& clock,topology::Registry registry,const JoinExpectation& expected,
++            uint64_t actualPlayer,const PawnAdmission& a){
++        try{
++            const auto* w=runtime.authorityWorld();const auto active=runtime.bundle();
++            const auto& host=m.host();const auto& retired=m.remote();
++            if(m.phase()!=MembershipPhase::HostOnly||m.joining_||!w||!active||!runtime.ownsClock(clock)||
++               !clock.healthy()||!runtime.healthy()||!runtime.interactive()||runtime.busy()||
++               runtime.selectedProfile()!=wire::Profile::Attached||!clock.attachedOccupied()||clock.attachedPending()||
++               clock.admissionPending()||clock.nativeOwnerClaimed||clock.peerOwnerClaimed_||!clock.departures.empty()||
++               expected.bound!=active->bound||expected.frame!=clock.tick()||expected.frame!=w->tick()||
++               expected.revision!=w->rev()||expected.high!=w->highWater()||expected.revision>=ProjectionIdMax||
++               expected.high>=ProjectionCapsuleMax||retired.generation>=ProjectionIdMax||
++               !actualPlayer||actualPlayer==host.player||actualPlayer>ProjectionIdMax||
++               a.key!=Key{host.capsule.epoch,expected.high+1}||!w->bindingValid(host.capsule)||w->valid(retired.capsule)||
++               !topology::bounded(a.position)||!topology::bounded(a.velocity)||
++               !std::isfinite(a.radius)||!std::isfinite(a.halfHeight)||!std::isfinite(a.mass)||
++               a.radius<1||a.halfHeight-a.radius<1||a.halfHeight>1000||a.mass<=0||a.mass>500)return {};
++            auto local=runtime.captureHostOnlyLocal(std::move(registry),host,retired.capsule);
++            if(!local||!npSeedFits(*local,2)||local->frame!=expected.frame||local->revision!=expected.revision||
++               local->high!=expected.high||local->nativeOrigin!=clock.origin()||!clearField(expected.bound,a))return {};
++            Participant fresh{actualPlayer,retired.generation+1,a.key,a.radius,a.halfHeight,a.mass};
++            if(!projectAdmission({host.player,host.generation,host.capsule},{fresh.player,fresh.generation,fresh.capsule},
++                                 ActorAdmissionStage::Dormant))return {};
++            return fresh;
++        }catch(...){return {};}
++    }
++    // Called only at the completed native boundary by a future authenticated
++    // owner with actual matching identity/shape. No UE caller is opened.
++    // The local host receipt and canonical clearance are rechecked now.
++    static JoinResult admitAttachedBoundary(Membership& m,JointRuntime& runtime,Coordinator& clock,
++            topology::Registry registry,const JoinExpectation& expected,const Participant& actual,
++            const PawnAdmission& a,std::vector<Event>& events,Clock::time_point now=Clock::now()){
++        auto fresh=prepareAttachedIdentity(m,runtime,clock,std::move(registry),expected,actual.player,a);
++        if(!fresh||fresh->generation!=actual.generation||fresh->capsule!=actual.capsule||
++           fresh->radius!=actual.radius||fresh->half!=actual.half||fresh->mass!=actual.mass)return JoinResult::Rejected;
++        const auto* w=runtime.authorityWorld();
++        auto poison=[&](){m.close();runtime.stop();return JoinResult::Poisoned;};
++        try{
++            TerrainJoinPermit permit(*w,expected.frame,expected.revision,expected.high,a);
++            if(!clock.joinAttachedRemote(runtime,m.host_.capsule,m.remote_.capsule,a,events,permit))
++                return clock.healthy()?JoinResult::NativeRejected:poison();
++            if(!w->bindingValid(a.key)||w->valid(m.remote_.capsule)||w->tick()!=expected.frame||
++               w->rev()!=expected.revision+1||w->highWater()!=a.key.id||runtime.bundle()->bound!=expected.bound||
++               !clock.admissionPending(a.key))return poison();
++            m.joining_=Membership::PendingJoin{*fresh,expected.bound,expected.frame,w->rev(),w->highWater(),0,0,0,now+JoinBudget};
++            m.phase_=MembershipPhase::Joining;return JoinResult::Admitted;
++        }catch(...){return poison();}
++    }
+     // Synchronous native boundary ONLY. Never expose a permit or cache it
+     // across a step. Ordinary native join still rejects chains. Successful
+     // callers must complete a coherent membership/NP handoff before exposing
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -68,11 +68,11 @@
+     // The future authenticated owner must retain the result and publish only
+     // through its existing reservation/transfer barrier. Never call from an RPC
+     // with peer-supplied identity, registry, pose or receipt.
+-    static std::optional<JoinTransfer> prepareAttached(const Membership& m,const JointRuntime& runtime,
++    static std::optional<JoinTransfer> prepareAttached(Membership& m,const JointRuntime& runtime,
+             const Coordinator& clock,topology::Registry registry,uint64_t serial,Clock::time_point now=Clock::now()){
+         try{
+             if(m.phase_!=MembershipPhase::Joining||!m.joining_||serial!=1)return {};
+-            const auto& pending=*m.joining_;const auto& incoming=pending.participant;
++            auto& pending=*m.joining_;const auto& incoming=pending.participant;
+             const auto& host=m.host_;const auto& retired=m.remote_;
+             const auto* w=runtime.authorityWorld();const auto active=runtime.bundle();
+             if(now>=pending.deadline||pending.serial||!w||!active||!runtime.ownsClock(clock)||
+@@ -96,7 +96,13 @@
+             auto packet=runtime.captureSelected(std::move(registry),incoming.player,roster);
+             if(!packet||packet->seed.frame!=w->tick()||packet->seed.revision!=pending.revision||
+                packet->seed.high!=pending.high||packet->seed.nativeOrigin!=clock.origin())return {};
+-            return prepareProfile(active->bound,*packet,*projection,serial,wire::Profile::Attached);
++            auto offer=prepareProfile(active->bound,*packet,*projection,serial,wire::Profile::Attached);
++            if(!offer)return {};
++            // Bind the exact prepared bytes to the one pending generation.
++            // No send/ACK or activation; a second preparation cannot replace
++            // this serial, and remote input remains admissionPending.
++            pending.serial=serial;pending.offeredFrame=packet->seed.frame;
++            return offer;
+         }catch(...){return {};}
+     }
+     const TransferId& id()const noexcept{return id_;}
