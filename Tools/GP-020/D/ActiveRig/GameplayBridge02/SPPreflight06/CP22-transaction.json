@@ -1,0 +1,36 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T08:09:13.418696+01:00",
+  "build": "NOT_RUN_REUSED_CP21",
+  "exit": null,
+  "failure": "SP cleanup not clean; evidence preserved",
+  "candidate": {
+    "dllSHA256": "9bfea6038d9118f7ea153ac44d91323d9daf436631392e1579248e8b26bdcb79",
+    "dllBytes": 2891264,
+    "modulesSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+  },
+  "runtime": {
+    "status": "SP_STOP",
+    "run": "20261204-RIG-SP09-c213bb92",
+    "F9": 0,
+    "exit": 1,
+    "pid": 12800,
+    "reason": "timeout c_ready",
+    "forcedOwnedStop": true,
+    "logSHA256": "3d1cd7e0b6f7caa803fa73013d3da0d3deeb722a5c000619a16e2e7d5ac4d002",
+    "remainingReady": [],
+    "roleSaves": [],
+    "persistence": false
+  },
+  "ownedRunRemoved": true,
+  "trees": 12,
+  "source": 97,
+  "protected": 20,
+  "saves": 2,
+  "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": null,
+  "ubtSHA256": null,
+  "disposableTreesRetained": "D:\\PWGT\\RIG-SP-PIN-09\\WorkingTrees"
+}

@@ -1,0 +1,13 @@
+{
+  "status": "SP_STOP",
+  "run": "20261204-RIG-SP09-c213bb92",
+  "F9": 0,
+  "exit": 1,
+  "pid": 12800,
+  "reason": "timeout c_ready",
+  "forcedOwnedStop": true,
+  "logSHA256": "3d1cd7e0b6f7caa803fa73013d3da0d3deeb722a5c000619a16e2e7d5ac4d002",
+  "remainingReady": [],
+  "roleSaves": [],
+  "persistence": false
+}
