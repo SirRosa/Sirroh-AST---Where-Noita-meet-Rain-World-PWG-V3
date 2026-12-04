@@ -1,0 +1,18 @@
+{
+  "files": {
+    "GP020D32/Coordinator32.h": "9260fea9eac7d710ecb79e524953be0b434975d4d142c7a67f4d2a30aa200d3a",
+    "GP020D32/Session32.h": "e3bb12bd00a4932afde34a00784f6ff0e62ffbe097c3a5397e2292c97503bbe2",
+    "GP020D32/World32.h": "b0f7de06da93843875e4fa114a26d77ab2cf0c763cc0010332d88f7cb6aafb6e",
+    "GP020P3/ActiveRig32.h": "5e9f1cd869044deb95123c1049dd38f9775e08b040015af33069fa22c98e3e19",
+    "GP020P3/RigBoundary32.h": "68d00074137b37cd4bc6bdc89a0c697817fb8cba60f01d70d08b7ccf9e1fe4c4",
+    "GP020P3/RigDesignedOwner32.h": "1b84b3a1615e385fb9affcc413b70bb68b12bc68678c466a16571c68845a36f3",
+    "GP020P3/RigDesignedPlanar32.h": "b5896fc7e74c7d60bb17ddf44ee1f8ef9da4a3272e87917b9ff2d4411f455662",
+    "GP020P3/RigPlan32.h": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+    "GP020P3/RigPolicy32.h": "422a3518b81601200a9f4c9b4041ee52991ff2cfb6c16084d7abb3f441eed75a",
+    "capture.inc": "55d7dfce0bcd678632e4ac0ef9e74a940d040ec698b850ab3c0c305142ba60c2",
+    "test.cpp": "9a5b7f873653ab5eaa3a9cff4733e85fbca6a58ffc25110566a4a647bf4d8f8f"
+  },
+  "zipSHA256": "564dbbd7e13b5fe96604db77029551ad00d14f0fd18a5b3734b662bb25e29d1d",
+  "sourceProof": "8b1c3e02fa9d6a96ecbf7a88db44533e3f61b593b0a9cef87cef583f01177df6",
+  "testGeometry": "control shapes, measured CP53 roster and local anchors; explicit synthetic lease"
+}
