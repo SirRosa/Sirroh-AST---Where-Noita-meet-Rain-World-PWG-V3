@@ -1,0 +1,40 @@
+{
+  "status": "ARCHIVE_REPIN_APPLY_REVERSE_PASS_SOURCE_ONLY",
+  "originalPatchStatus": "APPLY_CHECK_FAIL_PRESERVED",
+  "originalPatchBlob": "7b664d091b3d810bedff305a83fb10d06bdcf3ce",
+  "path": "D:\\PWGT\\CP116-NATIVE-INPUTS-04\\CP15-archive-repin.patch",
+  "bytes": 29763,
+  "sha256": "71fe5d00789e2c4643c45625c8e8138cb4f9cbf376f42b00855e834eeaebe9dc",
+  "gitBlob": "0e02de92757ebe9eac16e2a44ba3f7ef5fa6d17c",
+  "delta": "re-anchor existing CP15 hook to generated Runtime32.inl; additionally reject bAttached; unchanged Build.cs and RigPrepareUE.h sections",
+  "commonPackageSHA256": "91f387f275086f7a60419c7891dcde65b61d01e9a07cc8c570d28f691ee7ae9c",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "before": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "after": "1b8f4539ceac3903a340e6de7689f463aecd18fd",
+      "sha256": "5c13edb902b11b30047ea5bdd4682a5cb605bd4f2ede7eca65874c7131a5961d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before": "389000ac002297f897bce5de261ce8400d047b9c",
+      "after": "f136dd875464c943ec7ca04dce1bb6daf7783354",
+      "sha256": "3012113d9a2cc085cc4d6f1f12bcccf38af7e0d7644cad220c4b373cffe2b747"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+      "before": null,
+      "after": "1c883d29fb013ee0225a0ce10146b654be66afb5",
+      "sha256": "eab1fa20c49224e15c267e315c139a894b97e29ba14387515086c42ff31ff998"
+    }
+  ],
+  "actualReadDependencies": {
+    "Coordinator32.h": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+    "Session32.h": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+    "World32.h": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+    "RigBoundary32.h": "65f1f38238f3030c4bdd709a6fe605526172c838",
+    "RigPlan32.h": "aed7916657004922bf169b2dd31f9f17dae76ea5"
+  },
+  "nativeBuild": "NOT_RUN",
+  "runtime": "NOT_RUN"
+}
