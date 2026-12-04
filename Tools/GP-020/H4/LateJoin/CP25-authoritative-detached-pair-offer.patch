@@ -1,0 +1,261 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
+@@ -124,6 +124,7 @@
+     return true;
+ }
+ class FrozenDomain {
++    friend class AuthorityReceipt; // detached native readback only
+     std::unique_ptr<World> world;
+     Seed initial;
+     bool failed=false;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
+@@ -13,6 +13,7 @@
+     std::vector<Member> members;
+ };
+ class AuthorityReceipt {
++    friend class d32::terrain::j3::JoinAdmission;
+     static bool near(float a,float b,float e=.0001f){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=e;}
+     static bool identity(b2Rot r){return near(r.c,1)&&near(r.s,0);}
+     static bool zeroVec(b2Vec2 v){return near(v.x,0)&&near(v.y,0);}
+@@ -107,15 +108,15 @@
+         if(prior!=w.high)return {};
+         return out;
+     }
+-    // Called after the completed common tick, before any topology or input
+-    // ownership change. Refuses omitted world records, extra native shape,
+-    // foreign session, unowned joint, and input ledger disagreement.
+-    static std::optional<Seed> capture(const Coordinator& clock,const Registry& registry,uint64_t ownPlayer){
+-        const auto& session=clock.session;const auto& w=session.world;
+-        if(!clock.healthy()||session.limitedRig()||!clock.departures.empty()||w.history.empty()||w.history.back().frame!=w.frame||
+-           w.history.back().revision!=w.revision||session.confirmed!=w.confirmed||
++private:
++    // Same native inspection for the live authority and a detached
++    // candidate. The explicit local member ledger must match native intents.
++    static std::optional<Seed> captureWorld(const World& w,const Registry& registry,uint64_t ownPlayer,
++            int64_t nativeOrigin,const std::vector<Key>& players){
++        if(!w.healthy()||w.history.empty()||w.history.back().frame!=w.frame||
++           w.history.back().revision!=w.revision||
+            registry.terrain.size()+registry.bodies.size()+registry.joints.size()!=w.records.size())return {};
+-        Seed s;s.epoch=w.epoch;s.frame=w.frame;s.revision=w.revision;s.high=w.high;s.nativeOrigin=clock.origin();
++        Seed s;s.epoch=w.epoch;s.frame=w.frame;s.revision=w.revision;s.high=w.high;s.nativeOrigin=nativeOrigin;
+         s.geometryRevision=registry.geometryRevision;s.originId=registry.originId;s.ownPlayer=ownPlayer;
+         s.members=registry.members;s.groups=registry.groups;
+         std::set<uint64_t> seen;
+@@ -167,8 +168,55 @@
+             caps.push_back(m.capsule);
+         }
+         std::sort(caps.begin(),caps.end(),[](auto a,auto b){return a.id<b.id;});
+-        if(caps!=session.players||caps.size()!=w.intents.size()||!valid(s))return {};
++        if(caps!=players||caps.size()!=w.intents.size()||!valid(s))return {};
+         return s;
++    }
++    // Never restore another world's snapshot image or copy native handles.
++    // Reconstruct ALL actual native records from the current host receipt,
++    // transfer only value state, and verify exact native pose readback.
++    // This world has no Coordinator/Session, no step and no live owner.
++    static std::unique_ptr<World> detachedHost(const Coordinator& clock,const Seed& host){
++        const auto& source=clock.session.world;
++        if(!clock.healthy()||!clock.departures.empty()||host.members.size()!=1||
++           host.bodies.size()!=4||host.groups.size()!=1||host.joints.size()!=2||
++           host.epoch!=source.epoch||host.frame!=source.frame||host.revision!=source.revision||
++           host.high!=source.high||host.nativeOrigin!=clock.origin()||
++           source.intents.size()!=1||source.records.size()!=host.segments.size()+host.bodies.size()+host.joints.size())return {};
++        auto frozen=FrozenDomain::fromAuthority(host);
++        if(!frozen||!frozen->world)return {};
++        auto candidate=std::move(frozen->world);
++        // Existing reconstruction converts cm/metres. Preserve the exact
++        // live native dynamic transform and velocities, not rounded poses.
++        // Setters below operate solely on the detached handles.
++        for(const auto& B:host.bodies){
++            const auto from=source.nativeBody(B.key),to=candidate->nativeBody(B.key);
++            if(!b2Body_IsValid(from)||!b2Body_IsValid(to)||B2_ID_EQUALS(from,to)||
++               !candidate->bindingValid(B.key)||b2Body_GetType(from)!=b2Body_GetType(to))return {};
++            if(B.shape!=Shape::StaticBox){
++                const auto t=b2Body_GetTransform(from);
++                b2Body_SetTransform(to,t.p,t.q);
++                b2Body_SetLinearVelocity(to,b2Body_GetLinearVelocity(from));
++                b2Body_SetAngularVelocity(to,b2Body_GetAngularVelocity(from));
++            }
++            const auto P=candidate->pose(B.key);
++            if(P.p.x!=B.pose.p.x||P.p.z!=B.pose.p.z||P.v.x!=B.pose.v.x||P.v.z!=B.pose.v.z||
++               P.angle!=B.pose.angle||P.omega!=B.pose.omega)return {};
++        }
++        // No host history, contact cache or events are cloned or claimed.
++        // Logical stamp is that of the completed common tick, never a
++        // simulated future tick. Preserve ID tombstones and actual intents.
++        candidate->frame=host.frame;candidate->revision=host.revision;candidate->high=host.high;
++        candidate->confirmed=host.frame;candidate->intents=source.intents;
++        candidate->pending.clear();candidate->history.clear();candidate->bytes=0;
++        if(!candidate->capture())return {};
++        return candidate;
++    }
++public:
++    // Existing live authority prerequisites unchanged.
++    static std::optional<Seed> capture(const Coordinator& clock,const Registry& registry,uint64_t ownPlayer){
++        const auto& session=clock.session;const auto& w=session.world;
++        if(!clock.healthy()||session.limitedRig()||!clock.departures.empty()||session.confirmed!=w.confirmed)return {};
++        return captureWorld(w,registry,ownPlayer,clock.origin(),session.players);
+     }
+ };
+ }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
+@@ -192,6 +192,65 @@
+     static bool expirePrepared(Membership& m,Clock::time_point now=Clock::now())noexcept{
+         return m.prepared_&&now>=m.prepared_->deadline&&cancelPrepared(m,m.prepared_->serial);
+     }
++    // Build a complete genuine native pair candidate without mutating the
++    // live host World/Session/Coordinator or advancing any simulation.
++    // Reservation + owner-observed pawn is necessary but not a packet.
++    static std::optional<wire::Packet> prepareAttachedPairOffer(const Membership& m,const JointRuntime& runtime,
++            const Coordinator& clock,topology::Registry registry,const JoinExpectation& expected,
++            const PawnAdmission& a,Clock::time_point now=Clock::now()){
++        if(!m.prepared_||!m.preparedConfirmed_||m.phase_!=MembershipPhase::HostOnly)return {};
++        const auto& pin=*m.prepared_;const auto& fresh=pin.participant;const auto& host=m.host_;
++        if(now>=pin.deadline||pin.bound!=expected.bound||pin.revision!=expected.revision||pin.high!=expected.high||
++           a.key!=fresh.capsule||a.radius!=fresh.radius||a.halfHeight!=fresh.half||a.mass!=fresh.mass)return {};
++        try{
++            const auto* live=runtime.authorityWorld();const auto* admitted=runtime.selectedAttached();
++            if(!live||!admitted)return {};
++            const auto before=live->stateHash();
++            auto identity=prepareAttachedIdentity(m,runtime,clock,registry,expected,fresh.player,a);
++            if(!identity||identity->player!=fresh.player||identity->generation!=fresh.generation||
++               identity->capsule!=fresh.capsule||identity->radius!=fresh.radius||
++               identity->half!=fresh.half||identity->mass!=fresh.mass)return {};
++            auto local=runtime.captureHostOnlyLocal(std::move(registry),host,m.remote_.capsule);
++            if(!local||!npSeedFits(*local,2)||local->frame!=expected.frame||
++               local->revision!=expected.revision||local->high!=expected.high||!clearField(pin.bound,a))return {};
++            auto native=topology::AuthorityReceipt::detachedHost(clock,*local);
++            if(!native)return {};
++            // Existing actual native penetration checks and capsule creation
++            // against the FULL detached world. Canonical field clearance above
++            // is for precisely this geometry/pose, not a bypass of joinPawn.
++            TerrainJoinPermit permit(*native,expected.frame,expected.revision,expected.high,a);
++            std::vector<Event> ignored;
++            if(!native->joinPawn(expected.frame,a,ignored,&permit)||!ignored.empty()||
++               native->rev()!=expected.revision+1||native->highWater()!=fresh.capsule.id||
++               native->tick()!=expected.frame||!native->bindingValid(fresh.capsule))return {};
++            topology::Registry full;
++            full.geometryRevision=local->geometryRevision;full.originId=local->originId;
++            for(const auto& S:local->segments)full.terrain.push_back(S.key);
++            for(const auto& B:local->bodies)full.bodies.push_back(B.key);
++            for(const auto& J:local->joints)full.joints.push_back(J.key);
++            full.groups=local->groups;full.members=local->members;
++            full.bodies.push_back(fresh.capsule);
++            full.members.push_back({fresh.player,fresh.generation,fresh.capsule,0,{fresh.capsule,0,0,false},0});
++            std::vector<Key> players{host.capsule,fresh.capsule};
++            std::sort(players.begin(),players.end(),[](Key x,Key y){return x.id<y.id;});
++            auto pair=topology::AuthorityReceipt::captureWorld(*native,full,fresh.player,clock.origin(),players);
++            auto closure=GeometryClosure::deriveVerified(pin.bound);
++            if(!pair||!closure||!npSeedFits(*pair)||pair->members.size()!=2||pair->bodies.size()!=5||
++               pair->frame!=expected.frame||pair->revision!=expected.revision+1||
++               pair->high!=fresh.capsule.id)return {};
++            wire::Packet p{closure->stamp(),std::move(*pair),admitted->binding};
++            const Roster roster{host,fresh};
++            if(!admitted->descriptor(p,roster,fresh.player)||!admitted->geometry(p,*closure)||
++               !wire::encode(p,wire::Profile::Attached))return {};
++            // Detached capture is preparation only. Ensure the source tick
++            // and live solver are still precisely the observed HostOnly.
++            if(live->stateHash()!=before||clock.tick()!=expected.frame||live->rev()!=expected.revision||
++               live->highWater()!=expected.high||live->valid(fresh.capsule)||clock.admissionPending()||
++               m.phase_!=MembershipPhase::HostOnly||!m.prepared_||m.prepared_->serial!=pin.serial||
++               Clock::now()>=pin.deadline)return {};
++            return p;
++        }catch(...){return {};}
++    }
+     // The old immediate path is now gated by the exact PREPARED reservation.
+     // The owner must independently re-observe actual possession and shape,
+     // at a fresh completed native boundary (host frame may have advanced).
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -122,7 +122,7 @@
+         // The common tick owner must supply one genuine authoritative
+         // candidate receipt. No producer from field-only or fake topology.
+         std::optional<FPWGv3J3PreparedPairOffer> PairOffer;
+-        bool PairStaged=false;
++        bool PairStaged=false,PairOfferSent=false;
+     };
+     std::optional<FAttachedPrepared> AttachedPrepared;
+     // One ledger for this actual domain lifetime, using the existing native
+@@ -246,6 +246,7 @@
+         if(AttachedPrepared&&!PollAttachedPrepared(GS))return false;
+         CloseCancelledPreparedConnection(GS); // actor pump, never NP callback
+         PumpPreparedTransfer(GS);
++        PumpPreparedPairOffer(GS);
+         if(!Joint||!Clock||!J3Members||!J3KnownPlayers(GS))return false;
+         using Phase=d32::terrain::j3::MembershipPhase;
+         if(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)return true;
+@@ -730,7 +731,7 @@
+         if(J3Members)d32::terrain::j3::JoinAdmission::cancelPrepared(*J3Members,D.Pin.serial);
+         D.Registry->close(D.Remote.connection,D.RemoteObjects.connection);
+         D.Transfer.reset();D.OfferedContract.reset();D.ContractReady=false;
+-        D.Presented.reset();D.BoundaryConfirmed=false;D.PairOffer.reset();D.PairStaged=false;
++        D.Presented.reset();D.BoundaryConfirmed=false;D.PairOffer.reset();D.PairStaged=false;D.PairOfferSent=false;
+         D.Cancelled=true; // no body to destroy, no host clock reset
+     }
+     bool PollAttachedPrepared(const APWGv3SandboxGameState& GS){
+@@ -1036,15 +1037,44 @@
+         if(!JoinAdmission::confirmPrepared(*J3Members,{P.participant.player,P.participant.generation,P.participant.capsule},
+                 P.serial,D.Presented->activation)){CancelAttachedPrepared();return true;}
+         D.BoundaryConfirmed=true;
++        // Exact completed common tick and independently observed pawn.
++        // Prepare only; actor pump delivers immutable bytes to this owner.
++        auto Expected=JoinAdmission::expect(*Joint);auto Registry=AuthorityRegistry();
++        if(!Expected||!Registry){CancelAttachedPrepared();return true;}
++        auto Pair=JoinAdmission::prepareAttachedPairOffer(*J3Members,*Joint,*Clock,std::move(*Registry),*Expected,A);
++        auto Bytes=Pair?d32::wire::encode(*Pair,d32::wire::Profile::Attached):std::nullopt;
++        if(!Pair||!Bytes||Pair->seed.frame>uint64_t(MAX_int32)||
++           !npSyntax(*Pair,{int32(Epoch),int32(Pair->seed.frame),int32(Pair->seed.revision),
++              int32(Pair->seed.geometryRevision),int32(Pair->seed.nativeOrigin),int32(P.participant.capsule.id),true},
++              d32::wire::Profile::Attached)){CancelAttachedPrepared();return true;}
++        FPWGv3J3PreparedPairOffer Offer;
++        Offer.Serial=int64(P.serial);Offer.Frame=int32(Pair->seed.frame);
++        Offer.Receipt.Append(Bytes->data(),int32(Bytes->size()));
++        if(!Offer.Valid()){CancelAttachedPrepared();return true;}
++        D.PairOffer=std::move(Offer);
+         UE_LOG(LogGP020C,Display,TEXT("J3H_PREPARED_BOUNDARY_CONFIRMED serial=%llu native=%d"),
+             (unsigned long long)P.serial,NativeFrame);
+         return true;
+     }
++    // One directed dispatch after the completed owner boundary. Never
++    // send from the Mover/NP callback, never regenerate on missing ACK.
++    void PumpPreparedPairOffer(const APWGv3SandboxGameState& GS){
++        if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->BoundaryConfirmed||
++           !AttachedPrepared->PairOffer||AttachedPrepared->PairOfferSent)return;
++        auto& D=*AttachedPrepared;
++        if(!AttachedPreparedMatches(GS)||!D.Presented||!D.Transfer||!D.Transfer->complete()||
++           std::chrono::steady_clock::now()>=D.Pin.deadline){CancelAttachedPrepared();return;}
++        auto* PC=Cast<APWGv3SandboxController>(D.Candidate.Controller.Get());
++        if(!PC||!D.PairOffer->Valid()){CancelAttachedPrepared();return;}
++        D.PairOfferSent=true;
++        PC->ClientJ3PreparedPair(*D.PairOffer);
++    }
+     // Exact staged ACK only for the immutable offer retained by the
+-    // authoritative common-tick producer. No producer is opened here.
++    // authoritative common-tick producer.
+     bool AckPreparedPairStaged(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3PreparedPairTag& Tag){
+         if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->BoundaryConfirmed||
+-           !AttachedPrepared->Presented||!AttachedPrepared->OfferedContract||!AttachedPrepared->PairOffer||AttachedPrepared->PairStaged||
++           !AttachedPrepared->Presented||!AttachedPrepared->OfferedContract||!AttachedPrepared->PairOffer||
++           !AttachedPrepared->PairOfferSent||AttachedPrepared->PairStaged||
+            AttachedPrepared->Candidate.Controller.Get()!=&PC||!AttachedPreparedMatches(GS)||
+            std::chrono::steady_clock::now()>=AttachedPrepared->Pin.deadline)return false;
+         auto& D=*AttachedPrepared;const auto& O=*D.PairOffer;
+@@ -1078,6 +1108,16 @@
+         auto Expected=JoinAdmission::expect(*Joint);auto Topology=AuthorityRegistry();auto Bundle=Joint->bundle();
+         if(!Expected||!Topology||!Bundle){CancelAttachedPrepared();return JoinResult::Rejected;}
+         auto& D=*AttachedPrepared;
++        // A staged packet is not the current live frame. Re-run precisely
++        // the same native/canonical preflight at the real commit boundary
++        // BEFORE mutation; require the unchanged structural identity.
++        auto Current=JoinAdmission::prepareAttachedPairOffer(*J3Members,*Joint,*Clock,*Topology,*Expected,A);
++        auto Prior=d32::wire::decode(std::span<const uint8_t>(D.PairOffer->Receipt.GetData(),size_t(D.PairOffer->Receipt.Num())),
++            d32::wire::Profile::Attached);
++        if(!Current||!Prior||Current->geometry!=Prior->geometry||Current->assembly!=Prior->assembly||
++           Current->seed.epoch!=Prior->seed.epoch||Current->seed.revision!=Prior->seed.revision||
++           Current->seed.high!=Prior->seed.high||Current->seed.nativeOrigin!=Prior->seed.nativeOrigin||
++           Current->seed.frame<Prior->seed.frame){CancelAttachedPrepared();return JoinResult::Rejected;}
+         // All allocation and identity checks precede the one actual native
+         // join. CP17 consumes the exact reservation before native mutation.
+         Pawns.Reserve(2);std::vector<d32::Event> Events;
