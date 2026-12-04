@@ -1,0 +1,109 @@
+{
+  "task": "GP020-RESET-MP-RUN-15",
+  "status": "RESET_FAIL_CLOSED_NATIVE_PAIR_INCOMPLETE_RESTORED_SLOT_RELEASED",
+  "priorManifest": "aebfb3b5614368f5f360cbc5ced5552d833568a2",
+  "build": "aab8af95ce0555d309a481cc89540b4d361205ec",
+  "dllSHA256": "83202e3ad7859d38e18ad8781bd32d48000f5f4a7dbe173d3d9e87ede886dc10",
+  "run": "20261204-D12-CP13-ResetMP14",
+  "runnerSHA256": "0f86ecbd78c8d906ac05c396807006806a8f142d70cd3fbd64987ea06ea8a423",
+  "tracePreflight": {
+    "reason": "RIG CP25 actual UnrealTraceServer auto-start blocker; CP14 had no suppression flag",
+    "change": "Add -notraceserver to commandlet and host/client launch, include UnrealTraceServer in pre-input and busy census; keep original wrapper and acceptance logic, no trace process allowlisting",
+    "engineCoreSHA256": "699c363afb106fef627df463f93c861fd4d618b22a2be9a9161efa680e66d4ca",
+    "engineSourceSHA256": "2b22138854ce293b9ada5065da500f17b814cbfc1a5b9ece09701a5de337501a",
+    "packagePinsSHA256": "cf9c289f2695c4fb698632c63971c1ccdd793573057157381c0b2cd12c150de4",
+    "changedFiles": {
+      "preprobe_f2.py": "1745a5af388bdeeb5f2360c8c7773bbe9ac1c8f5eb60d7b7f933fdf3254d3907",
+      "reset_probe.py": "30a522d5bea376b7766ea71680fc08bc43de8d54c085f436f3f49f1b24616e71",
+      "win.py": "2dae8f325a9f3c87db3c148ba1363377915e7230b6ad66e308c533961b384d2e"
+    },
+    "localProof": "D:/PWGT/D12-RESET-MP-14/CP15-trace-preflight.json"
+  },
+  "runtime": {
+    "preprobeExit": 0,
+    "runnerExit": 2,
+    "hostPID": 8792,
+    "clientPID": 5740,
+    "hostPlayer": 256,
+    "clientPlayer": 257,
+    "hostExit": 0,
+    "clientExit": 0,
+    "F9": 1,
+    "F7": 1,
+    "domainEpoch": [
+      1,
+      2
+    ],
+    "pawnGeneration": [
+      2,
+      3
+    ],
+    "fixtureReadyEpoch": [
+      0,
+      1
+    ],
+    "oldCommonFrame": 276,
+    "oldNextNative": 5902,
+    "resetID": "03660B584E8E380720E88FAC48685792",
+    "initialTransfer": {
+      "serial": 1,
+      "tx": 1,
+      "raw": 394508,
+      "packed": 9539,
+      "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6"
+    },
+    "observed": [
+      "R07_PACKED_TX1",
+      "H01_NP5_ARCHIVE",
+      "H01_AGREEMENT_ALIGN",
+      "J3_RESET_PILOT_USED epoch=1",
+      "J3_RESET_PILOT_BEFORE player=256/257 generation=2 capsule=1/2 common=276",
+      "GP020D32_RESET_SEAL epoch=1 app_frame=276 players=2",
+      "J3_RESET_AWAIT_OLD_ACK",
+      "J3_RESET_CLIENT_OLD_CLOSED",
+      "J3_RESET_OLD_ACK",
+      "J3_RESET_NEW_FIXTURE_READY epoch=2 players=2 seed=847",
+      "J3_RESET_BOOTSTRAP epoch=2 native=5938 frame=1 neutral=2",
+      "D2_WRITER_OBSERVATION accepted=1 pawn_epoch=3 ready_epoch=1 (both roles)",
+      "J3H_READY / J3H_CLIENT_AGREEMENT epoch=2",
+      "J3_SERVER_CLIENT_INSTALLED tx=1 serial=1",
+      "J3_RESET_SNAPSHOT_INSTALLED epoch=2",
+      "J3_RESET_RESUME_STAGED epoch=2 common=2 native=6202 origin=5938",
+      "J3_RESET_NATIVE_PAIR_OBSERVED publish=6082 observed=6083",
+      "J3_RESET_RESUME_WAIT_NATIVE_AP epoch=2 native=6202",
+      "J3_RESET_RESUME_AGREED epoch=2 native=6202"
+    ],
+    "firstBlockingFailure": "2026-12-04T08:49:03.732+01:00 J3_RESET_FAIL_CLOSED reason=native_pair_incomplete id=03660B584E8E380720E88FAC48685792",
+    "source": "PWGv3DynamicPlayground.cpp TickD32Domain: combined guard before release; exact false subcondition not yet established. Native pair was observed once, then later guard failed. Do not equate ResumeAgreed with ReleaseCommitted.",
+    "authorityReleaseCount": 0,
+    "apReleaseCount": 0,
+    "resumed60Frames": "NOT_RUN",
+    "bilateralMotion": "NOT_RUN",
+    "additionalEvidence": "Client crash-directory UE.log present in archive; both launcher-recorded role exit codes 0, no claim of crash-free execution based on exit codes alone."
+  },
+  "rollback": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T08:49:11.670253+01:00",
+    "paths": 99,
+    "protected": 20,
+    "saves": 2,
+    "processes": 0,
+    "baselineDLL": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "ownedRunRemoved": true,
+    "verifiedFreshCensus": true,
+    "rollbackManifestSHA256": "ae33229904d07b950ba530a2c03ee396eda372eef917407ee3a06e6b3d7e0297"
+  },
+  "evidence": {
+    "directory": "D:/PWGT/D12-RESET-MP-14",
+    "archiveSHA256": "89484ccdaa64dfb4959f2c2cdc375362080388ad461ddab424a33aadb48a2712",
+    "archiveBytes": 428914,
+    "files": 34,
+    "hostLogSHA256": "91733a6965f1e021ee031c06f147c7090f5b1dd95df901172ccdb0e0ca43b40a",
+    "clientLogSHA256": "3e44aff89ddb842a35118588e75c017cda519a2a77c4b673fa12472a5719e309",
+    "clientCrashDirectoryLogSHA256": "c41f96e0464b3f45830026acdf2ba76e9daa325f07f4a31afb038c82f3d5141d",
+    "transactionSHA256": "f41412b6c0830eeb06037ffb557b51df2b8395580feb7d5fe3ed3c3733af81cd",
+    "stdoutSHA256": "1cc0362a04f25e72315a12afbca9cf659f1d02910232d0648c49cec0ebd1ca97",
+    "preprobeSHA256": "f45b43d92f72e2848b08d8153ab851f576e5a4e6844ba72af5868de11f53eb44"
+  },
+  "scope": "One real MP attempt, no rebuild, no retry, no foreign process intervention. Failure before common frame 2 release. Original and backup untouched."
+}
