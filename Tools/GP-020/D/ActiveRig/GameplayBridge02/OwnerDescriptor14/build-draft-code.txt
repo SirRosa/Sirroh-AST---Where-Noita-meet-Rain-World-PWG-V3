@@ -1,0 +1,95 @@
+// Called inside the same read as the measured rows. No physics object or
+// solver ID allocation escapes. Unknown or partial input yields no draft.
+inline TOptional<FXZOwnerDraft> BuildXZDraft(const FPrepared& P,const UPhysicsAsset& Asset,FString& Gap){
+    auto Fail=[&](const TCHAR* Why)->TOptional<FXZOwnerDraft>{Gap=Why;return {};};
+    if(!P.bCapsuleObserved||!P.bMassProjectionReady||P.Bodies.Num()!=23||P.Joints.Num()!=22||
+       !P.Gap.IsEmpty()||P.Capsule.owner!=d32::p3::Owner::Capsule||
+       !d32::p3::canTransition(P.Capsule,P.Capsule.stamp,true,45)||
+       P.Capsule.stamp.epoch!=P.BoundaryEpoch||P.Capsule.stamp.tick!=P.BoundaryTick||
+       P.Capsule.stamp.revision!=P.BoundaryRevision||P.NativeFrame<0||
+       P.Pawn.IsEmpty()||P.Mesh.IsEmpty()||P.World.IsEmpty())
+        return Fail(TEXT("XZ_CAPTURE_IDENTITY_OR_ROSTER"));
+    FXZOwnerDraft D;D.Stamp=P.Capsule.stamp;D.Capsule=P.Capsule.capsule;
+    D.Pawn=P.Pawn;D.Mesh=P.Mesh;D.World=P.World;D.NativeFrame=P.NativeFrame;
+    D.MassKg=P.MassKg;D.CenterCm=XZ(P.COM);D.LinearMomentumKgCmS=XZ(P.LinearMomentumKgCmS);
+    TSet<int32> BodyIDs;TSet<FName> BoneIDs;
+    for(const auto& B:P.Bodies){
+        if(B.AssetIndex<0||B.AssetIndex>=23||BodyIDs.Contains(B.AssetIndex)||BoneIDs.Contains(B.Bone)||
+           Asset.FindBodyIndex(B.Bone)!=B.AssetIndex||!Rigid(B.BodyWorld)||!Rigid(B.MassWorld)||
+           !Rigid(B.MassLocal)||B.Shapes.IsEmpty()||B.Shapes.Num()>8)
+            return Fail(TEXT("XZ_BODY_IDENTITY_OR_FRAME"));
+        BodyIDs.Add(B.AssetIndex);BoneIDs.Add(B.Bone);
+        FXZBody R;R.Bone=B.Bone;R.AssetIndex=B.AssetIndex;R.BodyWorld=B.BodyWorld;
+        R.MassWorld=B.MassWorld;R.MassLocal=B.MassLocal;R.CenterCm=XZ(B.MassWorld.GetTranslation());
+        R.VelocityCmS=XZ(B.Velocity);R.MassKg=B.MassKg;R.InertiaKgM2=B.InertiaAboutWorldYKgM2;
+        // X/Z positive planar rotation takes +X toward +Z: physical -Y.
+        R.OmegaRadS=-B.Omega.Y;R.bKinematicAtCapture=B.bKinematic;
+        TSet<int32> ShapeIDs;
+        for(const auto& S:B.Shapes){
+            if(!S.Projected.IsSet()){
+                Gap=FString::Printf(TEXT("XZ_BODY_%s_SHAPE_%d:%s"),*B.Bone.ToString(),S.NativeIndex,*S.ProjectionGap);
+                return {};
+            }
+            const auto& X=S.Projected.GetValue();
+            if(X.NativeIndex!=S.NativeIndex||ShapeIDs.Contains(X.NativeIndex))
+                return Fail(TEXT("XZ_DUPLICATE_NATIVE_SHAPE_ID"));
+            ShapeIDs.Add(X.NativeIndex);R.Shapes.Add(X);
+        }
+        R.Shapes.Sort([](const FXZShape& A,const FXZShape& B){return A.NativeIndex<B.NativeIndex;});
+        D.Bodies.Add(MoveTemp(R));
+    }
+    D.Bodies.Sort([](const FXZBody& A,const FXZBody& B){return A.AssetIndex<B.AssetIndex;});
+    auto Find=[&](FName Name)->const FXZBody*{
+        return D.Bodies.FindByPredicate([&](const FXZBody& B){return B.Bone==Name;});
+    };
+    TSet<int32> JointIDs;TSet<FName> JointNames;
+    for(const auto& J:P.Joints){
+        const auto* A=Find(J.Child);const auto* B=Find(J.Parent);
+        if(!A||!B||A==B||J.AssetIndex<0||J.AssetIndex>=22||JointIDs.Contains(J.AssetIndex)||
+           JointNames.Contains(J.Name)||Asset.FindConstraintIndex(J.Name)!=J.AssetIndex||
+           !Rigid(J.NativeA)||!Rigid(J.NativeB)||!Finite(J.AngularLimitsRad))
+            return Fail(TEXT("XZ_JOINT_IDENTITY_OR_FRAME"));
+        JointIDs.Add(J.AssetIndex);JointNames.Add(J.Name);
+        FXZJoint R;R.Name=J.Name;R.Child=J.Child;R.Parent=J.Parent;R.AssetIndex=J.AssetIndex;
+        R.NativeA=J.NativeA;R.NativeB=J.NativeB;
+        // Exactly the order used by FChaosEngineInterface::GetGlobalPose.
+        R.WorldA=J.NativeA*A->BodyWorld;R.WorldB=J.NativeB*B->BodyWorld;
+        if(!Rigid(R.WorldA)||!Rigid(R.WorldB))return Fail(TEXT("XZ_JOINT_WORLD_FRAME"));
+        const FVector DA=R.WorldA.GetTranslation()-A->MassWorld.GetTranslation();
+        const FVector DB=R.WorldB.GetTranslation()-B->MassWorld.GetTranslation();
+        if(!Finite(DA)||!Finite(DB))return Fail(TEXT("XZ_JOINT_ANCHOR"));
+        R.LocalAnchorA=XZ(DA);R.LocalAnchorB=XZ(DB);
+        R.RawAngularLimitsRad=J.AngularLimitsRad;R.bNativeCollisionEnabled=J.bCollisionEnabled;
+        // No reduction of twist/swing limits into a guessed planar hinge.
+        D.Joints.Add(MoveTemp(R));
+    }
+    D.Joints.Sort([](const FXZJoint& A,const FXZJoint& B){return A.AssetIndex<B.AssetIndex;});
+    for(int32 I=0;I<D.Bodies.Num();++I)for(int32 J=I+1;J<D.Bodies.Num();++J){
+        const auto& A=D.Bodies[I];const auto& B=D.Bodies[J];
+        const bool bAsset=Asset.IsCollisionEnabled(A.AssetIndex,B.AssetIndex);
+        bool bJoint=true;int32 Matches=0;
+        for(const auto& Link:D.Joints)
+            if((Link.Child==A.Bone&&Link.Parent==B.Bone)||(Link.Child==B.Bone&&Link.Parent==A.Bone)){
+                ++Matches;bJoint&=Link.bNativeCollisionEnabled;
+            }
+        if(Matches>1)return Fail(TEXT("XZ_AMBIGUOUS_NATIVE_JOINT_PAIR"));
+        for(const auto& SA:A.Shapes)for(const auto& SB:B.Shapes){
+            if(!SA.Filter.IsValid()||!SB.Filter.IsValid()||!SA.Filter.IsSimValid()||!SB.Filter.IsSimValid())
+                return Fail(TEXT("XZ_UNKNOWN_PAIR_FILTER"));
+            FXZPair Pair;Pair.BodyA=A.AssetIndex;Pair.BodyB=B.AssetIndex;
+            Pair.ShapeA=SA.NativeIndex;Pair.ShapeB=SB.NativeIndex;
+            Pair.bAssetAllows=bAsset;Pair.bNativeJointAllows=bJoint;
+            Pair.bNativeShapeEligible=SA.bNativeSimEligible&&SB.bNativeSimEligible;
+            Pair.NativeNarrow=SA.Filter.NarrowFilter(SB.Filter);
+            using E=Chaos::Filter::ENarrowFilterResult;
+            if(Pair.NativeNarrow!=E::None&&Pair.NativeNarrow!=E::Block)
+                return Fail(TEXT("XZ_UNKNOWN_NATIVE_NARROW_RESULT"));
+            D.Pairs.Add(Pair);
+        }
+    }
+    // A verified policy for the prospective dynamic rig is still missing.
+    // The owner must bind effective native pair suppression and material /
+    // planar joint semantics to this exact stamp before D32 may consume it.
+    Gap=TEXT("XZ_EFFECTIVE_ACTIVE_PAIR_MATERIAL_AND_PLANAR_JOINT_POLICY_UNRESOLVED");
+    return MoveTemp(D);
+}

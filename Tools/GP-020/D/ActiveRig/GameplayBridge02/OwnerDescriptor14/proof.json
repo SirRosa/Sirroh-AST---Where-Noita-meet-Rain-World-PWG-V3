@@ -1,0 +1,152 @@
+{
+  "status": "SOURCE_PATCH_APPLY_REVERSE_PASS",
+  "nativeCompile": "NOT_RUN",
+  "nativeRuntime": "NOT_RUN",
+  "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "beforeSHA256": "eab1fa20c49224e15c267e315c139a894b97e29ba14387515086c42ff31ff998",
+  "beforeBlob": "1c883d29fb013ee0225a0ce10146b654be66afb5",
+  "afterSHA256": "063c14edf10bd7a5f2a7c62d76af3261cef43414028ea7070541cae964204b41",
+  "afterBlob": "4e54e33c2adcb42c82fa3b6e45a2be2d5f6e697c",
+  "patchSHA256": "833d3b31175ce56834e62668df3941034baeb2c32c75d7d32bf4f8f7cb9f6f39",
+  "patchBlob": "3006da3572bac053d68342a3e061605100ce6b1e",
+  "patchBytes": 18113,
+  "postimageBytes": 37179,
+  "changedFiles": 1,
+  "engineSources": {
+    "PhysicsCore/Private/ChaosEngineInterface.cpp": {
+      "sha256": "e8b8bc1197e0e35068e2d500b469b94c63b8ba6492dd251f873c5f96b1f8bace",
+      "lines": {
+        "GetLocalTransform(const FPhysicsShapeReference_Chaos&": [
+          2118
+        ],
+        "return M[0] * FTransform(Particle->R(), Particle->X());": [
+          1612
+        ],
+        "return M[1] * FTransform(Particle->R(), Particle->X());": [
+          1619
+        ],
+        "return *Shape->GetGeometry();": [
+          60
+        ]
+      }
+    },
+    "PhysicsCore/Public/Chaos/ChaosEngineInterface.h": {
+      "sha256": "983d36fc7b90279c1ac4c365f5671d7440af5e426df5f990623e104e6e152524",
+      "lines": {
+        "GetShapeFilterData(const FPhysicsShapeHandle& InShape)": [
+          560
+        ],
+        "Chaos::FPerShapeData* Shape;": [
+          276
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Sphere.h": {
+      "sha256": "54e655a25fe05fb9c6c47468d8611b35eb85622053ec86cee2aeac8391801be5",
+      "lines": {
+        "GetCenterf() const": [
+          226
+        ],
+        "GetRadiusf() const override": [
+          79
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Capsule.h": {
+      "sha256": "8ac91140aafdcb0d28e15b1928410b718edb90a44013b0a99d288d15fb120cc2",
+      "lines": {
+        "GetX1f() const": [
+          268
+        ],
+        "GetX2f() const": [
+          269
+        ],
+        "GetRadiusf() const override": [
+          82
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/ImplicitObjectTransformed.h": {
+      "sha256": "a5fed28357f1f4f217669182c0b60c08bdee6c793c6a4e62318d5e7cde79e63a",
+      "lines": {
+        "GetTransformedObject() const": [
+          169
+        ],
+        "GetTransform() const": [
+          266
+        ],
+        "using FImplicitObjectTransformed": [
+          475
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/ShapeInstance.h": {
+      "sha256": "7b8f589b2f495123800052f7e485f4a1e000e405d33558d9e49b69723b324697",
+      "lines": {
+        "int32 GetShapeIndex() const;": [
+          173
+        ],
+        "bool GetIsProbe() const;": [
+          157
+        ],
+        "GetMaterials() const;": [
+          132
+        ],
+        "bool GetQueryEnabled() const;": [
+          151
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/CollisionFilterData.h": {
+      "sha256": "986ac11cd9a5caf34ff3432ea0ca91da3e74efc2f3d747794e51e1ee65699b06",
+      "lines": {
+        "ENarrowFilterResult NarrowFilter(const FShapeFilterData& OtherShape) const": [
+          154
+        ],
+        "bool IsSimValid() const": [
+          131,
+          265
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/CollisionFilterData.cpp": {
+      "sha256": "74ae9290575071125b8cbbabd81a521a5284248b8be3a0df32e583b43dfe2b81",
+      "lines": {
+        "return bBlocking ? ENarrowFilterResult::Block : ENarrowFilterResult::None;": [
+          271
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Collision/CollisionFilter.h": {
+      "sha256": "3fc7d9297f15618e6a590f8bb2e6b04db432e3c500525b789acab86adcc82a98",
+      "lines": {
+        "inline bool DoCollide(EImplicitObjectType ImplicitType, const FPerShapeData* Shape)": [
+          115
+        ],
+        "IgnoreCollisionManager->IgnoresCollision(Particle1, Particle2)": [
+          88
+        ]
+      }
+    },
+    "Engine/Classes/PhysicsEngine/PhysicsAsset.h": {
+      "sha256": "9004d5288fa683ef51217841a749d4b609916df54c4362f443d1450d3077992b",
+      "lines": {
+        "bool IsCollisionEnabled(int32 BodyIndexA, int32 BodyIndexB) const": [
+          344
+        ]
+      }
+    },
+    "Engine/Private/PhysicsEngine/PhysicsAsset.cpp": {
+      "sha256": "98b53eb4dad917237e8836e75cf702357e71212ea26d0afefc86e96d7a0fa843",
+      "lines": {
+        "bool UPhysicsAsset::IsCollisionEnabled(int32 BodyIndexA, int32 BodyIndexB) const": [
+          217
+        ],
+        "CollisionDisableTable.Find(FRigidBodyIndexPair(BodyIndexA, BodyIndexB))": [
+          224
+        ]
+      }
+    }
+  },
+  "scope": "measurement draft only, effective pair policy unresolved; original marker unchanged"
+}
