@@ -1,0 +1,140 @@
+{
+  "status": "CP34_CPP_PASS_LINK_FAIL_RELEASED",
+  "buildExit": 6,
+  "supervisorExit": 2,
+  "firstError": {
+    "line": 135,
+    "text": "PWGv3DynamicPlayground.cpp.obj : error LNK2019: nierozpoznany symbol zewn\u00a9trzny \"__declspec(dllimport) class UEnum * __cdecl StaticEnum<enum ENetCloseResult>(void)\" (__imp_??$StaticEnum@W4ENetCloseResult@@@@YAPEAVUEnum@@XZ) przywo\ufffdany w funkcji \"public: void __cdecl UNetConnection::Close(void)\" (?Close@UNetConnection@@QEAAXXZ)"
+  },
+  "distinctErrors": [
+    {
+      "line": 135,
+      "text": "PWGv3DynamicPlayground.cpp.obj : error LNK2019: nierozpoznany symbol zewn\u00a9trzny \"__declspec(dllimport) class UEnum * __cdecl StaticEnum<enum ENetCloseResult>(void)\" (__imp_??$StaticEnum@W4ENetCloseResult@@@@YAPEAVUEnum@@XZ) przywo\ufffdany w funkcji \"public: void __cdecl UNetConnection::Close(void)\" (?Close@UNetConnection@@QEAAXXZ)"
+    },
+    {
+      "line": 139,
+      "text": "PWGv3DynamicPlayground.cpp.obj : error LNK2001: nierozpoznany symbol zewn\u00a9trzny \"__declspec(dllimport) wchar_t const * __cdecl LexToString(enum ENetCloseResult)\" (__imp_?LexToString@@YAPEB_WW4ENetCloseResult@@@Z)"
+    },
+    {
+      "line": 140,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll : fatal error LNK1120: liczba nierozpoznanych element\u02d8w zewn\u00a9trznych: 2"
+    }
+  ],
+  "mp": "NOT_RUN",
+  "transaction": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T12:36:07.353017+01:00",
+    "exit": 6,
+    "failure": null,
+    "candidateManifestSHA256": null,
+    "trees": 12,
+    "source": 110,
+    "protected": 20,
+    "saves": 2,
+    "baselineBinaries": {
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+    },
+    "processes": 0,
+    "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+    "stdoutSHA256": "97ea7bbf37b0a196b49231cf792b76a460d1b9bc6ab9ca664da270ea3a4e0099",
+    "ubtSHA256": "53a1199ae504949d4559a73ebb92f86ed1fad1d9e395d454297b286bed3aa3fe",
+    "disposableTreesRetained": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\WorkingTrees",
+    "freeAfter": 73227288576
+  },
+  "transactionSHA256": "2e8b57f1e4755e8f6d596b2d3680fc3c78299b84c7dbb48710d7b7f7d7ec8531",
+  "rollbackManifestSHA256": "dd834528d45426cdac8288bd8566265615255a2ea3b4e9d62a85207d2522422d",
+  "treePreimagesSHA256": "855eda271004ef60f24dc213ae7a958b7315c2f4981db73738f3b454f18d4999",
+  "sourcePatchSHA256": "43cd3fb22adbe051b55caa440718f3077a02140ae5c7845fbec329219d751b97",
+  "compileFixSHA256": "a95d336bb08a10b99ed903c025700deff951f7041ec894ba9d26b4c86171c62f",
+  "pollReadyFixSHA256": "f1b11e6bcc46982e399fa2ad4ed50268f30ee6fd8bae73a8757af235f0ecf60c",
+  "pollReadyFixManifestSHA256": "ee0ecfd2630c8bfd9fc16ff636bbb91f48735057a220224bf527a92878216ece",
+  "queueHead": "739d583f29cd62ad5a75fdadac34c366da4b7f5a",
+  "freshObjects": {
+    "CombatBodySolver.cpp": {
+      "sourceSHA256": "d993b0bbd043c63b08493c595a9ad59e9e0506ff75719b27a193939d920d5fea",
+      "sourceMtimeNs": 1796384082890804200,
+      "oldObjectSHA256": "cf743cf056dceeed8f7feeeaa3d451b95f54ee91e27aecc7cf521a4d6cb9b813",
+      "objectPath": "Intermediate/Build/Win64/x64/UnrealEditor/Development/Sirroh_Reimagineg_v3/CombatBodySolver.cpp.obj",
+      "invalidated": true,
+      "compileObserved": true,
+      "newObjectSHA256": "8ab2ec7f895dde3738af33d4b1416a9eeb336cda3b8304c150375a5e24bdc01e",
+      "newObjectMtimeNs": 1796384099932934100,
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\EvidenceObjects\\CombatBodySolver.cpp.obj"
+    },
+    "CombatReactionCatalog.cpp": {
+      "sourceSHA256": "842cfc9fe5eea266ae335f6a57873a17568f9999bc36ce9d15af33c7d05b6610",
+      "sourceMtimeNs": 1796384082905831800,
+      "oldObjectSHA256": "ce7443374e6081a1dc3853508befab39bb7bbe0264aabe5e1b4a9b093153ab52",
+      "objectPath": "Intermediate/Build/Win64/x64/UnrealEditor/Development/Sirroh_Reimagineg_v3/CombatReactionCatalog.cpp.obj",
+      "invalidated": true,
+      "compileObserved": true,
+      "newObjectSHA256": "12126b060201471f2e2503db0ea6aa9748c9b5b08ded804fe44631fe35eb3581",
+      "newObjectMtimeNs": 1796384104905377000,
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\EvidenceObjects\\CombatReactionCatalog.cpp.obj"
+    }
+  },
+  "failedBuildArtifacts": {
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": {
+      "sha256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "bytes": 50688,
+      "baselineSHA256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": null
+    },
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": {
+      "sha256": "7f673c5636184d02012c6bda4824589ac7801f08d4ff4416e024d656301ffb61",
+      "bytes": 6263808,
+      "baselineSHA256": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+      "changed": true,
+      "status": "PARTIAL_NOT_ACCEPTED",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\FailedBuildArtifacts\\Binaries\\Win64\\UnrealEditor-Sirroh_Reimagineg_v3.dll"
+    },
+    "Binaries/Win64/UnrealEditor.modules": {
+      "sha256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "bytes": 164,
+      "baselineSHA256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\FailedBuildArtifacts\\Binaries\\Win64\\UnrealEditor.modules"
+    },
+    "Binaries/Win64/AST_V1_18Editor.target": {
+      "sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "bytes": 971238,
+      "baselineSHA256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\FailedBuildArtifacts\\Binaries\\Win64\\AST_V1_18Editor.target"
+    },
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": {
+      "sha256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "bytes": 1258496,
+      "baselineSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": null
+    },
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": {
+      "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "bytes": 96,
+      "baselineSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "changed": false,
+      "status": "BASELINE_NOT_CANDIDATE",
+      "evidence": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\FailedBuildArtifacts\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor.modules"
+    }
+  },
+  "ownedWorkingTreeBytesBeforeCleanup": 4409718114,
+  "retainedEvidenceBytes": 17173575,
+  "freeBeforeCleanup": 73217196032,
+  "processes": 0,
+  "time": "2026-12-04T12:36:44.055069+01:00",
+  "cleanup": "STOP_ON_OS_ERROR_NO_BYPASS",
+  "cleanupError": "[WinError 5] Odmowa dost\u0119pu: 'D:\\\\PWGT\\\\H4-LATEJOIN-POLLREADY-NATIVE-34\\\\WorkingTrees\\\\Plugins\\\\ASTCharacterFireBounce\\\\Binaries\\\\Win64'",
+  "ownedWorkingTreesRemoved": false,
+  "freeAfterCleanup": 76777918464
+}
