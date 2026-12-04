@@ -1,0 +1,7 @@
+{
+  "status": "SP_STOP",
+  "run": "20261204-RIG-SP07-37784c3b",
+  "F9": 0,
+  "exit": null,
+  "reason": "protected drift"
+}
