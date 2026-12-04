@@ -1,0 +1,251 @@
+{
+  "status": "35_OF_35_SYMBOLS_COVERED_BY_RIG_DEPENDENCIES",
+  "actualLink": true,
+  "exit": 6,
+  "rollback": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T12:59:31.559230+01:00",
+    "exit": 6,
+    "failure": null,
+    "candidateManifestSHA256": null,
+    "runtime": {
+      "status": "NOT_RUN",
+      "F9": 0,
+      "exit": null
+    },
+    "trees": 12,
+    "source": 112,
+    "protected": 20,
+    "saves": 2,
+    "baselineBinaries": {
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+    },
+    "processes": 0,
+    "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+    "stdoutSHA256": "aa6aa76585fdc7e57e10a5407ce5eef72c4afecc48a0028cce3a24a9f953a72a",
+    "ubtSHA256": "4cccc9f8441d08b1055103825162f1bf5a34aa5b2d938fce58a9244791c9b658",
+    "disposableTreesRetained": "D:\\PWGT\\RIG-CP41-RESIM-PUBLIC-NATIVE-29\\WorkingTrees",
+    "freeAfter": 68034879488
+  },
+  "transactionSHA256": "d354e50bfc1f19e7cf3433472f86df1ac05cf17a751b5c12a2e55094c78d43ad",
+  "composeProofSHA256": "4d0d9a2721e5c7c477042ab1f4d14a69f152440c927aa39c0288fe6cd9e0924f",
+  "rawLogSHA256": "aa6aa76585fdc7e57e10a5407ce5eef72c4afecc48a0028cce3a24a9f953a72a",
+  "rsp": {
+    "sha256": "62a62dab36a8ebdebf8cc2e4dd2fa3c4111a6ec23e54aa9c1d0957e46f1cded3",
+    "gitBlob": "2292cb41b316be177d2855d348df209f9f1df256",
+    "bytes": 5253
+  },
+  "netCorePresent": true,
+  "physicsCorePresent": false,
+  "chaosPresent": false,
+  "coverage": {
+    "__imp_?IsValid@FShapeFilterData@Filter@Chaos@@QEBA_NXZ": [
+      "Chaos"
+    ],
+    "__imp_?IsSimValid@FShapeFilterData@Filter@Chaos@@QEBA_NXZ": [
+      "Chaos"
+    ],
+    "__imp_?GetCollisionChannelIndex@FShapeFilterData@Filter@Chaos@@QEBAEXZ": [
+      "Chaos"
+    ],
+    "__imp_?GetBlockChannels@FShapeFilterData@Filter@Chaos@@QEBA_KXZ": [
+      "Chaos"
+    ],
+    "__imp_?GetOverlapChannels@FShapeFilterData@Filter@Chaos@@QEBA_KXZ": [
+      "Chaos"
+    ],
+    "__imp_?NarrowFilter@FShapeFilterData@Filter@Chaos@@QEBA?AW4ENarrowFilterResult@23@AEBU123@@Z": [
+      "Chaos"
+    ],
+    "__imp_?GetShapeFilterData@FCombinedShapeFilterData@Filter@Chaos@@QEBAAEBUFShapeFilterData@23@XZ": [
+      "Chaos"
+    ],
+    "__imp_?IsValid@FPhysicsConstraintReference_Chaos@@QEBA_NXZ": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetGeometry@FPhysicsShapeReference_Chaos@@QEBAAEBVFImplicitObject@Chaos@@XZ": [
+      "PhysicsCore"
+    ],
+    "__imp_?IsKinematic_AssumesLocked@FChaosEngineInterface@@SA_NAEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetMass_AssumesLocked@FChaosEngineInterface@@SAMAEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetGlobalPose_AssumesLocked@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetLinearVelocity_AssumesLocked@FChaosEngineInterface@@SA?AU?$TVector@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetAngularVelocity_AssumesLocked@FChaosEngineInterface@@SA?AU?$TVector@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetComTransform_AssumesLocked@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetComTransformLocal_AssumesLocked@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetLocalInertiaTensor_AssumesLocked@FChaosEngineInterface@@SA?AU?$TVector@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetLocalPose@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBVFPhysicsConstraintReference_Chaos@@W4Type@EConstraintFrame@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetShapeFilterData@FChaosEngineInterface@@SA?AUFShapeFilterData@Filter@Chaos@@AEBVFPhysicsShapeReference_Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetCombinedShapeFilterData@FChaosEngineInterface@@SA?AUFCombinedShapeFilterData@Filter@Chaos@@AEBVFPhysicsShapeReference_Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?IsSimulationShape@FChaosEngineInterface@@SA_NAEBVFPhysicsShapeReference_Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?IsQueryShape@FChaosEngineInterface@@SA_NAEBVFPhysicsShapeReference_Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetShapeType@FChaosEngineInterface@@SA?AW4ECollisionShapeType@@AEBVFPhysicsShapeReference_Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetLocalTransform@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBVFPhysicsShapeReference_Chaos@@@Z": [
+      "PhysicsCore"
+    ],
+    "__imp_?GetType@FImplicitObject@Chaos@@QEBAEXZ": [
+      "Chaos"
+    ],
+    "__imp_?Get@FMaterialHandle@Chaos@@QEBAPEAVFChaosPhysicsMaterial@2@XZ": [
+      "Chaos"
+    ],
+    "__imp_?GetShapeFilterData@FPerShapeData@Chaos@@QEBA?BUFShapeFilterData@Filter@2@XZ": [
+      "Chaos"
+    ],
+    "__imp_?IsConstraintEnabled@FPBDJointConstraintHandle@Chaos@@QEBA_NXZ": [
+      "Chaos"
+    ],
+    "__imp_?IsConstraintBroken@FPBDJointConstraintHandle@Chaos@@QEBA_NXZ": [
+      "Chaos"
+    ],
+    "__imp_?GetSettings@FPBDJointConstraintHandle@Chaos@@QEBAAEBVFPBDJointSettings@2@XZ": [
+      "Chaos"
+    ],
+    "__imp_?GetSettings@FPBDJointConstraints@Chaos@@QEBAAEBVFPBDJointSolverSettings@2@XZ": [
+      "Chaos"
+    ],
+    "__imp_?NumConstraints@FPBDJointConstraints@Chaos@@QEBAHXZ": [
+      "Chaos"
+    ],
+    "__imp_?GetConstraintHandle@FPBDJointConstraints@Chaos@@QEBAPEBVFPBDJointConstraintHandle@2@H@Z": [
+      "Chaos"
+    ],
+    "__imp_?GetTwistAxisAngle@FPBDJointUtilities@Chaos@@SAXAEBV?$TRotation@N$02@2@0AEAV?$TVector@N$02@2@AEAN@Z": [
+      "Chaos"
+    ],
+    "__imp_?LogChaos@@3UFLogCategoryLogChaos@@A": [
+      "Chaos"
+    ]
+  },
+  "libraryEvidence": {
+    "PhysicsCore": {
+      "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\PhysicsCore\\UnrealEditor-PhysicsCore.lib",
+      "sha256": "7d12220d80359519c00391c84281c98e98ff6aa66d76e72657c639b386de07d2",
+      "gitBlob": "a34e916f0ee126dcaca202786dd44f3f062533ad",
+      "bytes": 236010,
+      "dumpExit": 0,
+      "matched": [
+        "__imp_?IsValid@FPhysicsConstraintReference_Chaos@@QEBA_NXZ",
+        "__imp_?GetGeometry@FPhysicsShapeReference_Chaos@@QEBAAEBVFImplicitObject@Chaos@@XZ",
+        "__imp_?IsKinematic_AssumesLocked@FChaosEngineInterface@@SA_NAEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetMass_AssumesLocked@FChaosEngineInterface@@SAMAEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetGlobalPose_AssumesLocked@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetLinearVelocity_AssumesLocked@FChaosEngineInterface@@SA?AU?$TVector@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetAngularVelocity_AssumesLocked@FChaosEngineInterface@@SA?AU?$TVector@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetComTransform_AssumesLocked@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetComTransformLocal_AssumesLocked@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetLocalInertiaTensor_AssumesLocked@FChaosEngineInterface@@SA?AU?$TVector@N@Math@UE@@AEBQEAVFSingleParticlePhysicsProxy@Chaos@@@Z",
+        "__imp_?GetLocalPose@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBVFPhysicsConstraintReference_Chaos@@W4Type@EConstraintFrame@@@Z",
+        "__imp_?GetShapeFilterData@FChaosEngineInterface@@SA?AUFShapeFilterData@Filter@Chaos@@AEBVFPhysicsShapeReference_Chaos@@@Z",
+        "__imp_?GetCombinedShapeFilterData@FChaosEngineInterface@@SA?AUFCombinedShapeFilterData@Filter@Chaos@@AEBVFPhysicsShapeReference_Chaos@@@Z",
+        "__imp_?IsSimulationShape@FChaosEngineInterface@@SA_NAEBVFPhysicsShapeReference_Chaos@@@Z",
+        "__imp_?IsQueryShape@FChaosEngineInterface@@SA_NAEBVFPhysicsShapeReference_Chaos@@@Z",
+        "__imp_?GetShapeType@FChaosEngineInterface@@SA?AW4ECollisionShapeType@@AEBVFPhysicsShapeReference_Chaos@@@Z",
+        "__imp_?GetLocalTransform@FChaosEngineInterface@@SA?AU?$TTransform@N@Math@UE@@AEBVFPhysicsShapeReference_Chaos@@@Z"
+      ],
+      "listingSHA256": "c07476960d6b22f201c3ced4add63cf6d0543d97b37921042c12f963e3e24caa"
+    },
+    "Chaos": {
+      "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\Chaos\\UnrealEditor-Chaos.lib",
+      "sha256": "d6cdd91921fc9bf5b8c62b610876df632c566c238ac22fe982dbad373280a4b7",
+      "gitBlob": "21f4305fcd57d8796a4318740f5429fcbdff813c",
+      "bytes": 3007400,
+      "dumpExit": 0,
+      "matched": [
+        "__imp_?IsValid@FShapeFilterData@Filter@Chaos@@QEBA_NXZ",
+        "__imp_?IsSimValid@FShapeFilterData@Filter@Chaos@@QEBA_NXZ",
+        "__imp_?GetCollisionChannelIndex@FShapeFilterData@Filter@Chaos@@QEBAEXZ",
+        "__imp_?GetBlockChannels@FShapeFilterData@Filter@Chaos@@QEBA_KXZ",
+        "__imp_?GetOverlapChannels@FShapeFilterData@Filter@Chaos@@QEBA_KXZ",
+        "__imp_?NarrowFilter@FShapeFilterData@Filter@Chaos@@QEBA?AW4ENarrowFilterResult@23@AEBU123@@Z",
+        "__imp_?GetShapeFilterData@FCombinedShapeFilterData@Filter@Chaos@@QEBAAEBUFShapeFilterData@23@XZ",
+        "__imp_?GetType@FImplicitObject@Chaos@@QEBAEXZ",
+        "__imp_?Get@FMaterialHandle@Chaos@@QEBAPEAVFChaosPhysicsMaterial@2@XZ",
+        "__imp_?GetShapeFilterData@FPerShapeData@Chaos@@QEBA?BUFShapeFilterData@Filter@2@XZ",
+        "__imp_?IsConstraintEnabled@FPBDJointConstraintHandle@Chaos@@QEBA_NXZ",
+        "__imp_?IsConstraintBroken@FPBDJointConstraintHandle@Chaos@@QEBA_NXZ",
+        "__imp_?GetSettings@FPBDJointConstraintHandle@Chaos@@QEBAAEBVFPBDJointSettings@2@XZ",
+        "__imp_?GetSettings@FPBDJointConstraints@Chaos@@QEBAAEBVFPBDJointSolverSettings@2@XZ",
+        "__imp_?NumConstraints@FPBDJointConstraints@Chaos@@QEBAHXZ",
+        "__imp_?GetConstraintHandle@FPBDJointConstraints@Chaos@@QEBAPEBVFPBDJointConstraintHandle@2@H@Z",
+        "__imp_?GetTwistAxisAngle@FPBDJointUtilities@Chaos@@SAXAEBV?$TRotation@N$02@2@0AEAV?$TVector@N$02@2@AEAN@Z",
+        "__imp_?LogChaos@@3UFLogCategoryLogChaos@@A"
+      ],
+      "listingSHA256": "5bb25a5a188ef7977bbeac01877065986c53aa2c32d7189af25a7bf45d386e33"
+    },
+    "ChaosCore": {
+      "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\ChaosCore\\UnrealEditor-ChaosCore.lib",
+      "sha256": "673620d7e151e39917ba14a32380560de7777419f42829166625d1cf6ea2f2de",
+      "gitBlob": "95b9538df8f5d1dde340a6c070214cfa037156fa",
+      "bytes": 27388,
+      "dumpExit": 0,
+      "matched": [],
+      "listingSHA256": "3d10187bcf94ddeee6956c17287175baf25bc8f39c3deeb53c70d13c43cf9986"
+    },
+    "ChaosSolverEngine": {
+      "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\ChaosSolverEngine\\UnrealEditor-ChaosSolverEngine.lib",
+      "sha256": "4df3a362b174c1cf05373e26bc0fa481950aef708a19c88dfafb5b6ea9778dee",
+      "gitBlob": "18cd7e69fb6bb93578785e27f30eb5aa3c04ccb0",
+      "bytes": 61212,
+      "dumpExit": 0,
+      "matched": [],
+      "listingSHA256": "d6f99381e15ce46da6244ae225e76b565632086e2a103c8cd1de7384bfb73f3e"
+    }
+  },
+  "unmatched": [],
+  "patch": {
+    "sha256": "f534339b84dd9fc5e6297cfedd257f44252ab1df63d09fe754e5fe81f8297401",
+    "gitBlob": "a391b4e0e233963b6fbc2a0d449e2b3dafcbeae1",
+    "bytes": 947
+  },
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs": {
+      "preimage": {
+        "sha256": "353b12cc50fc7b178b1557dd6ea03fb2270ae0773a6851702fa2f715d2a5fe7f",
+        "gitBlob": "2a9a5ee4715ae237abd76a350f2886d30e9c578e",
+        "bytes": 2340
+      },
+      "postimage": {
+        "sha256": "14deb1be60704751a77739e2a831526f9850ef6b185cb5182b8b44143051c294",
+        "gitBlob": "d73dbb90c10c5f3af3ce87d9fd45d559c4455f14",
+        "bytes": 2364
+      }
+    }
+  },
+  "applyReversePass": true,
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN"
+}
