@@ -1,0 +1,95 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -23,6 +23,11 @@
+ #if PWGV3_WITH_BOX2D32
+ #include "Backends/MoverNetworkPredictionLiaison.h"
+ #include "NetworkPredictionWorldManager.h"
++#include "NetworkPredictionTrace.h"
++#include "Engine/PackageMapClient.h"
++#include "Engine/NetConnection.h"
++#include "Misc/Crc.h"
++#include "ProfilingDebugging/MiscTrace.h"
+ #include "Physics2D/GP020Wire/TopologyWire32.h"
+ #include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
+ #include "Physics2D/GP020Terrain/J3FixedProfile32.h"
+@@ -231,9 +236,9 @@
+     // R04 observation only: before base/header/validity branches, bounded
+     // independently by archive direction. No packet data or network mutation.
+     struct FArchiveTrace {
+-        FArchive& Archive;const FPWGv3D32SyncState& State;const bool& Success;
++        FArchive& Archive;const FPWGv3D32SyncState& State;const bool& Success;UPackageMap* PackageMap;
+         uint32 Serial=0;bool Enabled=false;
+-        FArchiveTrace(FArchive& A,const FPWGv3D32SyncState& S,const bool& B):Archive(A),State(S),Success(B){
++        FArchiveTrace(FArchive& A,const FPWGv3D32SyncState& S,const bool& B,UPackageMap* M):Archive(A),State(S),Success(B),PackageMap(M){
+             if(!APWGv3DynamicPlayground::J3AttachedRequested()||
+                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace")))return;
+             static std::atomic<uint32> Save{0},Load{0},Other{0};
+@@ -249,9 +254,37 @@
+                 int32(State.bAuthorityBundle),State.Epoch,State.Frame,State.GeometryRevision,State.OwnId,
+                 State.J3Topology.Num(),int32(Archive.IsError()),int32(ReadSuccess),ReadSuccess?int32(Success):0,
+                 (long long)Archive.Tell(),FPlatformTime::Seconds());
++#if PWGV3_WITH_BOX2D32
++            // Match the native NetRecv trace on the same thread; do not infer
++            // ServerFrame from the project seed Frame or the global latest_sp.
++            if(Serial<=64&&Archive.IsLoading()&&State.ProtocolVersion==5&&State.bAuthorityBundle&&
++               IsInGameThread()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3NP131BoundaryTrace"))&&
++               (ReadSuccess||FCString::Strcmp(Phase,TEXT("header"))==0)){
++                auto* PC=Cast<UPackageMapClient>(PackageMap);
++                auto* Conn=PC?PC->GetConnection():nullptr;
++                auto* World=Conn?Conn->GetWorld():nullptr;
++                const auto* NP=World&&World->GetNetMode()==NM_Client?World->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
++                const auto* T=NP?&NP->GetFixedTickState():nullptr;
++                const bool bAccepted=ReadSuccess&&Success&&!Archive.IsError();
++                const uint32 Crc=bAccepted&&State.J3Topology.Num()>0?
++                    FCrc::MemCrc32(State.J3Topology.GetData(),State.J3Topology.Num()):0;
++                const int32 To=T?T->Interpolation.ToFrame:INDEX_NONE;
++                const int32 AP=T?T->Interpolation.LatestRecvFrameAP:INDEX_NONE;
++                const int32 SP=T?T->Interpolation.LatestRecvFrameSP:INDEX_NONE;
++                const int32 Pending=T?T->PendingFrame:INDEX_NONE;
++                const int32 Offset=T?T->Offset:INDEX_NONE;
++                UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3H_NP131_RX seq=%u exit=%d accepted=%d world_valid=%d to=%d latest_ap=%d latest_sp=%d pending=%d offset=%d epoch=%d geometry=%d own=%d seed_frame=%d origin=%d revision=%d raw=%d crc=%u"),
++                    Serial,int32(ReadSuccess),int32(bAccepted),int32(T!=nullptr),To,AP,SP,Pending,Offset,
++                    State.Epoch,State.GeometryRevision,State.OwnId,State.Frame,State.NativeOrigin,State.Revision,
++                    bAccepted?State.J3Topology.Num():0,Crc);
++                TRACE_BOOKMARK(TEXT("J3H_NP131_RX seq=%u exit=%d accepted=%d world_valid=%d to=%d ap=%d sp=%d own=%d seed=%d epoch=%d origin=%d crc=%u"),
++                    Serial,int32(ReadSuccess),int32(bAccepted),int32(T!=nullptr),To,AP,SP,
++                    State.OwnId,State.Frame,State.Epoch,State.NativeOrigin,Crc);
++            }
++#endif
+         }
+         ~FArchiveTrace(){Mark(TEXT("exit"),true);}
+-    } Trace(Ar,*this,bOutSuccess);
++    } Trace(Ar,*this,bOutSuccess,Map);
+     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
+     Ar<<ProtocolVersion;
+     Trace.Mark(TEXT("protocol"),false);
+@@ -414,6 +447,29 @@
+     return false;
+ }
+ void FPWGv3D32SyncState::Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct){
++#if PWGV3_WITH_BOX2D32
++    // Actual source states BEFORE the unchanged nearest-sample assignment.
++    // The native simulation scope associates these with the Mover instance.
++    if(IsInGameThread()&&APWGv3DynamicPlayground::J3AttachedRequested()&&
++       FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
++       FParse::Param(FCommandLine::Get(),TEXT("PWGv3NP131BoundaryTrace"))){
++        const auto& A=static_cast<const FPWGv3D32SyncState&>(From);
++        const auto& B=static_cast<const FPWGv3D32SyncState&>(To);
++        if((A.ProtocolVersion==5&&A.bAuthorityBundle)||(B.ProtocolVersion==5&&B.bAuthorityBundle)){
++            static uint32 Samples=0; // GT only; bounded, no state writes
++            if(Samples<96){
++                const uint32 Seq=++Samples;
++                const uint32 AC=A.J3Topology.Num()>0?FCrc::MemCrc32(A.J3Topology.GetData(),A.J3Topology.Num()):0;
++                const uint32 BC=B.J3Topology.Num()>0?FCrc::MemCrc32(B.J3Topology.GetData(),B.J3Topology.Num()):0;
++                UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3H_NP131_PAIR seq=%u pick_to=%d a_protocol=%u a_auth=%d a_epoch=%d a_geometry=%d a_own=%d a_seed=%d a_origin=%d a_revision=%d a_crc=%u b_protocol=%u b_auth=%d b_epoch=%d b_geometry=%d b_own=%d b_seed=%d b_origin=%d b_revision=%d b_crc=%u"),
++                    Seq,int32(!(Pct<.5f)),uint32(A.ProtocolVersion),int32(A.bAuthorityBundle),A.Epoch,A.GeometryRevision,A.OwnId,A.Frame,A.NativeOrigin,A.Revision,AC,
++                    uint32(B.ProtocolVersion),int32(B.bAuthorityBundle),B.Epoch,B.GeometryRevision,B.OwnId,B.Frame,B.NativeOrigin,B.Revision,BC);
++                TRACE_BOOKMARK(TEXT("J3H_NP131_PAIR seq=%u pick_to=%d a_own=%d a_seed=%d a_epoch=%d a_crc=%u b_own=%d b_seed=%d b_epoch=%d b_crc=%u"),
++                    Seq,int32(!(Pct<.5f)),A.OwnId,A.Frame,A.Epoch,AC,B.OwnId,B.Frame,B.Epoch,BC);
++            }
++        }
++    }
++#endif
+     *this=static_cast<const FPWGv3D32SyncState&>(Pct<.5f?From:To);
+ }
+ void UPWGv3PlanarMode::OnRegistered(const FName Name,const FMoverSimContext& Context){
