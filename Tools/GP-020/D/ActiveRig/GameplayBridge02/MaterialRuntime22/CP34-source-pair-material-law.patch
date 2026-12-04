@@ -1,0 +1,126 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index 0eb48f60a775ffee685e9d31ff1ad24e7be3b1c0..0087f493f73957e4b12234adeb73e756f253fbdf 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -309,9 +309,58 @@
+ };
+ // Value-owned, exact CP27 descriptor and the current D32 policy readback.
+ // Never an admission permit. PendingActivePolicy is not Allow.
++// Source-law coefficients for one exact cross-body shape pair. This is
++// the Chaos two-material branch BEFORE overrides/solver/contact modifiers.
++// It is not a PT effective contact witness and never grants collision.
++struct FXZSourcePairMix{
++    uint32 HandleA=0,HandleB=0;
++    float DynamicFriction=0,StaticFriction=0,Restitution=0,BaseImpulse=0;
++    int32 FrictionMode=INDEX_NONE,RestitutionMode=INDEX_NONE;
++    // A scalar contact target is representable only when the two friction
++    // coefficients coincide and no soft/adhesive material response is needed.
++    // These are prospective per-contact values, not b2SurfaceMaterial values.
++    bool bScalarContactTarget=false;
++    float NominalDefaultB2Friction=0,NominalDefaultB2Restitution=0;
++    bool bNominalDefaultB2Matches=false;
++};
++inline TOptional<FXZSourcePairMix> MixSourcePair(const FXZSourceMaterial& A,const FXZSourceMaterial& B){
++    using M=Chaos::FChaosPhysicsMaterial;
++    using E=M::ECombineMode;
++    auto Known=[](int32 V){return V==int32(E::Avg)||V==int32(E::Min)||V==int32(E::Multiply)||V==int32(E::Max);};
++    if(!A.PackedHandle||!B.PackedHandle||!Known(A.FrictionMode)||!Known(B.FrictionMode)||
++       !Known(A.RestitutionMode)||!Known(B.RestitutionMode))return {};
++    for(double V:{A.Friction,A.StaticFriction,A.Restitution,A.BaseImpulse,A.SoftThickness,
++                  B.Friction,B.StaticFriction,B.Restitution,B.BaseImpulse,B.SoftThickness})
++        if(!FMath::IsFinite(V)||V<0)return {};
++    const E FM=M::ChooseCombineMode(E(A.FrictionMode),E(B.FrictionMode));
++    const E RM=M::ChooseCombineMode(E(A.RestitutionMode),E(B.RestitutionMode));
++    FXZSourcePairMix R;R.HandleA=A.PackedHandle;R.HandleB=B.PackedHandle;
++    R.FrictionMode=int32(FM);R.RestitutionMode=int32(RM);
++    // Exact native combine law and native float contact representation.
++    R.DynamicFriction=float(M::CombineHelper(A.Friction,B.Friction,FM));
++    R.StaticFriction=float(M::CombineHelper(FMath::Max(A.Friction,A.StaticFriction),FMath::Max(B.Friction,B.StaticFriction),FM));
++    R.Restitution=float(M::CombineHelper(A.Restitution,B.Restitution,RM));
++    R.BaseImpulse=float(M::CombineHelper(A.BaseImpulse,B.BaseImpulse,FM));
++    for(float V:{R.DynamicFriction,R.StaticFriction,R.Restitution,R.BaseImpulse})
++        if(!FMath::IsFinite(V)||V<0)return {};
++    R.bScalarContactTarget=R.DynamicFriction==R.StaticFriction&&R.Restitution<=1.0f&&
++        A.SoftMode==int32(Chaos::EChaosPhysicsMaterialSoftCollisionMode::None)&&
++        B.SoftMode==int32(Chaos::EChaosPhysicsMaterialSoftCollisionMode::None)&&
++        A.SoftThickness==0&&B.SoftThickness==0&&A.BaseImpulse==0&&B.BaseImpulse==0&&
++        A.LinearDrag==0&&B.LinearDrag==0&&A.AngularDrag==0&&B.AngularDrag==0;
++    // Compare the nominal Box2D 3.2 defaults if the raw shape coefficients
++    // were copied unchanged. Do NOT assert actual world callback identity.
++    R.NominalDefaultB2Friction=FMath::Sqrt(float(A.Friction)*float(B.Friction));
++    R.NominalDefaultB2Restitution=FMath::Max(float(A.Restitution),float(B.Restitution));
++    if(!FMath::IsFinite(R.NominalDefaultB2Friction)||!FMath::IsFinite(R.NominalDefaultB2Restitution))return {};
++    R.bNominalDefaultB2Matches=R.bScalarContactTarget&&
++        R.NominalDefaultB2Friction==R.DynamicFriction&&R.NominalDefaultB2Restitution==R.Restitution;
++    return R;
++}
+ struct FXZInternalRule{
+     int32 BodyA=INDEX_NONE,BodyB=INDEX_NONE,ShapeA=INDEX_NONE,ShapeB=INDEX_NONE;
+     d32::p3::RigPairDecision Decision;
++    TOptional<FXZSourcePairMix> SourceMix;
+ };
+ struct FXZPolicyDraft{
+     FXZOwnerDraft Descriptor;
+@@ -319,6 +368,7 @@
+     TArray<FXZInternalRule> Internal;
+     int32 InternalSuppressed=0,InternalPending=0,EnvironmentSuppressed=0,EnvironmentPending=0;
+     int32 SourceMaterialsRead=0,SourceMaterialShapes=0;
++    int32 SourcePairMixes=0,PendingScalarTargets=0,PendingNominalDefaultMismatches=0;
+     FString FirstSourceMaterialGap;
+ };
+ 
+@@ -500,9 +550,22 @@
+             FXZInternalRule Row;Row.BodyA=I;Row.BodyB=J;Row.ShapeA=SA.NativeIndex;Row.ShapeB=SB.NativeIndex;
+             Row.Decision=originalRigRule(Pair.bAssetAllows,Pair.bNativeJointAllows,Narrow==E::Block,
+                                          Pair.bNativeShapeEligible,SA.bProbe||SB.bProbe);
++            // The result is tied to this exact verified row, descriptor stamp,
++            // native shape indices and source material handles, not just a
++            // material class name. It survives the scene read by value.
++            if(SA.SourceMaterial.IsSet()&&SB.SourceMaterial.IsSet()){
++                Row.SourceMix=MixSourcePair(SA.SourceMaterial.GetValue(),SB.SourceMaterial.GetValue());
++                if(Row.SourceMix.IsSet())++Result.SourcePairMixes;
++            }
+             if(Row.Decision.rule==RigPairRule::RequireSuppression)++Result.InternalSuppressed;
+-            else ++Result.InternalPending;
+-            Result.Internal.Add(Row);
++            else{
++                ++Result.InternalPending;
++                if(Row.SourceMix.IsSet()&&Row.SourceMix.GetValue().bScalarContactTarget){
++                    ++Result.PendingScalarTargets;
++                    if(!Row.SourceMix.GetValue().bNominalDefaultB2Matches)++Result.PendingNominalDefaultMismatches;
++                }
++            }
++            Result.Internal.Add(MoveTemp(Row));
+         }
+     }
+     if(At!=D.Pairs.Num())return Fail(TEXT("XZ_POLICY_EXTRA_PAIR"));
+@@ -519,9 +582,10 @@
+     // are derivable for a new rig from those values.
+     // Even complete GT source material values do not prove the actual PT
+     // per-particle override, contact mixing, or prospective D32 policy.
+-    Gap=Result.FirstSourceMaterialGap.IsEmpty()?
+-        TEXT("XZ_POLICY_EFFECTIVE_PAIR_MATERIAL_MAPPING_AND_JOINT_LIMITS_REQUIRED"):
+-        Result.FirstSourceMaterialGap;
++    if(!Result.FirstSourceMaterialGap.IsEmpty())Gap=Result.FirstSourceMaterialGap;
++    else if(Result.SourcePairMixes!=Result.Internal.Num())Gap=TEXT("XZ_POLICY_SOURCE_PAIR_MIX_INCOMPLETE");
++    else if(Result.PendingScalarTargets!=Result.InternalPending)Gap=TEXT("XZ_POLICY_NONSCALAR_SOURCE_CONTACT_TARGET_REQUIRED");
++    else Gap=TEXT("XZ_POLICY_EFFECTIVE_PT_PAIR_RECEIPT_D32_MIX_ROUTE_ENVIRONMENT_AND_JOINT_LIMITS_REQUIRED");
+     return MoveTemp(Result);
+ }
+ 
+@@ -812,10 +876,13 @@
+     UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu epoch=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
+         P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
+     const auto* Policy=P.PolicyDraft.IsSet()?&P.PolicyDraft.GetValue():nullptr;
+-    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d admission=0 gap=%s"),
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d source_pair_mixes=%d/%d pending_scalar_targets=%d/%d pending_default_mismatch=%d admission=0 gap=%s"),
+         Frame,Rev,int32(Policy!=nullptr),Policy?Policy->InternalSuppressed:0,Policy?Policy->InternalPending:0,
+         Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,
+-        Policy?Policy->SourceMaterialsRead:0,Policy?Policy->SourceMaterialShapes:0,*P.PolicyGap);
++        Policy?Policy->SourceMaterialsRead:0,Policy?Policy->SourceMaterialShapes:0,
++        Policy?Policy->SourcePairMixes:0,Policy?Policy->Internal.Num():0,
++        Policy?Policy->PendingScalarTargets:0,Policy?Policy->InternalPending:0,
++        Policy?Policy->PendingNominalDefaultMismatches:0,*P.PolicyGap);
+     if(P.bCapsuleObserved)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_CAP native_frame=%d app_frame=%llu key=%llu mass_kg=%.9g x_cm=%.9g z_cm=%.9g vx_cm_s=%.9g vz_cm_s=%.9g support=%llu normal_impulse_ns=%.9g"),
+         P.NativeFrame,Frame,(unsigned long long)P.Capsule.capsule.id,P.Capsule.mass,P.CapsulePose.p.x,P.CapsulePose.p.z,
+         P.CapsulePose.v.x,P.CapsulePose.v.z,(unsigned long long)P.CapsuleSupport.support.id,P.CapsuleSupport.normalImpulse);

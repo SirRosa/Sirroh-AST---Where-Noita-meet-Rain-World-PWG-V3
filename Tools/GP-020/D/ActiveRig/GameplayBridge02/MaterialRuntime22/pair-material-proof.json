@@ -1,0 +1,203 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "beforeSHA256": "596dabff24185d510a7ad3d1725e1412f19fd83f1d15308d1cd9852abaa140a9",
+  "beforeBlob": "0eb48f60a775ffee685e9d31ff1ad24e7be3b1c0",
+  "afterSHA256": "9160b41574f31bc2d21e2d406c1cb9b80c2f998bcc962d6dc8356a27b25cc476",
+  "afterBlob": "0087f493f73957e4b12234adeb73e756f253fbdf",
+  "patchSHA256": "7d3c30adbdc90f72a68e187f8912295f228ab51374a35a046214baccfa1567b1",
+  "patchBlob": "c7899ece8570b65b8e96e108489d7f905b37b62d",
+  "patchBytes": 9007,
+  "postimageBytes": 61964,
+  "runtimeWitness": {
+    "logSHA256": "ec65beb349f7e493b7db54f295b48cb7292110f4c9de9305741e8d3aceb38032",
+    "transactionSHA256": "6ebf4836b4016b626816534deee0ace7c50578f4bf6e16eb36b464ad9d5f8eb1",
+    "runtimeSHA256": "ce63e1ada0db8fd35fbb67150a38ec8bfa0638aed8b3d7286c9d286ca7bd8f27",
+    "counts": {
+      "bodies": 23,
+      "shapes": 23,
+      "joints": 22,
+      "sourceMaterials": 23
+    },
+    "materialValues": {
+      "1": {
+        "friction": 0.699999988079071,
+        "static_friction": 0.0,
+        "restitution": 0.30000001192092896,
+        "density": 1.0,
+        "linear_drag": 0.0,
+        "angular_drag": 0.0,
+        "base_impulse": 0.0,
+        "soft_thickness": 0.0,
+        "friction_mode": 0.0,
+        "restitution_mode": 0.0,
+        "soft_mode": 0.0
+      },
+      "257": {
+        "friction": 1.75,
+        "static_friction": 1.0,
+        "restitution": 0.0,
+        "density": 1.0,
+        "linear_drag": 0.0,
+        "angular_drag": 0.0,
+        "base_impulse": 0.0,
+        "soft_thickness": 0.0,
+        "friction_mode": 2.0,
+        "restitution_mode": 2.0,
+        "soft_mode": 0.0
+      }
+    },
+    "bonesPerHandle": {
+      "1": [
+        "neck_02",
+        "head"
+      ],
+      "257": [
+        "pelvis",
+        "spine_01",
+        "spine_02",
+        "spine_03",
+        "spine_04",
+        "spine_05",
+        "clavicle_l",
+        "upperarm_l",
+        "lowerarm_l",
+        "hand_l",
+        "clavicle_r",
+        "upperarm_r",
+        "lowerarm_r",
+        "hand_r",
+        "neck_01",
+        "thigh_l",
+        "calf_l",
+        "foot_l",
+        "thigh_r",
+        "calf_r",
+        "foot_r"
+      ]
+    },
+    "policy": "GP020_RIG_POLICY15 app_frame=1 revision=14 draft=1 internal_suppress=68 internal_pending=185 env_suppress=0 env_pending=13 source_materials=23/23 admission=0 gap=XZ_POLICY_EFFECTIVE_PAIR_MATERIAL_MAPPING_AND_JOINT_LIMITS_REQUIRED"
+  },
+  "referenceEvaluation": {
+    "scope": "independent calculation from actual captured GT source values for all cross-body pairs, including suppressed; not native C++ execution or effective PT policy",
+    "pairs": [
+      {
+        "handles": [
+          1,
+          1
+        ],
+        "pairs": 1,
+        "sourceDynamic": 0.699999988079071,
+        "sourceStatic": 0.699999988079071,
+        "sourceRestitution": 0.30000001192092896,
+        "defaultB2Friction": 0.699999988079071,
+        "defaultB2Restitution": 0.30000001192092896,
+        "nominalDefaultMatches": true
+      },
+      {
+        "handles": [
+          1,
+          257
+        ],
+        "pairs": 42,
+        "sourceDynamic": 1.225000023841858,
+        "sourceStatic": 1.225000023841858,
+        "sourceRestitution": 0.0,
+        "defaultB2Friction": 1.106797218322754,
+        "defaultB2Restitution": 0.30000001192092896,
+        "nominalDefaultMatches": false
+      },
+      {
+        "handles": [
+          257,
+          257
+        ],
+        "pairs": 210,
+        "sourceDynamic": 3.0625,
+        "sourceStatic": 3.0625,
+        "sourceRestitution": 0.0,
+        "defaultB2Friction": 1.75,
+        "defaultB2Restitution": 0.0,
+        "nominalDefaultMatches": false
+      }
+    ],
+    "nominalMismatchAllPairs": 252,
+    "pendingMismatchLowerBound": 184
+  },
+  "engineSources": {
+    "Experimental/Chaos/Public/Chaos/Defines.h": {
+      "sha256": "80e2b9cb8e039e67ec7a55a93c85ec1bc1d9e3539e2d1955fc86364fc4403361",
+      "lines": {
+        "static FReal CombineHelper": [
+          146
+        ],
+        "static ECombineMode ChooseCombineMode": [
+          160
+        ],
+        "case ECombineMode::Multiply: return A*B;": [
+          153
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/PBDCollisionConstraints.cpp": {
+      "sha256": "8145b26e1628a0ef645ab834bac45b037cf8dc1fb9e7d49d5fceadebdfbe2483",
+      "lines": {
+        "void FPBDCollisionConstraints::UpdateConstraintMaterialProperties": [
+          445
+        ],
+        "MaterialDynamicFriction = FChaosPhysicsMaterial::CombineHelper": [
+          473
+        ],
+        "const FReal StaticFriction0 = FMath::Max": [
+          474,
+          487
+        ],
+        "MaterialStaticFriction = FChaosPhysicsMaterial::CombineHelper": [
+          476
+        ],
+        "Constraint.Material.DynamicFriction = FRealSingle": [
+          542
+        ],
+        "CollisionFrictionOverride >= 0": [
+          513
+        ],
+        "CollisionRestitutionOverride >= 0": [
+          518
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/PhysicsMaterialUtilities.cpp": {
+      "sha256": "fdaf1873cb5e5b4fe754b9b5c8e8882ee849c6abad7463fffb8815bbe3e14973",
+      "lines": {
+        "Use the per-particle material if it exists": [
+          18
+        ],
+        "Particle->AuxilaryValue(*PerParticlePhysicsMaterials).Get()": [
+          21
+        ]
+      }
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h": {
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "lines": {
+        "The default uses sqrt(frictionA * frictionB).": [
+          143
+        ],
+        "The default uses max(restitutionA, restitutionB).": [
+          146
+        ]
+      }
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h": {
+      "sha256": "b6ff7f9f6293d3d2be34728d70e5c1f1ec8f8f53c1fb9b96d2b2425ef7894617",
+      "lines": {
+        "auto d=b2DefaultWorldDef();d.gravity={0,-9.81f};d.workerCount=1;w=b2CreateWorld(&d);": [
+          191
+        ]
+      }
+    }
+  },
+  "scope": "value-owned pair material target derivation; no active pair approval, PT override/readback, environment equivalence, callback installation or ownership transfer"
+}
