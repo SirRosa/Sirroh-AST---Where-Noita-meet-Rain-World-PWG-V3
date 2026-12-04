@@ -1,0 +1,228 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -47,6 +47,15 @@
+         Admission(std::move(A)),Profile(Selected),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)){
+         if(!Admission.Valid()||!Owns(PC)||
+            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
++    }
++    // Logout occurs after native unpossession. Match the immutable admitted
++    // channel/controller/state/pawn identities, not a fresh possession query.
++    bool MatchesDeparture(APWGv3SandboxController& PC,const FNativeObjects& Objects,
++                          uint64_t Epoch,uint64_t Player,uint64_t Generation,d32::Key Capsule,uint64_t Tx)const{
++        return IsInGameThread()&&AttachedReady()&&Installed(Tx)&&NativeOwner&&*NativeOwner==Objects&&
++            Objects.controller==FWeakNativeObject(&PC)&&Owner.HasSameIndexAndSerialNumber(TWeakObjectPtr<APWGv3SandboxController>(&PC))&&
++            uint64_t(Admission.Epoch)==Epoch&&uint64_t(Admission.Recipient)==Player&&
++            uint64_t(Member().Generation)==Generation&&Capsule.epoch==Epoch&&uint64_t(Member().Capsule)==Capsule.id;
+     }
+     void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();Owner.Reset();}
+     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -69,6 +69,16 @@
+     std::unique_ptr<d32::terrain::j3::RemovalAuthority> J3RemovalGate;
+     std::unique_ptr<d32::terrain::j3::Membership> J3Members;
+     TWeakObjectPtr<APlayerState> J3DepartedState;
++    struct FAttachedLogout {
++        PWGv3J3UE::FNativeObjects Host,Remote;
++        TWeakObjectPtr<UNetDriver> Net;
++        TWeakObjectPtr<APWGv3SandboxGameState> GS;
++        std::shared_ptr<const d32::terrain::ActiveBundle> Bundle;
++        uint64_t Epoch,Frame,Revision,High;
++        int64_t NextNative;
++        double Deadline;
++    };
++    std::optional<FAttachedLogout> AttachedLogout;
+     bool bJ3=false,bAttached=false;
+     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
+     std::unique_ptr<PWGv3Hybrid::FPresentation> HPresentation;
+@@ -179,6 +189,9 @@
+     }
+     bool PumpJ3(const APWGv3SandboxGameState& GS){
+         if(!bJ3)return true;
++        // Never reconstruct/pump a peer in the cleanup interval. Actor Tick
++        // only checks the completed cleanup; only StepDomain may retire.
++        if(AttachedLogout){if(!AttachedCleanupConfirmed(GS))return AbortAttachedLogout(TEXT("cleanup_pump"));return true;}
+         if(!Joint||!Clock||!J3Members||!J3KnownPlayers(GS))return false;
+         using Phase=d32::terrain::j3::MembershipPhase;
+         if(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)return true;
+@@ -364,6 +377,118 @@
+         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
+         return true;
+     }
++    bool AbortAttachedLogout(const TCHAR* Why){
++        AttachedLogout.reset();
++        if(J3Peer){J3Peer->Close();J3Peer.reset();}
++        if(J3Members)J3Members->close();
++        if(HPresentation)HPresentation->Shutdown();
++        if(Joint)Joint->stop();
++        UE_LOG(LogGP020C,Error,TEXT("J3H_LOGOUT_DENY reason=%s epoch=%llu"),Why,(unsigned long long)Epoch);
++        return false;
++    }
++    const FPawn32* AttachedHost()const{
++        const auto* Host=Pawns.FindByPredicate([](const FPawn32& X){return X.bLocal;});
++        return Host&&J3Members&&J3NativeMatches(*Host)&&
++            J3Members->isHost(uint64_t(Host->PlayerId),uint64_t(Host->PawnEpoch),Host->Key)?Host:nullptr;
++    }
++    // Called outside the Logout stack. Zero network connections, exactly the
++    // original native host, and no other controller/state are admissible.
++    bool AttachedHostAlone(const APWGv3SandboxGameState& GS)const{
++        auto* W=GS.GetWorld();const auto* Net=W?W->GetNetDriver():nullptr;
++        const auto* Host=AttachedHost();
++        if(!IsInGameThread()||!W||GS.GetNetMode()!=NM_ListenServer||!GS.HasAuthority()||
++           !GS.bFixtureReady||uint64_t(GS.ReadyEpoch)+1!=Epoch||!Net||Net->ServerConnection||!Net->ClientConnections.IsEmpty()||
++           !Host||GS.PlayerArray.Num()!=1||GS.PlayerArray[0].Get()!=Host->PlayerState.Get()||J3Peer)return false;
++        int32 Controllers=0;
++        for(FConstPlayerControllerIterator It=W->GetPlayerControllerIterator();It;++It){
++            if(It->Get()!=Host->Controller.Get())return false;
++            ++Controllers;
++        }
++        return Controllers==1;
++    }
++    bool CaptureAttachedLogout(AController* Exiting,const FPawn32& Remote){
++        using Phase=d32::terrain::j3::MembershipPhase;
++        if(!IsInGameThread()||AttachedLogout||!bJ3||!J3Members||J3Members->phase()!=Phase::Pair||Pawns.Num()!=2||
++           !PendingRetire.empty()||Remote.bLocal||!Remote.NativeIdentity||!Clock||!Clock->healthy()||!Session||!Solver||
++           !Joint||!Joint->healthy()||!Joint->interactive()||Joint->busy()||!Clock->attachedOccupied()||Clock->attachedPending()||
++           Clock->admissionPending()||!HSeedPublished||!J3Peer||!J3Members->isRemote(uint64_t(Remote.PlayerId),uint64_t(Remote.PawnEpoch),Remote.Key))return false;
++        const auto* Host=AttachedHost();auto* PC=Cast<APWGv3SandboxController>(Exiting);
++        auto* W=PC?PC->GetWorld():nullptr;auto* Net=W?W->GetNetDriver():nullptr;
++        auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
++        auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
++        auto* Conn=Cast<UNetConnection>(Remote.NativeIdentity->connection.Object.Get());
++        auto Bundle=Joint->bundle();
++        // UE 5.8.1 removes the connection before destroying its owning PC,
++        // then clears PC->Player/NetConnection before broadcasting Logout.
++        // The actual captured channel must still be closing and own this PC.
++        if(!Host||!Host->NativeIdentity||!PC||!PC->HasAuthority()||PC->GetLocalPlayer()||!PS||PS!=Remote.PlayerState.Get()||
++           PS->GetPlayerId()!=Remote.PlayerId||PS->PawnEpoch!=Remote.PawnEpoch||PS->ConnectionId.IsEmpty()||
++           Remote.NativeIdentity->playerState!=PWGv3J3UE::FWeakNativeObject(PS)||
++           !Net||Net->ServerConnection||!Net->ClientConnections.IsEmpty()||!Conn||Conn->GetDriver()!=Net||!Conn->IsClosingOrClosed()||
++           Conn->OwningActor.Get()!=PC||!Conn->Children.IsEmpty()||(Conn->PlayerController&&Conn->PlayerController.Get()!=PC)||
++           (PC->GetNetConnection()&&PC->GetNetConnection()!=Conn)||!GS||!GS->HasAuthority()||GS->GetNetMode()!=NM_ListenServer||
++           !GS->bFixtureReady||uint64_t(GS->ReadyEpoch)+1!=Epoch||GS->PlayerArray.Num()!=2||
++           !GS->PlayerArray.Contains(PS)||!GS->PlayerArray.Contains(Host->PlayerState.Get())||
++           !Bundle||!J3Peer->MatchesDeparture(*PC,*Remote.NativeIdentity,Epoch,uint64_t(Remote.PlayerId),uint64_t(Remote.PawnEpoch),Remote.Key,Bundle->bound->id.content.nextTx))return false;
++        // No physics mutation, no new membership, no waits in Logout. Store
++        // exact epoch/incarnation and frame; close the J3 RPC owner immediately.
++        AttachedLogout=FAttachedLogout{*Host->NativeIdentity,*Remote.NativeIdentity,Net,GS,std::move(Bundle),
++            Epoch,Clock->tick(),Session->rev(),Solver->highWater(),Clock->nextNative(),FPlatformTime::Seconds()+.250};
++        J3DepartedState=Remote.PlayerState;J3Peer->Close();J3Peer.reset();
++        UE_LOG(LogGP020C,Display,TEXT("J3H_LOGOUT_CAPTURED epoch=%llu frame=%llu player=%d generation=%d"),
++            (unsigned long long)Epoch,(unsigned long long)Clock->tick(),Remote.PlayerId,Remote.PawnEpoch);
++        return true;
++    }
++    bool AttachedCleanupConfirmed(const APWGv3SandboxGameState& GS)const{
++        using Phase=d32::terrain::j3::MembershipPhase;
++        if(!AttachedLogout||!Clock||!Session||!Solver||!Joint||!J3Members||J3Members->phase()!=Phase::Pair||
++           !Clock->healthy()||!Joint->healthy()||!Joint->interactive()||Joint->busy()||!PendingRetire.empty()||Pawns.Num()!=2||
++           !AttachedHostAlone(GS))return false;
++        const auto& D=*AttachedLogout;const auto* Host=AttachedHost();
++        const auto* Remote=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
++        if(FPlatformTime::Seconds()>=D.Deadline||D.GS.Get()!=&GS||D.Net.Get()!=GS.GetWorld()->GetNetDriver()||
++           D.Epoch!=Epoch||D.Frame!=Clock->tick()||D.NextNative!=Clock->nextNative()||D.Revision!=Session->rev()||
++           D.High!=Solver->highWater()||D.Bundle!=Joint->bundle()||!Host||!Host->NativeIdentity||*Host->NativeIdentity!=D.Host||
++           !Remote||!Remote->NativeIdentity||*Remote->NativeIdentity!=D.Remote||
++           !J3Members->isRemote(uint64_t(Remote->PlayerId),uint64_t(Remote->PawnEpoch),Remote->Key)||
++           !Solver->bindingValid(Host->Key)||!Solver->bindingValid(Remote->Key))return false;
++        // Neither the saved PC nor PS may still be a live world member.
++        // Weak identity is retained even after UE invalidates the objects.
++        if(D.Remote.controller.Object.IsValid()||D.Remote.playerState.Object.IsValid()||D.Remote.pawn.Object.IsValid())return false;
++        if(const auto* Old=Cast<UNetConnection>(D.Remote.connection.Object.Get());Old&&
++           (Old->GetDriver()||Old->OwningActor||Old->PlayerController||!Old->IsClosingOrClosed()))return false;
++        return true;
++    }
++    // Read the actual NP pending state, not the last diagnostic receipt. On
++    // the transition frame it must be the exact preceding pair; later it must
++    // contain only native motion state, never a resurrected pair seed.
++    bool AttachedMoverBoundary(bool bBeforeRetirement)const{
++        const auto* Host=AttachedHost();auto* Pawn=Host?Host->Pawn.Get():nullptr;
++        auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
++        auto* L=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++        FMoverSyncState Pending;
++        if(!Host||!M||!L||M->IsBackendAsync()||!PWGv3PhysicsRuntime::IsInstalled(*M)||M->OnPostMovement.IsBound()||
++           M->PersistentSyncStateDataTypes.ContainsByPredicate([](const FMoverDataPersistence& E){return E.RequiredType==FPWGv3D32SyncState::StaticStruct();})||
++           !L->ReadPendingSyncState(Pending)||Host->CommittedFrame!=int32(Session->tick())||
++           int64_t(Host->LastNativeFrame)+1!=Clock->nextNative())return false;
++        const auto* Pose=Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        const auto* Seed=Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++        const auto Actual=Solver->pose(Host->Key);
++        if(!Pose||!Pose->GetLocation_WorldSpace().Equals(Vector32(Actual.p),.1)||!Pose->GetVelocity_WorldSpace().Equals(Vector32(Actual.v),.1)||
++           !Pawn->GetActorLocation().Equals(Vector32(Actual.p),.1))return false;
++        if(!bBeforeRetirement)return !Seed;
++        return Seed&&Seed->Valid()&&Seed->ProtocolVersion==5&&Seed->bAuthorityBundle&&uint64_t(Seed->Epoch)==Epoch&&
++            uint64_t(Seed->OwnId)==Host->Key.id&&Seed->NativeOrigin==Clock->origin()&&uint64_t(Seed->Frame)==Session->tick()&&uint64_t(Seed->Revision)==Session->rev();
++    }
++    bool BeginAttachedRetirement(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        if(!AttachedCleanupConfirmed(GS)||int64_t(NativeFrame)!=AttachedLogout->NextNative||!AttachedMoverBoundary(true))return AbortAttachedLogout(TEXT("cleanup_boundary"));
++        const auto& Remote=J3Members->remote();
++        if(!J3Members->beginAttached(*Clock,*Joint,Remote.player,Remote.generation,Remote.capsule))return AbortAttachedLogout(TEXT("retirement_admission"));
++        PendingRetire.push_back(Remote.capsule);AttachedLogout.reset();
++        UE_LOG(LogGP020C,Display,TEXT("J3H_LOGOUT_CLEANUP_CONFIRMED epoch=%llu native=%d retired=%llu"),
++            (unsigned long long)Epoch,NativeFrame,(unsigned long long)Remote.capsule.id);
++        return true;
++    }
+     // Authority logout only enqueues; the next domain-owned NP frame commits.
+     void QueueLogout(AController* Exiting){
+         if(!Exiting||!Clock)return;
+@@ -375,8 +500,13 @@
+             // pointer or a self-asserted player ID from the departing actor.
+             const TWeakObjectPtr<AController> Identity(Exiting);
+             const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.HasSameIndexAndSerialNumber(Identity);});
++            if(bAttached){
++                // An unknown, host, duplicate or unproven native logout must
++                // never grant the local continuation. Keep the old close path.
++                if(!V||!CaptureAttachedLogout(Exiting,*V))AbortAttachedLogout(TEXT("logout_identity"));
++                return;
++            }
+             if(!V)return; // unrelated controller, no authority to alter membership
+-            if(bAttached){if(J3Peer)J3Peer->Close();if(J3Members)J3Members->close();if(HPresentation)HPresentation->Shutdown();Joint->stop();return;}
+             if(!J3Members||V->bLocal){if(J3Members)J3Members->close();Joint->stop();return;}
+             using Phase=d32::terrain::j3::MembershipPhase;
+             if(J3Members->phase()==Phase::Departing)return; // duplicate event
+@@ -421,6 +551,7 @@
+         using Phase=d32::terrain::j3::MembershipPhase;
+         const auto phase=J3Members->phase();
+         if(phase==Phase::Closed)return false;
++        if(bAttached&&phase==Phase::HostOnly)return Pawns.Num()==1&&PendingRetire.empty()&&AttachedHostAlone(GS);
+         // Logout notification may precede PlayerArray removal. Only the exact
+         // old PlayerState can linger; a different connection is not admitted.
+         int host=0,remote=0;
+@@ -604,13 +735,19 @@
+     // Called by the independent authority-only NP model, before any Mover
+     // model at the same fixed output frame. Actor Tick never advances physics.
+     bool StepDomain(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        using Phase=d32::terrain::j3::MembershipPhase;
++        // No skipped/catch-up ticks: either cleanup is proven at the very next
++        // native frame, or the original domain is terminally closed.
++        if(AttachedLogout&&!BeginAttachedRetirement(GS,NativeFrame))return false;
++        if(bAttached&&J3Members&&J3Members->phase()==Phase::HostOnly&&
++           (!AttachedHostAlone(GS)||!AttachedMoverBoundary(false)))return AbortAttachedLogout(TEXT("hostonly_previous_output"));
+         if(!Clock||!Clock->healthy()||int64_t(NativeFrame)!=Clock->nextNative()||!GS.bFixtureReady||uint64_t(GS.ReadyEpoch)+1!=Epoch||!AdmitReadyPlayers(GS))return false;
+-        using Phase=d32::terrain::j3::MembershipPhase;
+         // Fail closed before advancing if a departing/HostOnly Attached
+         // roster still has a live transport owner or lacks the original host.
+         if(bAttached&&J3Members&&(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)){
+             const auto* Host=Pawns.FindByPredicate([&](const FPawn32& V){return V.bLocal;});
+-            if(J3Peer||!Host||!J3NativeMatches(*Host)||!J3Members->isHost(uint64_t(Host->PlayerId),uint64_t(Host->PawnEpoch),Host->Key))return false;
++            if(J3Peer||!Host||!J3NativeMatches(*Host)||!J3Members->isHost(uint64_t(Host->PlayerId),uint64_t(Host->PawnEpoch),Host->Key)||
++               !AttachedHostAlone(GS))return AbortAttachedLogout(TEXT("hostonly_boundary_owner"));
+         }
+         const uint64_t Next=Session->tick()+1;
+         for(auto& V:Pawns){
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -745,12 +745,12 @@
+         if(!J3Client->Pump()){UE_LOG(LogGP020C,Error,TEXT("J3_CLIENT_CLOSED replica_or_membership"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;}
+     }
+     if(HasAuthority()&&bActive&&Physics){
+-        if(Physics->Joint&&!Physics->JointInteractive())for(auto& V:Physics->Pawns)if(auto* PC=Cast<APlayerController>(V.Controller.Get()))PC->FlushPressedKeys();
++        if(Physics->Joint&&!Physics->AttachedLogout&&!Physics->JointInteractive())for(auto& V:Physics->Pawns)if(auto* PC=Cast<APlayerController>(V.Controller.Get()))PC->FlushPressedKeys();
+         if(Physics->Joint&&!Physics->PumpJoint()){UE_LOG(LogGP020C,Error,TEXT("J1_DENY presentation_or_owner_timeout"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J1"));return;}
+         const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+         const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+         bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame&&Physics->PumpJ3(*GS);
+-            if(Ok){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
++            if(Ok&&!Physics->AttachedLogout){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
+                 const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
+                 if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+                     UE_LOG(LogGP020C,Display,TEXT("GP020D4_COST phase=publish epoch=%d frame=%d us=%.3f"),GS->ReadyEpoch+1,Sequence,(FPlatformTime::Seconds()-StartPublish)*1e6);
