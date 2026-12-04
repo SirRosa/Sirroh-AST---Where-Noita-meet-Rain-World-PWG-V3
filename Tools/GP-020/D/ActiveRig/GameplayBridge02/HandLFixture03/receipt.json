@@ -1,0 +1,17 @@
+{
+  "fixtureSHA256": "094a3789f2b058fa870e43e3aeae3b41eacee9ad7e7eafd37e9823cdea73abd0",
+  "librarySHA256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+  "composeProofSHA256": "423a352b4dfd01203d5035a9b986083c9099bc07b7998c841ecfb7f969c08657",
+  "batchSHA256": "40807302932e0fd6a6fc8a1163daa0b84fda77665bff4a8a62eeb5b1781ccca6",
+  "compilerSHA256": "88c8344236a27a6e727e0a8edc49aaa2690bdc7a9464b9d18cc7abe70a9f1c0d",
+  "headersVerified": 9,
+  "stageBefore": 111,
+  "exit": 0,
+  "setupLogSHA256": "b4cf36b9704ecf11c4235917573cc7b3bc354d158a29cf2aec46c1e64aa42c61",
+  "environment.json": "c13348cdd9d7aa05d65c34364587bb24197f71a943896393ae2ad1de1726c5e9",
+  "command.json": "fb452471bdb52527dcaf62c1fa8cdba4a05e0f95274829f8bf45490b8d98cb77",
+  "compile-result.json": "8b0271f7b2e22e9b09ed627b13e9869cc681c40047890674f9d853b6b7f93c2b",
+  "run-result.json": "9006faa41d494f7b4414b8ba25830fd194e9a6583bc07554065b7e3137fdbc91",
+  "result.txt": "07a158ad54f4eab970f136f257fdc33ffba2b81b462a03303e4d484b64c3f37f",
+  "stageUnchanged": true
+}
