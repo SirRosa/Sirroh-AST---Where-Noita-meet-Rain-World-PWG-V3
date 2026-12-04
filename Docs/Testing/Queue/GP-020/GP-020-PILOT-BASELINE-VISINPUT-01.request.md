@@ -1,6 +1,6 @@
 # GP-020-PILOT-BASELINE-VISINPUT-01
 
-Status: REQUESTED, nie jest rezerwacją slotu ani dowodem uruchomienia. Zleciła Clementine w zatwierdzonym przez Pawła pilotażu §29 AGENTS.md, main c676ed17a795f2a619aa75a330d02a751a6febbe do 2026-12-05T03:31:55Z. Właściciel: Tester 03. Jedno wykonanie, bez samodzielnego retry.
+Status: REQUESTED, HOLD do 2026-12-04T04:30:00Z (05:30 czasu polskiego). Nie podejmować przed tym terminem. Wniosek nie jest rezerwacją slotu ani dowodem uruchomienia. Zleciła Clementine w zatwierdzonym przez Pawła pilotażu §29 AGENTS.md, main 258f7c2b2b81af6049a3bc3e635c4710487705a2 do 2026-12-05T04:30:00Z. Właściciel: Tester 03. Jedno wykonanie, bez samodzielnego retry.
 
 Cel: rzeczywisty obraz domyślnej sceny ShowcaseMap oraz odpowiedź gry na pojedynczy, udokumentowany ruch lub skok przy rzeczywistym wejściu. Testuj bez dodawania zmian na lokalnej, już skompilowanej kopii D:\PWG (UE 5.8.1 CL56057345, standardowy build Editor Win64 Development); bez kolejnego buildu, MP, R03/H03/CP127. NullRHI 900 klatek to punkt odniesienia, nie zaliczenie obrazu ani wejścia. Piny SHA-256 kopii i istniejących logów:
 
