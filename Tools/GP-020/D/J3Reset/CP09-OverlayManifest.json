@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "scope": "J3 Attached reset only; public reset closed; static cumulative candidate for ordinary build",
+  "status": "STATIC_CANDIDATE_NOT_BUILT",
+  "sourceCommit": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+  "manifestCommit": "e4df8f70ea06096c6329311570992b9a964e1e53",
+  "codeCommit": "92693b4ee5f24f601c49819749675a494c5f4343",
+  "basePackage": {
+    "artifactId": 15737821299,
+    "sha256": "3a4881d0aac5cf2320ec9904667a8902d7060b42acf5f7f04587a1f589e5c8e9",
+    "stageFiles": 83
+  },
+  "apply": [
+    "Start from an isolated copy with CP116 Stage exact payload (verify original source-pins.json and manifest.json).",
+    "Ensure the two SandboxPanel files match the pinned source-tree preimages in this manifest. They are outside CP116 Stage.",
+    "Apply each patch separately in ascending order from the project root using git apply --check then git apply; verify actual git hash-object for all pre/postimages, stop on any mismatch.",
+    "Do not overwrite the diagnostic artifact; no live project or queue mutation. This overlay is pinned for a later ordinary build, not a build request."
+  ],
+  "patches": [
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-01.patch",
+      "gitBlob": "b2aab16824cae9409c73e649751b707efa36cdfe"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-02.patch",
+      "gitBlob": "457ab24f345c4bb48e4c8df1f4c2634b49da9306"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-03.patch",
+      "gitBlob": "e63f75593cd25ddc4d849c5e9a3163ef7c42f1b0"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-04.patch",
+      "gitBlob": "2d3ca5a410e66ca3d6f1e26769b7576699fad4fe"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-05.patch",
+      "gitBlob": "c10b59fda4408cd1c4b08c83f0e5f9736cd4a43a"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-06.patch",
+      "gitBlob": "2777d143eef168c133fedb19e7f5070bc14536fb",
+      "sha256": "3d7681865389e611cc5a1055f92fb1c896bc387dd9b5385ce7a88beb7c095501"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-07.patch",
+      "gitBlob": "c4ebbabe43640a24b1be49f4fc672f0e91aa60f2",
+      "sha256": "47e1200d84107ad47917f0895263f53ef7a636b2e2efa1e73a27e912ce1fc7ad"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-08.patch",
+      "gitBlob": "bde68d4d6a219fea1d32a8bf23f0dd4972f3a081",
+      "sha256": "22f2a328f33cc911bd8be3ae7ab14d917b9b9bbc9ad004986d4a20f6f604f8f5"
+    }
+  ],
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h": {
+      "preimage": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "origin": "CP116 Stage",
+      "postimage": "44d4ea12b2507a612958f1bd71e52c8e9390d3c9"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "preimage": "389000ac002297f897bce5de261ce8400d047b9c",
+      "origin": "CP116 Stage",
+      "postimage": "1638ea109c86242ea33893032af2c168b07e739f"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h": {
+      "preimage": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "origin": "CP116 Stage",
+      "postimage": "938710cdd7c5229d10724685926cf0cc857519dd"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+      "preimage": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "origin": "CP116 Stage",
+      "postimage": "236f5c5533f9f79b6ee67344cf8b84cf776dac89"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "preimage": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+      "origin": "CP116 Stage",
+      "postimage": "b2a9af409ace61411736b8acd4dacb8e05a820c4"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "preimage": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "origin": "CP116 Stage",
+      "postimage": "97a50c633a88b0387c130268bf7080940340e05b"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "preimage": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "origin": "CP116 Stage",
+      "postimage": "5aca61873af0a0997109a9e061fda6f177ccf533"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+      "preimage": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "origin": "CP116 Stage",
+      "postimage": "1a647ed336a353d7bb516e4bfbb5e306c0700ec0"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp": {
+      "preimage": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "origin": "CP116 Stage",
+      "postimage": "0d2067a05d2696eb2d709e89335e246ac381ee1f"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "preimage": "bee83e62c26e880edd2c178dd344b2e1a94d33d9",
+      "origin": "CP116 Stage",
+      "postimage": "67a3f0211b28f5a39d805f400a57e34e8ae4efc7"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp": {
+      "preimage": "a978ca43e5d0598780c46ad3634709ecd3f22103",
+      "origin": "pinned CP116 source tree (not Stage)",
+      "postimage": "963858768754e35b1c71fafa738221e03f227371"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h": {
+      "preimage": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "origin": "pinned CP116 source tree (not Stage)",
+      "postimage": "0da665683ea92c5208b239ca91f22752e6a8edc2"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "preimage": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de",
+      "origin": "CP116 Stage",
+      "postimage": "42c585f1ed6ca0c474cdfd1e6d35e43d60519974"
+    }
+  },
+  "staticEvidence": {
+    "cp116StagePreimages": "83/83",
+    "changedStageFiles": 11,
+    "unchangedStageFiles": 72,
+    "additionalSourceFiles": 2,
+    "sourcePrePost": "two F source preimages independently fetched and exact hunk replacements rehashed",
+    "cp06": "git apply --check, apply, full-index diff byte comparison, reverse --check, reverse, clean baseline",
+    "build": "NOT_RUN",
+    "runtime": "NOT_RUN",
+    "cp07": "83/83 full Stage hash chain (11 changed, 72 unchanged); git apply --check --index, apply --index, exact full-index diff byte comparison, reverse --check --index, reverse --index, clean preimage; reapplied for postimage check",
+    "cp08": "Original ZIP SHA256 and all 83 manifest blobs verified; all 83 CP07 and CP08 Stage blobs checked against chained pre/postimages (11 changed,72 unchanged); git apply --check --index, apply --index, byte-identical full-index diff, reverse --check --index, reverse --index, clean CP07, reapply; 2 F source files unchanged from prior independently verified overlay",
+    "cp09": "CP08 reconstructed: 13/13 exact pre/postimage chain and 7 pinned patches; patch 08 git diff --check, reverse/check/reapply --index and byte-identical full-index diff; 8 changed files, 13 cumulative. Text-only isolated scratch, no compile or runtime."
+  },
+  "decision": {
+    "point": "Immutable firstNative; physical boundary F maps to logical frame 2; next physical frame F+tick-1. Final release ACK bound to exact point and fresh AP StartState observation, strict phase and minimum lead. Authority release at F only after final ACK; AP waits actual post-release authority seed in native StartState and applies the continuation mapping, not ResumeAgreed.",
+    "publicReset": "CLOSED",
+    "remaining": "Ordinary compile and native MP proof of priority-clock/Mover ordering, host/AP frame alignment, post-release transport and resumed gameplay. No runtime or build PASS claimed.",
+    "expiry": "FAIL_CLOSED on incomplete/late/native mismatch, disconnect/deadline/peer invalid or missed boundary. Individual writes cannot be rolled back across both native instances atomically; terminal failure closes domain and requests exit 43, suppresses failed output and never sends proposal for half-pair. No claim of atomic wire publication or physical rollback."
+  },
+  "handoff": {
+    "status": "STATIC_CANDIDATE_NOT_BUILT",
+    "codeCommit": "92693b4ee5f24f601c49819749675a494c5f4343",
+    "source": "CP116-J3-RESET-08.patch: Coordinator32, JointRuntime32, Runtime32, DynamicPlayground, PlanarMode, SandboxGameMode",
+    "next": "Ordinary build of exact 8-patch overlay when authorized; then native MP proof. Public reset remains closed. Verify post-release transport, first logical step and AP reconciliation.",
+    "restrictions": "No H03/RIG/H4/CP127, no D:/PWG, no slot/build/UE in CP09."
+  },
+  "previousManifestCommit": "85dce6da7c6d9d45454c69a58aacf3146eb58081"
+}
