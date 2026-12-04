@@ -1,0 +1,61 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T08:34:19.256508+01:00",
+  "recovery": "ROLLBACK_ONLY_AFTER_FRESH_ZERO_CENSUS",
+  "initialStopSHA256": "ddf881661b7ab1e020f49e5331c56a87edfc670668f361a902f073f0a4c8d104",
+  "build": "NOT_RUN_REUSED_CP21",
+  "runtime": {
+    "status": "SP_STOP",
+    "run": "20261204-RIG-SP11-ca94ae53",
+    "F9": 0,
+    "exit": 1,
+    "pid": 23160,
+    "foreignSeen": [
+      {
+        "pid": 25956,
+        "parent": 17200,
+        "born": "639319663143525780",
+        "name": "UnrealTraceServer.exe",
+        "relevant": true
+      }
+    ],
+    "reason": "FOREIGN_UE_BUILD_PROCESS: [{'pid': 25956, 'parent': 17200, 'born': '639319663143525780', 'name': 'UnrealTraceServer.exe', 'relevant': True}]",
+    "forcedOwnedStop": true,
+    "processDrain": {
+      "status": "FOREIGN_BLOCKER",
+      "foreign": [
+        {
+          "pid": 25956,
+          "parent": 17200,
+          "born": "639319663143525780",
+          "name": "UnrealTraceServer.exe",
+          "relevant": true
+        }
+      ],
+      "related": []
+    },
+    "cleanupError": "FOREIGN_UE_BUILD_PROCESS_AFTER_QUIT: [{'pid': 25956, 'parent': 17200, 'born': '639319663143525780', 'name': 'UnrealTraceServer.exe', 'relevant': True}]",
+    "elapsedSeconds": 35.906,
+    "timing": {
+      "ue_terminal": {
+        "utc": "2026-12-04T08:32:27.060711+01:00",
+        "elapsed": 35.531,
+        "exit": 1,
+        "forced": true
+      }
+    },
+    "lastUnmet": "bridge/state.json absent or unreadable",
+    "logSHA256": "5f78f14b7f37636a9744ce37530b25f3586e2189aac13a906dd8fc584995faf5",
+    "remainingReady": [],
+    "roleSaves": [],
+    "persistence": false
+  },
+  "ownedRunRemoved": true,
+  "trees": 12,
+  "source": 97,
+  "protected": 20,
+  "saves": 2,
+  "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36"
+}

@@ -1,0 +1,46 @@
+{
+  "status": "SP_STOP",
+  "run": "20261204-RIG-SP11-ca94ae53",
+  "F9": 0,
+  "exit": 1,
+  "pid": 23160,
+  "foreignSeen": [
+    {
+      "pid": 25956,
+      "parent": 17200,
+      "born": "639319663143525780",
+      "name": "UnrealTraceServer.exe",
+      "relevant": true
+    }
+  ],
+  "reason": "FOREIGN_UE_BUILD_PROCESS: [{'pid': 25956, 'parent': 17200, 'born': '639319663143525780', 'name': 'UnrealTraceServer.exe', 'relevant': True}]",
+  "forcedOwnedStop": true,
+  "processDrain": {
+    "status": "FOREIGN_BLOCKER",
+    "foreign": [
+      {
+        "pid": 25956,
+        "parent": 17200,
+        "born": "639319663143525780",
+        "name": "UnrealTraceServer.exe",
+        "relevant": true
+      }
+    ],
+    "related": []
+  },
+  "cleanupError": "FOREIGN_UE_BUILD_PROCESS_AFTER_QUIT: [{'pid': 25956, 'parent': 17200, 'born': '639319663143525780', 'name': 'UnrealTraceServer.exe', 'relevant': True}]",
+  "elapsedSeconds": 35.906,
+  "timing": {
+    "ue_terminal": {
+      "utc": "2026-12-04T08:32:27.060711+01:00",
+      "elapsed": 35.531,
+      "exit": 1,
+      "forced": true
+    }
+  },
+  "lastUnmet": "bridge/state.json absent or unreadable",
+  "logSHA256": "5f78f14b7f37636a9744ce37530b25f3586e2189aac13a906dd8fc584995faf5",
+  "remainingReady": [],
+  "roleSaves": [],
+  "persistence": false
+}
