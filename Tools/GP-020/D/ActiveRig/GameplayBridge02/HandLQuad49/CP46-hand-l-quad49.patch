@@ -1,0 +1,52 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -1260,6 +1260,22 @@
+     if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+     return Out;
+ }
++// CP49: separately authored 2D hand_l variant in the captured COM/XZ
++// zero-angle reference. Not an equivalent projection or generic hull reduction.
++// Original measured descriptor, body transform, mass, material and joints stay intact.
++inline bool SelectHandLQuad49(bool bOptIn,bool bHandL,bool bBareBox,
++                            d32::p3::DisabledRigBodyProbe& X){
++    if(!bOptIn||!bHandL||!bBareBox||X.body!=9||X.shape!=0||
++       X.count!=6||X.radius!=float(0.27500000596046448*.01))return false;
++    X.core={{
++        {float(-6.9695665861570433*.01),float(5.0322639605300452*.01)},
++        {float(-2.7863178205398071*.01),float(-8.0798525577585281*.01)},
++        {float(6.9695665861569296*.01),float(-5.0322639605300594*.01)},
++        {float(2.7863178205396935*.01),float(8.0798525577585139*.01)}
++    }};
++    X.count=4;
++    return true;
++}
+ // Only the common owner can supply a mutable World. This adapter does not
+ // change Prepare's read-only contract or enable a normal gameplay path.
+ inline d32::p3::DisabledRigReceipt ProbeDisabledAtOwner(const FPrepared& P,d32::World& Solver){
+@@ -1275,6 +1291,8 @@
+        D.NativeFrame!=P.NativeFrame||D.Pawn!=P.Pawn||D.Mesh!=P.Mesh||D.World!=P.World)return Reject;
+     std::array<DisabledRigBodyProbe,23> Bodies{};
+     std::array<DisabledRigJointProbe,22> Joints{};
++    const bool bHandLQuad49=FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigHandLQuad49"));
++    bool bSelectedHandLQuad49=false;
+     for(int32 I=0;I<23;++I){
+         const auto& B=D.Bodies[I];const auto& Route=R.Shapes[I];
+         if(B.AssetIndex!=I||B.Shapes.Num()!=1||Route.Body!=I)return Reject;
+@@ -1287,6 +1305,8 @@
+         X.mass=float(B.MassKg);X.inertia=float(B.InertiaKgM2);
+         X.friction=Route.Friction;X.restitution=Route.Restitution;X.filter=Route.Filter;
+         for(int32 K=0;K<X.count;++K)X.core[K]={float(S.CoreCm[K].X*.01),float(S.CoreCm[K].Y*.01)};
++        bSelectedHandLQuad49|=SelectHandLQuad49(bHandLQuad49,B.Bone==FName(TEXT("hand_l")),
++            S.Wrappers.IsEmpty()&&S.LeafType==int32(Chaos::ImplicitObjectType::Box),X);
+     }
+     int32 Mapped=0;
+     for(int32 I=0;I<22;++I){
+@@ -1301,6 +1321,7 @@
+             X.localA=G.LocalA;X.localB=G.LocalB;X.limit=G.bEnableLimit;X.lower=G.Lower;X.upper=G.Upper;}
+     }
+     if(Mapped!=Policy.JointRevoluteMapped)return Reject;
++    if(bSelectedHandLQuad49)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_L_QUAD49 body=9 shape=0 source_core=6 authored_core=4 radius_m=0.00275 parity=0 disabled_probe=1 admission=0"));
+     return RigPolicyBoundary::probeDisabled(Solver,P.Capsule,W,Bodies,Joints);
+ }
+ // Exactly one bounded packet following the existing owner receipt, sharing
