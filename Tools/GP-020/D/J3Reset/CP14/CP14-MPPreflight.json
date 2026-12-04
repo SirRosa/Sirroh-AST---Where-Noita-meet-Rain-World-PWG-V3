@@ -1,0 +1,66 @@
+{
+  "task": "GP020-RESET-MP-PREFLIGHT-14",
+  "status": "RUNNER_PREPARED_OFFLINE_RUNTIME_NOT_RUN",
+  "build": "aab8af95ce0555d309a481cc89540b4d361205ec",
+  "cp12Manifest": "14df062b89048d2c82e03c18768c352431c0ac6b",
+  "cp12PatchSHA256": "50abb58ddd7e9bd695cccc6d83971abd8afcdea0591825b460aae4657e027c62",
+  "baseZIP_SHA256": "91f387f275086f7a60419c7891dcde65b61d01e9a07cc8c570d28f691ee7ae9c",
+  "directory": "D:/PWGT/D12-RESET-MP-14",
+  "command": "python \"D:\\PWGT\\D12-RESET-MP-14\\run-reset.py\" --execute-cp13-reset-mp14",
+  "run": "20261204-D12-CP13-ResetMP14",
+  "authorization": "Only after separate authorized exclusive slot release by RIG; no reservation or launch in CP14.",
+  "runner": {
+    "commit": "a45ca43ee13217935908199dc49b593ffec0f662",
+    "path": "Tools/GP-020/D/J3Reset/CP14/run-reset.py",
+    "gitBlob": "a1d6b95753ea8351fcd65be879a3cec96c02a99e",
+    "sha256": "0f86ecbd78c8d906ac05c396807006806a8f142d70cd3fbd64987ea06ea8a423"
+  },
+  "probe": {
+    "commit": "1e81cbf7a48e2eeef3db5b84958f3a2b99713fbf",
+    "path": "Tools/GP-020/D/J3Reset/CP14/reset_probe.py",
+    "gitBlob": "5755f5c07e26bf37054ccd71d69237235d3189e0",
+    "sha256": "1befbf6d7d75de7a79942e20bbd2c12cbef307eeed078899b129540ee7d2e157"
+  },
+  "localPackage": {
+    "pinFile": "D:/PWGT/D12-RESET-MP-14/package-pins.json",
+    "pinSHA256": "c5787dcdb81a9fefd8337b50c29ebf460d386da9bae2ce88db945cc09d996473",
+    "files": {
+      "candidate.json": "67977cba271e5e4f6d1f121bedd29eafe298f70ef49c8640fbaed82573c69cb9",
+      "core.py": "e784f2685acb1e5ed9b76d83e629eb6ed7d0f8644ebb186cfc2cd1df9560ef2a",
+      "preprobe_f2.py": "fc50f42a3f31bbb5338ab954e8385ac9b3fb86dd1c14fa4cedd7106c765c209c",
+      "probe_f2.py": "5f46ae0f99a9872922901fd2623a9f4390d211eac50038e3004a6d2d656dc0dc",
+      "production-before.json": "4b9b250dea4ed3855ce1892d9e43fb1601d516da79fa75a8ab88887bde5eb395",
+      "reset_probe.py": "1befbf6d7d75de7a79942e20bbd2c12cbef307eeed078899b129540ee7d2e157",
+      "win.py": "7d3fc3dfad8f1897c7778de62799f6d2760ec8904b82f65186094905a5204c34"
+    }
+  },
+  "candidate": {
+    "directory": "D:/PWGT/D12-RESET-BUILD-13",
+    "dllSHA256": "83202e3ad7859d38e18ad8781bd32d48000f5f4a7dbe173d3d9e87ede886dc10",
+    "modulesSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "stage": 98,
+    "material": {
+      "path": "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",
+      "bytes": 5843,
+      "sha256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5"
+    },
+    "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+    "runtimeCandidatePins": 156
+  },
+  "startup": {
+    "reference": "H4 CP09 proven startup only, no H4/H03 gameplay logic or binary",
+    "referenceRunnerSHA256": "6f078fcfe73ce48c62f13c2d22aae4bffed3686ebdaa5fd0fdc1b14d211e6edb",
+    "referenceProbeSHA256": "f4bb459d273f34f9487ca6e31a7f43a7f171db7b93f18910bcaab1a82555b186",
+    "configuration": "Existing isolated per-role SaveGame preprobes, host loopback listen 127.0.0.1:17785, sandbox map, D32 Attached NP5; initial fixture setup before one F9, then exact writer receipts + two fresh bridge samples with independent actual native roots/roles; host J3H_READY and client J3H_CLIENT_AGREEMENT (CP13 emits J3H_READY only on authority). Actual matched TX1 digest/installed ACK/presentation and NP5 save/load before one host F7; host only opt-in.",
+    "postReset": "Require exact old epoch seal and ACK, new generations/fixture and domain epoch +1 for both, existing D2 writer observation re-attested from real current state, no synthetic ready/ACK, same ResetId and actual bootstrap/transfer/held native pair/release order, 60 consecutive logical and native frames plus both authority commits, client NP5 save/load and prediction, real separate motion pulses and observed drive intent for both. Report refusal/fail-closed or first missing phase; no F7 retry.",
+    "bounds": "Preprobes 160s; MP 360s; reset phase 45s; owned cleanup on timeout or exit nonzero. No input to foreign HWND; no background work promised."
+  },
+  "rollback": {
+    "priorActual": "CP13 full rollback 08:29:04.919, 98 inputs, 12 compiler trees, 20 protected, 2 saves, zero relevant processes.",
+    "priorTransactionSHA256": "69b761c631af7c83e2e77cab76ce8bfaf301c2f6a73d70231a37573b86648ae2",
+    "priorManifestSHA256": "7dd9ec1906f98489f1dd8f4a04fd1bde6a73e92129fa80ec8b0a089f2a2c50a4",
+    "offlineEvidence": "98/98 retained stage hashes match CP12 postimages, 9/9 retained actual preimages match prior rollback, same 2 save hashes, DLL/modules/material verified; Python syntax and PowerShell cleanup parser checked. No D:/PWG accessed or changed in this preparation.",
+    "future": "At execution verify empty slot, exact all 156 pins and 98+1 preimages, retain fresh rollback journal, atomically stage 99 paths and exact DLL (modules already identical), owned cleanup only, restore all explicit paths/absence, verify unchanged candidate dependencies, 20 protected, 2 saves, map/DLL and census zero; archive actual logs and raw hashes. Future runtime rollback not yet performed; STOP_RESTORE_OR_EVIDENCE_PENDING on mismatch."
+  },
+  "limits": "No engine, build, source modifications, live project access, slot reservation, actual reset simulation or runtime claim in CP14. First real trial may refuse or expose unproven native callback ordering."
+}
