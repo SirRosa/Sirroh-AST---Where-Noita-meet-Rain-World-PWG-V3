@@ -1,0 +1,191 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -12,6 +12,14 @@
+ // client's echo. Preserve the originally finalized assembly; the new roster
+ // cannot change its app keys. A future adapter must bind these pins to the
+ // independently observed owner channel before reading the transfer.
++// Exact local installation evidence / server-side correlated ACK pin.
++ // No peer may select any of these identity fields on the server.
++struct AttachedInstallReceipt {
++    TransferId transfer;
++    Key capsule;
++    uint64_t frame,revision;
++    bool operator==(const AttachedInstallReceipt&)const=default;
++};
+ class AttachedJoinSnapshot final {
+     AttachedAdmission assembly_;
+     j::ActivationId activation_;
+@@ -79,6 +87,7 @@
+     const AttachedAdmission& assembly()const noexcept{return assembly_;}
+     const j::ActivationId& activation()const noexcept{return activation_;}
+     const TransferId& id()const noexcept{return id_;}
++    AttachedInstallReceipt installPin()const noexcept{return {id_,roster_[1].capsule,frame_,revision_};}
+     bool matchesOffer(const TransferId& id,const AdmissionProjection& projection)const noexcept{
+         return id==id_&&projection==projection_;
+     }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h
+@@ -9,9 +9,12 @@
+ namespace d32::terrain::j3 {
+ template<class Handle> class ClientJoinReplica final {
+     using Witness=ClientAdmissionWitness<Handle>;
++    using Clock=std::chrono::steady_clock;
+     const RejoinWorld world_;
+     AdmissionProjection projection_;
+     const Witness pins_;
++    const std::optional<AttachedJoinSnapshot> attached_;
++    const Clock::time_point attachedDeadline_;
+     ClientReplica replica_;
+     std::optional<Roster> shapePins_;
+     std::optional<TransferId> initialOffer_;
+@@ -60,6 +63,7 @@
+     // must wait for initial replication completeness BEFORE constructing it.
+     bool actorBoundary(const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster)noexcept{
+         if(closed_)return false;
++        if(attached_&&Clock::now()>=attachedDeadline_){closeMembership();return false;}
+         if(actualWorld!=world_||!actual.host.valid()||!actual.remote.valid()||!pins_.sameActors(actual)||
+            !rosterMatches(roster)||!shapeMatches(roster)){
+             closeMembership();return false;
+@@ -81,9 +85,20 @@
+     }
+ public:
+     ClientJoinReplica(const RejoinAdmissionGate<Handle>& gate,const RejoinWorld& actualWorld,const Witness& actual,
+-                      std::unique_ptr<f::a2::J1RenderOwner> renderer,bool portableMock=false):
++                      std::unique_ptr<f::a2::J1RenderOwner> renderer,bool portableMock=false,
++                      wire::Profile selected=wire::Profile::Legacy,
++                      std::optional<AttachedJoinSnapshot> expectedAttached={},
++                      Clock::time_point deadline={}):
+         world_(gate.admission().world),projection_(checkedProjection(gate,actualWorld,actual)),pins_(actual),
+-        replica_(uint64_t(projection_.remote.player),std::move(renderer),portableMock,true){}
++        attached_(std::move(expectedAttached)),attachedDeadline_(deadline),
++        replica_(uint64_t(projection_.remote.player),std::move(renderer),portableMock,true,
++                 attached_?std::make_shared<const AttachedAdmission>(attached_->assembly()):nullptr,selected,selected){
++        const auto now=Clock::now();
++        if(bool(attached_)!=(selected==wire::Profile::Attached)||
++           (attached_&&(portableMock||deadline<=now||deadline-now>std::chrono::seconds(30)||
++             !gate.channel(attached_->id())||!attached_->matchesOffer(attached_->id(),projection_))))
++            throw std::invalid_argument("J3 dormant Attached installation owner");
++    }
+     ClientJoinReplica(const ClientJoinReplica&)=delete;
+     ClientJoinReplica& operator=(const ClientJoinReplica&)=delete;
+     ClientJoinReplica(ClientJoinReplica&&)=delete;
+@@ -106,8 +121,9 @@
+     // No acknowledgement until the original renderer and CAS have completed.
+     j::Code stageDormant(const PreparedSnapshot& prepared,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+         if(!observed(actualWorld,actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant)return j::Code::Stale;
+-        // This legacy installation/activation path is NOT the Attached one.
+-        if(prepared.attached)return j::Code::Invalid;
++        // A prepared snapshot never selects its own profile. The independently
++        // pinned owner chooses Attached before receiver construction.
++        if(bool(prepared.attached)!=bool(attached_))return j::Code::Invalid;
+         if(initialOffer_)return j::Code::Busy;
+         const auto& id=prepared.id;
+         if(!id.valid()||id.world!=uint64_t(world_.world)||id.fieldEpoch!=uint64_t(world_.fieldEpoch)||
+@@ -116,10 +132,22 @@
+            !prepared.verified||!prepared.verified->bound()||
+            prepared.verified->kind()!=f::a2::j3wire::Kind::Snapshot||
+            prepared.verified->bound()->id.content.nextTx!=id.transaction)return j::Code::Invalid;
+-        auto packet=wire::decode(prepared.receipt);
+-        if(!packet||!packetMatches(*packet)||packet->geometry.transaction!=id.transaction||
+-           !matchesRoster(packet->seed,roster,id.player))return j::Code::Invalid;
+-        auto result=stageVerified(prepared.verified,prepared.receipt,actualWorld,actual,roster);
++        j::Code result=j::Code::Invalid;
++        if(attached_){
++            if(!attached_->matchesOffer(id,projection_)||
++               prepared.attached->installPin()!=attached_->installPin())return j::Code::Invalid;
++            auto packet=attached_->read(id,prepared.verified,prepared.receipt);
++            if(!packet||!attached_->matchesPacket(id,*packet,roster))return j::Code::Invalid;
++            // Same versioned owner, CAS, renderer and requireNP resume gate
++            // used by ordinary Attached. No alternative solver or Legacy.
++            result=replica_.stage(prepared.verified,prepared.receipt,roster);
++            if(result==j::Code::Pending)shapePins_=roster;
++        }else{
++            auto packet=wire::decode(prepared.receipt);
++            if(!packet||!packetMatches(*packet)||packet->geometry.transaction!=id.transaction||
++               !matchesRoster(packet->seed,roster,id.player))return j::Code::Invalid;
++            result=stageVerified(prepared.verified,prepared.receipt,actualWorld,actual,roster);
++        }
+         if(result==j::Code::Pending)initialOffer_=id;
+         // A verified handoff has been consumed; staging failure cannot be
+         // silently retried by constructing a second receiver/replica.
+@@ -164,11 +192,23 @@
+     }
+     j::BoundLease bound()const noexcept{return replica_.committedBound();}
+     std::optional<TransferId> installationReceipt(const RejoinWorld& world,const Witness& actual,const Roster& roster){
+-        if(!initialOffer_||projection_.remoteStage!=ActorAdmissionStage::Dormant||!presentationReady(world,actual,roster)||
++        if(attached_||!initialOffer_||projection_.remoteStage!=ActorAdmissionStage::Dormant||!presentationReady(world,actual,roster)||
+            !bound()||bound()->id.content.nextTx!=initialOffer_->transaction)return {};
+         return initialOffer_; // local readiness evidence, not proof of RPC delivery
+     }
++    // Actual completed CAS + displayed presentation, still no NP authority.
++    // The host correlates the existing Installed(serial,tx) RPC with its
++    // own immutable pin; it must not accept client-supplied identity fields.
++    std::optional<AttachedInstallReceipt> attachedInstallationReceipt(const RejoinWorld& world,const Witness& actual,const Roster& roster){
++        if(!attached_||!initialOffer_||*initialOffer_!=attached_->id()||
++           projection_.remoteStage!=ActorAdmissionStage::Dormant||!presentationReady(world,actual,roster)||
++           !bound()||!(bound()->id==attached_->activation())||replica_.npAuthorized()||replica_.interactive()||
++           replica_.confirmedFrame()!=attached_->installPin().frame)return {};
++        return attached_->installPin();
++    }
+     bool activate(const RejoinAdmission& next,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
++        // No Attached activation via the existing Legacy active transition.
++        if(attached_)return false;
+         if(!actorBoundary(actualWorld,actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant||
+            next.profile!=SessionRejoinProfile||next.world!=world_||!next.valid()||
+            !initialOffer_||!bound()||bound()->id.content.nextTx!=initialOffer_->transaction||
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -92,6 +92,7 @@
+         int64_t Native;
+         std::chrono::steady_clock::time_point Deadline;
+         std::optional<PWGv3J3UE::FPreparedAttachedDormant> Offer;
++        std::optional<d32::terrain::j3::AttachedInstallReceipt> Installed;
+     };
+     std::optional<FAttachedDormant> AttachedDormant;
+     bool bJ3=false,bAttached=false;
+@@ -674,6 +675,30 @@
+         UE_LOG(LogGP020C,Display,TEXT("J3H_DORMANT_OFFER_PREPARED epoch=%llu frame=%llu serial=1"),
+             (unsigned long long)Epoch,(unsigned long long)Session->tick());
+         return true; // prepared only; NOT sent/installed/ACKed/activated
++    }
++    // Existing owned RPC carries serial/tx only. Resolve the actor and all
++    // identity/revision pins from the server's one retained dormant offer.
++    // A transfer ACK is NOT gameplay or independent proof of client NP.
++    bool AckAttachedDormantInstalled(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction){
++        if(!IsInGameThread()||!Controller.HasAuthority()||Controller.IsLocalController()||
++           !AttachedDormant||Serial<=0||Transaction<=0)return false;
++        const auto* GS=Controller.GetWorld()?Controller.GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
++        if(!GS||!AttachedDormantMatches(*GS))return false;
++        auto& D=*AttachedDormant;
++        const auto* R=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
++        if(!R||R->Controller.Get()!=&Controller||!D.Offer||!D.Offer->Transfer.complete()||
++           !D.Offer->Transfer.attachedSnapshot()||D.Installed)return false;
++        const auto& P=*D.Offer->Transfer.attachedSnapshot();
++        const auto Ack=P.installPin();
++        if(Ack.transfer!=D.Offer->Transfer.id()||Ack.transfer.serial!=uint64_t(Serial)||
++           Ack.transfer.transaction!=uint64_t(Transaction)||Ack.transfer.domainEpoch!=Epoch||
++           Ack.transfer.player!=D.Fresh.player||Ack.transfer.pawnGeneration!=D.Fresh.generation||
++           Ack.capsule!=D.Fresh.capsule||Ack.revision!=D.Revision||Ack.frame!=D.Before+1||
++           !(P.activation()==D.Bundle->bound->id))return false;
++        D.Installed=Ack; // no activateJoined, no opening Pair or NP
++        UE_LOG(LogGP020C,Display,TEXT("J3H_DORMANT_INSTALL_ACK epoch=%llu capsule=%llu revision=%llu frame=%llu"),
++            (unsigned long long)Epoch,(unsigned long long)Ack.capsule.id,(unsigned long long)Ack.revision,(unsigned long long)Ack.frame);
++        return true;
+     }
+     bool J3KnownPlayers(const APWGv3SandboxGameState& GS)const{
+         if(!J3Members)return false;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -422,7 +422,11 @@
+ }
+ bool APWGv3DynamicPlayground::J3Installed(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction){
+ #if PWGV3_WITH_BOX2D32
+-    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckInstalled(Controller,Serial,Transaction);
++    if(!IsInGameThread()||!J3Requested()||!HasAuthority()||!bActive||!Physics)return false;
++    if(Physics->bAttached&&Physics->J3Members&&
++       Physics->J3Members->phase()==d32::terrain::j3::MembershipPhase::Joining)
++        return Physics->AckAttachedDormantInstalled(Controller,Serial,Transaction);
++    return Physics->J3Peer&&Physics->J3Peer->AckInstalled(Controller,Serial,Transaction);
+ #else
+     return false;
+ #endif
