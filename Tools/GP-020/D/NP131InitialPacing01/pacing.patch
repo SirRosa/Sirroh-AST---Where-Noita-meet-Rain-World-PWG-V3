@@ -1,0 +1,301 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+@@ -1,6 +1,7 @@
+ // Fixed J3 sandbox owner-channel messages. Not a second physics protocol.
+ #pragma once
+ #include "CoreMinimal.h"
++#include "WorldField/J3InitialPacing32.h"
+ #include "PWGv3J3Transport.generated.h"
+ 
+ USTRUCT()
+@@ -95,20 +96,49 @@
+     static constexpr int32 MaxPart=16*1024,MaxMessage=1024*1024,MaxParts=64,MaxCutover=8192;
+     // Incompatible header extension: reject old builds before allocation.
+     static constexpr uint32 PartMagic=0x33574350u;
+-    static constexpr uint8 PartVersion=3;
++    static constexpr uint8 PartVersion=3, InitialFragmentVersion=4;
++    // v4 is a transport envelope over one exact v3 logical part. No new field/NP schema.
++    UPROPERTY() int32 FragmentTotal=0;
++    UPROPERTY() int32 FragmentOffset=0;
++    bool IsInitialFragment()const{return FragmentTotal!=0;}
+     bool CutoverValid(int32 N)const{return Index==0?(N>=180&&N<=MaxCutover):N==0;}
+     bool HeaderValid(int32 N)const{
+         return World>0&&Epoch>0&&Recipient>0&&Generation>0&&Serial>0&&Transaction>0&&
+             Total>0&&Total<=MaxMessage&&Count>0&&Count<=MaxParts&&Index<Count&&
+             Count==(Total+MaxPart-1)/MaxPart&&N==FMath::Min(MaxPart,Total-int32(Index)*MaxPart);
+     }
+-    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+-        bOutSuccess=false;
+-        if(Ar.IsSaving()&&(!HeaderValid(Payload.Num())||Digest.Num()!=32||!CutoverValid(Cutover.Num())))return false;
+-        uint32 Magic=Ar.IsSaving()?PartMagic:0;uint8 Version=Ar.IsSaving()?PartVersion:0;
++    bool FragmentValid(int32 N)const{
++        using namespace pwg::j3pace;
++        if(Serial!=1||Transaction!=1||Total<=0||Total>MaxMessage||Index>=Count||
++           !shape(FragmentTotal,FragmentOffset,N))return false;
++        const int32 Logical=FMath::Min(MaxPart,Total-int32(Index)*MaxPart);
++        if(Logical<=0||!HeaderValid(Logical))return false;
++        const int32 K=FragmentTotal-LogicalHeader-Logical;
++        return CutoverValid(K);
++    }
++    pwg::j3pace::Key FragmentKey()const{
++        pwg::j3pace::Key K;K.world=World;K.epoch=Epoch;K.recipient=Recipient;K.generation=Generation;
++        K.serial=Serial;K.tx=Transaction;K.total=Total;K.index=Index;K.count=Count;
++        if(Digest.Num()==32)std::copy_n(Digest.GetData(),32,K.digest.begin());return K;
++    }
++    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
++        bOutSuccess=false;
++        if(Ar.IsSaving()&&(Digest.Num()!=32||(IsInitialFragment()?
++            (!FragmentValid(Payload.Num())||!Cutover.IsEmpty()):
++            (FragmentOffset!=0||!HeaderValid(Payload.Num())||!CutoverValid(Cutover.Num())))))return false;
++        uint32 Magic=Ar.IsSaving()?PartMagic:0;uint8 Version=Ar.IsSaving()?(IsInitialFragment()?InitialFragmentVersion:PartVersion):0;
+         Ar<<Magic<<Version;
+-        if(Ar.IsError()||Magic!=PartMagic||Version!=PartVersion){Ar.SetError();return false;}
++        if(Ar.IsError()||Magic!=PartMagic||(Version!=PartVersion&&Version!=InitialFragmentVersion)){Ar.SetError();return false;}
+         Ar<<World<<Epoch<<Recipient<<Generation<<Serial<<Transaction<<Total<<Index<<Count;
++        if(Version==InitialFragmentVersion){
++            uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0;
++            Ar<<FragmentTotal<<FragmentOffset<<N;
++            if(Ar.IsError()||!FragmentValid(N)){Ar.SetError();return false;}
++            if(Ar.IsLoading()){Digest.SetNumUninitialized(32);Payload.SetNumUninitialized(N);Cutover.Reset();}
++            Ar.Serialize(Digest.GetData(),32);Ar.Serialize(Payload.GetData(),N);
++            bOutSuccess=!Ar.IsError();return bOutSuccess;
++        }
++        if(Ar.IsLoading()){FragmentTotal=0;FragmentOffset=0;}
+         uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0,K=Ar.IsSaving()?uint16(Cutover.Num()):0;Ar<<N<<K;
+         if(Ar.IsError()||!HeaderValid(N)||!CutoverValid(K)){Ar.SetError();return false;}
+         if(Ar.IsLoading()){Digest.SetNumUninitialized(32);Payload.SetNumUninitialized(N);Cutover.SetNumUninitialized(K);}
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -11,6 +11,10 @@
+ #include "J3NativeRegistryUE.h"
+ #include "J3JoinTransfer32.h"
+ #include "J3PreparedClientUE.h"
++#include "Serialization/MemoryWriter.h"
++#include "Serialization/MemoryReader.h"
++#include "Serialization/BitWriter.h"
++#include "CoreGlobals.h"
+ namespace PWGv3J3UE {
+ inline FPWGv3J3AttachedOffer MakeAttachedOffer(const FPWGv3J3Admission& A,const d32::terrain::j3::AttachedAgreement& G){
+     FPWGv3J3AttachedOffer O;O.Admission=A;O.Protocol=G.protocol;
+@@ -55,6 +59,10 @@
+     int64 Serial=0,SentTx=0,AckedTx=0;
+     uint16 Count=0;
+     d32::terrain::j3::TransferWindow Window;
++    bool bPacedInitial=false;
++    TArray<uint8> InitialWire;
++    int32 InitialOffset=0;
++    uint64 LastInitialSendFrame=MAX_uint64;
+     bool bReady=false,bAdmissionSent=false,bSnapshot=true,bClosed=false;
+     uint8 Retries=0;
+     Clock::time_point Deadline{},TransferStart{};
+@@ -68,7 +76,7 @@
+             PS&&PS->GetPlayerId()==Admission.Recipient&&PS->PawnEpoch==Member().Generation&&!PS->ConnectionId.IsEmpty()&&
+             PC.GetPawn()&&PC.GetPawn()==PS->GetPawn()&&PC.GetPawn()->GetController()==&PC;
+     }
+-    void ClearTransfer(){Payload.clear();Cutover.clear();SentTx=0;Count=0;Window.retire();}
++    void ClearTransfer(){Payload.clear();Cutover.clear();SentTx=0;Count=0;Window.retire();bPacedInitial=false;InitialWire.Reset();InitialOffset=0;}
+     // Detached transport owner only. These installed facts are derived
+     // from the real CP29 accepted report and existing field installation.
+     // It is not published to J3Peer until the native membership commits.
+@@ -297,6 +305,7 @@
+             if(repair)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_PACK tx=%lld raw=%d wire=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()));
+             if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::hasFieldMagic(Payload,d32::terrain::j3::RepairMagic)));
+             SentTx=int64(id.nextTx);++Serial;
++            bPacedInitial=initialPacked&&pwg::j3pace::scope(attached,bool(PreparedOffer),bResetProof,Serial,SentTx);
+             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
+             if(!Window.begin(uint64_t(Serial),Count))return false;
+             TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(10);
+@@ -305,15 +314,59 @@
+             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_TRANSFER player=%d tx=%lld serial=%lld parts=%d bytes=%d snapshot=%d"),
+                 Admission.Recipient,SentTx,Serial,int32(Count),int32(Payload.size()),int32(kind==Kind::Snapshot));
+         }
+-        while(auto Index=Window.next()){
++        auto MakePart=[&](uint16 Index){
+             FPWGv3J3Part P;
+             P.World=Admission.World;P.Epoch=Admission.Epoch;P.Recipient=Admission.Recipient;P.Generation=Member().Generation;
+-            P.Serial=Serial;P.Transaction=SentTx;P.Total=int32(Payload.size());P.Index=*Index;P.Count=Count;
++            P.Serial=Serial;P.Transaction=SentTx;P.Total=int32(Payload.size());P.Index=Index;P.Count=Count;
+             P.Digest.Append(Digest.data(),int32(Digest.size()));
+-            const size_t offset=size_t(*Index)*FPWGv3J3Part::MaxPart;
++            const size_t offset=size_t(Index)*FPWGv3J3Part::MaxPart;
+             const size_t length=std::min(size_t(FPWGv3J3Part::MaxPart),Payload.size()-offset);
+             P.Payload.Append(Payload.data()+offset,int32(length));
+-            if(*Index==0)P.Cutover.Append(Cutover.data(),int32(Cutover.size()));
++            if(Index==0)P.Cutover.Append(Cutover.data(),int32(Cutover.size()));
++            return P;
++        };
++        if(bPacedInitial){
++            using namespace pwg::j3pace;
++            if(!IsInGameThread())return false;
++            if(LastInitialSendFrame==GFrameCounter)return true;
++            const auto Index=Window.peek();if(!Index)return true;
++            if(InitialWire.IsEmpty()){
++                auto P=MakePart(*Index);bool Ok=false;
++                FMemoryWriter Writer(InitialWire);
++                if(!P.NetSerialize(Writer,nullptr,Ok)||!Ok||Writer.IsError()||
++                   InitialWire.Num()!=LogicalHeader+P.Payload.Num()+P.Cutover.Num())return false;
++                InitialOffset=0;
++            }
++            FPWGv3J3Part F;
++            F.World=Admission.World;F.Epoch=Admission.Epoch;F.Recipient=Admission.Recipient;F.Generation=Member().Generation;
++            F.Serial=Serial;F.Transaction=SentTx;F.Total=int32(Payload.size());F.Index=*Index;F.Count=Count;
++            F.Digest.Append(Digest.data(),int32(Digest.size()));
++            F.FragmentTotal=InitialWire.Num();F.FragmentOffset=InitialOffset;
++            const int32 N=FMath::Min(int32(Slice),F.FragmentTotal-InitialOffset);
++            if(!F.FragmentValid(N))return false;
++            F.Payload.Append(InitialWire.GetData()+InitialOffset,N);
++            FBitWriter Measure(0,true);bool Ok=false;
++            if(!F.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
++            const auto* Conn=PC->GetNetConnection();
++            if(!Conn||Conn->IsClosingOrClosed()||Conn->GetConnectionState()!=USOCK_Open)return false;
++            const int64 Bits=Measure.GetNumBits();
++            const int64 Queued=Conn->QueuedBits,Buffered=Conn->SendBuffer.GetNumBits();
++            if(!budget(Conn->IsNetReady(),Queued,Buffered,Bits,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead))
++                return true; // no window credit/offset/ready change on defer
++            const bool Last=InitialOffset+N==F.FragmentTotal;
++            if(Last&&Window.next()!=Index)return false; // original logical ACK only after entire part
++            LastInitialSendFrame=GFrameCounter;
++            InitialOffset+=N;
++            UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_SEND serial=%lld part=%d offset=%d bytes=%d total=%d frame=%llu serialized_bits=%lld queued=%lld buffered=%lld packet_bound_bits=%lld reserve_bits=%lld"),
++                Serial,int32(*Index),F.FragmentOffset,N,F.FragmentTotal,(unsigned long long)GFrameCounter,
++                (long long)Bits,(long long)Queued,(long long)Buffered,
++                (long long)(int64(Conn->MaxPacket+Conn->PacketOverhead)*8),(long long)MoverReserveBits);
++            PC->ClientJ3Part(F);
++            if(Last){InitialWire.Reset();InitialOffset=0;}
++            return true;
++        }
++        while(auto Index=Window.next()){
++            auto P=MakePart(*Index);
+             if(!P.HeaderValid(P.Payload.Num())||!P.CutoverValid(P.Cutover.Num()))return false;
+             PC->ClientJ3Part(P);
+         }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h
+@@ -13,9 +13,12 @@
+         if(count_||!serial||serial<=serial_||!count||count>PartsMax)return false;
+         serial_=serial;count_=count;sent_=acked_=0;return true;
+     }
++    std::optional<uint16_t> peek()const noexcept{
++        if(!count_||sent_==count_||sent_-acked_>=FieldWindow)return {};
++        return sent_;
++    }
+     std::optional<uint16_t> next()noexcept{
+-        if(!count_||sent_==count_||sent_-acked_>=FieldWindow)return {};
+-        return sent_++;
++        auto i=peek();if(i)++sent_;return i;
+     }
+     AckProgress ack(uint64_t serial,uint16_t index)noexcept{
+         if(!serial||serial>serial_)return AckProgress::Invalid;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2402,6 +2402,8 @@
+     uint64_t ExactConfirmed=0;
+     uint64_t AckedSerial=0,RequestedResyncSerial=0;
+     FGuid ResetId;
++    pwg::j3pace::Assembly InitialParts;
++    uint16 InitialNextPart=0;
+     TOptional<FPWGv3J3ResetResumePoint> ResetContinuation;
+     TArray<uint8> ResetFieldDigest,ResetCutoverDigest;
+     int32 ResetSnapshotOrigin=INDEX_NONE;
+@@ -2665,6 +2667,31 @@
+         return true;
+     }
+     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
++        using namespace pwg::j3pace;
++        const bool Initial=scope(bool(AttachedOffer),bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
++        if(!P.IsInitialFragment())return !Initial&&!InitialParts.active()&&PartWhole(PC,P);
++        const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
++        if(!Initial||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Replica->Healthy()||
++           P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation||
++           P.Digest.Num()!=32||!P.Cutover.IsEmpty()||!P.FragmentValid(P.Payload.Num()))return false;
++        if(RequestedResyncSerial==1)return true; // retired initial fragments drain, no ACK
++        if(P.Index!=InitialNextPart)return false;
++        const auto K=P.FragmentKey();
++        const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
++            std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
++        if(Status==pwg::j3pace::Status::Reject)return false;
++        if(Status==pwg::j3pace::Status::Pending)return true;
++        auto Whole=InitialParts.take();if(!Whole)return false;
++        TArray<uint8> Wire;Wire.Append(Whole->data(),int32(Whole->size()));
++        FMemoryReader Reader(Wire);FPWGv3J3Part Logical;bool Ok=false;
++        if(!Logical.NetSerialize(Reader,nullptr,Ok)||!Ok||Reader.IsError()||
++           Reader.Tell()!=Wire.Num()||Logical.IsInitialFragment()||Logical.FragmentKey()!=K)return false;
++        UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_REASSEMBLED serial=%lld part=%d bytes=%d payload=%d cutover=%d"),
++            Logical.Serial,int32(Logical.Index),Wire.Num(),Logical.Payload.Num(),Logical.Cutover.Num());
++        ++InitialNextPart;
++        return PartWhole(PC,Logical); // existing digest, exact Cutover, ACK, install gates
++    }
++    bool PartWhole(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+         namespace C=d32::terrain::j3;
+         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+         auto R=CurrentRoster();
+--- /dev/null
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+@@ -0,0 +1,67 @@
++// Initial attached TX1 only: envelope bounds and credit admission.
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <optional>
++#include <vector>
++#include <span>
++namespace pwg::j3pace {
++inline constexpr int32_t Slice=512, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
++inline constexpr int64_t RpcMarginBits=512, MoverReserveBits=3072;
++inline bool scope(bool attached,bool prepared,bool reset,int64_t serial,int64_t tx) noexcept {
++    return attached&&!prepared&&!reset&&serial==1&&tx==1;
++}
++inline bool shape(int32_t total,int32_t offset,int32_t bytes) noexcept {
++    return total>=LogicalHeader&&total<=MaxLogical&&offset>=0&&offset<total&&offset%Slice==0&&
++        bytes==std::min(Slice,total-offset);
++}
++// Measure the real envelope serializer; reserve the complete maximum single
++// packet charge, including transport overhead, rather than assuming byte count
++// alone is sufficient. No positive J3 debt is permitted. Margins are pilot
++// admission policy, not a measured guarantee about all Mover traffic.
++inline bool budget(bool ready,int64_t queued,int64_t buffered,int64_t measured,
++                   int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead) noexcept {
++    if(!ready||queued>=0||queued<INT32_MIN||buffered<0||buffered>128||
++       measured<=0||measured>8192||maxBunch<=0||maxBunch>65536||
++       maxPacketBytes<=0||maxPacketBytes>8192||packetOverhead<0||packetOverhead>1024)return false;
++    if(measured+RpcMarginBits+buffered>maxBunch)return false;
++    const int64_t packetCharge=(maxPacketBytes+packetOverhead)*8;
++    return measured+RpcMarginBits+buffered<=packetCharge&&
++        -queued>=buffered+packetCharge+MoverReserveBits;
++}
++struct Key {
++    int32_t world=0,epoch=0,recipient=0,generation=0,total=0;
++    int64_t serial=0,tx=0;
++    uint16_t index=0,count=0;
++    std::array<uint8_t,32> digest{};
++    bool operator==(const Key&)const=default;
++    bool valid()const noexcept {
++        return world>0&&epoch>0&&recipient>0&&generation>0&&serial==1&&tx==1&&total>0&&total<=1024*1024&&
++            count>0&&count<=64&&index<count&&std::any_of(digest.begin(),digest.end(),[](auto b){return b!=0;});
++    }
++};
++enum class Status {Reject,Pending,Complete};
++class Assembly {
++    std::optional<Key> key_;
++    int32_t total_=0;
++    std::vector<uint8_t> bytes_;
++public:
++    bool active()const noexcept{return key_.has_value();}
++    Status push(const Key& key,int32_t total,int32_t offset,std::span<const uint8_t> bytes) {
++        if(!key.valid()||bytes.size()>size_t(Slice)||!shape(total,offset,int32_t(bytes.size())))return Status::Reject;
++        if(!key_){
++            if(offset)return Status::Reject;
++            try{bytes_.reserve(size_t(total));}catch(...){return Status::Reject;}
++            key_=key;total_=total;
++        }
++        if(*key_!=key||total_!=total||size_t(offset)!=bytes_.size())return Status::Reject;
++        bytes_.insert(bytes_.end(),bytes.begin(),bytes.end());
++        return bytes_.size()==size_t(total_)?Status::Complete:Status::Pending;
++    }
++    std::optional<std::vector<uint8_t>> take(){
++        if(!key_||bytes_.size()!=size_t(total_))return {};
++        key_.reset();total_=0;auto out=std::move(bytes_);bytes_.clear();return out;
++    }
++};
++} // namespace pwg::j3pace
