@@ -1,0 +1,78 @@
+{
+  "status": "EXACT_CP38_OPTIN_REPIN_PASS_OFFLINE",
+  "parentCP43": "7a6fdda0b58511872c0d04db413a5ff8235ed228",
+  "parentCandidateManifestSHA256": "fd8a0132179920d3688b898a26a273d87a443e59ffe216f79bf317fd83b412f6",
+  "cp44Evidence": "14aceb7ddf0265d573e30456c10f68d2e644539b",
+  "cp38Source": {
+    "sha256": "88dd87851e9b798786184904d808b616d9c0f21ce9e6c4555da82510cc4e1559",
+    "gitBlob": "3d1feff245e97a22944a067744345b3e4266e580",
+    "bytes": 62524
+  },
+  "cp38Gate": {
+    "sha256": "5ed47cacbdbafd9aad43b480a2a219f7adeb1fa218ecc3bc3e93dd4267dff2b2",
+    "gitBlob": "1809d5bbe1201acf176176f554ab5dbb080d666e",
+    "bytes": 1823
+  },
+  "patch": {
+    "sha256": "31095742c5f43b304e463ea9535d07a52b559c58c733449b31048c151c689d33",
+    "gitBlob": "1e2e1fc948d94c35ef12ab10be438803df1cba11",
+    "bytes": 2894
+  },
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "preimage": {
+        "sha256": "01021bdaa38fdfe5ee1c9d0e3058f68114d370802fa6336aa2337b9b2c05eb1c",
+        "gitBlob": "42c49bec789cdb93c375ef9322c5c4f9de3a7cdf",
+        "bytes": 110600
+      },
+      "postimage": {
+        "sha256": "ff0bf8033c636ba60ac42d16f41259eddd1ce8ef52d70710c3bf19bab01280ef",
+        "gitBlob": "30a41f3f01b47c82e7cde101a2063c3ed588d81e",
+        "bytes": 112419
+      }
+    }
+  },
+  "counts": {
+    "added": 27,
+    "removed": 1,
+    "stageVerifiedBeforeAfter": 111,
+    "filesChanged": 1,
+    "otherFilesUnchanged": 110,
+    "unchangedOutsideSelector": 660,
+    "selectedBranchCases": 132,
+    "newlyAllowedProjectedCases": 1,
+    "flaggedInvalidStricterCases": 30
+  },
+  "checks": {
+    "exactCP38Block": true,
+    "byteExactProjection": true,
+    "originalMPExpressionByteExact": true,
+    "resetGuardBeforeBranch": true,
+    "allCP38GuardTokens": true,
+    "applyCheck": true,
+    "apply": true,
+    "reverseCheck": true,
+    "reverse": true,
+    "originalStageUnchanged": true,
+    "cp38StageUnchanged": true
+  },
+  "unchangedRuntime32": {
+    "sha256": "6290f203d9ffd9e9634944421bad798d195de0bce3812704e5423fa17e773f5e",
+    "gitBlob": "73329346c6eb3e8d385f77d02a3c72925ba116bc",
+    "bytes": 227272
+  },
+  "unchangedRigPrepareUE": {
+    "sha256": "d3ae538bcc59113551bc936e016e499da42139e6670833662d0cebd1a7d9d7e7",
+    "gitBlob": "1879381008c9de557bfb61a019250adbd01f7538",
+    "bytes": 97709
+  },
+  "guardScope": {
+    "selector": "NM_Standalone && PWGv3RigPrepare02",
+    "unchanged": "Every non-standalone or no-flag path uses exact original CP43 roster condition; all preceding and following guards unchanged.",
+    "selected": "CP38 exact fail-closed one-member check; malformed flagged standalone may be more restrictive than CP43. No relaxation in MP.",
+    "resim": "Existing NP/Resolve and witness quiet solver gates unmodified. No new claim of runtime proof.",
+    "test": "Projected boolean truth table only; no compile or execution of native C++."
+  },
+  "build": "NOT_RUN",
+  "runtime": "NOT_RUN"
+}
