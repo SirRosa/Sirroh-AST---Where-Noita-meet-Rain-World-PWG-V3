@@ -1,0 +1,107 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+index 93e4d41b9242..3a6c05a9ec03 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+@@ -22,6 +22,7 @@
+     wire::GeometryStamp stamp_{};
+     std::vector<topology::Segment> runs_;
+     std::vector<j::FeatureKey> features_;
++    std::vector<f::Run> descriptors_;
+     GeometryClosure()=default;
+     static XZ toCm(f::a1::Metres p){return cm({float(p.x),float(p.z)});}
+     static bool sameShape(const topology::Segment& a,const topology::Segment& b){
+@@ -69,9 +70,11 @@
+                        !topology::bounded(s.ghostAfter)||r.direction>3)return {};
+                     out->runs_.push_back(s);
+                     out->features_.push_back({id.request.fieldEpoch,key,manifest.halo,d.a,d.direction,id.origin.revision});
++                    out->descriptors_.push_back(d);
+                 }
+             }
+             if(owner!=c.owners.size()||cells!=c.totalCells||out->runs_.size()!=c.totalRuns||
++               out->features_.size()!=out->runs_.size()||out->descriptors_.size()!=out->runs_.size()||
+                !digest::validateContent(c))return {};
+             out->bound_=b;
+             out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,b->id.activationTick,
+@@ -79,6 +82,26 @@
+             return out;
+         }catch(...){return {};}
+     }
++    static bool sameRun(const f::Run& a,const f::Run& b)noexcept{
++        return a.ghostBefore==b.ghostBefore&&a.a==b.a&&a.b==b.b&&a.ghostAfter==b.ghostAfter&&a.direction==b.direction;
++    }
++    // Only the current accepted packet may supply an app key; geometry is derived locally.
++    std::optional<Key> exactSegment(const j::FeatureKey& feature,const f::Run& descriptor,const wire::Packet& authority)const{
++        if(!matches(authority))return {};
++        if(features_.size()!=runs_.size()||descriptors_.size()!=runs_.size())return {};
++        const auto it=std::find(features_.begin(),features_.end(),feature);
++        if(it==features_.end()||std::count(features_.begin(),features_.end(),feature)!=1)return {};
++        const auto index=size_t(it-features_.begin());
++        if(!sameRun(descriptors_[index],descriptor))return {};
++        const auto& selected=runs_[index];
++        const topology::Segment* segment=nullptr;
++        for(const auto& s:authority.seed.segments)if(sameShape(s,selected)){
++            if(segment)return {};
++            segment=&s;
++        }
++        if(!segment||!segment->key.id||segment->key.epoch!=authority.seed.epoch)return {};
++        return segment->key;
++    }
+     const j::BoundLease& bound()const noexcept{return bound_;}
+     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
+     uint64_t revision()const noexcept{return bound_->id.content.geometryRevision;}
+@@ -454,6 +477,23 @@
+         if(!world_->restore(frame)){blocked_=true;return false;}
+         return true;
+     }
++    std::optional<Key> support(const j::BoundLease& lease,const j::FeatureKey& feature,const f::Run& run,
++                               const Roster& roster,const InstalledField& installed){
++        if(!lease||!checkLocal(roster,installed)||pending_||!geometry_||lease!=geometry_->bound())return {};
++        const auto* packet=gate_.receipt();
++        if(!packet)return {};
++        auto key=geometry_->exactSegment(feature,run,*packet);
++        if(!key||!world_->binding(*key))return {};
++        // Confirm the same app-key segment still exists in the actual current local seed.
++        const auto& live=world_->receipt();
++        const auto current=std::find_if(live.segments.begin(),live.segments.end(),[&](const auto& s){return s.key==*key;});
++        const auto auth=std::find_if(packet->seed.segments.begin(),packet->seed.segments.end(),[&](const auto& s){return s.key==*key;});
++        if(current==live.segments.end()||auth==packet->seed.segments.end()||
++           current->oneSided!=auth->oneSided||current->friction!=auth->friction||
++           !wire::eq(current->a,auth->a)||!wire::eq(current->b,auth->b)||
++           !wire::eq(current->ghostBefore,auth->ghostBefore)||!wire::eq(current->ghostAfter,auth->ghostAfter))return {};
++        return key;
++    }
+     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
+ };
+ } // namespace d32::terrain::j3
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+index 235c479cc81e..fa80aa5c03f5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+@@ -203,6 +203,12 @@
+     bool restore(uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
+         return !busy()&&healthy()&&npAuthorized()&&active_->restoreLocal(frame,stamp,roster,installed());
+     }
++    std::optional<Key> support(const j::BoundLease& lease,const j::FeatureKey& feature,const f::Run& expected,const Roster& roster){
++        if(!lease||!interactive()||!field_||lease!=committedBound()||lease->finalRoot!=committedRoot())return {};
++        f::Run actual;
++        if(!field_->resolveFeature(lease->finalRoot,feature,actual)||!GeometryClosure::sameRun(actual,expected))return {};
++        return active_->support(lease,feature,actual,roster,installed());
++    }
+     ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()&&npAuthorized()?active_->ground(key,roster,installed()):ContactView{};}
+ };
+ using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+index aaf06c5b1c77..f7ec46a323c5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+@@ -247,6 +247,10 @@
+     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+         return Interactive()&&Domain->restore(Frame,Stamp,Roster);
+     }
++    std::optional<d32::Key> Support(const J::BoundLease& Lease,const J::FeatureKey& Feature,const pwg::field::Run& Expected,const C::Roster& Roster){
++        if(!IsInGameThread()||!Interactive()||!Lease||Lease!=Bound())return {};
++        return Domain->support(Lease,Feature,Expected,Roster);
++    }
+     d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+     J::BoundLease Bound()const noexcept{return Domain->committedBound();}
+ };
