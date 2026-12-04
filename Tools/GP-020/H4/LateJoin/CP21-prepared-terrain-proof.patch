@@ -1,0 +1,373 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
+@@ -434,8 +434,11 @@
+         if(!onOwner())return;
+         if(auto* t=tokenFor(token))abandon(*t);
+     }
+-    bool resolveFeature(const j1::Root& root,const j1::FeatureKey& feature,Run& out)const noexcept override{
+-        if(!onOwner()||poisoned_||!active_||!root||root!=active_->finalRoot||root!=field_->read()||
++private:
++    // Same exact canonical support resolver, usable by the sole replica
++    // owner for its verified staged lease. Never authorizes gameplay.
++    bool resolveAt(const j1::Root& root,const j1::FeatureKey& feature,Run& out)const noexcept{
++        if(!onOwner()||poisoned_||!root||
+            feature.fieldEpoch!=fieldEpoch_||feature.originRevision!=origin_.revision)return false;
+         auto c=root->derived(feature.owner);
+         if(!c||c->dependencies!=feature.halo||c->owner.epoch!=fieldEpoch_)return false;
+@@ -451,5 +454,9 @@
+         if(!found)return false;
+         out=*found;return true; // D4 compares this exact full descriptor
+     }
++public:
++    bool resolveFeature(const j1::Root& root,const j1::FeatureKey& feature,Run& out)const noexcept override{
++        return onOwner()&&!poisoned_&&active_&&root&&root==active_->finalRoot&&root==field_->read()&&resolveAt(root,feature,out);
++    }
+ };
+ } // namespace pwg::field::a2
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h
+@@ -181,6 +181,13 @@
+         return Code::Ok;
+     }
+     void discard()noexcept{if(healthy())pending_.reset();}
++    // Read the verified pending canonical feature, never a published
++    // gameplay root. The current base and pending lease must still agree.
++    bool resolveStagedFeature(const j1::BoundLease& b,const j1::FeatureKey& f,Run& out)const noexcept{
++        return healthy()&&pending_&&!expired()&&!pending_->attempted&&b&&
++            b==pending_->verified->bound()&&pending_->expected==owner_->field_->read()&&
++            owner_->resolveAt(b->finalRoot,f,out);
++    }
+     bool resolveFeature(const j1::Root& r,const j1::FeatureKey& f,Run& out)const noexcept{
+         return healthy()&&owner_->resolveFeature(r,f,out);
+     }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
+@@ -84,6 +84,29 @@
+         return b;
+     }
+ public:
++    // Static-only prepared-field evidence, deliberately NOT a Seed.
++    // The local non-stepping world has no actors, inputs, joints or clock.
++    struct TerrainOnly {
++        uint64_t epoch=0,revision=0,high=0;
++        size_t records=0;
++        std::vector<Segment> segments;
++    };
++    static std::optional<TerrainOnly> captureTerrainOnly(const World& w){
++        if(!w.healthy()||w.frame||!w.intents.empty()||!w.pending.empty()||
++           w.records.empty()||w.records.size()>128||!w.revision)return {};
++        auto counts=b2World_GetCounters(w.w);
++        if(counts.bodyCount!=int(w.records.size())||counts.shapeCount!=counts.bodyCount||counts.jointCount)return {};
++        TerrainOnly out{w.epoch,w.revision,w.high,w.records.size(),{}};
++        uint64_t prior=0;
++        for(const auto& r:w.records){
++            if(r.key.epoch!=w.epoch||r.key.id<=prior||B2_IS_NON_NULL(r.joint)||
++               !b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||!w.bindingValid(r.key))return {};
++            auto native=segment(r);if(!native||!native->oneSided)return {};
++            out.segments.push_back(*native);prior=r.key.id;
++        }
++        if(prior!=w.high)return {};
++        return out;
++    }
+     // Called after the completed common tick, before any topology or input
+     // ownership change. Refuses omitted world records, extra native shape,
+     // foreign session, unowned joint, and input ledger disagreement.
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+@@ -4,6 +4,7 @@
+ // Fixed two-capsule, removal-only, fixed-origin slice; UE transport not wired.
+ #pragma once
+ #include "JointContentDigest32.h"
++#include "../GP020Topology/AuthorityReceipt32.h"
+ #include "../GP020Wire/TopologyWire32.h"
+ #include <memory>
+ #include <optional>
+@@ -22,6 +23,7 @@
+     wire::GeometryStamp stamp_{};
+     std::vector<topology::Segment> runs_;
+     std::vector<j::FeatureKey> features_;
++    std::vector<f::Run> descriptors_;
+     GeometryClosure()=default;
+     static XZ toCm(f::a1::Metres p){return cm({float(p.x),float(p.z)});}
+     static bool sameShape(const topology::Segment& a,const topology::Segment& b){
+@@ -69,6 +71,7 @@
+                        !topology::bounded(s.ghostAfter)||r.direction>3)return {};
+                     out->runs_.push_back(s);
+                     out->features_.push_back({id.request.fieldEpoch,key,manifest.halo,d.a,d.direction,id.origin.revision});
++                    out->descriptors_.push_back(d);
+                 }
+             }
+             if(owner!=c.owners.size()||cells!=c.totalCells||out->runs_.size()!=c.totalRuns||
+@@ -78,6 +81,41 @@
+                 id.origin.chunk.x,id.origin.chunk.z,id.digest};
+             return out;
+         }catch(...){return {};}
++    }
++    // Initial tx1 field only: create real native static shapes from the
++    // canonical local J1 closure. IDs here are LOCAL to this non-stepping
++    // staging world, never authoritative application IDs or wire topology.
++    std::unique_ptr<World> prepareTerrainOnly()const{
++        const auto& c=bound_->id.content;
++        if(c.baseTx||c.nextTx!=1||c.request.id||!c.invalidated.empty()||runs_.empty())return {};
++        auto world=std::make_unique<World>(c.request.domainEpoch);
++        for(size_t i=0;i<runs_.size();++i){
++            const auto& s=runs_[i];
++            if(!world->chainSegment({c.request.domainEpoch,i+1},s.ghostBefore,s.a,s.b,s.ghostAfter,s.friction))return {};
++        }
++        return world;
++    }
++    template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
++    proveTerrainOnly(const World& world,Resolve&& resolve)const{
++        auto proof=topology::AuthorityReceipt::captureTerrainOnly(world);
++        if(!proof||proof->epoch!=bound_->id.content.request.domainEpoch||
++           proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size()||
++           !bound_->id.content.invalidated.empty())return {};
++        for(size_t i=0;i<runs_.size();++i){
++            // Exact native cm -> m -> cm representation used by the existing
++            // chainSegment creation; no geometry tolerance or fake contacts.
++            auto expected=runs_[i];expected.a=cm(meters(expected.a));expected.b=cm(meters(expected.b));
++            expected.ghostBefore=cm(meters(expected.ghostBefore));expected.ghostAfter=cm(meters(expected.ghostAfter));
++            const auto& actual=proof->segments[i];
++            if(actual.key!=Key{proof->epoch,i+1}||!sameShape(actual,expected)||
++               std::count(features_.begin(),features_.end(),features_[i])!=1)return {};
++            f::Run resolved;
++            if(!resolve(features_[i],resolved))return {};
++            const auto& d=descriptors_[i];
++            if(resolved.a!=d.a||resolved.b!=d.b||resolved.ghostBefore!=d.ghostBefore||
++               resolved.ghostAfter!=d.ghostAfter||resolved.direction!=d.direction)return {};
++        }
++        return proof;
+     }
+     const j::BoundLease& bound()const noexcept{return bound_;}
+     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+@@ -22,12 +22,15 @@
+     std::optional<viewport::Receipt> display_;
+     bool closed_=false,waitingDisplay_=false,allowMock_=false,requireNP_=false,fieldPrepared_=false;
+     std::optional<Clock::time_point> preparedLimit_;
++    std::unique_ptr<World> preparedTerrain_; // actual static geometry only; never stepped
++    bool fieldOnlyCommitted_=false,fieldOnlyPresented_=false;
+     NPResumeBarrier resume_;
+     void discard()noexcept{
+         if(token_)renderer_->discard(*token_);
+         token_.reset();if(field_)field_->discard();
+         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+-        fieldPrepared_=false;preparedLimit_.reset();
++        fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
++        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;
+     }
+     void close()noexcept{
+         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
+@@ -54,7 +57,7 @@
+     ~ReplicaDomain(){discard();}
+     bool healthy()const noexcept{return !closed_&&(!field_||field_->healthy());}
+     bool busy()const noexcept{return bool(verified_)||waitingDisplay_;}
+-    bool presentationReady()const noexcept{return healthy()&&!busy()&&active_->ready()&&installed().coherent();}
++    bool presentationReady()const noexcept{return healthy()&&!fieldOnlyCommitted_&&!busy()&&active_->ready()&&installed().coherent();}
+     bool npAuthorized()const noexcept{return !requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx));}
+     bool interactive()const noexcept{return presentationReady()&&npAuthorized();}
+     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
+@@ -83,6 +86,7 @@
+         try{
+             auto next=GeometryClosure::deriveVerified(v->bound());
+             if(!next)return j::Code::Invalid;
++            auto terrain=next->prepareTerrainOnly();if(!terrain)return j::Code::Invalid;
+             field_=ReplicaOwner::create(v,false);
+             if(!field_)return j::Code::Invalid;
+             auto c=field_->stage(v);
+@@ -93,6 +97,7 @@
+                 field_->discard();field_.reset();return render.code==j::Code::Ok?j::Code::Invalid:render.code;
+             }
+             token_=std::move(render.token);stagedClosure_=std::move(next);verified_=std::move(v);
++            preparedTerrain_=std::move(terrain);
+             fieldPrepared_=true;preparedLimit_=limit;deadline_=std::min(limit,now+std::chrono::seconds(10));
+             return j::Code::Pending;
+         }catch(...){discard();field_.reset();return j::Code::Invalid;}
+@@ -106,20 +111,34 @@
+            !(verified_->bound()->id==expected)||npAuthorized())return false;
+         return renderer_->pollReady(*token_).code==j::Code::Ok;
+     }
++    bool preparedFieldPresented(const j::ActivationId& expected){
++        if(!healthy()||!fieldOnlyCommitted_||!fieldOnlyPresented_||!preparedLimit_||
++           Clock::now()>=*preparedLimit_||!preparedTerrain_||!closure_||!field_||
++           !(closure_->bound()->id==expected)||!installed().coherent()||npAuthorized()||active_->authority())return false;
++        try{
++            return bool(closure_->proveTerrainOnly(*preparedTerrain_,[&](const j::FeatureKey& key,f::Run& out){
++                return field_->resolveFeature(closure_->bound()->finalRoot,key,out);
++            }));
++        }catch(...){return false;}
++    }
+     j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
+         if(!healthy())return j::Code::Poisoned;
+-        if(fieldPrepared_){
+-            // After actual native admission: exact same verified field
+-            // lease and genuine FULL pair packet. Never fabricate one.
+-            if(v!=verified_||!v||!v->bound()||!preparedFieldReady(v->bound()->id))return j::Code::Stale;
++        if(fieldPrepared_)return j::Code::NotReady; // real field CAS/display first
++        if(fieldOnlyCommitted_){
++            // Later actual pair receipt, same committed lease. No second
++            // field CAS; retain every existing descriptor/NP alignment gate.
++            if(!v||!v->bound()||v->bound()!=closure_->bound()||
++               !preparedFieldPresented(v->bound()->id)||topologyBytes.empty()||
++               topologyBytes.size()>wire::FixedAttachedMax)return j::Code::Stale;
+             try{
+-                if(topologyBytes.empty()||topologyBytes.size()>wire::FixedAttachedMax)return j::Code::Invalid;
+                 auto p=wire::decode(topologyBytes,wire::Profile::Attached);
+-                if(!p||!active_->admits(*p,roster,*stagedClosure_))return j::Code::Stale;
+-                auto replacement=active_->prepareCutover(topologyBytes,roster,stagedClosure_,FieldInstall::Snapshot);
+-                if(!replacement)return j::Code::Stale;
+-                receipt_.assign(topologyBytes.begin(),topologyBytes.end());
+-                prepared_=std::move(replacement);fieldPrepared_=false;return j::Code::Pending;
++                if(!p||!active_->admits(*p,roster,*closure_))return j::Code::Stale;
++                auto next=active_->prepareCutover(topologyBytes,roster,closure_,FieldInstall::Snapshot);
++                if(!next||!next->openCutover(roster,installed())||
++                   !resume_.installed(closure_->bound()->id.content.nextTx,p->seed.frame))return j::Code::Stale;
++                active_=std::move(next);preparedTerrain_.reset();
++                fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedLimit_.reset();
++                return j::Code::Pending; // still needs actual NP alignment
+             }catch(...){close();return j::Code::Poisoned;}
+         }
+         if(busy())return j::Code::Busy;
+@@ -168,6 +187,14 @@
+             if(retire!=j::Code::Ok&&retire!=j::Code::Pending&&retire!=j::Code::NotReady){close();return j::Code::Poisoned;}
+             if(waitingDisplay_){
+                 auto local=installed();
++                if(fieldOnlyCommitted_){
++                    if(local.coherent()&&preparedTerrain_&&closure_->proveTerrainOnly(*preparedTerrain_,
++                       [&](const j::FeatureKey& key,f::Run& out){return field_->resolveFeature(local.committedRoot,key,out);})){
++                        waitingDisplay_=false;fieldOnlyPresented_=true;return j::Code::Pending;
++                    }
++                    if(Clock::now()>=deadline_){close();return j::Code::Poisoned;}
++                    return j::Code::Pending;
++                }
+                 if(local.coherent()&&active_->openCutover(roster,local)){
+                     if(requireNP_&&!resume_.installed(closure_->bound()->id.content.nextTx,confirmedFrame())){close();return j::Code::Poisoned;}
+                     waitingDisplay_=false;return j::Code::Ok;
+@@ -178,7 +205,35 @@
+             if(!verified_)return retire;
+             if(fieldPrepared_){
+                 if(Clock::now()>=deadline_){discard();field_.reset();return j::Code::Cancelled;}
+-                return j::Code::Pending; // no pair authority -> no CAS
++                if(!preparedTerrain_||!stagedClosure_||!field_||!token_||!preparedLimit_||
++                   field_->stagedBound()!=stagedClosure_->bound()||serial_==UINT64_MAX){close();return j::Code::Invalid;}
++                const auto ready=renderer_->pollReady(*token_);
++                if(ready==j::Code::Pending||ready==j::Code::NotReady)return j::Code::Pending;
++                if(ready!=j::Code::Ok){close();return ready;}
++                const auto b=stagedClosure_->bound();
++                auto proof=stagedClosure_->proveTerrainOnly(*preparedTerrain_,[&](const j::FeatureKey& key,f::Run& out){
++                    return field_->resolveStagedFeature(b,key,out);
++                });
++                if(!proof){close();return j::Code::Invalid;}
++                auto permit=j::CoordinatorAccess::permit(b->id,field_->expectedLocal(),++serial_);
++                auto seal=renderer_->seal(*token_,permit,b);
++                if(seal.code!=j::Code::Ok){j::CoordinatorAccess::close(permit);close();return seal.code;}
++                // These are actual native static records and exact J1
++                // feature resolutions. No pawn, traversal motion or seed.
++                auto receipts=j::CoordinatorAccess::ready(b,seal.receipt,
++                    {b,serial_,proof->epoch,proof->revision,proof->high,proof->segments.size(),proof->records},
++                    {b,serial_,proof->segments.size(),0});
++                auto c=field_->seal(permit,receipts);
++                if(c==j::Code::Ok)c=field_->commit(permit);
++                if(c!=j::Code::Ok){j::CoordinatorAccess::close(permit);close();return c;}
++                closure_.swap(stagedClosure_);display_.reset();
++                const bool published=renderer_->publishCommitted(*token_,b);
++                j::CoordinatorAccess::close(permit);
++                token_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
++                if(!published){close();return j::Code::Poisoned;}
++                fieldPrepared_=false;fieldOnlyCommitted_=true;waitingDisplay_=true;
++                deadline_=std::min(*preparedLimit_,Clock::now()+std::chrono::seconds(15));
++                return j::Code::Pending;
+             }
+             if(Clock::now()>=deadline_){discard();if(!field_->committedRoot())field_.reset();return j::Code::Cancelled;}
+             auto ready=renderer_->pollReady(*token_);
+@@ -232,7 +287,7 @@
+         display_=viewport::Receipt{target,captureFrame,serial,result};return true;
+     }
+     Receive receive(std::span<const uint8_t> b,const Roster& roster){
+-        if(!healthy()||busy())return Receive::WaitingGeometry;
++        if(!healthy()||busy()||fieldOnlyCommitted_)return Receive::WaitingGeometry;
+         auto f=installed();f.kind=FieldInstall::Snapshot;
+         return active_->receive(b,roster,f);
+     }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+@@ -95,6 +95,10 @@
+             !Domain->committedRoot()&&!Domain->npAuthorized()&&
+             Domain->preparedFieldReady(Expected.activation);
+     }
++    bool PreparedFieldPresented(const C::PreparedFieldPin& Expected){
++        return IsInGameThread()&&Healthy()&&PreparedField&&PreparedField->pin()==Expected&&PreparedField->verified()&&
++            Domain->preparedFieldPresented(Expected.activation)&&!Domain->npAuthorized();
++    }
+     const C::FixedProfile& ProfileContract()const noexcept{return Contract;}
+     void CloseMembership()noexcept{Close();}
+     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
+@@ -209,8 +213,11 @@
+         if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
+         if(PreparedField){
+             if(Clock::now()>=PreparedField->deadline()){Close();return J::Code::Cancelled;}
+-            // PREPARED has no pair authority. Never invoke normal viewport
+-            // install/resync/NP publication or construct a replacement owner.
++            // Run the same field owner, seal/CAS and real viewport witness;
++            // static-only proof never yields pair Installed or NP authority.
++            if(!PreparedField->verified())return J::Code::Pending;
++            auto result=Domain->pump(Roster);Viewport->Pump(*Domain);
++            if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){Close();return result;}
+             return J::Code::Pending;
+         }
+         if(Recovery.expired()){Close();return J::Code::Poisoned;}
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -1567,6 +1567,10 @@
+         return PreparedContract&&Owner.Get()==&PC&&Serial==PreparedContract->Field.id.serial&&
+             bool(CurrentRoster())&&Replica&&Replica->PreparedResourcesReady(PreparedContract->Field);
+     }
++    bool PreparedFieldPresented(APWGv3SandboxController& PC,uint64_t Serial)const{
++        return PreparedContract&&Owner.Get()==&PC&&Serial==PreparedContract->Field.id.serial&&
++            bool(CurrentRoster())&&Replica&&Replica->PreparedFieldPresented(PreparedContract->Field);
++    }
+     bool RequestResync(){
+         auto* PC=Owner.Get();const auto S=Replica->Serial();
+         if(!PC||!S||S==RequestedResyncSerial||S>uint64_t(MAX_int64))return false;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -89,8 +89,7 @@
+     bool BeginJ3PreparedTransfer(APWGv3SandboxController& Controller,int64 Serial);
+     // Non-reflected owner endpoints only. No raw offer/part establishes trust.
+     bool DescribeJ3PreparedClient(APWGv3SandboxController& Controller,int64 Serial,PWGv3J3UE::FPreparedClientContract& Out)const;
+-    bool AcceptJ3PreparedClient(APWGv3SandboxController& Controller,UNetConnection& VerifiedServer,
+-        const PWGv3J3UE::FPreparedClientContract& Contract,int32 RemainingMs);
++    bool J3PreparedFieldPresented(APWGv3SandboxController& Controller,int64 Serial)const;
+     bool J3PreparedResourcesReady(APWGv3SandboxController& Controller,int64 Serial)const;
+     bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch);
+     bool J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index);
+@@ -116,6 +115,11 @@
+     void FinalizeFrame(const FPWGv3D32ClockState*,const void*){}
+     void RestoreFrame(const FPWGv3D32ClockState*,const void*){}
+ private:
++    // Only the existing owning controller's future verified server RPC
++    // handler may dispatch this endpoint. No public gameplay/part caller.
++    friend class APWGv3SandboxController;
++    bool AcceptJ3PreparedClient(APWGv3SandboxController& Controller,UNetConnection& VerifiedServer,
++        const PWGv3J3UE::FPreparedClientContract& Contract,int32 RemainingMs);
+     friend class APWGv3SandboxGameMode;
+     bool AcceptJ3VerifiedConnection(APWGv3SandboxGameMode& Mode,
+         const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -456,6 +456,14 @@
+         if(!Candidate->CurrentRoster())return false;
+         J3Client=std::move(Candidate);return true;
+     }catch(const std::exception&){return false;}
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::J3PreparedFieldPresented(APWGv3SandboxController& Controller,int64 Serial)const{
++#if PWGV3_WITH_BOX2D32
++    return IsInGameThread()&&!HasAuthority()&&J3Client&&Serial>0&&Controller.GetWorld()==GetWorld()&&
++        J3Client->PreparedFieldPresented(Controller,uint64_t(Serial));
+ #else
+     return false;
+ #endif
