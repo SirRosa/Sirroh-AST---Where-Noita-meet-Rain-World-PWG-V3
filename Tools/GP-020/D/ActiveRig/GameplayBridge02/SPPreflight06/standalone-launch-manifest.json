@@ -1,0 +1,190 @@
+{
+  "schema": "GP020-RIG-SP-PREFLIGHT-06-v1",
+  "status": "BLOCKED_CP18_DLL_NONJOINT_MIN_TWO_PLAYERS",
+  "launchAllowed": false,
+  "sourceBuild": {
+    "checkpoint": "eda38b4d8fcd1b01725940a86b3cfcb6dcc34ada",
+    "dllPath": "D:/PWGT/RIG-COMMON-BUILD-05/Candidate/UnrealEditor-AST_PWGv3.dll",
+    "dllSHA256": "420cc78f746f8059440cdf1ea46ee332ea94ce73875dd471239897887767d4b5",
+    "buildExit": 0,
+    "runAllowed": false,
+    "reason": "Activate() nonJ1 requires GS.PlayerArray.Num() in [2,8], while StepDomain RIG requires NM_Standalone and exactly one local member."
+  },
+  "nextSource": {
+    "commonZipSHA256": "91f387f275086f7a60419c7891dcde65b61d01e9a07cc8c570d28f691ee7ae9c",
+    "rigRepinSHA256": "71fe5d00789e2c4643c45625c8e8138cb4f9cbf376f42b00855e834eeaebe9dc",
+    "admissionPatch": "CP18-rig-standalone-admission.patch",
+    "patchSHA256": "4760dd7082e85120d8bdf30746fdeb4e4b21d2ee4167c056558fcfb17433c397",
+    "patchGitBlob": "33b4dd6faa9dfe1b108560322aad3a8fe3b0582d",
+    "requiresNewOrdinaryBuild": true,
+    "buildEnvironment": {
+      "PWGV3_BOX2D_VERSION": "3.2.0"
+    },
+    "newDllSHA256": null
+  },
+  "files": [
+    {
+      "path": "D:/PWG/AST_V1_18.uproject",
+      "bytes": 2394,
+      "sha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+    },
+    {
+      "path": "D:/PWG/Plugins/AST_PWGv3/Content/Maps/L_PWGv3_Sandbox.umap",
+      "bytes": 66194,
+      "sha256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36"
+    },
+    {
+      "path": "D:/PWG/Content/SirrohIntegration/BP_SirrohCharacter.uasset",
+      "bytes": 35904,
+      "sha256": "1a9c2ae28d14f25fdcc9c1d411edd3d3f403a84649dee032e9de6494ef76cf34"
+    },
+    {
+      "path": "D:/PWG/Config/DefaultEngine.ini",
+      "bytes": 27250,
+      "sha256": "08e4cb9175edfd0bdce2bccf142b1fdbdb88040b7ac4f8f0bb46fb9766fd9024"
+    },
+    {
+      "path": "D:/PWG/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3D2Runtime.cpp",
+      "bytes": 26217,
+      "sha256": "af1ea046fe1a17cc61f1b7969a5be692734eb456237dde129a23eb366f4d9829"
+    },
+    {
+      "path": "D:/PWG/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp",
+      "bytes": 17079,
+      "sha256": "19e22f15dd4d49a04e3597a0f0c3f2fdcc1374adcde4b2b68bbc4140336b4946"
+    },
+    {
+      "path": "D:/PWG/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h",
+      "bytes": 4136,
+      "sha256": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0"
+    }
+  ],
+  "identity": {
+    "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+    "worldType": "Game",
+    "netMode": "NM_Standalone",
+    "gameMode": "/Script/AST_PWGv3.PWGv3SandboxGameMode",
+    "controller": "/Script/AST_PWGv3.PWGv3SandboxController",
+    "playerState": "/Script/AST_PWGv3.PWGv3SandboxPlayerState",
+    "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C",
+    "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+    "playerCount": 1,
+    "authority": true,
+    "local": true,
+    "scenario": "GP010A_Control",
+    "seed": 0,
+    "initialSpawnCm": [
+      -960,
+      0,
+      115
+    ],
+    "fixedNP": {
+      "rate": 60,
+      "stepMs": 16,
+      "offset": 0
+    }
+  },
+  "launch": {
+    "status": "CONDITIONAL_TEMPLATE_NOT_AUTHORIZED_FOR_CP18",
+    "workingDirectory": "D:/PWG",
+    "attempt": 1,
+    "runId": "{FRESH_RUN_ID}",
+    "roleRoot": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/{FRESH_RUN_ID}/GP-010-B/roles/standalone/1",
+    "argv": [
+      "D:/0 Sirro/UE 5.8.1/UE_5.8/Engine/Binaries/Win64/UnrealEditor.exe",
+      "D:/PWG/AST_V1_18.uproject",
+      "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+      "-game",
+      "-UserDir={ROLE_ROOT}",
+      "-PWGv3Harness",
+      "-PWGv3Sandbox",
+      "-PWGv3Physics2DDynamic",
+      "-PWGv3D32",
+      "-PWGv3D32Diagnostics",
+      "-PWGv3D32FixedNP",
+      "-PWGv3RigPrepare02",
+      "-PWGv3D2WriterPilot",
+      "-PWGv3Scenario=GP010A_Control",
+      "-PWGv3Seed=0",
+      "-ini:NetworkPrediction:[/Script/NetworkPrediction.NetworkPredictionSettingsObject]:Settings=(PreferredTickingPolicy=Fixed,ReplicatedManagerClassOverride=None,FixedTickFrameRate=60,bForceEngineFixTickForcePhysics=True,SimulatedProxyNetworkLOD=Interpolated,FixedTickInterpolationBufferedMS=100,IndependentTickInterpolationBufferedMS=100,IndependentTickInterpolationMaxBufferedMS=250,FixedTickInputSendCount=6,IndependentTickInputSendCount=6,MaximumRemoteInputFaultLimit=6)",
+      "-PWGv3ExpectedSavedDir={ROLE_ROOT}/Saved",
+      "-PWGv3Run={FRESH_RUN_ID}",
+      "-PWGv3Role=standalone",
+      "-PWGv3Evidence={ROLE_ROOT}/bridge",
+      "-PWGv3Nonce={FRESH_NONCE}",
+      "-PWGv3Commit={NEW_SOURCE_COMMIT}",
+      "-PWGv3Build={NEW_DLL_SHA256}",
+      "-abslog={ROLE_ROOT}/UE.log",
+      "-DisablePlugins=LudusAI",
+      "-windowed",
+      "-ResX=1280",
+      "-ResY=720",
+      "-d3d12",
+      "-nosplash",
+      "-nosound",
+      "-SCCProvider=None"
+    ],
+    "forbidden": [
+      "?listen",
+      "-server",
+      "-PWGv3DiagnosticA",
+      "-PWGv3D2Pilot",
+      "-PWGv3Persistence",
+      "-PWGv3J1Terrain",
+      "-PWGv3J3TerrainMP",
+      "-PWGv3J3AttachedPilot",
+      "-PWGv3H03JumpTrace",
+      "-PWGv3D32NativePendulum",
+      "-PWGv3Physics2DNativeRef",
+      "-PWGv3Physics2DK",
+      "-PWGv3Physics2DS",
+      "-PWGv3D32ResetProbe",
+      "-PWGv3D32ReplayProbe",
+      "-PWGv3Physics2DProbe"
+    ]
+  },
+  "readiness": {
+    "preLaunch": [
+      "Fresh separately authorized slot/census and reversible transaction based on CP18, exact new DLL built with all three pins, fresh preimages and protected files, exact map/assets/config/source pins, no reparse ancestors, new unique role root.",
+      "Prepare fresh roleRoot/Saved/SaveGames, roleRoot/bridge and roleRoot/d2-private only inside owned transaction. Do not copy previous receipts."
+    ],
+    "observe": [
+      "Native log Game class is 'PWGv3SandboxGameMode', PWGv3_GATE_OPEN exact root/map/pawn, PWGv3_PHYSICAL_PROBE ok=1 bytes>0 and actual probe file deleted, PWGv3_LEGACY_PROFILE_CALLBACK_SUPPRESSED opt_in=1, no legacy saves/actors.",
+      "D2_INITIALIZED enabled=0 and D2_INITIAL_FIXTURE status=0; verify actual state fixture_ready and initial effective scenario/seed (automatic initial fixture, no D2Pilot).",
+      "Fresh bridge/state.json and c-input-ready.json: version=1, pid/run_id/role/nonce/commit/build_id exact, UTC fresh, possessed=true, phase=gameplay, input_enabled=true, same positive pawn_epoch and matching nonnegative ready_epoch, exact pawn_id/player_id, state.authority=true, net_role=ROLE_Authority, exact pawn_class/GI, fixture_ready=true, physical_probe=true, imc_active=true, legacy_actor_count=0, persistence_enabled=false, panel_open=false, plane_enabled=true, movement_state Walking/Falling/Sliding. state.dynamic2d.actual_roots length=1, role=ROLE_Authority numeric 3, player_id>0; compare real capsule updated and cached/native pose/velocity, stationary <=3 cm/s and Y tolerance; no readiness on stale sample. Verify state.dynamic2d.np_global.step_ms=16, step_real_ms≈1000/60, server_frame_offset=0."
+    ],
+    "writerObservation": {
+      "path": "{ROLE_ROOT}/d2-private/writer-observation.json",
+      "requiresActualObservation": [
+        "Fresh same-epoch C readiness, exact log physical probe success, file deletion, DEC-015 suppression, no .sav files, no persistence namespace, all protected hashes/actual writer path closure; use no old proof and do not manufacture report."
+      ],
+      "fields": {
+        "version": 1,
+        "pid": "actual process PID",
+        "role": "standalone",
+        "run_id": "actual run ID",
+        "nonce": "actual nonce",
+        "commit": "actual source commit",
+        "build_id": "actual new DLL SHA256",
+        "connection_id": "state.player_id",
+        "pawn_epoch": "state.pawn_epoch",
+        "ready_epoch": "state.ready_epoch",
+        "scope": "D2_known_writers_observed",
+        "legacy_writers_active": false,
+        "writer_paths": [
+          "{ROLE_ROOT}/Saved/SaveGames"
+        ]
+      },
+      "delivery": "Atomic fresh file; only after actual observation. Wait D2_WRITER_OBSERVATION accepted=1 legacy_active=0, input-ready.json same PID/run/nonce/commit/build/pawn+ready epochs/path and writer paths. No F9 before full readiness."
+    },
+    "activation": "One native F9 press/release to exact owned local window only after full readiness, no other input. Require no GP020C_ACTIVATION_REFUSED, GP020D32_DOMAIN_ORIGIN and actual GP020D32_COMMON players=1 frame=1 then GP020_RIG_PREP02 at next completed boundary; record matching epoch/native/app frame, pawn path, capsule_observed,bodies,joints,gap,owner_changed=0,admission=0; count exactly one main marker; 23/22 or concrete first gap, no get-up PASS. First denial/timeout stop; no retry."
+  },
+  "bounds": {
+    "singleProcess": true,
+    "oneActivation": true,
+    "readinessSecondsMax": 90,
+    "afterF9SecondsMax": 8,
+    "normalQuitSecondsMax": 15,
+    "cleanup": "Quit owned UE normally, verify actual terminal and restore all inputs/outputs from fresh rollback; never kill unrelated process. Preserve log/state and rollback receipts. No new run now."
+  }
+}

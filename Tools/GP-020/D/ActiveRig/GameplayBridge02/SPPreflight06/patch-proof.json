@@ -1,0 +1,14 @@
+{
+  "status": "SOURCE_ONLY_EXACT_APPLY_REVERSE_PASS",
+  "base": "eda38b4d8fcd1b01725940a86b3cfcb6dcc34ada",
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+  "beforeBlob": "c59ab7fa5908661581476383691bd54e8a7d4859",
+  "beforeSHA256": "83af143be95ef533ab514524170dd487dd569464e1909a7c3effb793f3b40ac6",
+  "afterBlob": "63625cf46571bf7b3c6402c851e881d64f84c7cb",
+  "afterSHA256": "eef2f63250bb004d0f96c2716dbde73af6257c18be48b0b57666ef349da0276a",
+  "patchBlob": "33b4dd6faa9dfe1b108560322aad3a8fe3b0582d",
+  "patchSHA256": "4760dd7082e85120d8bdf30746fdeb4e4b21d2ee4167c056558fcfb17433c397",
+  "patchBytes": 3142,
+  "nativeBuild": "NOT_RUN",
+  "existingCP18DLL": "BLOCKED_BY_NONJOINT_MINIMUM_TWO_PLAYERS"
+}
