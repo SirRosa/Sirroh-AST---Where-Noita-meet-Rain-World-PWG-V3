@@ -1,0 +1,359 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index af079689d2c5fd53d2ba2e0954881286a627cb6a..4bdb1059058852eac740670a5bd0659774e4c405 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -548,5 +548,5 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
+ void APWGv3SandboxController::ClientJ3AttachedAdmission_Implementation(const FPWGv3J3AttachedOffer& Offer)
+ {
+-    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
++    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked()&&!W->CanReceiveJ3ResetOffer(*this,Offer))return;
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+        !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Offer.Valid())return;
+@@ -589,7 +589,19 @@ void APWGv3SandboxController::ServerJ3ResetClosed_Implementation(const FPWGv3J3A
+     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->AckJ3ResetClosed(*this,OldOffer,ResetId);
+ }
++void APWGv3SandboxController::ServerJ3ResetReady_Implementation(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId){
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld()))return;
++    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetReady(*this,Offer,ResetId);
++}
++void APWGv3SandboxController::ServerJ3ResetPartAck_Implementation(const FGuid& ResetId,int32 Epoch,int64 Serial,uint16 Index){
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld()))return;
++    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetPart(*this,ResetId,Epoch,Serial,Index);
++}
++void APWGv3SandboxController::ServerJ3ResetInstalled_Implementation(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId,int64 Serial,int64 Transaction,const TArray<uint8>& Field,const TArray<uint8>& Receipt){
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld())||Field.Num()!=32||Receipt.Num()!=32)return;
++    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetInstalled(*this,Offer,ResetId,Serial,Transaction,Field,Receipt);
++}
+ void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Part)
+ {
+-    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
++    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked()&&!W->IsJ3ResetClientTransfer(*this,Part.Epoch))return;
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+        !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+@@ -597,4 +609,5 @@ void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Pa
+     if(!bJ3AdmissionAccepted||!P||!P->ReceiveJ3Part(*this,Part)){
+         UE_LOG(LogPWGv3Sandbox,Error,TEXT("J3_CLIENT_PART_REFUSED serial=%lld index=%d"),Part.Serial,int32(Part.Index));
++        if(P&&P->J3ResetBlocked()){P->FailJ3Reset(TEXT("snapshot_part_refused"));return;}
+         FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));
+     }
+@@ -909,5 +922,7 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
+        CanRunController(GetWorld())&&J3PendingAttached.IsSet()&&!bJ3AdmissionAccepted){
+         if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3AttachedAdmission(*this,J3PendingAttached.GetValue())){
+-            bJ3AdmissionAccepted=true;ServerJ3AttachedReady(J3PendingAttached.GetValue());
++            bJ3AdmissionAccepted=true;
++            if(P->J3ResetBlocked())ServerJ3ResetReady(J3PendingAttached.GetValue(),P->J3ResetId);
++            else ServerJ3AttachedReady(J3PendingAttached.GetValue());
+         }
+     }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index fa86ad0cf311641bced2ce0ce9807aae10cd2817..301bf8adaaf105b707af8d5beb0cd049454ef083 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -178,5 +178,5 @@ struct FPWGv3DynamicWorld {
+         return R;
+     }
+-    bool PumpJ3(const APWGv3SandboxGameState& GS){
++    bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
+         if(!bJ3)return true;
+         if(!Joint||!Clock||!J3Members||!J3KnownPlayers(GS))return false;
+@@ -219,5 +219,5 @@ struct FPWGv3DynamicWorld {
+         return J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
+             auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient)):std::nullopt;
+-        },!bAttached||!Clock->attachedPending());
++        },!bAttached||!Clock->attachedPending(),bResetProof);
+     }
+     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
+@@ -845,4 +845,6 @@ struct FPWGv3J3Client {
+     uint64_t ExactConfirmed=0;
+     uint64_t AckedSerial=0,RequestedResyncSerial=0;
++    FGuid ResetId;
++    TArray<uint8> ResetFieldDigest,ResetCutoverDigest;
+     bool bClosed=false;
+     std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
+@@ -931,4 +933,5 @@ struct FPWGv3J3Client {
+     bool Interactive()const{return Replica&&Replica->Interactive()&&bool(CurrentRoster());}
+     bool RequestResync(){
++        if(ResetId.IsValid())return false; // one frozen initial transfer, no recovery/delta
+         auto* PC=Owner.Get();const auto S=Replica->Serial();
+         if(!PC||!S||S==RequestedResyncSerial||S>uint64_t(MAX_int64))return false;
+@@ -942,4 +945,5 @@ struct FPWGv3J3Client {
+         if(Owner.Get()!=&PC||!R||!Replica->Healthy()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
+            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation)return false;
++        if(ResetId.IsValid()&&(P.Serial!=1||P.Transaction!=1))return false;
+         C::PartHeader H{{uint64_t(P.World),uint64_t(P.Epoch),uint64_t(P.Epoch),uint64_t(P.Recipient),uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},
+             uint32_t(P.Total),P.Index,P.Count,{}};
+@@ -948,5 +952,14 @@ struct FPWGv3J3Client {
+             std::span<const uint8_t>(P.Cutover.GetData(),size_t(P.Cutover.Num())),*R);
+         if(S==C::PartStatus::Pending||S==C::PartStatus::Complete||S==C::PartStatus::Duplicate){
+-            PC.ServerJ3PartAck(P.Serial,P.Index);return true;
++            if(ResetId.IsValid()){
++                if(P.Index==0){
++                    const auto Hash=C::payloadHash(std::span<const uint8_t>(P.Cutover.GetData(),size_t(P.Cutover.Num())));
++                    TArray<uint8> Receipt;Receipt.Append(Hash.data(),int32(Hash.size()));
++                    if(!ResetFieldDigest.IsEmpty()&&(ResetFieldDigest!=P.Digest||ResetCutoverDigest!=Receipt))return false;
++                    ResetFieldDigest=P.Digest;ResetCutoverDigest=MoveTemp(Receipt);
++                }
++                PC.ServerJ3ResetPartAck(ResetId,Admission.Epoch,P.Serial,P.Index);
++            }else PC.ServerJ3PartAck(P.Serial,P.Index);
++            return true;
+         }
+         if(S==C::PartStatus::Stale)return true; // retired reliable parts drain without ACK or new allocation
+@@ -966,5 +979,9 @@ struct FPWGv3J3Client {
+             FString Digest;for(auto Byte:Bound->id.content.digest)Digest+=FString::Printf(TEXT("%02x"),uint32(Byte));
+             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_CONTENT tx=%llu digest=%s"),(unsigned long long)Bound->id.content.nextTx,*Digest);
+-            Replica->MarkInstalled();AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));
++            if(ResetId.IsValid()){
++                if(!AttachedOffer||S!=1||Bound->id.content.nextTx!=1||ResetFieldDigest.Num()!=32||ResetCutoverDigest.Num()!=32)return false;
++                Replica->MarkInstalled();AckedSerial=S;
++                PC->ServerJ3ResetInstalled(*AttachedOffer,ResetId,int64(S),1,ResetFieldDigest,ResetCutoverDigest);
++            }else{Replica->MarkInstalled();AckedSerial=S;PC->ServerJ3Installed(int64(S),int64(Bound->id.content.nextTx));}
+             UE_LOG(LogGP020C,Display,TEXT("J3_CLIENT_INSTALLED tx=%llu geometry=%llu activation=%llu serial=%llu"),
+                 (unsigned long long)Bound->id.content.nextTx,(unsigned long long)Bound->id.content.geometryRevision,
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index 839545935552115bf05ab3b9c911fbe01e3a9b42..97a50c633a88b0387c130268bf7080940340e05b 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -27,5 +27,6 @@ class FAuthorityPeer final {
+     const std::optional<FNativeObjects> NativeOwner;
+     std::vector<uint8_t> Payload,Cutover;
+-    pwg::j1::Digest Digest{};
++    pwg::j1::Digest Digest{},CutoverDigest{};
++    bool bResetSnapshotSent=false;
+     int64 Serial=0,SentTx=0,AckedTx=0;
+     uint16 Count=0;
+@@ -86,4 +87,12 @@ public:
+         return true;
+     }
++    bool AckResetSnapshot(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,int64 S,int64 Tx,
++                          const TArray<uint8>& Field,const TArray<uint8>& Receipt){
++        // Unlike ordinary idempotent install ACK, this permit is one-shot.
++        if(!bResetSnapshotSent||!AttachedOffer||!(*AttachedOffer==Offer)||!Owns(PC)||!bSnapshot||S!=1||S!=Serial||Tx!=1||SentTx!=Tx||
++           !Window.complete()||Field.Num()!=32||Receipt.Num()!=32||
++           !std::equal(Digest.begin(),Digest.end(),Field.GetData())||!std::equal(CutoverDigest.begin(),CutoverDigest.end(),Receipt.GetData()))return false;
++        return AckInstalled(PC,S,Tx);
++    }
+     bool Resync(APWGv3SandboxController& PC,int64 S){
+         if(!Owns(PC)||!bReady||!SentTx||S!=Serial||Retries>=2)return false;
+@@ -93,5 +102,5 @@ public:
+     // Tick on game thread. A bounded four-part credit window, then await
+     // exact local installation ACK. Never enqueue the whole snapshot.
+-    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent,bool CanPublish=true){
++    template<class Capture> bool Pump(const pwg::j1::BoundLease& B,Capture&& CaptureCurrent,bool CanPublish=true,bool bResetProof=false){
+         auto* PC=Owner.Get();
+         if(!PC||!Owns(*PC)||!B||!B->source)return false;
+@@ -125,4 +134,8 @@ public:
+             if(!topology||topology->size()>d32::terrain::j3::CutoverReceiptMax)return false;
+             Cutover=std::move(*topology);
++            if(bResetProof){
++                if(Profile!=d32::wire::Profile::Attached||kind!=Kind::Snapshot||id.nextTx!=1||Serial!=0)return false;
++                CutoverDigest=d32::terrain::j3::payloadHash(Cutover);bResetSnapshotSent=true;
++            }
+             if(!bytes||bytes->empty()||bytes->size()>d32::terrain::j3::FieldMax)return false;
+             FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+index 272f6a1c12d30331baef71b43bc80d6e44479a16..8ed903f7c89b7cc7e473ba7dde1c0f7afebcb83b 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -370,5 +370,6 @@ bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
+ }
+ bool APWGv3DynamicPlayground::AcceptJ3AttachedAdmission(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer){
+-    if(J3ResetBlocked())return false;
++    const bool bReset=J3ResetBlocked();
++    if(bReset&&!CanReceiveJ3ResetOffer(Controller,Offer))return false;
+ #if PWGV3_WITH_BOX2D32
+     if(!IsInGameThread()||!J3AttachedRequested()||HasAuthority()||GetNetMode()!=NM_Client||
+@@ -377,4 +378,5 @@ bool APWGv3DynamicPlayground::AcceptJ3AttachedAdmission(APWGv3SandboxController&
+     if(!FPWGv3J3Client::Describe(Controller,Offer.Admission))return false;
+     try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Offer.Admission,nullptr,d32::wire::Profile::Legacy,d32::wire::Profile::Legacy,Offer);
++        if(bReset){J3Client->ResetId=J3ResetId;J3ResetPhase=EJ3ResetPhase::ClientBootstrap;}
+         UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_AGREEMENT epoch=%d player=%d protocol=5"),Offer.Admission.Epoch,Offer.Admission.Recipient);return true;}
+     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("J3H_ADMISSION_REFUSED %s"),UTF8_TO_TCHAR(E.what()));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3H"));return false;}
+@@ -406,5 +408,5 @@ bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Control
+ }
+ bool APWGv3DynamicPlayground::ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part){
+-    if(J3ResetBlocked())return false;
++    if(J3ResetBlocked()&&!IsJ3ResetClientTransfer(Controller,Part.Epoch))return false;
+ #if PWGV3_WITH_BOX2D32
+     return IsInGameThread()&&J3Requested()&&!HasAuthority()&&J3Client&&J3Client->Part(Controller,Part);
+@@ -548,6 +550,7 @@ bool APWGv3DynamicPlayground::StartJ3NewFixture(){
+     UE_LOG(LogGP020C,Display,TEXT("J3_RESET_NEW_FIXTURE_READY epoch=%d seed=%d id=%s players=2"),
+         ReadyEpoch+1,GS->EffectiveSeed,*J3ResetId.ToString());
+-    // No new solver or NP step yet; the exact snapshot install barrier must
+-    // own the bootstrap and resume. Keep the existing deadline and input hold.
++    // Give the new field/renderer/transfer a bounded phase of its own.
++    // No duplicate ACK can extend either deadline.
++    J3ResetDeadline=FPlatformTime::Seconds()+30.;
+     return true;
+ #else
+@@ -555,4 +558,77 @@ bool APWGv3DynamicPlayground::StartJ3NewFixture(){
+ #endif
+ }
++// One new domain, using the existing J3 startup owner and actual NP origin.
++// This does not open normal Activate, Resolve or Predict paths.
++bool APWGv3DynamicPlayground::PumpJ3ResetBootstrap(){
++#if PWGV3_WITH_BOX2D32
++    if(!J3ResetRosterCurrent(true)||FPlatformTime::Seconds()>=J3ResetDeadline)return false;
++    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
++    if(!GS||!NP||!D32Clock||!D32Clock->Proxy.ReadSyncState<FPWGv3D32ClockState>(ENetworkPredictionStateRead::Simulation)||
++       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||NP->GetFixedTickState().Offset!=0||
++       !FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f))return false;
++    if(J3ResetPhase==EJ3ResetPhase::NewFixtureReady){
++        if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS))return false;}
++        if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint())return false;
++        if(!Physics->Joint->initialReady())return true;
++        if(!Physics->Init(*this,*GS,NP->GetFixedTickState().GetNextTimeStep().Frame)||
++           !Physics->Clock||!Physics->Clock->attachedPending()||Physics->Clock->tick()!=0)return false;
++        J3ResetPhase=EJ3ResetPhase::BootstrapPending;
++        return true;
++    }
++    if(!Physics||!Physics->Clock||!Physics->Clock->healthy()||!Physics->Joint||!Physics->bAttached)return false;
++    if(J3ResetPhase==EJ3ResetPhase::BootstrapPending)return Physics->Clock->tick()==0;
++    // Freeze the exact first completed snapshot. No further solver step is
++    // allowed during transfer or after ACK until NP continuation is wired.
++    if(Physics->Clock->tick()!=1||!Physics->PumpJoint())return false;
++    if(J3ResetPhase==EJ3ResetPhase::SnapshotTransfer)return Physics->PumpJ3(*GS,true);
++    return J3ResetPhase==EJ3ResetPhase::SnapshotInstalled&&Physics->JointInteractive();
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::CanReceiveJ3ResetOffer(const APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer)const{
++    if(HasAuthority()||J3ResetPhase!=EJ3ResetPhase::ClientClosed||J3ResetPeer.Get()!=&PC||
++       !J3ResetOffer.IsSet()||!Offer.Valid()||FPlatformTime::Seconds()>=J3ResetDeadline)return false;
++    const auto& Old=J3ResetOffer.GetValue().Admission;const auto& New=Offer.Admission;
++    return int64(New.Epoch)==int64(Old.Epoch)+1&&New.World==Old.World&&New.Seed==Old.Seed&&
++        New.Recipient==Old.Recipient&&New.Bottom==Old.Bottom&&New.Thickness==Old.Thickness&&New.Half==Old.Half&&
++        New.First.Player==Old.First.Player&&New.Second.Player==Old.Second.Player&&
++        int64(New.First.Generation)==int64(Old.First.Generation)+1&&int64(New.Second.Generation)==int64(Old.Second.Generation)+1;
++}
++bool APWGv3DynamicPlayground::IsJ3ResetClientTransfer(const APWGv3SandboxController& PC,int32 Epoch)const{
++    return !HasAuthority()&&J3ResetPhase==EJ3ResetPhase::ClientBootstrap&&J3ResetPeer.Get()==&PC&&
++        J3ResetOffer.IsSet()&&int64(Epoch)==int64(J3ResetOffer.GetValue().Admission.Epoch)+1&&
++        FPlatformTime::Seconds()<J3ResetDeadline;
++}
++void APWGv3DynamicPlayground::AckJ3ResetReady(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id){
++#if PWGV3_WITH_BOX2D32
++    if(J3ResetPhase==EJ3ResetPhase::SnapshotTransfer&&J3ResetPeer.Get()==&PC&&Id==J3ResetId&&
++       FPlatformTime::Seconds()<J3ResetDeadline&&J3ResetRosterCurrent(true)&&Physics&&Physics->J3Peer&&
++       !Physics->J3Peer->AttachedReady())Physics->J3Peer->ReadyAttached(PC,Offer);
++#endif
++}
++void APWGv3DynamicPlayground::AckJ3ResetPart(APWGv3SandboxController& PC,const FGuid& Id,int32 Epoch,int64 Serial,uint16 Index){
++#if PWGV3_WITH_BOX2D32
++    if(J3ResetPhase==EJ3ResetPhase::SnapshotTransfer&&J3ResetPeer.Get()==&PC&&Id==J3ResetId&&
++       int64(Epoch)==int64(ReadyEpoch)+1&&FPlatformTime::Seconds()<J3ResetDeadline&&J3ResetRosterCurrent(true)&&
++       Physics&&Physics->J3Peer)Physics->J3Peer->AckPart(PC,Serial,Index);
++#endif
++}
++void APWGv3DynamicPlayground::AckJ3ResetInstalled(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id,int64 Serial,int64 Tx,const TArray<uint8>& Field,const TArray<uint8>& Receipt){
++#if PWGV3_WITH_BOX2D32
++    if(J3ResetPhase!=EJ3ResetPhase::SnapshotTransfer||J3ResetPeer.Get()!=&PC||Id!=J3ResetId||
++       int64(Offer.Admission.Epoch)!=int64(ReadyEpoch)+1||FPlatformTime::Seconds()>=J3ResetDeadline||
++       !J3ResetRosterCurrent(true)||!Physics||!Physics->Clock||!Physics->Clock->healthy()||Physics->Clock->attachedPending()||
++       Physics->Clock->tick()!=1||!Physics->J3Peer)return;
++    if(!Physics->J3Peer->AckResetSnapshot(PC,Offer,Serial,Tx,Field,Receipt))return;
++    if(!Physics->JointInteractive()){FailJ3Reset(TEXT("snapshot_owner_not_ready"));return;}
++    J3ResetPhase=EJ3ResetPhase::SnapshotInstalled;
++    UE_LOG(LogGP020C,Display,TEXT("J3_RESET_SNAPSHOT_INSTALLED epoch=%d serial=%lld tx=%lld id=%s"),Offer.Admission.Epoch,Serial,Tx,*Id.ToString());
++    // Never equate field/cutover install with AP alignment or rebase a live
++    // NP clock: the old immutable native origin is in the accepted receipt.
++    UE_LOG(LogGP020C,Warning,TEXT("J3_RESET_RESUME_BLOCKED native_clock_continuation_required"));
++#endif
++}
+ bool APWGv3DynamicPlayground::J3ResetPairCurrent()const{
+ #if PWGV3_WITH_BOX2D32
+@@ -592,6 +668,8 @@ void APWGv3DynamicPlayground::PumpJ3ResetBarrier(){
+     if(FPlatformTime::Seconds()>=J3ResetDeadline){FailJ3Reset(TEXT("deadline"));return;}
+     if(HasAuthority()){
+-        if(J3ResetPhase==EJ3ResetPhase::NewFixtureReady){
+-            if(!J3ResetRosterCurrent(true))FailJ3Reset(TEXT("new_pair_lost"));
++        if(J3ResetPhase==EJ3ResetPhase::NewFixtureReady||J3ResetPhase==EJ3ResetPhase::BootstrapPending||
++           J3ResetPhase==EJ3ResetPhase::SnapshotTransfer||J3ResetPhase==EJ3ResetPhase::SnapshotInstalled){
++            try{if(!PumpJ3ResetBootstrap())FailJ3Reset(TEXT("new_bootstrap_or_pair_failed"));}
++            catch(...){FailJ3Reset(TEXT("new_bootstrap_exception"));}
+             return;
+         }
+@@ -611,7 +689,12 @@ void APWGv3DynamicPlayground::PumpJ3ResetBarrier(){
+             FailJ3Reset(TEXT("client_connection_lost"));return;
+         }
++        if(J3ResetPhase==EJ3ResetPhase::ClientBootstrap||J3ResetPhase==EJ3ResetPhase::ClientSnapshotInstalled){
++            try{
++                if(!J3Client||!J3Client->Pump()){FailJ3Reset(TEXT("client_snapshot_failed"));return;}
++                if(J3Client->AckedSerial)J3ResetPhase=EJ3ResetPhase::ClientSnapshotInstalled;
++            }catch(...){FailJ3Reset(TEXT("client_snapshot_exception"));}
++        }
+     }
+ #endif
+-    // ClientClosed stays blocked until the new snapshot path is implemented.
+ }
+ bool APWGv3DynamicPlayground::BeginJ3ResetBarrier(const APWGv3SandboxGameState& GS){
+@@ -665,5 +748,5 @@ bool APWGv3DynamicPlayground::CloseJ3ResetClient(APWGv3SandboxController& PC,con
+        !(Offer==*J3Client->AttachedOffer)||!J3Client->Interactive())return false;
+     J3ResetOffer=Offer;J3ResetId=Id;J3ResetPeer=&PC;
+-    J3ResetDeadline=FPlatformTime::Seconds()+10.;J3ResetPhase=EJ3ResetPhase::ClientClosed;
++    J3ResetDeadline=FPlatformTime::Seconds()+40.;J3ResetPhase=EJ3ResetPhase::ClientClosed;
+     J3Client->bClosed=true;J3Client->Replica->CloseMembership();J3Client->ExactInbox.Reset();J3Client.Reset();
+     D32Prediction.Reset();PC.FlushPressedKeys();
+@@ -872,5 +955,26 @@ bool APWGv3DynamicPlayground::IsPendingD32Pawn(UMoverComponent& M)const{
+ }
+ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
+-    if(J3ResetBlocked())return;
++    if(J3ResetBlocked()){
++#if PWGV3_WITH_BOX2D32
++        if(HasAuthority()&&J3ResetPhase==EJ3ResetPhase::BootstrapPending){
++            const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
++            const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
++            try{
++                if(FPlatformTime::Seconds()>=J3ResetDeadline||!J3ResetRosterCurrent(true)||!NP||!GS||!Physics||
++                   !Physics->Clock||!Physics->Clock->attachedPending()||Physics->Clock->tick()!=0||StepMs!=16||
++                   NP->GetFixedTickState().Offset!=0||NP->GetFixedTickState().PendingFrame!=NativeFrame||
++                   !FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f)||
++                   !Physics->StepDomain(*GS,NativeFrame)||Physics->Clock->tick()!=1){FailJ3Reset(TEXT("bootstrap_step"));return;}
++                const auto& Used=Physics->Clock->lastUsed();
++                const auto Bundle=Physics->Joint->bundle();
++                if(Used.size()!=2||!std::all_of(Used.begin(),Used.end(),[](const auto& U){return U.missing&&!U.input.active&&U.input.targetX==0&&U.input.jump==0;})||
++                   !Bundle||Bundle->bound->id.content.nextTx!=1){FailJ3Reset(TEXT("bootstrap_not_neutral"));return;}
++                J3ResetPhase=EJ3ResetPhase::SnapshotTransfer;
++                UE_LOG(LogGP020C,Display,TEXT("J3_RESET_BOOTSTRAP epoch=%d native=%d frame=1 neutral=2"),ReadyEpoch+1,NativeFrame);
++            }catch(...){FailJ3Reset(TEXT("bootstrap_exception"));}
++        }
++#endif
++        return;
++    }
+ #if PWGV3_WITH_BOX2D32
+     if(!HasAuthority()||!bActive||!Physics)return;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+index 094df398f464f99e85d097fcc8c30194f103aace..1f45843e1e3540e7988252397e871c7bcafd62d1 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -109,5 +109,5 @@ private:
+     friend class APWGv3SandboxController;
+     friend class FPWGv3SandboxPanelService;
+-    enum class EJ3ResetPhase : uint8 {Idle, AwaitOldAck, OldClosed, ApplyingFixture, NewFixtureReady, ClientClosed, Failed};
++    enum class EJ3ResetPhase : uint8 {Idle, AwaitOldAck, OldClosed, ApplyingFixture, NewFixtureReady, BootstrapPending, SnapshotTransfer, SnapshotInstalled, ClientClosed, ClientBootstrap, ClientSnapshotInstalled, Failed};
+     struct FResetParticipant {
+         TWeakObjectPtr<APWGv3SandboxController> PC;
+@@ -135,4 +135,10 @@ private:
+     bool CanApplySealedJ3Fixture(const APWGv3SandboxController& Operator)const;
+     bool StartJ3NewFixture();
++    bool PumpJ3ResetBootstrap();
++    bool CanReceiveJ3ResetOffer(const APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer)const;
++    bool IsJ3ResetClientTransfer(const APWGv3SandboxController& PC,int32 Epoch)const;
++    void AckJ3ResetReady(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id);
++    void AckJ3ResetPart(APWGv3SandboxController& PC,const FGuid& Id,int32 Epoch,int64 Serial,uint16 Index);
++    void AckJ3ResetInstalled(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id,int64 Serial,int64 Tx,const TArray<uint8>& Field,const TArray<uint8>& Receipt);
+     void FailJ3Reset(const TCHAR* Reason);
+     void PumpJ3ResetBarrier();
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+index 8c62ad8d7d5e1427ca882c7c68781d2446ef6ae5..d705387c724cf8ce0b7c0ad05bdd8b8397c8ff1e 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -86,4 +86,7 @@ public:
+     UFUNCTION(Client, Reliable) void ClientJ3ResetClose(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId);
+     UFUNCTION(Server, Reliable) void ServerJ3ResetClosed(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId);
++    UFUNCTION(Server, Reliable) void ServerJ3ResetReady(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId);
++    UFUNCTION(Server, Reliable) void ServerJ3ResetPartAck(const FGuid& ResetId,int32 Epoch,int64 Serial,uint16 Index);
++    UFUNCTION(Server, Reliable) void ServerJ3ResetInstalled(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId,int64 Serial,int64 Transaction,const TArray<uint8>& Field,const TArray<uint8>& Receipt);
+     UFUNCTION(Client, Reliable) void ClientJ3Part(const FPWGv3J3Part& Part);
+     UFUNCTION(Server, Reliable) void ServerJ3Ready(int32 Epoch);
