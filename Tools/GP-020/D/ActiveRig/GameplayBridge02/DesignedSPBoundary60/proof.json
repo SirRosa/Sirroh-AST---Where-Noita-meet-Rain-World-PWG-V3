@@ -1,0 +1,48 @@
+{
+  "parent": "12c110b759b73d72bd01d35631ae3543554a4cde",
+  "patch": {
+    "sha256": "0e3676203e2e2938676a38e3e462b73d5f96ed6b87c82dbd062c2d89b92aeb69",
+    "gitBlob": "191c5fba31756085201d026915603cff84904988",
+    "bytes": 8900
+  },
+  "file": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+  "parents": [
+    {
+      "parent": "D:\\PWGT\\RIG-CP59-OUTPUT-01",
+      "pre": {
+        "sha256": "4007f8578fbe1ddf99300bc7c1b41f64dbf4e0b9b2c91cf8585db81757cd7d97",
+        "gitBlob": "c2bc79603903df3598e33f7fca6c4a231b7ae4fb",
+        "bytes": 254829
+      },
+      "post": {
+        "sha256": "9c3ee607fe00d3df7e2b1e97d54bb6d6a82fe5d187d9d7dafbf6c22810f969cd",
+        "gitBlob": "5ae5a1b40d3aec394d1dbaa0d8ef68a698bd4b2f",
+        "bytes": 261829
+      },
+      "sourceFiles": 115,
+      "parentUnchanged": true,
+      "applyReversePass": true
+    },
+    {
+      "parent": "D:\\PWGT\\RIG-CP58-UE-OWNER-02",
+      "pre": {
+        "sha256": "bf0456f990cec7a7f8c6b9628662a679a0aafb2332058b0e110320814f86e59b",
+        "gitBlob": "c89a6cdc76cffaad26d2c444f9c5393c47b4523d",
+        "bytes": 241610
+      },
+      "post": {
+        "sha256": "0e40ac49d6f8e475cc5e7613ae0090a8f27b7a1f7de9bdebb3f92d47c58c1076",
+        "gitBlob": "8000519e207a99b7ad72edb95711ed77415f6586",
+        "bytes": 248610
+      },
+      "sourceFiles": 114,
+      "parentUnchanged": true,
+      "applyReversePass": true
+    }
+  ],
+  "status": "BOUNDARY_WITNESS_SOURCE_READY_ONLY",
+  "actualUEBuild": false,
+  "actualPTWitness": false,
+  "confirmedWatermarkChanged": false,
+  "slotReserved": false
+}
