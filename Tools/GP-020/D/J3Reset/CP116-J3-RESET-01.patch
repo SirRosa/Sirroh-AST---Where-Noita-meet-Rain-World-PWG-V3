@@ -1,0 +1,111 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
+index be6cbb42e3b0752065be5665d974b3dd44d50721..f385835a0310db3c9fc4414618bb06765a86d395 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
+@@ -132,7 +132,17 @@ private:
+ public:
+     bool seal(std::vector<Event>& events){
+         if(!healthy()||!session.seal(session.tick(),events))return false;
+-        inbox.clear();departures.clear();used.clear();closed=true;return true;
++        closeSealed();return true;
+     }
++private:
++    // JointRuntime is the existing friend/owner. No public occupied-clock
++    // reset escape hatch and no release of its terminal epoch claim.
++    bool sealAttachedForReset(const terrain::JointRuntime* owner,std::vector<Event>& events){
++        if(!healthy()||!jointRuntimeClaimed_||nativeOwnerClaimed||peerOwnerClaimed_||
++           admissionPending()||!departures.empty()||
++           !session.sealAttachedForReset(owner,session.tick(),events))return false;
++        closeSealed();return true;
++    }
++    void closeSealed(){inbox.clear();departures.clear();used.clear();closed=true;}
+ };
+ }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 389000ac002297f897bce5de261ce8400d047b9c..fa86ad0cf311641bced2ce0ce9807aae10cd2817 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -406,9 +406,23 @@ struct FPWGv3DynamicWorld {
+         UE_LOG(LogGP020C,Display,TEXT("GP020D32_LOGOUT_QUEUED player_id=%d frame=%llu"),V->PlayerId,(unsigned long long)Session->tick());
+     }
+     bool SealForFixtureReset(){
+-        if(!Clock||!Clock->healthy())return false;
++        if(!Clock||!Session||!Clock->healthy())return false;
+         const auto At=Session->tick();std::vector<d32::Event> Events;
+-        if(!Clock->seal(Events))return false;
++        if(Joint){
++            // The public J1/J3 reset gate remains closed until the client
++            // epoch/NP/field barrier is implemented. This is the owner-side
++            // terminal half, not permission to respawn or reopen gameplay.
++            using Phase=d32::terrain::j3::MembershipPhase;
++            if(!bJ3||!bAttached||!J3Members||J3Members->phase()!=Phase::Pair||
++               !J3Peer||!Joint->ownsClock(*Clock)||!PendingRetire.empty()||!JointInteractive())return false;
++            // Once the admitted pair starts closing, no old peer can ACK or
++            // submit field work. Any seal failure is terminal, not a retry.
++            J3Peer->Close();J3Members->close();
++            const bool Sealed=Joint->sealAttachedForFixtureReset(Events);
++            if(!Sealed)Joint->stop();
++            if(HPresentation)HPresentation->Shutdown();
++            if(!Sealed)return false;
++        }else if(!Clock->seal(Events))return false;
+         UE_LOG(LogGP020C,Display,TEXT("GP020D32_RESET_SEAL epoch=%llu app_frame=%llu players=%d confirmed_events=%d"),(unsigned long long)Epoch,(unsigned long long)At,Pawns.Num(),int32(Events.size()));
+         return true;
+     }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+index 809b9171d1fe2e5e994ea3530f428b4fcd77b996..938710cdd7c5229d10724685926cf0cc857519dd 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+@@ -130,10 +130,23 @@ public:
+     // common frame. No integration step and no reuse of its command journal.
+     bool seal(uint64_t at,std::vector<Event>& events){
+         if(!healthy()||structuralOccupied()||at!=world.tick())return false;
++        return sealCompleted(at,events);
++    }
++private:
++    // Terminal reset of the exact finalized Attached owner only. Do not
++    // detach, clear occupation, or enable the ordinary structural operations.
++    bool sealAttachedForReset(const terrain::JointRuntime* owner,uint64_t at,std::vector<Event>& events){
++        if(!owner||!healthy()||at!=world.tick()||admissionPending()||players.size()!=2||
++           !rigOccupation_||rigOccupation_->owner||rigOccupation_->attachedOwner!=owner||
++           rigOccupation_->pendingAttached)return false;
++        return sealCompleted(at,events);
++    }
++    bool sealCompleted(uint64_t at,std::vector<Event>& events){
+         events=confirm(at);
+         journal.clear();admittedKey.reset();activatedAt.reset();sealed=true;
+         return true;
+     }
++public:
+     uint64_t confirmedTick()const{return confirmed;}
+     bool recordedInput(uint64_t t,Key pawn,Input& out)const{for(auto& f:journal)if(f.tick==t)for(auto& i:f.inputs)if(i.pawn==pawn){out=i;return true;}return false;}
+     uint64_t tick()const{return world.tick();}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+index f35389917f0cabad49ab6493d50c3a795cf2e559..9a4b8a6312be636556f217d55e27736e8cf5179d 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+@@ -340,6 +340,25 @@ public:
+         base.groups.push_back(g);
+         return captureAttached(std::move(base),player,roster,selectedProfile(),selectedProfile());
+     }
++    // Only the finalized Attached fixture may seal the occupied epoch.
++    // No new field/renderer, membership or solver is created here.
++    bool sealAttachedForFixtureReset(std::vector<Event>& events){
++        if(!clock_||!healthy()||!interactive()||!attachedProfile_||pendingAttached_||
++           busy()||waitingDisplay_||!clock_->attachedOccupied())return false;
++        const auto& occupation=*clock_->session.rigOccupation_;
++        const auto& contract=*attachedProfile_;
++        if(occupation.attachedOwner!=this||occupation.generation!=contract.binding.generation||
++           occupation.sequence!=contract.group.id||occupation.links!=contract.group.bodies||
++           occupation.joints!=contract.group.joints||contract.domainEpoch!=clock_->epoch||
++           support(contract.feature,bundle())!=contract.binding.anchorFeature)return false;
++        try{
++            std::vector<Event> confirmed;
++            if(!clock_->sealAttachedForReset(this,confirmed)){fail();return false;}
++            // No old geometry lease, interaction or receipt after sealing.
++            boundary_->closed=true;waitingDisplay_=false;last_=j::Code::NotReady;
++            events.swap(confirmed);return true;
++        }catch(...){fail();return false;}
++    }
+     void stop()noexcept{fail();}
+ };
+ }
