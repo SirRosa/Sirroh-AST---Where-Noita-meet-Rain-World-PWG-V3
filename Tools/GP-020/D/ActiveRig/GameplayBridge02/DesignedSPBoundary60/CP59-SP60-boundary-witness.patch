@@ -1,0 +1,107 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2257,6 +2257,82 @@
+         L.Stamp=P.Capsule.stamp;L.Key=V.Key;L.bNativeReceipt=true;
+         return TEXT("DESIGNED_UE_RIG_OUTPUT_AND_RECOVERY_FENCE_UNBOUND");
+     }
++    // CP60: one real SP boundary observation, never a confirmation,
++    // PT fence, owner permit, new step or output writer. The existing
++    // quiet-solver guard controls all actual PT reads in Prepare.
++    void ProbeDesignedSPBoundary60(const APWGv3SandboxGameState& GS,int32 NativeFrame,FPawn32& V,APawn& Pawn){
++        const auto Tick=Session->tick(),Rev=Session->rev();
++        const auto Confirmed=Session->confirmedTick(),WorldConfirmed=Solver->confirmedFrame();
++        const auto Hash=Session->hash();
++        auto* M=Pawn.FindComponentByClass<UMoverComponent>();
++        auto* C=Pawn.FindComponentByClass<UCapsuleComponent>();
++        auto* Liaison=Pawn.FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
++        auto* Scene=Pawn.GetWorld()->GetPhysicsScene();auto* S=Scene?Scene->GetSolver():nullptr;
++        // Never consult a PT handle outside the original safe condition.
++        const bool bGT=IsInGameThread();
++        const int32 ThreadMode=S?int32(S->GetThreadingMode()):-1;
++        const bool bSingle=S&&S->GetThreadingMode()==Chaos::EThreadingModeTemp::SingleThread;
++        const int32 Frozen=S&&bGT?int32(S->IsGameThreadFrozen()):-1;
++        const int32 Shutting=S&&bGT?int32(S->IsShuttingDown()):-1;
++        const bool bInspectTasks=S&&bGT&&bSingle&&Frozen==0&&Shutting==0;
++        const int32 TasksComplete=bInspectTasks?int32(S->IsPendingTasksComplete()):-1;
++        const int32 TasksPending=bInspectTasks?int32(S->AreAnyTasksPending()):-1;
++        const int32 Resim=bInspectTasks&&TasksComplete==1&&TasksPending==0?
++            int32(static_cast<const Chaos::FPhysicsSolverBase&>(*S).IsResimming()):-1;
++        const bool QuietBefore=S&&PWGv3RigPrepare02::WitnessQuietSolver27(*S);
++        const int32 ChaosBefore=QuietBefore?S->GetCurrentFrame():INDEX_NONE;
++        const auto Prepared=PWGv3RigPrepare02::Prepare(Pawn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
++            V.HX,V.HZ,Tick,Rev,NativeFrame);
++        const bool QuietAfter=S&&PWGv3RigPrepare02::WitnessQuietSolver27(*S);
++        const int32 ChaosAfter=QuietAfter?S->GetCurrentFrame():INDEX_NONE;
++        int32 PT=0,SameFramePT=0;const TCHAR* FirstPTGap=TEXT("NONE");
++        for(const auto& J:Prepared.Joints){
++            if(J.Soft27.bPT){++PT;if(QuietAfter&&J.Soft27.ChaosFrame==ChaosAfter)++SameFramePT;}
++            else if(FCString::Strcmp(FirstPTGap,TEXT("NONE"))==0)FirstPTGap=*J.Soft27.Gap;
++        }
++        // Pending NP simulation state is NOT proof of FinalizeFrame.
++        // Read actual Mover cache separately; log its own last native frame.
++        FMoverSyncState Pending;
++        const bool bPending=Liaison&&Liaison->ReadPendingSyncState(Pending);
++        const auto* PendingSeed=bPending?Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
++        const auto* CachedSeed=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
++        const auto* PendingPose=bPending?Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
++        const auto* CachedPose=M?M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
++        const bool bSameSync=M&&bPending&&M->GetSyncState().HasSameContents(Pending);
++        const int32 PendingNative=Liaison?Liaison->GetCurrentSimFrame():INDEX_NONE;
++        const int32 CachedNative=M?M->GetLastTimeStep().ServerFrame:INDEX_NONE;
++        const int32 CachedResim=M?int32(M->GetLastTimeStep().bIsResimulating):-1;
++        const auto Actual=Solver->pose(V.Key);
++        const auto MatchSeed=[&](const FPWGv3D32SyncState* Seed){
++            return Seed&&Seed->Valid()&&Seed->bAuthorityBundle&&uint64_t(Seed->Epoch)==Epoch&&
++                uint64_t(Seed->OwnId)==V.Key.id&&uint64_t(Seed->Frame)==Tick&&
++                uint64_t(Seed->Revision)==Rev&&Seed->NativeOrigin==Clock->origin();
++        };
++        const auto MatchPose=[&](const FMoverDefaultSyncState* Pose){
++            return C&&M&&Pose&&Pose->GetLocation_WorldSpace().Equals(Vector32(Actual.p),.1)&&
++                Pose->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)&&
++                Pose->GetVelocity_WorldSpace().Equals(Vector32(Actual.v),.1)&&
++                Pose->GetVelocity_WorldSpace().Equals(M->GetVelocity(),.1);
++        };
++        FDesignedSPLease58 Receipt;
++        const TCHAR* BindGap=BindDesignedLease58(GS,NativeFrame,Prepared,Receipt);
++        const bool bUnchanged=Session->tick()==Tick&&Session->rev()==Rev&&Session->hash()==Hash&&
++            Session->confirmedTick()==Confirmed&&Solver->confirmedFrame()==WorldConfirmed;
++        const bool bPT=QuietBefore&&QuietAfter&&ChaosBefore>=0&&ChaosBefore==ChaosAfter&&
++            Prepared.Joints.Num()==22&&PT==22&&SameFramePT==22;
++        const bool bOutput=Receipt.bNativeReceipt&&MatchSeed(PendingSeed)&&MatchSeed(CachedSeed)&&
++            MatchPose(PendingPose)&&MatchPose(CachedPose)&&bSameSync&&CachedResim==0&&
++            int64_t(V.LastNativeFrame)+1==NativeFrame&&V.CommittedFrame==int32(Tick)&&
++            int64_t(NativeFrame)==Clock->nextNative();
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP60_PT native=%d app=%llu gt=%d threading=%d single=%d frozen=%d shutting=%d tasks_complete=%d tasks_pending=%d resim=%d quiet_before=%d quiet_after=%d chaos_before=%d chaos_after=%d pt=%d/22 same_frame=%d first_gap=%s"),
++            NativeFrame,(unsigned long long)Tick,int32(bGT),ThreadMode,int32(bSingle),Frozen,Shutting,TasksComplete,TasksPending,Resim,
++            int32(QuietBefore),int32(QuietAfter),ChaosBefore,ChaosAfter,PT,SameFramePT,FirstPTGap);
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP60_BOUNDARY native=%d app=%llu rev=%llu session_confirmed=%llu world_confirmed=%llu pending_native=%d cached_native=%d cached_resim=%d previous_writer=%d committed_app=%d pending_seed_app=%d cached_seed_app=%d pending_seed_match=%d cached_seed_match=%d pending_pose_match=%d cached_pose_match=%d same_sync=%d native_receipt=%d bind_gap=%s pt_ready=%d output_candidate=%d current_confirmed=%d unchanged=%d admission=0 owner_changed=0"),
++            NativeFrame,(unsigned long long)Tick,(unsigned long long)Rev,(unsigned long long)Confirmed,(unsigned long long)WorldConfirmed,
++            PendingNative,CachedNative,CachedResim,V.LastNativeFrame,V.CommittedFrame,PendingSeed?PendingSeed->Frame:-1,CachedSeed?CachedSeed->Frame:-1,
++            int32(MatchSeed(PendingSeed)),int32(MatchSeed(CachedSeed)),int32(MatchPose(PendingPose)),int32(MatchPose(CachedPose)),int32(bSameSync),
++            int32(Receipt.bNativeReceipt),BindGap,int32(bPT),int32(bOutput),int32(Confirmed==Tick&&WorldConfirmed==Tick),int32(bUnchanged));
++    }
+     // Part B opt-in is consumed once, not repeated each tick. The old
+     // capsule remains fully operational on any read-only refusal.
+     bool PrepareDesignedSP58(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+@@ -2264,6 +2340,10 @@
+         bDesignedSP58Attempted=true;
+         auto& V=Pawns[0];auto* Pawn=V.Pawn.Get();
+         if(!Pawn)return true;
++        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPBoundary60"))){
++            ProbeDesignedSPBoundary60(GS,NativeFrame,V,*Pawn);
++            return true; // diagnostic only; never construct or enter the owner
++        }
+         const auto Prepared=PWGv3RigPrepare02::Prepare(*Pawn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
+             V.HX,V.HZ,Session->tick(),Session->rev(),NativeFrame);
+         auto L=std::make_unique<FDesignedSPLease58>();
+@@ -2485,7 +2565,8 @@
+         // Separate opt-in RIG preparation only. No command, world step,
+         // ownership change or change to the original mode gate. Never MP,
+         // terrain joint runtime, native pendulum, or H03 diagnostic scope.
+-        if(!bRigPrepare02Attempted&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigPrepare02"))&&
++        if(!(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPBoundary60"))&&DesignedSP58Requested(GS))&&
++           !bRigPrepare02Attempted&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigPrepare02"))&&
+            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace"))&&
+            !Joint&&!bJ3&&!bAttached&&!bNativeRequested&&PendingRetire.empty()&&Pawns.Num()==1&&
+            GS.GetNetMode()==NM_Standalone&&GS.HasAuthority()&&Session->tick()>0&&
