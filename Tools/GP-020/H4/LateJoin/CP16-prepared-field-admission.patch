@@ -1,0 +1,234 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h
+@@ -8,6 +8,14 @@
+ #include <chrono>
+ namespace d32::terrain::j3 {
+ enum class MembershipPhase{Pair,Departing,HostOnly,Joining,Closed};
++// PREPARED is deliberately NOT a solver member or MembershipPhase::Joining.
++ // A fresh attempt serial and generation survive cancellation as watermarks.
++struct PreparedAdmission {
++    Participant participant;
++    j::BoundLease bound;
++    uint64_t serial=0,revision=0,high=0;
++    std::chrono::steady_clock::time_point deadline{};
++};
+ class Membership final{
+     friend class JoinAdmission;
+     friend class JoinTransfer; // read-only Attached dormant-offer preparation
+@@ -20,6 +28,9 @@
+         std::chrono::steady_clock::time_point deadline{};
+     };
+     std::optional<PendingJoin> joining_;
++    std::optional<PreparedAdmission> prepared_;
++    uint64_t preparedSerial_=0,preparedGeneration_=0;
++    bool preparedConfirmed_=false;
+     MembershipPhase phase_=MembershipPhase::Closed;
+     uint64_t before_=0,revision_=0,high_=0;
+ public:
+@@ -72,6 +83,6 @@
+         }
+         phase_=MembershipPhase::HostOnly;return true;
+     }
+-    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();}
++    void close()noexcept{phase_=MembershipPhase::Closed;joining_.reset();prepared_.reset();preparedConfirmed_=false;}
+ };
+ }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h
+@@ -132,7 +132,7 @@
+                clock.admissionPending()||clock.nativeOwnerClaimed||clock.peerOwnerClaimed_||!clock.departures.empty()||
+                expected.bound!=active->bound||expected.frame!=clock.tick()||expected.frame!=w->tick()||
+                expected.revision!=w->rev()||expected.high!=w->highWater()||expected.revision>=ProjectionIdMax||
+-               expected.high>=ProjectionCapsuleMax||retired.generation>=ProjectionIdMax||
++               expected.high>=ProjectionCapsuleMax||std::max(retired.generation,m.preparedGeneration_)>=ProjectionIdMax||
+                !actualPlayer||actualPlayer==host.player||actualPlayer>ProjectionIdMax||
+                a.key!=Key{host.capsule.epoch,expected.high+1}||!w->bindingValid(host.capsule)||w->valid(retired.capsule)||
+                !topology::bounded(a.position)||!topology::bounded(a.velocity)||
+@@ -141,21 +141,79 @@
+             auto local=runtime.captureHostOnlyLocal(std::move(registry),host,retired.capsule);
+             if(!local||!npSeedFits(*local,2)||local->frame!=expected.frame||local->revision!=expected.revision||
+                local->high!=expected.high||local->nativeOrigin!=clock.origin()||!clearField(expected.bound,a))return {};
+-            Participant fresh{actualPlayer,retired.generation+1,a.key,a.radius,a.halfHeight,a.mass};
++            Participant fresh{actualPlayer,std::max(retired.generation,m.preparedGeneration_)+1,a.key,a.radius,a.halfHeight,a.mass};
+             if(!projectAdmission({host.player,host.generation,host.capsule},{fresh.player,fresh.generation,fresh.capsule},
+                                  ActorAdmissionStage::Dormant))return {};
+             return fresh;
+         }catch(...){return {};}
+     }
+-    // Called only at the completed native boundary by a future authenticated
+-    // owner with actual matching identity/shape. No UE caller is opened.
+-    // The local host receipt and canonical clearance are rechecked now.
++    // A trusted owner calls this after verified actual possession. No
++    // member, native body, input, clock or high-water mutation. HostOnly
++    // keeps its ordinary local receipt and actual simulation while waiting.
++    static std::optional<PreparedAdmission> reserveAttached(Membership& m,const JointRuntime& runtime,
++            const Coordinator& clock,topology::Registry registry,const JoinExpectation& expected,
++            uint64_t actualPlayer,const PawnAdmission& a,Clock::time_point now=Clock::now()){
++        if(m.prepared_||m.preparedSerial_>=ProjectionIdMax)return {};
++        auto fresh=prepareAttachedIdentity(m,runtime,clock,std::move(registry),expected,actualPlayer,a);
++        if(!fresh)return {};
++        m.prepared_=PreparedAdmission{*fresh,expected.bound,++m.preparedSerial_,expected.revision,expected.high,now+JoinBudget};
++        m.preparedConfirmed_=false;
++        return m.prepared_;
++    }
++    // Canonical FIELD snapshot only, no pair topology/NP5 receipt. The
++    // caller must use an authenticated channel independently bound to pin.
++    static std::optional<std::vector<uint8_t>> preparedField(const Membership& m,const JointRuntime& runtime,
++            const Coordinator& clock,uint64_t serial,Clock::time_point now=Clock::now()){
++        const auto* w=runtime.authorityWorld();auto b=runtime.bundle();
++        if(m.phase_!=MembershipPhase::HostOnly||!m.prepared_||!w||!b||!runtime.ownsClock(clock)||
++           !runtime.interactive()||!clock.healthy()||clock.admissionPending()||
++           serial!=m.prepared_->serial||now>=m.prepared_->deadline||
++           b->bound!=m.prepared_->bound||w->rev()!=m.prepared_->revision||
++           w->highWater()!=m.prepared_->high||w->valid(m.prepared_->participant.capsule))return {};
++        return f::a2::J3FieldCodec::encode(b->bound,f::a2::j3wire::Kind::Snapshot);
++    }
++    // ACK must be mapped by the trusted owner to its stored exact PC/PS/pawn,
++    // not to IDs supplied by an untrusted client. Only field PREPARED, not
++    // the final CAS/display or NP-ready ACK. No admission here.
++    static bool confirmPrepared(Membership& m,const RemovalIdentity& owner,uint64_t serial,
++            const j::ActivationId& activation,Clock::time_point now=Clock::now()){
++        if(m.phase_!=MembershipPhase::HostOnly||!m.prepared_||m.preparedConfirmed_||
++           now>=m.prepared_->deadline||serial!=m.prepared_->serial||!m.prepared_->bound||
++           !(activation==m.prepared_->bound->id))return false;
++        const auto& p=m.prepared_->participant;
++        if(owner.player!=p.player||owner.generation!=p.generation||owner.capsule!=p.capsule)return false;
++        m.preparedConfirmed_=true;return true;
++    }
++    static bool cancelPrepared(Membership& m,uint64_t serial)noexcept{
++        if(m.phase_!=MembershipPhase::HostOnly||!m.prepared_||serial!=m.prepared_->serial)return false;
++        m.preparedGeneration_=std::max(m.preparedGeneration_,m.prepared_->participant.generation);
++        m.prepared_.reset();m.preparedConfirmed_=false;return true;
++    }
++    static bool expirePrepared(Membership& m,Clock::time_point now=Clock::now())noexcept{
++        return m.prepared_&&now>=m.prepared_->deadline&&cancelPrepared(m,m.prepared_->serial);
++    }
++    // The old immediate path is now gated by the exact PREPARED reservation.
++    // The owner must independently re-observe actual possession and shape,
++    // at a fresh completed native boundary (host frame may have advanced).
+     static JoinResult admitAttachedBoundary(Membership& m,JointRuntime& runtime,Coordinator& clock,
+             topology::Registry registry,const JoinExpectation& expected,const Participant& actual,
+             const PawnAdmission& a,std::vector<Event>& events,Clock::time_point now=Clock::now()){
++        if(!m.prepared_||!m.preparedConfirmed_||m.phase_!=MembershipPhase::HostOnly)return JoinResult::Rejected;
++        const auto pin=*m.prepared_;
++        if(now>=pin.deadline||pin.bound!=expected.bound||pin.revision!=expected.revision||pin.high!=expected.high||
++           pin.participant.player!=actual.player||pin.participant.generation!=actual.generation||
++           pin.participant.capsule!=actual.capsule||pin.participant.radius!=actual.radius||
++           pin.participant.half!=actual.half||pin.participant.mass!=actual.mass){
++            cancelPrepared(m,pin.serial);return JoinResult::Rejected;
++        }
+         auto fresh=prepareAttachedIdentity(m,runtime,clock,std::move(registry),expected,actual.player,a);
+         if(!fresh||fresh->generation!=actual.generation||fresh->capsule!=actual.capsule||
+-           fresh->radius!=actual.radius||fresh->half!=actual.half||fresh->mass!=actual.mass)return JoinResult::Rejected;
++           fresh->radius!=actual.radius||fresh->half!=actual.half||fresh->mass!=actual.mass){
++            cancelPrepared(m,pin.serial);return JoinResult::Rejected;
++        }
++        // Consume once before any native mutation. No second admission on
++        // repeated ACK, native rejection or expired reservation.
++        cancelPrepared(m,pin.serial);
+         const auto* w=runtime.authorityWorld();
+         auto poison=[&](){m.close();runtime.stop();return JoinResult::Poisoned;};
+         try{
+@@ -165,7 +223,7 @@
+             if(!w->bindingValid(a.key)||w->valid(m.remote_.capsule)||w->tick()!=expected.frame||
+                w->rev()!=expected.revision+1||w->highWater()!=a.key.id||runtime.bundle()->bound!=expected.bound||
+                !clock.admissionPending(a.key))return poison();
+-            m.joining_=Membership::PendingJoin{*fresh,expected.bound,expected.frame,w->rev(),w->highWater(),0,0,0,now+JoinBudget};
++            m.joining_=Membership::PendingJoin{*fresh,expected.bound,expected.frame,w->rev(),w->highWater(),0,0,0,pin.deadline};
+             m.phase_=MembershipPhase::Joining;return JoinResult::Admitted;
+         }catch(...){return poison();}
+     }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+@@ -20,12 +20,14 @@
+     uint64_t serial_=0,viewportSerial_=0;
+     Clock::time_point deadline_{};
+     std::optional<viewport::Receipt> display_;
+-    bool closed_=false,waitingDisplay_=false,allowMock_=false,requireNP_=false;
++    bool closed_=false,waitingDisplay_=false,allowMock_=false,requireNP_=false,fieldPrepared_=false;
++    std::optional<Clock::time_point> preparedLimit_;
+     NPResumeBarrier resume_;
+     void discard()noexcept{
+         if(token_)renderer_->discard(*token_);
+         token_.reset();if(field_)field_->discard();
+         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
++        fieldPrepared_=false;preparedLimit_.reset();
+     }
+     void close()noexcept{
+         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
+@@ -70,8 +72,56 @@
+     // Terminal membership owner only: abandon staged work, never rollback a
+     // committed field. Existing ordinary v3 suspend/recovery stays unchanged.
+     void closeMembership()noexcept{close();}
++    // Initial Attached field preparation, before native member admission.
++    // Reuse the SAME field owner/render token; no ClientDomain replacement,
++    // synthetic physics ReadySet, CAS, gameplay root or NP authorization.
++    j::Code prepareAttachedField(VerifiedLease v,const j::ActivationId& expected,Clock::time_point limit){
++        const auto now=Clock::now();
++        if(!healthy()||busy()||field_||closure_||allowMock_||!requireNP_||
++           active_->profile()!=wire::Profile::Attached||limit<=now||limit-now>std::chrono::seconds(30)||
++           !v||v->kind()!=f::a2::j3wire::Kind::Snapshot||!v->bound()||!(v->bound()->id==expected))return j::Code::Invalid;
++        try{
++            auto next=GeometryClosure::deriveVerified(v->bound());
++            if(!next)return j::Code::Invalid;
++            field_=ReplicaOwner::create(v,false);
++            if(!field_)return j::Code::Invalid;
++            auto c=field_->stage(v);
++            if(c!=j::Code::Ok){field_.reset();return c;}
++            auto render=renderer_->stageReplica(v,field_->expectedLocal());
++            if(render.code!=j::Code::Ok||!render.token){
++                if(render.token)renderer_->discard(*render.token);
++                field_->discard();field_.reset();return render.code==j::Code::Ok?j::Code::Invalid:render.code;
++            }
++            token_=std::move(render.token);stagedClosure_=std::move(next);verified_=std::move(v);
++            fieldPrepared_=true;preparedLimit_=limit;deadline_=std::min(limit,now+std::chrono::seconds(10));
++            return j::Code::Pending;
++        }catch(...){discard();field_.reset();return j::Code::Invalid;}
++    }
++    // Only staged native renderer resources and verified terrain version.
++    // This is NOT a committed/displayed field or final install ACK.
++    bool preparedFieldReady(const j::ActivationId& expected){
++        if(!healthy()||!fieldPrepared_||!preparedLimit_||Clock::now()>=*preparedLimit_||
++           Clock::now()>=deadline_||!verified_||!token_||!field_||!stagedClosure_||
++           field_->committedRoot()||field_->stagedBound()!=stagedClosure_->bound()||
++           !(verified_->bound()->id==expected)||npAuthorized())return false;
++        return renderer_->pollReady(*token_).code==j::Code::Ok;
++    }
+     j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
+         if(!healthy())return j::Code::Poisoned;
++        if(fieldPrepared_){
++            // After actual native admission: exact same verified field
++            // lease and genuine FULL pair packet. Never fabricate one.
++            if(v!=verified_||!v||!v->bound()||!preparedFieldReady(v->bound()->id))return j::Code::Stale;
++            try{
++                if(topologyBytes.empty()||topologyBytes.size()>wire::FixedAttachedMax)return j::Code::Invalid;
++                auto p=wire::decode(topologyBytes,wire::Profile::Attached);
++                if(!p||!active_->admits(*p,roster,*stagedClosure_))return j::Code::Stale;
++                auto replacement=active_->prepareCutover(topologyBytes,roster,stagedClosure_,FieldInstall::Snapshot);
++                if(!replacement)return j::Code::Stale;
++                receipt_.assign(topologyBytes.begin(),topologyBytes.end());
++                prepared_=std::move(replacement);fieldPrepared_=false;return j::Code::Pending;
++            }catch(...){close();return j::Code::Poisoned;}
++        }
+         if(busy())return j::Code::Busy;
+         if(active_->profile()==wire::Profile::Attached){
+             try{
+@@ -126,6 +176,10 @@
+                 return j::Code::Pending;
+             }
+             if(!verified_)return retire;
++            if(fieldPrepared_){
++                if(Clock::now()>=deadline_){discard();field_.reset();return j::Code::Cancelled;}
++                return j::Code::Pending; // no pair authority -> no CAS
++            }
+             if(Clock::now()>=deadline_){discard();if(!field_->committedRoot())field_.reset();return j::Code::Cancelled;}
+             auto ready=renderer_->pollReady(*token_);
+             if(ready==j::Code::Pending||ready==j::Code::NotReady)return j::Code::Pending;
+@@ -155,6 +209,7 @@
+             token_.reset();prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+             if(!published){close();return j::Code::Poisoned;}
+             waitingDisplay_=true;deadline_=Clock::now()+std::chrono::seconds(15);
++            if(preparedLimit_)deadline_=std::min(deadline_,*preparedLimit_);
+             return j::Code::Pending;
+         }catch(...){close();return j::Code::Poisoned;}
+     }
