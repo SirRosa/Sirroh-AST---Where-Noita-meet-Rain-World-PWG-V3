@@ -1,0 +1,729 @@
+{
+  "task": "GP020-D13-CP04-NATIVE-RESET-04",
+  "status": "PASS_MP_SCOPED_RESTORED_SLOT_RELEASED",
+  "sourceManifest": "807128aea42a8a0b8adb08ea4abff59767099617",
+  "sourcePatch": "2c7abf12e38513ccbb098499a8deca23f2641fd5",
+  "buildResult": "e73ae38bc7a59c8de8d2fa1e9d8027bed8f9b17f",
+  "dllSHA256": "69a9e9a7188ed2db8fc7b2ffb5c68c1457435d66234f7ef688f930694455d901",
+  "runnerCommit": "bb01800f68f415ae55e19a8b2b86112096dff56c",
+  "supervisorCommit": "cf4c5d59999edc29ac91f094e187c577bb83da45",
+  "testerCloseFinding": "e5408e0ab22cb0067829c4f690c235858334c7c3",
+  "run": "20261204-D13-CP04-NativeReset04",
+  "root": "D:/PWGT/D13-CP04-NATIVE-RESET-04/",
+  "supervisorPID": 24096,
+  "supervisorExit": 0,
+  "runnerPID": 14408,
+  "runnerExit": 0,
+  "preprobeExit": 0,
+  "admitted": "2026-12-04T09:27:50.258374+01:00",
+  "runtimeStarted": "2026-12-04T09:28:30.886092+01:00",
+  "noBuild": true,
+  "scope": {
+    "reset": "PASS",
+    "H03": "NOT_RUN",
+    "ordinaryLogout": "NOT_RUN",
+    "lateJoin": "NOT_RUN",
+    "rig": "NOT_RUN",
+    "fullStage": "NOT_ACCEPTED",
+    "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+    "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+    "candidatePins": 156
+  },
+  "pins": {
+    "build": "e73ae38bc7a59c8de8d2fa1e9d8027bed8f9b17f",
+    "files": {
+      "candidate.json": "462cf49a0ef55bd38aec5440af03d370e904eb442b0fc594cce728aa9eea0bb1",
+      "core.py": "e784f2685acb1e5ed9b76d83e629eb6ed7d0f8644ebb186cfc2cd1df9560ef2a",
+      "preprobe_f2.py": "1745a5af388bdeeb5f2360c8c7773bbe9ac1c8f5eb60d7b7f933fdf3254d3907",
+      "probe_f2.py": "5f46ae0f99a9872922901fd2623a9f4390d211eac50038e3004a6d2d656dc0dc",
+      "production-before.json": "4b9b250dea4ed3855ce1892d9e43fb1601d516da79fa75a8ab88887bde5eb395",
+      "reset_probe.py": "9a722e655da0b239e6d634dd3d2f4b81c2fd826896bc72f39f2a60f85138d71a",
+      "win.py": "2dae8f325a9f3c87db3c148ba1363377915e7230b6ad66e308c533961b384d2e"
+    },
+    "runner": "da5f763556b9cea639e492bdd63f127f7a1db041aaf96f308ba10e755b7da599",
+    "dll": "69a9e9a7188ed2db8fc7b2ffb5c68c1457435d66234f7ef688f930694455d901",
+    "modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "asset": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+    "stage": 98,
+    "priorRollback": "5d9bc2b2430b67c5737d753fbc80f9dc75296c385f53de66a451c9eda04e70bf",
+    "source": "D13 CP04 combined native build CP05; exact 156 runtime pins; CP17 reset-only protocol and single close",
+    "traceSuppression": {
+      "switch": "-notraceserver",
+      "engineCoreSHA256": "699c363afb106fef627df463f93c861fd4d618b22a2be9a9161efa680e66d4ca",
+      "engineSourceSHA256": "2b22138854ce293b9ada5065da500f17b814cbfc1a5b9ece09701a5de337501a",
+      "CP25": "observed UnrealTraceServer startup blocker, prevention before first attempt"
+    }
+  },
+  "hashes": {
+    "packagePins": "a98f42ca0ec0e8b37ac720ca4592074e7e8b6dc0109d352ad2486dde83ad4a8f",
+    "extract": "15c26b5cdf791556bce97433676c4425f7856c6e27709f8e228169720d1b0e03",
+    "transaction": "287d50314e9ad35c5dd469446d5f496c9df2a064a97f3ec7eba8093e95681104",
+    "runtimeStdout": "8669b4501a92c0833ba5765047f676e2e663cf9f1444bb899494b26bf9504c6f",
+    "preprobeStdout": "35bc252272c18ebd23c25fb6f2f5c5d1c23abe9826ffcb1081a400f06d91477c"
+  },
+  "transaction": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T09:31:33.741905+01:00",
+    "verdict": "PASS_MP_SCOPED",
+    "failure": null,
+    "preprobeExit": 0,
+    "runtimeExit": 0,
+    "source": 99,
+    "dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "protected": 20,
+    "saves": 2,
+    "processes": 0,
+    "evidenceSHA256": "8c504ff3ade6c67edbba03055d13cfe65486a129e8c096bd1df5916fe397dcb5",
+    "evidenceBytes": 2080925,
+    "evidenceFiles": 38,
+    "rawLogSHA256": {
+      "GP-010-B/roles/client/1/stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "GP-010-B/roles/client/1/UE.log": "26d4eca4b60f81b4920810ab80ae37235c903d44df04f8eeb8cfbe7ee7bd70b9",
+      "GP-010-B/roles/client/1/Saved/Crashes/UECC-Windows-DD6026D446B4CA2D8B0F78A6FEE6FAD3_0000/UE.log": "08a33cdb4732823cfac17176c707944721f44ef7a34f3e4963668f5981f02a5e",
+      "GP-010-B/roles/host/1/stdout.log": "9bb80dd5eb22a7dd9fe9294a44eb2ac048b991a1807d3d1f0236bc8362ccd0e5",
+      "GP-010-B/roles/host/1/UE.log": "c8dca0add7628649b969937a86adfdb24f6f894fda2e09eb5b20b3afbf1a820b",
+      "GP-010-F/preprobes/client-1/stdout.log": "d9c9bca6d3ee8e313b1d06947b1ed8b2d4a865d6371174893892759860c6a74f",
+      "GP-010-F/preprobes/client-1/UE.log": "11ef92c42054e8b818eebe6076005bb3ceb9b57336b215246392479acbcebb76",
+      "GP-010-F/preprobes/host-1/stdout.log": "13e8d1ab79aff72b28ee9fe1035a3e9789a1f7b9bd7976e1782b960a82e0b328",
+      "GP-010-F/preprobes/host-1/UE.log": "1d1735811dee6ab2ad29ebd59c82f8aed2cae7b6f34f322e7072825544879b51"
+    },
+    "ownedRunRemoved": true,
+    "rollbackManifestSHA256": "dc0bfc54c5f85fc7c505e1348214ef1b0d9f0fe00c6a196217858e09eeba5902",
+    "free": 119048105984
+  },
+  "rawEvidence": {
+    "summary": {
+      "mode": "mp",
+      "commit": "e73ae38bc7a59c8de8d2fa1e9d8027bed8f9b17f",
+      "build": "69a9e9a7188ed2db8fc7b2ffb5c68c1457435d66234f7ef688f930694455d901",
+      "results": [
+        {
+          "label": "R07_PACKED_TX1",
+          "pass_": true,
+          "raw": 394508,
+          "packed": 9539,
+          "parts": 1,
+          "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6",
+          "serial": 1,
+          "elapsed_s": 2.452999999994063,
+          "scope": "actual pack/unpack, content and ACK; application payload not wire bytes; no encode-only timer"
+        },
+        {
+          "label": "H01_NP5_ARCHIVE",
+          "pass_": true,
+          "matched": [
+            [
+              0,
+              1,
+              116,
+              1,
+              2,
+              1286,
+              694,
+              1
+            ],
+            [
+              1,
+              1,
+              116,
+              1,
+              2,
+              1286,
+              694,
+              1
+            ]
+          ],
+          "host_saves": 3,
+          "client_loads": 3,
+          "scope": "matching actual save/load and AP receipt; complete alignment separately required"
+        },
+        {
+          "label": "H01_AGREEMENT_ALIGN",
+          "pass_": true,
+          "ready": [
+            "257",
+            "1"
+          ],
+          "agreement": [
+            "1",
+            "257"
+          ],
+          "finalized": [
+            "53",
+            "1"
+          ],
+          "serial": "1",
+          "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6",
+          "host_player": 256,
+          "client_player": 257,
+          "host_clock": {
+            "epoch": 1,
+            "seed_frame": 136,
+            "own_id": 1,
+            "native_frame": 5686,
+            "view_frame": 5686,
+            "pending_local_frame": 5686,
+            "server_frame_offset": 0,
+            "confirmed_local_frame": -1,
+            "step_ms": 16,
+            "step_real_ms": 16.666667938232422
+          },
+          "client_clock": {
+            "epoch": 1,
+            "seed_frame": 146,
+            "own_id": 2,
+            "native_frame": 5709,
+            "view_frame": 5709,
+            "pending_local_frame": 361,
+            "server_frame_offset": 5348,
+            "confirmed_local_frame": 318,
+            "step_ms": 16,
+            "step_real_ms": 16.666667938232422
+          },
+          "elapsed_s": 2.5939999999973224,
+          "scope": "native negotiation and matching role/clock evidence; neutral prepublication/NP5 first seed separately reviewed"
+        },
+        {
+          "label": "RESET_NATIVE_RELEASE",
+          "pass_": true,
+          "old_epoch": 1,
+          "new_epoch": 2,
+          "reset_id": "BD62BA5C43652A9718BB96930A2DF341",
+          "first_native": 6141,
+          "field_digest": "e6cea626a0b5d0846c537fd4a0ee5bc70d4fb828a01df2c9bdf6d12b192f189b",
+          "old_pair": [
+            {
+              "observer": "host",
+              "native": 256,
+              "role": 3,
+              "generation": 2,
+              "own": 1,
+              "epoch": 1,
+              "seed_frame": 274,
+              "position": {
+                "x": -440,
+                "y": 0,
+                "z": 115.9931869506836
+              }
+            },
+            {
+              "observer": "host",
+              "native": 257,
+              "role": 3,
+              "generation": 2,
+              "own": 2,
+              "epoch": 1,
+              "seed_frame": 274,
+              "position": {
+                "x": -239.99998474121094,
+                "y": 0,
+                "z": 115.9931869506836
+              }
+            },
+            {
+              "observer": "client",
+              "native": 256,
+              "role": 1,
+              "generation": 2,
+              "own": 1,
+              "epoch": 1,
+              "seed_frame": 230,
+              "position": {
+                "x": -440,
+                "y": 0,
+                "z": 115.99000000000001
+              }
+            },
+            {
+              "observer": "client",
+              "native": 257,
+              "role": 2,
+              "generation": 2,
+              "own": 2,
+              "epoch": 1,
+              "seed_frame": 278,
+              "position": {
+                "x": -239.99998474121094,
+                "y": 0,
+                "z": 115.99317932128906
+              }
+            }
+          ],
+          "new_pair": [
+            {
+              "observer": "host",
+              "native": 256,
+              "role": 3,
+              "generation": 3,
+              "own": 1,
+              "epoch": 2,
+              "seed_frame": 14,
+              "position": {
+                "x": -440,
+                "y": 0,
+                "z": 115.99445343017578
+              }
+            },
+            {
+              "observer": "host",
+              "native": 257,
+              "role": 3,
+              "generation": 3,
+              "own": 2,
+              "epoch": 2,
+              "seed_frame": 14,
+              "position": {
+                "x": -239.99998474121094,
+                "y": 0,
+                "z": 115.99445343017578
+              }
+            },
+            {
+              "observer": "client",
+              "native": 256,
+              "role": 1,
+              "generation": 3,
+              "own": 1,
+              "epoch": 2,
+              "seed_frame": 1,
+              "position": {
+                "x": -440,
+                "y": 0,
+                "z": 125.83
+              }
+            },
+            {
+              "observer": "client",
+              "native": 257,
+              "role": 2,
+              "generation": 3,
+              "own": 2,
+              "epoch": 2,
+              "seed_frame": 30,
+              "position": {
+                "x": -239.99998474121094,
+                "y": 0,
+                "z": 115.9931869506836
+              }
+            }
+          ]
+        },
+        {
+          "label": "RESET_NATIVE_MOTION_host",
+          "pass_": true,
+          "local_cm": 14.17193603515625,
+          "authority_cm": 14.17193603515625,
+          "drive_observed": true,
+          "player": 256,
+          "generation": 3
+        },
+        {
+          "label": "RESET_NATIVE_MOTION_client",
+          "pass_": true,
+          "local_cm": 23.885696411132812,
+          "authority_cm": 5.0044097900390625,
+          "drive_observed": true,
+          "player": 257,
+          "generation": 3
+        },
+        {
+          "label": "RESET_MP_SCOPED",
+          "pass_": true,
+          "reset_id": "BD62BA5C43652A9718BB96930A2DF341",
+          "old_epoch": 1,
+          "new_epoch": 2,
+          "host_pid": 25656,
+          "client_pid": 5156,
+          "scope": "native reset and bilateral movement; no late join or H04 claim"
+        }
+      ],
+      "closed": [
+        {
+          "role": "host",
+          "attempt": 1,
+          "pid": 25656,
+          "exit": 0,
+          "held": [],
+          "ready_remains": false,
+          "c_ready_remains": false,
+          "role_saves": [],
+          "persistence": false
+        },
+        {
+          "role": "client",
+          "attempt": 1,
+          "pid": 5156,
+          "exit": 0,
+          "held": [],
+          "ready_remains": false,
+          "c_ready_remains": false,
+          "role_saves": [],
+          "persistence": false
+        }
+      ],
+      "production_saves_match": true,
+      "protected_files": 156,
+      "failure": null
+    },
+    "keys": [
+      {
+        "kind": "background_native_key",
+        "utc": 1796373072.2818978,
+        "key": "F9",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796373077.4241014,
+        "key": "F7",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796373086.3062506,
+        "key": "D",
+        "foreground_unchanged": true
+      },
+      {
+        "kind": "background_native_key",
+        "utc": 1796373087.3980129,
+        "key": "D",
+        "foreground_unchanged": true
+      }
+    ],
+    "closes": [
+      {
+        "kind": "CLOSE_REQUEST",
+        "utc": 1796373087.8861256,
+        "role": "client",
+        "pid": 5156,
+        "hwnd": 13238910,
+        "return_": true,
+        "count": 1
+      },
+      {
+        "kind": "CLOSE_REQUEST",
+        "utc": 1796373087.8881278,
+        "role": "host",
+        "pid": 25656,
+        "hwnd": 20580234,
+        "return_": true,
+        "count": 1
+      },
+      {
+        "kind": "CLOSE_EXIT_OBSERVED",
+        "utc": 1796373091.2432907,
+        "role": "client",
+        "pid": 5156,
+        "hwnd": 13238910,
+        "window_destroyed": true,
+        "exit": 0
+      },
+      {
+        "kind": "CLOSE_EXIT_OBSERVED",
+        "utc": 1796373091.3263102,
+        "role": "host",
+        "pid": 25656,
+        "hwnd": 20580234,
+        "window_destroyed": true,
+        "exit": 0
+      }
+    ],
+    "markers": {
+      "host": [
+        {
+          "line": 4583,
+          "text": "[2026.12.04-08.31.17:302][463]LogGP020C: Display: J3_RESET_PILOT_USED epoch=1"
+        },
+        {
+          "line": 4586,
+          "text": "[2026.12.04-08.31.17:302][463]LogGP020C: Display: GP020D32_RESET_SEAL epoch=1 app_frame=291 players=2 confirmed_events=0"
+        },
+        {
+          "line": 4587,
+          "text": "[2026.12.04-08.31.17:302][463]LogGP020C: Display: J3_RESET_AWAIT_OLD_ACK epoch=1 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 4588,
+          "text": "[2026.12.04-08.31.17:302][463]LogGP020C: Display: J3_RESET_PILOT_STARTED epoch=1 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 4599,
+          "text": "[2026.12.04-08.31.17:354][466]LogGP020C: Display: J3_RESET_OLD_ACK epoch=1 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 4621,
+          "text": "[2026.12.04-08.31.19:451][466]LogGP020C: Display: J3_RESET_NEW_FIXTURE_READY epoch=2 seed=847 id=BD62BA5C43652A9718BB96930A2DF341 players=2"
+        },
+        {
+          "line": 4662,
+          "text": "[2026.12.04-08.31.19:531][470]LogGP020C: Display: J3_RESET_BOOTSTRAP epoch=2 native=5877 frame=1 neutral=2"
+        },
+        {
+          "line": 4798,
+          "text": "[2026.12.04-08.31.21:922][703]LogGP020C: Display: J3_RESET_SNAPSHOT_INSTALLED epoch=2 serial=1 tx=1 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 4799,
+          "text": "[2026.12.04-08.31.21:929][703]LogGP020C: Display: J3_RESET_RESUME_STAGED epoch=2 common=2 native=6141 origin=5877 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 4805,
+          "text": "[2026.12.04-08.31.21:976][706]LogGP020C: Display: J3_RESET_NATIVE_PAIR_OBSERVED epoch=2 publish=6021 observed=6022 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 4821,
+          "text": "[2026.12.04-08.31.22:014][709]LogGP020C: Display: J3_RESET_RESUME_AGREED epoch=2 common=2 native=6141 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 5077,
+          "text": "[2026.12.04-08.31.23:926][853]LogGP020C: Display: J3_RESET_AUTH_RELEASE epoch=2 native=6141 id=BD62BA5C43652A9718BB96930A2DF341"
+        }
+      ],
+      "client": [
+        {
+          "line": 3304,
+          "text": "[2026.12.04-08.31.17:336][811]LogGP020C: Display: J3_RESET_CLIENT_OLD_CLOSED epoch=1 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 3402,
+          "text": "[2026.12.04-08.31.21:989][ 31]LogGP020C: Display: J3_RESET_RESUME_WAIT_NATIVE_AP epoch=2 common=2 native=6141 id=BD62BA5C43652A9718BB96930A2DF341"
+        },
+        {
+          "line": 3817,
+          "text": "[2026.12.04-08.31.24:006][186]LogGP020C: Display: J3_RESET_AP_RELEASE epoch=2 native=6144 id=BD62BA5C43652A9718BB96930A2DF341"
+        }
+      ]
+    },
+    "ensures": {
+      "host": [],
+      "client": [
+        {
+          "line": 2449,
+          "text": "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] ",
+          "context": [
+            "[2026.12.04-08.31.05:067][192]LogStats: FPlatformStackWalk::StackWalkAndDump -  0.048 s",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: === Handled ensure: ===",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: ",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] ",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: ",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: Stack: ",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: [Callstack] 0x0000017e9fd70d03 UnrealEditor-Mover.dll!UnknownFunction []",
+            "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: [Callstack] 0x0000017e6ac41640 UnrealEditor-NetworkPrediction.dll!UnknownFunction []"
+          ]
+        }
+      ]
+    },
+    "shutdown": {
+      "host": [
+        {
+          "line": 6693,
+          "text": "[2026.12.04-08.31.27:970][908]LogSlate: Window 'AST_V1_18 (64-bit Development PCD3D_SM6) ' being destroyed"
+        },
+        {
+          "line": 6698,
+          "text": "[2026.12.04-08.31.27:995][908]LogEngine: All Windows Closed"
+        },
+        {
+          "line": 6699,
+          "text": "[2026.12.04-08.31.27:995][908]LogWindows: FPlatformMisc::RequestExit(0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 6700,
+          "text": "[2026.12.04-08.31.27:995][908]LogWindows: FPlatformMisc::RequestExitWithStatus(0, 0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 6701,
+          "text": "[2026.12.04-08.31.27:995][908]LogCore: Engine exit requested (reason: Win RequestExit)"
+        },
+        {
+          "line": 6702,
+          "text": "[2026.12.04-08.31.27:996][909]LogCore: Engine exit requested (reason: EngineExit() was called; note: exit was already requested)"
+        }
+      ],
+      "client": [
+        {
+          "line": 4602,
+          "text": "[2026.12.04-08.31.27:903][486]LogSlate: Window 'AST_V1_18 (64-bit Development PCD3D_SM6) ' being destroyed"
+        },
+        {
+          "line": 4605,
+          "text": "[2026.12.04-08.31.27:917][486]LogEngine: All Windows Closed"
+        },
+        {
+          "line": 4606,
+          "text": "[2026.12.04-08.31.27:917][486]LogWindows: FPlatformMisc::RequestExit(0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 4607,
+          "text": "[2026.12.04-08.31.27:917][486]LogWindows: FPlatformMisc::RequestExitWithStatus(0, 0, UGameEngine::Tick.ViewportClosed)"
+        },
+        {
+          "line": 4608,
+          "text": "[2026.12.04-08.31.27:917][486]LogCore: Engine exit requested (reason: Win RequestExit)"
+        },
+        {
+          "line": 4609,
+          "text": "[2026.12.04-08.31.27:917][487]LogCore: Engine exit requested (reason: EngineExit() was called; note: exit was already requested)"
+        }
+      ]
+    },
+    "traces": {
+      "GP-010-B/roles/client/1/NPNet.utrace": {
+        "bytes": 1300779,
+        "sha256": "1d97aad6156613f100238b47b278344d04f76b4a046623b47afbde1f4f27f9ea"
+      },
+      "GP-010-B/roles/host/1/NPNet.utrace": {
+        "bytes": 4903446,
+        "sha256": "1cbd53a88a2af910bc1fdcf646f92ba2478f500a0effaf69f5e12bb468c94e0d"
+      }
+    },
+    "crashLogs": {
+      "GP-010-B/roles/client/1/Saved/Crashes/UECC-Windows-DD6026D446B4CA2D8B0F78A6FEE6FAD3_0000/UE.log": [
+        {
+          "line": 2449,
+          "text": "[2026.12.04-08.31.05:067][192]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+        }
+      ]
+    },
+    "startup": {
+      "host": [
+        {
+          "line": 1962,
+          "text": "[2026.12.04-08.29.13:458][  0]LogLoad: Game class is 'PWGv3SandboxGameMode'"
+        },
+        {
+          "line": 1992,
+          "text": "[2026.12.04-08.29.19:494][  0]LogTemp: Combat rig preparation BP_SirrohCharacter_C_0: 3043.6 ms (ready=1)"
+        },
+        {
+          "line": 1997,
+          "text": "[2026.12.04-08.29.19:505][  0]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+        },
+        {
+          "line": 2021,
+          "text": "[2026.12.04-08.29.35:133][  0]LogNet: UNetDriver::TickDispatch: Very long time between ticks. DeltaTime: 0.00, Realtime: 21.67. IpNetDriver_0"
+        },
+        {
+          "line": 2460,
+          "text": "[2026.12.04-08.30.55:862][913]LogTemp: Combat rig preparation BP_SirrohCharacter_C_1: 705.1 ms (ready=1)"
+        },
+        {
+          "line": 2500,
+          "text": "[2026.12.04-08.31.08:496][133]LogTemp: Combat rig preparation BP_SirrohCharacter_C_2: 679.8 ms (ready=1)"
+        },
+        {
+          "line": 2510,
+          "text": "[2026.12.04-08.31.09:521][133]LogTemp: Combat rig preparation BP_SirrohCharacter_C_3: 631.7 ms (ready=1)"
+        },
+        {
+          "line": 4602,
+          "text": "[2026.12.04-08.31.18:365][466]LogTemp: Combat rig preparation BP_SirrohCharacter_C_4: 647.7 ms (ready=1)"
+        },
+        {
+          "line": 4612,
+          "text": "[2026.12.04-08.31.19:444][466]LogTemp: Combat rig preparation BP_SirrohCharacter_C_5: 702.2 ms (ready=1)"
+        }
+      ],
+      "client": [
+        {
+          "line": 2000,
+          "text": "[2026.12.04-08.30.48:816][  0]LogNet: UNetDriver::TickDispatch: Very long time between ticks. DeltaTime: 0.00, Realtime: 21.51. IpNetDriver_0"
+        },
+        {
+          "line": 2418,
+          "text": "[2026.12.04-08.30.54:664][  3]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+        },
+        {
+          "line": 2434,
+          "text": "[2026.12.04-08.31.01:594][191]LogTemp: Combat rig preparation BP_SirrohCharacter_C_0: 5621.7 ms (ready=1)"
+        },
+        {
+          "line": 2436,
+          "text": "[2026.12.04-08.31.04:919][191]LogTemp: Combat rig preparation BP_SirrohCharacter_C_1: 3293.9 ms (ready=1)"
+        },
+        {
+          "line": 2441,
+          "text": "[2026.12.04-08.31.05:018][192]LogNet: UNetDriver::TickDispatch: Very long time between ticks. DeltaTime: 9.14, Realtime: 9.14. IpNetDriver_0"
+        },
+        {
+          "line": 2475,
+          "text": "[2026.12.04-08.31.10:545][410]LogTemp: Combat rig preparation BP_SirrohCharacter_C_2: 977.8 ms (ready=1)"
+        },
+        {
+          "line": 2484,
+          "text": "[2026.12.04-08.31.11:528][410]LogTemp: Combat rig preparation BP_SirrohCharacter_C_3: 940.3 ms (ready=1)"
+        },
+        {
+          "line": 3320,
+          "text": "[2026.12.04-08.31.20:414][993]LogTemp: Combat rig preparation BP_SirrohCharacter_C_4: 925.6 ms (ready=1)"
+        },
+        {
+          "line": 3329,
+          "text": "[2026.12.04-08.31.21:405][993]LogTemp: Combat rig preparation BP_SirrohCharacter_C_5: 947.5 ms (ready=1)"
+        }
+      ]
+    },
+    "stream": {
+      "count": 238,
+      "first": [
+        2,
+        6141,
+        2
+      ],
+      "last": [
+        239,
+        6378,
+        2
+      ],
+      "contiguous": true
+    },
+    "archiveEntries": [
+      "GP-010-B/roles/client/1/launch.json",
+      "GP-010-B/roles/client/1/NPNet.utrace",
+      "GP-010-B/roles/client/1/stdout.log",
+      "GP-010-B/roles/client/1/UE.log",
+      "GP-010-B/roles/client/1/bridge/state.json",
+      "GP-010-B/roles/client/1/Saved/Crashes/UECC-Windows-DD6026D446B4CA2D8B0F78A6FEE6FAD3_0000/UE.log",
+      "GP-010-B/roles/host/1/launch.json",
+      "GP-010-B/roles/host/1/NPNet.utrace",
+      "GP-010-B/roles/host/1/stdout.log",
+      "GP-010-B/roles/host/1/UE.log",
+      "GP-010-B/roles/host/1/bridge/state.json",
+      "GP-010-F/candidate.json",
+      "GP-010-F/production-before.json",
+      "GP-010-F/preprobes/client-1/launch.json",
+      "GP-010-F/preprobes/client-1/stdout.log",
+      "GP-010-F/preprobes/client-1/UE.log",
+      "GP-010-F/preprobes/client-1/verified.json",
+      "GP-010-F/preprobes/host-1/launch.json",
+      "GP-010-F/preprobes/host-1/stdout.log",
+      "GP-010-F/preprobes/host-1/UE.log",
+      "GP-010-F/preprobes/host-1/verified.json",
+      "GP-010-F/regression-mp-1/client-reset-writer-evidence.json",
+      "GP-010-F/regression-mp-1/events.jsonl",
+      "GP-010-F/regression-mp-1/H-aligned-pair.json",
+      "GP-010-F/regression-mp-1/H-archive-prealign.json",
+      "GP-010-F/regression-mp-1/H-client-preactive-ready.json",
+      "GP-010-F/regression-mp-1/H-client-preactive-writer.json",
+      "GP-010-F/regression-mp-1/H-host-preactive-ready.json",
+      "GP-010-F/regression-mp-1/H-host-preactive-writer.json",
+      "GP-010-F/regression-mp-1/H-preactive-pair.json",
+      "GP-010-F/regression-mp-1/host-reset-writer-evidence.json",
+      "GP-010-F/regression-mp-1/reset-motion-client.jsonl",
+      "GP-010-F/regression-mp-1/reset-motion-drive-host.json",
+      "GP-010-F/regression-mp-1/reset-motion-host.jsonl",
+      "GP-010-F/regression-mp-1/reset-observations.jsonl",
+      "GP-010-F/regression-mp-1/reset-postpair.json",
+      "GP-010-F/regression-mp-1/reset-preflight.json",
+      "GP-010-F/regression-mp-1/summary.json"
+    ]
+  },
+  "interpretation": {
+    "reset": "Old ACK/seal, new fixture/bootstrap, exact snapshot, pair publish 6021 observed 6022, agreed and authority release 6141, AP release 6144, 238 contiguous common ticks, both new gen3 pawns with actual authority and local motion.",
+    "startup": "Client handled interpolation ensure at raw line 2449 08:31:05.067 UTC, prior to F7 08:31:17.302, retained crash copy and trace. No exact instance/capacity inference. P3 owns startup correction; this candidate not crash-free.",
+    "close": "Exactly one accepted WM_CLOSE per unique owned HWND; both observed destroyed, normal engine exit status0 and process exit0, no SceneViewport.IsValid ensure in either complete native log. This is scoped single-trial evidence, not proof of universal cause elimination.",
+    "restoration": "99 source/asset inputs, 20 protected, 2 saves, baseline DLL restored, owned run removed from project, zero related processes in fresh census. Retained raw evidence and trace archive verified; disposable-run is D13-owned and may be cleaned after review, no foreign deletion.",
+    "limitations": "No new C++ edit, no repeat build, no H03/ordinary disconnect claim from simultaneous close. H4/RIG/P3 startup work still outstanding. Independent Tester acceptance pending."
+  }
+}
