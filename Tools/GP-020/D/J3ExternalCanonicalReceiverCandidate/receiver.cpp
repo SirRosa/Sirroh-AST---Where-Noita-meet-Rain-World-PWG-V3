@@ -269,6 +269,24 @@ Witness readSlot(uint8_t* V,unsigned Index,uint32_t PID,const Args& A,const w::I
         Geo.fieldEpoch==W.Channel[1]&&Seed.epoch==W.Channel[2]&&Seed.ownPlayer==W.Channel[3]&&Geo.transaction==TX&&
         std::any_of(Seed.members.begin(),Seed.members.end(),[&](const auto& M){return M.player==W.Channel[3]&&M.generation==W.Channel[4];}),
         "actual_cutover_identity");
+    // DEC032: bind the independently decoded cutover to the verified field
+    // lease, not merely the header, transfer hash or a self-consistent seed.
+    const auto& AID=B->id;
+    const auto& CID=AID.content;
+    const d32::wire::GeometryStamp Expected{CID.request.world,CID.request.fieldEpoch,CID.nextTx,
+        CID.job,AID.activationTick,CID.origin.chunk.x,CID.origin.chunk.z,CID.digest};
+    need(Geo==Expected,"cutover_field_geometry_stamp");
+    need(Seed.epoch==CID.request.domainEpoch&&Seed.geometryRevision==CID.geometryRevision&&
+        Seed.originId==CID.origin.revision,"cutover_field_seed_identity");
+    // Closure contract: nativeOutputFrame = nativeOrigin + activationTick - 1.
+    // The capture may occur later. Guard signs/zero and native range before
+    // unsigned conversion/subtraction; no overflow-prone sum.
+    constexpr uint64_t MaxNative=uint64_t(std::numeric_limits<int32_t>::max());
+    need(AID.activationTick>0&&AID.activationTick<=Seed.frame&&
+        Seed.nativeOrigin>=0&&AID.nativeOutputFrame>=0,"cutover_field_frame_domain");
+    const auto NativeOrigin=uint64_t(Seed.nativeOrigin),NativeOutput=uint64_t(AID.nativeOutputFrame);
+    need(NativeOrigin<=NativeOutput&&NativeOutput<=MaxNative&&
+        NativeOutput-NativeOrigin==AID.activationTick-1,"cutover_field_native_activation");
     return W;
 }
 void verifyMIN(const Witness& A,const Witness& B,const w::Identity& I){

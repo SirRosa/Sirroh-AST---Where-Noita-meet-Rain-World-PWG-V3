@@ -459,11 +459,27 @@
   "qualification": "NOT_ADMITTED",
   "receiver": {
     "path": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/receiver.cpp",
-    "blob": "50164e8083872c413b392a2dddac76f05a71e0b2",
+    "blob": "05837505adf0e983d972fc441fdb5292d0a5b36e",
     "includes": "exact generated R07 public/private roots; MappingABI.h local",
     "fieldCodecBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597",
     "topologyCodecBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
-    "build": null
+    "build": null,
+    "crossBindingRevision": {
+      "decision": "f5a08ff7652894571eafab3fe82722337bb3097f",
+      "baseCheckpoint": "8026e48b299f4e43abfe0b6ea45e1018423b0ff4",
+      "preimage": "50164e8083872c413b392a2dddac76f05a71e0b2",
+      "postimage": "05837505adf0e983d972fc441fdb5292d0a5b36e",
+      "patchFile": "Tools/GP-020/D/J3ExternalCanonicalReceiverCandidate/CP126-receiver-DEC032.patch",
+      "contract": {
+        "clientClosure": "93e4d41b9242f07f21c6a206d9012855f46fd866",
+        "topologyWire": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+        "seed": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138",
+        "fieldCodec": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+        "activationTypes": "085b842ca8afb7b21d02111c5122e3bcc13d0e59"
+      },
+      "status": "STATIC_CROSS_BINDING_PREPARED_NOT_BUILT",
+      "negativeWitness": "static counterexample, not executed"
+    }
   },
   "checks": {
     "patchR07": {
@@ -478,6 +494,12 @@
     },
     "roundtripExact": true,
     "abiEmbeddedExact": true,
-    "actualExecution": "NOT_RUN"
+    "actualExecution": "NOT_RUN",
+    "receiverDEC032": {
+      "roundtripExact": true,
+      "added": 18,
+      "removed": 0,
+      "actualExecution": "NOT_RUN"
+    }
   }
 }
