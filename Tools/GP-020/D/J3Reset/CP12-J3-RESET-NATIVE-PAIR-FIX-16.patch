@@ -1,0 +1,50 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+index 57cc667f5ecbf5536ecdbb8d89e417648fc6794f..71b6b1a0814d62131063af7a6b7e072dd0812574 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -649,7 +649,7 @@ void APWGv3DynamicPlayground::AckJ3ResetInstalled(APWGv3SandboxController& PC,co
+         Offer.Admission.Epoch,Point.FirstCommonFrame,Point.FirstServerFrame,Point.SnapshotOrigin,*Id.ToString());
+ #endif
+ }
+-bool APWGv3DynamicPlayground::ResetResumeHostCurrent(const FPWGv3J3ResetResumePoint& Point)const{
++bool APWGv3DynamicPlayground::ResetResumeHostCurrent(const FPWGv3J3ResetResumePoint& Point,int32 ActiveNativeFrame)const{
+ #if PWGV3_WITH_BOX2D32
+     if(!IsInGameThread()||!HasAuthority()||!Point.Valid()||Point.ResetId!=J3ResetId||
+        int64(Point.Offer.Admission.Epoch)!=int64(ReadyEpoch)+1||FPlatformTime::Seconds()>=J3ResetDeadline||
+@@ -662,7 +662,13 @@ bool APWGv3DynamicPlayground::ResetResumeHostCurrent(const FPWGv3J3ResetResumePo
+     const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+     return Offer&&*Offer==Point.Offer&&NP&&NP->GetFixedTickState().Offset==0&&
+         FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f)&&
+-        NP->GetFixedTickState().GetNextTimeStep().Frame<=Point.FirstServerFrame;
++        // UE fixed tick increments PendingFrame before dispatching its services.
++        // Inside the priority clock callback, validate the actual current output
++        // frame. Outside it (RPC/pump/preflight), still require the NEXT frame.
++        (ActiveNativeFrame==INDEX_NONE
++            ? NP->GetFixedTickState().GetNextTimeStep().Frame<=Point.FirstServerFrame
++            : ActiveNativeFrame>=0&&NP->GetFixedTickState().PendingFrame==ActiveNativeFrame&&
++              ActiveNativeFrame<=Point.FirstServerFrame);
+ #else
+     return false;
+ #endif
+@@ -1199,7 +1205,7 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
+         if(HasAuthority()&&(J3ResetPhase==EJ3ResetPhase::ResumeProposed||J3ResetPhase==EJ3ResetPhase::ResumeAgreed||J3ResetPhase==EJ3ResetPhase::ResumeCommitted)){
+             const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+             try{
+-                if(!J3ResetResumePoint.IsSet()||!ResetResumeHostCurrent(J3ResetResumePoint.GetValue())||!NP||StepMs!=16||
++                if(!J3ResetResumePoint.IsSet()||!ResetResumeHostCurrent(J3ResetResumePoint.GetValue(),NativeFrame)||!NP||StepMs!=16||
+                    NP->GetFixedTickState().PendingFrame!=NativeFrame||!Physics||!Physics->CheckResetPublication(NativeFrame)){
+                     FailJ3Reset(TEXT("native_pair_incomplete"));return;
+                 }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+index cb36769efeeeb02fc0c4662d9b6c13ee8add046f..b03a9515c559672292a6ed1c4ca958bae87c668b 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -148,7 +148,7 @@ private:
+     void AckJ3ResetReady(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id);
+     void AckJ3ResetPart(APWGv3SandboxController& PC,const FGuid& Id,int32 Epoch,int64 Serial,uint16 Index);
+     void AckJ3ResetInstalled(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id,int64 Serial,int64 Tx,const TArray<uint8>& Field,const TArray<uint8>& Receipt);
+-    bool ResetResumeHostCurrent(const FPWGv3J3ResetResumePoint& Point)const;
++    bool ResetResumeHostCurrent(const FPWGv3J3ResetResumePoint& Point,int32 ActiveNativeFrame=INDEX_NONE)const;
+     bool ResetResumeClientCurrent(const FPWGv3J3ResetResumePoint& Point,int32& LastServerFrame)const;
+     void PrepareJ3ResetResume(APWGv3SandboxController& PC,const FPWGv3J3ResetResumePoint& Point);
+     void AckJ3ResetResumePrepared(APWGv3SandboxController& PC,const FPWGv3J3ResetResumePoint& Point);
