@@ -1,0 +1,59 @@
+{
+  "status": "EXACT_CP46_ONE_FILE_APPLY_REVERSE_PASS",
+  "parent": "79dec1ac3133245a3296eefbe4470d9044ad1b9c",
+  "stageProofSHA256": "423a352b4dfd01203d5035a9b986083c9099bc07b7998c841ecfb7f969c08657",
+  "stageUnchanged": true,
+  "stageFiles": 111,
+  "sourceResultSHA256": "07a158ad54f4eab970f136f257fdc33ffba2b81b462a03303e4d484b64c3f37f",
+  "sourceLogSHA256": "b27373d1f7edafcf7b40621f8e8cd8398643002e14fdb8fa676807aeb8afd232",
+  "rawLine": 2519,
+  "raw": "[2026.12.04-12.55.04:830][ 84]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=117 app_frame=1 bone=hand_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=0.126 Y=-2.750 Z=-4.750 raw_max=X=14.626 Y=2.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-6.9695665861570433,5.0322639605300452;-2.7863178205398071,-8.0798525577585281;4.74594736825577,-6.4674414798925568;6.9695665861569296,-5.0322639605300594;2.7863178205396935,8.0798525577585139;-4.7459473682558837,6.4674414798925426} radius_cm=0.27500000596046448 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap=",
+  "selected": [
+    0,
+    1,
+    3,
+    4
+  ],
+  "radiusCm": "0.27500000596046448",
+  "frame": "COM-relative world-XZ at captured zero angle; explicitly authored fixed variant, not dynamic reduction",
+  "flag": "PWGv3RigHandLQuad49",
+  "scope": "existing disabled-owner probe only; exact hand_l bone/body9/shape0/bare Box/count6/radius",
+  "file": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "preimage": {
+    "sha256": "d3ae538bcc59113551bc936e016e499da42139e6670833662d0cebd1a7d9d7e7",
+    "gitBlob": "1879381008c9de557bfb61a019250adbd01f7538",
+    "bytes": 97709
+  },
+  "postimage": {
+    "sha256": "742b241a533e9855ff038473f2b0907d190da4e899382f795dc28594ef83e09c",
+    "gitBlob": "6f82ad53753d20c186134ab160bc84d9847a6ceb",
+    "bytes": 99053
+  },
+  "patch": {
+    "sha256": "d5e7156c801382b7677ac3a9a0e3226eb02bfb922d0c686b9a54d4a7afc18fc7",
+    "gitBlob": "cd7ac6131c8981d45d4a193037bbcc7a4ac09fa9",
+    "bytes": 3174
+  },
+  "helper": {
+    "sha256": "9bcd735e078ed0045617e0e509cf0f210402f1cf62cb06c4cf344738e55ac7a3",
+    "gitBlob": "b8b44c022ac2e430bd7fc6befbd0ab5cbb7d2910",
+    "bytes": 848
+  },
+  "bodyProbe": {
+    "sha256": "955518c56abdb7d692d2787141340855cf72c00b90ade0b769f133a6c0289474",
+    "gitBlob": "c6ae1abbe1d181bd129c62d86dbfbb77d965df5c",
+    "bytes": 246
+  },
+  "add": 21,
+  "delete": 0,
+  "checks": {
+    "apply": true,
+    "reverse": true,
+    "originalOwnerGuardUnchanged": true,
+    "strictPolicyUnchanged": true,
+    "originalDescriptorUnchanged": true,
+    "PTUnchanged": true,
+    "removeInsertionsRecoversExactPreimage": true
+  },
+  "initialApplyLimitation": "git core.autocrlf=true converted all line endings; normalized exact postimage; fresh isolated check with command-local core.autocrlf=false passed exact bytes, no global changes"
+}
