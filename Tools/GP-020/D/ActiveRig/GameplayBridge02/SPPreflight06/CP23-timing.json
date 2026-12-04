@@ -1,0 +1,63 @@
+{
+  "map_load": {
+    "utc": "2026-12-04T08:14:18.369402+01:00",
+    "elapsed": 39.484,
+    "line": "[2026.12.04-07.14.18:210][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player"
+  },
+  "game_mode": {
+    "utc": "2026-12-04T08:14:18.541446+01:00",
+    "elapsed": 39.656,
+    "line": "[2026.12.04-07.14.18:383][  0]LogLoad: Game class is 'PWGv3SandboxGameMode'"
+  },
+  "physical_probe": {
+    "utc": "2026-12-04T08:14:19.777955+01:00",
+    "elapsed": 40.89,
+    "line": "[2026.12.04-07.14.19:580][  0]LogPWGv3Sandbox: Display: PWGv3_PHYSICAL_PROBE ok=1 bytes=2157 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261204-RIG-SP10-6ac214b5/GP-010-B/roles/standalone/1/Saved/SaveGames/PWGv3CProbe_AB4628B44E3134C8B15105BE42C561C3.sav"
+  },
+  "gate_open": {
+    "utc": "2026-12-04T08:14:19.778954+01:00",
+    "elapsed": 40.906,
+    "line": "[2026.12.04-07.14.19:608][  0]LogPWGv3Sandbox: Display: PWGv3_GATE_OPEN saved=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261204-RIG-SP10-6ac214b5/GP-010-B/roles/standalone/1/Saved map=L_PWGv3_Sandbox pawn=BP_SirrohCharacter_C"
+  },
+  "possess": {
+    "utc": "2026-12-04T08:14:19.779955+01:00",
+    "elapsed": 40.906,
+    "line": "[2026.12.04-07.14.19:652][  0]LogPWGv3Sandbox: Display: PWGv3_POSSESS pawn=BP_SirrohCharacter_C_0 authority=1"
+  },
+  "world_ready": {
+    "utc": "2026-12-04T08:14:24.256849+01:00",
+    "elapsed": 45.375,
+    "line": "[2026.12.04-07.14.24:156][  0]LogPWGv3Sandbox: Display: PWGv3_WORLD_READY legacy_actor_count=0 persistence=awaiting_D2"
+  },
+  "map_complete": {
+    "utc": "2026-12-04T08:14:24.257849+01:00",
+    "elapsed": 45.375,
+    "line": "[2026.12.04-07.14.24:156][  0]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+  },
+  "first_fresh_state": {
+    "utc": "2026-12-04T08:14:40.360444+01:00",
+    "elapsed": 61.484,
+    "stateUTC": "2026-12-04T07:14:40.309Z",
+    "phase": "pawn_changed",
+    "possessed": false,
+    "fixture": false
+  },
+  "native_c_ready": {
+    "utc": "2026-12-04T08:14:40.533488+01:00",
+    "elapsed": 61.656,
+    "line": "[2026.12.04-07.14.40:293][  1]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=94905F2C46715C210AE786813793A230 mode=Walking"
+  },
+  "d2_fixture": {
+    "utc": "2026-12-04T08:14:42.859774+01:00",
+    "elapsed": 63.984,
+    "line": "[2026.12.04-07.14.42:684][  1]LogPWGv3D2: Display: D2_INITIAL_FIXTURE status=0"
+  },
+  "c_ready_observed": {
+    "utc": "2026-12-04T08:14:43.037820+01:00",
+    "elapsed": 64.156
+  },
+  "full_observed": {
+    "utc": "2026-12-04T08:14:43.244873+01:00",
+    "elapsed": 64.359
+  }
+}
