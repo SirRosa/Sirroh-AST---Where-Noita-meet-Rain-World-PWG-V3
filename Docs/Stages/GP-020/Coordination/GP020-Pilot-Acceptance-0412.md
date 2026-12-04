@@ -13,3 +13,11 @@ Okno: 04.12 05:30 – 05.12 05:30 Europe/Warsaw. Obowiązuje [AGENTS.md §§28�
 | Wydajność i ochrona | Pomiar p95/p99, sieci/kosztu historii i ochrony/zwolnienia slotu na faktycznej przypiętej próbie. Badać zakres dotknięty zmianą, nie odtwarzać wszystkich starych przebiegów. | Tester 03 |
 
 Wielkość plików, liczba raportów i długość pracy nie stanowią dowodu dostawy. W podsumowaniu wskazać: co zaliczono i jak, co nie przeszło, najkrótszy następny test lub konkretny STOP z właścicielem. Porażka zamyka wykonanie danej próby, nie kryterium etapu. Nie powtarzać zamkniętych prób bez istotnej zmiany.
+
+## Najbliższe przekazanie stanowiska (§31)
+
+Stan 04.12, ok. 10:07 Europe/Warsaw. To plan, nie rezerwacja dla dwóch osób naraz. Nadzór sprawdza aktualny przydział oraz potwierdzone przywrócenie i pusty slot przed dopuszczeniem każdego startu.
+
+- **NEXT_WAIT — D13 (poprawka startu):** 69a9e9a7 z zaliczonym resetem, H03 i rozłączeniem + zweryfikowany zestaw źródeł P3 `10cc4d2c→f8a04e5c`. Jeden brak do startu: ostateczny checkpoint integracji D13 i potwierdzony przydział. Jedna zwykła kompilacja także modułu gry; po sukcesie właściwa mapa PWG, host + klient, istniejący sprawdzony scenariusz, sprawdzić rzeczywiste przygotowanie obu graczy, przerwę ticków i asercję NP:131 bez zmiany zegara, następnie normalny rollback. Stanowisko rzeczywiście zwolnione przez RIG o 09:59:14 w poprzedniej próbie.
+- **Kolejna przygotowana próba — RIG:** poprawka `ac599bfb`, użyć sprawdzonego scenariusza CP32 z nowym pinem i jedną F9; zweryfikować projekcję rzeczywistego kształtu i pierwszą granicę fizycznego przejęcia. Nie uznawać samego odczytu 23/22 za wstawanie. Uruchomienie dopiero po przywróceniu i zwolnieniu stanowiska przez D13 lub decyzji zmieniającej kolejność, z takim samym odwracalnym zakresem.
+- **Zmiana podejścia — dołączanie:** [niezależna diagnoza](https://chatgpt.com/c/6b0f9107-5768-83ed-ba86-2096e5b3041c?messageId=31a5df35-f01c-4697-b972-d179aa0b4427) i [źródłowa weryfikacja](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/commit/34cb382fc8dc435c5d7b32b7281ebaab667b5bcb) wykluczyły obecny publiczny interfejs natywnego DTLS jako źródło potwierdzenia tożsamości. Nie powtarzać audytu ani nie osłabiać zabezpieczenia. Oddzielić wybór zaufanego mechanizmu uwierzytelnienia od niezależnej implementacji dopuszczenia w H4.
