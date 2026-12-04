@@ -1,0 +1,138 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "beforeSHA256": "d86ad2130cd50c0c5eb085709ed37470e6cb88618ff3622eb1d6b52c2baffcec",
+  "beforeBlob": "5effc06be2e9f7a3f5c9f07d8942b773cb8f3f51",
+  "afterSHA256": "990667dc7e26b0c3ddef3b129d67eb91519354381b93f3c9176ee9c4ffabc38c",
+  "afterBlob": "436d5d89c0ada5c42d99c2bb0c26b7c58e52f0a5",
+  "patchSHA256": "874837befc8d123115149ab027fc7e7965dc72545f1ab2c29440ff91ebeeef35",
+  "patchBlob": "3278eafd43cd45eaaaba9be3efcf11e7f8dcd683",
+  "patchBytes": 5735,
+  "postimageBytes": 50547,
+  "runtimeWitness": {
+    "logSHA256": "3b2ac32700258b9a7e3602163a919bb927e298d1315a3d099399d569d640c34e",
+    "transactionSHA256": "6af54c5b69c20454862aa076f708b59965587e1673d53be579059428e31d2082",
+    "counts": {
+      "bodies": 23,
+      "joints": 22,
+      "shapes": 23
+    },
+    "types": [
+      {
+        "shapeType": "3",
+        "implicitType": "3",
+        "count": 19
+      },
+      {
+        "shapeType": "2",
+        "implicitType": "1",
+        "count": 2
+      },
+      {
+        "shapeType": "2",
+        "implicitType": "4",
+        "count": 2
+      }
+    ],
+    "filters": [
+      {
+        "fields": [
+          "1",
+          "1",
+          "1",
+          "1",
+          "5",
+          "fffffffffff6bee3",
+          "0000000000000000"
+        ],
+        "count": 23
+      }
+    ],
+    "hand_l": {
+      "line": 2494,
+      "text": "[2026.12.04-08.59.06:262][ 91]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=120 app_frame=1 bone=hand_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=0.126 Y=-2.750 Z=-4.750 raw_max=X=14.626 Y=2.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000"
+    },
+    "firstGap": "XZ_BODY_hand_l_SHAPE_0:XZ_UNSUPPORTED_NATIVE_LEAF_OR_SCALE"
+  },
+  "engineSources": {
+    "Experimental/Chaos/Public/Chaos/ImplicitObjectType.h": {
+      "sha256": "3cd11724cacc668ad87aeb67fa0e5f92a56f6ecb775fc08c504591a9c9574096",
+      "lines": {
+        "Box,": [
+          14
+        ],
+        "Capsule,": [
+          16,
+          29,
+          32
+        ],
+        "Transformed,": [
+          17
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Box.h": {
+      "sha256": "5fa969360a944490d679b169b7eedf4f044662cc573e96be90d674648d876050",
+      "lines": {
+        "Axis-aligned box collision geometry": [
+          18
+        ],
+        "GetMarginf()": [
+          58,
+          65,
+          76,
+          88,
+          448
+        ],
+        "SupportCore(const": [
+          378
+        ],
+        "return AABB.SupportCore(Direction, InMargin, OutSupportDelta, VertexIndex);": [
+          380
+        ]
+      }
+    },
+    "Experimental/ChaosCore/Public/Chaos/AABB.h": {
+      "sha256": "0d3727176e95a5c4ab4084eb8153f6220b7e36e8821230e42d0fe649a1dd2d17",
+      "lines": {
+        "Support vertex in the specified direction": [
+          321
+        ],
+        "ChosenPt[Axis] = MMin[Axis] + InMargin;": [
+          330
+        ],
+        "ChosenPt[Axis] = MMax[Axis] - InMargin;": [
+          335
+        ]
+      }
+    },
+    "PhysicsCore/Private/ChaosEngineInterface.cpp": {
+      "sha256": "e8b8bc1197e0e35068e2d500b469b94c63b8ba6492dd251f873c5f96b1f8bace",
+      "lines": {
+        "GetInnerGeometryChecked<Chaos::TBox<Chaos::FReal, 3>>(Geom)": [
+          90
+        ],
+        "new Chaos::TBox<Chaos::FReal,3>": [
+          153
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/ImplicitObject.h": {
+      "sha256": "bcfe79a035459872c59ae1ff20699e0afe719ceb37c624a455680b476d218a6e",
+      "lines": {
+        "virtual FRealSingle GetMarginf() const": [
+          212
+        ],
+        "T_DERIVED::StaticType() == Type": [
+          167,
+          177,
+          187,
+          194
+        ]
+      }
+    }
+  },
+  "scope": "typed box core projection only; material, effective active pair and transfer still unresolved"
+}

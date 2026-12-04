@@ -1,0 +1,104 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index 5effc06be2e9f7a3f5c9f07d8942b773cb8f3f51..436d5d89c0ada5c42d99c2bb0c26b7c58e52f0a5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -24,6 +24,7 @@
+ #include "Chaos/ImplicitObject.h"
+ #include "Chaos/Sphere.h"
+ #include "Chaos/Capsule.h"
++#include "Chaos/Box.h"
+ #include "Chaos/ImplicitObjectTransformed.h"
+ #include "Chaos/ShapeInstance.h"
+ #include "Chaos/Collision/CollisionFilter.h"
+@@ -109,7 +110,7 @@
+ struct FXZShape{
+     int32 NativeIndex=INDEX_NONE,LeafType=INDEX_NONE;
+     TArray<FTransform> Wrappers; // outer -> inner, rigid only
+-    TArray<FVector2D> CoreCm; // exact projected point/segment core, relative to COM
++    TArray<FVector2D> CoreCm; // projected point/segment/CCW convex core, relative to COM
+     double RadiusCm=0;
+     Chaos::Filter::FShapeFilterData Filter;
+     bool bSimulation=false,bQuery=false,bProbe=false,bNativeSimEligible=false;
+@@ -149,6 +150,39 @@
+ inline FVector2D XZ(const FVector& V){return FVector2D(V.X,V.Z);}
+ inline bool Rigid(const FTransform& T){
+     return ValidTransform(T)&&T.GetScale3D().Equals(FVector::OneVector,0.0);
++}
++// Exact convex hull of projected native box core vertices. No invented
++// extents or radius; reject degenerate/numerically unresolved polygons.
++inline bool BoxCoreHull(TArray<FVector2D>& P){
++    if(P.Num()!=8)return false;
++    P.Sort([](const FVector2D& A,const FVector2D& B){return A.X<B.X||(A.X==B.X&&A.Y<B.Y);});
++    TArray<FVector2D> Unique;
++    for(const auto& V:P)if(Unique.IsEmpty()||Unique.Last()!=V)Unique.Add(V);
++    if(Unique.Num()<3)return false;
++    auto Cross=[](const FVector2D& A,const FVector2D& B,const FVector2D& C){
++        return (B.X-A.X)*(C.Y-A.Y)-(B.Y-A.Y)*(C.X-A.X);
++    };
++    TArray<FVector2D> Lower,Upper;
++    auto Push=[&](TArray<FVector2D>& H,const FVector2D& V){
++        while(H.Num()>=2){
++            const double Turn=Cross(H[H.Num()-2],H.Last(),V);
++            if(!FMath::IsFinite(Turn))return false;
++            if(Turn>0)break;
++            H.Pop(EAllowShrinking::No);
++        }
++        H.Add(V);return true;
++    };
++    for(const auto& V:Unique)if(!Push(Lower,V))return false;
++    for(int32 I=Unique.Num()-1;I>=0;--I)if(!Push(Upper,Unique[I]))return false;
++    if(Lower.Num()<2||Upper.Num()<2)return false;
++    Lower.Pop(EAllowShrinking::No);Upper.Pop(EAllowShrinking::No);
++    Lower.Append(Upper);
++    if(Lower.Num()<3||Lower.Num()>8)return false;
++    for(int32 I=0;I<Lower.Num();++I){
++        const double Turn=Cross(Lower[I],Lower[(I+1)%Lower.Num()],Lower[(I+2)%Lower.Num()]);
++        if(!FMath::IsFinite(Turn)||Turn<=0)return false;
++    }
++    P=MoveTemp(Lower);return true;
+ }
+ // Native geometry is already in actor-local space including wrappers.
+ // PhysicsInterface::GetLocalTransform returns the outer wrapper itself;
+@@ -178,13 +212,30 @@
+     Out.LeafType=int32(Leaf->GetType());
+     // Exact orthogonal projection of sphere / spherocylinder. Never use
+     // generic bounds as geometry, never flatten before applying 3D transforms.
+-    TArray<FVector> Points;
++    TArray<FVector> Points;bool bBox=false;
+     if(const auto* S=Leaf->GetObject<Chaos::FSphere>()){
+         Points.Add(FVector(S->GetCenterf()));Out.RadiusCm=S->GetRadiusf();
+     }else if(const auto* C=Leaf->GetObject<Chaos::FCapsule>()){
+         Points.Add(FVector(C->GetX1f()));Points.Add(FVector(C->GetX2f()));Out.RadiusCm=C->GetRadiusf();
++    }else if(const auto* B=Leaf->GetObject<Chaos::TBox<Chaos::FReal,3>>()){
++        // CP32 hand_l: actual Chaos Box, not a generic bounding box.
++        // TBox::SupportCore uses the actual inward margin on each face.
++        // Orthogonal projection commutes with the spherical margin:
++        // hull of projected core corners, swept by the native margin.
++        bBox=true;Out.RadiusCm=B->GetMarginf();
++        const FVector Min(B->Min()),Max(B->Max());
++        if(!Finite(Min)||!Finite(Max)||!FMath::IsFinite(Out.RadiusCm)||Out.RadiusCm<0||
++           Max.X-Min.X<=2*Out.RadiusCm||Max.Y-Min.Y<=2*Out.RadiusCm||Max.Z-Min.Z<=2*Out.RadiusCm)
++            return Fail(TEXT("XZ_INVALID_OR_DEGENERATE_BOX_CORE"));
++        for(int32 X=-1;X<=1;X+=2)for(int32 Y=-1;Y<=1;Y+=2)for(int32 Z=-1;Z<=1;Z+=2){
++            int32 Vertex=INDEX_NONE;
++            const auto Point=B->SupportCore(Chaos::FVec3(X,Y,Z),Out.RadiusCm,nullptr,Vertex);
++            if(Vertex<0||Vertex>=8)return Fail(TEXT("XZ_BOX_CORE_VERTEX"));
++            Points.Add(FVector(Point));
++        }
+     }else return Fail(TEXT("XZ_UNSUPPORTED_NATIVE_LEAF_OR_SCALE"));
+-    if(!FMath::IsFinite(Out.RadiusCm)||Out.RadiusCm<=0)return Fail(TEXT("XZ_INVALID_NATIVE_RADIUS"));
++    if(!FMath::IsFinite(Out.RadiusCm)||Out.RadiusCm<0||(!bBox&&Out.RadiusCm==0))
++        return Fail(TEXT("XZ_INVALID_NATIVE_RADIUS"));
+     for(FVector P:Points){
+         if(!Finite(P))return Fail(TEXT("XZ_INVALID_NATIVE_POINT"));
+         for(int32 I=Out.Wrappers.Num()-1;I>=0;--I)P=Out.Wrappers[I].TransformPositionNoScale(P);
+@@ -193,7 +244,8 @@
+         Out.CoreCm.Add(XZ(P));
+     }
+     // A projected capsule parallel to Y is exactly a disk, not a box.
+-    if(Out.CoreCm.Num()==2&&Out.CoreCm[0]==Out.CoreCm[1])Out.CoreCm.SetNum(1);
++    if(bBox){if(!BoxCoreHull(Out.CoreCm))return Fail(TEXT("XZ_BOX_PROJECTED_CORE_DEGENERATE"));}
++    else if(Out.CoreCm.Num()==2&&Out.CoreCm[0]==Out.CoreCm[1])Out.CoreCm.SetNum(1);
+     Out.bNativeSimEligible=Chaos::DoCollide(Leaf->GetType(),Shape.Shape);
+     return true;
+ }

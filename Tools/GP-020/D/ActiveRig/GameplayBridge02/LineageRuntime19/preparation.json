@@ -1,0 +1,11 @@
+{
+  "stageFiles": 98,
+  "stageManifestSHA256": "de4c5fb4f6d65d2ce4c71293c5342e0e8f8b0173370599e849277c37a49b9104",
+  "scriptSHA256": "788d03c5e9b1642849c8af55ea756ccf6217902e87eb1c56a751b24c61b9bd39",
+  "sourceCommit": "a8b9f13a79f5ef446588fa0bae20c8d8d79ef951",
+  "patchSHA256": "47a962f00672eb309c73cb6f376743d2e66cffded74c9acdaabea3fc1e21e5cd",
+  "changed": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": "d86ad2130cd50c0c5eb085709ed37470e6cb88618ff3622eb1d6b52c2baffcec"
+  },
+  "unchangedNestedFunctions": 37
+}
