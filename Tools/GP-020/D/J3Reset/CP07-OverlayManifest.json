@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "scope": "J3 Attached reset only; no public reset admission; static cumulative overlay, not build-ready reset",
+  "status": "PARTIAL_IMPLEMENTED",
+  "sourceCommit": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+  "manifestCommit": "e4df8f70ea06096c6329311570992b9a964e1e53",
+  "codeCommit": "694932b28d97b58943174fb63668640dae0572e3",
+  "basePackage": {
+    "artifactId": 15737821299,
+    "sha256": "3a4881d0aac5cf2320ec9904667a8902d7060b42acf5f7f04587a1f589e5c8e9",
+    "stageFiles": 83
+  },
+  "apply": [
+    "Start from an isolated copy with CP116 Stage exact payload (verify original source-pins.json and manifest.json).",
+    "Ensure the two SandboxPanel files match the pinned source-tree preimages in this manifest. They are outside CP116 Stage.",
+    "Apply each patch separately in ascending order from the project root using git apply --check then git apply; verify actual git hash-object for all pre/postimages, stop on any mismatch.",
+    "Do not overwrite the diagnostic artifact; no live project or queue mutation. This overlay is pinned for a later ordinary build, not a build request."
+  ],
+  "patches": [
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-01.patch",
+      "gitBlob": "b2aab16824cae9409c73e649751b707efa36cdfe"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-02.patch",
+      "gitBlob": "457ab24f345c4bb48e4c8df1f4c2634b49da9306"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-03.patch",
+      "gitBlob": "e63f75593cd25ddc4d849c5e9a3163ef7c42f1b0"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-04.patch",
+      "gitBlob": "2d3ca5a410e66ca3d6f1e26769b7576699fad4fe"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-05.patch",
+      "gitBlob": "c10b59fda4408cd1c4b08c83f0e5f9736cd4a43a"
+    },
+    {
+      "path": "Tools/GP-020/D/J3Reset/CP116-J3-RESET-06.patch",
+      "gitBlob": "2777d143eef168c133fedb19e7f5070bc14536fb",
+      "sha256": "3d7681865389e611cc5a1055f92fb1c896bc387dd9b5385ce7a88beb7c095501"
+    }
+  ],
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h": {
+      "preimage": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "origin": "CP116 Stage",
+      "postimage": "f385835a0310db3c9fc4414618bb06765a86d395"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "preimage": "389000ac002297f897bce5de261ce8400d047b9c",
+      "origin": "CP116 Stage",
+      "postimage": "005ca57dbd78cc895e87858dd8199f6c9b69844a"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h": {
+      "preimage": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "origin": "CP116 Stage",
+      "postimage": "938710cdd7c5229d10724685926cf0cc857519dd"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+      "preimage": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "origin": "CP116 Stage",
+      "postimage": "9a4b8a6312be636556f217d55e27736e8cf5179d"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "preimage": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+      "origin": "CP116 Stage",
+      "postimage": "20cb346d121e81cf4d0b964b453184318c62fe1e"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "preimage": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "origin": "CP116 Stage",
+      "postimage": "97a50c633a88b0387c130268bf7080940340e05b"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "preimage": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "origin": "CP116 Stage",
+      "postimage": "4f6709c5885d27e1577172a1d191ca398a0943ea"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+      "preimage": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "origin": "CP116 Stage",
+      "postimage": "4bd596294662abcc884421d99b1ac7c6435165fc"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp": {
+      "preimage": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "origin": "CP116 Stage",
+      "postimage": "491f967686017af258ae34d010036bd35fe14a09"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "preimage": "bee83e62c26e880edd2c178dd344b2e1a94d33d9",
+      "origin": "CP116 Stage",
+      "postimage": "b8d10f171640800d15b159323e6252842c25878f"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp": {
+      "preimage": "a978ca43e5d0598780c46ad3634709ecd3f22103",
+      "origin": "pinned CP116 source tree (not Stage)",
+      "postimage": "963858768754e35b1c71fafa738221e03f227371"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h": {
+      "preimage": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "origin": "pinned CP116 source tree (not Stage)",
+      "postimage": "0da665683ea92c5208b239ca91f22752e6a8edc2"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "preimage": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de",
+      "origin": "CP116 Stage",
+      "postimage": "42c585f1ed6ca0c474cdfd1e6d35e43d60519974"
+    }
+  },
+  "staticEvidence": {
+    "cp116StagePreimages": "83/83",
+    "changedStageFiles": 11,
+    "unchangedStageFiles": 72,
+    "additionalSourceFiles": 2,
+    "sourcePrePost": "two F source preimages independently fetched and exact hunk replacements rehashed",
+    "cp06": "git apply --check, apply, full-index diff byte comparison, reverse --check, reverse, clean baseline",
+    "build": "NOT_RUN",
+    "runtime": "NOT_RUN",
+    "cp07": "83/83 full Stage hash chain (11 changed, 72 unchanged); git apply --check --index, apply --index, exact full-index diff byte comparison, reverse --check --index, reverse --index, clean preimage; reapplied for postimage check"
+  },
+  "decision": {
+    "point": "logical common frame 2; proposed physical NP output frame = actual host next frame +120; one echo, minimum lead 30 frames; client range 30..240",
+    "publicReset": "CLOSED",
+    "remaining": "First missing seam: atomic native Mover NP publication of both exact frozen authority states (full pose and NP5 receipt); CP07 stores an all-or-nothing internal seed pair but does not publish to either NP instance. AP must observe the exact receipt and pose in its actual non-resimulated StartState before its single ACK. Only after that, a one-shot agreed physical-to-logical continuation can be wired into StepDomain/Resolve/Predict; never change firstNative or release on proposal alone.",
+    "expiry": "FAIL_CLOSED on deadline/peer invalid or missed boundary; never extend via duplicate ACK; no solver advance/public admission."
+  }
+}
