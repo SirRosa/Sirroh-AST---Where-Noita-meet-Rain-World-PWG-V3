@@ -1,0 +1,99 @@
+{
+  "status": "LINK_DEPENDENCY_CONFIRMED_SOURCE_PATCH_READY_NATIVE_NOT_RUN",
+  "parentHead": "480ebe2d3bc950dc96c24bf123539e6aa98ac1be",
+  "baseCommits": [
+    "73c4598df7aeea07855150c30bf2580c3aee77c6",
+    "4a366e9d421941817c2863bd1cbdcb16eb47f514",
+    "704f4607741c9b783c8dc9847bafb46769bab08c"
+  ],
+  "cp34NativeResultSHA256": "b297decd40831ed32c348f81505f24a7d8d12a5536b28884b5f0c01cbe7939f2",
+  "patch": {
+    "name": "CP34-netcore-private-dependency.patch",
+    "gitBlob": "95eccc3892f9fa8f21c821160e677693b537fd86",
+    "sha256": "34740cf263f62ace773fbbc73abb390746cb6a52f7491e1bb6c7247d8393eb89",
+    "bytes": 912
+  },
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "preimage": {
+        "gitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+        "sha256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+        "bytes": 2329
+      },
+      "postimage": {
+        "gitBlob": "2a9a5ee4715ae237abd76a350f2886d30e9c578e",
+        "sha256": "353b12cc50fc7b178b1557dd6ea03fb2270ae0773a6851702fa2f715d2a5fe7f",
+        "bytes": 2340
+      },
+      "D13": {
+        "gitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+        "sha256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+        "bytes": 2329
+      },
+      "restoredProject": {
+        "gitBlob": "a133a9aa140a47325a3ec13a33b9846ef75549e0",
+        "sha256": "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1",
+        "bytes": 1353
+      }
+    }
+  ],
+  "symbolEvidence": {
+    "cp34BuildCs": {
+      "gitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "sha256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+      "bytes": 2329
+    },
+    "restoredBuildCs": {
+      "gitBlob": "a133a9aa140a47325a3ec13a33b9846ef75549e0",
+      "sha256": "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1",
+      "bytes": 1353
+    },
+    "runtime": {
+      "gitBlob": "d43fa87c3a467cf9b51abfe12031d6e41720c6fd",
+      "sha256": "3b46a612da95c3a4c61bc81f99ff9cb538d1c10b6c15b1fe9f493b55a71d7868",
+      "bytes": 225453
+    },
+    "libraries": [
+      {
+        "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\NetCore\\UnrealEditor-NetCore.lib",
+        "gitBlob": "be2345822436ccc1fb5daaf1e30347dcbd3d5bcd",
+        "sha256": "05d7723325d93fb758badf6b929f5b15e51caccba94954165293e34b1095be29",
+        "bytes": 138606,
+        "tool": "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\dumpbin.exe",
+        "exit": 0,
+        "matches": {
+          "__imp_??$StaticEnum@W4ENetCloseResult@@@@YAPEAVUEnum@@XZ": [
+            "75 __imp_??$StaticEnum@W4ENetCloseResult@@@@YAPEAVUEnum@@XZ"
+          ],
+          "__imp_?LexToString@@YAPEB_WW4ENetCloseResult@@@Z": [
+            "76 __imp_?LexToString@@YAPEB_WW4ENetCloseResult@@@Z"
+          ]
+        }
+      }
+    ],
+    "rsp": {
+      "path": "D:\\PWGT\\H4-LATEJOIN-POLLREADY-NATIVE-34\\WorkingTrees\\Plugins\\AST_PWGv3\\Intermediate\\Build\\Win64\\x64\\UnrealEditor\\Development\\AST_PWGv3\\UnrealEditor-AST_PWGv3.dll.rsp",
+      "gitBlob": "ba5ae93719ae82724830414de5ea1fc6b0b93ea8",
+      "sha256": "6765aba80d6b02317e98f79d11a25adc55c5e92e645899ba3a1a834fadcbbe32",
+      "bytes": 5160,
+      "engineLib": [
+        "\"../Intermediate/Build/Win64/x64/UnrealEditor/Development/Engine/UnrealEditor-Engine.lib\""
+      ],
+      "netCoreLib": []
+    }
+  },
+  "checks": {
+    "apply": true,
+    "exactPostimage": true,
+    "reverseCheck": true,
+    "actualRollback": true,
+    "exactPreimage": true,
+    "reapply": true,
+    "sourceFilesChanged": 1,
+    "CloseAndGuardsUnchanged": true,
+    "build": "NOT_RUN",
+    "runtime": "NOT_RUN"
+  },
+  "decision": "NetCore is private and limited to the existing Select32 dependency list. Both import symbols are present in actual installed UE Win64 Development NetCore import library; the exact CP34 linker response includes Engine but not NetCore. No changes to either Close call, guard, auth or engine. Do not apply to restored project baseline directly; apply to CP34 cumulative layer. Next slot belongs to RIG; integrator verifies actual link and then ordinary MP separately."
+}
