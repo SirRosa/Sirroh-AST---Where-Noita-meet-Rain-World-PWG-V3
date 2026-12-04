@@ -1,0 +1,1 @@
+exact_cyclic=6 different_geometry_or_identity_refused=16 flag_off_unchanged=2 zero_and_duplicate_refused=2 quad_unchanged=1
