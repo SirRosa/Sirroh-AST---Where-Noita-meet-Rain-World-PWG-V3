@@ -1,0 +1,12 @@
+{
+  "run": 47382501187,
+  "job": 145214037308,
+  "source": "9e68c126c22ba0a3b0003b6560841a7f5041ae61",
+  "scope": "Actual focused Box2D native filter graph, not UE lease/23/22 rerun",
+  "result": [
+    "2026-12-04T17:01:52.7577293Z exact portable source/fixture pins PASS 11",
+    "2026-12-04T17:01:55.5044435Z -- Verified upstream: 178495ba35695aefe9c321e569d2277f06db3b90",
+    "2026-12-04T17:02:04.4927344Z [100%] Built target cp58",
+    "2026-12-04T17:02:04.5181125Z old_pairs=3/3 terrain_only_native=PASS rig_prop_contact=0 exact_filter_snapshot_rollback=PASS exact_filter_recovery=PASS negative_keys=4/4 restricted_mask=PASS direct=PASS group=PASS"
+  ]
+}
