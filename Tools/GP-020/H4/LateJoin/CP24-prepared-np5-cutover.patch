@@ -1,0 +1,461 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+@@ -350,6 +350,16 @@
+             return out;
+         }catch(...){return {};}
+     }
++    // PREPARED has no previous pair. Build in an independent unopened
++    // value owner so a rejected candidate cannot alter even our gate.
++    std::unique_ptr<ClientDomain> prepareDetachedInitial(std::span<const uint8_t> data,const Roster& roster,
++            const std::shared_ptr<const GeometryClosure>& target)const{
++        if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Attached)return {};
++        try{
++            ClientDomain temporary(recipient_,attached_,profile_,profile_);
++            return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
++        }catch(...){return {};}
++    }
+     // Only the coordinator calls after the actual local CAS and exact render
+     // observation. No allocation, no physics advance, no artificial witness.
+     bool openCutover(const Roster& roster,const InstalledField& installed){
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+@@ -24,13 +24,16 @@
+     std::optional<Clock::time_point> preparedLimit_;
+     std::unique_ptr<World> preparedTerrain_; // actual static geometry only; never stepped
+     bool fieldOnlyCommitted_=false,fieldOnlyPresented_=false;
++    // Separate frozen candidate; never the active gameplay owner while
++    // PREPARED. The field-only world and display remain untouched.
++    std::unique_ptr<ClientDomain> preparedPair_;
+     NPResumeBarrier resume_;
+     void discard()noexcept{
+         if(token_)renderer_->discard(*token_);
+         token_.reset();if(field_)field_->discard();
+         prepared_.reset();stagedClosure_.reset();verified_={};receipt_.clear();
+         fieldPrepared_=false;preparedLimit_.reset();preparedTerrain_.reset();
+-        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;
++        fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedPair_.reset();
+     }
+     void close()noexcept{
+         discard();closed_=true;waitingDisplay_=false;resume_.suspend();
+@@ -121,26 +124,53 @@
+             }));
+         }catch(...){return false;}
+     }
++    // Actual full Attached receipt, same verified field. Construct a
++    // frozen replacement using the unchanged descriptor/native reconstruction
++    // checks. No active pointer move, no openCutover, no NP watermark.
++    bool stagePreparedPair(VerifiedLease v,std::span<const uint8_t> bytes,const Roster& roster){
++        if(preparedPair_||!v||!v->bound()||!closure_||v->bound()!=closure_->bound()||
++           !preparedFieldPresented(v->bound()->id)||bytes.empty()||bytes.size()>wire::FixedAttachedMax)return false;
++        try{
++            auto p=wire::decode(bytes,wire::Profile::Attached);
++            if(!p||!active_->admits(*p,roster,*closure_))return false;
++            auto next=active_->prepareDetachedInitial(bytes,roster,closure_);
++            if(!next||next->ready()||!next->authority()||active_->authority()||npAuthorized())return false;
++            preparedPair_=std::move(next);return true;
++        }catch(...){return false;}
++    }
++    // Called only by the prepared owner's commit gate AFTER a separate
++    // server commit authorization and actual authoritative NP/native
++    // alignment observation. Recheck candidate and real boundary packet.
++    bool commitPreparedPair(std::span<const uint8_t> actual,const Roster& roster){
++        if(!preparedPair_||!closure_||!preparedFieldPresented(closure_->bound()->id))return false;
++        try{
++            const auto* staged=preparedPair_->authority();auto p=wire::decode(actual,wire::Profile::Attached);
++            if(!staged||!p||!preparedPair_->admits(*p,roster,*closure_)||
++               p->geometry!=staged->geometry||p->assembly!=staged->assembly||
++               p->seed.epoch!=staged->seed.epoch||p->seed.revision!=staged->seed.revision||
++               p->seed.high!=staged->seed.high||p->seed.nativeOrigin!=staged->seed.nativeOrigin||
++               p->seed.frame<staged->seed.frame)return false;
++            // Do not install an earlier frozen frame as the actual current
++            // authority. The ordinary receive/align path verifies real NP
++            // before any motion. Open only the candidate, then swap once.
++            auto barrier=resume_;auto local=installed();local.kind=FieldInstall::Snapshot;
++            if(!barrier.installed(closure_->bound()->id.content.nextTx,staged->seed.frame)||
++               !preparedPair_->openCutover(roster,local))return false;
++            // Validate/reconstruct the REAL current authority in the
++            // detached candidate BEFORE publishing. This also rejects
++            // conflicting bytes for the same frame and checks history IDs.
++            const auto outcome=preparedPair_->receive(actual,roster,local);
++            if(outcome==Receive::Rejected||outcome==Receive::WaitingGeometry||outcome==Receive::NeedSnapshot||
++               !preparedPair_->alignExact(actual,roster,local)){close();return false;}
++            active_.swap(preparedPair_);preparedPair_.reset();resume_=barrier;
++            preparedTerrain_.reset();fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedLimit_.reset();
++            return !npAuthorized(); // normal NP alignment remains required
++        }catch(...){return false;}
++    }
+     j::Code stage(VerifiedLease v,std::span<const uint8_t> topologyBytes,const Roster& roster){
+         if(!healthy())return j::Code::Poisoned;
+         if(fieldPrepared_)return j::Code::NotReady; // real field CAS/display first
+-        if(fieldOnlyCommitted_){
+-            // Later actual pair receipt, same committed lease. No second
+-            // field CAS; retain every existing descriptor/NP alignment gate.
+-            if(!v||!v->bound()||v->bound()!=closure_->bound()||
+-               !preparedFieldPresented(v->bound()->id)||topologyBytes.empty()||
+-               topologyBytes.size()>wire::FixedAttachedMax)return j::Code::Stale;
+-            try{
+-                auto p=wire::decode(topologyBytes,wire::Profile::Attached);
+-                if(!p||!active_->admits(*p,roster,*closure_))return j::Code::Stale;
+-                auto next=active_->prepareCutover(topologyBytes,roster,closure_,FieldInstall::Snapshot);
+-                if(!next||!next->openCutover(roster,installed())||
+-                   !resume_.installed(closure_->bound()->id.content.nextTx,p->seed.frame))return j::Code::Stale;
+-                active_=std::move(next);preparedTerrain_.reset();
+-                fieldOnlyCommitted_=false;fieldOnlyPresented_=false;preparedLimit_.reset();
+-                return j::Code::Pending; // still needs actual NP alignment
+-            }catch(...){close();return j::Code::Poisoned;}
+-        }
++        if(fieldOnlyCommitted_)return j::Code::NotReady; // explicit prepared-pair path only
+         if(busy())return j::Code::Busy;
+         if(active_->profile()==wire::Profile::Attached){
+             try{
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+@@ -22,6 +22,8 @@
+     const C::FixedProfile Contract;
+     C::FieldAssembler Assembly;
+     std::unique_ptr<C::PreparedFieldReceiver> PreparedField;
++    uint64_t PreparedPairFrame=0;
++    bool bPreparedPairCommit=false;
+     C::CutoverReceipt Cutover;
+     uint64_t PresentedSerial=0;
+     Clock::time_point DecodeFinished{},StageStarted{};
+@@ -38,7 +40,8 @@
+     bool bClosed=false,bSnapshot=true;
+     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
+     void Close()noexcept{
+-        bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();Recovery.close();Cutover.discard();
++        bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
++        Recovery.close();Cutover.discard();
+         if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
+         Verified={};Latest.clear();
+     }
+@@ -98,6 +101,46 @@
+     bool PreparedFieldPresented(const C::PreparedFieldPin& Expected){
+         return IsInGameThread()&&Healthy()&&PreparedField&&PreparedField->pin()==Expected&&PreparedField->verified()&&
+             Domain->preparedFieldPresented(Expected.activation)&&!Domain->npAuthorized();
++    }
++    bool StagePreparedPair(const C::PreparedFieldPin& Expected,uint64_t Frame,
++                           std::span<const uint8_t> Bytes,const C::Roster& Roster){
++        if(PreparedPairFrame||!Frame||!PreparedFieldPresented(Expected)||
++           Expected.revision>=uint64_t(MAX_int32)||Frame>uint64_t(MAX_int32))return false;
++        auto P=Contract.decode(Bytes,Roster);
++        if(!P||P->seed.frame!=Frame||P->seed.revision!=Expected.revision+1||
++           P->seed.high!=Expected.capsule||P->geometry.transaction!=Expected.id.transaction||
++           Frame<Expected.activation.activationTick||
++           !C::npSyntax(*P,{int32(P->seed.epoch),int32(Frame),int32(P->seed.revision),
++               int32(P->seed.geometryRevision),int32(P->seed.nativeOrigin),int32(Expected.capsule),true},Contract.profile())||
++           !Domain->stagePreparedPair(PreparedField->verified(),Bytes,Roster))return false;
++        PreparedPairFrame=Frame;return true;
++    }
++    // The existing owning server RPC must authorize the EXACT previously
++    // staged offer after its matching ACK and native commit. No part ACK.
++    bool PermitPreparedPairCommit(const C::PreparedFieldPin& Expected,uint64_t Frame){
++        if(bPreparedPairCommit||!PreparedPairFrame||Frame!=PreparedPairFrame||
++           !PreparedFieldPresented(Expected))return false;
++        bPreparedPairCommit=true;return true;
++    }
++    // Only the native Mover call site may invoke after actual NP envelope,
++    // pose, native frame and owner checks. Never called by transfer RPC.
++    bool CommitPreparedPair(const C::PreparedFieldPin& Expected,std::span<const uint8_t> Bytes,const C::Roster& Roster){
++        if(!bPreparedPairCommit||!PreparedPairFrame||!PreparedFieldPresented(Expected))return false;
++        auto P=Contract.decode(Bytes,Roster);
++        if(!P||P->seed.frame<PreparedPairFrame||P->seed.revision!=Expected.revision+1||
++           P->seed.high!=Expected.capsule)return false;
++        auto NextRecovery=Recovery;
++        // Transfer serial is per new full-pair channel, NOT reservation
++        // serial. CP14's actual fresh pair starts at serial 1.
++        if(!NextRecovery.start(1))return false;
++        try{
++            d32::wire::Bytes AuthorityBytes(Bytes.begin(),Bytes.end());
++            if(!Domain->commitPreparedPair(Bytes,Roster))return false;
++            Recovery=NextRecovery;Transfer=Channel;Transfer.serial=1;Transfer.transaction=Expected.id.transaction;
++            PresentedSerial=Transfer.serial;Latest=std::move(AuthorityBytes);LatestFrame=P->seed.frame;LatestTx=P->geometry.transaction;
++            PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;bSnapshot=false;
++            return true; // Domain is still NP-unauthorized until normal Align
++        }catch(...){Close();return false;}
+     }
+     const C::FixedProfile& ProfileContract()const noexcept{return Contract;}
+     void CloseMembership()noexcept{Close();}
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+@@ -163,3 +163,44 @@
+     }
+ };
+ template<> struct TStructOpsTypeTraits<FPWGv3J3PreparedContractOffer>:TStructOpsTypeTraitsBase2<FPWGv3J3PreparedContractOffer>{enum{WithNetSerializer=true,WithCopy=true};};
++
++// One immutable full paired receipt for a PREPARED reservation. No field
++// transfer repetition, no new seed encoding, no ordinary Cutover relaxation.
++USTRUCT()
++struct FPWGv3J3PreparedPairOffer
++{
++    GENERATED_BODY()
++    UPROPERTY() int64 Serial=0;
++    UPROPERTY() int32 Frame=0;
++    UPROPERTY() TArray<uint8> Receipt;
++    bool Valid()const{return Serial>0&&Frame>0&&Receipt.Num()>=180&&Receipt.Num()<=8192;}
++    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
++        bOutSuccess=false;
++        if(Ar.IsSaving()&&!Valid())return false;
++        uint32 Magic=Ar.IsSaving()?0x3150504au:0;uint8 Version=Ar.IsSaving()?1:0;
++        Ar<<Magic<<Version<<Serial<<Frame;
++        uint16 N=Ar.IsSaving()?uint16(Receipt.Num()):0;Ar<<N;
++        if(Ar.IsError()||Magic!=0x3150504au||Version!=1||Serial<=0||Frame<=0||N<180||N>8192){
++            Ar.SetError();return false;
++        }
++        if(Ar.IsLoading())Receipt.SetNumUninitialized(N);
++        Ar.Serialize(Receipt.GetData(),N);bOutSuccess=!Ar.IsError();return bOutSuccess;
++    }
++};
++template<> struct TStructOpsTypeTraits<FPWGv3J3PreparedPairOffer>:TStructOpsTypeTraitsBase2<FPWGv3J3PreparedPairOffer>{enum{WithNetSerializer=true,WithCopy=true};};
++
++// Fixed-size echo of the exact full packet bytes, not a proof of peer
++// identity, authorization, movement or cryptographic client attestation.
++USTRUCT()
++struct FPWGv3J3PreparedPairTag
++{
++    GENERATED_BODY()
++    UPROPERTY() int64 Serial=0;
++    UPROPERTY() int32 Frame=0;
++    UPROPERTY() FGuid DigestA;
++    UPROPERTY() FGuid DigestB;
++    bool Valid()const{return Serial>0&&Frame>0;}
++    bool operator==(const FPWGv3J3PreparedPairTag& Other)const{
++        return Serial==Other.Serial&&Frame==Other.Frame&&DigestA==Other.DigestA&&DigestB==Other.DigestB;
++    }
++};
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -90,6 +90,9 @@
+     // Peer presentation report on its existing owned channel, not an auth
+     // grant or a command to activate the solver.
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedPresented(int64 Serial);
++    UFUNCTION(Client, Reliable) void ClientJ3PreparedPair(const FPWGv3J3PreparedPairOffer& Offer);
++    UFUNCTION(Server, Reliable) void ServerJ3PreparedPairStaged(const FPWGv3J3PreparedPairTag& Tag);
++    UFUNCTION(Client, Reliable) void ClientJ3PreparedPairCommit(const FPWGv3J3PreparedPairTag& Tag);
+     UFUNCTION(Client, Reliable) void ClientJ3PreparedPart(const FPWGv3J3PreparedPart& Part);
+     UFUNCTION(Server, Reliable) void ServerJ3PreparedPartAck(int64 Serial,uint16 Index);
+     UFUNCTION(Server, Reliable) void ServerJ3Ready(int32 Epoch);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -598,6 +598,24 @@
+        !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||Serial<=0)return;
+     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPresented(*this,Serial);
+ }
++void APWGv3SandboxController::ClientJ3PreparedPair_Implementation(const FPWGv3J3PreparedPairOffer& Offer)
++{
++    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
++       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3PreparedPair(*this,Offer);
++}
++void APWGv3SandboxController::ServerJ3PreparedPairStaged_Implementation(const FPWGv3J3PreparedPairTag& Tag)
++{
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
++       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid())return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPairStaged(*this,Tag);
++}
++void APWGv3SandboxController::ClientJ3PreparedPairCommit_Implementation(const FPWGv3J3PreparedPairTag& Tag)
++{
++    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
++       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid())return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->PermitJ3PreparedPairCommit(*this,Tag);
++}
+ void APWGv3SandboxController::ClientJ3PreparedPart_Implementation(const FPWGv3J3PreparedPart& Part)
+ {
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -121,6 +121,9 @@
+     bool ReceiveJ3PreparedContract(APWGv3SandboxController& Controller,const FPWGv3J3PreparedContractOffer& Offer);
+     bool J3PreparedContractReady(APWGv3SandboxController& Controller,int64 Serial);
+     bool J3PreparedPresented(APWGv3SandboxController& Controller,int64 Serial);
++    bool ReceiveJ3PreparedPair(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairOffer& Offer);
++    bool J3PreparedPairStaged(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag);
++    bool PermitJ3PreparedPairCommit(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag);
+     bool AcceptJ3PreparedClient(APWGv3SandboxController& Controller,UNetConnection& VerifiedServer,
+         const PWGv3J3UE::FPreparedClientContract& Contract,int32 RemainingMs);
+     friend class APWGv3SandboxGameMode;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -28,6 +28,14 @@
+ namespace {
+ d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
+ FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
++// Same immutable wire hash already used by the J3 part assembler.
++FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
++    FPWGv3J3PreparedPairTag Tag;Tag.Serial=O.Serial;Tag.Frame=O.Frame;
++    const auto D=d32::terrain::j3::payloadHash(std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
++    auto U=[&](size_t i){return uint32(D[i])|(uint32(D[i+1])<<8)|(uint32(D[i+2])<<16)|(uint32(D[i+3])<<24);};
++    Tag.DigestA=FGuid(U(0),U(4),U(8),U(12));Tag.DigestB=FGuid(U(16),U(20),U(24),U(28));
++    return Tag;
++}
+ struct FPawn32{
+     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
+     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
+@@ -111,6 +119,10 @@
+         bool ContractReady=false;
+         std::optional<d32::terrain::j3::PreparedFieldPin> Presented;
+         bool BoundaryConfirmed=false,CloseRequested=false;
++        // The common tick owner must supply one genuine authoritative
++        // candidate receipt. No producer from field-only or fake topology.
++        std::optional<FPWGv3J3PreparedPairOffer> PairOffer;
++        bool PairStaged=false;
+     };
+     std::optional<FAttachedPrepared> AttachedPrepared;
+     // One ledger for this actual domain lifetime, using the existing native
+@@ -718,7 +730,7 @@
+         if(J3Members)d32::terrain::j3::JoinAdmission::cancelPrepared(*J3Members,D.Pin.serial);
+         D.Registry->close(D.Remote.connection,D.RemoteObjects.connection);
+         D.Transfer.reset();D.OfferedContract.reset();D.ContractReady=false;
+-        D.Presented.reset();D.BoundaryConfirmed=false;
++        D.Presented.reset();D.BoundaryConfirmed=false;D.PairOffer.reset();D.PairStaged=false;
+         D.Cancelled=true; // no body to destroy, no host clock reset
+     }
+     bool PollAttachedPrepared(const APWGv3SandboxGameState& GS){
+@@ -1028,13 +1040,39 @@
+             (unsigned long long)P.serial,NativeFrame);
+         return true;
+     }
++    // Exact staged ACK only for the immutable offer retained by the
++    // authoritative common-tick producer. No producer is opened here.
++    bool AckPreparedPairStaged(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,const FPWGv3J3PreparedPairTag& Tag){
++        if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->BoundaryConfirmed||
++           !AttachedPrepared->Presented||!AttachedPrepared->OfferedContract||!AttachedPrepared->PairOffer||AttachedPrepared->PairStaged||
++           AttachedPrepared->Candidate.Controller.Get()!=&PC||!AttachedPreparedMatches(GS)||
++           std::chrono::steady_clock::now()>=AttachedPrepared->Pin.deadline)return false;
++        auto& D=*AttachedPrepared;const auto& O=*D.PairOffer;
++        if(!Tag.Valid()||!O.Valid()||uint64_t(Tag.Serial)!=D.Pin.serial||!(Tag==PreparedPairTag32(O)))return false;
++        // Recheck retained full descriptor and exact canonical geometry; a
++        // hash echo cannot bless an invalid or foreign candidate receipt.
++        try{
++            namespace C=d32::terrain::j3;
++            const auto& V=*D.OfferedContract;const auto& F=V.Field;
++            C::Roster R{J3Members->host(),D.Pin.participant};
++            C::FixedProfile Profile(F.id,std::make_shared<const C::AttachedAdmission>(V.Original),
++                d32::wire::Profile::Attached,d32::wire::Profile::Attached);
++            auto P=Profile.decode(std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())),R);
++            auto Closure=C::GeometryClosure::deriveVerified(D.Pin.bound);
++            if(!P||!Closure||!Closure->matches(*P)||!V.Original.geometry(*P,*Closure)||
++               P->seed.frame!=uint64_t(Tag.Frame)||P->seed.revision!=D.Pin.revision+1||
++               P->seed.high!=D.Pin.participant.capsule.id||P->seed.nativeOrigin!=Clock->origin())return false;
++        }catch(...){return false;}
++        D.PairStaged=true;return true; // peer report, never a native commit
++    }
+     // Integration seam for the complete post-admission pair handoff owner.
+     // DELIBERATELY NOT called by StepDomain yet: CP14 Joining stops at
+     // the next tick and CP22 FReplica still rejects the full pair transfer.
+     // Opening this call before resolving BOTH would interrupt the host.
+     d32::terrain::j3::JoinResult AdmitPresentedAtBoundary(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         using namespace d32::terrain::j3;
+-        if(!AttachedPrepared||!AttachedPrepared->BoundaryConfirmed)return JoinResult::Rejected;
++        if(!AttachedPrepared||!AttachedPrepared->BoundaryConfirmed||!AttachedPrepared->PairStaged||
++           !AttachedPrepared->PairOffer)return JoinResult::Rejected;
+         FPawn32 V;d32::PawnAdmission A;
+         if(!CheckPresentedBoundary(GS,NativeFrame,V,A)){CancelAttachedPrepared();return JoinResult::Rejected;}
+         auto Expected=JoinAdmission::expect(*Joint);auto Topology=AuthorityRegistry();auto Bundle=Joint->bundle();
+@@ -1626,7 +1664,8 @@
+     TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox;
+     uint64_t ExactConfirmed=0;
+     uint64_t AckedSerial=0,RequestedResyncSerial=0;
+-    bool bClosed=false,bPreparedPresentedSent=false;
++    bool bClosed=false,bPreparedPresentedSent=false,bPreparedPairCommitted=false;
++    std::optional<FPWGv3J3PreparedPairTag> PreparedPairTag;
+     std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
+     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
+     TWeakObjectPtr<AActor> PresentationOwner;
+@@ -1724,10 +1763,10 @@
+     std::optional<Roster> CurrentRoster()const{
+         auto* PC=Owner.Get();
+         if(bClosed||!PC||!PC->J3LocalWriterReady()||!LocalPawn.IsValid()||PC->GetPawn()!=LocalPawn.Get())return {};
+-        if(PreparedContract){
++        if(PreparedContract||bPreparedPairCommitted){
+             auto* W=PC->GetWorld();auto* N=W?W->GetNetDriver():nullptr;auto* S=PreparedServer.Get();
+             if(!S||!N||N->ServerConnection!=S||S->GetDriver()!=N||S->IsClosingOrClosed()||
+-               std::chrono::steady_clock::now()>=PreparedDeadline)return {};
++               (PreparedContract&&std::chrono::steady_clock::now()>=PreparedDeadline))return {};
+         }
+         auto Observed=Describe(*PC,Admission);
+         if(!Observed||!NativePins.matches(Observed->Native,uint64_t(Admission.Recipient)))return {};
+@@ -1765,6 +1804,20 @@
+         if(S!=C::PartStatus::Pending&&S!=C::PartStatus::Complete&&S!=C::PartStatus::Duplicate)return false;
+         PC.ServerJ3PreparedPartAck(P.Serial,P.Index);return true; // bytes only
+     }
++    bool PreparedPair(APWGv3SandboxController& PC,const FPWGv3J3PreparedPairOffer& Offer){
++        auto R=CurrentRoster();
++        if(!PreparedContract||PreparedPairTag||!bPreparedPresentedSent||Owner.Get()!=&PC||!R||!Replica||!Offer.Valid()||
++           uint64_t(Offer.Serial)!=PreparedContract->Field.id.serial)return false;
++        if(!Replica->StagePreparedPair(PreparedContract->Field,uint64_t(Offer.Frame),
++            std::span<const uint8_t>(Offer.Receipt.GetData(),size_t(Offer.Receipt.Num())),*R))return false;
++        PreparedPairTag=PreparedPairTag32(Offer);
++        PC.ServerJ3PreparedPairStaged(*PreparedPairTag);return true;
++    }
++    bool PermitPreparedPairCommit(APWGv3SandboxController& PC,const FPWGv3J3PreparedPairTag& Tag){
++        return PreparedContract&&PreparedPairTag&&Tag.Valid()&&*PreparedPairTag==Tag&&
++            Owner.Get()==&PC&&uint64_t(Tag.Serial)==PreparedContract->Field.id.serial&&
++            bool(CurrentRoster())&&Replica&&Replica->PermitPreparedPairCommit(PreparedContract->Field,uint64_t(Tag.Frame));
++    }
+     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+         namespace C=d32::terrain::j3;
+         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+@@ -1845,9 +1898,14 @@
+         const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,
+             {Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle},*roster);
+         if(!Packet)return Result::Rejected;
+-        if(Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
+-        if(!Replica->PresentationReady()||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
++        // A prepared replica may observe a real authority packet ONLY
++        // through its separate exact commit path below. Ordinary Authority
++        // remains closed until the atomic pointer transition succeeds.
++        if(!PreparedContract&&Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster))return Result::AwaitAuthority;
++        if((!PreparedContract&&!Replica->PresentationReady())||int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame||
+            Prior.LocalResyncTicks>0)return Result::AwaitAuthority;
++        if(PreparedContract&&(!Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||
++           Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0))return Result::AwaitAuthority;
+         const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
+         const auto& ownMember=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+         if(Own.id!=uint64_t(ownMember.Capsule))return Result::Rejected;
+@@ -1856,6 +1914,12 @@
+            !Pos.Equals(C->GetComponentLocation(),.1))return Result::Rejected;
+         const auto body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
+         if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1))return Result::AwaitAuthority;
++        if(PreparedContract){
++            // All existing actual NP/native pose and frame checks above
++            // succeeded. RPC alone never reaches here or steps physics.
++            if(!Replica->CommitPreparedPair(PreparedContract->Field,bytes,*roster))return Result::AwaitAuthority;
++            bPreparedPairCommitted=true;PreparedPairTag.reset();PreparedContract.reset();PreparedDeadline={};
++        }
+         if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle))return Result::AwaitAuthority;
+         // Never advance the watermark during resimulation: a later observed
+         // match must not invalidate earlier history the NP rollback is using.
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -479,6 +479,30 @@
+     const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+     return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&Serial>0&&
+         Controller.GetWorld()==GetWorld()&&Physics->AckPreparedPresented(*GS,Controller,uint64_t(Serial));
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::ReceiveJ3PreparedPair(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairOffer& Offer){
++#if PWGV3_WITH_BOX2D32
++    return IsInGameThread()&&!HasAuthority()&&J3Client&&Controller.GetWorld()==GetWorld()&&J3Client->PreparedPair(Controller,Offer);
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::J3PreparedPairStaged(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag){
++#if PWGV3_WITH_BOX2D32
++    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
++    return IsInGameThread()&&HasAuthority()&&bActive&&Physics&&GS&&Tag.Valid()&&
++        Controller.GetWorld()==GetWorld()&&Physics->AckPreparedPairStaged(*GS,Controller,Tag);
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::PermitJ3PreparedPairCommit(APWGv3SandboxController& Controller,const FPWGv3J3PreparedPairTag& Tag){
++#if PWGV3_WITH_BOX2D32
++    return IsInGameThread()&&!HasAuthority()&&J3Client&&Tag.Valid()&&Controller.GetWorld()==GetWorld()&&
++        J3Client->PermitPreparedPairCommit(Controller,Tag);
+ #else
+     return false;
+ #endif
