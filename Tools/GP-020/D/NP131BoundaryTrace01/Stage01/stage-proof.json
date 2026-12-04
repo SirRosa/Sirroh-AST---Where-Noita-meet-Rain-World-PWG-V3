@@ -1,0 +1,45 @@
+{
+  "status": "STAGE_READY_BUILD_NOT_RUN",
+  "stage": "D:\\PWGT\\P3NP13101\\Stage",
+  "stageFiles": 111,
+  "unchanged": 110,
+  "changed": [
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp"
+  ],
+  "runtimeAssetBytes": 5843,
+  "stageBytes": 3499300,
+  "preimage": {
+    "bytes": 66691,
+    "sha256": "2a9bf19fbc125f0988694c2b4ee64d1743f9a3d5e3f738c961289ab59b269e78",
+    "gitBlob": "2b66c1445d1275bb4e236bdec038844f45276aad"
+  },
+  "postimage": {
+    "bytes": 71120,
+    "sha256": "8afa0c614f2702daf7ad1cd778ce76d843929b3d1c6cf3880503c184e2c57129",
+    "gitBlob": "9caf606717ad240f26677ff6840056b32c842aa8"
+  },
+  "patch": {
+    "bytes": 6678,
+    "sha256": "13f51307b59ca1312af89088736ae1d024e13be09b6d530d894f29c3183a0f38",
+    "gitBlob": "83647c1aa42445b14e6f5420a44c486c2df58fdd"
+  },
+  "applyCheck": true,
+  "applyExact": true,
+  "reverseExact": true,
+  "reapplyExact": true,
+  "phasePins": 7,
+  "phasePinsExact": true,
+  "baselinePreimages": 18,
+  "baselineAbsent": 94,
+  "protected": 20,
+  "rollbackTrees": 12,
+  "saves": 2,
+  "baseUnchanged": true,
+  "build": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "manifestSHA256": "8bd52c96e62ab7aa4e283cead6ded4521e85e70a122fa6185e6c9f14a87cfc99",
+  "rollbackTemplateSHA256": "4263b5458e519bf9a676f9cd3064277ba95a03e8b9813f8b830cfce053176dfb",
+  "launchPhasePinsSHA256": "02f91332678c1b3ac3a65cccfcc08d1951e4b65b5d46544c4021c0aa754a603a",
+  "prepareSHA256": "45439b5c5624e211dbfe39e928fc0d846b8dc29c71bf008a2e23e8745ca2fda0",
+  "checkedAt": "2026-12-04T15:56:16.667461+01:00"
+}
