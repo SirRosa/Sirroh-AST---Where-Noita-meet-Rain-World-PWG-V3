@@ -1,0 +1,7 @@
+--- a/runtime-h4.py
++++ b/runtime-h4.py
+@@ -66,3 +66,3 @@
+-launch=launch.replace('240)','100)')
++launch=launch.replace('240)','150 if role=="client" else 100)')
+ assert '-PWGv3H03JumpTrace"]' not in launch
+ post=defs['post'];post='def post(q,key,seconds=.1,stop=None):\n    require(key in ("F9","D"),"only background start/move")\n'+post[post.index('    hwnd=w.target'):];assert 'SetForegroundWindow' not in post
