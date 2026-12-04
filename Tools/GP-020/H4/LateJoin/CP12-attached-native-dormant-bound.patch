@@ -1,0 +1,323 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -33,10 +33,7 @@
+                receipt.size()<wire::HeaderBytes||receipt.size()>CutoverReceiptMax)return {};
+             auto closure=GeometryClosure::deriveVerified(bound);
+             auto packet=wire::decode(receipt,wire::Profile::Attached);
+-            if(!closure||!packet||!npSeedFits(packet->seed,1)||
+-               packet->seed.frame!=frame_||packet->seed.revision!=revision_||
+-               packet->seed.high!=high_||packet->seed.nativeOrigin!=origin_||
+-               !assembly_.descriptor(*packet,roster_,id_.player)||
++            if(!closure||!packet||!matchesPacket(id,*packet,roster_)||
+                !assembly_.geometry(*packet,*closure))return {};
+             return packet;
+         }catch(...){return {};}
+@@ -46,13 +43,25 @@
+     static std::optional<AttachedJoinSnapshot> pin(const AttachedAdmission& original,
+             const j::BoundLease& bound,const AdmissionProjection& projection,const Roster& roster,
+             const TransferId& id,uint64_t frame,uint64_t revision,uint64_t high,int64_t origin){
++        if(!bound||!GeometryClosure::deriveVerified(bound))return {};
++        return pinExpected(original,bound->id,projection,roster,id,frame,revision,high,origin);
++    }
++    // Client must obtain these expected pins independently of all snapshot
++    // parts, from its trusted owner observation. No bound from decoded bytes.
++    static std::optional<AttachedJoinSnapshot> pinExpected(const AttachedAdmission& original,
++            const j::ActivationId& activation,const AdmissionProjection& projection,const Roster& roster,
++            const TransferId& id,uint64_t frame,uint64_t revision,uint64_t high,int64_t origin){
+         try{
+             const auto actual=projectAdmission({roster[0].player,roster[0].generation,roster[0].capsule},
+                 {roster[1].player,roster[1].generation,roster[1].capsule},ActorAdmissionStage::Dormant);
+-            if(!actual||*actual!=projection||!bound||!GeometryClosure::deriveVerified(bound)||
++            if(!actual||*actual!=projection||
+                !id.valid()||id.serial!=1||id.transaction!=1||!frame||!revision||revision>ProjectionIdMax||
+-               !npFrameFits(origin,frame,1)||high!=roster[1].capsule.id||high<=roster[0].capsule.id)return {};
+-            const auto& c=bound->id.content;
++               !npFrameFits(origin,frame,1)||!activation.activationTick||activation.activationTick>frame||
++               activation.completedDomainTick!=activation.activationTick-1||
++               activation.nativeOutputFrame!=origin+int64_t(activation.activationTick)-1||
++               high!=roster[1].capsule.id||high<=roster[0].capsule.id)return {};
++            const auto& c=activation.content;
++            if(c.baseTx||c.nextTx!=1||c.request.id||!c.job||c.geometryRevision!=1)return {};
+             if(id.world!=c.request.world||id.fieldEpoch!=c.request.fieldEpoch||id.domainEpoch!=c.request.domainEpoch||
+                id.domainEpoch!=uint64_t(projection.domainEpoch)||id.player!=roster[1].player||
+                id.pawnGeneration!=roster[1].generation||c.nextTx!=id.transaction||
+@@ -63,11 +72,28 @@
+                original.binding.anchorFeature.id>=high)return {};
+             for(auto k:original.group.bodies)if(!k.id||k.epoch!=id.domainEpoch||k.id>=high)return {};
+             for(auto k:original.group.joints)if(!k.id||k.epoch!=id.domainEpoch||k.id>=high)return {};
+-            return AttachedJoinSnapshot(original,bound->id,projection,roster,id,frame,revision,high,origin);
++            return AttachedJoinSnapshot(original,activation,projection,roster,id,frame,revision,high,origin);
+         }catch(...){return {};}
+     }
+     const AdmissionProjection& members()const noexcept{return projection_;}
+     const AttachedAdmission& assembly()const noexcept{return assembly_;}
++    const j::ActivationId& activation()const noexcept{return activation_;}
++    const TransferId& id()const noexcept{return id_;}
++    bool matchesOffer(const TransferId& id,const AdmissionProjection& projection)const noexcept{
++        return id==id_&&projection==projection_;
++    }
++    // Before assembly allocation or field decode, verify the expected
++    // transfer, activation stamp and BOTH independently pinned rosters.
++    bool matchesPacket(const TransferId& id,const wire::Packet& packet,const Roster& actual)const{
++        const auto& c=activation_.content;
++        const wire::GeometryStamp stamp{c.request.world,c.request.fieldEpoch,c.nextTx,c.job,activation_.activationTick,
++            c.origin.chunk.x,c.origin.chunk.z,c.digest};
++        return id==id_&&packet.geometry==stamp&&npSeedFits(packet.seed,1)&&
++            packet.seed.frame==frame_&&packet.seed.revision==revision_&&packet.seed.high==high_&&
++            packet.seed.nativeOrigin==origin_&&packet.seed.geometryRevision==c.geometryRevision&&
++            packet.seed.originId==c.origin.revision&&
++            assembly_.descriptor(packet,roster_,id_.player)&&assembly_.descriptor(packet,actual,id_.player);
++    }
+     // Receiver-side read after existing canonical field codec has verified
+     // a Snapshot. No world creation, input gate, ACK or installation here.
+     std::optional<wire::Packet> read(const TransferId& id,const pwg::field::a2::J3FieldCodec::Lease& verified,
+@@ -128,6 +154,14 @@
+         }catch(...){return {};}
+     }
+ public:
++    // Read-only owner projection before the native adapter binds possession.
++    // Preparation still rechecks membership/clock/bound and captures physics.
++    static std::optional<AdmissionProjection> pendingAttachedProjection(const Membership& m,Clock::time_point now){
++        if(m.phase_!=MembershipPhase::Joining||!m.joining_||m.joining_->serial||now>=m.joining_->deadline)return {};
++        const auto& p=m.joining_->participant;
++        return projectAdmission({m.host_.player,m.host_.generation,m.host_.capsule},
++            {p.player,p.generation,p.capsule},ActorAdmissionStage::Dormant);
++    }
+     static std::optional<JoinTransfer> prepare(const j::BoundLease& bound,const wire::Packet& packet,
+                                                const AdmissionProjection& projection,uint64_t serial){
+         return prepareProfile(bound,packet,projection,serial,wire::Profile::Legacy);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h
+@@ -80,10 +80,13 @@
+     }
+     // Uses existing receipt codec and independent actual roster. No second
+     // solver, new geometry digest or trust derived from packet contents.
+-    bool receipt(const TransferId& expected,const wire::Packet& packet,const Roster& actualRoster)const{
++    bool receipt(const TransferId& expected,const wire::Packet& packet,const Roster& actualRoster,
++                 const AttachedAdmission* attached=nullptr)const{
+         if(!channel(expected)||packet.geometry.world!=expected.world||packet.geometry.fieldEpoch!=expected.fieldEpoch||
+            packet.geometry.transaction!=expected.transaction||packet.seed.epoch!=expected.domainEpoch||
+-           !npSeedFits(packet.seed,1)||!matchesRoster(packet.seed,actualRoster,expected.player))return false;
++           !npSeedFits(packet.seed,1)||
++           !(attached?attached->descriptor(packet,actualRoster,expected.player):
++                      matchesRoster(packet.seed,actualRoster,expected.player)))return false;
+         for(const auto& member:{admission_.member.host,admission_.member.remote}){
+             const auto found=std::find_if(actualRoster.begin(),actualRoster.end(),[&](const auto& m){
+                 auto projected=projectMember({m.player,m.generation,m.capsule});
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h
+@@ -7,6 +7,7 @@
+ // handoff on the owner thread; a late result cannot revive a closed receiver.
+ #pragma once
+ #include "J3VersionedAdmission32.h"
++#include "J3JoinTransfer32.h"
+ #include "J3RepairPacking32.h"
+ #include "J3TransferWindow32.h"
+ #include "WorldField/J3FieldWireA.h"
+@@ -18,6 +19,8 @@
+     const RejoinAdmissionGate<Handle> gate_;
+     const f::a2::j3wire::Identity identity_;
+     const TransferId channel_;
++    const wire::Profile profile_;
++    const std::optional<AttachedJoinSnapshot> attached_;
+     FieldAssembler assembler_;
+     CutoverReceipt cutover_;
+     TransferRecovery recovery_;
+@@ -34,11 +37,16 @@
+     }
+     void discard()noexcept{assembler_.discard();cutover_.discard();complete_.reset();ticket_.reset();}
+     void fail()noexcept{discard();failed_=true;}
++    bool receiptMatches(const TransferId& id,const wire::Packet& packet,const Roster& roster)const{
++        return gate_.receipt(id,packet,roster,attached_?&attached_->assembly():nullptr)&&
++            (!attached_||attached_->matchesPacket(id,packet,roster));
++    }
+ public:
+     struct PreparedSnapshot{
+         TransferId id;
+         typename Codec::Lease verified;
+         wire::Bytes receipt;
++        std::optional<AttachedJoinSnapshot> attached; // explicit handoff profile; never Legacy fallback
+     };
+     class DecodeJob;
+     class DecodeResult final{
+@@ -60,9 +68,10 @@
+         f::a2::j3wire::Identity identity_;
+         TransferId id_;
+         std::vector<uint8_t> payload_;
++        bool attached_;
+         DecodeJob(std::shared_ptr<const DecodeTicket> ticket,f::a2::j3wire::Identity identity,TransferId id,
+-                  std::vector<uint8_t> payload):
+-            ticket_(std::move(ticket)),identity_(std::move(identity)),id_(id),payload_(std::move(payload)){}
++                  std::vector<uint8_t> payload,bool attached):
++            ticket_(std::move(ticket)),identity_(std::move(identity)),id_(id),payload_(std::move(payload)),attached_(attached){}
+     public:
+         DecodeJob(DecodeJob&&)=default;
+         DecodeJob& operator=(DecodeJob&&)=default;
+@@ -73,16 +82,21 @@
+             auto ticket=std::move(ticket_);
+             try{
+                 if(ticket){
+-                    auto payload=unpackRepairField(std::move(payload_),id_.transaction>1);
++                    auto payload=unpackRepairField(std::move(payload_),fieldPackingAllowed(true,id_.transaction,attached_));
+                     if(payload)result=Codec::decode(*payload,identity_,{},true);
+                 }
+             }catch(...){result={};}
+             return DecodeResult(std::move(ticket),std::move(result));
+         }
+     };
+-    DormantJoinReceiver(const RejoinAdmissionGate<Handle>& gate,f::a2::j3wire::Identity identity,TransferId channel):
+-        gate_(gate),identity_(std::move(identity)),channel_(channel),assembler_(channel),cutover_(channel){
+-        if(!gate_.channel(channel_)||channel_.serial!=1||!identity_.valid()||
++    DormantJoinReceiver(const RejoinAdmissionGate<Handle>& gate,f::a2::j3wire::Identity identity,TransferId channel,
++                        wire::Profile selected=wire::Profile::Legacy,std::optional<AttachedJoinSnapshot> attached={}):
++        gate_(gate),identity_(std::move(identity)),channel_(channel),profile_(selected),attached_(std::move(attached)),
++        assembler_(channel),cutover_(channel,attached_?std::make_shared<const AttachedAdmission>(attached_->assembly()):nullptr,selected,selected){
++        if(!wire::compatibleProfile(selected,selected)||bool(attached_)!=(selected==wire::Profile::Attached)||
++           (attached_&&(!attached_->matchesOffer(channel_,gate_.admission().member)||
++                        attached_->activation().content.origin!=identity_.origin))||
++           !gate_.channel(channel_)||channel_.serial!=1||!identity_.valid()||
+            identity_.config.world!=channel_.world||identity_.fieldEpoch!=channel_.fieldEpoch||identity_.domainEpoch!=channel_.domainEpoch)
+             throw std::invalid_argument("J3 dormant receiver identity");
+     }
+@@ -94,7 +108,8 @@
+     bool announce(RejoinProfile incoming,const TransferId& exactOffer,const RejoinWorld& world,const Witness& witness,
+                   Clock::time_point now=Clock::now()){
+         if(!observed(world,witness)||handedOff_||incoming!=gate_.admission().profile||!gate_.channel(exactOffer)||
+-           !sameChannel(channel_,exactOffer)||exactOffer.transaction!=channel_.transaction)return false;
++           !sameChannel(channel_,exactOffer)||exactOffer.transaction!=channel_.transaction||
++           (attached_&&!attached_->matchesOffer(exactOffer,gate_.admission().member)))return false;
+         if(recovery_.expired(now)){close();return false;}
+         if(offer_&&*offer_==exactOffer&&!failed_)return true;
+         if(recovery_.classify(exactOffer.serial)!=TransferRecovery::Admit::New||!recovery_.start(exactOffer.serial))return false;
+@@ -109,8 +124,8 @@
+         if(failed_||complete_||ticket_||recovery_.waiting())return PartStatus::Busy;
+         if(!gate_.part(incoming,*offer_,header,bytes.size(),receipt.size(),world,witness))return PartStatus::Rejected;
+         if(header.index==0){
+-            auto p=wire::decode(receipt);
+-            if(!p||!gate_.receipt(*offer_,*p,roster)){fail();return PartStatus::Conflict;}
++            auto p=wire::decode(receipt,profile_);
++            if(!p||!receiptMatches(*offer_,*p,roster)){fail();return PartStatus::Conflict;}
+         }
+         if(!cutover_.part(header,receipt,roster)){fail();return PartStatus::Conflict;}
+         const auto status=assembler_.accept(header,bytes,now);
+@@ -132,7 +147,7 @@
+     // serial replacement or second worker/receiver. Absolute server admission
+     // budget remains separately enforced by NativeJoinOwner.
+     bool retry(const RejoinWorld& world,const Witness& witness,Clock::time_point now=Clock::now()){
+-        if(!observed(world,witness)||handedOff_||ticket_||!failed_||!offer_||!recovery_.request(now))return false;
++        if(attached_||!observed(world,witness)||handedOff_||ticket_||!failed_||!offer_||!recovery_.request(now))return false;
+         discard();return true;
+     }
+     std::optional<DecodeJob> takeDecode(const RejoinWorld& world,const Witness& witness,const Roster& roster,
+@@ -140,10 +155,10 @@
+         if(!observed(world,witness)||handedOff_||failed_||!offer_||!complete_||ticket_)return {};
+         try{
+             const auto preparation=cutover_.forTransfer(*offer_);
+-            auto packet=wire::decode(preparation);
+-            if(!packet||!gate_.receipt(*offer_,*packet,roster)){fail();return {};}
++            auto packet=wire::decode(preparation,profile_);
++            if(!packet||!receiptMatches(*offer_,*packet,roster)){fail();return {};}
+             auto ticket=std::make_shared<const DecodeTicket>();
+-            DecodeJob job(ticket,identity_,*offer_,std::move(*complete_));
++            DecodeJob job(ticket,identity_,*offer_,std::move(*complete_),bool(attached_));
+             complete_.reset();ticket_=std::move(ticket);
+             decodeDeadline_=now+std::chrono::seconds(10);
+             return std::optional<DecodeJob>(std::move(job));
+@@ -161,12 +176,13 @@
+         try{
+             auto decoded=std::move(result.decoded_);
+             const auto preparation=cutover_.forTransfer(*offer_);
+-            auto packet=wire::decode(preparation);
+-            if(!packet||!gate_.receipt(*offer_,*packet,roster)||
++            auto packet=wire::decode(preparation,profile_);
++            if(!packet||!receiptMatches(*offer_,*packet,roster)||
+                decoded.status!=f::a2::j3wire::Status::Ok||!decoded.value||!decoded.value->bound()||
+                decoded.value->kind()!=f::a2::j3wire::Kind::Snapshot||
+-               decoded.value->bound()->id.content.nextTx!=offer_->transaction){fail();return {};}
+-            PreparedSnapshot prepared{*offer_,std::move(decoded.value),wire::Bytes(preparation.begin(),preparation.end())};
++               decoded.value->bound()->id.content.nextTx!=offer_->transaction||
++               (attached_&&!attached_->read(*offer_,decoded.value,preparation))){fail();return {};}
++            PreparedSnapshot prepared{*offer_,std::move(decoded.value),wire::Bytes(preparation.begin(),preparation.end()),attached_};
+             handedOff_=true;discard();return prepared;
+         }catch(...){fail();return {};}
+     }
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h
+@@ -106,6 +106,8 @@
+     // No acknowledgement until the original renderer and CAS have completed.
+     j::Code stageDormant(const PreparedSnapshot& prepared,const RejoinWorld& actualWorld,const Witness& actual,const Roster& roster){
+         if(!observed(actualWorld,actual,roster)||projection_.remoteStage!=ActorAdmissionStage::Dormant)return j::Code::Stale;
++        // This legacy installation/activation path is NOT the Attached one.
++        if(prepared.attached)return j::Code::Invalid;
+         if(initialOffer_)return j::Code::Busy;
+         const auto& id=prepared.id;
+         if(!id.valid()||id.world!=uint64_t(world_.world)||id.fieldEpoch!=uint64_t(world_.fieldEpoch)||
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -9,6 +9,7 @@
+ #include "WorldField/J3FieldWireA.h"
+ #include "PWGv3SandboxGameMode.h"
+ #include "J3NativeRegistryUE.h"
++#include "J3JoinTransfer32.h"
+ namespace PWGv3J3UE {
+ inline FPWGv3J3AttachedOffer MakeAttachedOffer(const FPWGv3J3Admission& A,const d32::terrain::j3::AttachedAgreement& G){
+     FPWGv3J3AttachedOffer O;O.Admission=A;O.Protocol=G.protocol;
+@@ -16,6 +17,21 @@
+     for(size_t i=0;i<32;++i)*Words[i/8]|=uint64(G.contract[i])<<((i%8)*8);
+     return O;
+ }
++// Owner-thread preparation only; does not open a native connection or send
++// an admission. Keep actual authenticated registry possession pins with the
++// transfer, not an echo of player/generation from an RPC.
++struct FPreparedAttachedDormant {
++    d32::terrain::j3::PeerPossession Host,Remote;
++    FNativeObjects HostObjects,RemoteObjects;
++    d32::terrain::j3::JoinTransfer Transfer;
++    bool MatchesOwners(const FNativeRegistry& Registry,APWGv3SandboxController& HostPC,
++                       APWGv3SandboxController& RemotePC)const{
++        auto H=ObserveNativePossession(HostPC),R=ObserveNativePossession(RemotePC);
++        if(!H||!R||*H!=HostObjects||*R!=RemoteObjects)return false;
++        auto HP=Registry.observe(Host.connection,*H),RP=Registry.observe(Remote.connection,*R);
++        return HP&&RP&&*HP==Host&&*RP==Remote;
++    }
++};
+ class FAuthorityPeer final {
+     using Codec=pwg::field::a2::J3FieldCodec;
+     using Kind=pwg::field::a2::j3wire::Kind;
+@@ -43,6 +59,36 @@
+     }
+     void ClearTransfer(){Payload.clear();Cutover.clear();SentTx=0;Count=0;Window.retire();}
+ public:
++    // Future trusted native owner calls this after its authenticated
++    // reservation, actual possession binding and CP11 dormant boundary.
++    // No RPC input may supply Registry, connection IDs or topology.
++    static std::optional<FPreparedAttachedDormant> PrepareAttachedDormant(
++            const FNativeRegistry& Registry,const d32::terrain::j3::PeerConnection& HostConnection,
++            const d32::terrain::j3::PeerConnection& RemoteConnection,APWGv3SandboxController& HostPC,
++            APWGv3SandboxController& RemotePC,d32::terrain::j3::Membership& Members,
++            const d32::terrain::JointRuntime& Runtime,const d32::Coordinator& Common,
++            d32::topology::Registry NativeTopology,Clock::time_point Now=Clock::now()){
++        using namespace d32::terrain::j3;
++        if(!IsInGameThread()||&HostPC==&RemotePC||!HostPC.IsLocalController()||RemotePC.IsLocalController()||
++           HostPC.GetWorld()!=RemotePC.GetWorld()||!HostConnection.valid()||!RemoteConnection.valid()||
++           HostConnection.epoch!=RemoteConnection.epoch||HostConnection.principal==RemoteConnection.principal||
++           HostConnection.incarnation==RemoteConnection.incarnation)return {};
++        const auto H=ObserveNativePossession(HostPC),R=ObserveNativePossession(RemotePC);
++        if(!H||!R||*H==*R)return {};
++        const auto HP=Registry.observe(HostConnection,*H),RP=Registry.observe(RemoteConnection,*R);
++        if(!HP||!RP||!HP->valid()||!RP->valid()||HP->connection!=HostConnection||RP->connection!=RemoteConnection)return {};
++        const auto Projection=JoinTransfer::pendingAttachedProjection(Members,Now);
++        const auto* HS=HostPC.GetPlayerState<APWGv3SandboxPlayerState>();
++        const auto* RS=RemotePC.GetPlayerState<APWGv3SandboxPlayerState>();
++        if(!Projection||!HS||!RS||HS==RS||HostConnection.epoch!=uint64_t(Projection->domainEpoch)||
++           HS->GetPlayerId()!=Projection->host.player||HS->PawnEpoch!=Projection->host.generation||
++           RS->GetPlayerId()!=Projection->remote.player||RS->PawnEpoch!=Projection->remote.generation||
++           RS->ConnectionId.IsEmpty())return {};
++        auto Transfer=JoinTransfer::prepareAttached(Members,Runtime,Common,std::move(NativeTopology),1,Now);
++        if(!Transfer||!Transfer->attachedSnapshot()||
++           !Transfer->attachedSnapshot()->matchesOffer(Transfer->id(),*Projection))return {};
++        return FPreparedAttachedDormant{*HP,*RP,*H,*R,std::move(*Transfer)};
++    }
+     FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={}):
+         Admission(std::move(A)),Profile(Selected),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)){
+         if(!Admission.Valid()||!Owns(PC)||
