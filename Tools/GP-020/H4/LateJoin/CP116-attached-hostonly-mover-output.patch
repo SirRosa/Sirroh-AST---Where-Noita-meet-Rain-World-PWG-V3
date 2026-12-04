@@ -1,0 +1,127 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -504,7 +504,8 @@
+             FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=V.HX;B.HZ=V.HZ;B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;B.LastCommandFrame=int32(V.LastCommandFrame);Seed.Bodies.Add(B);}
+         Seed.Bodies.Sort([](const auto& L,const auto& R){return L.Id<R.Id;});return Seed.Valid();
+     }
+-    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
++    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool* HostOnlyLocal=nullptr){
++        if(HostOnlyLocal)*HostOnlyLocal=false;
+         auto* Pn=Cast<APawn>(M.GetOwner());auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+         const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         const int32 F=Params.TimeStep.ServerFrame;
+@@ -516,6 +517,30 @@
+         const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+         if(!PS||Slot->PlayerState.Get()!=PS||Slot->PawnEpoch!=PS->PawnEpoch||!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f))return Reject(TEXT("owner_identity_or_shape"));
+         if(bJ3&&!J3NativeMatches(*Slot))return Reject(TEXT("native_owner_incarnation"));
++        const bool bHostOnly=bAttached&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::HostOnly;
++        if(bHostOnly){
++            // Explicit local authority disposition, never infer from a missing seed.
++            const auto* Net=M.GetWorld()->GetNetDriver();
++            if(!HostOnlyLocal||!bJ3||!HSeedPublished||!Slot->bLocal||!Pn->IsLocallyControlled()||
++               Pn->GetLocalRole()!=ROLE_Authority||M.GetWorld()->GetNetMode()!=NM_ListenServer||!Net||Net->ClientConnections.Num()!=0||
++               J3Peer||!PendingRetire.empty()||Pawns.Num()!=1||CurrentGS->PlayerArray.Num()!=1||CurrentGS->PlayerArray[0].Get()!=PS||
++               !J3Members->isHost(uint64_t(Slot->PlayerId),uint64_t(Slot->PawnEpoch),Slot->Key)||Slot->Key.epoch!=Epoch||
++               !Joint||!Joint->healthy()||!Joint->ownsClock(*Clock)||Joint->authorityWorld()!=Solver.Get()||
++               !JointInteractive()||Joint->busy()||!Clock->attachedOccupied()||Clock->attachedPending()||Clock->admissionPending()||
++               Session->members().size()!=1||Session->members().front()!=Slot->Key||!Solver->bindingValid(Slot->Key)||
++               Solver->valid(J3Members->remote().capsule)||Clock->lastUsed().size()!=1||Clock->lastUsed().front().input.pawn!=Slot->Key)
++                return Reject(TEXT("hostonly_local_owner"));
++            // No persistent NP5 type may reintroduce a seed before a later mode tick.
++            if(M.PersistentSyncStateDataTypes.ContainsByPredicate([](const FMoverDataPersistence& Entry){return Entry.RequiredType==FPWGv3D32SyncState::StaticStruct();}))
++                return Reject(TEXT("hostonly_seed_persistent"));
++            const auto* Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++            // If a pair receipt is still present, accept only the immediate
++            // pre-retirement authoritative frame of this same host/domain.
++            if(Prior&&(!Prior->Valid()||Prior->ProtocolVersion!=5||!Prior->bAuthorityBundle||uint64_t(Prior->Epoch)!=Epoch||
++               uint64_t(Prior->OwnId)!=Slot->Key.id||Prior->NativeOrigin!=Clock->origin()||
++               uint64_t(Prior->Frame)+1!=Session->tick()||uint64_t(Prior->Revision)+1!=Session->rev()))
++                return Reject(TEXT("hostonly_prior_seed_identity"));
++        }
+         // NP fixed tick floors 1000/60 to 16 integer ms for its Mover command.
+         // Its real clock accumulates 16.6667 ms. No variable-dt tolerance.
+         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32FixedNP"))||Params.TimeStep.StepMs!=16.)return Reject(TEXT("not_fixed_np_60"));
+@@ -549,6 +574,11 @@
+         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
+         R.TargetRotation=FRotationMatrix::MakeFromZX(FVector::UpVector,R.TargetRotation.GetForwardVector()).ToQuat();
+         R.Substeps=4;R.Revision=int32(Session->rev());R.bReady=true;
++        if(bHostOnly){
++            // Use the ordinary committed pose and submitted next-frame input;
++            // never construct a one-member packet or retain the caller's seed.
++            Seed=FPWGv3D32SyncState{};*HostOnlyLocal=true;return true;
++        }
+         // Pending attached uses the actual committed common pose and neutral
+         // input, but no synthetic or legacy D32 receipt before agreement.
+         if(bAttached&&Clock->attachedPending())return !HSeedPublished;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -92,7 +92,7 @@
+     bool IsReference() const{return bReference;}
+     bool IsActive() const{return bActive;}
+     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
+-    bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
++    bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal);
+     static EPWGv3D32PredictResult PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+     void Observe(FJsonObject& State) const;
+     bool IsPendingD32Pawn(UMoverComponent& M) const;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -596,10 +596,11 @@
+     return false;
+ #endif
+ }
+-bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
++bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal){
++    HostOnlyLocal=false;
+ #if PWGV3_WITH_BOX2D32
+     if(!bActive||!HasAuthority()||!Physics||!IsInGameThread())return false;
+-    try{return Physics->Resolve(M,Params,MinGroundNormal,R,Seed);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
++    try{return Physics->Resolve(M,Params,MinGroundNormal,R,Seed,&HostOnlyLocal);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
+ #else
+     return false;
+ #endif
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -582,6 +582,7 @@
+     bool bD32Prediction=false;
+ #if PWGV3_WITH_BOX2D32
+     FPWGv3D32SyncState D32Seed;
++    bool bHostOnlyLocal=false;
+     const auto* D32Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+     const bool bJ1=APWGv3DynamicPlayground::J1Requested();
+     const bool bJ3=APWGv3DynamicPlayground::J3Requested();
+@@ -621,7 +622,7 @@
+         return;
+     }
+     if(bAuthorityWorld){
+-        if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed)){Deny(TEXT("dynamic_resolve_failed"));return;}
++        if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed,bHostOnlyLocal)){Deny(TEXT("dynamic_resolve_failed"));return;}
+     }else if(Dynamic()&&D32Prior&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+         bD32Prediction=true;
+         const auto Prediction=APWGv3DynamicPlayground::PredictD32(*M,Params,Settings->MaxWalkSlopeCosine,*D32Prior,R,D32Seed);
+@@ -708,7 +709,24 @@
+     }
+ #if PWGV3_WITH_BOX2D32
+     if(Diag){Diag->bD32NativeTickSeen=true;Diag->D32NativeInitialState.Reset();}
+-    if((!bJ1||bJ3)&&(bAuthorityWorld||bD32Prediction)){
++    if(bHostOnlyLocal){
++        const auto* Pawn=Cast<APawn>(M->GetOwner());
++        if(!bAuthorityWorld||!bJ3||!APWGv3DynamicPlayground::J3AttachedRequested()||bD32Prediction||
++           Params.TimeStep.bIsResimulating||!Pawn||!Pawn->HasAuthority()||!Pawn->IsLocallyControlled()||
++           D32Seed.Epoch!=0||!D32Seed.J3Topology.IsEmpty()||!D32Seed.Bodies.IsEmpty()){
++            Deny(TEXT("hostonly_output_owner"));return;
++        }
++        auto& Collection=Out.SyncState.SyncStateCollection;
++        const bool bHadSeed=Collection.FindDataByType<FPWGv3D32SyncState>()!=nullptr;
++        // Remove the actual type from the committed Mover output. Do not
++        // replace it with an invalid/partial NP5 struct or mutate StartState.
++        const bool bRemoved=Collection.RemoveDataByType(FPWGv3D32SyncState::StaticStruct());
++        if((bHadSeed&&!bRemoved)||Collection.FindDataByType<FPWGv3D32SyncState>()||
++           !Collection.FindDataByType<FMoverDefaultSyncState>()){
++            Deny(TEXT("hostonly_output_seed_clear"));return;
++        }
++        if(D32Prior||bHadSeed)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_HOSTONLY_SEED_CLEARED native_frame=%d prior=%d removed=%d"),Params.TimeStep.ServerFrame,int32(D32Prior!=nullptr),int32(bRemoved));
++    }else if((!bJ1||bJ3)&&(bAuthorityWorld||bD32Prediction)){
+         if(!D32Seed.Valid()){
+             // Pending attached authority still commits real native pose, but
+             // never creates an invalid seed or silently removes an old seed.
