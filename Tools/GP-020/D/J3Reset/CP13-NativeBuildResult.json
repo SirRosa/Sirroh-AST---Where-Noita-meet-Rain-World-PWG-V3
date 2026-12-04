@@ -1,0 +1,63 @@
+{
+  "status": "PASS_BUILD_ONLY_RESTORED_SLOT_RELEASED",
+  "task": "GP020-RESET-CP12-BUILD-13",
+  "testedManifestCommit": "14df062b89048d2c82e03c18768c352431c0ac6b",
+  "testedPatchCommit": "f0941b786fe81f33d4d9f6ba8b71275c9d1fd829",
+  "patchBlob": "a391550ba99372e67d535d187715210546ff5674",
+  "patchSHA256": "50abb58ddd7e9bd695cccc6d83971abd8afcdea0591825b460aae4657e027c62",
+  "baseZIP_SHA256": "91f387f275086f7a60419c7891dcde65b61d01e9a07cc8c570d28f691ee7ae9c",
+  "inputs": 98,
+  "build": {
+    "start": "2026-12-04T08:28:11.111723+01:00",
+    "exitTime": "2026-12-04T08:29:00.270328+01:00",
+    "exit": 0,
+    "result": "Succeeded",
+    "actions": "20/20",
+    "seconds": 47.44,
+    "command": "Build.bat AST_V1_18Editor Win64 Development -Project=D:/PWG/AST_V1_18.uproject -WaitMutex -NoHotReloadFromIDE",
+    "environment": "PWGV3_BOX2D_VERSION=3.2.0; ordinary UBT/UBA profile; UE5.8.1",
+    "scriptSHA256": "adf30664382aa9dc9fcb80c5baf22ed85a1c7c83ff708b3217bc5c6ef9545236"
+  },
+  "retained": {
+    "directory": "D:/PWGT/D12-RESET-BUILD-13/Candidate",
+    "files": [
+      {
+        "name": "UnrealEditor-AST_PWGv3.dll",
+        "bytes": 2908672,
+        "sha256": "83202e3ad7859d38e18ad8781bd32d48000f5f4a7dbe173d3d9e87ede886dc10"
+      },
+      {
+        "name": "UnrealEditor.modules",
+        "bytes": 96,
+        "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+        "buildId": "55116800"
+      },
+      {
+        "name": "UBT.log",
+        "bytes": 19197,
+        "sha256": "db44337a371a2aed0f8dad64df4c20e951adb03557f28e7354cc0f0e36ef3769"
+      },
+      {
+        "name": "build.stdout.log",
+        "bytes": 9463,
+        "sha256": "eec2a42234fdaeb4cdd0e130aff15f72f97e630c6fb06090d74b21ca01683dcf"
+      }
+    ]
+  },
+  "rollback": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T08:29:04.919273+01:00",
+    "source": 98,
+    "trees": 12,
+    "protected": 20,
+    "saves": 2,
+    "processes": 0,
+    "baselineDLL": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+    "transactionSHA256": "69b761c631af7c83e2e77cab76ce8bfaf301c2f6a73d70231a37573b86648ae2",
+    "rollbackManifestSHA256": "7dd9ec1906f98489f1dd8f4a04fd1bde6a73e92129fa80ec8b0a089f2a2c50a4",
+    "treeManifestSHA256": "855eda271004ef60f24dc213ae7a958b7315c2f4981db73738f3b454f18d4999"
+  },
+  "runtime": "NOT_RUN",
+  "scope": "One authorized build; no MP/F7, no second build, no RIG/H4 overlay, no original/backup changes. Native reset functionality not yet proven."
+}
