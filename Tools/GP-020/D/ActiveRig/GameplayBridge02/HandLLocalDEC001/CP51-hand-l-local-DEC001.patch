@@ -1,0 +1,135 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -157,6 +157,7 @@
+     int32 NativeIndex=INDEX_NONE,LeafType=INDEX_NONE;
+     TArray<FTransform> Wrappers; // outer -> inner, rigid only
+     TArray<FVector2D> CoreCm; // projected point/segment/CCW convex core, relative to COM
++    TArray<FVector> HandLLocalCore49; // authored four native Box core corners, actor-local; opt-in original hand_l only
+     double RadiusCm=0;
+     Chaos::Filter::FShapeFilterData Filter;
+     bool bSimulation=false,bQuery=false,bProbe=false,bNativeSimEligible=false;
+@@ -310,7 +311,7 @@
+ // PhysicsInterface::GetLocalTransform returns the outer wrapper itself;
+ // applying it again would double-transform the shape.
+ inline bool ReadShapeXZ(const FPhysicsShapeHandle& Shape,const FTransform& BodyWorld,
+-                        const FTransform& MassWorld,const Chaos::FPBDRigidsSolver& Solver,FXZShape& Out,FString& Gap){
++                        const FTransform& MassWorld,const Chaos::FPBDRigidsSolver& Solver,FXZShape& Out,FString& Gap,bool bHandLQuad49Source){
+     auto Fail=[&](const TCHAR* Why){Gap=Why;return false;};
+     if(!Shape.IsValid()||!Rigid(BodyWorld)||!Rigid(MassWorld))
+         return Fail(TEXT("XZ_SHAPE_OR_BODY_FRAME"));
+@@ -358,6 +359,13 @@
+     }else return Fail(TEXT("XZ_UNSUPPORTED_NATIVE_LEAF_OR_SCALE"));
+     if(!FMath::IsFinite(Out.RadiusCm)||Out.RadiusCm<0||(!bBox&&Out.RadiusCm==0))
+         return Fail(TEXT("XZ_INVALID_NATIVE_RADIUS"));
++    // DEC001: explicitly authored diagonal section of the original bare hand_l Box.
++    // SupportCore iteration above is (-/+X,-/+Y,-/+Z); these fixed sign
++    // corners are CP49's [0,1,3,4] in local geometry, not an arbitrary hull decimator.
++    // Capture only under the verified original asset/body/shape binding in Prepare.
++    if(bHandLQuad49Source&&bBox&&Out.NativeIndex==0&&Out.Wrappers.IsEmpty()&&Points.Num()==8){
++        for(int32 I:{1,5,6,2})Out.HandLLocalCore49.Add(Points[I]);
++    }
+     for(FVector P:Points){
+         if(!Finite(P))return Fail(TEXT("XZ_INVALID_NATIVE_POINT"));
+         for(int32 I=Out.Wrappers.Num()-1;I>=0;--I)P=Out.Wrappers[I].TransformPositionNoScale(P);
+@@ -1134,6 +1142,7 @@
+     // Single GT external-scene read at the existing common boundary. This
+     // is not a Chaos completed solver step or proof of CP13 actuation.
+     const bool bWitness27=FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDisabledOwnerProbe25"));
++    const bool bHandLQuad49Capture=bWitness27&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigHandLQuad49"));
+     const bool bRead=FPhysicsCommand::ExecuteRead(Scene,[&](){
+         // All extra reads occur at the existing capture, not a second query.
+         const bool bQuiet27=bWitness27&&WitnessQuietSolver27(*NativeSolver);
+@@ -1190,7 +1199,10 @@
+                 // Retain original diagnostic rows even if the new candidate
+                 // is refused. Exact shape access only inside this scene read.
+                 G.NativeIndex=Shape.Shape->GetShapeIndex();FXZShape X;
+-                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,*NativeSolver,X,G.ProjectionGap))
++                // OriginalMesh verified asset path and template; Slots verified setup44,
++                // unique instance/actor; the checks above verified native shape owner.
++                const bool bHandLSource=bHandLQuad49Capture&&S.Bone==FName(TEXT("hand_l"))&&S.AssetIndex==9&&Count==1;
++                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,*NativeSolver,X,G.ProjectionGap,bHandLSource))
+                     G.Projected=MoveTemp(X);
+                 R.Shapes.Add(MoveTemp(G));
+             }
+@@ -1260,39 +1272,25 @@
+     if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+     return Out;
+ }
+-// CP49: separately authored 2D hand_l variant in the captured COM/XZ
+-// zero-angle reference. Not an equivalent projection or generic hull reduction.
+-// Original measured descriptor, body transform, mass, material and joints stay intact.
+-inline bool SelectHandLQuad49(bool bOptIn,bool bHandL,bool bBareBox,
++// DEC001: authored local four-corner section; pose-independent source binding.
++// Project in the current COM/world-XZ zero-angle frame, like the other cores.
++// The native policy still checks exact identity of the selected four points.
++inline bool SelectHandLQuad49(bool bOptIn,const FXZBody& B,const FXZShape& S,
+                             d32::p3::DisabledRigBodyProbe& X){
+-    if(!bOptIn||!bHandL||!bBareBox||X.body!=9||X.shape!=0||
+-       X.count!=6||X.radius!=float(0.27500000596046448*.01))return false;
+-    // Bind to the exact CP46 float32 COM/XZ source, allowing only cyclic start.
+-    const std::array<b2Vec2,6> Expected={{
+-        {float(-6.9695665861570433*.01),float(5.0322639605300452*.01)},
+-        {float(-2.7863178205398071*.01),float(-8.0798525577585281*.01)},
+-        {float(4.74594736825577*.01),float(-6.4674414798925568*.01)},
+-        {float(6.9695665861569296*.01),float(-5.0322639605300594*.01)},
+-        {float(2.7863178205396935*.01),float(8.0798525577585139*.01)},
+-        {float(-4.7459473682558837*.01),float(6.4674414798925426*.01)}
+-    }};
+-    bool bSourceMatch=false;
+-    for(int Start=0;Start<6;++Start){
+-        bool bCycle=true;
+-        for(int K=0;K<6;++K){
+-            const auto& A=X.core[K];const auto& B=Expected[(Start+K)%6];
+-            if(A.x!=B.x||A.y!=B.y){bCycle=false;break;}
+-        }
+-        if(bCycle){bSourceMatch=true;break;}
+-    }
+-    if(!bSourceMatch)return false;
+-    X.core={{
+-        {float(-6.9695665861570433*.01),float(5.0322639605300452*.01)},
+-        {float(-2.7863178205398071*.01),float(-8.0798525577585281*.01)},
+-        {float(6.9695665861569296*.01),float(-5.0322639605300594*.01)},
+-        {float(2.7863178205396935*.01),float(8.0798525577585139*.01)}
+-    }};
+-    X.count=4;
++    if(!bOptIn||B.Bone!=FName(TEXT("hand_l"))||B.AssetIndex!=9||B.Shapes.Num()!=1||
++       X.body!=9||X.shape!=0||S.NativeIndex!=0||!S.Wrappers.IsEmpty()||
++       S.LeafType!=int32(Chaos::ImplicitObjectType::Box)||S.HandLLocalCore49.Num()!=4||
++       X.radius!=float(0.27500000596046448*.01)||!Rigid(B.BodyWorld)||!Rigid(B.MassWorld))return false;
++    std::array<b2Vec2,8> Core{};
++    for(int32 K=0;K<4;++K){
++        const auto& Local=S.HandLLocalCore49[K];
++        if(!Finite(Local))return false;
++        const FVector P=B.BodyWorld.TransformPositionNoScale(Local)-B.MassWorld.GetTranslation();
++        if(!Finite(P))return false;
++        Core[K]={float(P.X*.01),float(P.Z*.01)};
++        if(!FMath::IsFinite(Core[K].x)||!FMath::IsFinite(Core[K].y))return false;
++    }
++    X.core=Core;X.count=4;
+     return true;
+ }
+ // Only the common owner can supply a mutable World. This adapter does not
+@@ -1324,8 +1322,7 @@
+         X.mass=float(B.MassKg);X.inertia=float(B.InertiaKgM2);
+         X.friction=Route.Friction;X.restitution=Route.Restitution;X.filter=Route.Filter;
+         for(int32 K=0;K<X.count;++K)X.core[K]={float(S.CoreCm[K].X*.01),float(S.CoreCm[K].Y*.01)};
+-        SelectedHandLQuad49+=int32(SelectHandLQuad49(bHandLQuad49,B.Bone==FName(TEXT("hand_l")),
+-            S.Wrappers.IsEmpty()&&S.LeafType==int32(Chaos::ImplicitObjectType::Box),X));
++        SelectedHandLQuad49+=int32(SelectHandLQuad49(bHandLQuad49,B,S,X));
+     }
+     int32 Mapped=0;
+     for(int32 I=0;I<22;++I){
+@@ -1343,7 +1340,11 @@
+     if(bHandLQuad49&&SelectedHandLQuad49!=1){
+         Reject.gap="D32_DISABLED_HAND_L_QUAD49_SOURCE_BINDING";return Reject;
+     }
+-    if(SelectedHandLQuad49==1)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_L_QUAD49 body=9 shape=0 source_core=6 authored_core=4 radius_m=0.00275 parity=0 disabled_probe=1 admission=0"));
++    if(SelectedHandLQuad49==1){
++        const auto& Q=Bodies[9];
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_L_QUAD49 body=9 shape=0 source_core=%d authored_core=4 radius_m=%.9g local_section=DEC001 pose_projected=1 core_m={%.9g,%.9g;%.9g,%.9g;%.9g,%.9g;%.9g,%.9g} parity=0 disabled_probe=1 admission=0"),
++            D.Bodies[9].Shapes[0].CoreCm.Num(),Q.radius,Q.core[0].x,Q.core[0].y,Q.core[1].x,Q.core[1].y,Q.core[2].x,Q.core[2].y,Q.core[3].x,Q.core[3].y);
++    }
+     return RigPolicyBoundary::probeDisabled(Solver,P.Capsule,W,Bodies,Joints);
+ }
+ // Exactly one bounded packet following the existing owner receipt, sharing
