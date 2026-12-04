@@ -1,0 +1,3 @@
+CP53 capture: bodies=23 joints=22 mass=80 scale=1.09516986582 max_anchor_mm=2.17470659739 center=(-9.5879597078,0.892197596718)
+moving control: momentum=(160,-80) angular=6.91668944341e-14 omega=0.404035433628
+negative_refusals=74/74 no_world_mutation=1
