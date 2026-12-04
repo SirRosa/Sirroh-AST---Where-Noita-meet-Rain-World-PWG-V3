@@ -1,0 +1,30 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T12:49:20.475172+01:00",
+  "exit": 6,
+  "failure": null,
+  "candidateManifestSHA256": null,
+  "runtime": {
+    "status": "NOT_RUN",
+    "F9": 0,
+    "exit": null
+  },
+  "trees": 12,
+  "source": 112,
+  "protected": 20,
+  "saves": 2,
+  "baselineBinaries": {
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+    "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+    "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+  },
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": "970e583837f9e41843bf6a2d260a69c90bb73ef61c7bd38b3dc0fd2adc08b6b0",
+  "ubtSHA256": "4d1ecffc0ec81d0ce5532f30f2977d7527454267c9d9410fc7206214e7f44790",
+  "disposableTreesRetained": "D:\\PWGT\\RIG-CP40-COMMON-NATIVE-28\\WorkingTrees",
+  "freeAfter": 72468381696
+}
