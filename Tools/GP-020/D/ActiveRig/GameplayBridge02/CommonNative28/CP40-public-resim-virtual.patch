@@ -1,0 +1,11 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -406,7 +406,7 @@
+     // as a PT fence for TaskGraph/DedicatedThread. No wait or mode setter.
+     return IsInGameThread()&&Solver.GetThreadingMode()==Chaos::EThreadingModeTemp::SingleThread&&
+         !Solver.IsGameThreadFrozen()&&!Solver.IsShuttingDown()&&Solver.IsPendingTasksComplete()&&
+-        !Solver.AreAnyTasksPending()&&!Solver.IsResimming();
++        !Solver.AreAnyTasksPending()&&!static_cast<const Chaos::FPhysicsSolverBase&>(Solver).IsResimming();
+ }
+ inline FString WitnessSoftSource27(const Chaos::FPBDJointSettings& J){
+     using E=Chaos::EJointForceMode;using I=Chaos::EJointAngularConstraintIndex;
