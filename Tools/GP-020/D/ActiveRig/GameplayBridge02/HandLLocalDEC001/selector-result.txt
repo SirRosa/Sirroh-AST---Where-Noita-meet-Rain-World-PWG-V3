@@ -1,0 +1,3 @@
+pose0 exact_float32_quad=PASS nongeometry=PASS
+pose1 exact_float32_quad=PASS nongeometry=PASS
+negative_unchanged=13/13
