@@ -1,0 +1,111 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "beforeSHA256": "990667dc7e26b0c3ddef3b129d67eb91519354381b93f3c9176ee9c4ffabc38c",
+  "beforeBlob": "436d5d89c0ada5c42d99c2bb0c26b7c58e52f0a5",
+  "afterSHA256": "76fcf629937843dcee9c5bbac2019f9258470b12ad8a6b4b8b62e059d0dd744f",
+  "afterBlob": "61735572d3a08ad9b3671664b74a4a556a041655",
+  "patchSHA256": "957c17bcea47f3d8eac3aa868c6b4a3e077776dffe5eaa6cbd84678b90ff946b",
+  "patchBlob": "4839d0dfeb4fb47136e16130ba874e40782db2c1",
+  "patchBytes": 6933,
+  "postimageBytes": 52460,
+  "runtimeWitness": {
+    "logSHA256": "6ea01fe1f171954dbd1aba85a263bce566f514a42ad7a9e77b362d421caf5e70",
+    "transactionSHA256": "be11377212e5cfdbf9c52d67c6ac2e8a526f908bc0e587cb5aa5993f56e3c6ef",
+    "runtimeSHA256": "54cc1f3d741df0af9c2f87bfcee6a8bebdc6b41a396c5630dd3d85c4c5999e3b",
+    "counts": {
+      "bodies": 23,
+      "joints": 22,
+      "shapes": 23
+    },
+    "types": [
+      {
+        "shapeType": "3",
+        "implicitType": "3",
+        "count": 19
+      },
+      {
+        "shapeType": "2",
+        "implicitType": "1",
+        "count": 2
+      },
+      {
+        "shapeType": "2",
+        "implicitType": "4",
+        "count": 2
+      }
+    ],
+    "firstGap": "XZ_JOINT_IDENTITY_OR_FRAME",
+    "rawJointScaleDisplay": "all 22 pairs 1.000000, six decimals only; exact false subpredicate not established",
+    "shapeProjection": "all projected rows accepted by source control flow before joint gate; exact vertices not emitted in CP32"
+  },
+  "engineSources": {
+    "PhysicsCore/Private/ChaosEngineInterface.cpp": {
+      "sha256": "e8b8bc1197e0e35068e2d500b469b94c63b8ba6492dd251f873c5f96b1f8bace",
+      "lines": {
+        "const Chaos::FTransformPair& M = Constraint->GetJointTransforms();": [
+          1571,
+          1606
+        ],
+        "return M[0];": [
+          1574
+        ],
+        "return M[1];": [
+          1578
+        ]
+      }
+    },
+    "Experimental/ChaosCore/Public/Chaos/Core.h": {
+      "sha256": "00ac23e5341b122c725e11f8e8029060a23b65aa5128dcf02f2c2f820eb3fed4",
+      "lines": {
+        "using FTransformPair = TVector<FRigidTransform3, 2>;": [
+          30
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/Particle/ParticleUtilities.h": {
+      "sha256": "62727af79b95b71989ca24eb378a0deeb27b854f19efcd141f9b9cee300539c5",
+      "lines": {
+        "return FRigidTransform3(ParticleLocalToCoMLocal(Particle, T.GetTranslation()), ParticleLocalToCoMLocal(Particle, T.GetRotation()));": [
+          121
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/PBDJointConstraints.cpp": {
+      "sha256": "d3be2cc37d4db9df6bcaa71b98005af9cf04b52542a7f5dd260a836cede570e1",
+      "lines": {
+        "FParticleUtilities::ParticleLocalToCoMLocal(Particle0, ConstraintSettings[ConstraintIndex].ConnectorTransforms[Index0]);": [
+          1056
+        ],
+        "OutX0 = P0 + Q0 * XL0.GetTranslation();": [
+          1059
+        ],
+        "OutR0 = FRotation3(Q0 * XL0.GetRotation()).ToMatrix();": [
+          1061
+        ]
+      }
+    },
+    "Experimental/Chaos/Private/Chaos/Joint/PBDJointContainerSolver.cpp": {
+      "sha256": "9e2fb4a261d38a084b0a35e7ce407d07689c3cfe7ed2aa741e21766bf7a2a464",
+      "lines": {
+        "GetComRelativeTransform(Frame0), Particle1->GetComRelativeTransform(Frame1)": [
+          246
+        ]
+      }
+    },
+    "Experimental/Chaos/Public/Chaos/ParticleHandle.h": {
+      "sha256": "13b92104c1477f9a11a279693d93f3d2c1138b8720ddf7503cc8d8ed78909935",
+      "lines": {
+        "FRigidTransform3 GetComRelativeTransform(const FRigidTransform3& T)": [
+          2202
+        ],
+        "return FRigidTransform3(GetComRelativePosition(T.GetLocation()), GetComRelativeRotation(T.GetRotation()));": [
+          2206
+        ]
+      }
+    }
+  },
+  "scope": "dynamic solver connector pose from actual position/rotation, preserve raw scale and identity, more precise existing rows; no material/active pair or transfer admission"
+}

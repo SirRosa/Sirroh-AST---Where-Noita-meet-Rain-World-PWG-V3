@@ -1,0 +1,77 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index 436d5d89c0ada5c42d99c2bb0c26b7c58e52f0a5..61735572d3a08ad9b3671664b74a4a556a041655 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -341,19 +341,36 @@
+     TSet<int32> JointIDs;TSet<FName> JointNames;
+     for(const auto& J:P.Joints){
+         const auto* A=Find(J.Child);const auto* B=Find(J.Parent);
+-        if(!A||!B||A==B||J.AssetIndex<0||J.AssetIndex>=22||JointIDs.Contains(J.AssetIndex)||
+-           JointNames.Contains(J.Name)||Asset.FindConstraintIndex(J.Name)!=J.AssetIndex||
+-           !Rigid(J.NativeA)||!Rigid(J.NativeB)||!Finite(J.AngularLimitsRad))
+-            return Fail(TEXT("XZ_JOINT_IDENTITY_OR_FRAME"));
++        auto JointFail=[&](const TCHAR* Why)->TOptional<FXZOwnerDraft>{
++            Gap=FString::Printf(TEXT("XZ_JOINT_%s_INDEX_%d:%s"),*J.Name.ToString(),J.AssetIndex,Why);
++            return {};
++        };
++        if(!A||!B||A==B)return JointFail(TEXT("ENDPOINT_IDENTITY"));
++        if(J.AssetIndex<0||J.AssetIndex>=22||JointIDs.Contains(J.AssetIndex))
++            return JointFail(TEXT("ASSET_INDEX"));
++        if(JointNames.Contains(J.Name)||Asset.FindConstraintIndex(J.Name)!=J.AssetIndex)
++            return JointFail(TEXT("ASSET_NAME_BINDING"));
++        if(!ValidTransform(J.NativeA)||!ValidTransform(J.NativeB)||!Finite(J.AngularLimitsRad))
++            return JointFail(TEXT("INVALID_RAW_FRAME_OR_LIMIT"));
++        // Chaos's dynamic joint solver consumes connector translation and
++        // rotation in GetComRelativeTransform; scale is not a joint DOF.
++        // Preserve the actual positive, finite raw transforms in the draft.
++        // Construct the rigid connector pose from exactly those native
++        // position/rotation values, not from an inferred planar hinge.
++        // Shape/body/mass/wrapper scale requirements are NOT changed.
++        const FTransform LocalA(J.NativeA.GetRotation(),J.NativeA.GetTranslation(),FVector::OneVector);
++        const FTransform LocalB(J.NativeB.GetRotation(),J.NativeB.GetTranslation(),FVector::OneVector);
++        if(!Rigid(LocalA)||!Rigid(LocalB))return JointFail(TEXT("INVALID_RIGID_CONNECTOR"));
+         JointIDs.Add(J.AssetIndex);JointNames.Add(J.Name);
+         FXZJoint R;R.Name=J.Name;R.Child=J.Child;R.Parent=J.Parent;R.AssetIndex=J.AssetIndex;
+         R.NativeA=J.NativeA;R.NativeB=J.NativeB;
+-        // Exactly the order used by FChaosEngineInterface::GetGlobalPose.
+-        R.WorldA=J.NativeA*A->BodyWorld;R.WorldB=J.NativeB*B->BodyWorld;
+-        if(!Rigid(R.WorldA)||!Rigid(R.WorldB))return Fail(TEXT("XZ_JOINT_WORLD_FRAME"));
++        // Native connector position/rotation composed with the actual rigid
++        // actor frame, preserving native endpoint order.
++        R.WorldA=LocalA*A->BodyWorld;R.WorldB=LocalB*B->BodyWorld;
++        if(!Rigid(R.WorldA)||!Rigid(R.WorldB))return JointFail(TEXT("WORLD_FRAME"));
+         const FVector DA=R.WorldA.GetTranslation()-A->MassWorld.GetTranslation();
+         const FVector DB=R.WorldB.GetTranslation()-B->MassWorld.GetTranslation();
+-        if(!Finite(DA)||!Finite(DB))return Fail(TEXT("XZ_JOINT_ANCHOR"));
++        if(!Finite(DA)||!Finite(DB))return JointFail(TEXT("ANCHOR"));
+         R.LocalAnchorA=XZ(DA);R.LocalAnchorB=XZ(DB);
+         R.RawAngularLimitsRad=J.AngularLimitsRad;R.bNativeCollisionEnabled=J.bCollisionEnabled;
+         // No reduction of twist/swing limits into a guessed planar hinge.
+@@ -750,12 +767,22 @@
+             P.NativeFrame,Frame,*B.Bone.ToString(),B.MassKg,B.InertiaAboutWorldYKgM2,int32(B.bKinematic),*B.BodyWorld.ToString(),*B.MassWorld.ToString(),
+             *B.MassLocal.ToString(),*B.Velocity.ToString(),*B.Omega.ToString(),*B.PrincipalInertia.ToString(),B.Shapes.Num());
+         for(int32 I=0;I<B.Shapes.Num();++I){const auto& G=B.Shapes[I];
+-            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_SHAPE native_frame=%d app_frame=%llu bone=%s index=%d type=%d implicit=%d wrapper=%s raw_min=%s raw_max=%s simulation=%d query=%d filter_valid=%d sim_filter_valid=%d channel=%d block=%016llx overlap=%016llx"),
++            const auto* X=G.Projected.IsSet()?&G.Projected.GetValue():nullptr;
++            FString Core;
++            if(X)for(const auto& V:X->CoreCm){
++                if(!Core.IsEmpty())Core+=TEXT(";");
++                Core+=FString::Printf(TEXT("%.17g,%.17g"),V.X,V.Y);
++            }
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_SHAPE native_frame=%d app_frame=%llu bone=%s index=%d type=%d implicit=%d wrapper=%s raw_min=%s raw_max=%s simulation=%d query=%d filter_valid=%d sim_filter_valid=%d channel=%d block=%016llx overlap=%016llx projected=%d native_index=%d leaf=%d core_cm={%s} radius_cm=%.17g material_count=%d gap=%s"),
+                 P.NativeFrame,Frame,*B.Bone.ToString(),I,G.Type,G.ImplicitType,*G.WrapperLocal.ToString(),*G.Min.ToString(),*G.Max.ToString(),
+-                int32(G.bSimulation),int32(G.bQuery),int32(G.bFilterValid),int32(G.bSimFilterValid),G.Channel,(unsigned long long)G.BlockMask,(unsigned long long)G.OverlapMask);}
+-    }
+-    for(const auto& J:P.Joints)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_JOINT native_frame=%d app_frame=%llu joint=%s child=%s parent=%s native_a=%s native_b=%s limits_raw_rad=%s collision=%d"),
+-        P.NativeFrame,Frame,*J.Name.ToString(),*J.Child.ToString(),*J.Parent.ToString(),*J.NativeA.ToString(),*J.NativeB.ToString(),*J.AngularLimitsRad.ToString(),int32(J.bCollisionEnabled));
++                int32(G.bSimulation),int32(G.bQuery),int32(G.bFilterValid),int32(G.bSimFilterValid),G.Channel,(unsigned long long)G.BlockMask,(unsigned long long)G.OverlapMask,
++                int32(X!=nullptr),G.NativeIndex,X?X->LeafType:INDEX_NONE,*Core,X?X->RadiusCm:0.0,X?X->MaterialCount:INDEX_NONE,*G.ProjectionGap);}
++    }
++    for(const auto& J:P.Joints){
++        const auto SA=J.NativeA.GetScale3D(),SB=J.NativeB.GetScale3D();
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_JOINT native_frame=%d app_frame=%llu joint=%s child=%s parent=%s native_a=%s native_b=%s limits_raw_rad=%s collision=%d asset_index=%d raw_scale_a=%.17g,%.17g,%.17g raw_scale_b=%.17g,%.17g,%.17g"),
++            P.NativeFrame,Frame,*J.Name.ToString(),*J.Child.ToString(),*J.Parent.ToString(),*J.NativeA.ToString(),*J.NativeB.ToString(),*J.AngularLimitsRad.ToString(),int32(J.bCollisionEnabled),J.AssetIndex,SA.X,SA.Y,SA.Z,SB.X,SB.Y,SB.Z);
++    }
+     if(P.bMassProjectionReady)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_MASS native_frame=%d app_frame=%llu mass_kg=%.9g com_cm=%s momentum_kgcm_s=%s scope=MEASURED_ORIGINAL_ONLY"),
+         P.NativeFrame,Frame,P.MassKg,*P.COM.ToString(),*P.LinearMomentumKgCmS.ToString());
+ }

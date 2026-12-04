@@ -1,0 +1,125 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-04T10:22:46.413200+01:00",
+  "build": "CP32_NATIVE",
+  "exit": 0,
+  "failure": null,
+  "candidate": {
+    "dllSHA256": "e3a500108ae02960df8916a09d553565c8963689c8f3678d8a1c40e20c0f1261",
+    "dllBytes": 2967552,
+    "modulesSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+  },
+  "runtime": {
+    "status": "MARKER_OBSERVED",
+    "run": "20261204-RIG-CP32-3f7dff78",
+    "F9": 1,
+    "exit": 0,
+    "pid": 22680,
+    "marker": "GP020_RIG_PREP02 native_frame=114 app_frame=1 epoch=1 revision=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 mesh=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox capsule_observed=1 bodies=23 joints=22 source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF",
+    "policy": "GP020_RIG_POLICY15 app_frame=1 revision=14 draft=0 internal_suppress=0 internal_pending=0 env_suppress=0 env_pending=0 admission=0 gap=XZ_JOINT_IDENTITY_OR_FRAME",
+    "mesh": "GP020_RIG_MESH17 native_frame=114 app_frame=1 epoch=1 revision=14 player=256 generation=2 capsule=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 count=2 selected=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh lineage=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh>/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverPlayer_Ragdoll.SandboxCharacter_MoverPlayer_Ragdoll_C:SkeletalMesh_GEN_VARIABLE>/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverBase.SandboxCharacter_MoverBase_C:SkeletalMesh_GEN_VARIABLE>/Script/Engine.Default__SkeletalMeshComponent>/Script/Engine.Default__SkinnedMeshComponent>/Script/Engine.Default__MeshComponent>/Script/Engine.Default__PrimitiveComponent>/Script/Engine.Default__SceneComponent rows={component=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh;owner=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1;world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox;class=/Script/Engine.SkeletalMeshComponent;asset=/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin;skeleton=/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin;physics_asset=/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin;anim=/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C;registered=1;begun=1;physics_valid=1|component=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMeshComponent_0;owner=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1;world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox;class=/Script/Engine.SkeletalMeshComponent;asset=/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack;skeleton=/AST_InventorySystem/Acces/SKM_Backpack_Skeleton.SKM_Backpack_Skeleton;physics_asset=/AST_InventorySystem/Acces/SKM_Backpack_PhysicsAsset.SKM_Backpack_PhysicsAsset;anim=/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C;registered=1;begun=1;physics_valid=0} gap=MESH_GATE_PASS",
+    "processDrain": {
+      "status": "CLEAR",
+      "relatedSeen": []
+    },
+    "elapsedSeconds": 81.109,
+    "timing": {
+      "map_load": {
+        "utc": "2026-12-04T10:21:59.753171+01:00",
+        "elapsed": 39.156,
+        "line": "[2026.12.04-09.21.59:625][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player"
+      },
+      "game_mode": {
+        "utc": "2026-12-04T10:21:59.925211+01:00",
+        "elapsed": 39.328,
+        "line": "[2026.12.04-09.21.59:800][  0]LogLoad: Game class is 'PWGv3SandboxGameMode'"
+      },
+      "physical_probe": {
+        "utc": "2026-12-04T10:22:01.237732+01:00",
+        "elapsed": 40.641,
+        "line": "[2026.12.04-09.22.00:993][  0]LogPWGv3Sandbox: Display: PWGv3_PHYSICAL_PROBE ok=1 bytes=2157 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261204-RIG-CP32-3f7dff78/GP-010-B/roles/standalone/1/Saved/SaveGames/PWGv3CProbe_80663D8A4599FC42332D4F9F6B818DA9.sav"
+      },
+      "gate_open": {
+        "utc": "2026-12-04T10:22:01.238733+01:00",
+        "elapsed": 40.641,
+        "line": "[2026.12.04-09.22.01:022][  0]LogPWGv3Sandbox: Display: PWGv3_GATE_OPEN saved=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261204-RIG-CP32-3f7dff78/GP-010-B/roles/standalone/1/Saved map=L_PWGv3_Sandbox pawn=BP_SirrohCharacter_C"
+      },
+      "possess": {
+        "utc": "2026-12-04T10:22:01.239733+01:00",
+        "elapsed": 40.641,
+        "line": "[2026.12.04-09.22.01:056][  0]LogPWGv3Sandbox: Display: PWGv3_POSSESS pawn=BP_SirrohCharacter_C_0 authority=1"
+      },
+      "world_ready": {
+        "utc": "2026-12-04T10:22:06.064662+01:00",
+        "elapsed": 45.469,
+        "line": "[2026.12.04-09.22.05:859][  0]LogPWGv3Sandbox: Display: PWGv3_WORLD_READY legacy_actor_count=0 persistence=awaiting_D2"
+      },
+      "map_complete": {
+        "utc": "2026-12-04T10:22:06.065662+01:00",
+        "elapsed": 45.469,
+        "line": "[2026.12.04-09.22.05:859][  0]LogGlobalStatus: UEngine::LoadMap Load map complete /AST_PWGv3/Maps/L_PWGv3_Sandbox"
+      },
+      "first_fresh_state": {
+        "utc": "2026-12-04T10:22:34.548395+01:00",
+        "elapsed": 73.953,
+        "stateUTC": "2026-12-04T09:22:34.440Z",
+        "phase": "pawn_changed",
+        "possessed": false,
+        "fixture": false
+      },
+      "native_c_ready": {
+        "utc": "2026-12-04T10:22:34.722436+01:00",
+        "elapsed": 74.125,
+        "line": "[2026.12.04-09.22.34:429][  1]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=4CDB58AF41AD76A1A3E003B525728772 mode=Walking"
+      },
+      "d2_fixture": {
+        "utc": "2026-12-04T10:22:36.955978+01:00",
+        "elapsed": 76.359,
+        "line": "[2026.12.04-09.22.36:806][  1]LogPWGv3D2: Display: D2_INITIAL_FIXTURE status=0"
+      },
+      "c_ready_observed": {
+        "utc": "2026-12-04T10:22:37.133020+01:00",
+        "elapsed": 76.547
+      },
+      "writer_receipt_observed": {
+        "utc": "2026-12-04T10:22:37.347071+01:00",
+        "elapsed": 76.75,
+        "pawn_epoch": 2,
+        "ready_epoch": 0
+      },
+      "writer_log_observed": {
+        "utc": "2026-12-04T10:22:37.533112+01:00",
+        "elapsed": 76.938,
+        "line": "[2026.12.04-09.22.37:316][ 14]LogPWGv3Sandbox: Display: D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=2 ready_epoch=0"
+      },
+      "full_observed": {
+        "utc": "2026-12-04T10:22:37.536113+01:00",
+        "elapsed": 76.938,
+        "pawn_epoch": 2,
+        "ready_epoch": 0
+      },
+      "ue_terminal": {
+        "utc": "2026-12-04T10:22:41.330957+01:00",
+        "elapsed": 80.734,
+        "exit": 0,
+        "forced": false
+      }
+    },
+    "lastUnmet": null,
+    "logSHA256": "6ea01fe1f171954dbd1aba85a263bce566f514a42ad7a9e77b362d421caf5e70",
+    "remainingReady": [],
+    "roleSaves": [],
+    "persistence": false
+  },
+  "ownedRunRemoved": true,
+  "trees": 12,
+  "source": 98,
+  "protected": 20,
+  "saves": 2,
+  "dllSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+  "processes": 0,
+  "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+  "stdoutSHA256": "c2c0c2fc3b161ff49d303318b4249ad8575d84a93bc2e23a3c17c5da3bf775c8",
+  "ubtSHA256": "c22fbeb9f7c465d5d5bc63ece7a3a328c7d908563af4fa94ead2106c40caa66d",
+  "disposableTreesRetained": "D:\\PWGT\\RIG-CP32-BOX-RUNTIME-20\\WorkingTrees"
+}
