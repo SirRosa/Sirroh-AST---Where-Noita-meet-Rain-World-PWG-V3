@@ -1,0 +1,51 @@
+{
+  "status": "SOURCE_APPLY_ROLLBACK_REAPPLY_PASS",
+  "parentCommits": [
+    "73c4598df7aeea07855150c30bf2580c3aee77c6",
+    "4a366e9d421941817c2863bd1cbdcb16eb47f514"
+  ],
+  "parentCP33ManifestSHA256": "8a64e73eeb790229c83d22fae0df4369427073d73c71e48cb15e4b05480d8317",
+  "patch": {
+    "name": "CP33-pollready-code.patch",
+    "gitBlob": "db6b0cad43658f087cb21cf2485fa6a3e575bfc1",
+    "sha256": "f1b11e6bcc46982e399fa2ad4ed50268f30ee6fd8bae73a8757af235f0ecf60c",
+    "bytes": 738
+  },
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "preimage": {
+        "gitBlob": "2cde39e6471ba98fd9f062ef8ce120fc6ac4e6b8",
+        "sha256": "7d7fa69ca04ea3bcdda194766494cc2340c282cad054859e502c2be467ba8216",
+        "bytes": 23596
+      },
+      "postimage": {
+        "gitBlob": "97817dca23b22bfe4bb3717c3a67d1db9ee5ff04",
+        "sha256": "8a51d5f537fc7f9f01cfb40690a50f588ea351b414693a362b39da04f3247671",
+        "bytes": 23591
+      }
+    }
+  ],
+  "declaration": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+    "gitBlob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+    "sha256": "c44bedf27a60ce4281bbf09335cfe4371148b6cc8c3186d4b56fc2d137d9f3a2",
+    "bytes": 7518,
+    "text": "virtual Code pollReady(RenderToken&)=0;"
+  },
+  "implementation": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+    "gitBlob": "d44a3745c619abbeff4564d89eb92285a329d12d",
+    "sha256": "56ca2ba0faa2b717d8be7e71e8e7395b034f1f2692aa60c67ea7481b8013be93",
+    "bytes": 13574,
+    "text": "Code pollReady(j1::RenderToken& t)override{"
+  },
+  "checks": {
+    "base": 109,
+    "post": 109,
+    "rollback": 109,
+    "reapply": 109,
+    "onlyRemoved": ".code",
+    "native": "NOT_RUN"
+  }
+}
