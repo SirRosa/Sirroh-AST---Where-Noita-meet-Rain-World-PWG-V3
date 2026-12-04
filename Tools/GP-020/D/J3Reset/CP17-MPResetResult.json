@@ -1,0 +1,163 @@
+{
+  "task": "GP020-RESET-CP16-BUILD-RUN-17",
+  "status": "PASS_MP_SCOPED_RESTORED_SLOT_RELEASED",
+  "buildCommit": "5578017a76702486873367528131d22aa05de47b",
+  "codeManifest": "1ba839563971ef90637f7f123303710b711cafd2",
+  "codePatch": "f963d69abf6b933bc41ac80370a6f12cc32705a0",
+  "integrationDelta": "797fa6e0476ac341edbc83771c16b49bd81f60cb",
+  "dllSHA256": "904a57aeefb18c6e4e43157c77141210d36135724f72fdcda83cd049d5fd8461",
+  "runner": {
+    "directory": "D:/PWGT/D12-RESET-MP-17",
+    "run": "20261204-D12-CP16-ResetMP17",
+    "runnerSHA256": "d313b890c8e724d07a352a36d2d570f35a0a57eae9d042b2c2a586298625dc53",
+    "pinsSHA256": "1a6f7d8f2f154c8c9995c3c1d2621273c4b7fd5822ae2c36ae914d11e2d15b2a",
+    "probeSHA256": "8eb64ed0af05ae3734b2389fcc3d17e5a7e80b32d1ee561d39a5353e70844682",
+    "policy": "CP15 exact guard/trace policy; fresh run/build literals and 98 verified postimages, unchanged -notraceserver; no additional attempts"
+  },
+  "runtime": {
+    "preprobeExit": 0,
+    "runnerExit": 0,
+    "hostPID": 22536,
+    "clientPID": 26312,
+    "hostExit": 0,
+    "clientExit": 0,
+    "F9": 1,
+    "F7": 1,
+    "domainEpoch": [
+      1,
+      2
+    ],
+    "pawnGeneration": [
+      2,
+      3
+    ],
+    "fixtureReadyEpoch": [
+      0,
+      1
+    ],
+    "resetId": "B02FB3204695629B9AE36089A10FDF5F",
+    "oldCommon": 306,
+    "oldNextNative": 6425,
+    "bootstrapNative": 6459,
+    "publish": 6601,
+    "observedStartState": 6602,
+    "agreedRelease": 6721,
+    "authorityRelease": 6721,
+    "apRelease": 6735,
+    "common": {
+      "count": 235,
+      "first": [
+        2,
+        6721,
+        2
+      ],
+      "last": [
+        236,
+        6955,
+        2
+      ],
+      "contiguous": true
+    },
+    "firstAuthorityCommit": {
+      "native": 6721,
+      "seedEpoch": 2,
+      "seedFrame": 2,
+      "players": [
+        256,
+        257
+      ]
+    },
+    "firstAPCommit": {
+      "native": 6735,
+      "seedEpoch": 2,
+      "seedFrame": 16,
+      "player": 257,
+      "resim": 1
+    },
+    "initialGates": [
+      "R07_PACKED_TX1",
+      "H01_NP5_ARCHIVE",
+      "H01_AGREEMENT_ALIGN"
+    ],
+    "motion": {
+      "host": {
+        "localCm": 14.17193603515625,
+        "authorityCm": 14.17193603515625,
+        "drive": true
+      },
+      "client": {
+        "localCm": 15.44744873046875,
+        "authorityCm": 5.0044097900390625,
+        "drive": true
+      }
+    },
+    "rawMarkers": {
+      "host": [
+        4694,
+        4699,
+        4710,
+        4732,
+        4771,
+        4909,
+        4910,
+        4911,
+        4932,
+        5173
+      ],
+      "client": [
+        3408,
+        3499,
+        3913
+      ]
+    },
+    "ack": "ResumeAgreed and subsequent authority release at exact point prove existing ResumeCommitted guard was met; no separately logged final ACK marker.",
+    "firstMissingAfterBoundary": null,
+    "scope": "Reset and bilateral movement PASS scoped; not late join/H04 or complete stage acceptance."
+  },
+  "remaining": {
+    "clientEnsures": [
+      {
+        "line": 2465,
+        "utc": "08:07:31.888",
+        "reason": "ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()",
+        "source": "NetworkPredictionService_Interpolate.inl:131",
+        "relation": "before F7"
+      },
+      {
+        "line": 4544,
+        "utc": "08:07:54.964",
+        "reason": "SceneViewport.IsValid()",
+        "source": "GameEngine.cpp:773",
+        "relation": "after AP release and motion; shutdown ensure"
+      }
+    ],
+    "qualification": "Both ensures retained, no claim of crash-free/stable full stage. Both recorded exit0."
+  },
+  "rollback": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T09:08:01.904807+01:00",
+    "paths": 99,
+    "protected": 20,
+    "saves": 2,
+    "processes": 0,
+    "baselineDLL": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "ownedRunRemoved": true,
+    "manifestSHA256": "328b2b7fb7f02f25ecd3b342349272932f8e710cfcb076b4142223496a59916a"
+  },
+  "evidence": {
+    "archive": "D:/PWGT/D12-RESET-MP-17/evidence.zip",
+    "sha256": "04dc9cf784f05b26b66df299f356cad27a97ccfdf5822bf74dca49bd6eace2fe",
+    "bytes": 569853,
+    "files": 37,
+    "hostLogSHA256": "2d48feef4545aa2a02d1b223cbd9cd0487c462582100606b324151237cdabc31",
+    "clientLogSHA256": "f42ad20c19d943c34e617b4fbf441ef9465532f2627690b2f7b7623343111b22",
+    "clientEnsureCopies": [
+      "5ebc4b81bb659e07d7cfe27e3aab11d4e5f39eeef18c54afe798166aef49259e",
+      "8fc53a39e117762c4ab317b3e91c8d33eb0aea05e8148ad3f3e8d4825d4286e2"
+    ],
+    "transactionSHA256": "05c8eebb42a4b55b8b7237f632dd82460e67ec1a7b486c82181e2a5cfa0e84c9",
+    "stdoutSHA256": "e68f1ceb18b698250ccf387894c2538ff4c4cfaf04057e8998e745e85fbe2d90",
+    "preprobeSHA256": "c0ccbd6cf2018b479c3589d40a2d40bf7eb1ef0efcc0fe72522d04c499ab2be6"
+  },
+  "handoff": "D13: exact CP16 two-file delta against CP12 or single cumulative patch against native-common, not both. CP17 standalone reset proven scoped, integration candidate requires separate proof. No source/branch changes outside D12."
+}
