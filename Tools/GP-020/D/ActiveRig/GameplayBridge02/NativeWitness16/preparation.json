@@ -1,0 +1,16 @@
+{
+  "stageFiles": 98,
+  "stageManifestSHA256": "5e53bb15704caf6d7a0e2c95f059594014b3ac0195cdb368fd5117df5f82e564",
+  "scriptSHA256": "4a3cdbd7eaeb9a864942c4d8ca2ab74e638f4cfee2aef884b57cc741a54431cb",
+  "sourceCommit": "18114eacce6ad3dbfaf33922ef09a5b3fb6586f5",
+  "patches": [
+    "833d3b31175ce56834e62668df3941034baeb2c32c75d7d32bf4f8f7cb9f6f39",
+    "b7f54530184bfa1a63d49878fd8d2fdaafeb5b8b3fc5372baa6c1cd0a1723b5e"
+  ],
+  "changed": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h": "b6ff7f9f6293d3d2be34728d70e5c1f1ec8f8f53c1fb9b96d2b2425ef7894617",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": "52f68d03ed7ee8ecc520a08453c8b7901e57c422e240d28ea574243afb3cec04",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h": "8c766943e1c764833a5491891bc83437221e3c863f4b0ac5e51d199c4770aac5"
+  },
+  "unchangedNestedFunctions": 37
+}
