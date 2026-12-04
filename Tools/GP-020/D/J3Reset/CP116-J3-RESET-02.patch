@@ -1,0 +1,266 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index 9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd..af079689d2c5fd53d2ba2e0954881286a627cb6a 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -549,2 +549,3 @@
+ {
++    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+@@ -564,2 +565,3 @@
+ {
++    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+     if(APWGv3DynamicPlayground::J3AttachedRequested())return; // never downgrade
+@@ -572,4 +574,21 @@
+ }
++void APWGv3SandboxController::ClientJ3ResetClose_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
++{
++    // Same isolated owner channel; independent of writer/input readiness after closure.
++    if(!IsLocalController()||HasAuthority()||GetNetMode()!=NM_Client||!CanRunController(GetWorld())||
++       !APWGv3DynamicPlayground::J3AttachedRequested())return;
++    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
++    if(!P||!P->CloseJ3ResetClient(*this,OldOffer,ResetId))return;
++    bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();
++    ServerJ3ResetClosed(OldOffer,ResetId);
++}
++void APWGv3SandboxController::ServerJ3ResetClosed_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
++{
++    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld())||
++       !APWGv3DynamicPlayground::J3AttachedRequested())return;
++    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->AckJ3ResetClosed(*this,OldOffer,ResetId);
++}
+ void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Part)
+ {
++    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+@@ -639,2 +658,3 @@
+         return Super::InputKey(Params);
++    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return true;
+     if(APWGv3DynamicPlayground::J1Requested()&&Params.Key!=EKeys::F9){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6..839545935552115bf05ab3b9c911fbe01e3a9b42 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -52,2 +52,6 @@
+     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
++    std::optional<FPWGv3J3AttachedOffer> ResetOffer(APWGv3SandboxController& PC)const{
++        if(!Owns(PC)||!AttachedReady()||!AttachedOffer)return {};
++        return AttachedOffer;
++    }
+     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+index c59ab7fa5908661581476383691bd54e8a7d4859..d28b761dd5fb67be40031fc7e2f64ecbbeb67087 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -354,2 +354,3 @@
+ bool APWGv3DynamicPlayground::J1Interactive()const{
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -369,2 +370,3 @@
+ bool APWGv3DynamicPlayground::AcceptJ3AttachedAdmission(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -382,2 +384,3 @@
+ bool APWGv3DynamicPlayground::J3AttachedReady(APWGv3SandboxController& Controller,const FPWGv3J3AttachedOffer& Offer){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -389,2 +392,3 @@
+ bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission){
++    if(J3ResetBlocked())return false;
+     if(J3AttachedRequested())return false;
+@@ -402,2 +406,3 @@
+ bool APWGv3DynamicPlayground::ReceiveJ3Part(APWGv3SandboxController& Controller,const FPWGv3J3Part& Part){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -409,2 +414,3 @@
+ bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -416,2 +422,3 @@
+ bool APWGv3DynamicPlayground::J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -423,2 +430,3 @@
+ bool APWGv3DynamicPlayground::J3Installed(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -430,2 +438,3 @@
+ bool APWGv3DynamicPlayground::J3Resync(APWGv3SandboxController& Controller,int64 Serial){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -437,2 +446,3 @@
+ bool APWGv3DynamicPlayground::J3Removal(APWGv3SandboxController& Controller,int64 Transaction,int64 Tick,int64 Nonce){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -480,2 +490,105 @@
+ }
++// Do not reopen the public fixture reset until the new-epoch barrier is wired.
++// A successful old ACK is NOT permission to run the new solver.
++bool APWGv3DynamicPlayground::J3ResetPairCurrent()const{
++#if PWGV3_WITH_BOX2D32
++    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    auto* Peer=J3ResetPeer.Get();
++    if(!HasAuthority()||!GS||!GS->bFixtureReady||GS->ReadyEpoch!=ReadyEpoch||!J3ResetOffer.IsSet()||
++       int64(ReadyEpoch)+1!=J3ResetOffer.GetValue().Admission.Epoch||!Peer||!Physics||
++       GS->PlayerArray.Num()!=2||Physics->Pawns.Num()!=2)return false;
++    const auto* Conn=Peer->GetNetConnection();
++    if(!IsValid(Conn)||Conn->GetConnectionState()!=USOCK_Open)return false;
++    int32 Remotes=0;
++    for(const auto& V:Physics->Pawns){
++        if(!Physics->J3NativeMatches(V)||!GS->PlayerArray.Contains(V.PlayerState.Get()))return false;
++        if(!V.bLocal){if(V.Controller.Get()!=Peer)return false;++Remotes;}
++    }
++    return Remotes==1;
++#else
++    return false;
++#endif
++}
++void APWGv3DynamicPlayground::FailJ3Reset(const TCHAR* Reason){
++    if(J3ResetPhase==EJ3ResetPhase::Failed)return;
++    J3ResetPhase=EJ3ResetPhase::Failed;
++#if PWGV3_WITH_BOX2D32
++    if(HasAuthority()&&Physics){
++        if(Physics->J3Peer)Physics->J3Peer->Close();
++        if(Physics->J3Members)Physics->J3Members->close();
++        if(Physics->Joint)Physics->Joint->stop();
++    }
++    if(J3Client){J3Client->bClosed=true;if(J3Client->Replica)J3Client->Replica->CloseMembership();J3Client->ExactInbox.Reset();J3Client.Reset();}
++#endif
++    UE_LOG(LogGP020C,Error,TEXT("J3_RESET_FAIL_CLOSED reason=%s id=%s"),Reason,*J3ResetId.ToString());
++    FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3Reset"));
++}
++void APWGv3DynamicPlayground::PumpJ3ResetBarrier(){
++    if(J3ResetPhase==EJ3ResetPhase::Failed)return;
++    if(FPlatformTime::Seconds()>=J3ResetDeadline){FailJ3Reset(TEXT("deadline"));return;}
++    if(HasAuthority()&&!J3ResetPairCurrent()){FailJ3Reset(TEXT("old_pair_lost"));return;}
++#if PWGV3_WITH_BOX2D32
++    if(!HasAuthority()){
++        const auto* Net=GetWorld()->GetNetDriver();
++        if(!J3ResetPeer.IsValid()||!Net||!Net->ServerConnection||Net->ServerConnection->GetConnectionState()!=USOCK_Open){
++            FailJ3Reset(TEXT("client_connection_lost"));return;
++        }
++    }
++#endif
++    // OldClosed remains bounded and blocked; next patch consumes it for phase 2.
++}
++bool APWGv3DynamicPlayground::BeginJ3ResetBarrier(const APWGv3SandboxGameState& GS){
++#if PWGV3_WITH_BOX2D32
++    const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
++    if(!IsInGameThread()||!HasAuthority()||!J3AttachedRequested()||J3ResetBlocked()||
++       !GM||!GM->IsGateOpen()||!GS.HasAuthority()||GS.GetWorld()!=GetWorld()||!GS.bFixtureReady||
++       !bActive||!Physics||!Physics->JointInteractive()||!Physics->J3Peer||ReadyEpoch!=GS.ReadyEpoch||
++       GS.ReadyEpoch<0||GS.ReadyEpoch>=MAX_int32-1||GS.PlayerArray.Num()!=2)return false;
++    APWGv3SandboxController* Peer=nullptr;
++    for(const auto& V:Physics->Pawns)if(!V.bLocal){if(Peer)return false;Peer=Cast<APWGv3SandboxController>(V.Controller.Get());}
++    const auto Offer=Peer?Physics->J3Peer->ResetOffer(*Peer):std::nullopt;
++    if(!Offer||int64(ReadyEpoch)+1!=Offer->Admission.Epoch)return false;
++    const FGuid Id=FGuid::NewGuid();if(!Id.IsValid())return false;
++    J3ResetOffer=(*Offer);J3ResetId=Id;J3ResetPeer=Peer;
++    J3ResetDeadline=FPlatformTime::Seconds()+10.;J3ResetPhase=EJ3ResetPhase::AwaitOldAck;
++    // From here no ordinary game path may step, accept input, or restart.
++    try{
++        if(!J3ResetPairCurrent()||!Physics->SealForFixtureReset()){
++            FailJ3Reset(TEXT("seal_failed"));return false;
++        }
++        for(const auto& V:Physics->Pawns)if(auto* PC=Cast<APlayerController>(V.Controller.Get()))PC->FlushPressedKeys();
++    }catch(...){FailJ3Reset(TEXT("seal_exception"));return false;}
++    D32ClosedReadyEpoch=ReadyEpoch;
++    // Keep bActive/old owner pinned to preserve admission denial until phase 2.
++    // Tick/NP/gameplay use the reset phase, not this replicated bit, as the hold.
++    Peer->ClientJ3ResetClose(*Offer,Id);
++    UE_LOG(LogGP020C,Display,TEXT("J3_RESET_AWAIT_OLD_ACK epoch=%d id=%s"),Offer->Admission.Epoch,*Id.ToString());
++    return true;
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::CloseJ3ResetClient(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id){
++#if PWGV3_WITH_BOX2D32
++    if(!IsInGameThread()||HasAuthority()||GetNetMode()!=NM_Client||!J3AttachedRequested()||J3ResetBlocked()||
++       !Id.IsValid()||!Offer.Valid()||!J3Client||J3Client->Owner.Get()!=&PC||!J3Client->AttachedOffer||
++       !(Offer==*J3Client->AttachedOffer)||!J3Client->Interactive())return false;
++    J3ResetOffer=Offer;J3ResetId=Id;J3ResetPeer=&PC;
++    J3ResetDeadline=FPlatformTime::Seconds()+10.;J3ResetPhase=EJ3ResetPhase::ClientClosed;
++    J3Client->bClosed=true;J3Client->Replica->CloseMembership();J3Client->ExactInbox.Reset();J3Client.Reset();
++    D32Prediction.Reset();PC.FlushPressedKeys();
++    UE_LOG(LogGP020C,Display,TEXT("J3_RESET_CLIENT_OLD_CLOSED epoch=%d id=%s"),Offer.Admission.Epoch,*Id.ToString());
++    return true;
++#else
++    return false;
++#endif
++}
++void APWGv3DynamicPlayground::AckJ3ResetClosed(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id){
++    if(!IsInGameThread()||!HasAuthority()||J3ResetPhase!=EJ3ResetPhase::AwaitOldAck||
++       J3ResetPeer.Get()!=&PC||!Id.IsValid()||Id!=J3ResetId||!J3ResetOffer.IsSet()||!(Offer==J3ResetOffer.GetValue()))return;
++    if(FPlatformTime::Seconds()>=J3ResetDeadline||!J3ResetPairCurrent()){FailJ3Reset(TEXT("ack_expired_or_owner_lost"));return;}
++    J3ResetPhase=EJ3ResetPhase::OldClosed;
++    UE_LOG(LogGP020C,Display,TEXT("J3_RESET_OLD_ACK epoch=%d id=%s"),Offer.Admission.Epoch,*Id.ToString());
++    // Do not renew deadline or accept duplicate ACKs. No phase 2 admission yet.
++}
+ bool APWGv3DynamicPlayground::PrepareD32FixtureReset(const APWGv3SandboxGameState& GS){
+@@ -501,2 +614,3 @@
+ bool APWGv3DynamicPlayground::Activate(){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -599,2 +713,3 @@
+ bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
++    if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+@@ -617,2 +732,3 @@
+     if(Owner->HasAuthority())return Result::Rejected;
++    if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
+     try{
+@@ -656,2 +772,3 @@
+ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
++    if(J3ResetBlocked())return;
+ #if PWGV3_WITH_BOX2D32
+@@ -672,2 +789,3 @@
+     Super::Tick(Dt);
++    if(J3ResetBlocked()){PumpJ3ResetBarrier();return;}
+ #if PWGV3_WITH_BOX2D32
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+index c6f5705979f22059fd0c6cceeacf854b03ce062c..8bad87631efa5c3c8c49dffb9b7c7d73a9bdae01 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -75,2 +75,3 @@
+     bool J1Interactive() const;
++    bool J3ResetBlocked() const{return J3ResetPhase!=EJ3ResetPhase::Idle;}
+     bool RequestJ1Removal(AController* Controller);
+@@ -104,2 +105,17 @@
+ private:
++    friend class APWGv3SandboxGameState;
++    friend class APWGv3SandboxController;
++    enum class EJ3ResetPhase : uint8 {Idle, AwaitOldAck, OldClosed, ClientClosed, Failed};
++    EJ3ResetPhase J3ResetPhase=EJ3ResetPhase::Idle;
++    TOptional<FPWGv3J3AttachedOffer> J3ResetOffer;
++    FGuid J3ResetId;
++    TWeakObjectPtr<APWGv3SandboxController> J3ResetPeer;
++    double J3ResetDeadline=0.;
++    // Phase 1 only: the public fixture gate cannot call this until phase 2 is wired.
++    bool BeginJ3ResetBarrier(const APWGv3SandboxGameState& GS);
++    bool CloseJ3ResetClient(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id);
++    void AckJ3ResetClosed(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id);
++    bool J3ResetPairCurrent()const;
++    void FailJ3Reset(const TCHAR* Reason);
++    void PumpJ3ResetBarrier();
+     TSharedPtr<FPWGv3DynamicWorld> Physics;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+index 58813fccc2c0e6a5e29bddcba0f80bd0d49e8304..12aa4bed96cf2b4c9cfa62384a7f6602bf23f574 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -580,2 +580,6 @@
+     auto* DynamicWorld=Dynamic()?APWGv3DynamicPlayground::Find(M->GetWorld()):nullptr;
++    if(DynamicWorld&&DynamicWorld->J3ResetBlocked()){
++        if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("j3_reset_invalid_hold"));return;}
++        Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;return;
++    }
+     const bool bAuthorityWorld=DynamicWorld&&DynamicWorld->IsActive()&&M->GetOwner()->HasAuthority();
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+index bee83e62c26e880edd2c178dd344b2e1a94d33d9..8c62ad8d7d5e1427ca882c7c68781d2446ef6ae5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -84,2 +84,5 @@
+     UFUNCTION(Server, Reliable) void ServerJ3AttachedReady(const FPWGv3J3AttachedOffer& Offer);
++    // Reset control stays on the same owning reliable channel, separate from gameplay.
++    UFUNCTION(Client, Reliable) void ClientJ3ResetClose(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId);
++    UFUNCTION(Server, Reliable) void ServerJ3ResetClosed(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId);
+     UFUNCTION(Client, Reliable) void ClientJ3Part(const FPWGv3J3Part& Part);
