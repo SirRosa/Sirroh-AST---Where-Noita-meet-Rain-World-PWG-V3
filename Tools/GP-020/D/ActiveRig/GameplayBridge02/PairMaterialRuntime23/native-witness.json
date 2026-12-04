@@ -1,0 +1,314 @@
+{
+  "logSHA256": "d4e65b454bb94e92c0f9e691f407c13a0acefe5d3c25180ec2e854bea8793a0a",
+  "lineCount": 2859,
+  "rows": [
+    {
+      "line": 2421,
+      "text": "[2026.12.04-10.17.39:544][  1]LogPWGv3D2: Display: D2_INITIAL_FIXTURE status=0"
+    },
+    {
+      "line": 2433,
+      "text": "[2026.12.04-10.17.40:040][ 14]LogPWGv3Sandbox: Display: D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=2 ready_epoch=0"
+    },
+    {
+      "line": 2438,
+      "text": "[2026.12.04-10.17.40:735][ 78]LogGP020C: Display: GP020D32_DOMAIN_ORIGIN epoch=1 first_native=109 rate_num=60 rate_den=1"
+    },
+    {
+      "line": 2439,
+      "text": "[2026.12.04-10.17.40:744][ 79]LogGP020C: Display: GP020D32_COMMON frame=1 native_frame=109 players=1 missing=1 total_missing=1"
+    },
+    {
+      "line": 2447,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_MESH17 native_frame=110 app_frame=1 epoch=1 revision=14 player=256 generation=2 capsule=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 count=2 selected=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh lineage=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh>/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverPlayer_Ragdoll.SandboxCharacter_MoverPlayer_Ragdoll_C:SkeletalMesh_GEN_VARIABLE>/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverBase.SandboxCharacter_MoverBase_C:SkeletalMesh_GEN_VARIABLE>/Script/Engine.Default__SkeletalMeshComponent>/Script/Engine.Default__SkinnedMeshComponent>/Script/Engine.Default__MeshComponent>/Script/Engine.Default__PrimitiveComponent>/Script/Engine.Default__SceneComponent rows={component=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh;owner=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1;world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox;class=/Script/Engine.SkeletalMeshComponent;asset=/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin;skeleton=/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin;physics_asset=/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin;anim=/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C;registered=1;begun=1;physics_valid=1|component=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMeshComponent_0;owner=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1;world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox;class=/Script/Engine.SkeletalMeshComponent;asset=/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack;skeleton=/AST_InventorySystem/Acces/SKM_Backpack_Skeleton.SKM_Backpack_Skeleton;physics_asset=/AST_InventorySystem/Acces/SKM_Backpack_PhysicsAsset.SKM_Backpack_PhysicsAsset;anim=/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C;registered=1;begun=1;physics_valid=0} gap=MESH_GATE_PASS"
+    },
+    {
+      "line": 2448,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02 native_frame=110 app_frame=1 epoch=1 revision=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 mesh=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox capsule_observed=1 bodies=23 joints=22 source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF"
+    },
+    {
+      "line": 2449,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_POLICY15 app_frame=1 revision=14 draft=1 internal_suppress=68 internal_pending=185 env_suppress=0 env_pending=13 source_materials=23/23 source_pair_mixes=253/253 pending_scalar_targets=185/185 pending_default_mismatch=185 admission=0 gap=XZ_POLICY_EFFECTIVE_PT_PAIR_RECEIPT_D32_MIX_ROUTE_ENVIRONMENT_AND_JOINT_LIMITS_REQUIRED"
+    },
+    {
+      "line": 2450,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_CAP native_frame=110 app_frame=1 key=14 mass_kg=80 x_cm=-959.999939 z_cm=85.9995117 vx_cm_s=0 vz_cm_s=0 support=1 normal_impulse_ns=3.26999998"
+    },
+    {
+      "line": 2451,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=neck_02 mass_kg=0.548027992 inertia_y_kgm2=0.000521212474 kinematic=1 body_world=-957.830294,0.452247,145.677120|72.377650,-0.267421,93.100409|1.000000,1.000000,1.000000 mass_world=-957.447063,0.432365,145.780491|72.377650,-0.267421,93.100409|1.000000,1.000000,1.000000 mass_local=0.214567,0.334526,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=1.957 Y=-1.069 Z=-0.023 omega_rad_s=X=-0.059 Y=-0.064 Z=0.017 inertia_principal_kgcm2=X=4.530 Y=5.212 Z=5.212 shapes=1"
+    },
+    {
+      "line": 2452,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=neck_02 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-4.876 Y=-4.113 Z=-4.448 raw_max=X=5.305 Y=4.782 Z=4.448 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.19454260828024417,0.61245864177476506;-0.1945426366345373,-0.61245863276556634} radius_cm=4.4478812217712402 material_count=1 source_material={handle=1;friction=0.69999998807907104;static_friction=0;restitution=0.30000001192092896;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=0;restitution_mode=0;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2453,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=pelvis mass_kg=5 inertia_y_kgm2=0.0357426414 kinematic=1 body_world=-959.171375,-0.612869,92.159058|86.900757,112.089504,-161.677769|1.000000,1.000000,1.000000 mass_world=-959.171375,-0.612869,92.159058|86.900757,112.089504,-161.677769|1.000000,1.000000,1.000000 mass_local=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=-0.089 Y=0.541 Z=-0.056 omega_rad_s=X=0.028 Y=0.018 Z=0.008 inertia_principal_kgcm2=X=430.799 Y=430.799 Z=356.918 shapes=1"
+    },
+    {
+      "line": 2454,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=pelvis index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-13.000 Y=-13.000 Z=-15.500 raw_max=X=13.000 Y=13.000 Z=15.500 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.16295520972892064,0.12831120020845788;-0.16295520972892064,-0.12831120020845788} radius_cm=13 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2455,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=spine_01 mass_kg=4.99999952 inertia_y_kgm2=0.0301910464 kinematic=1 body_world=-959.945883,-0.316989,98.887697|88.798015,-29.570005,56.491226|1.000000,1.000000,1.000000 mass_world=-959.945883,-0.316989,98.887697|88.798015,-29.570005,56.491226|1.000000,1.000000,1.000000 mass_local=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=0.027 Y=0.348 Z=-0.034 omega_rad_s=X=0.040 Y=0.055 Z=0.010 inertia_principal_kgcm2=X=351.201 Y=351.201 Z=301.671 shapes=1"
+    },
+    {
+      "line": 2456,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=spine_01 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-12.000 Y=-12.000 Z=-13.875 raw_max=X=12.000 Y=12.000 Z=13.875 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.12859286586365215,-0.021712377305192376;-0.12859286586365215,0.021712377305192376} radius_cm=12 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2457,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=spine_02 mass_kg=5 inertia_y_kgm2=0.0289070521 kinematic=1 body_world=-959.897013,-0.416988,106.125822|87.428566,-155.822372,-70.718998|1.000000,1.000000,1.000000 mass_world=-959.897013,-0.416988,106.125822|87.428566,-155.822372,-70.718998|1.000000,1.000000,1.000000 mass_local=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=0.427 Y=0.055 Z=-0.048 omega_rad_s=X=0.041 Y=0.060 Z=0.008 inertia_principal_kgcm2=X=333.693 Y=333.693 Z=288.731 shapes=1"
+    },
+    {
+      "line": 2458,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=spine_02 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-11.750 Y=-11.750 Z=-13.500 raw_max=X=11.750 Y=11.750 Z=13.500 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.14990736966592522,-0.025925563899491522;-0.14990736966592522,0.025925563899491522} radius_cm=11.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2459,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=spine_03 mass_kg=5.00000048 inertia_y_kgm2=0.0313832759 kinematic=1 body_world=-960.155447,-0.517633,112.132248|85.667333,-165.886646,-81.571823|1.000000,1.000000,1.000000 mass_world=-958.981540,-0.401261,112.220653|85.667333,-165.886646,-81.571823|1.000000,1.000000,1.000000 mass_local=0.000000,1.182968,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=0.789 Y=-0.194 Z=-0.066 omega_rad_s=X=0.041 Y=0.060 Z=0.007 inertia_principal_kgcm2=X=359.979 Y=359.979 Z=313.366 shapes=1"
+    },
+    {
+      "line": 2460,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=spine_03 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-12.250 Y=-11.067 Z=-14.000 raw_max=X=12.250 Y=13.433 Z=14.000 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.17406957280672941,-0.019377691666690566;-0.17406957280661572,0.019377691666690566} radius_cm=12.25 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2461,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=spine_04 mass_kg=5.00000048 inertia_y_kgm2=0.041290494 kinematic=1 body_world=-960.738157,-0.621492,120.201793|87.526304,-174.720258,-91.479334|1.000000,1.000000,1.000000 mass_world=-959.925952,-0.525210,120.237114|87.526304,-174.720258,-91.479334|1.000000,1.000000,1.000000 mass_local=-0.000000,0.818655,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=1.277 Y=-0.521 Z=-0.035 omega_rad_s=X=0.039 Y=0.057 Z=0.005 inertia_principal_kgcm2=X=485.966 Y=485.966 Z=411.879 shapes=1"
+    },
+    {
+      "line": 2462,
+      "text": "[2026.12.04-10.17.40:755][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=spine_04 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-14.000 Y=-13.181 Z=-16.375 raw_max=X=14.000 Y=14.819 Z=16.375 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.27946999104506176,0.0026462939483167247;-0.27946999104506176,-0.0026462939483025139} radius_cm=14 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2463,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=spine_05 mass_kg=5 inertia_y_kgm2=0.0357275244 kinematic=1 body_world=-961.101434,-0.545749,130.194243|78.915723,26.673905,109.084205|1.000000,1.000000,1.000000 mass_world=-961.611935,-0.802213,127.278061|78.915723,26.673905,109.084205|1.000000,1.000000,1.000000 mass_local=-2.971616,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=1.789 Y=-0.896 Z=-0.021 omega_rad_s=X=0.020 Y=0.027 Z=0.001 inertia_principal_kgcm2=X=507.199 Y=507.199 Z=353.767 shapes=1"
+    },
+    {
+      "line": 2464,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=spine_05 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-15.722 Y=-12.750 Z=-17.375 raw_max=X=9.778 Y=12.750 Z=17.375 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.63606867706812409,0.29072032310756413;-0.63606867706812409,-0.29072032310757834} radius_cm=12.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2465,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=clavicle_l mass_kg=2.25 inertia_y_kgm2=0.00472843658 kinematic=1 body_world=-960.176450,-2.483497,134.643022|-7.979502,-88.906147,15.001980|1.000000,1.000000,1.000000 mass_world=-960.016904,-10.842507,133.471091|-7.979502,-88.906147,15.001980|1.000000,1.000000,1.000000 mass_local=8.442270,-0.000060,-0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=1.911 Y=-0.983 Z=-0.084 omega_rad_s=X=0.010 Y=0.046 Z=0.021 inertia_principal_kgcm2=X=46.337 Y=94.600 Z=94.600 shapes=1"
+    },
+    {
+      "line": 2466,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=clavicle_l index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-3.183 Y=-6.750 Z=-6.750 raw_max=X=20.067 Y=6.750 Z=6.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={-0.092129985023802874,0.67673280212179066;0.092129980514641829,-0.67673276902434054} radius_cm=6.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2467,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=upperarm_l mass_kg=1.80000007 inertia_y_kgm2=0.0146590288 kinematic=1 body_world=-959.883206,-17.841610,132.489790|-75.797989,-124.649508,43.184125|1.000000,1.000000,1.000000 mass_world=-961.516762,-20.205246,121.136610|-75.797989,-124.649508,43.184125|1.000000,1.000000,1.000000 mass_local=11.711105,0.000028,-0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=2.139 Y=-0.955 Z=-0.257 omega_rad_s=X=0.056 Y=0.052 Z=-0.043 inertia_principal_kgcm2=X=28.231 Y=151.616 Z=151.616 shapes=1"
+    },
+    {
+      "line": 2468,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=upperarm_l index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-5.164 Y=-5.750 Z=-5.750 raw_max=X=28.586 Y=5.750 Z=5.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={1.5518009418613019,10.784988091759558;-1.5518009418590282,-10.784988091759956} radius_cm=5.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2469,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=lowerarm_l mass_kg=1.20000005 inertia_y_kgm2=0.00677900856 kinematic=1 body_world=-963.600804,-23.220627,106.652985|-73.542683,-20.421993,-54.414634|1.000000,1.000000,1.000000 mass_world=-960.805776,-24.261292,96.556781|-73.542683,-20.421993,-54.414634|1.000000,1.000000,1.000000 mass_local=10.527512,0.000028,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=0.554 Y=0.655 Z=-0.365 omega_rad_s=X=0.054 Y=0.067 Z=-0.046 inertia_principal_kgcm2=X=12.840 Y=68.332 Z=68.332 shapes=1"
+    },
+    {
+      "line": 2470,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=lowerarm_l index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-3.347 Y=-4.750 Z=-4.750 raw_max=X=24.403 Y=4.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={-2.4226644135914057,8.7511530564554221;2.4226642869942907,-8.7511525991536416} radius_cm=4.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2471,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=hand_l mass_kg=0.49999997 inertia_y_kgm2=0.00116718833 kinematic=1 body_world=-957.667218,-25.429900,85.219460|-69.823667,-28.125525,-122.221652|1.000000,1.000000,1.000000 mass_world=-955.423425,-26.629259,78.295638|-69.823667,-28.125525,-122.221652|1.000000,1.000000,1.000000 mass_local=7.376474,-0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=-0.977 Y=1.533 Z=-0.880 omega_rad_s=X=0.009 Y=0.076 Z=-0.055 inertia_principal_kgcm2=X=5.021 Y=12.521 Z=10.021 shapes=1"
+    },
+    {
+      "line": 2472,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=hand_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=0.126 Y=-2.750 Z=-4.750 raw_max=X=14.626 Y=2.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-6.9926683365390545,5.0018251591019833;-2.7493240384246747,-8.0921410790036674;4.7703185384766584,-6.4461924793389045;6.9926683365391682,-5.0018251591019691;2.7493240384247883,8.0921410790036674;-4.7703185384765447,6.4461924793389045} radius_cm=0.27500000596046448 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2473,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=clavicle_r mass_kg=2.25 inertia_y_kgm2=0.00476400128 kinematic=1 body_world=-960.815193,2.107754,134.351152|8.724013,-86.335148,-165.818063|1.000000,1.000000,1.000000 mass_world=-961.348639,10.435285,133.070684|8.724013,-86.335148,-165.818063|1.000000,1.000000,1.000000 mass_local=-8.442270,0.000060,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=1.897 Y=-0.978 Z=0.025 omega_rad_s=X=0.001 Y=0.019 Z=-0.022 inertia_principal_kgcm2=X=46.337 Y=94.600 Z=94.600 shapes=1"
+    },
+    {
+      "line": 2474,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=clavicle_r index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-20.067 Y=-6.750 Z=-6.750 raw_max=X=3.183 Y=6.750 Z=6.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.30803933333868372,0.73940767155082199;-0.30803931827540509,-0.73940763538868737} radius_cm=6.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2475,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=upperarm_r mass_kg=1.80000007 inertia_y_kgm2=0.0145348984 kinematic=1 body_world=-961.795179,17.408029,131.998517|76.280629,-71.859309,-152.059728|1.000000,1.000000,1.000000 mass_world=-962.659925,20.047451,120.621538|76.280629,-71.859309,-152.059728|1.000000,1.000000,1.000000 mass_local=-11.711105,-0.000028,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=2.196 Y=-0.955 Z=0.052 omega_rad_s=X=-0.015 Y=-0.040 Z=0.030 inertia_principal_kgcm2=X=28.231 Y=151.616 Z=151.616 shapes=1"
+    },
+    {
+      "line": 2476,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=upperarm_r index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-28.586 Y=-5.750 Z=-5.750 raw_max=X=5.164 Y=5.750 Z=5.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.8214678588916513,10.807595517530586;-0.8214678588916513,-10.807595517530586} radius_cm=5.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2477,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=lowerarm_r mass_kg=1.20000005 inertia_y_kgm2=0.00674466626 kinematic=1 body_world=-963.763182,23.414681,106.107458|72.325623,-155.410539,131.128617|1.000000,1.000000,1.000000 mass_world=-960.856787,24.744665,96.076879|72.325623,-155.410539,131.128617|1.000000,1.000000,1.000000 mass_local=-10.527512,-0.000028,-0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=3.062 Y=-1.403 Z=-0.118 omega_rad_s=X=-0.021 Y=-0.071 Z=0.023 inertia_principal_kgcm2=X=12.840 Y=68.332 Z=68.332 shapes=1"
+    },
+    {
+      "line": 2478,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=lowerarm_r index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-24.403 Y=-4.750 Z=-4.750 raw_max=X=3.347 Y=4.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={-2.5191948047304322,8.694270617528332;2.5191946730861901,-8.6942701631996613} radius_cm=4.75 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2479,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=hand_r mass_kg=0.49999997 inertia_y_kgm2=0.00119112676 kinematic=1 body_world=-957.593157,26.238162,84.813153|76.231335,-151.061524,61.292805|1.000000,1.000000,1.000000 mass_world=-956.056745,27.087654,77.648645|-11.325316,-114.469896,84.999915|1.000000,1.000000,1.000000 mass_local=-7.376474,0.000000,-0.000000|7.060671,90.194216,3.180196|1.000000,1.000000,1.000000 v_cm_s=X=4.506 Y=-1.703 Z=0.260 omega_rad_s=X=-0.011 Y=-0.101 Z=-0.008 inertia_principal_kgcm2=X=12.521 Y=5.021 Z=10.021 shapes=1"
+    },
+    {
+      "line": 2480,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=hand_r index=0 type=2 implicit=4 wrapper=-7.376474,0.000000,-0.000000|3.156055,-0.197090,172.928549|1.000000,1.000000,1.000000 raw_min=X=-14.886 Y=-3.338 Z=-5.444 raw_max=X=0.133 Y=3.338 Z=5.444 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-6.1495739785116257,5.9446840038601891;-3.9125168086343365,-7.681629894222624;4.1391341573828413,-6.9167620702187236;6.1495739785117394,-5.9446840038601891;3.9125168086344502,7.681629894222624;-4.1391341573827276,6.9167620702187378} radius_cm=0.27500000596046448 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2481,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=neck_01 mass_kg=2.5 inertia_y_kgm2=0.00267630196 kinematic=1 body_world=-959.008690,0.449666,141.269240|75.032615,0.125465,93.883592|1.000000,1.000000,1.000000 mass_world=-958.424238,0.450947,143.455456|75.032615,0.125465,93.883592|1.000000,1.000000,1.000000 mass_local=2.262991,-0.000008,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=2.084 Y=-1.114 Z=-0.057 omega_rad_s=X=-0.006 Y=-0.029 Z=0.014 inertia_principal_kgcm2=X=21.516 Y=26.763 Z=26.763 shapes=1"
+    },
+    {
+      "line": 2482,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=neck_01 index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-3.237 Y=-4.500 Z=-4.500 raw_max=X=7.763 Y=4.500 Z=4.500 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={-0.25826538237242858,-0.96607386676456031;0.25826538237288332,0.9660738667644182} radius_cm=4.5 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2483,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=head mass_kg=2.50000024 inertia_y_kgm2=0.0112154668 kinematic=1 body_world=-956.198114,0.444629,150.815500|89.201414,12.708975,105.391467|1.000000,1.000000,1.000000 mass_world=-953.904956,0.352043,154.809645|-0.211980,87.319026,101.484272|1.000000,1.000000,1.000000 mass_local=4.024655,2.241091,-0.000000|90.000000,77.745659,0.000000|1.000000,1.000000,1.000000 v_cm_s=X=1.626 Y=-0.741 Z=0.083 omega_rad_s=X=-0.105 Y=-0.073 Z=0.028 inertia_principal_kgcm2=X=112.160 Y=80.590 Z=112.160 shapes=1"
+    },
+    {
+      "line": 2484,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=head index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-7.410 Y=-6.994 Z=-8.625 raw_max=X=15.459 Y=11.476 Z=8.625 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={0.57129531518660315,-2.8174211807684628;-0.5712953119445956,2.8174214191638782} radius_cm=8.625 material_count=1 source_material={handle=1;friction=0.69999998807907104;static_friction=0;restitution=0.30000001192092896;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=0;restitution_mode=0;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2485,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=thigh_l mass_kg=6 inertia_y_kgm2=0.118747879 kinematic=1 body_world=-958.624816,-8.465654,89.991071|80.507823,141.044153,-116.559639|1.000000,1.000000,1.000000 mass_world=-956.373908,-11.573759,70.872433|8.484343,-12.078963,91.523787|1.000000,1.000000,1.000000 mass_local=-19.467789,0.000094,-1.120000|-0.000082,89.998303,-2.751763|1.000000,1.000000,1.000000 v_cm_s=X=-0.061 Y=0.606 Z=-0.284 omega_rad_s=X=0.004 Y=0.037 Z=-0.016 inertia_principal_kgcm2=X=1190.635 Y=214.657 Z=1190.635 shapes=1"
+    },
+    {
+      "line": 2486,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=thigh_l index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-45.348 Y=-8.680 Z=-10.627 raw_max=X=6.412 Y=8.681 Z=8.387 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={2.3876743765961237,-17.025524175062174;-2.3876743700565157,17.025524172864635} radius_cm=8.6800003051757812 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2487,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=calf_l mass_kg=3 inertia_y_kgm2=0.0491055589 kinematic=1 body_world=-953.617185,-12.514371,51.477280|82.681240,22.436911,125.368685|1.000000,1.000000,1.000000 mass_world=-956.177530,-14.065695,30.985566|82.681240,22.436911,125.368685|1.000000,1.000000,1.000000 mass_local=-20.701660,0.000077,-0.560000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=-1.537 Y=0.697 Z=-0.485 omega_rad_s=X=-0.011 Y=-0.031 Z=-0.011 inertia_principal_kgcm2=X=70.262 Y=492.053 Z=492.053 shapes=1"
+    },
+    {
+      "line": 2488,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=calf_l index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-44.222 Y=-7.000 Z=-7.560 raw_max=X=2.818 Y=7.000 Z=6.440 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={-1.9451109191704745,-16.38541417626665;1.9451109191704745,16.385414176266657} radius_cm=7 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2489,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=foot_l mass_kg=4 inertia_y_kgm2=0.0158312366 kinematic=1 body_world=-958.628848,-14.583806,9.260721|89.406656,110.736097,-147.127866|1.000000,1.000000,1.000000 mass_world=-952.168077,-16.022330,4.260551|89.406656,110.736097,-147.127866|1.000000,1.000000,1.000000 mass_local=-5.037523,6.590595,-0.004447|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=-0.252 Y=0.299 Z=-0.619 omega_rad_s=X=-0.040 Y=-0.043 Z=-0.004 inertia_principal_kgcm2=X=180.333 Y=49.667 Z=163.333 shapes=1"
+    },
+    {
+      "line": 2490,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=foot_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-8.538 Y=-3.909 Z=-5.004 raw_max=X=-1.538 Y=17.091 Z=4.996 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-10.912266067787527,3.1332242363657477;-10.889166176717595,-3.1664379645081109;-8.9338423945250725,-3.2473270199264697;10.912266067787527,-3.1332242363657485;10.889166176717595,3.1664379645081109;8.9338423945250725,3.2473270199264697} radius_cm=0.34999999403953552 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2491,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=thigh_r mass_kg=6 inertia_y_kgm2=0.118783617 kinematic=1 body_world=-959.635155,6.981051,89.195724|-82.758379,53.497353,40.426962|1.000000,1.000000,1.000000 mass_world=-958.255983,10.065547,69.990701|-4.689374,-176.302035,-87.226864|1.000000,1.000000,1.000000 mass_local=19.467789,-0.000094,1.120000|-0.000030,89.999380,-2.751762|1.000000,1.000000,1.000000 v_cm_s=X=-0.206 Y=0.620 Z=0.164 omega_rad_s=X=-0.006 Y=-0.010 Z=-0.002 inertia_principal_kgcm2=X=1190.635 Y=214.657 Z=1190.635 shapes=1"
+    },
+    {
+      "line": 2492,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=thigh_r index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-6.412 Y=-8.680 Z=-8.387 raw_max=X=45.348 Y=8.680 Z=10.627 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={1.3494887537849536,-17.142255982924389;-1.3494887516376366,17.142255980064689} radius_cm=8.6800003051757812 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2493,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=calf_r mass_kg=3 inertia_y_kgm2=0.0489851873 kinematic=1 body_world=-956.707127,10.937674,50.458541|-73.208672,165.520137,-70.600185|1.000000,1.000000,1.000000 mass_world=-962.537871,12.988982,30.693247|-73.208672,165.520137,-70.600185|1.000000,1.000000,1.000000 mass_local=20.701660,-0.000077,0.560000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=0.207 Y=0.397 Z=0.172 omega_rad_s=X=-0.006 Y=0.002 Z=-0.001 inertia_principal_kgcm2=X=70.262 Y=492.053 Z=492.053 shapes=1"
+    },
+    {
+      "line": 2494,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=calf_r index=0 type=3 implicit=3 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=-2.818 Y=-7.000 Z=-6.440 raw_max=X=44.222 Y=7.000 Z=7.560 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=3 core_cm={-4.6207620869870425,-15.815656191376689;4.6207620869938637,15.815656191374714} radius_cm=7 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2495,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_BODY native_frame=110 app_frame=1 bone=foot_r mass_kg=4 inertia_y_kgm2=0.0145863751 kinematic=1 body_world=-968.612573,14.012167,9.709843|-89.127171,157.963503,-44.883869|1.000000,1.000000,1.000000 mass_world=-962.622866,16.628838,4.602100|-89.127171,157.963503,-44.883869|1.000000,1.000000,1.000000 mass_local=5.037523,-6.590595,0.004447|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 v_cm_s=X=0.145 Y=0.140 Z=0.171 omega_rad_s=X=-0.012 Y=0.027 Z=-0.005 inertia_principal_kgcm2=X=180.333 Y=49.667 Z=163.333 shapes=1"
+    },
+    {
+      "line": 2496,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=110 app_frame=1 bone=foot_r index=0 type=2 implicit=4 wrapper=5.037523,-6.590595,0.004447|0.000000,0.000000,-180.000000|1.000000,1.000000,1.000000 raw_min=X=1.538 Y=-17.091 Z=-4.996 raw_max=X=8.538 Y=3.909 Z=5.004 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-11.203808620890641,-2.9903232457542108;-7.5588192643922412,-3.0907095184924502;11.114842758158375,-3.3089457694402826;11.203808620890641,2.9903232457542117;7.5588192643922412,3.0907095184924502;-11.114842758158375,3.3089457694402808} radius_cm=0.34999999403953552 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap="
+    },
+    {
+      "line": 2497,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint child=neck_02 parent=neck_01 native_a=0.000000,0.000000,0.000000|-0.000000,-0.000011,0.000000|1.000000,1.000000,1.000000 native_b=4.562678,0.000000,-0.000000|-0.000000,-5.781346,0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.175 Z=0.175 collision=1 asset_index=20 raw_scale_a=1,1,1 raw_scale_b=0.99999999999999989,0.99999999999999989,0.99999999999999989"
+    },
+    {
+      "line": 2498,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_10 child=head parent=neck_02 native_a=0.000000,0.000000,0.000000|-0.000000,-0.000011,-0.000000|1.000000,1.000000,1.000000 native_b=5.391383,-0.000000,-0.000000|-0.000000,-13.202181,0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.175 Z=0.175 collision=1 asset_index=21 raw_scale_a=0.99999999999999989,1,0.99999999999999989 raw_scale_b=1,1,1"
+    },
+    {
+      "line": 2499,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_0 child=spine_01 parent=pelvis native_a=0.000000,0.000000,0.000000|-0.000000,-0.000272,-0.000000|1.000000,1.000000,1.000000 native_b=6.749367,-0.638774,-0.000000|-0.000000,-0.678400,-0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.175 Z=0.175 collision=1 asset_index=0 raw_scale_a=0.99999999999999989,0.99999999999999989,0.99999999999999989 raw_scale_b=1,1,1"
+    },
+    {
+      "line": 2500,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_1 child=spine_02 parent=spine_01 native_a=0.000000,-0.000000,0.000000|-0.000000,-0.000011,-0.000000|1.000000,1.000000,1.000000 native_b=7.251758,-0.034981,-0.000000|-0.000000,3.703635,-0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.175 Z=0.175 collision=1 asset_index=1 raw_scale_a=0.99999999999999989,0.99999999999999989,0.99999999999999989 raw_scale_b=1,1,1"
+    },
+    {
+      "line": 2501,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_2 child=spine_03 parent=spine_02 native_a=0.000000,0.000000,0.000000|-0.000000,-0.000012,-0.000000|1.000000,1.000000,1.000000 native_b=6.010429,-0.000000,0.000000|-0.000000,3.829096,-0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.175 Z=0.175 collision=1 asset_index=2 raw_scale_a=1,1,1 raw_scale_b=0.99999999999999989,0.99999999999999989,0.99999999999999989"
+    },
+    {
+      "line": 2502,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_3 child=spine_04 parent=spine_03 native_a=0.000000,0.000000,-0.000000|-0.000000,-0.000012,0.000000|1.000000,1.000000,1.000000 native_b=8.102359,-0.000000,-0.000000|-0.000000,1.507771,-0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.175 Z=0.175 collision=1 asset_index=3 raw_scale_a=1,1,1 raw_scale_b=0.99999999999999989,0.99999999999999989,0.99999999999999989"
+    },
+    {
+      "line": 2503,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_4 child=spine_05 parent=spine_04 native_a=0.000000,-0.000000,-0.000000|0.000000,-0.000012,0.000000|1.000000,1.000000,1.000000 native_b=10.014617,0.000000,0.000000|-0.000000,0.171196,0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.175 Z=0.175 collision=1 asset_index=4 raw_scale_a=1,1,1 raw_scale_b=1,1,1"
+    },
+    {
+      "line": 2504,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_5 child=clavicle_l parent=spine_05 native_a=-0.000000,-0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 native_b=4.357458,-0.146572,-2.322321|-83.205165,-20.448134,25.199634|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.349 Z=0.262 collision=1 asset_index=5 raw_scale_a=1,1,1 raw_scale_b=0.99999999999999412,1,0.999999999999994"
+    },
+    {
+      "line": 2505,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_6 child=upperarm_l parent=clavicle_l native_a=0.000000,0.000000,-0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 native_b=15.511094,-0.000000,0.000000|-33.285951,36.839910,-19.137891|1.000000,1.000000,1.000000 limits_raw_rad=X=0.698 Y=0.873 Z=1.047 collision=1 asset_index=6 raw_scale_a=1,1,1 raw_scale_b=0.99999999999999489,0.99999999999999778,0.99999999999999267"
+    },
+    {
+      "line": 2506,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_7 child=lowerarm_l parent=upperarm_l native_a=0.000000,-0.000000,0.000000|90.000000,-89.999853,0.000000|1.000000,1.000000,1.000000 native_b=26.651358,-0.000000,0.000000|85.381849,89.999795,121.581412|1.000000,1.000000,1.000000 limits_raw_rad=X=1.047 Y=0.087 Z=0.087 collision=1 asset_index=7 raw_scale_a=0.99999999999999989,1,0.99999999999999989 raw_scale_b=0.99999999999998379,0.99999999999999756,0.99999999999998135"
+    },
+    {
+      "line": 2507,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_8 child=hand_l parent=lowerarm_l native_a=0.000000,-0.000000,0.000000|-90.000000,-90.000091,0.000000|1.000000,1.000000,1.000000 native_b=22.349146,-0.000000,-0.000000|0.456031,86.133989,147.945885|1.000000,1.000000,1.000000 limits_raw_rad=X=0.698 Y=0.349 Z=0.175 collision=1 asset_index=8 raw_scale_a=1,1,1 raw_scale_b=0.99999999999999967,0.99999999999999956,0.99999999999999911"
+    },
+    {
+      "line": 2508,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=clavicle_r child=clavicle_r parent=spine_05 native_a=0.000000,0.000000,0.000000|-0.000025,-179.999985,-0.000125|1.000000,1.000000,1.000000 native_b=4.357547,-0.146559,2.322328|83.205154,-20.447899,-25.199467|1.000000,1.000000,1.000000 limits_raw_rad=X=0.175 Y=0.349 Z=0.262 collision=1 asset_index=9 raw_scale_a=1.0000000000000007,1.0000000000000007,1.0000000000000016 raw_scale_b=0.99999999999999034,0.99999999999999989,0.99999999999999023"
+    },
+    {
+      "line": 2509,
+      "text": "[2026.12.04-10.17.40:756][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=upperarm_r child=upperarm_r parent=clavicle_r native_a=-0.000000,-0.000000,0.000000|-0.000018,-179.999899,-0.000098|1.000000,1.000000,1.000000 native_b=-15.511082,-0.000010,-0.000013|33.286005,-143.159996,19.137842|1.000000,1.000000,1.000000 limits_raw_rad=X=0.698 Y=0.873 Z=1.047 collision=1 asset_index=10 raw_scale_a=1.0000000000000004,1.0000000000000007,1.0000000000000011 raw_scale_b=0.99999999999998213,0.99999999999998013,0.99999999999996225"
+    },
+    {
+      "line": 2510,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=lowerarm_r child=lowerarm_r parent=upperarm_r native_a=-0.000000,-0.000000,0.000000|-90.000000,90.000255,0.000000|1.000000,1.000000,1.000000 native_b=-26.651451,0.000002,0.000002|-85.382031,-89.999642,-121.581569|1.000000,1.000000,1.000000 limits_raw_rad=X=1.047 Y=0.087 Z=0.087 collision=1 asset_index=11 raw_scale_a=1,1,1 raw_scale_b=0.9999999999999879,0.99999999999997757,0.99999999999996558"
+    },
+    {
+      "line": 2511,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=hand_r child=hand_r parent=lowerarm_r native_a=0.000000,-0.000000,-0.000000|90.000000,89.999961,0.000000|1.000000,1.000000,1.000000 native_b=-22.349243,0.000010,0.000014|-0.456169,-93.865816,-147.945926|1.000000,1.000000,1.000000 limits_raw_rad=X=0.698 Y=0.349 Z=0.175 collision=1 asset_index=12 raw_scale_a=1.0000000000000004,1.0000000000000007,1.0000000000000011 raw_scale_b=0.99999999999999956,0.99999999999999967,0.99999999999999922"
+    },
+    {
+      "line": 2512,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_9 child=neck_01 parent=spine_05 native_a=-0.000000,0.000000,0.000000|-0.000000,-0.000012,0.000000|1.000000,1.000000,1.000000 native_b=11.313825,0.152862,-0.000000|0.000000,20.759570,0.000000|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.175 Z=0.175 collision=1 asset_index=13 raw_scale_a=1,1,1 raw_scale_b=1,1,1"
+    },
+    {
+      "line": 2513,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_11 child=thigh_l parent=pelvis native_a=0.000000,0.000000,0.000000|0.000005,-179.999875,-179.999972|1.000000,1.000000,1.000000 native_b=-2.569328,-0.010871,-7.750069|-5.042992,138.039356,-175.806396|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.524 Z=1.047 collision=1 asset_index=14 raw_scale_a=1,1,1 raw_scale_b=0.99999999999994649,0.99999999999999223,0.99999999999993883"
+    },
+    {
+      "line": 2514,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_12 child=calf_l parent=thigh_l native_a=-0.000000,-0.000000,0.000000|-90.000000,89.999505,0.000000|1.000000,1.000000,1.000000 native_b=-39.048439,-0.000000,-0.000000|-88.157553,-175.485328,-30.038630|1.000000,1.000000,1.000000 limits_raw_rad=X=1.047 Y=0.087 Z=0.087 collision=1 asset_index=15 raw_scale_a=1.0000000000000002,1.0000000000000002,1.0000000000000004 raw_scale_b=0.99999999999999467,0.99999999999999001,0.99999999999998457"
+    },
+    {
+      "line": 2515,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=UserConstraint_13 child=foot_l parent=calf_l native_a=-0.000000,-0.000000,0.000000|-90.000000,-0.000238,0.000000|1.000000,1.000000,1.000000 native_b=-42.561031,0.120668,0.480693|-82.916202,-139.410381,145.473073|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.175 Z=0.175 collision=1 asset_index=16 raw_scale_a=1,1,1 raw_scale_b=0.99999999999996203,0.99999999999999967,0.99999999999996181"
+    },
+    {
+      "line": 2516,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=thigh_r child=thigh_r parent=pelvis native_a=0.000000,0.000000,0.000000|0.000018,0.000097,-179.999978|1.000000,1.000000,1.000000 native_b=-2.569138,-0.010875,7.750063|5.043025,138.040193,175.806448|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.524 Z=1.047 collision=1 asset_index=17 raw_scale_a=1,1,1.0000000000000002 raw_scale_b=0.9999999999999496,0.99999999999999256,0.99999999999994227"
+    },
+    {
+      "line": 2517,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=calf_r child=calf_r parent=thigh_r native_a=0.000000,0.000000,-0.000000|90.000000,-90.000290,0.000000|1.000000,1.000000,1.000000 native_b=39.048656,-0.000002,0.000000|88.157578,4.522958,30.046667|1.000000,1.000000,1.000000 limits_raw_rad=X=1.047 Y=0.087 Z=0.087 collision=1 asset_index=18 raw_scale_a=1.0000000000000002,1.0000000000000002,1.0000000000000007 raw_scale_b=0.999999999999996,0.99999999999999956,0.99999999999999567"
+    },
+    {
+      "line": 2518,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_JOINT native_frame=110 app_frame=1 joint=foot_r child=foot_r parent=calf_r native_a=0.000000,0.000000,0.000000|90.000000,179.999602,0.000000|1.000000,1.000000,1.000000 native_b=42.561165,-0.120657,-0.480710|82.916026,40.591430,-145.471234|1.000000,1.000000,1.000000 limits_raw_rad=X=0.349 Y=0.175 Z=0.175 collision=1 asset_index=19 raw_scale_a=1,1,1 raw_scale_b=0.99999999999998568,0.99999999999996847,0.99999999999995426"
+    },
+    {
+      "line": 2519,
+      "text": "[2026.12.04-10.17.40:757][ 80]LogGP020C: Display: GP020_RIG_PREP02_MASS native_frame=110 app_frame=1 mass_kg=73.0480289 com_cm=X=-959.021 Y=-0.320 Z=89.253 momentum_kgcm_s=X=47.902 Y=-4.998 Z=-6.084 scope=MEASURED_ORIGINAL_ONLY"
+    }
+  ]
+}

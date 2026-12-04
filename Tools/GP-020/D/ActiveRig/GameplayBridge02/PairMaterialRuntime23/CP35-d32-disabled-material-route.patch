@@ -1,0 +1,170 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index 0087f493f73957e4b12234adeb73e756f253fbdf..dddef8beae8ca1cee22ce238229c66f2e6bcbb75 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -362,6 +362,23 @@
+     d32::p3::RigPairDecision Decision;
+     TOptional<FXZSourcePairMix> SourceMix;
+ };
++// Native Box2D per-shape coefficient route. Never a completed material
++// or shape definition: only the two fields needed by its default mixer.
++// All filters are disabled, including every pending pair. No native object
++// creation and no use of global callbacks. The current D32 readback stamp,
++// capsule and hash bind these fields to one prospective transaction.
++struct FXZD32DisabledShape{
++    int32 Body=INDEX_NONE,Shape=INDEX_NONE;
++    uint32 SourceHandle=0;
++    float Friction=0,Restitution=0;
++    b2Filter Filter{};
++};
++struct FXZD32DisabledRoute{
++    d32::p3::Stamp Stamp{};d32::Key Capsule{};
++    uint64 High=0,WorldHash=0;
++    TArray<FXZD32DisabledShape> Shapes;
++    int32 PendingMixMatches=0,SuppressedBlocked=0,PendingBlocked=0,EnvironmentBlocked=0;
++};
+ struct FXZPolicyDraft{
+     FXZOwnerDraft Descriptor;
+     d32::p3::RigD32PolicySnapshot Domain;
+@@ -370,8 +387,103 @@
+     int32 SourceMaterialsRead=0,SourceMaterialShapes=0;
+     int32 SourcePairMixes=0,PendingScalarTargets=0,PendingNominalDefaultMismatches=0;
+     FString FirstSourceMaterialGap;
++    TOptional<FXZD32DisabledRoute> DisabledRoute;
++    FString DisabledRouteGap=TEXT("D32_DISABLED_ROUTE_NOT_BUILT");
+ };
+ 
++// Limited two-material factorization of the *actual* pending graph.
++// Solve sqrt(f_i*f_j)=target and max(r_i,r_j)=target. Only nominal
++// default mixing is represented; PT overrides and world mixer provenance
++// are still mandatory before any contact can be admitted.
++inline TOptional<FXZD32DisabledRoute> BuildDisabledD32Route(const FXZPolicyDraft& P,FString& Gap){
++    auto Fail=[&](const TCHAR* Why)->TOptional<FXZD32DisabledRoute>{Gap=Why;return {};};
++    const auto& D=P.Descriptor;const auto& W=P.Domain;
++    if(D.Stamp!=W.stamp||D.Capsule!=W.capsule||D.Bodies.Num()!=23||D.Joints.Num()!=22||
++       P.Internal.Num()!=253||P.InternalSuppressed+P.InternalPending!=P.Internal.Num())
++        return Fail(TEXT("D32_DISABLED_ROUTE_BOUNDARY_OR_ROSTER"));
++    FXZD32DisabledRoute R;R.Stamp=D.Stamp;R.Capsule=D.Capsule;R.High=W.highWater;R.WorldHash=W.worldStateHash;
++    TArray<uint32> Handles;
++    uint64 Used=0;for(const auto& B:W.bodies)Used|=B.filter.categoryBits;
++    for(int32 I=0;I<D.Bodies.Num();++I){
++        const auto& B=D.Bodies[I];
++        if(B.AssetIndex!=I||B.Shapes.Num()!=1||!B.Shapes[0].SourceMaterial.IsSet())
++            return Fail(TEXT("D32_DISABLED_ROUTE_SHAPE_ROSTER"));
++        const auto& S=B.Shapes[0];const uint32 H=S.SourceMaterial.GetValue().PackedHandle;
++        if(!H)return Fail(TEXT("D32_DISABLED_ROUTE_SOURCE_HANDLE"));
++        Handles.AddUnique(H);
++        uint64 Bit=0;
++        for(int32 K=0;K<64;++K)if(!(Used&(uint64(1)<<K))){Bit=uint64(1)<<K;break;}
++        if(!Bit)return Fail(TEXT("D32_DISABLED_ROUTE_NO_PRIVATE_CATEGORY"));
++        Used|=Bit;
++        FXZD32DisabledShape Row;Row.Body=I;Row.Shape=S.NativeIndex;Row.SourceHandle=H;
++        Row.Filter.categoryBits=Bit;Row.Filter.maskBits=0;Row.Filter.groupIndex=0;
++        R.Shapes.Add(Row);
++    }
++    Handles.Sort();if(Handles.Num()!=2)return Fail(TEXT("D32_DISABLED_ROUTE_TWO_MATERIAL_SCOPE"));
++    struct FTarget{bool Set=false;float F=0,R=0;};
++    FTarget Targets[2][2]{};
++    for(const auto& Pair:P.Internal){
++        if(!R.Shapes.IsValidIndex(Pair.BodyA)||!R.Shapes.IsValidIndex(Pair.BodyB)||Pair.BodyA>=Pair.BodyB)
++            return Fail(TEXT("D32_DISABLED_ROUTE_PAIR_IDENTITY"));
++        const auto& A=R.Shapes[Pair.BodyA];const auto& B=R.Shapes[Pair.BodyB];
++        if(A.Shape!=Pair.ShapeA||B.Shape!=Pair.ShapeB||!Pair.SourceMix.IsSet())
++            return Fail(TEXT("D32_DISABLED_ROUTE_PAIR_BINDING"));
++        const auto& M=Pair.SourceMix.GetValue();
++        if(M.HandleA!=A.SourceHandle||M.HandleB!=B.SourceHandle||
++           d32::p3::nativeMasksPermit(A.Filter,B.Filter))
++            return Fail(TEXT("D32_DISABLED_ROUTE_HANDLE_OR_FILTER"));
++        if(Pair.Decision.rule==d32::p3::RigPairRule::RequireSuppression){++R.SuppressedBlocked;continue;}
++        if(Pair.Decision.rule!=d32::p3::RigPairRule::PendingActivePolicy||!M.bScalarContactTarget)
++            return Fail(TEXT("D32_DISABLED_ROUTE_NONSCALAR_OR_UNKNOWN_RULE"));
++        ++R.PendingBlocked;
++        const int32 IA=Handles.IndexOfByKey(A.SourceHandle),IB=Handles.IndexOfByKey(B.SourceHandle);
++        if(IA<0||IB<0||!FMath::IsFinite(M.DynamicFriction)||M.DynamicFriction<0||
++           !FMath::IsFinite(M.Restitution)||M.Restitution<0||M.Restitution>1)
++            return Fail(TEXT("D32_DISABLED_ROUTE_INVALID_TARGET"));
++        auto& T=Targets[FMath::Min(IA,IB)][FMath::Max(IA,IB)];
++        if(T.Set&&(T.F!=M.DynamicFriction||T.R!=M.Restitution))
++            return Fail(TEXT("D32_DISABLED_ROUTE_INCONSISTENT_GROUP_TARGET"));
++        T={true,M.DynamicFriction,M.Restitution};
++    }
++    // A positive same-material target fixes one group's coefficient.
++    // The mixed target then fixes the other. Exact float verification below
++    // also rejects a contradictory pending same-material pair in that group.
++    const int32 Anchor=Targets[0][0].Set&&Targets[0][0].F>0?0:
++        (Targets[1][1].Set&&Targets[1][1].F>0?1:INDEX_NONE);
++    if(Anchor==INDEX_NONE||!Targets[0][1].Set)return Fail(TEXT("D32_DISABLED_ROUTE_UNDERDETERMINED_FRICTION"));
++    float Fr[2]{},Re[2]{1,1};bool Seen[2]{};
++    Fr[Anchor]=Targets[Anchor][Anchor].F;
++    Fr[1-Anchor]=float(double(Targets[0][1].F)*double(Targets[0][1].F)/Fr[Anchor]);
++    for(int32 I=0;I<2;++I)for(int32 J=I;J<2;++J)if(Targets[I][J].Set){
++        const auto& T=Targets[I][J];
++        Re[I]=FMath::Min(Re[I],T.R);Re[J]=FMath::Min(Re[J],T.R);Seen[I]=Seen[J]=true;
++    }
++    for(int32 I=0;I<2;++I)if(!Seen[I]||!FMath::IsFinite(Fr[I])||Fr[I]<0)
++        return Fail(TEXT("D32_DISABLED_ROUTE_INVALID_FACTORIZATION"));
++    for(auto& S:R.Shapes){
++        const int32 I=Handles.IndexOfByKey(S.SourceHandle);if(I<0)return Fail(TEXT("D32_DISABLED_ROUTE_GROUP_BINDING"));
++        S.Friction=Fr[I];S.Restitution=Re[I];
++        // Check the actual live-world filter readback, not a presumed
++        // environment category or ignored non-rig player. No pair enabled.
++        for(const auto& B:W.bodies){
++            if(B.key==D.Capsule)continue;
++            if(d32::p3::nativeMasksPermit(S.Filter,B.filter))return Fail(TEXT("D32_DISABLED_ROUTE_ENV_CONTACT"));
++            ++R.EnvironmentBlocked;
++        }
++    }
++    for(const auto& Pair:P.Internal){
++        if(Pair.Decision.rule==d32::p3::RigPairRule::RequireSuppression)continue;
++        const auto& A=R.Shapes[Pair.BodyA];const auto& B=R.Shapes[Pair.BodyB];const auto& M=Pair.SourceMix.GetValue();
++        const float F=FMath::Sqrt(A.Friction*B.Friction),Rebound=FMath::Max(A.Restitution,B.Restitution);
++        if(!FMath::IsFinite(F)||F!=M.DynamicFriction||Rebound!=M.Restitution)
++            return Fail(TEXT("D32_DISABLED_ROUTE_EXACT_DEFAULT_MIX_MISMATCH"));
++        ++R.PendingMixMatches;
++    }
++    if(R.SuppressedBlocked!=P.InternalSuppressed||R.PendingBlocked!=P.InternalPending||
++       R.PendingMixMatches!=P.InternalPending||R.EnvironmentBlocked!=R.Shapes.Num()*(P.EnvironmentPending+P.EnvironmentSuppressed))
++        return Fail(TEXT("D32_DISABLED_ROUTE_CLOSURE"));
++    Gap=TEXT("D32_DISABLED_ROUTE_NOMINAL_DEFAULT_ONLY");return R;
++}
+ struct FPrepared{
+     d32::p3::State Capsule{};
+     d32::Pose CapsulePose{};
+@@ -585,7 +697,12 @@
+     if(!Result.FirstSourceMaterialGap.IsEmpty())Gap=Result.FirstSourceMaterialGap;
+     else if(Result.SourcePairMixes!=Result.Internal.Num())Gap=TEXT("XZ_POLICY_SOURCE_PAIR_MIX_INCOMPLETE");
+     else if(Result.PendingScalarTargets!=Result.InternalPending)Gap=TEXT("XZ_POLICY_NONSCALAR_SOURCE_CONTACT_TARGET_REQUIRED");
+-    else Gap=TEXT("XZ_POLICY_EFFECTIVE_PT_PAIR_RECEIPT_D32_MIX_ROUTE_ENVIRONMENT_AND_JOINT_LIMITS_REQUIRED");
++    else{
++        Result.DisabledRoute=BuildDisabledD32Route(Result,Result.DisabledRouteGap);
++        Gap=Result.DisabledRoute.IsSet()?
++            TEXT("XZ_POLICY_EFFECTIVE_PT_PAIR_RECEIPT_DEFAULT_MIX_PROVENANCE_ENVIRONMENT_JOINT_LIMITS_AND_TRANSFER_REQUIRED"):
++            Result.DisabledRouteGap;
++    }
+     return MoveTemp(Result);
+ }
+ 
+@@ -876,13 +993,21 @@
+     UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu epoch=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
+         P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
+     const auto* Policy=P.PolicyDraft.IsSet()?&P.PolicyDraft.GetValue():nullptr;
+-    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d source_pair_mixes=%d/%d pending_scalar_targets=%d/%d pending_default_mismatch=%d admission=0 gap=%s"),
++    const auto* Route=Policy&&Policy->DisabledRoute.IsSet()?&Policy->DisabledRoute.GetValue():nullptr;
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d source_materials=%d/%d source_pair_mixes=%d/%d pending_scalar_targets=%d/%d pending_default_mismatch=%d disabled_route=%d route_shapes=%d route_mix_matches=%d route_internal_blocked=%d route_env_blocked=%d admission=0 gap=%s"),
+         Frame,Rev,int32(Policy!=nullptr),Policy?Policy->InternalSuppressed:0,Policy?Policy->InternalPending:0,
+         Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,
+         Policy?Policy->SourceMaterialsRead:0,Policy?Policy->SourceMaterialShapes:0,
+         Policy?Policy->SourcePairMixes:0,Policy?Policy->Internal.Num():0,
+         Policy?Policy->PendingScalarTargets:0,Policy?Policy->InternalPending:0,
+-        Policy?Policy->PendingNominalDefaultMismatches:0,*P.PolicyGap);
++        Policy?Policy->PendingNominalDefaultMismatches:0,int32(Route!=nullptr),Route?Route->Shapes.Num():0,
++        Route?Route->PendingMixMatches:0,Route?Route->SuppressedBlocked+Route->PendingBlocked:0,
++        Route?Route->EnvironmentBlocked:0,*P.PolicyGap);
++    if(Route)for(const auto& S:Route->Shapes)
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_D32_DISABLED23 app_frame=%llu revision=%llu epoch=%llu capsule=%llu high=%llu world_hash=%016llx body=%d shape=%d handle=%u friction=%.17g restitution=%.17g category=%016llx mask=%016llx group=%d applied=0"),
++            Frame,Rev,(unsigned long long)Route->Stamp.epoch,(unsigned long long)Route->Capsule.id,
++            (unsigned long long)Route->High,(unsigned long long)Route->WorldHash,S.Body,S.Shape,S.SourceHandle,
++            double(S.Friction),double(S.Restitution),(unsigned long long)S.Filter.categoryBits,(unsigned long long)S.Filter.maskBits,S.Filter.groupIndex);
+     if(P.bCapsuleObserved)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_CAP native_frame=%d app_frame=%llu key=%llu mass_kg=%.9g x_cm=%.9g z_cm=%.9g vx_cm_s=%.9g vz_cm_s=%.9g support=%llu normal_impulse_ns=%.9g"),
+         P.NativeFrame,Frame,(unsigned long long)P.Capsule.capsule.id,P.Capsule.mass,P.CapsulePose.p.x,P.CapsulePose.p.z,
+         P.CapsulePose.v.x,P.CapsulePose.v.z,(unsigned long long)P.CapsuleSupport.support.id,P.CapsuleSupport.normalImpulse);
