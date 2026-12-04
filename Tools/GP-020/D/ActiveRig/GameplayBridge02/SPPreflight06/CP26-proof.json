@@ -1,0 +1,26 @@
+{
+  "status": "OFFLINE_SOURCE_AND_PATCH_PASS",
+  "nativeRuntime": "NOT_RUN",
+  "baseSHA256": "746501d14e17c5985f618e2d6a8f0354f83cd5ee012b5bd72882adacd115ed1e",
+  "launcherSHA256": "c4a1c4db40005bf87ea945a968911fe7faa786ead7fa136ff259642f4fe5eb85",
+  "launcherBytes": 35342,
+  "patchSHA256": "f86e02c22a59c163db53699765ba6a5593f3563b262a4fa0053b0cd8232016c6",
+  "patchBytes": 2604,
+  "engine": {
+    "version": "5.8.1",
+    "changelist": 56057345,
+    "sourceSHA256": "2b22138854ce293b9ada5065da500f17b814cbfc1a5b9ece09701a5de337501a",
+    "coreSHA256": "699c363afb106fef627df463f93c861fd4d618b22a2be9a9161efa680e66d4ca",
+    "switch": "-notraceserver",
+    "wideStringCount": 1,
+    "sourceLines": "2363-2370,2794-2805,2967-2970"
+  },
+  "verification": [
+    "exact source and installed binary pin",
+    "real git apply/reverse byte equality",
+    "all functions except runtime_once identical AST",
+    "argv assembly actual AST: exactly one extra flag",
+    "one Popen/F9 and 150/220 preserved"
+  ],
+  "command": "python -B -X utf8 -u D:\\PWGT\\RIG-REAL-RECOVERY-13\\transaction-rig.py --authorized-once"
+}

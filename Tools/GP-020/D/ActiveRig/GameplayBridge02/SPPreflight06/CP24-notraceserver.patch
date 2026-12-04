@@ -1,0 +1,38 @@
+--- a/CP24-runtime-only.py
++++ b/CP24-runtime-only.py
+@@ -1,5 +1,5 @@
+ import pathlib,hashlib,json,shutil,os,stat,subprocess,datetime,sys,traceback,zipfile,time
+-p=pathlib.Path(r'D:\PWG');r=pathlib.Path(r'D:\PWGT\RIG-SP-WRITER-11')
++p=pathlib.Path(r'D:\PWG');r=pathlib.Path(r'D:\PWGT\RIG-REAL-RECOVERY-13')
+ src=pathlib.Path(r'D:\PWGT\CP116-NATIVE-INPUTS-04');old=pathlib.Path(r'D:\PWGT\H4-CP07-BUILD-06')
+ def sha(f):
+  with f.open('rb') as s:return hashlib.file_digest(s,'sha256').hexdigest()
+@@ -103,6 +103,8 @@
+ assert sys.argv[1:]==['--authorized-once'],'STOP_NO_EXPLICIT_RUNTIME_OPT_IN'
+ previous=pathlib.Path(r'D:\PWGT\RIG-SP-RENAME-08')
+ assert not (r/'transaction.json').exists()
++assert sha(pathlib.Path(r'D:\0 Sirro\UE 5.8.1\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Core.dll'))=='699c363afb106fef627df463f93c861fd4d618b22a2be9a9161efa680e66d4ca','ENGINE_CORE_PIN_MISMATCH'
++assert sha(pathlib.Path(r'D:\PWGT\RIG-SP-WRITER-11\recovery-receipt.json'))=='f9897d47c98bc5b469fe0e457ea11b88729f357e816c15c315966b9bac7e8a9b','CP25_RECOVERY_PIN_MISMATCH'
+ assert census()==0;free=shutil.disk_usage(p).free;assert free>=40*1024**3
+ assert sha(previous/'transaction.json')=='c3879d5d0cdf62abf5c7fdeac8806215513fb4531270a58f3d01bb5a5c0f0e2a'
+ receipt=json.loads((previous/'transaction.json').read_text(encoding='utf-8'))
+@@ -196,7 +198,7 @@
+  assert sha(preflight/'standalone-launch-manifest.json')=='7bb2eb7a10b90c7d7cbc11b6bfda8486a13f9e4fc0b6f0e01c083eb0cf050cfa'
+  for row in manifest['files']:
+   f=pathlib.Path(row['path']);safe(f);assert f.stat().st_size==row['bytes'] and sha(f)==row['sha256'],row['path']
+- run='20261204-RIG-SP11-'+uuid.uuid4().hex[:8];nonce=uuid.uuid4().hex
++ run='20261204-RIG-SP13-'+uuid.uuid4().hex[:8];nonce=uuid.uuid4().hex
+  runpath=p/'Saved/ChatGPT/PWGv3/GP-010'/run
+  root=runpath/'GP-010-B/roles/standalone/1';bridge=root/'bridge';private=root/'d2-private';save=root/'Saved/SaveGames';log=root/'UE.log'
+  for f in (runpath,*runpath.parents):safe(f)
+@@ -215,6 +217,10 @@
+  for arg in manifest['launch']['argv']:
+   for k,v in substitutions.items():arg=arg.replace(k,v)
+   args.append(arg)
++ # UE 5.8.1 CL56057345 TraceAuxiliary.cpp:2363-2370. Suppress automatic
++ # UTS start, not tracing generally. No process allowlist or census change.
++ assert not any(a.lower()=='-notraceserver' for a in args),'DUPLICATE_NOTRACESERVER'
++ args.append('-notraceserver')
+  assert all('{' not in a and '}' not in a for a in args)
+  assert not any(b.lower() in a.lower() for a in args for b in manifest['launch']['forbidden'])
+  assert pathlib.Path(args[0]).is_file() and census()==0
