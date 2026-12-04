@@ -1,0 +1,76 @@
+{
+  "status": "CP40_COMPILE_FAILURE_SOURCE_FIX_READY_NOT_RUN",
+  "attempt": {
+    "exit": 6,
+    "rollback": {
+      "state": "RESTORED_SLOT_RELEASED",
+      "time": "2026-12-04T12:49:20.475172+01:00",
+      "exit": 6,
+      "failure": null,
+      "candidateManifestSHA256": null,
+      "runtime": {
+        "status": "NOT_RUN",
+        "F9": 0,
+        "exit": null
+      },
+      "trees": 12,
+      "source": 112,
+      "protected": 20,
+      "saves": 2,
+      "baselineBinaries": {
+        "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd",
+        "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+        "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+      },
+      "processes": 0,
+      "mapSHA256": "5288fab9e13b4e508534fb7f0905d3683ef5cd42464d318edf1be811dd062a36",
+      "stdoutSHA256": "970e583837f9e41843bf6a2d260a69c90bb73ef61c7bd38b3dc0fd2adc08b6b0",
+      "ubtSHA256": "4d1ecffc0ec81d0ce5532f30f2977d7527454267c9d9410fc7206214e7f44790",
+      "disposableTreesRetained": "D:\\PWGT\\RIG-CP40-COMMON-NATIVE-28\\WorkingTrees",
+      "freeAfter": 72468381696
+    },
+    "transactionSHA256": "05333a34a46a0c88b8bf58f621944bf7f96e0be50a9c671d97b2a3eba3656f98",
+    "compositionSHA256": "fadf3d43571ee9a3fd8ce46bb0848cbf3ed7300d44a0325038b7ce6bef6197aa",
+    "firstError": "RigPrepareUE.h:409 C2248 FPBDRigidsSolver::IsResimming private",
+    "netCoreResponse": {
+      "sha256": "62a62dab36a8ebdebf8cc2e4dd2fa3c4111a6ec23e54aa9c1d0957e46f1cded3",
+      "gitBlob": "2292cb41b316be177d2855d348df209f9f1df256",
+      "bytes": 5253,
+      "line": "\"../Intermediate/Build/Win64/x64/UnrealEditor/Development/NetCore/UnrealEditor-NetCore.lib\"",
+      "linked": false
+    }
+  },
+  "patch": {
+    "sha256": "5f0d2095ce1c48c28e7bf11c5f77660d2188e4721aaf02c0581354a0b1e0abed",
+    "gitBlob": "90bb496090460ab3df99dfbac0885bc6b07d1108",
+    "bytes": 786
+  },
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": {
+      "preimage": {
+        "sha256": "0368885c2de6c0402fdfe486a9714ceffa95544ecf4d83553ede9563a19957c5",
+        "gitBlob": "92aad59a8ab8df5dc97d412c21801a85c5951bcf",
+        "bytes": 97662
+      },
+      "postimage": {
+        "sha256": "d3ae538bcc59113551bc936e016e499da42139e6670833662d0cebd1a7d9d7e7",
+        "gitBlob": "1879381008c9de557bfb61a019250adbd01f7538",
+        "bytes": 97709
+      }
+    }
+  },
+  "engine": {
+    "baseSHA256": "3fc8417f7636e4a161a93778cd2114cb4b88adc8e5477a15981d77bf1dccf67e",
+    "derivedSHA256": "e84b06d5bef8eee414d7ea8e0679f9a9ec1f55a0c84ae7c9c1a76941da94c28f",
+    "basePublicVirtual": "FPhysicsSolverBase::IsResimming() const",
+    "derivedPrivateOverride": "FPBDRigidsSolver::IsResimming() const"
+  },
+  "applyReversePass": true,
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "activation": "NOT_RUN",
+  "getUp": "NOT_RUN"
+}
