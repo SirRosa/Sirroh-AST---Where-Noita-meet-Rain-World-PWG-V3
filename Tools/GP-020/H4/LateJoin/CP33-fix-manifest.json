@@ -1,0 +1,277 @@
+{
+  "status": "SOURCE_FIX_APPLY_REVERSE_REAPPLY_PASS",
+  "parentPatchCommit": "73c4598df7aeea07855150c30bf2580c3aee77c6",
+  "parentManifestSHA256": "32b4ac577318d2525a65fe3e063a02d6355ff6c763c4ef8ad5e26443cb5cfb61",
+  "parentPatchSHA256": "43cd3fb22adbe051b55caa440718f3077a02140ae5c7845fbec329219d751b97",
+  "cp32LogSHA256": "76ce4bda252e246173cdb74775ecf6c8b4f6d1c6718174c9e5ee6eb76fe80469",
+  "cp32UbtSHA256": "d2047e61ae5baebdc6fb597270000a9a7adb1f3363ae592668a25e7aae4d5a6b",
+  "cp32Exit": 6,
+  "cp32DistinctErrors": [
+    {
+      "line": 109,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h(439,48): error C2760: b\ufffd\u0104d sk\ufffdadniowy: element \"{\" by\ufffd nieoczekiwany w tym miejscu; oczekiwano elementu \"wyra\u013eenie\""
+    },
+    {
+      "line": 115,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h(439,48): error C3878: b\ufffd\u0104d sk\ufffdadni: nieoczekiwany token \"{\" wyst\u00a9puj\u0104cy po elemencie \"expression\""
+    },
+    {
+      "line": 121,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h(439,48): error C2760: b\ufffd\u0104d sk\ufffdadniowy: element \")\" by\ufffd nieoczekiwany w tym miejscu; oczekiwano elementu \"statement\""
+    },
+    {
+      "line": 127,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h(439,48): error C3878: b\ufffd\u0104d sk\ufffdadni: nieoczekiwany token \")\" wyst\u00a9puj\u0104cy po elemencie \"selection-statement\""
+    },
+    {
+      "line": 133,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h(439,48): error C3878: b\ufffd\u0104d sk\ufffdadni: nieoczekiwany token \"else\" wyst\u00a9puj\u0104cy po elemencie \"statement-seq\""
+    },
+    {
+      "line": 141,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h(439,48): error C2760: b\ufffd\u0104d sk\ufffdadniowy: element \";\" by\ufffd nieoczekiwany w tym miejscu; oczekiwano elementu \"}\""
+    },
+    {
+      "line": 188,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientDomain32.h(103,32): error C2039: \"invalidated\": nie jest sk\ufffdadow\u0104 elementu \"pwg::j1::ContentId\""
+    },
+    {
+      "line": 197,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientDomain32.h(90,52): error C2039: \"invalidated\": nie jest sk\ufffdadow\u0104 elementu \"pwg::j1::ContentId\""
+    },
+    {
+      "line": 203,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h(173,37): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"pwg::field::a2::J3FieldCodec\""
+    },
+    {
+      "line": 209,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h(173,60): error C3083: \"j3wire\" : symbol po lewej stronie \"::\" musi by\u2020 typem"
+    },
+    {
+      "line": 212,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h(173,68): error C3083: \"Kind\" : symbol po lewej stronie \"::\" musi by\u2020 typem"
+    },
+    {
+      "line": 215,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h(173,74): error C2039: \"Snapshot\": nie jest sk\ufffdadow\u0104 elementu \"pwg::field::a2\""
+    },
+    {
+      "line": 221,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h(173,74): error C2065: \"Snapshot\": niezadeklarowany identyfikator"
+    },
+    {
+      "line": 224,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h(173,37): error C3861: \"encode\": identyfikatora nie odnaleziono"
+    },
+    {
+      "line": 291,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(169,12): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 297,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(169,22): error C2653: \"MembershipPhase\": nie jest nazw\u0104 klasa lub nazw\u0104 przestrzeni nazw"
+    },
+    {
+      "line": 300,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(169,39): error C2065: \"Joining\": niezadeklarowany identyfikator"
+    },
+    {
+      "line": 303,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(169,49): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 309,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(169,61): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 315,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(169,86): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 321,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(170,23): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 327,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(170,22): error C2530: \"p\": odwo\ufffdania musz\u0104 by\u2020 zainicjowane"
+    },
+    {
+      "line": 330,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(171,34): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 336,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(171,49): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 342,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(171,68): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 348,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(172,14): error C3536: \"p\" : nie mo\u013ena u\u013ey\u2020, zanim zostanie zainicjowany"
+    },
+    {
+      "line": 351,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(186,16): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 357,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(186,26): error C2653: \"MembershipPhase\": nie jest nazw\u0104 klasa lub nazw\u0104 przestrzeni nazw"
+    },
+    {
+      "line": 360,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(186,43): error C2065: \"Joining\": niezadeklarowany identyfikator"
+    },
+    {
+      "line": 363,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(186,53): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 369,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(187,28): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 375,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(187,26): error C2530: \"pending\": odwo\ufffdania musz\u0104 by\u2020 zainicjowane"
+    },
+    {
+      "line": 378,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(187,60): error C3536: \"pending\" : nie mo\u013ena u\u013ey\u2020, zanim zostanie zainicjowany"
+    },
+    {
+      "line": 381,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(187,59): error C2530: \"incoming\": odwo\ufffdania musz\u0104 by\u2020 zainicjowane"
+    },
+    {
+      "line": 384,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(188,30): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 390,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(188,29): error C2530: \"host\": odwo\ufffdania musz\u0104 by\u2020 zainicjowane"
+    },
+    {
+      "line": 393,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(188,58): error C2027: wykorzystanie niezdefiniowanego przez u\u013eytkownika typu \"d32::terrain::j3::Membership\""
+    },
+    {
+      "line": 399,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(188,57): error C2530: \"retired\": odwo\ufffdania musz\u0104 by\u2020 zainicjowane"
+    },
+    {
+      "line": 402,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(194,74): error C3536: \"incoming\" : nie mo\u013ena u\u013ey\u2020, zanim zostanie zainicjowany"
+    },
+    {
+      "line": 405,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(195,33): error C3536: \"host\" : nie mo\u013ena u\u013ey\u2020, zanim zostanie zainicjowany"
+    },
+    {
+      "line": 408,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(195,67): error C3536: \"retired\" : nie mo\u013ena u\u013ey\u2020, zanim zostanie zainicjowany"
+    },
+    {
+      "line": 411,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(213,33): error C2660: \"d32::terrain::JointRuntime::captureSelected\": funkcja nie przyjmuje 2 argument\u02d8w"
+    },
+    {
+      "line": 420,
+      "text": "D:\\PWG\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h(218,47): error C2660: \"d32::terrain::j3::AttachedJoinSnapshot::pin\": funkcja nie przyjmuje 7 argument\u02d8w"
+    }
+  ],
+  "macroEvidence": {
+    "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Source\\Runtime\\Core\\Public\\Misc\\AssertionMacros.h",
+    "sha256": "7f50b37f8fbe68f75f3657e4d0d40df984fa70ab7c5bf7fb6cd0fe449198fb60",
+    "definitions": [
+      {
+        "line": 226,
+        "text": "\t#define verify(expr)\t\t\tUE_CHECK_IMPL(expr)"
+      },
+      {
+        "line": 324,
+        "text": "\t#define verify(expr)\t\t\t\t{ if(UNLIKELY(!(expr))){ CA_ASSUME(false); } }"
+      }
+    ]
+  },
+  "causes": [
+    "World32.h:439 UE verify macro expansion; rename local template parameter and callable, retain identical transaction predicate and call site lambda.",
+    "J3ClientDomain32.h:90/103 ContentId is identity only; invalidated belongs to immutable bound source ContentView. Check non-null source and preserve empty invalidations gate.",
+    "J3JoinAdmission32.h:173 forward-declared J3FieldCodec: explicitly include defining WorldField/J3FieldWireA.h; Snapshot and encode cascade.",
+    "J3JoinTransfer32.h:169-218 Membership incomplete; include J3Membership32.h (full definitions of Membership, Participant, pending owner, JointRuntime). Independently checked captureSelected 3 args and pin 9 args exact; C2660 follows invalid member types, no argument reduction."
+  ],
+  "patch": {
+    "name": "CP31-native-compile-fix.patch",
+    "gitBlob": "47bb60f7adb37cf96f7e64a1a80e9181d8d1257e",
+    "sha256": "a95d336bb08a10b99ed903c025700deff951f7041ec894ba9d26b4c86171c62f",
+    "bytes": 3919
+  },
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "preimage": {
+        "gitBlob": "5780a47dbc749dde36dee008d811aea24dfc79e5",
+        "sha256": "eab6bcaf72802e7615183b9927f52f1c33fb62ca88f212c7602ff9c571621f32",
+        "bytes": 35930
+      },
+      "postimage": {
+        "gitBlob": "aab1bd3bf101228eb6f23e10c4e87d1ef310255a",
+        "sha256": "00ecea0872c8c726a3ef18c651dcda8423aa75752634689a9922d21624b8e5e0",
+        "bytes": 35962
+      }
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "preimage": {
+        "gitBlob": "06080dd0ee6e542032cda909c6221fb03a0a6c5d",
+        "sha256": "4da15cf406cfd5489b447e52ad8bc13f8c876551ff6b0fc38c4e4ca923150d74",
+        "bytes": 32960
+      },
+      "postimage": {
+        "gitBlob": "441e67206d57439e9c84c29002aaa80dceef0055",
+        "sha256": "bea7706e27b3f58a51ae45fb1e9e7b325872c0632c80d6bdf675310023384b8b",
+        "bytes": 33065
+      }
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h",
+      "preimage": {
+        "gitBlob": "49fabcf54bf4328e60348b757812207a26062cea",
+        "sha256": "46039853762b898aa2d07b37cc61e4ef7b277f1c39bb4ef9a866c2d9cd19aee2",
+        "bytes": 33716
+      },
+      "postimage": {
+        "gitBlob": "0c78573b6c0507c8b558abcc5b8188b1dabc0955",
+        "sha256": "766b5b8a278f90dba880bbf963e409d038d64e117ffe27fd86b7321c543d75de",
+        "bytes": 33753
+      }
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+      "preimage": {
+        "gitBlob": "a3b971018e97bbc03ec1faf05b7744faa2951628",
+        "sha256": "10225147497a5055a624bfb15bde09ada55ee33778c8448b9e496d128b788d5f",
+        "bytes": 17145
+      },
+      "postimage": {
+        "gitBlob": "0e5bde74831046b356b96cba1ee2cb0159cdce08",
+        "sha256": "1eb89d4fffb60a80b1bdb8c739971e85582ea836591c63abf3a242e091d7e434",
+        "bytes": 17173
+      }
+    }
+  ],
+  "counts": {
+    "base": 109,
+    "post": 109,
+    "modified": 4,
+    "distinctErrors": 43
+  },
+  "checks": {
+    "apply": true,
+    "rollback": true,
+    "reapply": true,
+    "all109": true,
+    "native": "NOT_RUN"
+  },
+  "auth": "unchanged closed; reset and CP28/29/30 gates not modified"
+}
