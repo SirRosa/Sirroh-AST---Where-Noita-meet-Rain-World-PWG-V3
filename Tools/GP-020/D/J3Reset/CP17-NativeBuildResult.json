@@ -1,0 +1,57 @@
+{
+  "task": "GP020-RESET-CP16-BUILD-RUN-17",
+  "status": "PASS_BUILD_ONLY_RESTORED_SLOT_RELEASED",
+  "testedManifest": "1ba839563971ef90637f7f123303710b711cafd2",
+  "codeCommit": "f963d69abf6b933bc41ac80370a6f12cc32705a0",
+  "patchSHA256": "66b72b243769b2bf44688f236aac0b23a4438643b558850a0500d1964f0de588",
+  "patchBlob": "173db20aaf53d21bf5e6ac4f98c73b0c5eed76e8",
+  "inputs": 98,
+  "build": {
+    "start": "2026-12-04T09:01:44.404841+01:00",
+    "exitTime": "2026-12-04T09:02:35.688714+01:00",
+    "exit": 0,
+    "actions": "20/20",
+    "seconds": 49.49,
+    "scriptSHA256": "ddb011f8b9788f0e6695340a687789a6c416ff42d7059f31da6ae45c593021fe"
+  },
+  "retained": {
+    "directory": "D:/PWGT/D12-RESET-BUILD-17/Candidate",
+    "files": [
+      {
+        "name": "UnrealEditor-AST_PWGv3.dll",
+        "bytes": 2908672,
+        "sha256": "904a57aeefb18c6e4e43157c77141210d36135724f72fdcda83cd049d5fd8461"
+      },
+      {
+        "name": "UnrealEditor.modules",
+        "bytes": 96,
+        "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+      },
+      {
+        "name": "UBT.log",
+        "bytes": 19196,
+        "sha256": "3440afba4c16e4dd8af2371a4374efa3cbc984015538e3e59f3512359aebeaa9"
+      },
+      {
+        "name": "build.stdout.log",
+        "bytes": 9463,
+        "sha256": "20212294f0f348935bdcf9ec9fb6d965d6d39235827aaa6978d6681f5801dfca"
+      }
+    ]
+  },
+  "rollback": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-04T09:02:40.398429+01:00",
+    "source": 98,
+    "trees": 12,
+    "protected": 20,
+    "saves": 2,
+    "processes": 0,
+    "baselineDLL": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+    "transactionSHA256": "2fdf8f50e9100ca6417f4afba3ea26df67bb81b9c397d4f6a630a5d4b07814f5",
+    "rollbackManifestSHA256": "bb8d4a7e507000dd22605fc36d0076c767ba9bec2363d34975ad93b7469d7516",
+    "treeManifestSHA256": "855eda271004ef60f24dc213ae7a958b7315c2f4981db73738f3b454f18d4999"
+  },
+  "runtime": "NOT_RUN_AT_BUILD_CHECKPOINT",
+  "scope": "Single ordinary build of CP16 only. D13 integration handoff; no H4/RIG changes."
+}
