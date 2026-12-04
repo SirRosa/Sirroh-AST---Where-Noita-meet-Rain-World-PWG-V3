@@ -1,0 +1,167 @@
+{
+  "sourceStage": 111,
+  "sourceOverlay": 0,
+  "baselineSourceVerified": true,
+  "candidateSourceVerified": true,
+  "launchPins": 7,
+  "candidateManifestSHA256": "fd8a0132179920d3688b898a26a273d87a443e59ffe216f79bf317fd83b412f6",
+  "testerTransactionSHA256": "45a794b52ebdf508761b443f43b992ab9be7ced2cdeec8473737bd58fdce3183",
+  "candidateOutputs": {
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": {
+      "sha256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "bytes": 50688,
+      "baselineSHA256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629"
+    },
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": {
+      "sha256": "d1bc46c871b0a8c113c26ccd8163ed2032d2bdaa2b75439fb667018dc7be991a",
+      "bytes": 6263808,
+      "baselineSHA256": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd"
+    },
+    "Binaries/Win64/UnrealEditor.modules": {
+      "sha256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "bytes": 164,
+      "baselineSHA256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c"
+    },
+    "Binaries/Win64/AST_V1_18Editor.target": {
+      "sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+      "bytes": 971238,
+      "baselineSHA256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694"
+    },
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": {
+      "sha256": "ce8c665b13e68c60f3d663bb8f7be099625f8d7040714b727b6e62ab66a5fbe9",
+      "bytes": 3360768,
+      "baselineSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758"
+    },
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": {
+      "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "bytes": 96,
+      "baselineSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+    }
+  },
+  "asset": {
+    "path": "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",
+    "source": "D:\\PWGT\\D13-CP04-H03-LOGOUT-05\\M_TerrainA3.uasset",
+    "before": "ABSENT",
+    "beforeSHA256": null,
+    "afterSHA256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5"
+  },
+  "protected": [
+    {
+      "bytes": 971238,
+      "path": "Binaries/Win64/AST_V1_18Editor.target",
+      "sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694"
+    },
+    {
+      "bytes": 50688,
+      "path": "Binaries/Win64/UnrealEditor-AST_V1_18.dll",
+      "sha256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629"
+    },
+    {
+      "bytes": 6244864,
+      "path": "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll",
+      "sha256": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd"
+    },
+    {
+      "bytes": 164,
+      "path": "Binaries/Win64/UnrealEditor.modules",
+      "sha256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c"
+    },
+    {
+      "bytes": 134144,
+      "path": "Plugins/ASTCharacterFireBounce/Binaries/Win64/UnrealEditor-ASTCharacterFireBounce.dll",
+      "sha256": "972ee021a73595f5db59435529bf3e10d424cf38b849bfebbc3f25ae3e80b895"
+    },
+    {
+      "bytes": 122,
+      "path": "Plugins/ASTCharacterFireBounce/Binaries/Win64/UnrealEditor.modules",
+      "sha256": "06a6045df7751ac7e800e8b274a75592eba8b97b5be2c056b8388be521b85b9b"
+    },
+    {
+      "bytes": 84480,
+      "path": "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor-ASTFireEditor.dll",
+      "sha256": "d2e14f578caaa80f1cbce411c2573b86ac0772d31c1c7e4c985f1cbc3a6373b5"
+    },
+    {
+      "bytes": 677888,
+      "path": "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor-ASTFireRuntime.dll",
+      "sha256": "daa570fdfe862f9d2f86b037eb74db2a37a5b6fda87fd62776ddc58534be2284"
+    },
+    {
+      "bytes": 160,
+      "path": "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor.modules",
+      "sha256": "02f56b39ae524a206fb416ac3ce7229491194dde349d1c7dd4a65e4909f4c0a3"
+    },
+    {
+      "bytes": 1258496,
+      "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll",
+      "sha256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758"
+    },
+    {
+      "bytes": 96,
+      "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules",
+      "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+    },
+    {
+      "bytes": 500224,
+      "path": "Plugins/BlueprintAnalyzer/Binaries/Win64/UnrealEditor-BlueprintAnalyzer.dll",
+      "sha256": "8ca61d0701d772c147d8464295bab12170c3130c8f34217f54d5980e546b5131"
+    },
+    {
+      "bytes": 112,
+      "path": "Plugins/BlueprintAnalyzer/Binaries/Win64/UnrealEditor.modules",
+      "sha256": "81f7d9c8392c89f8c15da14e306099e0c1fbccae7e3f613af108a5a3ed01efa6"
+    },
+    {
+      "bytes": 177,
+      "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Mac/UnrealEditor.modules",
+      "sha256": "12ccc9d4636720e825aebad9fb44c8d4a9de8a3fd9233e5e8dc0fce6b55f0dda"
+    },
+    {
+      "bytes": 2157568,
+      "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor-DragonIKPlugin.dll",
+      "sha256": "0721118be421314e79649005ae7141e22ac450d819bbe6b4e1aa86389538c34a"
+    },
+    {
+      "bytes": 506880,
+      "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor-DragonIKPluginEditor.dll",
+      "sha256": "a665daf9c3efae727066f0d6614f5ea577581afd5b27dff11fa17b024cff7894"
+    },
+    {
+      "bytes": 174,
+      "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor.modules",
+      "sha256": "dc096deaccee61eba13de2696cfca0089a5b9f26ccb9b4c570e0b38c88f19314"
+    },
+    {
+      "bytes": 2394,
+      "path": "AST_V1_18.uproject",
+      "sha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+    },
+    {
+      "bytes": 88190,
+      "path": "Saved/DotBaseline/UBT.log",
+      "sha256": "1beedcdad3c2dec7a9cc39eda9adbf5e9dd0e52fdf2a4660dd0dc48eebfa4ccf"
+    },
+    {
+      "bytes": 342972,
+      "path": "Saved/DotBaseline/GameSmoke.log",
+      "sha256": "3ee8bf9c436ed9af23c96de2ae056436153332b31f59d4acdbbd3251f7b7b808"
+    }
+  ],
+  "saves": {
+    "PWGv2_asd.sav": [
+      2556168,
+      "e968af6ad68a9f5034ce86fc8128ed8950174387fdd8866bc458c1627b831d68"
+    ],
+    "SirrohCharacter.sav": [
+      2503,
+      "7855e71d5b468f8f9841ad297b6af23779d55eb1511fc1e8e0d32de5ffae1513"
+    ]
+  },
+  "budget": {
+    "freeBefore": 63569879040,
+    "binaryBytes": 17127936,
+    "priorMPArchiveBytes": 1907354,
+    "threeTrialPeak": 3272626809,
+    "remaining": 60297252231
+  }
+}
