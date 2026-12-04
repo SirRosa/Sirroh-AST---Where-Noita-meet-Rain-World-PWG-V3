@@ -1,6 +1,6 @@
 {
   "schema": "GP020-CP116-NATIVE-FIX-01-v1",
-  "status": "EXACT_CANDIDATE_PREPARED_NATIVE_BUILD_NOT_RUN",
+  "status": "NATIVE_BUILD_PASS_HISTORICAL_H03_OWNER_SELFTEST_PASS_SCOPED_ASSET_REQUIRED",
   "cp116NativeSource": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
   "cp116PackageCheckpoint": "23ad1a9d4a197b2016b7947a58084fc9cb7a6c71",
   "cp116Artifact": 15737821299,
@@ -18,9 +18,11 @@
     "unchangedCP116": 82,
     "modifiedCP116": 1,
     "box2d": 13,
-    "total": 96,
+    "total": 97,
     "originalExistingPreimages": 7,
-    "expectedAbsent": 89
+    "expectedAbsent": 90,
+    "runtimeAssets": 1,
+    "nativeBuildInputs": 96
   },
   "box2dCommit": "178495ba35695aefe9c321e569d2277f06db3b90",
   "box2dPrecedent": "87347d5a43c9972d05470e355e99be7ba0c73362",
@@ -1784,12 +1786,109 @@
     "kind": "ordinary Build.bat with standard UBA, no strict R03",
     "command": "$env:PWGV3_BOX2D_VERSION='3.2.0'; & 'D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat' AST_V1_18Editor Win64 Development '-Project=D:\\PWG\\AST_V1_18.uproject' '-Log=D:\\PWGT\\H03-CP116-FIX01\\UBT.log' -WaitMutex -NoHotReloadFromIDE; exit $LASTEXITCODE",
     "proposedExternalLogRoot": "D:\\PWGT\\H03-CP116-FIX01",
-    "status": "NOT_RUN",
-    "guard": "fresh authorized slot, ordinary baseline admission and reversible protection per c8fcca5a, confirm all 96 preimages and payload hashes, preserve output trees/20 pins; no live use or MP under build-only"
+    "status": "BUILD_PASS_HISTORICAL_RETAINED_DLL_NO_NEW_BUILD",
+    "guard": "Historical ordinary build admission covers 96 native inputs, not the runtime material. For any separately authorized H03 runtime use runtimeAdmission (97 overlay inputs, 156 candidate pins); no new build requested."
   },
   "noCP114Patch": true,
   "noCP127": true,
   "noReset": true,
   "noLateJoin": true,
-  "noQueue": true
+  "noQueue": true,
+  "runtimeAssets": [
+    {
+      "destination": "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261203-TESTER03-B045-CP110-H03Pulse\\A3Material\\Plugins\\AST_PWGv3\\Content\\GP030A3\\M_TerrainA3.uasset",
+      "bytes": 5843,
+      "sha256": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
+      "required": true,
+      "scope": "H03_RUNTIME_BOTH_ROLES",
+      "unrealObjectPath": "/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3",
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "baselineParentDirectory": "Plugins/AST_PWGv3/Content/GP030A3",
+      "baselineParentPreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalSelftest03Preimage": "ABSENT_VERIFIED",
+      "sourcePrecedent": "B045",
+      "sourcePrecedentResult": "f3c961f98d81ec7830b4a2bcfb836ccb17b1848b",
+      "sourceIdentityEvidence": "SELFTEST03-Admission.md and SELFTEST03-Result.md at 1f5440445a0fd600cb7ab7f769fca9bc39463f51; B042 retained copy also matched same SHA256",
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES_READ_ONLY; no substitute, no fallback, no asset generation or binary publication",
+      "rollback": "After both owned processes exit and census is empty, remove only the owned staged file after SHA256 equality; restore expected absence and remove newly created GP030A3 directory only if empty and owned. Stop on any unexpected file/directory, hash or ownership mismatch; never overwrite existing bytes or modify archive/original.",
+      "distribution": "LOCAL_RETAINED_REFERENCE_ONLY_RIGHT_TO_REDISTRIBUTE_NOT_ESTABLISHED"
+    }
+  ],
+  "runtimeAdmission": {
+    "status": "EXISTING_MECHANISM_PROVEN_SELFTEST03; FRESH_ADMISSION_REQUIRED_FOR_ANY_FUTURE_RUN",
+    "workingCopy": "D:\\PWG",
+    "nativeOverlayInputs": 96,
+    "runtimeOverlayInputs": 97,
+    "originalExistingPreimages": 7,
+    "expectedAbsent": 90,
+    "protectedCandidatePins": 156,
+    "retainedDLL": {
+      "sourcePath": "D:\\PWGT\\H03-CP116-FIX01\\Candidate\\UnrealEditor-AST_PWGv3.dll",
+      "destination": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll",
+      "sha256": "f8bb4ccb7927e5373e0fa011ff8d751b35c43c20ece068578b363312a740b685",
+      "nativeFixCommit": "988dcb45b98166577416be6eb0b3115c58b85d1f",
+      "moduleMetadataSHA256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "restoreBaselineSHA256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758",
+      "noRebuild": true
+    },
+    "existingSupervisor": {
+      "sourcePath": "D:\\PWGT\\H03-OWNER-SELFTEST-03\\owner-selftest.py",
+      "sha256": "8469fc767ec90c07e1450ff54b8f2ef831b0f603de58dadaf017897ea77c0c6b",
+      "historicalRollbackManifestSHA256": "ed6b9016ff982bd4b6e1e3bb9ea31b4881a319e8ecdc591d8adf6ac1ed4fa844",
+      "manifestConsumption": "Existing supervisor explicitly projects the single runtimeAssets row into the 96 historical rollback rows and 155 historical candidate pins; it does not parse this Git manifest automatically. Future separately authorized fresh transaction must retain these existing checks and exact row binding, not invoke the completed fixed run namespace or old 96-input launcher.",
+      "preMutation": "L23-42: check source SHA256 and 5843 bytes, exact destination/parent absence and path ownership/no reparse; append one ABSENT row to existing files list and verify all 97 preimages/payloads. Missing/unreadable source raises before R.mkdir or overlay; mismatches assert and stop. No UE/commandlet start.",
+      "candidatePin": "L65-67: add exact asset destination/SHA256 to candidate.json; total 156 pins.",
+      "preStart": "L138-145: copy only admitted exact inputs; verify each staged hash and retained DLL, then all 156 candidate pins before first execute(PREPROBE). Missing destination raises from sha or hash check fails; do not start UE. After preprobes, use unchanged H03 launch gates. The old 96-row R02 mechanism without the asset is not an admitted runtime package.",
+      "rollback": "L75-93: empty census, restore original DLL, remove exact hash-matched absent inputs including asset, remove only empty newly owned directories and verify final expected absence and existing preimages; verify 20 protected hashes, map and two saves. Slot released only after verified restoration.",
+      "noNewValidator": true
+    },
+    "evidence": {
+      "resultCommit": "1f5440445a0fd600cb7ab7f769fca9bc39463f51",
+      "resultBlob": "03abd18d2efe6c5d5d673380caa6e3048471a0e7",
+      "admissionCommit": "e9980038ac53d5ae64f6de9f1eccd4b1b22e0f28",
+      "priorR02Result": "daafe33d965143fc166255bba31599903267abbc",
+      "root": "D:\\PWGT\\H03-OWNER-SELFTEST-03",
+      "archive": {
+        "path": "evidence.zip",
+        "sha256": "54313e3e9e7b5ada48f5b588cdf415604ce9b40529de360ea85e1f8def10a840",
+        "bytes": 1010684,
+        "files": 26
+      },
+      "stdoutSHA256": "83dd5340666d3a958ed8aaa3f784005448348c8e0b8e6afeb329c06ec11132d1",
+      "restoreReceipt": {
+        "path": "transaction.json",
+        "sha256": "7d814326021475df821197b2a86c6ba8bda5bbf59a0448bd4bee8c3d546f29b2",
+        "state": "RESTORED_SLOT_RELEASED",
+        "source": 97,
+        "protected": 20,
+        "saves": 2,
+        "processes": 0
+      },
+      "hostRawSHA256": "c11573a697a88f7c0166d1564b1513e349c73d31e3479cafbd666e2523565882",
+      "clientRawSHA256": "b2d912dd94d0e75930c6b8a3d96620842491375e99c215a51db271d960f7b41d",
+      "j3Ready": {
+        "player": 257,
+        "epoch": 1,
+        "protocol": 5
+      },
+      "np5": "PASS_SCOPED",
+      "space": {
+        "actualKeyDownUpPairs": 1,
+        "activeFrames": 14,
+        "riseCm": 59.40979,
+        "clientHits": 17,
+        "bodyMotionCm": 55.40925696807254,
+        "matchedForwardFrames": 909
+      },
+      "visual": {
+        "status": "FAIL_DARK_FRAMES_NOT_VISUAL_JUMP_PROOF",
+        "ownerReview": "User reports all three frames dark; do not promote captures to visual evidence or infer visible jump.",
+        "preSHA256": "0e048331f17d14c77d24bf629399da75eac7200c130bf46a4dc1ed019d289168",
+        "inputSHA256": "211a5c7291c17c5a3dfc4a76eafa26d96cbbb5f13e9e1d506d3e95cd7bf3bb6e",
+        "postSHA256": "173698691d9d1938ea5947dd98c8a74f232faddd9e998d29b92a880420b56392"
+      },
+      "scope": "Existing evidence only; no test, compilation, UE launch or physical working-copy access in ASSET-MANIFEST-04; not complete GP-020 acceptance."
+    }
+  }
 }
