@@ -1,0 +1,352 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+@@ -3,6 +3,7 @@
+ #pragma once
+ #include "RigPlan32.h"
+ #include <optional>
++#include <string_view>
+ 
+ namespace d32::p3 {
+ enum class RigPairRule : uint8_t {
+@@ -64,7 +65,58 @@
+     // No readable callback/authoritative active-rig category mapping in
+     // current D32. These observations cannot certify positive pair policy.
+ };
++// Temporary, disabled native readback only. These fixed rosters are not
++// State, StructuralOccupation, wire records or authority admission.
++struct DisabledRigBodyProbe{
++    int32_t body=-1,shape=-1;
++    uint32_t sourceHandle=0;
++    b2Vec2 center{};
++    std::array<b2Vec2,8> core{};
++    int count=0;
++    float radius=0,mass=0,inertia=0,friction=0,restitution=0;
++    b2Filter filter{};
++};
++struct DisabledRigJointProbe{
++    int32_t index=-1,a=-1,b=-1;
++    bool source=false,mapped=false,limit=false;
++    b2Transform localA{},localB{};
++    float lower=0,upper=0;
++};
++struct DisabledRigShapeReceipt{
++    bool read=false;
++    b2ShapeType type=b2_circleShape;
++    b2SurfaceMaterial material{};
++    b2Filter filter{};
++    b2MassData mass{};
++};
++struct DisabledRigJointReceipt{
++    bool read=false,limit=false;
++    b2Transform localA{},localB{};
++    float lower=0,upper=0;
++};
++struct DisabledRigReceipt{
++    bool started=false,restored=false,fatal=false;
++    int shapes=0,jointSources=0,mapped=0,joints=0,firstIndex=-1;
++    const char* gap="D32_DISABLED_NOT_STARTED";
++    uint64_t beforeHash=0,afterHash=0;
++    std::array<DisabledRigShapeReceipt,23> shapeRows{};
++    std::array<DisabledRigJointReceipt,22> jointRows{};
++};
+ class RigPolicyBoundary final{
++    static bool vecEqual(b2Vec2 a,b2Vec2 b){return a.x==b.x&&a.y==b.y;}
++    static bool vecFinite(b2Vec2 a){return std::isfinite(a.x)&&std::isfinite(a.y);}
++    static bool transformEqual(b2Transform a,b2Transform b){
++        return vecEqual(a.p,b.p)&&a.q.c==b.q.c&&a.q.s==b.q.s;
++    }
++    static bool filterEqual(b2Filter a,b2Filter b){
++        return a.categoryBits==b.categoryBits&&a.maskBits==b.maskBits&&a.groupIndex==b.groupIndex;
++    }
++    static bool pointsEqual(const b2Vec2* a,const b2Vec2* b,int n){
++        // Native hull may reorder vertices, but must not remove or invent
++        // a projected float vertex. Both sets have the same size.
++        for(int i=0;i<n;++i){int found=0;for(int j=0;j<n;++j)found+=vecEqual(a[i],b[j]);if(found!=1)return false;}
++        return true;
++    }
+     static bool validMaterial(const b2SurfaceMaterial& m){
+         return std::isfinite(m.friction)&&m.friction>=0&&
+             std::isfinite(m.restitution)&&m.restitution>=0&&
+@@ -72,6 +124,194 @@
+             std::isfinite(m.tangentSpeed);
+     }
+ public:
++    // Invoke only synchronously at the existing SP authority completed
++    // boundary, immediately after read(). Neither this API nor the receipt
++    // can admit contacts, retire the capsule, step or publish topology.
++    // The owner must stop the domain on a fatal rollback result.
++    static DisabledRigReceipt probeDisabled(World& world,const State& member,
++        const RigD32PolicySnapshot& captured,const std::array<DisabledRigBodyProbe,23>& bodies,
++        const std::array<DisabledRigJointProbe,22>& joints){
++        DisabledRigReceipt result;
++        std::vector<uint8_t> image;
++        std::array<b2Polygon,23> polygons{};
++        std::array<b2BodyId,23> ids{};
++        uint64_t used=0;
++        size_t historyCount=0,historyBytes=0;
++        uint64_t confirmed=0;
++        b2BodyId originalCapsule=b2_nullBodyId;
++        Pose capBefore{};
++        auto fail=[&](const char* gap,int index=-1){result.gap=gap;result.firstIndex=index;return result;};
++        try{
++            const auto actual=read(world,member);
++            if(!actual||actual->stamp!=captured.stamp||actual->capsule!=captured.capsule||
++               actual->highWater!=captured.highWater||actual->worldStateHash!=captured.worldStateHash||
++               world.history.empty()||world.history.back().frame!=world.frame||
++               world.history.back().revision!=world.revision)
++                return fail("D32_DISABLED_STALE_BOUNDARY");
++            for(const auto& b:actual->bodies)used|=b.filter.categoryBits;
++            for(size_t i=0;i<bodies.size();++i){
++                const auto& b=bodies[i];const auto f=b.filter;
++                if(b.body!=int32_t(i)||b.shape<0||!b.sourceHandle||!vecFinite(b.center)||
++                   b.count<1||b.count>8||!std::isfinite(b.radius)||b.radius<0||
++                   (b.count<3&&b.radius<=0)||!std::isfinite(b.mass)||b.mass<=0||
++                   !std::isfinite(b.inertia)||b.inertia<=0||
++                   !std::isfinite(b.friction)||b.friction<0||!std::isfinite(b.restitution)||
++                   b.restitution<0||b.restitution>1||!f.categoryBits||
++                   (f.categoryBits&(f.categoryBits-1))||(used&f.categoryBits)||f.maskBits||f.groupIndex)
++                    return fail("D32_DISABLED_BODY_PREFLIGHT",int(i));
++                used|=f.categoryBits;
++                for(int j=0;j<b.count;++j){
++                    if(!vecFinite(b.core[j]))return fail("D32_DISABLED_CORE_NONFINITE",int(i));
++                    for(int k=0;k<j;++k)if(vecEqual(b.core[k],b.core[j]))return fail("D32_DISABLED_CORE_DUPLICATE",int(i));
++                }
++                if(b.count>=3){
++                    const auto hull=b2ComputeHull(b.core.data(),b.count);
++                    if(hull.count!=b.count||!pointsEqual(b.core.data(),hull.points,b.count))
++                        return fail("D32_DISABLED_NATIVE_HULL_LOSS",int(i));
++                    polygons[i]=b2MakePolygon(&hull,b.radius);
++                    if(polygons[i].count!=b.count||polygons[i].radius!=b.radius||
++                       !pointsEqual(b.core.data(),polygons[i].vertices,b.count))
++                        return fail("D32_DISABLED_NATIVE_POLYGON_LOSS",int(i));
++                }
++            }
++            for(size_t i=0;i<joints.size();++i){
++                const auto& j=joints[i];
++                if(j.index!=int32_t(i)||!j.source||j.a<0||j.b<0||j.a>=23||j.b>=23||j.a==j.b)
++                    return fail("D32_DISABLED_JOINT_SOURCE_IDENTITY",int(i));
++                for(size_t k=0;k<i;++k)
++                    if((j.a==joints[k].a&&j.b==joints[k].b)||(j.a==joints[k].b&&j.b==joints[k].a))
++                        return fail("D32_DISABLED_JOINT_DUPLICATE_PAIR",int(i));
++                ++result.jointSources;
++                if(!j.mapped)continue; // No substitute hinge for coupled/oblique Chaos joints.
++                ++result.mapped;
++                if(!vecFinite(j.localA.p)||!vecFinite(j.localB.p)||
++                   !std::isfinite(j.localA.q.c)||!std::isfinite(j.localA.q.s)||
++                   !std::isfinite(j.localB.q.c)||!std::isfinite(j.localB.q.s)||
++                   !std::isfinite(j.lower)||!std::isfinite(j.upper)||j.lower>j.upper||
++                   j.lower<-.99f*3.14159265358979323846f||j.upper>.99f*3.14159265358979323846f)
++                    return fail("D32_DISABLED_JOINT_GEOMETRY",int(i));
++            }
++            // Never mutate the app Record/Intent/history or session membership.
++            // Bound temporary memory; this is not a second world.
++            const int n=b2World_GetSnapshot(world.w,nullptr,0);
++            if(n<=0||size_t(n)>world.limit/2)return fail("D32_DISABLED_SNAPSHOT_BUDGET");
++            image.resize(size_t(n));
++            if(b2World_GetSnapshot(world.w,image.data(),n)!=n)return fail("D32_DISABLED_SNAPSHOT_READ");
++            historyCount=world.history.size();historyBytes=world.bytes;confirmed=world.confirmed;
++            originalCapsule=world.nativeBody(member.capsule);capBefore=world.pose(member.capsule);
++            result.beforeHash=actual->worldStateHash;
++        }catch(...){return fail("D32_DISABLED_PREFLIGHT_EXCEPTION");}
++        // No fallible step can escape this block without restore. Disabled
++        // bodies plus zero masks/groups mean no contact is ever enabled.
++        // Velocities/drive semantics are deliberately NOT transferred.
++        result.started=true;result.gap="D32_DISABLED_NATIVE_READBACK";
++        const auto initial=b2World_GetCounters(world.w);
++        try{
++            for(size_t i=0;i<bodies.size();++i){
++                result.firstIndex=int(i);
++                const auto& b=bodies[i];
++                auto bd=b2DefaultBodyDef();bd.type=b2_dynamicBody;
++                bd.position=b.center;bd.isEnabled=false;bd.enableSleep=false;bd.isAwake=false;
++                bd.enableContactRecycling=false;
++                const auto id=b2CreateBody(world.w,&bd);ids[i]=id;
++                if(!b2Body_IsValid(id)||b2Body_IsEnabled(id))throw std::runtime_error("D32_DISABLED_BODY_CREATE");
++                auto sd=b2DefaultShapeDef();sd.filter=b.filter;sd.material.friction=b.friction;
++                sd.material.restitution=b.restitution;sd.density=0;sd.updateBodyMass=false;
++                sd.enableContactEvents=false;sd.enableSensorEvents=false;sd.enableHitEvents=false;
++                sd.enablePreSolveEvents=false;sd.enableCustomFiltering=false;
++                b2ShapeId shape=b2_nullShapeId;
++                const auto type=b.count==1?b2_circleShape:(b.count==2?b2_capsuleShape:b2_polygonShape);
++                if(type==b2_circleShape){const b2Circle g{b.core[0],b.radius};shape=b2CreateCircleShape(id,&sd,&g);}
++                else if(type==b2_capsuleShape){const b2Capsule g{b.core[0],b.core[1],b.radius};shape=b2CreateCapsuleShape(id,&sd,&g);}
++                else shape=b2CreatePolygonShape(id,&sd,&polygons[i]);
++                if(!b2Shape_IsValid(shape)||b2Shape_GetType(shape)!=type||
++                   !B2_ID_EQUALS(b2Shape_GetBody(shape),id)||b2Body_GetShapeCount(id)!=1||
++                   b2Shape_IsSensor(shape)||b2Body_GetContactCapacity(id)!=0)
++                    throw std::runtime_error("D32_DISABLED_SHAPE_CREATE_OR_TYPE");
++                bool geom=false;
++                if(type==b2_circleShape){const auto g=b2Shape_GetCircle(shape);geom=g.radius==b.radius&&vecEqual(g.center,b.core[0]);}
++                else if(type==b2_capsuleShape){const auto g=b2Shape_GetCapsule(shape);const b2Vec2 pts[]{g.center1,g.center2};geom=g.radius==b.radius&&pointsEqual(b.core.data(),pts,2);}
++                else {const auto g=b2Shape_GetPolygon(shape);geom=g.count==b.count&&g.radius==b.radius&&pointsEqual(b.core.data(),g.vertices,b.count);}
++                b2MassData mass{};mass.mass=b.mass;mass.center={0,0};mass.rotationalInertia=b.inertia;
++                b2Body_SetMassData(id,mass);
++                auto& row=result.shapeRows[i];row.type=b2Shape_GetType(shape);
++                row.material=b2Shape_GetSurfaceMaterial(shape);row.filter=b2Shape_GetFilter(shape);row.mass=b2Body_GetMassData(id);
++                const auto position=b2Body_GetPosition(id);
++                if(!geom||!vecEqual(position,b.center)||b2Body_IsEnabled(id)||
++                   !filterEqual(row.filter,b.filter)||row.material.friction!=b.friction||
++                   row.material.restitution!=b.restitution||row.mass.mass!=b.mass||
++                   row.mass.rotationalInertia!=b.inertia||!vecEqual(row.mass.center,{0,0}))
++                    throw std::runtime_error("D32_DISABLED_SHAPE_NATIVE_READBACK_MISMATCH");
++                row.read=true;++result.shapes;
++            }
++            for(size_t i=0;i<joints.size();++i){
++                const auto& j=joints[i];if(!j.mapped)continue;
++                result.firstIndex=int(i);
++                auto jd=b2DefaultRevoluteJointDef();jd.base.bodyIdA=ids[j.a];jd.base.bodyIdB=ids[j.b];
++                jd.base.localFrameA=j.localA;jd.base.localFrameB=j.localB;
++                jd.base.collideConnected=false;jd.enableLimit=j.limit;
++                jd.lowerAngle=j.lower;jd.upperAngle=j.upper;jd.enableMotor=false;jd.enableSpring=false;
++                const auto id=b2CreateRevoluteJoint(world.w,&jd);
++                if(!b2Joint_IsValid(id)||b2Joint_GetType(id)!=b2_revoluteJoint||
++                   !B2_ID_EQUALS(b2Joint_GetBodyA(id),ids[j.a])||!B2_ID_EQUALS(b2Joint_GetBodyB(id),ids[j.b])||
++                   b2Joint_GetCollideConnected(id)||b2RevoluteJoint_IsMotorEnabled(id)||b2RevoluteJoint_IsSpringEnabled(id)||
++                   b2Body_IsEnabled(ids[j.a])||b2Body_IsEnabled(ids[j.b]))
++                    throw std::runtime_error("D32_DISABLED_JOINT_CREATE");
++                auto& row=result.jointRows[i];row.localA=b2Joint_GetLocalFrameA(id);row.localB=b2Joint_GetLocalFrameB(id);
++                row.limit=b2RevoluteJoint_IsLimitEnabled(id);
++                row.lower=b2RevoluteJoint_GetLowerLimit(id);row.upper=b2RevoluteJoint_GetUpperLimit(id);
++                if(!transformEqual(row.localA,j.localA)||!transformEqual(row.localB,j.localB)||
++                   row.limit!=j.limit||(j.limit&&(row.lower!=j.lower||row.upper!=j.upper)))
++                    throw std::runtime_error("D32_DISABLED_JOINT_NATIVE_READBACK_MISMATCH");
++                row.read=true;++result.joints;
++            }
++            const auto end=b2World_GetCounters(world.w);
++            if(end.bodyCount!=initial.bodyCount+result.shapes||end.shapeCount!=initial.shapeCount+result.shapes||
++               end.jointCount!=initial.jointCount+result.joints)
++                throw std::runtime_error("D32_DISABLED_NATIVE_COUNTER_MISMATCH");
++            result.firstIndex=-1;
++            if(result.mapped!=22){
++                for(size_t i=0;i<joints.size();++i)if(!joints[i].mapped){result.firstIndex=int(i);break;}
++                result.gap="D32_DISABLED_UNMAPPED_JOINTS_NOT_CREATED";
++            }else result.gap="D32_DISABLED_GEOMETRY_READ_ONLY_NOT_ADMISSION";
++        }catch(const std::exception& e){
++            // Preserve stable, literal diagnostic names without retaining an
++            // exception-owned pointer beyond catch.
++            const char* why=e.what();
++            if(std::string_view(why)=="D32_DISABLED_BODY_CREATE")result.gap="D32_DISABLED_BODY_CREATE";
++            else if(std::string_view(why)=="D32_DISABLED_SHAPE_CREATE_OR_TYPE")result.gap="D32_DISABLED_SHAPE_CREATE_OR_TYPE";
++            else if(std::string_view(why)=="D32_DISABLED_SHAPE_NATIVE_READBACK_MISMATCH")result.gap="D32_DISABLED_SHAPE_NATIVE_READBACK_MISMATCH";
++            else if(std::string_view(why)=="D32_DISABLED_JOINT_CREATE")result.gap="D32_DISABLED_JOINT_CREATE";
++            else if(std::string_view(why)=="D32_DISABLED_JOINT_NATIVE_READBACK_MISMATCH")result.gap="D32_DISABLED_JOINT_NATIVE_READBACK_MISMATCH";
++            else if(std::string_view(why)=="D32_DISABLED_NATIVE_COUNTER_MISMATCH")result.gap="D32_DISABLED_NATIVE_COUNTER_MISMATCH";
++            else result.gap="D32_DISABLED_STAGE_EXCEPTION";
++        }catch(...){result.gap="D32_DISABLED_STAGE_EXCEPTION";}
++        // Restore even on the first failure. User data is cleared by native
++        // restore; rebind all existing records before any gameplay proceeds.
++        try{
++            if(!b2World_RestoreFromSnapshot(world.w,image.data(),int(image.size())))
++                throw std::runtime_error("restore");
++            world.rebind();
++            result.afterHash=world.stateHash();
++            const auto capAfter=world.pose(member.capsule);
++            const auto actual=read(world,member);
++            const auto final=b2World_GetCounters(world.w);
++            if(!actual||actual->worldStateHash!=result.beforeHash||
++               actual->stamp!=captured.stamp||actual->capsule!=captured.capsule||
++               actual->highWater!=captured.highWater||result.afterHash!=result.beforeHash||
++               world.history.size()!=historyCount||world.bytes!=historyBytes||world.confirmed!=confirmed||
++               !B2_ID_EQUALS(originalCapsule,world.nativeBody(member.capsule))||
++               capBefore.p.x!=capAfter.p.x||capBefore.p.z!=capAfter.p.z||
++               capBefore.v.x!=capAfter.v.x||capBefore.v.z!=capAfter.v.z||
++               capBefore.angle!=capAfter.angle||capBefore.omega!=capAfter.omega||
++               final.bodyCount!=initial.bodyCount||final.shapeCount!=initial.shapeCount||final.jointCount!=initial.jointCount)
++                throw std::runtime_error("restore invariant");
++            result.restored=true;
++        }catch(...){
++            world.poisoned=true;result.fatal=true;result.gap="D32_DISABLED_ROLLBACK_FATAL";
++        }
++        return result;
++    }
+     // Called synchronously by the existing owner after its completed
+     // boundary identity checks. No wire/remote-supplied policy authority.
+     static std::optional<RigD32PolicySnapshot> read(const World& world,const State& member){
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -1128,6 +1128,69 @@
+     if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+     return Out;
+ }
++// Only the common owner can supply a mutable World. This adapter does not
++// change Prepare's read-only contract or enable a normal gameplay path.
++inline d32::p3::DisabledRigReceipt ProbeDisabledAtOwner(const FPrepared& P,d32::World& Solver){
++    using namespace d32::p3;
++    DisabledRigReceipt Reject;Reject.gap="D32_DISABLED_OWNER_INPUT";
++    if(!IsInGameThread()||!P.bCapsuleObserved||!P.PolicyDraft.IsSet())return Reject;
++    const auto& Policy=P.PolicyDraft.GetValue();
++    if(!Policy.DisabledRoute.IsSet()||Policy.JointSourceRead!=22||Policy.SourceMaterialsRead!=23)return Reject;
++    const auto& D=Policy.Descriptor;const auto& R=Policy.DisabledRoute.GetValue();const auto& W=Policy.Domain;
++    if(D.Stamp!=P.Capsule.stamp||D.Capsule!=P.Capsule.capsule||
++       R.Stamp!=D.Stamp||R.Capsule!=D.Capsule||R.High!=W.highWater||R.WorldHash!=W.worldStateHash||
++       D.Bodies.Num()!=23||D.Joints.Num()!=22||R.Shapes.Num()!=23||
++       D.NativeFrame!=P.NativeFrame||D.Pawn!=P.Pawn||D.Mesh!=P.Mesh||D.World!=P.World)return Reject;
++    std::array<DisabledRigBodyProbe,23> Bodies{};
++    std::array<DisabledRigJointProbe,22> Joints{};
++    for(int32 I=0;I<23;++I){
++        const auto& B=D.Bodies[I];const auto& Route=R.Shapes[I];
++        if(B.AssetIndex!=I||B.Shapes.Num()!=1||Route.Body!=I)return Reject;
++        const auto& S=B.Shapes[0];
++        if(!S.SourceMaterial.IsSet()||Route.Shape!=S.NativeIndex||
++           Route.SourceHandle!=S.SourceMaterial.GetValue().PackedHandle||S.CoreCm.Num()<1||S.CoreCm.Num()>8)return Reject;
++        auto& X=Bodies[I];X.body=I;X.shape=S.NativeIndex;X.sourceHandle=Route.SourceHandle;
++        X.center={float(B.CenterCm.X*.01),float(B.CenterCm.Y*.01)};
++        X.count=S.CoreCm.Num();X.radius=float(S.RadiusCm*.01);
++        X.mass=float(B.MassKg);X.inertia=float(B.InertiaKgM2);
++        X.friction=Route.Friction;X.restitution=Route.Restitution;X.filter=Route.Filter;
++        for(int32 K=0;K<X.count;++K)X.core[K]={float(S.CoreCm[K].X*.01),float(S.CoreCm[K].Y*.01)};
++    }
++    int32 Mapped=0;
++    for(int32 I=0;I<22;++I){
++        const auto& J=D.Joints[I];auto& X=Joints[I];
++        if(J.AssetIndex!=I||!J.SourceLimits.IsSet())return Reject;
++        X.index=I;X.source=true;
++        X.a=D.Bodies.IndexOfByPredicate([&](const FXZBody& B){return B.Bone==J.Child;});
++        X.b=D.Bodies.IndexOfByPredicate([&](const FXZBody& B){return B.Bone==J.Parent;});
++        if(X.a<0||X.b<0||X.a==X.b)return Reject;
++        X.mapped=J.RevoluteGeometry.IsSet();
++        if(X.mapped){const auto& G=J.RevoluteGeometry.GetValue();++Mapped;
++            X.localA=G.LocalA;X.localB=G.LocalB;X.limit=G.bEnableLimit;X.lower=G.Lower;X.upper=G.Upper;}
++    }
++    if(Mapped!=Policy.JointRevoluteMapped)return Reject;
++    return RigPolicyBoundary::probeDisabled(Solver,P.Capsule,W,Bodies,Joints);
++}
++inline void EmitDisabledOwnerProbe(const FPrepared& P,const d32::p3::DisabledRigReceipt& R){
++    const auto Frame=(unsigned long long)P.BoundaryTick,Rev=(unsigned long long)P.BoundaryRevision;
++    // Do not emit a successful native row if snapshot restoration failed.
++    if(R.restored)for(int32 I=0;I<23;++I){
++        const auto& S=R.shapeRows[I];if(!S.read)continue;
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_D32_NATIVE25 app_frame=%llu revision=%llu body=%d type=%d friction=%.17g restitution=%.17g category=%016llx mask=%016llx group=%d mass=%.17g inertia=%.17g disabled=1 retained=0"),
++            Frame,Rev,I,int32(S.type),double(S.material.friction),double(S.material.restitution),
++            (unsigned long long)S.filter.categoryBits,(unsigned long long)S.filter.maskBits,S.filter.groupIndex,
++            double(S.mass.mass),double(S.mass.rotationalInertia));
++    }
++    if(R.restored)for(int32 I=0;I<22;++I){
++        const auto& J=R.jointRows[I];if(!J.read)continue;
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_D32_NATIVE_JOINT25 app_frame=%llu revision=%llu joint=%d limit=%d lower=%.17g upper=%.17g disabled=1 retained=0"),
++            Frame,Rev,I,int32(J.limit),double(J.lower),double(J.upper));
++    }
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_D32_OWNER25 app_frame=%llu revision=%llu epoch=%llu generation=%llu capsule=%llu shapes=%d/23 source_joints=%d/22 mapped=%d/22 native_joints=%d/22 started=%d rollback=%d fatal=%d before_hash=%016llx after_hash=%016llx first_index=%d gap=%s admission=0"),
++        Frame,Rev,(unsigned long long)P.BoundaryEpoch,(unsigned long long)P.Capsule.stamp.pawnGeneration,
++        (unsigned long long)P.Capsule.capsule.id,R.shapes,R.jointSources,R.mapped,R.joints,
++        int32(R.started),int32(R.restored),int32(R.fatal),(unsigned long long)R.beforeHash,(unsigned long long)R.afterHash,R.firstIndex,UTF8_TO_TCHAR(R.gap));
++}
+ inline void Emit(const FPrepared& P){
+     const auto Frame=(unsigned long long)P.BoundaryTick;
+     const auto Rev=(unsigned long long)P.BoundaryRevision;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -584,6 +584,13 @@
+                 const auto Prepared=PWGv3RigPrepare02::Prepare(*Pn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
+                     V.HX,V.HZ,Session->tick(),Session->rev(),NativeFrame);
+                 PWGv3RigPrepare02::Emit(Prepared);
++                // Separate opt-in diagnostic. Same owner, same completed
++                // frame, no additional physics step or fixture admission.
++                if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDisabledOwnerProbe25"))){
++                    const auto Receipt=PWGv3RigPrepare02::ProbeDisabledAtOwner(Prepared,*Solver);
++                    PWGv3RigPrepare02::EmitDisabledOwnerProbe(Prepared,Receipt);
++                    if(Receipt.fatal)return false; // never advance a failed restore
++                }
+             }
+         }
+         // Bounded fixture telemetry: ordered pair list, no per-pawn solver step.
