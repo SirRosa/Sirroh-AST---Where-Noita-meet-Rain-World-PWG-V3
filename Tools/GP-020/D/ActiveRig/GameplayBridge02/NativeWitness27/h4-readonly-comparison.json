@@ -1,0 +1,117 @@
+{
+  "status": "READ_ONLY_CP33_COMPARED",
+  "h4CP31ManifestSHA256": "32b4ac577318d2525a65fe3e063a02d6355ff6c763c4ef8ad5e26443cb5cfb61",
+  "h4CP31PatchSHA256": "43cd3fb22adbe051b55caa440718f3077a02140ae5c7845fbec329219d751b97",
+  "h4CP33ManifestSHA256": "8a64e73eeb790229c83d22fae0df4369427073d73c71e48cb15e4b05480d8317",
+  "h4CP33PatchSHA256": "a95d336bb08a10b99ed903c025700deff951f7041ec894ba9d26b4c86171c62f",
+  "h4CP31Commit": "73c4598df7aeea07855150c30bf2580c3aee77c6",
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h": {
+      "rigParentPreimage": {
+        "sha256": "e6d9e022093adc33ec2c769caf79c0259e0565db7815368152b830b232b5dbd9",
+        "gitBlob": "5c9d0a11371ddae56c188e8111c5f77e42bf4c64",
+        "bytes": 33280
+      },
+      "h4CP33Postimage": {
+        "sha256": "00ecea0872c8c726a3ef18c651dcda8423aa75752634689a9922d21624b8e5e0",
+        "gitBlob": "aab1bd3bf101228eb6f23e10c4e87d1ef310255a",
+        "bytes": 35962
+      },
+      "equal": false
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "rigParentPreimage": {
+        "sha256": "4a900587d018dd26a1e930a71e05118bc04ebd634f287241281f8a836a8e5cc6",
+        "gitBlob": "1d03b01e211246e155e2aba93bd50efe00a009fd",
+        "bytes": 126592
+      },
+      "h4CP33Postimage": {
+        "sha256": "3b46a612da95c3a4c61bc81f99ff9cb538d1c10b6c15b1fe9f493b55a71d7868",
+        "gitBlob": "d43fa87c3a467cf9b51abfe12031d6e41720c6fd",
+        "bytes": 225453
+      },
+      "equal": false
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h": {
+      "rigParentPreimage": {
+        "sha256": "e4b28ddb315671b8940b546265772db9129252cffddbe9ccf3bcb4de140b3082",
+        "gitBlob": "2814cbac0cdc953b0abc93a6872adfbae57bfe6b",
+        "bytes": 10840
+      },
+      "h4CP33Postimage": {
+        "sha256": "c4140a5cb537e1ab32f019e324bf0771294e5a01f2d677a4d6e2d2e814a6d832",
+        "gitBlob": "e679bfaf053c98b1df8dcbd19090e6021d89d426",
+        "bytes": 12116
+      },
+      "equal": false
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h": {
+      "rigParentPreimage": {
+        "sha256": "daa4cd52095d18c2c29ce88da1b3b8538a19961e49ea875e60633ea4a127906f",
+        "gitBlob": "24885260895a37993107fb60e01ad812af530a18",
+        "bytes": 12630
+      },
+      "h4CP33Postimage": {
+        "sha256": "f51b186188f6d4ba151fbfbdf0931c8927edeef512a77baec184bc066c8b3f71",
+        "gitBlob": "e9a374138982b143123ceb76783f97a9b49edbee",
+        "bytes": 15071
+      },
+      "equal": false
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h": {
+      "rigParentPreimage": {
+        "sha256": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+        "gitBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+        "bytes": 7491
+      },
+      "h4CP33Postimage": {
+        "sha256": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+        "gitBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+        "bytes": 7491
+      },
+      "equal": true
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": {
+      "rigParentPreimage": "ABSENT",
+      "h4CP33Postimage": "ABSENT",
+      "equal": true
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h": {
+      "rigParentPreimage": "ABSENT",
+      "h4CP33Postimage": "ABSENT",
+      "equal": true
+    }
+  },
+  "directParentPatchCheck": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "witnessPatchCheck": "PASS_AFTER_PARENT_IN_SCRATCH_ONLY",
+  "parentPreservesH4BytesAfterRemovingAdditions": true,
+  "scratchCombinedPins": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "sha256": "6290f203d9ffd9e9634944421bad798d195de0bce3812704e5423fa17e773f5e",
+      "gitBlob": "73329346c6eb3e8d385f77d02a3c72925ba116bc",
+      "bytes": 227272
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h": {
+      "sha256": "f62140194fa86ce56046cc8e020126331df54dd326c54bac37d2687448ced62a",
+      "gitBlob": "691cc80c7a5f827979ae014042a1b353738314fd",
+      "bytes": 36078
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": {
+      "sha256": "285b85b97b98d1b9846c074cb0b1b2a4a5f327cb8c2a1e74ab5d9e76e90cee74",
+      "gitBlob": "6229dc6ea0c32960df0ee10a2204556b697402b5",
+      "bytes": 86512
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h": {
+      "sha256": "422a3518b81601200a9f4c9b4041ee52991ff2cfb6c16084d7abb3f441eed75a",
+      "gitBlob": "a056da3b6b11ea3cd40d845a0d03d52c6db9db1f",
+      "bytes": 23377
+    }
+  },
+  "h4ArtifactsChanged": false,
+  "nativeBuild": "NOT_RUN",
+  "runtime": "NOT_RUN"
+}
