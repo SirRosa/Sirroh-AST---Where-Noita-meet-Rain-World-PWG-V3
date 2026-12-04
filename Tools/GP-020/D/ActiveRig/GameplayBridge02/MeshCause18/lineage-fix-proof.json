@@ -1,0 +1,102 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "beforeSHA256": "cb20d16493fe7640750f7f956f09f16e920c4537384844e30cad6dfc825a12ca",
+  "beforeBlob": "e97b66d6ee6b84162d9264248a3ecccc0d97e59f",
+  "afterSHA256": "d86ad2130cd50c0c5eb085709ed37470e6cb88618ff3622eb1d6b52c2baffcec",
+  "afterBlob": "5effc06be2e9f7a3f5c9f07d8942b773cb8f3f51",
+  "patchSHA256": "47a962f00672eb309c73cb6f376743d2e66cffded74c9acdaabea3fc1e21e5cd",
+  "patchBlob": "6c03b78140eb68ff7cba6d11d75e73870c10e5c2",
+  "patchBytes": 2559,
+  "postimageBytes": 47797,
+  "target": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "runtimeWitness": {
+    "logSHA256": "f175d370ad23a41baf1af30fc6236455d36eeac8432ba9540620e1beccc8c2c7",
+    "transactionSHA256": "e5bc8730423b0d9b3568f02f36b94ff93209f845555e1f4025c5fa015c1a1b87",
+    "runtimeSHA256": "27c63a151e2080ed480d6b1771a659b04b7f9b1a1cbe166bfe64fbf3cf2d6058",
+    "selected": [
+      {
+        "line": 2421,
+        "text": "[2026.12.04-08.37.58:956][  1]LogPWGv3D2: Display: D2_INITIAL_FIXTURE status=0"
+      },
+      {
+        "line": 2455,
+        "text": "[2026.12.04-08.37.59:479][ 14]LogPWGv3Sandbox: Display: D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=2 ready_epoch=0"
+      },
+      {
+        "line": 2460,
+        "text": "[2026.12.04-08.38.00:300][ 89]LogGP020C: Display: GP020D32_DOMAIN_ORIGIN epoch=1 first_native=117 rate_num=60 rate_den=1"
+      },
+      {
+        "line": 2461,
+        "text": "[2026.12.04-08.38.00:309][ 90]LogGP020C: Display: GP020D32_COMMON frame=1 native_frame=117 players=1 missing=1 total_missing=1"
+      },
+      {
+        "line": 2469,
+        "text": "[2026.12.04-08.38.00:319][ 91]LogGP020C: Display: GP020_RIG_MESH17 native_frame=118 app_frame=1 epoch=1 revision=14 player=256 generation=2 capsule=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 count=2 selected=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh lineage=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh>/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverPlayer_Ragdoll.SandboxCharacter_MoverPlayer_Ragdoll_C:SkeletalMesh_GEN_VARIABLE>/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverBase.SandboxCharacter_MoverBase_C:SkeletalMesh_GEN_VARIABLE>/Script/Engine.Default__SkeletalMeshComponent>/Script/Engine.Default__SkinnedMeshComponent>/Script/Engine.Default__MeshComponent>/Script/Engine.Default__PrimitiveComponent>/Script/Engine.Default__SceneComponent rows={component=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh;owner=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1;world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox;class=/Script/Engine.SkeletalMeshComponent;asset=/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin;skeleton=/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin;physics_asset=/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin;anim=/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C;registered=1;begun=1;physics_valid=1|component=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMeshComponent_0;owner=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1;world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox;class=/Script/Engine.SkeletalMeshComponent;asset=/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack;skeleton=/AST_InventorySystem/Acces/SKM_Backpack_Skeleton.SKM_Backpack_Skeleton;physics_asset=/AST_InventorySystem/Acces/SKM_Backpack_PhysicsAsset.SKM_Backpack_PhysicsAsset;anim=/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C;registered=1;begun=1;physics_valid=0} gap=MESH_ORIGINAL_TEMPLATE_LINEAGE"
+      },
+      {
+        "line": 2470,
+        "text": "[2026.12.04-08.38.00:319][ 91]LogGP020C: Display: GP020_RIG_PREP02 native_frame=118 app_frame=1 epoch=1 revision=14 pawn=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1 mesh= world=/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox capsule_observed=1 bodies=0 joints=0 source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=MESH_ORIGINAL_TEMPLATE_LINEAGE"
+      },
+      {
+        "line": 2471,
+        "text": "[2026.12.04-08.38.00:319][ 91]LogGP020C: Display: GP020_RIG_POLICY15 app_frame=1 revision=14 draft=0 internal_suppress=0 internal_pending=0 env_suppress=0 env_pending=0 admission=0 gap=MESH_ORIGINAL_TEMPLATE_LINEAGE"
+      },
+      {
+        "line": 2472,
+        "text": "[2026.12.04-08.38.00:319][ 91]LogGP020C: Display: GP020_RIG_PREP02_CAP native_frame=118 app_frame=1 key=14 mass_kg=80 x_cm=-959.999939 z_cm=85.9995117 vx_cm_s=0 vz_cm_s=0 support=1 normal_impulse_ns=3.26999998"
+      }
+    ],
+    "firstFalse": "MESH_ORIGINAL_TEMPLATE_LINEAGE",
+    "observedInheritedChain": [
+      "/AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox:PersistentLevel.BP_SirrohCharacter_C_1.SkeletalMesh",
+      "/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverPlayer_Ragdoll.SandboxCharacter_MoverPlayer_Ragdoll_C:SkeletalMesh_GEN_VARIABLE",
+      "/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverBase.SandboxCharacter_MoverBase_C:SkeletalMesh_GEN_VARIABLE"
+    ]
+  },
+  "engineSources": {
+    "CoreUObject/Private/UObject/UObjectArchetype.cpp": {
+      "sha256": "48581c1348e28d7313ae80d0456ca72aa58ba51f00cf7b361e26784eeb30b00d",
+      "lines": {
+        "RF_InheritableComponentTemplate": [
+          132
+        ],
+        "Result = ArchetypeToSearch->GetClass()->FindArchetype(Class, Name);": [
+          149
+        ]
+      }
+    },
+    "Engine/Private/BlueprintGeneratedClass.cpp": {
+      "sha256": "85cbf2226cb71710eb62c99bae8090565f009b1751a7a5eac877db138b5b4ada",
+      "lines": {
+        "UBlueprintGeneratedClass::FindArchetype": [
+          1425
+        ],
+        "GetOverridenComponentTemplate(ComponentKey)": [
+          1540
+        ],
+        "Class = (Archetype ? nullptr : Cast<UBlueprintGeneratedClass>(Class->GetSuperClass()));": [
+          1562
+        ]
+      }
+    },
+    "Engine/Private/SCS_Node.cpp": {
+      "sha256": "5ff3677425dab820aae9103443316367f6c8b5d1a1b2c96207327f243e60527e",
+      "lines": {
+        "UActorComponent* USCS_Node::GetActualComponentTemplate": [
+          29
+        ],
+        "ActualBPGC = Cast<UBlueprintGeneratedClass>(ActualBPGC->GetSuperClass());": [
+          48,
+          75
+        ],
+        "Actor->CreateComponentFromTemplate(ActualComponentTemplate, InternalVariableName);": [
+          101
+        ]
+      }
+    }
+  },
+  "scope": "only exact witnessed inherited lineage alternative; all other source byte-identical; no runtime claim"
+}

@@ -1,0 +1,31 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index e97b66d6ee6b84162d9264248a3ecccc0d97e59f..5effc06be2e9f7a3f5c9f07d8942b773cb8f3f51 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -450,6 +450,26 @@
+                 if(Path(A)==TemplatePath){bTemplate=true;break;}
+                 const auto* Next=A->GetArchetype();if(Next==A)break;A=Next;
+             }
++            if(!bTemplate){
++                // CP31 actual MESH17: the possessed original component is
++                // instanced from the inherited Ragdoll template, whose own
++                // archetype is the MoverBase template. UE resolves SCS/ICH
++                // templates through generated superclasses. Do not equate
++                // a matching asset or arbitrary parent template with lineage.
++                const UObject* Ragdoll=M->GetArchetype();
++                const UObject* Base=IsValid(Ragdoll)?Ragdoll->GetArchetype():nullptr;
++                const auto* RagdollClass=IsValid(Ragdoll)?Cast<UClass>(Ragdoll->GetOuter()):nullptr;
++                const auto* BaseClass=IsValid(Base)?Cast<UClass>(Base->GetOuter()):nullptr;
++                bTemplate=IsValid(Ragdoll)&&IsValid(Base)&&Ragdoll!=M&&Base!=Ragdoll&&
++                    Ragdoll->GetClass()==M->GetClass()&&Base->GetClass()==M->GetClass()&&
++                    Path(Ragdoll)==TEXT("/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverPlayer_Ragdoll.SandboxCharacter_MoverPlayer_Ragdoll_C:SkeletalMesh_GEN_VARIABLE")&&
++                    Path(Base)==TEXT("/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverBase.SandboxCharacter_MoverBase_C:SkeletalMesh_GEN_VARIABLE")&&
++                    IsValid(RagdollClass)&&IsValid(BaseClass)&&
++                    Path(RagdollClass)==TEXT("/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverPlayer_Ragdoll.SandboxCharacter_MoverPlayer_Ragdoll_C")&&
++                    Path(BaseClass)==TEXT("/AST_StateManager/Blueprints/Pawn/SandboxCharacter_MoverBase.SandboxCharacter_MoverBase_C")&&
++                    Pawn.GetClass()!=RagdollClass&&Pawn.GetClass()->IsChildOf(RagdollClass)&&
++                    RagdollClass!=BaseClass&&RagdollClass->IsChildOf(BaseClass);
++            }
+             if(!bTemplate)return Fail(TEXT("MESH_ORIGINAL_TEMPLATE_LINEAGE"));
+             Original=M;
+         }else{
