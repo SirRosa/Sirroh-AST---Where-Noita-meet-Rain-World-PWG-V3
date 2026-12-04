@@ -1,0 +1,63 @@
+name: CP57 private portable native owner
+on:
+  push:
+    branches: [work/gp-020-rig-hand-l-quad49]
+    paths: ['.github/workflows/gp020-rig-cp57-private-native.yml','Tools/GP-020/D/ActiveRig/GameplayBridge02/DesignedSPOwner01/portable.zip.b64','Tools/GP-020/D/ActiveRig/GameplayBridge02/DesignedSPOwner01/portable-manifest.json']
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and unpack only the exact portable pins
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,base64,json,io,zipfile,pathlib
+          p=pathlib.Path('Tools/GP-020/D/ActiveRig/GameplayBridge02/DesignedSPOwner01')
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          m=(p/'portable-manifest.json').read_bytes()
+          assert sha(m)=='8c4909cac7dddf60de795721b5b5cfd51f07142e768ed06b2e287fdb848a3844'
+          j=json.loads(m);raw=base64.b64decode((p/'portable.zip.b64').read_bytes())
+          assert sha(raw)==j['zipSHA256']=='564dbbd7e13b5fe96604db77029551ad00d14f0fd18a5b3734b662bb25e29d1d'
+          dst=pathlib.Path('cp57-native');dst.mkdir()
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert set(z.namelist())==set(j['files'])
+              for n,h in j['files'].items():
+                  b=z.read(n);assert sha(b)==h,n
+                  f=dst/n;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(b)
+          assert sha((dst/'test.cpp').read_bytes())=='9a5b7f873653ab5eaa3a9cff4733e85fbca6a58ffc25110566a4a647bf4d8f8f'
+          print('exact portable source/fixture pins PASS',len(j['files']))
+          PY
+      - name: Build pinned Box2D and actual portable owner
+        shell: bash
+        run: |
+          cat > cp57-native/CMakeLists.txt <<'CMAKE'
+          cmake_minimum_required(VERSION 3.22)
+          project(cp57 LANGUAGES C CXX)
+          set(CMAKE_CXX_STANDARD 20)
+          set(CMAKE_CXX_STANDARD_REQUIRED ON)
+          set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+          set(BOX2D_DOUBLE_PRECISION OFF CACHE BOOL "" FORCE)
+          include(FetchContent)
+          set(PIN 178495ba35695aefe9c321e569d2277f06db3b90)
+          FetchContent_Declare(box2d GIT_REPOSITORY https://github.com/erincatto/box2d.git GIT_TAG ${PIN})
+          FetchContent_MakeAvailable(box2d)
+          find_package(Git REQUIRED)
+          execute_process(COMMAND ${GIT_EXECUTABLE} -C "${box2d_SOURCE_DIR}" rev-parse HEAD OUTPUT_VARIABLE ACTUAL OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+          if(NOT ACTUAL STREQUAL PIN)
+            message(FATAL_ERROR "Unexpected upstream pin")
+          endif()
+          message(STATUS "Verified upstream: ${ACTUAL}")
+          add_executable(cp57 test.cpp)
+          target_link_libraries(cp57 PRIVATE box2d::box2d)
+          target_compile_options(cp57 PRIVATE -ffp-contract=off)
+          CMAKE
+          cmake -S cp57-native -B cp57-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build cp57-build --config Release --target cp57 --parallel 2
+      - name: Native same-world entry, rollback, contact and recovery
+        shell: bash
+        run: |
+          ./cp57-build/cp57
