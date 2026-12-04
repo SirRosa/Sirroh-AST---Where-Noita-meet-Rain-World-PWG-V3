@@ -1,0 +1,73 @@
+// CP30: keep the exact original selection contract, but return the
+// first failing predicate and a bounded witness of the possessed pawn's
+// real components. No cached mesh pointer, initialization or physics setter.
+struct FOriginalMeshWitness{
+    int32 Count=INDEX_NONE;
+    FString Gap=TEXT("MESH_NOT_INSPECTED"),Selected,Lineage;
+    TArray<FString> Rows;
+};
+inline FString MeshObservation(const USkeletalMeshComponent* M){
+    if(!IsValid(M))return TEXT("invalid_component");
+    const auto* SM=M->GetSkeletalMeshAsset();
+    const auto* Anim=M->GetAnimInstance();
+    return FString::Printf(TEXT("component=%s;owner=%s;world=%s;class=%s;asset=%s;skeleton=%s;physics_asset=%s;anim=%s;registered=%d;begun=%d;physics_valid=%d"),
+        *Path(M),*Path(M->GetOwner()),*Path(M->GetWorld()),*Path(M->GetClass()),*Path(SM),
+        *Path(IsValid(SM)?SM->GetSkeleton():nullptr),*Path(M->GetPhysicsAsset()),
+        *Path(IsValid(Anim)?Anim->GetClass():nullptr),
+        int32(M->IsRegistered()),int32(M->HasBegunPlay()),int32(M->HasValidPhysicsState()));
+}
+inline USkeletalMeshComponent* OriginalMesh(APawn& Pawn,FOriginalMeshWitness& W){
+    auto Fail=[&](const TCHAR* Why)->USkeletalMeshComponent*{W.Gap=Why;return nullptr;};
+    TArray<USkeletalMeshComponent*> Meshes;Pawn.GetComponents(Meshes);
+    W.Count=Meshes.Num();
+    if(Meshes.Num()<1||Meshes.Num()>2)return Fail(TEXT("MESH_ROSTER_COUNT"));
+    for(auto* M:Meshes)W.Rows.Add(MeshObservation(M));
+    USkeletalMeshComponent* Original=nullptr;
+    for(auto* M:Meshes){
+        if(!IsValid(M))return Fail(TEXT("MESH_COMPONENT_INVALID"));
+        if(M->GetOwner()!=&Pawn)return Fail(TEXT("MESH_COMPONENT_OWNER"));
+        if(M->GetWorld()!=Pawn.GetWorld())return Fail(TEXT("MESH_COMPONENT_WORLD"));
+        if(Path(M->GetClass())!=TEXT("/Script/Engine.SkeletalMeshComponent"))return Fail(TEXT("MESH_COMPONENT_CLASS"));
+        if(M->GetFName()==FName(TEXT("SkeletalMesh"))){
+            W.Selected=Path(M);
+            if(Original)return Fail(TEXT("MESH_ORIGINAL_DUPLICATE"));
+            if(Path(M)!=Path(&Pawn)+TEXT(".SkeletalMesh"))return Fail(TEXT("MESH_ORIGINAL_PATH"));
+            auto* SM=M->GetSkeletalMeshAsset();
+            if(Path(SM)!=MeshPath)return Fail(TEXT("MESH_ORIGINAL_ASSET"));
+            if(Path(M->GetPhysicsAsset())!=AssetPath)return Fail(TEXT("MESH_ORIGINAL_PHYSICS_ASSET"));
+            if(Path(SM->GetSkeleton())!=SkeletonPath)return Fail(TEXT("MESH_ORIGINAL_SKELETON"));
+            if(!M->GetAnimInstance())return Fail(TEXT("MESH_ORIGINAL_ANIM_MISSING"));
+            if(Path(M->GetAnimInstance()->GetClass())!=AnimPath)return Fail(TEXT("MESH_ORIGINAL_ANIM_CLASS"));
+            const UObject* A=M;bool bTemplate=false;
+            for(int32 I=0;I<8&&IsValid(A);++I){
+                if(!W.Lineage.IsEmpty())W.Lineage+=TEXT(">");
+                W.Lineage+=Path(A);
+                if(Path(A)==TemplatePath){bTemplate=true;break;}
+                const auto* Next=A->GetArchetype();if(Next==A)break;A=Next;
+            }
+            if(!bTemplate)return Fail(TEXT("MESH_ORIGINAL_TEMPLATE_LINEAGE"));
+            Original=M;
+        }else{
+            // Same explicit accessory whitelist as CP28; never select it.
+            const FString Prefix=TEXT("SkeletalMeshComponent_"),Name=M->GetName();
+            const FString Suffix=Name.StartsWith(Prefix,ESearchCase::CaseSensitive)?Name.RightChop(Prefix.Len()):FString();
+            bool bNumeric=!Suffix.IsEmpty()&&Suffix.Len()<=10;
+            for(TCHAR Ch:Suffix)bNumeric&=Ch>=TEXT('0')&&Ch<=TEXT('9');
+            auto* SM=M->GetSkeletalMeshAsset();
+            if(!bNumeric)return Fail(TEXT("MESH_ACCESSORY_NAME"));
+            if(!IsValid(SM)||Path(SM)!=TEXT("/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack"))
+                return Fail(TEXT("MESH_ACCESSORY_ASSET"));
+            if(!IsValid(SM->GetSkeleton())||SM->GetSkeleton()->GetFName()!=FName(TEXT("SKM_Backpack_Skeleton")))
+                return Fail(TEXT("MESH_ACCESSORY_SKELETON"));
+            if(!IsValid(SM->GetPhysicsAsset())||SM->GetPhysicsAsset()->GetFName()!=FName(TEXT("SKM_Backpack_PhysicsAsset")))
+                return Fail(TEXT("MESH_ACCESSORY_PHYSICS_ASSET"));
+            if(M->GetPhysicsAsset()!=SM->GetPhysicsAsset())return Fail(TEXT("MESH_ACCESSORY_PHYSICS_OVERRIDE"));
+            if(!M->GetAnimInstance())return Fail(TEXT("MESH_ACCESSORY_ANIM_MISSING"));
+            if(Path(M->GetAnimInstance()->GetClass())!=TEXT("/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C"))
+                return Fail(TEXT("MESH_ACCESSORY_ANIM_CLASS"));
+        }
+    }
+    if(!Original)return Fail(TEXT("MESH_ORIGINAL_MISSING"));
+    W.Gap=TEXT("MESH_IDENTITY_PASS");
+    return Original;
+}
