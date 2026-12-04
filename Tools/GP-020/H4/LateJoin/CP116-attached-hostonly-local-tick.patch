@@ -1,0 +1,152 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+@@ -7,9 +7,10 @@
+ #include <chrono>
+ #include <functional>
+ namespace d32::terrain {
+-namespace j3 {class PeerBinding;}
++namespace j3 {class PeerBinding; class Membership;}
+ class JointRuntime final {
+     friend class j3::PeerBinding;
++    friend class j3::Membership;
+     // One future trusted peer binding per actual runtime epoch; never reset
+     // incarnation high-water by reconstructing a portable binding wrapper.
+     bool peerBindingClaimed_=false;
+@@ -211,6 +212,12 @@
+     // Current real solver receipt, geometry identity from the committed
+     // bundle; never uses hard-coded primitive geometry revision or a fake seed.
+ private:
++    // Owner-side only. CP04's physical retirement remains a boundary
++    // operation; do not admit a second clock or loosen generic retirement.
++    bool queueAttachedDeparture(Key host,Key remote){
++        return healthy()&&interactive()&&attachedProfile_&&!pendingAttached_&&!busy()&&clock_&&
++            clock_->queueAttachedRemoteRetire(*this,host,remote);
++    }
+     std::optional<wire::Packet> captureRaw(topology::Registry registry,uint64_t player)const{
+         auto active=bundle();if(!active||!clock_||!healthy())return {};
+         auto geometry=boundary_->geometryStamp();if(!geometry)return {};
+@@ -328,6 +335,33 @@
+         return checkedAttached(std::move(registry),player,*attachedProfile_,roster);
+     }
+     wire::Profile selectedProfile()const noexcept{return (attachedProfile_||pendingAttached_)?wire::Profile::Attached:wire::Profile::Legacy;}
++    // Local presentation only, never a wire::Packet or NP5 receipt. The
++    // original immutable assembly and active canonical field remain owned by
++    // this same runtime. Only a genuinely retired peer permits one member.
++    std::optional<topology::Seed> captureHostOnlyLocal(topology::Registry base,
++            const j3::Participant& host,Key retired)const{
++        const auto active=bundle();const auto* w=authorityWorld();
++        if(!active||!w||!clock_||!healthy()||!interactive()||!attachedProfile_||pendingAttached_||busy()||
++           !clock_->attachedOccupied()||clock_->attachedPending()||clock_->admissionPending()||
++           clock_->session.rigOccupation_->attachedOwner!=this||!clock_->departures.empty()||
++           host.capsule==retired||retired.epoch!=host.capsule.epoch||w->valid(retired)||
++           clock_->session.members().size()!=1||clock_->session.members().front()!=host.capsule||
++           clock_->lastUsed().size()!=1||clock_->lastUsed().front().input.pawn!=host.capsule||
++           base.bodies.size()!=1||base.bodies.front()!=host.capsule||base.members.size()!=1||
++           !base.groups.empty()||!base.joints.empty())return {};
++        const auto& c=*attachedProfile_;const auto& id=active->bound->id.content;
++        if(id.request.world!=c.world||id.request.fieldEpoch!=c.fieldEpoch||id.request.domainEpoch!=c.domainEpoch||
++           id.origin.revision!=c.origin||!c.fixedContent||id.nextTx!=1||id.digest!=*c.fixedContent||
++           support(c.feature,active)!=c.binding.anchorFeature||!boundary_->geometryStamp())return {};
++        base.terrain=active->keys;base.geometryRevision=id.geometryRevision;base.originId=id.origin.revision;
++        base.bodies.insert(base.bodies.end(),c.group.bodies.begin(),c.group.bodies.end());
++        base.joints.assign(c.group.joints.begin(),c.group.joints.end());base.groups.push_back(c.group);
++        auto local=topology::AuthorityReceipt::capture(*clock_,base,host.player);
++        if(!local||local->epoch!=c.domainEpoch||local->frame!=clock_->tick()||local->nativeOrigin!=clock_->origin()||
++           local->bodies.size()!=4||local->joints.size()!=2||local->groups.size()!=1||
++           !j3::matchesCapsuleMembers(*local,std::span<const j3::Participant>(&host,1),host.player))return {};
++        return local;
++    }
+     std::optional<wire::Packet> captureSelected(topology::Registry base,uint64_t player,const j3::Roster& roster)const{
+         if(pendingAttached_)return {};
+         if(!attachedProfile_)return capture(std::move(base),player);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h
+@@ -52,6 +52,15 @@
+         before_=clock.tick();revision_=w->rev();high_=w->highWater();
+         phase_=MembershipPhase::Departing;return true;
+     }
++    // Future authenticated native logout adapter must close the old peer
++    // before invoking this owner transition. No Login/PreLogin entry here.
++    bool beginAttached(Coordinator& clock,JointRuntime& runtime,uint64_t player,uint64_t generation,Key key){
++        if(!runtime.ownsClock(clock)||!isRemote(player,generation,key)||phase_!=MembershipPhase::Pair)return false;
++        const auto* w=runtime.authorityWorld();
++        if(!w||!clock.healthy()||w->tick()!=clock.tick()||!runtime.queueAttachedDeparture(host_.capsule,remote_.capsule))return false;
++        before_=clock.tick();revision_=w->rev();high_=w->highWater();
++        phase_=MembershipPhase::Departing;return true;
++    }
+     bool finish(const Coordinator& clock,const JointRuntime& runtime){
+         if(!runtime.ownsClock(clock)||phase_!=MembershipPhase::Departing)return false;
+         const auto* w=runtime.authorityWorld();
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -474,6 +474,9 @@
+         return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
+     }
+     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
++        // Never encode or publish a one-member Attached receipt, even when
++        // the authority receipt diagnostic flag is enabled.
++        if(bAttached&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::HostOnly)return false;
+         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4AuthorityReceiptProbe"))){
+             auto Receipt=CaptureAuthorityReceipt(Own);
+             if(!Receipt){UE_LOG(LogGP020C,Error,TEXT("GP020D4_AUTHORITY_RECEIPT_REJECTED"));return false;}
+@@ -553,10 +556,32 @@
+         if(bAttached)HSeedPublished=true; // J2 standalone remains seed-free
+         return true;
+     }
++    // Local-only post-tick readout. A real removed body, actual surviving
++    // native host and retired peer are mandatory; no J3Peer Pump/NP5 encoding.
++    bool PresentAttachedHostOnly(){
++        using Phase=d32::terrain::j3::MembershipPhase;
++        if(!bJ3||!bAttached||!Joint||!Clock||!J3Members||J3Peer||!HPresentation||
++           J3Members->phase()!=Phase::HostOnly||Pawns.Num()!=1||!PendingRetire.empty())return false;
++        const auto& V=Pawns[0];const auto& Host=J3Members->host();
++        if(!V.bLocal||!J3NativeMatches(V)||!J3Members->isHost(uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key))return false;
++        auto Registry=AuthorityRegistry();const auto* C=Joint->selectedAttached();
++        if(!Registry||!C)return false;
++        auto Local=Joint->captureHostOnlyLocal(std::move(*Registry),Host,J3Members->remote().capsule);
++        if(!Local||Local->epoch!=Epoch||Local->frame!=Session->tick())return false;
++        const auto& S=*Local;
++        return HPresentation->Publish(S,{S.epoch,S.frame,S.revision,S.geometryRevision,S.originId,C->group.id,C->binding.generation,C->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum);
++    }
+     // Called by the independent authority-only NP model, before any Mover
+     // model at the same fixed output frame. Actor Tick never advances physics.
+     bool StepDomain(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         if(!Clock||!Clock->healthy()||int64_t(NativeFrame)!=Clock->nextNative()||!GS.bFixtureReady||uint64_t(GS.ReadyEpoch)+1!=Epoch||!AdmitReadyPlayers(GS))return false;
++        using Phase=d32::terrain::j3::MembershipPhase;
++        // Fail closed before advancing if a departing/HostOnly Attached
++        // roster still has a live transport owner or lacks the original host.
++        if(bAttached&&J3Members&&(J3Members->phase()==Phase::Departing||J3Members->phase()==Phase::HostOnly)){
++            const auto* Host=Pawns.FindByPredicate([&](const FPawn32& V){return V.bLocal;});
++            if(J3Peer||!Host||!J3NativeMatches(*Host)||!J3Members->isHost(uint64_t(Host->PlayerId),uint64_t(Host->PawnEpoch),Host->Key))return false;
++        }
+         const uint64_t Next=Session->tick()+1;
+         for(auto& V:Pawns){
+             if(std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end())continue;
+@@ -612,15 +637,22 @@
+         }
+         if(bJ3Retiring){
+             if(Pawns.Num()!=1||!Pawns[0].bLocal)return false;
+-            if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,
+-                d32::terrain::j3::Roster{J3Members->host(),J3Members->remote()},J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+-            auto Registry=AuthorityRegistry();const auto& Remote=J3Members->remote();
+-            if(!Registry||!J3RemovalGate->retire({Remote.player,Remote.generation,Remote.capsule},std::move(*Registry)))return false;
++            const auto& Remote=J3Members->remote();
++            if(!bAttached){
++                if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,
++                    d32::terrain::j3::Roster{J3Members->host(),J3Members->remote()},J1FloorBottom,J1FloorThickness,J1RemovalHalf);
++                auto Registry=AuthorityRegistry();
++                if(!Registry||!J3RemovalGate->retire({Remote.player,Remote.generation,Remote.capsule},std::move(*Registry)))return false;
++            }
+             UE_LOG(LogGP020C,Display,TEXT("J3_MEMBERSHIP_HOST_ONLY frame=%llu revision=%llu tx=%llu retired=%llu"),
+                 (unsigned long long)Next,(unsigned long long)Session->rev(),
+                 (unsigned long long)Joint->bundle()->bound->id.content.nextTx,(unsigned long long)Remote.capsule.id);
+         }
+-        if(Joint&&(!bAttached||!Clock->attachedPending())){
++        if(bAttached&&J3Members&&J3Members->phase()==Phase::HostOnly){
++            // Same Joint->step above, same Session/Coordinator/world. Do not
++            // use the two-member Attached wire encoder on the local roster.
++            if(!PresentAttachedHostOnly()){Joint->stop();return false;}
++        }else if(Joint&&(!bAttached||!Clock->attachedPending())){
+             const int32 Expected=bJ3&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Pair?2:1;
+             if(Pawns.Num()!=Expected)return false;
+             for(const auto& V:Pawns){
