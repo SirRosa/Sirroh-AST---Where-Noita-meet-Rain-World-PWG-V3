@@ -1,0 +1,268 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+index d28b761dd5fb67be40031fc7e2f64ecbbeb67087..272f6a1c12d30331baef71b43bc80d6e44479a16 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -2,4 +2,5 @@
+ #include "Physics2D/PWGv3PlanarMode.h"
+ #include "PWGv3SandboxGameMode.h"
++#include "SandboxPanel/PWGv3SandboxPanelService.h"
+ #include "Components/CapsuleComponent.h"
+ #include "Components/StaticMeshComponent.h"
+@@ -491,4 +492,67 @@ APWGv3DynamicPlayground* APWGv3DynamicPlayground::Find(UWorld* W){
+ // Do not reopen the public fixture reset until the new-epoch barrier is wired.
+ // A successful old ACK is NOT permission to run the new solver.
++bool APWGv3DynamicPlayground::J3ResetRosterCurrent(bool bNew)const{
++#if PWGV3_WITH_BOX2D32
++    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    if(!HasAuthority()||!GS||!GS->bFixtureReady||GS->PlayerArray.Num()!=2||
++       J3ResetParticipants.Num()!=2||!J3ResetOffer.IsSet())return false;
++    const auto& A=J3ResetOffer.GetValue().Admission;
++    if(GS->EffectiveSeed!=A.Seed||GS->EffectiveScenario!=J3ResetScenario||
++       int64(GS->ReadyEpoch)+1!=int64(A.Epoch)+(bNew?1:0))return false;
++    int32 Locals=0,Remotes=0;
++    for(const auto& Pin:J3ResetParticipants){
++        auto* PC=Pin.PC.Get();auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
++        if(!PC||!PS||PS!=Pin.PS.Get()||!GS->PlayerArray.Contains(PS)||PS->ConnectionId!=Pin.Connection||
++           PS->GetPlayerId()!=Pin.Player||PS->PawnEpoch!=Pin.Generation+(bNew?1:0)||
++           PC->IsLocalController()!=Pin.bLocal)return false;
++        const auto Actual=PWGv3J3UE::ObserveNativePossession(*PC);
++        if(!Actual||!Actual->connection.Object.HasSameIndexAndSerialNumber(Pin.Channel))return false;
++        const bool bOldPawn=Actual->pawn.Object.HasSameIndexAndSerialNumber(Pin.Pawn);
++        if(bNew==bOldPawn)return false;
++        if(Pin.bLocal)++Locals;
++        else{
++            const auto* Conn=PC->GetNetConnection();
++            if(PC!=J3ResetPeer.Get()||!IsValid(Conn)||Conn->GetConnectionState()!=USOCK_Open)return false;
++            ++Remotes;
++        }
++    }
++    return Locals==1&&Remotes==1;
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::CanApplySealedJ3Fixture(const APWGv3SandboxController& Operator)const{
++    return IsInGameThread()&&HasAuthority()&&J3AttachedRequested()&&
++        J3ResetPhase==EJ3ResetPhase::ApplyingFixture&&!bJ3ResetFixtureConsumed&&
++        FPlatformTime::Seconds()<J3ResetDeadline&&J3ResetPairCurrent()&&
++        J3ResetParticipants.ContainsByPredicate([&](const FResetParticipant& P){return P.bLocal&&P.PC.Get()==&Operator;});
++}
++bool APWGv3DynamicPlayground::StartJ3NewFixture(){
++#if PWGV3_WITH_BOX2D32
++    if(J3ResetPhase!=EJ3ResetPhase::OldClosed||FPlatformTime::Seconds()>=J3ResetDeadline||!J3ResetPairCurrent())return false;
++    auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
++    auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    auto* Service=GM&&GM->IsGateOpen()?GM->GetPanelService():nullptr;
++    APWGv3SandboxController* Host=nullptr;
++    for(const auto& Pin:J3ResetParticipants)if(Pin.bLocal)Host=Pin.PC.Get();
++    if(!Service||!GS||!Host||GS->bPersistenceEnabled)return false;
++    J3ResetPhase=EJ3ResetPhase::ApplyingFixture;
++    // F/D2 owns respawn and fixture application. Its synchronous transaction
++    // consumes the sealed old domain once, before changing either pawn.
++    if(Service->ResetSealedJ3(*Host,*this)!=PWGv3Fixture::Status::Ok||
++       !bJ3ResetFixtureConsumed||Physics||FPlatformTime::Seconds()>=J3ResetDeadline||
++       !J3ResetRosterCurrent(true))return false;
++    ReadyEpoch=GS->ReadyEpoch;
++    J3ResetPhase=EJ3ResetPhase::NewFixtureReady;
++    ForceNetUpdate();
++    UE_LOG(LogGP020C,Display,TEXT("J3_RESET_NEW_FIXTURE_READY epoch=%d seed=%d id=%s players=2"),
++        ReadyEpoch+1,GS->EffectiveSeed,*J3ResetId.ToString());
++    // No new solver or NP step yet; the exact snapshot install barrier must
++    // own the bootstrap and resume. Keep the existing deadline and input hold.
++    return true;
++#else
++    return false;
++#endif
++}
+ bool APWGv3DynamicPlayground::J3ResetPairCurrent()const{
+ #if PWGV3_WITH_BOX2D32
+@@ -505,5 +569,5 @@ bool APWGv3DynamicPlayground::J3ResetPairCurrent()const{
+         if(!V.bLocal){if(V.Controller.Get()!=Peer)return false;++Remotes;}
+     }
+-    return Remotes==1;
++    return Remotes==1&&J3ResetRosterCurrent(false);
+ #else
+     return false;
+@@ -527,5 +591,18 @@ void APWGv3DynamicPlayground::PumpJ3ResetBarrier(){
+     if(J3ResetPhase==EJ3ResetPhase::Failed)return;
+     if(FPlatformTime::Seconds()>=J3ResetDeadline){FailJ3Reset(TEXT("deadline"));return;}
+-    if(HasAuthority()&&!J3ResetPairCurrent()){FailJ3Reset(TEXT("old_pair_lost"));return;}
++    if(HasAuthority()){
++        if(J3ResetPhase==EJ3ResetPhase::NewFixtureReady){
++            if(!J3ResetRosterCurrent(true))FailJ3Reset(TEXT("new_pair_lost"));
++            return;
++        }
++        if(!J3ResetPairCurrent()){FailJ3Reset(TEXT("old_pair_lost"));return;}
++        if(J3ResetPhase==EJ3ResetPhase::OldClosed){
++            try{if(!StartJ3NewFixture())FailJ3Reset(TEXT("new_fixture_failed"));}
++            catch(...){FailJ3Reset(TEXT("new_fixture_exception"));}
++            return;
++        }
++        if(J3ResetPhase!=EJ3ResetPhase::AwaitOldAck)FailJ3Reset(TEXT("invalid_host_phase"));
++        return;
++    }
+ #if PWGV3_WITH_BOX2D32
+     if(!HasAuthority()){
+@@ -536,5 +613,5 @@ void APWGv3DynamicPlayground::PumpJ3ResetBarrier(){
+     }
+ #endif
+-    // OldClosed remains bounded and blocked; next patch consumes it for phase 2.
++    // ClientClosed stays blocked until the new snapshot path is implemented.
+ }
+ bool APWGv3DynamicPlayground::BeginJ3ResetBarrier(const APWGv3SandboxGameState& GS){
+@@ -548,7 +625,20 @@ bool APWGv3DynamicPlayground::BeginJ3ResetBarrier(const APWGv3SandboxGameState&
+     for(const auto& V:Physics->Pawns)if(!V.bLocal){if(Peer)return false;Peer=Cast<APWGv3SandboxController>(V.Controller.Get());}
+     const auto Offer=Peer?Physics->J3Peer->ResetOffer(*Peer):std::nullopt;
+-    if(!Offer||int64(ReadyEpoch)+1!=Offer->Admission.Epoch)return false;
++    if(!Offer||int64(ReadyEpoch)+1!=Offer->Admission.Epoch||GS.EffectiveSeed!=Offer->Admission.Seed||
++       GS.bPersistenceEnabled||Physics->Pawns.Num()!=2)return false;
++    TArray<FResetParticipant> Participants;
++    for(const auto& V:Physics->Pawns){
++        auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
++        auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
++        if(!PS||!V.NativeIdentity||!Physics->J3NativeMatches(V)||V.PawnEpoch>=MAX_int32)return false;
++        const auto& A=Offer->Admission;
++        const auto& M=V.PlayerId==A.First.Player?A.First:A.Second;
++        if(M.Player!=V.PlayerId||M.Generation!=V.PawnEpoch||uint64_t(M.Capsule)!=V.Key.id)return false;
++        Participants.Add(FResetParticipant{PC,PS,V.NativeIdentity->pawn.Object,V.NativeIdentity->connection.Object,
++            PS->ConnectionId,V.PlayerId,V.PawnEpoch,V.bLocal});
++    }
+     const FGuid Id=FGuid::NewGuid();if(!Id.IsValid())return false;
+     J3ResetOffer=(*Offer);J3ResetId=Id;J3ResetPeer=Peer;
++    J3ResetParticipants=MoveTemp(Participants);J3ResetScenario=GS.EffectiveScenario;bJ3ResetFixtureConsumed=false;
+     J3ResetDeadline=FPlatformTime::Seconds()+10.;J3ResetPhase=EJ3ResetPhase::AwaitOldAck;
+     // From here no ordinary game path may step, accept input, or restart.
+@@ -590,5 +680,5 @@ void APWGv3DynamicPlayground::AckJ3ResetClosed(APWGv3SandboxController& PC,const
+     J3ResetPhase=EJ3ResetPhase::OldClosed;
+     UE_LOG(LogGP020C,Display,TEXT("J3_RESET_OLD_ACK epoch=%d id=%s"),Offer.Admission.Epoch,*Id.ToString());
+-    // Do not renew deadline or accept duplicate ACKs. No phase 2 admission yet.
++    // Do not renew deadline or accept duplicate ACKs. Actor Tick consumes this once.
+ }
+ bool APWGv3DynamicPlayground::PrepareD32FixtureReset(const APWGv3SandboxGameState& GS){
+@@ -597,5 +687,16 @@ bool APWGv3DynamicPlayground::PrepareD32FixtureReset(const APWGv3SandboxGameStat
+     const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+     if(!IsInGameThread()||!HasAuthority()||!GS.HasAuthority()||GS.GetWorld()!=GetWorld()||!GM||!GM->IsGateOpen()||!GS.bFixtureReady)return false;
+-    if(J1Requested())return false; // reset not admitted in J1 standalone
++    if(J1Requested()){
++        // Keep the public reset denied. Only F's synchronous continuation of
++        // the acknowledged old-epoch transaction may consume this permit.
++        if(!J3AttachedRequested()||J3ResetPhase!=EJ3ResetPhase::ApplyingFixture||
++           bJ3ResetFixtureConsumed||FPlatformTime::Seconds()>=J3ResetDeadline||
++           D32ClosedReadyEpoch!=ReadyEpoch||!Physics||!Physics->Clock||Physics->Clock->healthy()||
++           !J3ResetPairCurrent())return false;
++        bJ3ResetFixtureConsumed=true;
++        Physics.Reset();Samples.Reset();Sequence=BodyCount=ContactCount=0;StepUs=BacklogMs=0;
++        // bActive remains a deny-login latch during the hold; no solver exists.
++        ForceNetUpdate();return true;
++    }
+     if(!bActive)return !Physics;
+     if(!Physics||ReadyEpoch!=GS.ReadyEpoch)return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+index 8bad87631efa5c3c8c49dffb9b7c7d73a9bdae01..094df398f464f99e85d097fcc8c30194f103aace 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -10,5 +10,7 @@ class AGameModeBase;
+ class APWGv3SandboxGameState;
+ class AController;
++class APlayerState;
+ class APWGv3SandboxController;
++class FPWGv3SandboxPanelService;
+ struct FPWGv3D32SyncState;
+ struct FPWGv3DynamicWorld;
+@@ -106,5 +108,18 @@ private:
+     friend class APWGv3SandboxGameState;
+     friend class APWGv3SandboxController;
+-    enum class EJ3ResetPhase : uint8 {Idle, AwaitOldAck, OldClosed, ClientClosed, Failed};
++    friend class FPWGv3SandboxPanelService;
++    enum class EJ3ResetPhase : uint8 {Idle, AwaitOldAck, OldClosed, ApplyingFixture, NewFixtureReady, ClientClosed, Failed};
++    struct FResetParticipant {
++        TWeakObjectPtr<APWGv3SandboxController> PC;
++        TWeakObjectPtr<APlayerState> PS;
++        TWeakObjectPtr<UObject> Pawn;
++        TWeakObjectPtr<UObject> Channel;
++        FString Connection;
++        int32 Player=0, Generation=0;
++        bool bLocal=false;
++    };
++    TArray<FResetParticipant> J3ResetParticipants;
++    FString J3ResetScenario;
++    bool bJ3ResetFixtureConsumed=false;
+     EJ3ResetPhase J3ResetPhase=EJ3ResetPhase::Idle;
+     TOptional<FPWGv3J3AttachedOffer> J3ResetOffer;
+@@ -117,4 +132,7 @@ private:
+     void AckJ3ResetClosed(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Offer,const FGuid& Id);
+     bool J3ResetPairCurrent()const;
++    bool J3ResetRosterCurrent(bool bNew)const;
++    bool CanApplySealedJ3Fixture(const APWGv3SandboxController& Operator)const;
++    bool StartJ3NewFixture();
+     void FailJ3Reset(const TCHAR* Reason);
+     void PumpJ3ResetBarrier();
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp
+index a978ca43e5d0598780c46ad3634709ecd3f22103..963858768754e35b1c71fafa738221e03f227371 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp
+@@ -1,6 +1,7 @@
+ #include "SandboxPanel/PWGv3SandboxPanelService.h"
+ #include "SandboxPanel/PWGv3FixtureBlock.h"
+-#include "PWGv3SandboxGameMode.h"
++#include "PWGv3SandboxGameMode.h"
++#include "Physics2D/PWGv3DynamicPlayground.h"
+ #include "Engine/World.h"
+ #include "EngineUtils.h"
+ #include "GameFramework/Pawn.h"
+@@ -299,7 +300,29 @@
+         Lifecycle.ResetFailed(Hooks.OpId,Result,MonoMs());
+     return Result;
+ }
+-F::Status FPWGv3SandboxPanelService::Reset(APWGv3SandboxController& PC,const FRequest& R)
++F::Status FPWGv3SandboxPanelService::ResetSealedJ3(APWGv3SandboxController& PC,const APWGv3DynamicPlayground& Dynamic)
++{
++    // Private continuation only. The regular F transaction still validates
++    // all blocks, clearance, possession and the actual committed fixture.
++    if(!Dynamic.CanApplySealedJ3Fixture(PC)||Dynamic.GetWorld()!=Owner.GetWorld()||
++       !F::Allowed(AccessFor(PC))||IsBusy()||!Effective||!CurrentPlan||!Staged.IsEmpty())return F::Status::NotReady;
++    const auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    const FRequest Request=*Effective;
++    if(!GS||GS->bPersistenceEnabled||!GS->bFixtureReady||!F::Valid(Request)||
++       Request.Seed!=GS->EffectiveSeed||GS->EffectiveScenario!=UTF8_TO_TCHAR(F::Name(Request.Scene)))return F::Status::NotReady;
++    const auto Count=ObservedFixtureCount();
++    if(!Count.IsSet()||Count.GetValue()!=Owned.Num()||Owned.Num()!=int32(CurrentPlan->Blocks.size()))return F::Status::NotReady;
++    for(const auto& A:Owned){
++        if(!A.IsValid()||A->IsActorBeingDestroyed()||A->GetOwner()!=&Owner||!A->HasAuthority()||A->IsFixtureActive())
++            return F::Status::NotReady;
++    }
++    // J3 startup hid the exact F-owned blocks. The old Box2D domain is
++    // already sealed; restore these blocks for the normal F preflight,
++    // never bypass ObserveBlocks or let either Mover run here.
++    for(const auto& A:Owned)A->SetFixtureActive(true);
++    return Reset(PC,Request);
++}
++F::Status FPWGv3SandboxPanelService::Reset(APWGv3SandboxController& PC,const FRequest& R)
+ {
+     if(!F::Allowed(AccessFor(PC))) return F::Status::Denied;
+     if(IsBusy()) return F::Status::Busy;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h
+index b043dfef5ad7387f18f87ec76fde54c6b53a0524..0da665683ea92c5208b239ca91f22752e6a8edc2 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h
+@@ -6,7 +6,8 @@
+ class APWGv3SandboxGameMode;
+ class APWGv3SandboxGameState;
+ class APWGv3SandboxController;
+-class APWGv3FixtureBlock;
++class APWGv3FixtureBlock;
++class APWGv3DynamicPlayground;
+ 
+ // C2/D2 own actual AST/Mover lifecycle and identity/marker cache. F never
+ // teleports a Pawn, synthesizes an observation, replaces it, or binds input.
+@@ -63,7 +64,9 @@
+     const FString& LastStatus() const { return StatusText; }
+     bool IsBusy() const { return bOperationActive || Transaction.IsBusy(); }
+ private:
+-    friend struct FPWGv3PanelTransactionHooks;
++    friend struct FPWGv3PanelTransactionHooks;
++    friend class APWGv3DynamicPlayground;
++    EStatus ResetSealedJ3(APWGv3SandboxController& Operator,const APWGv3DynamicPlayground& Dynamic);
+     using FBlocks = TArray<TWeakObjectPtr<APWGv3FixtureBlock>>;
+     PWGv3Fixture::Access AccessFor(const APWGv3SandboxController& Operator) const;
+     EStatus ApplyAuthorized(APWGv3SandboxController& Operator,
