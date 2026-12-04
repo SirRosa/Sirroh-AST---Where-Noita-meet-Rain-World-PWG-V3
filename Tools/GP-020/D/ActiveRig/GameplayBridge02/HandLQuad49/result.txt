@@ -1,0 +1,3 @@
+selector positive=1 unchanged_negatives=29 nongeometry_exact=1
+disabled_native=1 count=4 mass=0.49999997 center=(0,0) inertia=0.00116732169 friction=3.0625 restitution=0 filter=400/0/0 contacts=0 pos=(-9.55208588,0.782995105)
+isolated_contact=1 first_frame=11 normal_impulse=0.949320376 synthetic_floor_pair=1 production_contact=0 get_up=NOT_RUN
