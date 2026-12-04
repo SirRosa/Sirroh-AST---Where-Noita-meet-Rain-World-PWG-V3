@@ -1,0 +1,21 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+index 63625cf46571bf7b3c6402c851e881d64f84c7cb..3d1feff245e97a22944a067744345b3e4266e580 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -508,14 +508,14 @@
+     // The existing J1/J3 and ordinary 2..8-player admission are unchanged.
+     const bool bRigPrepareSP=GetNetMode()==NM_Standalone&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigPrepare02"));
+     if(bRigPrepareSP){
+-        FString Role;
++        FString ProcessRole;
+         if(bJ1||GS->bPersistenceEnabled||GS->PlayerArray.Num()!=1||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DNativeRef"))||
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace"))||
+-           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("standalone"))return false;
++           !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),ProcessRole)||ProcessRole!=TEXT("standalone"))return false;
+         const auto* PS=Cast<APWGv3SandboxPlayerState>(GS->PlayerArray[0].Get());
+         auto* Pawn=PS?PS->GetPawn():nullptr;
+         auto* PC=Pawn?Cast<APWGv3SandboxController>(Pawn->GetController()):nullptr;

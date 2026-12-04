@@ -1,0 +1,12 @@
+{
+  "beforeSHA256": "eef2f63250bb004d0f96c2716dbde73af6257c18be48b0b57666ef349da0276a",
+  "afterSHA256": "88dd87851e9b798786184904d808b616d9c0f21ce9e6c4555da82510cc4e1559",
+  "beforeBlob": "63625cf46571bf7b3c6402c851e881d64f84c7cb",
+  "afterBlob": "3d1feff245e97a22944a067744345b3e4266e580",
+  "patchSHA256": "92ed1983cab95f8a8c8a850dff60998a337c183b54eaa71db01e280b42cf4b97",
+  "patchBlob": "336b863b87ca570e1570c55c4d2993851db5aa9f",
+  "patchBytes": 1648,
+  "changedIdentifierOccurrences": 3,
+  "scope": "CP19 local variable only",
+  "applyReverse": "PASS"
+}
