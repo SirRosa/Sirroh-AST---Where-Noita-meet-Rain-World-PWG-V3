@@ -1,0 +1,65 @@
+{
+  "status": "EXACT_CP50_BINDING_DELTA_APPLY_REVERSE_PASS",
+  "parent": "21cc1e5e99cc8e938fec4ee8c87335a4a68af7b4",
+  "file": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+  "preimage": {
+    "sha256": "742b241a533e9855ff038473f2b0907d190da4e899382f795dc28594ef83e09c",
+    "gitBlob": "6f82ad53753d20c186134ab160bc84d9847a6ceb",
+    "bytes": 99053
+  },
+  "postimage": {
+    "sha256": "aa7d03cc914808b3bf905a6b1eb79cb0a63c8aac9cf17e892ad06146046a7e5e",
+    "gitBlob": "482af50cb7b25126b858aa94e21aa23dad28c6eb",
+    "bytes": 100096
+  },
+  "patch": {
+    "sha256": "3e42774622e2a56ba9971c7e34ccd9670a9a274d153732504890d84f6fc8ae89",
+    "gitBlob": "b57eeeec5bf06e84c876aec9715d77c8fddf7c32",
+    "bytes": 3676
+  },
+  "helper": {
+    "sha256": "8a0fcd358b311b2319b183ea9c1d489a91673dd1ee9d8b15ed251e930154a342",
+    "gitBlob": "34a320a2d41713799d34ea2afd29c30db613d020",
+    "bytes": 1518
+  },
+  "guard": {
+    "sha256": "def18d4461585785184950efef70b043db1c24715e15a53d34535bc86730e081",
+    "gitBlob": "e47a685c4359c5553bc5f00e897ad5b7d9eedb18",
+    "bytes": 129
+  },
+  "stageFiles": 111,
+  "stageUnchanged": true,
+  "cp50ContactSHA256": "60c27396ebea3975affdd82c018f10cb8e41ba0b254ff4f99e7b0364b63b123a",
+  "sourceLogSHA256": "b27373d1f7edafcf7b40621f8e8cd8398643002e14fdb8fa676807aeb8afd232",
+  "rawLine": 2519,
+  "pointsCm": [
+    [
+      "-6.9695665861570433",
+      "5.0322639605300452"
+    ],
+    [
+      "-2.7863178205398071",
+      "-8.0798525577585281"
+    ],
+    [
+      "4.74594736825577",
+      "-6.4674414798925568"
+    ],
+    [
+      "6.9695665861569296",
+      "-5.0322639605300594"
+    ],
+    [
+      "2.7863178205396935",
+      "8.0798525577585139"
+    ],
+    [
+      "-4.7459473682558837",
+      "6.4674414798925426"
+    ]
+  ],
+  "strictPolicyUnchanged": true,
+  "ptUnchanged": true,
+  "add": 26,
+  "delete": 4
+}
