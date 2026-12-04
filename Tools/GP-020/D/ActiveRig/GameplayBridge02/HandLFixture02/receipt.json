@@ -1,0 +1,83 @@
+{
+  "stageFiles": 111,
+  "composeProofSHA256": "423a352b4dfd01203d5035a9b986083c9099bc07b7998c841ecfb7f969c08657",
+  "librarySHA256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+  "libraryBytes": 1610774,
+  "pin": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "headers": {
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/base.h": {
+      "sha256": "e9dd76707c0a3d09e1a6bc0eef7f8e512bd61ce93fcda1b75a436a6a79eb9215",
+      "bytes": 6037
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/box2d.h": {
+      "sha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28",
+      "bytes": 77210
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/collision.h": {
+      "sha256": "3f738f1b538933902635502cd9272bae56b39a76fdea6ecdcfd0d5e03fc947b1",
+      "bytes": 33483
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/config.h": {
+      "sha256": "49f4b25c368da4cf5a5843fc59f96fed537a24b07cbb5ff5adf9cd22f8d41daf",
+      "bytes": 1177
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/constants.h": {
+      "sha256": "42107039336f5bd7c4e5561f446de553f81046803b0cbc990fecd37814c784ab",
+      "bytes": 3992
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/id.h": {
+      "sha256": "78135fa8548a274e00d9e6d2c486a748ff8a901b6b614daf7bcc6ad55a2f4cc1",
+      "bytes": 5720
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_functions.h": {
+      "sha256": "de7a4053c140971daa4e3c6ccd672a5a4b1edfdb2e095aa1c4b39732bd08f428",
+      "bytes": 24879
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_types.h": {
+      "sha256": "8b03c10e2448088fec1945e45ee1b8b0a90ddbd12ba478a075ad7ca7f4b1d7b6",
+      "bytes": 2276
+    },
+    "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h": {
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "bytes": 57609
+    }
+  },
+  "rawLogSHA256": "b27373d1f7edafcf7b40621f8e8cd8398643002e14fdb8fa676807aeb8afd232",
+  "rawLineNumber": 2519,
+  "rawLine": "[2026.12.04-12.55.04:830][ 84]LogGP020C: Display: GP020_RIG_PREP02_SHAPE native_frame=117 app_frame=1 bone=hand_l index=0 type=2 implicit=1 wrapper=0.000000,0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000 raw_min=X=0.126 Y=-2.750 Z=-4.750 raw_max=X=14.626 Y=2.750 Z=4.750 simulation=1 query=1 filter_valid=1 sim_filter_valid=1 channel=5 block=fffffffffff6bee3 overlap=0000000000000000 projected=1 native_index=0 leaf=1 core_cm={-6.9695665861570433,5.0322639605300452;-2.7863178205398071,-8.0798525577585281;4.74594736825577,-6.4674414798925568;6.9695665861569296,-5.0322639605300594;2.7863178205396935,8.0798525577585139;-4.7459473682558837,6.4674414798925426} radius_cm=0.27500000596046448 material_count=1 source_material={handle=257;friction=1.75;static_friction=1;restitution=0;density=1;linear_drag=0;angular_drag=0;base_impulse=0;soft_thickness=0;friction_mode=2;restitution_mode=2;soft_mode=0} source_material_gap=SOURCE_MATERIAL_GT_QUERY_MIRROR_ONLY gap=",
+  "pointsCm": [
+    [
+      "-6.9695665861570433",
+      "5.0322639605300452"
+    ],
+    [
+      "-2.7863178205398071",
+      "-8.0798525577585281"
+    ],
+    [
+      "4.74594736825577",
+      "-6.4674414798925568"
+    ],
+    [
+      "6.9695665861569296",
+      "-5.0322639605300594"
+    ],
+    [
+      "2.7863178205396935",
+      "8.0798525577585139"
+    ],
+    [
+      "-4.7459473682558837",
+      "6.4674414798925426"
+    ]
+  ],
+  "radiusCm": "0.27500000596046448",
+  "compileResponseSHA256": "81151d0e8178d2c4688cda657622166083b90a220f904a6faddf8eaaa5ced94f",
+  "sourceSHA256": "094a3789f2b058fa870e43e3aeae3b41eacee9ad7e7eafd37e9823cdea73abd0",
+  "compileCommandSHA256": "6c3151815438318b0af4b53e834d3a1f3c1361fd0de5bf6cdd03983b33bc8611",
+  "compilerSHA256": "88c8344236a27a6e727e0a8edc49aaa2690bdc7a9464b9d18cc7abe70a9f1c0d",
+  "compileFlags": "/std:c++20 /EHsc /MD /fp:precise /O2; same numeric ABI, standalone, no UE defines",
+  "compileExit": 2,
+  "compileLogSHA256": "cb194f728ec0e9210595032ec84749c7e3e7aa68dd39fe8cf0a6fa8aed83b835",
+  "stageUnchanged": true
+}
