@@ -1,0 +1,309 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
+index 33fb9d9c5fa0c5c3b53635702151676b597d9219..44da7d468e1b648871204b83e54c9163fcb0887d 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
+@@ -70,7 +70,7 @@
+     b2SimplexCache cache{};auto h=b2ComputeShapeDistance(&in,&cache,nullptr,0);
+     return cm(b2TransformPoint(xa,h.pointA));
+ }
+-namespace p3 { class RigBoundary; }
++namespace p3 { class RigBoundary; class RigPolicyBoundary; }
+ namespace terrain { class Boundary; class JointBoundary; }
+ namespace topology { class AuthorityReceipt; }
+ class World{
+@@ -78,6 +78,7 @@
+     friend class terrain::JointBoundary;
+     friend class terrain::Boundary; // isolated GP030 consumer candidate
+     friend class p3::RigBoundary; // offline same-world boundary candidate
++    friend class p3::RigPolicyBoundary; // RIG read-only policy capture
+     static constexpr size_t maxRecords=2048,maxPending=8192;
+     b2WorldId w=b2_nullWorldId;uint64_t epoch,frame=0,revision=0,high=0,confirmed=0;
+     bool poisoned=false;int refresh;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+index 4e54e33c2adcb42c82fa3b6e45a2be2d5f6e697c..36bfda5af0754f632173000ac3e16b1c686af77a 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -4,6 +4,7 @@
+ // The portable three-box RigBoundary::enterRig is deliberately NOT called.
+ #pragma once
+ #include "RigPlan32.h"
++#include "RigPolicy32.h"
+ #include "Engine/World.h"
+ #include "GameFramework/Pawn.h"
+ #include "GameFramework/Controller.h"
+@@ -212,6 +213,19 @@
+     FName Name,Child,Parent;int32 AssetIndex=INDEX_NONE;FTransform NativeA,NativeB;
+     FVector AngularLimitsRad;bool bCollisionEnabled=false;
+ };
++// Value-owned, exact CP27 descriptor and the current D32 policy readback.
++// Never an admission permit. PendingActivePolicy is not Allow.
++struct FXZInternalRule{
++    int32 BodyA=INDEX_NONE,BodyB=INDEX_NONE,ShapeA=INDEX_NONE,ShapeB=INDEX_NONE;
++    d32::p3::RigPairDecision Decision;
++};
++struct FXZPolicyDraft{
++    FXZOwnerDraft Descriptor;
++    d32::p3::RigD32PolicySnapshot Domain;
++    TArray<FXZInternalRule> Internal;
++    int32 InternalSuppressed=0,InternalPending=0,EnvironmentSuppressed=0,EnvironmentPending=0;
++};
++
+ struct FPrepared{
+     d32::p3::State Capsule{};
+     d32::Pose CapsulePose{};
+@@ -224,6 +238,7 @@
+     double MassKg=0;FVector COM=FVector::ZeroVector,LinearMomentumKgCmS=FVector::ZeroVector;
+     bool bCapsuleObserved=false,bMassProjectionReady=false;
+     TOptional<FXZOwnerDraft> XZDraft;FString XZGap=TEXT("XZ_NOT_CAPTURED");
++    TOptional<FXZPolicyDraft> PolicyDraft;FString PolicyGap=TEXT("XZ_POLICY_NOT_CAPTURED");
+     // No action/sole-owner native handoff or exact planar shape/pair contract
+     // exists yet. Never turn descriptor readiness into admission.
+ };
+@@ -323,6 +338,68 @@
+     return MoveTemp(D);
+ }
+ 
++inline TOptional<FXZPolicyDraft> ReadActivePolicy(const FPrepared& P,const d32::World& Solver,FString& Gap){
++    auto Fail=[&](const TCHAR* Why)->TOptional<FXZPolicyDraft>{Gap=Why;return {};};
++    if(!P.XZDraft.IsSet()) {Gap=P.XZGap;return {};}
++    const auto& D=P.XZDraft.GetValue();
++    if(D.Stamp!=P.Capsule.stamp||D.Capsule!=P.Capsule.capsule||
++       D.Pawn!=P.Pawn||D.Mesh!=P.Mesh||D.World!=P.World||D.NativeFrame!=P.NativeFrame||
++       D.Bodies.Num()!=23||D.Joints.Num()!=22)
++        return Fail(TEXT("XZ_POLICY_DESCRIPTOR_BINDING"));
++    auto Readback=d32::p3::RigPolicyBoundary::read(Solver,P.Capsule);
++    if(!Readback)return Fail(TEXT("XZ_POLICY_D32_BOUNDARY_OR_RECORD_CLOSURE"));
++    FXZPolicyDraft Result;Result.Descriptor=D;Result.Domain=MoveTemp(*Readback);
++    using namespace d32::p3;
++    auto Shape=[&](int32 BodyID,int32 ShapeID)->const FXZShape*{
++        if(!D.Bodies.IsValidIndex(BodyID)||D.Bodies[BodyID].AssetIndex!=BodyID)return nullptr;
++        return D.Bodies[BodyID].Shapes.FindByPredicate([&](const FXZShape& S){return S.NativeIndex==ShapeID;});
++    };
++    // CP27 produces lexicographically ordered complete cross-body pairs.
++    // Revisit exactly that sequence; no missing, reordered or duplicate pair.
++    int32 At=0;
++    for(int32 I=0;I<D.Bodies.Num();++I)for(int32 J=I+1;J<D.Bodies.Num();++J){
++        const auto& A=D.Bodies[I];const auto& B=D.Bodies[J];
++        if(A.AssetIndex!=I||B.AssetIndex!=J||A.Shapes.IsEmpty()||B.Shapes.IsEmpty())
++            return Fail(TEXT("XZ_POLICY_BODY_ROSTER"));
++        for(const auto& SA:A.Shapes)for(const auto& SB:B.Shapes){
++            if(!D.Pairs.IsValidIndex(At))return Fail(TEXT("XZ_POLICY_PAIR_MISSING"));
++            const auto& Pair=D.Pairs[At++];
++            if(Pair.BodyA!=I||Pair.BodyB!=J||Pair.ShapeA!=SA.NativeIndex||Pair.ShapeB!=SB.NativeIndex||
++               Shape(I,Pair.ShapeA)!=&SA||Shape(J,Pair.ShapeB)!=&SB)
++                return Fail(TEXT("XZ_POLICY_PAIR_IDENTITY"));
++            if(!SA.Filter.IsValid()||!SB.Filter.IsValid()||!SA.Filter.IsSimValid()||!SB.Filter.IsSimValid())
++                return Fail(TEXT("XZ_POLICY_UNKNOWN_FILTER"));
++            using E=Chaos::Filter::ENarrowFilterResult;
++            const auto Narrow=SA.Filter.NarrowFilter(SB.Filter);
++            if((Narrow!=E::None&&Narrow!=E::Block)||Narrow!=Pair.NativeNarrow||
++               Pair.bNativeShapeEligible!=(SA.bNativeSimEligible&&SB.bNativeSimEligible))
++                return Fail(TEXT("XZ_POLICY_SHAPE_RULE_DRIFT"));
++            // These asset/joint rules came from the single original native
++            // scene capture, not a received packet or guessed material.
++            FXZInternalRule Row;Row.BodyA=I;Row.BodyB=J;Row.ShapeA=SA.NativeIndex;Row.ShapeB=SB.NativeIndex;
++            Row.Decision=originalRigRule(Pair.bAssetAllows,Pair.bNativeJointAllows,Narrow==E::Block,
++                                         Pair.bNativeShapeEligible,SA.bProbe||SB.bProbe);
++            if(Row.Decision.rule==RigPairRule::RequireSuppression)++Result.InternalSuppressed;
++            else ++Result.InternalPending;
++            Result.Internal.Add(Row);
++        }
++    }
++    if(At!=D.Pairs.Num())return Fail(TEXT("XZ_POLICY_EXTRA_PAIR"));
++    // Each environment record has a rule for every prospective rig shape:
++    // zero mask + group zero forbids any category, otherwise pending mapping.
++    // The old capsule is not an environment target after handoff.
++    for(const auto& B:Result.Domain.bodies){
++        if(B.key==D.Capsule)continue;
++        if(B.everyProspectiveRigShape.rule==RigPairRule::RequireSuppression)++Result.EnvironmentSuppressed;
++        else ++Result.EnvironmentPending;
++    }
++    // Readback of existing D32 materials/joint suppression is authoritative
++    // for the existing bodies only. No material assignment or hinge limits
++    // are derivable for a new rig from those values.
++    Gap=TEXT("XZ_POLICY_ACTIVE_MAPPING_MATERIAL_JOINT_LIMITS_AND_EFFECTIVE_PAIR_RECEIPT_REQUIRED");
++    return MoveTemp(Result);
++}
++
+ struct FSlot{
+     FName Bone;FBodyInstance* Instance=nullptr;FPhysicsActorHandle Handle=nullptr;int32 AssetIndex=INDEX_NONE;
+ };
+@@ -366,7 +443,7 @@
+                          float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame){
+     FPrepared Out;Out.Pawn=Path(&Pawn);Out.World=Path(Pawn.GetWorld());Out.NativeFrame=NativeFrame;
+     Out.BoundaryTick=Tick;Out.BoundaryRevision=Revision;Out.BoundaryEpoch=Capsule.epoch;
+-    auto Stop=[&](const TCHAR* Why){Out.Gap=Why;Out.XZDraft.Reset();Out.XZGap=Why;return MoveTemp(Out);};
++    auto Stop=[&](const TCHAR* Why){Out.Gap=Why;Out.XZDraft.Reset();Out.XZGap=Why;Out.PolicyDraft.Reset();Out.PolicyGap=Why;return MoveTemp(Out);};
+     if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
+        Pawn.GetNetMode()!=NM_Standalone||Path(Pawn.GetClass())!=PawnClass||
+        !Pawn.GetController()||Pawn.GetController()->GetPawn()!=&Pawn||
+@@ -529,6 +606,8 @@
+     if(!bRead)return Stop(TEXT("SCENE_READ_FAILED"));
+     if(Solver.tick()!=Tick||Solver.rev()!=Revision||!Solver.bindingValid(Capsule))
+         return Stop(TEXT("COMMON_BOUNDARY_DRIFT"));
++    // Same completed common D32 boundary, after the Chaos read and drift gate.
++    Out.PolicyDraft=ReadActivePolicy(Out,Solver,Out.PolicyGap);
+     if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+     return Out;
+ }
+@@ -537,6 +616,10 @@
+     const auto Rev=(unsigned long long)P.BoundaryRevision;
+     UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu epoch=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
+         P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
++    const auto* Policy=P.PolicyDraft.IsSet()?&P.PolicyDraft.GetValue():nullptr;
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d admission=0 gap=%s"),
++        Frame,Rev,int32(Policy!=nullptr),Policy?Policy->InternalSuppressed:0,Policy?Policy->InternalPending:0,
++        Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,*P.PolicyGap);
+     if(P.bCapsuleObserved)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_CAP native_frame=%d app_frame=%llu key=%llu mass_kg=%.9g x_cm=%.9g z_cm=%.9g vx_cm_s=%.9g vz_cm_s=%.9g support=%llu normal_impulse_ns=%.9g"),
+         P.NativeFrame,Frame,(unsigned long long)P.Capsule.capsule.id,P.Capsule.mass,P.CapsulePose.p.x,P.CapsulePose.p.z,
+         P.CapsulePose.v.x,P.CapsulePose.v.z,(unsigned long long)P.CapsuleSupport.support.id,P.CapsuleSupport.normalImpulse);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+new file mode 100644
+index 0000000..a757fb82626182659569bd942dd5150fbf74bb91
+--- /dev/null
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+@@ -0,0 +1,144 @@
++// RIG-owned read-only policy boundary for the existing D32 world.
++// No new world, filters, contacts, bodies, IDs, solver step or owner permit.
++#pragma once
++#include "RigPlan32.h"
++#include <optional>
++
++namespace d32::p3 {
++enum class RigPairRule : uint8_t {
++    RequireSuppression, // explicit original policy exclusion; preserve it
++    PendingActivePolicy // never permission to create/enable contact
++};
++enum RigRuleReason : uint32_t {
++    AssetDisabled=1u<<0, JointDisabled=1u<<1, ShapeFilterNone=1u<<2,
++    CaptureShapeNotEligible=1u<<3, CaptureProbe=1u<<4,
++    D32MaskExcludesEveryShape=1u<<5
++};
++struct RigPairDecision{
++    RigPairRule rule=RigPairRule::PendingActivePolicy;
++    uint32_t reasons=0;
++};
++inline RigPairDecision originalRigRule(bool assetAllows,bool jointAllows,bool filterBlocks,
++                                       bool capturedEligible,bool capturedProbe){
++    uint32_t why=0;
++    if(!assetAllows)why|=AssetDisabled;
++    if(!jointAllows)why|=JointDisabled;
++    if(!filterBlocks)why|=ShapeFilterNone;
++    if(!capturedEligible)why|=CaptureShapeNotEligible;
++    if(capturedProbe)why|=CaptureProbe;
++    // GT kinematic/current sim/probe flags are evidence, not the future
++    // dynamic-state decision. Preserve only explicit declared exclusions.
++    constexpr uint32_t declared=AssetDisabled|JointDisabled|ShapeFilterNone;
++    return {(why&declared)?RigPairRule::RequireSuppression:RigPairRule::PendingActivePolicy,why};
++}
++inline bool nativeMasksPermit(b2Filter a,b2Filter b){
++    // Exact Box2D 3.2 group precedence, then mutual mask/category test.
++    if(a.groupIndex!=0&&a.groupIndex==b.groupIndex)return a.groupIndex>0;
++    return (a.categoryBits&b.maskBits)!=0&&(b.categoryBits&a.maskBits)!=0;
++}
++inline RigPairDecision againstUnmappedRig(b2Filter existing){
++    // This is the one filter exclusion independent of all future rig
++    // category/mask choices. A nonzero group may override a zero mask.
++    if(existing.maskBits==0&&existing.groupIndex==0)
++        return {RigPairRule::RequireSuppression,D32MaskExcludesEveryShape};
++    return {};
++}
++struct RigD32BodyPolicy{
++    Key key{};b2Filter filter{};b2SurfaceMaterial material{};
++    b2BodyType type=b2_staticBody;b2ShapeType shapeType=b2_circleShape;
++    bool enabled=false,sensor=false;
++    // Present capsule policy only, not a future limb's policy.
++    bool capsuleMasksPermit=false,capsuleJointSuppresses=false;
++    RigPairDecision everyProspectiveRigShape{};
++};
++struct RigD32JointPolicy{
++    Key key{},a{},b{};
++    b2JointType type{};
++    bool collideConnected=false;
++};
++struct RigD32PolicySnapshot{
++    Stamp stamp{};Key capsule{};
++    uint64_t highWater=0,worldStateHash=0;
++    std::vector<RigD32BodyPolicy> bodies;
++    std::vector<RigD32JointPolicy> joints;
++    // No readable callback/authoritative active-rig category mapping in
++    // current D32. These observations cannot certify positive pair policy.
++};
++class RigPolicyBoundary final{
++    static bool validMaterial(const b2SurfaceMaterial& m){
++        return std::isfinite(m.friction)&&m.friction>=0&&
++            std::isfinite(m.restitution)&&m.restitution>=0&&
++            std::isfinite(m.rollingResistance)&&m.rollingResistance>=0&&
++            std::isfinite(m.tangentSpeed);
++    }
++public:
++    // Called synchronously by the existing owner after its completed
++    // boundary identity checks. No wire/remote-supplied policy authority.
++    static std::optional<RigD32PolicySnapshot> read(const World& world,const State& member){
++        if(!world.healthy()||!validState(member)||member.owner!=Owner::Capsule||
++           member.stamp.epoch!=world.epoch||member.stamp.tick!=world.frame||!world.frame||
++           member.stamp.revision!=world.revision||member.high!=world.high||
++           world.intents.size()!=1||world.intents[0].pawn!=member.capsule)
++            return {};
++        const auto* cap=world.find(member.capsule);
++        if(!cap||!b2Body_IsValid(cap->body)||!b2Shape_IsValid(cap->shape)||
++           !world.bindingValid(member.capsule)||b2Shape_GetType(cap->shape)!=b2_capsuleShape||
++           b2Body_GetType(cap->body)!=b2_dynamicBody||!b2Body_IsEnabled(cap->body)||
++           b2Shape_IsSensor(cap->shape)||b2Body_GetShapeCount(cap->body)!=1||
++           !B2_ID_EQUALS(b2Shape_GetBody(cap->shape),cap->body)||
++           !b2Body_GetMotionLocks(cap->body).angularZ)return {};
++        const auto counters=b2World_GetCounters(world.w);
++        if(counters.bodyCount<1||counters.shapeCount!=counters.bodyCount||
++           counters.jointCount<0||size_t(counters.bodyCount)+size_t(counters.jointCount)!=world.records.size())return {};
++        RigD32PolicySnapshot out;out.stamp=member.stamp;out.capsule=member.capsule;
++        out.highWater=world.high;out.worldStateHash=world.stateHash();
++        const auto capFilter=b2Shape_GetFilter(cap->shape);
++        for(const auto& r:world.records){
++            if(r.key.epoch!=world.epoch||!r.key.id||r.key.id>world.high)return {};
++            if(B2_IS_NON_NULL(r.body)){
++                if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||B2_IS_NON_NULL(r.joint)||
++                   b2Body_GetShapeCount(r.body)!=1||!B2_ID_EQUALS(b2Shape_GetBody(r.shape),r.body)||
++                   !world.bindingValid(r.key))return {};
++                RigD32BodyPolicy b;b.key=r.key;b.type=b2Body_GetType(r.body);
++                b.shapeType=b2Shape_GetType(r.shape);b.enabled=b2Body_IsEnabled(r.body);
++                b.sensor=b2Shape_IsSensor(r.shape);b.filter=b2Shape_GetFilter(r.shape);
++                b.material=b2Shape_GetSurfaceMaterial(r.shape);
++                if(!validMaterial(b.material))return {};
++                b.capsuleMasksPermit=r.key!=member.capsule&&nativeMasksPermit(capFilter,b.filter);
++                // Current capsule will not be part of the future environment.
++                if(r.key!=member.capsule)b.everyProspectiveRigShape=againstUnmappedRig(b.filter);
++                out.bodies.push_back(b);
++            }else{
++                if(B2_IS_NON_NULL(r.shape)||!b2Joint_IsValid(r.joint)||!world.bindingValid(r.key)||
++                   r.a==r.b)return {};
++                const auto* a=world.find(r.a);const auto* b=world.find(r.b);
++                if(!a||!b||!b2Body_IsValid(a->body)||!b2Body_IsValid(b->body)||
++                   !B2_ID_EQUALS(b2Joint_GetBodyA(r.joint),a->body)||
++                   !B2_ID_EQUALS(b2Joint_GetBodyB(r.joint),b->body))return {};
++                RigD32JointPolicy j;j.key=r.key;j.a=r.a;j.b=r.b;
++                j.type=b2Joint_GetType(r.joint);j.collideConnected=b2Joint_GetCollideConnected(r.joint);
++                out.joints.push_back(j);
++            }
++        }
++        if(out.bodies.size()!=size_t(counters.bodyCount)||out.joints.size()!=size_t(counters.jointCount))return {};
++        auto ordered=[](const auto& a,const auto& b){return a.key.id<b.key.id;};
++        std::sort(out.bodies.begin(),out.bodies.end(),ordered);
++        std::sort(out.joints.begin(),out.joints.end(),ordered);
++        // Keep capsule's actual connected-joint exclusions distinct from
++        // any prospective new rig topology. No invented constraint mapping.
++        for(const auto& j:out.joints){
++            if(j.collideConnected)continue;
++            Key other{};
++            if(j.a==member.capsule)other=j.b;
++            else if(j.b==member.capsule)other=j.a;
++            else continue;
++            auto it=std::find_if(out.bodies.begin(),out.bodies.end(),[&](const auto& b){return b.key==other;});
++            if(it==out.bodies.end())return {};
++            it->capsuleJointSuppresses=true;
++        }
++        if(world.frame!=member.stamp.tick||world.revision!=member.stamp.revision||
++           world.high!=out.highWater||world.stateHash()!=out.worldStateHash)return {};
++        return out;
++    }
++};
++} // namespace d32::p3

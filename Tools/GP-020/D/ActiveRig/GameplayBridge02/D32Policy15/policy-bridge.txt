@@ -1,0 +1,73 @@
+// Value-owned, exact CP27 descriptor and the current D32 policy readback.
+// Never an admission permit. PendingActivePolicy is not Allow.
+struct FXZInternalRule{
+    int32 BodyA=INDEX_NONE,BodyB=INDEX_NONE,ShapeA=INDEX_NONE,ShapeB=INDEX_NONE;
+    d32::p3::RigPairDecision Decision;
+};
+struct FXZPolicyDraft{
+    FXZOwnerDraft Descriptor;
+    d32::p3::RigD32PolicySnapshot Domain;
+    TArray<FXZInternalRule> Internal;
+    int32 InternalSuppressed=0,InternalPending=0,EnvironmentSuppressed=0,EnvironmentPending=0;
+};
+inline TOptional<FXZPolicyDraft> ReadActivePolicy(const FPrepared& P,const d32::World& Solver,FString& Gap){
+    auto Fail=[&](const TCHAR* Why)->TOptional<FXZPolicyDraft>{Gap=Why;return {};};
+    if(!P.XZDraft.IsSet()) {Gap=P.XZGap;return {};}
+    const auto& D=P.XZDraft.GetValue();
+    if(D.Stamp!=P.Capsule.stamp||D.Capsule!=P.Capsule.capsule||
+       D.Pawn!=P.Pawn||D.Mesh!=P.Mesh||D.World!=P.World||D.NativeFrame!=P.NativeFrame||
+       D.Bodies.Num()!=23||D.Joints.Num()!=22)
+        return Fail(TEXT("XZ_POLICY_DESCRIPTOR_BINDING"));
+    auto Readback=d32::p3::RigPolicyBoundary::read(Solver,P.Capsule);
+    if(!Readback)return Fail(TEXT("XZ_POLICY_D32_BOUNDARY_OR_RECORD_CLOSURE"));
+    FXZPolicyDraft Result;Result.Descriptor=D;Result.Domain=MoveTemp(*Readback);
+    using namespace d32::p3;
+    auto Shape=[&](int32 BodyID,int32 ShapeID)->const FXZShape*{
+        if(!D.Bodies.IsValidIndex(BodyID)||D.Bodies[BodyID].AssetIndex!=BodyID)return nullptr;
+        return D.Bodies[BodyID].Shapes.FindByPredicate([&](const FXZShape& S){return S.NativeIndex==ShapeID;});
+    };
+    // CP27 produces lexicographically ordered complete cross-body pairs.
+    // Revisit exactly that sequence; no missing, reordered or duplicate pair.
+    int32 At=0;
+    for(int32 I=0;I<D.Bodies.Num();++I)for(int32 J=I+1;J<D.Bodies.Num();++J){
+        const auto& A=D.Bodies[I];const auto& B=D.Bodies[J];
+        if(A.AssetIndex!=I||B.AssetIndex!=J||A.Shapes.IsEmpty()||B.Shapes.IsEmpty())
+            return Fail(TEXT("XZ_POLICY_BODY_ROSTER"));
+        for(const auto& SA:A.Shapes)for(const auto& SB:B.Shapes){
+            if(!D.Pairs.IsValidIndex(At))return Fail(TEXT("XZ_POLICY_PAIR_MISSING"));
+            const auto& Pair=D.Pairs[At++];
+            if(Pair.BodyA!=I||Pair.BodyB!=J||Pair.ShapeA!=SA.NativeIndex||Pair.ShapeB!=SB.NativeIndex||
+               Shape(I,Pair.ShapeA)!=&SA||Shape(J,Pair.ShapeB)!=&SB)
+                return Fail(TEXT("XZ_POLICY_PAIR_IDENTITY"));
+            if(!SA.Filter.IsValid()||!SB.Filter.IsValid()||!SA.Filter.IsSimValid()||!SB.Filter.IsSimValid())
+                return Fail(TEXT("XZ_POLICY_UNKNOWN_FILTER"));
+            using E=Chaos::Filter::ENarrowFilterResult;
+            const auto Narrow=SA.Filter.NarrowFilter(SB.Filter);
+            if((Narrow!=E::None&&Narrow!=E::Block)||Narrow!=Pair.NativeNarrow||
+               Pair.bNativeShapeEligible!=(SA.bNativeSimEligible&&SB.bNativeSimEligible))
+                return Fail(TEXT("XZ_POLICY_SHAPE_RULE_DRIFT"));
+            // These asset/joint rules came from the single original native
+            // scene capture, not a received packet or guessed material.
+            FXZInternalRule Row;Row.BodyA=I;Row.BodyB=J;Row.ShapeA=SA.NativeIndex;Row.ShapeB=SB.NativeIndex;
+            Row.Decision=originalRigRule(Pair.bAssetAllows,Pair.bNativeJointAllows,Narrow==E::Block,
+                                         Pair.bNativeShapeEligible,SA.bProbe||SB.bProbe);
+            if(Row.Decision.rule==RigPairRule::RequireSuppression)++Result.InternalSuppressed;
+            else ++Result.InternalPending;
+            Result.Internal.Add(Row);
+        }
+    }
+    if(At!=D.Pairs.Num())return Fail(TEXT("XZ_POLICY_EXTRA_PAIR"));
+    // Each environment record has a rule for every prospective rig shape:
+    // zero mask + group zero forbids any category, otherwise pending mapping.
+    // The old capsule is not an environment target after handoff.
+    for(const auto& B:Result.Domain.bodies){
+        if(B.key==D.Capsule)continue;
+        if(B.everyProspectiveRigShape.rule==RigPairRule::RequireSuppression)++Result.EnvironmentSuppressed;
+        else ++Result.EnvironmentPending;
+    }
+    // Readback of existing D32 materials/joint suppression is authoritative
+    // for the existing bodies only. No material assignment or hinge limits
+    // are derivable for a new rig from those values.
+    Gap=TEXT("XZ_POLICY_ACTIVE_MAPPING_MATERIAL_JOINT_LIMITS_AND_EFFECTIVE_PAIR_RECEIPT_REQUIRED");
+    return MoveTemp(Result);
+}

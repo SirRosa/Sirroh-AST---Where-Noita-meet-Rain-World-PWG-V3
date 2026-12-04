@@ -1,0 +1,640 @@
+// GP020-RIG-GAMEPLAY-BRIDGE-02: opt-in real original-pawn preparation,
+// called only by existing authority common domain at a completed boundary.
+// No new world, step, force, collision/pose setter or ownership mutation.
+// The portable three-box RigBoundary::enterRig is deliberately NOT called.
+#pragma once
+#include "RigPlan32.h"
+#include "RigPolicy32.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/Controller.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/Skeleton.h"
+#include "Animation/AnimInstance.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "PhysicsEngine/SkeletalBodySetup.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "PhysicsEngine/PhysicsConstraintTemplate.h"
+#include "Physics/Experimental/PhysScene_Chaos.h"
+#include "Physics/Experimental/PhysicsUserData_Chaos.h"
+#include "Physics/PhysicsInterfaceCore.h"
+#include "PhysicsProxy/SingleParticlePhysicsProxy.h"
+#include "Chaos/ImplicitObject.h"
+#include "Chaos/Sphere.h"
+#include "Chaos/Capsule.h"
+#include "Chaos/ImplicitObjectTransformed.h"
+#include "Chaos/ShapeInstance.h"
+#include "Chaos/Collision/CollisionFilter.h"
+#include "Chaos/CollisionFilterData.h"
+#include "PhysicsEngine/ConstraintInstance.h"
+#include "Chaos/PBDJointConstraintData.h"
+#include "PBDRigidsSolver.h"
+
+namespace PWGv3RigPrepare02 {
+constexpr const TCHAR* PawnClass=TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C");
+constexpr const TCHAR* MeshPath=TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SKM_UEFN_Mannequin.SKM_UEFN_Mannequin");
+constexpr const TCHAR* AssetPath=TEXT("/Game/Characters/UEFN_Mannequin/Rigs/PA_UEFN_Mannequin.PA_UEFN_Mannequin");
+constexpr const TCHAR* SkeletonPath=TEXT("/Game/Characters/UEFN_Mannequin/Meshes/SK_UEFN_Mannequin.SK_UEFN_Mannequin");
+constexpr const TCHAR* AnimPath=TEXT("/Game/Blueprints/SandboxCharacter_Mover_ABP.SandboxCharacter_Mover_ABP_C");
+constexpr const TCHAR* TemplatePath=TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C:SkeletalMesh_GEN_VARIABLE");
+// Exact identity roster from linked GP020Measurement source, not a stand-in.
+constexpr const TCHAR* Bones[]={TEXT("neck_02"),TEXT("pelvis"),TEXT("spine_01"),TEXT("spine_02"),TEXT("spine_03"),
+ TEXT("spine_04"),TEXT("spine_05"),TEXT("clavicle_l"),TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l"),
+ TEXT("clavicle_r"),TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r"),TEXT("neck_01"),TEXT("head"),
+ TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l"),TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r")};
+const TCHAR* ExpectedRigSetup(FName Bone)
+{
+    if(Bone==FName(TEXT("neck_02")))return TEXT("SkeletalBodySetup_0");
+    if(Bone==FName(TEXT("pelvis")))return TEXT("SkeletalBodySetup_18");
+    if(Bone==FName(TEXT("spine_01")))return TEXT("SkeletalBodySetup_19");
+    if(Bone==FName(TEXT("spine_02")))return TEXT("SkeletalBodySetup_20");
+    if(Bone==FName(TEXT("spine_03")))return TEXT("SkeletalBodySetup_21");
+    if(Bone==FName(TEXT("spine_04")))return TEXT("SkeletalBodySetup_39");
+    if(Bone==FName(TEXT("spine_05")))return TEXT("SkeletalBodySetup_40");
+    if(Bone==FName(TEXT("clavicle_l")))return TEXT("SkeletalBodySetup_41");
+    if(Bone==FName(TEXT("upperarm_l")))return TEXT("SkeletalBodySetup_42");
+    if(Bone==FName(TEXT("lowerarm_l")))return TEXT("SkeletalBodySetup_43");
+    if(Bone==FName(TEXT("hand_l")))return TEXT("SkeletalBodySetup_44");
+    if(Bone==FName(TEXT("clavicle_r")))return TEXT("SkeletalBodySetup_45");
+    if(Bone==FName(TEXT("upperarm_r")))return TEXT("SkeletalBodySetup_46");
+    if(Bone==FName(TEXT("lowerarm_r")))return TEXT("SkeletalBodySetup_47");
+    if(Bone==FName(TEXT("hand_r")))return TEXT("SkeletalBodySetup_48");
+    if(Bone==FName(TEXT("neck_01")))return TEXT("SkeletalBodySetup_49");
+    if(Bone==FName(TEXT("head")))return TEXT("SkeletalBodySetup_50");
+    if(Bone==FName(TEXT("thigh_l")))return TEXT("SkeletalBodySetup_51");
+    if(Bone==FName(TEXT("calf_l")))return TEXT("SkeletalBodySetup_52");
+    if(Bone==FName(TEXT("foot_l")))return TEXT("SkeletalBodySetup_53");
+    if(Bone==FName(TEXT("thigh_r")))return TEXT("SkeletalBodySetup_54");
+    if(Bone==FName(TEXT("calf_r")))return TEXT("SkeletalBodySetup_55");
+    if(Bone==FName(TEXT("foot_r")))return TEXT("SkeletalBodySetup_56");
+    return nullptr;
+}
+struct JointKey { const TCHAR* Template; const TCHAR* Child; const TCHAR* Parent; const TCHAR* Name; };
+constexpr JointKey RigJoints[]={
+ {TEXT("PhysicsConstraintTemplate_0"),TEXT("neck_02"),TEXT("neck_01"),TEXT("UserConstraint")},
+ {TEXT("PhysicsConstraintTemplate_1"),TEXT("head"),TEXT("neck_02"),TEXT("UserConstraint_10")},
+ {TEXT("PhysicsConstraintTemplate_34"),TEXT("spine_01"),TEXT("pelvis"),TEXT("UserConstraint_0")},
+ {TEXT("PhysicsConstraintTemplate_35"),TEXT("spine_02"),TEXT("spine_01"),TEXT("UserConstraint_1")},
+ {TEXT("PhysicsConstraintTemplate_36"),TEXT("spine_03"),TEXT("spine_02"),TEXT("UserConstraint_2")},
+ {TEXT("PhysicsConstraintTemplate_37"),TEXT("spine_04"),TEXT("spine_03"),TEXT("UserConstraint_3")},
+ {TEXT("PhysicsConstraintTemplate_38"),TEXT("spine_05"),TEXT("spine_04"),TEXT("UserConstraint_4")},
+ {TEXT("PhysicsConstraintTemplate_39"),TEXT("clavicle_l"),TEXT("spine_05"),TEXT("UserConstraint_5")},
+ {TEXT("PhysicsConstraintTemplate_40"),TEXT("upperarm_l"),TEXT("clavicle_l"),TEXT("UserConstraint_6")},
+ {TEXT("PhysicsConstraintTemplate_41"),TEXT("lowerarm_l"),TEXT("upperarm_l"),TEXT("UserConstraint_7")},
+ {TEXT("PhysicsConstraintTemplate_42"),TEXT("hand_l"),TEXT("lowerarm_l"),TEXT("UserConstraint_8")},
+ {TEXT("PhysicsConstraintTemplate_43"),TEXT("clavicle_r"),TEXT("spine_05"),TEXT("clavicle_r")},
+ {TEXT("PhysicsConstraintTemplate_44"),TEXT("upperarm_r"),TEXT("clavicle_r"),TEXT("upperarm_r")},
+ {TEXT("PhysicsConstraintTemplate_45"),TEXT("lowerarm_r"),TEXT("upperarm_r"),TEXT("lowerarm_r")},
+ {TEXT("PhysicsConstraintTemplate_46"),TEXT("hand_r"),TEXT("lowerarm_r"),TEXT("hand_r")},
+ {TEXT("PhysicsConstraintTemplate_47"),TEXT("neck_01"),TEXT("spine_05"),TEXT("UserConstraint_9")},
+ {TEXT("PhysicsConstraintTemplate_49"),TEXT("thigh_l"),TEXT("pelvis"),TEXT("UserConstraint_11")},
+ {TEXT("PhysicsConstraintTemplate_50"),TEXT("calf_l"),TEXT("thigh_l"),TEXT("UserConstraint_12")},
+ {TEXT("PhysicsConstraintTemplate_51"),TEXT("foot_l"),TEXT("calf_l"),TEXT("UserConstraint_13")},
+ {TEXT("PhysicsConstraintTemplate_52"),TEXT("thigh_r"),TEXT("pelvis"),TEXT("thigh_r")},
+ {TEXT("PhysicsConstraintTemplate_53"),TEXT("calf_r"),TEXT("thigh_r"),TEXT("calf_r")},
+ {TEXT("PhysicsConstraintTemplate_54"),TEXT("foot_r"),TEXT("calf_r"),TEXT("foot_r")}};
+static_assert(UE_ARRAY_COUNT(Bones)==23&&UE_ARRAY_COUNT(RigJoints)==22);
+inline FString Path(const UObject* O){return IsValid(O)?O->GetPathName():FString();}
+inline bool Finite(const FVector& V){return FMath::IsFinite(V.X)&&FMath::IsFinite(V.Y)&&FMath::IsFinite(V.Z);}
+inline bool ValidTransform(const FTransform& T){
+    return !T.ContainsNaN()&&T.GetRotation().IsNormalized()&&Finite(T.GetScale3D())&&
+        T.GetScale3D().X>0&&T.GetScale3D().Y>0&&T.GetScale3D().Z>0;
+}
+// Value-only X/Z descriptor candidate; never a collision admission.
+// World-X/Z aligned reference axes at this capture: local offsets are relative
+// to the actual measured COM, before any 2D motion. A future owner must choose
+// the exact realization and verify material/effective pair/limit contracts.
+struct FXZShape{
+    int32 NativeIndex=INDEX_NONE,LeafType=INDEX_NONE;
+    TArray<FTransform> Wrappers; // outer -> inner, rigid only
+    TArray<FVector2D> CoreCm; // exact projected point/segment core, relative to COM
+    double RadiusCm=0;
+    Chaos::Filter::FShapeFilterData Filter;
+    bool bSimulation=false,bQuery=false,bProbe=false,bNativeSimEligible=false;
+    int32 MaterialCount=0;
+};
+struct FXZBody{
+    FName Bone;int32 AssetIndex=INDEX_NONE;
+    FTransform BodyWorld,MassWorld,MassLocal;
+    FVector2D CenterCm,VelocityCmS;
+    double MassKg=0,InertiaKgM2=0,OmegaRadS=0;
+    bool bKinematicAtCapture=false;
+    TArray<FXZShape> Shapes;
+};
+struct FXZJoint{
+    FName Name,Child,Parent;int32 AssetIndex=INDEX_NONE;
+    FTransform NativeA,NativeB,WorldA,WorldB;
+    FVector2D LocalAnchorA,LocalAnchorB; // COM relative, captured world X/Z axes
+    FVector RawAngularLimitsRad;
+    bool bNativeCollisionEnabled=false;
+};
+struct FXZPair{
+    int32 BodyA=INDEX_NONE,BodyB=INDEX_NONE,ShapeA=INDEX_NONE,ShapeB=INDEX_NONE;
+    bool bAssetAllows=false,bNativeJointAllows=false,bNativeShapeEligible=false;
+    Chaos::Filter::ENarrowFilterResult NativeNarrow=Chaos::Filter::ENarrowFilterResult::None;
+    // Intentionally NOT a solver collision decision. Runtime ignore manager,
+    // groups, probes/modifiers and post-handoff shape state are not certified.
+};
+struct FXZOwnerDraft{
+    d32::p3::Stamp Stamp{};d32::Key Capsule{};
+    FString Pawn,Mesh,World;
+    int32 NativeFrame=INDEX_NONE;
+    TArray<FXZBody> Bodies;TArray<FXZJoint> Joints;TArray<FXZPair> Pairs;
+    double MassKg=0;FVector2D CenterCm,LinearMomentumKgCmS;
+    // No ready/admission boolean. This is measured geometry + policy inputs,
+    // not effective active-rig pair policy, material or projected joint limits.
+};
+inline FVector2D XZ(const FVector& V){return FVector2D(V.X,V.Z);}
+inline bool Rigid(const FTransform& T){
+    return ValidTransform(T)&&T.GetScale3D().Equals(FVector::OneVector,0.0);
+}
+// Native geometry is already in actor-local space including wrappers.
+// PhysicsInterface::GetLocalTransform returns the outer wrapper itself;
+// applying it again would double-transform the shape.
+inline bool ReadShapeXZ(const FPhysicsShapeHandle& Shape,const FTransform& BodyWorld,
+                        const FTransform& MassWorld,FXZShape& Out,FString& Gap){
+    auto Fail=[&](const TCHAR* Why){Gap=Why;return false;};
+    if(!Shape.IsValid()||!Rigid(BodyWorld)||!Rigid(MassWorld))
+        return Fail(TEXT("XZ_SHAPE_OR_BODY_FRAME"));
+    Out.NativeIndex=Shape.Shape->GetShapeIndex();
+    Out.Filter=FPhysicsInterface::GetShapeFilterData(Shape);
+    Out.bSimulation=Shape.Shape->GetSimEnabled();Out.bQuery=Shape.Shape->GetQueryEnabled();
+    Out.bProbe=Shape.Shape->GetIsProbe();Out.MaterialCount=Shape.Shape->GetMaterials().Num();
+    if(Out.NativeIndex<0||!Out.Filter.IsValid()||!Out.Filter.IsSimValid()||
+       Out.Filter.GetCollisionChannelIndex()>=64)
+        return Fail(TEXT("XZ_UNKNOWN_SHAPE_FILTER_OR_INDEX"));
+    const Chaos::FImplicitObject* Leaf=&Shape.GetGeometry();
+    for(int32 Depth=0;Leaf&&Leaf->GetType()==Chaos::ImplicitObjectType::Transformed;++Depth){
+        if(Depth>=4)return Fail(TEXT("XZ_WRAPPER_DEPTH"));
+        const auto* Wrapper=Leaf->GetObject<Chaos::FImplicitObjectTransformed>();
+        if(!Wrapper)return Fail(TEXT("XZ_WRAPPER_TYPE"));
+        const FTransform T=Wrapper->GetTransform();
+        if(!Rigid(T))return Fail(TEXT("XZ_NONRIGID_WRAPPER"));
+        Out.Wrappers.Add(T);Leaf=Wrapper->GetTransformedObject();
+    }
+    if(!Leaf)return Fail(TEXT("XZ_MISSING_LEAF"));
+    Out.LeafType=int32(Leaf->GetType());
+    // Exact orthogonal projection of sphere / spherocylinder. Never use
+    // generic bounds as geometry, never flatten before applying 3D transforms.
+    TArray<FVector> Points;
+    if(const auto* S=Leaf->GetObject<Chaos::FSphere>()){
+        Points.Add(FVector(S->GetCenterf()));Out.RadiusCm=S->GetRadiusf();
+    }else if(const auto* C=Leaf->GetObject<Chaos::FCapsule>()){
+        Points.Add(FVector(C->GetX1f()));Points.Add(FVector(C->GetX2f()));Out.RadiusCm=C->GetRadiusf();
+    }else return Fail(TEXT("XZ_UNSUPPORTED_NATIVE_LEAF_OR_SCALE"));
+    if(!FMath::IsFinite(Out.RadiusCm)||Out.RadiusCm<=0)return Fail(TEXT("XZ_INVALID_NATIVE_RADIUS"));
+    for(FVector P:Points){
+        if(!Finite(P))return Fail(TEXT("XZ_INVALID_NATIVE_POINT"));
+        for(int32 I=Out.Wrappers.Num()-1;I>=0;--I)P=Out.Wrappers[I].TransformPositionNoScale(P);
+        P=BodyWorld.TransformPositionNoScale(P)-MassWorld.GetTranslation();
+        if(!Finite(P))return Fail(TEXT("XZ_INVALID_PROJECTED_POINT"));
+        Out.CoreCm.Add(XZ(P));
+    }
+    // A projected capsule parallel to Y is exactly a disk, not a box.
+    if(Out.CoreCm.Num()==2&&Out.CoreCm[0]==Out.CoreCm[1])Out.CoreCm.SetNum(1);
+    Out.bNativeSimEligible=Chaos::DoCollide(Leaf->GetType(),Shape.Shape);
+    return true;
+}
+
+struct FShapeRow{
+    int32 Type=0,ImplicitType=0;FTransform WrapperLocal;FVector Min,Max;
+    bool bSimulation=false,bQuery=false,bFilterValid=false,bSimFilterValid=false;
+    uint64 BlockMask=0,OverlapMask=0;int32 Channel=0;
+    int32 NativeIndex=INDEX_NONE;TOptional<FXZShape> Projected;FString ProjectionGap;
+};
+struct FBodyRow{
+    FName Bone;int32 AssetIndex=INDEX_NONE;FTransform BodyWorld,MassWorld,MassLocal;FVector PrincipalInertia,Velocity,Omega;
+    double MassKg=0,InertiaAboutWorldYKgM2=0;bool bKinematic=false;
+    TArray<FShapeRow> Shapes;
+};
+struct FJointRow{
+    FName Name,Child,Parent;int32 AssetIndex=INDEX_NONE;FTransform NativeA,NativeB;
+    FVector AngularLimitsRad;bool bCollisionEnabled=false;
+};
+// Value-owned, exact CP27 descriptor and the current D32 policy readback.
+// Never an admission permit. PendingActivePolicy is not Allow.
+struct FXZInternalRule{
+    int32 BodyA=INDEX_NONE,BodyB=INDEX_NONE,ShapeA=INDEX_NONE,ShapeB=INDEX_NONE;
+    d32::p3::RigPairDecision Decision;
+};
+struct FXZPolicyDraft{
+    FXZOwnerDraft Descriptor;
+    d32::p3::RigD32PolicySnapshot Domain;
+    TArray<FXZInternalRule> Internal;
+    int32 InternalSuppressed=0,InternalPending=0,EnvironmentSuppressed=0,EnvironmentPending=0;
+};
+
+struct FPrepared{
+    d32::p3::State Capsule{};
+    d32::Pose CapsulePose{};
+    d32::ContactView CapsuleSupport{};
+    FString Pawn,Mesh,World,Gap;
+    int32 NativeFrame=INDEX_NONE;
+    uint64 BoundaryTick=0,BoundaryRevision=0,BoundaryEpoch=0;
+    TArray<FBodyRow> Bodies;TArray<FJointRow> Joints;
+    // Projection of measured COM/linear momentum only; no AABB-as-shape.
+    double MassKg=0;FVector COM=FVector::ZeroVector,LinearMomentumKgCmS=FVector::ZeroVector;
+    bool bCapsuleObserved=false,bMassProjectionReady=false;
+    TOptional<FXZOwnerDraft> XZDraft;FString XZGap=TEXT("XZ_NOT_CAPTURED");
+    TOptional<FXZPolicyDraft> PolicyDraft;FString PolicyGap=TEXT("XZ_POLICY_NOT_CAPTURED");
+    // No action/sole-owner native handoff or exact planar shape/pair contract
+    // exists yet. Never turn descriptor readiness into admission.
+};
+// Called inside the same read as the measured rows. No physics object or
+// solver ID allocation escapes. Unknown or partial input yields no draft.
+inline TOptional<FXZOwnerDraft> BuildXZDraft(const FPrepared& P,const UPhysicsAsset& Asset,FString& Gap){
+    auto Fail=[&](const TCHAR* Why)->TOptional<FXZOwnerDraft>{Gap=Why;return {};};
+    if(!P.bCapsuleObserved||!P.bMassProjectionReady||P.Bodies.Num()!=23||P.Joints.Num()!=22||
+       !P.Gap.IsEmpty()||P.Capsule.owner!=d32::p3::Owner::Capsule||
+       !d32::p3::canTransition(P.Capsule,P.Capsule.stamp,true,45)||
+       P.Capsule.stamp.epoch!=P.BoundaryEpoch||P.Capsule.stamp.tick!=P.BoundaryTick||
+       P.Capsule.stamp.revision!=P.BoundaryRevision||P.NativeFrame<0||
+       P.Pawn.IsEmpty()||P.Mesh.IsEmpty()||P.World.IsEmpty())
+        return Fail(TEXT("XZ_CAPTURE_IDENTITY_OR_ROSTER"));
+    FXZOwnerDraft D;D.Stamp=P.Capsule.stamp;D.Capsule=P.Capsule.capsule;
+    D.Pawn=P.Pawn;D.Mesh=P.Mesh;D.World=P.World;D.NativeFrame=P.NativeFrame;
+    D.MassKg=P.MassKg;D.CenterCm=XZ(P.COM);D.LinearMomentumKgCmS=XZ(P.LinearMomentumKgCmS);
+    TSet<int32> BodyIDs;TSet<FName> BoneIDs;
+    for(const auto& B:P.Bodies){
+        if(B.AssetIndex<0||B.AssetIndex>=23||BodyIDs.Contains(B.AssetIndex)||BoneIDs.Contains(B.Bone)||
+           Asset.FindBodyIndex(B.Bone)!=B.AssetIndex||!Rigid(B.BodyWorld)||!Rigid(B.MassWorld)||
+           !Rigid(B.MassLocal)||B.Shapes.IsEmpty()||B.Shapes.Num()>8)
+            return Fail(TEXT("XZ_BODY_IDENTITY_OR_FRAME"));
+        BodyIDs.Add(B.AssetIndex);BoneIDs.Add(B.Bone);
+        FXZBody R;R.Bone=B.Bone;R.AssetIndex=B.AssetIndex;R.BodyWorld=B.BodyWorld;
+        R.MassWorld=B.MassWorld;R.MassLocal=B.MassLocal;R.CenterCm=XZ(B.MassWorld.GetTranslation());
+        R.VelocityCmS=XZ(B.Velocity);R.MassKg=B.MassKg;R.InertiaKgM2=B.InertiaAboutWorldYKgM2;
+        // X/Z positive planar rotation takes +X toward +Z: physical -Y.
+        R.OmegaRadS=-B.Omega.Y;R.bKinematicAtCapture=B.bKinematic;
+        TSet<int32> ShapeIDs;
+        for(const auto& S:B.Shapes){
+            if(!S.Projected.IsSet()){
+                Gap=FString::Printf(TEXT("XZ_BODY_%s_SHAPE_%d:%s"),*B.Bone.ToString(),S.NativeIndex,*S.ProjectionGap);
+                return {};
+            }
+            const auto& X=S.Projected.GetValue();
+            if(X.NativeIndex!=S.NativeIndex||ShapeIDs.Contains(X.NativeIndex))
+                return Fail(TEXT("XZ_DUPLICATE_NATIVE_SHAPE_ID"));
+            ShapeIDs.Add(X.NativeIndex);R.Shapes.Add(X);
+        }
+        R.Shapes.Sort([](const FXZShape& A,const FXZShape& B){return A.NativeIndex<B.NativeIndex;});
+        D.Bodies.Add(MoveTemp(R));
+    }
+    D.Bodies.Sort([](const FXZBody& A,const FXZBody& B){return A.AssetIndex<B.AssetIndex;});
+    auto Find=[&](FName Name)->const FXZBody*{
+        return D.Bodies.FindByPredicate([&](const FXZBody& B){return B.Bone==Name;});
+    };
+    TSet<int32> JointIDs;TSet<FName> JointNames;
+    for(const auto& J:P.Joints){
+        const auto* A=Find(J.Child);const auto* B=Find(J.Parent);
+        if(!A||!B||A==B||J.AssetIndex<0||J.AssetIndex>=22||JointIDs.Contains(J.AssetIndex)||
+           JointNames.Contains(J.Name)||Asset.FindConstraintIndex(J.Name)!=J.AssetIndex||
+           !Rigid(J.NativeA)||!Rigid(J.NativeB)||!Finite(J.AngularLimitsRad))
+            return Fail(TEXT("XZ_JOINT_IDENTITY_OR_FRAME"));
+        JointIDs.Add(J.AssetIndex);JointNames.Add(J.Name);
+        FXZJoint R;R.Name=J.Name;R.Child=J.Child;R.Parent=J.Parent;R.AssetIndex=J.AssetIndex;
+        R.NativeA=J.NativeA;R.NativeB=J.NativeB;
+        // Exactly the order used by FChaosEngineInterface::GetGlobalPose.
+        R.WorldA=J.NativeA*A->BodyWorld;R.WorldB=J.NativeB*B->BodyWorld;
+        if(!Rigid(R.WorldA)||!Rigid(R.WorldB))return Fail(TEXT("XZ_JOINT_WORLD_FRAME"));
+        const FVector DA=R.WorldA.GetTranslation()-A->MassWorld.GetTranslation();
+        const FVector DB=R.WorldB.GetTranslation()-B->MassWorld.GetTranslation();
+        if(!Finite(DA)||!Finite(DB))return Fail(TEXT("XZ_JOINT_ANCHOR"));
+        R.LocalAnchorA=XZ(DA);R.LocalAnchorB=XZ(DB);
+        R.RawAngularLimitsRad=J.AngularLimitsRad;R.bNativeCollisionEnabled=J.bCollisionEnabled;
+        // No reduction of twist/swing limits into a guessed planar hinge.
+        D.Joints.Add(MoveTemp(R));
+    }
+    D.Joints.Sort([](const FXZJoint& A,const FXZJoint& B){return A.AssetIndex<B.AssetIndex;});
+    for(int32 I=0;I<D.Bodies.Num();++I)for(int32 J=I+1;J<D.Bodies.Num();++J){
+        const auto& A=D.Bodies[I];const auto& B=D.Bodies[J];
+        const bool bAsset=Asset.IsCollisionEnabled(A.AssetIndex,B.AssetIndex);
+        bool bJoint=true;int32 Matches=0;
+        for(const auto& Link:D.Joints)
+            if((Link.Child==A.Bone&&Link.Parent==B.Bone)||(Link.Child==B.Bone&&Link.Parent==A.Bone)){
+                ++Matches;bJoint&=Link.bNativeCollisionEnabled;
+            }
+        if(Matches>1)return Fail(TEXT("XZ_AMBIGUOUS_NATIVE_JOINT_PAIR"));
+        for(const auto& SA:A.Shapes)for(const auto& SB:B.Shapes){
+            if(!SA.Filter.IsValid()||!SB.Filter.IsValid()||!SA.Filter.IsSimValid()||!SB.Filter.IsSimValid())
+                return Fail(TEXT("XZ_UNKNOWN_PAIR_FILTER"));
+            FXZPair Pair;Pair.BodyA=A.AssetIndex;Pair.BodyB=B.AssetIndex;
+            Pair.ShapeA=SA.NativeIndex;Pair.ShapeB=SB.NativeIndex;
+            Pair.bAssetAllows=bAsset;Pair.bNativeJointAllows=bJoint;
+            Pair.bNativeShapeEligible=SA.bNativeSimEligible&&SB.bNativeSimEligible;
+            Pair.NativeNarrow=SA.Filter.NarrowFilter(SB.Filter);
+            using E=Chaos::Filter::ENarrowFilterResult;
+            if(Pair.NativeNarrow!=E::None&&Pair.NativeNarrow!=E::Block)
+                return Fail(TEXT("XZ_UNKNOWN_NATIVE_NARROW_RESULT"));
+            D.Pairs.Add(Pair);
+        }
+    }
+    // A verified policy for the prospective dynamic rig is still missing.
+    // The owner must bind effective native pair suppression and material /
+    // planar joint semantics to this exact stamp before D32 may consume it.
+    Gap=TEXT("XZ_EFFECTIVE_ACTIVE_PAIR_MATERIAL_AND_PLANAR_JOINT_POLICY_UNRESOLVED");
+    return MoveTemp(D);
+}
+
+inline TOptional<FXZPolicyDraft> ReadActivePolicy(const FPrepared& P,const d32::World& Solver,FString& Gap){
+    auto Fail=[&](const TCHAR* Why)->TOptional<FXZPolicyDraft>{Gap=Why;return {};};
+    if(!P.XZDraft.IsSet()) {Gap=P.XZGap;return {};}
+    const auto& D=P.XZDraft.GetValue();
+    if(D.Stamp!=P.Capsule.stamp||D.Capsule!=P.Capsule.capsule||
+       D.Pawn!=P.Pawn||D.Mesh!=P.Mesh||D.World!=P.World||D.NativeFrame!=P.NativeFrame||
+       D.Bodies.Num()!=23||D.Joints.Num()!=22)
+        return Fail(TEXT("XZ_POLICY_DESCRIPTOR_BINDING"));
+    auto Readback=d32::p3::RigPolicyBoundary::read(Solver,P.Capsule);
+    if(!Readback)return Fail(TEXT("XZ_POLICY_D32_BOUNDARY_OR_RECORD_CLOSURE"));
+    FXZPolicyDraft Result;Result.Descriptor=D;Result.Domain=MoveTemp(*Readback);
+    using namespace d32::p3;
+    auto Shape=[&](int32 BodyID,int32 ShapeID)->const FXZShape*{
+        if(!D.Bodies.IsValidIndex(BodyID)||D.Bodies[BodyID].AssetIndex!=BodyID)return nullptr;
+        return D.Bodies[BodyID].Shapes.FindByPredicate([&](const FXZShape& S){return S.NativeIndex==ShapeID;});
+    };
+    // CP27 produces lexicographically ordered complete cross-body pairs.
+    // Revisit exactly that sequence; no missing, reordered or duplicate pair.
+    int32 At=0;
+    for(int32 I=0;I<D.Bodies.Num();++I)for(int32 J=I+1;J<D.Bodies.Num();++J){
+        const auto& A=D.Bodies[I];const auto& B=D.Bodies[J];
+        if(A.AssetIndex!=I||B.AssetIndex!=J||A.Shapes.IsEmpty()||B.Shapes.IsEmpty())
+            return Fail(TEXT("XZ_POLICY_BODY_ROSTER"));
+        for(const auto& SA:A.Shapes)for(const auto& SB:B.Shapes){
+            if(!D.Pairs.IsValidIndex(At))return Fail(TEXT("XZ_POLICY_PAIR_MISSING"));
+            const auto& Pair=D.Pairs[At++];
+            if(Pair.BodyA!=I||Pair.BodyB!=J||Pair.ShapeA!=SA.NativeIndex||Pair.ShapeB!=SB.NativeIndex||
+               Shape(I,Pair.ShapeA)!=&SA||Shape(J,Pair.ShapeB)!=&SB)
+                return Fail(TEXT("XZ_POLICY_PAIR_IDENTITY"));
+            if(!SA.Filter.IsValid()||!SB.Filter.IsValid()||!SA.Filter.IsSimValid()||!SB.Filter.IsSimValid())
+                return Fail(TEXT("XZ_POLICY_UNKNOWN_FILTER"));
+            using E=Chaos::Filter::ENarrowFilterResult;
+            const auto Narrow=SA.Filter.NarrowFilter(SB.Filter);
+            if((Narrow!=E::None&&Narrow!=E::Block)||Narrow!=Pair.NativeNarrow||
+               Pair.bNativeShapeEligible!=(SA.bNativeSimEligible&&SB.bNativeSimEligible))
+                return Fail(TEXT("XZ_POLICY_SHAPE_RULE_DRIFT"));
+            // These asset/joint rules came from the single original native
+            // scene capture, not a received packet or guessed material.
+            FXZInternalRule Row;Row.BodyA=I;Row.BodyB=J;Row.ShapeA=SA.NativeIndex;Row.ShapeB=SB.NativeIndex;
+            Row.Decision=originalRigRule(Pair.bAssetAllows,Pair.bNativeJointAllows,Narrow==E::Block,
+                                         Pair.bNativeShapeEligible,SA.bProbe||SB.bProbe);
+            if(Row.Decision.rule==RigPairRule::RequireSuppression)++Result.InternalSuppressed;
+            else ++Result.InternalPending;
+            Result.Internal.Add(Row);
+        }
+    }
+    if(At!=D.Pairs.Num())return Fail(TEXT("XZ_POLICY_EXTRA_PAIR"));
+    // Each environment record has a rule for every prospective rig shape:
+    // zero mask + group zero forbids any category, otherwise pending mapping.
+    // The old capsule is not an environment target after handoff.
+    for(const auto& B:Result.Domain.bodies){
+        if(B.key==D.Capsule)continue;
+        if(B.everyProspectiveRigShape.rule==RigPairRule::RequireSuppression)++Result.EnvironmentSuppressed;
+        else ++Result.EnvironmentPending;
+    }
+    // Readback of existing D32 materials/joint suppression is authoritative
+    // for the existing bodies only. No material assignment or hinge limits
+    // are derivable for a new rig from those values.
+    Gap=TEXT("XZ_POLICY_ACTIVE_MAPPING_MATERIAL_JOINT_LIMITS_AND_EFFECTIVE_PAIR_RECEIPT_REQUIRED");
+    return MoveTemp(Result);
+}
+
+struct FSlot{
+    FName Bone;FBodyInstance* Instance=nullptr;FPhysicsActorHandle Handle=nullptr;int32 AssetIndex=INDEX_NONE;
+};
+inline USkeletalMeshComponent* OriginalMesh(APawn& Pawn){
+    TArray<USkeletalMeshComponent*> Meshes;Pawn.GetComponents(Meshes);
+    if(Meshes.Num()<1||Meshes.Num()>2)return nullptr;
+    USkeletalMeshComponent* Original=nullptr;
+    for(auto* M:Meshes){
+        if(!IsValid(M)||M->GetOwner()!=&Pawn||M->GetWorld()!=Pawn.GetWorld()||
+            Path(M->GetClass())!=TEXT("/Script/Engine.SkeletalMeshComponent"))return nullptr;
+        if(M->GetFName()==FName(TEXT("SkeletalMesh"))){
+            if(Original||Path(M)!=Path(&Pawn)+TEXT(".SkeletalMesh")||
+                Path(M->GetSkeletalMeshAsset())!=MeshPath||Path(M->GetPhysicsAsset())!=AssetPath||
+                Path(M->GetSkeletalMeshAsset()->GetSkeleton())!=SkeletonPath||
+                !M->GetAnimInstance()||Path(M->GetAnimInstance()->GetClass())!=AnimPath)return nullptr;
+            const UObject* A=M;bool bTemplate=false;
+            for(int32 I=0;I<8&&IsValid(A);++I){
+                if(Path(A)==TemplatePath){bTemplate=true;break;}
+                const auto* Next=A->GetArchetype();if(Next==A)break;A=Next;
+            }
+            if(!bTemplate)return nullptr;
+            Original=M;
+        }else{
+            // The one known accessory can be observed but NOT certified
+            // physically independent or included in the original mass.
+            const FString Prefix=TEXT("SkeletalMeshComponent_"),Name=M->GetName();
+            const FString Suffix=Name.StartsWith(Prefix,ESearchCase::CaseSensitive)?Name.RightChop(Prefix.Len()):FString();
+            bool bNumeric=!Suffix.IsEmpty()&&Suffix.Len()<=10;
+            for(TCHAR Ch:Suffix)bNumeric&=Ch>=TEXT('0')&&Ch<=TEXT('9');
+            auto* SM=M->GetSkeletalMeshAsset();
+            if(!bNumeric||!IsValid(SM)||Path(SM)!=TEXT("/AST_InventorySystem/Acces/SKM_Backpack.SKM_Backpack")||
+               !IsValid(SM->GetSkeleton())||SM->GetSkeleton()->GetFName()!=FName(TEXT("SKM_Backpack_Skeleton"))||
+               !IsValid(SM->GetPhysicsAsset())||SM->GetPhysicsAsset()->GetFName()!=FName(TEXT("SKM_Backpack_PhysicsAsset"))||
+               M->GetPhysicsAsset()!=SM->GetPhysicsAsset()||
+               !M->GetAnimInstance()||Path(M->GetAnimInstance()->GetClass())!=TEXT("/AST_InventorySystem/Acces/BackpackABP.BackpackABP_C"))return nullptr;
+        }
+    }
+    return Original;
+}
+inline FPrepared Prepare(APawn& Pawn,d32::World& Solver,d32::Key Capsule,uint64 Player,uint64 Generation,
+                         float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame){
+    FPrepared Out;Out.Pawn=Path(&Pawn);Out.World=Path(Pawn.GetWorld());Out.NativeFrame=NativeFrame;
+    Out.BoundaryTick=Tick;Out.BoundaryRevision=Revision;Out.BoundaryEpoch=Capsule.epoch;
+    auto Stop=[&](const TCHAR* Why){Out.Gap=Why;Out.XZDraft.Reset();Out.XZGap=Why;Out.PolicyDraft.Reset();Out.PolicyGap=Why;return MoveTemp(Out);};
+    if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
+       Pawn.GetNetMode()!=NM_Standalone||Path(Pawn.GetClass())!=PawnClass||
+       !Pawn.GetController()||Pawn.GetController()->GetPawn()!=&Pawn||
+       !Pawn.HasActorBegunPlay()||!Pawn.IsActorInitialized()||Pawn.IsActorBeingDestroyed()||
+       !Solver.healthy()||Solver.tick()!=Tick||!Tick||Solver.rev()!=Revision||
+       !Solver.valid(Capsule))return Stop(TEXT("AUTHORITY_OR_BOUNDARY_IDENTITY"));
+    const auto NativeCapsule=Solver.nativeBody(Capsule);
+    if(!b2Body_IsValid(NativeCapsule)||!Solver.bindingValid(Capsule)||
+       b2Body_GetType(NativeCapsule)!=b2_dynamicBody||!b2Body_GetMotionLocks(NativeCapsule).angularZ)
+        return Stop(TEXT("ACTUAL_SOLVER_CAPSULE_BINDING"));
+    TArray<UCapsuleComponent*> Caps;Pawn.GetComponents(Caps);
+    if(Caps.Num()!=1||!IsValid(Caps[0])||Caps[0]->GetOwner()!=&Pawn||Caps[0]->IsSimulatingPhysics()||
+       !FMath::IsNearlyEqual(Caps[0]->GetScaledCapsuleRadius(),Radius,.01f)||
+       !FMath::IsNearlyEqual(Caps[0]->GetScaledCapsuleHalfHeight(),Half,.01f))
+        return Stop(TEXT("ORIGINAL_CAPSULE_IDENTITY_OR_SHAPE"));
+    Out.Capsule={{Capsule.epoch,Tick,Revision,Player,Generation,0},d32::p3::Owner::Capsule,
+        Capsule,{},{},Solver.highWater(),Radius,Half,b2Body_GetMass(NativeCapsule)};
+    Out.CapsulePose=Solver.pose(Capsule);Out.CapsuleSupport=Solver.ground(Capsule);
+    if(!d32::p3::canTransition(Out.Capsule,Out.Capsule.stamp,true,45)||
+       !d32::p3::validPose(Out.CapsulePose))return Stop(TEXT("CAPSULE_STATE_OR_PLAN_ID_SPACE"));
+    Out.bCapsuleObserved=true;
+    auto* Mesh=OriginalMesh(Pawn);
+    if(!Mesh||!Mesh->IsRegistered()||!Mesh->HasBegunPlay()||!Mesh->HasValidPhysicsState())
+        return Stop(TEXT("ORIGINAL_MESH_IDENTITY_OR_PHYSICS_STATE"));
+    Out.Mesh=Path(Mesh);auto* Asset=Mesh->GetPhysicsAsset();
+    if(!Asset||Asset->SkeletalBodySetups.Num()!=23||Asset->ConstraintSetup.Num()!=22)
+        return Stop(TEXT("ORIGINAL_ASSET_ROSTER"));
+    TArray<FSlot> Slots;TSet<int32> BodyIndices;TSet<FPhysicsActorHandle> Handles;
+    // Resolve instances/GC-sensitive setup pointers outside scene read.
+    for(const TCHAR* Bone:Bones){
+        const FName Key(Bone);const int32 Index=Asset->FindBodyIndex(Key);
+        if(Index<0||Index>=23||BodyIndices.Contains(Index)||Mesh->GetBoneIndex(Key)<0)
+            return Stop(TEXT("BODY_BONE_ROSTER"));
+        USkeletalBodySetup* Setup=Asset->SkeletalBodySetups[Index];
+        auto* BI=Mesh->GetBodyInstance(Key,false);
+        if(!IsValid(Setup)||Setup->GetFName()!=FName(ExpectedRigSetup(Key))||!BI||
+           BI->OwnerComponent.Get()!=Mesh||BI->WeldParent||Mesh->GetBodyInstance(Key,true)!=BI||
+           BI->GetBodySetup()!=Setup||!BI->GetPhysicsActor()||Handles.Contains(BI->GetPhysicsActor()))
+            return Stop(TEXT("MISSING_OR_ALIASED_ORIGINAL_BODY"));
+        const auto H=BI->GetPhysicsActor();Slots.Add({Key,BI,H,Index});Handles.Add(H);BodyIndices.Add(Index);
+    }
+    auto* Scene=Pawn.GetWorld()->GetPhysicsScene();
+    auto* NativeSolver=Scene?Scene->GetSolver():nullptr;
+    if(!Scene||!NativeSolver)return Stop(TEXT("NATIVE_SCENE_UNAVAILABLE"));
+    TArray<FConstraintInstance*> Joints;TSet<int32> JointIndices;
+    for(const auto& K:RigJoints){
+        const int32 Index=Asset->FindConstraintIndex(FName(K.Name));
+        if(Index<0||Index>=22||JointIndices.Contains(Index)||!IsValid(Asset->ConstraintSetup[Index])||
+           Asset->ConstraintSetup[Index]->GetFName()!=FName(K.Template))
+            return Stop(TEXT("ORIGINAL_JOINT_TEMPLATE_ROSTER"));
+        auto* J=Mesh->GetConstraintInstanceByIndex(uint32(Index));
+        if(!J||J->JointName!=FName(K.Name)||J->ConstraintBone1!=FName(K.Child)||J->ConstraintBone2!=FName(K.Parent))
+            return Stop(TEXT("ORIGINAL_JOINT_INSTANCE_ROSTER"));
+        const auto* Legacy=J->GetPhysicsScene();
+        if(Legacy&&Legacy!=Scene)return Stop(TEXT("JOINT_SCENE_MISMATCH"));
+        Joints.Add(J);JointIndices.Add(Index);
+    }
+    auto SlotFor=[&](FName Bone)->const FSlot*{
+        return Slots.FindByPredicate([&](const FSlot& S){return S.Bone==Bone;});
+    };
+    // Single GT external-scene read at the existing common boundary. This
+    // is not a Chaos completed solver step or proof of CP13 actuation.
+    const bool bRead=FPhysicsCommand::ExecuteRead(Scene,[&](){
+        for(const auto& S:Slots){
+            auto H=S.Handle;
+            if(S.Instance->GetPhysicsActor()!=H||!FPhysicsInterface::IsValid(H)||
+               H->GetSolverBase()!=NativeSolver||H->GetMarkedDeleted()){
+                Out.Gap=TEXT("ACTUAL_BODY_HANDLE_OR_SCENE");return;
+            }
+            FBodyRow R;R.Bone=S.Bone;R.AssetIndex=S.AssetIndex;
+            R.MassKg=FPhysicsInterface::GetMass_AssumesLocked(H);
+            R.PrincipalInertia=FPhysicsInterface::GetLocalInertiaTensor_AssumesLocked(H);
+            R.BodyWorld=FPhysicsInterface::GetGlobalPose_AssumesLocked(H);
+            R.MassWorld=FPhysicsInterface::GetComTransform_AssumesLocked(H);
+            R.MassLocal=FPhysicsInterface::GetComTransformLocal_AssumesLocked(H);
+            R.Velocity=FPhysicsInterface::GetLinearVelocity_AssumesLocked(H);
+            R.Omega=FPhysicsInterface::GetAngularVelocity_AssumesLocked(H);
+            R.bKinematic=FPhysicsInterface::IsKinematic_AssumesLocked(H);
+            if(!FMath::IsFinite(R.MassKg)||R.MassKg<=0||!Finite(R.PrincipalInertia)||
+               R.PrincipalInertia.X<=0||R.PrincipalInertia.Y<=0||R.PrincipalInertia.Z<=0||
+               !ValidTransform(R.BodyWorld)||!ValidTransform(R.MassWorld)||!ValidTransform(R.MassLocal)||
+               !Finite(R.Velocity)||!Finite(R.Omega)){
+                Out.Gap=TEXT("INVALID_ACTUAL_MASS_POSE_OR_VELOCITY");return;
+            }
+            // Actual principal tensor rotated onto world Y; kg cm2 -> kg m2.
+            const FVector Axis=R.MassWorld.GetRotation().UnrotateVector(FVector(0,1,0));
+            R.InertiaAboutWorldYKgM2=.0001*(R.PrincipalInertia.X*Axis.X*Axis.X+
+                R.PrincipalInertia.Y*Axis.Y*Axis.Y+R.PrincipalInertia.Z*Axis.Z*Axis.Z);
+            if(!FMath::IsFinite(R.InertiaAboutWorldYKgM2)||R.InertiaAboutWorldYKgM2<=0){
+                Out.Gap=TEXT("INVALID_PROJECTED_INERTIA");return;
+            }
+            TArray<FPhysicsShapeHandle> Shapes;const int32 Count=S.Instance->GetAllShapes_AssumesLocked(Shapes);
+            if(Count!=Shapes.Num()||Count<1||Count>8){Out.Gap=TEXT("SHAPE_COUNT_OR_ABSENT");return;}
+            for(const auto& Shape:Shapes){
+                if(!Shape.IsValid()||Shape.ActorRef!=H||S.Instance->GetOriginalBodyInstance(Shape)!=S.Instance){
+                    Out.Gap=TEXT("ACTUAL_SHAPE_OWNER_UNPROVEN");return;
+                }
+                FShapeRow G;G.Type=int32(FPhysicsInterface::GetShapeType(Shape));
+                G.WrapperLocal=FPhysicsInterface::GetLocalTransform(Shape);
+                const auto& Geometry=Shape.GetGeometry();G.ImplicitType=int32(Geometry.GetType());
+                if(!Geometry.HasBoundingBox()||!ValidTransform(G.WrapperLocal)){Out.Gap=TEXT("SHAPE_GEOMETRY_UNAVAILABLE");return;}
+                const auto Box=Geometry.BoundingBox();G.Min=FVector(Box.Min());G.Max=FVector(Box.Max());
+                if(!Finite(G.Min)||!Finite(G.Max)||G.Min.X>G.Max.X||G.Min.Y>G.Max.Y||G.Min.Z>G.Max.Z){
+                    Out.Gap=TEXT("INVALID_ACTUAL_SHAPE_BOUNDS");return;
+                }
+                const auto Combined=FPhysicsInterface::GetCombinedShapeFilterData(Shape);
+                const auto& Filter=Combined.GetShapeFilterData();
+                G.bFilterValid=Filter.IsValid();G.bSimFilterValid=Filter.IsSimValid();
+                G.Channel=int32(Filter.GetCollisionChannelIndex());G.BlockMask=Filter.GetBlockChannels();G.OverlapMask=Filter.GetOverlapChannels();
+                G.bSimulation=FPhysicsInterface::IsSimulationShape(Shape);G.bQuery=FPhysicsInterface::IsQueryShape(Shape);
+                // Retain original diagnostic rows even if the new candidate
+                // is refused. Exact shape access only inside this scene read.
+                G.NativeIndex=Shape.Shape->GetShapeIndex();FXZShape X;
+                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,X,G.ProjectionGap))
+                    G.Projected=MoveTemp(X);
+                R.Shapes.Add(MoveTemp(G));
+            }
+            Out.Bodies.Add(MoveTemp(R));
+        }
+        for(const auto& R:Out.Bodies){
+            Out.MassKg+=R.MassKg;Out.COM+=R.MassWorld.GetTranslation()*R.MassKg;
+            Out.LinearMomentumKgCmS+=R.Velocity*R.MassKg;
+        }
+        if(!FMath::IsFinite(Out.MassKg)||Out.MassKg<=0||!Finite(Out.COM)||!Finite(Out.LinearMomentumKgCmS)){
+            Out.Gap=TEXT("INVALID_PROJECTED_AGGREGATE");return;
+        }
+        Out.COM/=Out.MassKg;Out.bMassProjectionReady=true;
+        for(auto* J:Joints){
+            const auto* A=SlotFor(J->ConstraintBone1);const auto* B=SlotFor(J->ConstraintBone2);
+            const auto& H=J->ConstraintHandle;
+            if(!A||!B||A==B||!H.IsValid()||!H.Constraint->IsType(Chaos::EConstraintType::JointConstraintType)){
+                Out.Gap=TEXT("ACTUAL_JOINT_HANDLE_OR_ENDPOINT");return;
+            }
+            auto* Native=static_cast<Chaos::FJointConstraint*>(H.Constraint);
+            auto* Proxy=Native->GetProxy();
+            if(!Proxy||Proxy->GetType()!=EPhysicsProxyType::JointConstraintType||
+               Proxy->GetSolverBase()!=NativeSolver||Proxy->GetMarkedDeleted()||
+               FPhysicsUserData_Chaos::Get<FConstraintInstanceBase>(Native->GetUserData())!=static_cast<FConstraintInstanceBase*>(J)){
+                Out.Gap=TEXT("ACTUAL_JOINT_PROXY_IDENTITY");return;
+            }
+            const auto& Objects=Native->GetPhysicsBodies();const auto& Proxies=Native->GetParticleProxies();
+            if(A->Instance->GetPhysicsActor()!=A->Handle||B->Instance->GetPhysicsActor()!=B->Handle||
+               !A->Handle->GetPhysicsObject()||!B->Handle->GetPhysicsObject()||
+               Objects[0]!=A->Handle->GetPhysicsObject()||Objects[1]!=B->Handle->GetPhysicsObject()||
+               Proxies[0]!=A->Handle||Proxies[1]!=B->Handle||Native->GetOutputData().bIsBroken){
+                Out.Gap=TEXT("ACTUAL_JOINT_ORDERED_ENDPOINT_OR_BROKEN");return;
+            }
+            FJointRow R;R.Name=J->JointName;R.Child=J->ConstraintBone1;R.Parent=J->ConstraintBone2;R.AssetIndex=Asset->FindConstraintIndex(J->JointName);
+            R.NativeA=FPhysicsInterface::GetLocalPose(H,EConstraintFrame::Frame1);
+            R.NativeB=FPhysicsInterface::GetLocalPose(H,EConstraintFrame::Frame2);
+            const auto& Settings=Native->GetJointSettings();
+            R.AngularLimitsRad=FVector(Settings.AngularLimits);R.bCollisionEnabled=Settings.bCollisionEnabled;
+            if(!ValidTransform(R.NativeA)||!ValidTransform(R.NativeB)||!Finite(R.AngularLimitsRad)){
+                Out.Gap=TEXT("INVALID_ACTUAL_JOINT_FRAME_OR_LIMIT");return;
+            }
+            Out.Joints.Add(MoveTemp(R));
+        }
+        Out.XZDraft=BuildXZDraft(Out,*Asset,Out.XZGap);
+    });
+    if(!bRead)return Stop(TEXT("SCENE_READ_FAILED"));
+    if(Solver.tick()!=Tick||Solver.rev()!=Revision||!Solver.bindingValid(Capsule))
+        return Stop(TEXT("COMMON_BOUNDARY_DRIFT"));
+    // Same completed common D32 boundary, after the Chaos read and drift gate.
+    Out.PolicyDraft=ReadActivePolicy(Out,Solver,Out.PolicyGap);
+    if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+    return Out;
+}
+inline void Emit(const FPrepared& P){
+    const auto Frame=(unsigned long long)P.BoundaryTick;
+    const auto Rev=(unsigned long long)P.BoundaryRevision;
+    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02 native_frame=%d app_frame=%llu epoch=%llu revision=%llu pawn=%s mesh=%s world=%s capsule_observed=%d bodies=%d joints=%d source=GT_EXTERNAL_NOT_SOLVER_STEP owner_changed=0 admission=0 gap=%s"),
+        P.NativeFrame,Frame,(unsigned long long)P.BoundaryEpoch,Rev,*P.Pawn,*P.Mesh,*P.World,int32(P.bCapsuleObserved),P.Bodies.Num(),P.Joints.Num(),*P.Gap);
+    const auto* Policy=P.PolicyDraft.IsSet()?&P.PolicyDraft.GetValue():nullptr;
+    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_POLICY15 app_frame=%llu revision=%llu draft=%d internal_suppress=%d internal_pending=%d env_suppress=%d env_pending=%d admission=0 gap=%s"),
+        Frame,Rev,int32(Policy!=nullptr),Policy?Policy->InternalSuppressed:0,Policy?Policy->InternalPending:0,
+        Policy?Policy->EnvironmentSuppressed:0,Policy?Policy->EnvironmentPending:0,*P.PolicyGap);
+    if(P.bCapsuleObserved)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_CAP native_frame=%d app_frame=%llu key=%llu mass_kg=%.9g x_cm=%.9g z_cm=%.9g vx_cm_s=%.9g vz_cm_s=%.9g support=%llu normal_impulse_ns=%.9g"),
+        P.NativeFrame,Frame,(unsigned long long)P.Capsule.capsule.id,P.Capsule.mass,P.CapsulePose.p.x,P.CapsulePose.p.z,
+        P.CapsulePose.v.x,P.CapsulePose.v.z,(unsigned long long)P.CapsuleSupport.support.id,P.CapsuleSupport.normalImpulse);
+    for(const auto& B:P.Bodies){
+        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_BODY native_frame=%d app_frame=%llu bone=%s mass_kg=%.9g inertia_y_kgm2=%.9g kinematic=%d body_world=%s mass_world=%s mass_local=%s v_cm_s=%s omega_rad_s=%s inertia_principal_kgcm2=%s shapes=%d"),
+            P.NativeFrame,Frame,*B.Bone.ToString(),B.MassKg,B.InertiaAboutWorldYKgM2,int32(B.bKinematic),*B.BodyWorld.ToString(),*B.MassWorld.ToString(),
+            *B.MassLocal.ToString(),*B.Velocity.ToString(),*B.Omega.ToString(),*B.PrincipalInertia.ToString(),B.Shapes.Num());
+        for(int32 I=0;I<B.Shapes.Num();++I){const auto& G=B.Shapes[I];
+            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_SHAPE native_frame=%d app_frame=%llu bone=%s index=%d type=%d implicit=%d wrapper=%s raw_min=%s raw_max=%s simulation=%d query=%d filter_valid=%d sim_filter_valid=%d channel=%d block=%016llx overlap=%016llx"),
+                P.NativeFrame,Frame,*B.Bone.ToString(),I,G.Type,G.ImplicitType,*G.WrapperLocal.ToString(),*G.Min.ToString(),*G.Max.ToString(),
+                int32(G.bSimulation),int32(G.bQuery),int32(G.bFilterValid),int32(G.bSimFilterValid),G.Channel,(unsigned long long)G.BlockMask,(unsigned long long)G.OverlapMask);}
+    }
+    for(const auto& J:P.Joints)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_JOINT native_frame=%d app_frame=%llu joint=%s child=%s parent=%s native_a=%s native_b=%s limits_raw_rad=%s collision=%d"),
+        P.NativeFrame,Frame,*J.Name.ToString(),*J.Child.ToString(),*J.Parent.ToString(),*J.NativeA.ToString(),*J.NativeB.ToString(),*J.AngularLimitsRad.ToString(),int32(J.bCollisionEnabled));
+    if(P.bMassProjectionReady)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_PREP02_MASS native_frame=%d app_frame=%llu mass_kg=%.9g com_cm=%s momentum_kgcm_s=%s scope=MEASURED_ORIGINAL_ONLY"),
+        P.NativeFrame,Frame,P.MassKg,*P.COM.ToString(),*P.LinearMomentumKgCmS.ToString());
+}
+}

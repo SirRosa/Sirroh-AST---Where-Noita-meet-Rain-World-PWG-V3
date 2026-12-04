@@ -1,0 +1,85 @@
+{
+  "status": "SOURCE_APPLY_REVERSE_PASS",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "patchSHA256": "b7f54530184bfa1a63d49878fd8d2fdaafeb5b8b3fc5372baa6c1cd0a1723b5e",
+  "patchBlob": "c61f852d5fcde30b1bed224b44774ad6222a5b82",
+  "patchBytes": 18417,
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "beforeSHA256": "09106c75327b27ee5dfec1f0e3233e0464f38818dcadadc14ab298d8b7902196",
+      "beforeBlob": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+      "afterSHA256": "b6ff7f9f6293d3d2be34728d70e5c1f1ec8f8f53c1fb9b96d2b2425ef7894617",
+      "afterBlob": "44da7d468e1b648871204b83e54c9163fcb0887d",
+      "bytes": 32276
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h",
+      "beforeSHA256": "063c14edf10bd7a5f2a7c62d76af3261cef43414028ea7070541cae964204b41",
+      "beforeBlob": "4e54e33c2adcb42c82fa3b6e45a2be2d5f6e697c",
+      "afterSHA256": "52f68d03ed7ee8ecc520a08453c8b7901e57c422e240d28ea574243afb3cec04",
+      "afterBlob": "36bfda5af0754f632173000ac3e16b1c686af77a",
+      "bytes": 42473
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h",
+      "beforeSHA256": null,
+      "beforeBlob": null,
+      "afterSHA256": "8c766943e1c764833a5491891bc83437221e3c863f4b0ac5e51d199c4770aac5",
+      "afterBlob": "a757fb82626182659569bd942dd5150fbf74bb91",
+      "bytes": 7762
+    }
+  ],
+  "box2dHeaders": {
+    "box2d.h": {
+      "sha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28",
+      "lines": {
+        "b2Shape_GetFilter": [
+          788
+        ],
+        "b2Shape_GetSurfaceMaterial": [
+          785
+        ],
+        "b2Joint_GetCollideConnected": [
+          1002
+        ],
+        "b2Body_GetShapeCount": [
+          649
+        ],
+        "b2World_GetCounters": [
+          240
+        ]
+      }
+    },
+    "types.h": {
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "lines": {
+        "Non-zero group filtering always": [
+          346
+        ],
+        "wins against the mask bits": [
+          347
+        ],
+        "int bodyCount": [
+          587
+        ],
+        "int shapeCount": [
+          588
+        ],
+        "int jointCount": [
+          590
+        ],
+        "typedef struct b2SurfaceMaterial": [
+          401
+        ]
+      }
+    }
+  },
+  "stagedSourceAudit": {
+    "files": 83,
+    "callbackOrFilterMutationHits": [],
+    "scope": "pinned CP21 AST_PWGv3 only; not a native callback proof"
+  },
+  "unresolved": "authoritative prospective rig filter mapping, runtime ignore/modifier rules, material and planar joint semantics; no admission"
+}
