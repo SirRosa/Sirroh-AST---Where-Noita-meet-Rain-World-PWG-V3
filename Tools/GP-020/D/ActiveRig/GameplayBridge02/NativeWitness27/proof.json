@@ -1,0 +1,36 @@
+{
+  "status": "APPLY_REVERSE_PASS_NOT_COMPILED",
+  "parentCommit": "5c57282d82f346d833c55f363d5eba24152f8188",
+  "parentPatch": {
+    "sha256": "9197de3249c4603d31773c805fed6d3e45dbd103d7c7476e7da54d7f7950b021",
+    "gitBlob": "deaf31d3b8b04b9beec3b2838918722051d38676",
+    "bytes": 116048
+  },
+  "patch": {
+    "sha256": "f567cb758877326b9d338ed7c946bcacd4f083d40726866b9802556338b6b8d3",
+    "gitBlob": "8381f4fa4876e8dae17638f88b197d539404b7c6",
+    "bytes": 14707
+  },
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h": {
+      "preimage": {
+        "sha256": "285b85b97b98d1b9846c074cb0b1b2a4a5f327cb8c2a1e74ab5d9e76e90cee74",
+        "gitBlob": "6229dc6ea0c32960df0ee10a2204556b697402b5",
+        "bytes": 86512
+      },
+      "postimage": {
+        "sha256": "0368885c2de6c0402fdfe486a9714ceffa95544ecf4d83553ede9563a19957c5",
+        "gitBlob": "92aad59a8ab8df5dc97d412c21801a85c5951bcf",
+        "bytes": 97662
+      }
+    }
+  },
+  "addedLines": 159,
+  "deletedLines": 0,
+  "source": "existing FPrepared, same GT scene read and disabled owner receipt; quiescent inline PT container only; no completed step claim",
+  "compile": "NOT_RUN",
+  "runtime": "NOT_RUN",
+  "activation": "NOT_RUN",
+  "getUp": "NOT_RUN",
+  "admissionChanged": false
+}
