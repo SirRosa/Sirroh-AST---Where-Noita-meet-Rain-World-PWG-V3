@@ -1,0 +1,13 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index 9b871af8f7bd..3e01702d00da 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -735,7 +735,7 @@
+     if(!IsLocalController()||GetNetMode()!=NM_Client||!APWGv3DynamicPlayground::J3Requested()||
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace")))return;
+     const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+-    const auto* P=GetPawn();
++    const APawn* P=GetPawn().Get();
+     const auto* EP=Cast<UEnhancedPlayerInput>(PlayerInput);
+     const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+     const auto* IA=FindObject<UInputAction>(nullptr,TEXT("/Game/Input/IA_Jump.IA_Jump"));

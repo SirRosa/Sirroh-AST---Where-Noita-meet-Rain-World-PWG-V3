@@ -1,0 +1,1795 @@
+{
+  "schema": "GP020-CP116-NATIVE-FIX-01-v1",
+  "status": "EXACT_CANDIDATE_PREPARED_NATIVE_BUILD_NOT_RUN",
+  "cp116NativeSource": "cb7df576d8b9809bec6d71e26319932f9fdc0afc",
+  "cp116PackageCheckpoint": "23ad1a9d4a197b2016b7947a58084fc9cb7a6c71",
+  "cp116Artifact": 15737821299,
+  "zipPath": "D:\\PWGT\\H03-CP116\\CP116-H03-Windows.zip",
+  "zipSHA256": "3a4881d0aac5cf2320ec9904667a8902d7060b42acf5f7f04587a1f589e5c8e9",
+  "priorResult": "0f4d6fa2415ee49d59cc91b10169a8a08f176ad7",
+  "priorResultBlob": "6cd5e6c8aebec034bf76ca551c7804860a703c0f",
+  "prep": "c8fcca5a17dd5f89ce541c406fe28ec289a7985f",
+  "stageManifestSHA256": "1f8ff0a0c53f67eed6ee5966bf456a71325b67827db4f33b1a02833bbf9bf4d3",
+  "packagePinsSHA256": "7c328d12f9981eee68c7d53084ecf65d915ae7d46934230b4c48862754bf19f5",
+  "rollbackManifestSHA256": "d0e6b2deb3bbca87664f71de9e9b866d563a8871f9f55e0ae4868e56369e7b33",
+  "priorBuildStdoutSHA256": "7de18987f403f7854afe6f204b9b97df9273c67e4171a01c0018164d7dc802c7",
+  "counts": {
+    "cp116": 83,
+    "unchangedCP116": 82,
+    "modifiedCP116": 1,
+    "box2d": 13,
+    "total": 96,
+    "originalExistingPreimages": 7,
+    "expectedAbsent": 89
+  },
+  "box2dCommit": "178495ba35695aefe9c321e569d2277f06db3b90",
+  "box2dPrecedent": "87347d5a43c9972d05470e355e99be7ba0c73362",
+  "box2dPrecedentManifest": "a359ce1a879091168c6df03666a6767d0b67e7bb",
+  "configuration": {
+    "processEnvironment": {
+      "PWGV3_BOX2D_VERSION": "3.2.0"
+    },
+    "buildCsGitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+    "buildCsSHA256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+    "requiredMacro": "PWGV3_WITH_BOX2D32=1",
+    "otherMacro": "PWGV3_WITH_BOX2D=0",
+    "cppStandard": "Cpp20",
+    "exceptions": true,
+    "probeSHA256": "c9049ca26e4a322add8423aa7efdcfbd4435171d5e796d7f1feba04ff5018007",
+    "noBypass": true
+  },
+  "pawnPatch": {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+    "line": 738,
+    "preimageGitBlob": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+    "preimageSHA256": "9e3a40ca2acbb1a07bdbdd6d520752686ffc20febdef1c2e18d26082f8bb6e82",
+    "preimageBytes": 75055,
+    "payloadGitBlob": "3e01702d00dac9fbc2d030005192f7e81dcfe418",
+    "payloadSHA256": "114c579dcdfe1fa669e181abbdc81662bee54b43e30766259d640bf420f83236",
+    "payloadBytes": 75062,
+    "patchPath": "Tools/GP-020/D/CP116NativeFix01/CP116-stage.patch",
+    "patchBlob": "c80ea67290e0e9f8be4539e26ea099fe116e3e16",
+    "exactForwardReverse": true,
+    "controllerHeaderSHA256": "238933b0a8a35b71800c9dd91d687e2fc6a98d716120534412521bb2f89cb493"
+  },
+  "nativeFiles": [
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "baselineGitBlob": "a133a9aa140a47325a3ec13a33b9846ef75549e0",
+      "baselineSHA256": "a756dcece2e074f1cbad1dd87dc5e2d1536be4758e2eefbb44a497fcadfbaaf1",
+      "baselineBytes": 1353,
+      "cp116GitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "cp116SHA256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+      "cp116Bytes": 2329,
+      "payloadGitBlob": "83677a6c629609fc4e1325abb2a9f67abfdd9acf",
+      "payloadSHA256": "47a708f317e0b755a613267b80f88e4180f3854b4c5310c24fd130b250b51f0c",
+      "payloadBytes": 2329,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\AST_PWGv3.Build.cs"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+      "baselineGitBlob": "843f4db10b95eda9f79ff8e16bd9ace02df7e940",
+      "baselineSHA256": "2633943914e2899de375c8aae26a2f6abeb48d9db81e2e0a8b316a793cf723d5",
+      "baselineBytes": 65490,
+      "cp116GitBlob": "9b871af8f7bdc06a60aa492d0e51a4ac1ca862cd",
+      "cp116SHA256": "9e3a40ca2acbb1a07bdbdd6d520752686ffc20febdef1c2e18d26082f8bb6e82",
+      "cp116Bytes": 75055,
+      "payloadGitBlob": "3e01702d00dac9fbc2d030005192f7e81dcfe418",
+      "payloadSHA256": "114c579dcdfe1fa669e181abbdc81662bee54b43e30766259d640bf420f83236",
+      "payloadBytes": 75062,
+      "materialize": {
+        "kind": "git_blob",
+        "path": "Tools/GP-020/D/CP116NativeFix01/Payload/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp",
+        "blob": "3e01702d00dac9fbc2d030005192f7e81dcfe418"
+      },
+      "changed": true
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "cp116SHA256": "8fa8a7826b0f16f8ef3e4c6ca869c78e0142dc672cbfe389a3b3aca11f1cdb89",
+      "cp116Bytes": 8058,
+      "payloadGitBlob": "be6cbb42e3b0752065be5665d974b3dd44d50721",
+      "payloadSHA256": "8fa8a7826b0f16f8ef3e4c6ca869c78e0142dc672cbfe389a3b3aca11f1cdb89",
+      "payloadBytes": 8058,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Coordinator32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "cp116SHA256": "50d00fab6010b34c6ce33babf7b7af99905ddf8a4bf5526778d0bea26805183c",
+      "cp116Bytes": 12001,
+      "payloadGitBlob": "118fbd8bf084725a0a269824c98791d9a7859ffd",
+      "payloadSHA256": "50d00fab6010b34c6ce33babf7b7af99905ddf8a4bf5526778d0bea26805183c",
+      "payloadBytes": 12001,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Prediction32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "389000ac002297f897bce5de261ce8400d047b9c",
+      "cp116SHA256": "de2183a452472196b7b9673d3a51ad59332172782368da70e408680adeff3360",
+      "cp116Bytes": 89237,
+      "payloadGitBlob": "389000ac002297f897bce5de261ce8400d047b9c",
+      "payloadSHA256": "de2183a452472196b7b9673d3a51ad59332172782368da70e408680adeff3360",
+      "payloadBytes": 89237,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Runtime32.inl"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/SPStartupPolicy32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "cp116SHA256": "7bef9ea478183ad7f2103d6ec515c4a31b27aa4283affed6e31c454d2a106182",
+      "cp116Bytes": 2101,
+      "payloadGitBlob": "74315b97ddbb09598e920dca6fedaf6906662357",
+      "payloadSHA256": "7bef9ea478183ad7f2103d6ec515c4a31b27aa4283affed6e31c454d2a106182",
+      "payloadBytes": 2101,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\SPStartupPolicy32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "cp116SHA256": "84be0f6f48e329ca63682921933fbf12c0dfa42110163b64f53917440534de9b",
+      "cp116Bytes": 9529,
+      "payloadGitBlob": "809b9171d1fe2e5e994ea3530f428b4fcd77b996",
+      "payloadSHA256": "84be0f6f48e329ca63682921933fbf12c0dfa42110163b64f53917440534de9b",
+      "payloadBytes": 9529,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\Session32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+      "cp116SHA256": "09106c75327b27ee5dfec1f0e3233e0464f38818dcadadc14ab298d8b7902196",
+      "cp116Bytes": 32179,
+      "payloadGitBlob": "33fb9d9c5fa0c5c3b53635702151676b597d9219",
+      "payloadSHA256": "09106c75327b27ee5dfec1f0e3233e0464f38818dcadadc14ab298d8b7902196",
+      "payloadBytes": 32179,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020D32\\World32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.cpp",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "2cfcd620eb88b1516e3755e3de05db1801081d9a",
+      "cp116SHA256": "d039e1b085eff5dd0cdc0ea9428d3cdd00053178b2ee6407bfede7624980b46d",
+      "cp116Bytes": 5356,
+      "payloadGitBlob": "2cfcd620eb88b1516e3755e3de05db1801081d9a",
+      "payloadSHA256": "d039e1b085eff5dd0cdc0ea9428d3cdd00053178b2ee6407bfede7624980b46d",
+      "payloadBytes": 5356,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/GP020HybridPendulumPresentation.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "cp116SHA256": "af8c10e012c54560623c16bc6a7ed535bf17c7890d077f2548769bf61bc18c49",
+      "cp116Bytes": 1701,
+      "payloadGitBlob": "3a060d3b7d933ca34b4553423c9b9316449c117e",
+      "payloadSHA256": "af8c10e012c54560623c16bc6a7ed535bf17c7890d077f2548769bf61bc18c49",
+      "payloadBytes": 1701,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\GP020HybridPendulumPresentation.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/HybridPendulum.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "cp116SHA256": "b3bea85d08466ad74e4b50b6a52c5c8e44222feb071edaf8e338a32bffc96c89",
+      "cp116Bytes": 4370,
+      "payloadGitBlob": "f42b01b3286eaa176ce25ae0e9e9b3b98fd251af",
+      "payloadSHA256": "b3bea85d08466ad74e4b50b6a52c5c8e44222feb071edaf8e338a32bffc96c89",
+      "payloadBytes": 4370,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\HybridPendulum.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "cp116SHA256": "a542743f1cb3db9de166fb6b9e4bc048bb2291c609b815b9644d1094349aa829",
+      "cp116Bytes": 3795,
+      "payloadGitBlob": "fe742043f0c6d0b3c0f07b372e44e6ddb7f792a5",
+      "payloadSHA256": "a542743f1cb3db9de166fb6b9e4bc048bb2291c609b815b9644d1094349aa829",
+      "payloadBytes": 3795,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\Presentation32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/StageFootprint32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "9366f8f5d1e6e50bf0d43a04304751f1453f2338",
+      "cp116SHA256": "a303c2f7d12e30c1bea2de7e899f1eaf0ac2a9060bf162691624fc87dd9bb2e5",
+      "cp116Bytes": 3089,
+      "payloadGitBlob": "9366f8f5d1e6e50bf0d43a04304751f1453f2338",
+      "payloadSHA256": "a303c2f7d12e30c1bea2de7e899f1eaf0ac2a9060bf162691624fc87dd9bb2e5",
+      "payloadBytes": 3089,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020HybridPendulum\\StageFootprint32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/AuthoredCrateReview.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "9668d3ca13b79ec6c89c82df9e055249faf78c81",
+      "cp116SHA256": "4dd797566101e9f69578593134e2e20c7a47b649b73f7d3cb678886d17018983",
+      "cp116Bytes": 3327,
+      "payloadGitBlob": "9668d3ca13b79ec6c89c82df9e055249faf78c81",
+      "payloadSHA256": "4dd797566101e9f69578593134e2e20c7a47b649b73f7d3cb678886d17018983",
+      "payloadBytes": 3327,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Native\\AuthoredCrateReview.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native/CrateProjection32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "4a483c226c826aab43ec0f8f6ed7430943569c2a",
+      "cp116SHA256": "7a530ec4bc2b5f2a73a2ebc888b011c3fc468337deda6ed196be751315cf76dd",
+      "cp116Bytes": 2697,
+      "payloadGitBlob": "4a483c226c826aab43ec0f8f6ed7430943569c2a",
+      "payloadSHA256": "7a530ec4bc2b5f2a73a2ebc888b011c3fc468337deda6ed196be751315cf76dd",
+      "payloadBytes": 2697,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Native\\CrateProjection32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/ActiveRig32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "cp116SHA256": "5e9f1cd869044deb95123c1049dd38f9775e08b040015af33069fa22c98e3e19",
+      "cp116Bytes": 3337,
+      "payloadGitBlob": "db6b64597f490942ee34d1a02d06ae432e3bbdaf",
+      "payloadSHA256": "5e9f1cd869044deb95123c1049dd38f9775e08b040015af33069fa22c98e3e19",
+      "payloadBytes": 3337,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\ActiveRig32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigBoundary32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "65f1f38238f3030c4bdd709a6fe605526172c838",
+      "cp116SHA256": "68d00074137b37cd4bc6bdc89a0c697817fb8cba60f01d70d08b7ccf9e1fe4c4",
+      "cp116Bytes": 18830,
+      "payloadGitBlob": "65f1f38238f3030c4bdd709a6fe605526172c838",
+      "payloadSHA256": "68d00074137b37cd4bc6bdc89a0c697817fb8cba60f01d70d08b7ccf9e1fe4c4",
+      "payloadBytes": 18830,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\RigBoundary32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPlan32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "cp116SHA256": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+      "cp116Bytes": 7491,
+      "payloadGitBlob": "aed7916657004922bf169b2dd31f9f17dae76ea5",
+      "payloadSHA256": "3799a8ec44e242fe489a00c8cd3e882fa368561467a673ccfc67a8fea4a2969c",
+      "payloadBytes": 7491,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020P3\\RigPlan32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "8c206dd959b4c9e4b15365a6aa1833427842a609",
+      "cp116SHA256": "2d0293ba762a2048173c66c7ce445245a6c1770c88e4878eac7be1c1856c3fab",
+      "cp116Bytes": 11323,
+      "payloadGitBlob": "8c206dd959b4c9e4b15365a6aa1833427842a609",
+      "payloadSHA256": "2d0293ba762a2048173c66c7ce445245a6c1770c88e4878eac7be1c1856c3fab",
+      "payloadBytes": 11323,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J2ViewportUE.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AdmissionProjection32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89",
+      "cp116SHA256": "6d0402198cca5714017fcac12644b703bca268e4ab1133fc41ddf41aa9589519",
+      "cp116Bytes": 6399,
+      "payloadGitBlob": "c6ef427701b170b9efa8cf3052dec37a3ef7bd89",
+      "payloadSHA256": "6d0402198cca5714017fcac12644b703bca268e4ab1133fc41ddf41aa9589519",
+      "payloadBytes": 6399,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AdmissionProjection32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedAgreement32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "3a2110475b6354cbea0effa001bc46a587805d74",
+      "cp116SHA256": "7b8bbc06692aaa498743a257ca9db2bee3ae7e404f6b0e5c032037064c92bd45",
+      "cp116Bytes": 8231,
+      "payloadGitBlob": "3a2110475b6354cbea0effa001bc46a587805d74",
+      "payloadSHA256": "7b8bbc06692aaa498743a257ca9db2bee3ae7e404f6b0e5c032037064c92bd45",
+      "payloadBytes": 8231,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AttachedAgreement32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AttachedFixture32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c",
+      "cp116SHA256": "030add53cb3d4c44da927ab52750e017183e6620dfcc581cd92c09cb4847af46",
+      "cp116Bytes": 7136,
+      "payloadGitBlob": "a30e8e4ade47f1566acb51a27e7faef7842e7e3c",
+      "payloadSHA256": "030add53cb3d4c44da927ab52750e017183e6620dfcc581cd92c09cb4847af46",
+      "payloadBytes": 7136,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AttachedFixture32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "cp116SHA256": "5f6b913939c4afd4ef6d22079bb1605be6dcf087b63931cb61e3b4dd59eeb236",
+      "cp116Bytes": 10723,
+      "payloadGitBlob": "b9ec9bd275b7cdf18ec2a8ea0c0d1494c84299f6",
+      "payloadSHA256": "5f6b913939c4afd4ef6d22079bb1605be6dcf087b63931cb61e3b4dd59eeb236",
+      "payloadBytes": 10723,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3AuthorityUE.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "93e4d41b9242f07f21c6a206d9012855f46fd866",
+      "cp116SHA256": "4834fa2aa8d5584e98c86e0884a7add23d300a6a09e1d65a6825c55b5e9d49a9",
+      "cp116Bytes": 29983,
+      "payloadGitBlob": "93e4d41b9242f07f21c6a206d9012855f46fd866",
+      "payloadSHA256": "4834fa2aa8d5584e98c86e0884a7add23d300a6a09e1d65a6825c55b5e9d49a9",
+      "payloadBytes": 29983,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientDomain32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientJoinReplica32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "c19daf3a045119204cf04c4ef265a9ff74a78863",
+      "cp116SHA256": "f60aaaea67a67bcb1517b98db210e3b44807a8face55cfa664f1341f94b973a5",
+      "cp116Bytes": 15648,
+      "payloadGitBlob": "c19daf3a045119204cf04c4ef265a9ff74a78863",
+      "payloadSHA256": "f60aaaea67a67bcb1517b98db210e3b44807a8face55cfa664f1341f94b973a5",
+      "payloadBytes": 15648,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientJoinReplica32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientRosterObservation32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd",
+      "cp116SHA256": "4bbe0d1544ceed3ba5ba263c4b2bd6bd00a061adaa751c7dd44c81ee145f80e1",
+      "cp116Bytes": 1381,
+      "payloadGitBlob": "4af6b84d972e6d81ed71dc1907fa6d86294eb5dd",
+      "payloadSHA256": "4bbe0d1544ceed3ba5ba263c4b2bd6bd00a061adaa751c7dd44c81ee145f80e1",
+      "payloadBytes": 1381,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ClientRosterObservation32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832",
+      "cp116SHA256": "1aa2e0d5fe976eb5c38d221c45113cc6005f1fcc0510883236158b4459d1f78d",
+      "cp116Bytes": 3376,
+      "payloadGitBlob": "03a6bd5a0c875c4e99ac8f4d65c03d632f982832",
+      "payloadSHA256": "1aa2e0d5fe976eb5c38d221c45113cc6005f1fcc0510883236158b4459d1f78d",
+      "payloadBytes": 3376,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3CutoverReceipt32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3D8ComposedCompileProbe.cpp",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60",
+      "cp116SHA256": "c9049ca26e4a322add8423aa7efdcfbd4435171d5e796d7f1feba04ff5018007",
+      "cp116Bytes": 2893,
+      "payloadGitBlob": "2b9d54e11714ccdb51572e5e43b1ae87ff24bc60",
+      "payloadSHA256": "c9049ca26e4a322add8423aa7efdcfbd4435171d5e796d7f1feba04ff5018007",
+      "payloadBytes": 2893,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3D8ComposedCompileProbe.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3DormantJoinReceiver32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "fbe6605c54857439d3053302e3879f38bc4e5444",
+      "cp116SHA256": "66c4de22581180612a44cf09f1c6fecca9ae1e67feb4b82721d3af3ba5982ce7",
+      "cp116Bytes": 9656,
+      "payloadGitBlob": "fbe6605c54857439d3053302e3879f38bc4e5444",
+      "payloadSHA256": "66c4de22581180612a44cf09f1c6fecca9ae1e67feb4b82721d3af3ba5982ce7",
+      "payloadBytes": 9656,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3DormantJoinReceiver32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ExactReceipt32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "b00c9faae0874a4831209df9e8585512e51f0a1b",
+      "cp116SHA256": "d269b5737bff5176a137d7f059d5903501e786f03c84b20ac510e3f7deeb42d6",
+      "cp116Bytes": 1964,
+      "payloadGitBlob": "b00c9faae0874a4831209df9e8585512e51f0a1b",
+      "payloadSHA256": "d269b5737bff5176a137d7f059d5903501e786f03c84b20ac510e3f7deeb42d6",
+      "payloadBytes": 1964,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ExactReceipt32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "f024f41f001e7eefe8952897341bcd514d79da0f",
+      "cp116SHA256": "f9ae2b4ff5bd7ac1f63247841b6eef6bb4564e15e9e38c68d33fb886d1f9b378",
+      "cp116Bytes": 4631,
+      "payloadGitBlob": "f024f41f001e7eefe8952897341bcd514d79da0f",
+      "payloadSHA256": "f9ae2b4ff5bd7ac1f63247841b6eef6bb4564e15e9e38c68d33fb886d1f9b378",
+      "payloadBytes": 4631,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3FieldFraming32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "e38d878f2c872e3b720052c91d1ea33bfaa90636",
+      "cp116SHA256": "3e5648844717b2774baee17d00fddac4ad6c80688cdf8cbba80bfae3bc0e661c",
+      "cp116Bytes": 6752,
+      "payloadGitBlob": "e38d878f2c872e3b720052c91d1ea33bfaa90636",
+      "payloadSHA256": "3e5648844717b2774baee17d00fddac4ad6c80688cdf8cbba80bfae3bc0e661c",
+      "payloadBytes": 6752,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3FixedProfile32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinAdmission32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "8af725f68f85fb9568ada3f1fda8c335a607557d",
+      "cp116SHA256": "0c26d9262db4bee0b6eab20b28353c7647833d0c3d4dc9f951aa902fbe1ef44e",
+      "cp116Bytes": 15352,
+      "payloadGitBlob": "8af725f68f85fb9568ada3f1fda8c335a607557d",
+      "payloadSHA256": "0c26d9262db4bee0b6eab20b28353c7647833d0c3d4dc9f951aa902fbe1ef44e",
+      "payloadBytes": 15352,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinAdmission32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "cp116SHA256": "44896793f394fc1da0b2d7ff77ca78d43adbe4c35a3ca6a38667555e2b489cfc",
+      "cp116Bytes": 5126,
+      "payloadGitBlob": "1a4cda2a4dbf8b0bbe23c0c6640fc3fafa95ec2d",
+      "payloadSHA256": "44896793f394fc1da0b2d7ff77ca78d43adbe4c35a3ca6a38667555e2b489cfc",
+      "payloadBytes": 5126,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3JoinTransfer32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3Membership32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "d0087b61eb328d86163412c50f81df56e6c9a91b",
+      "cp116SHA256": "58fa58fb74b8d161e1747568354a96bdf72024133c3ce258eb4a74de49983bb5",
+      "cp116Bytes": 3554,
+      "payloadGitBlob": "d0087b61eb328d86163412c50f81df56e6c9a91b",
+      "payloadSHA256": "58fa58fb74b8d161e1747568354a96bdf72024133c3ce258eb4a74de49983bb5",
+      "payloadBytes": 3554,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3Membership32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NPCompact32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "f0a72542534cc727e2bba8adc1618ec00ffe1e11",
+      "cp116SHA256": "e373ae113a5bd72fe212f7839eb719ff2684bf90a39aeaad661ac2ca48e42c7d",
+      "cp116Bytes": 2882,
+      "payloadGitBlob": "f0a72542534cc727e2bba8adc1618ec00ffe1e11",
+      "payloadSHA256": "e373ae113a5bd72fe212f7839eb719ff2684bf90a39aeaad661ac2ca48e42c7d",
+      "payloadBytes": 2882,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NPCompact32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "1f36e1674d17d5e37113ca1b538f280a8667bb97",
+      "cp116SHA256": "a5ec5cbf62b12a826fe6b2a4d884611c20c2a68db01345a45f1608afd2b915db",
+      "cp116Bytes": 18832,
+      "payloadGitBlob": "1f36e1674d17d5e37113ca1b538f280a8667bb97",
+      "payloadSHA256": "a5ec5cbf62b12a826fe6b2a4d884611c20c2a68db01345a45f1608afd2b915db",
+      "payloadBytes": 18832,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeJoinOwner32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistry32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7",
+      "cp116SHA256": "5652ace1790a2701f7586c2233a17316acf9b3bf1021bd3b61cf257961b6d8eb",
+      "cp116Bytes": 6380,
+      "payloadGitBlob": "a899b9fa93fb985f0e6e7f17a779290ebc1e26f7",
+      "payloadSHA256": "5652ace1790a2701f7586c2233a17316acf9b3bf1021bd3b61cf257961b6d8eb",
+      "payloadBytes": 6380,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeRegistry32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeRegistryUE.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "8c27698757da24096d302ee281afec7dd9eb13d0",
+      "cp116SHA256": "d87da4cf8511d9c681be117872be26aebd6184cd1e6ab94744303ec88b7bb096",
+      "cp116Bytes": 2444,
+      "payloadGitBlob": "8c27698757da24096d302ee281afec7dd9eb13d0",
+      "payloadSHA256": "d87da4cf8511d9c681be117872be26aebd6184cd1e6ab94744303ec88b7bb096",
+      "payloadBytes": 2444,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3NativeRegistryUE.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerBinding32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "9ab9924883f1161d134cc0f197cbd16d672650c5",
+      "cp116SHA256": "752c6650b73a4c05df65abd99a2fd1fc072307185efbc667cc3b901f611c7615",
+      "cp116Bytes": 14206,
+      "payloadGitBlob": "9ab9924883f1161d134cc0f197cbd16d672650c5",
+      "payloadSHA256": "752c6650b73a4c05df65abd99a2fd1fc072307185efbc667cc3b901f611c7615",
+      "payloadBytes": 14206,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3PeerBinding32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PeerIdentity32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "054da6a8dd235fdc51014eec0ca7a22bf114070e",
+      "cp116SHA256": "7c617f5bf8e349fc567e9681778172d3107ccd16869c155e4424405019e2ce08",
+      "cp116Bytes": 938,
+      "payloadGitBlob": "054da6a8dd235fdc51014eec0ca7a22bf114070e",
+      "payloadSHA256": "7c617f5bf8e349fc567e9681778172d3107ccd16869c155e4424405019e2ce08",
+      "payloadBytes": 938,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3PeerIdentity32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "cp116SHA256": "5639fa73fffc9f0dc4609336dfaba975c1409904f5303c833de1c72252b06022",
+      "cp116Bytes": 12499,
+      "payloadGitBlob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "payloadSHA256": "5639fa73fffc9f0dc4609336dfaba975c1409904f5303c833de1c72252b06022",
+      "payloadBytes": 12499,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3RemovalAuthority32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4",
+      "cp116SHA256": "87c9a59f279d4ac9f900fde3a61d2eb6531d38b782d6f25fae97ae64388e025c",
+      "cp116Bytes": 3927,
+      "payloadGitBlob": "2a538c8e3a4b1aaed6cb0ebdb7d0fbf5885e4eb4",
+      "payloadSHA256": "87c9a59f279d4ac9f900fde3a61d2eb6531d38b782d6f25fae97ae64388e025c",
+      "payloadBytes": 3927,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3RepairPacking32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75",
+      "cp116SHA256": "fc7be01541cec8e8c27f610f283ec75a8884e83dd00a8818d87129bdb4d28d28",
+      "cp116Bytes": 13692,
+      "payloadGitBlob": "235c479cc81ed8db9c522b378ba8f0b33edd1f75",
+      "payloadSHA256": "fc7be01541cec8e8c27f610f283ec75a8884e83dd00a8818d87129bdb4d28d28",
+      "payloadBytes": 13692,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaDomain32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "aaf06c5b1c772093b3f81dd7b658506e9064d056",
+      "cp116SHA256": "1e91b5d41b23439ace9db0180ab8c07a8b307280f000d831ca15eaddff983b82",
+      "cp116Bytes": 16746,
+      "payloadGitBlob": "aaf06c5b1c772093b3f81dd7b658506e9064d056",
+      "payloadSHA256": "1e91b5d41b23439ace9db0180ab8c07a8b307280f000d831ca15eaddff983b82",
+      "payloadBytes": 16746,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3ReplicaUE.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3SessionCapability32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "221e4fc5637cb793ba743e26e909591aeb44ad5b",
+      "cp116SHA256": "4ac3e56174464797e26c6f85fb646b670fdf2cf5b34ce79bbc4e885db176a5f9",
+      "cp116Bytes": 8082,
+      "payloadGitBlob": "221e4fc5637cb793ba743e26e909591aeb44ad5b",
+      "payloadSHA256": "4ac3e56174464797e26c6f85fb646b670fdf2cf5b34ce79bbc4e885db176a5f9",
+      "payloadBytes": 8082,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3SessionCapability32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "b4ed47325bed93cf3fb37c252bf76759a08633ab",
+      "cp116SHA256": "c7648a2956f5924385958e88f7db0df83aa2056b9a8ccea0a6e642712a98acdf",
+      "cp116Bytes": 3164,
+      "payloadGitBlob": "b4ed47325bed93cf3fb37c252bf76759a08633ab",
+      "payloadSHA256": "c7648a2956f5924385958e88f7db0df83aa2056b9a8ccea0a6e642712a98acdf",
+      "payloadBytes": 3164,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3TransferWindow32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3VersionedAdmission32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "4d57bad236cb7685fc732596b71b56a38e032903",
+      "cp116SHA256": "317a66291cae9ebea7fcf07d4619b043b9c5ee01ad75ff505d8213946b9e201a",
+      "cp116Bytes": 6475,
+      "payloadGitBlob": "4d57bad236cb7685fc732596b71b56a38e032903",
+      "payloadSHA256": "317a66291cae9ebea7fcf07d4619b043b9c5ee01ad75ff505d8213946b9e201a",
+      "payloadBytes": 6475,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\J3VersionedAdmission32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "98810986a0b86632b711089545d14aa48964bcde",
+      "cp116SHA256": "79b786eb0d326fb7d59fd8aca6853faf321800c5435ed54ae12bff35f3f321c5",
+      "cp116Bytes": 23366,
+      "payloadGitBlob": "98810986a0b86632b711089545d14aa48964bcde",
+      "payloadSHA256": "79b786eb0d326fb7d59fd8aca6853faf321800c5435ed54ae12bff35f3f321c5",
+      "payloadBytes": 23366,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointBoundary32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointContentDigest32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18",
+      "cp116SHA256": "a0ee2498d5ae481201ba97e03cd037cfab9ab3dba313f7f63ded974205f2eb62",
+      "cp116Bytes": 2976,
+      "payloadGitBlob": "fe2620fddab87052b7eb4295a05e5fcc7cbfbb18",
+      "payloadSHA256": "a0ee2498d5ae481201ba97e03cd037cfab9ab3dba313f7f63ded974205f2eb62",
+      "payloadBytes": 2976,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointContentDigest32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "cp116SHA256": "0ee6c50c630326711a87abccd7ee94da5e456428dcb3317aac824979c94b6261",
+      "cp116Bytes": 21416,
+      "payloadGitBlob": "f35389917f0cabad49ab6493d50c3a795cf2e559",
+      "payloadSHA256": "0ee6c50c630326711a87abccd7ee94da5e456428dcb3317aac824979c94b6261",
+      "payloadBytes": 21416,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointRuntime32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "f38e211600fa17e65adce4d501ecc03a418305dd",
+      "cp116SHA256": "524c0f6c7fc71620aaa760adfcaa7e98eaba33e554aaac50d41437a49119eefa",
+      "cp116Bytes": 5505,
+      "payloadGitBlob": "f38e211600fa17e65adce4d501ecc03a418305dd",
+      "payloadSHA256": "524c0f6c7fc71620aaa760adfcaa7e98eaba33e554aaac50d41437a49119eefa",
+      "payloadBytes": 5505,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\JointViewportWitness32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "8ad2d82219419bd63680b3dd273863bccf917441",
+      "cp116SHA256": "e54f954a422a5bac2f208b4cf9e9061592c6464c9af79e4acdfa590189ad8b5c",
+      "cp116Bytes": 12868,
+      "payloadGitBlob": "8ad2d82219419bd63680b3dd273863bccf917441",
+      "payloadSHA256": "e54f954a422a5bac2f208b4cf9e9061592c6464c9af79e4acdfa590189ad8b5c",
+      "payloadBytes": 12868,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Terrain\\TerrainBoundary32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "785da5bab96ac65920ea98670a5d743ab73a52d7",
+      "cp116SHA256": "0b2c021d55439c01385a4c3d16a4558d1488d66d67eb92815ecbbf309b064962",
+      "cp116Bytes": 9413,
+      "payloadGitBlob": "785da5bab96ac65920ea98670a5d743ab73a52d7",
+      "payloadSHA256": "0b2c021d55439c01385a4c3d16a4558d1488d66d67eb92815ecbbf309b064962",
+      "payloadBytes": 9413,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Topology\\AuthorityReceipt32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138",
+      "cp116SHA256": "e6763bcf3f66e478d03413c7fa3106c0e96135aea1b0d4c662eeb4181e2936c7",
+      "cp116Bytes": 13143,
+      "payloadGitBlob": "58c82700f9aa8f707a2fe0a8d06afde9dc9fb138",
+      "payloadSHA256": "e6763bcf3f66e478d03413c7fa3106c0e96135aea1b0d4c662eeb4181e2936c7",
+      "payloadBytes": 13143,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Topology\\JointedSeed32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+      "cp116SHA256": "e6229706b0ffe1db2cbf88ef562a9ac22741e54eedf09c96f7fb8b1763638f6d",
+      "cp116Bytes": 14798,
+      "payloadGitBlob": "4dd0b3561051c19e5cd60480ffa4fbfb9a582af6",
+      "payloadSHA256": "e6229706b0ffe1db2cbf88ef562a9ac22741e54eedf09c96f7fb8b1763638f6d",
+      "payloadBytes": 14798,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\GP020Wire\\TopologyWire32.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "272a84cfd534f48a13b754d29d987a2e68a72997",
+      "cp116SHA256": "58a997bef4efb5411d2baa97bb03e1585affc2b15ad76157515b43a5ebb62e13",
+      "cp116Bytes": 14934,
+      "payloadGitBlob": "272a84cfd534f48a13b754d29d987a2e68a72997",
+      "payloadSHA256": "58a997bef4efb5411d2baa97bb03e1585affc2b15ad76157515b43a5ebb62e13",
+      "payloadBytes": 14934,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3D4SPTraceSubsystem.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "422e6af68464ea9e6663f77f319af1acff05ad12",
+      "cp116SHA256": "d53670529662cbe924f642fe615e4db7629b3a477556d5971f3aebd06f765967",
+      "cp116Bytes": 1554,
+      "payloadGitBlob": "422e6af68464ea9e6663f77f319af1acff05ad12",
+      "payloadSHA256": "d53670529662cbe924f642fe615e4db7629b3a477556d5971f3aebd06f765967",
+      "payloadBytes": 1554,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3D4SPTraceSubsystem.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+      "baselineGitBlob": "758bcb93e909905272f20dcad7ebfa9aaf589113",
+      "baselineSHA256": "9495eda5a251676e1684ebfe1180156918239ae79d357254b942a1520b108698",
+      "baselineBytes": 21856,
+      "cp116GitBlob": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "cp116SHA256": "83af143be95ef533ab514524170dd487dd569464e1909a7c3effb793f3b40ac6",
+      "cp116Bytes": 60705,
+      "payloadGitBlob": "c59ab7fa5908661581476383691bd54e8a7d4859",
+      "payloadSHA256": "83af143be95ef533ab514524170dd487dd569464e1909a7c3effb793f3b40ac6",
+      "payloadBytes": 60705,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+      "baselineGitBlob": "056fa24e49ce36d6a89d69834cd32e9ea4deff43",
+      "baselineSHA256": "329c65d2fbbc64f5841807e28b773edd82fbb03a64bd453f251683c6076bc6ea",
+      "baselineBytes": 2103,
+      "cp116GitBlob": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "cp116SHA256": "6e5198d967abfc6021be43789eee593549b2f36133f6cdce4be21ea2fb66f89d",
+      "cp116Bytes": 5724,
+      "payloadGitBlob": "c6f5705979f22059fd0c6cceeacf854b03ce062c",
+      "payloadSHA256": "6e5198d967abfc6021be43789eee593549b2f36133f6cdce4be21ea2fb66f89d",
+      "payloadBytes": 5724,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3DynamicPlayground.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+      "baselineGitBlob": "a5a8e3ecf48bb372041d2431db1a900998f332b2",
+      "baselineSHA256": "bc85a772f12803d99baa7996b2f28c60a7a5047a729121d9648e3aacaae13db3",
+      "baselineBytes": 21574,
+      "cp116GitBlob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "cp116SHA256": "cbca9a544a2c31391eda48481812a2d4fa277e03f7cf2402aad55332d592f10d",
+      "cp116Bytes": 63184,
+      "payloadGitBlob": "58813fccc2c0e6a5e29bddcba0f80bd0d49e8304",
+      "payloadSHA256": "cbca9a544a2c31391eda48481812a2d4fa277e03f7cf2402aad55332d592f10d",
+      "payloadBytes": 63184,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.h",
+      "baselineGitBlob": "1a4ff46c4276638277dc2fb021f093242ee2c6e8",
+      "baselineSHA256": "9c58f11c29e1043f058e9b652447db615739301c1c26045c16e2453f6539025a",
+      "baselineBytes": 3486,
+      "cp116GitBlob": "ca09b009d1199e09019136407976afe4c95b774a",
+      "cp116SHA256": "1e330e63d1ad84c8167f5d1828f12560551c483f12bf66a8954ab79bca69e2f3",
+      "cp116Bytes": 7074,
+      "payloadGitBlob": "ca09b009d1199e09019136407976afe4c95b774a",
+      "payloadSHA256": "1e330e63d1ad84c8167f5d1828f12560551c483f12bf66a8954ab79bca69e2f3",
+      "payloadBytes": 7074,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\Physics2D\\PWGv3PlanarMode.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "fd4e4982840966a7fce63d6cbd981182be633936",
+      "cp116SHA256": "d86286bab825642c0725083a66c10dc75ca9075b2e8da661db2cc803598dc0d0",
+      "cp116Bytes": 10522,
+      "payloadGitBlob": "fd4e4982840966a7fce63d6cbd981182be633936",
+      "payloadSHA256": "d86286bab825642c0725083a66c10dc75ca9075b2e8da661db2cc803598dc0d0",
+      "payloadBytes": 10522,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3J1RenderUE.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "b41a3947a8dcf65477c5bb11f60899def1f9144f",
+      "cp116SHA256": "ef0ab2648de63facc01363a68960a023548752024435cc3e4633a9cb0aefbdab",
+      "cp116Bytes": 983,
+      "payloadGitBlob": "b41a3947a8dcf65477c5bb11f60899def1f9144f",
+      "payloadSHA256": "ef0ab2648de63facc01363a68960a023548752024435cc3e4633a9cb0aefbdab",
+      "payloadBytes": 983,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3J1RenderUE.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.cpp",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+      "cp116SHA256": "e8390e3877f4951492dfef18fb80312609ce4b8a3a3bfb711d9ff468ed6f88f3",
+      "cp116Bytes": 12412,
+      "payloadGitBlob": "19c8eea64cade9ccf4557ff800ec4bf8105a023f",
+      "payloadSHA256": "e8390e3877f4951492dfef18fb80312609ce4b8a3a3bfb711d9ff468ed6f88f3",
+      "payloadBytes": 12412,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainA3GameMode.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainA3GameMode.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+      "cp116SHA256": "af5235079badc045d0e07c685a25667e8d90bee472fd0c1561778b278e760562",
+      "cp116Bytes": 615,
+      "payloadGitBlob": "87a7386e161e0ab3c1e617085027b1b2ecb2b33f",
+      "payloadSHA256": "af5235079badc045d0e07c685a25667e8d90bee472fd0c1561778b278e760562",
+      "payloadBytes": 615,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainA3GameMode.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.cpp",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+      "cp116SHA256": "ae6083e9797bb4d7f30cd46fb067b8dda14f7d5c8055544da16bb74a9a1a0b26",
+      "cp116Bytes": 7292,
+      "payloadGitBlob": "d7913edbed77c10767b58794ccacaabee1ebe93e",
+      "payloadSHA256": "ae6083e9797bb4d7f30cd46fb067b8dda14f7d5c8055544da16bb74a9a1a0b26",
+      "payloadBytes": 7292,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainPreviewA2.cpp"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3TerrainPreviewA2.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+      "cp116SHA256": "d804fd2dc4ab9cb946cf44bf201e4107bd56e46be6a5db46e87d2bb849648f0f",
+      "cp116Bytes": 1877,
+      "payloadGitBlob": "89ca05a32bb2013bc3c7801055bd44ca737f9060",
+      "payloadSHA256": "d804fd2dc4ab9cb946cf44bf201e4107bd56e46be6a5db46e87d2bb849648f0f",
+      "payloadBytes": 1877,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Private\\WorldField\\PWGv3TerrainPreviewA2.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "cp116SHA256": "c44bedf27a60ce4281bbf09335cfe4371148b6cc8c3186d4b56fc2d137d9f3a2",
+      "cp116Bytes": 7518,
+      "payloadGitBlob": "085b842ca8afb7b21d02111c5122e3bcc13d0e59",
+      "payloadSHA256": "c44bedf27a60ce4281bbf09335cfe4371148b6cc8c3186d4b56fc2d137d9f3a2",
+      "payloadBytes": 7518,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\Integration\\GP020GP030J1.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de",
+      "cp116SHA256": "065b79c07910fd5f9a335be731926e3c4b4a08016cd64e08e2936b16194ca7a5",
+      "cp116Bytes": 4682,
+      "payloadGitBlob": "83c2f5bf029d307fea5eb3acb1a6a9bf925de4de",
+      "payloadSHA256": "065b79c07910fd5f9a335be731926e3c4b4a08016cd64e08e2936b16194ca7a5",
+      "payloadBytes": 4682,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\PWGv3J3Transport.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h",
+      "baselineGitBlob": "84579767a3a28fc293a40a70fe8627a3195b5d0b",
+      "baselineSHA256": "39cb883bb7e4dfc6aef44a13433d2418b5c95ea369d1bb559122a0bbc584f6b1",
+      "baselineBytes": 6044,
+      "cp116GitBlob": "bee83e62c26e880edd2c178dd344b2e1a94d33d9",
+      "cp116SHA256": "5915d0d7a105f533c3f49e7bda5e3e99af14a497c5184b5ffe5ef19a4c2abaa3",
+      "cp116Bytes": 7333,
+      "payloadGitBlob": "bee83e62c26e880edd2c178dd344b2e1a94d33d9",
+      "payloadSHA256": "5915d0d7a105f533c3f49e7bda5e3e99af14a497c5184b5ffe5ef19a4c2abaa3",
+      "payloadBytes": 7333,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\PWGv3SandboxGameMode.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/ConsumerA1.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "54c02007024268e498cb5592a1d33963e6705021",
+      "cp116SHA256": "2bde533ecf48733bb527c8aa914ebeed41dc4026f79f220b09317298e0c4b4d5",
+      "cp116Bytes": 8726,
+      "payloadGitBlob": "54c02007024268e498cb5592a1d33963e6705021",
+      "payloadSHA256": "2bde533ecf48733bb527c8aa914ebeed41dc4026f79f220b09317298e0c4b4d5",
+      "payloadBytes": 8726,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\ConsumerA1.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Contour.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "cp116SHA256": "461a240df611f817858e4da01113335d3cf633313922841f43253aac95653178",
+      "cp116Bytes": 4962,
+      "payloadGitBlob": "aebccb0917920bc0cdf05348b1986a609c9a8948",
+      "payloadSHA256": "461a240df611f817858e4da01113335d3cf633313922841f43253aac95653178",
+      "payloadBytes": 4962,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Contour.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Field.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "cp116SHA256": "46f0df9345526fce47be4e155ea41296d990ac07b1909c7bddbdaec4ad6eb784",
+      "cp116Bytes": 6997,
+      "payloadGitBlob": "d9fe68feb7aafe20507c9de3b87f222eb779739a",
+      "payloadSHA256": "46f0df9345526fce47be4e155ea41296d990ac07b1909c7bddbdaec4ad6eb784",
+      "payloadBytes": 6997,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Field.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1DigestA.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "cp116SHA256": "5be990acf8564023cf98b33e0e6862e509b64cb65b7c628fa7fa0729d58dd7e8",
+      "cp116Bytes": 6562,
+      "payloadGitBlob": "1da2c383171118dc405dfc582b94ff1b37d99c48",
+      "payloadSHA256": "5be990acf8564023cf98b33e0e6862e509b64cb65b7c628fa7fa0729d58dd7e8",
+      "payloadBytes": 6562,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1DigestA.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "9f9a4086c3995fed38dbbeb65b820244bf9f5590",
+      "cp116SHA256": "8ffc7d3d867f2c5754999ebeaa22fed70bc3a54b5aa92a89bdb079b5bb72e187",
+      "cp116Bytes": 26282,
+      "payloadGitBlob": "9f9a4086c3995fed38dbbeb65b820244bf9f5590",
+      "payloadSHA256": "8ffc7d3d867f2c5754999ebeaa22fed70bc3a54b5aa92a89bdb079b5bb72e187",
+      "payloadBytes": 26282,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1FieldOwner.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1RenderOwner.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "d44a3745c619abbeff4564d89eb92285a329d12d",
+      "cp116SHA256": "56ca2ba0faa2b717d8be7e71e8e7395b034f1f2692aa60c67ea7481b8013be93",
+      "cp116Bytes": 13574,
+      "payloadGitBlob": "d44a3745c619abbeff4564d89eb92285a329d12d",
+      "payloadSHA256": "56ca2ba0faa2b717d8be7e71e8e7395b034f1f2692aa60c67ea7481b8013be93",
+      "payloadBytes": 13574,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J1RenderOwner.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+      "cp116SHA256": "a75711d744e4c50ae8a313b0bd697eb2ec5179f03e16853b14d2baeb14f5a410",
+      "cp116Bytes": 16801,
+      "payloadGitBlob": "88173be8dbb111eedabe81ca1ebbb930755b5597",
+      "payloadSHA256": "a75711d744e4c50ae8a313b0bd697eb2ec5179f03e16853b14d2baeb14f5a410",
+      "payloadBytes": 16801,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J3FieldWireA.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "cp116SHA256": "2120941d576d97635c68c4415db639d51c7776afbdfdc8ca1edb117f31880c27",
+      "cp116Bytes": 11226,
+      "payloadGitBlob": "e3449a183ad4411b7e37828051a929cd616fcafb",
+      "payloadSHA256": "2120941d576d97635c68c4415db639d51c7776afbdfdc8ca1edb117f31880c27",
+      "payloadBytes": 11226,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\J3ReplicaOwnerA.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8",
+      "cp116SHA256": "d6980414e3343d9905c0a67dba3ff1bd4a7379bc1c193ae53d2bd222af9f8ab7",
+      "cp116Bytes": 11786,
+      "payloadGitBlob": "7b1e1c89f08a8c6dc7026c8f41bdd770be9e70e8",
+      "payloadSHA256": "d6980414e3343d9905c0a67dba3ff1bd4a7379bc1c193ae53d2bd222af9f8ab7",
+      "payloadBytes": 11786,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\JointFixtureA.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/LifecycleA2.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "cp116SHA256": "64b57550cbb8138c42f4367753712a076cba82f9ca415262ca7a8069db2ac09b",
+      "cp116Bytes": 19694,
+      "payloadGitBlob": "e90bf79a4859e8731a4bb3fec35459d2dbe76d6f",
+      "payloadSHA256": "64b57550cbb8138c42f4367753712a076cba82f9ca415262ca7a8069db2ac09b",
+      "payloadBytes": 19694,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\LifecycleA2.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Publication.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "cp116SHA256": "61c12543a6de1d037eb200bd7a4408fdff2c11f7db020dcb2538c58487b08de9",
+      "cp116Bytes": 15060,
+      "payloadGitBlob": "b5347504fe72365409ced8f15bceb8499b2fe693",
+      "payloadSHA256": "61c12543a6de1d037eb200bd7a4408fdff2c11f7db020dcb2538c58487b08de9",
+      "payloadBytes": 15060,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\Publication.h"
+      },
+      "changed": false
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/RasterA2.h",
+      "baselineGitBlob": "ABSENT",
+      "baselineSHA256": null,
+      "baselineBytes": null,
+      "cp116GitBlob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "cp116SHA256": "13c5819fe9549b8ae92d0c664a0507e986bc427e4b01613388e539e3ab4f68e5",
+      "cp116Bytes": 1319,
+      "payloadGitBlob": "64cfc3cecce5c5e979263f5f58b4998f714e9a9f",
+      "payloadSHA256": "13c5819fe9549b8ae92d0c664a0507e986bc427e4b01613388e539e3ab4f68e5",
+      "payloadBytes": 1319,
+      "materialize": {
+        "kind": "retained_cp116_stage",
+        "path": "D:\\PWGT\\H03-CP116\\T04\\Stage\\Plugins\\AST_PWGv3\\Source\\AST_PWGv3\\Public\\WorldField\\RasterA2.h"
+      },
+      "changed": false
+    }
+  ],
+  "box2dFiles": [
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/LICENSE.txt",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\LICENSE.txt",
+      "sha256": "0085a12e93e9f9fdc25a3fa206042302f9298d3d472ada43844c10ccad700a0b",
+      "bytes": 1088,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/PIN.txt",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\PIN.txt",
+      "sha256": "384c316753be583b66808f178add0ed327be7fd0cd2ba598ed7d501f485f666d",
+      "bytes": 40,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/SHA256SUMS.txt",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\SHA256SUMS.txt",
+      "sha256": "a2bf3050b847aa5ac5804128aa615abd585c842193275bdb552a8b9469ae4041",
+      "bytes": 1049,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/base.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\base.h",
+      "sha256": "e9dd76707c0a3d09e1a6bc0eef7f8e512bd61ce93fcda1b75a436a6a79eb9215",
+      "bytes": 6037,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/box2d.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\box2d.h",
+      "sha256": "a4533fbfc021aa607d8e9abb7ad040a30ad9532566356f6b15e568496b59cf28",
+      "bytes": 77210,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/collision.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\collision.h",
+      "sha256": "3f738f1b538933902635502cd9272bae56b39a76fdea6ecdcfd0d5e03fc947b1",
+      "bytes": 33483,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/config.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\config.h",
+      "sha256": "49f4b25c368da4cf5a5843fc59f96fed537a24b07cbb5ff5adf9cd22f8d41daf",
+      "bytes": 1177,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/constants.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\constants.h",
+      "sha256": "42107039336f5bd7c4e5561f446de553f81046803b0cbc990fecd37814c784ab",
+      "bytes": 3992,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/id.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\id.h",
+      "sha256": "78135fa8548a274e00d9e6d2c486a748ff8a901b6b614daf7bcc6ad55a2f4cc1",
+      "bytes": 5720,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_functions.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\math_functions.h",
+      "sha256": "de7a4053c140971daa4e3c6ccd672a5a4b1edfdb2e095aa1c4b39732bd08f428",
+      "bytes": 24879,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/math_types.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\math_types.h",
+      "sha256": "8b03c10e2448088fec1945e45ee1b8b0a90ddbd12ba478a075ad7ca7f4b1d7b6",
+      "bytes": 2276,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/include/box2d/types.h",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\include\\box2d\\types.h",
+      "sha256": "053ff4e5f110d851e4a2ac6b788893d0bb127febd26bf28892bebfd083695d15",
+      "bytes": 57609,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    },
+    {
+      "destination": "Plugins/AST_PWGv3/Source/ThirdParty/Box2D-3.2.0/lib/Win64/box2d.lib",
+      "sourcePath": "D:\\0 Sirro\\Unreal Projects\\AST_V1_18\\Saved\\ChatGPT\\PWGv3\\GP-020\\20261202-TESTER03-B042-CP105LegacyMP\\Box2D-3.2.0\\lib\\Win64\\box2d.lib",
+      "sha256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+      "bytes": 1610774,
+      "baselinePreimage": "ABSENT_REQUIRED_FRESH_CHECK",
+      "historicalCP128Preimage": "ABSENT_VERIFIED",
+      "sourceHashReverified": true,
+      "materialize": "COPY_EXACT_EXISTING_ARCHIVE_BYTES; no fetch/build"
+    }
+  ],
+  "rollback": {
+    "existingManifestSource": "D:\\PWGT\\H03-CP116\\T04\\rollback-manifest.json",
+    "existingGeneratedTrees": [
+      {
+        "bytes": 195297930,
+        "files": 6,
+        "path": "Binaries"
+      },
+      {
+        "bytes": 3298351859,
+        "files": 722,
+        "path": "Intermediate"
+      },
+      {
+        "bytes": 63159418,
+        "files": 3,
+        "path": "Plugins/ASTCharacterFireBounce/Binaries"
+      },
+      {
+        "bytes": 33450203,
+        "files": 68,
+        "path": "Plugins/ASTCharacterFireBounce/Intermediate"
+      },
+      {
+        "bytes": 138887840,
+        "files": 5,
+        "path": "Plugins/ASTFireRuntime/Binaries"
+      },
+      {
+        "bytes": 45739039,
+        "files": 192,
+        "path": "Plugins/ASTFireRuntime/Intermediate"
+      },
+      {
+        "bytes": 73942112,
+        "files": 3,
+        "path": "Plugins/AST_PWGv3/Binaries"
+      },
+      {
+        "bytes": 33983533,
+        "files": 85,
+        "path": "Plugins/AST_PWGv3/Intermediate"
+      },
+      {
+        "bytes": 69038704,
+        "files": 3,
+        "path": "Plugins/BlueprintAnalyzer/Binaries"
+      },
+      {
+        "bytes": 26963645,
+        "files": 73,
+        "path": "Plugins/BlueprintAnalyzer/Intermediate"
+      },
+      {
+        "bytes": 149948543,
+        "files": 8,
+        "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries"
+      },
+      {
+        "bytes": 213541601,
+        "files": 838,
+        "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Intermediate"
+      }
+    ],
+    "existingProtected": [
+      {
+        "bytes": 971238,
+        "path": "Binaries/Win64/AST_V1_18Editor.target",
+        "sha256": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694"
+      },
+      {
+        "bytes": 50688,
+        "path": "Binaries/Win64/UnrealEditor-AST_V1_18.dll",
+        "sha256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629"
+      },
+      {
+        "bytes": 6244864,
+        "path": "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll",
+        "sha256": "c2b856b30e7810b65177a6c7a84b137c739b732d9be9c14d46c84d4e43869dfd"
+      },
+      {
+        "bytes": 164,
+        "path": "Binaries/Win64/UnrealEditor.modules",
+        "sha256": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c"
+      },
+      {
+        "bytes": 134144,
+        "path": "Plugins/ASTCharacterFireBounce/Binaries/Win64/UnrealEditor-ASTCharacterFireBounce.dll",
+        "sha256": "972ee021a73595f5db59435529bf3e10d424cf38b849bfebbc3f25ae3e80b895"
+      },
+      {
+        "bytes": 122,
+        "path": "Plugins/ASTCharacterFireBounce/Binaries/Win64/UnrealEditor.modules",
+        "sha256": "06a6045df7751ac7e800e8b274a75592eba8b97b5be2c056b8388be521b85b9b"
+      },
+      {
+        "bytes": 84480,
+        "path": "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor-ASTFireEditor.dll",
+        "sha256": "d2e14f578caaa80f1cbce411c2573b86ac0772d31c1c7e4c985f1cbc3a6373b5"
+      },
+      {
+        "bytes": 677888,
+        "path": "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor-ASTFireRuntime.dll",
+        "sha256": "daa570fdfe862f9d2f86b037eb74db2a37a5b6fda87fd62776ddc58534be2284"
+      },
+      {
+        "bytes": 160,
+        "path": "Plugins/ASTFireRuntime/Binaries/Win64/UnrealEditor.modules",
+        "sha256": "02f56b39ae524a206fb416ac3ce7229491194dde349d1c7dd4a65e4909f4c0a3"
+      },
+      {
+        "bytes": 1258496,
+        "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll",
+        "sha256": "967cab2bcc03f19e6dae6610a9c744b8f9de867272020406e92cb61bf3f24758"
+      },
+      {
+        "bytes": 96,
+        "path": "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules",
+        "sha256": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685"
+      },
+      {
+        "bytes": 500224,
+        "path": "Plugins/BlueprintAnalyzer/Binaries/Win64/UnrealEditor-BlueprintAnalyzer.dll",
+        "sha256": "8ca61d0701d772c147d8464295bab12170c3130c8f34217f54d5980e546b5131"
+      },
+      {
+        "bytes": 112,
+        "path": "Plugins/BlueprintAnalyzer/Binaries/Win64/UnrealEditor.modules",
+        "sha256": "81f7d9c8392c89f8c15da14e306099e0c1fbccae7e3f613af108a5a3ed01efa6"
+      },
+      {
+        "bytes": 177,
+        "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Mac/UnrealEditor.modules",
+        "sha256": "12ccc9d4636720e825aebad9fb44c8d4a9de8a3fd9233e5e8dc0fce6b55f0dda"
+      },
+      {
+        "bytes": 2157568,
+        "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor-DragonIKPlugin.dll",
+        "sha256": "0721118be421314e79649005ae7141e22ac450d819bbe6b4e1aa86389538c34a"
+      },
+      {
+        "bytes": 506880,
+        "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor-DragonIKPluginEditor.dll",
+        "sha256": "a665daf9c3efae727066f0d6614f5ea577581afd5b27dff11fa17b024cff7894"
+      },
+      {
+        "bytes": 174,
+        "path": "Plugins/DragonIKf1113040316bV16-5.8.0/Binaries/Win64/UnrealEditor.modules",
+        "sha256": "dc096deaccee61eba13de2696cfca0089a5b9f26ccb9b4c570e0b38c88f19314"
+      },
+      {
+        "bytes": 2394,
+        "path": "AST_V1_18.uproject",
+        "sha256": "aaa5be7814ab24de85e659666d05e33a02d45c48ff3a132ffade9c9703c1ef60"
+      },
+      {
+        "bytes": 88190,
+        "path": "Saved/DotBaseline/UBT.log",
+        "sha256": "1beedcdad3c2dec7a9cc39eda9adbf5e9dd0e52fdf2a4660dd0dc48eebfa4ccf"
+      },
+      {
+        "bytes": 342972,
+        "path": "Saved/DotBaseline/GameSmoke.log",
+        "sha256": "3ee8bf9c436ed9af23c96de2ae056436153332b31f59d4acdbbd3251f7b7b808"
+      }
+    ],
+    "existingNewDirectories": [
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Native",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration",
+      "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField"
+    ],
+    "addBox2dAbsentRoots": "Tester must establish fresh absence and ownership before any overlay; remove only newly created 13 files/empty owned directories; stop on mismatch; no preexisting 3.1.1 removal",
+    "freshRequired": true
+  },
+  "build": {
+    "owner": "Tester04",
+    "kind": "ordinary Build.bat with standard UBA, no strict R03",
+    "command": "$env:PWGV3_BOX2D_VERSION='3.2.0'; & 'D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat' AST_V1_18Editor Win64 Development '-Project=D:\\PWG\\AST_V1_18.uproject' '-Log=D:\\PWGT\\H03-CP116-FIX01\\UBT.log' -WaitMutex -NoHotReloadFromIDE; exit $LASTEXITCODE",
+    "proposedExternalLogRoot": "D:\\PWGT\\H03-CP116-FIX01",
+    "status": "NOT_RUN",
+    "guard": "fresh authorized slot, ordinary baseline admission and reversible protection per c8fcca5a, confirm all 96 preimages and payload hashes, preserve output trees/20 pins; no live use or MP under build-only"
+  },
+  "noCP114Patch": true,
+  "noCP127": true,
+  "noReset": true,
+  "noLateJoin": true,
+  "noQueue": true
+}
