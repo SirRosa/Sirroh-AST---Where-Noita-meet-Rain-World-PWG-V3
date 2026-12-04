@@ -1,0 +1,52 @@
+version=3.2.0 float_bytes=4 vec_bytes=8
+CASE real_hand_l_6 input_count=6 radius=0.00274999999 radius_bits=3b343958
+input i=0 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+input i=1 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+input i=2 original=2 x=0.047459472 y=-0.0646744147 bits=3d4264dd,bd847405
+input i=3 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+input i=4 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+input i=5 original=5 x=-0.047459472 y=0.0646744147 bits=bd4264dd,3d847405
+hull_count=4
+hull i=0 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+hull i=1 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+hull i=2 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+hull i=3 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+strict_hull_gate=0
+polygon i=0 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+polygon i=1 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+polygon i=2 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+polygon i=3 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+polygon_count=4 polygon_radius=0.00274999999 radius_bits=3b343958 strict_polygon_gate=0 strict_project_gate=0
+cyclic_input_exact=1
+CASE control_4 input_count=4 radius=0.00274999999 radius_bits=3b343958
+input i=0 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+input i=1 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+input i=2 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+input i=3 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+hull_count=4
+hull i=0 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+hull i=1 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+hull i=2 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+hull i=3 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+strict_hull_gate=1
+polygon i=0 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+polygon i=1 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+polygon i=2 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+polygon i=3 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+polygon_count=4 polygon_radius=0.00274999999 radius_bits=3b343958 strict_polygon_gate=1 strict_project_gate=1
+CASE control_4_rotated input_count=4 radius=0.00274999999 radius_bits=3b343958
+input i=0 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+input i=1 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+input i=2 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+input i=3 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+hull_count=4
+hull i=0 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+hull i=1 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+hull i=2 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+hull i=3 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+strict_hull_gate=1
+polygon i=0 original=3 x=0.0696956664 y=-0.0503226407 bits=3d8ebc9a,bd4e1f1d
+polygon i=1 original=4 x=0.0278631784 y=0.0807985291 bits=3ce44152,3da579b3
+polygon i=2 original=0 x=-0.0696956664 y=0.0503226407 bits=bd8ebc9a,3d4e1f1d
+polygon i=3 original=1 x=-0.0278631784 y=-0.0807985291 bits=bce44152,bda579b3
+polygon_count=4 polygon_radius=0.00274999999 radius_bits=3b343958 strict_polygon_gate=1 strict_project_gate=1
