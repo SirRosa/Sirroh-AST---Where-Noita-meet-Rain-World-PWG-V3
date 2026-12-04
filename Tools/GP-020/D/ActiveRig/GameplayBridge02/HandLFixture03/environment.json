@@ -1,0 +1,38 @@
+{
+  "INCLUDE": [
+    "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\include",
+    "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\ATLMFC\\include",
+    "D:\\Sirro\\Programy\\VS\\VC\\Auxiliary\\VS\\include",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.22621.0\\ucrt",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\\\include\\10.0.22621.0\\\\um",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\\\include\\10.0.22621.0\\\\shared",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\\\include\\10.0.22621.0\\\\winrt",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\\\include\\10.0.22621.0\\\\cppwinrt",
+    "C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\include\\um"
+  ],
+  "LIB": [
+    "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\ATLMFC\\lib\\x64",
+    "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\lib\\x64",
+    "C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\lib\\um\\x64",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.22621.0\\ucrt\\x64",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\\\lib\\10.0.22621.0\\\\um\\x64"
+  ],
+  "WindowsSDKVersion": "10.0.22621.0\\",
+  "VCToolsVersion": "14.44.35207",
+  "target": "x64",
+  "checks": {
+    "INCLUDE D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\include": true,
+    "INCLUDE C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.22621.0\\ucrt": true,
+    "INCLUDE C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.22621.0\\shared": true,
+    "INCLUDE C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.22621.0\\um": true,
+    "LIB D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\lib\\x64": true,
+    "LIB C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.22621.0\\ucrt\\x64": true,
+    "LIB C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.22621.0\\um\\x64": true,
+    "FILE D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\include\\stdbool.h": true,
+    "FILE C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.22621.0\\ucrt\\x64\\ucrt.lib": true,
+    "FILE C:\\Program Files (x86)\\Windows Kits\\10\\Lib\\10.0.22621.0\\um\\x64\\kernel32.lib": true,
+    "SDK version": true,
+    "MSVC version": true,
+    "target x64": true
+  }
+}
