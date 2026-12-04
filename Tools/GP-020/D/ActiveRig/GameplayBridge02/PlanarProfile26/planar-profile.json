@@ -1,0 +1,2395 @@
+{
+  "schema": "GP020-RIG-PLANAR-PROFILE-26/v1",
+  "logSHA256": "46d39f05f3dde7e2d2b2876050b459e95b14c9e567200757b363d8cb61485c3e",
+  "captureSHA256": "abc39c3d75bb3c61e95e7a6e58b1a729fa93cba89fa2e147808f2f701f991045",
+  "stamp": {
+    "native": 123,
+    "tick": 1,
+    "epoch": 1,
+    "revision": 14,
+    "generation": 2
+  },
+  "player": 256,
+  "capsule": 14,
+  "rotationAxis": [
+    0.0,
+    -1.0,
+    0.0
+  ],
+  "precision": "FTransform::ToString six decimals; not exact quaternions",
+  "scope": "GEOMETRIC_PREVIEW_ONLY",
+  "admission": false,
+  "rows": [
+    {
+      "index": 0,
+      "name": "UserConstraint_0",
+      "template": "PhysicsConstraintTemplate_34",
+      "child": "spine_01",
+      "parent": "pelvis",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|-0.000000,-0.000272,-0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "6.749367,-0.638774,-0.000000|-0.000000,-0.678400,-0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-959.955359,-0.236456,98.891209|88.436195,-30.975620,54.779195|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.182622,-0.513420,92.161561|87.028681,112.817648,-161.245714|1.000000,1.000000,1.000000",
+        "MassWorldA": "-959.955359,-0.236456,98.891209|88.436195,-30.975620,54.779195|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.182622,-0.513420,92.161561|87.028681,112.817648,-161.245714|1.000000,1.000000,1.000000",
+        "rawScaleA": "0.99999999999999989,0.99999999999999989,0.99999999999999989",
+        "rawScaleB": "1,1,1"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.48308209389357226,
+        -0.5086867188816706,
+        -0.4791044602986671,
+        0.527568411407208
+      ],
+      "reconstructedConnectorQuaternionB": [
+        0.48614716370166094,
+        0.5368452984212482,
+        0.4772332397591719,
+        -0.49770121122697353
+      ],
+      "axisCheckMax": 9.724979919902423e-07,
+      "anchorA_cm_XZ": [
+        0.0,
+        0.0
+      ],
+      "anchorB_cm_XZ": [
+        -0.772737003907082,
+        6.729647507402547
+      ],
+      "anchorWorldA_cm": [
+        -959.955359,
+        -0.236456,
+        98.891209
+      ],
+      "anchorWorldB_cm": [
+        -959.9553590039071,
+        -0.2364559722485038,
+        98.89120850740255
+      ],
+      "anchorResidual_cm": [
+        -3.907075551978778e-09,
+        2.775149621214723e-08,
+        -4.925974508296349e-07
+      ],
+      "projectedAnchorResidual_cm": 4.926129452249742e-07,
+      "requiredParentComShiftAtZero_cm": [
+        3.907075551978778e-09,
+        4.925974508296349e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.003207875542764251,
+        0.08235339664226146,
+        -0.050646806085144956,
+        -0.06494524150978175
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.21892242902587356,
+          0.10822756125973276
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.0036875933898753523,
+          0.003951113863943057,
+          -0.00023796397790760968
+        ],
+        [
+          -0.4927334808922353,
+          0.4986350415073015,
+          -0.02762638541044211
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 1,
+      "name": "UserConstraint_1",
+      "template": "PhysicsConstraintTemplate_35",
+      "child": "spine_02",
+      "parent": "spine_01",
+      "sourceTransforms": {
+        "LocalA": "0.000000,-0.000000,0.000000|-0.000000,-0.000011,-0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "7.251758,-0.034981,-0.000000|-0.000000,3.703635,-0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-959.857244,-0.363835,106.126798|87.726097,-145.666902,-60.823758|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.955359,-0.236456,98.891209|88.436195,-30.975620,54.779195|1.000000,1.000000,1.000000",
+        "MassWorldA": "-959.857244,-0.363835,106.126798|87.726097,-145.666902,-60.823758|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.955359,-0.236456,98.891209|88.436195,-30.975620,54.779195|1.000000,1.000000,1.000000",
+        "rawScaleA": "0.99999999999999989,0.99999999999999989,0.99999999999999989",
+        "rawScaleB": "1,1,1"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.4632490500674598,
+        -0.5250992041197838,
+        -0.49056383696617967,
+        0.5186697073334678
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.4992690227166105,
+        -0.49280922309023256,
+        -0.46180474936947863,
+        0.5427760920053455
+      ],
+      "axisCheckMax": 9.212291310355739e-07,
+      "anchorA_cm_XZ": [
+        0.0,
+        0.0
+      ],
+      "anchorB_cm_XZ": [
+        0.13480225089244868,
+        7.249836990745223
+      ],
+      "anchorWorldA_cm": [
+        -959.857244,
+        -0.363835,
+        106.126798
+      ],
+      "anchorWorldB_cm": [
+        -959.8205567491076,
+        -0.3409056132184909,
+        106.14104599074523
+      ],
+      "anchorResidual_cm": [
+        0.036687250892441625,
+        0.02292938678150913,
+        0.014247990745232642
+      ],
+      "projectedAnchorResidual_cm": 0.03935682429161674,
+      "requiredParentComShiftAtZero_cm": [
+        -0.036687250892441625,
+        -0.014247990745232642
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.01653888362481919,
+        0.12134505935791957,
+        0.12132563076738717,
+        -0.002172679771032074
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.053413660301925514,
+          0.2947053074140955
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.0036751730903776462,
+          0.003882298536226336,
+          0.0005879884472859565
+        ],
+        [
+          -0.49230066615706025,
+          0.4962201481055242,
+          0.06015905203975315
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 2,
+      "name": "UserConstraint_2",
+      "template": "PhysicsConstraintTemplate_36",
+      "child": "spine_03",
+      "parent": "spine_02",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|-0.000000,-0.000012,-0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "6.010429,-0.000000,0.000000|-0.000000,3.829096,-0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-960.059230,-0.488033,112.132656|86.161055,-160.508388,-76.415307|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.857244,-0.363835,106.126798|87.726097,-145.666902,-60.823758|1.000000,1.000000,1.000000",
+        "MassWorldA": "-958.884975,-0.367151,112.209642|86.161055,-160.508388,-76.415307|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.857244,-0.363835,106.126798|87.726097,-145.666902,-60.823758|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999999989,0.99999999999999989,0.99999999999999989"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.4524858846563387,
+        -0.5360910248043353,
+        -0.49412960917046495,
+        0.5135161795426233
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.480533509375297,
+        -0.509329365855824,
+        -0.47296172646812684,
+        0.5347694351219549
+      ],
+      "axisCheckMax": 6.642160702412495e-07,
+      "anchorA_cm_XZ": [
+        -1.1742549999999028,
+        -0.0769860000000051
+      ],
+      "anchorB_cm_XZ": [
+        -0.1969251759277313,
+        6.005696211731305
+      ],
+      "anchorWorldA_cm": [
+        -960.05923,
+        -0.488033,
+        112.132656
+      ],
+      "anchorWorldB_cm": [
+        -960.0541691759278,
+        -0.49833500566188127,
+        112.1324942117313
+      ],
+      "anchorResidual_cm": [
+        0.005060824072188552,
+        -0.010302005661881275,
+        -0.00016178826869861496
+      ],
+      "projectedAnchorResidual_cm": 0.005063409496923157,
+      "requiredParentComShiftAtZero_cm": [
+        -0.005060824072188552,
+        0.00016178826869861496
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.013339681788160715,
+        0.0971321818235362,
+        0.0970478901186167,
+        0.004047298125895806
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.07749747192383616,
+          0.2714287394108319
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.0036234289210208418,
+          0.003968076237992895,
+          0.0004982237251248398
+        ],
+        [
+          -0.4922212341631379,
+          0.49746054588047356,
+          0.04838832664423827
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 3,
+      "name": "UserConstraint_3",
+      "template": "PhysicsConstraintTemplate_37",
+      "child": "spine_04",
+      "parent": "spine_03",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,-0.000000|-0.000000,-0.000012,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "8.102359,-0.000000,-0.000000|-0.000000,1.507771,-0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-960.550609,-0.621748,120.204870|88.186597,-166.695565,-83.630938|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-960.059230,-0.488033,112.132656|86.161055,-160.508388,-76.415307|1.000000,1.000000,1.000000",
+        "MassWorldA": "-959.738341,-0.522989,120.230616|88.186597,-166.695565,-83.630938|1.000000,1.000000,1.000000",
+        "MassWorldB": "-958.884975,-0.367151,112.209642|86.161055,-160.508388,-76.415307|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999999989,0.99999999999999989,0.99999999999999989"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.45963543836015225,
+        -0.5357051999013053,
+        -0.4779306163360497,
+        0.5228169168751303
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.4595003383681839,
+        -0.530091031548843,
+        -0.48733024158628185,
+        0.5199732425293289
+      ],
+      "axisCheckMax": 4.861470651220421e-07,
+      "anchorA_cm_XZ": [
+        -0.8122680000000173,
+        -0.025745999999998048
+      ],
+      "anchorB_cm_XZ": [
+        -1.6856362566356893,
+        8.00719284747386
+      ],
+      "anchorWorldA_cm": [
+        -960.550609,
+        -0.621748,
+        120.20487
+      ],
+      "anchorWorldB_cm": [
+        -960.5706112566357,
+        -0.6690383515749141,
+        120.21683484747386
+      ],
+      "anchorResidual_cm": [
+        -0.02000225663573474,
+        -0.047290351574914125,
+        0.011964847473862505
+      ],
+      "projectedAnchorResidual_cm": 0.023307677825012692,
+      "requiredParentComShiftAtZero_cm": [
+        0.02000225663573474,
+        -0.011964847473862505
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.01791073130287321,
+        0.013824709061319964,
+        -0.007634133466905794,
+        0.011525763836341364
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.18030042777512456,
+          0.1679225367090833
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.003695586802993666,
+          0.003877506861297682,
+          9.805002354793586e-05
+        ],
+        [
+          -0.4923323531943148,
+          0.4998806963632143,
+          -0.003093773903223412
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 4,
+      "name": "UserConstraint_4",
+      "template": "PhysicsConstraintTemplate_38",
+      "child": "spine_05",
+      "parent": "spine_04",
+      "sourceTransforms": {
+        "LocalA": "0.000000,-0.000000,-0.000000|0.000000,-0.000012,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "10.014617,0.000000,0.000000|-0.000000,0.171196,0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-960.783086,-0.574863,130.198610|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-960.550609,-0.621748,120.204870|88.186597,-166.695565,-83.630938|1.000000,1.000000,1.000000",
+        "MassWorldA": "-961.329160,-0.833637,127.289084|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.738341,-0.522989,120.230616|88.186597,-166.695565,-83.630938|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "1,1,1"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.5292064512630992,
+        -0.5007987003211628,
+        -0.3966346879874261,
+        0.5584103491011503
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.4604353070053162,
+        -0.5350178739638022,
+        -0.47714895726127854,
+        0.5235303956664291
+      ],
+      "axisCheckMax": 4.549781752584149e-08,
+      "anchorA_cm_XZ": [
+        0.546073999999976,
+        2.9095259999999996
+      ],
+      "anchorB_cm_XZ": [
+        -1.1206707609514979,
+        9.983855531692285
+      ],
+      "anchorWorldA_cm": [
+        -960.783086,
+        -0.574863,
+        130.19861
+      ],
+      "anchorWorldB_cm": [
+        -960.8590117609515,
+        -0.6946765298770308,
+        130.21447153169228
+      ],
+      "anchorResidual_cm": [
+        -0.07592576095146342,
+        -0.11981352987703076,
+        0.01586153169228055
+      ],
+      "projectedAnchorResidual_cm": 0.07756487196975179,
+      "requiredParentComShiftAtZero_cm": [
+        0.07592576095146342,
+        -0.01586153169228055
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.013703181493659167,
+        0.23296600131480644,
+        -0.2236646549135273,
+        0.06530720435135003
+      ],
+      "zeroInGeometricRange": false,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.3605183230744533,
+          -0.0662040047835104
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.0030104113294048516,
+          0.004493804080627971,
+          -0.0010789993344891369
+        ],
+        [
+          -0.4927052557676438,
+          0.48679434462770615,
+          -0.1054682967577481
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 5,
+      "name": "UserConstraint_5",
+      "template": "PhysicsConstraintTemplate_39",
+      "child": "clavicle_l",
+      "parent": "spine_05",
+      "sourceTransforms": {
+        "LocalA": "-0.000000,-0.000000,0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "4.357458,-0.146572,-2.322321|-83.205165,-20.448134,25.199634|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-959.801001,-2.508907,134.636749|-7.693686,-88.541077,15.501744|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-960.783086,-0.574863,130.198610|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "MassWorldA": "-959.588052,-10.872470,133.506539|-7.693686,-88.541077,15.501744|1.000000,1.000000,1.000000",
+        "MassWorldB": "-961.329160,-0.833637,127.289084|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999999412,1,0.999999999999994"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.0499495896005095,
+        0.1415314915719798,
+        -0.6836324340091534,
+        0.7142272541445558
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.16118507535465063,
+        0.02465640717279382,
+        -0.6633672062322552,
+        0.7303118393972932
+      ],
+      "axisCheckMax": 7.521989004268826e-08,
+      "anchorA_cm_XZ": [
+        -0.2129490000000942,
+        1.1302100000000053
+      ],
+      "anchorB_cm_XZ": [
+        1.52815912029439,
+        7.347665457831681
+      ],
+      "anchorWorldA_cm": [
+        -959.801001,
+        -2.508907,
+        134.636749
+      ],
+      "anchorWorldB_cm": [
+        -959.8010008797056,
+        -2.5089067868163055,
+        134.63674945783168
+      ],
+      "anchorResidual_cm": [
+        1.2029443041683408e-07,
+        2.1318369469724985e-07,
+        4.5783167479385156e-07
+      ],
+      "projectedAnchorResidual_cm": 4.7337151628911257e-07,
+      "requiredParentComShiftAtZero_cm": [
+        -1.2029443041683408e-07,
+        -4.5783167479385156e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.003268772573361312,
+        0.32716659839434076,
+        0.008365470613963989,
+        -0.3270605812494785
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.2617993950843811,
+        0.3490658402442932
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.16962986160744742,
+          0.17578850327140716
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 6,
+      "name": "UserConstraint_6",
+      "template": "PhysicsConstraintTemplate_40",
+      "child": "upperarm_l",
+      "parent": "clavicle_l",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,-0.000000|0.000000,0.000000,-0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "15.511094,-0.000000,0.000000|-33.285951,36.839910,-19.137891|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-959.409641,-17.875387,132.560171|-75.732349,-122.088955,40.477676|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.801001,-2.508907,134.636749|-7.693686,-88.541077,15.501744|1.000000,1.000000,1.000000",
+        "MassWorldA": "-960.942880,-20.320665,121.210289|-75.732349,-122.088955,40.477676|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.588052,-10.872470,133.506539|-7.693686,-88.541077,15.501744|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999999489,0.99999999999999778,0.99999999999999267"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.37171427164416304,
+        0.5177794797891299,
+        -0.5453130963962298,
+        0.544395570760916
+      ],
+      "reconstructedConnectorQuaternionB": [
+        0.2521087950069053,
+        0.3266757437265973,
+        -0.46677265000492363,
+        0.7822067547319072
+      ],
+      "axisCheckMax": 3.037822406532524e-07,
+      "anchorA_cm_XZ": [
+        1.5332389999999805,
+        11.349881999999994
+      ],
+      "anchorB_cm_XZ": [
+        0.1784124074133615,
+        -0.946368392802384
+      ],
+      "anchorWorldA_cm": [
+        -959.409641,
+        -17.875387,
+        132.560171
+      ],
+      "anchorWorldB_cm": [
+        -959.4096395925866,
+        -17.875386606733926,
+        132.56017060719762
+      ],
+      "anchorResidual_cm": [
+        1.4074133787289611e-06,
+        3.932660739280891e-07,
+        -3.9280237729144574e-07
+      ],
+      "projectedAnchorResidual_cm": 1.4612002348176247e-06,
+      "requiredParentComShiftAtZero_cm": [
+        -1.4074133787289611e-06,
+        3.9280237729144574e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.1901865789659017,
+        0.6509036243599029,
+        0.4209603267564271,
+        -0.5001143925015261
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.6981316804885864,
+        1.0471975803375244,
+        0.8726646304130554
+      ],
+      "geometricIntervalsRad": [
+        [
+          -1.228745710222427,
+          0.3843192710759804
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 7,
+      "name": "UserConstraint_7",
+      "template": "PhysicsConstraintTemplate_41",
+      "child": "lowerarm_l",
+      "parent": "upperarm_l",
+      "sourceTransforms": {
+        "LocalA": "0.000000,-0.000000,0.000000|90.000000,-89.999853,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "26.651358,-0.000000,0.000000|85.381849,89.999795,121.581412|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-962.898943,-23.440197,106.730875|-73.201510,-21.818231,-53.089709|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.409641,-17.875387,132.560171|-75.732349,-122.088955,40.477676|1.000000,1.000000,1.000000",
+        "MassWorldA": "-960.074339,-24.570983,96.652609|-73.201510,-21.818231,-53.089709|1.000000,1.000000,1.000000",
+        "MassWorldB": "-960.942880,-20.320665,121.210289|-75.732349,-122.088955,40.477676|1.000000,1.000000,1.000000",
+        "rawScaleA": "0.99999999999999989,1,0.99999999999999989",
+        "rawScaleB": "0.99999999999998379,0.99999999999999756,0.99999999999998135"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.5274717329769703,
+        0.3259307738030506,
+        -0.5248616779888983,
+        0.583149140938315
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.3300834621258624,
+        0.15474201937379184,
+        -0.5981114962442987,
+        0.713696331454444
+      ],
+      "axisCheckMax": 1.6433887294984642e-06,
+      "anchorA_cm_XZ": [
+        -2.824604000000022,
+        10.078266
+      ],
+      "anchorB_cm_XZ": [
+        -1.9560614115016506,
+        -14.479415708566222
+      ],
+      "anchorWorldA_cm": [
+        -962.898943,
+        -23.440197,
+        106.730875
+      ],
+      "anchorWorldB_cm": [
+        -962.8989414115016,
+        -23.440191198236835,
+        106.73087329143378
+      ],
+      "anchorResidual_cm": [
+        1.5884984350122977e-06,
+        5.801763165891316e-06,
+        -1.708566216507279e-06
+      ],
+      "projectedAnchorResidual_cm": 2.332922157772633e-06,
+      "requiredParentComShiftAtZero_cm": [
+        -1.5884984350122977e-06,
+        1.708566216507279e-06
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.6045473107212423,
+        0.00042211413483754463,
+        -0.00038581109990221807,
+        -0.00017126044022396406
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        1.0471975803375244,
+        0.0872664600610733,
+        0.0872664600610733
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.29928377386925265,
+          0.2972658626348461
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          -0.29531941256391336,
+          0.5104924139843787,
+          -0.36224018925866747
+        ],
+        [
+          -0.04118702486107639,
+          0.04308963115948983,
+          -4.3475540154158665e-05
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 8,
+      "name": "UserConstraint_8",
+      "template": "PhysicsConstraintTemplate_42",
+      "child": "hand_l",
+      "parent": "lowerarm_l",
+      "sourceTransforms": {
+        "LocalA": "0.000000,-0.000000,0.000000|-90.000000,-90.000091,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "22.349146,-0.000000,-0.000000|0.456031,86.133989,147.945885|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-956.902569,-25.840789,85.335432|-69.765744,-28.456721,-121.748945|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-962.898943,-23.440197,106.730875|-73.201510,-21.818231,-53.089709|1.000000,1.000000,1.000000",
+        "MassWorldA": "-954.659593,-27.056433,78.414186|-69.765744,-28.456721,-121.748945|1.000000,1.000000,1.000000",
+        "MassWorldB": "-960.074339,-24.570983,96.652609|-73.201510,-21.818231,-53.089709|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999999967,0.99999999999999956,0.99999999999999911"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.7579853869156457,
+        0.26927712908310203,
+        -0.08864281945660879,
+        -0.587443981613468
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.5432349614919771,
+        -0.1424567171500971,
+        0.062296384920236134,
+        0.8250581923582707
+      ],
+      "axisCheckMax": 6.992162329813288e-06,
+      "anchorA_cm_XZ": [
+        -2.2429759999999987,
+        6.9212459999999965
+      ],
+      "anchorB_cm_XZ": [
+        3.171768804800763,
+        -11.317177451270538
+      ],
+      "anchorWorldA_cm": [
+        -956.902569,
+        -25.840789,
+        85.335432
+      ],
+      "anchorWorldB_cm": [
+        -956.9025701951992,
+        -25.840788518490008,
+        85.33543154872946
+      ],
+      "anchorResidual_cm": [
+        -1.195199274661718e-06,
+        4.815099927668598e-07,
+        -4.512705373826975e-07
+      ],
+      "projectedAnchorResidual_cm": 1.2775548536409563e-06,
+      "requiredParentComShiftAtZero_cm": [
+        1.195199274661718e-06,
+        4.512705373826975e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.6376924432703476,
+        0.2797699376723166,
+        0.09118079187745162,
+        0.2645858434273211
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.6981316804885864,
+        0.1745329201221466,
+        0.3490658402442932
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.027016261311416073,
+          0.19019516949600762
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 9,
+      "name": "clavicle_r",
+      "template": "PhysicsConstraintTemplate_43",
+      "child": "clavicle_r",
+      "parent": "spine_05",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|-0.000025,-179.999985,-0.000125|1.000000,1.000000,1.000000",
+        "LocalB": "4.357547,-0.146559,2.322328|83.205154,-20.447899,-25.199467|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-960.448897,2.081395,134.350177|8.974645,-86.366430,-165.126284|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-960.783086,-0.574863,130.198610|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "MassWorldA": "-960.977436,10.403546,133.033221|8.974645,-86.366430,-165.126284|1.000000,1.000000,1.000000",
+        "MassWorldB": "-961.329160,-0.833637,127.289084|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "rawScaleA": "1.0000000000000007,1.0000000000000007,1.0000000000000016",
+        "rawScaleB": "0.99999999999999034,0.99999999999999989,0.99999999999999023"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.6838810743767003,
+        0.713888812069265,
+        -0.14718110158297593,
+        -0.031735838550850826
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.6391739221146515,
+        -0.7559597248324361,
+        0.08779479938827955,
+        0.11078657373622894
+      ],
+      "axisCheckMax": 3.289256059468366e-08,
+      "anchorA_cm_XZ": [
+        0.5285390000000234,
+        1.3169560000000047
+      ],
+      "anchorB_cm_XZ": [
+        0.8802638491056314,
+        7.061093431678131
+      ],
+      "anchorWorldA_cm": [
+        -960.448897,
+        2.081395,
+        134.350177
+      ],
+      "anchorWorldB_cm": [
+        -960.4488961508944,
+        2.0813952220594114,
+        134.35017743167813
+      ],
+      "anchorResidual_cm": [
+        8.491056178172585e-07,
+        2.2205941130337692e-07,
+        4.316781314628315e-07
+      ],
+      "projectedAnchorResidual_cm": 9.525368021195138e-07,
+      "requiredParentComShiftAtZero_cm": [
+        -8.491056178172585e-07,
+        -4.316781314628315e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.013879495031360907,
+        0.2324806669481291,
+        -0.14760433978077256,
+        0.17977430636327865
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.1745329201221466,
+        0.2617993950843811,
+        0.3490658402442932
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.16059072019153692,
+          0.1888076239467989
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 10,
+      "name": "upperarm_r",
+      "template": "PhysicsConstraintTemplate_44",
+      "child": "upperarm_r",
+      "parent": "clavicle_r",
+      "sourceTransforms": {
+        "LocalA": "-0.000000,-0.000000,0.000000|-0.000018,-179.999899,-0.000098|1.000000,1.000000,1.000000",
+        "LocalB": "-15.511082,-0.000010,-0.000013|33.286005,-143.159996,19.137842|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-961.419868,17.371785,131.930500|76.999916,-73.036198,-153.655963|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-960.448897,2.081395,134.350177|8.974645,-86.366430,-165.126284|1.000000,1.000000,1.000000",
+        "MassWorldA": "-962.188485,19.891595,120.519550|76.999916,-73.036198,-153.655963|1.000000,1.000000,1.000000",
+        "MassWorldB": "-960.977436,10.403546,133.033221|8.974645,-86.366430,-165.126284|1.000000,1.000000,1.000000",
+        "rawScaleA": "1.0000000000000004,1.0000000000000007,1.0000000000000011",
+        "rawScaleB": "0.99999999999998213,0.99999999999998013,0.99999999999996225"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.5674652247457123,
+        0.5279946761886599,
+        -0.5040214656520354,
+        0.38100814004782735
+      ],
+      "reconstructedConnectorQuaternionB": [
+        0.7592898238312412,
+        0.4965888800357123,
+        -0.3156797109705448,
+        0.277893446725094
+      ],
+      "axisCheckMax": 1.901595034944377e-07,
+      "anchorA_cm_XZ": [
+        0.7686170000000629,
+        11.41095
+      ],
+      "anchorB_cm_XZ": [
+        -0.44243233421445893,
+        -1.1027221190332739
+      ],
+      "anchorWorldA_cm": [
+        -961.419868,
+        17.371785,
+        131.9305
+      ],
+      "anchorWorldB_cm": [
+        -961.4198683342145,
+        17.37178535732569,
+        131.93049888096672
+      ],
+      "anchorResidual_cm": [
+        -3.342145191709278e-07,
+        3.5732569259039337e-07,
+        -1.1190332713795215e-06
+      ],
+      "projectedAnchorResidual_cm": 1.1678761951846644e-06,
+      "requiredParentComShiftAtZero_cm": [
+        3.342145191709278e-07,
+        1.1190332713795215e-06
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.10009107213869904,
+        0.5728723149832752,
+        0.3077245455372899,
+        0.4851051087583388
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.6981316804885864,
+        1.0471975803375244,
+        0.8726646304130554
+      ],
+      "geometricIntervalsRad": [
+        [
+          -1.3816986437250307,
+          0.49639147253217153
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 11,
+      "name": "lowerarm_r",
+      "template": "PhysicsConstraintTemplate_45",
+      "child": "lowerarm_r",
+      "parent": "upperarm_r",
+      "sourceTransforms": {
+        "LocalA": "-0.000000,-0.000000,0.000000|-90.000000,90.000255,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "-26.651451,0.000002,0.000002|-85.382031,-89.999642,-121.581569|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-963.169106,23.106229,105.962131|71.751194,-158.001924,128.086244|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-961.419868,17.371785,131.930500|76.999916,-73.036198,-153.655963|1.000000,1.000000,1.000000",
+        "MassWorldA": "-960.112460,24.341056,95.964101|71.751194,-158.001924,128.086244|1.000000,1.000000,1.000000",
+        "MassWorldB": "-962.188485,19.891595,120.519550|76.999916,-73.036198,-153.655963|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.9999999999999879,0.99999999999997757,0.99999999999996558"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.586841293644964,
+        0.5280668491805578,
+        -0.3113999264606738,
+        -0.52895442589122
+      ],
+      "reconstructedConnectorQuaternionB": [
+        0.7246375569612453,
+        0.5996898632059634,
+        -0.12735797207785143,
+        -0.31472595373986595
+      ],
+      "axisCheckMax": 4.1342176540688655e-06,
+      "anchorA_cm_XZ": [
+        -3.0566460000000006,
+        9.99803
+      ],
+      "anchorB_cm_XZ": [
+        -0.9806218040550903,
+        -14.557417451465298
+      ],
+      "anchorWorldA_cm": [
+        -963.169106,
+        23.106229,
+        105.962131
+      ],
+      "anchorWorldB_cm": [
+        -963.1691068040551,
+        23.10623317898592,
+        105.9621325485347
+      ],
+      "anchorResidual_cm": [
+        -8.040550483201514e-07,
+        4.1789859217544745e-06,
+        1.548534697803916e-06
+      ],
+      "projectedAnchorResidual_cm": 1.744839313814251e-06,
+      "requiredParentComShiftAtZero_cm": [
+        8.040550483201514e-07,
+        -1.548534697803916e-06
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.6474408115047527,
+        0.0002748650799719745,
+        0.00024359572369007362,
+        -0.00012732609971280738
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        1.0471975803375244,
+        0.0872664600610733,
+        0.0872664600610733
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.2776929738654603,
+          0.2788287929962978
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          -0.2905536827190204,
+          0.4889736831295505,
+          -0.3816854012323076
+        ],
+        [
+          -0.047561031368100304,
+          0.04946366332389568,
+          2.809089056227121e-05
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 12,
+      "name": "hand_r",
+      "template": "PhysicsConstraintTemplate_46",
+      "child": "hand_r",
+      "parent": "lowerarm_r",
+      "sourceTransforms": {
+        "LocalA": "0.000000,-0.000000,-0.000000|90.000000,89.999961,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "-22.349243,0.000010,0.000014|-0.456169,-93.865816,-147.945926|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-956.680106,25.727697,84.736923|75.234308,-154.808360,57.408161|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-963.169106,23.106229,105.962131|71.751194,-158.001924,128.086244|1.000000,1.000000,1.000000",
+        "MassWorldA": "-954.978900,26.527920,77.604048|-11.506600,-114.175096,83.602507|1.000000,1.000000,1.000000",
+        "MassWorldB": "-960.112460,24.341056,95.964101|71.751194,-158.001924,128.086244|1.000000,1.000000,1.000000",
+        "rawScaleA": "1.0000000000000004,1.0000000000000007,1.0000000000000011",
+        "rawScaleB": "0.99999999999999956,0.99999999999999967,0.99999999999999922"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.6137442887891851,
+        0.1263009486671282,
+        -0.26282419194100076,
+        0.7336821263156144
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.8188175736510311,
+        0.06439522086053066,
+        -0.15516779801982689,
+        0.5489207511729172
+      ],
+      "axisCheckMax": 5.301677955879088e-06,
+      "anchorA_cm_XZ": [
+        -1.7012060000000702,
+        7.1328749999999985
+      ],
+      "anchorB_cm_XZ": [
+        3.432354907851959,
+        -11.227177565973378
+      ],
+      "anchorWorldA_cm": [
+        -956.680106,
+        25.727697,
+        84.736923
+      ],
+      "anchorWorldB_cm": [
+        -956.6801050921481,
+        25.727696846949083,
+        84.73692343402662
+      ],
+      "anchorResidual_cm": [
+        9.078519269678509e-07,
+        -1.5305091594086662e-07,
+        4.340266173130658e-07
+      ],
+      "projectedAnchorResidual_cm": 1.0062674723131332e-06,
+      "requiredParentComShiftAtZero_cm": [
+        -9.078519269678509e-07,
+        -4.340266173130658e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.534351478659969,
+        0.2929360546525356,
+        0.010499903989445444,
+        -0.2927491579257232
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.6981316804885864,
+        0.1745329201221466,
+        0.3490658402442932
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.09709748931391454,
+          0.10082386219734135
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 13,
+      "name": "UserConstraint_9",
+      "template": "PhysicsConstraintTemplate_47",
+      "child": "neck_01",
+      "parent": "spine_05",
+      "sourceTransforms": {
+        "LocalA": "-0.000000,0.000000,0.000000|-0.000000,-0.000012,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "11.313825,0.152862,-0.000000|0.000000,20.759570,0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-958.555282,0.429512,141.246420|75.101663,1.076272,94.532883|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-960.783086,-0.574863,130.198610|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "MassWorldA": "-957.973566,0.440442,143.433339|75.101663,1.076272,94.532883|1.000000,1.000000,1.000000",
+        "MassWorldB": "-961.329160,-0.833637,127.289084|78.266925,25.355392,107.667978|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "1,1,1"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.5784247132444699,
+        -0.4190280458611126,
+        -0.4425899969127695,
+        0.5421756565197525
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.6107760417612502,
+        -0.3972548717288542,
+        -0.28953376404000886,
+        0.6207345593560711
+      ],
+      "axisCheckMax": 1.5114801354187172e-07,
+      "anchorA_cm_XZ": [
+        -0.5817160000000285,
+        -2.186918999999989
+      ],
+      "anchorB_cm_XZ": [
+        2.7738787033428025,
+        13.957336603744608
+      ],
+      "anchorWorldA_cm": [
+        -958.555282,
+        0.429512,
+        141.24642
+      ],
+      "anchorWorldB_cm": [
+        -958.5552812966572,
+        0.4295124224493928,
+        141.2464206037446
+      ],
+      "anchorResidual_cm": [
+        7.033428346403525e-07,
+        4.224493928006723e-07,
+        6.037446098616783e-07
+      ],
+      "projectedAnchorResidual_cm": 9.269297152303169e-07,
+      "requiredParentComShiftAtZero_cm": [
+        -7.033428346403525e-07,
+        -6.037446098616783e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.16701248852030787,
+        0.3116580961660211,
+        0.27834543077657836,
+        -0.14064826633504868
+      ],
+      "zeroInGeometricRange": false,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          0.16205840051782783,
+          0.41368819640429777
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.010551113439259872,
+          0.012790582609986658,
+          0.00896679402294712
+        ],
+        [
+          -0.4921000643405872,
+          0.47560940961619713,
+          0.14082707453824228
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 14,
+      "name": "UserConstraint_11",
+      "template": "PhysicsConstraintTemplate_49",
+      "child": "thigh_l",
+      "parent": "pelvis",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|0.000005,-179.999875,-179.999972|1.000000,1.000000,1.000000",
+        "LocalB": "-2.569328,-0.010871,-7.750069|-5.042992,138.039356,-175.806396|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-958.596474,-8.358449,89.975909|80.816833,139.897420,-117.956419|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.182622,-0.513420,92.161561|87.028681,112.817648,-161.245714|1.000000,1.000000,1.000000",
+        "MassWorldA": "-956.460757,-11.450382,70.841443|8.105514,-11.838920,91.582259|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.182622,-0.513420,92.161561|87.028681,112.817648,-161.245714|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999994649,0.99999999999999223,0.99999999999993883"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.5590986231638173,
+        0.3872990858469372,
+        -0.5375550483319026,
+        0.4984402849803942
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.5842384625410367,
+        -0.27812551611106595,
+        0.2828170838746993,
+        -0.7080438639266993
+      ],
+      "axisCheckMax": 3.9932884955974777e-07,
+      "anchorA_cm_XZ": [
+        -2.1357169999999996,
+        19.134466000000003
+      ],
+      "anchorB_cm_XZ": [
+        0.5861476553066041,
+        -2.1856515452506073
+      ],
+      "anchorWorldA_cm": [
+        -958.596474,
+        -8.358449,
+        89.975909
+      ],
+      "anchorWorldB_cm": [
+        -958.5964743446934,
+        -8.358449783494022,
+        89.9759094547494
+      ],
+      "anchorResidual_cm": [
+        -3.4469348975108005e-07,
+        -7.83494021661113e-07,
+        4.547493972495431e-07
+      ],
+      "projectedAnchorResidual_cm": 5.706230070507153e-07,
+      "requiredParentComShiftAtZero_cm": [
+        3.4469348975108005e-07,
+        -4.547493972495431e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.30555199471903494,
+        0.6326717625920458,
+        0.6179089106220081,
+        0.13806276706325515
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        1.0471975803375244,
+        0.5235987901687622
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.4663525330061813,
+          0.36543044456989315
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 15,
+      "name": "UserConstraint_12",
+      "template": "PhysicsConstraintTemplate_50",
+      "child": "calf_l",
+      "parent": "thigh_l",
+      "sourceTransforms": {
+        "LocalA": "-0.000000,-0.000000,0.000000|-90.000000,89.999505,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "-39.048439,-0.000000,-0.000000|-88.157553,-175.485328,-30.038630|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-953.829841,-12.372692,51.427944|82.860724,24.347186,127.012390|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-958.596474,-8.358449,89.975909|80.816833,139.897420,-117.956419|1.000000,1.000000,1.000000",
+        "MassWorldA": "-956.294189,-13.978697,30.928673|82.860724,24.347186,127.012390|1.000000,1.000000,1.000000",
+        "MassWorldB": "-956.460757,-11.450382,70.841443|8.105514,-11.838920,91.582259|1.000000,1.000000,1.000000",
+        "rawScaleA": "1.0000000000000002,1.0000000000000002,1.0000000000000004",
+        "rawScaleB": "0.99999999999999467,0.99999999999999001,0.99999999999998457"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.4835980575480397,
+        0.561914965531738,
+        -0.5401410552913299,
+        0.3982864931628954
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.6048998694593115,
+        0.7415952993040202,
+        -0.23822622357279505,
+        0.1654715274013429
+      ],
+      "axisCheckMax": 4.2318297393626e-06,
+      "anchorA_cm_XZ": [
+        2.4643479999999727,
+        20.499270999999997
+      ],
+      "anchorB_cm_XZ": [
+        2.630928736742135,
+        -19.413496739312713
+      ],
+      "anchorWorldA_cm": [
+        -953.829841,
+        -12.372692,
+        51.427944
+      ],
+      "anchorWorldB_cm": [
+        -953.8298282632578,
+        -12.372704274104787,
+        51.427946260687285
+      ],
+      "anchorResidual_cm": [
+        1.2736742178276472e-05,
+        -1.2274104786769158e-05,
+        2.260687288924146e-06
+      ],
+      "projectedAnchorResidual_cm": 1.2935814946658371e-05,
+      "requiredParentComShiftAtZero_cm": [
+        -1.2736742178276472e-05,
+        -2.260687288924146e-06
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.8838054835822503,
+        0.032156466024738484,
+        0.03173180643705735,
+        -0.005208938862736389
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        1.0471975803375244,
+        0.0872664600610733,
+        0.0872664600610733
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.1675867247759797,
+          0.2546410309955256
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          -0.31638477223853273,
+          0.40583733131673216,
+          0.5021891970587677
+        ],
+        [
+          -0.022900121894747882,
+          0.024544285436412627,
+          -0.0033851124176407787
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 16,
+      "name": "UserConstraint_13",
+      "template": "PhysicsConstraintTemplate_51",
+      "child": "foot_l",
+      "parent": "calf_l",
+      "sourceTransforms": {
+        "LocalA": "-0.000000,-0.000000,0.000000|-90.000000,-0.000238,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "-42.561031,0.120668,0.480693|-82.916202,-139.410381,145.473073|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-958.649231,-14.553511,9.194607|89.004166,113.092366,-144.804588|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-953.829841,-12.372692,51.427944|82.860724,24.347186,127.012390|1.000000,1.000000,1.000000",
+        "MassWorldA": "-952.171951,-16.019737,4.223931|89.004166,113.092366,-144.804588|1.000000,1.000000,1.000000",
+        "MassWorldB": "-956.294189,-13.978697,30.928673|82.860724,24.347186,127.012390|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999996203,0.99999999999999967,0.99999999999996181"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.0023730470553495198,
+        0.008361143123232207,
+        0.777682176983989,
+        -0.6285975592816039
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.05545729417501098,
+        0.08474747061522293,
+        -0.8023191496590323,
+        0.5882400333516205
+      ],
+      "axisCheckMax": 2.0863389257379117e-06,
+      "anchorA_cm_XZ": [
+        -6.477279999999951,
+        4.970675999999999
+      ],
+      "anchorB_cm_XZ": [
+        -2.1343759995132814,
+        -21.77972191946939
+      ],
+      "anchorWorldA_cm": [
+        -958.649231,
+        -14.553511,
+        9.194607
+      ],
+      "anchorWorldB_cm": [
+        -958.4285649995132,
+        -14.112083158190874,
+        9.148951080530608
+      ],
+      "anchorResidual_cm": [
+        0.22066600048674445,
+        0.4414278418091264,
+        -0.04565591946939129
+      ],
+      "projectedAnchorResidual_cm": 0.22533962535118285,
+      "requiredParentComShiftAtZero_cm": [
+        -0.22066600048674445,
+        0.04565591946939129
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.212817485088215,
+        0.09848702755666078,
+        -0.09553548448649442,
+        0.0239395398043925
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.1407947915975316,
+          0.48553233486107716
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          -0.45241653559349687,
+          0.47182972322220956,
+          0.10506889261848293
+        ],
+        [
+          -0.026396954934249428,
+          0.03157011378934832,
+          -0.003266686753636977
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 17,
+      "name": "thigh_r",
+      "template": "PhysicsConstraintTemplate_52",
+      "child": "thigh_r",
+      "parent": "pelvis",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|0.000018,0.000097,-179.999978|1.000000,1.000000,1.000000",
+        "LocalB": "-2.569138,-0.010875,7.750063|5.043025,138.040193,175.806448|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-959.687164,7.084541,89.215293|-82.821075,53.093655,40.879763|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.182622,-0.513420,92.161561|87.028681,112.817648,-161.245714|1.000000,1.000000,1.000000",
+        "MassWorldA": "-958.307712,10.141904,70.005950|-4.691999,-176.249629,-87.311702|1.000000,1.000000,1.000000",
+        "MassWorldB": "-959.182622,-0.513420,92.161561|87.028681,112.817648,-161.245714|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1.0000000000000002",
+        "rawScaleB": "0.9999999999999496,0.99999999999999256,0.99999999999994227"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.5254374512371964,
+        0.5207292313930186,
+        -0.43740100706282675,
+        0.5113090175526147
+      ],
+      "reconstructedConnectorQuaternionB": [
+        0.6568536054938214,
+        0.31794958030218456,
+        -0.24987616501073165,
+        0.6364065583374842
+      ],
+      "axisCheckMax": 1.149140543168923e-07,
+      "anchorA_cm_XZ": [
+        -1.3794520000000148,
+        19.209343000000004
+      ],
+      "anchorB_cm_XZ": [
+        -0.5045414909649253,
+        -2.9462684619975903
+      ],
+      "anchorWorldA_cm": [
+        -959.687164,
+        7.084541,
+        89.215293
+      ],
+      "anchorWorldB_cm": [
+        -959.687163490965,
+        7.08454057283606,
+        89.21529253800242
+      ],
+      "anchorResidual_cm": [
+        5.090350896352902e-07,
+        -4.271639397757099e-07,
+        -4.6199758685361303e-07
+      ],
+      "projectedAnchorResidual_cm": 6.874289001333663e-07,
+      "requiredParentComShiftAtZero_cm": [
+        -5.090350896352902e-07,
+        4.6199758685361303e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.0158455122490548,
+        0.6637856322097622,
+        0.6634643001910018,
+        -0.021035805219188297
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        1.0471975803375244,
+        0.5235987901687622
+      ],
+      "geometricIntervalsRad": [
+        [
+          -1.6960932026696196,
+          0.38564447282971304
+        ]
+      ],
+      "isolatedTangenciesRad": null,
+      "circularInequalityCoefficients": null,
+      "method": "SAMPLED_ELLIPTICAL_PREVIEW_NOT_COMPLETE",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 18,
+      "name": "calf_r",
+      "template": "PhysicsConstraintTemplate_53",
+      "child": "calf_r",
+      "parent": "thigh_r",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,-0.000000|90.000000,-90.000290,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "39.048656,-0.000002,0.000000|88.157578,4.522958,30.046667|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-956.756772,10.986557,50.472749|-73.312904,165.738315,-70.788494|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-959.687164,7.084541,89.215293|-82.821075,53.093655,40.879763|1.000000,1.000000,1.000000",
+        "MassWorldA": "-962.558664,13.006965,30.695786|-73.312904,165.738315,-70.788494|1.000000,1.000000,1.000000",
+        "MassWorldB": "-958.307712,10.141904,70.005950|-4.691999,-176.249629,-87.311702|1.000000,1.000000,1.000000",
+        "rawScaleA": "1.0000000000000002,1.0000000000000002,1.0000000000000007",
+        "rawScaleB": "0.999999999999996,0.99999999999999956,0.99999999999999567"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.38251121946223227,
+        -0.46702322895712023,
+        0.5641947595836013,
+        0.5632572625882276
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.15538051948142464,
+        -0.21146894488781104,
+        0.7012464959047456,
+        0.6628658472836221
+      ],
+      "axisCheckMax": 6.785215665405544e-07,
+      "anchorA_cm_XZ": [
+        5.801892000000066,
+        19.776963000000002
+      ],
+      "anchorB_cm_XZ": [
+        1.550939187695235,
+        -19.533200085401525
+      ],
+      "anchorWorldA_cm": [
+        -956.756772,
+        10.986557,
+        50.472749
+      ],
+      "anchorWorldB_cm": [
+        -956.7567728123048,
+        10.98655306677075,
+        50.472749914598474
+      ],
+      "anchorResidual_cm": [
+        -8.123048473862582e-07,
+        -3.933229249852843e-06,
+        9.145984734004742e-07
+      ],
+      "projectedAnchorResidual_cm": 1.223245491564833e-06,
+      "requiredParentComShiftAtZero_cm": [
+        8.123048473862582e-07,
+        -9.145984734004742e-07
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.7672221584271769,
+        0.03215651570103805,
+        0.030911721259234203,
+        0.00886076985763435
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        1.0471975803375244,
+        0.0872664600610733,
+        0.0872664600610733
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.2815842792233294,
+          0.6008610149124287
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          -0.32922650018756616,
+          0.4757497356309012,
+          0.459865683881179
+        ],
+        [
+          -0.003961924234154424,
+          0.005606086977249014,
+          -0.001171395456749602
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 19,
+      "name": "foot_r",
+      "template": "PhysicsConstraintTemplate_54",
+      "child": "foot_r",
+      "parent": "calf_r",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|90.000000,179.999602,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "42.561165,-0.120657,-0.480710|82.916026,40.591430,-145.471234|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-968.601976,13.997426,9.701750|-88.969376,152.251128,-39.179797|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-956.756772,10.986557,50.472749|-73.312904,165.738315,-70.788494|1.000000,1.000000,1.000000",
+        "MassWorldA": "-962.621041,16.626720,4.590213|-88.969376,152.251128,-39.179797|1.000000,1.000000,1.000000",
+        "MassWorldB": "-962.558664,13.006965,30.695786|-73.312904,165.738315,-70.788494|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999998568,0.99999999999996847,0.99999999999995426"
+      },
+      "reconstructedConnectorQuaternionA": [
+        0.5513955299439174,
+        0.8341954933450386,
+        -0.0008927767649001696,
+        -0.008947144256265084
+      ],
+      "reconstructedConnectorQuaternionB": [
+        0.6289751413085621,
+        0.7545882825671222,
+        -0.1349105695345211,
+        -0.12956054050576624
+      ],
+      "axisCheckMax": 1.218542030646701e-06,
+      "anchorA_cm_XZ": [
+        -5.980935000000045,
+        5.111537
+      ],
+      "anchorB_cm_XZ": [
+        -5.892097718552577,
+        -21.06996905949375
+      ],
+      "anchorWorldA_cm": [
+        -968.601976,
+        13.997426,
+        9.70175
+      ],
+      "anchorWorldB_cm": [
+        -968.4507617185526,
+        13.531581982679176,
+        9.625816940506247
+      ],
+      "anchorResidual_cm": [
+        0.15121428144743732,
+        -0.4658440173208245,
+        -0.07593305949375306
+      ],
+      "projectedAnchorResidual_cm": 0.16920871265318055,
+      "requiredParentComShiftAtZero_cm": [
+        -0.15121428144743732,
+        0.07593305949375306
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        0.3595883103393142,
+        0.22667956244440352,
+        0.2261897652286058,
+        0.014925227187314968
+      ],
+      "zeroInGeometricRange": false,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          -0.44421661755108754,
+          0.44235851170384716,
+          0.17271343702159148
+        ],
+        [
+          -0.039695252069571585,
+          0.03450038075540035,
+          0.003836041021378328
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 20,
+      "name": "UserConstraint",
+      "template": "PhysicsConstraintTemplate_0",
+      "child": "neck_02",
+      "parent": "neck_01",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|-0.000000,-0.000011,0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "4.562678,0.000000,-0.000000|-0.000000,-5.781346,0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-957.382403,0.451547,145.655717|72.355772,1.884841,95.032120|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-958.555282,0.429512,141.246420|75.101663,1.076272,94.532883|1.000000,1.000000,1.000000",
+        "MassWorldA": "-956.999049,0.434804,145.759184|72.355772,1.884841,95.032120|1.000000,1.000000,1.000000",
+        "MassWorldB": "-957.973566,0.440442,143.433339|75.101663,1.076272,94.532883|1.000000,1.000000,1.000000",
+        "rawScaleA": "1,1,1",
+        "rawScaleB": "0.99999999999999989,0.99999999999999989,0.99999999999999989"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.5886365927687464,
+        -0.40841191610332933,
+        -0.4262968444039568,
+        0.5522478328519154
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.5565570252143492,
+        -0.44766497494743107,
+        -0.46936889619537026,
+        0.5191658570959861
+      ],
+      "axisCheckMax": 1.5021457333245142e-07,
+      "anchorA_cm_XZ": [
+        -0.38335399999994024,
+        -0.10346699999999487
+      ],
+      "anchorB_cm_XZ": [
+        0.5911632000411373,
+        2.222377927324004
+      ],
+      "anchorWorldA_cm": [
+        -957.382403,
+        0.451547,
+        145.655717
+      ],
+      "anchorWorldB_cm": [
+        -957.3824027999589,
+        0.4515465294003046,
+        145.655716927324
+      ],
+      "anchorResidual_cm": [
+        2.0004108591820113e-07,
+        -4.705996953791036e-07,
+        -7.267601631610887e-08
+      ],
+      "projectedAnchorResidual_cm": 2.1283383049438463e-07,
+      "requiredParentComShiftAtZero_cm": [
+        -2.0004108591820113e-07,
+        7.267601631610887e-08
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.005244609704811616,
+        0.14852874254710896,
+        -0.14834943029284955,
+        0.007302851325921195
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.3230734838427014,
+          0.02600608353682654
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.015489185453689871,
+          0.015423806499144363,
+          -0.0023280576897660304
+        ],
+        [
+          -0.4923493366447167,
+          0.49444039453621796,
+          -0.0739859624431986
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    },
+    {
+      "index": 21,
+      "name": "UserConstraint_10",
+      "template": "PhysicsConstraintTemplate_1",
+      "child": "head",
+      "parent": "neck_02",
+      "sourceTransforms": {
+        "LocalA": "0.000000,0.000000,0.000000|-0.000000,-0.000011,-0.000000|1.000000,1.000000,1.000000",
+        "LocalB": "5.391383,-0.000000,-0.000000|-0.000000,-13.202181,0.000000|1.000000,1.000000,1.000000",
+        "BodyWorldA": "-955.749129,0.505295,150.793473|88.602471,63.990237,156.351124|1.000000,1.000000,1.000000",
+        "BodyWorldB": "-957.382403,0.451547,145.655717|72.355772,1.884841,95.032120|1.000000,1.000000,1.000000",
+        "MassWorldA": "-953.467015,0.500950,154.795008|-1.280078,87.645411,101.693683|1.000000,1.000000,1.000000",
+        "MassWorldB": "-956.999049,0.434804,145.759184|72.355772,1.884841,95.032120|1.000000,1.000000,1.000000",
+        "rawScaleA": "0.99999999999999989,1,0.99999999999999989",
+        "rawScaleB": "1,1,1"
+      },
+      "reconstructedConnectorQuaternionA": [
+        -0.5182510780228875,
+        -0.49253047217354406,
+        -0.5020619796361887,
+        0.4865833152836337
+      ],
+      "reconstructedConnectorQuaternionB": [
+        -0.5377848941692012,
+        -0.47337167127428836,
+        -0.4869549281375227,
+        0.49958139116763395
+      ],
+      "axisCheckMax": 1.2924267125248009e-06,
+      "anchorA_cm_XZ": [
+        -2.2821140000000923,
+        -4.00153499999999
+      ],
+      "anchorB_cm_XZ": [
+        1.2499201770118589,
+        5.0342890465328765
+      ],
+      "anchorWorldA_cm": [
+        -955.749129,
+        0.505295,
+        150.793473
+      ],
+      "anchorWorldB_cm": [
+        -955.7491288229882,
+        0.5052956903135437,
+        150.79347304653288
+      ],
+      "anchorResidual_cm": [
+        1.7701188426144654e-07,
+        6.90313543660892e-07,
+        4.653287533074035e-08
+      ],
+      "projectedAnchorResidual_cm": 1.8302599721442298e-07,
+      "requiredParentComShiftAtZero_cm": [
+        -1.7701188426144654e-07,
+        -4.653287533074035e-08
+      ],
+      "zeroRad": 0.0,
+      "zeroDefinition": "CAPTURED_WORLD_XZ_BODY_ORIGINS_AT_ZERO_ROTATION; B_RELATIVE_TO_A; NOT_BIND_REST",
+      "referenceTwistSwingSwing1Swing2Rad": [
+        -0.009899159410505445,
+        0.06697530434212808,
+        0.06688412235856604,
+        -0.0034942981047079865
+      ],
+      "zeroInGeometricRange": true,
+      "limitsNamedRad": [
+        0.3490658402442932,
+        0.1745329201221466,
+        0.1745329201221466
+      ],
+      "geometricIntervalsRad": [
+        [
+          -0.10758649177858803,
+          0.24156343782309353
+        ]
+      ],
+      "isolatedTangenciesRad": [],
+      "circularInequalityCoefficients": [
+        [
+          0.01528117607743059,
+          0.015749941349446458,
+          0.000925645713703325
+        ],
+        [
+          -0.49215622560162897,
+          0.49863134494049083,
+          0.03345260640258638
+        ]
+      ],
+      "method": "ANALYTIC_CIRCULAR_ROUNDED_FRAMES",
+      "softSourceFlags": [
+        0,
+        1,
+        1
+      ],
+      "softness": {
+        "policy": "REFUSE_HARD_SUBSTITUTION",
+        "sourceStiffness": 1.0,
+        "effectiveSoftTwistStiffness": null,
+        "effectiveSoftTwistDamping": null,
+        "effectiveSoftSwingStiffness": null,
+        "effectiveSoftSwingDamping": null,
+        "angularSoftForceMode": null,
+        "solverOverrideProvenance": null
+      },
+      "sourceGap": "JOINT_SOURCE_GT_SETTINGS_ONLY",
+      "geometryGap": "JOINT_REVOLUTE_COUPLED_SWING_TWIST",
+      "runtimePlanarLimit": null,
+      "runtimeAnchor": null,
+      "disposition": "REJECT_RUNTIME_SOFTNESS_AND_EXACT_FRAME_UNPROVEN"
+    }
+  ]
+}
