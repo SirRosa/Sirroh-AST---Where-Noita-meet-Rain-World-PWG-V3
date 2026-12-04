@@ -1,0 +1,19 @@
+{
+  "run": 47376102060,
+  "job": 145191487381,
+  "source": "b469bdf5f09c35b1d72fd8a4b2c204f6f8be988b",
+  "scope": "Actual pinned Box2D native control; measured CP53 body and joint roster/anchors; synthetic geometry and lease, not actual UE release",
+  "result": [
+    "2026-12-04T16:27:27.7943014Z exact portable source/fixture pins PASS 11",
+    "2026-12-04T16:27:33.8624866Z -- Verified upstream: 178495ba35695aefe9c321e569d2277f06db3b90",
+    "2026-12-04T16:27:58.0391135Z [100%] Built target cp57",
+    "2026-12-04T16:27:58.0581483Z entry_injected_rollback=70/70",
+    "2026-12-04T16:27:58.0582801Z entry=DESIGNED_RIG_ACTIVE bodies=23 joints=22 mass=79.999999 px=0 pz=0 L=0",
+    "2026-12-04T16:27:58.0583685Z recovery=DESIGNED_CAPSULE_RECOVERED support_frame=0 mass=79.999999 px=-0.00901174613 pz=-12.4411709 L=0.0339384604",
+    "2026-12-04T16:27:58.0584310Z recovered=1 support_frame=0 last=DESIGNED_RECOVERY_JOINT",
+    "2026-12-04T16:27:58.0584719Z recovery_rollback=47/47 ordinary_input_consumed=1",
+    "2026-12-04T16:27:58.0585076Z obstruction entry=DESIGNED_RIG_ACTIVE",
+    "2026-12-04T16:27:58.0585431Z actual_recovery_collision_refusal=1",
+    "2026-12-04T16:27:58.0585787Z PORTABLE_ENTRY_AND_OWNER_EXCLUSION_PASS"
+  ]
+}
