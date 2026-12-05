@@ -1,0 +1,17 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index ca8d3d9..66e5324 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -769,7 +769,11 @@ bool APWGv3SandboxController::CanInitialRoleBootstrapPanel() const
+         const APawn* BootstrapPawn=PC?PC->GetPawn():nullptr;
+         if(!PC||!PC->HasAuthority()||!PS||PS->PawnEpoch<=0||!BootstrapPawn||!BootstrapPawn->HasAuthority()||
+            BootstrapPawn->GetController()!=PC)return false;
+-        for(const FString* Id:{&PS->ConnectionId,&PS->ProfileId,&PS->PersistentPlayerId})
++        // ConnectionId is emitted by FGuid as uppercase hex. D2 already
++        // canonicalizes it at the persistence boundary; keep the native
++        // identity unchanged and use the same canonical uniqueness check.
++        const FString CanonicalConnection=PS->ConnectionId.ToLower();
++        for(const FString* Id:{&CanonicalConnection,&PS->ProfileId,&PS->PersistentPlayerId})
+         {
+             if(!Valid(*Id)||Ids.Contains(*Id))return false;
+             Ids.Add(*Id);
