@@ -1,0 +1,24 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "a2f5ec600ed9183709bf42b9ba77276e90c8252e",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h": {
+      "pre": "860f8b8112923ebc8a661e4af1e3daec982e528dd95e903e38bf49a8d1f93d97",
+      "post": "76411cedc186729810cffe05d680dae19738abba710578c2c16b8e0534fbba61"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": {
+      "pre": "c5fc25f02f43837e69991d343e18eeb7ecba20c27139c26302c82ea536507402",
+      "post": "2266f8e94b0267122192e4c56fd1d0d846fc5b4fbc7ead7d06ffc36b754eb2b2"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp": {
+      "pre": "f19eff6582fad22c0cf81b378b1dd9072a10889b3a76e7e95942d047233a23e4",
+      "post": "5b8d6402767199c07e71e683f0b1c7e812916a583510ccd6be42fe8342f8a70d"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "8fc75d7929dfe1971fc5857efc22920a54243f52498f54573192a98a3eb5d47a",
+      "post": "0235641caa5f0833068fb5a74342e85b202e5e30a2d07564dbd53f40045394e4"
+    }
+  },
+  "patchSHA256": "2c4045154e82a5b50ce321f6c8644e7b7f610b30071d2bfcf4954c8b0a005011",
+  "scope": "ordinary D32 grounded native crouch only; exact current FStanceModifier output, existing controller/component/frame/key, support/up-axis, bounded vertical native teleport adjustment; use prior/common solver pose and shrink journal, no acceptance of native movement, no expansion or J3/rig-active change"
+}
