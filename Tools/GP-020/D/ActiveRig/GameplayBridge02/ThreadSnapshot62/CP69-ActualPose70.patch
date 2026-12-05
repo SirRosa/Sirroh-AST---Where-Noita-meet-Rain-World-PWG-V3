@@ -1,0 +1,173 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -6,6 +6,7 @@
+ #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
+ #include "Physics2D/GP020Terrain/JointRuntime32.h"
+ #include "Components/SceneComponent.h"
++#include "Components/PoseableMeshComponent.h"
+ #include "WorldField/PWGv3J1RenderUE.h"
+ #include "Physics2D/GP020Terrain/JointContentDigest32.h"
+ #include "Physics2D/GP020Terrain/J2ViewportUE.h"
+@@ -325,6 +326,114 @@
+             return bActive&&SameParts(L)&&!L.Pawn->GetActorEnableCollision();
+         }
+     };
++    // Pure render representation: never a physics owner or part of the pawn
++    // primitive roster. Unbound bones keep the captured local pose.
++    struct FDesignedPose70 {
++        TWeakObjectPtr<USkeletalMeshComponent> Source;
++        TWeakObjectPtr<USkeletalMesh> Asset;
++        TWeakObjectPtr<UPoseableMeshComponent> View;
++        TArray<FTransform> Local;
++        TArray<int32> Slot;
++        std::array<FTransform,23> Relative{};
++        std::array<double,23> Depth{};
++        std::array<int32,23> Bones{};
++        bool bSourceHidden=false;
++        uint64 LastFrame=0;
++        ~FDesignedPose70(){Release();}
++        void Release(){
++            if(auto* S=Source.Get();S&&bSourceHidden)S->SetVisibility(true,false);
++            bSourceHidden=false;
++            if(auto* V=View.Get())V->DestroyComponent();
++            View.Reset();
++        }
++        static bool Valid(const FTransform& T){
++            return !T.ContainsNaN()&&T.IsRotationNormalized()&&T.GetScale3D().GetMin()>0;
++        }
++        bool Capture(USkeletalMeshComponent& S,const PWGv3RigPrepare02::FPrepared& P){
++            auto* A=S.GetSkeletalMeshAsset();
++            if(!A||!S.IsRegistered()||!S.GetVisibleFlag()||!S.IsVisible()||P.Bodies.Num()!=23)return false;
++            Source=&S;Asset=A;Local=S.GetBoneSpaceTransforms();
++            const auto& Ref=A->GetRefSkeleton();
++            if(Local.Num()!=Ref.GetNum()||Local.IsEmpty()||!Valid(S.GetComponentTransform()))return false;
++            TArray<FTransform> CS;CS.SetNum(Local.Num());Slot.Init(INDEX_NONE,Local.Num());
++            for(int32 I=0;I<Local.Num();++I){
++                const int32 Parent=Ref.GetParentIndex(I);
++                if(!Valid(Local[I])||(I==0?Parent!=INDEX_NONE:Parent<0||Parent>=I))return false;
++                CS[I]=Parent==INDEX_NONE?Local[I]:Local[I]*CS[Parent];
++            }
++            Bones.fill(INDEX_NONE);
++            for(const auto& B:P.Bodies){
++                const int32 I=B.AssetIndex,J=Ref.FindBoneIndex(B.Bone);
++                if(I<0||I>=23||J<0||J>=Local.Num()||Bones[I]!=INDEX_NONE||Slot[J]!=INDEX_NONE||
++                   !Valid(B.MassWorld))return false;
++                const FTransform W=CS[J]*S.GetComponentTransform();
++                Relative[I]=W.GetRelativeTransform(FTransform(FQuat::Identity,B.MassWorld.GetTranslation()));
++                if(!Valid(Relative[I]))return false;
++                Bones[I]=J;Slot[J]=I;Depth[I]=B.MassWorld.GetTranslation().Y;
++            }
++            return std::all_of(Bones.begin(),Bones.end(),[](int32 I){return I>=0;});
++        }
++        bool Present(APWGv3DynamicPlayground& Owner,const d32::World& W,
++                     const d32::p3::DesignedRigBoundary& Rig,uint64 Frame){
++            auto* S=Source.Get();auto* A=Asset.Get();
++            if(!IsInGameThread()||!S||!A||S->GetSkeletalMeshAsset()!=A||!S->IsRegistered()||
++               S->GetWorld()!=Owner.GetWorld()||S->IsAnySimulatingPhysics()||!Rig.active())return false;
++            if(LastFrame==Frame&&View.IsValid())return true;
++            auto* V=View.Get();
++            if(!V){
++                V=NewObject<UPoseableMeshComponent>(&Owner,NAME_None,RF_Transient);
++                if(!V)return false;
++                View=V;Owner.AddInstanceComponent(V);
++                V->SetVisibility(false,false);V->SetCollisionEnabled(ECollisionEnabled::NoCollision);
++                V->SetGenerateOverlapEvents(false);V->SetCanEverAffectNavigation(false);
++                V->SetSkinnedAssetAndUpdate(A);
++                for(int32 I=0;I<S->GetNumMaterials();++I)V->SetMaterial(I,S->GetMaterial(I));
++                V->SetWorldTransform(S->GetComponentTransform());
++                V->RegisterComponent();V->SetComponentTickEnabled(false);
++            }
++            if(!V->IsRegistered()||V->GetSkinnedAsset()!=A||V->IsSimulatingPhysics()||
++               V->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||V->BoneSpaceTransforms.Num()!=Local.Num())return false;
++            const auto CT=S->GetComponentTransform();if(!Valid(CT))return false;
++            V->SetWorldTransform(CT);
++            const auto& Ref=A->GetRefSkeleton();const auto& K=Rig.bodies();
++            TArray<FTransform> CS;CS.SetNum(Local.Num());
++            TArray<FTransform> Next=Local;std::array<FTransform,23> Expected{};
++            for(int32 I=0;I<23;++I){
++                if(!W.bindingValid(K[I]))return false;
++                const auto Q=W.pose(K[I]);
++                if(!d32::finite(Q.p)||!FMath::IsFinite(Q.angle))return false;
++                const FTransform Body(FQuat(FVector(0,-1,0),double(Q.angle)),FVector(Q.p.x,Depth[I],Q.p.z));
++                Expected[I]=Relative[I]*Body;if(!Valid(Expected[I]))return false;
++            }
++            for(int32 I=0;I<Local.Num();++I){
++                const int32 Parent=Ref.GetParentIndex(I),Body=Slot[I];
++                if(Body!=INDEX_NONE){
++                    const auto Target=Expected[Body].GetRelativeTransform(CT);
++                    Next[I]=Parent==INDEX_NONE?Target:Target.GetRelativeTransform(CS[Parent]);
++                }
++                CS[I]=Parent==INDEX_NONE?Next[I]:Next[I]*CS[Parent];
++                if(!Valid(Next[I])||!Valid(CS[I]))return false;
++            }
++            V->BoneSpaceTransforms=MoveTemp(Next);V->RefreshBoneTransforms(nullptr);
++            double Error=0;int32 Count=0;
++            for(int32 I=0;I<23;++I){
++                const auto Actual=V->GetBoneTransform(Bones[I]);
++                if(!Valid(Actual)||!Actual.GetRotation().Equals(Expected[I].GetRotation(),.001)||
++                   !Actual.GetScale3D().Equals(Expected[I].GetScale3D(),.001))return false;
++                Error=FMath::Max(Error,FVector::Dist(Actual.GetLocation(),Expected[I].GetLocation()));
++                ++Count;
++            }
++            if(Error>.1)return false;
++            if(!bSourceHidden){
++                V->SetVisibility(true,false);S->SetVisibility(false,false);bSourceHidden=true;
++            }
++            if(!V->GetVisibleFlag()||S->GetVisibleFlag())return false;
++            if(LastFrame==0||Frame/30!=LastFrame/30)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP70_POSE app=%llu bones=%d max_error_cm=%.9g source_visible=0 view_visible=1 view_collision=0"),
++                (unsigned long long)Frame,Count,Error);
++            LastFrame=Frame;return true;
++        }
++    };
++    std::unique_ptr<FDesignedPose70> DesignedPose70;
+     std::unique_ptr<FDesignedSPFence66> DesignedFence66;
+     std::unique_ptr<FDesignedSPLease58> DesignedLease58;
+     std::unique_ptr<FDesignedSPTerrain58> DesignedTerrain58;
+@@ -2556,6 +2665,11 @@
+         TArray<UPrimitiveComponent*> Parts;Pn->GetComponents(Parts);
+         for(auto* Part:Parts)Fence->Parts.Add(Part);
+         L->Output=Fence.get();
++        std::unique_ptr<FDesignedPose70> PoseView;
++        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPPose70"))){
++            PoseView=std::make_unique<FDesignedPose70>();auto* Source=Fence->Mesh.Get();
++            if(!Source||!PoseView->Capture(*Source,Prepared))return Fail(TEXT("TRANSFER70_POSE_CAPTURE"));
++        }
+         if(!L->prepare(Prepared.Capsule.stamp,V.Key,true))return Fail(TEXT("TRANSFER66_OUTPUT_FENCE"));
+         const auto BeforeConfirmed=Session->confirmedTick();const auto BeforeHash=Session->hash();
+         auto Candidate=std::make_unique<d32::p3::DesignedRigBoundary>(*Clock,Prepared.Capsule,*L,*Provider,Terrain);
+@@ -2567,6 +2681,7 @@
+             (unsigned long long)Session->tick(),VerifiedChaosFrame66,Receipt.mass,int32(Receipt.committed));
+         if(Receipt.fatal)return false;
+         if(!Receipt.committed)return Session->hash()==BeforeHash&&Session->confirmedTick()==BeforeConfirmed&&Pn->GetActorEnableCollision();
++        DesignedPose70=std::move(PoseView);
+         DesignedFence66=std::move(Fence);DesignedLease58=std::move(L);DesignedTerrain58=std::move(Provider);DesignedOwner58=std::move(Candidate);
+         return DesignedLease58->OwnsActive()&&Session->confirmedTick()==Session->tick();
+     }
+@@ -2669,8 +2784,14 @@
+             (unsigned long long)Session->tick(),V.LastNativeFrame,Pos.X,Pos.Z);
+         return true;
+     }
++    bool PresentDesigned70(APWGv3DynamicPlayground& Owner){
++        if(!DesignedPose70)return true;
++        if(!DesignedOwner58||!DesignedOwner58->active()){DesignedPose70.reset();return true;}
++        if(!DesignedLease58||!DesignedLease58->OwnsActive())return false;
++        return DesignedPose70->Present(Owner,*Solver,*DesignedOwner58,Session->tick());
++    }
+     void DrawDesigned66(UWorld* W)const{
+-        if(!W||!DesignedOwner58||!DesignedOwner58->active())return;
++        if(!W||!DesignedOwner58||!DesignedOwner58->active()||DesignedPose70)return;
+         const auto& K=DesignedOwner58->bodies();
+         for(const auto& Rule:d32::p3::designedSP::rules){
+             auto P=Vector32(Solver->pose(K[Rule.child]).p),Q=Vector32(Solver->pose(K[Rule.parent]).p);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -1631,6 +1631,7 @@
+         bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame&&Physics->PumpJ3(*GS);
+             if(Ok&&!Physics->AttachedLogout){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
+                 const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
++                if(!Physics->PresentDesigned70(*this)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_SP70_POSE_REFUSED"));Ok=false;}
+                 if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+                     UE_LOG(LogGP020C,Display,TEXT("GP020D4_COST phase=publish epoch=%d frame=%d us=%.3f"),GS->ReadyEpoch+1,Sequence,(FPlatformTime::Seconds()-StartPublish)*1e6);
+             }}
