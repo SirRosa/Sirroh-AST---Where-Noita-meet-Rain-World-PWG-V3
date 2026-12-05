@@ -1,0 +1,35 @@
+{
+  "status": "INT11_RESTORED_VERIFIED",
+  "project": "D:\\PWGT\\R5CP64\\P",
+  "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "sourcePins": 123,
+  "restoredPreimages": {
+    "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "253ac73761171e819f9aa8f9fb5c791734ceed97a7246f929d9eea55afc02f14",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.pdb": "0ca11b0f3eae16b2bcff284c32e34db4c8bb35d220dd32a9ef6744135845cc74",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.pdb": "2129a44ac3f59e419e80751b4c3db72cc21c6798c5262b44795d747b76cebefb",
+    "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.pdb": "785fdfe08a41917703003170d5c1e381dfd530e2b43c55a2bfbc05fb57a3c724",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp": "d25f05ef0eb47a23dafddd3bdf062dfc4825e5deefdf8724ae914980446c9616"
+  },
+  "preservedINT12": {
+    "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "253ac73761171e819f9aa8f9fb5c791734ceed97a7246f929d9eea55afc02f14",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.pdb": "0ca11b0f3eae16b2bcff284c32e34db4c8bb35d220dd32a9ef6744135845cc74",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.pdb": "2129a44ac3f59e419e80751b4c3db72cc21c6798c5262b44795d747b76cebefb",
+    "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "52c25e2adde8e89895b5fd39a9aeb77b02821200fbed957ee2a238ba0cc2be59",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.pdb": "092c60fffa80d825836a77b3ab11194c9bc8a186eb463fc1b50f24a62ced1d2b",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp": "7fb80b511a8e311ead141883962eb66699631a3a102ff410c486531dddb7ff88"
+  },
+  "productionTouched": false
+}
