@@ -1,0 +1,110 @@
+{
+  "status": "COMMON_INT16_TERRAIN_MP_MUTATION_REPLAY_PASS_SCOPED",
+  "run": "20261205-INT16-TERRAIN-18abddff",
+  "commit": "389be5a9355bf1d5c073cf94869d75db77442d53",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 19480,
+      "exit": 0,
+      "logSHA256": "326f3fe012bbb28510979417dee049b401f52d7d718cd6e66522dbe719bd2827",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 13308,
+      "exit": 0,
+      "logSHA256": "7723e64177a6c3a66ae65667b466764249966cb51e617d1aa0f6d7fe338f4d53",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "actualProfile": {
+    "host": {
+      "load": "[2026.12.05-20.01.22:043][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+      "world": "[2026.12.05-20.01.23:395][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.01.23",
+      "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+      "netRole": "ROLE_Authority",
+      "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+    },
+    "client": {
+      "load": "[2026.12.05-20.03.10:994][465]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+      "world": "[2026.12.05-20.03.11:235][465]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.03.11",
+      "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+      "netRole": "ROLE_AutonomousProxy",
+      "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+    }
+  },
+  "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3301.567",
+  "tx1": {
+    "tx": 1,
+    "serial": "1",
+    "digest": "c898cdcf1bc43fbd43d89048ce3509c2278815dda0abf4a7217a4036b6f600ca",
+    "alignedFrame": "344",
+    "receiptFrame": "33"
+  },
+  "tx2": {
+    "tx": 2,
+    "serial": "2",
+    "digest": "5adb1b20a9b1484f0d698562be2dc2af0808ed264a3a9bff09b0823fc19ec538",
+    "alignedFrame": "876",
+    "receiptFrame": "876"
+  },
+  "paceFragments": 47,
+  "mutation": {
+    "accepted": "J3_SERVER_REMOVAL player=256 local=1 tx=1 tick=864 nonce=1 status=5 request=1",
+    "supportBefore": "J3_SUPPORT_BEFORE player=256 tx=1 key=6 resolved=1",
+    "supportAfter": "J2_SUPPORT_AFTER old_tx=1 tx=2 old_key=6 old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1"
+  },
+  "lower": {
+    "host": {
+      "x": -85,
+      "y": 0,
+      "z": 95.9931869506836
+    },
+    "client": {
+      "x": 202.41148376464844,
+      "y": 0,
+      "z": 115.99317932128906
+    }
+  },
+  "upper": {
+    "host": {
+      "x": -164.1381072998047,
+      "y": 0,
+      "z": 115.9931869506836
+    },
+    "client": {
+      "x": 202.41148376464844,
+      "y": 0,
+      "z": 115.99317932128906
+    }
+  },
+  "jumpPeakZ": 214.50636291503906,
+  "motionCm": {
+    "host": 29.40460205078125,
+    "client": 25.469497680664062
+  },
+  "actualReplay": "GP020D32_COMMIT player_id=257 role=2 native_frame=6855 base_ms=109664.000 resim=1 x=227.832321 y=0.000000 z=115.993179 vx=0.000000 vz=-0.000000 seed_epoch=1 seed_frame=1280 seed_bodies=0 resolve_us=378.098 cold=0",
+  "pixelWitnesses": {
+    "host": [
+      "[2026.12.05-20.03.17:666][281]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=9256 requested=9281 captured=9281 serial=2 removed=0 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT16-TERRAIN-18abddff/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-F493FA354297133393ADFC8992B5AA10-1-2.ppm",
+      "[2026.12.05-20.03.31:315][165]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=867 submitted=10164 requested=10165 captured=10165 serial=3 removed=1 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT16-TERRAIN-18abddff/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-F493FA354297133393ADFC8992B5AA10-2-3.ppm",
+      "[2026.12.05-20.03.31:325][166]LogGP020C: Display: J2_SUPPORT_AFTER old_tx=1 tx=2 old_key=6 old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1"
+    ],
+    "client": [
+      "[2026.12.05-20.03.22:499][160]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=7143 requested=7160 captured=7160 serial=2 removed=0 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT16-TERRAIN-18abddff/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-610BA201490C2F4D965FB09763F27F4A-1-2.ppm",
+      "[2026.12.05-20.03.31:371][632]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=867 submitted=7631 requested=7632 captured=7632 serial=3 removed=1 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT16-TERRAIN-18abddff/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-610BA201490C2F4D965FB09763F27F4A-2-3.ppm",
+      "[2026.12.05-20.03.31:417][636]LogTemp: Display: J3_CUTOVER_NP_ALIGNED tx=2 frame=876"
+    ]
+  },
+  "scope": "Same INT16 common DLL, actual client prewarm and legacy paced TX1, opt-in real lower canonical floor, normal physics and validation unchanged. No NP131 or recorded domain faults; no claim exact deterministic owner hash replay or other profiles."
+}
