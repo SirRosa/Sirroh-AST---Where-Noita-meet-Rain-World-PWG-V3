@@ -1,0 +1,49 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 8b5d859..8a41dc1 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2234,10 +2234,29 @@ struct FPWGv3DynamicWorld {
+         if(!Slot||!C||!S||!Clock||!Clock->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0||int64_t(F)+1!=Clock->nextNative()||Session->tick()==0)return Reject(TEXT("context_or_native_clock"));
+         const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+         if(!PS||Slot->PlayerState.Get()!=PS||Slot->PawnEpoch!=PS->PawnEpoch)return Reject(TEXT("owner_identity"));
+-        if(!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f)){
+-            UE_LOG(LogGP020C,Error,TEXT("GP020D32_STANCE_UNALIGNED slot_radius=%.3f slot_half=%.3f native_radius=%.3f native_half=%.3f"),
+-                Slot->HX,Slot->HZ,C->GetScaledCapsuleRadius(),C->GetScaledCapsuleHalfHeight());
+-            return Reject(TEXT("owner_identity_or_shape"));
++        // Native AST stance is evaluated in the Mover callback, AFTER this
++        // frame's common solver step. Project only this admitted pawn's
++        // feet-preserving pose for one publication. The solver seed remains
++        // the actual completed old-geometry state; the next common frame
++        // applies the journaled resize before stepping. No second solve.
++        float StanceOffset=0.f;
++        if(!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f))return Reject(TEXT("owner_identity_or_shape"));
++        if(!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f)){
++            const float NativeHalf=C->GetScaledCapsuleHalfHeight();
++            StanceOffset=NativeHalf-Slot->HZ;
++            const FVector Expected=Slot->CommittedPosition+FVector(0,0,StanceOffset);
++            if(Joint||bNativeRequested||Clock->structuralOccupied()||!PendingRetire.empty()||
++               !IsNativeStancePair(Slot->HX,Slot->HZ,NativeHalf)||C->IsSimulatingPhysics()||
++               !Solver->bindingValid(Slot->Key)||Slot->CommittedFrame+1!=int32(Session->tick())||
++               Slot->LastNativeFrame+1!=F||!C->GetComponentLocation().Equals(Expected,.2)||
++               !S->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)){
++                UE_LOG(LogGP020C,Error,TEXT("GP020D32_STANCE_UNALIGNED old=%.3f new=%.3f previous_frame=%d app=%llu expected=%s actual=%s start=%s"),
++                    Slot->HZ,NativeHalf,Slot->CommittedFrame,(unsigned long long)Session->tick(),*Expected.ToString(),
++                    *C->GetComponentLocation().ToString(),*S->GetLocation_WorldSpace().ToString());
++                return Reject(TEXT("owner_identity_or_shape"));
++            }
++            UE_LOG(LogGP020C,Display,TEXT("GP020D32_STANCE_PROJECT pawn=%s old=%.3f new=%.3f app=%llu native=%d"),
++                *GetNameSafe(Pn),Slot->HZ,NativeHalf,(unsigned long long)Session->tick(),F);
+         }
+         if(bJ3&&!J3NativeMatches(*Slot))return Reject(TEXT("native_owner_incarnation"));
+         const bool bJoining=bAttached&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Joining;
+@@ -2312,8 +2331,8 @@ struct FPWGv3DynamicWorld {
+         const auto Pose=Solver->pose(Slot->Key);
+         if(bRecovered72&&Session->tick()%15==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP72_CAPSULE app=%llu native=%d collision=%d enabled=%d x=%.6f z=%.6f input=%.6f"),
+             (unsigned long long)Session->tick(),F,int32(Pn->GetActorEnableCollision()),int32(b2Body_IsEnabled(Solver->nativeBody(Slot->Key))),Pose.p.x,Pose.p.z,Target);
+-        Slot->CommittedFrame=int32(Session->tick());Slot->CommittedPosition=Vector32(Pose.p);
+-        R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
++        Slot->CommittedFrame=int32(Session->tick());Slot->CommittedPosition=Vector32(Pose.p)+FVector(0,0,StanceOffset);
++        R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z+StanceOffset};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
+         if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Session->rev())};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
+         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
+         R.TargetRotation=UMovementUtils::ApplyAngularVelocityToRotator(S->GetOrientation_WorldSpace(),R.AngularVelocity,Params.TimeStep.StepMs*.001).Quaternion();
