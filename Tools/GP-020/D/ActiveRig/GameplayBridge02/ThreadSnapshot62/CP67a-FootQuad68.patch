@@ -1,0 +1,75 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -1310,7 +1310,10 @@
+                 // OriginalMesh verified asset path and template; Slots verified setup44,
+                 // unique instance/actor; the checks above verified native shape owner.
+                 const bool bHandLSource=bHandLQuad49Capture&&S.Bone==FName(TEXT("hand_l"))&&S.AssetIndex==9&&Count==1;
+-                const bool bHandRSource=bHandLQuad49Capture&&S.Bone==FName(TEXT("hand_r"))&&S.AssetIndex==13&&Count==1&&
++                const bool bHandRSource=bHandLQuad49Capture&&Count==1&&
++                    ((S.Bone==FName(TEXT("hand_r"))&&S.AssetIndex==13)||
++                     (S.Bone==FName(TEXT("foot_l"))&&S.AssetIndex==18)||
++                     (S.Bone==FName(TEXT("foot_r"))&&S.AssetIndex==21))&&
+                     FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
+                     FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPHandRQuad67"));
+                 if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,*NativeSolver,X,G.ProjectionGap,bHandLSource,bHandRSource))
+@@ -1471,26 +1474,32 @@
+     return true;
+ }
+ inline bool SelectHandRQuad67(const FXZBody& B,const FXZShape& S,d32::p3::DisabledRigBodyProbe& X){
+-    if(B.Bone!=FName(TEXT("hand_r"))||B.AssetIndex!=13||B.Shapes.Num()!=1||
+-       X.body!=13||X.shape!=0||S.NativeIndex!=0||
++    const bool Identity=(B.Bone==FName(TEXT("hand_r"))&&B.AssetIndex==13)||
++        (B.Bone==FName(TEXT("foot_l"))&&B.AssetIndex==18)||
++        (B.Bone==FName(TEXT("foot_r"))&&B.AssetIndex==21);
++    if(!Identity||B.Shapes.Num()!=1||
++       X.body!=B.AssetIndex||X.shape!=0||S.NativeIndex!=0||
+        S.LeafType!=int32(Chaos::ImplicitObjectType::Box)||S.HandRLocalCore67.Num()!=8||
+        !Rigid(B.BodyWorld)||!Rigid(B.MassWorld)||!FMath::IsFinite(X.radius)||X.radius<0){
+-        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=-1 selected=0 source_valid=0 leaf=%d wrappers=%d local_points=%d gap=SOURCE_BINDING"),
+-            X.count,S.LeafType,S.Wrappers.Num(),S.HandRLocalCore67.Num());
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=-1 selected=0 source_valid=0 leaf=%d wrappers=%d local_points=%d body=%d gap=SOURCE_BINDING"),
++            X.count,S.LeafType,S.Wrappers.Num(),S.HandRLocalCore67.Num(),B.AssetIndex);
+         return false;
+     }
+     const int32 SourceCount=X.count;int32 SourceHull=0;
+     if(ExactHandHull67(X,SourceHull)){
+-        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=0 source_valid=1 radius_m=%.9g"),SourceCount,SourceHull,X.radius);
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=0 source_valid=1 radius_m=%.9g body=%d"),SourceCount,SourceHull,X.radius,B.AssetIndex);
+         return true;
+     }
+     // Two fixed local diagonal sections (the left-hand section and its
+     // mirrored diagonal). Both consist solely of actual native support
+     // corners, so cannot expand the source projected convex geometry.
+     // Choose the largest exact representable section; tie -> first.
+-    constexpr int32 Sections[2][4]={{1,5,6,2},{0,4,7,3}};
++    constexpr int32 Sections[12][4]={{1,5,6,2},{0,4,7,3},
++        {0,1,6,7},{2,3,4,5},{0,2,5,7},{1,3,4,6},
++        {0,1,2,3},{4,5,6,7},{0,1,4,5},{2,3,6,7},{0,2,4,6},{1,3,5,7}};
+     auto Best=X;int32 Chosen=INDEX_NONE;double BestArea=0;
+-    for(int32 I=0;I<2;++I){
++    const int32 SectionCount=B.AssetIndex==13?2:12;
++    for(int32 I=0;I<SectionCount;++I){
+         auto Candidate=X;Candidate.count=4;Candidate.core={};
+         bool Valid=true;
+         for(int32 K=0;K<4;++K){
+@@ -1506,8 +1515,8 @@
+         Area=FMath::Abs(Area)*.5;
+         if(Area>BestArea){BestArea=Area;Best=Candidate;Chosen=I;}
+     }
+-    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=%d source_valid=0 radius_m=%.9g section=%d area_m2=%.9g parity=0"),
+-        SourceCount,SourceHull,Chosen==INDEX_NONE?0:4,X.radius,Chosen,BestArea);
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=%d source_valid=0 radius_m=%.9g section=%d area_m2=%.9g parity=0 body=%d"),
++        SourceCount,SourceHull,Chosen==INDEX_NONE?0:4,X.radius,Chosen,BestArea,B.AssetIndex);
+     if(Chosen==INDEX_NONE)return false;
+     X=Best;return true;
+ }
+@@ -1675,7 +1684,7 @@
+         X.center={float(B.CenterCm.X*.01),float(B.CenterCm.Y*.01)};X.count=S.CoreCm.Num();X.radius=float(S.RadiusCm*.01);
+         for(int32 K=0;K<X.count;++K)X.core[K]={float(S.CoreCm[K].X*.01),float(S.CoreCm[K].Y*.01)};
+         Selected+=int32(SelectHandLQuad49(true,B,S,X));
+-        if(I==13&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
++        if((I==13||I==18||I==21)&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPHandRQuad67"))&&!SelectHandRQuad67(B,S,X))return {};
+     }
+     if(Selected!=1)return {};
