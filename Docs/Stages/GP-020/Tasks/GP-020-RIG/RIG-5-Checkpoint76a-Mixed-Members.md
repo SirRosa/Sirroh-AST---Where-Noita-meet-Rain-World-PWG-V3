@@ -1,0 +1,16 @@
+# CP76a — actual portable two-member single-world core PASS_SCOPED
+CP75 extended SP PASS report 6fe6a67516d60d3e34e088c1e8e47ec34a02b575. Original CP75 binaries preserved and rehashed after test: plugin b8e98265bd7f2d9d25863a5bbfa9e787a306082867b57e5c0e92147e21f76cfd, game da379713f745ca3e52eb9b3e23dba20083b69ae20d4afa61271545c2c86d508e. No UE recompilation or change of P. CP76a cumulative patch 160d0e89c76473892e8fe127a91eac4334aa70bd SHA256 a023cefd78e74d7c67d870101fd62baf6bea2b275b68ea15421634107a4823cf. Only RigPolicy32.h pre 422a3518b81601200a9f4c9b4041ee52991ff2cfb6c16084d7abb3f441eed75a post 56088a9fab6cdf2eea88ee6ae9b58848c0de16b85c90080afe03eff9a18fba40 and RigDesignedOwner32.h pre 82efeef8652f524e49112cd144797e60a86538b0397f64635f9c8f8f171974c2 post cc00ab0dfcce32dd74a50f1d5308382d96168480adbafb63703b6ea09a23bbfe. Forward/reverse git apply check on separate source-only staging passed.
+Exact two-member lease is opt-in and default denies; mixed entry requires current confirmation, not the SP-only history cut. Policy readback requires both exact current capsule intents and bindings. Entry removes only the occupied pawn's intent/membership; preserves peer's accepted current/future commands. Existing owner advances one world frame with peer actual commands (missing neutral, counted once), confirms each occupied step; recovery preserves the next peer command and restores both ordinary members. Existing terrain-only rig filter and native rollback maintained. No network or new UE permission granted.
+Actual separate Windows MSVC portable native Box2D 3.2.0 build: first CP76 build exit0 PID32904, run33764 failed policy capture due old SP-only policy guard; corrected in cumulative CP76a. CP76a compile PID28608 exit0 4603ms, native exe SHA256 8bf7550a447a2cee57771b707146cb7f8c58dfe07f15991fe51d0032c0f83dc2 470016B. Run PID9044 exit0 74ms:
+```text
+DEFAULT_DENIAL_PASS
+MIXED_ENTRY_ROLLBACK_PASS
+SP_ENTRY_STEP_PASS
+mixed_entry=DESIGNED_RIG_ACTIVE bodies=23 joints=22
+MIXED_NATIVE_STEP_PASS peer_dx_cm=180.800476 world_tick=64
+MIXED_RECOVERY_PASS app=118
+mixed_recovered=1 gap=DESIGNED_CAPSULE_RECOVERED
+PORTABLE_TWO_MEMBER_SINGLE_WORLD_PASS
+```
+Test source ae1d8343c61265f5de2e229682e8a61abc08d936, capture 57a1e0ffb7b531e889999a0489499f6449f166a2; test SHA256 d2678a8385d37950dc23a22f8a712cd8842751f55628a004021a186cb1dd4d91, capture SHA256 55d7dfce0bcd678632e4ac0ef9e74a940d040ec698b850ab3c0c305142ba60c2. Fixture uses actual native library and two physical capsules with measured CP53 roster/control shapes, explicit test lease, not actual UE/network admission. No real MP claim. Exact source-only evidence D:/PWGT/R5CP64/CP76a/proof.json.
+Next: UE authority adapter currently rejects NM_ListenServer, uses Pawns[0], global active-mode dispatch and MakeSeed assuming capsule-only topology. Implement exact owner-specific dispatch, real confirmed pair barrier and native admission lease, bounded authoritative rig pose representation using existing replication (no second solver or large reliable transfer), preserve other pawn ordinary movement and native owner role, recovery and peer state. Then actual host+client test. CP75 already actual PASS SP, no duplicate SP or rebuild of retained binary. Native image saved but actual appearance not inspected. No Work/Codex.
