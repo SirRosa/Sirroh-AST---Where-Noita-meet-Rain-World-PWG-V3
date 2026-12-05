@@ -1,0 +1,125 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+index 2b07c76..d64b9fc 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+@@ -34,24 +34,24 @@ inline bool budget(bool ready,int64_t queued,int64_t buffered,int64_t measured,
+         packetCharge<=(maxPacketBytes+packetOverhead)*8&&
+         -queued>=packetCharge+MoverReserveBits;
+ }
+-// Exact v5 envelope uses the v4 fixed-width header plus N raw bytes.
+-// Estimate the largest legal chunk, then measure the actual serializer
+-// again before sending. Never borrow credit, even for the final fragment.
+-inline constexpr int64_t FragmentHeaderBits=696;
++// Exact v6 envelope packs bounded positive identity/length fields and
++// implies initial TX1/serial1. Caller measures the actual header for this
++// offset (payload count remains fixed uint16), then measures chosen chunk.
++inline constexpr int64_t MaxFragmentHeaderBits=696;
+ inline int32_t chooseSlice(int32_t total,int32_t offset,bool ready,int64_t queued,int64_t buffered,
+-                           int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead) noexcept {
+-    if(total<LogicalHeader||total>MaxLogical||offset<0||offset>=total||offset%Quantum!=0||
++                           int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead,int64_t headerBits) noexcept {
++    if(headerBits<=0||headerBits>MaxFragmentHeaderBits||total<LogicalHeader||total>MaxLogical||offset<0||offset>=total||offset%Quantum!=0||
+        !ready||queued>=0||queued<INT32_MIN||buffered<0||buffered>128||
+        maxBunch<=0||maxBunch>65536||maxPacketBytes<=0||maxPacketBytes>8192||
+        packetOverhead<0||packetOverhead>1024)return 0;
+     const int64_t credit=-queued-MoverReserveBits-packetOverhead*8;
+     const int64_t bits=std::min({maxBunch,maxPacketBytes*8,(credit/8)*8})
+-        -RpcMarginBits-buffered-FragmentHeaderBits;
++        -RpcMarginBits-buffered-headerBits;
+     if(bits<=0)return 0;
+     const int32_t remaining=total-offset;
+     int32_t n=int32_t(std::min<int64_t>({bits/8,Slice,remaining}));
+     if(n!=remaining)n=(n/Quantum)*Quantum;
+-    return shape(total,offset,n)&&budget(ready,queued,buffered,FragmentHeaderBits+int64_t(n)*8,
++    return shape(total,offset,n)&&budget(ready,queued,buffered,headerBits+int64_t(n)*8,
+                                          maxBunch,maxPacketBytes,packetOverhead)?n:0;
+ }
+ struct Key {
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+index 1a37c72..14f261e 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+@@ -96,8 +96,8 @@ struct FPWGv3J3Part
+     static constexpr int32 MaxPart=16*1024,MaxMessage=1024*1024,MaxParts=64,MaxCutover=8192;
+     // Incompatible header extension: reject old builds before allocation.
+     static constexpr uint32 PartMagic=0x33574350u;
+-    static constexpr uint8 PartVersion=3, InitialFragmentVersion=5;
+-    // v5 uses variable-size fragments over one exact v3 logical part. No new field/NP schema.
++    static constexpr uint8 PartVersion=3, InitialFragmentVersion=6;
++    // v6 compacts repeated bounded identity/length fields of initial TX1 only. No new field/NP schema.
+     UPROPERTY() int32 FragmentTotal=0;
+     UPROPERTY() int32 FragmentOffset=0;
+     bool IsInitialFragment()const{return FragmentTotal!=0;}
+@@ -129,15 +129,31 @@ struct FPWGv3J3Part
+         uint32 Magic=Ar.IsSaving()?PartMagic:0;uint8 Version=Ar.IsSaving()?(IsInitialFragment()?InitialFragmentVersion:PartVersion):0;
+         Ar<<Magic<<Version;
+         if(Ar.IsError()||Magic!=PartMagic||(Version!=PartVersion&&Version!=InitialFragmentVersion)){Ar.SetError();return false;}
+-        Ar<<World<<Epoch<<Recipient<<Generation<<Serial<<Transaction<<Total<<Index<<Count;
+         if(Version==InitialFragmentVersion){
+-            uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0;
+-            Ar<<FragmentTotal<<FragmentOffset<<N;
+-            if(Ar.IsError()||!FragmentValid(N)){Ar.SetError();return false;}
+-            if(Ar.IsLoading()){Digest.SetNumUninitialized(32);Payload.SetNumUninitialized(N);Cutover.Reset();}
++            // Serial and transaction are exactly 1 by the initial-only
++            // profile, Count is derived from Total. Retain every identity
++            // and the full digest on each fragment; bound before allocation.
++            const bool Save=Ar.IsSaving();
++            uint32 W=Save?uint32(World):0,E=Save?uint32(Epoch):0,R=Save?uint32(Recipient):0,
++                G=Save?uint32(Generation):0,T=Save?uint32(Total):0,I=Save?uint32(Index):0,
++                L=Save?uint32(FragmentTotal):0,O=Save?uint32(FragmentOffset):0;
++            Ar.SerializeIntPacked(W);Ar.SerializeIntPacked(E);Ar.SerializeIntPacked(R);Ar.SerializeIntPacked(G);
++            Ar.SerializeIntPacked(T);Ar.SerializeIntPacked(I);Ar.SerializeIntPacked(L);Ar.SerializeIntPacked(O);
++            uint16 N=Save?uint16(Payload.Num()):0;Ar<<N;
++            if(Ar.IsError()||!W||W>MAX_int32||!E||E>MAX_int32||!R||R>MAX_int32||
++               !G||G>MAX_int32||!T||T>MaxMessage||I>=MaxParts||
++               L>pwg::j3pace::MaxLogical||O>=L){Ar.SetError();return false;}
++            if(!Save){
++                World=int32(W);Epoch=int32(E);Recipient=int32(R);Generation=int32(G);
++                Total=int32(T);Index=uint16(I);Count=uint16((Total+MaxPart-1)/MaxPart);
++                FragmentTotal=int32(L);FragmentOffset=int32(O);Serial=1;Transaction=1;
++            }
++            if(!FragmentValid(N)){Ar.SetError();return false;}
++            if(!Save){Digest.SetNumUninitialized(32);Payload.SetNumUninitialized(N);Cutover.Reset();}
+             Ar.Serialize(Digest.GetData(),32);Ar.Serialize(Payload.GetData(),N);
+             bOutSuccess=!Ar.IsError();return bOutSuccess;
+         }
++        Ar<<World<<Epoch<<Recipient<<Generation<<Serial<<Transaction<<Total<<Index<<Count;
+         if(Ar.IsLoading()){FragmentTotal=0;FragmentOffset=0;}
+         uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0,K=Ar.IsSaving()?uint16(Cutover.Num()):0;Ar<<N<<K;
+         if(Ar.IsError()||!HeaderValid(N)||!CutoverValid(K)){Ar.SetError();return false;}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index 0bb9664..150aaa5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -345,19 +345,28 @@ public:
+             const auto* Conn=PC->GetNetConnection();
+             if(!Conn||Conn->IsClosingOrClosed()||Conn->GetConnectionState()!=USOCK_Open)return false;
+             const int64 Queued=Conn->QueuedBits,Buffered=Conn->SendBuffer.GetNumBits();
++            // The compact header varies with actual identity/offset. Measure
++            // a minimum valid fragment; fixed-width N makes header invariant
++            // for any selected payload at this offset.
++            const int32 ProbeN=FMath::Min(MinSlice,F.FragmentTotal-InitialOffset);
++            if(!F.FragmentValid(ProbeN))return false;
++            F.Payload.Append(InitialWire.GetData()+InitialOffset,ProbeN);
++            FBitWriter HeaderMeasure(0,true);bool HeaderOk=false;
++            if(!F.NetSerialize(HeaderMeasure,nullptr,HeaderOk)||!HeaderOk||HeaderMeasure.IsError())return false;
++            const int64 HeaderBits=HeaderMeasure.GetNumBits()-int64(ProbeN)*8;
+             const int32 N=chooseSlice(F.FragmentTotal,InitialOffset,Conn->IsNetReady(),Queued,Buffered,
+-                Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead);
++                Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,HeaderBits);
+             if(!N){
+                 if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_DEFER serial=%lld part=%d offset=%d queued=%lld buffered=%lld bits=0 ready=%d"),
+                     Serial,int32(*Index),InitialOffset,(long long)Queued,(long long)Buffered,int32(Conn->IsNetReady()));
+                 return true;
+             }
+             if(!F.FragmentValid(N))return false;
+-            F.Payload.Append(InitialWire.GetData()+InitialOffset,N);
++            F.Payload.Reset();F.Payload.Append(InitialWire.GetData()+InitialOffset,N);
+             FBitWriter Measure(0,true);bool Ok=false;
+             if(!F.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
+             const int64 Bits=Measure.GetNumBits();
+-            if(Bits!=FragmentHeaderBits+int64(N)*8)return false;
++            if(Bits!=HeaderBits+int64(N)*8)return false;
+             if(!budget(Conn->IsNetReady(),Queued,Buffered,Bits,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead)){
+                 if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_DEFER serial=%lld part=%d offset=%d queued=%lld buffered=%lld bits=%lld ready=%d"),
+                     Serial,int32(*Index),InitialOffset,(long long)Queued,(long long)Buffered,(long long)Bits,int32(Conn->IsNetReady()));
