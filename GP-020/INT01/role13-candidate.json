@@ -1,0 +1,12 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "pre": "66ade591264d2dbef69fc91f135ffd841e1e875bd4caf6d038a8918a29e88208",
+      "post": "e5aeec87980413718c404d9ed36db99512e063eecc5a5af85c6481236b8f461f"
+    }
+  },
+  "patchSHA256": "adb28a6fa465f32ebdaaf9842340e6d8155ec7f099f591100e6ba1521f57caf2",
+  "scope": "CP22 host setup gate uses existing D2 canonical connection ID, retains strict lowercase profile/world/session identifiers and cross-role uniqueness; no auth weakening, raw identity or base changes"
+}
