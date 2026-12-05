@@ -1,0 +1,60 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -7,6 +7,8 @@
+ #include "Physics2D/GP020Terrain/JointRuntime32.h"
+ #include "Components/SceneComponent.h"
+ #include "Components/PoseableMeshComponent.h"
++#include "InputCoreTypes.h"
++#include "UnrealClient.h"
+ #include "WorldField/PWGv3J1RenderUE.h"
+ #include "Physics2D/GP020Terrain/JointContentDigest32.h"
+ #include "Physics2D/GP020Terrain/J2ViewportUE.h"
+@@ -201,7 +203,7 @@
+     bool bGetupRequested72=false,bRecovered72=false;
+     double ArmDirection73=0,StepSum73=0,StepMax73=0;
+     uint64 StepCount73=0,ArmCount73=0;
+-    bool bArmInputReported73=false;
++    bool bArmInputReported73=false,bViewportRequested74=false,bRawSpace74=false;
+     uint64 GetupFrame72=0;
+     int32 RecoveryTries72=0;
+     const char* LastRecoveryGap72="NOT_REQUESTED";
+@@ -2816,6 +2818,14 @@
+         Ctl.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
+         V.LastNativeFrame=Params.TimeStep.ServerFrame;V.CommittedFrame=int32(Session->tick());V.CommittedPosition=Pos;
+         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
++        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPViewport74"))){
++            const auto* PC=Cast<APlayerController>(V.Controller.Get());
++            const bool Raw=PC&&PC->IsLocalController()&&PC->IsInputKeyDown(EKeys::SpaceBar);
++            if(Raw&&!bRawSpace74)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP74_INPUT app=%llu native=%d raw_space=1 cmd=%d jump_edge=%d jump_held=%d"),
++                (unsigned long long)Session->tick(),V.LastNativeFrame,int32(Cmd!=nullptr),
++                Cmd?int32(Cmd->bIsJumpJustPressed):-1,Cmd?int32(Cmd->bIsJumpPressed):-1);
++            bRawSpace74=Raw;
++        }
+         ArmDirection73=0;
+         if(!bGetupRequested72&&Session->tick()>=30&&Cmd&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPArm73"))){
+             const FVector Input=Cmd->GetMoveInput_WorldSpace();
+@@ -2873,7 +2883,22 @@
+         if(!DesignedPose70)return true;
+         if(!DesignedOwner58||!DesignedOwner58->active()){DesignedPose70.reset();return true;}
+         if(!DesignedLease58||!DesignedLease58->OwnsActive())return false;
+-        return DesignedPose70->Present(Owner,*Solver,*DesignedOwner58,Session->tick());
++        if(!DesignedPose70->Present(Owner,*Solver,*DesignedOwner58,Session->tick()))return false;
++        // Exact native game viewport only. The screenshot is a one-shot
++        // witness after confirmed presentation; never part of physics cost.
++        if(!bViewportRequested74&&ArmCount73>=10&&Owner.GetNetMode()==NM_Standalone&&
++           FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPViewport74"))&&
++           GEngine&&GEngine->GameViewport&&GEngine->GameViewport->GetWorld()==Owner.GetWorld()&&
++           !FScreenshotRequest::IsScreenshotRequested()){
++            const FString File=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ChatGPT/Rig74Viewport.png"));
++            if(!IFileManager::Get().FileExists(*File)){
++                bViewportRequested74=true;
++                UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP74_VIEWPORT app=%llu engine_frame=%llu path=%s"),
++                    (unsigned long long)Session->tick(),(unsigned long long)GFrameCounter,*File);
++                FScreenshotRequest::RequestScreenshot(File,false,false,false,FIntRect(),true);
++            }
++        }
++        return true;
+     }
+     void DrawDesigned66(UWorld* W)const{
+         if(!W||!DesignedOwner58||!DesignedOwner58->active()||DesignedPose70)return;
