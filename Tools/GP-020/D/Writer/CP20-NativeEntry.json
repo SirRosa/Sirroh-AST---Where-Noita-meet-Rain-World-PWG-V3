@@ -1,0 +1,55 @@
+{
+  "task": "GP020-CP19-NATIVE-PREP-02",
+  "status": "BLOCKER_NO_CP19_COMPATIBLE_QUALIFIED_SUPERVISOR_BOOTSTRAP",
+  "parent": "084e5a6c5649576ca77f231bac23d30068830d9b",
+  "code": "95b8042d7a01aa6be0ec5f4e851b9f8a0b4a5601",
+  "existingSupportedRoute": {
+    "acceptance": "7d5559d1c0f31ae9789bb379e30427632d525f2f",
+    "delivery": "Docs/Stages/GP-010/Tasks/GP-010-B/B2b/FinalDelivery.md",
+    "historicalRun": "20261129-GP010B2b-MP-P02",
+    "scope": "VERIFIED_SCOPED historical persistent MP, physical host Save PASS, client denials, reset/load and reconnect; exact old candidate and allocation only, not current J3 admission",
+    "oldCandidate": "463bb7e7f622392f0c9e5766e6c8c577e1f9f880",
+    "oldPluginSHA256": "8037b4305a012f7e5d8472e730176f41d1f2ed87a4ac1b1bfc442e47f377053d",
+    "pins": [
+      {
+        "path": "Tools/GP-010-B/b2_runtime.py",
+        "blob": "c156a0288386b81dce0d5b9a1d4087122041f361",
+        "binding": "315–327 bind: observes the actual local process connection and matching server peer before provisioning and binding a test principal; existing broker init and physical fixture bootstrap at 640–661. The independently provisioned synthetic test principal is not a production account or proof of arbitrary real-world identity. Current candidate still requires genuine independently verified test-principal-to-connection linkage.",
+        "observer": "385–430 observe_writers: checks actual fixture, current identities, full guard, native probe log, scoped paths; creates only v1 observation. Historical observer is not v2-qualified."
+      },
+      {
+        "path": "Tools/GP-010-B/b2_bridge.py",
+        "blob": "368908511028939a6466d64ca23a8ff70e6e1539",
+        "contract": "149–188 approved launch profiles, exact candidate/preprobe/broker review, F9 rejected in allowed bindings."
+      },
+      {
+        "path": "Tools/GP-010-B/core.py",
+        "blob": "18d618a3004895d4780cbe5ed42e7f0a45856cc1",
+        "contract": "103–122 candidate-specific reviewed isolation evidence, actual roles, map, run, commit/build identity. Existing proof must not be copied or self-issued."
+      }
+    ],
+    "currentMainBlobReadback": "3/3 match exact accepted historical merge; source presence is not current permission or compatibility."
+  },
+  "singleBlockingBoundary": {
+    "component": "Existing external B2b supervisor bootstrap (not game Store, broker receiver, or CP19 native consumer).",
+    "proof": "b2_runtime.py:662–666 after_launches bootstraps fixture then sync_full before completion; panel_command:675–679 requires verify_full on both roles before ordinary panel operations. Existing observe_writers:414 emits scope D2_known_writers_observed, version 1. CP19 opt-in requires version 2 plus actual host commit and server-authored denial before independent observation can be accepted. Current B2b cannot satisfy either order/schema and role_args:167–181 does not select CP19/J3 opt-in or the denial pilot. b2_bridge.py:154 rejects F9. The accepted historical MP-P02 allocation is exhausted. No already-qualified CP19-compatible supervisor entry identified; not a claim that the code can never be adapted.",
+    "requiredAction": "Provide or qualify one supported, candidate-specific external supervisor entry for the pre-full-ready ordinary persistent fixture/save/denial lifecycle, with independently verified principal binding, isolation and actual current role evidence v2; preserve its own exact scope/approval and F9 constraints. This is a new capability/configuration boundary, not a request for repeat Tester acceptance of CP19. Do not reuse old approvals, edit the old harness to bypass its full-ready/allowed-input guards, mint a readiness record from flags, or reconstruct a previously refused runner. No additional game-side connector can make the historical v1 producer satisfy the independent v2 contract."
+  },
+  "independentCollectionContract": {
+    "source": "Separate qualified supervisor, not CP19 native adapter.",
+    "host": "Read current actual host save_begin/save_end lifecycle pair with same operation ID, actual role_evidence and successful physical snapshot readback. Independently validate the scoped committed file, exact bytes and native fixture/session/connection/pawn/ready epoch against current role state.",
+    "client": "Read actual server denial event and owner-only replicated receipt, match to the current actual client process/connection and fixture, operation ID and freshness. Verify no world-write mutation and scoped destination guards. Do not substitute a client successful save or old status.",
+    "both": "Require existing enforced scope and actual legacy writer suppression, independently verify protected paths/hashes and process/build/run/nonce/identity. Endpoint hash equality alone does not establish continuous no-write. CP19 requires the independent observation as well as native evidence; no record emitted by this package.",
+    "start": "Only after qualifying that one external entry, exact candidate provenance and CP18+CP19 composition, independent per-role proof and fresh RIG-5 release/slot/census/budget; normal build and one actual J3 run on L_PWGv3_Sandbox. F9 only after real v2 acceptance for both roles. Existing F9 and J3 gates retained."
+  },
+  "execution": {
+    "gameChanges": 0,
+    "oldHarnessChanges": 0,
+    "observationFilesIssued": 0,
+    "testsRepeated": 0,
+    "ue": "NOT_RUN",
+    "build": "NOT_RUN",
+    "slot": "RIG-5 exclusive per user; no reservation or interruption",
+    "baseline": "No local D:/PWG, saves, backup, Astra or other branch access or mutation; no Work/Codex."
+  }
+}
