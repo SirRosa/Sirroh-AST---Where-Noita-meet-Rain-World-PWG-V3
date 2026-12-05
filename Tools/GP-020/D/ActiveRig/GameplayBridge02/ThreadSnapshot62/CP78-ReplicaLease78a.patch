@@ -1,0 +1,70 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -239,6 +239,8 @@
+     TWeakObjectPtr<APawn> RigReplicaPawn78;
+     TArray<FTransform> RigReplicaLocal78;
+     int32 RigReplicaEpoch78=0,RigReplicaFrame78=0,RigReplicaRevision78=0;
++    bool bRigReplicaOwnsTag78=false;
++    double RigReplicaLastRx78=0;
+     void ReleaseRigReplica78();
+     void PresentRigReplica78();
+     UPROPERTY(Replicated) float StepUs=0;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -673,7 +673,9 @@
+ }
+ void APWGv3DynamicPlayground::ReleaseRigReplica78(){
+ #if PWGV3_WITH_BOX2D32
+-    if(auto* V=RigReplicaView78.Get())V->ComponentTags.Remove(FName(TEXT("PWGv3.DesignedRigPose71")));
++    if(auto* V=RigReplicaView78.Get();V&&bRigReplicaOwnsTag78)
++        V->ComponentTags.Remove(FName(TEXT("PWGv3.DesignedRigPose71")));
++    bRigReplicaOwnsTag78=false;
+     RigReplicaView78.Reset();RigReplicaPawn78.Reset();RigReplicaLocal78.Reset();
+ #endif
+ }
+@@ -690,6 +692,12 @@
+     if(!R.bActive){
+         if(RigReplicaView78.IsValid())UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP78_RX_RELEASE app=%d rev=%d player=%d"),R.Frame,R.Revision,R.Player);
+         ReleaseRigReplica78();RigReplicaEpoch78=R.Epoch;RigReplicaRevision78=R.Revision;RigReplicaFrame78=R.Frame;return;
++    }
++    const bool bNew=RigReplicaEpoch78!=R.Epoch||RigReplicaFrame78!=R.Frame||RigReplicaRevision78!=R.Revision;
++    // Do not keep an old visual lease indefinitely after authority stops.
++    // Retry an unaccepted fresh packet when the actual pawn/view arrives.
++    if(!bNew&&(!bRigReplicaOwnsTag78||FPlatformTime::Seconds()-RigReplicaLastRx78>1.0)){
++        ReleaseRigReplica78();return;
+     }
+     APawn* P=nullptr;int32 Matches=0;
+     for(const auto& PS:GS->PlayerArray){
+@@ -712,7 +720,12 @@
+         ReleaseRigReplica78();
+         if(V->ComponentHasTag(Tag))return;
+         RigReplicaLocal78=V->BoneSpaceTransforms;RigReplicaPawn78=P;RigReplicaView78=V;
+-    }else if(RigReplicaFrame78==R.Frame&&V->ComponentHasTag(Tag))return;
++    }else if(V->ComponentHasTag(Tag)!=bRigReplicaOwnsTag78){
++        ReleaseRigReplica78();return;
++    }
++    // A native simulated proxy root can interpolate between pose packets.
++    // Re-express the same received world transforms in the current component
++    // transform each render tick, rather than dragging the old pose with it.
+     const auto& Ref=A->GetRefSkeleton();
+     using Pose=FPWGv3DynamicWorld::FDesignedPose70;
+     if(RigReplicaLocal78.Num()!=Ref.GetNum()||!Pose::Valid(V->GetComponentTransform()))return;
+@@ -751,9 +764,13 @@
+         Error=FMath::Max(Error,FVector::Dist(T.GetLocation(),Expected[I].GetLocation()));
+     }
+     if(Error>.1){ReleaseRigReplica78();return;}
+-    V->ComponentTags.AddUnique(Tag);RigReplicaEpoch78=R.Epoch;RigReplicaRevision78=R.Revision;RigReplicaFrame78=R.Frame;
+-    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP78_RX app=%d rev=%d player=%d generation=%d role=%d bones=23 max_error_cm=%.6f collision=0"),
+-        R.Frame,R.Revision,R.Player,R.Generation,int32(P->GetLocalRole()),Error);
++    V->ComponentTags.AddUnique(Tag);bRigReplicaOwnsTag78=true;
++    RigReplicaEpoch78=R.Epoch;RigReplicaRevision78=R.Revision;RigReplicaFrame78=R.Frame;
++    if(bNew){
++        RigReplicaLastRx78=FPlatformTime::Seconds();
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP78_RX app=%d rev=%d player=%d generation=%d role=%d bones=23 max_error_cm=%.6f collision=0"),
++            R.Frame,R.Revision,R.Player,R.Generation,int32(P->GetLocalRole()),Error);
++    }
+ #endif
+ }
+ bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
