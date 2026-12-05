@@ -1,0 +1,228 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+@@ -314,12 +314,25 @@
+     }
+     // Called synchronously by the existing owner after its completed
+     // boundary identity checks. No wire/remote-supplied policy authority.
+-    static std::optional<RigD32PolicySnapshot> read(const World& world,const State& member){
++    static std::optional<RigD32PolicySnapshot> read(const World& world,const State& member,
++        const std::vector<Key>* exactMixedRoster=nullptr){
+         if(!world.healthy()||!validState(member)||member.owner!=Owner::Capsule||
+            member.stamp.epoch!=world.epoch||member.stamp.tick!=world.frame||!world.frame||
+-           member.stamp.revision!=world.revision||member.high!=world.high||
+-           world.intents.size()!=1||world.intents[0].pawn!=member.capsule)
+-            return {};
++           member.stamp.revision!=world.revision||member.high!=world.high)return {};
++        if(!exactMixedRoster){
++            if(world.intents.size()!=1||world.intents[0].pawn!=member.capsule)return {};
++        }else{
++            // Read-only policy capture; the caller must still hold the
++            // exact native lease at the actual structural entry.
++            const auto& R=*exactMixedRoster;
++            if(R.size()!=2||R[0].id>=R[1].id||world.intents.size()!=2||
++               std::count(R.begin(),R.end(),member.capsule)!=1)return {};
++            for(size_t i=0;i<2;++i){
++                if(R[i].epoch!=world.epoch||world.intents[i].pawn!=R[i]||
++                   !world.detachedPawnForRetirement(R[i])||
++                   !b2Body_IsEnabled(world.nativeBody(R[i])))return {};
++            }
++        }
+         const auto* cap=world.find(member.capsule);
+         if(!cap||!b2Body_IsValid(cap->body)||!b2Shape_IsValid(cap->shape)||
+            !world.bindingValid(member.capsule)||b2Shape_GetType(cap->shape)!=b2_capsuleShape||
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+@@ -1,4 +1,4 @@
+-// Separate designed 23/22 standalone owner. No UE adapter or MP entry.
++// Designed 23/22 owner; mixed two-member domain requires explicit external lease.
+ // Same World, Session and Coordinator. Requires an external sole-owner lease
+ // and authoritative terrain/clearance provider; no permissive default.
+ #pragma once
+@@ -19,6 +19,9 @@
+     public:
+         virtual ~Lease()=default;
+         virtual bool allowsAtomicHistoryCut(const Stamp&,Key)const noexcept{return false;}
++        // The native MP owner must prove an already-confirmed structural
++        // barrier and exact admitted roster. No existing SP lease grants this.
++        virtual bool allowsMixedMembers(const Stamp&,Key,const std::vector<Key>&)const noexcept{return false;}
+         virtual bool prepare(const Stamp&,Key,bool toRig)const noexcept=0;
+         virtual bool commit(const Stamp&,Key,bool toRig)noexcept=0;
+     };
+@@ -35,7 +38,7 @@
+     Lease& lease;const TerrainClearance& terrain;
+     State capsule;
+     std::array<Key,23> links{};std::array<Key,22> joints{};
+-    std::vector<Key> terrainKeys;
++    std::vector<Key> terrainKeys,memberRoster;
+     b2Filter originalFilter{},rigFilter{};
+     DesignedTerrainRoute contactRoute{};
+     Intent originalIntent{};
+@@ -52,18 +55,34 @@
+     static bool finite2(b2Vec2 p){return std::isfinite(p.x)&&std::isfinite(p.y);}
+     static b2Vec2 native(Vec p){return {float(p.x),float(p.z)};}
+     Stamp stamp()const{auto s=capsule.stamp;s.tick=w.frame;s.revision=w.revision;return s;}
++    bool sameCapsules(bool rigActive)const{
++        if(memberRoster.empty()||memberRoster.size()>2||
++           std::count(memberRoster.begin(),memberRoster.end(),capsule.capsule)!=1||
++           (memberRoster.size()==2&&!lease.allowsMixedMembers(stamp(),capsule.capsule,memberRoster)))return false;
++        const size_t count=memberRoster.size()-(rigActive?1:0);
++        if(session.players.size()!=count||w.intents.size()!=count)return false;
++        size_t i=0;
++        for(auto k:memberRoster){
++            if(rigActive&&k==capsule.capsule)continue;
++            if(session.players[i++]!=k||!w.detachedPawnForRetirement(k)||
++               !b2Body_IsEnabled(w.nativeBody(k)))return false;
++        }
++        return true;
++    }
+     bool stable(bool bEntryHistoryCut=false)const{
++        // A one-pawn SP history cut must not confirm another member's
++        // pending history. Mixed entry requires current confirmation.
++        if(memberRoster.size()!=1)bEntryHistoryCut=false;
+         if(!clock.healthy()||clock.nativeOwnerClaimed||clock.peerOwnerClaimed_||clock.jointRuntimeClaimed_||
+            clock.admissionPending()||!clock.departures.empty()||clock.attachedDeparture_||
+            w.history.empty()||w.history.back().frame!=w.frame||w.history.back().revision!=w.revision||
+            session.confirmed!=w.confirmed||session.confirmed>w.frame||
+            (session.confirmed!=w.frame&&(!bEntryHistoryCut||occupied)))return false;
+-        if(!occupied)return !session.rigOccupation_&&session.players.size()==1&&session.players.front()==capsule.capsule&&
+-            w.intents.size()==1&&w.detachedPawnForRetirement(capsule.capsule)&&b2Body_IsEnabled(w.nativeBody(capsule.capsule));
++        if(!occupied)return !session.rigOccupation_&&sameCapsules(false);
+         const auto& c=session.rigOccupation_;
+         if(!c||c->designedOwner!=this||c->owner||c->attachedOwner||!c->limited||
+            c->player!=capsule.stamp.player||c->generation!=capsule.stamp.pawnGeneration||c->sequence!=capsule.stamp.sequence||
+-           !session.players.empty()||!w.intents.empty()||!w.bindingValid(capsule.capsule)||
++           !sameCapsules(true)||w.intentFor(capsule.capsule)||!w.bindingValid(capsule.capsule)||
+            b2Body_IsEnabled(w.nativeBody(capsule.capsule)))return false;
+         for(auto k:links){const auto* r=w.find(k);if(!r||!w.bindingValid(k)||!b2Body_IsEnabled(r->body)||!eq(b2Shape_GetFilter(r->shape),rigFilter))return false;}
+         for(auto k:joints)if(!w.bindingValid(k))return false;
+@@ -97,14 +116,28 @@
+         std::erase_if(e->pending,[&](auto x){return x.frame<=w.frame;});
+         p.history.push_back(std::move(*e));p.bytes=p.history.front().bytes();
+         if(p.bytes>w.limit)return {};
+-        if(!toRig)p.players.push_back(capsule.capsule);
++        p.players=session.players;
++        if(toRig){if(std::erase(p.players,capsule.capsule)!=1)return {};}
++        else{
++            if(std::find(p.players.begin(),p.players.end(),capsule.capsule)!=p.players.end())return {};
++            p.players.push_back(capsule.capsule);
++            std::sort(p.players.begin(),p.players.end(),[](auto a,auto b){return a.id<b.id;});
++            if(p.players!=memberRoster)return {};
++        }
+         return p;
+     }
+     void publish(Publication& p,bool toRig,std::vector<Event>& events)noexcept{
+         std::erase_if(w.pending,[&](auto x){return x.frame<=w.frame;});
+         w.confirmed=w.frame;w.history.swap(p.history);w.bytes=p.bytes;
+         session.confirmed=w.frame;session.journal.clear();session.players.swap(p.players);
+-        clock.inbox.clear();clock.used.clear();
++        // The structural cut invalidates only this pawn's old commands.
++        // The other admitted capsule's immutable commands remain queued.
++        if(memberRoster.size()==1)clock.inbox.clear();
++        else{
++            clock.discard(capsule.capsule);
++            std::erase_if(clock.inbox,[](const auto& item){return item.second.empty();});
++        }
++        clock.used.clear();
+         ++capsule.stamp.sequence;capsule.stamp.tick=w.frame;capsule.stamp.revision=w.revision;
+         if(toRig){
+             Session::StructuralOccupation c{};c.player=capsule.stamp.player;c.generation=capsule.stamp.pawnGeneration;
+@@ -229,7 +262,7 @@
+     }
+ public:
+     DesignedRigBoundary(Coordinator& c,const State& member,Lease& l,const TerrainClearance& t,std::vector<Key> keys):
+-        clock(c),session(c.session),w(session.world),lease(l),terrain(t),capsule(member),terrainKeys(std::move(keys)){}
++        clock(c),session(c.session),w(session.world),lease(l),terrain(t),capsule(member),terrainKeys(std::move(keys)),memberRoster(session.players){}
+     DesignedRigBoundary(const DesignedRigBoundary&)=delete;
+     DesignedRigBoundary& operator=(const DesignedRigBoundary&)=delete;
+     ~DesignedRigBoundary(){if(occupied){w.poisoned=true;session.failed=true;if(session.rigOccupation_)session.rigOccupation_->designedOwner=nullptr;}}
+@@ -255,7 +288,7 @@
+         if(!authority||occupied||!stable(HistoryCut)||expected!=stamp()||!validState(capsule)||capsule.stamp!=expected||
+            w.records.size()+45>World::maxRecords||w.high>UINT64_MAX-45||w.revision>UINT64_MAX-46||
+            capsule.stamp.sequence==UINT64_MAX||!lease.prepare(expected,capsule.capsule,true))return fail("DESIGNED_ENTRY_BOUNDARY");
+-        const auto observed=RigPolicyBoundary::read(w,capsule);
++        const auto observed=RigPolicyBoundary::read(w,capsule,memberRoster.size()==2?&memberRoster:nullptr);
+         if(!observed||observed->stamp!=capture.stamp||observed->capsule!=capture.capsule||
+            observed->highWater!=capture.highWater||observed->worldStateHash!=capture.worldStateHash)return fail("DESIGNED_STALE_CAPTURE");
+         auto capId=w.nativeBody(capsule.capsule);const auto cp=b2Body_GetPosition(capId),cv=b2Body_GetLinearVelocity(capId);
+@@ -329,7 +362,10 @@
+             if(n.bodyCount!=initial.bodyCount+23||n.shapeCount!=initial.shapeCount+23||n.jointCount!=initial.jointCount+22)return abort("DESIGNED_COUNTERS");
+             // Remove capsule drive/collision BEFORE enabling any limb. No step
+             // and no external observer between stage and no-fail publication.
+-            b2Body_Disable(capId);w.intents.clear();++w.revision;
++            b2Body_Disable(capId);
++            if(std::erase_if(w.intents,[&](const Intent& i){return i.pawn==capsule.capsule;})!=1||
++               w.intents.size()+1!=memberRoster.size())return abort("DESIGNED_CAPSULE_INTENT");
++            ++w.revision;
+             if(b2Body_IsEnabled(capId))return abort("DESIGNED_CAPSULE_DISABLE");
+             if(inject==45)return abort("INJECT_CAPSULE");
+             // Only changed verified terrain rows are touched. This belongs
+@@ -359,15 +395,34 @@
+             r.committed=true;r.gap="DESIGNED_RIG_ACTIVE";r.mass=mass;r.momentum=momentum;r.angular=L;return r;
+         }catch(...){return abort("DESIGNED_ENTRY_EXCEPTION");}
+     }
+-    // Only the occupied owner can advance this one existing clock. No Mover
+-    // input, no auxiliary world, no history crossing the structural barrier.
++    // Only the occupied owner can advance this one existing clock. Other
++    // admitted capsules keep the common coordinator's immutable commands.
++    // No auxiliary world or history crossing the structural barrier.
+     bool advance(const Stamp& expected,int64_t nativeFrame,bool authority,std::vector<Event>& events,bool getup=false,double arm=0,Action73* receipt=nullptr){
+         if(receipt)*receipt={};
+         if(!std::isfinite(arm)||std::abs(arm)>1)return false;
+         if(!authority||!occupied||!stable()||expected!=stamp()||nativeFrame!=clock.nextNative()||
+-           !clock.inbox.empty()||w.frame==UINT64_MAX)return false;
++           (memberRoster.size()==1&&!clock.inbox.empty())||w.frame==UINT64_MAX)return false;
+         std::optional<World::Entry> before;std::deque<World::Entry> savedHistory;uint64_t hash=0;size_t bytes=0;
+-        try{before=snapshot();if(!before)return false;hash=w.stateHash();savedHistory=w.history;bytes=w.bytes;}catch(...){return false;}
++        Frame f{w.epoch,w.frame+1,w.revision};
++        std::vector<UsedInput> nextUsed;
++        try{
++            for(const auto& [frame,inputs]:clock.inbox){
++                if(frame<nativeFrame||frame-nativeFrame>Coordinator::FutureWindow)return false;
++                for(const auto& in:inputs)if(!clock.member(in.pawn)||in.pawn==capsule.capsule)return false;
++            }
++            const auto it=clock.inbox.find(nativeFrame);
++            for(auto k:session.players){
++                Input in{k,0,0,false};bool missing=true;
++                if(it!=clock.inbox.end()){
++                    const auto cmd=std::find_if(it->second.begin(),it->second.end(),[&](const auto& x){return x.pawn==k;});
++                    if(cmd!=it->second.end()){in=*cmd;missing=false;}
++                }
++                f.inputs.push_back(in);nextUsed.push_back({in,missing?-1:nativeFrame,missing});
++            }
++            if(!session.valid(f))return false;
++            before=snapshot();if(!before)return false;hash=w.stateHash();savedHistory=w.history;bytes=w.bytes;
++        }catch(...){return false;}
+         const auto confirmed=w.confirmed;const bool oldSupport=supported;const auto oldGetup=getupX;
+         auto abort=[&](){w.history.swap(savedHistory);w.bytes=bytes;w.confirmed=confirmed;session.confirmed=confirmed;session.failed=false;supported=oldSupport;getupX=oldGetup;Receipt r;restore(*before,hash,r);return false;};
+         try{
+@@ -423,7 +478,6 @@
+                     b2Body_ApplyAngularImpulse(id,float(inertia*aa/60),true);
+                 }
+             }
+-            Frame f{w.epoch,w.frame+1,w.revision};
+             if(!session.apply(f)||!contactReadback())return abort();
+             bool nextSupport=false;
+             for(auto k:links){auto v=w.ground(k);if(isTerrain(v.support)&&v.nz>.5f&&v.normalImpulse>0)nextSupport=true;}
+@@ -436,7 +490,9 @@
+                 action.afterAngle=std::remainder(double(b2Rot_GetAngle(b2Body_GetRotation(b)))-double(b2Rot_GetAngle(b2Body_GetRotation(a))),6.283185307179586);
+                 if(!std::isfinite(action.afterAngle))return abort();
+             }
+-            clock.used.clear();events.swap(done);supported=nextSupport;
++            clock.inbox.erase(nativeFrame);clock.used.swap(nextUsed);
++            for(const auto& in:clock.used)clock.missingCount+=in.missing;
++            events.swap(done);supported=nextSupport;
+             if(receipt)*receipt=action;
+             return true;
+         }catch(...){return abort();}
+@@ -463,7 +519,8 @@
+         try{
+             for(int i=0;i<22;++i){if(!w.remove(joints[i])||inject==i)return abort("DESIGNED_RECOVERY_JOINT");}
+             for(int i=0;i<23;++i){if(!w.remove(links[i])||inject==22+i)return abort("DESIGNED_RECOVERY_BODY");}
+-            if(!w.intents.empty()||b2Body_IsEnabled(id))return abort("DESIGNED_RECOVERY_OLD_OWNER");
++            if(w.intents.size()+1!=memberRoster.size()||w.intentFor(capsule.capsule)||
++               b2Body_IsEnabled(id))return abort("DESIGNED_RECOVERY_OLD_OWNER");
+             if(!applyRoute(contactRoute,false)||inject==47)return abort("DESIGNED_RECOVERY_TERRAIN_RESTORE");
+             // Position comes from actual rig COM, not a fixed recovery teleport.
+             const auto v=native(r.momentum*(1/r.mass));
