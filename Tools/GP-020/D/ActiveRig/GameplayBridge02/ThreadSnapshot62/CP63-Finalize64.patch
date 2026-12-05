@@ -1,0 +1,238 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -196,6 +196,23 @@
+     uint64 ThreadApp62=0,ThreadRev62=0;
+     int32 ThreadNative62=INDEX_NONE,ThreadPlayer62=INDEX_NONE,ThreadGeneration62=INDEX_NONE;
+     UPTRINT ThreadSolver62=0;
++    // A real native writer receipt, not a pending-state inference. The
++    // old capsule remains the sole owner until an output fence can commit.
++    struct FDesignedNative64 {
++        TWeakObjectPtr<UMoverComponent> Mover;
++        TWeakObjectPtr<APawn> Pawn;
++        TWeakObjectPtr<AController> Controller;
++        TWeakObjectPtr<APlayerState> PlayerState;
++        d32::Key Key{};
++        uint64 Tick=0,Revision=0,Hash=0;
++        int32 Native=INDEX_NONE,Player=INDEX_NONE,Generation=INDEX_NONE;
++        FMoverSyncState FinalState;
++    };
++    TOptional<FDesignedNative64> Staged64,Finalized64;
++    uint64 FirstNativeAttempt64=0;
++    int32 CommitCount64=0,FinalizeCount64=0;
++    bool bNativeBoundaryReported64=false;
++    const TCHAR* NativeGap64=TEXT("FINALIZE64_NO_COMMITTED_OUTPUT");
+     struct FDesignedSPLease58 final : d32::p3::DesignedRigBoundary::Lease {
+         TWeakObjectPtr<APawn> Pawn;
+         TWeakObjectPtr<UMoverComponent> Mover;
+@@ -2130,6 +2147,104 @@
+             !GS.bPersistenceEnabled&&!Joint&&!bJ3&&!bAttached&&!bNativeRequested&&
+             PendingRetire.empty()&&Pawns.Num()==1&&Solver&&Session&&Clock;
+     }
++    bool DesignedFinalize64Requested(const APWGv3SandboxGameState& GS)const{
++        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPFinalize64"))&&
++            DesignedSP58Requested(GS)&&Session->tick()>0&&!Session->rigOccupied()&&
++            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ReplayProbe"));
++    }
++    bool NativeObjects64(const APWGv3SandboxGameState& GS,const FPawn32& V,const UMoverComponent& M)const{
++        auto* Pn=V.Pawn.Get();auto* PC=V.Controller.Get();
++        const auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
++        const auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
++        return IsInGameThread()&&DesignedFinalize64Requested(GS)&&Pn&&PC&&PS&&C&&V.bLocal&&
++            Pn->HasAuthority()&&Pn->IsLocallyControlled()&&Pn->GetController()==PC&&PC->GetPawn()==Pn&&
++            PS==V.PlayerState.Get()&&PS->PawnEpoch==V.PawnEpoch&&GS.PlayerArray.Contains(PS)&&
++            V.PlayerId==PS->GetPlayerId()&&M.GetOwner()==Pn&&M.GetUpdatedComponent()==C&&!M.IsBackendAsync()&&
++            PWGv3PhysicsRuntime::IsInstalled(M)&&!M.OnPostMovement.IsBound()&&!C->IsSimulatingPhysics()&&
++            Pn->GetActorEnableCollision()&&!PC->IsMoveInputIgnored()&&
++            Clock->topologyStable()&&Session->members().size()==1&&Session->members().front()==V.Key&&
++            Solver->bindingValid(V.Key)&&V.Key.epoch==Epoch&&uint64(GS.ReadyEpoch)+1==Epoch;
++    }
++    bool NativeOutput64(const FPawn32& V,const UMoverComponent& M,const FMoverSyncState& State)const{
++        const auto* Seed=State.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++        const auto* Pose=State.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        const auto Actual=Solver->pose(V.Key);
++        return Seed&&Pose&&Seed->Valid()&&Seed->ProtocolVersion==2&&Seed->bAuthorityBundle&&
++            uint64(Seed->Epoch)==Epoch&&uint64(Seed->OwnId)==V.Key.id&&
++            uint64(Seed->Frame)==Session->tick()&&uint64(Seed->Revision)==Session->rev()&&
++            Seed->NativeOrigin==Clock->origin()&&M.GetUpdatedComponent()&&
++            Pose->GetLocation_WorldSpace().Equals(Vector32(Actual.p),.1)&&
++            Pose->GetLocation_WorldSpace().Equals(M.GetUpdatedComponent()->GetComponentLocation(),.1)&&
++            Pose->GetVelocity_WorldSpace().Equals(Vector32(Actual.v),.1);
++    }
++    bool NativeStamp64(const FDesignedNative64& R,const FPawn32& V,const UMoverComponent& M)const{
++        return R.Mover.Get()==&M&&R.Pawn==V.Pawn&&R.Controller==V.Controller&&R.PlayerState==V.PlayerState&&
++            R.Key==V.Key&&R.Player==V.PlayerId&&R.Generation==V.PawnEpoch&&R.Tick==Session->tick()&&
++            R.Revision==Session->rev()&&R.Hash==Session->hash()&&R.Native==V.LastNativeFrame&&
++            V.CommittedFrame==int32(R.Tick)&&int64(R.Native)+1==Clock->nextNative();
++    }
++    // Called after A::Commit and the real D32 output insertion, not Resolve.
++    bool StageNativeCommit64(const APWGv3SandboxGameState& GS,UMoverComponent& M,const FMoverSyncState& Actual,int32 Native){
++        if(!DesignedFinalize64Requested(GS))return false;
++        Staged64.Reset();Finalized64.Reset();
++        auto& V=Pawns[0];
++        if(!NativeObjects64(GS,V,M)||V.LastNativeFrame!=Native||
++           V.CommittedFrame!=int32(Session->tick())||int64(Native)+1!=Clock->nextNative()||
++           !NativeOutput64(V,M,Actual)){NativeGap64=TEXT("FINALIZE64_COMMIT_MISMATCH");return false;}
++        FDesignedNative64 R;
++        R.Mover=&M;R.Pawn=V.Pawn;R.Controller=V.Controller;R.PlayerState=V.PlayerState;R.Key=V.Key;
++        R.Tick=Session->tick();R.Revision=Session->rev();R.Hash=Session->hash();
++        R.Native=Native;R.Player=V.PlayerId;R.Generation=V.PawnEpoch;
++        Staged64=MoveTemp(R);++CommitCount64;
++        NativeGap64=TEXT("FINALIZE64_CALLBACK_NOT_OBSERVED");return true;
++    }
++    // UMoverComponent::OnPostFinalize runs after cache/transform publication,
++    // also on unchanged frames. Demand an exact fresh real mode commit,
++    // reject resimulation and never reinterpret an unchanged/stale callback.
++    void ObserveNativeFinalize64(const APWGv3SandboxGameState& GS,UMoverComponent& M,const FMoverSyncState& Actual){
++        if(!DesignedFinalize64Requested(GS)||!Staged64.IsSet())return;
++        auto& V=Pawns[0];const auto& R=Staged64.GetValue();
++        const auto& T=M.GetLastTimeStep();
++        ++FinalizeCount64;
++        if(!NativeObjects64(GS,V,M)||!NativeStamp64(R,V,M)||T.bIsResimulating||
++           T.ServerFrame!=R.Native||!NativeOutput64(V,M,Actual)||
++           !M.GetSyncState().HasSameContents(Actual)){
++            NativeGap64=TEXT("FINALIZE64_CALLBACK_IDENTITY_OR_OUTPUT");return;}
++        const auto* Pose=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        if(!Pose||!Pose->GetVelocity_WorldSpace().Equals(M.GetVelocity(),.1)){
++            NativeGap64=TEXT("FINALIZE64_CACHED_VELOCITY");return;}
++        Finalized64=R;Finalized64.GetValue().FinalState=Actual;
++        NativeGap64=TEXT("FINALIZE64_PENDING_OR_NEXT_BOUNDARY");
++    }
++    // Consumable only at the immediately next authority domain step. This
++    // receipt establishes native finalization; it does not confirm D32's
++    // correction history or turn the separate asynchronous PT sample into
++    // a same-clock lease.
++    bool MatchNativeBoundary64(const APWGv3SandboxGameState& GS,int32 NativeFrame)const{
++        if(!DesignedFinalize64Requested(GS)||!Finalized64.IsSet())return false;
++        const auto& R=Finalized64.GetValue();const auto& V=Pawns[0];auto* M=R.Mover.Get();
++        auto* Pn=V.Pawn.Get();auto* L=Pn?Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++        FMoverSyncState Pending;
++        return M&&L&&NativeObjects64(GS,V,*M)&&NativeStamp64(R,V,*M)&&
++            int64(R.Native)+1==NativeFrame&&int64(NativeFrame)==Clock->nextNative()&&
++            L->GetCurrentSimFrame()==R.Native&&M->GetLastTimeStep().ServerFrame==R.Native&&
++            !M->GetLastTimeStep().bIsResimulating&&L->ReadPendingSyncState(Pending)&&
++            NativeOutput64(V,*M,Pending)&&R.FinalState.HasSameContents(Pending)&&
++            R.FinalState.HasSameContents(M->GetSyncState());
++    }
++    void ObserveNativeBoundary64(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        if(bNativeBoundaryReported64||!DesignedFinalize64Requested(GS))return;
++        if(!FirstNativeAttempt64)FirstNativeAttempt64=Session->tick();
++        const bool Ok=MatchNativeBoundary64(GS,NativeFrame);
++        if(!Ok&&Session->tick()-FirstNativeAttempt64<120)return;
++        bNativeBoundaryReported64=true;
++        const auto& V=Pawns[0];const auto& R=Finalized64.IsSet()?&Finalized64.GetValue():nullptr;
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP64_BOUNDARY native=%d app=%llu epoch=%llu revision=%llu writer_native=%d finalized_native=%d finalized_app=%llu commits=%d callbacks=%d native_receipt=%d session_confirmed=%llu world_confirmed=%llu first_gap=%s admission=0 owner_changed=0"),
++            NativeFrame,(unsigned long long)Session->tick(),(unsigned long long)Epoch,(unsigned long long)Session->rev(),
++            V.LastNativeFrame,R?R->Native:INDEX_NONE,(unsigned long long)(R?R->Tick:0),
++            CommitCount64,FinalizeCount64,int32(Ok),(unsigned long long)Session->confirmedTick(),
++            (unsigned long long)Solver->confirmedFrame(),Ok?TEXT("NONE"):NativeGap64);
++    }
+     // Real old-owner binding at the immediately preceding native output.
+     // No collision or Mover state is modified on a refused lease.
+     const TCHAR* BindDesignedLease58(const APWGv3SandboxGameState& GS,int32 NativeFrame,
+@@ -2155,6 +2270,9 @@
+         if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return TEXT("DESIGNED_UE_NATIVE_MODE");
+         if(P.Bodies.Num()!=23||P.Joints.Num()!=22)return TEXT("DESIGNED_UE_CAPTURE_ROSTER");
+         auto* Scene=Pawn->GetWorld()->GetPhysicsScene();auto* ChaosSolver=Scene?Scene->GetSolver():nullptr;
++        // A finalization receipt alone does not grant PT or output transfer.
++        // Keep the existing CP58 guard until the separate PT ownership
++        // contract and actual native output fence have been implemented.
+         // Exact existing guard; no alternate PT accessor or wait.
+         if(!ChaosSolver||!PWGv3RigPrepare02::WitnessQuietSolver27(*ChaosSolver))
+             return TEXT("PT_NO_QUIESCENT_SINGLE_THREAD_BOUNDARY");
+@@ -2306,6 +2424,7 @@
+     // capsule remains fully operational on any read-only refusal.
+     bool PrepareDesignedSP58(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         PollThread62(GS,NativeFrame);
++        ObserveNativeBoundary64(GS,NativeFrame);
+         if(bDesignedSP58Attempted||!DesignedSP58Requested(GS)||!Session->tick())return true;
+         bDesignedSP58Attempted=true;
+         auto& V=Pawns[0];auto* Pawn=V.Pawn.Get();
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -4,6 +4,7 @@
+ #include "GameFramework/Actor.h"
+ #include "Physics2D/PWGv3MoverPhysics2D.h"
+ #include "PWGv3J3Transport.h"
++#include "MoverSimulationTypes.h"
+ #include "PWGv3DynamicPlayground.generated.h"
+ namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
+ namespace PWGv3J3UE { struct FWeakNativeObject; struct FPreparedClientContract; }
+@@ -117,6 +118,8 @@
+     bool IsPendingD32Pawn(UMoverComponent& M) const;
+     // Local Mover post-commit witness only; no RPC or authority grant.
+     void ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
++    // Standalone RIG: actual mode commit, followed by the supported Mover finalizer.
++    void ObserveDesignedSPCommit64(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
+     bool IsRetiredJoiningD32Pawn(UMoverComponent& M,const FPWGv3D32SyncState* Prior) const;
+     void TickD32Domain(int32 NativeFrame,int32 StepMs);
+     // Driver state belongs only to the local NP scheduling model, not replicated physics.
+@@ -187,6 +190,10 @@
+     friend class APWGv3SandboxGameMode;
+     bool AcceptJ3VerifiedConnection(APWGv3SandboxGameMode& Mode,
+         const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof);
++    UFUNCTION()
++    void OnDesignedSPFinalize64(const FMoverSyncState& SyncState,const FMoverAuxStateContext& AuxState);
++    TWeakObjectPtr<UMoverComponent> DesignedFinalizeMover64;
++    void UnbindDesignedSPFinalize64();
+     TSharedPtr<FPWGv3DynamicWorld> Physics;
+     TSharedPtr<FPWGv3D32Clock> D32Clock;
+     TSharedPtr<FPWGv3D32Prediction> D32Prediction;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -1363,6 +1363,30 @@
+     return false;
+ #endif
+ }
++void APWGv3DynamicPlayground::UnbindDesignedSPFinalize64(){
++    if(auto* M=DesignedFinalizeMover64.Get())
++        M->OnPostFinalize.RemoveDynamic(this,&APWGv3DynamicPlayground::OnDesignedSPFinalize64);
++    DesignedFinalizeMover64.Reset();
++}
++void APWGv3DynamicPlayground::ObserveDesignedSPCommit64(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
++#if PWGV3_WITH_BOX2D32
++    if(!IsInGameThread()||!HasAuthority()||!bActive||!Physics||J3ResetBlocked())return;
++    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    if(!GS||!Physics->StageNativeCommit64(*GS,M,Actual,NativeFrame)){UnbindDesignedSPFinalize64();return;}
++    if(DesignedFinalizeMover64.Get()!=&M){
++        UnbindDesignedSPFinalize64();DesignedFinalizeMover64=&M;
++        M.OnPostFinalize.AddUniqueDynamic(this,&APWGv3DynamicPlayground::OnDesignedSPFinalize64);
++    }
++#endif
++}
++void APWGv3DynamicPlayground::OnDesignedSPFinalize64(const FMoverSyncState& SyncState,const FMoverAuxStateContext& AuxState){
++#if PWGV3_WITH_BOX2D32
++    auto* M=DesignedFinalizeMover64.Get();
++    const auto* GS=GetWorld()?GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
++    if(!IsInGameThread()||!HasAuthority()||!bActive||!M||!GS||!Physics||J3ResetBlocked())return;
++    Physics->ObserveNativeFinalize64(*GS,*M,SyncState);
++#endif
++}
+ bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal){
+     HostOnlyLocal=false;
+     if(J3ResetBlocked())return false;
+@@ -1750,6 +1774,7 @@
+     }
+ }
+ void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
++    UnbindDesignedSPFinalize64();
+ #if PWGV3_WITH_BOX2D32
+     if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
+     if(D32Clock){D32Clock->Owner=nullptr;D32Clock->Proxy.EndPlay();D32Clock.Reset();}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -813,6 +813,11 @@
+             Actual?Actual->J3Topology.Num():INDEX_NONE,Actual?int32(Actual->bAuthorityBundle):INDEX_NONE);
+     }
+ #endif
++#if PWGV3_WITH_BOX2D32
++    if(bAuthorityWorld&&DynamicWorld&&!Params.TimeStep.bIsResimulating&&
++       FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPFinalize64")))
++        DynamicWorld->ObserveDesignedSPCommit64(*M,Out.SyncState,Params.TimeStep.ServerFrame);
++#endif
+     // Bounded telemetry, generated from actual contact and committed sync state.
+     if(Params.TimeStep.ServerFrame%15==0){
+         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_%s_TICK pawn=%s role=%d frame=%d ms=%.2f x=%.3f z=%.3f vx=%.3f vz=%.3f inputvx=%.3f ground=%llu contacts=%u steps=%u us=%.3f revision=%d world_ms=%.3f carry_z=%.3f resim=%d"),
