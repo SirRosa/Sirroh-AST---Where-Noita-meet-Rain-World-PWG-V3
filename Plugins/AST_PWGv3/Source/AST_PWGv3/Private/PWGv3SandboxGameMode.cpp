@@ -1374,9 +1374,28 @@ void APWGv3SandboxController::ServerD2SaveDenialProbe_Implementation()
     auto* Panel=GM?GM->GetPanelService():nullptr;
     if(!PS || !Panel || !PS->PersistenceRequestStatus.IsEmpty())return;
     // The operator gate rejects this actual server-side remote PC before any IO.
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    const bool bRoleEvidence=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"))&&
+        GS&&GS->bFixtureReady&&GS->ReadyEpoch>=0&&PS->PawnEpoch>0&&GetPawn()&&
+        GetPawn()->GetController()==this&&!PS->ConnectionId.IsEmpty()&&
+        !PS->PersistentPlayerId.IsEmpty()&&!GS->WorldId.IsEmpty()&&!GS->SessionId.IsEmpty();
+    const int32 EvidencePawn=PS->PawnEpoch, EvidenceReady=GS?GS->ReadyEpoch:INDEX_NONE;
+    const FString EvidenceConnection=PS->ConnectionId, EvidenceWorld=GS?GS->WorldId:FString(),
+        EvidenceSession=GS?GS->SessionId:FString();
     const auto Result=Panel->Save(*this);
     PS->PersistenceRequestStatus=UTF8_TO_TCHAR(PWGv3Persistence::StatusName(Result.Storage.Code));
     PS->ForceNetUpdate();
     UE_LOG(LogPWGv3Sandbox, Display,TEXT("D2_REMOTE_SAVE_REQUEST status=%s bytes=%llu"),
         *PS->PersistenceRequestStatus,static_cast<unsigned long long>(Result.Storage.Bytes));
+    // Server-side witness only. The independent observer must bind the remote
+    // connection to the actual client's process and observed replicated denial.
+    if(bRoleEvidence&&GS->bFixtureReady&&GS->ReadyEpoch==EvidenceReady&&PS->PawnEpoch==EvidencePawn&&
+       PS->ConnectionId==EvidenceConnection&&GS->WorldId==EvidenceWorld&&GS->SessionId==EvidenceSession&&
+       Result.Storage.Code==PWGv3Persistence::Status::Denied&&Result.Storage.Bytes==0&&
+       Result.Storage.PhysicalFile.empty()&&!Result.bLifecycleComplete)
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_ROLE_WRITE_DENIED observer=host pid=%u subject=remote connection=%s pawn_epoch=%d ready_epoch=%d world=%s session=%s run=%s nonce=%s commit=%s build=%s mono_ms=%.3f operation_id=%s"),
+            FPlatformProcess::GetCurrentProcessId(),*EvidenceConnection,EvidencePawn,EvidenceReady,
+            *EvidenceWorld,*EvidenceSession,*Arg(TEXT("PWGv3Run=")),*Arg(TEXT("PWGv3Nonce=")),
+            *Arg(TEXT("PWGv3Commit=")),*Arg(TEXT("PWGv3Build=")),FPlatformTime::Seconds()*1000.0,
+            *FGuid::NewGuid().ToString(EGuidFormats::Digits));
 }

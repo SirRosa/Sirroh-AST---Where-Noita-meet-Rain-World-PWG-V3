@@ -1,0 +1,44 @@
+{
+  "status": "SOURCE_DELTA_APPLY_REVERSE_PASS_NO_UE",
+  "decision": "159b11c59e8b79d527255271e49f4a5f9ce04ed3",
+  "previous": "a5d2a4456841605e1b41209d99cd4312f3e30f96",
+  "baseCandidate": "955792344b029e79015eccd6e1cf48ff5ba20cf1bf15e2a88889924301d92b47",
+  "patchSHA256": "5892fec0362f935dfe1291d600b1e987807eb7e1e3b4b2e0eac14e7c2aefe47b",
+  "patchBlob": "3d322c2353b41b5cd6a4ea60130eda46749a1c34",
+  "patchBytes": 13181,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp": {
+      "beforeBlob": "5e1fd651c051bba01600d05069284d02a3676b07",
+      "beforeSHA256": "56d6f68cf1ac02a768d83f38762ad63997ce1e8fc4c1767202c9ff9982948165",
+      "afterBlob": "017e7af8362fcdf002df67e89941b68a7830d5c1",
+      "afterSHA256": "31e3a73196e3daca37a1c735890ae060b41ba397244823a00af3b1a030743531",
+      "afterBytes": 18368
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h": {
+      "beforeBlob": "eeba3881b3caf45ae9e16bd2f9f83edb09f41aff",
+      "beforeSHA256": "49aa108802fc220683eff36e08c69a5d6d233383c183ea7154ac812b514ebb40",
+      "afterBlob": "a8b61e5bb1049ac702ac3f9dd8cc2333a5a17195",
+      "afterSHA256": "b4b589e93ce47d9103eeb0d7aa14784eb360c5afed7f842b4bb5ca761119dfcc",
+      "afterBytes": 4025
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "beforeBlob": "0fa8787c2db418e7439e1adbf8d2dd34187d7b37",
+      "beforeSHA256": "62d364b6f240d5304a054d2b54758919600e7078f7427ecfee86e5cca3001ba7",
+      "afterBlob": "d4a7e23afdbb1044dcc6c106c53e363e973429a6",
+      "afterSHA256": "9fce5a4ad72d7f022b5b687dc760df089513ebe7a1c532c5e0e84526a1110997",
+      "afterBytes": 86477
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h": {
+      "beforeBlob": "ABSENT",
+      "beforeSHA256": null,
+      "afterBlob": "4bf0d676810f5d04f58ac58eb203bfa64e3c9320",
+      "afterSHA256": "bd94421e87ae7981fed970fb014847f4a7ae57b0a0604fd05320687c134bf4af",
+      "afterBytes": 2098
+    }
+  },
+  "branchGameModePreimage": "f2396e458e835d1153eb6e97aac178d071465e8a",
+  "branchGameModePostimage": "48b9e9eba21813f0a29ba5ed966c5483eb365d92",
+  "testSHA256": "a755e7d07860a3d37afaea41eb441ac1bdfb4e2a007a0faaf48cfb9dcf18a2ef",
+  "coreBlob": "989bedf60c2e1bd2f5aa1565eefa5ce81730001b",
+  "limits": "Native writer observation only; independent witness and legitimate persistent session broker still required; no new admissions or private commands. Two persistence adapter preimages are exact repository references, not verified bytes of compiled candidate."
+}

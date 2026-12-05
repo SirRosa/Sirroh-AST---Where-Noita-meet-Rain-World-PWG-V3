@@ -4,6 +4,7 @@
 
 class APWGv3SandboxGameMode;
 class APWGv3SandboxController;
+class FJsonObject;
 
 // Native-only seam: owned by one authoritative Sandbox GameMode on its game thread.
 // No UObject/subsystem auto-activation, RPC, Blueprint binding or v2 dependency.
@@ -67,7 +68,8 @@ private:
     bool AppendLifecycle(const FString& OperationId, const TCHAR* Operation,
                          const TCHAR* Event, double MonoMs,
                          const PWGv3Persistence::Result* Result = nullptr,
-                         double DurationMs = 0.0) const;
+                         double DurationMs = 0.0,
+                         const TSharedPtr<FJsonObject>& RoleEvidence = {}) const;
     APWGv3SandboxGameMode& Owner;
     PWGv3Persistence::Store Store;
     PWGv3Persistence::Root Root;

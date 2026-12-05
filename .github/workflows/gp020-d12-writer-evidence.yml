@@ -1,0 +1,21 @@
+name: GP020 D12 writer commit evidence
+on:
+  push:
+    branches: [work/gp-020-d11-j3-reset]
+    paths:
+      - 'Tools/GP-020/D/Writer/writer_commit_evidence_test.cpp'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h'
+      - '.github/workflows/gp020-d12-writer-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  portable-store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile exact C++17 production Store and evidence reader
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Wno-missing-field-initializers -O2 -I Plugins/AST_PWGv3/Source/AST_PWGv3/Public Tools/GP-020/D/Writer/writer_commit_evidence_test.cpp -o "${RUNNER_TEMP}/d12-writer-evidence"
+      - name: Actual isolated file transactions and negative readback checks
+        run: '"${RUNNER_TEMP}/d12-writer-evidence" "${RUNNER_TEMP}/d12-writer-project"'
