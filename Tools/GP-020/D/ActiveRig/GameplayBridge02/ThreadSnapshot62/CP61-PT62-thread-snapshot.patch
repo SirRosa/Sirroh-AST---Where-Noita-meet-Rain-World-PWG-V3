@@ -1,0 +1,272 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -42,6 +42,8 @@
+ #include "HAL/IConsoleManager.h"
+ #include "Misc/CommandLine.h"
+ #include "Misc/Parse.h"
++#include "Framework/Threading.h"
++#include "Containers/Queue.h"
+ 
+ namespace PWGv3RigPrepare02 {
+ constexpr const TCHAR* PawnClass=TEXT("/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C");
+@@ -493,6 +495,99 @@
+     W.ChaosFrame=Frame;W.bPT=true;W.Gap=TEXT("PT_CONTAINER_SNAPSHOT_NOT_SOLVED_FORCE");
+     return W;
+ }
++
++// CP62 diagnostic: exact proxy generation tokens are retained, never PT
++// handles or GT UObject pointers. The timestamp object is only an identity
++// token on PT (no reads of its GT-written bDeleted or timestamp fields).
++using FProxyToken62=TSharedPtr<FProxyTimestampBase,ESPMode::ThreadSafe>;
++struct FThreadJointKey62{
++    FProxyToken62 Joint,A,B;int32 AId=INDEX_NONE,BId=INDEX_NONE,AssetIndex=INDEX_NONE;
++};
++struct FThreadRequest62{
++    TWeakObjectPtr<USkeletalMeshComponent> Mesh;
++    TArray<FThreadJointKey62> Keys; // GT-owned immutable request after capture
++};
++struct FThreadSnapshot62{
++    int32 Frame=INDEX_NONE,SameFrame=0;bool bPhysicsContext=false;
++    FString Gap=TEXT("PT62_NOT_CAPTURED");
++    TArray<FString> Rows; // value-only PT joint/container coefficients; no pointers
++};
++struct FThreadMailbox62{TQueue<FThreadSnapshot62,EQueueMode::Spsc> Output;};
++inline bool ActualThread62(){
++#if PHYSICS_THREAD_CONTEXT
++    return !IsInGameThread()&&Chaos::IsInPhysicsThreadContext();
++#else
++    return false; // diagnostic requires a verifiable PT context
++#endif
++}
++inline FThreadSnapshot62 ReadThreadSnapshot62(Chaos::FPBDRigidsSolver& S,const TArray<FThreadJointKey62>& Keys){
++    FThreadSnapshot62 R;
++    auto Fail=[&](const TCHAR* Why){R.Gap=Why;return MoveTemp(R);};
++    R.bPhysicsContext=ActualThread62();
++    if(!R.bPhysicsContext)return Fail(TEXT("PT62_NOT_PHYSICS_THREAD"));
++    if(static_cast<const Chaos::FPhysicsSolverBase&>(S).IsResimming())return Fail(TEXT("PT62_RESIM"));
++    R.Frame=S.GetCurrentFrame();
++    if(R.Frame<0||Keys.Num()!=22)return Fail(TEXT("PT62_FRAME_OR_ROSTER"));
++    const auto& Registry=S.GetJointConstraintPhysicsProxies_Internal();
++    const auto& Combined=S.GetJointCombinedConstraints();
++    TSet<const Chaos::FPBDJointConstraintHandle*> Seen;
++    for(const auto& K:Keys){
++        if(!K.Joint.IsValid()||!K.A.IsValid()||!K.B.IsValid())return Fail(TEXT("PT62_TOKEN_MISSING"));
++        const Chaos::FJointConstraintPhysicsProxy* Proxy=nullptr;
++        for(const auto* P:Registry)if(P&&P->GetSyncTimestamp().Get()==K.Joint.Get()){
++            if(Proxy)return Fail(TEXT("PT62_PROXY_AMBIGUOUS"));
++            Proxy=P;
++        }
++        // Only a live proxy from the internal solver registry is dereferenced.
++        if(!Proxy)return Fail(TEXT("PT62_PROXY_NOT_REGISTERED"));
++        const auto* H=Proxy->GetHandle();
++        if(!H||!H->IsValid()||H->IsConstraintBroken()||Seen.Contains(H))
++            return Fail(TEXT("PT62_HANDLE_ABSENT_BROKEN_OR_ALIAS"));
++        Seen.Add(H);
++        const auto Pair=H->GetConstrainedParticles();
++        if(!Pair[0]||!Pair[1]||Pair[0]==Pair[1]||!Pair[0]->PhysicsProxy()||!Pair[1]->PhysicsProxy()||
++           Pair[0]->UniqueIdx().Idx!=K.AId||Pair[1]->UniqueIdx().Idx!=K.BId||
++           Pair[0]->PhysicsProxy()->GetSyncTimestamp().Get()!=K.A.Get()||
++           Pair[1]->PhysicsProxy()->GetSyncTimestamp().Get()!=K.B.Get())
++            return Fail(TEXT("PT62_ORDERED_ENDPOINT_IDENTITY"));
++        const auto* C=H->GetContainer()==&Combined.LinearConstraints?&Combined.LinearConstraints:
++            H->GetContainer()==&Combined.NonLinearConstraints?&Combined.NonLinearConstraints:nullptr;
++        const int32 I=H->GetConstraintIndex();
++        if(!C||I<0||I>=C->NumConstraints()||C->GetConstraintHandle(I)!=H)
++            return Fail(TEXT("PT62_CONTAINER_IDENTITY"));
++        const auto& J=H->GetSettings();const auto& V=C->GetSettings();
++        const FString Soft=WitnessSoftSource27(J);
++        if(Soft==TEXT("NA"))return Fail(TEXT("PT62_SOFT_INVALID"));
++        const double O[]={V.SoftTwistStiffnessOverride,V.SoftTwistDampingOverride,V.SoftSwingStiffnessOverride,V.SoftSwingDampingOverride};
++        const double T[]={V.SwingTwistAngleTolerance,V.PositionTolerance,V.AngleTolerance};
++        for(double X:O)if(!FMath::IsFinite(X))return Fail(TEXT("PT62_OVERRIDE_INVALID"));
++        for(double X:T)if(!FMath::IsFinite(X)||X<0)return Fail(TEXT("PT62_TOLERANCE_INVALID"));
++        if(!ActualThread62()||S.GetCurrentFrame()!=R.Frame||static_cast<const Chaos::FPhysicsSolverBase&>(S).IsResimming())
++            return Fail(TEXT("PT62_FRAME_DRIFT"));
++        // Actual PT source and container values. The global soft-disable
++        // CVar and native finalization are NOT certified by this snapshot.
++        R.Rows.Add(FString::Printf(TEXT("asset=%d frame=%d soft=%s overrides=%.17g,%.17g,%.17g,%.17g tolerances=%.17g,%.17g,%.17g twist=%d swing=%d enabled=%d container=%s"),
++            K.AssetIndex,R.Frame,*Soft,O[0],O[1],O[2],O[3],T[0],T[1],T[2],
++            int32(V.bEnableTwistLimits),int32(V.bEnableSwingLimits),int32(H->IsConstraintEnabled()),
++            C==&Combined.LinearConstraints?TEXT("LINEAR"):TEXT("NONLINEAR")));
++        ++R.SameFrame;
++    }
++    if(!ActualThread62()||S.GetCurrentFrame()!=R.Frame||static_cast<const Chaos::FPhysicsSolverBase&>(S).IsResimming()){
++        R.SameFrame=0;return Fail(TEXT("PT62_FINAL_FRAME_DRIFT"));}
++    R.Gap=TEXT("NONE");return R;
++}
++inline TSharedPtr<FThreadMailbox62,ESPMode::ThreadSafe> QueueThreadSnapshot62(
++        Chaos::FPBDRigidsSolver& S,const FThreadRequest62& Request){
++    if(!IsInGameThread()||S.IsShuttingDown()||S.IsGameThreadFrozen()||Request.Keys.Num()!=22)return {};
++    auto Mail=MakeShared<FThreadMailbox62,ESPMode::ThreadSafe>();
++    // Engine-owned one-shot command, marshalled after dirty data; S belongs
++    // to the solver executing this command. No capture of world/pawn/runtime.
++    S.EnqueueCommandImmediate([Native=&S,Keys=Request.Keys,Mail](){
++        Mail->Output.Enqueue(ReadThreadSnapshot62(*Native,Keys));
++    });
++    return Mail;
++}
++
+ struct FBodyRow{
+     FName Bone;int32 AssetIndex=INDEX_NONE;FTransform BodyWorld,MassWorld,MassLocal;FVector PrincipalInertia,Velocity,Omega;
+     double MassKg=0,InertiaAboutWorldYKgM2=0;bool bKinematic=false;
+@@ -1064,7 +1159,8 @@
+     return Original;
+ }
+ inline FPrepared Prepare(APawn& Pawn,d32::World& Solver,d32::Key Capsule,uint64 Player,uint64 Generation,
+-                         float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame){
++                         float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame,FThreadRequest62* ThreadRequest=nullptr){
++    if(ThreadRequest)*ThreadRequest=FThreadRequest62{};
+     FPrepared Out;Out.Pawn=Path(&Pawn);Out.World=Path(Pawn.GetWorld());Out.NativeFrame=NativeFrame;
+     Out.BoundaryTick=Tick;Out.BoundaryRevision=Revision;Out.BoundaryEpoch=Capsule.epoch;
+     auto Stop=[&](const TCHAR* Why){Out.Gap=Why;Out.XZDraft.Reset();Out.XZGap=Why;Out.PolicyDraft.Reset();Out.PolicyGap=Why;return MoveTemp(Out);};
+@@ -1105,7 +1201,7 @@
+         (unsigned long long)Player,(unsigned long long)Generation,(unsigned long long)Capsule.id,*Out.Pawn,
+         MeshWitness.Count,*MeshWitness.Selected,*MeshWitness.Lineage,*FString::Join(MeshWitness.Rows,TEXT("|")),*MeshWitness.Gap);
+     if(!Mesh||MeshWitness.Gap!=TEXT("MESH_GATE_PASS"))return Stop(*MeshWitness.Gap);
+-    Out.Mesh=Path(Mesh);auto* Asset=Mesh->GetPhysicsAsset();
++    Out.Mesh=Path(Mesh);if(ThreadRequest)ThreadRequest->Mesh=Mesh;auto* Asset=Mesh->GetPhysicsAsset();
+     if(!Asset||Asset->SkeletalBodySetups.Num()!=23||Asset->ConstraintSetup.Num()!=22)
+         return Stop(TEXT("ORIGINAL_ASSET_ROSTER"));
+     TArray<FSlot> Slots;TSet<int32> BodyIndices;TSet<FPhysicsActorHandle> Handles;
+@@ -1255,6 +1351,17 @@
+             if(!ValidTransform(R.NativeA)||!ValidTransform(R.NativeB)||!Finite(R.AngularLimitsRad)){
+                 Out.Gap=TEXT("INVALID_ACTUAL_JOINT_FRAME_OR_LIMIT");return;
+             }
++            if(ThreadRequest){
++                FThreadJointKey62 K;K.Joint=Proxy->GetSyncTimestamp();
++                K.A=A->Handle->GetSyncTimestamp();K.B=B->Handle->GetSyncTimestamp();
++                K.AId=A->Handle->GetGameThreadAPI().UniqueIdx().Idx;K.BId=B->Handle->GetGameThreadAPI().UniqueIdx().Idx;
++                K.AssetIndex=R.AssetIndex;
++                if(!K.Joint.IsValid()||!K.A.IsValid()||!K.B.IsValid()||K.AId<0||K.BId<0||K.AId==K.BId||
++                   ThreadRequest->Keys.ContainsByPredicate([&](const FThreadJointKey62& Old){return Old.Joint.Get()==K.Joint.Get();})){
++                    Out.Gap=TEXT("PT62_GT_ROSTER_TOKEN");return;
++                }
++                ThreadRequest->Keys.Add(MoveTemp(K));
++            }
+             Out.Joints.Add(MoveTemp(R));
+         }
+         if(bWitness27&&bQuiet27){
+@@ -1274,6 +1381,41 @@
+     if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+     return Out;
+ }
++
++// Recheck the current original mesh and every external joint generation
++// after delivery; no PT handle access here, no replay of geometry capture.
++inline bool VerifyThreadRequest62(APawn& Pawn,const FThreadRequest62& Q){
++    if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
++       Pawn.GetNetMode()!=NM_Standalone||Q.Keys.Num()!=22)return false;
++    FOriginalMeshWitness W;auto* Mesh=OriginalMesh(Pawn,W);
++    if(!Mesh||Mesh!=Q.Mesh.Get()||!Mesh->IsRegistered()||!Mesh->HasValidPhysicsState())return false;
++    auto* A=Mesh->GetPhysicsAsset();auto* Scene=Pawn.GetWorld()->GetPhysicsScene();
++    if(!A||A->ConstraintSetup.Num()!=22||!Scene)return false;
++    bool Valid=true;
++    const bool Read=FPhysicsCommand::ExecuteRead(Scene,[&](){
++        for(int32 I=0;I<22;++I){
++            const auto& K=Q.Keys[I];const auto& Expected=RigJoints[I];
++            const int32 Index=A->FindConstraintIndex(FName(Expected.Name));
++            if(Index!=K.AssetIndex||Index<0||Index>=22||!IsValid(A->ConstraintSetup[Index])||
++               A->ConstraintSetup[Index]->GetFName()!=FName(Expected.Template)){Valid=false;return;}
++            auto* J=Mesh->GetConstraintInstanceByIndex(uint32(Index));
++            auto* BA=Mesh->GetBodyInstance(FName(Expected.Child),false);
++            auto* BB=Mesh->GetBodyInstance(FName(Expected.Parent),false);
++            if(!J||J->JointName!=FName(Expected.Name)||J->ConstraintBone1!=FName(Expected.Child)||J->ConstraintBone2!=FName(Expected.Parent)||
++               !BA||!BB||BA->WeldParent||BB->WeldParent||!BA->GetPhysicsActor()||!BB->GetPhysicsActor()||
++               !J->ConstraintHandle.IsValid()||!J->ConstraintHandle.Constraint->IsType(Chaos::EConstraintType::JointConstraintType)){Valid=false;return;}
++            const auto* N=static_cast<const Chaos::FJointConstraint*>(J->ConstraintHandle.Constraint);
++            const auto* P=N->GetProxy();const auto HA=BA->GetPhysicsActor(),HB=BB->GetPhysicsActor();
++            if(!P||P->GetMarkedDeleted()||P->GetSyncTimestamp().Get()!=K.Joint.Get()||
++               HA->GetMarkedDeleted()||HB->GetMarkedDeleted()||HA->GetSyncTimestamp().Get()!=K.A.Get()||
++               HB->GetSyncTimestamp().Get()!=K.B.Get()||HA->GetGameThreadAPI().UniqueIdx().Idx!=K.AId||
++               HB->GetGameThreadAPI().UniqueIdx().Idx!=K.BId||
++               N->GetParticleProxies()[0]!=HA||N->GetParticleProxies()[1]!=HB){Valid=false;return;}
++        }
++    });
++    return Read&&Valid;
++}
++
+ // DEC001: authored local four-corner section; pose-independent source binding.
+ // Project in the current COM/world-XZ zero-angle frame, like the other cores.
+ // The native policy still checks exact identity of the selected four points.
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -189,6 +189,13 @@
+     bool bRigPrepare02Attempted=false;
+     // Part B only: never share part A's diagnostic flag or owner object.
+     bool bDesignedSP58Attempted=false;
++    TSharedPtr<PWGv3RigPrepare02::FThreadMailbox62,ESPMode::ThreadSafe> ThreadMail62;
++    PWGv3RigPrepare02::FThreadRequest62 ThreadRequest62;
++    TWeakObjectPtr<APawn> ThreadPawn62;
++    d32::Key ThreadKey62{};
++    uint64 ThreadApp62=0,ThreadRev62=0;
++    int32 ThreadNative62=INDEX_NONE,ThreadPlayer62=INDEX_NONE,ThreadGeneration62=INDEX_NONE;
++    UPTRINT ThreadSolver62=0;
+     struct FDesignedSPLease58 final : d32::p3::DesignedRigBoundary::Lease {
+         TWeakObjectPtr<APawn> Pawn;
+         TWeakObjectPtr<UMoverComponent> Mover;
+@@ -2250,15 +2257,62 @@
+             int32(MatchSeed(PendingSeed)),int32(MatchSeed(CachedSeed)),int32(MatchPose(PendingPose)),int32(MatchPose(CachedPose)),int32(bSameSync),
+             int32(Receipt.bNativeReceipt),BindGap,int32(bPT),int32(bOutput),int32(Confirmed==Tick&&WorldConfirmed==Tick),int32(bUnchanged));
+     }
++
++    // CP62 samples actual marshalled Chaos PT settings. The request's D32
++    // boundary and the eventual GT receipt are distinct clocks; never use
++    // this asynchronous diagnostic as the current-frame owner lease.
++    void FinishThread62(int32 NativeFrame,const PWGv3RigPrepare02::FThreadSnapshot62& R,const TCHAR* Gap){
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP62_PT request_native=%d request_app=%llu receipt_native=%d receipt_app=%llu chaos_frame=%d physics_context=%d pt=%d/22 same_frame=%d first_gap=%s admission=0 owner_changed=0"),
++            ThreadNative62,(unsigned long long)ThreadApp62,NativeFrame,(unsigned long long)(Session?Session->tick():0),
++            R.Frame,int32(R.bPhysicsContext),R.Rows.Num(),R.SameFrame,Gap);
++        for(const auto& Row:R.Rows)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP62_ROW %s"),*Row);
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP62_BOUNDARY request_native=%d receipt_native=%d request_app=%llu receipt_app=%llu epoch=%llu revision=%llu pt_frame=%d first_gap=%s native_receipt=0 output_candidate=0 admission=0 owner_changed=0"),
++            ThreadNative62,NativeFrame,(unsigned long long)ThreadApp62,(unsigned long long)(Session?Session->tick():0),
++            (unsigned long long)ThreadKey62.epoch,(unsigned long long)ThreadRev62,R.Frame,Gap);
++        ThreadMail62.Reset();ThreadRequest62=PWGv3RigPrepare02::FThreadRequest62{};
++    }
++    void StartThread62(const APWGv3SandboxGameState& GS,int32 NativeFrame,FPawn32& V,APawn& Pawn){
++        ThreadApp62=Session->tick();ThreadRev62=Session->rev();ThreadNative62=NativeFrame;
++        ThreadKey62=V.Key;ThreadPlayer62=V.PlayerId;ThreadGeneration62=V.PawnEpoch;ThreadPawn62=&Pawn;
++        auto* Scene=Pawn.GetWorld()->GetPhysicsScene();auto* S=Scene?Scene->GetSolver():nullptr;
++        ThreadSolver62=reinterpret_cast<UPTRINT>(S);
++        const auto P=PWGv3RigPrepare02::Prepare(Pawn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
++            V.HX,V.HZ,ThreadApp62,ThreadRev62,NativeFrame,&ThreadRequest62);
++        if(!S||!P.bCapsuleObserved||P.Joints.Num()!=22||ThreadRequest62.Keys.Num()!=22){
++            FinishThread62(NativeFrame,{},TEXT("PT62_REQUEST_ROSTER_REFUSED"));return;}
++        ThreadMail62=PWGv3RigPrepare02::QueueThreadSnapshot62(*S,ThreadRequest62);
++        if(!ThreadMail62.IsValid()){FinishThread62(NativeFrame,{},TEXT("PT62_QUEUE_REFUSED"));return;}
++    }
++    void PollThread62(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        if(!ThreadMail62.IsValid())return;
++        if(!DesignedSP58Requested(GS)||Pawns.Num()!=1||!Session||Session->rev()!=ThreadRev62||
++           Pawns[0].Key!=ThreadKey62||Pawns[0].PlayerId!=ThreadPlayer62||Pawns[0].PawnEpoch!=ThreadGeneration62||
++           !ThreadPawn62.IsValid()||Pawns[0].Pawn.Get()!=ThreadPawn62.Get()){
++            FinishThread62(NativeFrame,{},TEXT("PT62_REQUEST_IDENTITY_DRIFT"));return;}
++        auto* Pawn=ThreadPawn62.Get();auto* Scene=Pawn->GetWorld()->GetPhysicsScene();
++        if(!Scene||reinterpret_cast<UPTRINT>(Scene->GetSolver())!=ThreadSolver62){
++            FinishThread62(NativeFrame,{},TEXT("PT62_SOLVER_DRIFT"));return;}
++        PWGv3RigPrepare02::FThreadSnapshot62 Snapshot;
++        if(ThreadMail62->Output.Dequeue(Snapshot)){
++            if(!PWGv3RigPrepare02::VerifyThreadRequest62(*Pawn,ThreadRequest62)){
++                FinishThread62(NativeFrame,{},TEXT("PT62_RECEIPT_ROSTER_DRIFT"));return;}
++            FinishThread62(NativeFrame,Snapshot,*Snapshot.Gap);return;
++        }
++        if(Session->tick()<ThreadApp62||Session->tick()-ThreadApp62>120)
++            FinishThread62(NativeFrame,{},TEXT("PT62_RECEIPT_TIMEOUT"));
++    }
++
+     // Part B opt-in is consumed once, not repeated each tick. The old
+     // capsule remains fully operational on any read-only refusal.
+     bool PrepareDesignedSP58(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        PollThread62(GS,NativeFrame);
+         if(bDesignedSP58Attempted||!DesignedSP58Requested(GS)||!Session->tick())return true;
+         bDesignedSP58Attempted=true;
+         auto& V=Pawns[0];auto* Pawn=V.Pawn.Get();
+         if(!Pawn)return true;
+         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPBoundary60"))){
+-            ProbeDesignedSPBoundary60(GS,NativeFrame,V,*Pawn);
++            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPThreadSnapshot62")))StartThread62(GS,NativeFrame,V,*Pawn);
++            else ProbeDesignedSPBoundary60(GS,NativeFrame,V,*Pawn);
+             return true; // diagnostic only; never construct or enter the owner
+         }
+         const auto Prepared=PWGv3RigPrepare02::Prepare(*Pawn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
