@@ -1,0 +1,131 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+@@ -21,6 +21,9 @@
+         virtual bool allowsAtomicHistoryCut(const Stamp&,Key)const noexcept{return false;}
+         virtual bool prepare(const Stamp&,Key,bool toRig)const noexcept=0;
+         virtual bool commit(const Stamp&,Key,bool toRig)noexcept=0;
++    };
++    struct Action73 {
++        bool applied=false;double impulse=0,work=0,residual=0,beforeAngle=0,afterAngle=0,relativeSpeed=0;
+     };
+     struct Receipt {
+         const char* gap="NOT_RUN";int index=-1,bodies=0,joints=0;
+@@ -358,7 +361,9 @@
+     }
+     // Only the occupied owner can advance this one existing clock. No Mover
+     // input, no auxiliary world, no history crossing the structural barrier.
+-    bool advance(const Stamp& expected,int64_t nativeFrame,bool authority,std::vector<Event>& events,bool getup=false){
++    bool advance(const Stamp& expected,int64_t nativeFrame,bool authority,std::vector<Event>& events,bool getup=false,double arm=0,Action73* receipt=nullptr){
++        if(receipt)*receipt={};
++        if(!std::isfinite(arm)||std::abs(arm)>1)return false;
+         if(!authority||!occupied||!stable()||expected!=stamp()||nativeFrame!=clock.nextNative()||
+            !clock.inbox.empty()||w.frame==UINT64_MAX)return false;
+         std::optional<World::Entry> before;std::deque<World::Entry> savedHistory;uint64_t hash=0;size_t bytes=0;
+@@ -366,6 +371,36 @@
+         const auto confirmed=w.confirmed;const bool oldSupport=supported;const auto oldGetup=getupX;
+         auto abort=[&](){w.history.swap(savedHistory);w.bytes=bytes;w.confirmed=confirmed;session.confirmed=confirmed;session.failed=false;supported=oldSupport;getupX=oldGetup;Receipt r;restore(*before,hash,r);return false;};
+         try{
++            Action73 action;
++            // Right elbow, authored rule 11. Opposite impulses at COM
++            // produce relative angular motion without net angular impulse.
++            // Cap torque and conservative kinetic work BEFORE applying.
++            if(!getup&&arm!=0){
++                constexpr auto Rule=designedSP::rules[11];
++                static_assert(Rule.parent==11&&Rule.child==12);
++                auto a=w.nativeBody(links[Rule.parent]),b=w.nativeBody(links[Rule.child]);
++                const double ia=b2Body_GetRotationalInertia(a),ib=b2Body_GetRotationalInertia(b);
++                const double va=b2Body_GetAngularVelocity(a),vb=b2Body_GetAngularVelocity(b);
++                const double rel=vb-va,inv=1/ia+1/ib;
++                const double angle=std::remainder(double(b2Rot_GetAngle(b2Body_GetRotation(b)))-double(b2Rot_GetAngle(b2Body_GetRotation(a))),6.283185307179586);
++                if(!std::isfinite(inv)||ia<=0||ib<=0||!std::isfinite(rel)||!std::isfinite(angle))return abort();
++                const double target=arm*.70;
++                const double desired=std::clamp((target-angle)*8.,-4.,4.);
++                const double byWork=2*Rule.maxWork/(std::abs(rel)+std::sqrt(rel*rel+2*inv*Rule.maxWork));
++                const double cap=std::min(Rule.maxTorque/60.,byWork)*.999;
++                const float j=float(std::clamp((desired-rel)/inv,-cap,cap));
++                if(!std::isfinite(j))return abort();
++                if(std::abs(j)>1.e-6f){
++                    b2Body_ApplyAngularImpulse(a,-j,true);b2Body_ApplyAngularImpulse(b,j,true);
++                    const double xa=b2Body_GetAngularVelocity(a),xb=b2Body_GetAngularVelocity(b);
++                    action.applied=true;action.impulse=j;action.beforeAngle=angle;action.relativeSpeed=xb-xa;
++                    action.work=.5*(ia*(xa*xa-va*va)+ib*(xb*xb-vb*vb));
++                    action.residual=ia*(xa-va)+ib*(xb-vb);
++                    if(!std::isfinite(action.work)||!std::isfinite(action.residual)||!std::isfinite(action.relativeSpeed)||
++                       std::abs(action.residual)>1.e-4||action.work>Rule.maxWork+1.e-4||
++                       std::abs(double(j))*60>Rule.maxTorque)return abort();
++                }
++            }
+             if(getup){
+                 Receipt measured;Vec com{};
+                 if(!massState(measured,com))return abort();
+@@ -395,7 +430,15 @@
+             auto done=w.confirm(w.frame);session.confirmed=w.frame;session.journal.clear();
+             while(w.history.size()>1){w.bytes-=w.history.front().bytes();w.history.pop_front();}
+             std::erase_if(w.history.back().pending,[&](auto e){return e.frame<=w.frame;});
+-            clock.used.clear();events.swap(done);supported=nextSupport;return true;
++            if(action.applied){
++                constexpr auto Rule=designedSP::rules[11];
++                const auto a=w.nativeBody(links[Rule.parent]),b=w.nativeBody(links[Rule.child]);
++                action.afterAngle=std::remainder(double(b2Rot_GetAngle(b2Body_GetRotation(b)))-double(b2Rot_GetAngle(b2Body_GetRotation(a))),6.283185307179586);
++                if(!std::isfinite(action.afterAngle))return abort();
++            }
++            clock.used.clear();events.swap(done);supported=nextSupport;
++            if(receipt)*receipt=action;
++            return true;
+         }catch(...){return abort();}
+     }
+     Receipt recover(const Stamp& expected,bool authority,std::vector<Event>& events,int inject=-1){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -199,6 +199,9 @@
+     UPTRINT ThreadSolver62=0;
+     bool bThreadRoster66=false,bTransferAttempt66=false;
+     bool bGetupRequested72=false,bRecovered72=false;
++    double ArmDirection73=0,StepSum73=0,StepMax73=0;
++    uint64 StepCount73=0,ArmCount73=0;
++    bool bArmInputReported73=false;
+     uint64 GetupFrame72=0;
+     int32 RecoveryTries72=0;
+     const char* LastRecoveryGap72="NOT_REQUESTED";
+@@ -2763,7 +2766,19 @@
+         std::vector<d32::Event> Events;
+         if(Pawns.Num()!=1||Pawns[0].LastNativeFrame+1!=NativeFrame||Pawns[0].CommittedFrame!=int32(Session->tick()))return false;
+         const double Start72=FPlatformTime::Seconds();
+-        if(!DesignedOwner58->advance(DesignedOwner58->current(),NativeFrame,true,Events,bGetupRequested72))return false;
++        d32::p3::DesignedRigBoundary::Action73 Arm;
++        if(!DesignedOwner58->advance(DesignedOwner58->current(),NativeFrame,true,Events,bGetupRequested72,ArmDirection73,&Arm))return false;
++        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPArm73"))){
++            const double Us=(FPlatformTime::Seconds()-Start72)*1e6;
++            ++StepCount73;StepSum73+=Us;StepMax73=FMath::Max(StepMax73,Us);
++            if(Arm.applied){
++                ++ArmCount73;
++                UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP73_ARM app=%llu native=%d action=%llu impulse=%.9g work_j=%.9g residual=%.9g angle_before=%.9g angle_after=%.9g relative_speed=%.9g"),
++                    (unsigned long long)Session->tick(),NativeFrame,(unsigned long long)ArmCount73,Arm.impulse,Arm.work,Arm.residual,Arm.beforeAngle,Arm.afterAngle,Arm.relativeSpeed);
++            }
++            if(StepCount73%30==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP73_COST app=%llu samples=%llu mean_us=%.6f max_us=%.6f active_actions=%llu"),
++                (unsigned long long)Session->tick(),(unsigned long long)StepCount73,StepSum73/StepCount73,StepMax73,(unsigned long long)ArmCount73);
++        }
+         if(bGetupRequested72&&Session->tick()%30==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP72_ASSIST app=%llu step_us=%.3f support=%d gap=%s"),
+             (unsigned long long)Session->tick(),(FPlatformTime::Seconds()-Start72)*1e6,int32(DesignedOwner58->hasTerrainSupport()),UTF8_TO_TCHAR(LastRecoveryGap72));
+         const auto& K=DesignedOwner58->bodies();const auto Pose=Solver->pose(K[0]);
+@@ -2801,6 +2816,18 @@
+         Ctl.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
+         V.LastNativeFrame=Params.TimeStep.ServerFrame;V.CommittedFrame=int32(Session->tick());V.CommittedPosition=Pos;
+         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
++        ArmDirection73=0;
++        if(!bGetupRequested72&&Session->tick()>=30&&Cmd&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPArm73"))){
++            const FVector Input=Cmd->GetMoveInput_WorldSpace();
++            if(!Input.ContainsNaN()&&FMath::Abs(Input.X)>.01){
++                ArmDirection73=Input.X>0?1.:-1.;
++                if(!bArmInputReported73){
++                    bArmInputReported73=true;
++                    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP73_COMMAND app=%llu native=%d input_x=%.6f direction=%.0f"),
++                        (unsigned long long)Session->tick(),V.LastNativeFrame,Input.X,ArmDirection73);
++                }
++            }
++        }
+         if(!bGetupRequested72&&Session->tick()>=30&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPRecovery72"))&&
+            Cmd&&(Cmd->bIsJumpJustPressed||Cmd->bIsJumpPressed)){
+             bGetupRequested72=true;GetupFrame72=Session->tick();
