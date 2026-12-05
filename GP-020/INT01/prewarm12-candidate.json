@@ -1,0 +1,12 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp": {
+      "pre": "d25f05ef0eb47a23dafddd3bdf062dfc4825e5deefdf8724ae914980446c9616",
+      "post": "7fb80b511a8e311ead141883962eb66699631a3a102ff410c486531dddb7ff88"
+    }
+  },
+  "patchSHA256": "2f0740b1adb46a7b35ee5de153516503dce2030a89e3c1286c6f431427e733c2",
+  "scope": "explicit client-only PWG pilot before GEngine Start/Browse, actual reflected animation references from two native data tables, bounded scan and retained exact assets, no component or network behavior modifications, no writes, no global delegate without exact flags; unverified runtime"
+}
