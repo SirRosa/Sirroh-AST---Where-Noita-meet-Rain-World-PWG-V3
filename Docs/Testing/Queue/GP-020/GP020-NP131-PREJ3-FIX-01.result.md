@@ -13,7 +13,11 @@ Hypotheses for one changed native trial: H1 first AP acknowledgement/mapping is 
 
 Build started after final verified diff: fresh census0, previous scratch absent, D:/PWG read-only baseline exactly matched previous source inventory. C scratch C:/Users/piski/AppData/Local/Temp/PWG-NP131-PREJ3-01; staging PID24444 exit0, 112 native pins, asset deferred; free before build 46,290,968,576B (>40GiB); preflight SHA 3e7242b163e7616dce485b2b66c0b5b83debe026026b77826e171d325b231589. Normal UBT AST_V1_18Editor Win64 Development PWGV3_BOX2D_VERSION=3.2.0, session18492/dotnet23468, logs scratch/UBT.log and build.stdout.log. UHT observed, 237 actions queued, checkpoint build RUNNING 8/237; do not interrupt, do not release slot or run an old binary. No runtime yet. NP131 open.
 
-## Effective source inventory
+## Native compiler correction — latest, supersedes initial source pins/build checkpoint
+
+Initial full UBT session18492 exited6 (365.48s); first concrete diagnostic compile error C4458, line413 local Pawn shadows AController::Pawn. Preserved original failed logs D:/PWGT/GP020NP131PREJ3FIX01/BuildAttempt1, stdout SHA256 0b6828235d7481ac12a5a9fbd75c821b56fc799dfd3e865e77f3146f6f916907 and UBT SHA256 be9bc31251f78bdfc94fb7ff793383dc0689e27e07fc43f42658c45b91cdc226. Only local identifier Pawn→ObservedPawn (13 occurrences within observer block); no semantic change. Final actual patch commit 0d35d256c19b44cb0422a61b5de9fa32d98e8286, local/GitHub blob ae9723148a849e7eecc1bc14bc838c14b3f48a42, SHA256 5240166aad36ec9d58deda456c2c38e00fbceab549b3cb716b6e5882daedccd5; final manifest 0e7b92aee78529bda7472f57ae11bdf707b6ec8382827073e45edcdedfe78153. Forward/reverse checks PID11408 exit0. Scratch corrected only after prior UBT terminal and fresh census0, PID23092 exit0 and 112 effective input hashes verified. Measured C free42,393,415,680 B, >20GiB reserve+5GiB conservative incremental allowance. Real incremental retry session20628, dotnet30148, cl22088 observed; four native actions queued. Logs scratch/UBT-retry.log and build.retry.stdout.log. **BUILD_RUNNING, slot occupied; no MP, no DLL acceptance yet.** Poll existing PID, do not restart/interrupt. If pass, rehash linked plugin plus game from same build tree, qualify assets and native trace, then one real changed trial. No original/backup changes. No runtime start in this checkpoint.
+
+## Effective final source inventory
 ```json
 {
   "status": "DIAGNOSTIC_DELTA_STAGED_NOT_BUILT",
@@ -23,7 +27,7 @@ Build started after final verified diff: fresh census0, previous scratch absent,
   "inputs": {
     "Plugins/AST_PWGv3/Content/GP030A3/M_TerrainA3.uasset": "54264da8540a44990bda5f71bba89bf06ccd7d3bae4dde25a75e91f622db77b5",
     "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs": "14deb1be60704751a77739e2a831526f9850ef6b185cb5182b8b44143051c294",
-    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": "91af3d9e6b5d8f21249b21b00ca0043d1e104b487664fa137c46b410a8f19da2",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": "ab5c093f28a55f6113f888a81a442506c3cd5ed5f830f9310e659e7a6f9e58c9",
     "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.cpp": "58a997bef4efb5411d2baa97bb03e1585affc2b15ad76157515b43a5ebb62e13",
     "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3D4SPTraceSubsystem.h": "d53670529662cbe924f642fe615e4db7629b3a477556d5971f3aebd06f765967",
     "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp": "ff0bf8033c636ba60ac42d16f41259eddd1ce8ef52d70710c3bf19bab01280ef",
@@ -138,19 +142,20 @@ Build started after final verified diff: fresh census0, previous scratch absent,
   "changes": {
     "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
       "before": "62d364b6f240d5304a054d2b54758919600e7078f7427ecfee86e5cca3001ba7",
-      "after": "91af3d9e6b5d8f21249b21b00ca0043d1e104b487664fa137c46b410a8f19da2"
+      "after": "ab5c093f28a55f6113f888a81a442506c3cd5ed5f830f9310e659e7a6f9e58c9"
     },
     "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
       "before": "d0be0b5b1900bf0b6cd1987400316b6f3ac886b3dce6ce1bbed9122a24359243",
       "after": "5f04ce077aa16b03a12284dcf3841f3ddf1267a0e35d80df8389b41858121499"
     }
   },
-  "patchSHA256": "d7ca8f2845eda34211c1a9f38fdf2436c7f108fa86f23d4a54750c02e98a1168",
+  "patchSHA256": "5240166aad36ec9d58deda456c2c38e00fbceab549b3cb716b6e5882daedccd5",
   "flag": "PWGv3NP131PreJ3Trace",
   "nativeTrace": "NetworkPrediction,bookmark",
   "scope": "client pre-J3 only; max 4 pre-receive ticks, 32 ticks after first AP/SP receive, 4 acknowledgements; stop permanently on writer or active J3; read-only",
   "baseUnchanged": true,
   "build": "NOT_RUN",
-  "mp": "NOT_RUN"
+  "mp": "NOT_RUN",
+  "compilerCorrection": "C4458 local Pawn renamed ObservedPawn only"
 }
 ```
