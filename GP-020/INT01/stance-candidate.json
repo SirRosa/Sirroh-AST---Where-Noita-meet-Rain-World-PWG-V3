@@ -1,0 +1,24 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "70be96c377d59c4b7d8acd9b95b862f4444315f7",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h": {
+      "pre": "b0f7de06da93843875e4fa114a26d77ab2cf0c763cc0010332d88f7cb6aafb6e",
+      "post": "d1bdce9372733f7e8cb94037ed64f90871f06d097d101e11556e639506ea7a5c"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h": {
+      "pre": "e3bb12bd00a4932afde34a00784f6ff0e62ffbe097c3a5397e2292c97503bbe2",
+      "post": "ea0a2ce60d28306a0a3dab7a1fa3e520d8930ec6c3416e5b0d2cdc9549d715e3"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h": {
+      "pre": "9260fea9eac7d710ecb79e524953be0b434975d4d142c7a67f4d2a30aa200d3a",
+      "post": "25f0d6ee0c2451c7444449d8f1b671dcf60394f033984a8831195267374503ed"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "6a3c6f63cdf8edeb8be1bd93582e431753d6523e179876465d72b06e8df8829a",
+      "post": "f317af2fe538a54a0bf747d255d73aa0c5bf1f290b3e83a3bf535c59a159156a"
+    }
+  },
+  "patchSHA256": "52b19407046bdf1ee93984d8feda14a8c4febd8e32b033197430b2d75d2a94c4",
+  "scope": "ordinary D32, exact AST 30/86<->30/60, joint and native pendulum unchanged"
+}
