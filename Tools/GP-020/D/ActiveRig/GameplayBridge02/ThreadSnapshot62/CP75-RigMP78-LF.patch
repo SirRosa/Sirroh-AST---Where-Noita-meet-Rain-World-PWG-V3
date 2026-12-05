@@ -1,0 +1,1033 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+@@ -1,4 +1,4 @@
+-// Separate designed 23/22 standalone owner. No UE adapter or MP entry.
++// Designed 23/22 owner; mixed two-member domain requires explicit external lease.
+ // Same World, Session and Coordinator. Requires an external sole-owner lease
+ // and authoritative terrain/clearance provider; no permissive default.
+ #pragma once
+@@ -19,6 +19,9 @@
+     public:
+         virtual ~Lease()=default;
+         virtual bool allowsAtomicHistoryCut(const Stamp&,Key)const noexcept{return false;}
++        // The native MP owner must prove an already-confirmed structural
++        // barrier and exact admitted roster. No existing SP lease grants this.
++        virtual bool allowsMixedMembers(const Stamp&,Key,const std::vector<Key>&)const noexcept{return false;}
+         virtual bool prepare(const Stamp&,Key,bool toRig)const noexcept=0;
+         virtual bool commit(const Stamp&,Key,bool toRig)noexcept=0;
+     };
+@@ -35,7 +38,7 @@
+     Lease& lease;const TerrainClearance& terrain;
+     State capsule;
+     std::array<Key,23> links{};std::array<Key,22> joints{};
+-    std::vector<Key> terrainKeys;
++    std::vector<Key> terrainKeys,memberRoster;
+     b2Filter originalFilter{},rigFilter{};
+     DesignedTerrainRoute contactRoute{};
+     Intent originalIntent{};
+@@ -52,18 +55,34 @@
+     static bool finite2(b2Vec2 p){return std::isfinite(p.x)&&std::isfinite(p.y);}
+     static b2Vec2 native(Vec p){return {float(p.x),float(p.z)};}
+     Stamp stamp()const{auto s=capsule.stamp;s.tick=w.frame;s.revision=w.revision;return s;}
++    bool sameCapsules(bool rigActive)const{
++        if(memberRoster.empty()||memberRoster.size()>2||
++           std::count(memberRoster.begin(),memberRoster.end(),capsule.capsule)!=1||
++           (memberRoster.size()==2&&!lease.allowsMixedMembers(stamp(),capsule.capsule,memberRoster)))return false;
++        const size_t count=memberRoster.size()-(rigActive?1:0);
++        if(session.players.size()!=count||w.intents.size()!=count)return false;
++        size_t i=0;
++        for(auto k:memberRoster){
++            if(rigActive&&k==capsule.capsule)continue;
++            if(session.players[i++]!=k||!w.detachedPawnForRetirement(k)||
++               !b2Body_IsEnabled(w.nativeBody(k)))return false;
++        }
++        return true;
++    }
+     bool stable(bool bEntryHistoryCut=false)const{
++        // A one-pawn SP history cut must not confirm another member's
++        // pending history. Mixed entry requires current confirmation.
++        if(memberRoster.size()!=1)bEntryHistoryCut=false;
+         if(!clock.healthy()||clock.nativeOwnerClaimed||clock.peerOwnerClaimed_||clock.jointRuntimeClaimed_||
+            clock.admissionPending()||!clock.departures.empty()||clock.attachedDeparture_||
+            w.history.empty()||w.history.back().frame!=w.frame||w.history.back().revision!=w.revision||
+            session.confirmed!=w.confirmed||session.confirmed>w.frame||
+            (session.confirmed!=w.frame&&(!bEntryHistoryCut||occupied)))return false;
+-        if(!occupied)return !session.rigOccupation_&&session.players.size()==1&&session.players.front()==capsule.capsule&&
+-            w.intents.size()==1&&w.detachedPawnForRetirement(capsule.capsule)&&b2Body_IsEnabled(w.nativeBody(capsule.capsule));
++        if(!occupied)return !session.rigOccupation_&&sameCapsules(false);
+         const auto& c=session.rigOccupation_;
+         if(!c||c->designedOwner!=this||c->owner||c->attachedOwner||!c->limited||
+            c->player!=capsule.stamp.player||c->generation!=capsule.stamp.pawnGeneration||c->sequence!=capsule.stamp.sequence||
+-           !session.players.empty()||!w.intents.empty()||!w.bindingValid(capsule.capsule)||
++           !sameCapsules(true)||w.intentFor(capsule.capsule)||!w.bindingValid(capsule.capsule)||
+            b2Body_IsEnabled(w.nativeBody(capsule.capsule)))return false;
+         for(auto k:links){const auto* r=w.find(k);if(!r||!w.bindingValid(k)||!b2Body_IsEnabled(r->body)||!eq(b2Shape_GetFilter(r->shape),rigFilter))return false;}
+         for(auto k:joints)if(!w.bindingValid(k))return false;
+@@ -97,14 +116,28 @@
+         std::erase_if(e->pending,[&](auto x){return x.frame<=w.frame;});
+         p.history.push_back(std::move(*e));p.bytes=p.history.front().bytes();
+         if(p.bytes>w.limit)return {};
+-        if(!toRig)p.players.push_back(capsule.capsule);
++        p.players=session.players;
++        if(toRig){if(std::erase(p.players,capsule.capsule)!=1)return {};}
++        else{
++            if(std::find(p.players.begin(),p.players.end(),capsule.capsule)!=p.players.end())return {};
++            p.players.push_back(capsule.capsule);
++            std::sort(p.players.begin(),p.players.end(),[](auto a,auto b){return a.id<b.id;});
++            if(p.players!=memberRoster)return {};
++        }
+         return p;
+     }
+     void publish(Publication& p,bool toRig,std::vector<Event>& events)noexcept{
+         std::erase_if(w.pending,[&](auto x){return x.frame<=w.frame;});
+         w.confirmed=w.frame;w.history.swap(p.history);w.bytes=p.bytes;
+         session.confirmed=w.frame;session.journal.clear();session.players.swap(p.players);
+-        clock.inbox.clear();clock.used.clear();
++        // The structural cut invalidates only this pawn's old commands.
++        // The other admitted capsule's immutable commands remain queued.
++        if(memberRoster.size()==1)clock.inbox.clear();
++        else{
++            clock.discard(capsule.capsule);
++            std::erase_if(clock.inbox,[](const auto& item){return item.second.empty();});
++        }
++        clock.used.clear();
+         ++capsule.stamp.sequence;capsule.stamp.tick=w.frame;capsule.stamp.revision=w.revision;
+         if(toRig){
+             Session::StructuralOccupation c{};c.player=capsule.stamp.player;c.generation=capsule.stamp.pawnGeneration;
+@@ -229,7 +262,7 @@
+     }
+ public:
+     DesignedRigBoundary(Coordinator& c,const State& member,Lease& l,const TerrainClearance& t,std::vector<Key> keys):
+-        clock(c),session(c.session),w(session.world),lease(l),terrain(t),capsule(member),terrainKeys(std::move(keys)){}
++        clock(c),session(c.session),w(session.world),lease(l),terrain(t),capsule(member),terrainKeys(std::move(keys)),memberRoster(session.players){}
+     DesignedRigBoundary(const DesignedRigBoundary&)=delete;
+     DesignedRigBoundary& operator=(const DesignedRigBoundary&)=delete;
+     ~DesignedRigBoundary(){if(occupied){w.poisoned=true;session.failed=true;if(session.rigOccupation_)session.rigOccupation_->designedOwner=nullptr;}}
+@@ -255,7 +288,7 @@
+         if(!authority||occupied||!stable(HistoryCut)||expected!=stamp()||!validState(capsule)||capsule.stamp!=expected||
+            w.records.size()+45>World::maxRecords||w.high>UINT64_MAX-45||w.revision>UINT64_MAX-46||
+            capsule.stamp.sequence==UINT64_MAX||!lease.prepare(expected,capsule.capsule,true))return fail("DESIGNED_ENTRY_BOUNDARY");
+-        const auto observed=RigPolicyBoundary::read(w,capsule);
++        const auto observed=RigPolicyBoundary::read(w,capsule,memberRoster.size()==2?&memberRoster:nullptr);
+         if(!observed||observed->stamp!=capture.stamp||observed->capsule!=capture.capsule||
+            observed->highWater!=capture.highWater||observed->worldStateHash!=capture.worldStateHash)return fail("DESIGNED_STALE_CAPTURE");
+         auto capId=w.nativeBody(capsule.capsule);const auto cp=b2Body_GetPosition(capId),cv=b2Body_GetLinearVelocity(capId);
+@@ -329,7 +362,10 @@
+             if(n.bodyCount!=initial.bodyCount+23||n.shapeCount!=initial.shapeCount+23||n.jointCount!=initial.jointCount+22)return abort("DESIGNED_COUNTERS");
+             // Remove capsule drive/collision BEFORE enabling any limb. No step
+             // and no external observer between stage and no-fail publication.
+-            b2Body_Disable(capId);w.intents.clear();++w.revision;
++            b2Body_Disable(capId);
++            if(std::erase_if(w.intents,[&](const Intent& i){return i.pawn==capsule.capsule;})!=1||
++               w.intents.size()+1!=memberRoster.size())return abort("DESIGNED_CAPSULE_INTENT");
++            ++w.revision;
+             if(b2Body_IsEnabled(capId))return abort("DESIGNED_CAPSULE_DISABLE");
+             if(inject==45)return abort("INJECT_CAPSULE");
+             // Only changed verified terrain rows are touched. This belongs
+@@ -359,15 +395,34 @@
+             r.committed=true;r.gap="DESIGNED_RIG_ACTIVE";r.mass=mass;r.momentum=momentum;r.angular=L;return r;
+         }catch(...){return abort("DESIGNED_ENTRY_EXCEPTION");}
+     }
+-    // Only the occupied owner can advance this one existing clock. No Mover
+-    // input, no auxiliary world, no history crossing the structural barrier.
++    // Only the occupied owner can advance this one existing clock. Other
++    // admitted capsules keep the common coordinator's immutable commands.
++    // No auxiliary world or history crossing the structural barrier.
+     bool advance(const Stamp& expected,int64_t nativeFrame,bool authority,std::vector<Event>& events,bool getup=false,double arm=0,Action73* receipt=nullptr){
+         if(receipt)*receipt={};
+         if(!std::isfinite(arm)||std::abs(arm)>1)return false;
+         if(!authority||!occupied||!stable()||expected!=stamp()||nativeFrame!=clock.nextNative()||
+-           !clock.inbox.empty()||w.frame==UINT64_MAX)return false;
++           (memberRoster.size()==1&&!clock.inbox.empty())||w.frame==UINT64_MAX)return false;
+         std::optional<World::Entry> before;std::deque<World::Entry> savedHistory;uint64_t hash=0;size_t bytes=0;
+-        try{before=snapshot();if(!before)return false;hash=w.stateHash();savedHistory=w.history;bytes=w.bytes;}catch(...){return false;}
++        Frame f{w.epoch,w.frame+1,w.revision};
++        std::vector<UsedInput> nextUsed;
++        try{
++            for(const auto& [frame,inputs]:clock.inbox){
++                if(frame<nativeFrame||frame-nativeFrame>Coordinator::FutureWindow)return false;
++                for(const auto& in:inputs)if(!clock.member(in.pawn)||in.pawn==capsule.capsule)return false;
++            }
++            const auto it=clock.inbox.find(nativeFrame);
++            for(auto k:session.players){
++                Input in{k,0,0,false};bool missing=true;
++                if(it!=clock.inbox.end()){
++                    const auto cmd=std::find_if(it->second.begin(),it->second.end(),[&](const auto& x){return x.pawn==k;});
++                    if(cmd!=it->second.end()){in=*cmd;missing=false;}
++                }
++                f.inputs.push_back(in);nextUsed.push_back({in,missing?-1:nativeFrame,missing});
++            }
++            if(!session.valid(f))return false;
++            before=snapshot();if(!before)return false;hash=w.stateHash();savedHistory=w.history;bytes=w.bytes;
++        }catch(...){return false;}
+         const auto confirmed=w.confirmed;const bool oldSupport=supported;const auto oldGetup=getupX;
+         auto abort=[&](){w.history.swap(savedHistory);w.bytes=bytes;w.confirmed=confirmed;session.confirmed=confirmed;session.failed=false;supported=oldSupport;getupX=oldGetup;Receipt r;restore(*before,hash,r);return false;};
+         try{
+@@ -423,7 +478,6 @@
+                     b2Body_ApplyAngularImpulse(id,float(inertia*aa/60),true);
+                 }
+             }
+-            Frame f{w.epoch,w.frame+1,w.revision};
+             if(!session.apply(f)||!contactReadback())return abort();
+             bool nextSupport=false;
+             for(auto k:links){auto v=w.ground(k);if(isTerrain(v.support)&&v.nz>.5f&&v.normalImpulse>0)nextSupport=true;}
+@@ -436,7 +490,9 @@
+                 action.afterAngle=std::remainder(double(b2Rot_GetAngle(b2Body_GetRotation(b)))-double(b2Rot_GetAngle(b2Body_GetRotation(a))),6.283185307179586);
+                 if(!std::isfinite(action.afterAngle))return abort();
+             }
+-            clock.used.clear();events.swap(done);supported=nextSupport;
++            clock.inbox.erase(nativeFrame);clock.used.swap(nextUsed);
++            for(const auto& in:clock.used)clock.missingCount+=in.missing;
++            events.swap(done);supported=nextSupport;
+             if(receipt)*receipt=action;
+             return true;
+         }catch(...){return abort();}
+@@ -463,7 +519,8 @@
+         try{
+             for(int i=0;i<22;++i){if(!w.remove(joints[i])||inject==i)return abort("DESIGNED_RECOVERY_JOINT");}
+             for(int i=0;i<23;++i){if(!w.remove(links[i])||inject==22+i)return abort("DESIGNED_RECOVERY_BODY");}
+-            if(!w.intents.empty()||b2Body_IsEnabled(id))return abort("DESIGNED_RECOVERY_OLD_OWNER");
++            if(w.intents.size()+1!=memberRoster.size()||w.intentFor(capsule.capsule)||
++               b2Body_IsEnabled(id))return abort("DESIGNED_RECOVERY_OLD_OWNER");
+             if(!applyRoute(contactRoute,false)||inject==47)return abort("DESIGNED_RECOVERY_TERRAIN_RESTORE");
+             // Position comes from actual rig COM, not a fixed recovery teleport.
+             const auto v=native(r.momentum*(1/r.mass));
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPolicy32.h
+@@ -314,12 +314,25 @@
+     }
+     // Called synchronously by the existing owner after its completed
+     // boundary identity checks. No wire/remote-supplied policy authority.
+-    static std::optional<RigD32PolicySnapshot> read(const World& world,const State& member){
++    static std::optional<RigD32PolicySnapshot> read(const World& world,const State& member,
++        const std::vector<Key>* exactMixedRoster=nullptr){
+         if(!world.healthy()||!validState(member)||member.owner!=Owner::Capsule||
+            member.stamp.epoch!=world.epoch||member.stamp.tick!=world.frame||!world.frame||
+-           member.stamp.revision!=world.revision||member.high!=world.high||
+-           world.intents.size()!=1||world.intents[0].pawn!=member.capsule)
+-            return {};
++           member.stamp.revision!=world.revision||member.high!=world.high)return {};
++        if(!exactMixedRoster){
++            if(world.intents.size()!=1||world.intents[0].pawn!=member.capsule)return {};
++        }else{
++            // Read-only policy capture; the caller must still hold the
++            // exact native lease at the actual structural entry.
++            const auto& R=*exactMixedRoster;
++            if(R.size()!=2||R[0].id>=R[1].id||world.intents.size()!=2||
++               std::count(R.begin(),R.end(),member.capsule)!=1)return {};
++            for(size_t i=0;i<2;++i){
++                if(R[i].epoch!=world.epoch||world.intents[i].pawn!=R[i]||
++                   !world.detachedPawnForRetirement(R[i])||
++                   !b2Body_IsEnabled(world.nativeBody(R[i])))return {};
++            }
++        }
+         const auto* cap=world.find(member.capsule);
+         if(!cap||!b2Body_IsValid(cap->body)||!b2Shape_IsValid(cap->shape)||
+            !world.bindingValid(member.capsule)||b2Shape_GetType(cap->shape)!=b2_capsuleShape||
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -974,7 +974,7 @@
+     return MoveTemp(D);
+ }
+ 
+-inline TOptional<FXZPolicyDraft> ReadActivePolicy(const FPrepared& P,const d32::World& Solver,FString& Gap){
++inline TOptional<FXZPolicyDraft> ReadActivePolicy(const FPrepared& P,const d32::World& Solver,FString& Gap,const std::vector<d32::Key>* Mixed=nullptr){
+     auto Fail=[&](const TCHAR* Why)->TOptional<FXZPolicyDraft>{Gap=Why;return {};};
+     if(!P.XZDraft.IsSet()) {Gap=P.XZGap;return {};}
+     const auto& D=P.XZDraft.GetValue();
+@@ -982,7 +982,7 @@
+        D.Pawn!=P.Pawn||D.Mesh!=P.Mesh||D.World!=P.World||D.NativeFrame!=P.NativeFrame||
+        D.Bodies.Num()!=23||D.Joints.Num()!=22)
+         return Fail(TEXT("XZ_POLICY_DESCRIPTOR_BINDING"));
+-    auto Readback=d32::p3::RigPolicyBoundary::read(Solver,P.Capsule);
++    auto Readback=d32::p3::RigPolicyBoundary::read(Solver,P.Capsule,Mixed);
+     if(!Readback)return Fail(TEXT("XZ_POLICY_D32_BOUNDARY_OR_RECORD_CLOSURE"));
+     FXZPolicyDraft Result;Result.Descriptor=D;Result.Domain=MoveTemp(*Readback);
+     // The value-owned descriptor now carries real material source values.
+@@ -1170,13 +1170,14 @@
+     return Original;
+ }
+ inline FPrepared Prepare(APawn& Pawn,d32::World& Solver,d32::Key Capsule,uint64 Player,uint64 Generation,
+-                         float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame,FThreadRequest62* ThreadRequest=nullptr){
++                         float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame,FThreadRequest62* ThreadRequest=nullptr,const std::vector<d32::Key>* Mixed=nullptr){
+     if(ThreadRequest)*ThreadRequest=FThreadRequest62{};
+     FPrepared Out;Out.Pawn=Path(&Pawn);Out.World=Path(Pawn.GetWorld());Out.NativeFrame=NativeFrame;
+     Out.BoundaryTick=Tick;Out.BoundaryRevision=Revision;Out.BoundaryEpoch=Capsule.epoch;
+     auto Stop=[&](const TCHAR* Why){Out.Gap=Why;Out.XZDraft.Reset();Out.XZGap=Why;Out.PolicyDraft.Reset();Out.PolicyGap=Why;return MoveTemp(Out);};
+     if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
+-       Pawn.GetNetMode()!=NM_Standalone||Path(Pawn.GetClass())!=PawnClass||
++       (Pawn.GetNetMode()!=NM_Standalone&&!(Mixed&&Mixed->size()==2&&Pawn.GetNetMode()==NM_ListenServer&&
++           FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))))||Path(Pawn.GetClass())!=PawnClass||
+        !Pawn.GetController()||Pawn.GetController()->GetPawn()!=&Pawn||
+        !Pawn.HasActorBegunPlay()||!Pawn.IsActorInitialized()||Pawn.IsActorBeingDestroyed()||
+        !Solver.healthy()||Solver.tick()!=Tick||!Tick||Solver.rev()!=Revision||
+@@ -1394,16 +1395,16 @@
+     if(Solver.tick()!=Tick||Solver.rev()!=Revision||!Solver.bindingValid(Capsule))
+         return Stop(TEXT("COMMON_BOUNDARY_DRIFT"));
+     // Same completed common D32 boundary, after the Chaos read and drift gate.
+-    Out.PolicyDraft=ReadActivePolicy(Out,Solver,Out.PolicyGap);
++    Out.PolicyDraft=ReadActivePolicy(Out,Solver,Out.PolicyGap,Mixed);
+     if(Out.Gap.IsEmpty())Out.Gap=TEXT("NO_MEASURED_PLANAR_SHAPE_PAIR_POLICY_AND_SP_OWNER_HANDOFF");
+     return Out;
+ }
+ 
+ // Recheck the current original mesh and every external joint generation
+ // after delivery; no PT handle access here, no replay of geometry capture.
+-inline bool VerifyThreadRequest62(APawn& Pawn,const FThreadRequest62& Q){
++inline bool VerifyThreadRequest62(APawn& Pawn,const FThreadRequest62& Q,bool bMixed=false){
+     if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
+-       Pawn.GetNetMode()!=NM_Standalone||Q.Keys.Num()!=22)return false;
++       (Pawn.GetNetMode()!=NM_Standalone&&!(bMixed&&Pawn.GetNetMode()==NM_ListenServer&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))))||Q.Keys.Num()!=22)return false;
+     FOriginalMeshWitness W;auto* Mesh=OriginalMesh(Pawn,W);
+     if(!Mesh||Mesh!=Q.Mesh.Get()||!Mesh->IsRegistered()||!Mesh->HasValidPhysicsState())return false;
+     auto* A=Mesh->GetPhysicsAsset();auto* Scene=Pawn.GetWorld()->GetPhysicsScene();
+@@ -1661,13 +1662,13 @@
+     std::array<d32::p3::DisabledRigBodyProbe,23> Shapes{};
+     d32::p3::RigD32PolicySnapshot Domain;
+ };
+-inline TOptional<FDesignedSPNativeInput01> BuildDesignedSPNativeInput01(const FPrepared& P,const d32::World& Solver){
++inline TOptional<FDesignedSPNativeInput01> BuildDesignedSPNativeInput01(const FPrepared& P,const d32::World& Solver,const std::vector<d32::Key>* Mixed=nullptr){
+     using namespace d32::p3;
+     if(!IsInGameThread()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDesignedSPPlan01"))||
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigHandLQuad49"))||!BuildDesignedSPPlan01(P).ok)return {};
+     const auto& Policy=P.PolicyDraft.GetValue();const auto& D=Policy.Descriptor;
+     if(Policy.SourceMaterialsRead!=23||Policy.JointSourceRead!=22)return {};
+-    auto Actual=RigPolicyBoundary::read(Solver,P.Capsule);
++    auto Actual=RigPolicyBoundary::read(Solver,P.Capsule,Mixed);
+     if(!Actual||Actual->stamp!=Policy.Domain.stamp||Actual->capsule!=Policy.Domain.capsule||
+        Actual->highWater!=Policy.Domain.highWater||Actual->worldStateHash!=Policy.Domain.worldStateHash)return {};
+     const auto id=Solver.nativeBody(P.Capsule.capsule);if(!b2Body_IsValid(id))return {};
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -226,6 +226,23 @@
+     int32 CommitCount64=0,FinalizeCount64=0;
+     bool bNativeBoundaryReported64=false;
+     const TCHAR* NativeGap64=TEXT("FINALIZE64_NO_COMMITTED_OUTPUT");
++    static bool MixedPeer77(const FPawn32& V,const UWorld* W,const UNetConnection* Expected=nullptr){
++        auto* P=V.Pawn.Get();auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
++        auto* PS=Cast<APWGv3SandboxPlayerState>(V.PlayerState.Get());
++        auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
++        auto* C=P?P->FindComponentByClass<UCapsuleComponent>():nullptr;
++        auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++        auto* Net=W?W->GetNetDriver():nullptr;auto* Conn=PC?PC->GetNetConnection():nullptr;
++        return IsInGameThread()&&W&&P&&PC&&PS&&M&&C&&L&&Net&&Conn&&
++            (!Expected||Conn==Expected)&&Net->ClientConnections.Num()==1&&Net->ClientConnections[0].Get()==Conn&&
++            !Net->ServerConnection&&Conn->GetDriver()==Net&&!Conn->IsClosingOrClosed()&&Conn->OwningActor.Get()==PC&&
++            P->GetWorld()==W&&PC->GetWorld()==W&&P->HasAuthority()&&!P->IsLocallyControlled()&&!V.bLocal&&
++            PC->HasAuthority()&&!PC->IsLocalController()&&P->GetController()==PC&&PC->GetPawn()==P&&
++            P->GetPlayerState()==PS&&PC->GetPlayerState<APWGv3SandboxPlayerState>()==PS&&
++            PS->GetPlayerId()==V.PlayerId&&PS->PawnEpoch==V.PawnEpoch&&!PS->ConnectionId.IsEmpty()&&
++            P->GetActorEnableCollision()&&!C->IsSimulatingPhysics()&&M->GetUpdatedComponent()==C&&
++            !M->IsBackendAsync()&&PWGv3PhysicsRuntime::IsInstalled(*M);
++    }
+     struct FDesignedSPLease58 final : d32::p3::DesignedRigBoundary::Lease {
+         TWeakObjectPtr<APawn> Pawn;
+         TWeakObjectPtr<UMoverComponent> Mover;
+@@ -236,7 +253,15 @@
+         d32::p3::Stamp Stamp{};d32::Key Key{};
+         // Read-only actual native receipt. It is not a release permit.
+         const TCHAR* Gap=TEXT("DESIGNED_UE_CONTEXT");
+-        bool bNativeReceipt=false,bOwned=false,bAtomicHistoryCut66=false,bRecoveryReceipt72=false;
++        bool bNativeReceipt=false,bOwned=false,bAtomicHistoryCut66=false,bRecoveryReceipt72=false,bMixed77=false;
++        FPawn32 Peer77;TWeakObjectPtr<UNetConnection> Connection77;
++        bool allowsMixedMembers(const d32::p3::Stamp& S,d32::Key K,const std::vector<d32::Key>& R)const noexcept override{
++            return bMixed77&&Connection77.IsValid()&&Pawn.IsValid()&&K==Key&&S.epoch==Stamp.epoch&&
++                S.player==Stamp.player&&S.pawnGeneration==Stamp.pawnGeneration&&
++                R.size()==2&&R[0].id<R[1].id&&
++                std::count(R.begin(),R.end(),Key)==1&&std::count(R.begin(),R.end(),Peer77.Key)==1&&
++                MixedPeer77(Peer77,Pawn->GetWorld(),Connection77.Get());
++        }
+         bool allowsAtomicHistoryCut(const d32::p3::Stamp& S,d32::Key K)const noexcept override{
+             return bAtomicHistoryCut66&&prepare(S,K,true);
+         }
+@@ -252,7 +277,9 @@
+         bool ExactObjects()const noexcept{
+             auto* Pn=Pawn.Get();auto* M=Mover.Get();auto* C=Capsule.Get();auto* PC=Controller.Get();
+             return IsInGameThread()&&Pn&&M&&C&&PC&&Liaison.IsValid()&&PlayerState.IsValid()&&
+-                Pn->GetNetMode()==NM_Standalone&&Pn->HasAuthority()&&Pn->IsLocallyControlled()&&
++                (Pn->GetNetMode()==NM_Standalone|| (bMixed77&&Pn->GetNetMode()==NM_ListenServer&&
++                 Connection77.IsValid()&&MixedPeer77(Peer77,Pn->GetWorld(),Connection77.Get())))&&
++                Pn->HasAuthority()&&Pn->IsLocallyControlled()&&
+                 Pn->GetController()==PC&&PC->GetPawn()==Pn&&Pn->GetPlayerState()==PlayerState.Get()&&
+                 M->GetOwner()==Pn&&M->GetUpdatedComponent()==C&&!M->IsBackendAsync()&&
+                 PWGv3PhysicsRuntime::IsInstalled(*M)&&!C->IsSimulatingPhysics();
+@@ -2032,6 +2059,9 @@
+         auto Fill=[&](d32::Key K,FPWGv3D32BodySeed& B){auto V=Solver->pose(K);B.Id=int32(K.id);B.Position=Vector32(V.p);B.Velocity=Vector32(V.v);B.Mass=b2Body_GetMass(Solver->nativeBody(K));B.Angle=V.angle;B.Omega=V.omega;};
+         for(const auto& O:Objects){FPWGv3D32BodySeed B;Fill(O.Key,B);B.Kind=O.bBall?1:0;B.HX=O.HX;B.HZ=O.HZ;Seed.Bodies.Add(B);}
+         for(const auto& V:Pawns){
++            // The authored rig collides ONLY with terrain. The peer's
++            // primitive prediction must not reconstruct the disabled capsule.
++            if(DesignedOwner58&&DesignedOwner58->active()&&DesignedLease58&&V.Key==DesignedLease58->Key)continue;
+             FPWGv3D32BodySeed B;Fill(V.Key,B);B.Kind=2;B.HX=V.HX;B.HZ=V.HZ;B.Target=V.LastApplied.targetX;B.Jump=V.LastApplied.jump;B.bActive=V.LastApplied.active;B.LastCommandFrame=int32(V.LastCommandFrame);Seed.Bodies.Add(B);}
+         Seed.Bodies.Sort([](const auto& L,const auto& R){return L.Id<R.Id;});return Seed.Valid();
+     }
+@@ -2189,7 +2219,7 @@
+         // Never submit input or publish a different seed during the hold.
+         if(FrozenResetSeeds.IsSet())return false;
+         // An occupied designed rig must never fall back to capsule input.
+-        if(DesignedOwner58&&DesignedOwner58->active())return false;
++        if(DesignedOwner58&&DesignedOwner58->active()&&(!DesignedLease58||DesignedLease58->Mover.Get()==&M))return false;
+         auto* Pn=Cast<APawn>(M.GetOwner());auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+         const auto* S=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         const int32 F=Params.TimeStep.ServerFrame;
+@@ -2307,6 +2337,31 @@
+         const auto& S=*Local;
+         return HPresentation->Publish(S,{S.epoch,S.frame,S.revision,S.geometryRevision,S.originId,C->group.id,C->binding.generation,C->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum);
+     }
++    FPawn32* DesignedHost77(){return Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});}
++    const FPawn32* DesignedHost77()const{return Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});}
++    bool DesignedMP77(const APWGv3SandboxGameState& GS)const{
++        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))||
++           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMPPose78"))||
++           GS.GetNetMode()!=NM_ListenServer||!GS.HasAuthority()||!GS.bFixtureReady||
++           GS.bPersistenceEnabled||GS.PlayerArray.Num()!=2||Pawns.Num()!=2||!PendingRetire.empty()||
++           Joint||bJ3||bAttached||bNativeRequested||!Solver||!Clock||!Session||!Clock->healthy()||
++           uint64(GS.ReadyEpoch)+1!=Epoch||Pawns[0].bLocal==Pawns[1].bLocal)return false;
++        auto* H=DesignedHost77();auto* R=Pawns.FindByPredicate([](const FPawn32& V){return !V.bLocal;});
++        auto* P=H?H->Pawn.Get():nullptr;auto* PC=H?Cast<APWGv3SandboxController>(H->Controller.Get()):nullptr;
++        auto* PS=H?Cast<APWGv3SandboxPlayerState>(H->PlayerState.Get()):nullptr;
++        if(!H||!R||!P||!PC||!PS||!PC->IsLocalController()||!P->HasAuthority()||!P->IsLocallyControlled()||
++           PC->GetPawn()!=P||P->GetController()!=PC||P->GetPlayerState()!=PS||
++           PS->GetPlayerId()!=H->PlayerId||PS->PawnEpoch!=H->PawnEpoch||
++           !GS.PlayerArray.Contains(PS)||!GS.PlayerArray.Contains(R->PlayerState.Get())||
++           !MixedPeer77(*R,GS.GetWorld())||!Solver->bindingValid(H->Key)||!Solver->bindingValid(R->Key))return false;
++        int32 Controllers=0;for(auto I=GS.GetWorld()->GetPlayerControllerIterator();I;++I){
++            if(I->Get()!=PC&&I->Get()!=R->Controller.Get())return false;++Controllers;
++        }
++        return Controllers==2;
++    }
++    const std::vector<d32::Key>* MixedRoster77(const APWGv3SandboxGameState& GS)const{
++        return DesignedMP77(GS)&&Clock->topologyStable()&&Session->members().size()==2?&Session->members():nullptr;
++    }
+     bool DesignedSP58Requested(const APWGv3SandboxGameState& GS)const{
+         return FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDesignedSP58"))&&
+             FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDesignedSPPlan01"))&&
+@@ -2314,9 +2369,15 @@
+             FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigHandLQuad49"))&&
+             FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigDisabledOwnerProbe25"))&&
+             !FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace"))&&
+-            GS.GetNetMode()==NM_Standalone&&GS.HasAuthority()&&GS.PlayerArray.Num()==1&&
++            ((GS.GetNetMode()==NM_Standalone&&GS.HasAuthority()&&GS.PlayerArray.Num()==1&&Pawns.Num()==1&&DesignedHost77())||
++             (DesignedMP77(GS)&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPBoundary60"))&&
++              FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPThreadSnapshot62"))&&
++              FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPFinalize64"))&&
++              FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
++              FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPPose70"))&&
++              !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4AuthorityReceiptProbe"))))&&
+             !GS.bPersistenceEnabled&&!Joint&&!bJ3&&!bAttached&&!bNativeRequested&&
+-            PendingRetire.empty()&&Pawns.Num()==1&&Solver&&Session&&Clock;
++            PendingRetire.empty()&&Solver&&Session&&Clock;
+     }
+     bool DesignedFinalize64Requested(const APWGv3SandboxGameState& GS)const{
+         return FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPFinalize64"))&&
+@@ -2333,7 +2394,8 @@
+             V.PlayerId==PS->GetPlayerId()&&M.GetOwner()==Pn&&M.GetUpdatedComponent()==C&&!M.IsBackendAsync()&&
+             PWGv3PhysicsRuntime::IsInstalled(M)&&!M.OnPostMovement.IsBound()&&!C->IsSimulatingPhysics()&&
+             Pn->GetActorEnableCollision()&&!PC->IsMoveInputIgnored()&&
+-            Clock->topologyStable()&&Session->members().size()==1&&Session->members().front()==V.Key&&
++            Clock->topologyStable()&&((Session->members().size()==1&&Session->members().front()==V.Key)||
++                (MixedRoster77(GS)&&std::count(Session->members().begin(),Session->members().end(),V.Key)==1))&&
+             Solver->bindingValid(V.Key)&&V.Key.epoch==Epoch&&uint64(GS.ReadyEpoch)+1==Epoch;
+     }
+     bool NativeOutput64(const FPawn32& V,const UMoverComponent& M,const FMoverSyncState& State)const{
+@@ -2373,9 +2435,9 @@
+     }
+     // Called after A::Commit and the real D32 output insertion, not Resolve.
+     bool StageNativeCommit64(const APWGv3SandboxGameState& GS,UMoverComponent& M,const FMoverSyncState& Actual,int32 Native){
+-        if(!DesignedFinalize64Requested(GS))return false;
++        if(!DesignedFinalize64Requested(GS)||!DesignedHost77()||DesignedHost77()->Pawn.Get()!=M.GetOwner())return false;
+         Staged64.Reset();Finalized64.Reset();
+-        auto& V=Pawns[0];
++        auto& V=(*DesignedHost77());
+         if(!NativeObjects64(GS,V,M)||V.LastNativeFrame!=Native||
+            V.CommittedFrame!=int32(Session->tick())||int64(Native)+1!=Clock->nextNative()||
+            !NativeOutput64(V,M,Actual)){NativeGap64=TEXT("FINALIZE64_COMMIT_MISMATCH");return false;}
+@@ -2392,7 +2454,7 @@
+     // reject resimulation and never reinterpret an unchanged/stale callback.
+     void ObserveNativeFinalize64(const APWGv3SandboxGameState& GS,UMoverComponent& M,const FMoverSyncState& Actual){
+         if(!DesignedFinalize64Requested(GS)||!Staged64.IsSet())return;
+-        auto& V=Pawns[0];const auto& R=Staged64.GetValue();
++        auto& V=(*DesignedHost77());const auto& R=Staged64.GetValue();
+         const auto& T=M.GetLastTimeStep();
+         ++FinalizeCount64;
+         const bool ObjectsOk=NativeObjects64(GS,V,M),StampOk=NativeStamp64(R,V,M);
+@@ -2437,7 +2499,7 @@
+     // a same-clock lease.
+     bool MatchNativeBoundary64(const APWGv3SandboxGameState& GS,int32 NativeFrame)const{
+         if(!DesignedFinalize64Requested(GS)||!Finalized64.IsSet())return false;
+-        const auto& R=Finalized64.GetValue();const auto& V=Pawns[0];auto* M=R.Mover.Get();
++        const auto& R=Finalized64.GetValue();const auto& V=(*DesignedHost77());auto* M=R.Mover.Get();
+         auto* Pn=V.Pawn.Get();auto* L=Pn?Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+         FMoverSyncState Pending;
+         return M&&L&&NativeObjects64(GS,V,*M)&&NativeStamp64(R,V,*M)&&
+@@ -2452,7 +2514,7 @@
+         if(!FirstNativeAttempt64)FirstNativeAttempt64=Session->tick();
+         const bool Ok=MatchNativeBoundary64(GS,NativeFrame);
+         if(!Ok&&Finalized64.IsSet()){
+-            const auto& R=Finalized64.GetValue();const auto& V=Pawns[0];auto* M=R.Mover.Get();
++            const auto& R=Finalized64.GetValue();const auto& V=(*DesignedHost77());auto* M=R.Mover.Get();
+             auto* Pn=V.Pawn.Get();auto* L=Pn?Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+             FMoverSyncState Pending;
+             const bool ObjectsOk=M&&L&&NativeObjects64(GS,V,*M),Stamp=ObjectsOk&&NativeStamp64(R,V,*M);
+@@ -2467,7 +2529,7 @@
+         }
+         if(!Ok&&Session->tick()-FirstNativeAttempt64<120)return;
+         bNativeBoundaryReported64=true;
+-        const auto& V=Pawns[0];const auto& R=Finalized64.IsSet()?&Finalized64.GetValue():nullptr;
++        const auto& V=(*DesignedHost77());const auto& R=Finalized64.IsSet()?&Finalized64.GetValue():nullptr;
+         UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP64_BOUNDARY native=%d app=%llu epoch=%llu revision=%llu writer_native=%d finalized_native=%d finalized_app=%llu commits=%d callbacks=%d native_receipt=%d session_confirmed=%llu world_confirmed=%llu first_gap=%s admission=0 owner_changed=0"),
+             NativeFrame,(unsigned long long)Session->tick(),(unsigned long long)Epoch,(unsigned long long)Session->rev(),
+             V.LastNativeFrame,R?R->Native:INDEX_NONE,(unsigned long long)(R?R->Tick:0),
+@@ -2478,7 +2540,7 @@
+     // No collision or Mover state is modified on a refused lease.
+     const TCHAR* BindDesignedLease58(const APWGv3SandboxGameState& GS,int32 NativeFrame,
+                                      const PWGv3RigPrepare02::FPrepared& P,FDesignedSPLease58& L){
+-        auto& V=Pawns[0];auto* Pawn=V.Pawn.Get();
++        auto& V=(*DesignedHost77());auto* Pawn=V.Pawn.Get();
+         auto* M=Pawn?Pawn->FindComponentByClass<UMoverComponent>():nullptr;
+         auto* C=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+         auto* Liaison=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+@@ -2490,7 +2552,7 @@
+            M->GetOwner()!=Pawn||M->GetUpdatedComponent()!=C||M->IsBackendAsync()||
+            !PWGv3PhysicsRuntime::IsInstalled(*M)||M->OnPostMovement.IsBound()||
+            C->IsSimulatingPhysics()||!Pawn->GetActorEnableCollision()||PC->IsMoveInputIgnored()||
+-           !Clock->topologyStable()||Session->members().size()!=1||Session->members().front()!=V.Key||
++           !Clock->topologyStable()||(!MixedRoster77(GS)&&(Session->members().size()!=1||Session->members().front()!=V.Key))||
+            !Solver->bindingValid(V.Key)||P.Capsule.capsule!=V.Key||P.NativeFrame!=NativeFrame||
+            P.Capsule.stamp.tick!=Session->tick()||P.Capsule.stamp.revision!=Session->rev()||
+            P.Capsule.stamp.player!=uint64_t(V.PlayerId)||P.Capsule.stamp.pawnGeneration!=uint64_t(V.PawnEpoch))
+@@ -2624,7 +2686,7 @@
+         auto* Scene=Pawn.GetWorld()->GetPhysicsScene();auto* S=Scene?Scene->GetSolver():nullptr;
+         ThreadSolver62=reinterpret_cast<UPTRINT>(S);
+         const auto P=PWGv3RigPrepare02::Prepare(Pawn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
+-            V.HX,V.HZ,ThreadApp62,ThreadRev62,NativeFrame,&ThreadRequest62);
++            V.HX,V.HZ,ThreadApp62,ThreadRev62,NativeFrame,&ThreadRequest62,MixedRoster77(GS));
+         if(!S||!P.bCapsuleObserved||P.Joints.Num()!=22||ThreadRequest62.Keys.Num()!=22){
+             FinishThread62(NativeFrame,{},TEXT("PT62_REQUEST_ROSTER_REFUSED"));return;}
+         ThreadMail62=PWGv3RigPrepare02::QueueThreadSnapshot62(*S,ThreadRequest62);
+@@ -2632,16 +2694,16 @@
+     }
+     void PollThread62(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         if(!ThreadMail62.IsValid())return;
+-        if(!DesignedSP58Requested(GS)||Pawns.Num()!=1||!Session||Session->rev()!=ThreadRev62||
+-           Pawns[0].Key!=ThreadKey62||Pawns[0].PlayerId!=ThreadPlayer62||Pawns[0].PawnEpoch!=ThreadGeneration62||
+-           !ThreadPawn62.IsValid()||Pawns[0].Pawn.Get()!=ThreadPawn62.Get()){
++        if(!DesignedSP58Requested(GS)||!Session||Session->rev()!=ThreadRev62||
++           (*DesignedHost77()).Key!=ThreadKey62||(*DesignedHost77()).PlayerId!=ThreadPlayer62||(*DesignedHost77()).PawnEpoch!=ThreadGeneration62||
++           !ThreadPawn62.IsValid()||(*DesignedHost77()).Pawn.Get()!=ThreadPawn62.Get()){
+             FinishThread62(NativeFrame,{},TEXT("PT62_REQUEST_IDENTITY_DRIFT"));return;}
+         auto* Pawn=ThreadPawn62.Get();auto* Scene=Pawn->GetWorld()->GetPhysicsScene();
+         if(!Scene||reinterpret_cast<UPTRINT>(Scene->GetSolver())!=ThreadSolver62){
+             FinishThread62(NativeFrame,{},TEXT("PT62_SOLVER_DRIFT"));return;}
+         PWGv3RigPrepare02::FThreadSnapshot62 Snapshot;
+         if(ThreadMail62->Output.Dequeue(Snapshot)){
+-            if(!PWGv3RigPrepare02::VerifyThreadRequest62(*Pawn,ThreadRequest62)){
++            if(!PWGv3RigPrepare02::VerifyThreadRequest62(*Pawn,ThreadRequest62,DesignedMP77(GS))){
+                 FinishThread62(NativeFrame,{},TEXT("PT62_RECEIPT_ROSTER_DRIFT"));return;}
+             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&Snapshot.bPhysicsContext&&
+                Snapshot.Gap==TEXT("NONE")&&Snapshot.Rows.Num()==22&&Snapshot.SameFrame==22&&Snapshot.Frame>=0){
+@@ -2659,18 +2721,34 @@
+     bool TryDesignedTransfer66(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))||
+            bTransferAttempt66||!bThreadRoster66||!MatchNativeBoundary64(GS,NativeFrame))return true;
++        const bool bMixed=DesignedMP77(GS);
++        const auto* Roster=MixedRoster77(GS);
++        if(bMixed){
++            // Both real authority writers must have published the same
++            // completed native frame, including the remote AP's host writer.
++            if(!Roster)return true;
++            for(const auto& X:Pawns){
++                auto* P=X.Pawn.Get();auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
++                auto* L=P?P->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++                FMoverSyncState Pending;
++                if(!M||!L||X.LastNativeFrame+1!=NativeFrame||X.CommittedFrame!=int32(Session->tick())||
++                   M->GetLastTimeStep().ServerFrame!=X.LastNativeFrame||M->GetLastTimeStep().bIsResimulating||
++                   L->GetCurrentSimFrame()!=X.LastNativeFrame||!L->ReadPendingSyncState(Pending)||
++                   !NativeOutput64(X,*M,Pending)||!SameNativeOutput64(Pending,M->GetSyncState()))return true;
++            }
++        }
+         bTransferAttempt66=true;
+-        auto& V=Pawns[0];auto* Pn=V.Pawn.Get();
++        auto& V=(*DesignedHost77());auto* Pn=V.Pawn.Get();
+         auto Fail=[&](const TCHAR* Why){
+             UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP66_ENTRY committed=0 restored=0 fatal=0 bodies=0 joints=0 gap=%s admission=0"),Why);return true;};
+-        if(!Pn||!PWGv3RigPrepare02::VerifyThreadRequest62(*Pn,VerifiedRoster66))
++        if(!Pn||!PWGv3RigPrepare02::VerifyThreadRequest62(*Pn,VerifiedRoster66,DesignedMP77(GS)))
+             return Fail(TEXT("TRANSFER66_ROSTER_DRIFT"));
+         const auto Prepared=PWGv3RigPrepare02::Prepare(*Pn,*Solver,V.Key,uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),
+-            V.HX,V.HZ,Session->tick(),Session->rev(),NativeFrame);
++            V.HX,V.HZ,Session->tick(),Session->rev(),NativeFrame,nullptr,Roster);
+         if(Prepared.Bodies.Num()!=23||Prepared.Joints.Num()!=22||
+            Prepared.Bodies.ContainsByPredicate([](const PWGv3RigPrepare02::FBodyRow& B){return !B.bKinematic;}))
+             return Fail(TEXT("TRANSFER66_CURRENT_KINEMATIC_ROSTER"));
+-        const auto In=PWGv3RigPrepare02::BuildDesignedSPNativeInput01(Prepared,*Solver);
++        const auto In=PWGv3RigPrepare02::BuildDesignedSPNativeInput01(Prepared,*Solver,Roster);
+         if(!In.IsSet()){
+             PWGv3RigPrepare02::EmitDesignedSPPlan01(Prepared);
+             return Fail(TEXT("TRANSFER66_DESIGNED_INPUT"));
+@@ -2682,7 +2760,13 @@
+         L->Pawn=Pn;L->Mover=Finalized64.GetValue().Mover;L->Capsule=Pn->FindComponentByClass<UCapsuleComponent>();
+         L->Liaison=Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+         L->Controller=V.Controller;L->PlayerState=V.PlayerState;L->Stamp=Prepared.Capsule.stamp;L->Key=V.Key;
+-        L->bNativeReceipt=true;L->bAtomicHistoryCut66=true;
++        L->bNativeReceipt=true;L->bAtomicHistoryCut66=!bMixed;
++        if(bMixed){
++            const auto* Peer=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
++            if(!Peer||!MixedPeer77(*Peer,GS.GetWorld()))return Fail(TEXT("TRANSFER77_PEER"));
++            L->bMixed77=true;L->Peer77=*Peer;
++            L->Connection77=CastChecked<APWGv3SandboxController>(Peer->Controller.Get())->GetNetConnection();
++        }
+         auto Fence=std::make_unique<FDesignedSPFence66>();Fence->Mesh=VerifiedRoster66.Mesh;
+         TArray<UPrimitiveComponent*> Parts;Pn->GetComponents(Parts);
+         for(auto* Part:Parts)Fence->Parts.Add(Part);
+@@ -2693,6 +2777,15 @@
+             if(!Source||!PoseView->Capture(*Source,Prepared))return Fail(TEXT("TRANSFER70_POSE_CAPTURE"));
+         }
+         if(!L->prepare(Prepared.Capsule.stamp,V.Key,true))return Fail(TEXT("TRANSFER66_OUTPUT_FENCE"));
++        if(bMixed){
++            // Real closed authoritative boundary: the two pending/cache
++            // receipts were validated above. No cross-member SP history cut.
++            const auto Old=Session->confirmedTick();
++            const auto Confirmed=Session->confirm(Session->tick());
++            if(Session->confirmedTick()!=Session->tick()||Solver->confirmedFrame()!=Session->tick())return false;
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP77_BARRIER native=%d app=%llu prior=%llu events=%d"),
++                NativeFrame,(unsigned long long)Session->tick(),(unsigned long long)Old,int32(Confirmed.size()));
++        }
+         const auto BeforeConfirmed=Session->confirmedTick();const auto BeforeHash=Session->hash();
+         auto Candidate=std::make_unique<d32::p3::DesignedRigBoundary>(*Clock,Prepared.Capsule,*L,*Provider,Terrain);
+         std::vector<d32::Event> Events;const auto& X=In.GetValue();
+@@ -2703,6 +2796,7 @@
+             (unsigned long long)Session->tick(),VerifiedChaosFrame66,Receipt.mass,int32(Receipt.committed));
+         if(Receipt.fatal)return false;
+         if(!Receipt.committed)return Session->hash()==BeforeHash&&Session->confirmedTick()==BeforeConfirmed&&Pn->GetActorEnableCollision();
++        NextId=Solver->highWater(); // structural IDs never reused after recovery
+         DesignedPose70=std::move(PoseView);
+         DesignedFence66=std::move(Fence);DesignedLease58=std::move(L);DesignedTerrain58=std::move(Provider);DesignedOwner58=std::move(Candidate);
+         return DesignedLease58->OwnsActive()&&Session->confirmedTick()==Session->tick();
+@@ -2716,7 +2810,7 @@
+         if(DesignedOwner58&&DesignedOwner58->active())return true;
+         if(bDesignedSP58Attempted||!DesignedSP58Requested(GS)||!Session->tick())return true;
+         bDesignedSP58Attempted=true;
+-        auto& V=Pawns[0];auto* Pawn=V.Pawn.Get();
++        auto& V=(*DesignedHost77());auto* Pawn=V.Pawn.Get();
+         if(!Pawn)return true;
+         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPBoundary60"))){
+             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPThreadSnapshot62")))StartThread62(GS,NativeFrame,V,*Pawn);
+@@ -2766,10 +2860,22 @@
+            !DesignedLease58||!DesignedLease58->OwnsActive())return false;
+         // The CP57 same-world step is the only allowed solver advance.
+         std::vector<d32::Event> Events;
+-        if(Pawns.Num()!=1||Pawns[0].LastNativeFrame+1!=NativeFrame||Pawns[0].CommittedFrame!=int32(Session->tick()))return false;
++        if(!DesignedHost77())return false;
++        for(const auto& V:Pawns)if(V.LastNativeFrame+1!=NativeFrame||V.CommittedFrame!=int32(Session->tick()))return false;
+         const double Start72=FPlatformTime::Seconds();
+         d32::p3::DesignedRigBoundary::Action73 Arm;
+         if(!DesignedOwner58->advance(DesignedOwner58->current(),NativeFrame,true,Events,bGetupRequested72,ArmDirection73,&Arm))return false;
++        if(DesignedLease58->bMixed77){
++            for(auto& V:Pawns)if(V.Key!=DesignedLease58->Key){
++                const auto& Used=Clock->lastUsed();
++                const auto I=std::find_if(Used.begin(),Used.end(),[&](const auto& X){return X.input.pawn==V.Key;});
++                if(I==Used.end())return false;
++                V.LastApplied=I->input;V.LastUsedNativeFrame=I->nativeFrame;V.bMissing=I->missing;
++                if(!I->missing)V.LastCommandFrame=Session->tick();
++                if(Session->tick()%15==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP77_PEER app=%llu native=%d player=%d missing=%d input=%.6f x=%.6f z=%.6f"),
++                    (unsigned long long)Session->tick(),NativeFrame,V.PlayerId,int32(V.bMissing),V.LastApplied.targetX,Solver->pose(V.Key).p.x,Solver->pose(V.Key).p.z);
++            }
++        }
+         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPArm73"))){
+             const double Us=(FPlatformTime::Seconds()-Start72)*1e6;
+             ++StepCount73;StepSum73+=Us;StepMax73=FMath::Max(StepMax73,Us);
+@@ -2792,9 +2898,9 @@
+     // No old capsule drive, no legacy D32 seed, no extra world step.
+     bool PublishDesignedOutput66(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out){
+         if(!DesignedOwner58||!DesignedOwner58->active()||!DesignedLease58||!DesignedLease58->OwnsActive()||
+-           DesignedLease58->Mover.Get()!=&M||Pawns.Num()!=1||Params.TimeStep.bIsResimulating||
++           DesignedLease58->Mover.Get()!=&M||!DesignedHost77()||Params.TimeStep.bIsResimulating||
+            Params.TimeStep.StepMs!=16.||int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative())return false;
+-        auto& V=Pawns[0];auto* C=DesignedLease58->Capsule.Get();
++        auto& V=(*DesignedHost77());auto* C=DesignedLease58->Capsule.Get();
+         const auto* Start=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         if(!C||!Start||Params.MovingComps.UpdatedComponent.Get()!=C||
+            V.LastNativeFrame+1!=Params.TimeStep.ServerFrame||uint64(V.CommittedFrame)+1!=Session->tick())return false;
+@@ -2851,7 +2957,8 @@
+     bool TryRecover72(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         if(!bGetupRequested72||!DesignedOwner58||!DesignedOwner58->active()||!DesignedLease58||
+            Session->tick()<GetupFrame72+30||!DesignedOwner58->hasTerrainSupport())return true;
+-        auto& L=*DesignedLease58;auto& V=Pawns[0];auto* M=L.Mover.Get();auto* Liaison=L.Liaison.Get();
++        if(!DesignedHost77())return false;
++        auto& L=*DesignedLease58;auto& V=(*DesignedHost77());auto* M=L.Mover.Get();auto* Liaison=L.Liaison.Get();
+         auto* Pn=L.Pawn.Get();auto* C=L.Capsule.Get();
+         if(!L.OwnsActive()||!M||!Liaison||!Pn||!C||!GS.bFixtureReady||uint64(GS.ReadyEpoch)+1!=Epoch||
+            V.LastNativeFrame+1!=NativeFrame||V.CommittedFrame!=int32(Session->tick())||
+@@ -2867,6 +2974,18 @@
+            !P->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)||
+            !P->GetLocation_WorldSpace().Equals(Q->GetLocation_WorldSpace(),.001)||
+            !P->GetVelocity_WorldSpace().Equals(Q->GetVelocity_WorldSpace(),.001))return true;
++        if(L.bMixed77){
++            if(!DesignedMP77(GS))return false;
++            const auto* Peer=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
++            auto* PnPeer=Peer?Peer->Pawn.Get():nullptr;
++            auto* PM=PnPeer?PnPeer->FindComponentByClass<UMoverComponent>():nullptr;
++            auto* PL=PnPeer?PnPeer->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++            FMoverSyncState PeerPending;
++            if(!Peer||!PM||!PL||Peer->LastNativeFrame+1!=NativeFrame||Peer->CommittedFrame!=int32(Session->tick())||
++               PM->GetLastTimeStep().ServerFrame!=Peer->LastNativeFrame||PM->GetLastTimeStep().bIsResimulating||
++               PL->GetCurrentSimFrame()!=Peer->LastNativeFrame||!PL->ReadPendingSyncState(PeerPending)||
++               !NativeOutput64(*Peer,*PM,PeerPending)||!SameNativeOutput64(PeerPending,PM->GetSyncState()))return true;
++        }
+         L.bRecoveryReceipt72=true;std::vector<d32::Event> Events;
+         const auto Before=DesignedOwner58->current();const auto R=DesignedOwner58->recover(Before,true,Events);
+         L.bRecoveryReceipt72=false;++RecoveryTries72;LastRecoveryGap72=R.gap;
+@@ -2877,7 +2996,41 @@
+         if(!R.committed)return L.OwnsActive();
+         bRecovered72=true;bGetupRequested72=false;
+         if(DesignedPose70)DesignedPose70.reset();
+-        return !DesignedOwner58->active()&&Pn->GetActorEnableCollision()&&Solver->bindingValid(V.Key)&&b2Body_IsEnabled(Solver->nativeBody(V.Key))&&Session->members().size()==1;
++        return !DesignedOwner58->active()&&Pn->GetActorEnableCollision()&&Solver->bindingValid(V.Key)&&b2Body_IsEnabled(Solver->nativeBody(V.Key))&&Session->members().size()==size_t(Pawns.Num());
++    }
++    bool PublishRigPose78(FPWGv3RigPose78& Out)const{
++        if(!DesignedLease58||!DesignedLease58->bMixed77||!Session)return true;
++        const auto* H=DesignedHost77();
++        if(!H||Session->tick()>MAX_int32||Session->rev()>MAX_int32||Epoch>MAX_int32)return false;
++        const bool Active=DesignedOwner58&&DesignedOwner58->active();
++        if(!Active&&!Out.bActive)return true;
++        // Update at most 10 Hz (60 Hz domain). First active and final
++        // inactive transitions are immediate, with the new revision.
++        if(Active&&Out.bActive&&Out.Epoch==int32(Epoch)&&Out.Revision==int32(Session->rev())&&
++           int64(Session->tick())-Out.Frame<6)return true;
++        FPWGv3RigPose78 Next;Next.Epoch=int32(Epoch);Next.Frame=int32(Session->tick());
++        Next.Revision=int32(Session->rev());Next.Player=H->PlayerId;Next.Generation=H->PawnEpoch;Next.bActive=Active;
++        if(Active){
++            if(!DesignedPose70||DesignedPose70->LastFrame!=Session->tick()||!DesignedPose70->View.IsValid())return false;
++            const auto* V=DesignedPose70->View.Get();Next.Packed.Reserve(207);
++            auto Q=[&](double X,double Scale){
++                if(!FMath::IsFinite(X)||FMath::Abs(X*Scale)>32760.)return false;
++                Next.Packed.Add(int16(FMath::RoundToInt(X*Scale)));return true;};
++            for(int32 I=0;I<23;++I){
++                const auto T=V->GetBoneTransform(DesignedPose70->Bones[I]);
++                if(!FDesignedPose70::Valid(T))return false;
++                const auto P=T.GetLocation(),S=T.GetScale3D();const auto R=T.Rotator();
++                if(!Q(P.X,2)||!Q(P.Y,2)||!Q(P.Z,2))return false;
++                Next.Packed.Add(int16(FRotator::CompressAxisToShort(R.Pitch)));
++                Next.Packed.Add(int16(FRotator::CompressAxisToShort(R.Yaw)));
++                Next.Packed.Add(int16(FRotator::CompressAxisToShort(R.Roll)));
++                if(!Q(S.X,1000)||!Q(S.Y,1000)||!Q(S.Z,1000))return false;
++            }
++        }
++        if(!Next.Valid())return false;Out=MoveTemp(Next);
++        if(Out.Frame%60<6||!Out.bActive)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP78_TX app=%d rev=%d player=%d generation=%d active=%d values=%d payload_bytes=%d"),
++            Out.Frame,Out.Revision,Out.Player,Out.Generation,int32(Out.bActive),Out.Packed.Num(),Out.Packed.Num()*2+21);
++        return true;
+     }
+     bool PresentDesigned70(APWGv3DynamicPlayground& Owner){
+         if(!DesignedPose70)return true;
+@@ -3120,12 +3273,15 @@
+             for(auto& Pair:PairSamples)if(Pair.a==Key||Pair.b==Key){S.Contacts+=Pair.contact.points;S.Impulse+=Pair.contact.impulse;S.MinSeparation=FMath::Min(S.MinSeparation,Pair.contact.minSepCm*.01f);if(Pair.b==Key)S.PeakSpeedCm=FMath::Max(S.PeakSpeedCm,Pair.peakSpeedB);}
+         };
+         for(auto& V:Objects){FPWGv3DynamicSample S;Fill(V.Key,S);S.HalfX=V.HX;S.HalfZ=V.HZ;S.bBall=V.bBall;Samples.Add(S);}
+-        if(DesignedOwner58&&DesignedOwner58->active()){
+-            for(auto K:DesignedOwner58->bodies()){FPWGv3DynamicSample S;Fill(K,S);S.bPawn=true;S.PlayerId=Pawns[0].PlayerId;
+-                S.CommittedWorldFrame=Pawns[0].CommittedFrame;S.NativeFrame=Pawns[0].LastNativeFrame;
+-                S.CommittedPosition=Pawns[0].CommittedPosition;Samples.Add(S);}
+-        }else for(auto& V:Pawns){FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
+-        Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
++        const bool ActiveRig=DesignedOwner58&&DesignedOwner58->active()&&DesignedLease58;
++        if(ActiveRig&&!DesignedLease58->bMixed77){
++            const auto* H=DesignedHost77();
++            for(auto K:DesignedOwner58->bodies()){FPWGv3DynamicSample S;Fill(K,S);S.bPawn=true;S.PlayerId=H->PlayerId;
++                S.CommittedWorldFrame=H->CommittedFrame;S.NativeFrame=H->LastNativeFrame;
++                S.CommittedPosition=H->CommittedPosition;Samples.Add(S);}
++        }
++        for(auto& V:Pawns){if(ActiveRig&&V.Key==DesignedLease58->Key)continue;FPWGv3DynamicSample S;Fill(V.Key,S);S.bPawn=true;S.PlayerId=V.PlayerId;S.bDriveIntent=V.LastApplied.active;S.TargetX=V.LastApplied.targetX*.01f;S.CommittedWorldFrame=V.CommittedFrame;S.NativeFrame=V.LastNativeFrame;S.CommittedPosition=V.CommittedPosition;Samples.Add(S);}
++        Bodies=Samples.Num()+int32(Terrain.size())+(bNativeRequested?1:0)+(ActiveRig&&DesignedLease58->bMixed77?23:0);for(auto& P:PairSamples)Contacts+=P.contact.points;
+     }
+     // Conditional factory. The parent asset hook is NOT currently available/proven.
+     // The following branch is deliberately unreachable without the reviewed exact
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -656,6 +656,106 @@
+     return false;
+ #endif
+ }
++bool FPWGv3RigPose78::Valid()const{
++    if(!bActive)return Packed.IsEmpty()&&Epoch>=0&&Frame>=0&&Revision>=0;
++    if(Epoch<=0||Frame<=0||Revision<=0||Player<=0||Generation<=0||Packed.Num()!=207)return false;
++    for(int32 I=0;I<23;++I)for(int32 Axis=6;Axis<9;++Axis)
++        if(Packed[I*9+Axis]==0)return false;
++    return true;
++}
++bool FPWGv3RigPose78::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
++    if(Ar.IsSaving()&&!Valid()){bOutSuccess=false;return false;}
++    uint8 Active=uint8(bActive);Ar<<Active<<Epoch<<Frame<<Revision<<Player<<Generation;
++    if(Active>1){bOutSuccess=false;return false;}
++    if(Ar.IsLoading()){bActive=Active==1;if(bActive)Packed.SetNum(207);else Packed.Reset();}
++    if(bActive)for(auto& V:Packed)Ar<<V;
++    bOutSuccess=!Ar.IsError()&&Valid();return bOutSuccess;
++}
++void APWGv3DynamicPlayground::ReleaseRigReplica78(){
++#if PWGV3_WITH_BOX2D32
++    if(auto* V=RigReplicaView78.Get())V->ComponentTags.Remove(FName(TEXT("PWGv3.DesignedRigPose71")));
++    RigReplicaView78.Reset();RigReplicaPawn78.Reset();RigReplicaLocal78.Reset();
++#endif
++}
++void APWGv3DynamicPlayground::PresentRigReplica78(){
++#if PWGV3_WITH_BOX2D32
++    if(HasAuthority()||GetNetMode()!=NM_Client||
++       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))||
++       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMPPose78")))return;
++    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();const auto& R=RigPose78;
++    if(!GS||!GS->bFixtureReady||!R.Valid()||int64(GS->ReadyEpoch)+1!=R.Epoch){
++        ReleaseRigReplica78();return;}
++    if(R.Epoch<RigReplicaEpoch78||(R.Epoch==RigReplicaEpoch78&&
++       (R.Revision<RigReplicaRevision78||R.Frame<RigReplicaFrame78)))return;
++    if(!R.bActive){
++        if(RigReplicaView78.IsValid())UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP78_RX_RELEASE app=%d rev=%d player=%d"),R.Frame,R.Revision,R.Player);
++        ReleaseRigReplica78();RigReplicaEpoch78=R.Epoch;RigReplicaRevision78=R.Revision;RigReplicaFrame78=R.Frame;return;
++    }
++    APawn* P=nullptr;int32 Matches=0;
++    for(const auto& PS:GS->PlayerArray){
++        const auto* S=Cast<APWGv3SandboxPlayerState>(PS.Get());
++        if(S&&S->GetPlayerId()==R.Player&&S->PawnEpoch==R.Generation){P=S->GetPawn();++Matches;}
++    }
++    if(Matches!=1||!P||P->GetWorld()!=GetWorld()||P->GetLocalRole()!=ROLE_SimulatedProxy||
++       P->IsLocallyControlled()||P->HasAuthority()||P->GetClass()->GetPathName()!=PWGv3RigPrepare02::PawnClass){
++        ReleaseRigReplica78();return;}
++    // Existing client-side view only. No native body or physics creation.
++    TArray<UPoseableMeshComponent*> Views;P->GetComponents(Views);
++    UPoseableMeshComponent* V=nullptr;
++    for(auto* X:Views)if(IsValid(X)&&X->GetFName()==FName(TEXT("Sirroh3DVisualMesh"))){if(V)return;V=X;}
++    if(!V||!V->IsRegistered()||!V->IsVisible()||V->GetOwner()!=P||V->IsSimulatingPhysics()||
++       V->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)return;
++    auto* A=Cast<USkeletalMesh>(V->GetSkinnedAsset());
++    if(!A||A->GetPathName()!=PWGv3RigPrepare02::MeshPath)return;
++    const FName Tag(TEXT("PWGv3.DesignedRigPose71"));
++    if(RigReplicaPawn78.Get()!=P||RigReplicaView78.Get()!=V||RigReplicaEpoch78!=R.Epoch){
++        ReleaseRigReplica78();
++        if(V->ComponentHasTag(Tag))return;
++        RigReplicaLocal78=V->BoneSpaceTransforms;RigReplicaPawn78=P;RigReplicaView78=V;
++    }else if(RigReplicaFrame78==R.Frame&&V->ComponentHasTag(Tag))return;
++    const auto& Ref=A->GetRefSkeleton();
++    using Pose=FPWGv3DynamicWorld::FDesignedPose70;
++    if(RigReplicaLocal78.Num()!=Ref.GetNum()||!Pose::Valid(V->GetComponentTransform()))return;
++    TArray<int32> Slot;Slot.Init(INDEX_NONE,Ref.GetNum());std::array<int32,23> Bones{};
++    std::array<FTransform,23> Expected{};
++    for(int32 I=0;I<23;++I){
++        const auto& Name=d32::p3::designedSP::bones[I];
++        const int32 J=Ref.FindBoneIndex(FName(UTF8_TO_TCHAR(Name.data())));
++        if(J<0||J>=Slot.Num()||Slot[J]!=INDEX_NONE)return;
++        Bones[I]=J;Slot[J]=I;
++        const auto* Q=R.Packed.GetData()+I*9;
++        const auto Rot=FRotator(FRotator::DecompressAxisFromShort(uint16(Q[3])),
++            FRotator::DecompressAxisFromShort(uint16(Q[4])),FRotator::DecompressAxisFromShort(uint16(Q[5])));
++        Expected[I]=FTransform(Rot.Quaternion(),FVector(Q[0]*.5,Q[1]*.5,Q[2]*.5),FVector(Q[6]*.001,Q[7]*.001,Q[8]*.001));
++        if(!Pose::Valid(Expected[I]))return;
++    }
++    const auto CT=V->GetComponentTransform();TArray<FTransform> CS;CS.SetNum(Ref.GetNum());
++    auto Next=RigReplicaLocal78;
++    for(int32 I=0;I<Next.Num();++I){
++        const int32 Parent=Ref.GetParentIndex(I),B=Slot[I];
++        if(I==0?Parent!=INDEX_NONE:Parent<0||Parent>=I)return;
++        if(B!=INDEX_NONE){
++            if(Parent!=INDEX_NONE&&!Pose::Valid(CS[Parent]))return;
++            const auto T=Expected[B].GetRelativeTransform(CT);
++            Next[I]=Parent==INDEX_NONE?T:T.GetRelativeTransform(CS[Parent]);
++        }
++        CS[I]=Parent==INDEX_NONE?Next[I]:Next[I]*CS[Parent];
++        if(!Pose::FinitePose(Next[I])||!Pose::FinitePose(CS[I])||(B!=INDEX_NONE&&!Pose::Valid(CS[I])))return;
++    }
++    V->BoneSpaceTransforms=MoveTemp(Next);V->RefreshBoneTransforms(nullptr);
++    double Error=0;
++    for(int32 I=0;I<23;++I){
++        const auto T=V->GetBoneTransform(Bones[I]);
++        if(!Pose::Valid(T)||!T.GetRotation().Equals(Expected[I].GetRotation(),.001)||
++           !T.GetScale3D().Equals(Expected[I].GetScale3D(),.001)){ReleaseRigReplica78();return;}
++        Error=FMath::Max(Error,FVector::Dist(T.GetLocation(),Expected[I].GetLocation()));
++    }
++    if(Error>.1){ReleaseRigReplica78();return;}
++    V->ComponentTags.AddUnique(Tag);RigReplicaEpoch78=R.Epoch;RigReplicaRevision78=R.Revision;RigReplicaFrame78=R.Frame;
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP78_RX app=%d rev=%d player=%d generation=%d role=%d bones=23 max_error_cm=%.6f collision=0"),
++        R.Frame,R.Revision,R.Player,R.Generation,int32(P->GetLocalRole()),Error);
++#endif
++}
+ bool APWGv3DynamicPlayground::Requested(){return NativeOnly()||FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DDynamic"));}
+ void APWGv3DynamicPlayground::BeginPlay(){
+     Super::BeginPlay();if(HasAuthority()&&NativeOnly()){bReference=true;ForceNetUpdate();}
+@@ -1220,7 +1320,7 @@
+            D32ClosedReadyEpoch!=ReadyEpoch||!Physics||!Physics->Clock||Physics->Clock->healthy()||
+            !J3ResetPairCurrent())return false;
+         bJ3ResetFixtureConsumed=true;
+-        Physics.Reset();Samples.Reset();Sequence=BodyCount=ContactCount=0;StepUs=BacklogMs=0;
++        Physics.Reset();Samples.Reset();RigPose78={};Sequence=BodyCount=ContactCount=0;StepUs=BacklogMs=0;
+         // bActive remains a deny-login latch during the hold; no solver exists.
+         ForceNetUpdate();return true;
+     }
+@@ -1231,7 +1331,7 @@
+     // No more authoritative solver callbacks from this generation. The
+     // caller synchronously destroys/recreates pawns before another NP tick.
+     D32ClosedReadyEpoch=ReadyEpoch;bActive=false;Physics.Reset();
+-    Samples.Reset();Sequence=BodyCount=ContactCount=0;StepUs=BacklogMs=0;
++    Samples.Reset();RigPose78={};Sequence=BodyCount=ContactCount=0;StepUs=BacklogMs=0;
+     ForceNetUpdate();
+     return true;
+ #else
+@@ -1372,7 +1472,9 @@
+ #if PWGV3_WITH_BOX2D32
+     if(!IsInGameThread()||!HasAuthority()||!bActive||!Physics||J3ResetBlocked())return;
+     const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+-    if(!GS||!Physics->StageNativeCommit64(*GS,M,Actual,NativeFrame)){UnbindDesignedSPFinalize64();return;}
++    // A peer's ordinary commit must never clear the host's receipt.
++    if(!GS||!Physics->DesignedHost77()||Physics->DesignedHost77()->Pawn.Get()!=M.GetOwner())return;
++    if(!Physics->StageNativeCommit64(*GS,M,Actual,NativeFrame)){UnbindDesignedSPFinalize64();return;}
+     if(DesignedFinalizeMover64.Get()!=&M){
+         UnbindDesignedSPFinalize64();DesignedFinalizeMover64=&M;
+         M.OnPostFinalize.AddUniqueDynamic(this,&APWGv3DynamicPlayground::OnDesignedSPFinalize64);
+@@ -1390,6 +1492,13 @@
+ bool APWGv3DynamicPlayground::IsDesignedRigActive66()const{
+ #if PWGV3_WITH_BOX2D32
+     return Physics&&Physics->DesignedOwner58&&Physics->DesignedOwner58->active();
++#else
++    return false;
++#endif
++}
++bool APWGv3DynamicPlayground::IsDesignedRigMover77(const UMoverComponent& M)const{
++#if PWGV3_WITH_BOX2D32
++    return HasAuthority()&&IsDesignedRigActive66()&&Physics->DesignedLease58&&Physics->DesignedLease58->Mover.Get()==&M;
+ #else
+     return false;
+ #endif
+@@ -1632,6 +1741,7 @@
+             if(Ok&&!Physics->AttachedLogout){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
+                 const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
+                 if(!Physics->PresentDesigned70(*this)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_SP70_POSE_REFUSED"));Ok=false;}
++                if(Ok&&!Physics->PublishRigPose78(RigPose78)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_MP78_POSE_REFUSED"));Ok=false;}
+                 if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
+                     UE_LOG(LogGP020C,Display,TEXT("GP020D4_COST phase=publish epoch=%d frame=%d us=%.3f"),GS->ReadyEpoch+1,Sequence,(FPlatformTime::Seconds()-StartPublish)*1e6);
+             }}
+@@ -1648,7 +1758,7 @@
+         Physics->Tick(Dt,Sequence,StepUs,BacklogMs,BodyCount,ContactCount,Samples);
+     }
+ #endif
+-    if(bActive)Draw();
++    if(bActive){PresentRigReplica78();Draw();}else ReleaseRigReplica78();
+ }
+ void APWGv3DynamicPlayground::Draw() const{
+ #if PWGV3_WITH_BOX2D32
+@@ -1792,6 +1902,7 @@
+     }
+ }
+ void APWGv3DynamicPlayground::EndPlay(const EEndPlayReason::Type Reason){
++    ReleaseRigReplica78();
+     UnbindDesignedSPFinalize64();
+ #if PWGV3_WITH_BOX2D32
+     if(D32LogoutHandle.IsValid())FGameModeEvents::OnGameModeLogoutEvent().Remove(D32LogoutHandle);
+@@ -1803,7 +1914,7 @@
+ void APWGv3DynamicPlayground::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const{
+     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+     DOREPLIFETIME(APWGv3DynamicPlayground,bActive);DOREPLIFETIME(APWGv3DynamicPlayground,bReference);DOREPLIFETIME(APWGv3DynamicPlayground,Sequence);
+-    DOREPLIFETIME(APWGv3DynamicPlayground,Samples);DOREPLIFETIME(APWGv3DynamicPlayground,StepUs);
++    DOREPLIFETIME(APWGv3DynamicPlayground,Samples);DOREPLIFETIME(APWGv3DynamicPlayground,RigPose78);DOREPLIFETIME(APWGv3DynamicPlayground,StepUs);
+     DOREPLIFETIME(APWGv3DynamicPlayground,BacklogMs);DOREPLIFETIME(APWGv3DynamicPlayground,BodyCount);
+     DOREPLIFETIME(APWGv3DynamicPlayground,ContactCount);DOREPLIFETIME(APWGv3DynamicPlayground,ReadyEpoch);
+ }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -9,6 +9,7 @@
+ namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
+ namespace PWGv3J3UE { struct FWeakNativeObject; struct FPreparedClientContract; }
+ class UNetConnection;
++class UPoseableMeshComponent;
+ class APWGv3SandboxGameMode;
+ class FJsonObject;
+ class AGameModeBase;
+@@ -63,6 +64,29 @@
+     UPROPERTY() int32 CommittedWorldFrame=INDEX_NONE;
+     UPROPERTY() int32 NativeFrame=INDEX_NONE;
+     UPROPERTY() FVector CommittedPosition=FVector::ZeroVector;
++};
++// Server-authored visual snapshot, never a simulation seed or input.
++// Exactly 23 mapped world transforms, nine 16-bit values each.
++// Position in half-centimeters, angles in 16-bit turns, scale in .001.
++USTRUCT()
++struct FPWGv3RigPose78 {
++    GENERATED_BODY()
++    UPROPERTY() int32 Epoch=0;
++    UPROPERTY() int32 Frame=0;
++    UPROPERTY() int32 Revision=0;
++    UPROPERTY() int32 Player=0;
++    UPROPERTY() int32 Generation=0;
++    UPROPERTY() bool bActive=false;
++    UPROPERTY() TArray<int16> Packed;
++    bool Valid()const;
++    bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess);
++    bool operator==(const FPWGv3RigPose78& A)const{
++        return Epoch==A.Epoch&&Frame==A.Frame&&Revision==A.Revision&&Player==A.Player&&
++            Generation==A.Generation&&bActive==A.bActive&&Packed==A.Packed;
++    }
++};
++template<> struct TStructOpsTypeTraits<FPWGv3RigPose78>:TStructOpsTypeTraitsBase2<FPWGv3RigPose78>{
++    enum{WithNetSerializer=true,WithIdenticalViaEquality=true};
+ };
+ UCLASS(Transient)
+ class APWGv3DynamicPlayground : public AActor
+@@ -121,6 +145,7 @@
+     // Standalone RIG: actual mode commit, followed by the supported Mover finalizer.
+     void ObserveDesignedSPCommit64(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame);
+     bool IsDesignedRigActive66()const;
++    bool IsDesignedRigMover77(const UMoverComponent& M)const;
+     bool PublishDesignedRigOutput66(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out);
+     bool IsRetiredJoiningD32Pawn(UMoverComponent& M,const FPWGv3D32SyncState* Prior) const;
+     void TickD32Domain(int32 NativeFrame,int32 StepMs);
+@@ -209,6 +234,13 @@
+     bool bSpawnedReference=false;
+     UPROPERTY(Replicated) int32 Sequence=0;
+     UPROPERTY(Replicated) TArray<FPWGv3DynamicSample> Samples;
++    UPROPERTY(Replicated) FPWGv3RigPose78 RigPose78;
++    TWeakObjectPtr<UPoseableMeshComponent> RigReplicaView78;
++    TWeakObjectPtr<APawn> RigReplicaPawn78;
++    TArray<FTransform> RigReplicaLocal78;
++    int32 RigReplicaEpoch78=0,RigReplicaFrame78=0,RigReplicaRevision78=0;
++    void ReleaseRigReplica78();
++    void PresentRigReplica78();
+     UPROPERTY(Replicated) float StepUs=0;
+     UPROPERTY(Replicated) float BacklogMs=0;
+     UPROPERTY(Replicated) int32 BodyCount=0;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -508,7 +508,7 @@
+     if(!Original)return;
+ #if PWGV3_WITH_BOX2D32
+     if(auto* M=GetMoverComponent();M&&Dynamic()){
+-        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigActive66()){
++        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigMover77(*M)){
+             Out=FProposedMove{};return;
+         }
+     }
+@@ -536,7 +536,7 @@
+     if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
+ #if PWGV3_WITH_BOX2D32
+     if(Dynamic()){
+-        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigActive66()){
++        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigMover77(*M)){
+             if(!W->PublishDesignedRigOutput66(*M,Params,Out))Deny(TEXT("designed_rig_output66"));
+             return;
+         }
+diff --git a/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp b/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp
+--- a/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp
+@@ -85,7 +85,8 @@
+         // The designed planar rig temporarily owns the exact visible mesh
+         // and disables capsule collision. Its get-up command is not an
+         // ordinary jump or a legacy AST ragdoll transition.
+-        if (Pawn && RagdollMover && Pawn->HasAuthority() && Pawn->GetNetMode()==NM_Standalone &&
++        if (Pawn && RagdollMover && Pawn->HasAuthority() && (Pawn->GetNetMode()==NM_Standalone ||
++            (Pawn->GetNetMode()==NM_ListenServer&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77")))) &&
+             !Pawn->GetActorEnableCollision() && PC && PC->IsLocalController() && PC->GetPawn()==Pawn &&
+             FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPRecovery72")))
+         {
