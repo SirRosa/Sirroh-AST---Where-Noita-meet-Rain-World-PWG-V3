@@ -1,0 +1,55 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2177,6 +2177,23 @@
+             Pose->GetLocation_WorldSpace().Equals(M.GetUpdatedComponent()->GetComponentLocation(),.1)&&
+             Pose->GetVelocity_WorldSpace().Equals(Vector32(Actual.v),.1);
+     }
++    // UE HasSameContents compares only data struct types, not their values.
++    // Compare the actual reflected protocol-2 payload and the relevant
++    // authoritative pose fields, not just the presence of their types.
++    bool SameNativeOutput64(const FMoverSyncState& A,const FMoverSyncState& B)const{
++        const auto* SA=A.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++        const auto* SB=B.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++        const auto* PA=A.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        const auto* PB=B.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        return SA&&SB&&PA&&PB&&A.HasSameContents(B)&&
++            FPWGv3D32SyncState::StaticStruct()->CompareScriptStruct(SA,SB,0)&&
++            SA->LocalResyncTicks==SB->LocalResyncTicks&&SA->bColdReseed==SB->bColdReseed&&
++            PA->GetLocation_WorldSpace().Equals(PB->GetLocation_WorldSpace(),.001)&&
++            PA->GetVelocity_WorldSpace().Equals(PB->GetVelocity_WorldSpace(),.001)&&
++            PA->GetOrientation_WorldSpace().Equals(PB->GetOrientation_WorldSpace(),.001)&&
++            PA->GetAngularVelocityDegrees_WorldSpace().Equals(PB->GetAngularVelocityDegrees_WorldSpace(),.001)&&
++            PA->GetMovementBase()==PB->GetMovementBase();
++    }
+     bool NativeStamp64(const FDesignedNative64& R,const FPawn32& V,const UMoverComponent& M)const{
+         return R.Mover.Get()==&M&&R.Pawn==V.Pawn&&R.Controller==V.Controller&&R.PlayerState==V.PlayerState&&
+             R.Key==V.Key&&R.Player==V.PlayerId&&R.Generation==V.PawnEpoch&&R.Tick==Session->tick()&&
+@@ -2195,6 +2212,7 @@
+         R.Mover=&M;R.Pawn=V.Pawn;R.Controller=V.Controller;R.PlayerState=V.PlayerState;R.Key=V.Key;
+         R.Tick=Session->tick();R.Revision=Session->rev();R.Hash=Session->hash();
+         R.Native=Native;R.Player=V.PlayerId;R.Generation=V.PawnEpoch;
++        R.FinalState=Actual;
+         Staged64=MoveTemp(R);++CommitCount64;
+         NativeGap64=TEXT("FINALIZE64_CALLBACK_NOT_OBSERVED");return true;
+     }
+@@ -2208,7 +2226,7 @@
+         ++FinalizeCount64;
+         if(!NativeObjects64(GS,V,M)||!NativeStamp64(R,V,M)||T.bIsResimulating||
+            T.ServerFrame!=R.Native||!NativeOutput64(V,M,Actual)||
+-           !M.GetSyncState().HasSameContents(Actual)){
++           !SameNativeOutput64(R.FinalState,Actual)||!SameNativeOutput64(M.GetSyncState(),Actual)){
+             NativeGap64=TEXT("FINALIZE64_CALLBACK_IDENTITY_OR_OUTPUT");return;}
+         const auto* Pose=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         if(!Pose||!Pose->GetVelocity_WorldSpace().Equals(M.GetVelocity(),.1)){
+@@ -2229,8 +2247,8 @@
+             int64(R.Native)+1==NativeFrame&&int64(NativeFrame)==Clock->nextNative()&&
+             L->GetCurrentSimFrame()==R.Native&&M->GetLastTimeStep().ServerFrame==R.Native&&
+             !M->GetLastTimeStep().bIsResimulating&&L->ReadPendingSyncState(Pending)&&
+-            NativeOutput64(V,*M,Pending)&&R.FinalState.HasSameContents(Pending)&&
+-            R.FinalState.HasSameContents(M->GetSyncState());
++            NativeOutput64(V,*M,Pending)&&SameNativeOutput64(R.FinalState,Pending)&&
++            SameNativeOutput64(R.FinalState,M->GetSyncState());
+     }
+     void ObserveNativeBoundary64(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         if(bNativeBoundaryReported64||!DesignedFinalize64Requested(GS))return;
