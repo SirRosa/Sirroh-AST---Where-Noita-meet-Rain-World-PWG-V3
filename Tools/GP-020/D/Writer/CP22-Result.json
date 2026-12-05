@@ -1,0 +1,43 @@
+{
+  "task": "CP20 remove save/full-ready circular dependency",
+  "status": "IMPLEMENTED_BOOTSTRAP_SOURCE_VERIFIED_NATIVE_NOT_RUN",
+  "code": "a64ee6fe578c4d813fec5b0cccdc8a456fea5f5f",
+  "firstCode": "ecc816e329d00e8b5d771d1bb08064349154cbf2",
+  "nativePatch": {
+    "path": "Tools/GP-020/D/Writer/CP22-native-bootstrap.patch",
+    "sha256": "f5fd32d3f35c7685bec7a7ba81fd01ae06e20e061ad910542695b3ba4ea27448",
+    "blob": "6aa1571c197dfa6c3e81cc6ddce4b4facccd1ce4",
+    "applyReverse": "PASS against exact CP19 composed GameMode cpp/h and exact repository HUD reference; first branch-context attempt failed cleanly; stage-specific H03/F7/J3 reset lock and original F9 preserved"
+  },
+  "test": {
+    "run": 47497417739,
+    "job": 145603541509,
+    "checks": "7/7 PASS",
+    "scope": "Python AST syntax and focused parser/negative unit tests only; constructed samples not runtime evidence. Previous 41 portable tests not repeated."
+  },
+  "implementation": "B2b separate opt-in CP19_ROLE_V2_INITIAL; existing authenticated test-principal broker init/issue/redeem only, ordinary HUD initial Reset and exactly one ordinary host Save, actual client-originated negative probe; independent external verification of real save_begin/save_end, actual snapshot bytes/checksum/hash, current bilateral identities and server denial/owner receipt, existing protected guard and native role-path checks, v2 publication only after both checks. Existing default B2b and native gameplay/F9 guards retained; new native setup-only host panel gate allows exact initial fixture Reset and single Save, no gameplay input, no arbitrary broker save, no F9 injection.",
+  "config": {
+    "cp19_bootstrap": "CP19_ROLE_V2_INITIAL",
+    "mode": "mp",
+    "profile": "persistence",
+    "display_profile": "observable",
+    "seed": 847,
+    "scenario": "GP010A_Control",
+    "map": "/AST_PWGv3/Maps/L_PWGv3_Sandbox",
+    "fixtureStartCm": [
+      -440,
+      0,
+      126
+    ],
+    "clientOffsetX": 200,
+    "ready_timeout_s_max": 500,
+    "preprobes": [
+      "host:1",
+      "client:1"
+    ],
+    "cp19_scratch_root": "actual exact new project descendant of D:/PWGT, bound to existing candidate-specific isolation proof; do not generate fake proof",
+    "protected_paths": "existing B2b complete guard plus Saved/PWGv3Persistence; real protected-path coverage and DEC015 source/actual scope must be verified"
+  },
+  "nativeStart": "RIG-5 exclusive release and fresh census/budget; verify actual current source bytes including HUD and persistence reference preimages, compose CP18+CP19+CP22 (only native patch hunks, not entire older branch source), ordinary build in isolated scratch only. Use existing B2b proof/config/root/preprobe and exact candidate DLL pins; no stale approval reuse. Real native initial role observations both accepted and consumed, no failure or stale evidence, before ordinary physical F9. B2b never sends F9, its original binding guard forbids it. J3 active TX1/Cutover/ACK/NP5 and movement still require actual native trial.",
+  "limits": "No Unreal/build/live broker/input/saves/observation publication this turn. No D:/PWG, original, backup, Astra, other branches or Work/Codex. New native C++ not compiled, HUD/persistence reference source not proven present in original compiled candidate. No claim of runtime removal of cycle or full readiness."
+}

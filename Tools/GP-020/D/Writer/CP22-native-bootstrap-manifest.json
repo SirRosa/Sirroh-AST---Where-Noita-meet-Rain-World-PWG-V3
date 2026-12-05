@@ -1,0 +1,33 @@
+{
+  "code": "a64ee6fe578c4d813fec5b0cccdc8a456fea5f5f",
+  "parent": "7641c0b3ca6808b0c236600868d3342a7c9707c3",
+  "cp19": "95b8042d7a01aa6be0ec5f4e851b9f8a0b4a5601",
+  "patchSHA256": "f5fd32d3f35c7685bec7a7ba81fd01ae06e20e061ad910542695b3ba4ea27448",
+  "patchBlob": "6aa1571c197dfa6c3e81cc6ddce4b4facccd1ce4",
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "preSHA256": "a6285a2548f93f5ba36c33a7f1e1edc61dc349e652581125a3a4bd49b73010ba",
+      "postSHA256": "5289821634dd313ec0c573b132c9fa04c08e1cf34ddefe203b6750a32d2fd851",
+      "preBlob": "3b3298614384953717084f9e338d59a15bb438e2",
+      "postBlob": "881f7e397854230a6318b4d5dcc6517171242df5",
+      "provenance": "CP19 exact stage composition"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "preSHA256": "c2c2476b3604b54ea56319320de51bb653c2729efed8872ae9c7dbfccb2c245b",
+      "postSHA256": "fa4dee084a4f6510ed519bf8eea2d19bbcc66e9c8143fb6e32ab27268b9cd27c",
+      "preBlob": "21b968ab81d95ae64df0a8ae4940bcf2846b0415",
+      "postBlob": "06121299fce4c98e4044dea223823b1067d6b120",
+      "provenance": "CP19 exact stage composition"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelHUD.cpp": {
+      "preSHA256": "ebb76e531bfe3d842e8130c662a66dfcf8361df89bd5486b8098107b1ead922d",
+      "postSHA256": "b8c075979cb902e3925ba93e895bad06f9618d7d6a59fd5499253382a6a3883d",
+      "preBlob": "43f4f7f2a4a7b3dbbface21ad98e45c98df5ed80",
+      "postBlob": "e5c78d67d267c87b3d33629dd25e97b12e710773",
+      "provenance": "repository reference; verify actual current HUD source before build"
+    }
+  },
+  "status": "APPLY_REVERSE_PASS_SOURCE_ONLY",
+  "runtime": "NOT_RUN",
+  "note": "Stage-specific H03 trace, F7/reset lock and F9 activation preserved. Initial branch patch context failed; no code applied then. Rebased exact setup hunks on CP19 stage copies, no full older file replacement. HUD source is repository reference; validate actual current source before build. CP18, CP19 then CP22."
+}
