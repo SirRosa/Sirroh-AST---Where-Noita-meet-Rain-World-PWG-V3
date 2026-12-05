@@ -1,0 +1,36 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -7,6 +7,7 @@
+ #include "RigPolicy32.h"
+ #include "RigDesignedPlanar32.h"
+ #include "RigDesignedOwner32.h"
++#include <box2d/constants.h>
+ #include "Engine/World.h"
+ #include "GameFramework/Pawn.h"
+ #include "GameFramework/Controller.h"
+@@ -1683,6 +1684,24 @@
+         auto& X=Out.Shapes[I];X.body=I;X.shape=S.NativeIndex;X.sourceHandle=S.SourceMaterial.GetValue().PackedHandle;
+         X.center={float(B.CenterCm.X*.01),float(B.CenterCm.Y*.01)};X.count=S.CoreCm.Num();X.radius=float(S.RadiusCm*.01);
+         for(int32 K=0;K<X.count;++K)X.core[K]={float(S.CoreCm[K].X*.01),float(S.CoreCm[K].Y*.01)};
++        // Native b2CreateCapsuleShape rejects a core at/below LINEAR_SLOP.
++        // Authored SP profile: the midpoint disk is contained in the
++        // original swept segment; mass, inertia and joint frames unchanged.
++        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
++           FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPShortCapsule69"))&&X.count==2){
++            const float Slop=B2_LINEAR_SLOP;
++            const float L2=b2DistanceSquared(X.core[0],X.core[1]);
++            if(!FMath::IsFinite(Slop)||Slop<=0||b2_lengthUnitsPerMeter!=1.f||
++               !FMath::IsFinite(L2)||!FMath::IsFinite(X.radius)||X.radius<=0)return {};
++            if(L2<=Slop*Slop){
++                if(S.LeafType!=int32(Chaos::ImplicitObjectType::Capsule))return {};
++                const b2Vec2 Mid{.5f*(X.core[0].x+X.core[1].x),.5f*(X.core[0].y+X.core[1].y)};
++                if(!FMath::IsFinite(Mid.x)||!FMath::IsFinite(Mid.y))return {};
++                X.core={};X.core[0]=Mid;X.count=1;
++                UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SHORT_CAPSULE69 body=%d length_m=%.9g slop_m=%.9g units=%.9g radius_m=%.9g midpoint_x=%.9g midpoint_z=%.9g selected=circle parity=0"),
++                    I,FMath::Sqrt(L2),Slop,b2_lengthUnitsPerMeter,X.radius,Mid.x,Mid.y);
++            }
++        }
+         Selected+=int32(SelectHandLQuad49(true,B,S,X));
+         if((I==13||I==18||I==21)&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPHandRQuad67"))&&!SelectHandRQuad67(B,S,X))return {};
