@@ -1,0 +1,349 @@
+{
+  "runs": [
+    {
+      "run": "20261205-INT11-RESET-62fb6570",
+      "status": "FAIL_RUNTIME",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 23864,
+          "exit": 0,
+          "logSHA256": "72541edd2e3a28ce162429e29bdd753249484be2e622c807cfee6a1750f9a347",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 22652,
+          "exit": 0,
+          "logSHA256": "415a29e292c6ac512a5b3d6b2f6a6bc5c0fc046f431c3f633979e1491b4e3733",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "bytes": 10906,
+      "paceFirst": [
+        "[2026.12.05-16.51.47:877][793]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=0 bytes=512 total=10906 frame=6793 serialized_bits=4496 queued=-13332 buffered=0 packet_bound_bits=5232 reserve_bits=3072"
+      ],
+      "paceLast": [
+        "[2026.12.05-16.52.13:201][131]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=10896 bytes=10 total=10906 frame=7131 serialized_bits=488 queued=-4464 buffered=0 packet_bound_bits=1224 reserve_bits=3072"
+      ],
+      "paceSpan_s": 25.324,
+      "deny": [],
+      "hostTransfer": [
+        "[2026.12.05-16.51.47:877][793]LogTemp: Display: J3_SERVER_TRANSFER player=257 tx=1 serial=1 parts=1 bytes=9539 snapshot=1"
+      ],
+      "prewarm": [],
+      "clientFirstRigPrep": "[2026.12.05-16.51.43:550][191]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "joinMarkers": [
+        "[2026.12.05-16.51.27:199][  0]LogNet: Browse: 127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player"
+      ],
+      "startupFlushes": 199,
+      "startupAnimationLoads": 217,
+      "largestFrames": [
+        {
+          "frame": 194,
+          "span_ms": 1399.0,
+          "flushes": 199,
+          "animationLoads": 200
+        },
+        {
+          "frame": 192,
+          "span_ms": 44.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 222,
+          "span_ms": 44.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 223,
+          "span_ms": 31.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 195,
+          "span_ms": 11.0,
+          "flushes": 0,
+          "animationLoads": 0
+        }
+      ],
+      "clientNP131": [],
+      "clientProfile": {
+        "verbose": true,
+        "reduced": false
+      },
+      "hostLogHash": "72541edd2e3a28ce162429e29bdd753249484be2e622c807cfee6a1750f9a347",
+      "clientLogHash": "415a29e292c6ac512a5b3d6b2f6a6bc5c0fc046f431c3f633979e1491b4e3733"
+    },
+    {
+      "run": "20261205-INT11-RESET-948b1297",
+      "status": "FAIL_RUNTIME",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 21492,
+          "exit": 0,
+          "logSHA256": "6dd2d934af58fe9e098faf8467c8c0dcf43129be642fa65a49b3dc2c36facfc4",
+          "faults": [
+            "[2026.12.05-16.55.41:220][ 38]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+          ],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 29840,
+          "exit": 0,
+          "logSHA256": "040592331a36862101578c76aeb12b7290ec751a51c60ca53cf62b16764845a5",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "bytes": 10800,
+      "paceFirst": [
+        "[2026.12.05-16.55.11:197][662]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=0 bytes=512 total=10906 frame=6662 serialized_bits=4496 queued=-13332 buffered=0 packet_bound_bits=5232 reserve_bits=3072"
+      ],
+      "paceLast": [
+        "[2026.12.05-16.55.40:588][ 31]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=10768 bytes=32 total=10906 frame=7031 serialized_bits=664 queued=-4486 buffered=0 packet_bound_bits=1400 reserve_bits=3072"
+      ],
+      "paceSpan_s": 29.391,
+      "deny": [
+        "[2026.12.05-16.55.41:220][ 38]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+      ],
+      "hostTransfer": [
+        "[2026.12.05-16.55.11:197][662]LogTemp: Display: J3_SERVER_TRANSFER player=257 tx=1 serial=1 parts=1 bytes=9539 snapshot=1"
+      ],
+      "prewarm": [],
+      "clientFirstRigPrep": "[2026.12.05-16.55.06:585][188]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "joinMarkers": [
+        "[2026.12.05-16.54.51:211][  0]LogNet: Browse: 127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player"
+      ],
+      "startupFlushes": 199,
+      "startupAnimationLoads": 206,
+      "largestFrames": [
+        {
+          "frame": 191,
+          "span_ms": 1700.0,
+          "flushes": 199,
+          "animationLoads": 200
+        },
+        {
+          "frame": 229,
+          "span_ms": 61.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 189,
+          "span_ms": 43.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 230,
+          "span_ms": 18.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 228,
+          "span_ms": 15.0,
+          "flushes": 0,
+          "animationLoads": 0
+        }
+      ],
+      "clientNP131": [],
+      "clientProfile": {
+        "verbose": true,
+        "reduced": false
+      },
+      "hostLogHash": "6dd2d934af58fe9e098faf8467c8c0dcf43129be642fa65a49b3dc2c36facfc4",
+      "clientLogHash": "040592331a36862101578c76aeb12b7290ec751a51c60ca53cf62b16764845a5"
+    },
+    {
+      "run": "20261205-INT11-RESET-30e27f59",
+      "status": "RESET_MP_PASS_SCOPED",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 30436,
+          "exit": 0,
+          "logSHA256": "d676d1ea60f8486b774078c7db22d82440e91249c461abaf455fc51d867e27a1",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 26248,
+          "exit": 0,
+          "logSHA256": "0579971bddfe45bb4ca6fc99c1add98f0b0e57a45ebefb3f25e06ac96a1f31c4",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "bytes": 10906,
+      "paceFirst": [
+        "[2026.12.05-17.03.29:827][493]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=0 bytes=512 total=10906 frame=6493 serialized_bits=4496 queued=-13332 buffered=0 packet_bound_bits=5232 reserve_bits=3072"
+      ],
+      "paceLast": [
+        "[2026.12.05-17.03.53:960][844]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=10872 bytes=34 total=10906 frame=6844 serialized_bits=680 queued=-4490 buffered=0 packet_bound_bits=1416 reserve_bits=3072"
+      ],
+      "paceSpan_s": 24.133,
+      "deny": [],
+      "hostTransfer": [
+        "[2026.12.05-17.03.29:827][493]LogTemp: Display: J3_SERVER_TRANSFER player=257 tx=1 serial=1 parts=1 bytes=9539 snapshot=1",
+        "[2026.12.05-17.04.01:489][952]LogTemp: Display: J3_SERVER_TRANSFER player=257 tx=1 serial=1 parts=1 bytes=9539 snapshot=1"
+      ],
+      "prewarm": [],
+      "clientFirstRigPrep": "[2026.12.05-17.03.25:922][175]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "joinMarkers": [
+        "[2026.12.05-17.03.11:668][  0]LogNet: Browse: 127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player"
+      ],
+      "startupFlushes": 2,
+      "startupAnimationLoads": 0,
+      "largestFrames": [
+        {
+          "frame": 208,
+          "span_ms": 46.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 176,
+          "span_ms": 22.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 178,
+          "span_ms": 14.0,
+          "flushes": 1,
+          "animationLoads": 0
+        },
+        {
+          "frame": 209,
+          "span_ms": 13.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 210,
+          "span_ms": 8.0,
+          "flushes": 0,
+          "animationLoads": 0
+        }
+      ],
+      "clientNP131": [],
+      "clientProfile": {
+        "verbose": false,
+        "reduced": true
+      },
+      "hostLogHash": "d676d1ea60f8486b774078c7db22d82440e91249c461abaf455fc51d867e27a1",
+      "clientLogHash": "0579971bddfe45bb4ca6fc99c1add98f0b0e57a45ebefb3f25e06ac96a1f31c4"
+    },
+    {
+      "run": "20261205-INT12-STARTUP-e50475e7",
+      "status": "FAIL_RUNTIME",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 33288,
+          "exit": 0,
+          "logSHA256": "9004538871d8caba69fe4c352008800fe20ee9e3869a8b6c6c2edb433a235b1f",
+          "faults": [
+            "[2026.12.05-17.13.07:458][572]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+          ],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 24440,
+          "exit": 0,
+          "logSHA256": "371b5e863bfed7ad38ae53170a945c1eb631a9cd71f4b3fbe5614a75da2f523a",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "bytes": 10128,
+      "paceFirst": [
+        "[2026.12.05-17.12.37:447][214]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=0 bytes=512 total=10906 frame=7214 serialized_bits=4496 queued=-13332 buffered=0 packet_bound_bits=5232 reserve_bits=3072"
+      ],
+      "paceLast": [
+        "[2026.12.05-17.13.07:354][571]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=10096 bytes=32 total=10906 frame=7571 serialized_bits=664 queued=-4502 buffered=0 packet_bound_bits=1400 reserve_bits=3072"
+      ],
+      "paceSpan_s": 29.907,
+      "deny": [
+        "[2026.12.05-17.13.07:458][572]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+      ],
+      "hostTransfer": [
+        "[2026.12.05-17.12.37:447][214]LogTemp: Display: J3_SERVER_TRANSFER player=257 tx=1 serial=1 parts=1 bytes=9539 snapshot=1"
+      ],
+      "prewarm": [
+        "[2026.12.05-17.12.11:975][  0]LogTemp: Display: PWGv3_COMBAT_PREWARM_BEGIN pre_network=1",
+        "[2026.12.05-17.12.16:006][  0]LogTemp: Display: PWGv3_COMBAT_PREWARM_END pre_network=1 paths=344 loaded=344 missing=0 ms=4031.159"
+      ],
+      "clientFirstRigPrep": "[2026.12.05-17.12.32:987][200]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "joinMarkers": [
+        "[2026.12.05-17.12.16:683][  0]LogNet: Browse: 127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player"
+      ],
+      "startupFlushes": 0,
+      "startupAnimationLoads": 0,
+      "largestFrames": [
+        {
+          "frame": 201,
+          "span_ms": 36.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 356,
+          "span_ms": 20.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 355,
+          "span_ms": 19.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 354,
+          "span_ms": 16.0,
+          "flushes": 0,
+          "animationLoads": 0
+        },
+        {
+          "frame": 200,
+          "span_ms": 9.0,
+          "flushes": 0,
+          "animationLoads": 0
+        }
+      ],
+      "clientNP131": [],
+      "clientProfile": {
+        "verbose": true,
+        "reduced": true
+      },
+      "hostLogHash": "9004538871d8caba69fe4c352008800fe20ee9e3869a8b6c6c2edb433a235b1f",
+      "clientLogHash": "371b5e863bfed7ad38ae53170a945c1eb631a9cd71f4b3fbe5614a75da2f523a"
+    }
+  ],
+  "scope": "Same 3s observed client rig-prep window, not exclusive profiler duration. Compare INT11 verbose failure and INT12 verbose reduced render; R4 nonverbose is not equivalent measurement. No proof preload changes gameplay or causes TX1 deadline."
+}
