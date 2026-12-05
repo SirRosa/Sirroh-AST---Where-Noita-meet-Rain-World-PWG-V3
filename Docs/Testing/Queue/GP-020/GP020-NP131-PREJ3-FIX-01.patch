@@ -63,9 +63,9 @@
 +    int32 Seen = 0;
 +    for (TActorIterator<APawn> It(World); It; ++It)
 +    {
-+        APawn* Pawn = *It;
-+        if (!IsValid(Pawn) || Pawn->IsActorBeingDestroyed()) continue;
-+        auto* L = Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
++        APawn* ObservedPawn = *It;
++        if (!IsValid(ObservedPawn) || ObservedPawn->IsActorBeingDestroyed()) continue;
++        auto* L = ObservedPawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
 +        if (!L) continue;
 +        if (++Seen > 4)
 +        {
@@ -77,18 +77,18 @@
 +        const auto* Prop = FindFProperty<FStructProperty>(UNetworkPredictionComponent::StaticClass(), TEXT("NetworkPredictionProxy"));
 +        auto* Proxy = Prop && Prop->Struct == FNetworkPredictionProxy::StaticStruct()
 +            ? Prop->ContainerPtrToValuePtr<FNetworkPredictionProxy>(L) : nullptr;
-+        const auto* PS = Pawn->GetPlayerState<APWGv3SandboxPlayerState>();
++        const auto* PS = ObservedPawn->GetPlayerState<APWGv3SandboxPlayerState>();
 +        const int32 ID = Proxy ? int32(Proxy->GetID()) : INDEX_NONE;
 +        const int32 TraceID = Proxy ? Proxy->GetID().GetTraceID() : INDEX_NONE;
 +        const int32 CachedRole = Proxy ? int32(Proxy->GetCachedNetRole()) : INDEX_NONE;
 +        const int32 View = L->GetCurrentSimFrame();
 +        UE_LOG(LogPWGv3Sandbox, Display, TEXT("NP131_PREJ3_INSTANCE phase=%s engine=%llu pawn=%s uid=%u np_id=%d trace_id=%d actor_role=%d proxy_role=%d proxy_connection=%d local=%d owned=%d candidate=%d player=%d pawn_epoch=%d liaison=%u view=%d"),
-+            Phase, GFrameCounter, *GetNameSafe(Pawn), Pawn->GetUniqueID(), ID, TraceID,
-+            int32(Pawn->GetLocalRole()), CachedRole, Proxy ? int32(Proxy->GetCachedHasNetConnection()) : INDEX_NONE,
-+            int32(Pawn->IsLocallyControlled()), int32(Pawn->GetController() == this), int32(Pawn == Candidate),
++            Phase, GFrameCounter, *GetNameSafe(ObservedPawn), ObservedPawn->GetUniqueID(), ID, TraceID,
++            int32(ObservedPawn->GetLocalRole()), CachedRole, Proxy ? int32(Proxy->GetCachedHasNetConnection()) : INDEX_NONE,
++            int32(ObservedPawn->IsLocallyControlled()), int32(ObservedPawn->GetController() == this), int32(ObservedPawn == Candidate),
 +            PS ? PS->GetPlayerId() : INDEX_NONE, PS ? PS->PawnEpoch : INDEX_NONE, L->GetUniqueID(), View);
 +        TRACE_BOOKMARK(TEXT("NP131_PREJ3_INSTANCE phase=%s engine=%llu uid=%u trace_id=%d np_id=%d actor_role=%d proxy_role=%d view=%d"),
-+            Phase, GFrameCounter, Pawn->GetUniqueID(), TraceID, ID, int32(Pawn->GetLocalRole()), CachedRole, View);
++            Phase, GFrameCounter, ObservedPawn->GetUniqueID(), TraceID, ID, int32(ObservedPawn->GetLocalRole()), CachedRole, View);
 +    }
 +}
 +
