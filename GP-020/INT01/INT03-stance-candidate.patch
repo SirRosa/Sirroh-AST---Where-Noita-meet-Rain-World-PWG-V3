@@ -1,0 +1,219 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
+index ce30f28..6c2ccc7 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/World32.h
+@@ -32,7 +32,7 @@ struct Event{
+ };
+ struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;};
+ struct Command{
+-    enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle} type=Drive;Key key{};
++    enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle,ResizePawnCapsule} type=Drive;Key key{};
+     float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;
+ };
+ struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
+@@ -141,6 +141,34 @@ class World{
+         }else{b2DestroyJoint(copy.joint);std::erase_if(records,[&](const Record& x){return x.key==k;});}
+         ++revision;rebind();return true;
+     }
++    // Authority-observed stance, replayed as one frame command. Keep the
++    // same independent pawn, stable key, feet and mass; no arbitrary shape.
++    bool validStance(const Command& c)const{
++        if(!detachedPawnForRetirement(c.key)||!finite(c.half)||!std::isfinite(c.value)||
++           c.half.x<1||c.half.z-c.half.x<1||c.value-c.half.x<1||c.value>1000||
++           std::abs(c.half.z-c.value)<.01f)return false;
++        const auto* rec=find(c.key);
++        const auto cap=b2Shape_GetCapsule(rec->shape);
++        const float radius=cap.radius*100.f;
++        const float half=(cap.radius+.5f*b2Length(b2Sub(cap.center2,cap.center1)))*100.f;
++        return std::abs(radius-c.half.x)<.01f&&std::abs(half-c.half.z)<.01f&&
++            b2Body_IsEnabled(rec->body)&&b2Body_GetMass(rec->body)>0&&revision<std::numeric_limits<uint64_t>::max();
++    }
++    bool resizeStance(const Command& c){
++        if(!validStance(c))return false;
++        auto* rec=find(c.key);
++        const float mass=b2Body_GetMass(rec->body);
++        const auto oldPos=b2Body_GetPosition(rec->body);
++        const auto vel=b2Body_GetLinearVelocity(rec->body);
++        const float r=c.half.x*.01f,h=(c.value-c.half.x)*.01f;
++        const b2Capsule cap{{0,-h},{0,h},r};
++        b2Shape_SetCapsule(rec->shape,&cap);
++        b2Shape_SetDensity(rec->shape,mass/(4*r*h+3.14159265358979323846f*r*r),true);
++        b2Body_SetTransform(rec->body,{oldPos.x,oldPos.y+(c.value-c.half.z)*.01f},b2MakeRot(0));
++        b2Body_SetLinearVelocity(rec->body,vel);
++        ++revision;
++        return bindingValid(c.key)&&std::abs(b2Body_GetMass(rec->body)-mass)<.01f;
++    }
+     struct Support{Key key{};b2BodyId body=b2_nullBodyId;b2Vec2 point{},normal{};float impulse=0;};
+     Support support(b2BodyId pawn)const{
+         int count=b2Body_GetContactCapacity(pawn);std::vector<b2ContactData> cs(count);
+@@ -332,10 +360,11 @@ public:
+     bool step(uint64_t next,const std::vector<Command>& commands,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool cold=false){
+         if(cold&&frame!=0)return false;
+         if(poisoned||next!=frame+1||commands.size()>64)return false;
+-        uint64_t h=high;size_t num=records.size();std::vector<Key> drove,jumped,removed;
++        uint64_t h=high;size_t num=records.size();std::vector<Key> drove,jumped,removed,resized;
+         for(auto& c:commands){
+             if(c.type==Command::Drive){if(std::find(drove.begin(),drove.end(),c.key)!=drove.end()||!intentFor(c.key)||!valid(c.key)||!std::isfinite(c.value)||std::abs(c.value)>1000)return false;drove.push_back(c.key);}
+             else if(c.type==Command::Jump){if(std::find(jumped.begin(),jumped.end(),c.key)!=jumped.end()||!intentFor(c.key)||!std::isfinite(c.value)||c.value<0||c.value>700)return false;jumped.push_back(c.key);}
++            else if(c.type==Command::ResizePawnCapsule){if(std::find(resized.begin(),resized.end(),c.key)!=resized.end()||!validStance(c))return false;resized.push_back(c.key);}
+             else if(c.type==Command::Remove){if(!valid(c.key)||intentFor(c.key)||std::find(removed.begin(),removed.end(),c.key)!=removed.end())return false;
+                 // reject removing a joint and its endpoint in one batch; avoid partial application
+                 auto* rr=find(c.key);for(auto q:removed){auto* qr=find(q);if(rr->a==q||rr->b==q||qr->a==c.key||qr->b==c.key)return false;}removed.push_back(c.key);}
+@@ -344,7 +373,7 @@ public:
+             else return false;
+         }
+         for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;}
+-        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
++        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+         if(!cold)for(auto& i:intents){jump(i);i.jumpHeld=i.jumpCm>0;}
+         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
+         for(int i=0;i<refresh;++i){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+index 72d197a..fca10cb 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+@@ -53,7 +53,7 @@ class Session{
+         if(f.epoch!=epoch||f.inputs.size()!=players.size()||f.mutations.size()>48)return false;
+         for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return false;}
+         for(const auto& in:f.inputs)if(dormantAt(in.pawn,f.tick)&&in!=Input{in.pawn,0,0,false})return false;
+-        return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox||c.type==Command::DynamicCircle;});
++        return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox||c.type==Command::DynamicCircle||c.type==Command::ResizePawnCapsule;});
+     }
+     bool apply(const Frame& f,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
+         if(f.revision!=world.rev())return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
+index cd12026..2a4c34a 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Coordinator32.h
+@@ -137,10 +137,20 @@ public:
+                  std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr){
+         return advanceFrame(native,lifecycleEvents,samples,probes,nullptr);
+     }
++    // Ordinary capsule stance only; structural owners retain their own paths.
++    bool advanceWithStance(int64_t native,std::vector<Event>& lifecycleEvents,
++                           const std::vector<Command>& stance,std::vector<DriveSample>* samples,
++                           std::vector<PairSample>* probes){
++        if(!topologyStable()||nativeOwnerClaimed||peerOwnerClaimed_||jointRuntimeClaimed_||
++           !std::all_of(stance.begin(),stance.end(),[&](const auto& c){
++               return c.type==Command::ResizePawnCapsule&&member(c.key);
++           }))return false;
++        return advanceFrame(native,lifecycleEvents,samples,probes,nullptr,&stance);
++    }
+ private:
+     bool advanceFrame(int64_t native,std::vector<Event>& lifecycleEvents,
+                       std::vector<DriveSample>* samples,std::vector<PairSample>* probes,
+-                      const p3::RigBoundary* owner){
++                      const p3::RigBoundary* owner,const std::vector<Command>* stance=nullptr){
+         if(!healthy()||!session.permitsFrame(owner)||native!=nextNative()||
+            (structuralOccupied()&&!departures.empty()&&!attachedDeparture_))return false;
+         if(attachedDeparture_&&(departures.size()!=1||departures.front()!=attachedDeparture_->remote))return false;
+@@ -155,6 +165,7 @@ private:
+             departures.clear();attachedDeparture_.reset();
+         }
+         Frame f{epoch,session.tick()+1,session.rev()};
++        if(stance)f.mutations=*stance;
+         std::vector<UsedInput> nextUsed;
+         const auto it=inbox.find(native);
+         for(auto k:session.members()){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 28ff406..8b5d859 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2233,7 +2233,12 @@ struct FPWGv3DynamicWorld {
+         auto* Slot=Pawns.FindByPredicate([&](const FPawn32& V){return V.Pawn.Get()==Pn;});
+         if(!Slot||!C||!S||!Clock||!Clock->healthy()||!Pn||!Pn->HasAuthority()||Params.TimeStep.bIsResimulating||F<0||int64_t(F)+1!=Clock->nextNative()||Session->tick()==0)return Reject(TEXT("context_or_native_clock"));
+         const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+-        if(!PS||Slot->PlayerState.Get()!=PS||Slot->PawnEpoch!=PS->PawnEpoch||!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f))return Reject(TEXT("owner_identity_or_shape"));
++        if(!PS||Slot->PlayerState.Get()!=PS||Slot->PawnEpoch!=PS->PawnEpoch)return Reject(TEXT("owner_identity"));
++        if(!FMath::IsNearlyEqual(Slot->HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(Slot->HZ,C->GetScaledCapsuleHalfHeight(),.01f)){
++            UE_LOG(LogGP020C,Error,TEXT("GP020D32_STANCE_UNALIGNED slot_radius=%.3f slot_half=%.3f native_radius=%.3f native_half=%.3f"),
++                Slot->HX,Slot->HZ,C->GetScaledCapsuleRadius(),C->GetScaledCapsuleHalfHeight());
++            return Reject(TEXT("owner_identity_or_shape"));
++        }
+         if(bJ3&&!J3NativeMatches(*Slot))return Reject(TEXT("native_owner_incarnation"));
+         const bool bJoining=bAttached&&J3Members&&J3Members->phase()==d32::terrain::j3::MembershipPhase::Joining;
+         if(bJoining){
+@@ -3068,6 +3073,13 @@ struct FPWGv3DynamicWorld {
+         for(auto Key:K){auto P=Vector32(Solver->pose(Key).p);P.Y=-70;DrawDebugPoint(W,P,6,FColor::Green,false,.05f);}
+     }
+     // Called by the independent authority-only NP model, before any Mover
++    // Exact original AST standing/crouching geometry, not an arbitrary
++    // collision relaxation. The portable stance command owns the solver edit.
++    static bool IsNativeStancePair(float Radius,float OldHalf,float NewHalf){
++        return FMath::IsNearlyEqual(Radius,30.f,.01f)&&
++            ((FMath::IsNearlyEqual(OldHalf,86.f,.01f)&&FMath::IsNearlyEqual(NewHalf,60.f,.01f))||
++             (FMath::IsNearlyEqual(OldHalf,60.f,.01f)&&FMath::IsNearlyEqual(NewHalf,86.f,.01f)));
++    }
+     // model at the same fixed output frame. Actor Tick never advances physics.
+     bool StepDomain(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         // A prepared pair is not an armed continuation of the native clock.
+@@ -3120,6 +3132,7 @@ struct FPWGv3DynamicWorld {
+             if(Result==d32::terrain::j3::JoinResult::Poisoned)return false;
+         }
+         const uint64_t Next=Session->tick()+1;
++        std::vector<d32::Command> StanceChanges;
+         for(auto& V:Pawns){
+             if(std::find(PendingRetire.begin(),PendingRetire.end(),V.Key)!=PendingRetire.end())continue;
+             auto* Pn=V.Pawn.Get();auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;
+@@ -3128,6 +3141,22 @@ struct FPWGv3DynamicWorld {
+             if(bJ3&&!J3NativeMatches(V))return false;
+             const auto Mode=M->GetMovementModeName();
+             if(Mode!=TEXT("Walking")&&Mode!=TEXT("Falling")&&Mode!=TEXT("Sliding"))return false; // explicit ownership gate; no dual solver
++            if(!Joint&&!bNativeRequested&&!Clock->structuralOccupied()&&PendingRetire.empty()){
++                const auto* C=Cast<UCapsuleComponent>(M->GetUpdatedComponent());
++                if(!C||!FMath::IsNearlyEqual(V.HX,C->GetScaledCapsuleRadius(),.01f))return false;
++                const float NewHalf=C->GetScaledCapsuleHalfHeight();
++                if(!FMath::IsNearlyEqual(V.HZ,NewHalf,.01f)){
++                    const auto* Native=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++                    const auto Old=Solver->pose(V.Key);
++                    const auto Expected=Vector32(Old.p)+FVector(0,0,NewHalf-V.HZ);
++                    if(!IsNativeStancePair(V.HX,V.HZ,NewHalf)||!Native||C->IsSimulatingPhysics()||
++                       !Native->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)||
++                       !C->GetComponentLocation().Equals(Expected,.2)||
++                       !Solver->bindingValid(V.Key))return false;
++                    d32::Command Change{d32::Command::ResizePawnCapsule,V.Key};
++                    Change.value=NewHalf;Change.half={V.HX,V.HZ};StanceChanges.push_back(Change);
++                }
++            }
+         }
+         // Part B lease preflight has no state writes and cannot consume
+         // the independent CP55 part A diagnostic attempt.
+@@ -3179,7 +3208,18 @@ struct FPWGv3DynamicWorld {
+             if(!Step.stepped||!Joint->healthy())return false;
+             auto Active=Joint->bundle();if(!Active)return false;
+             Terrain=Active->keys;bJointChanged=Step.committed;
+-        }else if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
++        }else if(StanceChanges.empty()){
++            if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
++        }else{
++            if(!Clock->advanceWithStance(NativeFrame,MembershipEvents,StanceChanges,&DriveSamples,&PairSamples))return false;
++            for(const auto& Change:StanceChanges){
++                auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key==Change.key;});
++                if(!V)return false;
++                UE_LOG(LogGP020C,Display,TEXT("GP020D32_STANCE_APPLIED pawn=%s old=%.3f new=%.3f frame=%llu revision=%llu"),
++                    *GetNameSafe(V->Pawn.Get()),V->HZ,Change.value,(unsigned long long)Session->tick(),(unsigned long long)Session->rev());
++                V->HZ=Change.value;
++            }
++        }
+         const bool bJ3Retiring=bJ3&&!PendingRetire.empty();
+         if(bJ3Retiring&&(!J3Members||!J3Members->finish(*Clock,*Joint)))return false;
+         if(!PendingRetire.empty()){
+@@ -3387,7 +3427,17 @@ EPWGv3D32PredictResult PredictPersistent32(d32::PredictionDomain& Domain,UMoverC
+             if(K.id!=Id+uint64_t(I)+1||B.Kind!=(I==3?1:0))return Result::Rejected;
+         }else if(B.Kind!=2)return Result::Rejected;
+         if(Local){
+-            if(!FMath::IsNearlyEqual(B.HX,C->GetScaledCapsuleRadius(),.01f)||!FMath::IsNearlyEqual(B.HZ,C->GetScaledCapsuleHalfHeight(),.01f))return Result::Rejected;
++            if(!FMath::IsNearlyEqual(B.HX,C->GetScaledCapsuleRadius(),.01f))return Result::Rejected;
++            if(!FMath::IsNearlyEqual(B.HZ,C->GetScaledCapsuleHalfHeight(),.01f)){
++                const float NewHalf=C->GetScaledCapsuleHalfHeight();
++                // Wait for the real authority revision for the known AST
++                // stance change. Never reinterpret the old solver geometry.
++                if(FMath::IsNearlyEqual(B.HX,30.f,.01f)&&
++                   ((FMath::IsNearlyEqual(B.HZ,86.f,.01f)&&FMath::IsNearlyEqual(NewHalf,60.f,.01f))||
++                    (FMath::IsNearlyEqual(B.HZ,60.f,.01f)&&FMath::IsNearlyEqual(NewHalf,86.f,.01f))))
++                    return Result::AwaitAuthority;
++                return Result::Rejected;
++            }
+             if(!B.Position.Equals(Pos,.1)||!B.Velocity.Equals(Vel,.1))return Result::AwaitAuthority;
+         }
+         d32::PredictionBody Body{K,static_cast<d32::PredictionBody::Kind>(B.Kind),B.HX,B.HZ,B.Mass,{Plane32(B.Position),Plane32(B.Velocity),B.Angle,B.Omega}};
