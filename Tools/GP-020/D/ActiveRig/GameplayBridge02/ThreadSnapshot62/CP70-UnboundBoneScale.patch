@@ -1,0 +1,62 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -346,29 +346,38 @@
+             if(auto* V=View.Get())V->DestroyComponent();
+             View.Reset();
+         }
++        static bool FinitePose(const FTransform& T){
++            return !T.ContainsNaN()&&T.IsRotationNormalized();
++        }
+         static bool Valid(const FTransform& T){
+-            return !T.ContainsNaN()&&T.IsRotationNormalized()&&T.GetScale3D().GetMin()>0;
++            return FinitePose(T)&&T.GetScale3D().GetAbs().GetMin()>UE_SMALL_NUMBER;
+         }
+         bool Capture(USkeletalMeshComponent& S,const PWGv3RigPrepare02::FPrepared& P){
+             auto* A=S.GetSkeletalMeshAsset();
+-            if(!A||!S.IsRegistered()||!S.GetVisibleFlag()||!S.IsVisible()||P.Bodies.Num()!=23)return false;
++            auto Fail=[&](const TCHAR* Why,int32 I=INDEX_NONE){
++                UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP70_CAPTURE gap=%s index=%d source_registered=%d source_visible=%d visible_flag=%d bones=%d bodies=%d"),
++                    Why,I,int32(S.IsRegistered()),int32(S.IsVisible()),int32(S.GetVisibleFlag()),Local.Num(),P.Bodies.Num());return false;};
++            if(!A||!S.IsRegistered()||!S.GetVisibleFlag()||!S.IsVisible()||P.Bodies.Num()!=23)return Fail(TEXT("SOURCE"));
+             Source=&S;Asset=A;Local=S.GetBoneSpaceTransforms();
+             const auto& Ref=A->GetRefSkeleton();
+-            if(Local.Num()!=Ref.GetNum()||Local.IsEmpty()||!Valid(S.GetComponentTransform()))return false;
++            if(Local.Num()!=Ref.GetNum()||Local.IsEmpty()||!Valid(S.GetComponentTransform()))return Fail(TEXT("LOCAL_COUNT_OR_COMPONENT"),Ref.GetNum());
+             TArray<FTransform> CS;CS.SetNum(Local.Num());Slot.Init(INDEX_NONE,Local.Num());
+             for(int32 I=0;I<Local.Num();++I){
+                 const int32 Parent=Ref.GetParentIndex(I);
+-                if(!Valid(Local[I])||(I==0?Parent!=INDEX_NONE:Parent<0||Parent>=I))return false;
++                if(!FinitePose(Local[I])||(I==0?Parent!=INDEX_NONE:Parent<0||Parent>=I))return Fail(TEXT("LOCAL_POSE_OR_PARENT"),I);
+                 CS[I]=Parent==INDEX_NONE?Local[I]:Local[I]*CS[Parent];
++                if(!FinitePose(CS[I]))return Fail(TEXT("COMPONENT_POSE"),I);
+             }
+             Bones.fill(INDEX_NONE);
+             for(const auto& B:P.Bodies){
+                 const int32 I=B.AssetIndex,J=Ref.FindBoneIndex(B.Bone);
+                 if(I<0||I>=23||J<0||J>=Local.Num()||Bones[I]!=INDEX_NONE||Slot[J]!=INDEX_NONE||
+-                   !Valid(B.MassWorld))return false;
++                   !Valid(B.MassWorld))return Fail(TEXT("BODY_BINDING"),I);
++                const int32 Parent=Ref.GetParentIndex(J);
++                if(!Valid(CS[J])||(Parent!=INDEX_NONE&&!Valid(CS[Parent])))return Fail(TEXT("MAPPED_SCALE"),I);
+                 const FTransform W=CS[J]*S.GetComponentTransform();
+                 Relative[I]=W.GetRelativeTransform(FTransform(FQuat::Identity,B.MassWorld.GetTranslation()));
+-                if(!Valid(Relative[I]))return false;
++                if(!Valid(Relative[I]))return Fail(TEXT("BODY_OFFSET"),I);
+                 Bones[I]=J;Slot[J]=I;Depth[I]=B.MassWorld.GetTranslation().Y;
+             }
+             return std::all_of(Bones.begin(),Bones.end(),[](int32 I){return I>=0;});
+@@ -408,11 +417,12 @@
+             for(int32 I=0;I<Local.Num();++I){
+                 const int32 Parent=Ref.GetParentIndex(I),Body=Slot[I];
+                 if(Body!=INDEX_NONE){
++                    if(Parent!=INDEX_NONE&&!Valid(CS[Parent]))return false;
+                     const auto Target=Expected[Body].GetRelativeTransform(CT);
+                     Next[I]=Parent==INDEX_NONE?Target:Target.GetRelativeTransform(CS[Parent]);
+                 }
+                 CS[I]=Parent==INDEX_NONE?Next[I]:Next[I]*CS[Parent];
+-                if(!Valid(Next[I])||!Valid(CS[I]))return false;
++                if(!FinitePose(Next[I])||!FinitePose(CS[I])||(Body!=INDEX_NONE&&!Valid(CS[I])))return false;
+             }
+             V->BoneSpaceTransforms=MoveTemp(Next);V->RefreshBoneTransforms(nullptr);
+             double Error=0;int32 Count=0;
