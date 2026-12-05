@@ -1,0 +1,41 @@
+{
+  "task": "GP020-CP18-NATIVE-NEXT-01",
+  "status": "CP19_NATIVE_CONSUMER_IMPLEMENTED_OFFLINE_PASS_NATIVE_NOT_RUN",
+  "code": "95b8042d7a01aa6be0ec5f4e851b9f8a0b4a5601",
+  "base": "11d34b686db4e9bb3fdb9d75d3f5ef2dd2da3275",
+  "patch": {
+    "path": "Tools/GP-020/D/Writer/CP19-role-admission.patch",
+    "sha256": "6d2ad872b9647ebefac36e3f2e463f5051c2e9c09c1f4f6cf80e463aef5b3857",
+    "blob": "e44275880fd28ac21216778412817e1e996fdfd9",
+    "bytes": 17935,
+    "manifestBlob": "07d72b399020f47e420bf3d15de2d6dc21ef96ad",
+    "verification": "actual git apply --check, apply, all six SHA256 postimages, reverse --check, reverse, all six preimages; CP18 stage composition and exact retained header pins. Native persistence adapter preimages still reference-source, not old compiled binary provenance. Do not copy full older branch GameMode over current common stage."
+  },
+  "implementation": {
+    "mode": "PWGv3D2RoleEvidence (existing CP18 opt-in) + existing PWGv3D2WriterPilot; no automatic enable",
+    "host": "Actual normal PanelService::Save result, lifecycle completion, committed snapshot readback, in-memory one-use witness matched to current operator, run/build context, session, world, pawn/ready epoch and exact snapshot path; re-read actual bytes at consumption; max 120s local monotonic age.",
+    "client": "Existing remote save denial only, before storage; exact server-authored owner-only replicated receipt binds actual connection/world/session/pawn/ready epoch and operation; local observation bounded to 120s from first seen, consumed once; independently qualified observer must also establish actual server event freshness and role linkage. Existing denial remains one-shot for initial fixture; no new RPC or automatic re-probe/reset scope.",
+    "independent": "Existing private writer-observation file contract remains, v2 scope D2_role_writers_observed only in explicit opt-in; original PID/role/run/nonce/commit/build/connection/epoch/path validation and one-use file consumption retained. New fields role_evidence_kind (host_save or client_denied), role_operation_id, world_id, session_id; actual independent verification of legacy suppression, scope, protected files and role observations mandatory. No producer of this file added. No v1 downgrade in opt-in; direct RecordWriterObservation calls refuse in opt-in outside successful poll. No F9/J1/J3 or storage/operator authorization changes."
+  },
+  "tests": {
+    "workflow": 47494096389,
+    "job": 145593168976,
+    "result": "41/41 PASS",
+    "testBlob": "5c6bf48d66b5258b0f5d40fb7d298f3f3a769482",
+    "scope": "Actual portable Store and file inventory/denial + key binding and expiry helper; UE integration and native replay handling source-only, not exercised."
+  },
+  "normalSupportedEntry": {
+    "host": "PWGv3SandboxPanelHUD.cpp blob 43f4f7f2a4a7b3dbbface21ad98e45c98df5ed80 lines127–142, local authority Save -> existing Service::Save; no new save invocation.",
+    "missing": "FPWGv3D2Runtime.cpp blob 614c8afa76bd2c572beb79fb3dd2fb7613d90b3f lines392–452: receiver explicitly requires independent authenticated principal, protected DACL and actual connection binding. A currently qualified producer/broker was not established. No old refused runner reconstruction or synthetic identity. Need one permitted existing broker/provider proving real current principals for both connections, with ordinary supported persistent initialization/fixture; independently qualified supervisor observation v2. No inference from loopback or flags."
+  },
+  "startCondition": "Qualified genuine broker and independent witness available for isolated host/client, verify exact current native source preimages and CP18+CP19 patches, RIG-5 released/not using slot, fresh process census and §28 budget; one normal isolated build then MP on L_PWGv3_Sandbox, startup limit 500s, normal supported host save and existing actual remote denial, both v2 observations accepted before F9, original J3 gates and rollback. Do not launch merely because census was zero.",
+  "slot": {
+    "censusTime": "2026-12-05T08:20:26+01:00",
+    "processes": 0,
+    "rigHead": "773ad99dcb9f480b7e8d04b5da3a0fa5a45d48cc",
+    "owner": "RIG-5 CP60 assigned by user; no confirmed release",
+    "nativeBuild": "NOT_RUN",
+    "nativeMP": "NOT_RUN"
+  },
+  "limits": "No change to D:/PWG, original, backup, Astra or other branches; no large copies or runtime launch. Source scratch only. CP19 is concrete integration adapter, not broker, full J3 acceptance, or claim of current compiled candidate."
+}
