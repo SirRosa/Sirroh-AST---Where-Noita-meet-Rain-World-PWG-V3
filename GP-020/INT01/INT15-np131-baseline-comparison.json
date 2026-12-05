@@ -1,0 +1,105 @@
+[
+  {
+    "run": "20261205-INT14-TERRAIN-e3b2b0d1",
+    "simulationId": 4,
+    "clientTraceId": 5,
+    "hostTraceId": 4,
+    "clientFrames": [
+      3855,
+      4347
+    ],
+    "gap": 492,
+    "clientEngineFrames": [
+      261,
+      717
+    ],
+    "packetBounds": [
+      13176,
+      14008
+    ],
+    "hostPacketCount": 833,
+    "clientPacketCount": 833,
+    "matchedPackets": 833,
+    "missingAtClient": 0,
+    "hostSimulatedPropertyPackets": [
+      14007
+    ],
+    "hostClientJ3PartPackets": [
+      13177,
+      13196,
+      13214,
+      13232,
+      13250,
+      13268,
+      13286,
+      13304,
+      13322,
+      13340,
+      13358,
+      13376,
+      13394,
+      13412,
+      13430,
+      13448,
+      13466,
+      13484,
+      13502,
+      13520,
+      13538,
+      13556,
+      13574,
+      13592,
+      13610
+    ],
+    "hostPacketBits": 3294693,
+    "hostNativeTickCountInGap": 493,
+    "hostNativeTickRange": [
+      3855,
+      4347
+    ],
+    "traceHashes": {
+      "host": "c9e4d0040c45401fed57660631c27983621085528aa27e7460e8655af9b3d120",
+      "client": "e1ebc3026a54fe4f13dbe77910f8a12d3d3b61255ec9117021608bc34c696003"
+    },
+    "caveat": "Named packet properties may be shared by objects; same NP SimulationID is independently mapped across host/client. PacketContent scopes/seq are actual trace events; no claim exact wire debt without queue instrumentation."
+  },
+  {
+    "run": "20261205-INT11-RESET-30e27f59",
+    "simulationId": 4,
+    "clientTraceId": 5,
+    "hostTraceId": 4,
+    "clientFrames": [
+      3777,
+      3801
+    ],
+    "gap": 24,
+    "clientEngineFrames": [
+      249,
+      278
+    ],
+    "packetBounds": [
+      1674,
+      1675
+    ],
+    "hostPacketCount": 2,
+    "clientPacketCount": 2,
+    "matchedPackets": 2,
+    "missingAtClient": 0,
+    "hostSimulatedPropertyPackets": [
+      1674,
+      1675
+    ],
+    "hostClientJ3PartPackets": [],
+    "hostPacketBits": 8562,
+    "hostNativeTickCountInGap": 25,
+    "hostNativeTickRange": [
+      3777,
+      3801
+    ],
+    "traceHashes": {
+      "host": "37b7239230b3d526393e1c1191edec7f3f592db67d68a95c200e97bfd70beb66",
+      "client": "8472b66c615047c6c5a42b32e946ce610bc8e90d5f3026a2dcc925b968f65c08"
+    },
+    "caveat": "Named packet properties may be shared by objects; same NP SimulationID is independently mapped across host/client. PacketContent scopes/seq are actual trace events; no claim exact wire debt without queue instrumentation."
+  }
+]
