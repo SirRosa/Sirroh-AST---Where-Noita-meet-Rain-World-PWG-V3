@@ -1,0 +1,12 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -1404,7 +1404,7 @@
+             if(!J||J->JointName!=FName(Expected.Name)||J->ConstraintBone1!=FName(Expected.Child)||J->ConstraintBone2!=FName(Expected.Parent)||
+                !BA||!BB||BA->WeldParent||BB->WeldParent||!BA->GetPhysicsActor()||!BB->GetPhysicsActor()||
+                !J->ConstraintHandle.IsValid()||!J->ConstraintHandle.Constraint->IsType(Chaos::EConstraintType::JointConstraintType)){Valid=false;return;}
+-            const auto* N=static_cast<const Chaos::FJointConstraint*>(J->ConstraintHandle.Constraint);
++            auto* N=static_cast<Chaos::FJointConstraint*>(J->ConstraintHandle.Constraint);
+             const auto* P=N->GetProxy();const auto HA=BA->GetPhysicsActor(),HB=BB->GetPhysicsActor();
+             if(!P||P->GetMarkedDeleted()||P->GetSyncTimestamp().Get()!=K.Joint.Get()||
+                HA->GetMarkedDeleted()||HB->GetMarkedDeleted()||HA->GetSyncTimestamp().Get()!=K.A.Get()||
