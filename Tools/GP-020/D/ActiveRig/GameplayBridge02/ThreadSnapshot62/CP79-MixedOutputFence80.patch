@@ -1,0 +1,42 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -254,6 +254,9 @@
+         // Read-only actual native receipt. It is not a release permit.
+         const TCHAR* Gap=TEXT("DESIGNED_UE_CONTEXT");
+         bool bNativeReceipt=false,bOwned=false,bAtomicHistoryCut66=false,bRecoveryReceipt72=false,bMixed77=false;
++        // Set only at the actual two-writer confirmed boundary. It is not
++        // permission to perform the standalone atomic history cut.
++        bool bMixedBoundary80=false;
+         FPawn32 Peer77;TWeakObjectPtr<UNetConnection> Connection77;
+         bool allowsMixedMembers(const d32::p3::Stamp& S,d32::Key K,const std::vector<d32::Key>& R)const noexcept override{
+             return bMixed77&&Connection77.IsValid()&&Pawn.IsValid()&&K==Key&&S.epoch==Stamp.epoch&&
+@@ -348,7 +351,8 @@
+         }
+         bool CanTransfer(const FDesignedSPLease58& L,const d32::p3::Stamp& S,bool ToRig)const noexcept override{
+             if(!SameParts(L))return false;
+-            if(ToRig)return !bActive&&S==L.Stamp&&L.bAtomicHistoryCut66&&L.bNativeReceipt&&L.Pawn->GetActorEnableCollision();
++            if(ToRig)return !bActive&&S==L.Stamp&&L.bNativeReceipt&&L.Pawn->GetActorEnableCollision()&&
++                (L.bMixed77?(L.bMixedBoundary80&&!L.bAtomicHistoryCut66):L.bAtomicHistoryCut66);
+             return bActive&&L.bRecoveryReceipt72&&!L.Pawn->GetActorEnableCollision();
+         }
+         bool Transfer(const FDesignedSPLease58& L,const d32::p3::Stamp& S,bool ToRig)noexcept override{
+@@ -2776,16 +2780,17 @@
+             PoseView=std::make_unique<FDesignedPose70>();auto* Source=Fence->Mesh.Get();
+             if(!Source||!PoseView->Capture(*Source,Prepared))return Fail(TEXT("TRANSFER70_POSE_CAPTURE"));
+         }
+-        if(!L->prepare(Prepared.Capsule.stamp,V.Key,true))return Fail(TEXT("TRANSFER66_OUTPUT_FENCE"));
+         if(bMixed){
+             // Real closed authoritative boundary: the two pending/cache
+             // receipts were validated above. No cross-member SP history cut.
+             const auto Old=Session->confirmedTick();
+             const auto Confirmed=Session->confirm(Session->tick());
+             if(Session->confirmedTick()!=Session->tick()||Solver->confirmedFrame()!=Session->tick())return false;
++            L->bMixedBoundary80=true;
+             UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_MP77_BARRIER native=%d app=%llu prior=%llu events=%d"),
+                 NativeFrame,(unsigned long long)Session->tick(),(unsigned long long)Old,int32(Confirmed.size()));
+         }
++        if(!L->prepare(Prepared.Capsule.stamp,V.Key,true))return Fail(TEXT("TRANSFER66_OUTPUT_FENCE"));
+         const auto BeforeConfirmed=Session->confirmedTick();const auto BeforeHash=Session->hash();
+         auto Candidate=std::make_unique<d32::p3::DesignedRigBoundary>(*Clock,Prepared.Capsule,*L,*Provider,Terrain);
+         std::vector<d32::Event> Events;const auto& X=In.GetValue();
