@@ -1,0 +1,133 @@
+{
+  "status": "RESET_NOT_ACCEPTED",
+  "runs": [
+    {
+      "run": "20261205-INT11-RESET-62fb6570",
+      "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "runnerReason": "'NoneType' object is not callable",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 23864,
+          "exit": 0,
+          "logSHA256": "72541edd2e3a28ce162429e29bdd753249484be2e622c807cfee6a1750f9a347",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 22652,
+          "exit": 0,
+          "logSHA256": "415a29e292c6ac512a5b3d6b2f6a6bc5c0fc046f431c3f633979e1491b4e3733",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "tx1PacedBytes": 10906,
+      "np131": [],
+      "f7": [],
+      "resetHost": [],
+      "resetClient": []
+    },
+    {
+      "run": "20261205-INT11-RESET-948b1297",
+      "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "runnerReason": "UE exited: host",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 21492,
+          "exit": 0,
+          "logSHA256": "6dd2d934af58fe9e098faf8467c8c0dcf43129be642fa65a49b3dc2c36facfc4",
+          "faults": [
+            "[2026.12.05-16.55.41:220][ 38]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+          ],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 29840,
+          "exit": 0,
+          "logSHA256": "040592331a36862101578c76aeb12b7290ec751a51c60ca53cf62b16764845a5",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "tx1PacedBytes": 10800,
+      "np131": [],
+      "f7": [],
+      "resetHost": [],
+      "resetClient": []
+    },
+    {
+      "run": "20261205-INT11-RESET-96012c37",
+      "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "runnerReason": "name 'a' is not defined",
+      "slotReleased": true,
+      "roles": {
+        "host": {
+          "pid": 17448,
+          "exit": 0,
+          "logSHA256": "27e7eec7bcdafa763caad7d8c9f6a2e3265fc32a41883010cd0029dda58ac196",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 18304,
+          "exit": 0,
+          "logSHA256": "9ed00f040e5f5f5ddc601b2cac34dc1a51a9a386193f945eb3ca7fa854aa01ed",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "tx1PacedBytes": 10906,
+      "np131": [],
+      "f7": [
+        "[2026.12.05-17.00.41:547][705]LogGP020C: Display: J3_RESET_PILOT_USED epoch=1"
+      ],
+      "resetHost": [
+        "[2026.12.05-17.00.41:547][705]LogGP020C: Display: J3_RESET_PILOT_USED epoch=1",
+        "[2026.12.05-17.00.41:547][705]LogGP020C: Display: J3_RESET_PILOT_BEFORE epoch=1 player=256 generation=2 capsule=1 local=1 common=1781 next_native=5527",
+        "[2026.12.05-17.00.41:547][705]LogGP020C: Display: J3_RESET_PILOT_BEFORE epoch=1 player=257 generation=2 capsule=2 local=0 common=1781 next_native=5527",
+        "[2026.12.05-17.00.41:547][705]LogGP020C: Display: GP020D32_RESET_SEAL epoch=1 app_frame=1781 players=2 confirmed_events=0",
+        "[2026.12.05-17.00.41:548][705]LogGP020C: Display: J3_RESET_AWAIT_OLD_ACK epoch=1 id=D134A8AD4F84CE470E98E7B8F67E9E63",
+        "[2026.12.05-17.00.41:548][705]LogGP020C: Display: J3_RESET_PILOT_STARTED epoch=1 id=D134A8AD4F84CE470E98E7B8F67E9E63",
+        "[2026.12.05-17.00.41:594][708]LogGP020C: Display: J3_RESET_OLD_ACK epoch=1 id=D134A8AD4F84CE470E98E7B8F67E9E63",
+        "[2026.12.05-17.00.43:588][708]LogGP020C: Display: J3_RESET_NEW_FIXTURE_READY epoch=2 seed=847 id=D134A8AD4F84CE470E98E7B8F67E9E63 players=2",
+        "[2026.12.05-17.00.43:677][712]LogGP020C: Display: J3_RESET_BOOTSTRAP epoch=2 native=5561 frame=1 neutral=2",
+        "[2026.12.05-17.00.43:745][714]LogGP020C: Error: J3_RESET_FAIL_CLOSED reason=participant_logout_during_reset id=D134A8AD4F84CE470E98E7B8F67E9E63"
+      ],
+      "resetClient": [
+        "[2026.12.05-17.00.41:576][481]LogGP020C: Display: J3_RESET_CLIENT_OLD_CLOSED epoch=1 id=D134A8AD4F84CE470E98E7B8F67E9E63"
+      ]
+    }
+  ],
+  "classification": [
+    "runner global name collision before F7",
+    "real initial TX1 deadline at low FPS; no F7",
+    "real F7 seal, old ACK, new fixture and bootstrap; runner NameError before new writer observation, subsequent owned close caused fail-closed logout; not a completed reset"
+  ],
+  "next": "R4 exact same INT11, corrected runner; staged INT12 prewarm only, no source changes during active runtime"
+}
