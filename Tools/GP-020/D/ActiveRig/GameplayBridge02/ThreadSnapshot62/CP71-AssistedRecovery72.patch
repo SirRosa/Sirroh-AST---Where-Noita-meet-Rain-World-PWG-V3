@@ -1,0 +1,191 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+@@ -37,6 +37,9 @@
+     DesignedTerrainRoute contactRoute{};
+     Intent originalIntent{};
+     bool occupied=false,supported=false;
++    std::array<Vec,23> standingOffsets{};
++    double standingZ=0;
++    std::optional<double> getupX;
+     static constexpr double maxRecoveryL=1.0; // authored passive recovery budget kg m²/s
+     static bool eq(b2Vec2 a,b2Vec2 b){return a.x==b.x&&a.y==b.y;}
+     static bool eq(b2Filter a,b2Filter b){return a.categoryBits==b.categoryBits&&a.maskBits==b.maskBits&&a.groupIndex==b.groupIndex;}
+@@ -346,20 +349,45 @@
+             if(std::abs(mass-cap.mass)>.01||designedSP::norm(momentum-cap.velocity*cap.mass)>.01||std::abs(L)>.01)return abort("DESIGNED_NATIVE_MOMENTUM");
+             auto pub=preparePublish(true);if(!pub||inject==69)return abort("DESIGNED_PUBLISH_STAGE");
+             if(!lease.commit(expected,capsule.capsule,true))return abort("DESIGNED_OLD_OWNER_REFUSED");
+-            links=newLinks;joints=newJoints;rigFilter=filter;contactRoute=std::move(*route);supported=false;publish(*pub,true,events);
++            links=newLinks;joints=newJoints;rigFilter=filter;contactRoute=std::move(*route);
++            for(size_t i=0;i<links.size();++i)standingOffsets[i]=plan.plan.bodies[i].center-plan.plan.center;
++            standingZ=std::max(plan.plan.center.z,double(capsule.halfHeight)*.01+.002);
++            getupX.reset();supported=false;publish(*pub,true,events);
+             r.committed=true;r.gap="DESIGNED_RIG_ACTIVE";r.mass=mass;r.momentum=momentum;r.angular=L;return r;
+         }catch(...){return abort("DESIGNED_ENTRY_EXCEPTION");}
+     }
+     // Only the occupied owner can advance this one existing clock. No Mover
+     // input, no auxiliary world, no history crossing the structural barrier.
+-    bool advance(const Stamp& expected,int64_t nativeFrame,bool authority,std::vector<Event>& events){
++    bool advance(const Stamp& expected,int64_t nativeFrame,bool authority,std::vector<Event>& events,bool getup=false){
+         if(!authority||!occupied||!stable()||expected!=stamp()||nativeFrame!=clock.nextNative()||
+            !clock.inbox.empty()||w.frame==UINT64_MAX)return false;
+         std::optional<World::Entry> before;std::deque<World::Entry> savedHistory;uint64_t hash=0;size_t bytes=0;
+         try{before=snapshot();if(!before)return false;hash=w.stateHash();savedHistory=w.history;bytes=w.bytes;}catch(...){return false;}
+-        const auto confirmed=w.confirmed;const bool oldSupport=supported;
+-        auto abort=[&](){w.history.swap(savedHistory);w.bytes=bytes;w.confirmed=confirmed;session.confirmed=confirmed;session.failed=false;supported=oldSupport;Receipt r;restore(*before,hash,r);return false;};
++        const auto confirmed=w.confirmed;const bool oldSupport=supported;const auto oldGetup=getupX;
++        auto abort=[&](){w.history.swap(savedHistory);w.bytes=bytes;w.confirmed=confirmed;session.confirmed=confirmed;session.failed=false;supported=oldSupport;getupX=oldGetup;Receipt r;restore(*before,hash,r);return false;};
+         try{
++            if(getup){
++                Receipt measured;Vec com{};
++                if(!massState(measured,com))return abort();
++                if(!getupX)getupX=com.x;
++                // SI controller: bounded acceleration and spin braking. The
++                // original captured standing offsets are targets, not poses.
++                // Feet receive downward-only vertical support intent, other
++                // bodies receive finite assistance against gravity.
++                for(size_t i=0;i<links.size();++i){
++                    const auto id=w.nativeBody(links[i]);const auto p=b2Body_GetWorldCenter(id),v=b2Body_GetLinearVelocity(id);
++                    const auto angle=b2Rot_GetAngle(b2Body_GetRotation(id)),omega=b2Body_GetAngularVelocity(id);
++                    const double mass=b2Body_GetMass(id),inertia=b2Body_GetRotationalInertia(id);
++                    const Vec target=Vec{*getupX,standingZ}+standingOffsets[i];
++                    const double ax=std::clamp(35*(target.x-p.x)-9*v.x,-18.,18.);
++                    double az=std::clamp(35*(target.z-p.y)-9*v.y+9.81,-18.,24.);
++                    if(i==18||i==21)az=std::min(az,0.);
++                    const double aa=std::clamp(-40*std::remainder(double(angle),6.283185307179586)-10*omega,-60.,60.);
++                    if(!std::isfinite(ax)||!std::isfinite(az)||!std::isfinite(aa)||mass<=0||inertia<=0)return abort();
++                    b2Body_ApplyLinearImpulseToCenter(id,{float(mass*ax/60),float(mass*az/60)},true);
++                    b2Body_ApplyAngularImpulse(id,float(inertia*aa/60),true);
++                }
++            }
+             Frame f{w.epoch,w.frame+1,w.revision};
+             if(!session.apply(f)||!contactReadback())return abort();
+             bool nextSupport=false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -198,6 +198,10 @@
+     int32 ThreadNative62=INDEX_NONE,ThreadPlayer62=INDEX_NONE,ThreadGeneration62=INDEX_NONE;
+     UPTRINT ThreadSolver62=0;
+     bool bThreadRoster66=false,bTransferAttempt66=false;
++    bool bGetupRequested72=false,bRecovered72=false;
++    uint64 GetupFrame72=0;
++    int32 RecoveryTries72=0;
++    const char* LastRecoveryGap72="NOT_REQUESTED";
+     PWGv3RigPrepare02::FThreadRequest62 VerifiedRoster66;
+     int32 VerifiedChaosFrame66=INDEX_NONE;
+     // A real native writer receipt, not a pending-state inference. The
+@@ -227,7 +231,7 @@
+         d32::p3::Stamp Stamp{};d32::Key Key{};
+         // Read-only actual native receipt. It is not a release permit.
+         const TCHAR* Gap=TEXT("DESIGNED_UE_CONTEXT");
+-        bool bNativeReceipt=false,bOwned=false,bAtomicHistoryCut66=false;
++        bool bNativeReceipt=false,bOwned=false,bAtomicHistoryCut66=false,bRecoveryReceipt72=false;
+         bool allowsAtomicHistoryCut(const d32::p3::Stamp& S,d32::Key K)const noexcept override{
+             return bAtomicHistoryCut66&&prepare(S,K,true);
+         }
+@@ -311,16 +315,17 @@
+             return true;
+         }
+         bool CanTransfer(const FDesignedSPLease58& L,const d32::p3::Stamp& S,bool ToRig)const noexcept override{
+-            return ToRig&&!bActive&&S==L.Stamp&&L.bAtomicHistoryCut66&&L.bNativeReceipt&&
+-                SameParts(L)&&L.Pawn->GetActorEnableCollision();
++            if(!SameParts(L))return false;
++            if(ToRig)return !bActive&&S==L.Stamp&&L.bAtomicHistoryCut66&&L.bNativeReceipt&&L.Pawn->GetActorEnableCollision();
++            return bActive&&L.bRecoveryReceipt72&&!L.Pawn->GetActorEnableCollision();
+         }
+         bool Transfer(const FDesignedSPLease58& L,const d32::p3::Stamp& S,bool ToRig)noexcept override{
+             if(!CanTransfer(L,S,ToRig))return false;
+-            auto* Pn=L.Pawn.Get();Pn->SetActorEnableCollision(false);
+-            if(Pn->GetActorEnableCollision()||!SameParts(L)){
+-                Pn->SetActorEnableCollision(true);return false;
++            auto* Pn=L.Pawn.Get();Pn->SetActorEnableCollision(!ToRig);
++            if(Pn->GetActorEnableCollision()!=!ToRig||!SameParts(L)){
++                Pn->SetActorEnableCollision(ToRig);return false;
+             }
+-            bActive=true;return true;
++            bActive=ToRig;return true;
+         }
+         bool Owns(const FDesignedSPLease58& L)const noexcept override{
+             return bActive&&SameParts(L)&&!L.Pawn->GetActorEnableCollision();
+@@ -2261,6 +2266,8 @@
+         }
+         Slot->LastNativeFrame=F;Slot->Input=In;
+         const auto Pose=Solver->pose(Slot->Key);
++        if(bRecovered72&&Session->tick()%15==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP72_CAPSULE app=%llu native=%d collision=%d enabled=%d x=%.6f z=%.6f input=%.6f"),
++            (unsigned long long)Session->tick(),F,int32(Pn->GetActorEnableCollision()),int32(b2Body_IsEnabled(Solver->nativeBody(Slot->Key))),Pose.p.x,Pose.p.z,Target);
+         Slot->CommittedFrame=int32(Session->tick());Slot->CommittedPosition=Vector32(Pose.p);
+         R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
+         if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Session->rev())};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
+@@ -2755,7 +2762,10 @@
+         // The CP57 same-world step is the only allowed solver advance.
+         std::vector<d32::Event> Events;
+         if(Pawns.Num()!=1||Pawns[0].LastNativeFrame+1!=NativeFrame||Pawns[0].CommittedFrame!=int32(Session->tick()))return false;
+-        if(!DesignedOwner58->advance(DesignedOwner58->current(),NativeFrame,true,Events))return false;
++        const double Start72=FPlatformTime::Seconds();
++        if(!DesignedOwner58->advance(DesignedOwner58->current(),NativeFrame,true,Events,bGetupRequested72))return false;
++        if(bGetupRequested72&&Session->tick()%30==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP72_ASSIST app=%llu step_us=%.3f support=%d gap=%s"),
++            (unsigned long long)Session->tick(),(FPlatformTime::Seconds()-Start72)*1e6,int32(DesignedOwner58->hasTerrainSupport()),UTF8_TO_TCHAR(LastRecoveryGap72));
+         const auto& K=DesignedOwner58->bodies();const auto Pose=Solver->pose(K[0]);
+         if(Session->tick()%15==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP66_STEP app=%llu native=%d bodies=23 joints=22 supported=%d pelvis_x=%.6f pelvis_z=%.6f capsule_enabled=0"),
+             (unsigned long long)Session->tick(),NativeFrame,int32(DesignedOwner58->hasTerrainSupport()),Pose.p.x,Pose.p.z);
+@@ -2790,9 +2800,47 @@
+         if(Ctl.FindDataByType<FPWGv3D32SyncState>())return false;
+         Ctl.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
+         V.LastNativeFrame=Params.TimeStep.ServerFrame;V.CommittedFrame=int32(Session->tick());V.CommittedPosition=Pos;
++        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
++        if(!bGetupRequested72&&Session->tick()>=30&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPRecovery72"))&&
++           Cmd&&(Cmd->bIsJumpJustPressed||Cmd->bIsJumpPressed)){
++            bGetupRequested72=true;GetupFrame72=Session->tick();
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP72_COMMAND app=%llu native=%d edge=%d held=%d"),
++                (unsigned long long)GetupFrame72,V.LastNativeFrame,int32(Cmd->bIsJumpJustPressed),int32(Cmd->bIsJumpPressed));
++        }
+         if(Session->tick()%15==0)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP66_OUTPUT app=%llu native=%d root_x=%.6f root_z=%.6f capsule_collision=0 old_seed=0"),
+             (unsigned long long)Session->tick(),V.LastNativeFrame,Pos.X,Pos.Z);
+         return true;
++    }
++    bool TryRecover72(const APWGv3SandboxGameState& GS,int32 NativeFrame){
++        if(!bGetupRequested72||!DesignedOwner58||!DesignedOwner58->active()||!DesignedLease58||
++           Session->tick()<GetupFrame72+30||!DesignedOwner58->hasTerrainSupport())return true;
++        auto& L=*DesignedLease58;auto& V=Pawns[0];auto* M=L.Mover.Get();auto* Liaison=L.Liaison.Get();
++        auto* Pn=L.Pawn.Get();auto* C=L.Capsule.Get();
++        if(!L.OwnsActive()||!M||!Liaison||!Pn||!C||!GS.bFixtureReady||uint64(GS.ReadyEpoch)+1!=Epoch||
++           V.LastNativeFrame+1!=NativeFrame||V.CommittedFrame!=int32(Session->tick())||
++           V.Key!=L.Key||V.Pawn.Get()!=Pn||V.PlayerId!=int32(L.Stamp.player)||V.PawnEpoch!=int32(L.Stamp.pawnGeneration))return false;
++        if(M->GetLastTimeStep().ServerFrame!=V.LastNativeFrame||M->GetLastTimeStep().bIsResimulating||
++           Liaison->GetCurrentSimFrame()!=V.LastNativeFrame)return true;
++        FMoverSyncState Pending;if(!Liaison->ReadPendingSyncState(Pending))return true;
++        const auto& Cached=M->GetSyncState();
++        const auto* P=Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        const auto* Q=Cached.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++        if(!P||!Q||!Pending.HasSameContents(Cached)||Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>()||
++           !P->GetLocation_WorldSpace().Equals(V.CommittedPosition,.1)||
++           !P->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)||
++           !P->GetLocation_WorldSpace().Equals(Q->GetLocation_WorldSpace(),.001)||
++           !P->GetVelocity_WorldSpace().Equals(Q->GetVelocity_WorldSpace(),.001))return true;
++        L.bRecoveryReceipt72=true;std::vector<d32::Event> Events;
++        const auto Before=DesignedOwner58->current();const auto R=DesignedOwner58->recover(Before,true,Events);
++        L.bRecoveryReceipt72=false;++RecoveryTries72;LastRecoveryGap72=R.gap;
++        if(RecoveryTries72==1||RecoveryTries72%30==0||R.committed||R.fatal)
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP72_RECOVER app=%llu native=%d committed=%d restored=%d fatal=%d gap=%s mass=%.6f angular=%.6f momentum_x=%.6f momentum_z=%.6f"),
++                (unsigned long long)Before.tick,NativeFrame,int32(R.committed),int32(R.restored),int32(R.fatal),UTF8_TO_TCHAR(R.gap),R.mass,R.angular,R.momentum.x,R.momentum.z);
++        if(R.fatal)return false;
++        if(!R.committed)return L.OwnsActive();
++        bRecovered72=true;bGetupRequested72=false;
++        if(DesignedPose70)DesignedPose70.reset();
++        return !DesignedOwner58->active()&&Pn->GetActorEnableCollision()&&Solver->bindingValid(V.Key)&&b2Body_IsEnabled(Solver->nativeBody(V.Key))&&Session->members().size()==1;
+     }
+     bool PresentDesigned70(APWGv3DynamicPlayground& Owner){
+         if(!DesignedPose70)return true;
+@@ -2814,7 +2862,10 @@
+     bool StepDomain(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+         // A prepared pair is not an armed continuation of the native clock.
+         if(FrozenResetSeeds.IsSet())return false;
+-        if(DesignedOwner58&&DesignedOwner58->active())return StepDesignedSP58(GS,NativeFrame);
++        if(DesignedOwner58&&DesignedOwner58->active()){
++            if(!TryRecover72(GS,NativeFrame))return false;
++            if(DesignedOwner58->active())return StepDesignedSP58(GS,NativeFrame);
++        }
+         using Phase=d32::terrain::j3::MembershipPhase;
+         // No skipped/catch-up ticks: either cleanup is proven at the very next
+         // native frame, or the original domain is terminally closed.
