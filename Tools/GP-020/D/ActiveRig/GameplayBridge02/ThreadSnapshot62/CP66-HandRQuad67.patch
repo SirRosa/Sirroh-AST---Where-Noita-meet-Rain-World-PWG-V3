@@ -1,0 +1,130 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -162,6 +162,7 @@
+     TArray<FTransform> Wrappers; // outer -> inner, rigid only
+     TArray<FVector2D> CoreCm; // projected point/segment/CCW convex core, relative to COM
+     TArray<FVector> HandLLocalCore49; // authored four native Box core corners, actor-local; opt-in original hand_l only
++    TArray<FVector> HandRLocalCore67; // original bare hand_r Box support corners, native order
+     double RadiusCm=0;
+     Chaos::Filter::FShapeFilterData Filter;
+     bool bSimulation=false,bQuery=false,bProbe=false,bNativeSimEligible=false;
+@@ -315,7 +316,7 @@
+ // PhysicsInterface::GetLocalTransform returns the outer wrapper itself;
+ // applying it again would double-transform the shape.
+ inline bool ReadShapeXZ(const FPhysicsShapeHandle& Shape,const FTransform& BodyWorld,
+-                        const FTransform& MassWorld,const Chaos::FPBDRigidsSolver& Solver,FXZShape& Out,FString& Gap,bool bHandLQuad49Source){
++                        const FTransform& MassWorld,const Chaos::FPBDRigidsSolver& Solver,FXZShape& Out,FString& Gap,bool bHandLQuad49Source,bool bHandRQuad67Source){
+     auto Fail=[&](const TCHAR* Why){Gap=Why;return false;};
+     if(!Shape.IsValid()||!Rigid(BodyWorld)||!Rigid(MassWorld))
+         return Fail(TEXT("XZ_SHAPE_OR_BODY_FRAME"));
+@@ -370,6 +371,8 @@
+     if(bHandLQuad49Source&&bBox&&Out.NativeIndex==0&&Out.Wrappers.IsEmpty()&&Points.Num()==8){
+         for(int32 I:{1,5,6,2})Out.HandLLocalCore49.Add(Points[I]);
+     }
++    if(bHandRQuad67Source&&bBox&&Out.NativeIndex==0&&Out.Wrappers.IsEmpty()&&Points.Num()==8)
++        Out.HandRLocalCore67=Points;
+     for(FVector P:Points){
+         if(!Finite(P))return Fail(TEXT("XZ_INVALID_NATIVE_POINT"));
+         for(int32 I=Out.Wrappers.Num()-1;I>=0;--I)P=Out.Wrappers[I].TransformPositionNoScale(P);
+@@ -1300,7 +1303,10 @@
+                 // OriginalMesh verified asset path and template; Slots verified setup44,
+                 // unique instance/actor; the checks above verified native shape owner.
+                 const bool bHandLSource=bHandLQuad49Capture&&S.Bone==FName(TEXT("hand_l"))&&S.AssetIndex==9&&Count==1;
+-                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,*NativeSolver,X,G.ProjectionGap,bHandLSource))
++                const bool bHandRSource=bHandLQuad49Capture&&S.Bone==FName(TEXT("hand_r"))&&S.AssetIndex==13&&Count==1&&
++                    FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
++                    FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPHandRQuad67"));
++                if(ReadShapeXZ(Shape,R.BodyWorld,R.MassWorld,*NativeSolver,X,G.ProjectionGap,bHandLSource,bHandRSource))
+                     G.Projected=MoveTemp(X);
+                 R.Shapes.Add(MoveTemp(G));
+             }
+@@ -1437,6 +1443,63 @@
+     X.core=Core;X.count=4;
+     return true;
+ }
++// Exact native hull validity, not a tolerance adjustment. Only a geometrically
++// unrepresentable source core may use an explicitly authored hand section.
++inline bool ExactHandHull67(const d32::p3::DisabledRigBodyProbe& X,int32& Count){
++    Count=0;if(X.count<3||X.count>8||!FMath::IsFinite(X.radius)||X.radius<0)return false;
++    for(int32 I=0;I<X.count;++I)
++        if(!FMath::IsFinite(X.core[I].x)||!FMath::IsFinite(X.core[I].y))return false;
++    const auto H=b2ComputeHull(X.core.data(),X.count);Count=H.count;
++    if(H.count!=X.count)return false;
++    const auto P=b2MakePolygon(&H,X.radius);
++    if(P.count!=X.count||P.radius!=X.radius)return false;
++    for(int32 I=0;I<X.count;++I){
++        int32 InHull=0,InPolygon=0;
++        for(int32 J=0;J<X.count;++J){
++            InHull+=int32(X.core[I].x==H.points[J].x&&X.core[I].y==H.points[J].y);
++            InPolygon+=int32(X.core[I].x==P.vertices[J].x&&X.core[I].y==P.vertices[J].y);
++        }
++        if(InHull!=1||InPolygon!=1)return false;
++    }
++    return true;
++}
++inline bool SelectHandRQuad67(const FXZBody& B,const FXZShape& S,d32::p3::DisabledRigBodyProbe& X){
++    if(B.Bone!=FName(TEXT("hand_r"))||B.AssetIndex!=13||B.Shapes.Num()!=1||
++       X.body!=13||X.shape!=0||S.NativeIndex!=0||!S.Wrappers.IsEmpty()||
++       S.LeafType!=int32(Chaos::ImplicitObjectType::Box)||S.HandRLocalCore67.Num()!=8||
++       !Rigid(B.BodyWorld)||!Rigid(B.MassWorld)||!FMath::IsFinite(X.radius)||X.radius<0)return false;
++    const int32 SourceCount=X.count;int32 SourceHull=0;
++    if(ExactHandHull67(X,SourceHull)){
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=0 source_valid=1 radius_m=%.9g"),SourceCount,SourceHull,X.radius);
++        return true;
++    }
++    // Two fixed local diagonal sections (the left-hand section and its
++    // mirrored diagonal). Both consist solely of actual native support
++    // corners, so cannot expand the source projected convex geometry.
++    // Choose the largest exact representable section; tie -> first.
++    constexpr int32 Sections[2][4]={{1,5,6,2},{0,4,7,3}};
++    auto Best=X;int32 Chosen=INDEX_NONE;double BestArea=0;
++    for(int32 I=0;I<2;++I){
++        auto Candidate=X;Candidate.count=4;Candidate.core={};
++        bool Valid=true;
++        for(int32 K=0;K<4;++K){
++            const auto& Local=S.HandRLocalCore67[Sections[I][K]];
++            const auto P=B.BodyWorld.TransformPositionNoScale(Local)-B.MassWorld.GetTranslation();
++            if(!Finite(Local)||!Finite(P)){Valid=false;break;}
++            Candidate.core[K]={float(P.X*.01),float(P.Z*.01)};
++        }
++        int32 Hull=0;
++        if(!Valid||!ExactHandHull67(Candidate,Hull))continue;
++        const auto H=b2ComputeHull(Candidate.core.data(),4);
++        double Area=0;for(int32 K=0;K<4;++K){const auto A=H.points[K],C=H.points[(K+1)%4];Area+=double(A.x)*C.y-double(A.y)*C.x;}
++        Area=FMath::Abs(Area)*.5;
++        if(Area>BestArea){BestArea=Area;Best=Candidate;Chosen=I;}
++    }
++    UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=%d source_valid=0 radius_m=%.9g section=%d area_m2=%.9g parity=0"),
++        SourceCount,SourceHull,Chosen==INDEX_NONE?0:4,X.radius,Chosen,BestArea);
++    if(Chosen==INDEX_NONE)return false;
++    X=Best;return true;
++}
+ // Only the common owner can supply a mutable World. This adapter does not
+ // change Prepare's read-only contract or enable a normal gameplay path.
+ inline d32::p3::DisabledRigReceipt ProbeDisabledAtOwner(const FPrepared& P,d32::World& Solver){
+@@ -1601,6 +1664,8 @@
+         X.center={float(B.CenterCm.X*.01),float(B.CenterCm.Y*.01)};X.count=S.CoreCm.Num();X.radius=float(S.RadiusCm*.01);
+         for(int32 K=0;K<X.count;++K)X.core[K]={float(S.CoreCm[K].X*.01),float(S.CoreCm[K].Y*.01)};
+         Selected+=int32(SelectHandLQuad49(true,B,S,X));
++        if(I==13&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPTransfer66"))&&
++           FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPHandRQuad67"))&&!SelectHandRQuad67(B,S,X))return {};
+     }
+     if(Selected!=1)return {};
+     for(int32 I=0;I<22;++I){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigDesignedOwner32.h
+@@ -262,9 +262,9 @@
+         std::array<Geometry,23> g{};
+         for(int i=0;i<23;++i){
+             if(shapes[i].body!=i||shapes[i].shape!=0||!shapes[i].sourceHandle||
+-               !eq(shapes[i].center,native(plan.plan.bodies[i].center))||
+-               !geometry(shapes[i],g[i])||(i==9&&g[i].count!=4)||
+-               !clear(g[i],shapes[i].center,false))return fail("DESIGNED_SHAPE_OR_CLEARANCE",i);
++               !eq(shapes[i].center,native(plan.plan.bodies[i].center)))return fail("DESIGNED_SHAPE_BINDING",i);
++            if(!geometry(shapes[i],g[i])||(i==9&&g[i].count!=4))return fail("DESIGNED_SHAPE_GEOMETRY",i);
++            if(!clear(g[i],shapes[i].center,false))return fail("DESIGNED_SHAPE_CLEARANCE",i);
+             const auto& p=plan.plan.bodies[i];
+             if(!finite2(native(p.velocity))||!std::isfinite(float(p.mass))||float(p.mass)<=0||
+                !std::isfinite(float(p.inertia))||float(p.inertia)<=0||!std::isfinite(float(p.omega)))return fail("DESIGNED_FLOAT_BODY",i);
