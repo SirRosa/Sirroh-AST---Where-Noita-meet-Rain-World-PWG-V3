@@ -680,7 +680,8 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
         {
             // Setup-only panel controls; never forward a pre-J1 gameplay key.
             // Closing an already-open panel remains safe even after a failure.
-            const bool ClosePanel=bPanelOpen&&Params.Key==EKeys::F8;
+            const bool ClosePanel=bPanelOpen&&Params.Key==EKeys::F8&&
+                FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleBootstrap"));
             const bool SetupPanel=CanInitialRoleBootstrapPanel()&&!bInitialRoleSaveAttempted&&
                 (Params.Key==EKeys::F8||(bPanelOpen&&Params.Key==EKeys::LeftMouseButton));
             if(!ClosePanel&&!SetupPanel)return true;

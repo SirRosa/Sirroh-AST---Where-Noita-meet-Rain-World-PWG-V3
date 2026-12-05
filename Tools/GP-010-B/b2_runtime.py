@@ -394,8 +394,18 @@ class B2Run(Run):
         return s
 
     def cp19_pair(self,host_phase="gameplay"):
-        a=self.wait_state("host",lambda z:scoped(z,host_phase))
-        b=self.wait_state("client",scoped)
+        def current(z,phase):
+            return scoped(z,phase) and z["state"].get("fixture_ready") is True and \
+                (z["seed"],z["scenario"],z["ready_epoch"])==(847,"GP010A_Control",0)
+        a=self.wait_state("host",lambda z:current(z,host_phase))
+        b=self.wait_state("client",lambda z:current(z,"gameplay"))
+        # Wait only for replication of the already-bound peer; no mutation/retry.
+        a=self.wait_state("host",lambda z:current(z,host_phase) and any(
+            x.get("player_id")==b["player_id"] and x.get("pawn_epoch")==b["pawn_epoch"]
+            for x in z["state"].get("peers",[])),10)
+        b=self.wait_state("client",lambda z:current(z,"gameplay") and any(
+            x.get("player_id")==a["player_id"] and x.get("pawn_epoch")==a["pawn_epoch"]
+            for x in z["state"].get("peers",[])),10)
         return cp19.fixture_pair({"host":a,"client":b},self.principals,self.world,self.session,host_phase)
 
     def cp19_before_reset(self):
@@ -424,6 +434,9 @@ class B2Run(Run):
         require(self.cp19_mode and self.cp19_anchor and self.cp19_save_attempted,"CP19 no initial save attempt")
         self.guard(full=True)
         probes={role:self.native_probe_log(role) for role in self.children}
+        self.wait_state("client",lambda z:scoped(z) and z["state"].get("fixture_ready") is True and
+                        z["state"].get("persistence_request_status")=="DENIED" and
+                        bool(z["state"].get("d2_role_denied_receipt")),20)
         states=self.cp19_pair()
         host,client=states["host"],states["client"]
         a,z=cp19.host_pair(self.authority_rows(),self.cp19_anchor["prior"],host)

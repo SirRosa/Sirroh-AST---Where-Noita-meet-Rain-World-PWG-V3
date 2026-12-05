@@ -53,6 +53,28 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):c.remote_denial(raw+raw,h,s)
         st["d2_role_denied_receipt"]="old"
         with self.assertRaises(RuntimeError):c.remote_denial(raw,h,s)
+    def test_real_pair_contract_rejects_mismatches(self):
+        from b2_bridge import PAWN,GI
+        states={"host":self.h,"client":self.c}
+        ps={}
+        for role,s in states.items():
+            s.update(phase="gameplay",possessed=True,input_enabled=True)
+            st=s["state"]
+            st.update(physical_probe=True,imc_active=True,legacy_actor_count=0,pawn_class=PAWN,
+                      game_instance=GI,panel_open=False,fixture_ready=True,persistence_enabled=True,
+                      authority=(role=="host"))
+            ps[role]=(st["profile_id"],st["persistent_player_id"])
+        for role,other in (("host","client"),("client","host")):
+            z=states[other]
+            states[role]["state"]["peers"]=[dict(player_id=z["player_id"],pawn_epoch=z["pawn_epoch"],
+                                                 profile_id=ps[other][0],persistent_player_id=ps[other][1])]
+        self.assertEqual(c.fixture_pair(states,ps,ids(11),ids(12)),states)
+        for key,value in (("authority",True),("legacy_actor_count",1),("persistence_enabled",False),
+                          ("persistent_player_id",ids(99))):
+            a=copy.deepcopy(states);a["client"]["state"][key]=value
+            with self.assertRaises(RuntimeError):c.fixture_pair(a,ps,ids(11),ids(12))
+        a=copy.deepcopy(states);a["host"]["state"]["peers"][0]["pawn_epoch"]=3
+        with self.assertRaises(RuntimeError):c.fixture_pair(a,ps,ids(11),ids(12))
     def test_typed_v2_report_only(self):
         self.assertEqual(c.report(self.h,"host_save",self.op,["savegames","snapshot"])["version"],2)
         with self.assertRaises(RuntimeError):c.report(self.h,"client_denied",self.op,["savegames","snapshot"])
