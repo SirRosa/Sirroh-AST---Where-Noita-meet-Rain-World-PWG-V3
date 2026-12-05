@@ -1,0 +1,26 @@
+diff --git a/Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp b/Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp
+--- a/Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Character/SirrohPoseBridgeComponent.cpp
+@@ -321,6 +321,12 @@
+ 
+ bool USirrohPoseBridgeComponent::TryGetFinalBoneTransform(FName BoneName, FTransform& OutTransform) const
+ {
++    if (VisualMesh && VisualMesh->ComponentHasTag(TEXT("PWGv3.DesignedRigPose71")))
++    {
++        if (VisualMesh->GetBoneIndex(BoneName)==INDEX_NONE) return false;
++        OutTransform=VisualMesh->GetBoneTransform(BoneName);
++        return !OutTransform.ContainsNaN();
++    }
+     if (const FTransform* Override = CombatPose.Find(BoneName))
+     {
+         OutTransform = *Override;
+@@ -367,6 +373,9 @@
+ 
+ void USirrohPoseBridgeComponent::SyncVisualPose()
+ {
++    // A validated active PWG rig owns this exact existing render sink.
++    // Keep material/visibility/held-item ticks; only suppress competing pose writes.
++    if (VisualMesh && VisualMesh->ComponentHasTag(TEXT("PWGv3.DesignedRigPose71"))) return;
+     if (!SourceMesh || !VisualMesh || !SourceMesh->GetSkeletalMeshAsset())
+     {
+         return;
