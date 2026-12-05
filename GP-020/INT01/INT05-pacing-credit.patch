@@ -1,0 +1,78 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+index e15f3d4..e9aa189 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+@@ -7,7 +7,7 @@
+ #include <vector>
+ #include <span>
+ namespace pwg::j3pace {
+-inline constexpr int32_t Slice=512, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
++inline constexpr int32_t Slice=128, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
+ inline constexpr int64_t RpcMarginBits=512, MoverReserveBits=3072;
+ inline bool scope(bool attached,bool prepared,bool reset,int64_t serial,int64_t tx) noexcept {
+     return attached&&!prepared&&!reset&&serial==1&&tx==1;
+@@ -16,19 +16,22 @@ inline bool shape(int32_t total,int32_t offset,int32_t bytes) noexcept {
+     return total>=LogicalHeader&&total<=MaxLogical&&offset>=0&&offset<total&&offset%Slice==0&&
+         bytes==std::min(Slice,total-offset);
+ }
+-// Measure the real envelope serializer; reserve the complete maximum single
+-// packet charge, including transport overhead, rather than assuming byte count
+-// alone is sufficient. No positive J3 debt is permitted. Margins are pilot
+-// admission policy, not a measured guarantee about all Mover traffic.
++// UE FlushNet charges PacketBytes*8, not MaxPacket*8. Bound the
++// measured envelope plus RPC/bunch margin, byte rounding and actual packet
++// overhead; keep the single-packet cap and the independent Mover reserve.
++// No positive J3 debt is permitted. The margin is a pilot policy and must
++// be verified against actual net traces, not a claim of measured overhead.
+ inline bool budget(bool ready,int64_t queued,int64_t buffered,int64_t measured,
+                    int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead) noexcept {
+     if(!ready||queued>=0||queued<INT32_MIN||buffered<0||buffered>128||
+        measured<=0||measured>8192||maxBunch<=0||maxBunch>65536||
+        maxPacketBytes<=0||maxPacketBytes>8192||packetOverhead<0||packetOverhead>1024)return false;
+     if(measured+RpcMarginBits+buffered>maxBunch)return false;
+-    const int64_t packetCharge=(maxPacketBytes+packetOverhead)*8;
+-    return measured+RpcMarginBits+buffered<=packetCharge&&
+-        -queued>=buffered+packetCharge+MoverReserveBits;
++    const int64_t payloadBits=measured+RpcMarginBits+buffered;
++    const int64_t packetCharge=((payloadBits+7)/8+packetOverhead)*8;
++    return payloadBits<=maxPacketBytes*8&&
++        packetCharge<=(maxPacketBytes+packetOverhead)*8&&
++        -queued>=packetCharge+MoverReserveBits;
+ }
+ struct Key {
+     int32_t world=0,epoch=0,recipient=0,generation=0,total=0;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index 1e76146..dcb6119 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -308,7 +308,7 @@ public:
+             bPacedInitial=initialPacked&&pwg::j3pace::scope(attached,bool(PreparedOffer),bResetProof,Serial,SentTx);
+             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
+             if(!Window.begin(uint64_t(Serial),Count))return false;
+-            TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(10);
++            TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(bPacedInitial?30:10);
+             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ENCODE serial=%lld elapsed_ms=%.3f window=%d"),Serial,std::chrono::duration<double,std::milli>(TransferStart-EncodeStart).count(),int32(d32::terrain::j3::FieldWindow));
+             UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_SENT serial=%lld tx=%lld frame=%llu bytes=%d"),Serial,SentTx,(unsigned long long)receipt->seed.frame,int32(Cutover.size()));
+             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_TRANSFER player=%d tx=%lld serial=%lld parts=%d bytes=%d snapshot=%d"),
+@@ -351,8 +351,11 @@ public:
+             if(!Conn||Conn->IsClosingOrClosed()||Conn->GetConnectionState()!=USOCK_Open)return false;
+             const int64 Bits=Measure.GetNumBits();
+             const int64 Queued=Conn->QueuedBits,Buffered=Conn->SendBuffer.GetNumBits();
+-            if(!budget(Conn->IsNetReady(),Queued,Buffered,Bits,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead))
++            if(!budget(Conn->IsNetReady(),Queued,Buffered,Bits,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead)){
++                if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_DEFER serial=%lld part=%d offset=%d queued=%lld buffered=%lld bits=%lld ready=%d"),
++                    Serial,int32(*Index),InitialOffset,(long long)Queued,(long long)Buffered,(long long)Bits,int32(Conn->IsNetReady()));
+                 return true; // no window credit/offset/ready change on defer
++            }
+             const bool Last=InitialOffset+N==F.FragmentTotal;
+             if(Last&&Window.next()!=Index)return false; // original logical ACK only after entire part
+             LastInitialSendFrame=GFrameCounter;
+@@ -360,7 +363,7 @@ public:
+             UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_SEND serial=%lld part=%d offset=%d bytes=%d total=%d frame=%llu serialized_bits=%lld queued=%lld buffered=%lld packet_bound_bits=%lld reserve_bits=%lld"),
+                 Serial,int32(*Index),F.FragmentOffset,N,F.FragmentTotal,(unsigned long long)GFrameCounter,
+                 (long long)Bits,(long long)Queued,(long long)Buffered,
+-                (long long)(int64(Conn->MaxPacket+Conn->PacketOverhead)*8),(long long)MoverReserveBits);
++                (long long)(((Bits+RpcMarginBits+Buffered+7)/8+Conn->PacketOverhead)*8),(long long)MoverReserveBits);
+             PC->ClientJ3Part(F);
+             if(Last){InitialWire.Reset();InitialOffset=0;}
+             return true;
