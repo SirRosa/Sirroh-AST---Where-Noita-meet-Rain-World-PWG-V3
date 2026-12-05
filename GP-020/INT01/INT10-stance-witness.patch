@@ -1,0 +1,129 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index 776517f..ca8d3d9 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -810,6 +810,11 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
+             PS?PS->GetPlayerId():-1,PS?PS->PawnEpoch:-1,(unsigned long long)GFrameCounter,int32(Params.Event),Gate);
+     };
+     H03Key(TEXT("received"));
++    const bool bStanceTrace=IsLocalController()&&Params.Key==EKeys::C&&
++        FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"));
++    if(bStanceTrace)
++        UE_LOG(LogPWGv3Sandbox,Display,TEXT("INT_STANCE_KEY event=%d engine=%llu panel=%d pawn=%s"),
++            int32(Params.Event),(unsigned long long)GFrameCounter,int32(bPanelOpen),*GetNameSafe(GetPawn()));
+     // The pilot uses the existing local physical-key diagnostic route, never RPC/Exec.
+     if(Params.Key==EKeys::F7&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3ResetPilot"))&&
+        IsLocalController()&&HasAuthority()&&GetNetMode()==NM_ListenServer){
+@@ -936,11 +941,30 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
+         return true;
+     }
+     H03Key(TEXT("forwarded"));
+-    return Super::InputKey(Params);
++    const bool Result=Super::InputKey(Params);
++    if(bStanceTrace)
++        UE_LOG(LogPWGv3Sandbox,Display,TEXT("INT_STANCE_KEY_FORWARDED event=%d engine=%llu consumed=%d"),
++            int32(Params.Event),(unsigned long long)GFrameCounter,int32(Result));
++    return Result;
+ }
+ void APWGv3SandboxController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
+ {
+     Super::PostProcessInput(DeltaTime,bGamePaused);
++    if(IsLocalController()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))){
++        const auto* P=GetPawn().Get();
++        const auto* M=P?P->FindComponentByClass<UCharacterMoverComponent>():nullptr;
++        const auto* EP=Cast<UEnhancedPlayerInput>(PlayerInput);
++        const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
++        const auto* IA=FindObject<UInputAction>(nullptr,TEXT("/Game/Input/IA_Crouch.IA_Crouch"));
++        const auto* Inst=EP&&IA?EP->FindActionInstanceData(IA):nullptr;
++        if(IsInputKeyDown(EKeys::C)||(Inst&&Inst->GetTriggerEvent()!=ETriggerEvent::None)||GFrameCounter%30==0)
++            UE_LOG(LogPWGv3Sandbox,Display,TEXT("INT_STANCE_ACTION pawn=%s engine=%llu down=%d mapped=%d instance=%d event=%d value=%.6f want=%d crouching=%d handling=%d paused=%d"),
++                *GetNameSafe(P),(unsigned long long)GFrameCounter,int32(IsInputKeyDown(EKeys::C)),
++                Sub&&IA?int32(Sub->QueryKeysMappedToAction(IA).Contains(EKeys::C)):-1,int32(Inst!=nullptr),
++                Inst?int32(Inst->GetTriggerEvent()):-1,Inst?Inst->GetValue().GetMagnitude():0.,
++                M?int32(M->GetCrouchIntent()):-1,M?int32(M->IsCrouching()):-1,
++                M?int32(M->GetHandleStanceChanges()):-1,int32(bGamePaused));
++    }
+     if(!IsLocalController()||GetNetMode()!=NM_Client||!APWGv3DynamicPlayground::J3Requested()||
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace")))return;
+     const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+index ba28f6b..78a6b32 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -10,6 +10,10 @@
+ #include "DefaultMovementSet/Modes/SmoothWalkingMode.h"
+ #include "DefaultMovementSet/Modes/FallingMode.h"
+ #include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
++#include "DefaultMovementSet/CharacterMoverComponent.h"
++#include "DefaultMovementSet/MovementModifiers/StanceModifier.h"
++#include "MoveLibrary/MovementUtils.h"
++#include "Engine/OverlapResult.h"
+ #include "GameFramework/Pawn.h"
+ #include "GameFramework/PlayerState.h"
+ #include "PWGv3SandboxGameMode.h"
+@@ -94,6 +98,55 @@ UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
+ }
+ FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
+ #if PWGV3_WITH_BOX2D32
++// Witness only. Call the actual active modifier's read-only CanExpand and
++// enumerate the same native query's blockers. Never substitute its decision.
++void INTStanceTrace(UMoverComponent& M,const FSimulationTickParams& Params,const FMoverSyncState& Output){
++    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))||
++       !Dynamic()||Params.TimeStep.bIsResimulating||Params.TimeStep.ServerFrame%15!=0)return;
++    const auto* Pn=Cast<APawn>(M.GetOwner());
++    auto* CM=Cast<UCharacterMoverComponent>(&M);
++    auto* C=Cast<UCapsuleComponent>(M.GetUpdatedComponent());
++    if(!Pn||!CM||!C||Pn->GetLocalRole()==ROLE_SimulatedProxy)return;
++    const auto* Mod=CM->FindMovementModifierByType<FStanceModifier>();
++    const auto* Sync=CM->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++    bool OutputCrouch=false;
++    for(auto It=Output.MovementModifiers.GetActiveModifiersIterator();It;++It){
++        const auto& V=*It;
++        if(V&&V->GetScriptStruct()==FStanceModifier::StaticStruct())OutputCrouch=true;
++    }
++    const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
++    UE_LOG(LogPWGv3Physics2D,Display,TEXT("INT_STANCE_NATIVE pawn=%s player=%d role=%d frame=%d engine=%llu want=%d tag=%d modifier=%d output_modifier=%d handling=%d half=%.3f root=%s cached=%s"),
++        *GetNameSafe(Pn),PS?PS->GetPlayerId():-1,int32(Pn->GetLocalRole()),Params.TimeStep.ServerFrame,
++        (unsigned long long)GFrameCounter,int32(CM->GetCrouchIntent()),int32(CM->IsCrouching()),
++        int32(Mod!=nullptr),int32(OutputCrouch),int32(CM->GetHandleStanceChanges()),
++        C->GetScaledCapsuleHalfHeight(),*C->GetComponentLocation().ToString(),
++        Sync?*Sync->GetLocation_WorldSpace().ToString():TEXT("none"));
++    if(!Mod||!Sync||CM->GetCrouchIntent()||C->GetScaledCapsuleHalfHeight()>60.1)return;
++    const bool CanExpand=Mod->CanExpand(CM);
++    const auto* Original=UMovementUtils::GetOriginalComponentType<UCapsuleComponent>(Pn);
++    const float Standing=Original?Original->GetScaledCapsuleHalfHeight():90.f;
++    float Radius=0.f,Half=0.f;C->CalcBoundingCylinder(Radius,Half);
++    FVector Location=Sync->GetLocation_WorldSpace();
++    const bool Maintain=Mod->ShouldExpandingMaintainBase(CM);
++    if(Maintain)Location+=(Standing-C->GetScaledCapsuleHalfHeight()+.01f)*CM->GetUpDirection();
++    const auto Rot=Sync->GetOrientation_WorldSpace().Quaternion();
++    const auto Shape=FCollisionShape::MakeCapsule(Radius,Standing);
++    FCollisionQueryParams Query(SCENE_QUERY_STAT(INTStanceObserve),false,Pn);
++    FCollisionResponseParams Response;UMovementUtils::InitCollisionParams(C,Query,Response);
++    const bool Block=Pn->GetWorld()->OverlapBlockingTestByChannel(Location,Rot,C->GetCollisionObjectType(),Shape,Query,Response);
++    TArray<FOverlapResult> Hits;
++    Pn->GetWorld()->OverlapMultiByChannel(Hits,Location,Rot,C->GetCollisionObjectType(),Shape,Query,Response);
++    UE_LOG(LogPWGv3Physics2D,Display,TEXT("INT_STANCE_EXPAND player=%d role=%d frame=%d can_expand=%d native_block=%d maintain_base=%d radius=%.3f standing=%.3f location=%s hits=%d"),
++        PS?PS->GetPlayerId():-1,int32(Pn->GetLocalRole()),Params.TimeStep.ServerFrame,int32(CanExpand),int32(Block),
++        int32(Maintain),Radius,Standing,*Location.ToString(),Hits.Num());
++    for(const auto& H:Hits){
++        const auto* A=H.GetActor();const auto* Part=H.GetComponent();
++        UE_LOG(LogPWGv3Physics2D,Display,TEXT("INT_STANCE_OVERLAP player=%d role=%d frame=%d blocking=%d actor=%s class=%s component=%s center=%s extent=%s"),
++            PS?PS->GetPlayerId():-1,int32(Pn->GetLocalRole()),Params.TimeStep.ServerFrame,int32(H.bBlockingHit),
++            *GetNameSafe(A),*GetNameSafe(A?A->GetClass():nullptr),*GetNameSafe(Part),
++            Part?*Part->Bounds.Origin.ToString():TEXT("none"),Part?*Part->Bounds.BoxExtent.ToString():TEXT("none"));
++    }
++}
+ bool WantsD32PreInputBootstrap(){return Dynamic()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4NPPreInputBootstrap"));}
+ // Log actual native initialization and NP views. Read-only; never manufacture a
+ // spawn transform or overwrite a pending state to make the physics gate pass.
+@@ -541,6 +594,9 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
+             return;
+         }
+     }
++#endif
++#if PWGV3_WITH_BOX2D32
++    INTStanceTrace(*M,Params,Out.SyncState);
+ #endif
+     const auto* Settings=M->FindSharedSettings<UCommonLegacyMovementSettings>();
+     if(!Settings){Deny(TEXT("missing_native_settings"));return;}
