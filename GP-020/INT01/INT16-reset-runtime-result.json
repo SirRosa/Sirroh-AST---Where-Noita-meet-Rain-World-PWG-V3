@@ -1,0 +1,220 @@
+{
+  "status": "RESET_MP_PASS_SCOPED",
+  "run": "20261205-INT16-RESET-cd8f0837",
+  "commit": "389be5a9355bf1d5c073cf94869d75db77442d53",
+  "roles": {
+    "host": {
+      "pid": 24140,
+      "exit": 0,
+      "logSHA256": "d3b33dee14bb1b1879809c7b3819ca9636a5fe799c78454b1a351ab2d4b3890d",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 29996,
+      "exit": 0,
+      "logSHA256": "5bc43e841f4a9db08395bbff2f936b28632d0490053c216bab5348d6f3e3dfab",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "profile": {
+    "host": [
+      "[2026.12.05-20.05.35:355][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+      "[2026.12.05-20.05.36:696][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.05.36",
+      "[2026.12.05-20.05.53:832][  1]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=9AEAD09A4E6180BF2281A59DEC6813E2 mode=Falling",
+      "[2026.12.05-20.07.12:428][958]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=9AEAD09A4E6180BF2281A59DEC6813E2 mode=Falling",
+      "[2026.12.05-20.07.12:748][983]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=9AEAD09A4E6180BF2281A59DEC6813E2 mode=Falling",
+      "[2026.12.05-20.07.50:776][530]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=9AEAD09A4E6180BF2281A59DEC6813E2 mode=Falling",
+      "[2026.12.05-20.07.51:094][551]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=9AEAD09A4E6180BF2281A59DEC6813E2 mode=Falling"
+    ],
+    "client": [
+      "[2026.12.05-20.06.43:696][  0]LogTemp: Display: PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3304.438",
+      "[2026.12.05-20.07.07:833][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+      "[2026.12.05-20.07.08:444][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.07.08",
+      "[2026.12.05-20.07.09:860][165]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=D6CFA04E42F72D26351658B9F85E461E mode=Falling",
+      "[2026.12.05-20.07.12:541][348]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=D6CFA04E42F72D26351658B9F85E461E mode=Falling",
+      "[2026.12.05-20.07.13:446][398]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=D6CFA04E42F72D26351658B9F85E461E mode=Falling",
+      "[2026.12.05-20.07.50:935][240]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=D6CFA04E42F72D26351658B9F85E461E mode=Falling",
+      "[2026.12.05-20.07.51:534][273]LogPWGv3Sandbox: Display: PWGv3_C_INPUT_READY pawn=/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C id=D6CFA04E42F72D26351658B9F85E461E mode=Falling"
+    ]
+  },
+  "verdict": {
+    "domain": {
+      "epoch": "1",
+      "serial": "1",
+      "finalized": [
+        "52",
+        "1"
+      ],
+      "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6"
+    },
+    "np5": [
+      "1",
+      "65",
+      "1",
+      "2",
+      "1286",
+      "694",
+      "1"
+    ],
+    "RESET_NATIVE_RELEASE": {
+      "ok": true,
+      "old_epoch": 1,
+      "new_epoch": 2,
+      "reset_id": "70F470F2489BD488CB1A9196AF42C422",
+      "first_native": 6949,
+      "field_digest": "e6cea626a0b5d0846c537fd4a0ee5bc70d4fb828a01df2c9bdf6d12b192f189b",
+      "old_pair": [
+        {
+          "observer": "host",
+          "native": 256,
+          "role": 3,
+          "generation": 2,
+          "own": 1,
+          "epoch": 1,
+          "seed_frame": 2033,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        },
+        {
+          "observer": "host",
+          "native": 257,
+          "role": 3,
+          "generation": 2,
+          "own": 2,
+          "epoch": 1,
+          "seed_frame": 2033,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        },
+        {
+          "observer": "client",
+          "native": 256,
+          "role": 1,
+          "generation": 2,
+          "own": 1,
+          "epoch": 1,
+          "seed_frame": 2006,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 115.99000000000001
+          }
+        },
+        {
+          "observer": "client",
+          "native": 257,
+          "role": 2,
+          "generation": 2,
+          "own": 2,
+          "epoch": 1,
+          "seed_frame": 2043,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.99317932128906
+          }
+        }
+      ],
+      "new_pair": [
+        {
+          "observer": "host",
+          "native": 256,
+          "role": 3,
+          "generation": 3,
+          "own": 1,
+          "epoch": 2,
+          "seed_frame": 30,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        },
+        {
+          "observer": "host",
+          "native": 257,
+          "role": 3,
+          "generation": 3,
+          "own": 2,
+          "epoch": 2,
+          "seed_frame": 30,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        },
+        {
+          "observer": "client",
+          "native": 256,
+          "role": 1,
+          "generation": 3,
+          "own": 1,
+          "epoch": 2,
+          "seed_frame": 1,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 125.7290799087286
+          }
+        },
+        {
+          "observer": "client",
+          "native": 257,
+          "role": 2,
+          "generation": 3,
+          "own": 2,
+          "epoch": 2,
+          "seed_frame": 44,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        }
+      ]
+    },
+    "RESET_NATIVE_MOTION_host": {
+      "ok": true,
+      "local_cm": 43.175628662109375,
+      "authority_cm": 43.175628662109375,
+      "drive_observed": true,
+      "player": 256,
+      "generation": 3
+    },
+    "RESET_NATIVE_MOTION_client": {
+      "ok": true,
+      "local_cm": 36.883453369140625,
+      "authority_cm": 36.883453369140625,
+      "drive_observed": true,
+      "player": 257,
+      "generation": 3
+    },
+    "RESET_MP_SCOPED": {
+      "ok": true,
+      "reset_id": "70F470F2489BD488CB1A9196AF42C422",
+      "old_epoch": 1,
+      "new_epoch": 2,
+      "host_pid": 24140,
+      "client_pid": 29996,
+      "scope": "native reset and bilateral movement; no late join or H04 claim"
+    }
+  }
+}
