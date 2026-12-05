@@ -1,0 +1,94 @@
+{
+  "status": "TERRAIN_MP_MUTATION_REPLAY_PASS_SCOPED",
+  "run": "20261205-INT14-TERRAIN-e3b2b0d1",
+  "commit": "6961998aceb56481467df979a72970095e4eeb2f",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "d918a90648f76584bbb337a570b0c6e78f88d5c04b0fa30fff5773fc91c3b18b",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 34452,
+      "exit": 0,
+      "logSHA256": "f7bc9aa73a3ecbda802622357b4faf2ee0f8f403c8ec52628819d65974169ed2",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 14448,
+      "exit": 0,
+      "logSHA256": "16fdd874a0e5572372ea87a75bfee0cab7949f91ba91440c6a20f5e7a33780d9",
+      "faults": [
+        "[2026.12.05-19.05.16:753][716]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+      ],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "tx1": {
+    "tx": 1,
+    "serial": "1",
+    "digest": "c898cdcf1bc43fbd43d89048ce3509c2278815dda0abf4a7217a4036b6f600ca",
+    "alignedFrame": "492",
+    "receiptFrame": "492"
+  },
+  "tx2": {
+    "tx": 2,
+    "serial": "2",
+    "digest": "5adb1b20a9b1484f0d698562be2dc2af0808ed264a3a9bff09b0823fc19ec538",
+    "alignedFrame": "1169",
+    "receiptFrame": "1169"
+  },
+  "mutation": {
+    "accepted": "J3_SERVER_REMOVAL player=256 local=1 tx=1 tick=1158 nonce=1 status=5 request=1",
+    "supportBefore": "J3_SUPPORT_BEFORE player=256 tx=1 key=6 resolved=1",
+    "supportAfter": "J2_SUPPORT_AFTER old_tx=1 tx=2 old_key=6 old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1"
+  },
+  "lower": {
+    "host": {
+      "x": -85,
+      "y": 0,
+      "z": 95.9931869506836
+    },
+    "client": {
+      "x": 220.2169952392578,
+      "y": 0,
+      "z": 115.99317932128906
+    }
+  },
+  "upper": {
+    "host": {
+      "x": -168.62136840820312,
+      "y": 0,
+      "z": 115.99317932128906
+    },
+    "client": {
+      "x": 220.2169952392578,
+      "y": 0,
+      "z": 115.99317932128906
+    }
+  },
+  "jumpPeakZ": 214.23550415039062,
+  "motionCm": {
+    "host": 25.502334594726562,
+    "client": 29.592010498046875
+  },
+  "actualReplay": "GP020D32_COMMIT player_id=257 role=2 native_frame=5385 base_ms=86144.000 resim=1 x=249.533463 y=0.000000 z=115.993179 vx=0.000000 vz=-0.000000 seed_epoch=1 seed_frame=1532 seed_bodies=0 resolve_us=181.902 cold=0",
+  "pixelWitnesses": {
+    "host": [
+      "[2026.12.05-19.05.09:321][527]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=6504 requested=6527 captured=6527 serial=2 removed=0 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT14-TERRAIN-e3b2b0d1/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-37E9F26741991D0FA940E89D520802CC-1-2.ppm",
+      "[2026.12.05-19.05.27:877][786]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=1162 submitted=7785 requested=7786 captured=7786 serial=3 removed=1 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT14-TERRAIN-e3b2b0d1/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-37E9F26741991D0FA940E89D520802CC-2-3.ppm",
+      "[2026.12.05-19.05.27:885][787]LogGP020C: Display: J2_SUPPORT_AFTER old_tx=1 tx=2 old_key=6 old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1"
+    ],
+    "client": [
+      "[2026.12.05-19.05.10:194][328]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=306 requested=328 captured=328 serial=2 removed=0 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT14-TERRAIN-e3b2b0d1/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-3EE00EAC4BD126162CB2E497CEA932EC-1-2.ppm",
+      "[2026.12.05-19.05.27:923][217]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=1162 submitted=1216 requested=1217 captured=1217 serial=3 removed=1 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT14-TERRAIN-e3b2b0d1/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-3EE00EAC4BD126162CB2E497CEA932EC-2-3.ppm",
+      "[2026.12.05-19.05.27:953][220]LogTemp: Display: J3_CUTOVER_NP_ALIGNED tx=2 frame=1169"
+    ]
+  },
+  "scope": "opt-in real lower canonical floor, normal physics and validation unchanged; no claim exact deterministic owner hash replay or clean startup if fault recorded"
+}
