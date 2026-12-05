@@ -1,0 +1,99 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+index d64b9fc..318926d 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+@@ -1,4 +1,4 @@
+-// Initial attached TX1 only: envelope bounds and credit admission.
++// Initial ordinary pair TX1 only: envelope bounds and credit admission.
+ #pragma once
+ #include <algorithm>
+ #include <array>
+@@ -9,8 +9,8 @@
+ namespace pwg::j3pace {
+ inline constexpr int32_t Slice=512, MinSlice=32, Quantum=8, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
+ inline constexpr int64_t RpcMarginBits=512, MoverReserveBits=3072;
+-inline bool scope(bool attached,bool prepared,bool reset,int64_t serial,int64_t tx) noexcept {
+-    return attached&&!prepared&&!reset&&serial==1&&tx==1;
++inline bool scope(bool eligibleProfile,bool prepared,bool reset,int64_t serial,int64_t tx) noexcept {
++    return eligibleProfile&&!prepared&&!reset&&serial==1&&tx==1;
+ }
+ inline bool shape(int32_t total,int32_t offset,int32_t bytes) noexcept {
+     return total>=LogicalHeader&&total<=MaxLogical&&offset>=0&&offset<total&&offset%Quantum==0&&
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h
+index 2a538c8..f8f5c23 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h
+@@ -1,12 +1,12 @@
+-// D-owned lossless outer transport for repair snapshots and negotiated attached tx1.
++// D-owned lossless outer transport for repair snapshots and ordinary pair tx1.
+ // Canonical FieldCodec bytes/digest and physics/NP admission are unchanged.
+ #pragma once
+ #include "J3FieldFraming32.h"
+ namespace d32::terrain::j3 {
+-// Only fixed admitted attached initial snapshot additionally uses the
+-// existing packed envelope. Legacy tx1 and all deltas stay byte-identical.
+-inline constexpr bool fieldPackingAllowed(bool snapshot,uint64_t tx,bool attached)noexcept{
+-    return snapshot&&(tx>1||(tx==1&&attached));
++// Ordinary legacy initial is explicitly opted in by the authenticated
++// pair transport. Dormant/prepared owners keep the original default.
++inline constexpr bool fieldPackingAllowed(bool snapshot,uint64_t tx,bool attached,bool ordinaryLegacyInitial=false)noexcept{
++    return snapshot&&(tx>1||(tx==1&&(attached||ordinaryLegacyInitial)));
+ }
+ inline constexpr std::array<uint8_t,4> RepairMagic{'J','3','R',1};
+ inline constexpr std::array<uint8_t,4> CanonicalMagic{'P','W','F','3'};
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index 150aaa5..ca8733b 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -297,15 +297,17 @@ public:
+             const auto rawSize=bytes->size();
+             const bool repair=kind==Kind::Snapshot&&id.nextTx>1;
+             const bool attached=Profile==d32::wire::Profile::Attached;
+-            const bool initialPacked=kind==Kind::Snapshot&&id.nextTx==1&&attached;
++            const bool ordinaryLegacyInitial=Profile==d32::wire::Profile::Legacy&&
++                pwg::j3pace::scope(true,bool(PreparedOffer),bResetProof,Serial+1,int64(id.nextTx));
++            const bool initialPacked=kind==Kind::Snapshot&&id.nextTx==1&&(attached||ordinaryLegacyInitial);
+             auto packed=d32::terrain::j3::packRepairField(*bytes,
+-                d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached));
++                d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached,ordinaryLegacyInitial));
+             if(!packed)return false;
+             Payload=std::move(*packed);Digest=d32::terrain::j3::payloadHash(Payload);
+             if(repair)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_PACK tx=%lld raw=%d wire=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()));
+             if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::hasFieldMagic(Payload,d32::terrain::j3::RepairMagic)));
+             SentTx=int64(id.nextTx);++Serial;
+-            bPacedInitial=initialPacked&&pwg::j3pace::scope(attached,bool(PreparedOffer),bResetProof,Serial,SentTx);
++            bPacedInitial=initialPacked&&pwg::j3pace::scope(attached||ordinaryLegacyInitial,bool(PreparedOffer),bResetProof,Serial,SentTx);
+             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
+             if(!Window.begin(uint64_t(Serial),Count))return false;
+             TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(bPacedInitial?30:10);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+index 8ae8b61..0b4b280 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h
+@@ -212,9 +212,10 @@ public:
+         auto payload=Assembly.take();if(!payload)return S::Rejected;
+         const auto wireSize=payload->size();
+         const bool packed=C::hasFieldMagic(*payload,C::RepairMagic);
+-        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached));
++        const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
++        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial));
+         if(!payload)return S::Rejected;
+-        // Only negotiated initial attached or repair snapshots may be packed, never a delta.
++        // Only initial ordinary pair or repair snapshots may be packed, never a delta.
+         if(packed&&(payload->size()<8||(*payload)[6]!=uint8_t(F::j3wire::Kind::Snapshot)))return S::Rejected;
+         if(packed&&Header.id.transaction==1){
+             UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_UNPACK tx=%lld packed=%d raw=%d"),int64(Header.id.transaction),int32(wireSize),int32(payload->size()));
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index b427fab..279c26e 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -3941,7 +3941,8 @@ struct FPWGv3J3Client {
+     }
+     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
+         using namespace pwg::j3pace;
+-        const bool Initial=scope(bool(AttachedOffer),bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
++        const bool Eligible=bool(AttachedOffer)||(Replica&&Replica->ProfileContract().profile()==d32::wire::Profile::Legacy);
++        const bool Initial=scope(Eligible,bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
+         if(!P.IsInitialFragment())return !Initial&&!InitialParts.active()&&PartWhole(PC,P);
+         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+         if(!Initial||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Replica->Healthy()||
