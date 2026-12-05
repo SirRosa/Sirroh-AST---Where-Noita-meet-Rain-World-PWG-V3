@@ -1,0 +1,319 @@
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp
+@@ -12,6 +12,7 @@
+ #include "Engine/DataTable.h"
+ #include "Engine/AssetManager.h"
+ #include "Engine/StreamableManager.h"
++#include "Animation/AnimSequence.h"
+ #include "Misc/CommandLine.h"
+ #include "Misc/Parse.h"
+ #include "Misc/PackageName.h"
+@@ -109,7 +110,7 @@
+ // preparation cursor stay on the game thread; async streaming owns package IO.
+ struct FCombatRigStartupPreparation
+ {
+-    enum class EPhase : uint8 { Tables, Assets, PrimaryBegin, PrimaryFrames, OtherBegin, OtherFrames, ReactionBegin, ReactionFrames, Done, Failed };
++    enum class EPhase : uint8 { Tables, Assets, VerifyAssets, PrimaryBegin, PrimaryFrames, OtherBegin, OtherFrames, ReactionBegin, ReactionFrames, Done, Failed };
+     EPhase Phase=EPhase::Tables;
+     TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+     TWeakObjectPtr<USkeletalMesh> Asset;
+@@ -123,6 +124,11 @@
+     TArray<FName> ReactionIds;
+     int32 ReactionIndex=0;
+     double Started=0, MaxSliceMs=0;
++    bool bRemoteResidentOnly=false;
++    TArray<FSoftObjectPath> RequiredPaths;
++    int32 VerifyIndex=0;
++    EPhase SlowestPhase=EPhase::Tables;
++    double MaxOperationMs=0;
+     FString Error;
+     TSharedPtr<FStreamableHandle> Pending;
+     TArray<TSharedPtr<FStreamableHandle>> KeepLoaded;
+@@ -194,7 +200,8 @@
+     if (SlicedStartup)
+     {
+         const auto& Job=*SlicedStartup;
+-        if (Job.Mesh.Get()!=Mesh.Get() || Job.Asset.Get()!=Asset || !Job.RelativeRotation.Equals(Rotation) ||
++        if (Job.bRemoteResidentOnly!=(GetOwner()->GetLocalRole()==ROLE_SimulatedProxy) ||
++            Job.Mesh.Get()!=Mesh.Get() || Job.Asset.Get()!=Asset || !Job.RelativeRotation.Equals(Rotation) ||
+             !FCombatStyleDefinition::StaticStruct()->CompareScriptStruct(&Job.Style,&MotionCoreStyle,0) ||
+             Job.DefenseProfile!=MotionReaction.DefenseProfile)
+         {
+@@ -218,6 +225,7 @@
+         auto& Job=*SlicedStartup;
+         Job.Mesh=Mesh.Get(); Job.Asset=Mesh->GetSkeletalMeshAsset(); Job.RelativeRotation=Rotation;
+         Job.Style=MotionCoreStyle; Job.DefenseProfile=MotionReaction.DefenseProfile;
++        Job.bRemoteResidentOnly=GetOwner()->GetLocalRole()==ROLE_SimulatedProxy;
+         Job.Started=FPlatformTime::Seconds();
+         UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_PREP_BEGIN pawn=%s role=%d"),*GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()));
+     }
+@@ -232,6 +240,8 @@
+     {
+         if (Job.Pending && Job.Pending->WasCanceled()) { Job.Error=TEXT("Startup asset request canceled."); Job.Phase=P::Failed; break; }
+         if (Job.Waiting()) break;
++        const P OperationPhase=Job.Phase;
++        const double OperationStart=FPlatformTime::Seconds();
+         switch (Job.Phase)
+         {
+         case P::Tables:
+@@ -261,11 +271,31 @@
+             // Copy IDs: never hold a reference into the catalog cache across ticks.
+             for (const auto& Entry:CombatReactions::Catalog(&Job.Style)) Job.ReactionIds.Add(Entry.Id);
+             if (!Job.Queue(Paths)) { Job.Error=TEXT("Startup rig animation streaming request failed."); Job.Phase=P::Failed; break; }
+-            Job.Phase=P::PrimaryBegin;
++            if (Job.bRemoteResidentOnly)
++            {
++                Job.RequiredPaths=MoveTemp(Paths);
++                Job.VerifyIndex=0;
++                Job.Phase=P::VerifyAssets;
++            }
++            else Job.Phase=P::PrimaryBegin;
+             break;
+         }
++        case P::VerifyAssets:
++        {
++            // Resolve exact already-streamed dependencies one at a time.
++            // Do not invoke a synchronous fallback on an unresolved path.
++            if (!Job.RequiredPaths.IsValidIndex(Job.VerifyIndex))
++            { Job.Phase=P::PrimaryBegin; break; }
++            const auto& Path=Job.RequiredPaths[Job.VerifyIndex++];
++            if (!Path.ResolveObject())
++            {
++                Job.Error=FString::Printf(TEXT("Startup dependency failed to stream: %s"),*Path.ToString());
++                Job.Phase=P::Failed;
++            }
++            break;
++        }
+         case P::PrimaryBegin:
+-            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.Style,Job.Cursor,Job.Error)?P::PrimaryFrames:P::Failed;
++            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.Style,Job.Cursor,Job.Error,Job.bRemoteResidentOnly)?P::PrimaryFrames:P::Failed;
+             break;
+         case P::PrimaryFrames:
+         {
+@@ -281,7 +311,7 @@
+         case P::OtherBegin:
+         {
+             FString Error;
+-            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.OtherStyle,Job.Cursor,Error)?P::OtherFrames:P::ReactionBegin;
++            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.OtherStyle,Job.Cursor,Error,Job.bRemoteResidentOnly)?P::OtherFrames:P::ReactionBegin;
+             break;
+         }
+         case P::OtherFrames:
+@@ -303,8 +333,8 @@
+             if (Job.Reactions.Contains(Id)) { Job.NextReaction(); break; }
+             FString Error;
+             const auto& Source=Job.bFallback?Job.DefenseStyle:Job.Style;
+-            if (!CombatReactions::ResolveRigStyle(*Mesh,Source,Id,Job.ReactionStyle) ||
+-                !CombatBodySolver::BeginBindRig(*Mesh,Job.ReactionStyle,Job.Cursor,Error))
++            if (!CombatReactions::ResolveRigStyle(*Mesh,Source,Id,Job.ReactionStyle,Job.bRemoteResidentOnly) ||
++                !CombatBodySolver::BeginBindRig(*Mesh,Job.ReactionStyle,Job.Cursor,Error,Job.bRemoteResidentOnly))
+                 Job.ReactionFailed();
+             else Job.Phase=P::ReactionFrames;
+             break;
+@@ -326,11 +356,21 @@
+         }
+         default: break;
+         }
++        const double OperationMs=(FPlatformTime::Seconds()-OperationStart)*1000.0;
++        if (OperationMs>Job.MaxOperationMs)
++        { Job.MaxOperationMs=OperationMs; Job.SlowestPhase=OperationPhase; }
+     } while (Job.Phase!=P::Done && Job.Phase!=P::Failed && FPlatformTime::Seconds()-SliceStart<0.002);
+ 
+     Job.MaxSliceMs=FMath::Max(Job.MaxSliceMs,(FPlatformTime::Seconds()-SliceStart)*1000.0);
+     if (Job.Phase!=P::Done && Job.Phase!=P::Failed) return false;
+-    const bool bPrimaryReady=Job.Phase==P::Done;
++    // Remote startup must not publish incomplete reaction coverage as ready.
++    const bool bPrimaryReady=Job.Phase==P::Done &&
++        (!Job.bRemoteResidentOnly || (Job.Reactions.Num()==Job.ReactionIds.Num() &&
++            (!Job.bHasOther || Job.bOtherReady)));
++    if (Job.bRemoteResidentOnly && !bPrimaryReady && Job.Error.IsEmpty())
++        Job.Error=TEXT("Remote startup grip or reaction coverage incomplete.");
++    UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_PREP_MAX_OPERATION pawn=%s role=%d phase=%d ms=%.3f resident=%d"),
++        *GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()),int32(Job.SlowestPhase),Job.MaxOperationMs,Job.bRemoteResidentOnly);
+     if (bPrimaryReady)
+     {
+         MotionRig=MoveTemp(Job.Primary);
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatBodySolver.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatBodySolver.cpp
+@@ -90,7 +90,7 @@
+ }
+ 
+ bool CombatBodySolver::BeginBindRig(USkeletalMeshComponent& Mesh, const FCombatStyleDefinition& Style,
+-    FCombatRigBindCursor& Out, FString& OutError)
++    FCombatRigBindCursor& Out, FString& OutError, bool bResidentOnly)
+ {
+     check(IsInGameThread());
+     Out=FCombatRigBindCursor();
+@@ -120,13 +120,19 @@
+         return false;
+     }
+     auto* Asset=Mesh.GetSkeletalMeshAsset();
+-    auto* Base=Style.BasePose.LoadSynchronous();
++    // Only the opt-in remote startup uses already-resident animation data.
++    // The existing synchronous callers keep their original behavior.
++    if (bResidentOnly && !Style.MotionLibrary.IsNull() && !Style.MotionLibrary.Get())
++    { OutError=TEXT("Startup motion library not resident."); return false; }
++    const auto ReadAnimation=[bResidentOnly](const TSoftObjectPtr<UAnimSequence>& Ref)
++    { return bResidentOnly ? Ref.Get() : Ref.LoadSynchronous(); };
++    auto* Base=ReadAnimation(Style.BasePose);
+     const auto Catalog=UCombatMotionCatalog::GetProfile(Style);
+     const auto Library=Catalog?UCombatMotionCatalog::RuntimeSources(*Catalog):LibrarySources(Style);
+     float GuardPriority=-FLT_MAX;
+     for (const auto& Entry:Library)
+         if (Entry.Action==TEXT("Guard") && Entry.Priority>GuardPriority)
+-            if (auto* GuardBase=Entry.Animation.LoadSynchronous()) { Base=GuardBase; GuardPriority=Entry.Priority; }
++            if (auto* GuardBase=ReadAnimation(Entry.Animation)) { Base=GuardBase; GuardPriority=Entry.Priority; }
+     if (!Asset || !Base || !Base->GetSkeleton())
+     {
+         OutError=TEXT("A skeletal mesh and one valid Combat Motion Style BasePose are required.");
+@@ -323,7 +329,7 @@
+         (Reference[Rig.Feet[0]].GetLocation()+Reference[Rig.Feet[1]].GetLocation())*0.5).Z);
+     const FQuat ReferenceClavicle=(Reference[Rig.Clavicle]*Mesh.GetComponentTransform()).GetRotation();
+     Rig.ClavicleAnatomicalFrame=(ReferenceClavicle.Inverse()*Mesh.GetOwner()->GetActorQuat()).GetNormalized();
+-    if (Style.bReadAnimationHints)
++    if (Style.bReadAnimationHints && !bResidentOnly)
+     {
+         const FCombatAnimationHints* Sources[]={&Style.LightHints,&Style.HeavyHints,&Style.PierceHints};
+         for (int32 Family=0; Family<3; ++Family)
+@@ -369,6 +375,9 @@
+     Out.Asset=Asset;
+     Out.Style=Style;
+     Out.Rig=MoveTemp(Rig);
++    Out.bResidentOnly=bResidentOnly;
++    Out.bDeferredHints=bResidentOnly && Style.bReadAnimationHints;
++    if (Out.bDeferredHints) Out.HintBase.Reset(Base);
+     return true;
+ }
+ 
+@@ -381,13 +390,54 @@
+         return ECombatRigBindStep::Invalidated;
+     auto& Mesh=*MeshPtr;
+     auto& Rig=Cursor.Rig;
++    // A remote rig samples one authored hint marker per advance instead of
++    // running the whole nested hint binding sequence in BeginBindRig.
++    if (Cursor.bDeferredHints)
++    {
++        const auto& Style=Cursor.Style;
++        const FCombatAnimationHints* Sources[]={&Style.LightHints,&Style.HeavyHints,&Style.PierceHints};
++        const int32 Family=Cursor.DeferredHintFamily, Marker=Cursor.DeferredHintMarker;
++        const auto& Input=*Sources[Family];
++        auto* Animation=Input.Animation.IsNull()?Cursor.HintBase.Get():Input.Animation.Get();
++        if (Animation)
++        {
++            auto& Hints=Rig.Hints[Family];
++            if (Marker==0)
++            {
++                Hints.Weight=FMath::Clamp(Input.PoseWeight,0.0f,0.5f);
++                Hints.WindTime=MarkerTime(*Animation,TEXT("Wind_Up"));
++                Hints.DestinationTime=MarkerTime(*Animation,TEXT("Attack_Destination"));
++                Hints.FinishTime=MarkerTime(*Animation,TEXT("Finish"));
++            }
++            const float Times[]={Hints.WindTime,Hints.DestinationTime,Hints.FinishTime};
++            TArray<FQuat>* Poses[]={&Hints.WindUp,&Hints.Destination,&Hints.Finish};
++            if (Times[Marker]>=0)
++            {
++                FCombatStyleDefinition Sampling=Style;
++                Sampling.bReadAnimationHints=false;
++                Sampling.MotionLibrary.Reset(); Sampling.MotionSources.Reset(); Sampling.ThrustMotionSources.Reset();
++                Sampling.BasePose=Animation; Sampling.BasePoseTime=Times[Marker];
++                FCombatRigBindCursor Sampled; FString Error;
++                if (BeginBindRig(Mesh,Sampling,Sampled,Error,true) && Sampled.Rig.Motions.IsEmpty())
++                    *Poses[Marker]=MoveTemp(Sampled.Rig.StyleLocalRotations);
++                else UE_LOG(LogTemp,Warning,TEXT("Combat hint %s ignored: %s"),*Animation->GetName(),*Error);
++            }
++        }
++        if (++Cursor.DeferredHintMarker==3)
++        {
++            Cursor.DeferredHintMarker=0;
++            if (++Cursor.DeferredHintFamily==3)
++            { Cursor.bDeferredHints=false; Cursor.HintBase.Reset(); }
++        }
++        return ECombatRigBindStep::Pending;
++    }
+     if (Cursor.SourceIndex==Rig.Motions.Num()) return ECombatRigBindStep::Ready;
+     if (!Rig.Motions.IsValidIndex(Cursor.SourceIndex)) return ECombatRigBindStep::Invalidated;
+     const int32 Index=Cursor.SourceIndex;
+     if (Cursor.FrameCount==0)
+     {
+         const auto& Input=Rig.Sources[Index];
+-        UAnimSequence* Animation=Input.Animation.LoadSynchronous();
++        UAnimSequence* Animation=Cursor.bResidentOnly?Input.Animation.Get():Input.Animation.LoadSynchronous();
+         if (!Animation || (Animation->IsValidAdditive() && Input.Action!=TEXT("GuardAim") && Input.Action!=TEXT("LookAim")) || !FMath::IsFinite(Input.PoseWeight)
+             || !FMath::IsFinite(Input.AdaptationDegrees) || !FMath::IsFinite(Input.LoadTime)
+             || !FMath::IsFinite(Input.ContactTime) || !FMath::IsFinite(Input.FinishTime)
+@@ -445,7 +495,16 @@
+     else
+     {
+         FCombatBodyRig Sampled; FString Error;
+-        if (!BindRig(Mesh,Sampling,Sampled,Error)) { Motion.Frames.Reset(); FinishMotion(); return ECombatRigBindStep::Pending; }
++        if (Cursor.bResidentOnly)
++        {
++            // Sampling cleared all sources above. No recursive full bind loop.
++            FCombatRigBindCursor Retarget;
++            if (!BeginBindRig(Mesh,Sampling,Retarget,Error,true) || !Retarget.Rig.Motions.IsEmpty())
++            { Motion.Frames.Reset(); FinishMotion(); return ECombatRigBindStep::Pending; }
++            Sampled=MoveTemp(Retarget.Rig);
++        }
++        else if (!BindRig(Mesh,Sampling,Sampled,Error))
++        { Motion.Frames.Reset(); FinishMotion(); return ECombatRigBindStep::Pending; }
+         Key.LocalRotations=MoveTemp(Sampled.StyleLocalRotations);
+     }
+     const auto& SourceRef=Animation->GetSkeleton()->GetReferenceSkeleton();
+--- a/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatBodySolver.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatBodySolver.h
+@@ -79,6 +79,10 @@
+     FCombatBodyRig Rig;
+     FCombatSampledMotion Current;
+     int32 SourceIndex=0, FrameIndex=0, FrameCount=0;
++    bool bResidentOnly=false;
++    int32 DeferredHintFamily=0, DeferredHintMarker=0;
++    bool bDeferredHints=false;
++    TStrongObjectPtr<UAnimSequence> HintBase;
+ };
+ 
+ /** Smoothing is local simulation state, not replicated bones. Reset on rig/equipment/teleport. */
+@@ -144,7 +148,7 @@
+     // Begin performs rig-local validation/base pose work; each Advance processes at most
+     // one source setup or one sampled frame. Both must run on the game thread.
+     SIRROH_REIMAGINEG_V3_API bool BeginBindRig(USkeletalMeshComponent& Mesh,
+-        const FCombatStyleDefinition& Style, FCombatRigBindCursor& Out, FString& OutError);
++        const FCombatStyleDefinition& Style, FCombatRigBindCursor& Out, FString& OutError, bool bResidentOnly=false);
+     SIRROH_REIMAGINEG_V3_API ECombatRigBindStep AdvanceBindRig(FCombatRigBindCursor& Cursor);
+     SIRROH_REIMAGINEG_V3_API bool BindRig(USkeletalMeshComponent& Mesh,
+         const FCombatStyleDefinition& Style, FCombatBodyRig& OutRig, FString& OutError);
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatReactionCatalog.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatReactionCatalog.cpp
+@@ -2,6 +2,7 @@
+ #include "Components/SkeletalMeshComponent.h"
+ #include "Animation/AnimSequence.h"
+ #include "Engine/SkeletalMesh.h"
++#include "Misc/PackageName.h"
+ const TArray<FCombatReactionEntry>& CombatReactions::Catalog(const FCombatStyleDefinition* Style)
+ {
+     if (Style && !Style->CatalogProfile.IsNone())
+@@ -123,10 +124,13 @@
+     }
+     return Result;
+ }
+-bool CombatReactions::ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Style)
++bool CombatReactions::ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Style,bool bResidentOnly)
+ {
+     const auto* E=Find(Id,&Source); if (!E || !Mesh.GetSkeletalMeshAsset()) return false;
+-    auto* Animation=LoadObject<UAnimSequence>(nullptr,*E->Path);
++    FString Path=E->Path;
++    if (bResidentOnly && FPackageName::IsValidLongPackageName(Path))
++        Path+=TEXT(".")+FPackageName::GetLongPackageAssetName(Path);
++    auto* Animation=bResidentOnly?Cast<UAnimSequence>(FSoftObjectPath(Path).ResolveObject()):LoadObject<UAnimSequence>(nullptr,*E->Path);
+     if (!Animation || Animation->GetSkeleton()!=Mesh.GetSkeletalMeshAsset()->GetSkeleton()) return false;
+     Style=Source;
+     Style.BasePose=Animation; Style.BasePoseTime=0; Style.bReadAnimationHints=false;
+--- a/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatReactionCatalog.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatReactionCatalog.h
+@@ -17,6 +17,6 @@
+     const FCombatReactionEntry* Find(FName Id,const FCombatStyleDefinition* Style=nullptr);
+     FName Select(FName Action,FName Region,const FVector& Incoming,int32 Hands,float Strength,
+         bool bPierce,bool bCut,uint32 Seed,FName Previous=NAME_None,bool bAllowTurn=true,const FCombatStyleDefinition* Style=nullptr);
+-    bool ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Out);
++    bool ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Out,bool bResidentOnly=false);
+     bool LoadRig(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Style,FName Id,FCombatBodyRig& Out);
+ }
