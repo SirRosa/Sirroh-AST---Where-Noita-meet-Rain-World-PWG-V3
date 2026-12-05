@@ -1,0 +1,12 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "864a1ee127efbfb592393a3197b92cacbd3f028a",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "0235641caa5f0833068fb5a74342e85b202e5e30a2d07564dbd53f40045394e4",
+      "post": "a45212f047d692d0eeb221eaf8ec8c9f3db13e9a88f04ece79436385e0400f2d"
+    }
+  },
+  "patchSHA256": "902d9a5f2de2cc2710d3ba231d6e1cf987f0e54181968f9453076a578511d8bd",
+  "scope": "ordinary stance next common tick, exact NP pending authority receipt and prior committed native pose; cached presentation never used as authority, fail closed with precise diagnostics"
+}
