@@ -1,0 +1,84 @@
+{
+  "status": "ROLE_SAVE_DENIAL_V2_MP_PASS_SCOPED",
+  "run": "20261205-INT13-ROLE-SAVE-acd5c23e",
+  "commit": "640d2deb2c6803fb8320ee92cb06733ddf15d7e5",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "ceece5e4a3ea6ea4278bbbdff6c9cd9db6ded493f3574a8d1a9f3d813257e5b5",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "slotReleased": true,
+  "protectedSavesEqual": true,
+  "roles": {
+    "host": {
+      "pid": 5608,
+      "exit": 0,
+      "logSHA256": "ae689dcc88d6725cfdef1c17fa8d05c50aca9fd3bd595a1bd42f7d37a6b0f81e",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": true
+    },
+    "client": {
+      "pid": 31780,
+      "exit": 0,
+      "logSHA256": "4cb646656b4797146e519df07449de45a76b962e7845d3ec47dff062f43cdfc4",
+      "faults": [
+        "[2026.12.05-18.18.41:208][191]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+      ],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "snapshot": {
+    "bytes": 286,
+    "sha256": "b1bc58c1187cc460d7873f8e9632e437a860f00b89416bfcbba73491e5cf07e6",
+    "nativeReadback": true,
+    "currentFixture": true,
+    "checksumVerified": true,
+    "actualPlayers": 2
+  },
+  "clientServerDenial": {
+    "status": "DENIED",
+    "nativeReceiptMatches": true,
+    "operation_id": "88b2ce904f4261031808a1b01d08fb8a",
+    "clientStorageAbsent": true
+  },
+  "writerHost": "D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=2 pawn_epoch=2 ready_epoch=0",
+  "writerClient": "D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=2 ready_epoch=0",
+  "panel": [
+    {
+      "name": "Reset",
+      "pointer": "PWGv3_F2_POINTER kind=0 x=64.0 y=215.0",
+      "state": {
+        "seed": 847,
+        "scenario": "GP010A_Control",
+        "start_x": -440,
+        "start_z": 126,
+        "depth": 0,
+        "profile": 0,
+        "desired_persistence": true,
+        "status": "Ready: F8 closes panel",
+        "click_sequence": 1,
+        "last_click": "Reset"
+      }
+    },
+    {
+      "name": "Save",
+      "pointer": "PWGv3_F2_POINTER kind=0 x=170.0 y=215.0",
+      "state": {
+        "seed": 847,
+        "scenario": "GP010A_Control",
+        "start_x": -440,
+        "start_z": 126,
+        "depth": 0,
+        "profile": 0,
+        "desired_persistence": true,
+        "status": "Save: PASS",
+        "click_sequence": 2,
+        "last_click": "Save"
+      }
+    }
+  ],
+  "scope": "native ordinary host F8 Reset and Save, actual client-originated negative probe; no F9. Startup Ensure present: do not claim clean startup. No base changes."
+}
