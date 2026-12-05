@@ -1,5 +1,6 @@
 #include "Persistence/PWGv3WriterCommitEvidence.h"
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 namespace P=PWGv3Persistence;
 int main(int argc,char** argv)
@@ -26,12 +27,42 @@ int main(int argc,char** argv)
     check(disabled.Open(P::Access::ServerInternal,false,disabledRoot,world,session,policy)==P::Status::Ok,"disabled store opens");
     const auto disabledSave=disabled.Save(P::Access::ServerOperator,s);
     check(disabledSave.Code==P::Status::Disabled&&!P::fs::exists(disabledRoot.ActualSaved/"PWGv3Persistence"),"disabled store cannot write");
+    // Independent read-only inventory of the *actual* owned test tree, not
+    // of paths supplied by the writer result. Protected sample outside roles.
+    const auto protectedFile=project/"Saved"/"protected-sample.sav";
+    {std::ofstream f(protectedFile,std::ios::binary);f<<"protected test data";}
+    const auto inventory=[&](){
+        std::map<P::fs::path,std::string> files;
+        for(const auto& item:P::fs::recursive_directory_iterator(project)) {
+            if(item.is_symlink())throw std::runtime_error("unexpected symlink");
+            if(item.is_directory())continue;
+            if(!item.is_regular_file())throw std::runtime_error("unexpected file type");
+            std::ifstream input(item.path(),std::ios::binary);
+            if(!input)throw std::runtime_error("inventory read failure");
+            files.emplace(item.path().lexically_relative(project),
+                          std::string(std::istreambuf_iterator<char>(input),{}));
+            if(input.bad())throw std::runtime_error("inventory read error");
+        }
+        return files;
+    };
+    const auto before=inventory();
     const auto denial=store.Save(P::Access::Client,s);
     check(denial.Code==P::Status::Denied&&denial.Bytes==0&&denial.PhysicalFile.empty(),"real client access refusal");
     check(!P::ObserveCommittedHostSave(host,s,denial,policy),"denial cannot prove commit");
+    check(inventory()==before,"independent inventory unchanged after client denial");
     const auto saved=store.Save(P::Access::ServerOperator,s);
     check(saved.Code==P::Status::Ok&&saved.Bytes>0,"real host commit");
     check(P::ObserveCommittedHostSave(host,s,saved,policy),"exact real file readback");
+    const auto expectedFile=host.ActualSaved/"PWGv3Persistence"/"v1"/world/"snapshot-1.pwg";
+    auto after=inventory();
+    std::string encoded;
+    check(P::Encode(s,encoded)==P::Status::Ok&&after.count(expectedFile.lexically_relative(project))==1&&
+          after.at(expectedFile.lexically_relative(project))==encoded,"independent expected destination and bytes");
+    after.erase(expectedFile.lexically_relative(project));
+    check(after==before,"independent inventory exactly one added snapshot; protected data unchanged");
+    const auto committedInventory=inventory();
+    check(store.Save(P::Access::Client,s).Code==P::Status::Denied&&inventory()==committedInventory,
+          "postcommit client denial preserves snapshot and protected data");
     auto wrong=s;wrong.Seed++;
     check(!P::ObserveCommittedHostSave(host,wrong,saved,policy),"different fixture payload denied");
     wrong=s;wrong.SessionId=std::string(32,'6');
