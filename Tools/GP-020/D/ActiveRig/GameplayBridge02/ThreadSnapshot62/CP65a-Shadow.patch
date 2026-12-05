@@ -1,0 +1,16 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2284,10 +2284,10 @@
+             const auto& R=Finalized64.GetValue();const auto& V=Pawns[0];auto* M=R.Mover.Get();
+             auto* Pn=V.Pawn.Get();auto* L=Pn?Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+             FMoverSyncState Pending;
+-            const bool Objects=M&&L&&NativeObjects64(GS,V,*M),Stamp=Objects&&NativeStamp64(R,V,*M);
++            const bool ObjectsOk=M&&L&&NativeObjects64(GS,V,*M),Stamp=ObjectsOk&&NativeStamp64(R,V,*M);
+             const bool Read=L&&L->ReadPendingSyncState(Pending);
+-            NativeGap64=!Objects?TEXT("FINALIZE65_NEXT_OBJECTS"):!Stamp?TEXT("FINALIZE65_NEXT_STAMP"):
++            NativeGap64=!ObjectsOk?TEXT("FINALIZE65_NEXT_OBJECTS"):!Stamp?TEXT("FINALIZE65_NEXT_STAMP"):
+                 int64(R.Native)+1!=NativeFrame||int64(NativeFrame)!=Clock->nextNative()?TEXT("FINALIZE65_NEXT_NATIVE"):
+                 L->GetCurrentSimFrame()!=R.Native?TEXT("FINALIZE65_NEXT_LIAISON"):
+                 M->GetLastTimeStep().ServerFrame!=R.Native||M->GetLastTimeStep().bIsResimulating?TEXT("FINALIZE65_NEXT_MOVER"):
+                 !Read?TEXT("FINALIZE65_NEXT_PENDING_READ"):!NativeOutput64(V,*M,Pending)?TEXT("FINALIZE65_NEXT_PHYSICAL_OUTPUT"):
