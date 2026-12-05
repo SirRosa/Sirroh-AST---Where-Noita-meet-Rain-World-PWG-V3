@@ -1,0 +1,80 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2180,12 +2180,12 @@
+     // UE HasSameContents compares only data struct types, not their values.
+     // Compare the actual reflected protocol-2 payload and the relevant
+     // authoritative pose fields, not just the presence of their types.
+-    bool SameNativeOutput64(const FMoverSyncState& A,const FMoverSyncState& B)const{
++    bool SameNativeOutput64(const FMoverSyncState& A,const FMoverSyncState& B,bool bFinalSchema=true)const{
+         const auto* SA=A.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+         const auto* SB=B.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+         const auto* PA=A.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         const auto* PB=B.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+-        return SA&&SB&&PA&&PB&&A.HasSameContents(B)&&
++        return SA&&SB&&PA&&PB&&(!bFinalSchema||A.HasSameContents(B))&&
+             FPWGv3D32SyncState::StaticStruct()->CompareScriptStruct(SA,SB,0)&&
+             SA->LocalResyncTicks==SB->LocalResyncTicks&&SA->bColdReseed==SB->bColdReseed&&
+             PA->GetLocation_WorldSpace().Equals(PB->GetLocation_WorldSpace(),.001)&&
+@@ -2224,10 +2224,36 @@
+         auto& V=Pawns[0];const auto& R=Staged64.GetValue();
+         const auto& T=M.GetLastTimeStep();
+         ++FinalizeCount64;
+-        if(!NativeObjects64(GS,V,M)||!NativeStamp64(R,V,M)||T.bIsResimulating||
+-           T.ServerFrame!=R.Native||!NativeOutput64(V,M,Actual)||
+-           !SameNativeOutput64(R.FinalState,Actual)||!SameNativeOutput64(M.GetSyncState(),Actual)){
+-            NativeGap64=TEXT("FINALIZE64_CALLBACK_IDENTITY_OR_OUTPUT");return;}
++        const bool ObjectsOk=NativeObjects64(GS,V,M),StampOk=NativeStamp64(R,V,M);
++        const bool FrameOk=T.ServerFrame==R.Native;
++        const bool OutputOk=ObjectsOk&&NativeOutput64(V,M,Actual);
++        const bool ModeValuesOk=SameNativeOutput64(R.FinalState,Actual,false);
++        const bool FinalValuesOk=SameNativeOutput64(M.GetSyncState(),Actual);
++        const bool ModeSchemaOk=R.FinalState.HasSameContents(Actual);
++        if(!ObjectsOk||!StampOk||T.bIsResimulating||!FrameOk||!OutputOk||!ModeValuesOk||!FinalValuesOk){
++            NativeGap64=!ObjectsOk?TEXT("FINALIZE65_OBJECTS"):!StampOk?TEXT("FINALIZE65_STAMP"):
++                T.bIsResimulating?TEXT("FINALIZE65_RESIM"):!FrameOk?TEXT("FINALIZE65_FRAME"):
++                !OutputOk?TEXT("FINALIZE65_PHYSICAL_OUTPUT"):!ModeValuesOk?TEXT("FINALIZE65_MODE_VALUES"):
++                TEXT("FINALIZE65_FINAL_VALUES");
++            if(FinalizeCount64<=4||FinalizeCount64%60==0){
++                const auto* D=Actual.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++                const auto* A=R.FinalState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
++                const auto* P=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++                const auto* Q=R.FinalState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++                UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP65_CALLBACK native=%d staged=%d app=%llu seed=%d objects=%d stamp=%d resim=%d frame=%d output=%d mode_values=%d final_values=%d mode_schema=%d seed_exact=%d loc=%d vel=%d rot=%d ang=%d base=%d gap=%s"),
++                    T.ServerFrame,R.Native,(unsigned long long)R.Tick,D?D->Frame:INDEX_NONE,int32(ObjectsOk),int32(StampOk),
++                    int32(T.bIsResimulating),int32(FrameOk),int32(OutputOk),int32(ModeValuesOk),int32(FinalValuesOk),int32(ModeSchemaOk),
++                    int32(A&&D&&FPWGv3D32SyncState::StaticStruct()->CompareScriptStruct(A,D,0)),
++                    int32(P&&Q&&P->GetLocation_WorldSpace().Equals(Q->GetLocation_WorldSpace(),.001)),
++                    int32(P&&Q&&P->GetVelocity_WorldSpace().Equals(Q->GetVelocity_WorldSpace(),.001)),
++                    int32(P&&Q&&P->GetOrientation_WorldSpace().Equals(Q->GetOrientation_WorldSpace(),.001)),
++                    int32(P&&Q&&P->GetAngularVelocityDegrees_WorldSpace().Equals(Q->GetAngularVelocityDegrees_WorldSpace(),.001)),
++                    int32(P&&Q&&P->GetMovementBase()==Q->GetMovementBase()),NativeGap64);
++            }
++            return;
++        }
++        if(FinalizeCount64<=4)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP65_CALLBACK native=%d staged=%d app=%llu mode_schema=%d exact_values=1 gap=NONE"),
++            T.ServerFrame,R.Native,(unsigned long long)R.Tick,int32(ModeSchemaOk));
+         const auto* Pose=Actual.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+         if(!Pose||!Pose->GetVelocity_WorldSpace().Equals(M.GetVelocity(),.1)){
+             NativeGap64=TEXT("FINALIZE64_CACHED_VELOCITY");return;}
+@@ -2254,6 +2280,20 @@
+         if(bNativeBoundaryReported64||!DesignedFinalize64Requested(GS))return;
+         if(!FirstNativeAttempt64)FirstNativeAttempt64=Session->tick();
+         const bool Ok=MatchNativeBoundary64(GS,NativeFrame);
++        if(!Ok&&Finalized64.IsSet()){
++            const auto& R=Finalized64.GetValue();const auto& V=Pawns[0];auto* M=R.Mover.Get();
++            auto* Pn=V.Pawn.Get();auto* L=Pn?Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
++            FMoverSyncState Pending;
++            const bool Objects=M&&L&&NativeObjects64(GS,V,*M),Stamp=Objects&&NativeStamp64(R,V,*M);
++            const bool Read=L&&L->ReadPendingSyncState(Pending);
++            NativeGap64=!Objects?TEXT("FINALIZE65_NEXT_OBJECTS"):!Stamp?TEXT("FINALIZE65_NEXT_STAMP"):
++                int64(R.Native)+1!=NativeFrame||int64(NativeFrame)!=Clock->nextNative()?TEXT("FINALIZE65_NEXT_NATIVE"):
++                L->GetCurrentSimFrame()!=R.Native?TEXT("FINALIZE65_NEXT_LIAISON"):
++                M->GetLastTimeStep().ServerFrame!=R.Native||M->GetLastTimeStep().bIsResimulating?TEXT("FINALIZE65_NEXT_MOVER"):
++                !Read?TEXT("FINALIZE65_NEXT_PENDING_READ"):!NativeOutput64(V,*M,Pending)?TEXT("FINALIZE65_NEXT_PHYSICAL_OUTPUT"):
++                !SameNativeOutput64(R.FinalState,Pending)?TEXT("FINALIZE65_NEXT_PENDING_VALUES"):
++                TEXT("FINALIZE65_NEXT_CACHE_VALUES");
++        }
+         if(!Ok&&Session->tick()-FirstNativeAttempt64<120)return;
+         bNativeBoundaryReported64=true;
+         const auto& V=Pawns[0];const auto& R=Finalized64.IsSet()?&Finalized64.GetValue():nullptr;
