@@ -1,0 +1,129 @@
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp
+@@ -124,7 +124,7 @@
+     TArray<FName> ReactionIds;
+     int32 ReactionIndex=0;
+     double Started=0, MaxSliceMs=0;
+-    bool bRemoteResidentOnly=false;
++    ENetRole StartupRole=ROLE_None;
+     TArray<FSoftObjectPath> RequiredPaths, LegacyCandidates;
+     int32 VerifyIndex=0;
+     EPhase SlowestPhase=EPhase::Tables;
+@@ -192,7 +192,9 @@
+ bool UDirectionalCombatComponent::TickSlicedMotionStartup()
+ {
+     check(IsInGameThread());
+-    if (!Mesh || !Mesh->GetSkeletalMeshAsset()) return false;
++    if (!UsesSlicedMotionStartup() || !Mesh || !Mesh->GetSkeletalMeshAsset()) return false;
++    const ENetRole StartupRole=GetOwner()->GetLocalRole();
++    if (StartupRole!=ROLE_AutonomousProxy && StartupRole!=ROLE_SimulatedProxy) return false;
+     auto* Asset=Mesh->GetSkeletalMeshAsset();
+     const auto Rotation=Mesh->GetRelativeTransform().GetRotation();
+     const bool bMeshChanged=MotionRigMesh!=Asset ||
+@@ -200,7 +202,7 @@
+     if (SlicedStartup)
+     {
+         const auto& Job=*SlicedStartup;
+-        if (Job.bRemoteResidentOnly!=(GetOwner()->GetLocalRole()==ROLE_SimulatedProxy) ||
++        if (Job.StartupRole!=StartupRole ||
+             Job.Mesh.Get()!=Mesh.Get() || Job.Asset.Get()!=Asset || !Job.RelativeRotation.Equals(Rotation) ||
+             !FCombatStyleDefinition::StaticStruct()->CompareScriptStruct(&Job.Style,&MotionCoreStyle,0) ||
+             Job.DefenseProfile!=MotionReaction.DefenseProfile)
+@@ -225,7 +227,7 @@
+         auto& Job=*SlicedStartup;
+         Job.Mesh=Mesh.Get(); Job.Asset=Mesh->GetSkeletalMeshAsset(); Job.RelativeRotation=Rotation;
+         Job.Style=MotionCoreStyle; Job.DefenseProfile=MotionReaction.DefenseProfile;
+-        Job.bRemoteResidentOnly=GetOwner()->GetLocalRole()==ROLE_SimulatedProxy;
++        Job.StartupRole=StartupRole;
+         Job.Started=FPlatformTime::Seconds();
+         UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_PREP_BEGIN pawn=%s role=%d"),*GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()));
+     }
+@@ -258,28 +260,10 @@
+             if (!Job.Style.MotionLibrary.IsNull() && !Job.Style.MotionLibrary.Get())
+             { Job.Error=TEXT("Startup motion library unavailable."); Job.Phase=P::Failed; break; }
+             FString Error;
+-            Job.bHasOther=UCombatMotionCatalog::StyleForGrip(Job.Style,!Job.Style.bTwoHanded,Job.OtherStyle,Error,Job.bRemoteResidentOnly);
+-            if (Job.bRemoteResidentOnly)
+-            { Job.Phase=P::AssetDefense; break; }
+-            if (!Job.DefenseProfile.IsNone())
+-            {
+-                auto* Table=FindObject<UDataTable>(nullptr,TEXT("/Game/Systems/Procedural_Combat/DT_Combat_Motion_v3.DT_Combat_Motion_v3"));
+-                Job.bHasDefense=Table && UCombatMotionCatalog::StyleForProfile(Table,Job.DefenseProfile,Job.DefenseStyle,Error);
+-            }
+-            TArray<FSoftObjectPath> Paths;
+-            Job.CollectStyle(Paths,Job.Style);
+-            if (Job.bHasOther) Job.CollectStyle(Paths,Job.OtherStyle);
+-            if (Job.bHasDefense) Job.CollectStyle(Paths,Job.DefenseStyle);
+-            // Copy IDs: never hold a reference into the catalog cache across ticks.
+-            for (const auto& Entry:CombatReactions::Catalog(&Job.Style)) Job.ReactionIds.Add(Entry.Id);
+-            if (!Job.Queue(Paths)) { Job.Error=TEXT("Startup rig animation streaming request failed."); Job.Phase=P::Failed; break; }
+-            if (Job.bRemoteResidentOnly)
+-            {
+-                Job.RequiredPaths=MoveTemp(Paths);
+-                Job.VerifyIndex=0;
+-                Job.Phase=P::VerifyAssets;
+-            }
+-            else Job.Phase=P::PrimaryBegin;
++            // Both AP and SP use metadata -> async handle -> resident selection.
++            // A synchronous probe in either pawn flushes the shared loader.
++            Job.bHasOther=UCombatMotionCatalog::StyleForGrip(Job.Style,!Job.Style.bTwoHanded,Job.OtherStyle,Error,true);
++            Job.Phase=P::AssetDefense;
+             break;
+         }
+         case P::AssetDefense:
+@@ -348,7 +332,7 @@
+             break;
+         }
+         case P::PrimaryBegin:
+-            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.Style,Job.Cursor,Job.Error,Job.bRemoteResidentOnly)?P::PrimaryFrames:P::Failed;
++            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.Style,Job.Cursor,Job.Error,true)?P::PrimaryFrames:P::Failed;
+             break;
+         case P::PrimaryFrames:
+         {
+@@ -364,7 +348,7 @@
+         case P::OtherBegin:
+         {
+             FString Error;
+-            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.OtherStyle,Job.Cursor,Error,Job.bRemoteResidentOnly)?P::OtherFrames:P::ReactionBegin;
++            Job.Phase=CombatBodySolver::BeginBindRig(*Mesh,Job.OtherStyle,Job.Cursor,Error,true)?P::OtherFrames:P::ReactionBegin;
+             break;
+         }
+         case P::OtherFrames:
+@@ -386,8 +370,8 @@
+             if (Job.Reactions.Contains(Id)) { Job.NextReaction(); break; }
+             FString Error;
+             const auto& Source=Job.bFallback?Job.DefenseStyle:Job.Style;
+-            if (!CombatReactions::ResolveRigStyle(*Mesh,Source,Id,Job.ReactionStyle,Job.bRemoteResidentOnly) ||
+-                !CombatBodySolver::BeginBindRig(*Mesh,Job.ReactionStyle,Job.Cursor,Error,Job.bRemoteResidentOnly))
++            if (!CombatReactions::ResolveRigStyle(*Mesh,Source,Id,Job.ReactionStyle,true) ||
++                !CombatBodySolver::BeginBindRig(*Mesh,Job.ReactionStyle,Job.Cursor,Error,true))
+                 Job.ReactionFailed();
+             else Job.Phase=P::ReactionFrames;
+             break;
+@@ -410,8 +394,8 @@
+         default: break;
+         }
+         const double OperationMs=(FPlatformTime::Seconds()-OperationStart)*1000.0;
+-        if (Job.bRemoteResidentOnly && (OperationPhase==P::Tables || OperationPhase==P::Assets ||
+-            int32(OperationPhase)>=int32(P::AssetDefense)))
++        if (OperationPhase==P::Tables || OperationPhase==P::Assets ||
++            int32(OperationPhase)>=int32(P::AssetDefense))
+             UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_ASSET_STEP pawn=%s phase=%d ms=%.3f"),*GetNameSafe(GetOwner()),int32(OperationPhase),OperationMs);
+         if (OperationMs>Job.MaxOperationMs)
+         { Job.MaxOperationMs=OperationMs; Job.SlowestPhase=OperationPhase; }
+@@ -421,12 +405,11 @@
+     if (Job.Phase!=P::Done && Job.Phase!=P::Failed) return false;
+     // Remote startup must not publish incomplete reaction coverage as ready.
+     const bool bPrimaryReady=Job.Phase==P::Done &&
+-        (!Job.bRemoteResidentOnly || (Job.Reactions.Num()==Job.ReactionIds.Num() &&
+-            (!Job.bHasOther || Job.bOtherReady)));
+-    if (Job.bRemoteResidentOnly && !bPrimaryReady && Job.Error.IsEmpty())
++        Job.Reactions.Num()==Job.ReactionIds.Num() && (!Job.bHasOther || Job.bOtherReady);
++    if (!bPrimaryReady && Job.Error.IsEmpty())
+         Job.Error=TEXT("Remote startup grip or reaction coverage incomplete.");
+     UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_PREP_MAX_OPERATION pawn=%s role=%d phase=%d ms=%.3f resident=%d"),
+-        *GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()),int32(Job.SlowestPhase),Job.MaxOperationMs,Job.bRemoteResidentOnly);
++        *GetNameSafe(GetOwner()),int32(GetOwner()->GetLocalRole()),int32(Job.SlowestPhase),Job.MaxOperationMs,true);
+     if (bPrimaryReady)
+     {
+         MotionRig=MoveTemp(Job.Primary);
