@@ -1,0 +1,286 @@
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/DirectionalCombatMotionCore.cpp
+@@ -110,7 +110,7 @@
+ // preparation cursor stay on the game thread; async streaming owns package IO.
+ struct FCombatRigStartupPreparation
+ {
+-    enum class EPhase : uint8 { Tables, Assets, VerifyAssets, PrimaryBegin, PrimaryFrames, OtherBegin, OtherFrames, ReactionBegin, ReactionFrames, Done, Failed };
++    enum class EPhase : uint8 { Tables, Assets, VerifyAssets, PrimaryBegin, PrimaryFrames, OtherBegin, OtherFrames, ReactionBegin, ReactionFrames, Done, Failed, AssetDefense, AssetPrimaryPaths, AssetOtherPaths, AssetDefensePaths, AssetQueue, AssetFinalPrimary, AssetFinalOther, AssetFinalDefense };
+     EPhase Phase=EPhase::Tables;
+     TWeakObjectPtr<USkeletalMeshComponent> Mesh;
+     TWeakObjectPtr<USkeletalMesh> Asset;
+@@ -125,7 +125,7 @@
+     int32 ReactionIndex=0;
+     double Started=0, MaxSliceMs=0;
+     bool bRemoteResidentOnly=false;
+-    TArray<FSoftObjectPath> RequiredPaths;
++    TArray<FSoftObjectPath> RequiredPaths, LegacyCandidates;
+     int32 VerifyIndex=0;
+     EPhase SlowestPhase=EPhase::Tables;
+     double MaxOperationMs=0;
+@@ -137,7 +137,7 @@
+     {
+         if (!Path.IsNull()) Paths.AddUnique(Path);
+     }
+-    static void CollectStyle(TArray<FSoftObjectPath>& Paths,const FCombatStyleDefinition& Style)
++    static void CollectStyle(TArray<FSoftObjectPath>& Paths,const FCombatStyleDefinition& Style,bool bResidentOnly=false,TArray<FSoftObjectPath>* OutLegacyCandidates=nullptr)
+     {
+         AddPath(Paths,Style.BasePose.ToSoftObjectPath());
+         AddPath(Paths,Style.LightHints.Animation.ToSoftObjectPath());
+@@ -145,10 +145,10 @@
+         AddPath(Paths,Style.PierceHints.Animation.ToSoftObjectPath());
+         for (const auto& Entry:Style.MotionSources) AddPath(Paths,Entry.Animation.ToSoftObjectPath());
+         for (const auto& Entry:Style.ThrustMotionSources) AddPath(Paths,Entry.Animation.ToSoftObjectPath());
+-        const auto Profile=UCombatMotionCatalog::GetProfile(Style);
+-        const auto Library=Profile?UCombatMotionCatalog::RuntimeSources(*Profile):CombatBodySolver::LibrarySources(Style);
++        const auto Profile=UCombatMotionCatalog::GetProfile(Style,bResidentOnly);
++        const auto Library=Profile?UCombatMotionCatalog::RuntimeSources(*Profile):CombatBodySolver::LibrarySources(Style,bResidentOnly,OutLegacyCandidates);
+         for (const auto& Entry:Library) AddPath(Paths,Entry.Animation.ToSoftObjectPath());
+-        for (const auto& Entry:CombatReactions::Catalog(&Style))
++        for (const auto& Entry:CombatReactions::Catalog(&Style,bResidentOnly))
+         {
+             // Legacy catalog entries use package paths rather than object paths.
+             FString Path=Entry.Path;
+@@ -258,7 +258,9 @@
+             if (!Job.Style.MotionLibrary.IsNull() && !Job.Style.MotionLibrary.Get())
+             { Job.Error=TEXT("Startup motion library unavailable."); Job.Phase=P::Failed; break; }
+             FString Error;
+-            Job.bHasOther=UCombatMotionCatalog::StyleForGrip(Job.Style,!Job.Style.bTwoHanded,Job.OtherStyle,Error);
++            Job.bHasOther=UCombatMotionCatalog::StyleForGrip(Job.Style,!Job.Style.bTwoHanded,Job.OtherStyle,Error,Job.bRemoteResidentOnly);
++            if (Job.bRemoteResidentOnly)
++            { Job.Phase=P::AssetDefense; break; }
+             if (!Job.DefenseProfile.IsNone())
+             {
+                 auto* Table=FindObject<UDataTable>(nullptr,TEXT("/Game/Systems/Procedural_Combat/DT_Combat_Motion_v3.DT_Combat_Motion_v3"));
+@@ -280,6 +282,57 @@
+             else Job.Phase=P::PrimaryBegin;
+             break;
+         }
++        case P::AssetDefense:
++        {
++            if (!Job.DefenseProfile.IsNone())
++            {
++                auto* Table=FindObject<UDataTable>(nullptr,TEXT("/Game/Systems/Procedural_Combat/DT_Combat_Motion_v3.DT_Combat_Motion_v3"));
++                FString Error;
++                Job.bHasDefense=Table && UCombatMotionCatalog::StyleForProfile(Table,Job.DefenseProfile,Job.DefenseStyle,Error);
++            }
++            Job.Phase=P::AssetPrimaryPaths;
++            break;
++        }
++        case P::AssetPrimaryPaths:
++            Job.CollectStyle(Job.RequiredPaths,Job.Style,true,&Job.LegacyCandidates);
++            for (const auto& Entry:CombatReactions::Catalog(&Job.Style,true)) Job.ReactionIds.Add(Entry.Id);
++            Job.Phase=P::AssetOtherPaths;
++            break;
++        case P::AssetOtherPaths:
++            if (Job.bHasOther) Job.CollectStyle(Job.RequiredPaths,Job.OtherStyle,true,&Job.LegacyCandidates);
++            Job.Phase=P::AssetDefensePaths;
++            break;
++        case P::AssetDefensePaths:
++            if (Job.bHasDefense) Job.CollectStyle(Job.RequiredPaths,Job.DefenseStyle,true,&Job.LegacyCandidates);
++            Job.Phase=P::AssetQueue;
++            break;
++        case P::AssetQueue:
++        {
++            TArray<FSoftObjectPath> Paths=Job.RequiredPaths;
++            for (const auto& Path:Job.LegacyCandidates) Job.AddPath(Paths,Path);
++            // Keep the handle alive; HasLoadCompleted gates every subsequent
++            // resident lookup. Optional fallback alternatives need not exist.
++            if (!Job.Queue(Paths))
++            { Job.Error=TEXT("Startup rig animation streaming request failed."); Job.Phase=P::Failed; break; }
++            UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_ASSET_QUEUE pawn=%s required=%d fallback_candidates=%d total=%d"),
++                *GetNameSafe(GetOwner()),Job.RequiredPaths.Num(),Job.LegacyCandidates.Num(),Paths.Num());
++            Job.Phase=P::AssetFinalPrimary;
++            break;
++        }
++        case P::AssetFinalPrimary:
++            // Resolve actual legacy choices only AFTER the async handle completed.
++            Job.CollectStyle(Job.RequiredPaths,Job.Style,true);
++            Job.Phase=P::AssetFinalOther;
++            break;
++        case P::AssetFinalOther:
++            if (Job.bHasOther) Job.CollectStyle(Job.RequiredPaths,Job.OtherStyle,true);
++            Job.Phase=P::AssetFinalDefense;
++            break;
++        case P::AssetFinalDefense:
++            if (Job.bHasDefense) Job.CollectStyle(Job.RequiredPaths,Job.DefenseStyle,true);
++            Job.VerifyIndex=0;
++            Job.Phase=P::VerifyAssets;
++            break;
+         case P::VerifyAssets:
+         {
+             // Resolve exact already-streamed dependencies one at a time.
+@@ -357,6 +410,9 @@
+         default: break;
+         }
+         const double OperationMs=(FPlatformTime::Seconds()-OperationStart)*1000.0;
++        if (Job.bRemoteResidentOnly && (OperationPhase==P::Tables || OperationPhase==P::Assets ||
++            int32(OperationPhase)>=int32(P::AssetDefense)))
++            UE_LOG(LogTemp,Log,TEXT("CLIENT_RIG_ASSET_STEP pawn=%s phase=%d ms=%.3f"),*GetNameSafe(GetOwner()),int32(OperationPhase),OperationMs);
+         if (OperationMs>Job.MaxOperationMs)
+         { Job.MaxOperationMs=OperationMs; Job.SlowestPhase=OperationPhase; }
+     } while (Job.Phase!=P::Done && Job.Phase!=P::Failed && FPlatformTime::Seconds()-SliceStart<0.002);
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatBodySolver.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatBodySolver.cpp
+@@ -127,8 +127,8 @@
+     const auto ReadAnimation=[bResidentOnly](const TSoftObjectPtr<UAnimSequence>& Ref)
+     { return bResidentOnly ? Ref.Get() : Ref.LoadSynchronous(); };
+     auto* Base=ReadAnimation(Style.BasePose);
+-    const auto Catalog=UCombatMotionCatalog::GetProfile(Style);
+-    const auto Library=Catalog?UCombatMotionCatalog::RuntimeSources(*Catalog):LibrarySources(Style);
++    const auto Catalog=UCombatMotionCatalog::GetProfile(Style,bResidentOnly);
++    const auto Library=Catalog?UCombatMotionCatalog::RuntimeSources(*Catalog):LibrarySources(Style,bResidentOnly);
+     float GuardPriority=-FLT_MAX;
+     for (const auto& Entry:Library)
+         if (Entry.Action==TEXT("Guard") && Entry.Priority>GuardPriority)
+--- a/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatBodySolver.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatBodySolver.h
+@@ -123,7 +123,7 @@
+ {
+     SIRROH_REIMAGINEG_V3_API bool UsesPhysicsAssetBiomechanics();
+     bool BuildPhysicsTargets(const FCombatBodyRig& Rig,const TArray<FTransform>& Live,const FTransform& MeshWorld,const FTransform& Root,const FCombatIntent& Intent,const FCombatBodyDrive& Drive,float Alpha,FCombatBodySolverState& State,FCombatFinalPose& Out);
+-    SIRROH_REIMAGINEG_V3_API TArray<FCombatMotionSource> LibrarySources(const FCombatStyleDefinition& Style);
++    SIRROH_REIMAGINEG_V3_API TArray<FCombatMotionSource> LibrarySources(const FCombatStyleDefinition& Style, bool bResidentOnly=false, TArray<FSoftObjectPath>* OutLegacyCandidates=nullptr);
+     SIRROH_REIMAGINEG_V3_API bool ConstrainAnatomy(const FCombatBodyRig& Rig, FCombatFinalPose& Pose);
+     /** Couples the body-derived hand preferences. No cursor or physical weapon target is accepted.
+      * Transactional: an infeasible closure leaves the supplied pose unchanged. */
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatReactionCatalog.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatReactionCatalog.cpp
+@@ -3,13 +3,13 @@
+ #include "Animation/AnimSequence.h"
+ #include "Engine/SkeletalMesh.h"
+ #include "Misc/PackageName.h"
+-const TArray<FCombatReactionEntry>& CombatReactions::Catalog(const FCombatStyleDefinition* Style)
++const TArray<FCombatReactionEntry>& CombatReactions::Catalog(const FCombatStyleDefinition* Style,bool bResidentOnly)
+ {
+     if (Style && !Style->CatalogProfile.IsNone())
+     {
+         struct FCached { TSharedPtr<const FResolvedCombatMotionProfile> Profile; TArray<FCombatReactionEntry> Entries; };
+         static TMap<FString,FCached> Cache;
+-        const auto Profile=UCombatMotionCatalog::GetProfile(*Style);
++        const auto Profile=UCombatMotionCatalog::GetProfile(*Style,bResidentOnly);
+         const FString Key=Style->MotionLibrary.ToSoftObjectPath().ToString()+TEXT("/")+Style->CatalogProfile.ToString();
+         auto& Cached=Cache.FindOrAdd(Key);
+         if (Cached.Profile!=Profile)
+@@ -85,8 +85,8 @@
+     };
+     return Entries;
+ }
+-const FCombatReactionEntry* CombatReactions::Find(FName Id,const FCombatStyleDefinition* Style)
+-{ return Catalog(Style).FindByPredicate([&](const auto& E){return E.Id==Id || (!E.LegacyId.IsNone() && E.LegacyId==Id);}); }
++const FCombatReactionEntry* CombatReactions::Find(FName Id,const FCombatStyleDefinition* Style,bool bResidentOnly)
++{ return Catalog(Style,bResidentOnly).FindByPredicate([&](const auto& E){return E.Id==Id || (!E.LegacyId.IsNone() && E.LegacyId==Id);}); }
+ FName CombatReactions::Select(FName Action,FName Region,const FVector& Incoming,int32 Hands,float Strength,
+     bool bPierce,bool bCut,uint32 Seed,FName Previous,bool bAllowTurn,const FCombatStyleDefinition* Style)
+ {
+@@ -126,7 +126,7 @@
+ }
+ bool CombatReactions::ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Style,bool bResidentOnly)
+ {
+-    const auto* E=Find(Id,&Source); if (!E || !Mesh.GetSkeletalMeshAsset()) return false;
++    const auto* E=Find(Id,&Source,bResidentOnly); if (!E || !Mesh.GetSkeletalMeshAsset()) return false;
+     FString Path=E->Path;
+     if (bResidentOnly && FPackageName::IsValidLongPackageName(Path))
+         Path+=TEXT(".")+FPackageName::GetLongPackageAssetName(Path);
+--- a/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatReactionCatalog.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatReactionCatalog.h
+@@ -13,8 +13,8 @@
+ };
+ namespace CombatReactions
+ {
+-    const TArray<FCombatReactionEntry>& Catalog(const FCombatStyleDefinition* Style=nullptr);
+-    const FCombatReactionEntry* Find(FName Id,const FCombatStyleDefinition* Style=nullptr);
++    const TArray<FCombatReactionEntry>& Catalog(const FCombatStyleDefinition* Style=nullptr, bool bResidentOnly=false);
++    const FCombatReactionEntry* Find(FName Id,const FCombatStyleDefinition* Style=nullptr, bool bResidentOnly=false);
+     FName Select(FName Action,FName Region,const FVector& Incoming,int32 Hands,float Strength,
+         bool bPierce,bool bCut,uint32 Seed,FName Previous=NAME_None,bool bAllowTurn=true,const FCombatStyleDefinition* Style=nullptr);
+     bool ResolveRigStyle(USkeletalMeshComponent& Mesh,const FCombatStyleDefinition& Source,FName Id,FCombatStyleDefinition& Out,bool bResidentOnly=false);
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionCatalog.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionCatalog.cpp
+@@ -187,10 +187,10 @@
+     return Errors.IsEmpty();
+ }
+ 
+-TSharedPtr<const FResolvedCombatMotionProfile> UCombatMotionCatalog::GetProfile(const FCombatStyleDefinition& Style)
++TSharedPtr<const FResolvedCombatMotionProfile> UCombatMotionCatalog::GetProfile(const FCombatStyleDefinition& Style,bool bResidentOnly)
+ {
+     if (Style.CatalogProfile.IsNone() || Style.MotionLibrary.IsNull()) return nullptr;
+-    auto* Table=Style.MotionLibrary.LoadSynchronous(); if (!Table) return nullptr;
++    auto* Table=bResidentOnly?Style.MotionLibrary.Get():Style.MotionLibrary.LoadSynchronous(); if (!Table) return nullptr;
+     struct FCache { TMap<FName,TSharedPtr<const FResolvedCombatMotionProfile>> Profiles; bool bBound=false; };
+     static TMap<TWeakObjectPtr<UDataTable>,FCache> Cache;
+     for (auto It=Cache.CreateIterator();It;++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+@@ -360,11 +360,11 @@
+     return true;
+ }
+ 
+-bool UCombatMotionCatalog::StyleForGrip(const FCombatStyleDefinition& Current,bool bTwoHanded,FCombatStyleDefinition& Style,FString& Error)
++bool UCombatMotionCatalog::StyleForGrip(const FCombatStyleDefinition& Current,bool bTwoHanded,FCombatStyleDefinition& Style,FString& Error,bool bResidentOnly)
+ {
+     Style=Current; Error.Reset();
+     if (Current.CatalogProfile.IsNone()) { Style.bTwoHanded=bTwoHanded; return true; }
+-    auto* Table=Current.MotionLibrary.LoadSynchronous();
++    auto* Table=bResidentOnly?Current.MotionLibrary.Get():Current.MotionLibrary.LoadSynchronous();
+     if (!Table || Table->GetRowStruct()!=FCombatMotionProfile::StaticStruct()) { Error=TEXT("Missing profile table"); return false; }
+     FCombatStyleDefinition Resolved;
+     if (!StyleForProfile(Table,Current.CatalogProfile,Resolved,Error)) return false;
+--- a/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatMotionCatalog.h
++++ b/Source/Sirroh_Reimagineg_v3/Public/Combat/CombatMotionCatalog.h
+@@ -222,9 +222,9 @@
+     static TArray<FCombatMotionSource> RuntimeSources(const FResolvedCombatMotionProfile& Profile);
+     UFUNCTION(BlueprintCallable, Category="Combat|Motion Catalog")
+     static FCombatCatalogChoice ChooseForState(const FResolvedCombatMotionProfile& Profile, const FCombatCatalogQuery& Query);
+-    static TSharedPtr<const FResolvedCombatMotionProfile> GetProfile(const FCombatStyleDefinition& Style);
++    static TSharedPtr<const FResolvedCombatMotionProfile> GetProfile(const FCombatStyleDefinition& Style, bool bResidentOnly=false);
+     static FName DirectionName(FVector2D Direction);
+     static bool StyleForProfile(UDataTable* Table, FName Profile, FCombatStyleDefinition& Style, FString& Error);
+-    static bool StyleForGrip(const FCombatStyleDefinition& Current, bool bTwoHanded, FCombatStyleDefinition& Style, FString& Error);
++    static bool StyleForGrip(const FCombatStyleDefinition& Current, bool bTwoHanded, FCombatStyleDefinition& Style, FString& Error, bool bResidentOnly=false);
+     static bool IsEnabled();
+ };
+--- a/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionLibrary.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/Combat/CombatMotionLibrary.cpp
+@@ -6,10 +6,10 @@
+ #include "DefaultMovementSet/CharacterMoverComponent.h"
+ #include "GameFramework/Actor.h"
+ 
+-TArray<FCombatMotionSource> CombatBodySolver::LibrarySources(const FCombatStyleDefinition& Style)
++TArray<FCombatMotionSource> CombatBodySolver::LibrarySources(const FCombatStyleDefinition& Style, bool bResidentOnly, TArray<FSoftObjectPath>* OutLegacyCandidates)
+ {
+     TArray<FCombatMotionSource> Result;
+-    const UDataTable* Table=Style.MotionLibrary.LoadSynchronous();
++    const UDataTable* Table=bResidentOnly?Style.MotionLibrary.Get():Style.MotionLibrary.LoadSynchronous();
+     if (!Table) return Result; // Isolated hint/reaction sampling intentionally clears the library.
+     if (!Style.CatalogProfile.IsNone())
+     {
+@@ -36,7 +36,29 @@
+             && Row->Action!=TEXT("CrouchStart") && Row->Action!=TEXT("CrouchEnd") && Row->Action!=TEXT("Turn")) continue;
+         FCombatMotionSource Source=*Row;
+         TSet<FName> Visited; FName Fallback=Source.FallbackRow;
+-        while (!Source.Animation.LoadSynchronous() && !Fallback.IsNone() && !Visited.Contains(Fallback))
++        if (OutLegacyCandidates)
++        {
++            // Metadata only: follow the exact authored fallback chain, including
++            // the first choice, without probing package existence by loading.
++            auto Collect=[&](const FCombatMotionSource& Candidate)
++            {
++                if (!Candidate.Animation.IsNull())
++                    OutLegacyCandidates->AddUnique(Candidate.Animation.ToSoftObjectPath());
++            };
++            Collect(Source);
++            while (!Fallback.IsNone() && !Visited.Contains(Fallback))
++            {
++                Visited.Add(Fallback);
++                const auto* Other=Table->FindRow<FCombatMotionSource>(Fallback,TEXT("Motion fallback"));
++                if (!Other || !Other->bEnabled || (Other->Hands!=0 && Other->Hands!=Source.Hands)) break;
++                Collect(*Other); Fallback=Other->FallbackRow;
++            }
++            continue;
++        }
++        // All potential candidates have completed streaming on the resident-only
++        // path. Preserve first valid animation and fallback ordering.
++        while (!(bResidentOnly?Source.Animation.Get():Source.Animation.LoadSynchronous()) &&
++            !Fallback.IsNone() && !Visited.Contains(Fallback))
+         {
+             Visited.Add(Fallback);
+             const auto* Other=Table->FindRow<FCombatMotionSource>(Fallback,TEXT("Motion fallback"));
