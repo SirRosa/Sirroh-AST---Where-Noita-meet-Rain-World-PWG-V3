@@ -1,0 +1,12 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "c258912fc6940806f4bfbafa140b74baf50b9f25",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "f317af2fe538a54a0bf747d255d73aa0c5bf1f290b3e83a3bf535c59a159156a",
+      "post": "8fc75d7929dfe1971fc5857efc22920a54243f52498f54573192a98a3eb5d47a"
+    }
+  },
+  "patchSHA256": "2ad72a096201b85410f08aef0548d5af497c3439290f6ab660a5dc9221a8d3c1",
+  "scope": "ordinary D32, exact AST stance after common step; projected native feet for transition, next tick solver resize"
+}
