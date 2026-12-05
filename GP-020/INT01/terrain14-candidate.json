@@ -1,0 +1,12 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "640d2deb2c6803fb8320ee92cb06733ddf15d7e5",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "66ea97be2fe9bd62ee7ab90427b58321bb8aaae0d650ad637bdb7420426c478e",
+      "post": "6833d2b8b9ab94e0c867f206ab90fdc4c01f7207f25e0eddc21a825b820a0c41"
+    }
+  },
+  "patchSHA256": "53f98dbc3b44f00e4a133cd50c2f5257048d4890cb66b67ce14ed895aeba4b40",
+  "scope": "explicit isolated nonattached MP mutation fixture lower real canonical field row; unchanged physics, native gates, terrain identity/pixel checks, other profiles and base. INT13 retained; not production terrain policy."
+}
