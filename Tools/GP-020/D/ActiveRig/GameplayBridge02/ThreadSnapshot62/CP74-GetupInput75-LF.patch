@@ -1,0 +1,59 @@
+diff --git a/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp b/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp
+--- a/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp
++++ b/Source/Sirroh_Reimagineg_v3/Private/PWG/PWGSidescrollerInputComponent.cpp
+@@ -11,6 +11,7 @@
+ #include "GameFramework/Pawn.h"
+ #include "UObject/UnrealType.h"
+ #include "Components/PrimitiveComponent.h"
++#include "Components/PoseableMeshComponent.h"
+ #include "GameFramework/PlayerController.h"
+ #include "InputCoreTypes.h"
+ #include "MoverDataModelTypes.h"
+@@ -81,6 +82,47 @@
+ 
+         const auto* Health = Pawn ? Pawn->FindComponentByClass<UCombatVitalityComponent>() : nullptr;
+         auto* RagdollMover = Pawn ? Pawn->FindComponentByClass<UMoverComponent>() : nullptr;
++        // The designed planar rig temporarily owns the exact visible mesh
++        // and disables capsule collision. Its get-up command is not an
++        // ordinary jump or a legacy AST ragdoll transition.
++        if (Pawn && RagdollMover && Pawn->HasAuthority() && Pawn->GetNetMode()==NM_Standalone &&
++            !Pawn->GetActorEnableCollision() && PC && PC->IsLocalController() && PC->GetPawn()==Pawn &&
++            FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPRecovery72")))
++        {
++            TArray<UPoseableMeshComponent*> Views;Pawn->GetComponents(Views);
++            const UPoseableMeshComponent* RigView=nullptr;int32 Matches=0;
++            for (auto* View:Views)
++                if (IsValid(View)&&View->GetFName()==FName(TEXT("Sirroh3DVisualMesh"))&&
++                    View->ComponentHasTag(TEXT("PWGv3.DesignedRigPose71"))&&View->IsRegistered()&&
++                    View->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!View->IsSimulatingPhysics())
++                    { RigView=View; ++Matches; }
++            if (Matches==1&&RigView)
++            {
++                const auto* GI=PC->GetGameInstance();
++                const auto* Debug=GI?GI->GetSubsystem<USirrohDebugSubsystem>():nullptr;
++                const auto* Inventory=Pawn->FindComponentByClass<USirrohASTInventoryComponent>();
++                const auto* Combat=Pawn->FindComponentByClass<UDirectionalCombatComponent>();
++                const bool Text=Debug&&Debug->IsEditingText(), Bag=Inventory&&Inventory->IsBackpackActive();
++                const bool Life=Health&&(Health->IsIncapacitated()||Health->IsRecoveryBlocked());
++                const bool Locked=PC->IsMoveInputIgnored()||(Combat&&Combat->IsMovementLocked());
++                const bool Interaction=IsASTInteractionActive()||UPOICorridorTools::GetHeldPushable(Pawn)!=nullptr;
++                const bool Traversal=IsTraversalActive();
++                const bool Allowed=!Text&&!Bag&&!Life&&!Locked&&!Interaction&&!Traversal;
++                const bool Raw=PC->IsInputKeyDown(EKeys::SpaceBar)||PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
++                const bool Getup=Allowed&&Raw;
++                if (Raw&&!bWasJumpPressed)
++                    UE_LOG(LogTemp,Display,TEXT("GP020_RIG_SP75_PRODUCER sim_ms=%d allowed=%d text=%d bag=%d life=%d locked=%d interaction=%d traversal=%d"),
++                        SimTimeMs,int32(Allowed),int32(Text),int32(Bag),int32(Life),int32(Locked),int32(Interaction),int32(Traversal));
++                const float Axis=Allowed?FMath::Clamp((PC->IsInputKeyDown(EKeys::D)?1.f:0.f)-(PC->IsInputKeyDown(EKeys::A)?1.f:0.f)+PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX),-1.f,1.f):0.f;
++                Inputs.SetMoveInput(EMoveInputType::DirectionalIntent,ScreenRightDirection*Axis);
++                Inputs.OrientationIntent=FVector::ZeroVector;
++                Inputs.bIsJumpPressed=Getup;Inputs.bIsJumpJustPressed=Getup&&!bWasJumpPressed;
++                bWasJumpPressed=Getup;
++                // The physical owner consumes these exact native commands;
++                // do not queue ordinary jump effects or change plane here.
++                return;
++            }
++        }
+         const bool bRagdoll = (Health && Health->UsesRagdollPose()) ||
+             (RagdollMover && (RagdollMover->GetMovementModeName() == TEXT("Ragdoll") ||
+                              RagdollMover->GetNextMovementModeName() == TEXT("Ragdoll")));
