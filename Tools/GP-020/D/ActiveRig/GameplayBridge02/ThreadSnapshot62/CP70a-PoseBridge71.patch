@@ -1,0 +1,89 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -337,14 +337,13 @@
+         std::array<FTransform,23> Relative{};
+         std::array<double,23> Depth{};
+         std::array<int32,23> Bones{};
+-        bool bSourceHidden=false;
++        bool bViewLease=false;
++        static FName LeaseTag(){return FName(TEXT("PWGv3.DesignedRigPose71"));}
+         uint64 LastFrame=0;
+         ~FDesignedPose70(){Release();}
+         void Release(){
+-            if(auto* S=Source.Get();S&&bSourceHidden)S->SetVisibility(true,false);
+-            bSourceHidden=false;
+-            if(auto* V=View.Get())V->DestroyComponent();
+-            View.Reset();
++            if(auto* V=View.Get();V&&bViewLease)V->ComponentTags.Remove(LeaseTag());
++            bViewLease=false;View.Reset();
+         }
+         static bool FinitePose(const FTransform& T){
+             return !T.ContainsNaN()&&T.IsRotationNormalized();
+@@ -357,8 +356,20 @@
+             auto Fail=[&](const TCHAR* Why,int32 I=INDEX_NONE){
+                 UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP70_CAPTURE gap=%s index=%d source_registered=%d source_visible=%d visible_flag=%d bones=%d bodies=%d"),
+                     Why,I,int32(S.IsRegistered()),int32(S.IsVisible()),int32(S.GetVisibleFlag()),Local.Num(),P.Bodies.Num());return false;};
+-            if(!A||!S.IsRegistered()||!S.GetVisibleFlag()||!S.IsVisible()||P.Bodies.Num()!=23)return Fail(TEXT("SOURCE"));
+-            Source=&S;Asset=A;Local=S.GetBoneSpaceTransforms();
++            if(!A||!S.IsRegistered()||P.Bodies.Num()!=23||!S.GetOwner())return Fail(TEXT("SOURCE"));
++            TArray<UPoseableMeshComponent*> Views;S.GetOwner()->GetComponents(Views);
++            UPoseableMeshComponent* V=nullptr;
++            for(auto* Item:Views){
++                if(!IsValid(Item))return Fail(TEXT("VIEW_INVALID"));
++                if(Item->GetFName()==FName(TEXT("Sirroh3DVisualMesh"))){
++                    if(V)return Fail(TEXT("VIEW_DUPLICATE"));V=Item;
++                }
++            }
++            if(!V||!V->IsRegistered()||V->GetOwner()!=S.GetOwner()||V->GetSkinnedAsset()!=A||
++               V->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||V->IsSimulatingPhysics()||
++               V->ComponentHasTag(LeaseTag())||!V->IsVisible()||S.IsVisible()||
++               !Valid(V->GetComponentTransform()))return Fail(TEXT("EXISTING_VIEW"));
++            Source=&S;Asset=A;View=V;Local=V->BoneSpaceTransforms;
+             const auto& Ref=A->GetRefSkeleton();
+             if(Local.Num()!=Ref.GetNum()||Local.IsEmpty()||!Valid(S.GetComponentTransform()))return Fail(TEXT("LOCAL_COUNT_OR_COMPONENT"),Ref.GetNum());
+             TArray<FTransform> CS;CS.SetNum(Local.Num());Slot.Init(INDEX_NONE,Local.Num());
+@@ -375,7 +386,7 @@
+                    !Valid(B.MassWorld))return Fail(TEXT("BODY_BINDING"),I);
+                 const int32 Parent=Ref.GetParentIndex(J);
+                 if(!Valid(CS[J])||(Parent!=INDEX_NONE&&!Valid(CS[Parent])))return Fail(TEXT("MAPPED_SCALE"),I);
+-                const FTransform W=CS[J]*S.GetComponentTransform();
++                const FTransform W=CS[J]*V->GetComponentTransform();
+                 Relative[I]=W.GetRelativeTransform(FTransform(FQuat::Identity,B.MassWorld.GetTranslation()));
+                 if(!Valid(Relative[I]))return Fail(TEXT("BODY_OFFSET"),I);
+                 Bones[I]=J;Slot[J]=I;Depth[I]=B.MassWorld.GetTranslation().Y;
+@@ -389,18 +400,9 @@
+                S->GetWorld()!=Owner.GetWorld()||S->IsAnySimulatingPhysics()||!Rig.active())return false;
+             if(LastFrame==Frame&&View.IsValid())return true;
+             auto* V=View.Get();
+-            if(!V){
+-                V=NewObject<UPoseableMeshComponent>(&Owner,NAME_None,RF_Transient);
+-                if(!V)return false;
+-                View=V;Owner.AddInstanceComponent(V);
+-                V->SetVisibility(false,false);V->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+-                V->SetGenerateOverlapEvents(false);V->SetCanEverAffectNavigation(false);
+-                V->SetSkinnedAssetAndUpdate(A);
+-                for(int32 I=0;I<S->GetNumMaterials();++I)V->SetMaterial(I,S->GetMaterial(I));
+-                V->SetWorldTransform(S->GetComponentTransform());
+-                V->RegisterComponent();V->SetComponentTickEnabled(false);
+-            }
+-            if(!V->IsRegistered()||V->GetSkinnedAsset()!=A||V->IsSimulatingPhysics()||
++            if(!V||V->GetOwner()!=S->GetOwner()||!V->IsRegistered()||!V->IsVisible()||
++               S->IsVisible()||V->GetSkinnedAsset()!=A||V->IsSimulatingPhysics()||
++               V->ComponentHasTag(LeaseTag())!=bViewLease||
+                V->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||V->BoneSpaceTransforms.Num()!=Local.Num())return false;
+             const auto CT=S->GetComponentTransform();if(!Valid(CT))return false;
+             V->SetWorldTransform(CT);
+@@ -434,10 +436,8 @@
+                 ++Count;
+             }
+             if(Error>.1)return false;
+-            if(!bSourceHidden){
+-                V->SetVisibility(true,false);S->SetVisibility(false,false);bSourceHidden=true;
+-            }
+-            if(!V->GetVisibleFlag()||S->GetVisibleFlag())return false;
++            if(!bViewLease){V->ComponentTags.AddUnique(LeaseTag());bViewLease=true;}
++            if(!V->IsVisible()||S->IsVisible())return false;
+             if(LastFrame==0||Frame/30!=LastFrame/30)UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_SP70_POSE app=%llu bones=%d max_error_cm=%.9g source_visible=0 view_visible=1 view_collision=0"),
+                 (unsigned long long)Frame,Count,Error);
+             LastFrame=Frame;return true;
