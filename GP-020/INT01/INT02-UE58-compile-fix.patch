@@ -1,0 +1,30 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index 881f7e397854230a6318b4d5dcc6517171242df5..776517f17ca977bab1412c833878b5fb40ee7d79 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -766,9 +766,9 @@ bool APWGv3SandboxController::CanInitialRoleBootstrapPanel() const
+     {
+         const auto* PC=Cast<APWGv3SandboxController>(It->Get());
+         const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+-        const auto* Pawn=PC?PC->GetPawn():nullptr;
+-        if(!PC||!PC->HasAuthority()||!PS||PS->PawnEpoch<=0||!Pawn||!Pawn->HasAuthority()||
+-           Pawn->GetController()!=PC)return false;
++        const APawn* BootstrapPawn=PC?PC->GetPawn():nullptr;
++        if(!PC||!PC->HasAuthority()||!PS||PS->PawnEpoch<=0||!BootstrapPawn||!BootstrapPawn->HasAuthority()||
++           BootstrapPawn->GetController()!=PC)return false;
+         for(const FString* Id:{&PS->ConnectionId,&PS->ProfileId,&PS->PersistentPlayerId})
+         {
+             if(!Valid(*Id)||Ids.Contains(*Id))return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp
+index ca1a8968240fc70e204eb809d3a8dc5ae5792c34..20559c01d97363ee6b374b4306317984a61e7e09 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp
+@@ -102,7 +102,7 @@ bool CaptureWriterFixture(const APWGv3SandboxGameMode& Owner,
+     const auto* W=Owner.GetWorld();
+     const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+     const auto* PS=Operator.GetPlayerState<APWGv3SandboxPlayerState>();
+-    const auto* Pawn=Operator.GetPawn();
++    const APawn* Pawn=Operator.GetPawn();
+     if(!GS||!GS->bFixtureReady||!GS->bPersistenceEnabled||!PS||PS->PawnEpoch<=0||
+        GS->ReadyEpoch<0||!Pawn||Pawn->GetController()!=&Operator||!Pawn->HasAuthority()||
+        !Operator.HasAuthority()||!Operator.IsLocalController()||
