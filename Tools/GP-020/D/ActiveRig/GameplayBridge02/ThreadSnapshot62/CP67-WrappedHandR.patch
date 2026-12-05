@@ -1,0 +1,46 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -162,7 +162,7 @@
+     TArray<FTransform> Wrappers; // outer -> inner, rigid only
+     TArray<FVector2D> CoreCm; // projected point/segment/CCW convex core, relative to COM
+     TArray<FVector> HandLLocalCore49; // authored four native Box core corners, actor-local; opt-in original hand_l only
+-    TArray<FVector> HandRLocalCore67; // original bare hand_r Box support corners, native order
++    TArray<FVector> HandRLocalCore67; // actual hand_r leaf support corners in actor-local frame
+     double RadiusCm=0;
+     Chaos::Filter::FShapeFilterData Filter;
+     bool bSimulation=false,bQuery=false,bProbe=false,bNativeSimEligible=false;
+@@ -371,8 +371,15 @@
+     if(bHandLQuad49Source&&bBox&&Out.NativeIndex==0&&Out.Wrappers.IsEmpty()&&Points.Num()==8){
+         for(int32 I:{1,5,6,2})Out.HandLLocalCore49.Add(Points[I]);
+     }
+-    if(bHandRQuad67Source&&bBox&&Out.NativeIndex==0&&Out.Wrappers.IsEmpty()&&Points.Num()==8)
+-        Out.HandRLocalCore67=Points;
++    if(bHandRQuad67Source&&bBox&&Out.NativeIndex==0&&Points.Num()==8){
++        // Identical rigid wrapper order as the full source projection below.
++        // Store actor-local corners, not leaf-space coordinates.
++        for(FVector P:Points){
++            for(int32 I=Out.Wrappers.Num()-1;I>=0;--I)P=Out.Wrappers[I].TransformPositionNoScale(P);
++            if(!Finite(P))return Fail(TEXT("HAND_R67_WRAPPED_POINT"));
++            Out.HandRLocalCore67.Add(P);
++        }
++    }
+     for(FVector P:Points){
+         if(!Finite(P))return Fail(TEXT("XZ_INVALID_NATIVE_POINT"));
+         for(int32 I=Out.Wrappers.Num()-1;I>=0;--I)P=Out.Wrappers[I].TransformPositionNoScale(P);
+@@ -1465,9 +1472,13 @@
+ }
+ inline bool SelectHandRQuad67(const FXZBody& B,const FXZShape& S,d32::p3::DisabledRigBodyProbe& X){
+     if(B.Bone!=FName(TEXT("hand_r"))||B.AssetIndex!=13||B.Shapes.Num()!=1||
+-       X.body!=13||X.shape!=0||S.NativeIndex!=0||!S.Wrappers.IsEmpty()||
++       X.body!=13||X.shape!=0||S.NativeIndex!=0||
+        S.LeafType!=int32(Chaos::ImplicitObjectType::Box)||S.HandRLocalCore67.Num()!=8||
+-       !Rigid(B.BodyWorld)||!Rigid(B.MassWorld)||!FMath::IsFinite(X.radius)||X.radius<0)return false;
++       !Rigid(B.BodyWorld)||!Rigid(B.MassWorld)||!FMath::IsFinite(X.radius)||X.radius<0){
++        UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=-1 selected=0 source_valid=0 leaf=%d wrappers=%d local_points=%d gap=SOURCE_BINDING"),
++            X.count,S.LeafType,S.Wrappers.Num(),S.HandRLocalCore67.Num());
++        return false;
++    }
+     const int32 SourceCount=X.count;int32 SourceHull=0;
+     if(ExactHandHull67(X,SourceHull)){
+         UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_HAND_R_QUAD67 source_core=%d source_hull=%d selected=0 source_valid=1 radius_m=%.9g"),SourceCount,SourceHull,X.radius);
