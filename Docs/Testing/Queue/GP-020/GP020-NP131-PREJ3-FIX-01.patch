@@ -1,0 +1,183 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -53,6 +53,12 @@
+ #include "UObject/UnrealType.h"
+ #include "UObject/StructOnScope.h"
+ #include "MovementMode.h"
++#if PWGV3_WITH_BOX2D32
++#include "Backends/MoverNetworkPredictionLiaison.h"
++#include "NetworkPredictionWorldManager.h"
++#include "NetworkPredictionProxy.h"
++#include "ProfilingDebugging/MiscTrace.h"
++#endif
+ #if PLATFORM_WINDOWS
+ #include "Windows/WindowsHWrapper.h"
+ #include <bcrypt.h>
+@@ -358,6 +364,97 @@
+     bWriterObservationValid = true;
+     return true;
+ }
++#if PWGV3_WITH_BOX2D32
++// NP131 startup observation: the native NetRecv trace supplies each actual
++// server frame and SimulationScope trace ID. Do not infer a per-instance
++// receive from the world-wide LatestRecvFrameAP/SP maxima.
++bool APWGv3SandboxController::NP131ProbeAllowed(UWorld* World)
++{
++    if (NP131ProbeFinished || !IsInGameThread() || World != GetWorld() || !World ||
++        World->GetNetMode() != NM_Client || !IsLocalController() ||
++        !IsSandboxMap(World) || IsLegacyDiagnostic() ||
++        !FParse::Param(FCommandLine::Get(), TEXT("PWGv3NP131PreJ3Trace")) ||
++        !FParse::Param(FCommandLine::Get(), TEXT("PWGv3D32")) ||
++        !FParse::Param(FCommandLine::Get(), TEXT("PWGv3D32FixedNP")) ||
++        !APWGv3DynamicPlayground::J3AttachedRequested())
++        return false;
++    const auto* Dynamic = APWGv3DynamicPlayground::Find(World);
++    if (bWriterObservationValid || (Dynamic && Dynamic->IsActive()))
++    {
++        NP131ProbeFinished = true;
++        return false;
++    }
++    return true;
++}
++
++void APWGv3SandboxController::NP131Observe(UWorld* World, const TCHAR* Phase, float DeltaSeconds, APawn* Candidate)
++{
++    if (!NP131ProbeAllowed(World) || NP131SampleTicks >= 32) return;
++    const auto* NP = World->GetSubsystem<UNetworkPredictionWorldManager>();
++    if (!NP) return;
++    const auto& T = NP->GetFixedTickState();
++    const auto& I = T.Interpolation;
++    // Do not spend the post-receive window on a delayed first packet.
++    if (I.LatestRecvFrameAP != INDEX_NONE || I.LatestRecvFrameSP != INDEX_NONE)
++        NP131CaptureStarted = true;
++    if (!NP131CaptureStarted && !Candidate && NP131PreRecvTicks >= 4) return;
++    const auto* GS = World->GetGameState<APWGv3SandboxGameState>();
++    UE_LOG(LogPWGv3Sandbox, Display, TEXT("NP131_PREJ3_WORLD phase=%s engine=%llu sample=%d dt_ms=%.3f wall=%.6f pending=%d offset=%d confirmed=%d ap=%d sp=%d to=%d step=%d fixture=%d ready_epoch=%d"),
++        Phase, GFrameCounter, NP131SampleTicks, DeltaSeconds*1000.f, FPlatformTime::Seconds(),
++        T.PendingFrame, T.Offset, T.ConfirmedFrame, I.LatestRecvFrameAP, I.LatestRecvFrameSP,
++        I.ToFrame, T.FixedStepMS, GS && GS->bFixtureReady, GS ? GS->ReadyEpoch : INDEX_NONE);
++    TRACE_BOOKMARK(TEXT("NP131_PREJ3_WORLD phase=%s engine=%llu pending=%d offset=%d confirmed=%d ap=%d sp=%d to=%d"),
++        Phase, GFrameCounter, T.PendingFrame, T.Offset, T.ConfirmedFrame,
++        I.LatestRecvFrameAP, I.LatestRecvFrameSP, I.ToFrame);
++
++    int32 Seen = 0;
++    for (TActorIterator<APawn> It(World); It; ++It)
++    {
++        APawn* Pawn = *It;
++        if (!IsValid(Pawn) || Pawn->IsActorBeingDestroyed()) continue;
++        auto* L = Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
++        if (!L) continue;
++        if (++Seen > 4)
++        {
++            UE_LOG(LogPWGv3Sandbox, Warning, TEXT("NP131_PREJ3_TRUNCATED engine=%llu phase=%s"), GFrameCounter, Phase);
++            break;
++        }
++        // Read exact reflected USTRUCT type; no cast to a derived shim, no
++        // private layout assumption, no proxy configuration or state write.
++        const auto* Prop = FindFProperty<FStructProperty>(UNetworkPredictionComponent::StaticClass(), TEXT("NetworkPredictionProxy"));
++        auto* Proxy = Prop && Prop->Struct == FNetworkPredictionProxy::StaticStruct()
++            ? Prop->ContainerPtrToValuePtr<FNetworkPredictionProxy>(L) : nullptr;
++        const auto* PS = Pawn->GetPlayerState<APWGv3SandboxPlayerState>();
++        const int32 ID = Proxy ? int32(Proxy->GetID()) : INDEX_NONE;
++        const int32 TraceID = Proxy ? Proxy->GetID().GetTraceID() : INDEX_NONE;
++        const int32 CachedRole = Proxy ? int32(Proxy->GetCachedNetRole()) : INDEX_NONE;
++        const int32 View = L->GetCurrentSimFrame();
++        UE_LOG(LogPWGv3Sandbox, Display, TEXT("NP131_PREJ3_INSTANCE phase=%s engine=%llu pawn=%s uid=%u np_id=%d trace_id=%d actor_role=%d proxy_role=%d proxy_connection=%d local=%d owned=%d candidate=%d player=%d pawn_epoch=%d liaison=%u view=%d"),
++            Phase, GFrameCounter, *GetNameSafe(Pawn), Pawn->GetUniqueID(), ID, TraceID,
++            int32(Pawn->GetLocalRole()), CachedRole, Proxy ? int32(Proxy->GetCachedHasNetConnection()) : INDEX_NONE,
++            int32(Pawn->IsLocallyControlled()), int32(Pawn->GetController() == this), int32(Pawn == Candidate),
++            PS ? PS->GetPlayerId() : INDEX_NONE, PS ? PS->PawnEpoch : INDEX_NONE, L->GetUniqueID(), View);
++        TRACE_BOOKMARK(TEXT("NP131_PREJ3_INSTANCE phase=%s engine=%llu uid=%u trace_id=%d np_id=%d actor_role=%d proxy_role=%d view=%d"),
++            Phase, GFrameCounter, Pawn->GetUniqueID(), TraceID, ID, int32(Pawn->GetLocalRole()), CachedRole, View);
++    }
++}
++
++void APWGv3SandboxController::NP131BeforeWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds)
++{
++    (void)TickType;
++    NP131Observe(World, TEXT("before_net_dispatch"), DeltaSeconds);
++}
++
++void APWGv3SandboxController::NP131AfterWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds)
++{
++    (void)TickType;
++    if (!NP131ProbeAllowed(World) || NP131SampleTicks >= 32) return;
++    NP131Observe(World, TEXT("after_np_actor_tick"), DeltaSeconds);
++    if (NP131CaptureStarted) ++NP131SampleTicks;
++    else if (NP131PreRecvTicks < 4) ++NP131PreRecvTicks;
++}
++#endif
++
+ APWGv3SandboxController::APWGv3SandboxController()
+ {
+     bAutoManageActiveCameraTarget = false;
+@@ -375,6 +472,14 @@
+         }
+         return;
+     }
++#if PWGV3_WITH_BOX2D32
++    if (NP131ProbeAllowed(GetWorld()))
++    {
++        NP131PreTickHandle = FWorldDelegates::OnWorldTickStart.AddUObject(this, &APWGv3SandboxController::NP131BeforeWorldTick);
++        NP131PostTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &APWGv3SandboxController::NP131AfterWorldTick);
++        NP131Observe(GetWorld(), TEXT("controller_begin"), 0.f);
++    }
++#endif
+     if (IsLocalController())
+     {
+         SetInputMode(FInputModeGameOnly());
+@@ -413,11 +518,22 @@
+ void APWGv3SandboxController::AcknowledgePossession(APawn* InPawn)
+ {
+     if (!CanRunController(GetWorld())) return;
++#if PWGV3_WITH_BOX2D32
++    const bool bObserveNP131 = NP131ProbeAllowed(GetWorld()) && NP131PossessionSamples < 4;
++    if (bObserveNP131)
++    {
++        ++NP131PossessionSamples;
++        NP131Observe(GetWorld(), TEXT("ack_before_super"), 0.f, InPawn);
++    }
++#endif
+     Super::AcknowledgePossession(InPawn);
+     if (!InPawn || GetPawn() != InPawn || InPawn->GetController() != this) return;
+     if (!IsLegacyDiagnostic()) RefreshASTPossession(InPawn);
+     ConstrainPawn(InPawn);
+     AttachFixtureCamera();
++#if PWGV3_WITH_BOX2D32
++    if (bObserveNP131) NP131Observe(GetWorld(), TEXT("ack_after_install"), 0.f, InPawn);
++#endif
+ }
+ void APWGv3SandboxController::OnUnPossess()
+ {
+@@ -441,6 +557,10 @@
+ }
+ void APWGv3SandboxController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+ {
++#if PWGV3_WITH_BOX2D32
++    if (NP131PreTickHandle.IsValid()) FWorldDelegates::OnWorldTickStart.Remove(NP131PreTickHandle);
++    if (NP131PostTickHandle.IsValid()) FWorldDelegates::OnWorldPostActorTick.Remove(NP131PostTickHandle);
++#endif
+     PWGv3E::End(this);
+     CloseSandboxPanel();
+     InvalidateReadiness(TEXT("teardown"), true);
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -149,6 +149,18 @@
+     bool bC2RespawnPending = false;
+     void InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged);
+     void C2RespawnProbe();
++    // Read-only, bounded pre-J3 startup diagnostic; no replicated fields.
++    FDelegateHandle NP131PreTickHandle;
++    FDelegateHandle NP131PostTickHandle;
++    int32 NP131SampleTicks = 0;
++    int32 NP131PossessionSamples = 0;
++    int32 NP131PreRecvTicks = 0;
++    bool NP131CaptureStarted = false;
++    bool NP131ProbeFinished = false;
++    bool NP131ProbeAllowed(UWorld* World);
++    void NP131Observe(UWorld* World, const TCHAR* Phase, float DeltaSeconds, APawn* Candidate = nullptr);
++    void NP131BeforeWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds);
++    void NP131AfterWorldTick(UWorld* World, ELevelTick TickType, float DeltaSeconds);
+     void RefreshSandboxPanel();
+     bool bPanelOpen = false;
+     bool bPanelOldCursor = false;
