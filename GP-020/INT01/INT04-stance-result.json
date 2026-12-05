@@ -1,0 +1,140 @@
+{
+  "status": "ORDINARY_STANCE_HOST_CLIENT_PASS_SCOPED",
+  "reason": null,
+  "run": "20261205-INT04-STANCE-85c45aa4",
+  "commit": "6a26445f4e286e8d9350a8e93f176182c309f886",
+  "build": {
+    "exit": 0,
+    "start": "2026-12-05T14:25:47.890257",
+    "end": "2026-12-05T14:26:49.458394",
+    "dlls": {
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a30678cc41de08d0413201ac56be0b5fe564c54ba5b438388521facc68aec356",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+    },
+    "commit": "6a26445f4e286e8d9350a8e93f176182c309f886",
+    "dllSHA256": "a30678cc41de08d0413201ac56be0b5fe564c54ba5b438388521facc68aec356",
+    "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 31900,
+      "exit": 0,
+      "logSHA256": "1cdcae2da3adff11d4063376a10a7188396779ab2580584b6508770e7e424674",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 30088,
+      "exit": 0,
+      "logSHA256": "f46abe63f1e32d064522d4d46348fa798125094246ee0936100741de977f5207",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "visual": "OPERATOR_OBSERVATION_REQUIRED",
+  "stance": [
+    {
+      "role": "host",
+      "beforeHalf": 86,
+      "afterHalf": 60,
+      "beforePosition": {
+        "x": -831.0484619140625,
+        "y": 0,
+        "z": 85.99311065673828
+      },
+      "afterPosition": {
+        "x": -831.0462646484375,
+        "y": 0,
+        "z": 59.99311065673828
+      },
+      "beforeSequence": 111,
+      "afterSequence": 237,
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_2 old=86.000 new=60.000 frame=120 revision=16"
+    },
+    {
+      "role": "host",
+      "beforeHalf": 60,
+      "afterHalf": 86,
+      "beforePosition": {
+        "x": -831.0462646484375,
+        "y": 0,
+        "z": 59.99311065673828
+      },
+      "afterPosition": {
+        "x": -831.0462646484375,
+        "y": 0,
+        "z": 85.99311065673828
+      },
+      "beforeSequence": 259,
+      "afterSequence": 385,
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_2 old=60.000 new=86.000 frame=267 revision=17"
+    },
+    {
+      "role": "client",
+      "beforeHalf": 86,
+      "afterHalf": 60,
+      "beforePosition": {
+        "x": -760,
+        "y": 0,
+        "z": 85.9931411743164
+      },
+      "afterPosition": {
+        "x": -760,
+        "y": 0,
+        "z": 59.99313735961914
+      },
+      "beforeSequence": 408,
+      "afterSequence": 542,
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_3 old=86.000 new=60.000 frame=426 revision=18"
+    },
+    {
+      "role": "client",
+      "beforeHalf": 60,
+      "afterHalf": 86,
+      "beforePosition": {
+        "x": -760,
+        "y": 0,
+        "z": 59.99313735961914
+      },
+      "afterPosition": {
+        "x": -760,
+        "y": 0,
+        "z": 85.99312591552734
+      },
+      "beforeSequence": 569,
+      "afterSequence": 696,
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_3 old=60.000 new=86.000 frame=585 revision=19"
+    }
+  ],
+  "motion": [
+    {
+      "role": "host",
+      "background": true,
+      "displacement": 27.74835205078125
+    },
+    {
+      "role": "client",
+      "background": true,
+      "displacement": 192.6051025390625
+    }
+  ],
+  "domain": "GP020D32_DOMAIN_ORIGIN epoch=1 first_native=4375 rate_num=60 rate_den=1",
+  "actualProjectionLines": [
+    "GP020D32_STANCE_PROJECT pawn=BP_SirrohCharacter_C_2 old=86.000 new=60.000 app=119 native=4493",
+    "GP020D32_STANCE_PROJECT pawn=BP_SirrohCharacter_C_2 old=60.000 new=86.000 app=266 native=4640",
+    "GP020D32_STANCE_PROJECT pawn=BP_SirrohCharacter_C_3 old=86.000 new=60.000 app=425 native=4799",
+    "GP020D32_STANCE_PROJECT pawn=BP_SirrohCharacter_C_3 old=60.000 new=86.000 app=584 native=4958"
+  ],
+  "clientResyncSolved": [
+    "GP020D32_RESYNC_SOLVED epoch=1 frame=427",
+    "GP020D32_RESYNC_SOLVED epoch=1 frame=586"
+  ],
+  "rawResultSHA256": "be8af3f93b255b9f1181de35805e06293069a0609b5d926a3065161dbd6aa4b3",
+  "inputObservationsSHA256": "840f804819236d6733909953fbca4546576c8d6a041505a82ac5bf1988c3b397",
+  "scope": "stationary crouch and stand, ordinary D32 host/client; following real movement. No clearance, moving/airborne crouch, J3 stance, RIG recovery or visual acceptance claim."
+}
