@@ -1,0 +1,40 @@
+{
+  "task": "GP020-D12-J3-AUTONOMY-01",
+  "status": "IMPLEMENTED_NATIVE_EVIDENCE_SOURCE_PORTABLE_STORE_PASS_J3_NOT_RUN",
+  "code": "ad752d760109391eabed6ccfce7ea19552f8281f",
+  "patch": {
+    "path": "Tools/GP-020/D/Writer/CP18-role-evidence.patch",
+    "sha256": "5892fec0362f935dfe1291d600b1e987807eb7e1e3b4b2e0eac14e7c2aefe47b",
+    "blob": "3d322c2353b41b5cd6a4ea60130eda46749a1c34",
+    "applyAndReverse": "PASS exact retained GameMode and pinned repository persistence source copies; no baseline touched"
+  },
+  "manifestBlob": "e37af94af21d2ab8256255c4404370573801aacf",
+  "test": {
+    "commit": "910e55eecac91270a1bd76e48e7d1f8dbd767159",
+    "blob": "ef863f72fcda54a4dd66d6c9ec914d9e9ddc4bfc",
+    "initialRun": 47491523065,
+    "initialChecks": "22/22",
+    "finalRun": 47491761688,
+    "job": 145585905677,
+    "checks": "26/26",
+    "conclusion": "success",
+    "scope": "actual C++17 Store.Save to disposable GitHub runner filesystem, denied Access::Client before mutation, actual exact committed bytes, independent before/after inventory and protected sample, negative result/role/session/fixture/destination/pending/tamper checks. No UE/Windows runtime claim. Offline test identities only, no game receipt or authentication."
+  },
+  "native": {
+    "optIn": "PWGv3D2RoleEvidence",
+    "sourceChanges": "host lifecycle binds actual fixture and operator; actual returned physical snapshot readback; existing remote-denial RPC emits only actual denied result for current fixture. No new request ingress, grant, admission or self-issued writer-observation.json.",
+    "build": "NOT_RUN",
+    "runtime": "NOT_RUN",
+    "gate": "unchanged; no F9 authorized by this evidence alone",
+    "compiledProvenance": "Persistence adapter exact repository preimages; not independently pinned to old compiled candidate. Stage-specific GameMode patch separately verified; do not copy old branch full GameMode over common layer."
+  },
+  "remaining": "No qualified broker with independently authenticated principal and ordinary persistent fixture established. Native independent process/role/path/legacy/protected-file witness remains required. Portable inventory proves only tested tree endpoint equality, not complete native writer scope. No substitute broker or bypass attempted.",
+  "slot": {
+    "censusTime": "2026-12-05T07:58:51+01:00",
+    "processes": 0,
+    "rigRelease": "latest available RIG CP49 79dec1ac indicates slot unused, not current explicit handoff",
+    "localUEBuild": "NOT_STARTED",
+    "baseline": "untouched",
+    "scratch": "small source verification directory only, no runtime copy"
+  }
+}
