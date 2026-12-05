@@ -611,13 +611,80 @@ void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
     GS->ForceNetUpdate();
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_REMOTE_MUTATION_DENIED count=%d"),GS->PhysicsDeniedRequests);
 }
+bool APWGv3SandboxController::CanInitialRoleBootstrapPanel() const
+{
+    if(!IsInGameThread()||!HasAuthority()||!IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !CanRunController(GetWorld())||IsLegacyDiagnostic()||bWriterObservationValid||
+       !APWGv3DynamicPlayground::J3Requested()||Arg(TEXT("PWGv3Role="))!=TEXT("host")||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleBootstrap"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2WriterPilot"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2Pilot"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Persistence"))||
+       Arg(TEXT("PWGv3Seed="))!=TEXT("847")||Arg(TEXT("PWGv3Scenario="))!=TEXT("GP010A_Control"))return false;
+    auto* W=GetWorld();
+    auto* GM=W?W->GetAuthGameMode<APWGv3SandboxGameMode>():nullptr;
+    auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+    auto* Service=GM?GM->GetPanelService():nullptr;
+    if(!GM||!GM->IsGateOpen()||!GS||!GS->bPersistenceEnabled||GS->ReadyEpoch!=0||
+       !Service||!Service->IsPersistenceEnabled()||Service->IsBusy()||
+       GS->PlayerArray.Num()!=2)return false;
+    const auto Valid=[](const FString& S){return PWGv3Persistence::ValidId(std::string(TCHAR_TO_UTF8(*S)));};
+    if(!Valid(GS->WorldId)||!Valid(GS->SessionId)||GS->WorldId==GS->SessionId)return false;
+    TSet<FString> Ids;Ids.Add(GS->WorldId);Ids.Add(GS->SessionId);
+    int32 Count=0,LocalCount=0;
+    for(auto It=W->GetPlayerControllerIterator();It;++It)
+    {
+        const auto* PC=Cast<APWGv3SandboxController>(It->Get());
+        const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+        const auto* Pawn=PC?PC->GetPawn():nullptr;
+        if(!PC||!PC->HasAuthority()||!PS||PS->PawnEpoch<=0||!Pawn||!Pawn->HasAuthority()||
+           Pawn->GetController()!=PC)return false;
+        for(const FString* Id:{&PS->ConnectionId,&PS->ProfileId,&PS->PersistentPlayerId})
+        {
+            if(!Valid(*Id)||Ids.Contains(*Id))return false;
+            Ids.Add(*Id);
+        }
+        ++Count;
+        if(PC->IsLocalController()){if(PC!=this)return false;++LocalCount;}
+    }
+    return Count==2&&LocalCount==1;
+}
+bool APWGv3SandboxController::PermitInitialRoleBootstrapHit(FName Box)
+{
+    if(!APWGv3DynamicPlayground::J1Requested())return true;
+    const auto* J1=APWGv3DynamicPlayground::Find(GetWorld());
+    if(J1&&J1->J1Interactive())return true;
+    if(!bPanelOpen||!CanInitialRoleBootstrapPanel())return false;
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!GS->bFixtureReady&&Box==FName(TEXT("Reset"))&&!bInitialRoleResetAttempted)
+    {
+        bInitialRoleResetAttempted=true; // attempt only; actual Reset remains authority/fixture gated
+        return true;
+    }
+    if(GS->bFixtureReady&&GS->EffectiveSeed==847&&GS->EffectiveScenario==TEXT("GP010A_Control")&&
+       bInitialRoleResetAttempted&&!bInitialRoleSaveAttempted&&Box==FName(TEXT("Save")))
+    {
+        bInitialRoleSaveAttempted=true; // no retry on failed native operation
+        return true;
+    }
+    return false;
+}
 bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
     if(APWGv3DynamicPlayground::J1Requested()&&Params.Key!=EKeys::F9){
         const auto* J1=APWGv3DynamicPlayground::Find(GetWorld());
-        if(!J1||!J1->J1Interactive())return true; // no native interaction while presentation is unobserved
+        if(!J1||!J1->J1Interactive())
+        {
+            // Setup-only panel controls; never forward a pre-J1 gameplay key.
+            // Closing an already-open panel remains safe even after a failure.
+            const bool ClosePanel=bPanelOpen&&Params.Key==EKeys::F8;
+            const bool SetupPanel=CanInitialRoleBootstrapPanel()&&!bInitialRoleSaveAttempted&&
+                (Params.Key==EKeys::F8||(bPanelOpen&&Params.Key==EKeys::LeftMouseButton));
+            if(!ClosePanel&&!SetupPanel)return true;
+        }
     }
     if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
@@ -670,6 +737,17 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
             else
             {
                 RefreshSandboxPanel();
+                if(CanInitialRoleBootstrapPanel())
+                {
+                    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+                    if(!GS->bFixtureReady)
+                    {
+                        PWGv3Fixture::Request Draft;
+                        Draft.Seed=847;Draft.Scene=PWGv3Fixture::Scenario::Control;
+                        Draft.StartX=-440;Draft.StartZ=126;
+                        if(!HUD->SetDraftRequest(Draft))return true;
+                    }
+                }
                 FlushPressedKeys();
                 bPanelOldCursor=bShowMouseCursor;
                 bPanelOpen=true;

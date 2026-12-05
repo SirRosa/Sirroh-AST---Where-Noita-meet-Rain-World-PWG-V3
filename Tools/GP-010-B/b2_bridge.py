@@ -149,6 +149,14 @@ def click_outcome(s,prior,key):
 def validate_runtime_config(c):
     require(c["map"]==MAP and c["scenario"] in SCENARIOS,"B2 exact sandbox scenario")
     require(c["profile"] in ("ephemeral","persistence"),"unapproved launch profile")
+    if "cp19_bootstrap" in c:
+        require(c["cp19_bootstrap"]=="CP19_ROLE_V2_INITIAL" and c["mode"]=="mp" and
+                c["profile"]=="persistence" and c["display_profile"]=="observable" and
+                (c["seed"],c["scenario"])==(847,"GP010A_Control") and
+                c["ready_timeout_s"]<=500 and set(c["preprobes"])=={"host:1","client:1"} and
+                isinstance(c.get("cp19_scratch_root"),str) and c["cp19_scratch_root"] and
+                "Saved/PWGv3Persistence" in c["protected_paths"],
+                "CP19 exact isolated initial-role profile required")
     require(c["display_profile"] in ("observable","benchmark"),"unapproved display profile")
     require(HEX.fullmatch(c["build"]["id"]),"build_id must be actual DLL SHA256")
     require("F8" in c["bindings"] and "MOUSE_LEFT" in c["bindings"],"panel bindings missing")
@@ -181,6 +189,10 @@ def proof_extension(proof,c):
         require(proof.get("benchmark_resolution")==c["benchmark_resolution"],"benchmark approval mismatch")
     if c["profile"]=="persistence":
         require(proof.get("broker_reviewed") is True,"D2 broker not reviewed")
+    if "cp19_bootstrap" in c:
+        require(proof.get("cp19_bootstrap")==c["cp19_bootstrap"] and
+                proof.get("cp19_scratch_root")==c["cp19_scratch_root"],
+                "CP19 proof not bound to initial-role profile and scratch")
 
 def probe_records(verified,result,root,c,role,attempt,raw_hash):
     require(verified.get("exit")==0 and verified.get("role")==role and verified.get("attempt")==attempt and

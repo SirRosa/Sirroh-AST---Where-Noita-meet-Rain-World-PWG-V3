@@ -14,6 +14,8 @@ from b2_bridge import (MAP, PAWN, GI, SCENARIOS, PANEL_POINTS, retry_read, ident
                        validate_runtime_config, proof_extension, probe_records, broker_request,
                        measurement_settings, measurement_ack, store_transition, new_lifecycle_pair, render_profile)
 
+import cp19_role_evidence as cp19
+
 UI="Source/Sirroh_Reimagineg_v3/Private/UI/SirrohUISubsystem.cpp"
 # DEC-015 approved shared source as independently verified by conductor/F3.
 UI_BLOB="fc365214b0a5498607014c12068c0a3553d724b3"
@@ -44,6 +46,8 @@ class B2Run(Run):
         self.scene=(c["seed"],c["scenario"]);self.epoch=0
         self.principals={};self.world=None;self.session=None
         self.work=None;self.pending_reset=None
+        self.cp19_mode=c.get("cp19_bootstrap")==cp19.MODE
+        self.cp19_anchor=None;self.cp19_save_attempted=False
         super().__init__(c,project,engine)
 
     def proof(self):
@@ -77,6 +81,10 @@ class B2Run(Run):
         # This is not adoption of a prior run or live PID. Accept ONLY exact
         # reviewed unused role roots; all supervisor/control files must be absent.
         self.proof()
+        if self.cp19_mode:
+            require(os.name=="nt" and self.project==clean_path(self.c["cp19_scratch_root"]) and
+                    self.project==child(self.project,Path("D:/PWGT")),
+                    "CP19 requires own exact D:/PWGT scratch project")
         require(self.root.is_dir() and {p.name for p in self.root.iterdir()}=={"roles"},
                 "B2 root must contain only approved preprobed roles")
         roles=child(self.root/"roles",self.root)
@@ -178,6 +186,9 @@ class B2Run(Run):
         if self.c["display_profile"]=="observable":args+=["-PWGv3F2CollisionProbe"]
         if self.c["profile"]=="persistence" and role in ("standalone","host"):
             args+=["-PWGv3Persistence","-PWGv3D2Pilot"]
+        if self.cp19_mode:
+            args+=list(cp19.J3_FLAGS)
+            if role=="client":args+=["-PWGv3D2DenyPilot","-PWGv3CombatRigSlicedStartup"]
         return args
 
     def eligible(self,role):
@@ -382,7 +393,106 @@ class B2Run(Run):
                     "persistent identity changed")
         return s
 
+    def cp19_pair(self,host_phase="gameplay"):
+        a=self.wait_state("host",lambda z:scoped(z,host_phase))
+        b=self.wait_state("client",scoped)
+        return cp19.fixture_pair({"host":a,"client":b},self.principals,self.world,self.session,host_phase)
+
+    def cp19_before_reset(self):
+        require(self.cp19_mode and self.cp19_anchor is None,"CP19 bootstrap already started")
+        self.guard(full=True)
+        for role,phase in (("host","panel"),("client","gameplay")):
+            s=self.wait_state(role,lambda z:scoped(z,phase))
+            require(s["state"].get("fixture_ready") is False and s["ready_epoch"]==0 and
+                    (s["state"].get("profile_id"),s["state"].get("persistent_player_id"))==self.principals[role] and
+                    not s["state"].get("persistence_request_status") and
+                    not s["state"].get("d2_role_denied_receipt"),"CP19 not fresh bound initial fixture")
+            self.native_probe_log(role)
+            require(len(self.writer_paths(role,s))==1,"CP19 existing snapshot or client store")
+            require(not (self.children[role]["root"]/"bridge/input-ready.json").exists(),
+                    "CP19 premature full-ready")
+        root=self.children["host"]["root"]
+        log=self.backend.shared_bytes(child(root/"UE.log",root))
+        require(b"D2_ROLE_WRITE_DENIED " not in log and not self.store_hashes(),"CP19 old denial/store")
+        rows=self.authority_rows()
+        require(not any(x.get("operation")=="save" for x in rows),"CP19 old save lifecycle")
+        self.cp19_anchor=dict(start=time.monotonic(),log=log,prior={x["operation_id"] for x in rows})
+ 
+    def cp19_publish_roles(self):
+        # Independent supervisor: actual native files/logs and bilateral bridge,
+        # not a native adapter call or a readiness receipt invented from flags.
+        require(self.cp19_mode and self.cp19_anchor and self.cp19_save_attempted,"CP19 no initial save attempt")
+        self.guard(full=True)
+        probes={role:self.native_probe_log(role) for role in self.children}
+        states=self.cp19_pair()
+        host,client=states["host"],states["client"]
+        a,z=cp19.host_pair(self.authority_rows(),self.cp19_anchor["prior"],host)
+        paths={role:self.writer_paths(role,s) for role,s in states.items()}
+        require(len(paths["host"])==2 and len(paths["client"])==1,"CP19 actual writer destinations")
+        file=paths["host"][1];root=self.children["host"]["root"]
+        expected=child(root/"Saved/PWGv3Persistence/v1"/self.world/"snapshot-1.pwg",root)
+        require(file==expected and clean_path(z["role_evidence"]["physical_file"])==file,
+                "CP19 first committed snapshot path mismatch")
+        raw=self.backend.shared_bytes(file)
+        sha=cp19.snapshot_check(raw,host,self.principals,z["bytes"])
+        require(self.store_hashes()=={str(file.relative_to(root/"Saved/PWGv3Persistence")):sha},
+                "CP19 unexpected host store files or changed snapshot")
+        log=self.backend.shared_bytes(child(root/"UE.log",root));prefix=self.cp19_anchor["log"]
+        require(log.startswith(prefix),"CP19 host log truncated/replaced")
+        denial=cp19.remote_denial(log[len(prefix):],host,client)
+        self.guard(full=True)
+        latest=self.cp19_pair()
+        for role in states:
+            require(cp19.role_context(states[role],role)==cp19.role_context(latest[role],role),
+                    "CP19 fixture changed during independent observation")
+            require(self.writer_paths(role,latest[role])==paths[role],"CP19 writer scope changed")
+        require(self.backend.shared_digest(file)==sha and time.monotonic()-self.cp19_anchor["start"]<=110,
+                "CP19 stale initial lifecycle or changed physical file")
+        reports={"host":cp19.report(latest["host"],"host_save",z["operation_id"],paths["host"]),
+                 "client":cp19.report(latest["client"],"client_denied",denial["operation_id"],paths["client"])}
+        # Do not publish either role unless both have passed the same independent guard.
+        for role,x in self.children.items():
+            dest=child(x["root"]/"d2-private/writer-observation.json",x["root"])
+            require(x["writer"] is None and not dest.exists() and
+                    not (x["root"]/"bridge/input-ready.json").exists(),"CP19 stale/replayed admission")
+        unique_json(self.root/"cp19-initial-role-evidence.json",
+                    {"scope":"known enforced writer destinations; sampled protected-file equality",
+                     "host_lifecycle":[a,z],"client_denial":denial,"states":latest,
+                     "snapshot_sha256":sha,"physical_probes":probes,
+                     "protected_guard_completed":True,"dec015_blob":UI_BLOB,"reports":reports})
+        for role,x in self.children.items():
+            dest=child(x["root"]/"d2-private/writer-observation.json",x["root"])
+            # Fresh private DACL and exclusive owned attempts are inherited from B2b.
+            require(not dest.exists(),"CP19 unexpected observation")
+            write_json(dest,reports[role])
+            x["writer"]={**reports[role],"min_seq":latest[role]["seq"]+1}
+            x["paths"]=paths[role]
+        self.event("cp19_role_observations_published",epoch=self.epoch)
+
+    def cp19_observe_full(self,role):
+        x=self.children[role];root=x["root"];w=x["writer"]
+        require(w and w.get("version")==2,"CP19 missing actual v2 witness; no v1 fallback")
+        end=time.monotonic()+40
+        while time.monotonic()<end:
+            self.guard()
+            full=self.read_record(root/"bridge/input-ready.json")
+            if full is not None:
+                identity(full,self.c,role,x["process"].pid,x["nonce"])
+                require(full.get("ready_epoch")==w["ready_epoch"] and full.get("pawn_epoch")==w["pawn_epoch"],
+                        "CP19 full-ready from another fixture")
+                if full.get("seq",-1)>=w["min_seq"]:
+                    require(not (root/"d2-private/writer-observation.json").exists(),"CP19 observation not consumed")
+                    s=self.verify_full(role)
+                    if "startup_ms" not in x:
+                        x["startup_ms"]=(time.monotonic()-x["start"])*1000
+                        unique_json(root/"cp19-native-full-ready.json",full)
+                    x["full"]=full
+                    return s
+            time.sleep(.1)
+        raise RuntimeError("CP19 native full-ready not observed; no replay")
+
     def observe_writers(self,role):
+        if self.cp19_mode:return self.cp19_observe_full(role)
         x=self.children[role];root=x["root"]
         s=self.wait_state(role,lambda s:scoped(s) and s["state"].get("fixture_ready") is True and
                           s["state"].get("grounded") is True and (s["seed"],s["scenario"],s["ready_epoch"])==(*self.scene,self.epoch))
@@ -567,7 +677,14 @@ class B2Run(Run):
         if key=="Load" and expected in (None,"Load: PASS"):
             require(load_scene is not None and type(load_scene[0]) is int and load_scene[1] in SCENARIOS,
                     "explicit expected restored seed/scenario required")
-        if bootstrap:require(role in ("host","standalone") and key in
+        if bootstrap=="cp19_save":
+            require(self.cp19_mode and self.cp19_anchor and not self.cp19_save_attempted and
+                    role=="host" and key=="Save" and expected=="Save: PASS" and
+                    self.pending_reset is not None and self.epoch==0 and not storage_before,
+                    "CP19 single initial host Save scope")
+            self.guard(full=True);self.cp19_pair("panel")
+            self.cp19_save_attempted=True
+        elif bootstrap:require(role in ("host","standalone") and key in
             ("SeedMinusBig","SeedMinus","SeedPlus","SeedPlusBig","Scenario","Reset"),"bootstrap input scope")
         if key in ("Reset","Load"):require(self.pending_reset is None,"close panel and obtain full-ready before another reset/load")
         inp=self.make_input(role,strict=False,phase="panel")
@@ -656,8 +773,16 @@ class B2Run(Run):
             s=self.panel_click(role,"Scenario",path,"scenario",bootstrap=True)
         require((s["state"]["panel"]["seed"],s["state"]["panel"]["scenario"])==(self.c["seed"],self.c["scenario"]),
                 "bootstrap draft differs from approved fixture")
+        if self.cp19_mode:
+            draft=s["state"]["panel"]
+            require((draft.get("start_x"),draft.get("start_z"))==(-440,126),
+                    "CP19 exact supported initial fixture draft")
+            self.cp19_before_reset()
         self.panel_click(role,"Reset",path,"initial-reset",bootstrap=True)
+        if self.cp19_mode:
+            self.panel_click(role,"Save",path,"initial-role-save","Save: PASS",bootstrap="cp19_save")
         self.toggle(role,False,path,"close",bootstrap=True)
+        if self.cp19_mode:self.cp19_publish_roles()
 
     def after_launches(self):
         self.layout()
@@ -708,6 +833,7 @@ class B2Run(Run):
         return self.panel_command(q,ident)
 
     def reconnect(self):
+        require(not self.cp19_mode,"CP19 initial two-role witness scope; no reconnect/replay")
         old=self.children["client"]["last_state"]
         principal=self.principals.get("client")
         self.check_preprobe("client",self.attempts["client"]+1)

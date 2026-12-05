@@ -77,6 +77,8 @@ public:
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
     virtual void SetControlRotation(const FRotator& NewRotation) override;
     void CloseSandboxPanel();
+    // Native setup-only hitbox gate; no Blueprint or network entry.
+    bool PermitInitialRoleBootstrapHit(FName Box);
     void AttachFixtureCamera();
     // Owner-only reliable J3 sandbox channel. No raw cells or player ID
     // are accepted in server RPCs; the server uses this actual controller.
@@ -127,6 +129,9 @@ private:
     void InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged);
     void C2RespawnProbe();
     void RefreshSandboxPanel();
+    bool CanInitialRoleBootstrapPanel() const;
+    bool bInitialRoleResetAttempted = false;
+    bool bInitialRoleSaveAttempted = false;
     bool bPanelOpen = false;
     bool bPanelOldCursor = false;
 };

@@ -1,0 +1,23 @@
+name: GP020 D12 CP19 bootstrap source
+on:
+  push:
+    branches: [work/gp-020-d11-j3-reset]
+    paths:
+      - 'Tools/GP-010-B/cp19_role_evidence.py'
+      - 'Tools/GP-010-B/test_cp19_role_evidence.py'
+      - 'Tools/GP-010-B/b2_runtime.py'
+      - 'Tools/GP-010-B/b2_bridge.py'
+      - '.github/workflows/gp020-d12-cp19-bootstrap.yml'
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse changed supervisor sources without executing live harness
+        working-directory: Tools/GP-010-B
+        run: python -c "import ast,pathlib; [ast.parse(pathlib.Path(p).read_text()) for p in ('b2_runtime.py','b2_bridge.py','cp19_role_evidence.py','test_cp19_role_evidence.py')]"
+      - name: Focused evidence parser unit tests only
+        working-directory: Tools/GP-010-B
+        run: python -B -m unittest -v test_cp19_role_evidence
