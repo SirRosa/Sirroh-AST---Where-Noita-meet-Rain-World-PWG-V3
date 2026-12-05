@@ -1,0 +1,20 @@
+{
+  "project": "D:\\PWGT\\R5CP64\\P",
+  "backup": "D:\\PWGT\\INT01\\Rollback-INT14-LEGACY15",
+  "preimages": {
+    "Binaries/Win64/AST_V1_18Editor.target": "73c9fc3487e2400d88e584d069fb7a614319f093569c5331c5a3c355c8cfc694",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "253ac73761171e819f9aa8f9fb5c791734ceed97a7246f929d9eea55afc02f14",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.pdb": "0ca11b0f3eae16b2bcff284c32e34db4c8bb35d220dd32a9ef6744135845cc74",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.pdb": "2129a44ac3f59e419e80751b4c3db72cc21c6798c5262b44795d747b76cebefb",
+    "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "d918a90648f76584bbb337a570b0c6e78f88d5c04b0fa30fff5773fc91c3b18b",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.pdb": "a2c575719a2dafa4d0ae46043281d2f00a53dce30244ee1304a3a25c54894030",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": "6833d2b8b9ab94e0c867f206ab90fdc4c01f7207f25e0eddc21a825b820a0c41",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": "fa8c1ace760cb85bd2e4e400de446873cd1349ce25f68804ef3b47720824c35b",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h": "87c9a59f279d4ac9f900fde3a61d2eb6531d38b782d6f25fae97ae64388e025c",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h": "9693fd220619d07eba071f4a8284887cd091705e7d53851f7da39c3019871f83",
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": "27b731e72c554ddcd7eb6d20e728407547dcbf323e9d46b54ece52acedd266f9"
+  }
+}
