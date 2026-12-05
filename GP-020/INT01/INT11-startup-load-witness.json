@@ -1,0 +1,112 @@
+{
+  "run": "20261205-INT11-RESET-62fb6570",
+  "startupEnsure": false,
+  "flushes": 199,
+  "frames": [
+    [
+      194,
+      1000,
+      1.399
+    ],
+    [
+      192,
+      7,
+      0.044
+    ],
+    [
+      222,
+      8,
+      0.023
+    ],
+    [
+      195,
+      110,
+      0.011
+    ],
+    [
+      191,
+      4,
+      0.007
+    ],
+    [
+      193,
+      2,
+      0.003
+    ]
+  ],
+  "slowestLoadCompletions": [
+    [
+      0.082,
+      "/Game/Systems/Procedural_Combat/DT_Combat_MotionLibrary",
+      194
+    ],
+    [
+      0.013,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Attack_Move_fast_T_1",
+      194
+    ],
+    [
+      0.012,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Attack_Move_fast_Rlow_1",
+      194
+    ],
+    [
+      0.011,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Sword1h_Relaxed_Idle",
+      194
+    ],
+    [
+      0.01,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/AimOffsets/Sword1h_Blade_Centered",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_2H_Anim/Animations/RootMotion/Longs_Taunt12",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_2H_Anim/Animations/RootMotion/Longs_SprintStop_LU",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Sword1h_RunBwdLoop",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Sword1h_Prepare",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Sword1h_Guarding_Idle_2",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/Attack_Move_med_Ldown_2",
+      194
+    ],
+    [
+      0.009,
+      "/Game/Systems/Procedural_Combat/Animations/Combat_1H_Anim/Animations/RootMotion/2xAttack_Place_med_Rdown_Rdown_1",
+      194
+    ]
+  ],
+  "flushSpan": [
+    [
+      "2026-12-05T16:51:43.651000",
+      194,
+      "Display: FlushAsyncLoading(231): 1 QueuedPackages, 0 AsyncPackages"
+    ],
+    [
+      "2026-12-05T16:51:45.034000",
+      194,
+      "FlushAsyncLoading(429): 1 QueuedPackages, 0 AsyncPackages"
+    ]
+  ],
+  "scope": "observed timestamp spans, not per-call profiler or exclusive load time; first reset attempt did not reach F7 because runner variable shadowing"
+}
