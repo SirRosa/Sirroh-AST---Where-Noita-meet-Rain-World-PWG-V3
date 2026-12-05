@@ -1,0 +1,381 @@
+{
+  "status": "PREF9_PREWARM_MP_PASS_SCOPED",
+  "reason": null,
+  "run": "20261205-INT16-PREF9-561249eb",
+  "commit": "389be5a9355bf1d5c073cf94869d75db77442d53",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 21380,
+      "exit": 0,
+      "logSHA256": "7c0e616fbb07455e451f7e6e657172e71f29c139451922bed17ff5fe27071ba6",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 34564,
+      "exit": 0,
+      "logSHA256": "ba6037496795de10ecf0a805d8556b814cefe3898d4456eee67f9cf63693bdc6",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "comparison": [
+    {
+      "run": "20261205-INT13-ROLE-SAVE-acd5c23e",
+      "simulationId": 1,
+      "hostTraceId": 2,
+      "clientTraceId": 3,
+      "traceHashes": {
+        "host": "eac333baa674c6782a17f6a7824ee321769ed680b65542f2dc9fe1ad170e81b6",
+        "client": "1595bc8dd8e8839db01805df3e16770ef31246998d9ec572962418fddc5872c7"
+      },
+      "firstPawnRecvCount": 183,
+      "maxConsecutiveFrameGap": 55,
+      "maxPairedReceiveDelay": {
+        "packet": [
+          7701,
+          7702
+        ],
+        "clientEngineFrames": [
+          192,
+          193
+        ],
+        "hostEngineFrames": [
+          6732,
+          6734
+        ],
+        "clientCounterGap": 24008889,
+        "hostCounterGap": 191786,
+        "extraClientGap": 23817103,
+        "nativeFrames": [
+          [
+            [
+              2,
+              3848
+            ],
+            [
+              3,
+              3848
+            ]
+          ],
+          [
+            [
+              2,
+              3849
+            ],
+            [
+              3,
+              3849
+            ]
+          ]
+        ]
+      },
+      "startupLogGap": [
+        2.056,
+        "[2026.12.05-18.18.39:104][190]LogStreaming: Display: FlushAsyncLoading(231): 1 QueuedPackages, 0 AsyncPackages",
+        "[2026.12.05-18.18.41:160][191]LogOutputDevice: Warning: "
+      ],
+      "startupFlushes": 1,
+      "startupAnimationLoads": 0,
+      "prewarm": [],
+      "browse": "[2026.12.05-18.18.23:708][  0]LogGlobalStatus: UEngine::Browse Started Browse: \"127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player\"",
+      "firstPrep": "[2026.12.05-18.18.39:007][187]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "np131": [
+        "[2026.12.05-18.18.41:208][191]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+      ]
+    },
+    {
+      "run": "20261205-INT15-NP131-0893cbc4",
+      "simulationId": 1,
+      "hostTraceId": 2,
+      "clientTraceId": 3,
+      "traceHashes": {
+        "host": "9a24edd89ea714b69d2d0b886a647f72964847d2c2fe6d0cb0b8891b5595e6f0",
+        "client": "5e8b382d8634b3fe06fa3966d8f232ca3c448361c20a4960231d3ab9daa58c23"
+      },
+      "firstPawnRecvCount": 12,
+      "maxConsecutiveFrameGap": 3,
+      "maxPairedReceiveDelay": {
+        "packet": [
+          10194,
+          10196
+        ],
+        "clientEngineFrames": [
+          180,
+          182
+        ],
+        "hostEngineFrames": [
+          6595,
+          6597
+        ],
+        "clientCounterGap": 15717002,
+        "hostCounterGap": 337771,
+        "extraClientGap": 15379231,
+        "nativeFrames": [
+          [
+            [
+              3,
+              3748
+            ]
+          ],
+          [
+            [
+              3,
+              3750
+            ],
+            [
+              2,
+              3750
+            ]
+          ]
+        ]
+      },
+      "startupLogGap": [
+        1.544,
+        "[2026.12.05-19.29.10:691][180]LogStreaming: Display: FlushAsyncLoading(231): 1 QueuedPackages, 0 AsyncPackages",
+        "[2026.12.05-19.29.12:235][181]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 3754. ToFrame: 3775"
+      ],
+      "startupFlushes": 2,
+      "startupAnimationLoads": 0,
+      "prewarm": [],
+      "browse": "[2026.12.05-19.28.55:841][  0]LogGlobalStatus: UEngine::Browse Started Browse: \"127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player\"",
+      "firstPrep": "[2026.12.05-19.29.10:589][177]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "np131": []
+    },
+    {
+      "run": "20261205-INT16-PREF9-561249eb",
+      "simulationId": 1,
+      "hostTraceId": 2,
+      "clientTraceId": 3,
+      "traceHashes": {
+        "host": "5441a71b73b739f9342ccdd462ceb208c35f3f5933aa6c297a543b85283c4994",
+        "client": "002be711e1c88dd1a9659717e6381415b9234d181c1c0e7d6984202d420a2568"
+      },
+      "firstPawnRecvCount": 258,
+      "maxConsecutiveFrameGap": 6,
+      "maxPairedReceiveDelay": {
+        "packet": [
+          2574,
+          2576
+        ],
+        "clientEngineFrames": [
+          353,
+          355
+        ],
+        "hostEngineFrames": [
+          7520,
+          7522
+        ],
+        "clientCounterGap": 460412,
+        "hostCounterGap": 273576,
+        "extraClientGap": 186836,
+        "nativeFrames": [
+          [
+            [
+              2,
+              4990
+            ],
+            [
+              3,
+              4990
+            ]
+          ],
+          [
+            [
+              3,
+              4992
+            ],
+            [
+              2,
+              4992
+            ]
+          ]
+        ]
+      },
+      "startupLogGap": [
+        0.269,
+        "[2026.12.05-19.48.04:765][299]LogPWGv3Physics2D: Display: GP020_C_TICK pawn=BP_SirrohCharacter_C_0 role=2 frame=4935 ms=16.00 x=-760.000 z=86.100 vx=0.000 vz=0.000 inputvx=0.000 ground=1 contacts=0 steps=1 us=115.201 rev",
+        "[2026.12.05-19.48.05:034][312]LogPWGv3Physics2D: Display: GP020_C_TICK pawn=BP_SirrohCharacter_C_0 role=2 frame=4950 ms=16.00 x=-760.000 z=86.100 vx=0.000 vz=0.000 inputvx=0.000 ground=1 contacts=0 steps=1 us=179.701 rev"
+      ],
+      "startupFlushes": 0,
+      "startupAnimationLoads": 0,
+      "prewarm": [
+        "[2026.12.05-19.47.28:141][  0]LogTemp: Display: PWGv3_COMBAT_PREWARM_BEGIN pre_network=1",
+        "[2026.12.05-19.47.32:490][  0]LogTemp: Display: PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=4348.463"
+      ],
+      "browse": "[2026.12.05-19.47.33:286][  0]LogGlobalStatus: UEngine::Browse Started Browse: \"127.0.0.1/AST_StateManager/Maps/ShowcaseMap?Name=Player\"",
+      "firstPrep": "[2026.12.05-19.48.02:684][192]LogTemp: CLIENT_RIG_PREP_BEGIN pawn=BP_SirrohCharacter_C_0 role=2",
+      "np131": []
+    }
+  ],
+  "motion": {
+    "motion_host": {
+      "cm": 115.1995231138792,
+      "observed": {
+        "own": {
+          "player_id": 256,
+          "role": 3,
+          "x": -1065.1995231138792,
+          "y": 0,
+          "z": 86.09999999999995,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 0,
+          "local_world_s": 90.12991591071477,
+          "server_clock_s": 90.12991591071477,
+          "playerstate_ping_ms": 0,
+          "mover_cached_sync": {
+            "x": -1065.1995231138792,
+            "y": 0,
+            "z": 86.09999999999995
+          },
+          "mover_last_tick_frame": 5407,
+          "updated_x": -1065.1995231138792,
+          "updated_y": 0,
+          "updated_z": 86.09999999999995,
+          "visual_x": -1065.1995231138792,
+          "visual_y": 0,
+          "visual_z": -1.9000000000000483,
+          "np_view_frame": 5407,
+          "np_view_time_ms": 86496,
+          "np_pending_sync": {
+            "x": -1065.1995231138792,
+            "y": 0,
+            "z": 86.09999999999995
+          },
+          "np_presentation_sync": {
+            "x": -1065.1995231138792,
+            "y": 0,
+            "z": 86.09999999999995
+          }
+        },
+        "peer": {
+          "player_id": 256,
+          "role": 1,
+          "x": -1065.2,
+          "y": 0,
+          "z": 86.10000000000001,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 0,
+          "local_world_s": 13.693493206053972,
+          "server_clock_s": 91.26960404589772,
+          "playerstate_ping_ms": 0,
+          "mover_cached_sync": {
+            "x": -1065.2,
+            "y": 0,
+            "z": 86.10000000000001
+          },
+          "mover_last_tick_frame": 5382,
+          "updated_x": -1065.2,
+          "updated_y": 0,
+          "updated_z": 86.10000000000001,
+          "visual_x": -1065.2,
+          "visual_y": 0,
+          "visual_z": -1.8999999999999915,
+          "np_view_frame": 5383,
+          "np_view_time_ms": 86122,
+          "np_pending_sync": {
+            "x": -1065.2,
+            "y": 0,
+            "z": 86.10000000000001
+          },
+          "np_presentation_sync": {
+            "x": -1065.2,
+            "y": 0,
+            "z": 86.10000000000001
+          }
+        }
+      }
+    },
+    "motion_client": {
+      "cm": 67.90711552517462,
+      "observed": {
+        "own": {
+          "player_id": 257,
+          "role": 2,
+          "x": -682.0928844748254,
+          "y": 0,
+          "z": 86.10000000000002,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 0,
+          "local_world_s": 16.1792163066566,
+          "server_clock_s": 93.52217284962535,
+          "playerstate_ping_ms": 29.60714340209961,
+          "mover_cached_sync": {
+            "x": -682.0928844748254,
+            "y": 0,
+            "z": 86.10000000000002
+          },
+          "mover_last_tick_frame": 5566,
+          "updated_x": -682.0928844748254,
+          "updated_y": 0,
+          "updated_z": 86.10000000000002,
+          "visual_x": -682.0928844748254,
+          "visual_y": 0,
+          "visual_z": -1.8999999999999773,
+          "np_view_frame": 5566,
+          "np_view_time_ms": 89040,
+          "np_pending_sync": {
+            "x": -682.0928844748254,
+            "y": 0,
+            "z": 86.10000000000002
+          },
+          "np_presentation_sync": {
+            "x": -682.0928844748254,
+            "y": 0,
+            "z": 86.10000000000002
+          }
+        },
+        "peer": {
+          "player_id": 257,
+          "role": 3,
+          "x": -683.0565436365289,
+          "y": 0,
+          "z": 86.10000000000002,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 0,
+          "local_world_s": 92.60345731204143,
+          "server_clock_s": 92.60345731204143,
+          "playerstate_ping_ms": 37.71428680419922,
+          "mover_cached_sync": {
+            "x": -683.0565436365289,
+            "y": 0,
+            "z": 86.10000000000002
+          },
+          "mover_last_tick_frame": 5556,
+          "updated_x": -683.0565436365289,
+          "updated_y": 0,
+          "updated_z": 86.10000000000002,
+          "visual_x": -683.0565436365289,
+          "visual_y": 0,
+          "visual_z": -1.8999999999999773,
+          "np_view_frame": 5556,
+          "np_view_time_ms": 88880,
+          "np_pending_sync": {
+            "x": -683.0565436365289,
+            "y": 0,
+            "z": 86.10000000000002
+          },
+          "np_presentation_sync": {
+            "x": -683.0565436365289,
+            "y": 0,
+            "z": 86.10000000000002
+          }
+        }
+      }
+    }
+  },
+  "scope": "Actual first simulated pawn, matched packets across same-machine traces. Extra client processing gap is raw counter delta not clock-aligned wall time. Nonverbose INT13/15 logs cannot count all loads; compare verbose INT11/12 existing evidence separately. No F9, no new J3 transfer."
+}
