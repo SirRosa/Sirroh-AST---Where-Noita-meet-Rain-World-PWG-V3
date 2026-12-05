@@ -1,0 +1,14 @@
+# CP75 — actual extended standalone get-up PASS_SCOPED
+Candidate 1ab512676255de1a828028660186edf203d79828; previous checkpoint 0f81e87a2ab997a92128c7bc150e6c240b6283eb. Original successful build retained, no recompilation. UBT 4/4 exit0 12.01s, log SHA256 9c9979d3daa0f4cb0e0ceaa82a79bf5b2bd8425289db6d09f7eb183d2c0ba517. Actual plugin DLL b8e98265bd7f2d9d25863a5bbfa9e787a306082867b57e5c0e92147e21f76cfd, game DLL da379713f745ca3e52eb9b3e23dba20083b69ae20d4afa61271545c2c86d508e. User manually launched unchanged standard runner after assistant supplied independently verified build-result.json. Runner checks pins, writer gate and native readiness; actual run 20261205-RIG5-CP75-SP-006d7586 UE PID33220, F9=1, activeRig=true, armPass=true, recoveryPass=true, walkInput=true, exit0, processDrain CLEAR, no role saves/persistence/remainingReady.
+```text
+GP020_RIG_SP66_ENTRY committed=1 restored=0 fatal=0 bodies=23 joints=22 gap=DESIGNED_RIG_ACTIVE index=-1 prior_confirmed=0 confirmed=2 app=2 chaos_roster_frame=140 mass=79.999999 admission=1
+GP020_RIG_SP74_INPUT app=656 native=779 raw_space=1 cmd=1 jump_edge=1 jump_held=0
+GP020_RIG_SP72_COMMAND app=656 native=779 edge=1 held=0
+GP020_RIG_SP72_RECOVER app=686 native=810 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_MOMENTUM mass=79.999999 angular=-28.382822 momentum_x=-1.872376 momentum_z=62.454618
+GP020_RIG_SP72_RECOVER app=716 native=840 committed=1 restored=0 fatal=0 gap=DESIGNED_CAPSULE_RECOVERED mass=79.999999 angular=-0.840488 momentum_x=-0.641423 momentum_z=-4.465539
+GP020_RIG_SP72_CAPSULE app=720 native=843 collision=1 enabled=1 x=-1059.202271 z=88.336678 input=0.000000
+GP020_RIG_SP72_CAPSULE app=735 native=858 collision=1 enabled=1 x=-1056.080933 z=85.993240 input=52.924736
+GP020_RIG_SP72_CAPSULE app=825 native=948 collision=1 enabled=1 x=-1040.828369 z=85.993126 input=0.000000
+GP020_RIG_SP73_COST app=692 samples=690 mean_us=167.638474 max_us=507.999212 active_actions=42
+```
+Actual long-fall recovery waited for angular momentum to decay; no forced recovery. Actual ordinary capsule moved approximately 18.37cm after restoration, input nonzero and capsule collision=enabled=1. New CP75 producer trace array empty; exact producer branch execution not established, do not claim causal proof of the new branch. Extended native input and complete gameplay scenario itself PASS. No further identical SP rerun. Native viewport saved 1280x720, 405910B, SHA256 a58d5c469919db6e01c7674503197eeb6a51e444ba6c022c2a3df6fe0e383269; actual appearance not inspected. Evidence D:/PWGT/R5CP64/CP75/runtime-result.json SHA256 45f7ac100d6f074c4ccf29b0a2fd6a6b79e811ccaca014423e9582e8b1bc27b5; UE.log SHA256 bfaeb0971e0ed43a3c27b6e3eb623737cce3befd5407bc9e1b95c745c90eb950 independently read back. MP remains separate open implementation and runtime criterion. Keep CP75 compiled and unchanged.
