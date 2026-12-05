@@ -1,0 +1,44 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 1c47e62..09e286a 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -3200,13 +3200,34 @@ struct FPWGv3DynamicWorld {
+                 if(!C||!FMath::IsNearlyEqual(V.HX,C->GetScaledCapsuleRadius(),.01f))return false;
+                 const float NewHalf=C->GetScaledCapsuleHalfHeight();
+                 if(!FMath::IsNearlyEqual(V.HZ,NewHalf,.01f)){
+-                    const auto* Native=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++                    // Several fixed NP ticks may execute in a single engine
++                    // frame. Mover's cached final presentation can still be
++                    // the earlier standing output. The actual NP pending
++                    // state owns the last completed native output.
++                    auto* L=Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
++                    FMoverSyncState Pending;
++                    const bool Read=L&&L->ReadPendingSyncState(Pending);
++                    const auto* Native=Read?Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
++                    const auto* Prior=Read?Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+                     const auto Old=Solver->pose(V.Key);
+                     const auto Expected=Vector32(Old.p)+FVector(0,0,NewHalf-V.HZ);
+-                    if(!IsNativeStancePair(V.HX,V.HZ,NewHalf)||!Native||C->IsSimulatingPhysics()||
+-                       !Native->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)||
+-                       !C->GetComponentLocation().Equals(Expected,.2)||
+-                       !Solver->bindingValid(V.Key))return false;
++                    const auto Actual=C->GetComponentLocation();
++                    if(!IsNativeStancePair(V.HX,V.HZ,NewHalf)||!Native||!Prior||!Prior->Valid()||
++                       !Prior->bAuthorityBundle||uint64_t(Prior->Epoch)!=Epoch||uint64_t(Prior->OwnId)!=V.Key.id||
++                       uint64_t(Prior->Frame)!=Session->tick()||uint64_t(Prior->Revision)!=Session->rev()||
++                       Prior->NativeOrigin!=Clock->origin()||V.LastNativeFrame+1!=NativeFrame||
++                       V.CommittedFrame!=int32(Session->tick())||!V.CommittedPosition.Equals(Expected,.2)||
++                       V.Controller.Get()!=Pn->GetController()||C->IsSimulatingPhysics()||
++                       !Native->GetLocation_WorldSpace().Equals(Actual,.1)||
++                       !Actual.Equals(Expected,.2)||!Solver->bindingValid(V.Key)){
++                        const auto* Cached=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
++                        UE_LOG(LogGP020C,Error,TEXT("GP020D32_STANCE_BOUNDARY_DENY pawn=%s read=%d prior=%d prior_frame=%d prior_rev=%d app=%llu rev=%llu native=%d last=%d committed=%d expected=%s actual=%s pending=%s cached=%s"),
++                            *GetNameSafe(Pn),int32(Read),int32(Prior!=nullptr),Prior?Prior->Frame:-1,Prior?Prior->Revision:-1,
++                            (unsigned long long)Session->tick(),(unsigned long long)Session->rev(),NativeFrame,V.LastNativeFrame,V.CommittedFrame,
++                            *Expected.ToString(),*Actual.ToString(),Native?*Native->GetLocation_WorldSpace().ToString():TEXT("none"),
++                            Cached?*Cached->GetLocation_WorldSpace().ToString():TEXT("none"));
++                        return false;
++                    }
+                     d32::Command Change{d32::Command::ResizePawnCapsule,V.Key};
+                     Change.value=NewHalf;Change.half={V.HX,V.HZ};StanceChanges.push_back(Change);
+                 }
