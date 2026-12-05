@@ -52,6 +52,9 @@ public:
     // FixtureMarker is an observed server fixture value, not an RPC payload.
     FOperation Save(APWGv3SandboxController& Operator, std::vector<FPlayer> ServerPlayers,
                     int32 FixtureMarker);
+    // Native, in-memory, single-use witness; independent scope evidence is still mandatory.
+    bool ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
+                                 const FString& OperationId,const FString& PhysicalFile);
 
     // ApplyAndVerify is a native trusted D/F callback. It must return true only
     // after real successful fixture, markers, and pawn application/readback.
@@ -78,4 +81,5 @@ private:
     bool bInitialized = false;
     bool bEnabled = false;
     bool bBusy = false;
+    TFunction<bool(const APWGv3SandboxController&,const FString&,const FString&)> RoleSaveMatch;
 };

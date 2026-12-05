@@ -1,0 +1,294 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp
+index 017e7af8362fcdf002df67e89941b68a7830d5c1..ca1a8968240fc70e204eb809d3a8dc5ae5792c34 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp
+@@ -331,7 +331,9 @@
+     const FString Key=FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
+     const double Begin=MonoMs();
+     const bool bObserve=Root.Role=="host"&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"));
++    if(bObserve) RoleSaveMatch=nullptr; // a new authorized attempt invalidates the previous unused witness
+     FWriterFixtureContext Before,After;
++    TOptional<FSnapshot> CommittedSnapshot;
+     const bool bCaptured=bObserve&&CaptureWriterFixture(Owner,Operator,Before)&&
+         Narrow(Before.World.ToLower())==Id(WorldId)&&Narrow(Before.Session.ToLower())==Id(SessionId);
+     bool bCommitReadback=false;
+@@ -348,15 +350,18 @@
+         if (Op.Storage.Code==EStatus::Ok)
+         {
+             Op.Storage=Store.Save(P::Access::ServerOperator,S);
+-            if(bCaptured) bCommitReadback=P::ObserveCommittedHostSave(Root,S,Op.Storage,LocalPhysicalPolicy);
++            if(bCaptured) {
++                bCommitReadback=P::ObserveCommittedHostSave(Root,S,Op.Storage,LocalPhysicalPolicy);
++                if(bCommitReadback) CommittedSnapshot=MoveTemp(S);
++            }
+         }
+     }
+     const double End=MonoMs();
+     Op.DurationMs=End-Begin;
+     auto EndEvidence=bCaptured?Before.Json():TSharedPtr<FJsonObject>();
++    const bool bCurrent=bCaptured&&CaptureWriterFixture(Owner,Operator,After)&&Before.Same(After);
+     if(EndEvidence.IsValid())
+     {
+-        const bool bCurrent=CaptureWriterFixture(Owner,Operator,After)&&Before.Same(After);
+         EndEvidence->SetBoolField(TEXT("fixture_current"),bCurrent);
+         EndEvidence->SetBoolField(TEXT("commit_readback"),bCurrent&&bCommitReadback);
+         if(bCurrent&&bCommitReadback)
+@@ -364,7 +369,27 @@
+     }
+     Op.bLifecycleComplete=AppendLifecycle(Key,TEXT("save"),TEXT("save_end"),End,&Op.Storage,Op.DurationMs,EndEvidence);
+     if (!Op.bLifecycleComplete) UE_LOG(LogPWGv3Persistence,Error,TEXT("Save result exists but lifecycle end failed"));
++    if(Op.bLifecycleComplete&&bCurrent&&bCommitReadback&&CommittedSnapshot.IsSet())
++    {
++        RoleSaveMatch=[this,Before,Key,Snapshot=MoveTemp(CommittedSnapshot.GetValue()),Result=Op.Storage,End]
++            (const APWGv3SandboxController& PC,const FString& OperationId,const FString& PhysicalFile)
++        {
++            FWriterFixtureContext Current;
++            return IsOperator(PC)&&IsEnabled()&&OperationId==Key&&
++                P::WriterReceiptFresh(End/1000.0,MonoMs()/1000.0)&&
++                CaptureWriterFixture(Owner,PC,Current)&&Before.Same(Current)&&
++                NativePath(PhysicalFile)==Result.PhysicalFile&&
++                P::ObserveCommittedHostSave(Root,Snapshot,Result,LocalPhysicalPolicy);
++        };
++    }
+     return Op;
++}
++bool FPWGv3SandboxPersistence::ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
++    const FString& OperationId,const FString& PhysicalFile)
++{
++    if(!RoleSaveMatch||!RoleSaveMatch(Operator,OperationId,PhysicalFile))return false;
++    RoleSaveMatch=nullptr;
++    return true;
+ }
+ FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::LoadAndApply(
+     APWGv3SandboxController& Operator, TFunctionRef<bool(const FSnapshot&)> ApplyAndVerify)
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h
+index a8b61e5bb1049ac702ac3f9dd8cc2333a5a17195..511ea8740ca41b13dba1e61892477432c22da892 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h
+@@ -52,6 +52,9 @@
+     // FixtureMarker is an observed server fixture value, not an RPC payload.
+     FOperation Save(APWGv3SandboxController& Operator, std::vector<FPlayer> ServerPlayers,
+                     int32 FixtureMarker);
++    // Native, in-memory, single-use witness; independent scope evidence is still mandatory.
++    bool ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
++                                 const FString& OperationId,const FString& PhysicalFile);
+ 
+     // ApplyAndVerify is a native trusted D/F callback. It must return true only
+     // after real successful fixture, markers, and pawn application/readback.
+@@ -78,4 +81,5 @@
+     bool bInitialized = false;
+     bool bEnabled = false;
+     bool bBusy = false;
++    TFunction<bool(const APWGv3SandboxController&,const FString&,const FString&)> RoleSaveMatch;
+ };
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+index d4a7e23afdbb1044dcc6c106c53e363e973429a6..3b3298614384953717084f9e338d59a15bb438e2 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp
+@@ -3,6 +3,7 @@
+ #include "Physics2D/PWGv3DynamicPlayground.h"
+ #include "HAL/IConsoleManager.h"
+ #include "Persistence/PWGv3D2Runtime.h"
++#include "Persistence/PWGv3WriterCommitEvidence.h"
+ #include "SandboxPanel/PWGv3SandboxPanelService.h"
+ #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
+ #include "SandboxPanel/PWGv3FixtureBlock.h"
+@@ -292,6 +293,7 @@
+     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistentPlayerId);
+     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceMarker);
+     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceRequestStatus);
++    DOREPLIFETIME_CONDITION(APWGv3SandboxPlayerState, D2RoleDeniedReceipt, COND_OwnerOnly);
+ }
+ void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+ {
+@@ -340,6 +342,8 @@
+ }
+ bool APWGv3SandboxController::RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths)
+ {
++    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"))&&!bAcceptingRoleWriterEvidence)
++        return false;
+     FString Reason;
+     InvalidateReadiness(TEXT("writer_observation_changed"), false);
+     bWriterObservationValid = false;
+@@ -917,6 +921,16 @@
+ {
+     return A ? UEnum::GetValueAsString(A->GetLocalRole()) : TEXT("none");
+ }
++static FString D2RoleReceiptKey(const APWGv3SandboxPlayerState& PS,const APWGv3SandboxGameState& GS,
++                                const FString& Kind,const FString& OperationId)
++{
++    const auto Key=PWGv3Persistence::WriterRoleReceiptKey(
++        std::string(TCHAR_TO_UTF8(*Kind)),std::string(TCHAR_TO_UTF8(*OperationId)),
++        std::string(TCHAR_TO_UTF8(*PS.ConnectionId.ToLower())),
++        std::string(TCHAR_TO_UTF8(*GS.WorldId.ToLower())),
++        std::string(TCHAR_TO_UTF8(*GS.SessionId.ToLower())),PS.PawnEpoch,GS.ReadyEpoch);
++    return FString(UTF8_TO_TCHAR(Key.c_str()));
++}
+ // Private supervisor attestation of actual scoped writer evidence. No automatic
+ // full-ready from CLI flags, no production approval, no network/Blueprint entry.
+ // The supervisor must observe the native physical probe, DEC-015 suppression,
+@@ -930,6 +944,12 @@
+     const double Now=FPlatformTime::Seconds();
+     if(Now<NextWriterPoll)return;
+     NextWriterPoll=Now+.25;
++    const bool bRoleEvidence=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"));
++    // Time only a receipt that was actually replicated by the server, not a
++    // supervisor's timestamp or the old replicated status string.
++    if(bRoleEvidence&&GetNetMode()==NM_Client&&!PS.D2RoleDeniedReceipt.IsEmpty()&&
++       !SeenRoleDenials.Contains(PS.D2RoleDeniedReceipt)&&SeenRoleDenials.Num()<64)
++        SeenRoleDenials.Add(PS.D2RoleDeniedReceipt,Now);
+     const FString Saved=Canonical(FPaths::ProjectSavedDir());
+     const FString RoleRoot=FPaths::GetPath(Saved);
+     const FString Dir=RoleRoot/TEXT("d2-private");
+@@ -945,7 +965,7 @@
+     FString ProcessRole,Run,Nonce,Connection,Scope,Commit,Build;
+     bool LegacyActive=true;
+     const TArray<TSharedPtr<FJsonValue>>* Paths=nullptr;
+-    if(!J->TryGetNumberField(TEXT("version"),Version)||Version!=1 ||
++    if(!J->TryGetNumberField(TEXT("version"),Version)||Version!=(bRoleEvidence?2:1) ||
+        !J->TryGetNumberField(TEXT("pid"),Pid)||Pid!=FPlatformProcess::GetCurrentProcessId() ||
+        !J->TryGetNumberField(TEXT("pawn_epoch"),PawnEpoch)||PawnEpoch!=PS.PawnEpoch ||
+        !J->TryGetNumberField(TEXT("ready_epoch"),ReadyEpoch)||ReadyEpoch!=GS.ReadyEpoch ||
+@@ -955,7 +975,7 @@
+        !J->TryGetStringField(TEXT("commit"),Commit)||Commit!=Arg(TEXT("PWGv3Commit=")) ||
+        !J->TryGetStringField(TEXT("build_id"),Build)||Build!=Arg(TEXT("PWGv3Build=")) ||
+        !J->TryGetStringField(TEXT("connection_id"),Connection)||Connection!=PS.ConnectionId ||
+-       !J->TryGetStringField(TEXT("scope"),Scope)||Scope!=TEXT("D2_known_writers_observed") ||
++       !J->TryGetStringField(TEXT("scope"),Scope)||Scope!=(bRoleEvidence?TEXT("D2_role_writers_observed"):TEXT("D2_known_writers_observed")) ||
+        !J->TryGetBoolField(TEXT("legacy_writers_active"),LegacyActive) ||
+        !J->TryGetArrayField(TEXT("writer_paths"),Paths)||!Paths||Paths->Num()<1||Paths->Num()>2)return;
+     // Consume this exact observation before applying; stale epoch cannot be reused.
+@@ -989,6 +1009,40 @@
+     }
+     if(!Observed.Contains(SaveGames))return;
+     if(ProcessRole==TEXT("client")&&FM.DirectoryExists(*(Saved/TEXT("PWGv3Persistence"))))LegacyActive=true;
++    if(bRoleEvidence)
++    {
++        // V2 retains the independent supervisor contract (actual suppression,
++        // protected hashes and verified scope), and additionally requires the
++        // live native, current-fixture role witness. No v1 downgrade in opt-in.
++        FString Kind,OperationId,World,Session;
++        if(LegacyActive||!GS.bPersistenceEnabled||PS.PersistentPlayerId.IsEmpty()||
++           !J->TryGetStringField(TEXT("role_evidence_kind"),Kind)||
++           !J->TryGetStringField(TEXT("role_operation_id"),OperationId)||
++           !J->TryGetStringField(TEXT("world_id"),World)||World!=GS.WorldId||
++           !J->TryGetStringField(TEXT("session_id"),Session)||Session!=GS.SessionId)return;
++        const FString Key=D2RoleReceiptKey(PS,GS,Kind,OperationId);
++        if(Key.IsEmpty())return;
++        if(ProcessRole==TEXT("host"))
++        {
++            if(Kind!=TEXT("host_save")||!HasAuthority()||GetNetMode()!=NM_ListenServer||Observed.Num()!=2)return;
++            const FString Snapshot=Observed[0]==SaveGames?Observed[1]:Observed[0];
++            auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
++            auto* Panel=GM?GM->GetPanelService():nullptr;
++            if(!Panel||!Panel->ConsumeRoleSaveEvidence(*this,OperationId,Snapshot))return;
++        }
++        else if(ProcessRole==TEXT("client"))
++        {
++            const double* FirstSeen=SeenRoleDenials.Find(Key);
++            if(Kind!=TEXT("client_denied")||GetNetMode()!=NM_Client||HasAuthority()||
++               Observed.Num()!=1||PS.PersistenceRequestStatus!=TEXT("DENIED")||
++               PS.D2RoleDeniedReceipt!=Key||!FirstSeen||
++               !PWGv3Persistence::WriterReceiptFresh(*FirstSeen,Now)||ConsumedRoleDenials.Contains(Key)||
++               ConsumedRoleDenials.Num()>=64)return;
++            ConsumedRoleDenials.Add(Key);
++        }
++        else return;
++    }
++    TGuardValue<bool> RoleAdmission(bAcceptingRoleWriterEvidence,bRoleEvidence);
+     const bool Accepted=RecordWriterObservation(LegacyActive,Observed);
+     if(Accepted) {
+         ObservedWriterPawnEpoch=PS.PawnEpoch;ObservedWriterReadyEpoch=GS.ReadyEpoch;
+@@ -1263,6 +1317,8 @@
+     State->SetStringField(TEXT("persistent_player_id"), PS->PersistentPlayerId);
+     State->SetNumberField(TEXT("persistence_marker"), PS->PersistenceMarker);
+     State->SetStringField(TEXT("persistence_request_status"), PS->PersistenceRequestStatus);
++    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence")))
++        State->SetStringField(TEXT("d2_role_denied_receipt"),PS->D2RoleDeniedReceipt);
+     State->SetBoolField(TEXT("fixture_ready"), GS && GS->bFixtureReady);
+     State->SetStringField(TEXT("world_id"), GS ? GS->WorldId : FString());
+     State->SetStringField(TEXT("session_id"), GS ? GS->SessionId : FString());
+@@ -1583,9 +1639,14 @@
+        PS->ConnectionId==EvidenceConnection&&GS->WorldId==EvidenceWorld&&GS->SessionId==EvidenceSession&&
+        Result.Storage.Code==PWGv3Persistence::Status::Denied&&Result.Storage.Bytes==0&&
+        Result.Storage.PhysicalFile.empty()&&!Result.bLifecycleComplete)
++    {
++        const FString OperationId=FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
++        PS->D2RoleDeniedReceipt=D2RoleReceiptKey(*PS,*GS,TEXT("client_denied"),OperationId);
++        PS->ForceNetUpdate();
+         UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_ROLE_WRITE_DENIED observer=host pid=%u subject=remote connection=%s pawn_epoch=%d ready_epoch=%d world=%s session=%s run=%s nonce=%s commit=%s build=%s mono_ms=%.3f operation_id=%s"),
+             FPlatformProcess::GetCurrentProcessId(),*EvidenceConnection,EvidencePawn,EvidenceReady,
+             *EvidenceWorld,*EvidenceSession,*Arg(TEXT("PWGv3Run=")),*Arg(TEXT("PWGv3Nonce=")),
+             *Arg(TEXT("PWGv3Commit=")),*Arg(TEXT("PWGv3Build=")),FPlatformTime::Seconds()*1000.0,
+-            *FGuid::NewGuid().ToString(EGuidFormats::Digits));
+-}
++            *OperationId);
++    }
++}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+index fabb1d96b58c41521fd17ce5d4307f0e28e970d1..21b968ab81d95ae64df0a8ae4940bcf2846b0415 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h
+@@ -33,6 +33,8 @@
+     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistentPlayerId;
+     UPROPERTY(Replicated, BlueprintReadOnly) int32 PersistenceMarker = 0;
+     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistenceRequestStatus;
++    // Owner-only server-authored denial witness, not a grant or admission.
++    UPROPERTY(Replicated) FString D2RoleDeniedReceipt;
+     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
+ };
+ 
+@@ -127,6 +129,9 @@
+     int32 GP020FpsCap=0;
+     bool ScheduleGP020Fixture();
+     bool bD2SaveProbeSent = false;
++    bool bAcceptingRoleWriterEvidence = false;
++    TMap<FString,double> SeenRoleDenials;
++    TSet<FString> ConsumedRoleDenials;
+     int32 ObservedWriterPawnEpoch = INDEX_NONE;
+     int32 ObservedWriterReadyEpoch = INDEX_NONE;
+     double NextWriterPoll = 0;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h
+index 0da665683ea92c5208b239ca91f22752e6a8edc2..31faf440b9d8f5264b4b892faef89c1983150d75 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h
+@@ -58,6 +58,9 @@
+     FOperation Load(APWGv3SandboxController& Operator);
+     bool Shutdown();
+     bool IsPersistenceEnabled() const { return Persistence.IsEnabled(); }
++    bool ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
++                                 const FString& OperationId,const FString& PhysicalFile)
++    { return !IsBusy()&&!bStopped&&Persistence.ConsumeRoleSaveEvidence(Operator,OperationId,PhysicalFile); }
+     const std::optional<FRequest>& EffectiveRequest() const { return Effective; }
+     TOptional<int32> ObservedFixtureCount() const;
+     TOptional<double> LastResetMs() const { return ResetMs; }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h
+index 4bf0d676810f5d04f58ac58eb203bfa64e3c9320..8fbfe7d77202fd728fa6d71ed38567377c746c9d 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h
+@@ -1,8 +1,25 @@
+ #pragma once
+ #include "Persistence/PWGv3PersistenceCore.h"
++#include <cmath>
+ 
+ namespace PWGv3Persistence
+ {
++// Exact role/operation/fixture binding. Inputs are taken from the actual
++// server-owned player and game states, not accepted as identity claims.
++inline std::string WriterRoleReceiptKey(const std::string& kind,const std::string& operation,
++    const std::string& connection,const std::string& world,const std::string& session,
++    std::int32_t pawnEpoch,std::int32_t readyEpoch)
++{
++    if((kind!="host_save"&&kind!="client_denied")||!ValidId(operation)||!ValidId(connection)||
++       !ValidId(world)||!ValidId(session)||pawnEpoch<=0||readyEpoch<0)return {};
++    return kind+"|"+operation+"|"+connection+"|"+world+"|"+session+"|"+
++        std::to_string(pawnEpoch)+"|"+std::to_string(readyEpoch);
++}
++inline bool WriterReceiptFresh(double firstSeenSeconds,double nowSeconds)
++{
++    return std::isfinite(firstSeenSeconds)&&std::isfinite(nowSeconds)&&
++           firstSeenSeconds>=0.0&&nowSeconds>=firstSeenSeconds&&nowSeconds-firstSeenSeconds<=120.0;
++}
+ // Read-only evidence of the actual result returned by Store.Save. This does
+ // not grant storage authority, authenticate a principal or admit gameplay.
+ inline bool ObserveCommittedHostSave(const Root& root, const Snapshot& snapshot,

@@ -82,6 +82,22 @@ int main(int argc,char** argv)
     check(P::ObserveCommittedHostSave(host,s,saved,policy),"commit remains after pending cleanup");
     {std::fstream f(saved.PhysicalFile,std::ios::binary|std::ios::in|std::ios::out);f.put('!');}
     check(!P::ObserveCommittedHostSave(host,s,saved,policy),"tampered committed bytes denied");
+    const auto key=P::WriterRoleReceiptKey("client_denied",world,connection,world,session,1,0);
+    check(!key.empty(),"role receipt current identity");
+    check(key!=P::WriterRoleReceiptKey("host_save",world,connection,world,session,1,0),"role substitution mismatch");
+    check(key!=P::WriterRoleReceiptKey("client_denied",world,connection,world,session,2,0),"pawn generation mismatch");
+    check(key!=P::WriterRoleReceiptKey("client_denied",world,connection,world,session,1,1),"fixture epoch mismatch");
+    check(key!=P::WriterRoleReceiptKey("client_denied",world,connection,world,std::string(32,'6'),1,0),"receipt session mismatch");
+    check(key!=P::WriterRoleReceiptKey("client_denied",world,std::string(32,'6'),world,session,1,0),"receipt connection mismatch");
+    check(key!=P::WriterRoleReceiptKey("client_denied",std::string(32,'6'),connection,world,session,1,0),"receipt operation mismatch");
+    check(P::WriterRoleReceiptKey("unknown",world,connection,world,session,1,0).empty(),"unknown role kind refused");
+    check(P::WriterRoleReceiptKey("client_denied","bad",connection,world,session,1,0).empty(),"bad operation refused");
+    check(P::WriterRoleReceiptKey("client_denied",world,connection,world,session,0,0).empty(),"invalid pawn refused");
+    check(P::WriterRoleReceiptKey("client_denied",world,connection,world,session,1,-1).empty(),"invalid fixture refused");
+    check(P::WriterReceiptFresh(100,220),"freshness bound inclusive");
+    check(!P::WriterReceiptFresh(100,220.01),"expired receipt refused");
+    check(!P::WriterReceiptFresh(100,99),"reversed time refused");
+    check(!P::WriterReceiptFresh(-1,0),"negative time refused");
     std::cout<<"CHECKS "<<checks<<"/"<<checks<<'\n';
     return 0;
 }

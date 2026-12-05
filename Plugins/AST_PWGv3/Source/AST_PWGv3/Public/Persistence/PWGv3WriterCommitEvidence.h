@@ -1,8 +1,25 @@
 #pragma once
 #include "Persistence/PWGv3PersistenceCore.h"
+#include <cmath>
 
 namespace PWGv3Persistence
 {
+// Exact role/operation/fixture binding. Inputs are taken from the actual
+// server-owned player and game states, not accepted as identity claims.
+inline std::string WriterRoleReceiptKey(const std::string& kind,const std::string& operation,
+    const std::string& connection,const std::string& world,const std::string& session,
+    std::int32_t pawnEpoch,std::int32_t readyEpoch)
+{
+    if((kind!="host_save"&&kind!="client_denied")||!ValidId(operation)||!ValidId(connection)||
+       !ValidId(world)||!ValidId(session)||pawnEpoch<=0||readyEpoch<0)return {};
+    return kind+"|"+operation+"|"+connection+"|"+world+"|"+session+"|"+
+        std::to_string(pawnEpoch)+"|"+std::to_string(readyEpoch);
+}
+inline bool WriterReceiptFresh(double firstSeenSeconds,double nowSeconds)
+{
+    return std::isfinite(firstSeenSeconds)&&std::isfinite(nowSeconds)&&
+           firstSeenSeconds>=0.0&&nowSeconds>=firstSeenSeconds&&nowSeconds-firstSeenSeconds<=120.0;
+}
 // Read-only evidence of the actual result returned by Store.Save. This does
 // not grant storage authority, authenticate a principal or admit gameplay.
 inline bool ObserveCommittedHostSave(const Root& root, const Snapshot& snapshot,

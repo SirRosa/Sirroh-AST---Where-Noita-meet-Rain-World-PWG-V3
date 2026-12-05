@@ -57,6 +57,9 @@ public:
     FOperation Load(APWGv3SandboxController& Operator);
     bool Shutdown();
     bool IsPersistenceEnabled() const { return Persistence.IsEnabled(); }
+    bool ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
+                                 const FString& OperationId,const FString& PhysicalFile)
+    { return !IsBusy()&&!bStopped&&Persistence.ConsumeRoleSaveEvidence(Operator,OperationId,PhysicalFile); }
     const std::optional<FRequest>& EffectiveRequest() const { return Effective; }
     TOptional<int32> ObservedFixtureCount() const;
     TOptional<double> LastResetMs() const { return ResetMs; }

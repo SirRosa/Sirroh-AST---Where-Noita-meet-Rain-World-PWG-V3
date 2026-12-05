@@ -1,0 +1,61 @@
+{
+  "status": "NATIVE_ROLE_CONSUMER_SOURCE_APPLY_REVERSE_PASS",
+  "parent": "11d34b686db4e9bb3fdb9d75d3f5ef2dd2da3275",
+  "requiresCP18Patch": "5892fec0362f935dfe1291d600b1e987807eb7e1e3b4b2e0eac14e7c2aefe47b",
+  "patchSHA256": "6d2ad872b9647ebefac36e3f2e463f5051c2e9c09c1f4f6cf80e463aef5b3857",
+  "patchBlob": "e44275880fd28ac21216778412817e1e996fdfd9",
+  "patchBytes": 17935,
+  "files": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Persistence/PWGv3SandboxPersistence.cpp": {
+      "preSHA256": "31e3a73196e3daca37a1c735890ae060b41ba397244823a00af3b1a030743531",
+      "postSHA256": "f930599471655e81d49740393f315284a091ed4517035b2fb43d35ed89ae5a65",
+      "preBlob": "017e7af8362fcdf002df67e89941b68a7830d5c1",
+      "postBlob": "ca1a8968240fc70e204eb809d3a8dc5ae5792c34",
+      "branchPreBlob": "017e7af8362fcdf002df67e89941b68a7830d5c1",
+      "branchPostBlob": "ca1a8968240fc70e204eb809d3a8dc5ae5792c34"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3SandboxPersistence.h": {
+      "preSHA256": "b4b589e93ce47d9103eeb0d7aa14784eb360c5afed7f842b4bb5ca761119dfcc",
+      "postSHA256": "faeb8f04c7fdaa9c819bd733577fd00285b4913a1ad7e9e6f73783a176b6ffa0",
+      "preBlob": "a8b61e5bb1049ac702ac3f9dd8cc2333a5a17195",
+      "postBlob": "511ea8740ca41b13dba1e61892477432c22da892",
+      "branchPreBlob": "a8b61e5bb1049ac702ac3f9dd8cc2333a5a17195",
+      "branchPostBlob": "511ea8740ca41b13dba1e61892477432c22da892"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "preSHA256": "9fce5a4ad72d7f022b5b687dc760df089513ebe7a1c532c5e0e84526a1110997",
+      "postSHA256": "a6285a2548f93f5ba36c33a7f1e1edc61dc349e652581125a3a4bd49b73010ba",
+      "preBlob": "d4a7e23afdbb1044dcc6c106c53e363e973429a6",
+      "postBlob": "3b3298614384953717084f9e338d59a15bb438e2",
+      "branchPreBlob": "48b9e9eba21813f0a29ba5ed966c5483eb365d92",
+      "branchPostBlob": "ae39f8357ebc0f59fbd0a01738bc12585e060585"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3SandboxGameMode.h": {
+      "preSHA256": "d0be0b5b1900bf0b6cd1987400316b6f3ac886b3dce6ce1bbed9122a24359243",
+      "postSHA256": "c2c2476b3604b54ea56319320de51bb653c2729efed8872ae9c7dbfccb2c245b",
+      "preBlob": "fabb1d96b58c41521fd17ce5d4307f0e28e970d1",
+      "postBlob": "21b968ab81d95ae64df0a8ae4940bcf2846b0415",
+      "branchPreBlob": "bf7daa20d6e7dc9ed46780278dbb8cfd43c1cec9",
+      "branchPostBlob": "2412dddd8f96bc5fd9e1ddd05bbb17759ba7d89a"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3SandboxPanelService.h": {
+      "preSHA256": "0e3786fcf03fe5469a7f2e24014736906b6b3ea290285ca38b7279aead045ff8",
+      "postSHA256": "6eac4783f97eb568c393343d09ec408e164f05fdf8a8838a3daa2cd2f27c3893",
+      "preBlob": "0da665683ea92c5208b239ca91f22752e6a8edc2",
+      "postBlob": "31faf440b9d8f5264b4b892faef89c1983150d75",
+      "branchPreBlob": "b043dfef5ad7387f18f87ec76fde54c6b53a0524",
+      "branchPostBlob": "adc01a833028c88ac05d7960aed43bd72994a40a"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Persistence/PWGv3WriterCommitEvidence.h": {
+      "preSHA256": "bd94421e87ae7981fed970fb014847f4a7ae57b0a0604fd05320687c134bf4af",
+      "postSHA256": "75253f972a6c0804b8da8e3731c44e430df1f767f7d5f98a307b56e064853344",
+      "preBlob": "4bf0d676810f5d04f58ac58eb203bfa64e3c9320",
+      "postBlob": "8fbfe7d77202fd728fa6d71ed38567377c746c9d",
+      "branchPreBlob": "4bf0d676810f5d04f58ac58eb203bfa64e3c9320",
+      "branchPostBlob": "8fbfe7d77202fd728fa6d71ed38567377c746c9d"
+    }
+  },
+  "testSHA256": "c9ca82459728ca5a536303679d74590e4d5a488af3344fdddd9d0c97b54ac14d",
+  "testBlob": "5c6bf48d66b5258b0f5d40fb7d298f3f3a769482",
+  "scope": "Source-only current-role native one-use evidence conjunctive with independently produced v2 attestation; legacy v1 remains only without role opt-in. No new broker, request writer, grant, privilege or native trial."
+}

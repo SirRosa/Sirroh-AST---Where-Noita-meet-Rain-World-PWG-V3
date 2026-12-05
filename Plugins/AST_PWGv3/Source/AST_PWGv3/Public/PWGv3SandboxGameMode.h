@@ -31,6 +31,8 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistentPlayerId;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 PersistenceMarker = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistenceRequestStatus;
+    // Owner-only server-authored denial witness, not a grant or admission.
+    UPROPERTY(Replicated) FString D2RoleDeniedReceipt;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 };
 
@@ -99,6 +101,9 @@ private:
     int32 GP020FpsCap=0;
     bool ScheduleGP020Fixture();
     bool bD2SaveProbeSent = false;
+    bool bAcceptingRoleWriterEvidence = false;
+    TMap<FString,double> SeenRoleDenials;
+    TSet<FString> ConsumedRoleDenials;
     int32 ObservedWriterPawnEpoch = INDEX_NONE;
     int32 ObservedWriterReadyEpoch = INDEX_NONE;
     double NextWriterPoll = 0;

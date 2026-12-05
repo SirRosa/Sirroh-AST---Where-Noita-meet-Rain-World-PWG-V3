@@ -331,7 +331,9 @@ FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::Save(
     const FString Key=FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
     const double Begin=MonoMs();
     const bool bObserve=Root.Role=="host"&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"));
+    if(bObserve) RoleSaveMatch=nullptr; // a new authorized attempt invalidates the previous unused witness
     FWriterFixtureContext Before,After;
+    TOptional<FSnapshot> CommittedSnapshot;
     const bool bCaptured=bObserve&&CaptureWriterFixture(Owner,Operator,Before)&&
         Narrow(Before.World.ToLower())==Id(WorldId)&&Narrow(Before.Session.ToLower())==Id(SessionId);
     bool bCommitReadback=false;
@@ -348,15 +350,18 @@ FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::Save(
         if (Op.Storage.Code==EStatus::Ok)
         {
             Op.Storage=Store.Save(P::Access::ServerOperator,S);
-            if(bCaptured) bCommitReadback=P::ObserveCommittedHostSave(Root,S,Op.Storage,LocalPhysicalPolicy);
+            if(bCaptured) {
+                bCommitReadback=P::ObserveCommittedHostSave(Root,S,Op.Storage,LocalPhysicalPolicy);
+                if(bCommitReadback) CommittedSnapshot=MoveTemp(S);
+            }
         }
     }
     const double End=MonoMs();
     Op.DurationMs=End-Begin;
     auto EndEvidence=bCaptured?Before.Json():TSharedPtr<FJsonObject>();
+    const bool bCurrent=bCaptured&&CaptureWriterFixture(Owner,Operator,After)&&Before.Same(After);
     if(EndEvidence.IsValid())
     {
-        const bool bCurrent=CaptureWriterFixture(Owner,Operator,After)&&Before.Same(After);
         EndEvidence->SetBoolField(TEXT("fixture_current"),bCurrent);
         EndEvidence->SetBoolField(TEXT("commit_readback"),bCurrent&&bCommitReadback);
         if(bCurrent&&bCommitReadback)
@@ -364,7 +369,27 @@ FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::Save(
     }
     Op.bLifecycleComplete=AppendLifecycle(Key,TEXT("save"),TEXT("save_end"),End,&Op.Storage,Op.DurationMs,EndEvidence);
     if (!Op.bLifecycleComplete) UE_LOG(LogPWGv3Persistence,Error,TEXT("Save result exists but lifecycle end failed"));
+    if(Op.bLifecycleComplete&&bCurrent&&bCommitReadback&&CommittedSnapshot.IsSet())
+    {
+        RoleSaveMatch=[this,Before,Key,Snapshot=MoveTemp(CommittedSnapshot.GetValue()),Result=Op.Storage,End]
+            (const APWGv3SandboxController& PC,const FString& OperationId,const FString& PhysicalFile)
+        {
+            FWriterFixtureContext Current;
+            return IsOperator(PC)&&IsEnabled()&&OperationId==Key&&
+                P::WriterReceiptFresh(End/1000.0,MonoMs()/1000.0)&&
+                CaptureWriterFixture(Owner,PC,Current)&&Before.Same(Current)&&
+                NativePath(PhysicalFile)==Result.PhysicalFile&&
+                P::ObserveCommittedHostSave(Root,Snapshot,Result,LocalPhysicalPolicy);
+        };
+    }
     return Op;
+}
+bool FPWGv3SandboxPersistence::ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
+    const FString& OperationId,const FString& PhysicalFile)
+{
+    if(!RoleSaveMatch||!RoleSaveMatch(Operator,OperationId,PhysicalFile))return false;
+    RoleSaveMatch=nullptr;
+    return true;
 }
 FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::LoadAndApply(
     APWGv3SandboxController& Operator, TFunctionRef<bool(const FSnapshot&)> ApplyAndVerify)
