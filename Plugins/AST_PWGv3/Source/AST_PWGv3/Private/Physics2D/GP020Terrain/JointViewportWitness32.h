@@ -70,7 +70,7 @@ inline Rgb median(std::array<Rgb,9> a){
     std::sort(r.begin(),r.end());std::sort(g.begin(),g.end());std::sort(b.begin(),b.end());
     return {r[4],g[4],b[4]};
 }
-inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pixels,bool anchorLost=false){
+inline Result captureMedians(const Plan& p,std::span<const Rgb> pixels){
     Result result;
     if(!valid(p)||pixels.size()!=size_t(p.width)*size_t(p.height))return result;
     for(size_t i=0;i<p.points.size();++i){
@@ -78,7 +78,11 @@ inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pix
         for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x)a[n++]=pixels[size_t(q.y+y)*size_t(p.width)+size_t(q.x+x)];
         result.medians[i]=median(a);
     }
-    auto& m=result.medians;
+    return result;
+}
+inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pixels,bool anchorLost=false){
+    if(!valid(p)||pixels.size()!=size_t(p.width)*size_t(p.height))return {};
+    auto result=captureMedians(p,pixels);auto& m=result.medians;
     // Fixed fixture palette from A's BGRA8 tints; broad diagnostic tolerance
     // for SDR transform, and same-frame controls. No production color SLA.
     constexpr Rgb left{66,58,48},right{137,91,43};
@@ -95,8 +99,32 @@ inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pix
     if(!group(9,removed?m[12]:m[3],agreement))return result;
     result.pass=true;return result;
 }
-struct Target {j::BoundLease bound;uint64_t submitted=0;};
+// V1: expected samples are from the exact admitted BGRA upload, not a
+// regenerated approximation. Canonical layout independently determines solid/air.
+template<class Sample>
+Result validateStyledPixels(const Plan& p,const Layout& l,std::span<const Rgb> pixels,Sample&& sample){
+    if(!valid(p)||pixels.size()!=size_t(p.width)*size_t(p.height))return {};
+    auto result=captureMedians(p,pixels);const auto& m=result.medians;
+    std::array<Rgb,15> expected{};std::array<bool,15> occupied{};
+    for(size_t i=0;i<15;++i){
+        occupied[i]=i<6||(i<12&&!l.removed&&(!l.anchorLost||i!=7));
+        const auto texel=sample(l.points[i].x,l.points[i].z);
+        if(!texel||texel->a!=(occupied[i]?255:0))return result;
+        expected[i]={texel->r,texel->g,texel->b};
+    }
+    // Same-frame air controls, no decorative backdrop admitted in this mode.
+    // Tolerance is provisional SDR diagnostic, unchanged legacy gate below.
+    constexpr int tolerance=38,airAgreement=22,contrast=32;
+    for(size_t i=0;i<15;++i){
+        if(!occupied[i]){if(distance(m[i],m[12])>airAgreement)return result;continue;}
+        if(distance(m[i],expected[i])>tolerance||distance(m[i],m[12])<contrast)return result;
+        for(size_t k=0;k<i;++k)
+            if(occupied[k]&&distance(expected[i],expected[k])>=48&&distance(m[i],m[k])<24)return result;
+    }
+    result.pass=true;return result;
+}
+struct Target {j::BoundLease bound;uint64_t submitted=0;uint32_t styleVersion=0;};
 struct Receipt {Target target;uint64_t captureFrame=0,serial=0;Result result;};
-inline bool same(const Target& a,const Target& b){return a.bound&&a.bound==b.bound&&a.submitted&&a.submitted==b.submitted;}
+inline bool same(const Target& a,const Target& b){return a.bound&&a.bound==b.bound&&a.submitted&&a.submitted==b.submitted&&a.styleVersion==b.styleVersion;}
 inline bool matches(const Receipt& r,const Target& t){return same(r.target,t)&&r.serial&&r.captureFrame>t.submitted&&r.result.pass;}
 }

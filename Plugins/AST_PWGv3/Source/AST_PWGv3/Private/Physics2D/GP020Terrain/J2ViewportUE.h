@@ -109,13 +109,14 @@ class TPWGv3TerrainViewportProbe final {
             FString File;if(!Archive(W,H,Bitmap,File))return;
             auto L=V::layout(T.bound,Bottom,Thickness,Half);
             if(!L)return;
-            auto Result=V::validatePixels(*P,L->removed,Pixels,L->anchorLost);
+            auto Result=V::captureMedians(*P,Pixels);
             const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,GFrameCounter,Bottom,Thickness,Half,*P,Pixels);
             const auto& A=T.bound->id;const auto& C=A.content;
             UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_OBSERVED result=%d world=%llu field_epoch=%llu domain_epoch=%llu tx=%llu geometry=%llu job=%llu activation=%llu submitted=%llu requested=%llu captured=%llu serial=%llu removed=%d w=%d h=%d file=%s"),
                 int32(Ok),(unsigned long long)C.request.world,(unsigned long long)C.request.fieldEpoch,(unsigned long long)C.request.domainEpoch,
                 (unsigned long long)C.nextTx,(unsigned long long)C.geometryRevision,(unsigned long long)C.job,(unsigned long long)A.activationTick,
                 (unsigned long long)T.submitted,(unsigned long long)RequestedFrame,(unsigned long long)GFrameCounter,(unsigned long long)Serial,int32(L->removed),W,H,*File);
+            UE_LOG(LogTemp,Display,TEXT("GP031_VIEWPORT_STYLE version=%u tx=%llu result=%d"),T.styleVersion,(unsigned long long)C.nextTx,int32(Ok));
             if(L->anchorLost)UE_LOG(LogTemp,Display,TEXT("J3H_ANCHOR_VIEWPORT tx=%llu serial=%llu result=%d"),(unsigned long long)C.nextTx,(unsigned long long)Serial,int32(Ok));
             for(size_t I=0;I<Result.medians.size();++I){auto M=Result.medians[I];auto Q=P->points[I];
                 UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_PIXEL serial=%llu i=%d x=%d y=%d r=%d g=%d b=%d"),(unsigned long long)Serial,int32(I),Q.x,Q.y,int32(M.r),int32(M.g),int32(M.b));}

@@ -1,0 +1,8 @@
+StandingSupportStyleCP04.cpp
+profile=128 first=0 committed=1
+style exact lease, TX1/TX2 pixels, stale/blank/wrong-alpha/old-frame rejection PASS
+profile=128/10 host and local client solver contact, seam, exact history, removal PASS
+profile=256 first=0 committed=1
+style exact lease, TX1/TX2 pixels, stale/blank/wrong-alpha/old-frame rejection PASS
+profile=256/5 host and local client solver contact, seam, exact history, removal PASS
+PASS 510 checks; standalone native Box2D + portable render mock, NOT UE MP acceptance

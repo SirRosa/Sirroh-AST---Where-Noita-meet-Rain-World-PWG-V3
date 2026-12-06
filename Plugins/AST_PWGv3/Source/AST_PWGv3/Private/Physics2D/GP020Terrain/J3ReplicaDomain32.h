@@ -49,7 +49,7 @@ class ReplicaDomain final {
         if(o.code!=j::Code::Ok||!o.committed||*o.committed!=b->id)return f;
         if((allowMock_&&o.evidence==j::RenderEvidence::PortableMock)||
            (o.evidence==j::RenderEvidence::DisplayedFrame&&o.displayedFrame)||
-           (o.evidence==j::RenderEvidence::ResourcesReady&&display_&&viewport::matches(*display_,{b,o.submittedFrame})))
+           (o.evidence==j::RenderEvidence::ResourcesReady&&display_&&viewport::matches(*display_,{b,o.submittedFrame,o.styleVersion})))
             f.observedRender=b;
         return f;
     }
@@ -309,7 +309,7 @@ public:
         auto o=renderer_->observeCommitted();auto b=closure_->bound();
         if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||
            !o.committed||*o.committed!=b->id||!o.submittedFrame)return {};
-        return viewport::Target{b,o.submittedFrame};
+        return viewport::Target{b,o.submittedFrame,o.styleVersion};
     }
     bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
@@ -317,7 +317,11 @@ public:
         if(!current||!viewport::same(*current,target)||serial<=viewportSerial_||
            requestFrame<=target.submitted||captureFrame<requestFrame)return false;
         auto layout=viewport::layout(target.bound,bottom,thickness,half);if(!layout)return false;
-        viewportSerial_=serial;auto result=viewport::validatePixels(plan,layout->removed,pixels,layout->anchorLost);
+        viewportSerial_=serial;
+        if(target.styleVersion>1)return false;
+        auto result=target.styleVersion==1?viewport::validateStyledPixels(plan,*layout,pixels,
+            [&](double x,double z){return renderer_->sampleCommitted(target.bound,x,z);}):
+            viewport::validatePixels(plan,layout->removed,pixels,layout->anchorLost);
         if(!result.pass)return false;
         display_=viewport::Receipt{target,captureFrame,serial,result};return true;
     }

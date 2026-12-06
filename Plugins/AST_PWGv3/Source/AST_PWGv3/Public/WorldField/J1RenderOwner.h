@@ -18,6 +18,8 @@ public:
         virtual ~Backend()=default;
         virtual j1::RenderEvidence evidence()const noexcept=0;
         virtual Build buildHidden(const j1::ContentLease&)=0;
+        virtual uint32_t styleVersion()const noexcept{return 0;}
+        virtual std::optional<j1::RenderTexel> sample(const Batch&,double,double)const noexcept{return {};}
         virtual Code pollUpload(Batch&)=0;
         // Outside CAS: gameplay gate MUST remain closed. May enqueue/allocate.
         virtual Code submitVisibility(Batch& next,Batch* previous,uint64_t& submittedFrame)=0;
@@ -161,7 +163,11 @@ public:
         if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,active_.bound?std::optional<j1::ActivationId>(active_.bound->id):std::nullopt,j1::RenderEvidence::None,submittedFrame_,0};
         if(!active_.bound)return {};
         if(phase_!=Phase::Visible)return {Code::NotReady,active_.bound->id,j1::RenderEvidence::None,submittedFrame_,0};
-        return {Code::Ok,active_.bound->id,backend_->evidence(),submittedFrame_,0};
+        return {Code::Ok,active_.bound->id,backend_->evidence(),submittedFrame_,0,backend_->styleVersion()};
+    }
+    std::optional<j1::RenderTexel> sampleCommitted(const j1::BoundLease& b,double x,double z)const noexcept override{
+        if(!ownerThread()||phase_!=Phase::Visible||!b||active_.bound!=b||!active_.batch||!backend_->styleVersion())return {};
+        return backend_->sample(*active_.batch,x,z);
     }
     Code pollRetirement()override{
         if(!ownerThread()||phase_==Phase::Poisoned)return Code::Poisoned;

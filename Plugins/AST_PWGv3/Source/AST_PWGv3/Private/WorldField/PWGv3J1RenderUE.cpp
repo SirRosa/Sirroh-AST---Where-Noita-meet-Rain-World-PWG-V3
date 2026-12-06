@@ -1,6 +1,10 @@
 #include "WorldField/PWGv3J1RenderUE.h"
 #if PWGV3_WITH_BOX2D32
 #include "WorldField/RasterA2.h"
+#include "WorldField/Visual/PreparedStyleA.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include <atomic>
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -21,6 +25,8 @@ using R=F::a2::J1RenderOwner;
 using Code=J::Code;
 
 struct FJ1Batch final:R::Batch {
+    std::shared_ptr<F::visual::PreparedStyle> Style;
+    bool bUploadStarted=false;
     TArray<TStrongObjectPtr<UObject>> Objects;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Components;
     TArray<TWeakObjectPtr<UTexture2D>> Textures;
@@ -53,6 +59,7 @@ class FJ1Backend final:public R::Backend {
     TStrongObjectPtr<UMaterialInterface> Material;
     double VisualY;
     const F::a2::ActiveSet Active;
+    const bool bStyled;
     static FJ1Batch& As(R::Batch& b){return static_cast<FJ1Batch&>(b);}
     static bool Live(const FJ1Batch& b){
         if(b.bRemoved||b.ExpectedOwners<=0||b.Components.Num()!=b.ExpectedOwners||b.Textures.Num()!=b.ExpectedOwners)return false;
@@ -64,42 +71,63 @@ class FJ1Backend final:public R::Backend {
         return true;
     }
 public:
-    FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y,F::a2::ActiveSet InActive):
-        Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y),Active(std::move(InActive)){}
+    FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y,F::a2::ActiveSet InActive,bool Styled):
+        Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y),Active(std::move(InActive)),bStyled(Styled){}
     J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::ResourcesReady;}
-    R::Build buildHidden(const J::ContentLease& content)override{
+    uint32_t styleVersion()const noexcept override{return bStyled?F::visual::StyleVersion:0;}
+    std::optional<J::RenderTexel> sample(const R::Batch& b,double x,double z)const noexcept override{
+        if(!IsInGameThread()||!bStyled)return {};
+        const auto& Batch=static_cast<const FJ1Batch&>(b);
+        return Live(Batch)&&Batch.Style?Batch.Style->sample(x,z):std::nullopt;
+    }
+private:
+    Code upload(FJ1Batch& batch,const J::ContentLease& content){
         if(!IsInGameThread()||!content||!content->unboundPreview||!Owner.IsValid()||!Plane.Get()||!Material.Get())
-            return {Code::Invalid,{}};
+            return Code::Invalid;
         auto* A=Owner.Get();
         if(!A->GetWorld()||!A->GetRootComponent()||!FMath::IsFinite(VisualY)||
            Material->GetBlendMode()!=BLEND_Masked||
            !A->GetRootComponent()->GetComponentQuat().IsIdentity()||
            !A->GetRootComponent()->GetComponentScale().Equals(FVector::OneVector))
-            return {Code::Invalid,{}};
+            return Code::Invalid;
         const auto Bounds=Plane->GetBounds();
         if(!Bounds.Origin.IsNearlyZero()||Bounds.BoxExtent.X<=0||Bounds.BoxExtent.Y<=0||Bounds.BoxExtent.Z>1.0)
-            return {Code::Invalid,{}};
+            return Code::Invalid;
         const auto& Config=content->unboundPreview->config();
         const double CellCm=double(Config.cellCmNumerator)/double(Config.cellCmDenominator);
         const double Span=double(Config.side)*CellCm;
         const size_t Count=size_t(Config.side)*Config.side;
-        if(!Active.accepts(Config)||content->render.size()!=Active.owners().size())return {Code::Invalid,{}};
-        auto batch=std::make_unique<FJ1Batch>();
+        if(!Active.accepts(Config)||content->render.size()!=Active.owners().size())return Code::Invalid;
         const int32 Owners=static_cast<int32>(content->render.size());
-        batch->ExpectedOwners=Owners;
-        batch->Objects.Reserve(3*Owners);batch->Components.Reserve(Owners);batch->Textures.Reserve(Owners);
+        batch.ExpectedOwners=Owners;
+        batch.Objects.Reserve(3*Owners);batch.Components.Reserve(Owners);batch.Textures.Reserve(Owners);
         // Actual hidden resources are charged by bounded batch slots (at most
         // active+staged or active+retired), two 128Â˛ BGRA8 textures per slot,
         // plus two components/MIDs. RHI/driver overhead is not a measured SLA.
         const std::vector<F::a2::Tint> Colors{{7,{48,58,66,255}},{42,{43,91,137,255}}};
-        auto reject=[&](Code code)->R::Build{return {code,std::move(batch)};};
+        auto reject=[&](Code code){
+            // Partial resource creation is still a render-thread submission.
+            // Retire through the fence, never destroy in-flight textures.
+            batch.Fence.BeginFence();return code;
+        };
+        batch.bUploadStarted=true;
+        const auto* styled=batch.Style?batch.Style->pixels():nullptr;
+        if(bStyled&&(!styled||styled->size()!=content->render.size()))return reject(Code::Invalid);
+        size_t PacketIndex=0;
         for(const auto& Packet:content->render){
-            auto Pixels=F::a2::raster(Packet,Colors,Count);
-            if(!Pixels.value)return reject(Code::Invalid);
+            std::optional<std::vector<F::a2::Pixel>> LegacyPixels;
+            if(!styled){
+                auto Pixels=F::a2::raster(Packet,Colors,Count);
+                if(!Pixels.value)return reject(Code::Invalid);
+                LegacyPixels=std::move(Pixels.value);
+            }
+            const auto& Pixels=styled?(*styled)[PacketIndex]:*LegacyPixels;
+            ++PacketIndex;
+            if(Pixels.size()!=Count)return reject(Code::Invalid);
             static_assert(sizeof(F::a2::Pixel)==4,"BGRA8 texture layout");
             auto* Texture=UTexture2D::CreateTransient(Config.side,Config.side,PF_B8G8R8A8);
             if(!Texture)return reject(Code::Backpressure);
-            batch->Hold(Texture);batch->Textures.Add(Texture);
+            batch.Hold(Texture);batch.Textures.Add(Texture);
             auto* Platform=Texture->GetPlatformData();
             if(!Platform||Platform->Mips.Num()!=1)return reject(Code::Invalid);
             auto& Bulk=Platform->Mips[0].BulkData;
@@ -107,12 +135,12 @@ public:
             if(Bulk.GetBulkDataSize()!=Bytes)return reject(Code::Invalid);
             void* Dest=Bulk.Lock(LOCK_READ_WRITE);
             if(!Dest){Bulk.Unlock();return reject(Code::Invalid);}
-            FMemory::Memcpy(Dest,Pixels.value->data(),SIZE_T(Bytes));Bulk.Unlock();
+            FMemory::Memcpy(Dest,Pixels.data(),SIZE_T(Bytes));Bulk.Unlock();
             Texture->NeverStream=true;Texture->SRGB=true;Texture->Filter=TF_Nearest;
             Texture->AddressX=TA_Clamp;Texture->AddressY=TA_Clamp;Texture->UpdateResource();
             auto* C=NewObject<UStaticMeshComponent>(A,NAME_None,RF_Transient);
             if(!C)return reject(Code::Backpressure);
-            batch->Hold(C);batch->Components.Add(C);A->AddInstanceComponent(C);
+            batch.Hold(C);batch.Components.Add(C);A->AddInstanceComponent(C);
             C->SetupAttachment(A->GetRootComponent());
             C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Plane.Get());
             C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -124,18 +152,45 @@ public:
             C->SetRelativeScale3D(FVector(Span/(2*Bounds.BoxExtent.X),Span/(2*Bounds.BoxExtent.Y),1));
             auto* MID=UMaterialInstanceDynamic::Create(Material.Get(),C);
             if(!MID)return reject(Code::Backpressure);
-            batch->Hold(MID);MID->SetTextureParameterValue(TEXT("TerrainColor"),Texture);
+            batch.Hold(MID);MID->SetTextureParameterValue(TEXT("TerrainColor"),Texture);
             C->SetMaterial(0,MID);C->RegisterComponent();
             if(!C->IsRegistered())return reject(Code::Invalid);
         }
         // Render-thread fence for submitted resource initialization, not
         // GPU scanout or proof of actual pixels. Poll on later owner ticks.
-        batch->Fence.BeginFence();
+        batch.Fence.BeginFence();
+        return Code::Ok;
+    }
+public:
+    R::Build buildHidden(const J::ContentLease& content)override{
+        if(!IsInGameThread()||!content||!content->unboundPreview)return {Code::Invalid,{}};
+        auto batch=std::make_unique<FJ1Batch>();
+        if(!bStyled){
+            const auto result=upload(*batch,content);
+            return {result,std::move(batch)};
+        }
+        const auto& Config=content->unboundPreview->config();
+        const size_t count=size_t(Config.side)*Config.side;
+        if(!Active.accepts(Config)||content->render.size()!=Active.owners().size()||
+            !count||content->render.size()>4||count>256*256)return {Code::Invalid,{}};
+        auto prep=std::make_shared<F::visual::PreparedStyle>(content);
+        batch->Style=prep;
+        // Maximum CPU upload evidence is 1 MiB per batch, 2 MiB over the
+        // existing two occupied slots. Scratch is bounded by styledBatch.
+        UE::Tasks::Launch(UE_SOURCE_LOCATION,[prep](){prep->compute();});
         return {Code::Ok,std::move(batch)};
     }
     Code pollUpload(R::Batch& b)override{
         if(!IsInGameThread())return Code::Invalid;
         auto& Batch=As(b);
+        if(Batch.Style&&!Batch.bUploadStarted){
+            if(!Batch.Style->done())return Code::Pending;
+            if(!Batch.Style->pixels())return Code::Invalid;
+            UE_LOG(LogTemp,Display,TEXT("GP031_STYLE_UPLOAD_CPU bytes=%llu tx=%llu"),
+                (unsigned long long)Batch.Style->cpuBytes(),(unsigned long long)Batch.Style->content()->id.nextTx);
+            const auto result=upload(Batch,Batch.Style->content());
+            if(result!=Code::Ok)return result;
+        }
         if(!Live(Batch))return Code::Stale;
         if(!Batch.Fence.IsFenceComplete())return Code::Pending;
         for(const auto& Item:Batch.Textures){
@@ -174,9 +229,11 @@ public:
     Code beginRetire(R::Batch& b)override{
         if(!IsInGameThread())return Code::Poisoned;
         auto& Batch=As(b);
-        // A rejected upload may still be in flight. Don't reuse its fence.
-        if(!Batch.Fence.IsFenceComplete())return Code::Pending;
-        Batch.RemoveComponents();Batch.Fence.BeginFence();return Code::Ok;
+        // A cancelled styled worker is retained until its immutable result
+        // arrives. Never wait on GT or reuse a still-running batch.
+        if(Batch.Style&&!Batch.Style->done())return Code::Pending;
+        if(Batch.bUploadStarted&&!Batch.Fence.IsFenceComplete())return Code::Pending;
+        Batch.RemoveComponents();Batch.Style.reset();Batch.Fence.BeginFence();return Code::Ok;
     }
     Code pollRetired(R::Batch& b)override{
         if(!IsInGameThread())return Code::Poisoned;
@@ -188,8 +245,13 @@ std::unique_ptr<pwg::field::a2::J1RenderOwner> MakePWGv3J1Renderer(
     AActor& Owner,UStaticMesh& Plane,UMaterialInterface& Material,double VisualY,F::a2::ActiveSet Active)
 {
     if(!IsInGameThread()||!Owner.GetWorld())return {};
+    // Explicit isolated terrain-art option; legacy debug pixels unchanged.
+    // Attached anchor fixtures and decorative backgrounds are excluded from
+    // this first exact styled pixel gate.
+    const bool Styled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style"));
+    if(Styled&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot")))return {};
     return std::make_unique<pwg::field::a2::J1RenderOwner>(
-        std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY,Active),Active);
+        std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY,Active,Styled),Active);
 }
 pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher()
 {

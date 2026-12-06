@@ -85,6 +85,7 @@ struct RenderObservation {
     Code code=Code::NotReady;std::optional<ActivationId> committed;
     RenderEvidence evidence=RenderEvidence::None;
     uint64_t submittedFrame=0,displayedFrame=0;
+    uint32_t styleVersion=0; // local presentation only; never serialized
 };
 struct PhysicsReceipt {
     BoundLease bound;uint64_t permitSerial=0,worldEpoch=0,topologyRevision=0,highWater=0;
@@ -109,6 +110,7 @@ public:
     // J1 only: explicit ephemeral sink, never a durability success claim.
     bool ephemeralNoSave()const noexcept{return true;}
 };
+struct RenderTexel {uint8_t r=0,g=0,b=0,a=0;};
 class IFieldOwner;class IRenderOwner;
 class FieldCommitToken {
     const IFieldOwner* owner_;BoundLease bound_;uint64_t serial_;
@@ -157,6 +159,7 @@ public:
     virtual bool publishCommitted(RenderToken&,const BoundLease&) noexcept=0;
     virtual void discard(RenderToken&) noexcept=0;
     virtual RenderObservation observeCommitted()const noexcept=0;
+    virtual std::optional<RenderTexel> sampleCommitted(const BoundLease&,double,double)const noexcept{return {};}
     virtual Code pollRetirement()=0;
 };
 } // namespace pwg::j1

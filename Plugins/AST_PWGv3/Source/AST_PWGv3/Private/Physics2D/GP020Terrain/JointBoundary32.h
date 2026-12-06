@@ -336,7 +336,7 @@ public:
         if(active_->render.evidence==j::RenderEvidence::PortableMock&&observed.evidence==j::RenderEvidence::PortableMock)return active_;
         // A's ResourcesReady is not pixel evidence. The D-owned J2 observer
         // must independently validate a real capture of this exact bound lease.
-        if(observed.evidence==j::RenderEvidence::ResourcesReady&&viewportReceipt_&&viewport::matches(*viewportReceipt_,{active_->bound,observed.submittedFrame}))return active_;
+        if(observed.evidence==j::RenderEvidence::ResourcesReady&&viewportReceipt_&&viewport::matches(*viewportReceipt_,{active_->bound,observed.submittedFrame,observed.styleVersion}))return active_;
         return observed.evidence==j::RenderEvidence::DisplayedFrame&&observed.displayedFrame?active_:nullptr;
     }
 private:
@@ -344,13 +344,17 @@ private:
         if(!active_||closed||staging||active_->render.evidence!=j::RenderEvidence::ResourcesReady)return {};
         auto o=renderOwner.observeCommitted();
         if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||!o.committed||!(*o.committed==active_->bound->id)||!o.submittedFrame)return {};
-        return viewport::Target{active_->bound,o.submittedFrame};
+        return viewport::Target{active_->bound,o.submittedFrame,o.styleVersion};
     }
     bool recordViewport(const viewport::Target& target,uint64_t witnessSerial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
         auto current=viewportTarget();if(!current||!viewport::same(*current,target)||witnessSerial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
         auto l=viewport::layout(target.bound,bottom,thickness,half);if(!l)return false;
-        viewportSerial_=witnessSerial;auto result=viewport::validatePixels(plan,l->removed,pixels,l->anchorLost);
+        viewportSerial_=witnessSerial;
+        if(target.styleVersion>1)return false;
+        auto result=target.styleVersion==1?viewport::validateStyledPixels(plan,*l,pixels,
+            [&](double x,double z){return renderOwner.sampleCommitted(target.bound,x,z);}):
+            viewport::validatePixels(plan,l->removed,pixels,l->anchorLost);
         if(!result.pass)return false;
         viewportReceipt_=viewport::Receipt{target,captureFrame,witnessSerial,result};return true;
     }
