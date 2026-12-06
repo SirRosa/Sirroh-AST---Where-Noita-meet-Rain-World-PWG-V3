@@ -16,6 +16,7 @@
 #include "WorldField/PWGv3J1RenderUE.h"
 #include "Physics2D/GP020Terrain/JointContentDigest32.h"
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
+#include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
@@ -617,8 +618,12 @@ struct FPWGv3DynamicWorld {
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
         d32::terrain::j3::AttachedFixtureSpec Spec;Spec.floorBottom=uint16_t(Bottom);Spec.floorThickness=uint16_t(Thickness);
-        auto Chunks=bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
-            F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active);
+        const bool Showcase=PWGv3Visual::ShowcaseRequested();
+        if(Showcase&&(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(C,J1Active)))return false;
+        if(Showcase)C.generatorHash=0x4750333156533031ULL;
+        auto Chunks=Showcase?F::visual::showcase::chunks(C,*Registry,Epoch,J1Active,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)):
+            (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
+             F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));
         if(Chunks.size()!=J1Active.resident().size())return false;
         // Opt-in non-attached MP mutation fixture only. The removed upper
         // strip is still canonical field terrain. An independent retained
@@ -3896,6 +3901,12 @@ struct FPWGv3J3Client {
         auto Side=PWGv3J3UE::LocalScaledSide();
         if(!Side||(*Side&&(PreparedContract||Offer||Attached)))throw std::invalid_argument("J3 local scaled admission");
         auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
+        if(PWGv3Visual::ShowcaseRequested()){
+            if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active)||
+               Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
+                throw std::invalid_argument("GP031 showcase client scope");
+            Config.generatorHash=0x4750333156533031ULL;
+        }
         const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
