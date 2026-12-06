@@ -1,0 +1,539 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
+@@ -356,13 +356,16 @@
+             auto capture=field_->store_->captureForPreparation(base);
+             auto available=availableContent();
+             if(!capture||available<=ScratchReserve)return {Code::Backpressure,{}};
++            const auto begin=Clock::now();
+             auto output=work(*capture,req,origin,c.job,c.geometryRevision,available-ScratchReserve,limits,activeSet_);
+             if(output.code!=Code::Ok||!output.content||output.content->id!=c)
+                 return {Code::Conflict,{}};
+             Pending next;next.request=req;next.generation=c.job;
+             next.deadline=Clock::now()+timeout_;
+             next.mailbox=std::make_shared<Mailbox>();
+-            next.mailbox->output=std::move(output);next.mailbox->done.store(true,std::memory_order_release);
++            next.mailbox->output=std::move(output);
++            next.mailbox->workerMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-begin).count());
++            next.mailbox->done.store(true,std::memory_order_release);
+             domainEpoch_=epoch;origin_=origin;limits_=limits;generation_=c.job;
+             highestSeen_=c.request.id;lastRequest_.reset();
+             pending_.emplace(std::move(next));
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h
+@@ -14,6 +14,13 @@
+ class ICommitGate {
+ public:
+     virtual ~ICommitGate()=default;
++    virtual bool deferred()const noexcept{return false;}
++    virtual uint64_t leadTicks()const noexcept{return 0;}
++    virtual bool schedule(const J::BoundLease&){return false;}
++    virtual bool pollIO()noexcept{return true;}
++    virtual bool prepared(const J::BoundLease&)const noexcept{return false;}
++    virtual bool publicationPending()const noexcept{return false;}
++    virtual bool recoveredHead(const J::BoundLease&)const noexcept{return false;}
+     virtual J::Code before(const J::CommitPermit&,const J::BoundLease&)noexcept=0;
+     virtual bool published(const J::BoundLease&,const J::Root&)noexcept=0;
+     // A successful durable write cannot be undone. After a later failure
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h
+@@ -49,6 +49,15 @@
+     const auto h=W::hash(b.first(b.size()-32));
+     return equal(h,b.last(32));
+ }
++struct IoMetrics {uint64_t flushMicros=0,renameMicros=0;uint32_t flushes=0,renames=0;};
++inline thread_local IoMetrics* CurrentIoMetrics=nullptr;
++class MeasureIo final {
++    IoMetrics* prior_;
++public:
++    explicit MeasureIo(IoMetrics& metrics):prior_(CurrentIoMetrics){CurrentIoMetrics=&metrics;}
++    ~MeasureIo(){CurrentIoMetrics=prior_;}
++    MeasureIo(const MeasureIo&)=delete;MeasureIo& operator=(const MeasureIo&)=delete;
++};
+ inline bool writeFile(const fs::path& p,std::span<const uint8_t> b,bool simulateFlushError=false){
+ #ifdef _WIN32
+     int fd=-1;
+@@ -68,11 +77,13 @@
+         if(n<=0)break;
+         off+=static_cast<size_t>(n);
+     }
++    const auto flushStart=std::chrono::steady_clock::now();
+ #ifdef _WIN32
+     const bool flushed=::_commit(fd)==0;const bool closed=::_close(fd)==0;
+ #else
+     const bool flushed=::fsync(fd)==0;const bool closed=::close(fd)==0;
+ #endif
++    if(CurrentIoMetrics){++CurrentIoMetrics->flushes;CurrentIoMetrics->flushMicros+=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-flushStart).count());}
+     return off==b.size()&&flushed&&closed&&!simulateFlushError;
+ }
+ inline bool syncDirectory(const fs::path& p){
+@@ -88,12 +99,15 @@
+ }
+ inline bool publish(const fs::path& from,const fs::path& to){
+     if(!P::IsAbsent(to))return false;
+-#ifdef _WIN32
+-    return ::MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_WRITE_THROUGH)!=0;
++    const auto renameStart=std::chrono::steady_clock::now();
++#ifdef _WIN32
++    const bool ok=::MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_WRITE_THROUGH)!=0;
+ #else
+     std::error_code ec;fs::rename(from,to,ec);
+-    return !ec&&syncDirectory(to.parent_path());
+-#endif
++    const bool ok=!ec&&syncDirectory(to.parent_path());
++#endif
++    if(CurrentIoMetrics){++CurrentIoMetrics->renames;CurrentIoMetrics->renameMicros+=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-renameStart).count());}
++    return ok;
+ }
+ struct Envelope {
+     J::BoundLease bound;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+@@ -35,6 +35,7 @@
+     j::Root initial_;
+     field::a2::f5::ICommitGate* durability_=nullptr;
+     std::optional<j::ActivationId> replayExpected_;
++    bool recoveredRemovalClaimed_=false;
+     j::FixtureLimits limits_;
+     const field::a2::ActiveSet activeSet_;
+     std::unique_ptr<JointBoundary> boundary_;
+@@ -59,7 +60,7 @@
+     j::Code reject(j::Code c){
+         if(request_)field_->cancel(*request_);
+         discard();last_=c;
+-        if(!boundary_||!boundary_->committed()||c==j::Code::Poisoned){fail();return last_;}
++        if(!boundary_||boundary_->hasReservation()||!boundary_->committed()||c==j::Code::Poisoned){fail();return last_;}
+         return c;
+     }
+     bool stageNextReplay(){
+@@ -118,12 +119,14 @@
+     j::Code pump(){
+         if(!healthy())return j::Code::Poisoned;
+         try{
++            if(durability_&&!durability_->pollIO()){fail();return last_;}
+             auto present=renderer_->pollRetirement();
+             if(present!=j::Code::Ok&&present!=j::Code::Pending&&present!=j::Code::NotReady){fail();return last_;}
+             if(waitingDisplay_){
+                 if(boundary_&&boundary_->activeForGameplay())waitingDisplay_=false;
+                 else if(Time::now()>=displayDeadline_){fail();return last_;}
+             }
++            if(!request_&&durability_&&durability_->publicationPending())return j::Code::Pending;
+             if(!request_&&durability_&&durability_->replaying()&&!stageNextReplay()){fail();return last_;}
+             if(!request_)return present==j::Code::Pending||present==j::Code::NotReady?present:last_;
+             if(Time::now()>=deadline_)return reject(j::Code::Cancelled);
+@@ -144,7 +147,10 @@
+             auto c=renderer_->pollReady(*token_);
+             if(c==j::Code::Pending||c==j::Code::NotReady)return last_=c;
+             if(c!=j::Code::Ok)return reject(c);
+-            renderReady_=true;return last_=j::Code::Ok;
++            renderReady_=true;
++            if(boundary_&&durability_&&durability_->deferred()&&
++               !boundary_->reserveDurable(content_,replayExpected_)){fail();return last_;}
++            return last_=j::Code::Ok;
+         }catch(...){fail();return last_;}
+     }
+     j::ContentLease initialContent()const noexcept{return initialReady()?content_:j::ContentLease{};}
+@@ -152,8 +158,26 @@
+     bool attach(Coordinator& clock){
+         if(!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
+         if(replayExpected_&&replayExpected_->nativeOutputFrame!=clock.nextNative()){fail();return false;}
+-        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
++        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;
++            if(durability_&&durability_->deferred()&&!boundary_->reserveDurable(content_,replayExpected_)){fail();return false;}
++            return true;}
+         catch(...){fail();return false;}
++    }
++    // External fixed-step owner must gate STARTUP only, before consuming
++    // native frame one. Never pauses already active simulation for disk.
++    bool initialStepReady()const noexcept{
++        if(!healthy()||!boundary_)return false;
++        if(!durability_||!durability_->deferred())return true;
++        if(!boundary_->committed())return boundary_->reservationPrepared();
++        // Cold replay has no live player, native NP admission or exposed root.
++        // Await the exact historical boundary before consuming its logical tick.
++        if(durability_->replaying()){
++            if(durability_->publicationPending())return false;
++            if(!boundary_->reserved_)return false;
++            if(clock_->tick()==boundary_->reserved_->id.completedDomainTick)
++                return boundary_->reservationPrepared();
++        }
++        return true;
+     }
+     std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_&&(!durability_||durability_->readyForAdmission())?boundary_->committed():nullptr;}
+     bool interactive()const noexcept{return !pendingAttached_&&boundary_&&(!durability_||durability_->readyForAdmission())&&bool(boundary_->activeForGameplay());}
+@@ -165,21 +189,40 @@
+     // accepts a second world supplied by a network caller.
+     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
+     const World* authorityWorld()const noexcept{return healthy()&&boundary_&&(!durability_||durability_->readyForAdmission())?&boundary_->w:nullptr;}
+-    bool busy()const noexcept{return request_.has_value();}
++    bool busy()const noexcept{return request_.has_value()||(durability_&&durability_->publicationPending());}
++    // One recovered authority can seed the removal high-water from the exact
++    // observed WAL head, not a received nonce or an arbitrary active root.
++    std::optional<uint64_t> claimRecoveredRemovalHighWater(){
++        auto active=bundle();
++        if(recoveredRemovalClaimed_||!interactive()||busy()||!active||!durability_||
++           !durability_->recoveredHead(active->bound)||!active->bound->id.content.request.id)return {};
++        recoveredRemovalClaimed_=true;return active->bound->id.content.request.id;
++    }
+     // A membership boundary wins over an uncommitted terrain edit. No CAS
+     // rollback, no geometry revision fabrication. The original intent ledger
+     // will observe Aborted and retain its consumed request ID.
+     bool cancelForMembership(){
+         if(!healthy()||!bundle()||!clock_||clock_->structuralOccupied())return false;
+         if(!request_)return true;
+-        if(!request_->id)return false;
++        if(!request_->id||boundary_->hasReservation())return false;
+         try{
+             const auto code=field_->cancel(*request_);
+             if(code!=j::Code::Cancelled&&code!=j::Code::Stale){fail();return false;}
+             discard();last_=j::Code::Cancelled;return true;
+         }catch(...){fail();return false;}
+     }
+-    bool readyForCommit()const noexcept{return renderReady_&&content_&&token_;}
++    bool readyForCommit()const noexcept{
++        if(!renderReady_||!content_||!token_)return false;
++        if(!durability_||!durability_->deferred())return true;
++        return boundary_&&boundary_->reserved_&&clock_->tick()==boundary_->reserved_->id.completedDomainTick&&boundary_->reservationPrepared();
++    }
++    // Internal solver bookkeeping only. Does not expose a bound lease or
++    // authorize replication, support, gameplay, or acknowledgement.
++    const std::vector<Key>* nativeCommittedKeys()const noexcept{
++        if(!healthy()||!boundary_)return nullptr;
++        auto active=boundary_->committed();
++        return active?&active->keys:nullptr;
++    }
+     std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
+     bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
+         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
+@@ -250,7 +293,19 @@
+         }
+         bool candidate=renderReady_&&content_&&token_;
+         const bool replay=durability_&&durability_->replaying();
+-        if(replay){
++        if(durability_&&durability_->deferred()){
++            if(!initialStepReady())return {j::Code::NotReady};
++            if(boundary_->hasReservation()){
++                const auto& id=boundary_->reserved_->id;
++                if(clock_->tick()>id.completedDomainTick||clock_->structuralOccupied()||
++                   clock_->admissionPending()||!clock_->departures.empty()){fail();return {j::Code::Poisoned};}
++                if(clock_->tick()<id.completedDomainTick)candidate=false;
++                else if(!candidate||native!=id.nativeOutputFrame||!boundary_->reservationPrepared()){
++                    fail();return {j::Code::Poisoned};
++                }
++            }else if(candidate)candidate=false; // only pump can reserve/dispatch I/O
++        }
++        if(replay&&!(durability_&&durability_->publicationPending())){
+             if(!replayExpected_||attachedProfile_||pendingAttached_||clock_->structuralOccupied()||
+                clock_->tick()>replayExpected_->completedDomainTick){fail();return {j::Code::Poisoned};}
+             if(clock_->tick()<replayExpected_->completedDomainTick)candidate=false;
+@@ -262,7 +317,7 @@
+             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
+                 attachedProfile_->surface,attachedProfile_->group};
+         auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
+-        if(replay&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
++        if((replay||boundary_->hasReservation())&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
+         if(result.committed){
+             replayExpected_.reset();
+             if(loss)detached_=true;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
+@@ -43,6 +43,37 @@
+     const field::a2::ActiveSet activeSet;
+     field::a2::f5::ICommitGate* durability=nullptr;
+     uint64_t serial=0;
++    j::BoundLease reserved_;
++    bool hasReservation()const noexcept{return bool(reserved_);}
++    bool reservationPrepared()const noexcept{return reserved_&&durability&&durability->prepared(reserved_);}
++    bool reserveDurable(const j::ContentLease& c,const std::optional<j::ActivationId>& replay){
++        if(!durability||!durability->deferred()||closed||staging||!c)return false;
++        if(reserved_)return reserved_->source==c;
++        if(!ready()||clock.structuralOccupied()||clock.admissionPending()||!clock.departures.empty()||c->base!=oldRoot())return false;
++        std::vector<Planned> planned;std::vector<Key> retired;
++        if(!plan(c,planned,retired))return false;
++        const auto lead=active_?durability->leadTicks():0;
++        if(w.frame>=UINT64_MAX-lead-1||clock.nextNative()<0||
++           uint64_t(clock.nextNative())>uint64_t(INT32_MAX)-lead)return false;
++        j::ActivationId id{c->id,w.frame+lead,w.frame+lead+1,clock.nextNative()+int64_t(lead)};
++        if(replay){
++            if(replay->content!=c->id||replay->completedDomainTick<w.frame||
++               replay->completedDomainTick-w.frame>uint64_t(INT32_MAX)-uint64_t(clock.nextNative())||
++               replay->nativeOutputFrame!=clock.nextNative()+int64_t(replay->completedDomainTick-w.frame))return false;
++            id=*replay;
++        }
++        // Reservation is not a second authority: a single prospective permit is
++        // closed before the fixed-step permit is minted with same serial/id.
++        // bind retains the exact prepared pointer for that serial.
++        auto permit=j::CoordinatorAccess::permit(id,oldRoot(),++serial);
++        auto result=fieldOwner.bind(permit,c);
++        j::CoordinatorAccess::close(permit);
++        if(result.code!=j::Code::Ok||!result.lease||result.lease->id!=id||
++           !result.lease->finalRoot||result.lease->source!=c)return false;
++        reserved_=result.lease;
++        if(!durability->schedule(reserved_)){durability->abandoned();return false;}
++        return true;
++    }
+     bool closed=false,staging=false;
+     // Private capability: only the current JointRuntime may construct this
+     // exact mount-loss transaction; never a client-provided set of keys.
+@@ -246,12 +277,16 @@
+         if(loss&&(!exactAnchorLoss(*loss,candidate,retired)||w.revision>UINT64_MAX-retired.size()-planned.size()-1))
+             return j::Code::Invalid;
+         auto before=snapshot();if(!before)return j::Code::Backpressure;
+-        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),++serial);
++        const bool deferred=durability&&durability->deferred();
++        if(deferred&&(!reserved_||reserved_->source!=candidate||
++           reserved_->id!=j::ActivationId{candidate->id,w.frame,w.frame+1,native}||!reservationPrepared()))
++            return j::Code::Poisoned;
++        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),deferred?serial:++serial);
+         std::unique_ptr<j::FieldCommitToken> token;
+         staging=true;
+         bool mutated=false,committed=false,durableArmed=false;
+         auto reject=[&](j::Code why)noexcept{
+-            if(durableArmed){durability->abandoned();why=j::Code::Poisoned;}
++            if(durableArmed||deferred){durability->abandoned();why=j::Code::Poisoned;}
+             if(committed){poison();why=j::Code::Poisoned;}
+             else{
+                 if(mutated&&!restore(*before))why=j::Code::Poisoned;
+@@ -267,7 +302,7 @@
+             auto bound=fieldOwner.bind(permit,candidate);
+             if(bound.code!=j::Code::Ok)return reject(bound.code);
+             auto b=bound.lease;
+-            if(!b||b->source!=candidate||!(b->id==permit.id())||!sameRoot(b->finalRoot,candidate->unboundPreview)||
++            if(!b||(deferred&&b!=reserved_)||b->source!=candidate||!(b->id==permit.id())||!sameRoot(b->finalRoot,candidate->unboundPreview)||
+                b->finalRoot->tick()!=permit.id().activationTick)return reject(j::Code::Invalid);
+             auto rs=renderOwner.seal(render,permit,b);
+             if(rs.code!=j::Code::Ok)return reject(rs.code);
+@@ -323,7 +358,7 @@
+             active_.swap(publish);viewportReceipt_.reset();events.swap(out);
+             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
+             if(durability&&!durability->published(b,b->finalRoot))return reject(j::Code::Poisoned);
+-            durableArmed=false;
++            durableArmed=false;reserved_.reset();
+             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
+         }catch(...){return reject(j::Code::Invalid);}
+     }
+@@ -335,12 +370,12 @@
+            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
+     }
+     bool healthy()const noexcept{return !closed&&clock.healthy();}
+-    void stop()noexcept{poison();}
++    void stop()noexcept{if(reserved_&&durability)durability->abandoned();poison();}
+     // Only the coordinator may use this for physics diagnostics; gameplay
+     // must use activeForGameplay(), not raw mutable native-world access.
+     std::shared_ptr<const ActiveBundle> committed()const noexcept{return !staging&&!closed?active_:nullptr;}
+     std::shared_ptr<const ActiveBundle> activeForGameplay()const noexcept{
+-        if(staging||closed||!active_)return {};
++        if(staging||closed||!active_||(durability&&!durability->readyForAdmission()))return {};
+         const auto observed=renderOwner.observeCommitted();
+         if(observed.code!=j::Code::Ok||!observed.committed||!(*observed.committed==active_->bound->id))return {};
+         if(active_->render.evidence==j::RenderEvidence::PortableMock&&observed.evidence==j::RenderEvidence::PortableMock)return active_;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h
+@@ -101,11 +101,17 @@
+         auto active=runtime_.bundle();
+         const auto* cfg=active&&active->bound&&active->bound->finalRoot?&active->bound->finalRoot->config():nullptr;
+         const auto cm=cfg?cellCm(*cfg,runtime_.transportProfile()):0;
+-        if(!cm||!active||active->bound->id.content.request.id||active->bound->id.content.nextTx!=1||
++        if(!cm||!active||
+            !thickness_||uint32_t(bottom_)+thickness_>cfg->side||!half_||half_>cfg->side||
+            size_t(half_)*2*thickness_>MaxCells*size_t(10/cm)*size_t(10/cm)||roster_[0].player==roster_[1].player||
+-           roster_[0].capsule==roster_[1].capsule)closed_=true;
+-    }
++           roster_[0].capsule==roster_[1].capsule){closed_=true;return;}
++        const auto& id=active->bound->id.content;
++        if(id.nextTx==1&&!id.request.id)return;
++        auto recovered=runtime_.claimRecoveredRemovalHighWater();
++        if(!recovered||*recovered!=id.request.id){closed_=true;return;}
++        high_=*recovered;
++    }
++    std::optional<uint64_t> requestHighWater()const noexcept{return closed_?std::nullopt:std::optional<uint64_t>(high_);}
+     RemovalAuthority(const RemovalAuthority&)=delete;RemovalAuthority& operator=(const RemovalAuthority&)=delete;
+     // Retire one exact pre-admitted member after the native boundary. Keep
+     // the surviving member's nonce ledger and request high-water unchanged.
+@@ -139,7 +145,7 @@
+         });
+         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
+         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
+-        if(!active||!w)return {RemovalStatus::Closed};
++        if(!active||!w)return {runtime_.busy()?RemovalStatus::Busy:RemovalStatus::Closed};
+         if(joining_){if(nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
+         const auto& id=active->bound->id.content;
+         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5AsyncCommitGate.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5AsyncCommitGate.h
+new file mode 100644
+--- /dev/null
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5AsyncCommitGate.h
+@@ -0,0 +1,168 @@
++#pragma once
++#include "WorldField/Persistence/F5CommitHooks.h"
++#include <atomic>
++#include <condition_variable>
++#include <future>
++#include <mutex>
++#include <thread>
++namespace pwg::field::a2::f5 {
++// Exactly one long-lived I/O owner. The game-thread gate never touches
++// filesystem, locks or waits in before()/published()/abandoned().
++// Construction, startup inspection, cold replay reading and shutdown occur
++// outside the active fixed-step callback. No UE objects cross the worker.
++class AsyncCommitGate final : public ICommitGate {
++    using Clock=std::chrono::steady_clock;
++    const std::thread::id thread_=std::this_thread::get_id();
++    const uint64_t lead_;
++    const std::chrono::milliseconds faultDelay_;
++    std::mutex mutex_;
++    std::condition_variable cv_;
++    std::function<void(DurableOwner&)> task_;
++    bool stopping_=false;
++    std::thread worker_;
++    struct Job {
++        J::BoundLease bound;
++        Receipt receipt{};
++        Status status=Status::NotReady;
++        uint64_t ioMicros=0;IoMetrics metrics{};
++        bool replaying=false;
++        std::atomic<int> phase{0}; // 0 writing, 1 durable, 2 observed, 3 error
++        std::atomic<int> signal{0}; // 0 waiting, 1 publish, -1 abandon
++        explicit Job(J::BoundLease b):bound(std::move(b)){}
++    };
++    std::shared_ptr<Job> job_;
++    J::BoundLease last_;
++    Receipt lastReceipt_{};
++    uint64_t lastMicros_=0;IoMetrics lastMetrics_{};
++    bool started_=false,replay_=false,poisoned_=false,cutover_=false,recoveredHead_=false;
++    bool owner()const noexcept{return std::this_thread::get_id()==thread_;}
++    bool enqueue(std::function<void(DurableOwner&)> task){
++        std::lock_guard lock(mutex_);
++        if(stopping_||task_)return false;
++        task_=std::move(task);cv_.notify_one();return true;
++    }
++    template<class F> auto cold(F f)const{
++        using R=std::invoke_result_t<F,DurableOwner&>;
++        auto work=std::make_shared<std::packaged_task<R(DurableOwner&)>>(std::move(f));
++        auto future=work->get_future();
++        if(!const_cast<AsyncCommitGate*>(this)->enqueue([work](DurableOwner& o){(*work)(o);}))
++            throw std::runtime_error("F5 worker queue");
++        return future.get(); // explicitly cold startup / recovery diagnostic only
++    }
++public:
++    AsyncCommitGate(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,
++                    uint64_t leadTicks,std::chrono::milliseconds testDelay={}):
++        lead_(leadTicks),faultDelay_(testDelay){
++        if(!lead_||lead_>uint64_t(INT32_MAX)||faultDelay_.count()<0)throw std::invalid_argument("F5 lead");
++        worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor)]()mutable{
++            DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true);
++            for(;;){
++                std::function<void(DurableOwner&)> f;
++                {
++                    std::unique_lock lock(mutex_);cv_.wait(lock,[&]{return stopping_||bool(task_);});
++                    if(stopping_&&!task_)break;
++                    f=std::move(task_);task_={};
++                }
++                f(o);
++            }
++        });
++    }
++    ~AsyncCommitGate()override{
++        abandoned();
++        {std::lock_guard lock(mutex_);stopping_=true;}
++        cv_.notify_one();if(worker_.joinable())worker_.join(); // teardown only
++    }
++    Status startNew(P::Access a,const J::Root& anchor){
++        if(!owner()||a!=P::Access::ServerInternal||started_)return Status::Denied;
++        try{auto s=cold([anchor,a](DurableOwner& o){return o.startNew(a,anchor);});started_=s==Status::Ok;return s;}catch(...){return Status::Io;}
++    }
++    Status beginReplay(P::Access a,const J::Root& anchor,const Receipt* witness,bool knownNoAck=false){
++        if(!owner()||a!=P::Access::ServerInternal||started_)return Status::Denied;
++        try{
++            std::optional<Receipt> w;if(witness)w=*witness;
++            auto r=cold([=](DurableOwner& o){auto s=o.beginReplay(a,anchor,w?&*w:nullptr,knownNoAck);return std::pair{s,o.replaying()};});
++            started_=r.first==Status::Ok;replay_=r.second;return r.first;
++        }catch(...){return Status::Io;}
++    }
++    Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
++        if(!owner()||a!=P::Access::ServerInternal||job_)return {Status::Denied};
++        try{std::optional<Receipt> w;if(witness)w=*witness;
++            return cold([=](DurableOwner& o){return o.inspect(a,w?&*w:nullptr);});
++        }catch(...){return {Status::Io};}
++    }
++    bool deferred()const noexcept override{return true;}
++    uint64_t leadTicks()const noexcept override{return lead_;}
++    bool schedule(const J::BoundLease& bound)override{
++        if(!owner()||!started_||poisoned_||job_||!bound||!bound->source||!bound->finalRoot)return false;
++        auto j=std::make_shared<Job>(bound);
++        if(!enqueue([j,delay=faultDelay_](DurableOwner& o){
++            try{
++                if(j->signal.load(std::memory_order_acquire)<0){o.poison();j->phase.store(3,std::memory_order_release);return;}
++                if(delay.count())std::this_thread::sleep_for(delay);
++                auto start=Clock::now();MeasureIo measured(j->metrics);
++                j->status=o.persistBound(P::Access::ServerInternal,j->bound->source->base,j->bound,j->receipt);
++                j->ioMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count());
++                if(j->status!=Status::Ok){o.poison();j->phase.store(3,std::memory_order_release);return;}
++                j->phase.store(1,std::memory_order_release);
++                int signal=j->signal.load(std::memory_order_acquire);
++                while(!signal){j->signal.wait(0,std::memory_order_acquire);signal=j->signal.load(std::memory_order_acquire);}
++                if(signal!=1||o.observePublished(P::Access::ServerInternal,j->bound,j->bound->finalRoot,j->receipt)!=Status::Ok){
++                    o.poison();j->phase.store(3,std::memory_order_release);return;
++                }
++                j->replaying=o.replaying();
++                j->phase.store(2,std::memory_order_release);
++            }catch(...){o.poison();j->phase.store(3,std::memory_order_release);}
++        }))return false;
++        job_=std::move(j);return true;
++    }
++    bool pollIO()noexcept override{
++        if(!owner()||poisoned_)return false;
++        if(!job_)return true;
++        const int phase=job_->phase.load(std::memory_order_acquire);
++        if(phase==3){poisoned_=true;return false;}
++        if(phase==2){
++            if(!cutover_){poisoned_=true;return false;}
++            last_=job_->bound;lastReceipt_=job_->receipt;lastMicros_=job_->ioMicros;lastMetrics_=job_->metrics;
++            recoveredHead_=replay_&&!job_->replaying;
++            replay_=job_->replaying;cutover_=false;job_.reset();
++        }
++        return true;
++    }
++    bool prepared(const J::BoundLease& b)const noexcept override{
++        return owner()&&!poisoned_&&job_&&job_->bound==b&&!cutover_&&
++               job_->phase.load(std::memory_order_acquire)==1&&job_->receipt.tx==b->id.content.nextTx;
++    }
++    J::Code before(const J::CommitPermit& permit,const J::BoundLease& bound)noexcept override{
++        if(!prepared(bound)||!permit.live()||!permit.serial()||permit.id()!=bound->id||
++           permit.oldRoot()!=bound->source->base){abandoned();return J::Code::Poisoned;}
++        return J::Code::Ok;
++    }
++    bool published(const J::BoundLease& bound,const J::Root& root)noexcept override{
++        if(!prepared(bound)||bound->finalRoot!=root){abandoned();return false;}
++        cutover_=true;
++        job_->signal.store(1,std::memory_order_release);job_->signal.notify_one();
++        return true;
++    }
++    void abandoned()noexcept override{
++        if(!owner())return;
++        poisoned_=true;
++        if(job_){job_->signal.store(-1,std::memory_order_release);job_->signal.notify_one();}
++    }
++    bool replaying()const noexcept override{return owner()&&!poisoned_&&replay_;}
++    bool readyForAdmission()const noexcept override{return owner()&&started_&&!poisoned_&&!replay_&&!cutover_;}
++    bool publicationPending()const noexcept override{return owner()&&cutover_;}
++    bool recoveredHead(const J::BoundLease& b)const noexcept override{return readyForAdmission()&&recoveredHead_&&b&&b==last_;}
++    std::optional<ReplayRecord> nextReplay()const override{
++        if(!owner()||poisoned_||!replay_||job_)return {};
++        try{return cold([](DurableOwner& o){return o.nextReplay(P::Access::ServerInternal);});}catch(...){return {};}
++    }
++    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{
++        if(!readyForAdmission()||!b||b!=last_||lastReceipt_.tx!=b->id.content.nextTx)return {};
++        return lastReceipt_;
++    }
++    // Diagnostic only, including replay; not an external ACK.
++    const Receipt& receipt()const noexcept{return lastReceipt_;}
++    uint64_t ioMicros()const noexcept{return lastMicros_;}
++    const IoMetrics& ioMetrics()const noexcept{return lastMetrics_;}
++};
++} // namespace pwg::field::a2::f5
