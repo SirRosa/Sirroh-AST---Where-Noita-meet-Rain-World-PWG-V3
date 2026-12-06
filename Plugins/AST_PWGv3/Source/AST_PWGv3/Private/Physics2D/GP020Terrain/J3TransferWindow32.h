@@ -6,11 +6,13 @@ namespace d32::terrain::j3 {
 inline constexpr uint16_t FieldWindow=4; // pilot; <=64 KiB outstanding payload
 enum class AckProgress{Ignored,Invalid,Progress,Complete};
 class TransferWindow final {
+    const transport::Profile profile_;
     uint64_t serial_=0;
     uint16_t count_=0,sent_=0,acked_=0;
 public:
+    explicit TransferWindow(transport::Profile profile=transport::Profile::Legacy):profile_(profile){}
     bool begin(uint64_t serial,uint16_t count)noexcept{
-        if(count_||!serial||serial<=serial_||!count||count>PartsMax)return false;
+        if(count_||!serial||serial<=serial_||!count||count>transport::parts(profile_))return false;
         serial_=serial;count_=count;sent_=acked_=0;return true;
     }
     std::optional<uint16_t> peek()const noexcept{

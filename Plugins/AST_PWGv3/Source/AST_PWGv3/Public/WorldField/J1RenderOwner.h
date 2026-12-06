@@ -1,5 +1,5 @@
 #pragma once
-#include "WorldField/J1DigestA.h"
+#include "WorldField/ContentAdmissionA.h"
 #include "WorldField/JointFixtureA.h"
 #include "WorldField/J3FieldWireA.h"
 #include <thread>
@@ -45,6 +45,7 @@ private:
     };
     enum class Phase {Empty,NeedSubmit,AwaitVisibility,Visible,Poisoned};
     std::unique_ptr<Backend> backend_;
+    const ActiveSet activeSet_;
     const std::thread::id thread_=std::this_thread::get_id();
     std::shared_ptr<Life> life_=std::make_shared<Life>();
     Slot staged_,active_,retired_;
@@ -58,45 +59,6 @@ private:
     bool timeExpired()const noexcept{return std::chrono::steady_clock::now()>=deadline_;}
     Token* find(j1::RenderToken& t)noexcept{
         return token_==&t&&t.owner()==this?static_cast<Token*>(&t):nullptr;
-    }
-    static bool valid(const j1::ContentLease& c)noexcept{
-        if(!c||!c->base||!c->unboundPreview||!c->id.job||!c->id.geometryRevision||
-           !j1prep::validOrigin(c->id.origin)||c->owners.size()!=2||c->render.size()!=2||
-           c->geometry.size()!=2||c->totalRuns>j1prep::MaxRuns||
-           c->totalCells!=12*size_t(j1prep::Side)*j1prep::Side||
-           c->id.baseTx!=c->base->transaction()||c->id.nextTx!=c->unboundPreview->transaction()||
-           c->id.request.world!=c->unboundPreview->config().world||
-           j1prep::validateRoot(*c->unboundPreview,c->id.request.fieldEpoch)!=j1prep::Error::None)
-            return false;
-        size_t runs=0;
-        for(size_t i=0;i<2;++i){
-            const auto key=j1prep::Owners[i];
-            const auto& m=c->owners[i];const auto& p=c->render[i];const auto& g=c->geometry[i];
-            auto contour=c->unboundPreview->derived(key);
-            if(!contour||m.key!=key||!(m.owner==contour->owner)||m.halo!=contour->dependencies||
-               p.version.owner!=key||g.version.owner!=key||
-               !p.version.matches(c->unboundPreview,c->id.job,c->id.origin)||
-               !g.version.matches(c->unboundPreview,c->id.job,c->id.origin)||
-               g.runs.size()!=contour->runs.size()||g.runs.size()>j1prep::MaxRuns-runs||
-               p.side!=j1prep::Side||p.channels.size()!=size_t(p.side)*p.side||
-               p.palette.empty()||p.palette.size()>65536)return false;
-            runs+=g.runs.size();
-            auto x=relativeAxis(key.x,c->id.origin.chunk.x,0,p.side,c->id.origin.radius);
-            auto z=relativeAxis(key.z,c->id.origin.chunk.z,0,p.side,c->id.origin.radius);
-            if(!x||!z||p.localX!=*x||p.localZ!=*z)return false;
-            for(size_t j=0;j<p.palette.size();++j){
-                const auto& e=p.palette[j];const auto* material=c->unboundPreview->registry().find(e.id);
-                if(!material||material->family!=e.family||material->phase!=e.phase||
-                   (j&&p.palette[j-1].id>=e.id))return false;
-            }
-            const auto chunk=c->unboundPreview->chunks().find(key);
-            if(chunk==c->unboundPreview->chunks().end())return false;
-            for(uint16_t z0=0;z0<p.side;++z0)for(uint16_t x0=0;x0<p.side;++x0){
-                const auto idx=p.channels[size_t(z0)*p.side+x0];
-                if(idx>=p.palette.size()||p.palette[idx].id!=chunk->second->at(x0,z0))return false;
-            }
-        }
-        return runs==c->totalRuns&&j1prep::canonicalDigest(*c)==c->id.digest;
     }
     static bool equivalent(const j1::ContentLease& c,const j1::BoundLease& b)noexcept{
         if(!c||!b||b->source!=c||!b->finalRoot||b->finalRoot==c->unboundPreview||
@@ -122,13 +84,13 @@ private:
         deadline_=std::chrono::steady_clock::now()+Timeout;
     }
 public:
-    explicit J1RenderOwner(std::unique_ptr<Backend> backend):backend_(std::move(backend)){life_->owner=this;if(!backend_)poison();}
+    explicit J1RenderOwner(std::unique_ptr<Backend> backend,ActiveSet active=ActiveSet::legacy()):backend_(std::move(backend)),activeSet_(std::move(active)){life_->owner=this;if(!backend_)poison();}
     ~J1RenderOwner()override{life_->owner=nullptr;}
 private:
     j1::RenderStageResult stageInternal(const j1::ContentLease& c,const j1::Root& localBase,const j1::BoundLease& replica){
         if(!ownerThread()||phase_==Phase::Poisoned)return {Code::Poisoned,{}};
         if(token_||retired_.batch||phase_==Phase::NeedSubmit||phase_==Phase::AwaitVisibility)return {Code::Busy,{}};
-        if(!valid(c))return {Code::Invalid,{}};
+        if(!admitContent(c,activeSet_))return {Code::Invalid,{}};
         if(!localBase||(active_.bound&&active_.bound->finalRoot!=localBase))return {Code::Stale,{}};
         if(!replica&&(localBase!=c->base||(!active_.bound&&c->id.baseTx!=0)))return {Code::Stale,{}};
         if(replica&&!equivalent(c,replica))return {Code::Invalid,{}};

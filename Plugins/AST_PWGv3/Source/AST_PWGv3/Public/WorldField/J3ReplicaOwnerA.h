@@ -39,20 +39,22 @@ class J3ReplicaOwner final {
     }
     bool expired()const noexcept{return pending_&&std::chrono::steady_clock::now()>=pending_->deadline;}
 public:
-    static std::unique_ptr<J3ReplicaOwner> create(const Lease& first,bool portableMock=false,Budget budget={}){
+    static std::unique_ptr<J3ReplicaOwner> create(const Lease& first,bool portableMock=false,Budget budget={},ActiveSet active=ActiveSet::legacy()){
         try{
             if(!first||first->kind()!=j3wire::Kind::Snapshot||first->expectedLocal()||
                !first->bound()||!first->bound()->source||!first->bound()->source->base||
-               budget.records<12||budget.roots<3||budget.outputBytes<=24*1024*1024||
+               budget.records<active.resident().size()||budget.roots<3||budget.outputBytes<=24*1024*1024||
                !budget.rootBytes||!budget.inputBytes||!budget.jobs||!budget.running||
                budget.running>budget.jobs)return {};
             // This authentic prior proof is NOT an admitted committed root.
             // There is no gameplay root until first coordinated CAS, and no
             // synthetic tx0 for a late join. Initialize the sole store once.
+            if(first->wireVersion()!=j3wire::version(active)||!admitContent(first->bound()->source,active))return {};
             const auto root=first->bound()->source->base;
+            if(!active.acceptsRoot(*root,first->bound()->id.content.request.fieldEpoch))return {};
             const size_t bytes=rootCharge(*root);
             if(bytes>budget.rootBytes)return {};
-            Limits l;l.chunks=12;l.editedChunks=2;l.totalRuns=128;
+            const auto l=active.fieldLimits();
             auto store=std::unique_ptr<FieldStore>(new FieldStore(root,l));
             auto lifecycle=std::unique_ptr<Lifecycle>(new Lifecycle(std::move(store),l,budget));
             lifecycle->roots_.push_back({root,bytes});
@@ -62,7 +64,7 @@ public:
             }
             const auto& id=first->bound()->id.content;
             auto owner=std::unique_ptr<J1FieldOwner>(new J1FieldOwner(std::move(lifecycle),id.request.fieldEpoch,
-                [](std::function<void()>){return false;},portableMock,10000));
+                [](std::function<void()>){return false;},portableMock,10000,active));
             owner->domainEpoch_=id.request.domainEpoch;owner->origin_=id.origin;
             return std::unique_ptr<J3ReplicaOwner>(new J3ReplicaOwner(std::move(owner),first));
         }catch(...){return {};}
@@ -78,17 +80,17 @@ public:
     // authenticated envelope/generation. Different bytes for same revision
     // go through decoder/identity checks and cannot replace current root.
     bool duplicate(std::span<const uint8_t> bytes)const noexcept{
-        return healthy()&&owner_->active_&&bytes.size()<=j3wire::MaxMessage&&j3wire::hash(bytes)==packet_;
+        return healthy()&&owner_->active_&&bytes.size()<=j3wire::messageLimit(owner_->activeSet_)&&j3wire::hash(bytes)==packet_;
     }
     // Header-only pre-admission; complete message is required. Actual framing
     // and authenticated recipient/generation validation belong to D5. No
     // hash of unseen forward message until the bounded decode worker.
     Code inspect(std::span<const uint8_t> bytes)const noexcept{
         if(!healthy())return Code::Poisoned;
-        if(bytes.size()>j3wire::MaxMessage)return Code::Backpressure;
+        if(bytes.size()>j3wire::messageLimit(owner_->activeSet_))return Code::Backpressure;
         if(bytes.size()<228)return Code::Invalid;
         j3wire::Reader r{bytes};
-        if(r.u(4)!=0x33465750u||r.u(2)!=j3wire::Version)return Code::Invalid;
+        if(r.u(4)!=0x33465750u||r.u(2)!=j3wire::version(owner_->activeSet_))return Code::Invalid;
         const auto kind=j3wire::Kind(uint8_t(r.u(1)));
         if((kind!=j3wire::Kind::Snapshot&&kind!=j3wire::Kind::Delta)||r.u(1))return Code::Invalid;
         const auto a=j3wire::activation(r);const auto& c=a.content;
@@ -110,7 +112,8 @@ public:
     Code stage(const Lease& verified){
         try{
             if(!healthy())return Code::Poisoned;
-            if(!verified||!verified->bound())return Code::Invalid;
+            if(!verified||!verified->bound()||verified->wireVersion()!=j3wire::version(owner_->activeSet_)||
+               !admitContent(verified->bound()->source,owner_->activeSet_))return Code::Invalid;
             if(owner_->active_&&verified->bound()->id==owner_->active_->id)
                 return verified->packetHash()==packet_?Code::DuplicateCommitted:Code::Conflict;
             if(pending_){

@@ -1,19 +1,21 @@
 // Initial ordinary pair TX1 only: envelope bounds and credit admission.
 #pragma once
 #include <algorithm>
+#include "J3TransportLimits.h"
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
 #include <span>
 namespace pwg::j3pace {
+namespace transport=pwg::j3transport;
 inline constexpr int32_t Slice=512, MinSlice=32, Quantum=8, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
 inline constexpr int64_t RpcMarginBits=512, MoverReserveBits=3072;
 inline bool scope(bool eligibleProfile,bool prepared,bool reset,int64_t serial,int64_t tx) noexcept {
     return eligibleProfile&&!prepared&&!reset&&serial==1&&tx==1;
 }
-inline bool shape(int32_t total,int32_t offset,int32_t bytes) noexcept {
-    return total>=LogicalHeader&&total<=MaxLogical&&offset>=0&&offset<total&&offset%Quantum==0&&
+inline bool shape(int32_t total,int32_t offset,int32_t bytes,transport::Profile profile=transport::Profile::Legacy) noexcept {
+    return total>=LogicalHeader&&total<=transport::logical(profile)&&offset>=0&&offset<total&&offset%Quantum==0&&
         bytes>0&&bytes<=std::min(Slice,total-offset)&&
         (bytes==total-offset||(bytes>=MinSlice&&bytes%Quantum==0));
 }
@@ -39,8 +41,8 @@ inline bool budget(bool ready,int64_t queued,int64_t buffered,int64_t measured,
 // offset (payload count remains fixed uint16), then measures chosen chunk.
 inline constexpr int64_t MaxFragmentHeaderBits=696;
 inline int32_t chooseSlice(int32_t total,int32_t offset,bool ready,int64_t queued,int64_t buffered,
-                           int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead,int64_t headerBits) noexcept {
-    if(headerBits<=0||headerBits>MaxFragmentHeaderBits||total<LogicalHeader||total>MaxLogical||offset<0||offset>=total||offset%Quantum!=0||
+                           int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead,int64_t headerBits,transport::Profile profile=transport::Profile::Legacy) noexcept {
+    if(headerBits<=0||headerBits>MaxFragmentHeaderBits+(profile==transport::Profile::Scaled?128:0)||total<LogicalHeader||total>transport::logical(profile)||offset<0||offset>=total||offset%Quantum!=0||
        !ready||queued>=0||queued<INT32_MIN||buffered<0||buffered>128||
        maxBunch<=0||maxBunch>65536||maxPacketBytes<=0||maxPacketBytes>8192||
        packetOverhead<0||packetOverhead>1024)return 0;
@@ -51,7 +53,7 @@ inline int32_t chooseSlice(int32_t total,int32_t offset,bool ready,int64_t queue
     const int32_t remaining=total-offset;
     int32_t n=int32_t(std::min<int64_t>({bits/8,Slice,remaining}));
     if(n!=remaining)n=(n/Quantum)*Quantum;
-    return shape(total,offset,n)&&budget(ready,queued,buffered,headerBits+int64_t(n)*8,
+    return shape(total,offset,n,profile)&&budget(ready,queued,buffered,headerBits+int64_t(n)*8,
                                          maxBunch,maxPacketBytes,packetOverhead)?n:0;
 }
 struct Key {
@@ -59,10 +61,11 @@ struct Key {
     int64_t serial=0,tx=0;
     uint16_t index=0,count=0;
     std::array<uint8_t,32> digest{};
+    transport::Profile profile=transport::Profile::Legacy;
     bool operator==(const Key&)const=default;
     bool valid()const noexcept {
-        return world>0&&epoch>0&&recipient>0&&generation>0&&serial==1&&tx==1&&total>0&&total<=1024*1024&&
-            count>0&&count<=64&&index<count&&std::any_of(digest.begin(),digest.end(),[](auto b){return b!=0;});
+        return world>0&&epoch>0&&recipient>0&&generation>0&&(profile==transport::Profile::Scaled?(serial>0&&tx>0):(serial==1&&tx==1))&&total>0&&size_t(total)<=transport::field(profile)&&
+            count>0&&count<=transport::parts(profile)&&index<count&&std::any_of(digest.begin(),digest.end(),[](auto b){return b!=0;});
     }
 };
 enum class Status {Reject,Pending,Complete};
@@ -73,7 +76,7 @@ class Assembly {
 public:
     bool active()const noexcept{return key_.has_value();}
     Status push(const Key& key,int32_t total,int32_t offset,std::span<const uint8_t> bytes) {
-        if(!key.valid()||bytes.size()>size_t(Slice)||!shape(total,offset,int32_t(bytes.size())))return Status::Reject;
+        if(!key.valid()||bytes.size()>size_t(Slice)||!shape(total,offset,int32_t(bytes.size()),key.profile))return Status::Reject;
         if(!key_){
             if(offset)return Status::Reject;
             try{bytes_.reserve(size_t(total));}catch(...){return Status::Reject;}

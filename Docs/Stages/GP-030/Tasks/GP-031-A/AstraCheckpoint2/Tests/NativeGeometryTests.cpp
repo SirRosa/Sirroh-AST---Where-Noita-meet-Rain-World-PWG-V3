@@ -1,0 +1,167 @@
+#include "WorldField/J3ReplicaOwnerA.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "Physics2D/GP020Terrain/J3ReplicaDomain32.h"
+#include "PWGv3TerrainF6Fixture.h"
+#include <iostream>
+#include <thread>
+#include <cstdlib>
+using namespace pwg::field;
+namespace A=pwg::field::a2;namespace P=A::j1prep;namespace J=pwg::j1;
+static int checks=0;
+#define CHECK(x) do{++checks;if(!(x)){std::cerr<<"FAIL "<<__LINE__<<" "<<#x<<"\n";std::exit(1);}}while(false)
+using R=A::J1RenderOwner;
+struct Batch:R::Batch{};
+struct Backend:R::Backend {
+    int built=0,retired=0;bool pending=false;
+    J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+    R::Build buildHidden(const J::ContentLease&)override{++built;return {J::Code::Ok,std::make_unique<Batch>()};}
+    J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+    J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t&)override{return J::Code::Invalid;}
+    J::Code pollVisibility(R::Batch&)override{return J::Code::Invalid;}
+    J::Code beginRetire(R::Batch&)override{++retired;return J::Code::Ok;}
+    J::Code pollRetired(R::Batch&)override{return pending?J::Code::Pending:J::Code::Ok;}
+};
+// Portable oracle only. FieldStore commit here is NOT a native joint receipt.
+static J::BoundLease collect(FieldStore& store,P::Result result,const A::ActiveSet& active,uint64_t request){
+    CHECK(result.content);auto& c=*result.content;
+    auto v=std::make_shared<J::ContentView>();auto root=c.prepared.preview();
+    v->id.request={root->config().world,1,9,request};v->id.baseTx=c.base->transaction();
+    v->id.nextTx=root->transaction();v->id.geometryRevision=root->transaction();v->id.job=request+1;
+    v->id.origin=f6render::origin();v->base=c.base;v->unboundPreview=root;
+    v->geometry=std::move(c.geometry);v->render=std::move(c.render);
+    v->totalCells=c.cells;v->totalRuns=c.runs;v->chargedBytes=c.chargedBytes;
+    for(auto key:active.owners()){auto d=root->derived(key);v->owners.push_back({key,d->owner,d->dependencies});}
+    for(auto [id,n]:c.sink)v->sink.push_back({id,n});
+    for(auto& f:c.invalidated)v->invalidated.push_back({1,f.owner.key,f.halo,f.descriptor.a,f.descriptor.direction,v->id.origin.revision});
+    std::sort(v->invalidated.begin(),v->invalidated.end(),P::featureLess);
+    v->id.digest=P::canonicalDigest(*v);
+    CHECK(A::admitContent(v,active));CHECK(store.commit(c.prepared,root->tick())==PublishError::None);
+    return std::make_shared<J::BoundView>(J::BoundView{{v->id,root->tick()-1,root->tick(),int64_t(root->tick())},v,store.read()});
+}
+int main(){
+ for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+    f6render::Spec spec{side,side==128?10:5,f6render::Shape::Radial};
+    auto cfg=f6render::config(side,spec.cm);auto reg=f6render::registry();auto keys=f6render::owners();
+    auto profile=A::ActiveSet::create(cfg,keys,512);CHECK(profile);const auto active=*profile;
+    CHECK(active.resident().size()==16&&active.cells()==16*size_t(side)*side);
+    auto duplicate=keys;duplicate.push_back(keys.back());CHECK(!A::ActiveSet::create(cfg,duplicate,512));
+    std::reverse(duplicate.begin(),duplicate.end());CHECK(!A::ActiveSet::create(cfg,duplicate,512));
+    CHECK(!A::ActiveSet::create(cfg,{{INT64_MAX,0}},512));CHECK(!A::ActiveSet::create(cfg,keys,513));
+    auto distant=A::ActiveSet::create(cfg,{{INT64_MIN+1,0}},512);CHECK(distant);
+    CHECK(distant->accepts(a1::Origin{{INT64_MIN+1,0},1,2}));CHECK(!distant->accepts(f6render::origin()));
+    auto chunks=f6render::chunks(spec,*reg);auto store=FieldStore::create(cfg,reg,chunks,active.fieldLimits());CHECK(store);
+    auto initial=store->read();CHECK(P::validateRoot(*initial,1,active)==P::Error::None);
+    CHECK(P::validateRoot(*initial,2,active)==P::Error::Stale);
+    auto missing=chunks;missing.erase(missing.begin());
+    auto partial=FieldStore::create(cfg,reg,missing,active.fieldLimits());CHECK(partial);
+    CHECK(P::prepareInitial(*partial,partial->read(),1,f6render::origin(),1,64*1024*1024,active).error==P::Error::MissingHalo);
+    CHECK(P::prepareInitial(*store,initial,1,f6render::origin(),1,1,active).error==P::Error::Bounds);
+    auto b1=collect(*store,P::prepareInitial(*store,initial,1,f6render::origin(),1,64*1024*1024,active),active,0);
+    auto root1=store->read();auto feature=root1->feature({-1,-1},0);CHECK(root1->resolve(feature));
+    std::vector<P::Removal> removals;
+    for(const auto& e:f6render::edits(root1,spec))for(auto c:e.cells)
+        removals.push_back({{e.expected.key,c.x,c.z},e.expected,root1->chunks().at(e.expected.key)->at(c.x,c.z)});
+    CHECK(!removals.empty());
+    auto changed=collect(*store,P::prepareRemoval(*store,root1,1,1,removals,f6render::origin(),2,64*1024*1024,active),active,1);
+    CHECK(root1->resolve(feature)&&!store->read()->resolve(feature));
+    CHECK(changed->source->totalRuns>8&&changed->source->totalCells==active.cells());
+    namespace D=d32;namespace N=D::terrain::j3;
+    auto closure=N::GeometryClosure::deriveVerified(changed,active);CHECK(closure);
+    CHECK(!N::GeometryClosure::deriveVerified(changed));
+    auto firstClosure=N::GeometryClosure::deriveVerified(b1,active);CHECK(firstClosure);
+    auto terrain=firstClosure->prepareTerrainOnly();CHECK(terrain);auto nativeProof=D::topology::AuthorityReceipt::captureTerrainOnly(*terrain,pwg::j3transport::Profile::Scaled);CHECK(nativeProof&&nativeProof->records==b1->source->totalRuns);
+    D::topology::Seed seed;seed.epoch=9;seed.frame=2;seed.revision=242;seed.geometryRevision=2;
+    seed.originId=1;seed.nativeOrigin=1;seed.ownPlayer=1;seed.transportProfile=pwg::j3transport::Profile::Scaled;
+    uint64_t nativeId=0;
+    auto cm=[](a1::Metres v){return D::cm({float(v.x),float(v.z)});};
+    for(auto& packet:changed->source->geometry)for(auto& r:packet.runs)
+        seed.segments.push_back({{9,++nativeId},cm(r.a),cm(r.b),true,cm(r.ghostBefore),cm(r.ghostAfter),.7f});
+    for(uint64_t player=1;player<=2;++player){
+        D::Key body{9,++nativeId};D::topology::Body descriptor;
+        descriptor.key=body;descriptor.shape=D::topology::Shape::Capsule;descriptor.half={25,75};
+        descriptor.mass=80;descriptor.friction=0;descriptor.lock=true;descriptor.pose.p={float(player*100),1000};
+        seed.bodies.push_back(descriptor);
+        seed.members.push_back({player,1,body,0,{body,0,0,false},0});
+    }
+    seed.high=nativeId;CHECK(D::topology::valid(seed));
+    D::wire::Packet native{closure->stamp(),seed};CHECK(closure->matches(native));
+    auto nativeWire=D::wire::encode(native,D::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled);CHECK(nativeWire);
+    CHECK(!D::wire::decode(*nativeWire));
+    auto decodedNative=D::wire::decode(*nativeWire,D::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled);
+    CHECK(decodedNative&&closure->matches(*decodedNative));
+    D::wire::Gate gate(D::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled);
+    CHECK(gate.inspect(*nativeWire,native)==D::wire::Admission::RequiresReseed);
+    auto frozen=D::topology::FrozenDomain::fromAuthority(seed);CHECK(frozen);
+    CHECK(frozen->step(3,{seed.members[0].last,seed.members[1].last}));CHECK(frozen->receipt().frame==3);CHECK(frozen->restore(2));
+
+    CHECK(!A::J3FieldCodec::encode(changed,A::j3wire::Kind::Snapshot)); // v1 must refuse, never truncate.
+    A::j3wire::Identity identity{cfg,reg,1,9,f6render::origin(),active};
+    auto snapshot=A::J3FieldCodec::encode(b1,A::j3wire::Kind::Snapshot,active);
+    auto delta=A::J3FieldCodec::encode(changed,A::j3wire::Kind::Delta,active);
+    auto resync=A::J3FieldCodec::encode(changed,A::j3wire::Kind::Snapshot,active);
+    CHECK(snapshot&&delta&&resync);CHECK((*snapshot)[4]==2);
+    auto installed=A::J3FieldCodec::decode(*snapshot,identity,{},true);
+    CHECK(installed.status==A::j3wire::Status::Ok&&installed.value);
+    CHECK(!A::J3ReplicaOwner::create(installed.value,true));
+    auto replica=A::J3ReplicaOwner::create(installed.value,true,{},active);CHECK(replica);
+    CHECK(replica->inspect(*snapshot)==J::Code::Ok);
+    CHECK(replica->stage(installed.value)==J::Code::Ok&&!replica->committedRoot());
+    auto rawReplica=std::make_unique<Backend>();R replicaRenderer(std::move(rawReplica),active);
+    auto stagedReplica=replicaRenderer.stageReplica(installed.value,installed.value->bound()->source->base);
+    CHECK(stagedReplica.code==J::Code::Ok);
+    CHECK(replicaRenderer.pollReady(*stagedReplica.token)==J::Code::Ok);
+    stagedReplica.token.reset();CHECK(replicaRenderer.pollRetirement()==J::Code::Ok);
+
+    auto updated=A::J3FieldCodec::decode(*delta,identity,installed.value->bound()->finalRoot,false);
+    CHECK(updated.status==A::j3wire::Status::Ok&&updated.value->bound()->id==changed->id);
+    CHECK(A::admitContent(updated.value->bound()->source,active));
+    auto recovered=A::J3FieldCodec::decode(*resync,identity,{},true);
+    CHECK(recovered.status==A::j3wire::Status::Ok&&recovered.value->bound()->id==changed->id);
+    auto corrupt=*delta;corrupt.back()^=1;CHECK(!A::J3FieldCodec::decode(corrupt,identity,installed.value->bound()->finalRoot,false).value);
+    corrupt=*delta;corrupt.push_back(0);CHECK(!A::J3FieldCodec::decode(corrupt,identity,installed.value->bound()->finalRoot,false).value);
+    corrupt=*snapshot;corrupt.pop_back();CHECK(!A::J3FieldCodec::decode(corrupt,identity,{},true).value);
+    auto wrong=identity;++wrong.fieldEpoch;CHECK(!A::J3FieldCodec::decode(*snapshot,wrong,{},true).value);
+    wrong=identity;wrong.active=A::ActiveSet::legacy();CHECK(!A::J3FieldCodec::decode(*snapshot,wrong,{},true).value);
+    CHECK(A::J3FieldCodec::decode(*delta,identity,{},false).status==A::j3wire::Status::NeedSnapshot);
+    CHECK(A::J3FieldCodec::decode(*delta,identity,updated.value->bound()->finalRoot,false).status==A::j3wire::Status::Stale);
+    std::cout<<"v2 snapshot="<<snapshot->size()<<" delta="<<delta->size()<<" resync="<<resync->size()<<"\n";
+    if(side==256){CHECK(snapshot->size()>A::j3wire::MaxMessage);CHECK(changed->source->totalRuns==240);auto low=A::ActiveSet::create(cfg,keys,128);CHECK(low);
+        auto cap=store->captureForPreparation(store->read());CHECK(cap);
+        auto tooMany=P::collect(store->prepare(store->read(),3,3,{}),store->read(),1,f6render::origin(),3,{},64*1024*1024,*low);
+        CHECK(tooMany.error==P::Error::Bounds&&!tooMany.content);CHECK(store->read()==changed->finalRoot);
+    }
+    auto bad=std::make_shared<J::ContentView>(*changed->source);bad->geometry[0].runs[0].a.x+=1;
+    CHECK(!A::admitContent(bad,active));
+    bad=std::make_shared<J::ContentView>(*changed->source);bad->render[0].channels[0]=65535;CHECK(!A::admitContent(bad,active));
+    bad=std::make_shared<J::ContentView>(*changed->source);++bad->id.job;CHECK(!A::admitContent(bad,active));
+    bad=std::make_shared<J::ContentView>(*changed->source);++bad->id.origin.revision;CHECK(!A::admitContent(bad,active));
+    bad=std::make_shared<J::ContentView>(*changed->source);std::swap(bad->owners[0],bad->owners[1]);CHECK(!A::admitContent(bad,active));
+    // Real owner dispatch/cancellation/retained candidate accounting; no forged permit.
+    std::thread task;A::Budget budget;budget.roots=3;
+    auto owner=A::J1FieldOwner::create(cfg,reg,chunks,1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,budget,10000,active);CHECK(owner);
+    J::FixtureLimits limits{4,16,512,active.cells(),1};J::RequestKey key{cfg.world,1,9,0};
+    CHECK(owner->beginInitial(9,f6render::origin(),{}).code==J::Code::Invalid);
+    CHECK(owner->beginInitial(9,f6render::origin(),limits).code==J::Code::Pending);task.join();
+    auto candidate=owner->poll(key);CHECK(candidate.code==J::Code::Ok&&A::admitContent(candidate.lease,active));
+    auto raw=std::make_unique<Backend>();auto backend=raw.get();R renderer(std::move(raw),active);
+    auto stage=renderer.stage(candidate.lease);CHECK(stage.code==J::Code::Ok&&backend->built==1);
+    CHECK(renderer.pollReady(*stage.token)==J::Code::Ok);
+    backend->pending=true;renderer.discard(*stage.token);
+    CHECK(renderer.stage(candidate.lease).code==J::Code::Busy);
+    CHECK(renderer.pollRetirement()==J::Code::Pending&&backend->retired==1);
+    backend->pending=false;CHECK(renderer.pollRetirement()==J::Code::Ok);
+    auto again=renderer.stage(candidate.lease);CHECK(again.code==J::Code::Ok);
+    again.token.reset();CHECK(renderer.pollRetirement()==J::Code::Ok);
+    CHECK(owner->cancel(key)==J::Code::Cancelled);CHECK(owner->diagnosticRoot()->transaction()==0);
+    CHECK(owner->beginInitial(9,f6render::origin(),limits).code==J::Code::Pending);task.join();
+    auto next=owner->poll(key);CHECK(next.lease&&next.lease->id.job!=candidate.lease->id.job&&next.lease->id.digest==candidate.lease->id.digest);
+    CHECK(owner->cancel(key)==J::Code::Cancelled);
+    CHECK(owner->beginInitial(9,f6render::origin(),limits).code==J::Code::Backpressure);
+    stage.token.reset();candidate.lease.reset();next.lease.reset();
+    CHECK(owner->beginInitial(9,f6render::origin(),limits).code==J::Code::Pending);task.join();
+    CHECK(owner->cancel(key)==J::Code::Cancelled);
+    std::cout<<"profile side="<<side<<" resident="<<active.resident().size()<<" cells="<<active.cells()<<" radialRuns="<<changed->source->totalRuns<<"\n";
+ }
+ std::cout<<"PASS "<<checks<<" active-set checks (portable, no native activation claim)\n";
+}
+

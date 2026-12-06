@@ -1468,8 +1468,9 @@ struct FPWGv3DynamicWorld {
         auto Current=PWGv3J3UE::EncodePreparedContract(V);
         auto Offered=PWGv3J3UE::EncodePreparedContract(*D.OfferedContract);
         if(!Current||!Offered||*Current!=*Offered)return false;
-        D.Transfer=PreparedFieldSender::start(V.Field,*Field,D.Pin.deadline);
-        return bool(D.Transfer);
+        auto Transfer=PreparedFieldSender::start(V.Field,*Field,D.Pin.deadline);
+        if(!Transfer)return false;
+        D.Transfer.emplace(std::move(*Transfer));return true;
     }
     bool AckPreparedContract(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,uint64_t Serial){
         if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->OfferedContract||
@@ -3728,6 +3729,7 @@ struct FPWGv3J3Client {
     FGuid ResetId;
     pwg::j3pace::Assembly InitialParts;
     uint16 InitialNextPart=0;
+    uint64 InitialPartSerial=0;
     TOptional<FPWGv3J3ResetResumePoint> ResetContinuation;
     TArray<uint8> ResetFieldDigest,ResetCutoverDigest;
     int32 ResetSnapshotOrigin=INDEX_NONE;
@@ -3907,7 +3909,7 @@ struct FPWGv3J3Client {
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         if(P.Generation!=M.Generation||P.Capsule!=M.Capsule)return false;
         C::PartHeader H{{uint64_t(P.World),uint64_t(P.FieldEpoch),uint64_t(P.DomainEpoch),uint64_t(P.Recipient),
-            uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},uint32_t(P.Total),P.Index,P.Count,{}};
+            uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},uint32_t(P.Total),P.Index,P.Count,{},C::transport::Profile::Legacy}; // PREPARED v1 uses fixed legacy framing.
         std::copy_n(P.Digest.GetData(),32,H.digest.begin());
         const auto S=Replica->ReceivePreparedField(H,uint64_t(P.Capsule),uint64_t(P.Revision),
             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
@@ -3993,13 +3995,20 @@ struct FPWGv3J3Client {
     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
         using namespace pwg::j3pace;
         const bool Eligible=bool(AttachedOffer)||(Replica&&Replica->ProfileContract().profile()==d32::wire::Profile::Legacy);
-        const bool Initial=scope(Eligible,bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
+        if(!Replica||P.TransportProfile()!=Replica->TransportProfile())return false;
+        const bool Scaled=P.FieldProtocol==2;
+        const bool Initial=Scaled||scope(Eligible,bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
         if(!P.IsInitialFragment())return !Initial&&!InitialParts.active()&&PartWhole(PC,P);
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         if(!Initial||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Replica->Healthy()||
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation||
            P.Digest.Num()!=32||!P.Cutover.IsEmpty()||!P.FragmentValid(P.Payload.Num()))return false;
-        if(RequestedResyncSerial==1)return true; // retired initial fragments drain, no ACK
+        if(uint64(P.Serial)<=RequestedResyncSerial)return true; // retired fragments drain, no ACK
+        if(Scaled&&uint64(P.Serial)!=InitialPartSerial){
+            if(uint64(P.Serial)<InitialPartSerial)return true;
+            if(P.Index||P.FragmentOffset||(InitialPartSerial>RequestedResyncSerial&&InitialParts.active()))return false;
+            InitialParts=pwg::j3pace::Assembly{};InitialNextPart=0;InitialPartSerial=uint64(P.Serial);
+        }
         if(P.Index!=InitialNextPart)return false;
         const auto K=P.FragmentKey();
         const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
@@ -4020,11 +4029,11 @@ struct FPWGv3J3Client {
         namespace C=d32::terrain::j3;
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         auto R=CurrentRoster();
-        if(Owner.Get()!=&PC||!R||!Replica->Healthy()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
+        if(Owner.Get()!=&PC||!R||!Replica->Healthy()||P.TransportProfile()!=Replica->TransportProfile()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation)return false;
         if(ResetId.IsValid()&&(P.Serial!=1||P.Transaction!=1))return false;
         C::PartHeader H{{uint64_t(P.World),uint64_t(P.Epoch),uint64_t(P.Epoch),uint64_t(P.Recipient),uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},
-            uint32_t(P.Total),P.Index,P.Count,{}};
+            uint32_t(P.Total),P.Index,P.Count,{},P.TransportProfile()};
         std::copy_n(P.Digest.GetData(),32,H.digest.begin());
         const auto S=Replica->Part(H,std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())),
             std::span<const uint8_t>(P.Cutover.GetData(),size_t(P.Cutover.Num())),*R);

@@ -46,12 +46,13 @@ class FReplica final {
         Verified={};Latest.clear();
     }
 public:
+    pwg::j3transport::Profile TransportProfile()const{return Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled;}
     FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
              uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false,
              std::shared_ptr<const C::AttachedAdmission> Attached={},d32::wire::Profile Selected=d32::wire::Profile::Legacy,
              d32::wire::Profile Peer=d32::wire::Profile::Legacy):
-        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer),Assembly(ChannelId),
-        Cutover(ChannelId,Contract.attached(),Selected,Peer),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
+        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+        Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
            Channel.world!=Identity.config.world||Channel.fieldEpoch!=Identity.fieldEpoch||Channel.domainEpoch!=Identity.domainEpoch)
@@ -63,9 +64,9 @@ public:
         }
         using Probe=TPWGv3TerrainViewportProbe<C::ClientReplica>;
         if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
-        auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner);
+        auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner,Identity.active);
         if(!Renderer)throw std::runtime_error("J3 replica renderer");
-        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile());
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile(),Identity.active);
         Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
     }
     // Trusted receiver owner supplies exact independent reservation pins;
@@ -177,7 +178,7 @@ public:
     // replacement worker until the earlier one actually finished.
     C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes,std::span<const uint8_t> Receipt,const C::Roster& Roster){
         using S=C::PartStatus;
-        if(!IsInGameThread()||!Healthy()||PreparedField||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size()))return S::Rejected;
+        if(!IsInGameThread()||!Healthy()||PreparedField||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
         using Admit=C::TransferRecovery::Admit;
         const auto admission=Recovery.classify(Header.id.serial);
         if(admission==Admit::Stale)return S::Stale;
@@ -213,7 +214,7 @@ public:
         const auto wireSize=payload->size();
         const bool packed=C::hasFieldMagic(*payload,C::RepairMagic);
         const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
-        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial));
+        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial),TransportProfile());
         if(!payload)return S::Rejected;
         // Only initial ordinary pair or repair snapshots may be packed, never a delta.
         if(packed&&(payload->size()<8||(*payload)[6]!=uint8_t(F::j3wire::Kind::Snapshot)))return S::Rejected;

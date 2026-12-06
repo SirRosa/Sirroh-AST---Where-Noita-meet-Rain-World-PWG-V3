@@ -26,6 +26,7 @@ struct FJ1Batch final:R::Batch {
     TArray<TWeakObjectPtr<UTexture2D>> Textures;
     FRenderCommandFence Fence;
     bool bRemoved=false;
+    int32 ExpectedOwners=0;
     void RemoveComponents(){
         if(bRemoved)return;
         check(IsInGameThread());
@@ -51,9 +52,10 @@ class FJ1Backend final:public R::Backend {
     TStrongObjectPtr<UStaticMesh> Plane;
     TStrongObjectPtr<UMaterialInterface> Material;
     double VisualY;
+    const F::a2::ActiveSet Active;
     static FJ1Batch& As(R::Batch& b){return static_cast<FJ1Batch&>(b);}
     static bool Live(const FJ1Batch& b){
-        if(b.bRemoved||b.Components.Num()!=2||b.Textures.Num()!=2)return false;
+        if(b.bRemoved||b.ExpectedOwners<=0||b.Components.Num()!=b.ExpectedOwners||b.Textures.Num()!=b.ExpectedOwners)return false;
         for(const auto& Item:b.Components){
             const auto* C=Item.Get();
             if(!C||!C->IsRegistered())return false;
@@ -62,11 +64,11 @@ class FJ1Backend final:public R::Backend {
         return true;
     }
 public:
-    FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y):
-        Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y){}
+    FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y,F::a2::ActiveSet InActive):
+        Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y),Active(std::move(InActive)){}
     J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::ResourcesReady;}
     R::Build buildHidden(const J::ContentLease& content)override{
-        if(!IsInGameThread()||!content||!Owner.IsValid()||!Plane.Get()||!Material.Get())
+        if(!IsInGameThread()||!content||!content->unboundPreview||!Owner.IsValid()||!Plane.Get()||!Material.Get())
             return {Code::Invalid,{}};
         auto* A=Owner.Get();
         if(!A->GetWorld()||!A->GetRootComponent()||!FMath::IsFinite(VisualY)||
@@ -81,11 +83,13 @@ public:
         const double CellCm=double(Config.cellCmNumerator)/double(Config.cellCmDenominator);
         const double Span=double(Config.side)*CellCm;
         const size_t Count=size_t(Config.side)*Config.side;
-        if(Config.side!=128||content->render.size()!=2)return {Code::Invalid,{}};
+        if(!Active.accepts(Config)||content->render.size()!=Active.owners().size())return {Code::Invalid,{}};
         auto batch=std::make_unique<FJ1Batch>();
-        batch->Objects.Reserve(6);batch->Components.Reserve(2);batch->Textures.Reserve(2);
+        const int32 Owners=static_cast<int32>(content->render.size());
+        batch->ExpectedOwners=Owners;
+        batch->Objects.Reserve(3*Owners);batch->Components.Reserve(Owners);batch->Textures.Reserve(Owners);
         // Actual hidden resources are charged by bounded batch slots (at most
-        // active+staged or active+retired), two 128² BGRA8 textures per slot,
+        // active+staged or active+retired), two 128Â˛ BGRA8 textures per slot,
         // plus two components/MIDs. RHI/driver overhead is not a measured SLA.
         const std::vector<F::a2::Tint> Colors{{7,{48,58,66,255}},{42,{43,91,137,255}}};
         auto reject=[&](Code code)->R::Build{return {code,std::move(batch)};};
@@ -181,11 +185,11 @@ public:
 };
 }
 std::unique_ptr<pwg::field::a2::J1RenderOwner> MakePWGv3J1Renderer(
-    AActor& Owner,UStaticMesh& Plane,UMaterialInterface& Material,double VisualY)
+    AActor& Owner,UStaticMesh& Plane,UMaterialInterface& Material,double VisualY,F::a2::ActiveSet Active)
 {
     if(!IsInGameThread()||!Owner.GetWorld())return {};
     return std::make_unique<pwg::field::a2::J1RenderOwner>(
-        std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY));
+        std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY,Active),Active);
 }
 pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher()
 {
@@ -198,15 +202,15 @@ pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher()
     };
 }
 namespace PWGv3J1UE {
-std::unique_ptr<pwg::field::a2::J1RenderOwner> CreateReplicaRenderer(AActor& Owner)
+std::unique_ptr<pwg::field::a2::J1RenderOwner> CreateReplicaRenderer(AActor& Owner,pwg::field::a2::ActiveSet Active)
 {
     if(!IsInGameThread()||!Owner.GetWorld()||!Owner.GetRootComponent())return {};
     auto* Plane=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane"));
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/AST_PWGv3/GP030A3/M_TerrainA3.M_TerrainA3"));
     if(!Plane||!Material)return {};
-    return MakePWGv3J1Renderer(Owner,*Plane,*Material,0);
+    return MakePWGv3J1Renderer(Owner,*Plane,*Material,0,Active);
 }
-std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner){return CreateReplicaRenderer(Owner);}
+std::unique_ptr<pwg::j1::IRenderOwner> CreateRenderer(AActor& Owner,pwg::field::a2::ActiveSet Active){return CreateReplicaRenderer(Owner,Active);}
 pwg::field::a2::J1FieldOwner::Dispatch CreateDispatcher(){return MakePWGv3J1TaskDispatcher();}
 }
 #endif

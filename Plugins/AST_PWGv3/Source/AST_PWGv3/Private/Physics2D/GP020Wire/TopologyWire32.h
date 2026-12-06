@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 namespace d32::wire {
+namespace transport=pwg::j3transport;
 using topology::Seed;
 using Bytes=std::vector<uint8_t>;
 struct GeometryStamp {
@@ -31,7 +32,11 @@ inline constexpr size_t HeaderBytes=180,SegmentBytes=53,BodyBytes=59,JointBytes=
 inline constexpr size_t MaxPacket=HeaderBytes+128*SegmentBytes+64*BodyBytes+32*JointBytes+8*GroupBytes+8*MemberBytes;
 inline constexpr size_t BindingBytes=24,MaxProfilePacket=MaxPacket+BindingBytes;
 inline constexpr size_t FixedAttachedMax=HeaderBytes+128*SegmentBytes+5*BodyBytes+2*JointBytes+GroupBytes+2*MemberBytes+BindingBytes;
-inline size_t profileCap(Profile profile){return profile==Profile::Legacy?MaxPacket:profile==Profile::Attached?FixedAttachedMax:0;}
+inline size_t profileCap(Profile profile,transport::Profile tp=transport::Profile::Legacy){
+    const auto base=profile==Profile::Legacy?MaxPacket:profile==Profile::Attached?FixedAttachedMax:0;
+    return base&&transport::valid(tp)?base+(tp==transport::Profile::Scaled?384*SegmentBytes:0):0;
+}
+inline uint32_t wireTag(Profile p,transport::Profile tp){return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u);}
 static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
 inline bool stampValid(const Packet& p,Profile profile=Profile::Legacy){
     if(!compatibleProfile(profile,profile))return false;
@@ -93,11 +98,11 @@ public:
 inline size_t bytesFor(size_t a,size_t b,size_t c,size_t d,size_t e){
     return HeaderBytes+a*SegmentBytes+b*BodyBytes+c*JointBytes+d*GroupBytes+e*MemberBytes;
 }
-inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy){
-    if(!stampValid(p,profile)||!topology::valid(p.seed))return {};
+inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy){
+    if(!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
     const auto& s=p.seed;const auto& g=p.geometry;
     Writer w(bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size()));
-    w.u(Magic,4);w.u(uint32_t(profile),4);
+    w.u(Magic,4);w.u(wireTag(profile,tp),4);
     for(auto x:{g.world,g.fieldEpoch,g.transaction,g.job,g.activationTick,std::bit_cast<uint64_t>(g.originChunkX),std::bit_cast<uint64_t>(g.originChunkZ)})w.u(x,8);
     for(auto b:g.digest)w.u(b,1);
     for(auto x:{s.epoch,s.frame,s.revision,s.geometryRevision,s.originId,s.high,s.ownPlayer,uint64_t(s.nativeOrigin)})w.u(x,8);
@@ -109,15 +114,15 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
     for(auto& x:s.members){w.u(x.player,8);w.u(x.generation,8);w.key(x.capsule);w.u(x.rig,8);w.input(x.last);w.u(x.lastCommand,8);}
     if(p.assembly){w.u(p.assembly->generation,8);w.key(p.assembly->anchorFeature);}
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
-    if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra||w.b.size()>profileCap(profile))return {};
+    if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra||w.b.size()>profileCap(profile,tp))return {};
     return std::move(w.b);
 }
-inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=Profile::Legacy){
+inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy){
     if(!compatibleProfile(profile,profile))return {};
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
-    if(b.size()<HeaderBytes+extra||b.size()>profileCap(profile))return {};
-    Reader r(b);if(r.u(4)!=Magic||r.u(4)!=uint32_t(profile))return {};
-    Packet p;auto& g=p.geometry;auto& s=p.seed;
+    if(b.size()<HeaderBytes+extra||b.size()>profileCap(profile,tp))return {};
+    Reader r(b);if(r.u(4)!=Magic||r.u(4)!=wireTag(profile,tp))return {};
+    Packet p;auto& g=p.geometry;auto& s=p.seed;s.transportProfile=tp;
     g.world=r.u(8);g.fieldEpoch=r.u(8);g.transaction=r.u(8);g.job=r.u(8);g.activationTick=r.u(8);
     g.originChunkX=std::bit_cast<int64_t>(r.u(8));g.originChunkZ=std::bit_cast<int64_t>(r.u(8));
     for(auto& d:g.digest)d=uint8_t(r.u(1));
@@ -125,7 +130,7 @@ inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=P
     auto native=r.u(8);if(native>uint64_t(INT32_MAX))return {};s.nativeOrigin=int64_t(native);
     auto a=r.u(4),c=r.u(4),d=r.u(4),e=r.u(4),f=r.u(4);
     // Validate length/counts BEFORE vector allocations. No unbounded decode.
-    if(!r.ok()||!a||a>128||!c||c>64||d>32||e>8||!f||f>8||
+    if(!r.ok()||!a||a>(tp==transport::Profile::Scaled?512u:128u)||!c||c>64||d>32||e>8||!f||f>8||
        b.size()!=bytesFor(size_t(a),size_t(c),size_t(d),size_t(e),size_t(f))+extra)return {};
     s.segments.reserve(size_t(a));s.bodies.reserve(size_t(c));s.joints.reserve(size_t(d));s.groups.reserve(size_t(e));s.members.reserve(size_t(f));
     for(uint64_t i=0;i<a;++i){topology::Segment x;x.key=r.key();x.a=r.xz();x.b=r.xz();x.oneSided=r.flag();x.ghostBefore=r.xz();x.ghostAfter=r.xz();x.friction=r.f();s.segments.push_back(x);}
@@ -140,9 +145,9 @@ inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=P
 inline bool eq(XZ a,XZ b){return a.x==b.x&&a.z==b.z;}
 // expected is a separately admitted topology descriptor/geometry lease, not
 // decoded from the packet under review. No pose or input equality required.
-inline bool matches(const Packet& p,const Packet& expected,Profile profile=Profile::Legacy){
+inline bool matches(const Packet& p,const Packet& expected,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy){
     const auto& a=p.seed;const auto& b=expected.seed;
-    if(p.geometry!=expected.geometry||p.assembly!=expected.assembly||!stampValid(p,profile)||!stampValid(expected,profile)||!topology::valid(b)||
+    if(p.seed.transportProfile!=tp||expected.seed.transportProfile!=tp||p.geometry!=expected.geometry||p.assembly!=expected.assembly||!stampValid(p,profile)||!stampValid(expected,profile)||!topology::valid(b)||
        a.epoch!=b.epoch||a.revision!=b.revision||a.geometryRevision!=b.geometryRevision||
        a.originId!=b.originId||a.high!=b.high||a.ownPlayer!=b.ownPlayer||a.nativeOrigin!=b.nativeOrigin||
        a.segments.size()!=b.segments.size()||a.bodies.size()!=b.bodies.size()||a.joints.size()!=b.joints.size()||
@@ -187,12 +192,13 @@ enum class Admission {Rejected,Duplicate,Consecutive,RequiresReseed};
 class Gate {
     std::optional<Packet> last;Bytes exact;
     Profile profile_;
+    transport::Profile transport_;
 public:
-    explicit Gate(Profile profile=Profile::Legacy):profile_(profile){}
+    explicit Gate(Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy):profile_(profile),transport_(tp){}
     // Non-mutating classification. Reseed must be explicitly installed only
     // AFTER the caller has built and validated its replacement local world.
     Admission inspect(std::span<const uint8_t> data,const Packet& trusted)const{
-        auto p=decode(data,profile_);if(!p||!matches(*p,trusted,profile_))return Admission::Rejected;
+        auto p=decode(data,profile_,transport_);if(!p||!matches(*p,trusted,profile_,transport_))return Admission::Rejected;
         if(!last)return Admission::RequiresReseed;
         const auto& s=p->seed;const auto& old=last->seed;
         if(p->geometry.world!=last->geometry.world||p->geometry.fieldEpoch!=last->geometry.fieldEpoch||
@@ -227,7 +233,7 @@ public:
         auto a=inspect(data,trusted);
         if(a==Admission::Duplicate)return installed==a;
         if(a==Admission::Rejected||installed!=a)return false;
-        auto p=decode(data,profile_);if(!p)return false;
+        auto p=decode(data,profile_,transport_);if(!p)return false;
         Bytes bytes(data.begin(),data.end());last=std::move(*p);exact.swap(bytes);return true;
     }
     void reset(){last.reset();exact.clear();}

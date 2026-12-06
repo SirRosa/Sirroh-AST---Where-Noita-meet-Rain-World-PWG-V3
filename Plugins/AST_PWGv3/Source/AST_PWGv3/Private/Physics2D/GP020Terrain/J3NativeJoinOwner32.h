@@ -260,9 +260,10 @@ public:
         auto bundle=runtime_.bundle();if(!bundle)return false;
         std::optional<JoinTransfer> candidate;
         if(!binding_->offerPrepared(*p,std::move(canonical),serial,[&](const wire::Packet& receipt){
-            candidate=JoinTransfer::prepare(bundle->bound,receipt,*projection,serial);return bool(candidate);
+            auto prepared=JoinTransfer::prepare(bundle->bound,receipt,*projection,serial);if(!prepared){candidate.reset();return false;} candidate.emplace(std::move(*prepared));return true;
         },now))return false;
-        transfer_=std::move(candidate);return true;
+        if(!candidate)return false;
+        transfer_.emplace(std::move(*candidate));return true;
     }
     bool retry(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
             topology::Registry canonical,uint64_t refused,uint64_t next,Clock::time_point now=Clock::now()){
@@ -271,9 +272,10 @@ public:
         auto bundle=runtime_.bundle();if(!bundle)return false;
         std::optional<JoinTransfer> candidate;
         if(!binding_->retryPrepared(*p,std::move(canonical),refused,next,[&](const wire::Packet& receipt){
-            candidate=JoinTransfer::prepare(bundle->bound,receipt,*projection,next);return bool(candidate);
+            auto prepared=JoinTransfer::prepare(bundle->bound,receipt,*projection,next);if(!prepared){candidate.reset();return false;} candidate.emplace(std::move(*prepared));return true;
         },now))return false;
-        transfer_=std::move(candidate);return true;
+        if(!candidate)return false;
+        transfer_.emplace(std::move(*candidate));return true;
     }
     template<class Emit> JoinPartSend sendNext(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
                                                Emit&& emit,Clock::time_point now=Clock::now()){

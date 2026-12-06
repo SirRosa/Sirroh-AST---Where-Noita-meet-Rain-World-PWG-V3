@@ -4,6 +4,7 @@
 #include "TerrainBoundary32.h"
 #include "JointViewportWitness32.h"
 #include "Integration/GP020GP030J1.h"
+#include "WorldField/ActiveSetA.h"
 #include "../GP020Wire/TopologyWire32.h"
 
 namespace d32::terrain::j3 { template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease> class ReplicaDomain; }
@@ -38,6 +39,7 @@ class JointBoundary final {
     j::Root initial;
     std::shared_ptr<const ActiveBundle> active_;
     j::FixtureLimits limits;
+    const field::a2::ActiveSet activeSet;
     uint64_t serial=0;
     bool closed=false,staging=false;
     // Private capability: only the current JointRuntime may construct this
@@ -49,15 +51,14 @@ class JointBoundary final {
         XZ surface;
         topology::Group group;
     };
-    static bool mountAir(const j::Root& root,XZ surface){
+    static bool mountAir(const j::Root& root,XZ surface,j::Origin origin){
         if(!root||!topology::bounded(surface))return false;
         const auto& cfg=root->config();
-        if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1)return false;
-        const auto z=field::split(int64_t(std::floor((surface.z+.01f)/10)),128);
         for(float offset:{-.01f,.01f}){
-            const auto x=field::split(int64_t(std::floor((surface.x+offset)/10)),128);
-            auto it=root->chunks().find({x.first,z.first});
-            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(x.second,z.second)!=0)return false;
+            auto address=field::a2::addressFromLocalCm(cfg,origin,surface.x+offset,surface.z+.01f);
+            if(!address)return false;
+            auto it=root->chunks().find(address->chunk);
+            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(address->x,address->z)!=0)return false;
         }
         return true;
     }
@@ -70,7 +71,7 @@ class JointBoundary final {
            !topology::detachedHybrid(loss.group)||
            std::count(retired.begin(),retired.end(),loss.terrainKey)!=1||
            std::count(c->invalidated.begin(),c->invalidated.end(),loss.feature)!=1||
-           support(loss.feature,active_)!=loss.terrainKey||!mountAir(c->unboundPreview,loss.surface))return false;
+           support(loss.feature,active_)!=loss.terrainKey||!mountAir(c->unboundPreview,loss.surface,c->id.origin))return false;
         const auto& g=loss.group;
         for(auto k:g.bodies)if(!w.bindingValid(k))return false;
         for(auto k:g.joints)if(!w.bindingValid(k))return false;
@@ -149,7 +150,7 @@ class JointBoundary final {
             if(id.request.world!=old.request.world||id.request.fieldEpoch!=old.request.fieldEpoch||
                !id.request.id||id.job<=old.job||id.geometryRevision!=old.geometryRevision+1||!(id.origin==old.origin))return false;
         }else if(id.request.id||id.geometryRevision!=1||w.frame!=0)return false;
-        if(next->config().side!=128||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
+        if(!activeSet.acceptsRoot(*next,id.request.fieldEpoch)||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
            !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next))return false;
         size_t ownerIndex=0,cellCount=0,residentCells=0;
         std::map<field::MaterialId,uint64_t> removed;
@@ -317,10 +318,10 @@ class JointBoundary final {
         }catch(...){return reject(j::Code::Invalid);}
     }
 public:
-    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={}):
-        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l){
+    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy()):
+        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)){
         if(!initial||initial->transaction()!=0||initial->tick()!=0||w.frame!=0||!ready()||
-           !limits.maxRuns||limits.maxRuns>128||!limits.maxOwners||limits.maxOwners>2||limits.maxResidentChunks>12||limits.maxCells>512*1024||
+           !activeSet.accepts(initial->config())||!limits.maxRuns||limits.maxRuns>activeSet.maxRuns()||limits.maxOwners!=activeSet.owners().size()||limits.maxResidentChunks!=activeSet.resident().size()||limits.maxCells<activeSet.cells()||limits.maxCells>std::max(size_t(512*1024),activeSet.cells())||
            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
     }
     bool healthy()const noexcept{return !closed&&clock.healthy();}

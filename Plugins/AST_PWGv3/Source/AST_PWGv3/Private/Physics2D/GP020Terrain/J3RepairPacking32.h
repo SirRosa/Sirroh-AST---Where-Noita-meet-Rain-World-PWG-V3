@@ -17,8 +17,8 @@ inline bool hasFieldMagic(std::span<const uint8_t> v,const std::array<uint8_t,4>
 // Byte run: 128..191 => 3..66 equal bytes.
 // Pair run: 192..255 => 3..66 repetitions of a two-byte pattern.
 // No unbounded search, dictionary, external allocation or recursive expansion.
-inline std::optional<std::vector<uint8_t>> packRepairField(std::span<const uint8_t> v,bool repair){
-    if(v.size()>FieldMax||!hasFieldMagic(v,CanonicalMagic))return {};
+inline std::optional<std::vector<uint8_t>> packRepairField(std::span<const uint8_t> v,bool repair,transport::Profile profile=transport::Profile::Legacy){
+    if(v.size()>transport::field(profile)||!hasFieldMagic(v,CanonicalMagic))return {};
     try{
         if(!repair)return std::vector<uint8_t>(v.begin(),v.end());
         std::vector<uint8_t> out;out.reserve(v.size());
@@ -53,12 +53,12 @@ inline std::optional<std::vector<uint8_t>> packRepairField(std::span<const uint8
         return out;
     }catch(...){return {};}
 }
-inline std::optional<std::vector<uint8_t>> unpackRepairField(std::vector<uint8_t> v,bool repair){
-    if(v.size()>FieldMax)return {};
+inline std::optional<std::vector<uint8_t>> unpackRepairField(std::vector<uint8_t> v,bool repair,transport::Profile profile=transport::Profile::Legacy){
+    if(v.size()>transport::field(profile))return {};
     if(hasFieldMagic(v,CanonicalMagic))return v;
     if(!repair||v.size()<9||!hasFieldMagic(v,RepairMagic))return {};
     size_t size=0;for(unsigned n=0;n<4;++n)size|=size_t(v[4+n])<<(8*n);
-    if(size<CanonicalMagic.size()||size>FieldMax||v.size()>=size)return {};
+    if(size<CanonicalMagic.size()||size>transport::field(profile)||v.size()>=size)return {};
     try{
         std::vector<uint8_t> out;out.reserve(size);
         for(size_t i=8;i<v.size();){

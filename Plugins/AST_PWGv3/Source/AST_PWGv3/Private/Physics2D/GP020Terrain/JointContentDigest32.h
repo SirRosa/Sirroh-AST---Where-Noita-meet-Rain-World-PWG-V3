@@ -3,6 +3,7 @@
 // Python hashlib in combined CI. Root/halo/raster/native closure checked separately.
 #pragma once
 #include "WorldField/J1DigestA.h"
+#include "WorldField/ActiveSetA.h"
 #include <string>
 namespace d32::terrain::digest {
 namespace j=pwg::j1;namespace f=pwg::field;
@@ -40,9 +41,9 @@ inline std::vector<uint8_t> canonicalBytes(const j::ContentView& c){
     return b;
 }
 
-inline bool validateContent(const j::ContentView& c){
-    if(!c.unboundPreview||c.unboundPreview->chunks().size()>12||c.owners.size()!=2||
-       c.totalCells>512*1024||c.totalRuns>128||c.invalidated.size()>128||c.sink.size()>32768)return false;
+inline bool validateContent(const j::ContentView& c,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy()){
+    if(!c.unboundPreview||!active.acceptsRoot(*c.unboundPreview,c.id.request.fieldEpoch)||c.owners.size()!=active.owners().size()||
+       c.totalCells!=active.cells()||c.totalRuns>active.maxRuns()||c.invalidated.size()>active.maxRuns()||c.sink.size()>32768)return false;
     for(const auto& owner:c.owners)if(!c.unboundPreview->derived(owner.key))return false;
     auto b=canonicalBytes(c);f::a2::j1prep::Sha256 h;for(auto v:b)h.byte(v);return h.finish()==c.id.digest;
 }

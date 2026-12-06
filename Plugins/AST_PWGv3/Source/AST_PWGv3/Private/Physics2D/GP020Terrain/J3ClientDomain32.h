@@ -20,6 +20,7 @@ using Roster=std::array<Participant,2>;
 // canonical bytes, complete derived owners/halo and regenerate one-sided runs.
 class GeometryClosure final {
     j::BoundLease bound_;
+    f::a2::ActiveSet active_=f::a2::ActiveSet::legacy();
     wire::GeometryStamp stamp_{};
     std::vector<topology::Segment> runs_;
     std::vector<j::FeatureKey> features_;
@@ -31,7 +32,7 @@ class GeometryClosure final {
             wire::eq(a.ghostBefore,b.ghostBefore)&&wire::eq(a.ghostAfter,b.ghostAfter);
     }
 public:
-    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b){
+    static std::shared_ptr<const GeometryClosure> deriveVerified(const j::BoundLease& b,const f::a2::ActiveSet& active=f::a2::ActiveSet::legacy()){
         try{
             if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview)return {};
             const auto& c=*b->source;const auto& id=b->id.content;
@@ -41,9 +42,9 @@ public:
                id.baseTx==UINT64_MAX||id.nextTx!=id.baseTx+1||!b->id.activationTick||
                b->id.completedDomainTick!=b->id.activationTick-1||b->id.nativeOutputFrame<0||
                root->transaction()!=id.nextTx||preview->transaction()!=id.nextTx||root->tick()!=b->id.activationTick||
-               root->config().world!=id.request.world||root->config().side!=128||
+               root->config().world!=id.request.world||!active.acceptsRoot(*root,id.request.fieldEpoch)||
                root->chunks()!=preview->chunks()||&root->registry()!=&preview->registry()||
-               root->chunks().size()>12||c.owners.size()!=2||c.totalRuns==0||c.totalRuns>128)return {};
+               c.owners.size()!=active.owners().size()||c.totalRuns==0||c.totalRuns>active.maxRuns())return {};
             const auto& x=root->config();const auto& y=preview->config();
             if(x.world!=y.world||x.generatorVersion!=y.generatorVersion||x.generatorHash!=y.generatorHash||
                x.seed!=y.seed||x.schema!=y.schema||x.cellCmNumerator!=y.cellCmNumerator||
@@ -52,7 +53,7 @@ public:
             auto out=std::shared_ptr<GeometryClosure>(new GeometryClosure);
             for(const auto& [key,chunk]:root->chunks()){
                 if(!chunk||chunk->stamp().epoch!=id.request.fieldEpoch||chunk->stamp().key!=key||
-                   chunk->side()!=128)return {};
+                   chunk->side()!=active.side())return {};
                 cells+=size_t(chunk->side())*chunk->side();
                 auto contour=root->derived(key);
                 if(contour!=preview->derived(key))return {};
@@ -61,7 +62,7 @@ public:
                 const auto& manifest=c.owners[owner++];
                 if(manifest.key!=key||manifest.owner!=chunk->stamp()||manifest.owner!=contour->owner||
                    manifest.halo!=contour->dependencies)return {};
-                auto geometry=f::a1::geometry(root,key,id.origin,id.job,128-out->runs_.size());
+                auto geometry=f::a1::geometry(root,key,id.origin,id.job,active.maxRuns()-out->runs_.size());
                 if(!geometry.value||geometry.value->runs.size()!=contour->runs.size())return {};
                 for(size_t i=0;i<geometry.value->runs.size();++i){
                     const auto& r=geometry.value->runs[i];const auto& d=contour->runs[i];
@@ -75,8 +76,8 @@ public:
                 }
             }
             if(owner!=c.owners.size()||cells!=c.totalCells||out->runs_.size()!=c.totalRuns||
-               !digest::validateContent(c))return {};
-            out->bound_=b;
+               !digest::validateContent(c,active))return {};
+            out->active_=active;out->bound_=b;
             out->stamp_={id.request.world,id.request.fieldEpoch,id.nextTx,id.job,b->id.activationTick,
                 id.origin.chunk.x,id.origin.chunk.z,id.digest};
             return out;
@@ -99,7 +100,7 @@ public:
     template<class Resolve> std::optional<topology::AuthorityReceipt::TerrainOnly>
     proveTerrainOnly(const World& world,Resolve&& resolve)const{
         if(!bound_||!bound_->source)return {};
-        auto proof=topology::AuthorityReceipt::captureTerrainOnly(world);
+        auto proof=topology::AuthorityReceipt::captureTerrainOnly(world,transportProfile());
         if(!proof||proof->epoch!=bound_->id.content.request.domainEpoch||
            proof->segments.size()!=runs_.size()||features_.size()!=runs_.size()||descriptors_.size()!=runs_.size()||
            !bound_->source->invalidated.empty())return {};
@@ -119,6 +120,7 @@ public:
         }
         return proof;
     }
+    wire::transport::Profile transportProfile()const{return active_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     const j::BoundLease& bound()const noexcept{return bound_;}
     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
     uint64_t revision()const noexcept{return bound_->id.content.geometryRevision;}
@@ -144,17 +146,16 @@ public:
            std::find(features_.begin(),features_.end(),feature)!=features_.end()||
            std::any_of(p.seed.segments.begin(),p.seed.segments.end(),[&](const auto& x){return x.key==previous;}))return false;
         const auto& root=bound_->finalRoot;const auto& cfg=root->config();
-        if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1||
-           p.geometry.originChunkX||p.geometry.originChunkZ)return false;
-        const auto z=f::split(int64_t(std::floor((surface.z+.01f)/10)),128);
         for(float offset:{-.01f,.01f}){
-            const auto x=f::split(int64_t(std::floor((surface.x+offset)/10)),128);
-            auto it=root->chunks().find({x.first,z.first});
-            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(x.second,z.second)!=0)return false;
+            auto address=f::a2::addressFromLocalCm(cfg,bound_->id.content.origin,surface.x+offset,surface.z+.01f);
+            if(!address)return false;
+            auto it=root->chunks().find(address->chunk);
+            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(address->x,address->z)!=0)return false;
         }
         return true;
     }
     bool matches(const wire::Packet& p)const{
+        if(p.seed.transportProfile!=transportProfile())return false;
         const auto& id=bound_->id;
         if(p.geometry!=stamp_||p.seed.epoch!=id.content.request.domainEpoch||
            p.seed.geometryRevision!=id.content.geometryRevision||p.seed.originId!=id.content.origin.revision||
@@ -162,7 +163,7 @@ public:
            p.seed.segments.size()!=runs_.size())return false;
         // Exact geometry bijection independent of received app IDs. Stable ID
         // transitions are separately checked by existing wire::Gate.
-        std::array<bool,128> seen{};
+        std::array<bool,512> seen{};
         for(const auto& s:p.seed.segments){
             size_t found=runs_.size();
             for(size_t i=0;i<runs_.size();++i)if(!seen[i]&&sameShape(s,runs_[i])){
@@ -278,6 +279,7 @@ struct InstalledField {
 class ClientDomain final {
     const std::shared_ptr<const AttachedAdmission> attached_;
     const wire::Profile profile_;
+    const wire::transport::Profile transport_;
     wire::Gate gate_;
     std::unique_ptr<topology::FrozenDomain> world_;
     std::shared_ptr<const GeometryClosure> geometry_;
@@ -333,8 +335,8 @@ class ClientDomain final {
     }
 public:
     explicit ClientDomain(uint64_t recipient,std::shared_ptr<const AttachedAdmission> attached={},
-                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy):
-        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),gate_(profile_),recipient_(recipient){
+                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,wire::transport::Profile tp=wire::transport::Profile::Legacy):
+        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),transport_(tp),gate_(profile_,tp),recipient_(recipient){
         if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("topology profile negotiation");
     }
@@ -353,7 +355,7 @@ public:
             if(membershipClosed_||!target)return {};
             const auto* old=gate_.receipt();
             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
-            auto p=wire::decode(data,profile_);
+            auto p=wire::decode(data,profile_,transport_);
             if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
             if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
@@ -419,7 +421,7 @@ public:
             // Even malformed/stale incoming data cannot leave prediction open
             // when the independently supplied current local field has changed.
             if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound()))blocked_=true;
-            auto p=wire::decode(data,profile_);
+            auto p=wire::decode(data,profile_,transport_);
             if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed))||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return Receive::Rejected;
             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
@@ -459,7 +461,7 @@ public:
             std::unique_ptr<topology::FrozenDomain> replacement;
             if(same){
                 const auto* at=world_->receiptAt(p->seed.frame);
-                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_):std::nullopt;
+                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
                 if(exact&&exact->size()==data.size()&&std::equal(data.begin(),data.end(),exact->begin())){
                     if(world_->receipt().frame==p->seed.frame)result=Receive::Reused;
                     else if(world_->restore(p->seed.frame))result=Receive::Restored;
@@ -482,12 +484,12 @@ public:
     bool confirmExact(std::span<const uint8_t> data,const Roster& roster,const InstalledField& installed){
         try{
             if(!checkLocal(roster,installed))return false;
-            auto p=wire::decode(data,profile_);const auto* old=gate_.receipt();
+            auto p=wire::decode(data,profile_,transport_);const auto* old=gate_.receipt();
             if(!p||!old||!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
                !descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
                p->seed.frame<old->seed.frame||p->seed.frame>world_->receipt().frame)return false;
             const auto* at=world_->receiptAt(p->seed.frame);
-            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_):std::nullopt;
+            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
             if(!exact||exact->size()!=data.size()||!std::equal(data.begin(),data.end(),exact->begin()))return false;
             const auto admission=gate_.inspect(data,*p);
             if(admission==wire::Admission::Rejected)return false;
@@ -518,11 +520,11 @@ public:
     // retained seed in the current revision, never rebuild from local bytes.
     bool alignExact(std::span<const uint8_t> bytes,const Roster& roster,const InstalledField& installed){
         if(!checkLocal(roster,installed))return false;
-        auto p=wire::decode(bytes,profile_);
+        auto p=wire::decode(bytes,profile_,transport_);
         if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
            p->seed.frame<gate_.receipt()->seed.frame)return false;
         const auto* at=world_->receiptAt(p->seed.frame);
-        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_):std::nullopt;
+        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
         if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return false;
         return world_->receipt().frame==p->seed.frame||restoreLocal(p->seed.frame,p->geometry,roster,installed);
     }

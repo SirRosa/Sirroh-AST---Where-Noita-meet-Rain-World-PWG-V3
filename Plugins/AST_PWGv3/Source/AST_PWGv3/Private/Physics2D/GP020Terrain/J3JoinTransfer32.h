@@ -234,8 +234,7 @@ public:
     // reentrant owner calls. Failed emission consumes no credit.
     template<class Emit> JoinPartSend sendNext(Emit&& emit,Clock::time_point now){
         if(!sendingAllowed(now))return JoinPartSend::Rejected;
-        auto staged=window_;
-        auto index=staged.next();if(!index)return JoinPartSend::Waiting;
+        auto index=window_.peek();if(!index)return JoinPartSend::Waiting;
         const PartHeader h{id_,uint32_t(payload_.size()),*index,count_,digest_};
         auto part=std::span<const uint8_t>(payload_).subspan(size_t(*index)*PartMax,
                 std::min(PartMax,payload_.size()-size_t(*index)*PartMax));
@@ -245,7 +244,7 @@ public:
         try{if(!partValid(h,part.size())||!emit(h,part,receipt))return JoinPartSend::Rejected;}
         catch(...){return JoinPartSend::Rejected;}
         if(!firstSent_)firstSent_=now;
-        window_=staged;return JoinPartSend::Sent;
+        window_.next();return JoinPartSend::Sent;
     }
     AckProgress ack(uint64_t serial,uint16_t index,Clock::time_point now)noexcept{
         if(serial!=id_.serial||!firstSent_||!sendingAllowed(now))return AckProgress::Invalid;

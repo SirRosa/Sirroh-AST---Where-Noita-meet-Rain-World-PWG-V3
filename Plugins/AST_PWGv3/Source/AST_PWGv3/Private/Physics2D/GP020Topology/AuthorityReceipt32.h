@@ -11,6 +11,7 @@ struct Registry {
     std::vector<Key> terrain,bodies,joints;
     std::vector<Group> groups;
     std::vector<Member> members;
+    transport::Profile transportProfile=transport::Profile::Legacy;
 };
 class AuthorityReceipt {
     friend class d32::terrain::j3::JoinAdmission;
@@ -92,9 +93,9 @@ public:
         size_t records=0;
         std::vector<Segment> segments;
     };
-    static std::optional<TerrainOnly> captureTerrainOnly(const World& w){
+    static std::optional<TerrainOnly> captureTerrainOnly(const World& w,transport::Profile profile=transport::Profile::Legacy){
         if(!w.healthy()||w.frame||!w.intents.empty()||!w.pending.empty()||
-           w.records.empty()||w.records.size()>128||!w.revision)return {};
+           w.records.empty()||!transport::valid(profile)||w.records.size()>(profile==transport::Profile::Scaled?512u:128u)||!w.revision)return {};
         auto counts=b2World_GetCounters(w.w);
         if(counts.bodyCount!=int(w.records.size())||counts.shapeCount!=counts.bodyCount||counts.jointCount)return {};
         TerrainOnly out{w.epoch,w.revision,w.high,w.records.size(),{}};
@@ -116,7 +117,7 @@ private:
         if(!w.healthy()||w.history.empty()||w.history.back().frame!=w.frame||
            w.history.back().revision!=w.revision||
            registry.terrain.size()+registry.bodies.size()+registry.joints.size()!=w.records.size())return {};
-        Seed s;s.epoch=w.epoch;s.frame=w.frame;s.revision=w.revision;s.high=w.high;s.nativeOrigin=nativeOrigin;
+        Seed s;s.transportProfile=registry.transportProfile;s.epoch=w.epoch;s.frame=w.frame;s.revision=w.revision;s.high=w.high;s.nativeOrigin=nativeOrigin;
         s.geometryRevision=registry.geometryRevision;s.originId=registry.originId;s.ownPlayer=ownPlayer;
         s.members=registry.members;s.groups=registry.groups;
         std::set<uint64_t> seen;

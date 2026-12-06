@@ -1,0 +1,5 @@
+# GP-031-A baseline / CP01
+Base: f96b560ae833afd8f3c81fef7008de7e0a64fdd8 (DEC-038); current D:/PWG authoritative.
+30 changed/new PWG module source files, exact blob and SHA256; 85 unchanged, 0 missing. All 4 compile-fix postimages match GP-031-PWG-COMPILE manifest. Local snapshot: D:/0 Sirro/Reports/GP-031-A-20261206/snapshot.
+Astra checkpoint 2 portable test source and original small logs captured. Prior integrated native build: 757e4049febb52fa4ca08fbef646bdd34ada5651; PWG DLL e7e68d... matches; actual game module at Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll is 4465e80f... (not F4D5... reported for another identity); no rebuild. NeoStack source excluded (vendor); actual local export fix hash recorded in manifest, prior repair e5877d16839572d92180bb1204be68cc8d3187e4. No production source edits, no UE/BUILD use, no runtime PASS claim. Tester04 owns slot.
+Next: run narrow portable tests against pinned current headers in isolated D: workspace; inspect actual composition/profile admission; act on Tester failure or integrate complete B/C/V deltas only.

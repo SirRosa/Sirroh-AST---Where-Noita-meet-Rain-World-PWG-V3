@@ -34,6 +34,7 @@ class JointRuntime final {
     std::unique_ptr<j::IRenderOwner> renderer_;
     j::Root initial_;
     j::FixtureLimits limits_;
+    const field::a2::ActiveSet activeSet_;
     std::unique_ptr<JointBoundary> boundary_;
     Coordinator* clock_=nullptr;
     std::optional<j::RequestKey> request_;
@@ -61,8 +62,8 @@ class JointRuntime final {
     }
 public:
     JointRuntime(std::unique_ptr<j::IFieldOwner> f,std::unique_ptr<j::IRenderOwner> r,j::Root initial,
-                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={}):
-        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),limits_(limits),verify_(std::move(verify)){
+                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy()):
+        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
         if(!field_||!renderer_||!initial_||!verify_||initial_->tick()||initial_->transaction())
             throw std::invalid_argument("joint runtime owner");
     }
@@ -75,6 +76,7 @@ public:
         }
         if(request_)try{field_->cancel(*request_);}catch(...){}discard();
     }
+    wire::transport::Profile transportProfile()const noexcept{return activeSet_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     bool healthy()const noexcept{return !failed_&&(!boundary_||boundary_->healthy());}
     j::Code status()const noexcept{return last_;}
     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
@@ -123,7 +125,7 @@ public:
     bool initialReady()const noexcept{return healthy()&&!boundary_&&renderReady_&&request_&&request_->id==0&&content_&&token_;}
     bool attach(Coordinator& clock){
         if(!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
-        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
+        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
         catch(...){fail();return false;}
     }
     std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_?boundary_->committed():nullptr;}
@@ -183,21 +185,19 @@ public:
         const auto& a=*attachedProfile_;auto active=bundle();
         if(!active||active->bound->id.content.nextTx!=baseTx||support(a.feature,active)!=a.binding.anchorFeature)return {j::Code::Invalid,{}};
         auto root=active->bound->finalRoot;
-        if(root->config().side!=128||root->config().cellCmNumerator!=10||root->config().cellCmDenominator!=1||
-           active->bound->id.content.origin.chunk.x||active->bound->id.content.origin.chunk.z)return {j::Code::Invalid,{}};
+        if(!activeSet_.accepts(root->config()))return {j::Code::Invalid,{}};
         try{
             j::Request req;req.key=active->bound->id.content.request;req.key.id=++anchorLossRequest_;
             req.authorityPlayer=authorityPlayer;req.intentTick=clock_->tick();req.baseTransaction=baseTx;
-            const auto z=field::split(int64_t(std::floor((a.surface.z+.01f)/10)),128);
-            std::set<int64_t> xs;
-            for(float offset:{-.01f,.01f})xs.insert(int64_t(std::floor((a.surface.x+offset)/10)));
-            for(auto cell:xs){
-                const auto x=field::split(cell,128);field::Key key{x.first,z.first};
-                auto it=root->chunks().find(key);
-                if(it==root->chunks().end()||!root->derivedReady(key))return {j::Code::Invalid,{}};
-                auto material=it->second->at(x.second,z.second);const auto* def=root->registry().find(material);
+            for(float offset:{-.01f,.01f}){
+                auto address=field::a2::addressFromLocalCm(root->config(),active->bound->id.content.origin,a.surface.x+offset,a.surface.z+.01f);
+                if(!address)return {j::Code::Invalid,{}};
+                if(!req.cells.empty()&&req.cells.back().address.chunk==address->chunk&&req.cells.back().address.x==address->x&&req.cells.back().address.z==address->z)continue;
+                auto it=root->chunks().find(address->chunk);
+                if(it==root->chunks().end()||!root->derivedReady(address->chunk))return {j::Code::Invalid,{}};
+                auto material=it->second->at(address->x,address->z);const auto* def=root->registry().find(material);
                 if(!def||!def->solid)return {j::Code::Invalid,{}};
-                req.cells.push_back({{key,uint16_t(x.second),uint16_t(z.second)},it->second->stamp(),material});
+                req.cells.push_back({*address,it->second->stamp(),material});
             }
             auto result=field_->submit(req);
             if(result.code==j::Code::Pending){request_=req.key;deadline_=Time::now()+Timeout;last_=j::Code::Pending;anchorLossPending_=true;}
@@ -271,6 +271,7 @@ private:
         registry.terrain=active->keys;
         registry.geometryRevision=active->bound->id.content.geometryRevision;
         registry.originId=active->bound->id.content.origin.revision;
+        registry.transportProfile=transportProfile();
         auto seed=topology::AuthorityReceipt::capture(*clock_,registry,player);
         if(!seed)return {};
         wire::Packet p{*geometry,std::move(*seed)};
@@ -280,7 +281,7 @@ public:
     std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player)const{
         if(pendingAttached_||attachedProfile_)return {};
         auto p=captureRaw(std::move(registry),player);
-        return p&&wire::encode(*p)?p:std::nullopt;
+        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
     }
 private:
     // BoundView, source, root, chunks and contours are immutable leases.
@@ -297,11 +298,11 @@ private:
         p->assembly=detached_?wire::AssemblyBinding{admitted.binding.generation,{}}:admitted.binding;
         if(!verifiedGeometry_||verifiedGeometry_->bound()!=active->bound){
             verifiedGeometry_.reset();
-            verifiedGeometry_=j3::GeometryClosure::deriveVerified(active->bound);
+            verifiedGeometry_=j3::GeometryClosure::deriveVerified(active->bound,activeSet_);
         }
         const auto& geometry=verifiedGeometry_;
         if(!geometry||!admitted.descriptor(*p,roster,player)||!admitted.geometry(*p,*geometry)||
-           !wire::encode(*p,wire::Profile::Attached))return {};
+           !wire::encode(*p,wire::Profile::Attached,transportProfile()))return {};
         return p;
     }
 public:
@@ -415,6 +416,7 @@ public:
         for(auto k:g.bodies)if(k.id)base.bodies.push_back(k);
         for(auto k:g.joints)if(k.id)base.joints.push_back(k);
         base.groups.push_back(g);
+        base.transportProfile=transportProfile();
         auto local=topology::AuthorityReceipt::capture(*clock_,base,host.player);
         if(!local||local->epoch!=c.domainEpoch||local->frame!=clock_->tick()||local->nativeOrigin!=clock_->origin()||
            local->bodies.size()!=(detached_?3:4)||local->joints.size()!=(detached_?1:2)||local->groups.size()!=1||
