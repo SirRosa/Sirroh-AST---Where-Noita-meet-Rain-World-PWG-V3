@@ -312,11 +312,13 @@ public:
                 pwg::j3pace::scope(true,bool(PreparedOffer),bResetProof,Serial+1,int64(id.nextTx));
             const bool initialPacked=kind==Kind::Snapshot&&id.nextTx==1&&(attached||ordinaryLegacyInitial);
             auto packed=d32::terrain::j3::packRepairField(*bytes,
-                d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached,ordinaryLegacyInitial),TransportProfile());
+                d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
             if(!packed)return false;
             Payload=std::move(*packed);Digest=d32::terrain::j3::payloadHash(Payload);
             if(repair)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_PACK tx=%lld raw=%d wire=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()));
-            if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::hasFieldMagic(Payload,d32::terrain::j3::RepairMagic)));
+            if(!Active.isLegacy())UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_PACK tx=%lld kind=%d raw=%d wire=%d version=%d"),
+                int64(id.nextTx),int32(kind),int32(rawSize),int32(Payload.size()),d32::terrain::j3::packedRepairField(Payload)?int32(Payload[3]):0);
+            if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::packedRepairField(Payload)));
             SentTx=int64(id.nextTx);++Serial;
             bPacedInitial=!Active.isLegacy()||(initialPacked&&pwg::j3pace::scope(attached||ordinaryLegacyInitial,bool(PreparedOffer),bResetProof,Serial,SentTx));
             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);

@@ -1,0 +1,22 @@
+PackingCP10.cpp
+CP10_FLAT side=128 raw=526356 packed=12815 envelope=1
+NP6 exact raw=7228 packed=5459 segments=128
+FIXED: explicit scaled receipt accepted, mismatch rejected side=128 bytes=7228
+CP08 actual canonical bytes side=128 tx=1 raw=526356 packed=13231 parts=1 modeled_ms=47802
+CP08 actual canonical bytes side=128 tx=2 raw=13195 packed=13195 parts=1 modeled_ms=47709
+F6 side=128 raw_cells=524288 raw_channels=131072 bgra_batch=262144 staged_root_charge=407184 staged_content_charge=407560
+v2 snapshot=526356 delta=13195 resync=538028
+F6 worker_us=5367 root_charge=270720 content_charge=407560
+F6 retained roots 3 -> 1 content 2 -> 0
+profile side=128 resident=16 cells=262144 radialRuns=128
+CP10_FLAT side=256 raw=2099220 packed=48561 envelope=1
+NP6 exact raw=13164 packed=10099 segments=240
+FIXED: explicit scaled receipt accepted, mismatch rejected side=256 bytes=13164
+CP08 actual canonical bytes side=256 tx=1 raw=2099220 packed=49460 parts=4 modeled_ms=146475
+CP08 actual canonical bytes side=256 tx=2 raw=40335 packed=40335 parts=3 modeled_ms=125085
+F6 side=256 raw_cells=2097152 raw_channels=524288 bgra_batch=1048576 staged_root_charge=1586832 staged_content_charge=1587208
+v2 snapshot=2099220 delta=40335 resync=2138032
+F6 worker_us=22085 root_charge=1057152 content_charge=1587208
+F6 retained roots 3 -> 1 content 2 -> 0
+profile side=256 resident=16 cells=1048576 radialRuns=240
+PASS 13683 active-set checks (portable, no native activation claim)

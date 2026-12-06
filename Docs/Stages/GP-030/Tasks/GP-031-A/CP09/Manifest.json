@@ -1,0 +1,24 @@
+{
+  "parent": "843fa347ec0879e9c42d1584b2ea5a7a3b8d5b2f",
+  "candidate": "65e403468051bde9a969e5faa5ab6dd488e17ac8",
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "before_blob": "41e8240ac906ff6eede8bf1be0a7ed0125a2fc04",
+      "after_blob": "82a9ef1f0be8345be0043d0b1be30e0d73789f35",
+      "before_sha256": "dde72b4ad656a32292840ee1fc4928615f293fc8c751a5dc4a5cbf0ca17cb08a",
+      "after_sha256": "e6f9490b283082ff55c5b3f86cd76a92cd2215cbcd7d3f234864da9cc1259b46",
+      "local_sha256": "e6f9490b283082ff55c5b3f86cd76a92cd2215cbcd7d3f234864da9cc1259b46",
+      "byte_exact": true
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h",
+      "before_blob": "c6ae4f34890f82330e73e6d94e011740dc5a9e50",
+      "after_blob": "3bbcb572aed13707627ccfbb1a7ceef047ef2e53",
+      "before_sha256": "1d308a897792eaf2bedc4a77a233bb1e127f041468255362048373b1c954b04d",
+      "after_sha256": "180ab24c1e16e3d109e78416fb8be8d35ff3d80dd6cbe8379f3018f93f5519b9",
+      "local_sha256": "180ab24c1e16e3d109e78416fb8be8d35ff3d80dd6cbe8379f3018f93f5519b9",
+      "byte_exact": true
+    }
+  ]
+}

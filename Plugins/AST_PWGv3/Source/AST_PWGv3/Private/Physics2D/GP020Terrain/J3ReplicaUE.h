@@ -219,15 +219,22 @@ public:
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         const auto wireSize=payload->size();
-        const bool packed=C::hasFieldMagic(*payload,C::RepairMagic);
+        const bool packed=C::packedRepairField(*payload);
+        const uint8_t packingVersion=packed?(*payload)[3]:0;
         const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
-        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial),TransportProfile());
+        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
         if(!payload)return S::Rejected;
         if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%llu serial=%llu phase=decode_input raw=%llu payload_capacity=%llu"),
             (unsigned long long)Header.id.transaction,(unsigned long long)Header.id.serial,
             (unsigned long long)payload->size(),(unsigned long long)payload->capacity());
-        // Only initial ordinary pair or repair snapshots may be packed, never a delta.
-        if(packed&&(payload->size()<8||(*payload)[6]!=uint8_t(F::j3wire::Kind::Snapshot)))return S::Rejected;
+        // Scope and expected canonical kind are independent of outer packing.
+        // Legacy v1 remains snapshot-only, and scaled deltas require v2.
+        if(packed&&(payload->size()<8||
+           (*payload)[6]!=uint8_t(bSnapshot?F::j3wire::Kind::Snapshot:F::j3wire::Kind::Delta)||
+           (!bSnapshot&&(packingVersion!=2||TransportProfile()!=pwg::j3transport::Profile::Scaled))))return S::Rejected;
+        if(TransportProfile()==pwg::j3transport::Profile::Scaled)
+            UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_UNPACK tx=%lld snapshot=%d raw=%d wire=%d version=%d"),
+                int64(Header.id.transaction),int32(bSnapshot),int32(payload->size()),int32(wireSize),int32(packingVersion));
         if(packed&&Header.id.transaction==1){
             UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_UNPACK tx=%lld packed=%d raw=%d"),int64(Header.id.transaction),int32(wireSize),int32(payload->size()));
         }else if(packed){
