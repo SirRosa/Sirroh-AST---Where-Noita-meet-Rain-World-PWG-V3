@@ -9,11 +9,15 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#pragma push_macro("near")
+#pragma push_macro("far")
 #if defined(PLATFORM_WINDOWS) && PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #else
 #include <windows.h>
 #endif
+#pragma pop_macro("far")
+#pragma pop_macro("near")
 #include <share.h>
 #include <io.h>
 #include <sys/stat.h>
@@ -145,6 +149,7 @@ struct Recovery {
 struct Receipt { uint64_t tx=0;Digest record{},root{};Ledger ledger{};
     bool operator==(const Receipt&)const=default;
 };
+struct ReplayRecord { J::BoundLease bound; Receipt receipt; };
 // Persistent empty lock file; OS lock is released on process termination.
 // No deleting a lock inode, no second writer even across cooperating processes.
 class ExclusiveWriter {
@@ -272,6 +277,29 @@ public:
         }
         if(!seenExpected)return {Status::Corrupt}; // acknowledged prefix missing or changed
         return out;
+    }
+    // Cold-start only: the pinned head was independently checked at admission.
+    // Re-decode against the one actual live prior, not a detached shadow store.
+    std::optional<ReplayRecord> readCommitted(P::Access a,const J::Root& prior,
+                                    Ledger priorLedger,const Receipt& pinnedHead)const{
+        auto head=recover(a,&pinnedHead);
+        if(head.status!=Status::Ok||head.tail||head.needsManifest||!head.root||
+           head.root->transaction()!=pinnedHead.tx||!prior||
+           prior->transaction()>=pinnedHead.tx)return {};
+        const auto tx=prior->transaction()+1;
+        auto raw=read(path(tx,".record"),MaxRecord);
+        if(!raw)return {};
+        auto e=decode(*raw,identity_,prior);
+        if(!e||e->bound->finalRoot->transaction()!=tx)return {};
+        for(size_t n=0;n<priorLedger.size();++n){
+            if(e->removed[n]>UINT64_MAX-priorLedger[n])return {};
+            priorLedger[n]+=e->removed[n];
+        }
+        if(!matches(path(tx,".commit"),marker(CommitMagic,tx,*e,priorLedger))||
+           !matches(path(tx,".manifest"),marker(ManifestMagic,tx,*e,priorLedger)))return {};
+        Receipt result{tx,e->recordHash,W::rootHash(*e->bound->finalRoot),priorLedger};
+        if(tx==pinnedHead.tx&&result!=pinnedHead)return {};
+        return ReplayRecord{e->bound,result};
     }
     // Abort only a terminal uncommitted attempt. No committed bytes removed.
     Status abort(P::Access a){
