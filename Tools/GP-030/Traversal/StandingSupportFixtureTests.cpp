@@ -72,11 +72,10 @@ int main(){
     CHECK(T::clearance(b1,{-3,95},capsule)==T::Space::Blocked);
     CHECK(T::clearance(b1,{-5000,186},capsule)==T::Space::Unknown);
     // Independent canonical client lease, real native Box2D contact via existing FrozenDomain.
-    const auto snap=A::J3FieldCodec::encode(b1,A::j3wire::Kind::Snapshot,active);CHECK(snap);
-    A::j3wire::Identity identity{cfg,reg,1,9,origin,active};
-    auto decoded=A::J3FieldCodec::decode(*snap,identity,{},true);CHECK(decoded.value);
-    auto local=decoded.value->bound();CHECK(local!=b1&&T::stampOf(local)==T::stampOf(b1));
-    auto closure=D::terrain::j3::GeometryClosure::deriveVerified(local,active);CHECK(closure);
+    // Test-only local lease identity. Wire round trip is covered by the
+    // integrated test, not claimed by this isolated prepared-field fixture.
+    J::BoundLease local=std::make_shared<const J::BoundView>(*b1);
+    CHECK(local!=b1&&T::stampOf(local)==T::stampOf(b1));
     auto seed=seedFor(local,1,100);CHECK(D::topology::valid(seed));
     auto frozen=D::topology::FrozenDomain::fromAuthority(seed);CHECK(frozen);
     for(uint64_t i=2;i<=61;++i)CHECK(frozen->step(i,{seed.members[0].last,seed.members[1].last}));
