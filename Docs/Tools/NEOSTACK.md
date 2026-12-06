@@ -2,24 +2,28 @@
 
 Stan analizy: 2026-12-06. NeoStack 4.0.17 / ATI I1, Windows, UE 5.8.1 CL 56057345, BuildId 55116800 (pin instalacji wg launchera). Projekt docelowy: D:/PWG. Dokument nawigacyjny, nie grant uprawnień. AGENTS.md i ASTRA nadal obowiązują.
 
-## 0. Najpierw sprawdź dostęp — aktualny bloker
+## 0. Najpierw sprawdź dostęp — stan po korekcie konfiguracji
 
-**NEOSTACK-ANALYST: BLOCKED_PWG_SOURCE_PATH / READY_HISTORY_FIXTURE_ONLY.** Lokalny plik D:/0 Sirro/ATI-H1-20261201/Deployment/ati_neostack.py zawiera stałą PWG wskazującą D:/0 Sirro/Unreal Projects/AST_V1_18. Sprawdzenie ReMCP: stary Content nie istnieje (Path not found); D:/PWG/Content istnieje. Polecenie prepare --source pwg dla nowych workspace nie może obecnie poprawnie pobrać rzeczywistego assetu. Nie zmieniano launchera, nie tworzono junction, nie używano backupu. Potrzebna odrębna, autoryzowana poprawka ścieżki ATI oraz mały izolowany smoke z rzeczywistym assetem i zależnościami; dopiero wtedy odczyt PWG można uznać za gotowy.
+**Stan: PWG_SOURCE_FIXED / READ_WRAPPER_OFFLINE_PASS / REAL_PWG_RUNTIME_NOT_RUN / PWG_WRITE_BLOCKED_NO_NATIVE_ORACLE.** Na podstawie dodatkowego mandatu użytkownika zmieniono launcher D:/0 Sirro/ATI-H1-20261201/Deployment/ati_neostack.py z nieistniejącej lokalizacji na D:/PWG. Dodano ograniczone inspect oraz kontrolę źródłowych hashy wybranych pakietów przed i po odczycie. 32/32 testów offline PASS (w tym rzeczywisty odczyt, kopia i hash jednego pakietu oraz testy wrappera na mockach). Nie uruchomiono UE. Pełny realny odczyt nie jest jeszcze potwierdzony. Nie zainstalowano NeoStack w D:/PWG/Plugins. **Zapis do PWG nie został odblokowany:** nie istnieje zweryfikowany niezależny oracle dla prawdziwego assetu; istniejąca bramka H2 jest ograniczona do BP_H1. To nie problem z uprawnieniami Windows, ReMCP ani kontem; nie wyłączaj guardów.
+
+Launcher w ATI: [dd413d6c](https://github.com/SirRosa/AI-Tool-Integration/commit/dd413d6c734ebbc4b4632dae0451e7056e321a9f), gałąź work/ati-neostack-analyst. Git blob lokalny i zdalny zgodny: 9814239c76b4ace49b8fb1825d7bfee91886f891. SHA256: 9f6976f21edb0b3a91982f665dff46a7c8a22a02e6d942abcd7a059e7dc8c1ed.
+
+Kopia przed zmianą: Deployment/ati_neostack.py.pre-20261206-neostack-analyst.bak; SHA256 522cb147d1976786a608e1f20551a0b91d6697d24ef16cc0ef2de50a66bb47bb (identyczna z oryginałem i blob 7f36bd5d1d35ad6f65b1ca963148bf4f4d3d78bf z ATI main).
 
 **Rozróżniaj trzy poziomy:**
 - **V — historycznie zweryfikowane**: lokalne dowody H1/H2/I1 z 01.12.2026, odczyt syntetycznego BP i ograniczona edycja jednego pinu. Nie oznacza bieżącego PASS PWG.
 - **S — statycznie potwierdzone**: nazwy, sygnatury i możliwości w lokalnym kodzie/skills 4.0.17. Runtime, licencja, rejestracja i integracja w konkretnym projekcie nie zostały potwierdzone.
 - **O — opcjonalne**: integracja/plugin, zależność silnika lub dodatkowy moduł; obecność pliku nie dowodzi dostępności podczas sesji.
 
-**Aktualny ATI nie jest ogólnym MCP dla agentów.** Udostępnia tylko ograniczony CLI, którego read wywołuje stały read_graph. Nie ma polecenia dowolnego Lua, Python, help, level, playtest ani profilu. Wszystkie przykłady S/O poniżej opisują API samego NeoStack na przyszłość, a nie działające polecenia ATI. Nie obchodzić launchera, nie otwierać portu, nie instalować nowego klienta, nie aktywować NeoStack w żywym PWG bez odrębnego dopuszczenia.
+**Aktualny ATI nie jest ogólnym MCP dla agentów.** Ograniczony CLI: read (stałe read_graph), inspect (asset-info, dependencies, referencers; offline PASS, runtime NOT_RUN) i dotychczasowe operacje workspace. Nie ma dowolnego Lua, Python, help, level, playtest ani profilu. Przykłady S/O opisują pełne API NeoStack, nie polecenia ATI, z wyjątkiem jawnie opisanych wrapperów read/inspect. Nie obchodzić launchera, nie otwierać portu, nie instalować nowego klienta i nie aktywować NeoStack w żywym PWG bez odrębnego dopuszczenia.
 
 ## 1. Indeks zadanie → narzędzie
 
 | Zadanie | Szukaj w sekcji | Dokładne funkcje | Dostęp teraz |
 |---|---|---|---|
-| Odczytać graf BP, połączenia i ukryte piny | [2](#2-ati--jedyna-dopuszczona-droga) / [3](#3-blueprint-i-grafy) | ATI read / read_graph | V fixture; PWG BLOCKED |
-| Znaleźć asset, klasę BP lub zależności | [4](#4-asset-registry-reflection-i-pliki) | find_assets, find_blueprints, get_dependencies, get_referencers | S; brak w CLI |
-| CDO, komponenty BP, RPC i RepNotify | [3](#3-blueprint-i-grafy) | open_asset, bp:get, bp:info, class_properties | S; brak w CLI |
+| Odczytać graf BP, połączenia i ukryte piny | [2](#2-ati--jedyna-dopuszczona-droga) / [3](#3-blueprint-i-grafy) | ATI read / read_graph | V fixture; PWG źródło FIXED, runtime NOT_RUN |
+| Znaleźć asset, klasę BP lub zależności | [4](#4-asset-registry-reflection-i-pliki) | find_assets, find_blueprints, get_dependencies, get_referencers | inspect dependencies/referencers: offline PASS; find_* S |
+| CDO, komponenty BP, RPC i RepNotify | [3](#3-blueprint-i-grafy) | open_asset, bp:get, bp:info, class_properties | inspect asset-info: offline PASS; pozostałe S |
 | Zmienić pin, węzeł, połączenie lub BP | [3](#3-blueprint-i-grafy) | set_pin, find_nodes, add_node, connect, compile, save | V tylko syntetyczny H2; PWG zapis zablokowany |
 | Odczytać aktory, komponenty, mapę, streaming | [5](#5-mapy-aktory-komponenty-i-teren) | open_level, list_actor_components, get_actor_properties, list_streaming_levels | S |
 | Sprawdzić collision, skeletal/physics asset, animacje | [6](#6-animacje-rig-i-grafika) | open_asset, info, help, list, read_graph | S/O |
@@ -34,7 +38,7 @@ Stan analizy: 2026-12-06. NeoStack 4.0.17 / ATI I1, Windows, UE 5.8.1 CL 5605734
 | Brak znanej funkcji | [9](#9-kombinacje-i-oszczedzanie-kontekstu) | help, asset:help, ue_tool (opcjonalne) | S/O |
 | C++/Git/build/pełne MP | [10](#10-kiedy-nie-uzywac-neostack) | terminal, ReMCP, native UE, harness | metoda podstawowa |
 
-Wszystkie wpisy S/O wymagają dostępnego, dozwolonego pełnego API; nie wywołuj ich przez obecny launcher. Przykładowe ścieżki /Game/Example/BP_Example, /Game/Maps/TargetMap i etykiety są placeholderami, nie stwierdzeniem istnienia assetów PWG.
+Wpisy S/O poza jawnie wymienionym inspect wymagają dostępnego, dozwolonego pełnego API; nie wywołuj ich przez obecny launcher. Przykładowe ścieżki /Game/Example/BP_Example, /Game/Maps/TargetMap i etykiety są placeholderami, nie stwierdzeniem istnienia assetów PWG.
 
 ## 2. ATI — jedyna dopuszczona droga
 
@@ -46,8 +50,9 @@ Dokument operacyjny: [ATI AgentQuickStart](https://github.com/SirRosa/AI-Tool-In
 |---|---|---|
 | check | python -u $f check | Sprawdza wersję silnika, BuildId, deskryptor i hash stage; nie uruchamia UE, ale czyta cały stage i bierze lock. Nie powtarzać rutynowo. |
 | stage | python -u $f stage | Przygotowanie stage; operacja utrzymaniowa, nie rutynowa ani zalecana wykonawcom. |
-| prepare | --owner ID --workspace NAME --source fixture albo pwg; dla pwg powtarzane --asset 'relative/file.uasset' | Kopia do własnego content-only workspace, max 32 pliki / 512 MiB, rozszerzenia uasset/uexp/ubulk; kopiuje także plugin. PWG źródło obecnie błędne. |
+| prepare | --owner ID --workspace NAME --source fixture albo pwg; dla pwg powtarzane --asset 'relative/file.uasset' | Kopia do własnego content-only workspace, max 32 pliki / 512 MiB, rozszerzenia uasset/uexp/ubulk; kopiuje także plugin. Źródło D:/PWG naprawione; marker wiąże source_root i hashe; stary/zmieniony zestaw odmówiony. |
 | read | --owner ID --workspace NAME --target /Game/Path --graph NAME [--max-output 1024] | Uruchamia własny izolowany editor i wykonuje dokładnie read_graph(path,graph,{include_hidden=true}); wymaga istniejącego .uasset i nazwy grafu. Output 256–65536 B, default 12000; większe wyniki w Runs/graph.json. |
+| inspect | --owner ID --workspace NAME --target /Game/Path --kind asset-info albo dependencies albo referencers [--max-output 1024] | Stałe read-only Lua; INSPECT_OK po zamknięciu i kontroli hashy; pełny wynik Runs/inspection.json. Tylko wybrane pakiety, referencje niepełnego Registry. Offline PASS, runtime NOT_RUN. |
 | edit | --owner, --workspace, --target, --graph, --node, --pin, --old, --new, --authorize | Fail-closed: wyłącznie określony BP_H1/H1Probe, dokładne GUIDy i wartość 17→23, niezależny oracle. Wszystkie zapisy PWG odmówione. Nie wykonywać jako zwykłej edycji. |
 | retire | --owner ID --workspace NAME | Przenosi własny workspace do Retired; nie usuwa danych. Tylko własny zakończony workspace. |
 
@@ -57,14 +62,16 @@ $f='D:\0 Sirro\ATI-H1-20261201\Deployment\ati_neostack.py'
 python -u $f read --owner ATI-D --workspace ready --target /Game/ATI/BP_H1 --graph H1Probe --max-output 1024
 ~~~
 
-Szablon dla realnego BP **dopiero po autoryzowanej naprawie PWG source**:
+Szablon dla realnego BP **po uzgodnieniu slotu UE/BUILD i zależności**:
 ~~~powershell
 python -u $f prepare --owner GP-XYZ --workspace bp-audit --source pwg --asset 'Example/BP_Example.uasset'
 python -u $f read --owner GP-XYZ --workspace bp-audit --target /Game/Example/BP_Example --graph EventGraph --max-output 1024
+python -u $f inspect --owner GP-XYZ --workspace bp-audit --target /Game/Example/BP_Example --kind asset-info --max-output 1024
+python -u $f inspect --owner GP-XYZ --workspace bp-audit --target /Game/Example/BP_Example --kind dependencies --max-output 1024
 ~~~
 Powtórz --asset tylko dla jawnie ustalonych zależności i sidecarów. Nie kopiuj pełnego projektu. Workspace nie zawiera automatycznie modułów natywnych PWG, konfiguracji produkcyjnej ani wymaganych pluginów. Nie używaj wyników z brakującymi klasami/zależnościami jako prawdy o PWG. Dla map .umap prepare nie jest właściwą ścieżką (filtr rozszerzeń, read wymaga .uasset).
 
-READ_OK + exit 0 + zachowane hashe Content = sukces odczytu w tym workspace. Sam komunikat, fragment JSON lub isError=false nie wystarcza. Zachowuj tylko istotne pola i ścieżkę dowodu. Lock aktywny, zły owner, konflikt portu, integralność, nieprawidłowy profil lub entitlement → odmowa; nie kasuj locka, nie zatrzymuj cudzej sesji. Owner jest identyfikatorem zakresu, nie ACL. Monitor sieci próbkuje TCP; nie jest formalną izolacją UDP/child/process/packet-level.
+READ_OK/INSPECT_OK + exit 0 + zachowane hashe Content i źródeł PWG = sukces odczytu w tym workspace. Sam komunikat, fragment JSON lub isError=false nie wystarcza. Zachowuj tylko istotne pola i ścieżkę dowodu. Lock aktywny, zły owner, konflikt portu, integralność, nieprawidłowy profil lub entitlement → odmowa; nie kasuj locka, nie zatrzymuj cudzej sesji. Owner jest identyfikatorem zakresu, nie ACL. Monitor sieci próbkuje TCP; nie jest formalną izolacją UDP/child/process/packet-level.
 
 ### Astra kontra ChatGPT
 
@@ -74,7 +81,7 @@ READ_OK + exit 0 + zachowane hashe Content = sukces odczytu w tym workspace. Sam
 | Dostęp do pliku | Deklarowany przez profil; nie wykonano próby Astry | Zweryfikowany odczyt launchera, stage i dowodów przez ReMCP w tej analizie |
 | CLI i ograniczenia | Te same, JEŚLI uruchamia identyczny plik/stage i ma dostęp | Te same; brak bezpośredniego NeoStack namespace w aktualnym katalogu narzędzi ChatGPT |
 | Pełne MCP / Lua | Producent opisuje Codex MCP, ale konkretna konfiguracja Astry i uprawnienia NIEPOTWIERDZONE | Brak potwierdzonego bezpośredniego MCP; ReMCP nie rozszerza autoryzacji ATI |
-| Runtime PWG | NOT_RUN; stale source path również dotyczy wspólnego launchera | NOT_RUN; stale source path potwierdzony |
+| Runtime PWG | NOT_RUN; poprawiony wspólny launcher, dostęp Astry niepotwierdzony | NOT_RUN; poprawiona ścieżka i izolowany odczyt pliku PASS offline |
 | Zasoby | Własny niezależny workspace zgodnie z profilem; wspólny host nadal wymaga koordynacji | UE/BUILD wyłącznie zgodnie z AGENTS; zwykły odczyt plików nie zajmuje UE |
 
 Wniosek: równoważność funkcji **ograniczonego CLI** wynika z jednego programu, lecz nie jest praktycznie potwierdzona dla Astry. Nie zakładaj równości pełnych rejestrów MCP. Nie uruchomiono Astry. Dla autoryzowanej przyszłej sesji pełnego MCP porównać w obu klientach wersję/stage, faktyczne tools/list, schema i mały read-only fixture; odnotować integracje, entitlement, wynik i różnice. Nie robić tego w każdym zadaniu.
@@ -92,7 +99,7 @@ Poniższe sygnatury są S poza historycznymi przypadkami V. Wzorcowy payload (ni
 |---|---|---|
 | read_graph(asset_path, graph_name?, opts?) | V fixture. return read_graph(p,"EventGraph",{include_hidden=true}); bez nazwy w pełnym API odkrywa grafy | Graf UE, nie dowód runtime; pin handles w obrębie sesji skryptu; hidden opcjonalne. Lepsze od ręcznego eksportera BP; ATI wymaga nazwy. |
 | open_asset(path), a:help(), a:info() | local a=assert(open_asset(p)); return a:info() — klasa i dane assetu | Typy zależne od klasy; nil przy braku; możliwe załadowanie zależności. Lepsze niż ręczne czytanie binarnego .uasset. |
-| bp:get(name), bp:get(component,property), bp:set(...) | return bp:get("SpringArm","TargetArmLength") — defaults/SCS, nie instancja PIE | CDO vs native defaults vs instancja; set zmienia asset. H1 CDO nie zostało udowodnione dopuszczonymi callami. |
+| bp:get(name), bp:get(component,property), bp:set(...) | return bp:get("SpringArm","TargetArmLength") — defaults/SCS, nie instancja PIE | CDO vs native defaults vs instancja; set zmienia asset. H1 CDO nie zostało udowodnione dopuszczonymi callami; inspect asset-info nie gwarantuje pełnego CDO. |
 | bp:add_variable(name,type,opts), bp:add_component(name,class,parent?) | bp:add_variable("Lane","int",{default=0}); bp:add_component("SceneRoot","SceneComponent") | Mutacja tylko izolowana/zgodna z architekturą; typ assetu pełną ścieżką. Nie zastępuje native C++ kontraktu. |
 | bp:add_function(name,{params,returns}), bp:add_custom_event(name,{params,...}), bp:add_event_dispatcher, bp:add_interface, bp:override_function, bp:add_timeline | bp:add_function("OnRep_CurrentLane"); bp:set_property("CurrentLane",{replicated=true}) | Replikacja deklarowana w assetcie nie dowodzi RPC ani autorytetu. Sprawdź sygnaturę konkretnej metody bp:help(); nie twórz dubli funkcji native. |
 | find_nodes(query,asset_path?,graph_name?,max_results?) | return find_nodes("Delay",p,"EventGraph",5) — kompatybilny spawner | Query pierwsze! Wynik fuzzy; limit 1–100, default 10. Weryfikuj klasę, sygnaturę i piny, nie bierz ślepo pierwszego. |
@@ -112,7 +119,7 @@ Przed użyciem pełnego API: help("ReadGraph"), help("FindNodes"), help("SetPin"
 |---|---|---|
 | find_assets(path,opts?) | return find_assets("/Game",{pattern="BP_*",limit=20}) — poszukiwanie assetów | max 5000; pattern/class/tag/recursive/offset; przy TRUNCATED stronicuj tylko potrzebny zakres. Registry szybszy niż skan binariów. |
 | find_blueprints(path,opts?) | return find_blueprints("/Game",{parent="Character",limit=10}) | max 500; ładuje BP; filtry pattern,parent,component,interface,query; koszt większy niż find_assets. |
-| get_dependencies(asset_path), get_referencers(asset_path) | return get_dependencies(p) — minimalny zestaw pakietów przed izolacją | V H1: zgodna suma zależności; brak rozdzielenia hard/soft w zweryfikowanym wyniku. Nie gwarantuje runtime dynamic loads/native modules. |
+| get_dependencies(asset_path), get_referencers(asset_path) | return get_dependencies(p) — minimalny zestaw pakietów przed izolacją | V H1: zgodna suma zależności; brak rozdzielenia hard/soft w zweryfikowanym wyniku. inspect dependencies/referencers: wrapper offline PASS, realny runtime NOT_RUN; wynik Registry tylko w przygotowanym podzbiorze. Nie gwarantuje runtime dynamic loads/native modules. |
 | asset_exists(asset_path), get_sub_paths(base_path,recursive?) | return asset_exists(p) | Registry nie potwierdza load/compile ani semantyki. |
 | create_asset(path,type,opts?), duplicate_asset(source_path,dest_name,dest_path?) | duplicate_asset(p,"BP_Probe","/Game/Tests") | Tworzenie/kopia może być dirty; jawny save, cold reload. World/Level duplicate odmowa na UE 5.8; użyj dedykowanej ścieżki mapy. |
 | rename_asset(asset_path,new_name,new_path?), delete_asset(asset_path) | Tylko po przydziale i sprawdzeniu referencji; np. rename_asset(p,"BP_Probe2") w fixture | Destrukcyjne, redirectory, pakiety zależne, ryzyko utraty assetów. Nie uruchamiać w PWG przez ATI. |
@@ -218,14 +225,14 @@ Nie zastępuje host+client w dwóch procesach; dla PWG właściwy jest istnieją
 
 ## 9. Kombinacje i oszczędzanie kontekstu
 
-1. **BP forensic:** najpierw sprawdź wersję i pełną ścieżkę; find_assets z małym limitem → get_dependencies → odczyt dokładnego grafu z include_hidden → odfiltruj konkretne GUIDy, raw pin names, types, link edges. Dzisiaj dostępny jest wyłącznie ograniczony read fixture; nie improwizuj pełnego API.
-2. **Asset audit:** find_assets → open_asset:info → class_properties/get → minimalny porównawczy odczyt. W przypadku brakujących klas natywnych przerwij i przejdź do właściwego native exportera.
+1. **BP forensic:** najpierw sprawdź wersję i pełną ścieżkę; find_assets z małym limitem → get_dependencies → odczyt dokładnego grafu z include_hidden → odfiltruj konkretne GUIDy, raw pin names, types, link edges. Dzisiaj poprawiony CLI read/inspect jest dostępny na hoście; runtime prawdziwego PWG NOT_RUN. Nie improwizuj pełnego API.
+2. **Asset audit:** find_assets → open_asset:info → class_properties/get → minimalny porównawczy odczyt. W ATI można użyć inspect asset-info/dependencies/referencers po odbiorze runtime. W przypadku brakujących klas natywnych przerwij i przejdź do właściwego native exportera.
 3. **Przyszła autoryzowana edycja:** read_graph → wybór dokładnego node/pin → find_nodes/add_node/connect lub set_pin → compile → save → cold reload → porównanie delta + niezależny oracle. Rollback i dowód nie mogą opierać się wyłącznie na wyniku narzędzia edytującego.
 4. **Map/rig/visual:** l:info → list_actor_components → właściwy asset:info → minimalny screenshot/PIE state. Nie skanuj całego świata. Nie uruchamiaj PIE dla statycznego pytania.
 5. **Test:** status/role → baseline → normal input → bounded wait → readback obu ról → log marker → stop/cleanup. Do badań czasu track/record w wąskim oknie. Jeśli potrzebne osobne procesy, native harness od początku.
 6. **Discovery:** po odrębnej autoryzacji pełnego MCP, execute_script z help("ReadGraph") (funkcja sama loguje wynik) lub a:help() na jednym typie assetu. help() bez argumentu zwraca spis domen. ue_tool("list") / ue_tool("describe",opts) i ue_toolsets tylko w UE 5.8 gdy zarejestrowane, a "call" wymaga toolset_name, tool_name i arguments oraz allow/block policy. Nie rób pełnego dump tools/list ani wszystkich skills w każdej turze.
 
-**Reguła kosztu:** jedna konkretna potrzeba → jedno celowane narzędzie → weryfikacja. Zgrupuj zależne od siebie operacje Lua w jednej sesji (handles są rejestrowane przez read_graph/add_node), lecz nie grupuj niezależnych niebezpiecznych mutacji. W Lua zwracaj kilka pól/liczby zamiast całych obiektów; w ATI --max-output 1024 i doczyt lokalnego graph.json. Nie zmieniaj launchera tylko dla wygody. Stronicuj wyniki; nie wklejaj logów i obrazów w całości. Zapisuj ścieżkę dowodu, wersję, mapę i rolę; nie duplikuj raportów. Po dwóch nieskutecznych próbach zmień podejście zamiast zwiększać skan.
+**Reguła kosztu:** jedna konkretna potrzeba → jedno celowane narzędzie → weryfikacja. Zgrupuj zależne od siebie operacje Lua w jednej sesji (handles są rejestrowane przez read_graph/add_node), lecz nie grupuj niezależnych niebezpiecznych mutacji. W Lua zwracaj kilka pól/liczby zamiast całych obiektów; w ATI --max-output 1024 i doczyt lokalnego graph.json albo inspection.json. Nie zmieniaj launchera tylko dla wygody. Stronicuj wyniki; nie wklejaj logów i obrazów w całości. Zapisuj ścieżkę dowodu, wersję, mapę i rolę; nie duplikuj raportów. Po dwóch nieskutecznych próbach zmień podejście zamiast zwiększać skan.
 
 ## 10. Kiedy nie uzywac NeoStack
 
@@ -243,7 +250,7 @@ Nie zastępuje host+client w dwóch procesach; dla PWG właściwy jest istnieją
 ## 11. Dowody i ograniczenia weryfikacji
 
 Lokalna baza: D:/0 Sirro/ATI-H1-20261201.
-- Deployment/ati_neostack.py — odczytano realne CLI, fixed read_graph, limity, warunek H2 edit, stagecheck i błędną stałą PWG.
+- Deployment/ati_neostack.py — odczytano realne CLI, fixed read_graph, limity, warunek H2 edit i stagecheck; poprawiono stałą PWG, dodano inspect i weryfikację aktualności źródła.
 - Deployment/Stage/4.0.17/NeoStackAI/Source/NeoStackAI/Private/Tools/NeoStackToolRegistry.cpp i ExecuteNeoStackLuaTool.cpp — core MCP i wymagany script; większość funkcji to Lua bindings.
 - Source/NeoStackAI/Private/Lua/Bindings/LuaBinding_*.cpp (w stage), Resources/Skills/neostack-*/SKILL.md, Resources/Integrations — źródło nazw/sygnatur i opcjonalnych domen. Lokalna dokumentacja z konkretnej wersji ma pierwszeństwo przed zmiennym web.
 - Pilot/Evidence/comparison.json: H1 event 3 nodes/8 pins, function 4 nodes/16 pins/3 hidden/3 edges, repeat_equal, mismatches=[]; zależności union_match, bez hard/soft; CDO NOT_EXPOSED_BY_ALLOWED_CALLS; negative explicit_failure mimo structured_isError=false.
@@ -252,4 +259,18 @@ Lokalna baza: D:/0 Sirro/ATI-H1-20261201.
 - AGENTS.md PWG: ASTRA / NeoStack — [aktualne zasady](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/blob/main/AGENTS.md). ATI: [AgentQuickStart](https://github.com/SirRosa/AI-Tool-Integration/blob/main/Docs/AgentQuickStart.md) (blob 93c1d6528d6a23ac08d9677a10d978635cdbdb3c).
 - Producent: [docs](https://docs.neostack.dev/), [MCP configuration](https://docs.neostack.dev/getting-started/configuration/), [compatibility](https://neostack.dev/compatibility), [changelog](https://docs.neostack.dev/changelog/). Deklaracje publiczne nie potwierdzają lokalnych entitlement ani rejestracji rozszerzeń.
 
-Zakres analizy: bez uruchomienia UE, build, Astry, live MCP, destrukcyjnych testów lub zmian D:/PWG. Nie powtarzano H1/H2/I1. Statyczna mapa istotnych funkcji oraz nawigacja do pozostałych domen, nie pełny katalog wszystkich metod każdego pluginu. Nie sprawdzono ponownie hashy całego stage (2444 pliki wg I1), bieżącego entitlement ani natywnej konfiguracji Astry. Nie deklaruj pełnego parytetu, produkcyjnej gotowości lub runtime PASS. Następny krok: autoryzowana korekta źródła ATI i jeden mały smoke read-only rzeczywistego BP po zapewnieniu jego zależności, nie kolejny szeroki audyt.
+Zakres analizy: bez uruchomienia UE, build, Astry, live MCP, destrukcyjnych testów lub zmian D:/PWG. Nie powtarzano H1/H2/I1. Statyczna mapa istotnych funkcji oraz nawigacja do pozostałych domen, nie pełny katalog wszystkich metod każdego pluginu. Nie sprawdzono ponownie hashy całego stage (2444 pliki wg I1; zweryfikowano metadane, BuildId i hash deskryptora), bieżącego entitlement ani natywnej konfiguracji Astry. Nie deklaruj pełnego parytetu, produkcyjnej gotowości lub runtime PASS.
+
+## 12. Korekta ATI — testy i dopuszczenie zapisu (2026-12-06)
+
+Dowody offline: D:/0 Sirro/Reports/NeoStack/verify_ati_config.py oraz ATI-configuration-offline.json. PID 18484 exit 0, 32/32: realny plik Blueprints/AnimNotifies/BP_AnimNotify_SimpleCameraShake.uasset (SHA256 2c7f81f77de8f15b2f42d8035ff1e2601c37e9f8c8e25e5742ea73d5ee6bf30c) odczytany, skopiowany do tymczasowej własnej izolacji i potwierdzony niezmieniony. Stary/brakujący source_root, błędny hash, traversal, nieprzydzielony asset, nieznane polecenie i próba edit rzeczywistego assetu odmówione. Testy odpowiedzi inspect są mockami, nie rzeczywistym MCP. AST wszystkich 23 istniejących krytycznych funkcji/klas bezpieczeństwa (m.in. lock, stagecheck, relfile, RPC, editor, Monitor, profile, H2 edit, oracle i retire) niezmieniony. Powiązanie source_root i kontrola hashy wybranych źródeł zapobiegają używaniu nieaktualnego snapshotu. Przy zmianie źródła przygotować nowy workspace; nie aktualizować ręcznie markerów.
+
+Pozostałe ustawienia: prawidłowy engine path i BuildId 55116800, zgodność deskryptora i wersji stage; nie zmieniano portów loopback, auth, egress, profilu, disabled plugins fixture, DDC, timeoutów ani zapisu/rollback. Ograniczenie do content-only, 32 plików / 512 MiB, brak .umap i runtime zależności nie są błędami ścieżki. Poszerzać tylko po sprawdzeniu konkretnej potrzeby i izolacji. Obecny read/inspect nie skanuje całego projektu. Nie przenosić konfiguracji fixture do produkcji.
+
+**Zapis PWG — warunki techniczne, nie dodatkowa zgoda konta.** Użytkownik zezwolił na konfigurację kontrolowanego odczytu i zapisu w przydzielonym zakresie. Nie istnieje bezpieczny przełącznik pozwalający włączyć całe execute_script z zachowaniem tych granic. Nie zmieniano ACL Windows, uprawnień ReMCP, auth MCP, licencji, kodu vendor, engine ani produkcyjnego PWG. Do obsługi rzeczywistej edycji:
+1. Zidentyfikować konkretny asset i operację przydzielonego zadania, exact preimage SHA, komplet sidecarów i zależności; uzgodnić slot UE/BUILD z aktualnym właścicielem.
+2. Przygotować minimalny izolowany workspace oraz niezależny native oracle dla tej klasy/operacji. Lokalny plugin BlueprintAnalyzer ma AnalyzeBlueprint i ExportToJSON, w tym literal values, graph names i node GUID, ale nie potwierdzono go jako pełnego oracle H2; brak dowodu kompletnego pin GUID i semantyki zmian. Nie traktować go jako gotowej bramki.
+3. Rozszerzyć tylko named, typed operation, z kontrolą unique target/node/pin, expected old/new, compile/save/cold reload, niezależnym exact semantic diff i kontrolą hashy wszystkich wybranych pakietów. Zweryfikować pozytywny i bezpieczny negatywny scenariusz na kopii; zachować preimage i candidate. Dopóki to nie działa, write pozostaje fail-closed.
+4. Promocja do D:/PWG wyłącznie w ramach rzeczywistego zadania integracyjnego z exact file allowlist, sprawdzeniem niezmienionego preimage, właściciela zasobu, backupem i rollbackiem. Nigdy nie wystawiać surowego execute_script do produkcji ani nie kopiować ustawień izolowanego fixture do PWG.
+
+Pełny runtime obecnej konfiguracji: wymaga uzgodnionej sesji UE. Najmniejsza próba: wybrany prosty BP z PWG i jego jawna zależność (BP_AnimNotify_SimpleCameraShake, CameraShake_Basic — zidentyfikowane w surowym pakiecie, nie są pełnym semantycznym wykazem), prepare -> inspect asset-info/dependencies -> read rzeczywistego grafu -> exit 0 + source/workspace hash unchanged. W razie missing native dependency oznaczyć BLOCKED, nie usuwać zależności, nie testować gameplay, nie modyfikować oryginału.
