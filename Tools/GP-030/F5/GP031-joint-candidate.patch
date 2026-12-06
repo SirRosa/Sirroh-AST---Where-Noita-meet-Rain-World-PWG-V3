@@ -1,0 +1,276 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h
+@@ -106,8 +106,9 @@
+     const RenderReceipt& render()const noexcept{return render_;}
+     const PhysicsReceipt& physics()const noexcept{return physics_;}
+     const TraversalReceipt& traversal()const noexcept{return traversal_;}
+-    // J1 only: explicit ephemeral sink, never a durability success claim.
+-    bool ephemeralNoSave()const noexcept{return true;}
++    // Preparation receipts only. Durability, when configured, is checked by the
++    // sole joint coordinator after token seal and immediately before CAS.
++    bool preparedForCAS()const noexcept{return true;}
+ };
+ class IFieldOwner;class IRenderOwner;
+ class FieldCommitToken {
+@@ -137,6 +138,7 @@
+ class IFieldOwner {
+ public:
+     virtual ~IFieldOwner()=default;
++    virtual Outcome stageRecovered(const BoundLease&,uint64_t,Origin,const FixtureLimits&){return {Code::Invalid,{}};}
+     virtual Outcome beginInitial(uint64_t domainEpoch,Origin,const FixtureLimits&)=0;
+     virtual Outcome submit(const Request&)=0;
+     virtual CandidateResult poll(RequestKey)=0;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+@@ -33,6 +33,8 @@
+     std::unique_ptr<j::IFieldOwner> field_;
+     std::unique_ptr<j::IRenderOwner> renderer_;
+     j::Root initial_;
++    field::a2::f5::ICommitGate* durability_=nullptr;
++    std::optional<j::ActivationId> replayExpected_;
+     j::FixtureLimits limits_;
+     const field::a2::ActiveSet activeSet_;
+     std::unique_ptr<JointBoundary> boundary_;
+@@ -60,10 +62,24 @@
+         if(!boundary_||!boundary_->committed()||c==j::Code::Poisoned){fail();return last_;}
+         return c;
+     }
++    bool stageNextReplay(){
++        if(!durability_||!durability_->replaying()||request_||replayExpected_)return false;
++        auto record=durability_->nextReplay();
++        if(!record||!record->bound||!record->bound->source)return false;
++        const auto& id=record->bound->id;
++        // A terrain-only bounded startup replay; never an attached rig, old
++        // dynamic player save or arbitrary history/late-join reconstruction.
++        // Fail closed on an excessive or differently mapped native timeline.
++        if(id.activationTick>3600||(clock_&&id.completedDomainTick<clock_->tick()))return false;
++        auto out=field_->stageRecovered(record->bound,id.content.request.domainEpoch,id.content.origin,limits_);
++        if(out.code!=j::Code::Pending)return false;
++        replayExpected_=id;request_=id.content.request;
++        deadline_=Time::now()+Timeout;last_=j::Code::Pending;return true;
++    }
+ public:
+     JointRuntime(std::unique_ptr<j::IFieldOwner> f,std::unique_ptr<j::IRenderOwner> r,j::Root initial,
+-                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy()):
+-        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
++                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
++        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),durability_(gate),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
+         if(!field_||!renderer_||!initial_||!verify_||initial_->tick()||initial_->transaction())
+             throw std::invalid_argument("joint runtime owner");
+     }
+@@ -82,6 +98,14 @@
+     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
+         if(failed_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;
+         try{
++            if(durability_&&durability_->replaying()){
++                if(!stageNextReplay()||replayExpected_->content.request.domainEpoch!=domainEpoch||
++                   replayExpected_->content.request.fieldEpoch!=fieldEpoch||replayExpected_->content.origin!=origin){
++                    fail();return false;
++                }
++                return true;
++            }
++            if(durability_&&!durability_->readyForAdmission()){fail();return false;}
+             auto out=field_->beginInitial(domainEpoch,origin,limits_);
+             if(out.code!=j::Code::Pending){fail();return false;}
+             request_=j::RequestKey{initial_->config().world,fieldEpoch,domainEpoch,0};
+@@ -99,6 +123,7 @@
+                 if(boundary_&&boundary_->activeForGameplay())waitingDisplay_=false;
+                 else if(Time::now()>=displayDeadline_){fail();return last_;}
+             }
++            if(!request_&&durability_&&durability_->replaying()&&!stageNextReplay()){fail();return last_;}
+             if(!request_)return present==j::Code::Pending||present==j::Code::NotReady?present:last_;
+             if(Time::now()>=deadline_)return reject(j::Code::Cancelled);
+             if(!content_){
+@@ -125,11 +150,12 @@
+     bool initialReady()const noexcept{return healthy()&&!boundary_&&renderReady_&&request_&&request_->id==0&&content_&&token_;}
+     bool attach(Coordinator& clock){
+         if(!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
+-        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
++        if(replayExpected_&&replayExpected_->nativeOutputFrame!=clock.nextNative()){fail();return false;}
++        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
+         catch(...){fail();return false;}
+     }
+-    std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_?boundary_->committed():nullptr;}
+-    bool interactive()const noexcept{return !pendingAttached_&&boundary_&&bool(boundary_->activeForGameplay());}
++    std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_&&(!durability_||durability_->readyForAdmission())?boundary_->committed():nullptr;}
++    bool interactive()const noexcept{return !pendingAttached_&&boundary_&&(!durability_||durability_->readyForAdmission())&&bool(boundary_->activeForGameplay());}
+     // Read-only versioned feature lookup; same gameplay gate as the boundary.
+     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
+         return healthy()&&boundary_?boundary_->support(feature,lease):std::nullopt;
+@@ -137,7 +163,7 @@
+     // J3 authority gate reads the actual already-owned native world; never
+     // accepts a second world supplied by a network caller.
+     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
+-    const World* authorityWorld()const noexcept{return healthy()&&boundary_?&boundary_->w:nullptr;}
++    const World* authorityWorld()const noexcept{return healthy()&&boundary_&&(!durability_||durability_->readyForAdmission())?&boundary_->w:nullptr;}
+     bool busy()const noexcept{return request_.has_value();}
+     // A membership boundary wins over an uncommitted terrain edit. No CAS
+     // rollback, no geometry revision fabrication. The original intent ledger
+@@ -221,13 +247,23 @@
+                 fail();return {j::Code::Poisoned};
+             }
+         }
+-        const bool candidate=renderReady_&&content_&&token_;
++        bool candidate=renderReady_&&content_&&token_;
++        const bool replay=durability_&&durability_->replaying();
++        if(replay){
++            if(!replayExpected_||attachedProfile_||pendingAttached_||clock_->structuralOccupied()||
++               clock_->tick()>replayExpected_->completedDomainTick){fail();return {j::Code::Poisoned};}
++            if(clock_->tick()<replayExpected_->completedDomainTick)candidate=false;
++            else if(!candidate||native!=replayExpected_->nativeOutputFrame){fail();return {j::Code::Poisoned};}
++            clock_->inbox.erase(native); // no old or current player inputs during replay
++        }
+         std::optional<JointBoundary::AnchorLoss> loss;
+         if(anchorLossPending_&&candidate&&attachedProfile_&&!detached_)
+             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
+                 attachedProfile_->surface,attachedProfile_->group};
+         auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
++        if(replay&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
+         if(result.committed){
++            replayExpected_.reset();
+             if(loss)detached_=true;
+             anchorLossPending_=false;
+             token_.reset();content_.reset();request_.reset();renderReady_=false;
+@@ -252,6 +288,7 @@
+                 fail();return {j::Code::Poisoned};
+             }
+         }
++        if(durability_&&!durability_->readyForAdmission())result.interactive=false;
+         last_=result.code;
+         if(!result.stepped||!boundary_->healthy()){fail();result.code=j::Code::Poisoned;}
+         return result;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h
+@@ -262,7 +262,7 @@
+         const auto& c=*b->source;
+         const bool evidence=r.evidence==j1::RenderEvidence::ResourcesReady||
+             (portableMock_&&r.evidence==j1::RenderEvidence::PortableMock);
+-        return ready.ephemeralNoSave()&&ready.bound()==b&&r.bound==b&&ph.bound==b&&t.bound==b&&
++        return ready.preparedForCAS()&&ready.bound()==b&&r.bound==b&&ph.bound==b&&t.bound==b&&
+             r.permitSerial==p.serial()&&ph.permitSerial==p.serial()&&t.permitSerial==p.serial()&&
+             evidence&&r.resourceGeneration&&r.ownerCount==c.owners.size()&&
+             ph.worldEpoch==domainEpoch_&&ph.topologyRevision&&ph.colliderCount==c.totalRuns&&
+@@ -306,6 +306,65 @@
+     }
+     // Diagnostic immutable root; gameplay must use D4's coherent active bundle.
+     j1::Root diagnosticRoot()const noexcept{return field_->read();}
++    // Trusted cold-start replay only. The caller must supply a record decoded
++    // by the exclusive F5 owner against this exact current root, before admission.
++    // Reconstruct via the existing worker/store; no second mutable authority.
++    j1::Outcome stageRecovered(const j1::BoundLease& expected,uint64_t epoch,
++                               j1::Origin origin,const j1::FixtureLimits& limits)override{
++        if(!onOwner()||poisoned_||pending_||!expected||!expected->source||!expected->finalRoot)
++            return {Code::NotReady,{}};
++        const auto base=field_->read();const auto& a=expected->id;const auto& c=a.content;
++        if(!epoch||!activeSet_.accepts(origin)||limits.maxOwners!=activeSet_.owners().size()||
++           limits.maxResidentChunks!=activeSet_.resident().size()||!limits.maxRuns||
++           limits.maxRuns>activeSet_.maxRuns()||limits.maxCells<activeSet_.cells()||
++           limits.maxPendingRequests!=1||c.origin!=origin||c.request.world!=base->config().world||
++           c.request.fieldEpoch!=fieldEpoch_||c.request.domainEpoch!=epoch||
++           expected->source->base!=base||expected->source->id!=c||
++           c.baseTx!=base->transaction()||c.baseTx==UINT64_MAX||c.nextTx!=c.baseTx+1||
++           expected->finalRoot->transaction()!=c.nextTx||expected->finalRoot->tick()!=a.activationTick||
++           a.completedDomainTick==UINT64_MAX||a.activationTick!=a.completedDomainTick+1||
++           a.activationTick<=base->tick()||a.nativeOutputFrame<0||c.job<=generation_)
++            return {Code::Invalid,{}};
++        if(active_){
++            if(domainEpoch_!=epoch||origin_!=origin||active_->finalRoot!=base||
++               !c.request.id||c.request.id<=highWater_||c.geometryRevision!=active_->id.content.geometryRevision+1)
++                return {Code::Conflict,{}};
++        }else if(c.baseTx||c.request.id||c.geometryRevision!=1||a.activationTick!=1||
++                 (domainEpoch_&&domainEpoch_!=epoch))return {Code::Conflict,{}};
++        try{
++            j1::Request req;req.key=c.request;req.baseTransaction=c.baseTx;
++            req.intentTick=a.completedDomainTick; // historical intent not a new authenticated player action
++            if(c.baseTx){
++                const auto side=activeSet_.side();
++                for(auto key:activeSet_.owners()){
++                    const auto& old=*base->chunks().at(key);
++                    const auto& next=*expected->finalRoot->chunks().at(key);
++                    for(uint16_t z=0;z<side;++z)for(uint16_t x=0;x<side;++x){
++                        auto from=old.at(x,z),to=next.at(x,z);
++                        if(from==to)continue;
++                        auto m=base->registry().find(from);
++                        if(!m||!m->solid||to||req.cells.size()>=MaxRequestCells)return {Code::Invalid,{}};
++                        req.cells.push_back({{key,x,z},old.stamp(),from});
++                    }
++                }
++                if(req.cells.empty())return {Code::Invalid,{}};
++            }
++            auto capture=field_->store_->captureForPreparation(base);
++            auto available=availableContent();
++            if(!capture||available<=ScratchReserve)return {Code::Backpressure,{}};
++            auto output=work(*capture,req,origin,c.job,c.geometryRevision,available-ScratchReserve,limits,activeSet_);
++            if(output.code!=Code::Ok||!output.content||output.content->id!=c)
++                return {Code::Conflict,{}};
++            Pending next;next.request=req;next.generation=c.job;
++            next.deadline=Clock::now()+timeout_;
++            next.mailbox=std::make_shared<Mailbox>();
++            next.mailbox->output=std::move(output);next.mailbox->done.store(true,std::memory_order_release);
++            domainEpoch_=epoch;origin_=origin;limits_=limits;generation_=c.job;
++            highestSeen_=c.request.id;lastRequest_.reset();
++            pending_.emplace(std::move(next));
++            return {Code::Pending,{}};
++        }catch(...){poisoned_=true;return {Code::Poisoned,{}};}
++    }
+     j1::Outcome beginInitial(uint64_t domainEpoch,j1::Origin origin,const j1::FixtureLimits& limits)override{
+         if(!onOwner()||poisoned_)return {Code::Poisoned,{}};
+         if(!domainEpoch||!activeSet_.accepts(origin)||limits.maxOwners!=activeSet_.owners().size()||
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
+@@ -5,6 +5,7 @@
+ #include "JointViewportWitness32.h"
+ #include "Integration/GP020GP030J1.h"
+ #include "WorldField/ActiveSetA.h"
++#include "WorldField/Persistence/F5CommitHooks.h"
+ #include "../GP020Wire/TopologyWire32.h"
+ 
+ namespace d32::terrain::j3 { template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease> class ReplicaDomain; }
+@@ -40,6 +41,7 @@
+     std::shared_ptr<const ActiveBundle> active_;
+     j::FixtureLimits limits;
+     const field::a2::ActiveSet activeSet;
++    field::a2::f5::ICommitGate* durability=nullptr;
+     uint64_t serial=0;
+     bool closed=false,staging=false;
+     // Private capability: only the current JointRuntime may construct this
+@@ -247,8 +249,9 @@
+         auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),++serial);
+         std::unique_ptr<j::FieldCommitToken> token;
+         staging=true;
+-        bool mutated=false,committed=false;
++        bool mutated=false,committed=false,durableArmed=false;
+         auto reject=[&](j::Code why)noexcept{
++            if(durableArmed){durability->abandoned();why=j::Code::Poisoned;}
+             if(committed){poison();why=j::Code::Poisoned;}
+             else{
+                 if(mutated&&!restore(*before))why=j::Code::Poisoned;
+@@ -299,6 +302,11 @@
+             token=std::move(sealed.token);
+             if(sealed.code!=j::Code::Ok)return reject(sealed.code);
+             if(!token||token->owner()!=&fieldOwner||token->bound()!=b||token->permitSerial()!=permit.serial())return reject(j::Code::Invalid);
++            if(durability){
++                const auto durable=durability->before(permit,b);
++                if(durable!=j::Code::Ok)return reject(durable);
++                durableArmed=true;
++            }
+             const auto code=fieldOwner.commit(permit,*token);
+             if(code!=j::Code::Ok)return reject(code);
+             committed=didCommit=true; // No field or native rollback past the CAS.
+@@ -314,12 +322,14 @@
+             }
+             active_.swap(publish);viewportReceipt_.reset();events.swap(out);
+             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
++            if(durability&&!durability->published(b,b->finalRoot))return reject(j::Code::Poisoned);
++            durableArmed=false;
+             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
+         }catch(...){return reject(j::Code::Invalid);}
+     }
+ public:
+-    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy()):
+-        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)){
++    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
++        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)),durability(gate){
+         if(!initial||initial->transaction()!=0||initial->tick()!=0||w.frame!=0||!ready()||
+            !activeSet.accepts(initial->config())||!limits.maxRuns||limits.maxRuns>activeSet.maxRuns()||limits.maxOwners!=activeSet.owners().size()||limits.maxResidentChunks!=activeSet.resident().size()||limits.maxCells<activeSet.cells()||limits.maxCells>std::max(size_t(512*1024),activeSet.cells())||
+            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
