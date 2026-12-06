@@ -1,0 +1,29 @@
+{
+  "archived": {
+    "Source/NeoStackAI/Private/ACPClient.cpp": "556c4d77948e71ab53d40172e7f69d8f391a74d3d9d76ba3fdc412cb226ad93e",
+    "Source/NeoStackAI/Private/Providers/ElevenLabsProvider.cpp": "9f6a562940caa9013c74d7557bad5f8f1548d7f3b8536ace93429d7305162d14",
+    "Source/NeoStackAI/Private/Providers/GenerativeProviderBase.cpp": "88046bd771cbdfbc4564c9450b89bef0392b03dd44a769a6da3fae20fcb77703",
+    "Source/NeoStackAI/Private/Providers/GenerativeProviderRegistry.cpp": "cfea31e927c52053625de00f77361e2085ece7380e033cc91d754f0a432f14a1",
+    "Source/NeoStackAI/Private/Providers/MeshyProvider.cpp": "4b98c11124a3fcfa4e58096f1ba971a88b433cdb4293f242ee3039449e91b1c0",
+    "Source/NeoStackAI/Private/Providers/OpenAIImageProvider.cpp": "cf116697f0cc815751f39c272b3ec2a381cfbe5b9597c0d9192ec2004fe9ab40",
+    "Source/NeoStackAI/Private/Providers/OpenRouterImageProvider.cpp": "b2eef62eb5997dab5073bd158710702054bb3a7c91fef15a7733b1b674b7fa3c",
+    "Source/NeoStackAI/Private/Providers/TripoProvider.cpp": "19468392e19de3394879f1bb28d8ac0358be4fa8240ca7f6a4864da0753229e4",
+    "Source/NeoStackAI/Private/RelayClient.cpp": "0351e76d7936f25177b14e157096e7c785fa522c45a919800cd11efd591a460e",
+    "Source/NeoStackAI/Private/Tools/ExecutePythonTool.cpp": "ebaf376f5807385567cdfcf05a178dfba3cd56bc36defc7d4471c537f998617f",
+    "Source/NeoStackAI/Private/WebUIBridge.cpp": "5068f8ba9169e245aec6f8925c1c2120ee34c406e1f3307aead6134f34c103a5",
+    "Source/NeoStackAI/Private/Widgets/SACPAttachmentDropTarget.cpp": "c2537d523e3710ef38b66c5b2be82b01962149d92474c02abdc06637aa458f15",
+    "Source/NeoStackAI/Public/ACPClient.h": "3103c97d037ac552be7eeb86f57525cb839fc55260323804a4ad159b633cd6b4",
+    "Source/NeoStackAI/Public/Providers/GenerativeProvider.h": "dd13cd9a4d95219bec2a6733e66496ec69fc9fb0d84d333588eb4cc1d2636706",
+    "Source/NeoStackAI/Public/Providers/GenerativeProviderRegistry.h": "465640e1c503944c1e63395328f4a27fe9d0c82b140092e9100301762ab831a6",
+    "Source/NeoStackAI/Public/RelayClient.h": "d50896855322c33047c7998f0d601edea5036e910a7712ce7fbb9dd347010502",
+    "Source/NeoStackAI/Public/Tools/ExecutePythonTool.h": "9ada61a6aefc04ddf8819888d0a7e16b7bced4ba964e63960c7a2102620a8a7c",
+    "Source/NeoStackAI/Public/WebUIBridge.h": "a4bc355683065407a42ea4ab6f865325ad20042eecf1fdf783e619986290eea6",
+    "Source/NeoStackAI/Public/Widgets/SACPAttachmentDropTarget.h": "6162d26bf82bf49eb54bc210b6184eb8c93cab63f0b48f0601b4f0efbdbd60f9"
+  },
+  "descriptor_sha256": "dda0d6024e04ec6443ccd40ae0e88c6fa9f07c8cd97b3b49818d8b2b17321c56",
+  "protected_files": 509,
+  "source_post": 2010,
+  "source_pre": 2029,
+  "state": "QUARANTINED",
+  "utc": "2026-12-06T17:46:25.537372+00:00"
+}
