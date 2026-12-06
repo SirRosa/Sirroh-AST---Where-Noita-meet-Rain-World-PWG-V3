@@ -1,0 +1,42 @@
+{
+  "work/gp-031-b-durability": {
+    "head": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+    "paths": [
+      "A\tDocs/Stages/GP-030/Tasks/GP-031-B/F5-Handoff.md",
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Persistence/F5NativeAdapterUE.cpp",
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Persistence/F5NativeAdapterUE.h",
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5DurableOwner.h",
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h",
+      "A\tTools/GP-030/F5/GP031-build.cmd",
+      "A\tTools/GP-030/F5/GP031-dependencies.json",
+      "A\tTools/GP-030/F5/GP031-extra-result.json",
+      "A\tTools/GP-030/F5/GP031-extra.py",
+      "A\tTools/GP-030/F5/GP031-prepare.py",
+      "A\tTools/GP-030/F5/GP031-result.json",
+      "A\tTools/GP-030/F5/GP031-run.py",
+      "A\tTools/GP-030/F5/Tests.cpp"
+    ]
+  },
+  "work/gp-031-c-support": {
+    "head": "a7e9e4d3af27d467afbe65848e91191d97be754c",
+    "paths": [
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Traversal/NativeStandingSupport32.h",
+      "A\tTools/GP-030/Traversal/GP031C-Handoff.md",
+      "A\tTools/GP-030/Traversal/StandingSupportFixtureTests.cpp",
+      "A\tTools/GP-030/Traversal/StandingSupportTests.cpp"
+    ]
+  },
+  "work/gp-031-v-visual": {
+    "head": "546ba4c5f043f6956953e68ae063b8c385b35633",
+    "paths": [
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/BackdropUE.h",
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/CharacterRimUE.h",
+      "A\tPlugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/FieldStyle.h",
+      "A\tTools/GP-030/Visual/FieldStyleTest.cpp",
+      "A\tTools/GP-030/Visual/create_material_ue.py",
+      "A\tTools/GP-030/Visual/create_rim_ue.py",
+      "A\tTools/GP-030/Visual/ppm_to_png.py",
+      "A\tTools/GP-030/Visual/run-portable.cmd"
+    ]
+  }
+}
