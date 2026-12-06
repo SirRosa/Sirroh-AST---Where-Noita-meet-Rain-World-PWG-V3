@@ -1,0 +1,29 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+index 1766873..5219897 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+@@ -283,6 +283,11 @@ public:
+         return p&&wire::encode(*p)?p:std::nullopt;
+     }
+ private:
++    // BoundView, source, root, chunks and contours are immutable leases.
++    // Re-derive canonical bytes and geometry only on a new committed lease.
++    // A fresh live receipt and all descriptor/geometry/wire checks below
++    // are still required for every recipient and every native tick.
++    mutable std::shared_ptr<const j3::GeometryClosure> verifiedGeometry_;
+     std::optional<wire::Packet> checkedAttached(topology::Registry registry,uint64_t player,
+           const j3::AttachedAdmission& admitted,const j3::Roster& roster)const{
+         const auto active=bundle();
+@@ -290,7 +295,11 @@ private:
+         auto p=captureRaw(std::move(registry),player);
+         if(!p)return {};
+         p->assembly=detached_?wire::AssemblyBinding{admitted.binding.generation,{}}:admitted.binding;
+-        const auto geometry=j3::GeometryClosure::deriveVerified(active->bound);
++        if(!verifiedGeometry_||verifiedGeometry_->bound()!=active->bound){
++            verifiedGeometry_.reset();
++            verifiedGeometry_=j3::GeometryClosure::deriveVerified(active->bound);
++        }
++        const auto& geometry=verifiedGeometry_;
+         if(!geometry||!admitted.descriptor(*p,roster,player)||!admitted.geometry(*p,*geometry)||
+            !wire::encode(*p,wire::Profile::Attached))return {};
+         return p;
