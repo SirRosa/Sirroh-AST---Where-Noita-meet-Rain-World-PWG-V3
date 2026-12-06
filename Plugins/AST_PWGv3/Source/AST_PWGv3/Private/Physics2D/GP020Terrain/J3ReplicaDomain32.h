@@ -349,6 +349,9 @@ public:
         return !busy()&&healthy()&&npAuthorized()&&active_->restoreLocal(frame,stamp,roster,installed());
     }
     ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()&&npAuthorized()?active_->ground(key,roster,installed()):ContactView{};}
+    bool supportBinding(Key key,const Roster& roster){
+        return interactive()&&!busy()&&healthy()&&active_->supportBinding(key,roster,installed());
+    }
 };
 using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;
 } // namespace d32::terrain::j3

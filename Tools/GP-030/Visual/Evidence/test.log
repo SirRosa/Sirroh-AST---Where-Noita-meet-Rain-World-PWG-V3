@@ -1,0 +1,8 @@
+profile=128/10 four_owner_style_ms=6.1785 bytes=262144 PASS
+halo_only_neighbor_rgb_delta=10 PASS
+profile=128/10 owners=4 resident=16 removed=231 alpha_delta=231 rim_rgb_delta=142 draw_validation_ms=24.1286 PASS
+profile=256/5 four_owner_style_ms=24.6319 bytes=1048576 PASS
+halo_only_neighbor_rgb_delta=33 PASS
+profile=256/5 owners=4 resident=16 removed=914 alpha_delta=914 rim_rgb_delta=538 draw_validation_ms=95.6505 PASS
+matched_occupancy=PASS mean_abs_RGB=0.678338 PASS
+GP031V portable field-derived art PASS

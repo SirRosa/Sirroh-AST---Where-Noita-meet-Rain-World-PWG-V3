@@ -342,6 +342,7 @@ public:
         return Interactive()&&Domain->restore(Frame,Stamp,Roster);
     }
     d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+    bool SupportBinding(d32::Key Key,const C::Roster& Roster){return Interactive()&&Domain->supportBinding(Key,Roster);}
     J::BoundLease Bound()const noexcept{return Domain->committedBound();}
 };
 } // namespace PWGv3J3UE

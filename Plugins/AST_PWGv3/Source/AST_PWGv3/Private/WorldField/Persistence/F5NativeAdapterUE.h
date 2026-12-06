@@ -1,0 +1,96 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "Engine/World.h"
+#include "Misc/Paths.h"
+#include "WorldField/Persistence/F5DurableOwner.h"
+
+namespace pwg::field::a2::f5 {
+// Test-only isolated native adapter, not an RPC endpoint. The actual
+// authoritative GameMode and its existing CommitPermit must call this.
+// No save path is accepted from a player, packet, or client command.
+class FNativeTerrainDurability final {
+    TWeakObjectPtr<AGameModeBase> Owner;
+    DurableOwner Durable;
+    static bool IsHost(const AGameModeBase& gm) noexcept {
+        if(!IsInGameThread()||!gm.HasAuthority())return false;
+        const auto* world=gm.GetWorld();
+        return world&&world->GetAuthGameMode()==&gm&&world->GetNetMode()==NM_ListenServer;
+    }
+    bool Host()const noexcept {
+        if(!IsInGameThread())return false;
+        const auto* gm=Owner.Get();
+        return gm&&IsHost(*gm);
+    }
+    static bool Physical(const fs::path& p) {
+#if PLATFORM_WINDOWS
+        if(::GetDriveTypeW(p.root_path().c_str())!=DRIVE_FIXED)return false;
+        const auto attr=::GetFileAttributesW(p.c_str());
+        if(attr==INVALID_FILE_ATTRIBUTES){
+            const auto err=::GetLastError();
+            return err==ERROR_FILE_NOT_FOUND||err==ERROR_PATH_NOT_FOUND;
+        }
+        return !(attr&FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+        // Native path policy must be explicitly implemented for another platform.
+        (void)p;return false;
+#endif
+    }
+    static bool IsSeparate(const fs::path& p,const fs::path& protectedRoot) {
+        std::error_code ec;
+        if(!fs::is_directory(protectedRoot,ec)||ec)return false;
+        for(auto q=p;;q=q.parent_path()){
+            const bool same=fs::equivalent(q,protectedRoot,ec);
+            if(ec||same)return false;
+            if(q==q.parent_path())break;
+        }
+        return true;
+    }
+    FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor):
+        Owner(&gm),Durable(std::move(dir),Physical,std::move(identity),std::move(anchor),true){}
+public:
+    FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
+    FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
+    static std::unique_ptr<FNativeTerrainDurability> Open(AGameModeBase& gm,bool explicitlyEnabled,
+            const fs::path& isolatedRoot,W::Identity identity,J::Root anchor){
+        if(!explicitlyEnabled||!IsHost(gm)||!anchor||!identity.valid()||
+           isolatedRoot.filename()!=fs::path("F5-Isolated"))return {};
+        try {
+            const auto dir=isolatedRoot/"TerrainJournal";
+            std::error_code ec;
+            if(!P::SafePhysical(dir,Physical)||!fs::is_directory(dir,ec)||ec)return {};
+            // The tester provisions the directory OUTSIDE the project and actual Saved.
+            // No creation in or fallback to an existing real user-save namespace.
+            const FString project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+            const FString saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+            if(!IsSeparate(dir,fs::path(*project))||!IsSeparate(dir,fs::path(*saved)))return {};
+            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor)));
+        } catch (...) { return {}; }
+    }
+    Recovery Inspect(const Receipt* witness=nullptr)const{
+        if(!Host())return {Status::Denied};
+        return Durable.inspect(P::Access::ServerInternal,witness);
+    }
+    Status StartNew(const J::Root& actualAnchor){
+        return Host()?Durable.startNew(P::Access::ServerInternal,actualAnchor):Status::Denied;
+    }
+    Status RepairEmpty(const J::Root& actualAnchor){
+        return Host()?Durable.repairEmpty(P::Access::ServerInternal,actualAnchor):Status::Denied;
+    }
+    Status Repair(const Receipt& witness){
+        return Host()?Durable.repair(P::Access::ServerInternal,witness):Status::Denied;
+    }
+    Status ConfirmRecovered(const Receipt& witness,const J::Root& actualRoot){
+        return Host()?Durable.confirmRecovered(P::Access::ServerInternal,witness,actualRoot):Status::Denied;
+    }
+    Status PersistBeforeCAS(const J::CommitPermit& permit,const J::BoundLease& bound,Receipt& receipt){
+        receipt={};
+        return Host()?Durable.persist(P::Access::ServerInternal,permit,bound,receipt):Status::Denied;
+    }
+    Status ObservePublished(const J::BoundLease& actual,const J::Root& actualRoot,const Receipt& receipt){
+        return Host()?Durable.observePublished(P::Access::ServerInternal,actual,actualRoot,receipt):Status::Denied;
+    }
+    void PoisonAfterDurableFailure()noexcept{if(Host())Durable.poison();}
+    bool NeedsColdRecovery()const noexcept{return !Host()||Durable.needsColdRecovery();}
+};
+} // namespace pwg::field::a2::f5

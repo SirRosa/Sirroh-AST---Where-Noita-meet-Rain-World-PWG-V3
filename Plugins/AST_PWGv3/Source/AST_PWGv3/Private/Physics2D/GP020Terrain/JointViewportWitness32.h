@@ -29,32 +29,35 @@ inline bool valid(const Plan& p){
 // Fixed two-owner J2 layout. Derive expected material/air from exact root,
 // not from renderer state. Both removal groups must agree; partial cut refuses.
 inline std::optional<Layout> layout(const j::BoundLease& b,uint16_t bottom,uint16_t thickness,uint16_t half){
-    if(!b||!b->finalRoot||!b->source||!bottom||!thickness||bottom+thickness>=128||half<6||half>122)return {};
-    const auto& cfg=b->finalRoot->config();
-    if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1||
+    if(!b||!b->finalRoot||!b->source||!bottom||!thickness)return {};
+    const auto& cfg=b->finalRoot->config();const auto side=cfg.side;
+    if(!cfg.valid()||cfg.cellCmDenominator!=1||
+       !((side==128&&cfg.cellCmNumerator==10)||(side==256&&cfg.cellCmNumerator==5))||
        b->id.content.origin.chunk.x||b->id.content.origin.chunk.z)return {};
+    const auto cm=cfg.cellCmNumerator;
+    if(uint32_t(bottom)+thickness>=side||uint32_t(half)*cm<60||uint32_t(half)*cm>1220)return {};
     Layout l;auto root=b->finalRoot;auto left=root->chunks().find({-1,0}),right=root->chunks().find({0,0});
     if(left==root->chunks().end()||right==root->chunks().end())return {};
     const uint16_t z=uint16_t(bottom+thickness/2);
     auto at=[&](bool r,uint16_t x,uint16_t y){return (r?right:left)->second->at(x,y);};
-    auto p=[&](bool r,uint16_t x,uint16_t y){return WorldPoint{(double(x)+(r?0.:-128.)+.5)*10.,(double(y)+.5)*10.};};
-    const auto nearMaterial=at(false,uint16_t(128-half/2),z);
+    auto p=[&](bool r,uint16_t x,uint16_t y){return WorldPoint{(double(x)+(r?0.:-double(side))+.5)*cm,(double(y)+.5)*cm};};
+    const auto nearMaterial=at(false,uint16_t(side-half/2),z);
     if(nearMaterial!=0&&nearMaterial!=7)return {};
     l.removed=nearMaterial==0;
     for(uint16_t i=0;i<3;++i){
-        const uint16_t li=uint16_t((uint32_t(128-half)*(i+1))/4);
-        const uint16_t ri=uint16_t(half+(uint32_t(128-half)*(i+1))/4);
-        const uint16_t a=uint16_t(128-half+(uint32_t(half)*(i+1))/4);
+        const uint16_t li=uint16_t((uint32_t(side-half)*(i+1))/4);
+        const uint16_t ri=uint16_t(half+(uint32_t(side-half)*(i+1))/4);
+        const uint16_t a=uint16_t(side-half+(uint32_t(half)*(i+1))/4);
         const uint16_t c=uint16_t((uint32_t(half)*(i+1))/4);
         if(at(false,li,z)!=7||at(true,ri,z)!=42||at(false,a,z)!=(l.removed?0:7)||at(true,c,z)!=(l.removed?0:42))return {};
         // Air witnesses above the floor; far from the pawn-facing seam.
         const bool rightAir=i==2;const uint16_t airX=rightAir?ri:li;
-        const uint16_t airZ=uint16_t(bottom+thickness+(127-bottom-thickness)/2);
+        const uint16_t airZ=uint16_t(bottom+thickness+(side-1-bottom-thickness)/2);
         if(at(rightAir,airX,airZ)!=0)return {};
         l.points[i]=p(false,li,z);l.points[3+i]=p(true,ri,z);
         l.points[6+i]=p(false,a,z);l.points[9+i]=p(true,c,z);l.points[12+i]=p(rightAir,airX,airZ);
     }
-    if(b->id.content.nextTx==2&&!l.removed&&at(false,63,60)==0&&at(false,64,60)==0&&
+    if(side==128&&b->id.content.nextTx==2&&!l.removed&&at(false,63,60)==0&&at(false,64,60)==0&&
        at(false,59,60)==7&&at(false,68,60)==7&&at(true,64,60)==42){
         l.anchorLost=true;
         l.points[6]=p(false,59,60);l.points[7]={-640.,605.};l.points[8]=p(false,68,60);

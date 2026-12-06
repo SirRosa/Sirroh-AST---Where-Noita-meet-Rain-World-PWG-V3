@@ -535,5 +535,9 @@ public:
         return true;
     }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
+    // Existing local solver binding, available only behind the exact local field/roster gate.
+    bool supportBinding(Key k,const Roster& roster,const InstalledField& installed){
+        return checkLocal(roster,installed)&&world_->binding(k);
+    }
 };
 } // namespace d32::terrain::j3

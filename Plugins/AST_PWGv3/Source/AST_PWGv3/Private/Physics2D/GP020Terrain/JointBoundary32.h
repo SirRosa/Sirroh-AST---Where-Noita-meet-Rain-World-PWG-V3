@@ -151,7 +151,7 @@ class JointBoundary final {
                !id.request.id||id.job<=old.job||id.geometryRevision!=old.geometryRevision+1||!(id.origin==old.origin))return false;
         }else if(id.request.id||id.geometryRevision!=1||w.frame!=0)return false;
         if(!activeSet.acceptsRoot(*next,id.request.fieldEpoch)||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
-           !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next))return false;
+           !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next,limits.maxCells))return false;
         size_t ownerIndex=0,cellCount=0,residentCells=0;
         std::map<field::MaterialId,uint64_t> removed;
         for(auto& [key,chunk]:next->chunks()){

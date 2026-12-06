@@ -1,0 +1,275 @@
+{
+  "parent": "af20c49b1f5d2a719dfd12a9dd79601d5e6489ca",
+  "status": "PORTABLE_PASS_CANDIDATE_NOT_DEPLOYED",
+  "donors": {
+    "B": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+    "C": "a7e9e4d3af27d467afbe65848e91191d97be754c",
+    "V": "7169562f82ebefad67d044cfcbe780f552fed85a"
+  },
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/TerrainBoundary32.h",
+      "before_sha256": "e54f954a422a5bac2f208b4cf9e9061592c6464c9af79e4acdfa590189ad8b5c",
+      "after_sha256": "a573922cbfdcbdc4190661af59ed3581d09623aeb63ae561cf8bff1e914f6dac",
+      "before_blob": "8ad2d82219419bd63680b3dd273863bccf917441",
+      "after_blob": "64052ef0407e7898de3c7733eb9a2f874b93f0b7",
+      "production_sha256": "e54f954a422a5bac2f208b4cf9e9061592c6464c9af79e4acdfa590189ad8b5c"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "before_sha256": "0a801f9b27fa09c238ef25824ddbd1cfd66e8ca5b7ddc157e5f43737f2945865",
+      "after_sha256": "f5a5022fba898ee490af22bfa381524c5d687da890edc5b9c79c1e053aa251c3",
+      "before_blob": "751c73026eb0ba76cf50979486e73a0b818adc40",
+      "after_blob": "a1ee2bd586b8a2cdc6695ba90166866f1f548c73",
+      "production_sha256": "0a801f9b27fa09c238ef25824ddbd1cfd66e8ca5b7ddc157e5f43737f2945865"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+      "before_sha256": "5639fa73fffc9f0dc4609336dfaba975c1409904f5303c833de1c72252b06022",
+      "after_sha256": "ffd29ff24c22a8102d33b7e4fb02f1c281bd3cd43d5484ccb3f9c7c7deab9cda",
+      "before_blob": "f417d0ce3bf1d5feb044100011630c5aa0ceb0c3",
+      "after_blob": "8f0c5b6528e7f892ac1dd51b2787673635a65407",
+      "production_sha256": "5639fa73fffc9f0dc4609336dfaba975c1409904f5303c833de1c72252b06022"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h",
+      "before_sha256": "5cdb37251b89bfea1c20934c7910d88277ea8c7c553ed841d613a94f398b2ffc",
+      "after_sha256": "2cc18e78a34e8fd2f1e22dda32023098c11b4f131f63a2bd5c518cff9c3c8574",
+      "before_blob": "d1f17c617fd98c8991646ca553b95e1db77ff79f",
+      "after_blob": "1260ed26d2245cfff9c2c375b023b71f2e59a8bf",
+      "production_sha256": "5cdb37251b89bfea1c20934c7910d88277ea8c7c553ed841d613a94f398b2ffc"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "before_sha256": "2cce8c0286e55f0cb5bf2bdb30552705e6cfcefb70e27d9ff78a90684017fee9",
+      "after_sha256": "00d2979bce84b55eab68e53198f8d3ab68d96c508a934ece6bd155594abdbe3c",
+      "before_blob": "3c9effddb2afb8733fb210e4b8bccf05d32d7b40",
+      "after_blob": "a5be8f0640733a47ba716a51a1b445bc242076bc",
+      "production_sha256": "2cce8c0286e55f0cb5bf2bdb30552705e6cfcefb70e27d9ff78a90684017fee9"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "before_sha256": "25c0db3b51264e445de3ca43d41459247bef17d0bb31678b8edee55856461dca",
+      "after_sha256": "e709a84d50cf17b9a7a13ee1b3ccba2ae5fcd4aca172e3c840a9e1f3dd646cbb",
+      "before_blob": "e6dafa0ce6d14331bf5876321d16b6dbbb378de7",
+      "after_blob": "a99bdc36ca66a3422e4018fb3eee60ee420814e1",
+      "production_sha256": "25c0db3b51264e445de3ca43d41459247bef17d0bb31678b8edee55856461dca"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "before_sha256": "2cf6e507d72353e5655a072060f9174de5037b2e5f3acb92a2a0555376b71648",
+      "after_sha256": "a4a529c446971a718eb982fd3276dab65ec01b5c3be65f9a34c015308bbc461f",
+      "before_blob": "acc53389cb7605b7b1388b1b5e715d26bddc4b0d",
+      "after_blob": "e74e2219bb859b6cc390037ca4d85a8b2247d4fa",
+      "production_sha256": "fa655e8d39a5eec961639e8772b69b6b9ffc3d87b8d75dbbf07076447f7a9970"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before_sha256": "8176c2ab622575ea5ffe3e5f988aba7b8ccbb016c6b837e62830cb1b44fc09df",
+      "after_sha256": "f0e3a1696008f63dc9a49be28b39b7a72ee17c6238ccdd4089b409480abb813e",
+      "before_blob": "027c7722c431c9387df49e35e30dfaee4f74cb79",
+      "after_blob": "92d6cc4f65e8eb07834e04efd17b1d6c97abb998",
+      "production_sha256": "8176c2ab622575ea5ffe3e5f988aba7b8ccbb016c6b837e62830cb1b44fc09df"
+    }
+  ],
+  "imports": [
+    {
+      "path": "Docs/Stages/GP-030/Tasks/GP-031-B/F5-Handoff.md",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "4bbad884e07289e61a06dbb1522e6ec1a179c79b",
+      "sha256": "3058f473f63285a38175a3af42eff0c2feed079c84180858a9069485ca3b02b7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Persistence/F5NativeAdapterUE.cpp",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "20fd8b1b7fc91036ffb5c9a8d7a77443b63acb68",
+      "sha256": "d7b08e4a876c6a56ad9dd8c368081ed6cf9314f59f1f0e6dea228ea20338823d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Persistence/F5NativeAdapterUE.h",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "a9622164527d2cfc57bb0e3ec8524c12e49d37ab",
+      "sha256": "78fd2d602a2f6887b036169342990098f47b83d120cce754827d04416549faf4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5DurableOwner.h",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "eb829ae0ec90ad79d899217f0165c48f4b5ccdef",
+      "sha256": "55c2dbb20cd76b2d44f7418dfaa7a946e4155e9c23db6df458843f1a5aeee562"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "5f07f61ebd5ad86ec170f241563c3e44a5cb58eb",
+      "sha256": "4e8c0f55855bb8cbcb94be95b6dd6b3a702b67b895c203bec392ed131155cdfa"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-build.cmd",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "7038df309d703e37e5f196b5043152bdb09f8704",
+      "sha256": "2a4ef3e110302e6865f04a712dec7413e4d1ab94772d7a8a8368dd794fb87cdc"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-dependencies.json",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "7d44fe90859b5b44e2054b4f450fd31ed96b7d10",
+      "sha256": "93d42a7caad0a62c30b6af0d122950d5f4a727408ceec7ecd23c498a7be88ad2"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-extra-result.json",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "b594e2868e027b926c766e4a9177e2a0ebfeae6d",
+      "sha256": "c960ca23e15629f7771a079c38170647bb1559eb4fe78b0dc17e2df6f70b72cb"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-extra.py",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "911ef76023c28bfd53f027f743d3443630e2037f",
+      "sha256": "53db5e592e7231022652c35ab8362cd029a69395cf0736695774ac0ca9f276e1"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-prepare.py",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "e9c6f8b32a0f8a2d097a833d6bbd769335670c4c",
+      "sha256": "246b7cf068279d81bc3578e36eef17436d070064824dea56daf372289397abe2"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-result.json",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "826db4a69a7e2c1c377e9dbf89abaf79b870ce35",
+      "sha256": "d0c65da0e0609cef95f6b5b85993da6973e22287e75847c15ed21da7efb9dcfc"
+    },
+    {
+      "path": "Tools/GP-030/F5/GP031-run.py",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "f8d68f7958986f52382aef80d5fda7aa8e5bff66",
+      "sha256": "126e778393a116e241dfd18221fdfee9511b3d2328a2b733473d407671ca33f0"
+    },
+    {
+      "path": "Tools/GP-030/F5/Tests.cpp",
+      "donor": "B",
+      "commit": "be17e77c9a6bfae58b11d908b791187a31f680ed",
+      "blob": "6d50093788a10ee01f5d91e45b7fd3f6969b0590",
+      "sha256": "0c19a724986f977696264c4dec8cc7829037863ad2f22fde5edfcbe85043ecaf"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Traversal/NativeStandingSupport32.h",
+      "donor": "C",
+      "commit": "a7e9e4d3af27d467afbe65848e91191d97be754c",
+      "blob": "0ac92d4c5496910f6d70344ff839a15f895a7992",
+      "sha256": "fd71e046a4758be2fcd3c4a691b80af7eb3e19a4003ae4defee401331379465e"
+    },
+    {
+      "path": "Tools/GP-030/Traversal/GP031C-Handoff.md",
+      "donor": "C",
+      "commit": "a7e9e4d3af27d467afbe65848e91191d97be754c",
+      "blob": "5f31c4f02b38129313082c33d1e9396f984f4a54",
+      "sha256": "23e0961f090f428c83766438b8d5adda22a50b81cc472623582c6c76783882ee"
+    },
+    {
+      "path": "Tools/GP-030/Traversal/StandingSupportFixtureTests.cpp",
+      "donor": "C",
+      "commit": "a7e9e4d3af27d467afbe65848e91191d97be754c",
+      "blob": "fff3dc4433c80293161eabf5e0709fb4c97afbfa",
+      "sha256": "2eea4b244bf1c9dea5f5295d314eefb9cecd8431763edd4a4bd8acb2b94d9402"
+    },
+    {
+      "path": "Tools/GP-030/Traversal/StandingSupportTests.cpp",
+      "donor": "C",
+      "commit": "a7e9e4d3af27d467afbe65848e91191d97be754c",
+      "blob": "7943009b6c41a10d9f94849775f555874eb8b2fb",
+      "sha256": "7d3851722cb39d98bb8e5d165f49c02e2e6147394f0e5251d525d65f4e04936b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/BackdropUE.h",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "e4da3b35130f4e87e984a3996aaf74b84d8ad4e1",
+      "sha256": "ccb835a0f7db1358616b20d4f5c9814b002ac8c3fb941a353b86d94d014c442d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/CharacterRimUE.h",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "221d5a551d0498a7d0fca2b268cc267597047137",
+      "sha256": "da93b4abab793122baada17c95e770a6d712ab289f63d876d5d4e84f781e9863"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/FieldStyle.h",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "869530618e899c3afaed8b0f4f731aef7a615dfc",
+      "sha256": "d0f848f2abc002981c0c7a87b5ad031b3233a01aa4d440f6f6d8639af3698fe6"
+    },
+    {
+      "path": "Tools/GP-030/Visual/Evidence/test.log",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "7ce2fc7dc59b502fb62b7411d64344b7576b1d85",
+      "sha256": "f8e1516b270110c42f6f2017a8359cc2b54b6cdce0b80b6d960b16da1684af3d"
+    },
+    {
+      "path": "Tools/GP-030/Visual/FieldStyleTest.cpp",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "21478ba56910961c065a3c247c4dd51ccbd791e3",
+      "sha256": "b8d8cecc08e75543810ab6b36d1bfec1d3477815d0aaf5ff15d63ece5223a074"
+    },
+    {
+      "path": "Tools/GP-030/Visual/HANDOFF.md",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "fdae96a104543fc45a94009ff304eaf19a23d055",
+      "sha256": "643b55f48f77f61c41538283c1e0978665cff6d1ad4557d336b624a30aa44c5a"
+    },
+    {
+      "path": "Tools/GP-030/Visual/check_scripts.py",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "75646bbb655a5c3ca6d906fd6bac41a2d2a4b645",
+      "sha256": "7300050d892d391989318ce21875400ae8b9d14f6662a0a002a73fad0c4c1f2f"
+    },
+    {
+      "path": "Tools/GP-030/Visual/create_material_ue.py",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "6c2dadd387a004ffb541c0efa78789d2cf7f21a3",
+      "sha256": "bd989ea78a4409f5a74c8e97edfcb17feb59516fca728f4f37ab530c31bf60c6"
+    },
+    {
+      "path": "Tools/GP-030/Visual/create_rim_ue.py",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "f896403ee8a1565c3493cdfe5e70a19ae947f695",
+      "sha256": "e3a8e3aff75054efcdf73392b67175ee4ce053815ffcf38c058c304d7f832b08"
+    },
+    {
+      "path": "Tools/GP-030/Visual/ppm_to_png.py",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "b160f77cbf5c27f21f095ecbbf4adc36df3ead34",
+      "sha256": "cde9cb611aba2d2941b052a63d624aad5034d332958b8202597b99d627fa7992"
+    },
+    {
+      "path": "Tools/GP-030/Visual/run-portable.cmd",
+      "donor": "V",
+      "commit": "7169562f82ebefad67d044cfcbe780f552fed85a",
+      "blob": "2b1f911143320318d138cadc251507e689e6811b",
+      "sha256": "56c0e9fbbccede44bb44a3ecf9e6fc55ec04510269e47e3f110f2572fdfe681a"
+    }
+  ],
+  "production_verified": 115,
+  "captured_at": "2026-12-06T20:02:39.825324+01:00"
+}

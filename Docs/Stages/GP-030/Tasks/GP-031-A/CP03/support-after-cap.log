@@ -1,0 +1,6 @@
+StandingSupportIntegration.cpp
+profile=128 first=0 committed=1
+profile=128/10 host and local client solver contact, seam, exact history, removal PASS
+profile=256 first=0 committed=1
+profile=256/5 host and local client solver contact, seam, exact history, removal PASS
+PASS 340 checks; standalone native Box2D + portable render mock, NOT UE MP acceptance

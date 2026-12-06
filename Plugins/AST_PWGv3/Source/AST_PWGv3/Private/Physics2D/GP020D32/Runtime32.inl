@@ -8,6 +8,7 @@
 #include "Physics2D/GP020P3/RigPrepareUE.h"
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/Traversal/NativeStandingSupport32.h"
 #include "Components/SceneComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "InputCoreTypes.h"
@@ -785,6 +786,12 @@ struct FPWGv3DynamicWorld {
         const auto Ground=Solver->ground(V->Key);
         const auto I=std::find_if(B->features.begin(),B->features.end(),[&](const auto& F){return F.key==Ground.support;});
         if(I!=B->features.end()&&Joint->support(I->feature,B)==std::optional<d32::Key>(Ground.support)&&Solver->bindingValid(Ground.support))AuditFeature=*I;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031SupportAudit"))){
+            namespace S=pwg::field::traversal32;
+            const auto Audit=S::hostCurrent({B->bound,S::stampOf(B->bound),Solver->tick()},*Joint,V->Key,{V->HX,V->HZ});
+            UE_LOG(LogGP020C,Display,TEXT("GP031_SUPPORT_HOST tx=%llu frame=%llu player=%d status=%d space=%d support=%llu"),
+                (unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Solver->tick(),V->PlayerId,int32(Audit.status),int32(Audit.space),(unsigned long long)Audit.localSupport.id);
+        }
         auto Reply=J3RemovalGate->submit({uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key},
             {id.world,id.fieldEpoch,id.domainEpoch,uint64_t(Tx),uint64_t(Tick),uint64_t(Nonce)},std::move(*R));
         UE_LOG(LogGP020C,Display,TEXT("J3_SERVER_REMOVAL player=%d local=%d tx=%lld tick=%lld nonce=%lld status=%d request=%llu"),
@@ -3725,6 +3732,7 @@ struct FPWGv3J3Client {
     std::unique_ptr<PWGv3J3UE::FReplica> Replica;
     TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox;
     uint64_t ExactConfirmed=0;
+    uint64_t GP031SupportTx=0;d32::Key GP031SupportKey{};uint32_t GP031SupportSamples=0;
     uint64_t AckedSerial=0,RequestedResyncSerial=0;
     FGuid ResetId;
     pwg::j3pace::Assembly InitialParts;
@@ -4239,6 +4247,19 @@ struct FPWGv3J3Client {
         const auto own=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==Own;});
         if(own==Next->bodies.end())return Result::Rejected;
         const auto G=Replica->Ground(Own,*roster);const auto Pose=own->pose;
+        // Opt-in diagnostic only, never gates or alters the actual Mover output.
+        // Query on support/transaction transition, not every prediction frame.
+        if(!Params.TimeStep.bIsResimulating&&GP031SupportSamples<32&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031SupportAudit"))){
+            if(auto Bound=Replica->Bound();Bound&&(GP031SupportTx!=Bound->id.content.nextTx||GP031SupportKey!=G.support)){
+                namespace S=pwg::field::traversal32;
+                const auto Audit=S::clientCurrent({Bound,S::stampOf(Bound),Next->frame},*Replica,*roster,Own,
+                    {C->GetScaledCapsuleRadius(),C->GetScaledCapsuleHalfHeight()},
+                    [&](d32::Key K){return Replica->SupportBinding(K,*roster);});
+                GP031SupportTx=Bound->id.content.nextTx;GP031SupportKey=G.support;++GP031SupportSamples;
+                UE_LOG(LogGP020C,Display,TEXT("GP031_SUPPORT_CLIENT tx=%llu frame=%llu player=%d status=%d space=%d support=%llu"),
+                    (unsigned long long)GP031SupportTx,(unsigned long long)Next->frame,Admission.Recipient,int32(Audit.status),int32(Audit.space),(unsigned long long)Audit.localSupport.id);
+            }
+        }
         R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
         if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Next->revision)};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
