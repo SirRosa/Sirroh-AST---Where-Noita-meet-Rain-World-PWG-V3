@@ -79,6 +79,7 @@ public:
     bool expire(Clock::time_point now=Clock::now()){
         if(pending_&&(now>=pending_->deadline||now>=pending_->absolute)){pending_.reset();return true;}return false;
     }
+    size_t bufferCapacity()const noexcept{return pending_?pending_->bytes.capacity():0;}
     void discard()noexcept{pending_.reset();}
 };
 template<class Emit> bool emitField(const TransferId& id,std::span<const uint8_t> bytes,Emit&& emit,transport::Profile profile=transport::Profile::Legacy){

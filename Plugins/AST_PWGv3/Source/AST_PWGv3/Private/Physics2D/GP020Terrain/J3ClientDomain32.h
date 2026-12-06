@@ -407,6 +407,7 @@ public:
     static constexpr uint64_t maxLead()noexcept{return MaxLead;}
     const wire::Packet* authority()const noexcept{return gate_.receipt();}
     size_t frames()const noexcept{return ready()?world_->frames():0;}
+    size_t historyBytes()const noexcept{return ready()?world_->snapshotBytes():0;}
     void reset(){world_.reset();geometry_.reset();gate_.reset();pending_.reset();blocked_=true;membershipClosed_=false;}
     // Called with bytes from authenticated server only. No queue of incoming
     // packets: retain one newest pending identity; request a fresh receipt

@@ -136,9 +136,15 @@ public:
 struct SealResult {Code code=Code::Invalid;std::unique_ptr<FieldCommitToken> token;};
 struct RenderStageResult {Code code=Code::Invalid;std::unique_ptr<RenderToken> token;};
 struct RenderSealResult {Code code=Code::Invalid;RenderReceipt receipt;};
+// Read-only logical allocation accounting; never a receipt, authority, or RSS.
+struct FieldAccounting {
+    size_t rootCount=0,rootChargeBytes=0,contentCount=0,contentChargeBytes=0,pending=0;
+    uint64_t workerJob=0,workerMicros=0;
+};
 class IFieldOwner {
 public:
     virtual ~IFieldOwner()=default;
+    virtual std::optional<FieldAccounting> accounting()const noexcept{return {};}
     virtual Outcome beginInitial(uint64_t domainEpoch,Origin,const FixtureLimits&)=0;
     virtual Outcome submit(const Request&)=0;
     virtual CandidateResult poll(RequestKey)=0;

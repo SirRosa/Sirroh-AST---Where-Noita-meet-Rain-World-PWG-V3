@@ -75,6 +75,7 @@ class Assembly {
     std::vector<uint8_t> bytes_;
 public:
     bool active()const noexcept{return key_.has_value();}
+    size_t bufferCapacity()const noexcept{return bytes_.capacity();}
     Status push(const Key& key,int32_t total,int32_t offset,std::span<const uint8_t> bytes) {
         if(!key.valid()||bytes.size()>size_t(Slice)||!shape(total,offset,int32_t(bytes.size()),key.profile))return Status::Reject;
         if(!key_){

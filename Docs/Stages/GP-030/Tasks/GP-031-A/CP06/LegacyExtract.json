@@ -1,0 +1,329 @@
+{
+  "candidate_label": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+  "caveats": [
+    "Supplied candidate label is not independently authenticated by parser; pair with actual loaded DLL manifest.",
+    "Sparse step/pump samples, not all-frame percentiles. Worker time is full preparation, not separately contour/raster.",
+    "Raw sizes are theoretical uncompressed sizes; charges are existing conservative logical accounting, not RSS.",
+    "Fragment sums are logged serialized payload bounds, not packet capture or transport acceptance.",
+    "Missing metrics remain missing; neither parser nor viewport logs independently certify actual MP."
+  ],
+  "client": {
+    "accounting_by_tx": {},
+    "alignment": [
+      {
+        "frame": 374,
+        "tx": 1
+      },
+      {
+        "frame": 1944,
+        "tx": 2
+      }
+    ],
+    "log_bytes": 1665136,
+    "missing_metrics": [
+      "GP031_F6_ACCOUNT",
+      "GP031_F6_TIME",
+      "GP031_F6_UPLOAD",
+      "GP031_F6_UPLOAD_READY",
+      "GP031_F6_WIRE"
+    ],
+    "pace_defer_samples": 0,
+    "pace_fragments": [],
+    "role": "client",
+    "sampled_timing_ms": {},
+    "sha256": "cfc93c4e2f1469d693e79f321aa33f6dd9ab9ce68ec6d323ead72297cc7048d4",
+    "style": [],
+    "support": [],
+    "transfer_serials": {
+      "1": {
+        "J3_CUTOVER_PRESENTED": [
+          {
+            "np_tx": 1,
+            "prepared_frame": 26,
+            "serial": 1,
+            "stage_to_display_ms": 1087.984,
+            "tx": 1
+          }
+        ],
+        "J3_CUTOVER_STAGED": [
+          {
+            "decode_to_stage_ms": 0.0,
+            "np_tx": 1,
+            "serial": 1,
+            "stage_ms": 10.896,
+            "tx": 1
+          }
+        ],
+        "J3_FIELD_DECODE": [
+          {
+            "elapsed_ms": 19.547,
+            "serial": 1
+          }
+        ]
+      },
+      "2": {
+        "J3_CUTOVER_PRESENTED": [
+          {
+            "np_tx": 1,
+            "prepared_frame": 1937,
+            "serial": 2,
+            "stage_to_display_ms": 66.087,
+            "tx": 2
+          }
+        ],
+        "J3_CUTOVER_STAGED": [
+          {
+            "decode_to_stage_ms": 0.0,
+            "np_tx": 1,
+            "serial": 2,
+            "stage_ms": 7.641,
+            "tx": 2
+          }
+        ],
+        "J3_FIELD_DECODE": [
+          {
+            "elapsed_ms": 10.125,
+            "serial": 2
+          }
+        ]
+      }
+    },
+    "upload": [],
+    "upload_ready": [],
+    "viewports": [
+      {
+        "activation": 1,
+        "captured": 620,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T04-GP030-POSTASTRA-MP-01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-F3B9D46E4A2A2070A8707FB76DF6EF9C-1-1.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 620,
+        "result": 0,
+        "serial": 1,
+        "submitted": 619,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 1,
+        "captured": 633,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T04-GP030-POSTASTRA-MP-01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-F3B9D46E4A2A2070A8707FB76DF6EF9C-1-2.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 633,
+        "result": 1,
+        "serial": 2,
+        "submitted": 619,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 1937,
+        "captured": 2092,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T04-GP030-POSTASTRA-MP-01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-F3B9D46E4A2A2070A8707FB76DF6EF9C-2-3.ppm",
+        "geometry": 2,
+        "h": 540,
+        "job": 2,
+        "removed": 1,
+        "requested": 2092,
+        "result": 1,
+        "serial": 3,
+        "submitted": 2091,
+        "tx": 2,
+        "w": 880,
+        "world": 17
+      }
+    ],
+    "wire_buffers": []
+  },
+  "host": {
+    "accounting_by_tx": {},
+    "alignment": [],
+    "log_bytes": 3371551,
+    "missing_metrics": [
+      "GP031_F6_ACCOUNT",
+      "GP031_F6_TIME",
+      "GP031_F6_UPLOAD",
+      "GP031_F6_UPLOAD_READY",
+      "GP031_F6_WIRE"
+    ],
+    "pace_defer_samples": 3,
+    "pace_fragments": [
+      {
+        "complete": true,
+        "fragments": 46,
+        "logical_bytes": 10479,
+        "max_queued_bits": -4720,
+        "packet_bound_bits": {
+          "max": 4016,
+          "median": 3000.0,
+          "n": 46,
+          "p95": 3512
+        },
+        "part": 0,
+        "serial": 1
+      }
+    ],
+    "role": "host",
+    "sampled_timing_ms": {},
+    "sha256": "3d62d854c58faa0aeca40b397b81aa0fba97092bf13d34746ed1fed0acbacbe6",
+    "style": [],
+    "support": [],
+    "transfer_serials": {
+      "1": {
+        "J3_CUTOVER_SENT": [
+          {
+            "bytes": 868,
+            "frame": 26,
+            "serial": 1,
+            "tx": 1
+          }
+        ],
+        "J3_FIELD_ACK_ALL": [
+          {
+            "serial": 1,
+            "transfer_ms": 4650.556,
+            "tx": 1
+          }
+        ],
+        "J3_FIELD_ENCODE": [
+          {
+            "elapsed_ms": 6.979,
+            "serial": 1,
+            "window": 4
+          }
+        ],
+        "J3_FIELD_INSTALL_MS": [
+          {
+            "elapsed_ms": 5768.406,
+            "serial": 1,
+            "tx": 1
+          }
+        ],
+        "J3_SERVER_TRANSFER": [
+          {
+            "bytes": 9530,
+            "parts": 1,
+            "player": 257,
+            "serial": 1,
+            "snapshot": 1,
+            "tx": 1
+          }
+        ]
+      },
+      "2": {
+        "J3_CUTOVER_SENT": [
+          {
+            "bytes": 974,
+            "frame": 1937,
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "J3_FIELD_ACK_ALL": [
+          {
+            "serial": 2,
+            "transfer_ms": 45.841,
+            "tx": 2
+          }
+        ],
+        "J3_FIELD_ENCODE": [
+          {
+            "elapsed_ms": 4.931,
+            "serial": 2,
+            "window": 4
+          }
+        ],
+        "J3_FIELD_INSTALL_MS": [
+          {
+            "elapsed_ms": 122.465,
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "J3_SERVER_TRANSFER": [
+          {
+            "bytes": 3655,
+            "parts": 1,
+            "player": 257,
+            "serial": 2,
+            "snapshot": 0,
+            "tx": 2
+          }
+        ]
+      }
+    },
+    "upload": [],
+    "upload_ready": [],
+    "viewports": [
+      {
+        "activation": 1,
+        "captured": 8532,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T04-GP030-POSTASTRA-MP-01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-9F53A1394EB9031B39CC0AA7FD198D48-1-1.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 8532,
+        "result": 0,
+        "serial": 1,
+        "submitted": 8531,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 1,
+        "captured": 8555,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T04-GP030-POSTASTRA-MP-01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-9F53A1394EB9031B39CC0AA7FD198D48-1-2.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 8555,
+        "result": 1,
+        "serial": 2,
+        "submitted": 8531,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 1937,
+        "captured": 10368,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T04-GP030-POSTASTRA-MP-01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-9F53A1394EB9031B39CC0AA7FD198D48-2-3.ppm",
+        "geometry": 2,
+        "h": 540,
+        "job": 2,
+        "removed": 1,
+        "requested": 10368,
+        "result": 1,
+        "serial": 3,
+        "submitted": 10367,
+        "tx": 2,
+        "w": 880,
+        "world": 17
+      }
+    ],
+    "wire_buffers": []
+  },
+  "profile": "legacy"
+}

@@ -7,6 +7,7 @@
 #include "J3PreparedField32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
+#include "F6MetricsUE.h"
 #include "J3RepairPacking32.h"
 #include "J2ViewportUE.h"
 #include "Components/SceneComponent.h"
@@ -209,6 +210,10 @@ public:
         if(status==S::Pending||status==S::Complete){
             if(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx)Domain->suspend();
         }
+        if(PWGv3F6UE::Enabled()&&(status==S::Complete||(admission==Admit::New&&status==S::Pending)))
+            UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%llu serial=%llu phase=assembly assembly_capacity=%llu cutover_capacity=%llu"),
+                (unsigned long long)Header.id.transaction,(unsigned long long)Header.id.serial,
+                (unsigned long long)Assembly.bufferCapacity(),(unsigned long long)Cutover.bufferCapacity());
         if(status!=S::Complete)return status;
         auto payload=Assembly.take();if(!payload)return S::Rejected;
         const auto wireSize=payload->size();
@@ -216,6 +221,9 @@ public:
         const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
         payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial),TransportProfile());
         if(!payload)return S::Rejected;
+        if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%llu serial=%llu phase=decode_input raw=%llu payload_capacity=%llu"),
+            (unsigned long long)Header.id.transaction,(unsigned long long)Header.id.serial,
+            (unsigned long long)payload->size(),(unsigned long long)payload->capacity());
         // Only initial ordinary pair or repair snapshots may be packed, never a delta.
         if(packed&&(payload->size()<8||(*payload)[6]!=uint8_t(F::j3wire::Kind::Snapshot)))return S::Rejected;
         if(packed&&Header.id.transaction==1){
@@ -336,6 +344,9 @@ public:
         return p&&Domain->matchesCommittedAuthority(*p,Roster)?p:std::nullopt;
     }
     uint64_t ConfirmedFrame()const noexcept{return Domain->confirmedFrame();}
+    std::optional<J::FieldAccounting> Accounting()const noexcept{return Domain->accounting();}
+    size_t HistoryBytes()const noexcept{return Domain->historyBytes();}
+    size_t ExactWireBytes()const noexcept{return Latest.size();}
     const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
     bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
     bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){

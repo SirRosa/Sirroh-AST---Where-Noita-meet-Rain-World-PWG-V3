@@ -4,6 +4,7 @@
 #include "J3TransferWindow32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
+#include "F6MetricsUE.h"
 #include "J3AttachedAgreement32.h"
 #include "J3RepairPacking32.h"
 #include "WorldField/J3FieldWireA.h"
@@ -314,6 +315,8 @@ public:
             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
             if(!Window.begin(uint64_t(Serial),Count))return false;
             TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(Active.isLegacy()?(bPacedInitial?30:10):10);
+            if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=host tx=%lld serial=%lld phase=encode raw=%llu payload_capacity=%llu cutover_capacity=%llu"),
+                SentTx,Serial,(unsigned long long)rawSize,(unsigned long long)Payload.capacity(),(unsigned long long)Cutover.capacity());
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ENCODE serial=%lld elapsed_ms=%.3f window=%d"),Serial,std::chrono::duration<double,std::milli>(TransferStart-EncodeStart).count(),int32(d32::terrain::j3::FieldWindow));
             UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_SENT serial=%lld tx=%lld frame=%llu bytes=%d"),Serial,SentTx,(unsigned long long)receipt->seed.frame,int32(Cutover.size()));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_TRANSFER player=%d tx=%lld serial=%lld parts=%d bytes=%d snapshot=%d"),
@@ -341,6 +344,8 @@ public:
                 if(!P.NetSerialize(Writer,nullptr,Ok)||!Ok||Writer.IsError()||
                    InitialWire.Num()!=LogicalHeader+P.Payload.Num()+P.Cutover.Num())return false;
                 InitialOffset=0;
+                if(PWGv3F6UE::Enabled()&&*Index==0)UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=host tx=%lld serial=%lld phase=fragment fragment_capacity=%llu"),
+                    SentTx,Serial,(unsigned long long)InitialWire.GetAllocatedSize());
             }
             FPWGv3J3Part F;F.FieldProtocol=uint8(TransportProfile());
             F.World=Admission.World;F.Epoch=Admission.Epoch;F.Recipient=Admission.Recipient;F.Generation=Member().Generation;

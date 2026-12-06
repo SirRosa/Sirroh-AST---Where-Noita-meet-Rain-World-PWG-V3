@@ -2,6 +2,7 @@
 #if PWGV3_WITH_BOX2D32
 #include "WorldField/RasterA2.h"
 #include "WorldField/Visual/PreparedStyleA.h"
+#include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include <atomic>
@@ -26,7 +27,8 @@ using Code=J::Code;
 
 struct FJ1Batch final:R::Batch {
     std::shared_ptr<F::visual::PreparedStyle> Style;
-    bool bUploadStarted=false;
+    bool bUploadStarted=false,bF6UploadLogged=false;
+    double F6UploadStart=0.;uint64_t F6Tx=0;size_t F6Bytes=0;
     TArray<TStrongObjectPtr<UObject>> Objects;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Components;
     TArray<TWeakObjectPtr<UTexture2D>> Textures;
@@ -111,6 +113,7 @@ private:
             batch.Fence.BeginFence();return code;
         };
         batch.bUploadStarted=true;
+        if(PWGv3F6UE::Enabled()){batch.F6UploadStart=FPlatformTime::Seconds();batch.F6Tx=content->id.nextTx;}
         const auto* styled=batch.Style?batch.Style->pixels():nullptr;
         if(bStyled&&(!styled||styled->size()!=content->render.size()))return reject(Code::Invalid);
         size_t PacketIndex=0;
@@ -136,6 +139,7 @@ private:
             void* Dest=Bulk.Lock(LOCK_READ_WRITE);
             if(!Dest){Bulk.Unlock();return reject(Code::Invalid);}
             FMemory::Memcpy(Dest,Pixels.data(),SIZE_T(Bytes));Bulk.Unlock();
+            batch.F6Bytes+=size_t(Bytes);
             Texture->NeverStream=true;Texture->SRGB=true;Texture->Filter=TF_Nearest;
             Texture->AddressX=TA_Clamp;Texture->AddressY=TA_Clamp;Texture->UpdateResource();
             auto* C=NewObject<UStaticMeshComponent>(A,NAME_None,RF_Transient);
@@ -159,6 +163,9 @@ private:
         // Render-thread fence for submitted resource initialization, not
         // GPU scanout or proof of actual pixels. Poll on later owner ticks.
         batch.Fence.BeginFence();
+        if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_UPLOAD tx=%llu style=%d bytes=%llu objects=%d gt_ms=%.6f"),
+            (unsigned long long)batch.F6Tx,int32(bStyled),(unsigned long long)batch.F6Bytes,batch.Objects.Num(),
+            (FPlatformTime::Seconds()-batch.F6UploadStart)*1000.);
         return Code::Ok;
     }
 public:
@@ -196,6 +203,11 @@ public:
         for(const auto& Item:Batch.Textures){
             auto* Texture=Item.Get();
             if(!Texture||!Texture->GetResource()||!Texture->GetResource()->IsInitialized())return Code::Invalid;
+        }
+        if(PWGv3F6UE::Enabled()&&!Batch.bF6UploadLogged){
+            Batch.bF6UploadLogged=true;
+            UE_LOG(LogTemp,Display,TEXT("GP031_F6_UPLOAD_READY tx=%llu fence_ms=%.6f"),
+                (unsigned long long)Batch.F6Tx,(FPlatformTime::Seconds()-Batch.F6UploadStart)*1000.);
         }
         return Code::Ok;
     }

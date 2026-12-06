@@ -66,6 +66,8 @@ public:
     bool npAuthorized()const noexcept{return !requireNP_||(closure_&&resume_.allows(closure_->bound()->id.content.nextTx));}
     bool interactive()const noexcept{return presentationReady()&&npAuthorized();}
     j::Root committedRoot()const noexcept{return field_?field_->committedRoot():j::Root{};}
+    std::optional<j::FieldAccounting> accounting()const noexcept{return field_?field_->accounting():std::nullopt;}
+    size_t historyBytes()const noexcept{return active_?active_->historyBytes():0;}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
     // Existing verified geometry closure; do not rebuild or trust packet
     // geometry solely from its transaction number.

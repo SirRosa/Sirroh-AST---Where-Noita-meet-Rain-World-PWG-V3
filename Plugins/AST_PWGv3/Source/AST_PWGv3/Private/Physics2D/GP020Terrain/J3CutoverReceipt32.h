@@ -39,6 +39,7 @@ public:
     std::span<const uint8_t> forTransfer(const TransferId& id)const noexcept{
         return id_&&*id_==id?std::span<const uint8_t>(bytes_):std::span<const uint8_t>{};
     }
+    size_t bufferCapacity()const noexcept{return bytes_.capacity();}
     void discard()noexcept{id_.reset();bytes_.clear();}
 };
 // The local field CAS and exact displayed witness are necessary but NOT

@@ -79,6 +79,7 @@ public:
     wire::transport::Profile transportProfile()const noexcept{return activeSet_.isLegacy()?wire::transport::Profile::Legacy:wire::transport::Profile::Scaled;}
     bool healthy()const noexcept{return !failed_&&(!boundary_||boundary_->healthy());}
     j::Code status()const noexcept{return last_;}
+    std::optional<j::FieldAccounting> accounting()const noexcept{return field_->accounting();}
     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
         if(failed_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;
         try{

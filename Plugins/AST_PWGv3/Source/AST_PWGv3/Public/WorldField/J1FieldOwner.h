@@ -30,6 +30,7 @@ private:
     struct Mailbox {
         std::atomic<bool> done{false},cancelled{false};
         WorkerOutput output;
+        uint64_t workerMicros=0;
     };
     struct Pending {
         j1::Request request;
@@ -79,6 +80,7 @@ private:
     std::array<std::optional<Record>,j1::RetainedOutcomes> history_{};
     size_t historyNext_=0;
     bool poisoned_=false;
+    uint64_t lastWorkerJob_=0,lastWorkerMicros_=0;
     // Conservative scratch reservation: contour builds are sequential and retain
     // the same 65536 unit-edge ceiling per build. Output/roots charged separately.
     // Logical accounting, not an actual RSS limit or production SLA.
@@ -205,6 +207,7 @@ private:
         next.deadline=Clock::now()+timeout_;next.mailbox=mailbox;
         const auto owner=ownerThread_;const auto origin=origin_;const auto limits=limits_;const auto active=activeSet_;
         std::function<void()> invoke=[mailbox,capture=*captured,req,origin,limits,active,owner,job,revision,budget=available-ScratchReserve](){
+            const auto begin=Clock::now();
             try{
                 if(mailbox->cancelled.load(std::memory_order_acquire))
                     mailbox->output.code=Code::Cancelled;
@@ -220,6 +223,7 @@ private:
             if(mailbox->cancelled.load(std::memory_order_acquire)){
                 mailbox->output=WorkerOutput{};mailbox->output.code=Code::Cancelled;
             }
+            mailbox->workerMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-begin).count());
             mailbox->done.store(true,std::memory_order_release);
         };
         pending_.emplace(std::move(next));
@@ -337,6 +341,18 @@ public:
         lastRequest_=req;highestSeen_=req.key.id;
         return start(req);
     }
+    std::optional<j1::FieldAccounting> accounting()const noexcept override{
+        if(!onOwner()||!field_)return {};
+        j1::FieldAccounting out;
+        for(const auto& item:field_->roots_)if(!item.weak.expired()){
+            ++out.rootCount;out.rootChargeBytes+=item.bytes;
+        }
+        for(const auto& item:contents_)if(!item.weak.expired()){
+            ++out.contentCount;out.contentChargeBytes+=item.bytes;
+        }
+        out.pending=pending_?1:0;out.workerJob=lastWorkerJob_;out.workerMicros=lastWorkerMicros_;
+        return out;
+    }
     j1::CandidateResult poll(j1::RequestKey key)override{
         if(!onOwner()||poisoned_)return {Code::Poisoned,{}};
         if(!pending_||!(pending_->request.key==key))return {Code::Stale,{}};
@@ -345,6 +361,7 @@ public:
         if(pending_->content)return {Code::Ok,pending_->content};
         auto mailbox=pending_->mailbox;
         if(!mailbox->done.load(std::memory_order_acquire))return {Code::Pending,{}};
+        lastWorkerJob_=pending_->generation;lastWorkerMicros_=mailbox->workerMicros;
         auto result=std::move(mailbox->output);
         if(result.code!=Code::Ok||!result.content){pending_.reset();return {result.code==Code::Ok?Code::Invalid:result.code,{}};}
         const auto& c=result.content;

@@ -70,6 +70,12 @@ public:
         }catch(...){return {};}
     }
     bool healthy()const noexcept{return owner_->onOwner()&&!poisoned_;}
+    std::optional<j1::FieldAccounting> accounting()const noexcept{
+        if(!healthy())return {};
+        auto out=owner_->accounting();
+        if(out)out->pending=pending_?1:0;
+        return out;
+    }
     j1::Root committedRoot()const noexcept{
         return healthy()&&owner_->active_?owner_->field_->read():j1::Root{};
     }

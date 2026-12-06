@@ -18,6 +18,7 @@
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
+#include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
@@ -230,6 +231,7 @@ struct FPWGv3DynamicWorld {
     std::optional<d32::terrain::FeatureBinding> J2SupportFeature;
     d32::Key J2SupportPawn{};
     uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0,J1Scale=1;
+    uint64_t F6LastPumpFrame=MAX_uint64;
     pwg::field::a2::ActiveSet J1Active=pwg::field::a2::ActiveSet::legacy();
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;d32::PredictionGeometry PrimitiveGeometry;
@@ -652,7 +654,10 @@ struct FPWGv3DynamicWorld {
     }
     bool PumpJoint(){
         if(!Joint||!J2Viewport)return false;
+        const bool F6=PWGv3F6UE::Enabled()&&GFrameCounter%60==0&&F6LastPumpFrame!=GFrameCounter;
+        const double Start=F6?FPlatformTime::Seconds():0.;
         Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
+        if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("host"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(J2SupportFeature&&J2SupportLease&&Joint->interactive()){
             auto Current=Joint->bundle();
             if(Current&&Current!=J2SupportLease){
@@ -3427,7 +3432,13 @@ struct FPWGv3DynamicWorld {
         bool bJointChanged=false;
         if(Joint){
             const bool Inject=bJ2RejectNext&&Joint->readyForCommit();
+            const bool F6=PWGv3F6UE::Enabled();
+            const double Start=F6?FPlatformTime::Seconds():0.;
             auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject);
+            if(F6&&(Step.committed||Next%30==0)){
+                PWGv3F6UE::Timing(TEXT("host"),TEXT("step"),Next,(FPlatformTime::Seconds()-Start)*1000.,Step.committed);
+                if(auto B=Joint->bundle();B&&Solver)PWGv3F6UE::Accounting(TEXT("host"),B->bound,Joint->accounting(),Solver->historyBytes(),0,Next);
+            }
             if(Inject){bJ2RejectNext=false;bJ2RejectionUsed=true;
                 UE_LOG(LogGP020C,Display,TEXT("J2_NEGATIVE_REMOVAL frame=%llu code=%d committed=%d stepped=%d"),(unsigned long long)Next,int32(Step.code),int32(Step.committed),int32(Step.stepped));
                 if(Step.committed||Step.code!=pwg::j1::Code::Invalid)return false;
@@ -3740,6 +3751,7 @@ struct FPWGv3J3Client {
     TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox;
     uint64_t ExactConfirmed=0;
     uint64_t GP031SupportTx=0;d32::Key GP031SupportKey{};uint32_t GP031SupportSamples=0;
+    uint64_t F6LastPumpFrame=MAX_uint64,F6LastPredFrame=0,F6LastTx=0;
     uint64_t AckedSerial=0,RequestedResyncSerial=0;
     FGuid ResetId;
     pwg::j3pace::Assembly InitialParts;
@@ -4034,6 +4046,8 @@ struct FPWGv3J3Client {
             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
         if(Status==pwg::j3pace::Status::Reject)return false;
         if(Status==pwg::j3pace::Status::Pending)return true;
+        if(PWGv3F6UE::Enabled()&&P.Index==0)UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%lld serial=%lld phase=fragment fragment_capacity=%llu"),
+            P.Transaction,P.Serial,(unsigned long long)InitialParts.bufferCapacity());
         auto Whole=InitialParts.take();if(!Whole)return false;
         TArray<uint8> Wire;Wire.Append(Whole->data(),int32(Whole->size()));
         FMemoryReader Reader(Wire);FPWGv3J3Part Logical;bool Ok=false;
@@ -4085,7 +4099,10 @@ struct FPWGv3J3Client {
             bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;
         }
         using J=pwg::j1::Code;
+        const bool F6=PWGv3F6UE::Enabled()&&GFrameCounter%60==0&&F6LastPumpFrame!=GFrameCounter;
+        const double Start=F6?FPlatformTime::Seconds():0.;
         const auto C=Replica->Pump(*R);
+        if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("client"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(C==J::Poisoned){bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;}
         // PREPARED has no admitted pair, final Installed, resync or NP ACK.
         if(PreparedContract){
@@ -4243,9 +4260,20 @@ struct FPWGv3J3Client {
                 }
             }
         }
+        const bool F6=PWGv3F6UE::Enabled()&&!Params.TimeStep.bIsResimulating;
+        const double F6Start=F6?FPlatformTime::Seconds():0.;
         if(!Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
         const auto* Next=Replica->Gameplay(*roster);
         if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
+        if(F6&&Next->frame>F6LastPredFrame){
+            auto Bound=Replica->Bound();
+            if(Bound&&(F6LastTx!=Bound->id.content.nextTx||Next->frame%30==0)){
+                const bool New=F6LastTx!=Bound->id.content.nextTx;
+                F6LastTx=Bound->id.content.nextTx;F6LastPredFrame=Next->frame;
+                PWGv3F6UE::Timing(TEXT("client"),TEXT("step"),Next->frame,(FPlatformTime::Seconds()-F6Start)*1000.,New);
+                PWGv3F6UE::Accounting(TEXT("client"),Bound,Replica->Accounting(),Replica->HistoryBytes(),Replica->ExactWireBytes(),Next->frame);
+            }
+        }
         if(AttachedFixture&&!Params.TimeStep.bIsResimulating&&Next->frame%15==0&&Next->frame>HLastPredicted){
             const auto& G=AttachedFixture->unbound.group;
             auto Rod=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==G.bodies[1];});

@@ -1,0 +1,115 @@
+{
+  "parent": "a3197515747540fc1badc5b7e7bba71ea0db5814",
+  "status": "PORTABLE_PASS_DIAGNOSTIC_CANDIDATE_NOT_DEPLOYED",
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+      "before_blob": "595d53a66b4aad61472724d3cbd7ead51d2386d3",
+      "before_sha256": "86ffc7b827de9606d0aeae95b6635490c4d18a7beefee4413d7b4f479c98535a",
+      "after_blob": "9c77a94769994dc5622e731544a910db6e522ff2",
+      "after_sha256": "4c038b0c7ea437422a8d11b4cfc4bccc1ae55356405312b36391b64d9f1762d7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "before_blob": "94aba52df5316ec84cb8486ae3814299f96f70cd",
+      "before_sha256": "70fe10ae3e5f8613ca9bdc170df472cd0720f41660ffa6858330da839e775983",
+      "after_blob": "b0a00df55128158b58ba7aeb87d5f17d3bcad7a2",
+      "after_sha256": "54b270c0dc130352c984097a6486db29063ac441230354bdfe5723953d065be0"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3ReplicaOwnerA.h",
+      "before_blob": "2d9e75ee215f31a0ef357f2ec4bde9e0dd7fd2d1",
+      "before_sha256": "fcf76dd4307115b61741ee82f4b83b241a530e3e01dd63b6b95ac75d77a949f5",
+      "after_blob": "2549106fab2626b42829869418c0a1e2c4b57533",
+      "after_sha256": "4ca2d9c8b50758347c195696e7a295e2da1937307a3aa8332d5f3cab59d213c4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h",
+      "before_blob": "7b8bcc760edb546f1efcd8bcdb4e5463559c1cb0",
+      "before_sha256": "09b67c294b2d1183958c0e76f99a0c66331749b191dcce916a7200a632939516",
+      "after_blob": "f5209be697baec77caef3b581771994da534af6f",
+      "after_sha256": "cfcfc24454dbb5f1f921f04521235e302f5a29fdef9c87652feeb4ce5294f86b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before_blob": "069001dceb0491b9167fe062134d5e703fa54db2",
+      "before_sha256": "40bb8a843ba74dba9d6579ae7948ed7df31b8b265db275b40592001d5dd25347",
+      "after_blob": "e4c6a0109da47a030586af07c74124f888d3517b",
+      "after_sha256": "9294df938b0ae468e984a37b8692d62b2407f93e2a73c7551ed412787b43d312"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/PWGv3J1RenderUE.cpp",
+      "before_blob": "ab34dd92a03241ac713652b85e4a8b6d3d2a1a2e",
+      "before_sha256": "6897a471475ba2755e5842e516c072ad38c2b9268e1958c44ea0bc5af8c8b37f",
+      "after_blob": "8fd18cd12b44cd9f727641e54f530257f398a465",
+      "after_sha256": "df61440ff3551bfb069d05cf6e5db73fbdff73c4eb9a457918b72b46c42707df"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "before_blob": "291613d5896a84f1d4ba96f874840067f07c06e3",
+      "before_sha256": "18a7893576a99f427bb782e7075ab525cdeb61f597456a2d1e2bf2b5a71999d0",
+      "after_blob": "6f1cd37e74a64727f415748f43e08b6bd9fb0aee",
+      "after_sha256": "c6e3e6db548233001d383a7742db9b5270179d0e9ffe866593ee2b82734ca6a4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h",
+      "before_blob": "a5be8f0640733a47ba716a51a1b445bc242076bc",
+      "before_sha256": "00d2979bce84b55eab68e53198f8d3ab68d96c508a934ece6bd155594abdbe3c",
+      "after_blob": "41e8240ac906ff6eede8bf1be0a7ed0125a2fc04",
+      "after_sha256": "dde72b4ad656a32292840ee1fc4928615f293fc8c751a5dc4a5cbf0ca17cb08a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h",
+      "before_blob": "e6b5dc41e93611705e7c2e4bd622c63f79a2b216",
+      "before_sha256": "c0ecb65f416579ef425ded901a2d8e77a42c909575c98ed291b0b3ce19d920e8",
+      "after_blob": "654794e3fa5b116bf4169df010f696dfd837e063",
+      "after_sha256": "b1b8593f48d4936a82d9e71d649f2cfdf06ab362fd2c8f7e6d11d808d6ed443b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "before_blob": "e74e2219bb859b6cc390037ca4d85a8b2247d4fa",
+      "before_sha256": "a4a529c446971a718eb982fd3276dab65ec01b5c3be65f9a34c015308bbc461f",
+      "after_blob": "f2edecd97d8dcd18e5eea8dcfb447eec68c287ac",
+      "after_sha256": "81c852373023567c3989589796b3db4a8cfda2143faf2ee3e5e0353c627bd892"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+      "before_blob": "126e3985dc3cd233944e6145128bf191729e3284",
+      "before_sha256": "81d48f0295ae4f282766c516784af2eb6de51cd2327705662d36c0912b4e16eb",
+      "after_blob": "667909088efc2ee782f09cf6b7e454fd0b80c94d",
+      "after_sha256": "fc74867254e3de108af2dac329bc5eba774c5a63073afc76f8d970e9986a1c78"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3CutoverReceipt32.h",
+      "before_blob": "29d2e45ea4fe067450484ec8dbbba81f1311551f",
+      "before_sha256": "20222d0a535535fdcad4d54406d41c467d3ae00d1c2e3a2f5da9727d89ed0d17",
+      "after_blob": "4679ce5a048e8cc4de45fcca9d062ed3aa6b3a3a",
+      "after_sha256": "bdca1bdcddf4922833c48ab739a46b9fc8f2288b123281253b0bc28ebde724e4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+      "before_blob": "84496f2d1904596fdb27ed26fe56fe7deeac1236",
+      "before_sha256": "928e0847a4f30c7036928b0318e502f4df7cb5929ab31a06b6591376de071eb1",
+      "after_blob": "f691442b04c5f6d583d9ee6cfa95a9b1fd54b5d9",
+      "after_sha256": "53bc6738799f4a026772871b951c2b7288048dda345b609b1aa3c7c063d162a8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/F6AccountingA.h",
+      "before_blob": null,
+      "before_sha256": null,
+      "after_blob": "5889a3ed9c4854d4a423200b8c09cd5b048d5afc",
+      "after_sha256": "d24a8101566bd05f1d3bb0d5e68e3e94a1620d32e72d80cb04c72cd39e2ab6e0"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/F6MetricsUE.h",
+      "before_blob": null,
+      "before_sha256": null,
+      "after_blob": "50f635ca156f9f7655d3325472d3ea10fb0bf6df",
+      "after_sha256": "890e9c8e74cdf9f4a905335fd957c3f3d2a464e6b7bc96ff25c315a29279ee62"
+    }
+  ],
+  "checks": 346,
+  "cp05_queue": "4ba49a93c37aa12418d94b229d11eee0ce234280",
+  "cp03_native_result": "a107ed0418111f49486a039e321bd1472c1ce8ac",
+  "captured_at": "2026-12-06T20:38:37.449885+01:00"
+}
