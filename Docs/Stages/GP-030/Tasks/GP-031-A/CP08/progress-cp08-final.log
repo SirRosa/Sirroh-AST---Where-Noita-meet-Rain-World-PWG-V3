@@ -1,0 +1,4 @@
+ScaledProgressCP08.cpp
+actual host-send replay rows=318 bytes=12800 last_ms=29407; synthetic finish_ms=31732 legacy 30s fails, progress hold permits exact completion
+multi-part exact field SHA accepted, simulated_ms=84072 >10s per part and >30s total
+PASS 4997 scaled progress/idle/absolute/retry/field checks

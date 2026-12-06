@@ -1,0 +1,72 @@
+{
+  "parent": "1cd8e439066b345446a549ddb107aa2b1ac4c1f4",
+  "status": "PORTABLE_PASS_NATIVE_CORRECTION_CANDIDATE",
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h",
+      "before_blob": "f5209be697baec77caef3b581771994da534af6f",
+      "before_sha256": "cfcfc24454dbb5f1f921f04521235e302f5a29fdef9c87652feeb4ce5294f86b",
+      "after_blob": "0a7b3bccef05187d749584d0d4c8eb241f2fc50f",
+      "after_sha256": "2fd8a94b7f2616e3abb8ddf7a98d510b677553a6570b5e18f4ac31e397097279"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FieldFraming32.h",
+      "before_blob": "667909088efc2ee782f09cf6b7e454fd0b80c94d",
+      "before_sha256": "fc74867254e3de108af2dac329bc5eba774c5a63073afc76f8d970e9986a1c78",
+      "after_blob": "5d07bce40b986d8edbcc6937409d0a268d016155",
+      "after_sha256": "6cd11f532eedbf34a3c4dff567a9c1d63d5d9d938cf98506356ebeb3fc464c4a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3TransferWindow32.h",
+      "before_blob": "65371f5eaa10f671a521f6fce5bd0939e9db229e",
+      "before_sha256": "ce29133564f2e19b152e90cdc2c5ec304f3deb45dd020dab26fcb189291b3bd6",
+      "after_blob": "94134cf48ae1996eabc2fce89cc576187611e762",
+      "after_sha256": "ca883cd3a4688f8516236993995443f5d77db38569337dd962bf6994197812f1"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "before_blob": "f2edecd97d8dcd18e5eea8dcfb447eec68c287ac",
+      "before_sha256": "81c852373023567c3989589796b3db4a8cfda2143faf2ee3e5e0353c627bd892",
+      "after_blob": "1f02a0811665a51cf3006fde667cda6941b959d3",
+      "after_sha256": "2022e7e14ef86c4ab4f27046579a57a39f31f85e0e50c9455cdf006f8c0ad7ca"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h",
+      "before_blob": "f691442b04c5f6d583d9ee6cfa95a9b1fd54b5d9",
+      "before_sha256": "53bc6738799f4a026772871b951c2b7288048dda345b609b1aa3c7c063d162a8",
+      "after_blob": "28c92ad692c377df79aeae2e4c3923ab1fe7dfe7",
+      "after_sha256": "465ae82c06cbc422cd78e43bf86c126319b670b9c51d9354594ad034a54a4c9f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before_blob": "ba6fd67e7a660436477e363394fbdf2307dff6b8",
+      "before_sha256": "43d365509845d285282454bb97ceac8354d0344c91b830c28c0c492aee678564",
+      "after_blob": "e95e2ea6429f4aff1568ffc214e0afe456eab722",
+      "after_sha256": "70d174a6b710f065fdb5078f89c04849834a6af65fba949cda6590d605ff6617"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h",
+      "before_blob": "9457d08e6f4666fd87e12a2cc6daeda3ad8dc5d8",
+      "before_sha256": "76411cedc186729810cffe05d680dae19738abba710578c2c16b8e0534fbba61",
+      "after_blob": "f3bda8f3ae9ce6e2f682efa6e1abc4018d39f486",
+      "after_sha256": "e08e2ae915e843fabbb1cec96fd3785e4e0741298c42289b7cf18647ab56a40c"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp",
+      "before_blob": "8dcbf56608c47cfea0a4f449233c3f83a86a440d",
+      "before_sha256": "491e8ab134bfc629712b272961bea06864fb6d975a04b7c0131f0bf43dab6919",
+      "after_blob": "de31c2bc9db6239e6359dd4f137dc6a614965190",
+      "after_sha256": "9e38b3ba8f5f4cf237b196e7351b2b0d64a2f27b883decb3befa56bee00abcff"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp",
+      "before_blob": "da0e44a2c6ff9b624b7ca7ab31e477b8f3d1ee93",
+      "before_sha256": "f5f30195fe79e824c5734adab8b226950033c96906c3f2fa2c33ae7af53d3934",
+      "after_blob": "57f4e13f3dbe66326e4e26d1145e0efd4b70e4d6",
+      "after_sha256": "a0da47e61fa8619967e9c6142873771f87438c14bcc1fbe3da0e1fee341e1973"
+    }
+  ],
+  "checks": 4997,
+  "tester_failure": "dbc6cfd56a341872239a0226fa1f6988110597ba",
+  "captured_at": "2026-12-06T21:19:32.699300+01:00"
+}

@@ -58,6 +58,12 @@ public:
         if(closed_||waiting_||!current_||current_==installed_||attempts_>=2)return false;
         retired_=current_;++attempts_;waiting_=true;deadline_=now+std::chrono::seconds(10);return true;
     }
+    // Actual accepted fragments of the specifically requested next serial
+    // may keep its idle wait alive. ProgressWindow owns the hard tx cap.
+    bool replacementProgress(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
+        if(!waiting_||now>=deadline_||classify(serial)!=Admit::New)return false;
+        deadline_=now+std::chrono::seconds(transport::IdleSeconds);return true;
+    }
     bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&now>=deadline_;}
     bool waiting()const noexcept{return waiting_;}
     uint64_t current()const noexcept{return current_;}

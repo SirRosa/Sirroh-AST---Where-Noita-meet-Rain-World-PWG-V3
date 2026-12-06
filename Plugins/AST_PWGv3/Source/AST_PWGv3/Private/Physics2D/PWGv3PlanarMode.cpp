@@ -31,6 +31,7 @@
 #include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
 #include "Physics2D/GP020Terrain/J3FixedProfile32.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
+#include "WorldField/J3InitialPacing32.h"
 #include "Physics2D/GP020Terrain/J3NPCompact32.h"
 #endif
 
@@ -736,7 +737,19 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
                !StartPose->GetLocation_WorldSpace().Equals(Capsule->GetComponentLocation(),.1)||!Diag){Deny(TEXT("d32_resync_invalid_pose"));return;}
             const double Now=FPlatformTime::Seconds();
             if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
-            if(D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.)){Deny(TEXT("d32_authority_resync_timeout"));return;}
+            const bool Limit=D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.);
+            if(Limit&&(!bJ3||D32Prior->ProtocolVersion!=6||
+                Now-Diag->D32AwaitSince>=double(pwg::j3pace::ProgressWindow::HardSeconds)||
+                D32Prior->LocalResyncTicks>=pwg::j3pace::ProgressWindow::HardSeconds*60||
+                !APWGv3DynamicPlayground::AllowsScaledTransferWait(*M,*D32Prior))){
+                Deny(TEXT("d32_authority_resync_timeout"));return;
+            }
+            // Only verified progress on the existing scaled replica channel
+            // can hold beyond the legacy limit. No changed pose, tick, credit,
+            // ready flag or NP authorization. The owner enforces idle/hard cap.
+            if(Limit&&D32Prior->LocalResyncTicks%300==0)
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP031_SCALED_AWAIT_PROGRESS epoch=%d held_ticks=%d elapsed=%.3f"),
+                    D32Prior->Epoch,D32Prior->LocalResyncTicks,Now-Diag->D32AwaitSince);
             Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
             auto& Held=Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>();
             Held=*D32Prior;Held.bAuthorityBundle=false;Held.bColdReseed=false;Held.LocalResyncTicks=D32Prior->LocalResyncTicks+1;

@@ -1579,6 +1579,22 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     return Result::Rejected;
 #endif
 }
+bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior){
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||Prior.ProtocolVersion!=6||Prior.Epoch<=0||Prior.OwnId<=0)return false;
+    auto* Pawn=Cast<APawn>(M.GetOwner());
+    auto* Owner=Find(M.GetWorld());
+    if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||
+       !Owner||Owner->HasAuthority()||Owner->J3ResetBlocked()||!Owner->J3Client)return false;
+    auto& Client=*Owner->J3Client;
+    const auto& A=Client.Admission;const auto& Member=A.Recipient==A.First.Player?A.First:A.Second;
+    return Client.LocalPawn.Get()==Pawn&&A.Epoch==Prior.Epoch&&Member.Capsule==Prior.OwnId&&
+        !Client.PreparedContract&&!Client.ResetId.IsValid()&&Client.CurrentRoster().has_value()&&
+        Client.Replica&&Client.Replica->AllowsScaledWait();
+#else
+    return false;
+#endif
+}
 void APWGv3DynamicPlayground::ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
 #if PWGV3_WITH_BOX2D32
     if(J3ResetBlocked())return;

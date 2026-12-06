@@ -76,6 +76,18 @@ public:
         if(!pending_||pending_->received!=pending_->first.count)return {};
         lastTx_=pending_->first.id.transaction;auto result=std::move(pending_->bytes);pending_.reset();return result;
     }
+    // Called only after the outer authenticated contiguous fragment assembly
+    // accepts a NEW byte range. Same immutable envelope and next missing part.
+    // The full part still has to pass accept() and whole-field digest.
+    bool fragmentProgress(const PartHeader& h,Clock::time_point now=Clock::now())noexcept{
+        if(profile_!=transport::Profile::Scaled||!pending_)return false;
+        auto& p=*pending_;
+        if(now>=p.deadline||now>=p.absolute||h.id!=p.first.id||h.profile!=p.first.profile||
+           h.total!=p.first.total||h.count!=p.first.count||h.digest!=p.first.digest||
+           h.index>=h.count||h.index!=p.received||p.present[h.index])return false;
+        p.deadline=now+std::chrono::seconds(transport::IdleSeconds);return true;
+    }
+    bool assembling()const noexcept{return pending_.has_value();}
     bool expire(Clock::time_point now=Clock::now()){
         if(pending_&&(now>=pending_->deadline||now>=pending_->absolute)){pending_.reset();return true;}return false;
     }

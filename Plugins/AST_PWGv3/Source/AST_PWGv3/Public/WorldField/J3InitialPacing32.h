@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "J3TransportLimits.h"
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -66,6 +67,60 @@ struct Key {
     bool valid()const noexcept {
         return world>0&&epoch>0&&recipient>0&&generation>0&&(profile==transport::Profile::Scaled?(serial>0&&tx>0):(serial==1&&tx==1))&&total>0&&size_t(total)<=transport::field(profile)&&
             count>0&&count<=transport::parts(profile)&&index<count&&std::any_of(digest.begin(),digest.end(),[](auto b){return b!=0;});
+    }
+};
+// Scoped scaled-transfer wait, not an authority or publication receipt.
+// Only accepted contiguous fragments on the authenticated channel can move
+// the idle clock. Retries never reset the absolute transaction deadline.
+// After final fragment, a separate bounded decode/display/NP grace applies.
+class ProgressWindow {
+public:
+    using Clock=std::chrono::steady_clock;
+    static constexpr int InstallSeconds=30;
+    static constexpr int HardSeconds=transport::lifetimeSeconds(transport::Profile::Scaled);
+private:
+    std::optional<Key> key_;
+    int32_t total_=0,end_=0;
+    Clock::time_point start_{},last_{};
+    bool finished_=false;
+    bool complete()const noexcept{return key_&&end_==total_&&key_->index+1==key_->count;}
+public:
+    bool pending()const noexcept{return key_&&!finished_;}
+    uint64_t transaction()const noexcept{return key_?uint64_t(key_->tx):0;}
+    bool allows(uint64_t tx,Clock::time_point now=Clock::now())const noexcept{
+        return pending()&&tx==transaction()&&now>=last_&&
+            now-start_<std::chrono::seconds(HardSeconds)&&
+            now-last_<std::chrono::seconds(complete()?InstallSeconds:transport::IdleSeconds);
+    }
+    bool expired(Clock::time_point now=Clock::now())const noexcept{
+        return pending()&&!allows(transaction(),now);
+    }
+    bool observe(const Key& k,int32_t total,int32_t offset,int32_t n,
+                 bool newSerial,bool previousInstalled,Clock::time_point now=Clock::now())noexcept{
+        if(k.profile!=transport::Profile::Scaled||!k.valid()||!shape(total,offset,n,k.profile)||
+           k.count!=(size_t(k.total)+transport::Part-1)/transport::Part)return false;
+        if(key_&&(k.world!=key_->world||k.epoch!=key_->epoch||k.recipient!=key_->recipient||k.generation!=key_->generation))return false;
+        if(!key_||k.tx!=key_->tx){
+            if(!newSerial||k.index||offset||(!key_?(k.tx!=1||k.serial!=1):
+                (!previousInstalled||k.tx<=key_->tx||k.tx-key_->tx!=1||k.serial<=key_->serial||k.serial-key_->serial!=1)))return false;
+            start_=now;finished_=false;
+        }else{
+            if(!allows(transaction(),now))return false;
+            if(k.serial!=key_->serial){
+                if(!newSerial||k.serial<=key_->serial||k.serial-key_->serial!=1||k.index||offset)return false;
+                // A resync restarts only the byte cursor, never the deadline.
+            }else if(k.index==key_->index){
+                if(k!=*key_||total!=total_||offset!=end_)return false;
+            }else{
+                auto next=*key_;next.index=k.index;
+                if(k!=next||k.index!=uint16_t(key_->index+1)||end_!=total_||offset)return false;
+            }
+        }
+        key_=k;total_=total;end_=offset+n;last_=now;return true;
+    }
+    bool finish(uint64_t tx)noexcept{
+        if(!pending()||tx!=transaction()||!complete())return false;
+        finished_=true;return true;
     }
 };
 enum class Status {Reject,Pending,Complete};

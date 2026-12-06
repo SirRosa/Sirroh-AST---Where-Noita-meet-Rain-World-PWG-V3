@@ -4082,6 +4082,14 @@ struct FPWGv3J3Client {
         const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
         if(Status==pwg::j3pace::Status::Reject)return false;
+        if(Scaled&&!Replica->NoteScaledFragment(K,P.FragmentTotal,P.FragmentOffset,P.Payload.Num())){
+            UE_LOG(LogGP020C,Error,TEXT("GP031_SCALED_PROGRESS_DENIED serial=%lld tx=%lld part=%d offset=%d"),
+                P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset);
+            return false;
+        }
+        if(Scaled&&(P.FragmentOffset==0||Status==pwg::j3pace::Status::Complete||P.FragmentOffset/2048!=(P.FragmentOffset+P.Payload.Num())/2048))
+            UE_LOG(LogGP020C,Display,TEXT("GP031_SCALED_PROGRESS serial=%lld tx=%lld part=%d offset=%d bytes=%d total=%d"),
+                P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset,P.Payload.Num(),P.FragmentTotal);
         if(Status==pwg::j3pace::Status::Pending)return true;
         if(PWGv3F6UE::Enabled()&&P.Index==0)UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%lld serial=%lld phase=fragment fragment_capacity=%llu"),
             P.Transaction,P.Serial,(unsigned long long)InitialParts.bufferCapacity());
@@ -4374,7 +4382,9 @@ struct FPWGv3J3Client {
                 PS?PS->GetPlayerId():-1,PS?PS->PawnEpoch:-1,Prior.Epoch,(unsigned long long)Own.id,Seed.Frame,Params.TimeStep.ServerFrame,(unsigned long long)GFrameCounter,int32(Params.TimeStep.bIsResimulating),
                 int32(Cmd!=nullptr),Cmd?int32(Cmd->bIsJumpJustPressed):-1,Cmd?int32(Cmd->bIsJumpPressed):-1,Intent.Z,(unsigned long long)G.support.id,Prior.PendingJump,Seed.PendingJump,Pose.p.z,Pose.v.z);
         }
-        return Seed.Valid()?Result::Solved:Result::Rejected;
+        if(!Seed.Valid())return Result::Rejected;
+        if(!Params.TimeStep.bIsResimulating)Replica->FinishScaledWait(Packet->geometry.transaction);
+        return Result::Solved;
     }
 };
 struct FPWGv3D32Prediction{

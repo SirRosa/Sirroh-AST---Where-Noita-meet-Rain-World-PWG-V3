@@ -138,6 +138,7 @@ public:
     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
     bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal,const FMoverSyncState& NativeOutput);
     static EPWGv3D32PredictResult PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+    static bool AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior);
     void Observe(FJsonObject& State) const;
     bool IsPendingD32Pawn(UMoverComponent& M) const;
     // Local Mover post-commit witness only; no RPC or authority grant.

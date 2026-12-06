@@ -4,6 +4,7 @@
 #pragma once
 #include "J3ReplicaDomain32.h"
 #include "J3TransferWindow32.h"
+#include "WorldField/J3InitialPacing32.h"
 #include "J3PreparedField32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
@@ -37,6 +38,7 @@ class FReplica final {
     d32::wire::Bytes Latest;
     uint64_t LatestFrame=0,LatestTx=0;
     C::TransferRecovery Recovery;
+    pwg::j3pace::ProgressWindow ScaledProgress;
     Clock::time_point Deadline{};
     bool bClosed=false,bSnapshot=true;
     bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
@@ -253,6 +255,35 @@ public:
         Work=std::move(mailbox);Deadline=Clock::now()+std::chrono::seconds(10);
         return S::Complete;
     }
+    // No bytes/authority accepted here. The owner calls only after actual
+    // contiguous fragment assembly accepted the new range on its pinned roster.
+    bool NoteScaledFragment(const pwg::j3pace::Key& K,int32 Total,int32 Offset,int32 N){
+        if(!IsInGameThread()||!Healthy()||PreparedField||TransportProfile()!=pwg::j3transport::Profile::Scaled||
+           K.profile!=TransportProfile()||uint64_t(K.world)!=Channel.world||uint64_t(K.epoch)!=Channel.domainEpoch||
+           uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return false;
+        const auto Prior=Domain->committedBound();
+        const uint64_t PriorTx=Prior?Prior->id.content.nextTx:0;
+        if(PriorTx==UINT64_MAX||uint64_t(K.tx)!=PriorTx+1)return false;
+        using Admit=C::TransferRecovery::Admit;
+        const auto A=Recovery.classify(uint64_t(K.serial));
+        if(A==Admit::Stale||A==Admit::Rejected)return false;
+        const auto Now=Clock::now();
+        if(!ScaledProgress.observe(K,Total,Offset,N,A==Admit::New,PriorTx==ScaledProgress.transaction(),Now))return false;
+        if(Recovery.waiting()&&!Recovery.replacementProgress(uint64_t(K.serial),Now))return false;
+        if(Assembly.assembling()){
+            C::PartHeader H{{Channel.world,Channel.fieldEpoch,Channel.domainEpoch,Channel.player,Channel.pawnGeneration,
+                uint64_t(K.serial),uint64_t(K.tx)},uint32_t(K.total),K.index,K.count,K.digest,K.profile};
+            if(!Assembly.fragmentProgress(H,Now))return false;
+        }
+        return true;
+    }
+    bool AllowsScaledWait()const noexcept{
+        return Healthy()&&TransportProfile()==pwg::j3transport::Profile::Scaled&&
+            LatestTx&&ScaledProgress.allows(LatestTx);
+    }
+    void FinishScaledWait(uint64_t Tx)noexcept{
+        if(TransportProfile()==pwg::j3transport::Profile::Scaled)ScaledProgress.finish(Tx);
+    }
     bool NeedsSnapshot()const noexcept{return bSnapshot;}
     bool PermitSnapshot()noexcept{
         if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||!Recovery.request())return false;
@@ -272,6 +303,10 @@ public:
             auto result=Domain->pump(Roster);Viewport->Pump(*Domain);
             if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){Close();return result;}
             return J::Code::Pending;
+        }
+        if(ScaledProgress.expired()){
+            UE_LOG(LogTemp,Error,TEXT("GP031_SCALED_TRANSFER_TIMEOUT tx=%llu"),(unsigned long long)ScaledProgress.transaction());
+            Close();return J::Code::Poisoned;
         }
         if(Recovery.expired()){Close();return J::Code::Poisoned;}
         if(Recovery.waiting())return J::Code::Pending;

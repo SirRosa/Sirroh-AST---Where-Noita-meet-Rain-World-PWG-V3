@@ -68,7 +68,8 @@ class FAuthorityPeer final {
     uint64 LastInitialSendFrame=MAX_uint64;
     bool bReady=false,bAdmissionSent=false,bSnapshot=true,bClosed=false;
     uint8 Retries=0;
-    Clock::time_point Deadline{},TransferStart{};
+    Clock::time_point Deadline{},TransferStart{},ScaledTransactionStart{};
+    uint64_t ScaledTransaction=0;
     const FPWGv3J3Member& Member()const{return Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;}
     bool Owns(APWGv3SandboxController& PC)const{
         const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
@@ -274,8 +275,14 @@ public:
         if(!bReady)return now<Deadline;
         if(!CanPublish)return now<Deadline;
         if(Installed(id.nextTx))return true;
+        if(!Active.isLegacy()){
+            if(!ScaledTransaction||id.nextTx>ScaledTransaction){
+                ScaledTransaction=id.nextTx;ScaledTransactionStart=now;
+            }
+            if(id.nextTx!=ScaledTransaction||now-ScaledTransactionStart>=std::chrono::seconds(pwg::j3pace::ProgressWindow::HardSeconds))return false;
+        }
         if(SentTx){
-            if(uint64_t(SentTx)!=id.nextTx||now>=Deadline||(!Active.isLegacy()&&now-TransferStart>=std::chrono::seconds(600)))return false;
+            if(uint64_t(SentTx)!=id.nextTx||now>=Deadline)return false;
             if(Window.complete())return true;
         }else{
             if(Serial==MAX_int64||id.nextTx<=uint64_t(AckedTx))return false;
