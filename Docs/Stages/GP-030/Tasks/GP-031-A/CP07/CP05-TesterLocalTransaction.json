@@ -1,0 +1,34 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-06T20:49:33.462462+01:00",
+  "buildExit": 0,
+  "failure": null,
+  "source": 115,
+  "newAbsent": 11,
+  "restoredTrees": 14,
+  "processes": 0,
+  "protected": 6,
+  "saves": {
+    "Saved/SaveGames": {
+      "PWGv2_asd.sav": [
+        2556168,
+        "e968af6ad68a9f5034ce86fc8128ed8950174387fdd8866bc458c1627b831d68"
+      ],
+      "SirrohCharacter.sav": [
+        2503,
+        "7855e71d5b468f8f9841ad297b6af23779d55eb1511fc1e8e0d32de5ffae1513"
+      ]
+    },
+    "Saved/PWGv3Persistence": {}
+  },
+  "baselineBinaries": {
+    "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+    "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+    "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6"
+  },
+  "freeAfter": 250043936768,
+  "candidateManifestSHA256": "ca26092626162266dc51802298874c9845b90897b32a840cf5ff6efd34513682"
+}

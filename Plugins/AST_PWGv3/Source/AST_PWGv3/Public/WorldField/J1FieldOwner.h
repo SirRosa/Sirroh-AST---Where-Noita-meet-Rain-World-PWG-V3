@@ -266,7 +266,7 @@ private:
         const auto& c=*b->source;
         const bool evidence=r.evidence==j1::RenderEvidence::ResourcesReady||
             (portableMock_&&r.evidence==j1::RenderEvidence::PortableMock);
-        return ready.ephemeralNoSave()&&ready.bound()==b&&r.bound==b&&ph.bound==b&&t.bound==b&&
+        return ready.preparedForCAS()&&ready.bound()==b&&r.bound==b&&ph.bound==b&&t.bound==b&&
             r.permitSerial==p.serial()&&ph.permitSerial==p.serial()&&t.permitSerial==p.serial()&&
             evidence&&r.resourceGeneration&&r.ownerCount==c.owners.size()&&
             ph.worldEpoch==domainEpoch_&&ph.topologyRevision&&ph.colliderCount==c.totalRuns&&
@@ -310,6 +310,65 @@ public:
     }
     // Diagnostic immutable root; gameplay must use D4's coherent active bundle.
     j1::Root diagnosticRoot()const noexcept{return field_->read();}
+    // Trusted cold-start replay only. The caller must supply a record decoded
+    // by the exclusive F5 owner against this exact current root, before admission.
+    // Reconstruct via the existing worker/store; no second mutable authority.
+    j1::Outcome stageRecovered(const j1::BoundLease& expected,uint64_t epoch,
+                               j1::Origin origin,const j1::FixtureLimits& limits)override{
+        if(!onOwner()||poisoned_||pending_||!expected||!expected->source||!expected->finalRoot)
+            return {Code::NotReady,{}};
+        const auto base=field_->read();const auto& a=expected->id;const auto& c=a.content;
+        if(!epoch||!activeSet_.accepts(origin)||limits.maxOwners!=activeSet_.owners().size()||
+           limits.maxResidentChunks!=activeSet_.resident().size()||!limits.maxRuns||
+           limits.maxRuns>activeSet_.maxRuns()||limits.maxCells<activeSet_.cells()||
+           limits.maxPendingRequests!=1||c.origin!=origin||c.request.world!=base->config().world||
+           c.request.fieldEpoch!=fieldEpoch_||c.request.domainEpoch!=epoch||
+           expected->source->base!=base||expected->source->id!=c||
+           c.baseTx!=base->transaction()||c.baseTx==UINT64_MAX||c.nextTx!=c.baseTx+1||
+           expected->finalRoot->transaction()!=c.nextTx||expected->finalRoot->tick()!=a.activationTick||
+           a.completedDomainTick==UINT64_MAX||a.activationTick!=a.completedDomainTick+1||
+           a.activationTick<=base->tick()||a.nativeOutputFrame<0||c.job<=generation_)
+            return {Code::Invalid,{}};
+        if(active_){
+            if(domainEpoch_!=epoch||origin_!=origin||active_->finalRoot!=base||
+               !c.request.id||c.request.id<=highWater_||c.geometryRevision!=active_->id.content.geometryRevision+1)
+                return {Code::Conflict,{}};
+        }else if(c.baseTx||c.request.id||c.geometryRevision!=1||a.activationTick!=1||
+                 (domainEpoch_&&domainEpoch_!=epoch))return {Code::Conflict,{}};
+        try{
+            j1::Request req;req.key=c.request;req.baseTransaction=c.baseTx;
+            req.intentTick=a.completedDomainTick; // historical intent not a new authenticated player action
+            if(c.baseTx){
+                const auto side=activeSet_.side();
+                for(auto key:activeSet_.owners()){
+                    const auto& old=*base->chunks().at(key);
+                    const auto& next=*expected->finalRoot->chunks().at(key);
+                    for(uint16_t z=0;z<side;++z)for(uint16_t x=0;x<side;++x){
+                        auto from=old.at(x,z),to=next.at(x,z);
+                        if(from==to)continue;
+                        auto m=base->registry().find(from);
+                        if(!m||!m->solid||to||req.cells.size()>=MaxRequestCells)return {Code::Invalid,{}};
+                        req.cells.push_back({{key,x,z},old.stamp(),from});
+                    }
+                }
+                if(req.cells.empty())return {Code::Invalid,{}};
+            }
+            auto capture=field_->store_->captureForPreparation(base);
+            auto available=availableContent();
+            if(!capture||available<=ScratchReserve)return {Code::Backpressure,{}};
+            auto output=work(*capture,req,origin,c.job,c.geometryRevision,available-ScratchReserve,limits,activeSet_);
+            if(output.code!=Code::Ok||!output.content||output.content->id!=c)
+                return {Code::Conflict,{}};
+            Pending next;next.request=req;next.generation=c.job;
+            next.deadline=Clock::now()+timeout_;
+            next.mailbox=std::make_shared<Mailbox>();
+            next.mailbox->output=std::move(output);next.mailbox->done.store(true,std::memory_order_release);
+            domainEpoch_=epoch;origin_=origin;limits_=limits;generation_=c.job;
+            highestSeen_=c.request.id;lastRequest_.reset();
+            pending_.emplace(std::move(next));
+            return {Code::Pending,{}};
+        }catch(...){poisoned_=true;return {Code::Poisoned,{}};}
+    }
     j1::Outcome beginInitial(uint64_t domainEpoch,j1::Origin origin,const j1::FixtureLimits& limits)override{
         if(!onOwner()||poisoned_)return {Code::Poisoned,{}};
         if(!domainEpoch||!activeSet_.accepts(origin)||limits.maxOwners!=activeSet_.owners().size()||

@@ -33,6 +33,8 @@ class JointRuntime final {
     std::unique_ptr<j::IFieldOwner> field_;
     std::unique_ptr<j::IRenderOwner> renderer_;
     j::Root initial_;
+    field::a2::f5::ICommitGate* durability_=nullptr;
+    std::optional<j::ActivationId> replayExpected_;
     j::FixtureLimits limits_;
     const field::a2::ActiveSet activeSet_;
     std::unique_ptr<JointBoundary> boundary_;
@@ -60,10 +62,24 @@ class JointRuntime final {
         if(!boundary_||!boundary_->committed()||c==j::Code::Poisoned){fail();return last_;}
         return c;
     }
+    bool stageNextReplay(){
+        if(!durability_||!durability_->replaying()||request_||replayExpected_)return false;
+        auto record=durability_->nextReplay();
+        if(!record||!record->bound||!record->bound->source)return false;
+        const auto& id=record->bound->id;
+        // A terrain-only bounded startup replay; never an attached rig, old
+        // dynamic player save or arbitrary history/late-join reconstruction.
+        // Fail closed on an excessive or differently mapped native timeline.
+        if(id.activationTick>3600||(clock_&&id.completedDomainTick<clock_->tick()))return false;
+        auto out=field_->stageRecovered(record->bound,id.content.request.domainEpoch,id.content.origin,limits_);
+        if(out.code!=j::Code::Pending)return false;
+        replayExpected_=id;request_=id.content.request;
+        deadline_=Time::now()+Timeout;last_=j::Code::Pending;return true;
+    }
 public:
     JointRuntime(std::unique_ptr<j::IFieldOwner> f,std::unique_ptr<j::IRenderOwner> r,j::Root initial,
-                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy()):
-        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
+                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
+        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),durability_(gate),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
         if(!field_||!renderer_||!initial_||!verify_||initial_->tick()||initial_->transaction())
             throw std::invalid_argument("joint runtime owner");
     }
@@ -83,6 +99,14 @@ public:
     bool begin(uint64_t domainEpoch,uint64_t fieldEpoch,j::Origin origin){
         if(failed_||request_||boundary_||!domainEpoch||!fieldEpoch)return false;
         try{
+            if(durability_&&durability_->replaying()){
+                if(!stageNextReplay()||replayExpected_->content.request.domainEpoch!=domainEpoch||
+                   replayExpected_->content.request.fieldEpoch!=fieldEpoch||replayExpected_->content.origin!=origin){
+                    fail();return false;
+                }
+                return true;
+            }
+            if(durability_&&!durability_->readyForAdmission()){fail();return false;}
             auto out=field_->beginInitial(domainEpoch,origin,limits_);
             if(out.code!=j::Code::Pending){fail();return false;}
             request_=j::RequestKey{initial_->config().world,fieldEpoch,domainEpoch,0};
@@ -100,6 +124,7 @@ public:
                 if(boundary_&&boundary_->activeForGameplay())waitingDisplay_=false;
                 else if(Time::now()>=displayDeadline_){fail();return last_;}
             }
+            if(!request_&&durability_&&durability_->replaying()&&!stageNextReplay()){fail();return last_;}
             if(!request_)return present==j::Code::Pending||present==j::Code::NotReady?present:last_;
             if(Time::now()>=deadline_)return reject(j::Code::Cancelled);
             if(!content_){
@@ -126,11 +151,12 @@ public:
     bool initialReady()const noexcept{return healthy()&&!boundary_&&renderReady_&&request_&&request_->id==0&&content_&&token_;}
     bool attach(Coordinator& clock){
         if(!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
-        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
+        if(replayExpected_&&replayExpected_->nativeOutputFrame!=clock.nextNative()){fail();return false;}
+        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
         catch(...){fail();return false;}
     }
-    std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_?boundary_->committed():nullptr;}
-    bool interactive()const noexcept{return !pendingAttached_&&boundary_&&bool(boundary_->activeForGameplay());}
+    std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_&&(!durability_||durability_->readyForAdmission())?boundary_->committed():nullptr;}
+    bool interactive()const noexcept{return !pendingAttached_&&boundary_&&(!durability_||durability_->readyForAdmission())&&bool(boundary_->activeForGameplay());}
     // Read-only versioned feature lookup; same gameplay gate as the boundary.
     std::optional<Key> support(const j::FeatureKey& feature,const std::shared_ptr<const ActiveBundle>& lease)const noexcept{
         return healthy()&&boundary_?boundary_->support(feature,lease):std::nullopt;
@@ -138,7 +164,7 @@ public:
     // J3 authority gate reads the actual already-owned native world; never
     // accepts a second world supplied by a network caller.
     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
-    const World* authorityWorld()const noexcept{return healthy()&&boundary_?&boundary_->w:nullptr;}
+    const World* authorityWorld()const noexcept{return healthy()&&boundary_&&(!durability_||durability_->readyForAdmission())?&boundary_->w:nullptr;}
     bool busy()const noexcept{return request_.has_value();}
     // A membership boundary wins over an uncommitted terrain edit. No CAS
     // rollback, no geometry revision fabrication. The original intent ledger
@@ -222,13 +248,23 @@ public:
                 fail();return {j::Code::Poisoned};
             }
         }
-        const bool candidate=renderReady_&&content_&&token_;
+        bool candidate=renderReady_&&content_&&token_;
+        const bool replay=durability_&&durability_->replaying();
+        if(replay){
+            if(!replayExpected_||attachedProfile_||pendingAttached_||clock_->structuralOccupied()||
+               clock_->tick()>replayExpected_->completedDomainTick){fail();return {j::Code::Poisoned};}
+            if(clock_->tick()<replayExpected_->completedDomainTick)candidate=false;
+            else if(!candidate||native!=replayExpected_->nativeOutputFrame){fail();return {j::Code::Poisoned};}
+            clock_->inbox.erase(native); // no old or current player inputs during replay
+        }
         std::optional<JointBoundary::AnchorLoss> loss;
         if(anchorLossPending_&&candidate&&attachedProfile_&&!detached_)
             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
                 attachedProfile_->surface,attachedProfile_->group};
         auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
+        if(replay&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
         if(result.committed){
+            replayExpected_.reset();
             if(loss)detached_=true;
             anchorLossPending_=false;
             token_.reset();content_.reset();request_.reset();renderReady_=false;
@@ -253,6 +289,7 @@ public:
                 fail();return {j::Code::Poisoned};
             }
         }
+        if(durability_&&!durability_->readyForAdmission())result.interactive=false;
         last_=result.code;
         if(!result.stepped||!boundary_->healthy()){fail();result.code=j::Code::Poisoned;}
         return result;

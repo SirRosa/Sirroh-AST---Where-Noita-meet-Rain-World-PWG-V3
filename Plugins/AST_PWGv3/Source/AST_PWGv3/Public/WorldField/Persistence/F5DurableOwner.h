@@ -10,13 +10,17 @@ class DurableOwner final {
     Journal journal_;
     const std::thread::id thread_=std::this_thread::get_id();
     bool allowed(P::Access a)const noexcept{return a==P::Access::ServerInternal&&std::this_thread::get_id()==thread_;}
+    const J::Root anchor_;
     J::Root live_;
+    std::optional<Receipt> replayHead_;
+    Ledger replayLedger_{};
     J::BoundLease pending_;
+    std::weak_ptr<const J::BoundView> published_;
     Receipt pendingReceipt_{};
     bool admitted_=false,poisoned_=false;
 public:
     DurableOwner(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,bool enabled):
-        identity_(identity),journal_(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),enabled){}
+        identity_(identity),journal_(std::move(dir),std::move(policy),std::move(identity),anchor,enabled),anchor_(std::move(anchor)){}
     DurableOwner(const DurableOwner&)=delete;
     DurableOwner& operator=(const DurableOwner&)=delete;
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
@@ -63,6 +67,40 @@ public:
            !W::validPrior(*actualRoot,identity_)||W::rootHash(*actualRoot)!=W::rootHash(*v.root))return Status::Conflict;
         live_=actualRoot;admitted_=true;return Status::Ok;
     }
+    // Recovery admission is explicit: an external acknowledged receipt OR a
+    // trusted supervisor independently establishing that no ACK was issued.
+    // The local WAL head itself is not evidence that no newer ACK was lost.
+    Status beginReplay(P::Access a,const J::Root& actualAnchor,const Receipt* witness,
+                       bool independentlyKnownNoAck=false){
+        if(!allowed(a))return Status::Denied;
+        if(admitted_||poisoned_)return Status::NotReady;
+        if(actualAnchor!=anchor_||!actualAnchor||bool(witness)==independentlyKnownNoAck)return Status::Invalid;
+        auto v=journal_.recover(a,witness);
+        if(v.status!=Status::Ok)return v.status;
+        if(v.tail){
+            auto s=journal_.abort(a);if(s!=Status::Ok)return s;
+        }
+        if(v.needsManifest){
+            auto s=journal_.finishCheckpoint(a);if(s!=Status::Ok)return s;
+        }
+        v=journal_.recover(a,witness);
+        if(v.status!=Status::Ok)return v.status;
+        if(!v.root||v.tail||v.needsManifest)return Status::Corrupt;
+        if(v.root->transaction())replayHead_=Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger};
+        live_=actualAnchor;admitted_=true;return Status::Ok;
+    }
+    std::optional<ReplayRecord> nextReplay(P::Access a)const{
+        if(!allowed(a)||!admitted_||poisoned_||pending_||!replayHead_)return {};
+        return journal_.readCommitted(a,live_,replayLedger_,*replayHead_);
+    }
+    bool replaying()const noexcept{return std::this_thread::get_id()==thread_&&replayHead_.has_value();}
+    bool matchesPublished(P::Access a,const J::BoundLease& b)const noexcept{
+        return allowed(a)&&readyForAdmission()&&b&&b->finalRoot&&b->finalRoot==live_&&published_.lock()==b&&
+            b->id.content.nextTx==live_->transaction();
+    }
+    bool readyForAdmission()const noexcept{
+        return std::this_thread::get_id()==thread_&&admitted_&&!poisoned_&&!pending_&&!replayHead_;
+    }
     // Exact permit + actual immutable bound, after all fallible native preparation.
     // Success is DURABLE, not a gameplay commit/ACK permit. Native CAS is separate.
     Status persist(P::Access a,const J::CommitPermit& permit,const J::BoundLease& bound,Receipt& out){
@@ -80,6 +118,16 @@ public:
         if(!admitted_||poisoned_||pending_)return Status::NotReady;
         if(!actualPrior||actualPrior!=live_||!bound||!bound->source||bound->source->base!=actualPrior||
            !bound->finalRoot||bound->finalRoot->transaction()!=actualPrior->transaction()+1)return Status::Conflict;
+        if(replayHead_){
+            auto record=nextReplay(a);
+            auto actual=encode(bound,identity_);
+            if(fault!=Fault::None||!record||!actual||bound->id!=record->bound->id||
+               W::hash(*actual)!=record->receipt.record||
+               W::rootHash(*bound->finalRoot)!=record->receipt.root){
+                poisoned_=true;return Status::Conflict;
+            }
+            out=record->receipt;pending_=bound;pendingReceipt_=out;return Status::Ok;
+        }
         auto status=journal_.append(a,actualPrior,bound,out,fault,stop);
         if((status==Status::Ok||status==Status::Duplicate)&&out.tx==bound->finalRoot->transaction()&&
            out.root==W::rootHash(*bound->finalRoot)){
@@ -99,9 +147,16 @@ public:
         if(actual!=pending_||actualRoot!=pending_->finalRoot||receipt!=pendingReceipt_){
             poisoned_=true;return Status::Conflict;
         }
-        live_=actualRoot;pending_.reset();pendingReceipt_={};return Status::Ok;
+        if(replayHead_){
+            replayLedger_=receipt.ledger;
+            if(receipt.tx==replayHead_->tx){
+                if(receipt!=*replayHead_){poisoned_=true;return Status::Conflict;}
+                replayHead_.reset();
+            }
+        }
+        live_=actualRoot;published_=actual;pending_.reset();pendingReceipt_={};return Status::Ok;
     }
     void poison()noexcept{if(std::this_thread::get_id()==thread_)poisoned_=true;}
-    bool needsColdRecovery()const noexcept{return std::this_thread::get_id()!=thread_||poisoned_||bool(pending_);}
+    bool needsColdRecovery()const noexcept{return std::this_thread::get_id()!=thread_||poisoned_||bool(pending_)||bool(replayHead_);}
 };
 } // namespace pwg::field::a2::f5

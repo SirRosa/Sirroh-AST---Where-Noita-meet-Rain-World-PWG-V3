@@ -1,0 +1,3 @@
+WAL_BEFORE_US 1 103571
+STEP tick=1 committed=1 stepped=1 code=0
+WITNESS 1 1a0046a4cdd9ea65c66ffdf3e7e1fee86388538b8e125dc4e92107a5d4647154 c3d65ed1be3bb2a8b076f62cfffd822bb917b5c51ee8b50d9e380a1cbff4640d 0 0

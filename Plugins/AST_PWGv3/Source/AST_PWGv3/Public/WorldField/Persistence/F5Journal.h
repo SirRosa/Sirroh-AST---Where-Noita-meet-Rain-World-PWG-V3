@@ -2,6 +2,7 @@
 // F5 terrain-only bounded WAL, derived from accepted cf72867b donor.
 // Journal stores immutable canonical transitions, never a second live FieldStore.
 #include "WorldField/J3FieldWireA.h"
+#include "WorldField/Persistence/F5CommitContract.h"
 #include "Persistence/PWGv3PersistenceCore.h"
 #include <cerrno>
 #include <fcntl.h>
@@ -9,11 +10,15 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#pragma push_macro("near")
+#pragma push_macro("far")
 #if defined(PLATFORM_WINDOWS) && PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #else
 #include <windows.h>
 #endif
+#pragma pop_macro("far")
+#pragma pop_macro("near")
 #include <share.h>
 #include <io.h>
 #include <sys/stat.h>
@@ -29,9 +34,7 @@ namespace J=pwg::j1;
 namespace P=PWGv3Persistence;
 namespace fs=std::filesystem;
 using Bytes=std::vector<uint8_t>;
-using Digest=J::Digest;
 using Codec=J3FieldCodec;
-using Ledger=std::array<uint64_t,2>;
 inline constexpr uint64_t MaxTransactions=8; // admitted fixed terrain slice; explicit Full, no unsafe eviction
 inline constexpr size_t MaxRecord=4*W::MaxMessage+256, MarkerBytes=4+2+8+32+32+16+32;
 enum class Status { Ok, Denied, Invalid, Conflict, Duplicate, Full, Corrupt, Io, Interrupted, NotReady };
@@ -48,7 +51,8 @@ inline bool sealed(std::span<const uint8_t> b){
 }
 inline bool writeFile(const fs::path& p,std::span<const uint8_t> b,bool simulateFlushError=false){
 #ifdef _WIN32
-    int fd=::_wopen(p.c_str(),_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_S_IREAD|_S_IWRITE);
+    int fd=-1;
+    if(::_wsopen_s(&fd,p.c_str(),_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_SH_DENYRW,_S_IREAD|_S_IWRITE)!=0)return false;
 #else
     int fd=::open(p.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);
 #endif
@@ -141,9 +145,6 @@ struct Recovery {
     Status status=Status::Corrupt;
     J::Root root;Ledger ledger{};
     Digest lastRecord{};bool tail=false,needsManifest=false;uint64_t highestRequest=0;
-};
-struct Receipt { uint64_t tx=0;Digest record{},root{};Ledger ledger{};
-    bool operator==(const Receipt&)const=default;
 };
 // Persistent empty lock file; OS lock is released on process termination.
 // No deleting a lock inode, no second writer even across cooperating processes.
@@ -272,6 +273,29 @@ public:
         }
         if(!seenExpected)return {Status::Corrupt}; // acknowledged prefix missing or changed
         return out;
+    }
+    // Cold-start only: the pinned head was independently checked at admission.
+    // Re-decode against the one actual live prior, not a detached shadow store.
+    std::optional<ReplayRecord> readCommitted(P::Access a,const J::Root& prior,
+                                    Ledger priorLedger,const Receipt& pinnedHead)const{
+        auto head=recover(a,&pinnedHead);
+        if(head.status!=Status::Ok||head.tail||head.needsManifest||!head.root||
+           head.root->transaction()!=pinnedHead.tx||!prior||
+           prior->transaction()>=pinnedHead.tx)return {};
+        const auto tx=prior->transaction()+1;
+        auto raw=read(path(tx,".record"),MaxRecord);
+        if(!raw)return {};
+        auto e=decode(*raw,identity_,prior);
+        if(!e||e->bound->finalRoot->transaction()!=tx)return {};
+        for(size_t n=0;n<priorLedger.size();++n){
+            if(e->removed[n]>UINT64_MAX-priorLedger[n])return {};
+            priorLedger[n]+=e->removed[n];
+        }
+        if(!matches(path(tx,".commit"),marker(CommitMagic,tx,*e,priorLedger))||
+           !matches(path(tx,".manifest"),marker(ManifestMagic,tx,*e,priorLedger)))return {};
+        Receipt result{tx,e->recordHash,W::rootHash(*e->bound->finalRoot),priorLedger};
+        if(tx==pinnedHead.tx&&result!=pinnedHead)return {};
+        return ReplayRecord{e->bound,result};
     }
     // Abort only a terminal uncommitted attempt. No committed bytes removed.
     Status abort(P::Access a){

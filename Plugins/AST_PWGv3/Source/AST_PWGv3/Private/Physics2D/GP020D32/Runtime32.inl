@@ -19,6 +19,7 @@
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
+#include "WorldField/Persistence/F5NativeAdapterUE.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
@@ -126,6 +127,8 @@ bool Descriptor32(AActor* A,FVector& Extent,float& Mass){
 }
 struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
+    std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
+    uint64_t F5AckTx=0;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
@@ -645,8 +648,27 @@ struct FPWGv3DynamicWorld {
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
         if(!Field||!Renderer)return false;
         auto Initial=Field->diagnosticRoot();
+        // Fresh host-only isolated durable pilot. Cold recovery is NOT
+        // automatically admitted: actual NP frame/initial-pair composition
+        // has a different lifetime than the terrain-only replay harness.
+        const bool F5Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="));
+        if(F5Requested){
+            FString Root;
+            auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
+            if(!GM||!bJ3||bAttached||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
+            namespace Q=F::a2::f5;
+            F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active};
+            F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial);
+            if(!F5||F5->StartNew(Initial)!=Q::Status::Ok){
+                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=scope_or_nonempty"));
+                return false;
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_OPEN role=host side=%u fresh=1"),unsigned(C.side));
+        }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active);
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get());
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
@@ -767,9 +789,22 @@ struct FPWGv3DynamicWorld {
             if(!R||!Joint->finalizeAttached(std::move(*R),uint64_t(A.Recipient),J3Roster(),Events))return false;
             UE_LOG(LogGP020C,Display,TEXT("J3H_FINALIZED frame=%llu epoch=%llu"),(unsigned long long)Clock->tick(),(unsigned long long)Epoch);
         }
-        return J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
+        // The WAL receipt is never obtained from a client. No transfer or
+        // external ACK for a root not durably and canonically published.
+        const auto Durable=F5?F5->ReceiptForPublished(Active->bound):std::nullopt;
+        if(F5&&!Durable){Joint->stop();return false;}
+        if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
             auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient)):std::nullopt;
-        },!bAttached||!Clock->attachedPending(),bResetProof);
+        },!bAttached||!Clock->attachedPending(),bResetProof))return false;
+        if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
+            if(Durable->tx<=F5AckTx){Joint->stop();return false;}
+            const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_ACK tx=%llu record=%s root=%s ledger7=%llu ledger42=%llu"),
+                (unsigned long long)Durable->tx,*Hex(Durable->record),*Hex(Durable->root),
+                (unsigned long long)Durable->ledger[0],(unsigned long long)Durable->ledger[1]);
+            F5AckTx=Durable->tx;
+        }
+        return true;
     }
     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
         if(!bJ3||!JointInteractive()||(!bAttached&&!J3RemovalGate)||!Controller.HasAuthority()||
@@ -3852,6 +3887,8 @@ struct FPWGv3J3Client {
         Owner(&PC),LocalPawn(PC.GetPawn()){
         const auto Observed=Describe(PC,Admission);
         if(!Observed)throw std::invalid_argument("J3 actual client roster");
+        if(FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root=")))
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_CLIENT_DENIED writer=0 role=client"));
         NativePins=Observed->Native;
         namespace F=pwg::field;namespace C=d32::terrain::j3;
         F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;

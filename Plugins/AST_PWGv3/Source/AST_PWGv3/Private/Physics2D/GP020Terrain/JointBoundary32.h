@@ -5,6 +5,7 @@
 #include "JointViewportWitness32.h"
 #include "Integration/GP020GP030J1.h"
 #include "WorldField/ActiveSetA.h"
+#include "WorldField/Persistence/F5CommitContract.h"
 #include "../GP020Wire/TopologyWire32.h"
 
 namespace d32::terrain::j3 { template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease> class ReplicaDomain; }
@@ -40,6 +41,7 @@ class JointBoundary final {
     std::shared_ptr<const ActiveBundle> active_;
     j::FixtureLimits limits;
     const field::a2::ActiveSet activeSet;
+    field::a2::f5::ICommitGate* durability=nullptr;
     uint64_t serial=0;
     bool closed=false,staging=false;
     // Private capability: only the current JointRuntime may construct this
@@ -247,8 +249,9 @@ class JointBoundary final {
         auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),++serial);
         std::unique_ptr<j::FieldCommitToken> token;
         staging=true;
-        bool mutated=false,committed=false;
+        bool mutated=false,committed=false,durableArmed=false;
         auto reject=[&](j::Code why)noexcept{
+            if(durableArmed){durability->abandoned();why=j::Code::Poisoned;}
             if(committed){poison();why=j::Code::Poisoned;}
             else{
                 if(mutated&&!restore(*before))why=j::Code::Poisoned;
@@ -299,6 +302,11 @@ class JointBoundary final {
             token=std::move(sealed.token);
             if(sealed.code!=j::Code::Ok)return reject(sealed.code);
             if(!token||token->owner()!=&fieldOwner||token->bound()!=b||token->permitSerial()!=permit.serial())return reject(j::Code::Invalid);
+            if(durability){
+                const auto durable=durability->before(permit,b);
+                if(durable!=j::Code::Ok)return reject(durable);
+                durableArmed=true;
+            }
             const auto code=fieldOwner.commit(permit,*token);
             if(code!=j::Code::Ok)return reject(code);
             committed=didCommit=true; // No field or native rollback past the CAS.
@@ -314,12 +322,14 @@ class JointBoundary final {
             }
             active_.swap(publish);viewportReceipt_.reset();events.swap(out);
             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
+            if(durability&&!durability->published(b,b->finalRoot))return reject(j::Code::Poisoned);
+            durableArmed=false;
             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
         }catch(...){return reject(j::Code::Invalid);}
     }
 public:
-    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy()):
-        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)){
+    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
+        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)),durability(gate){
         if(!initial||initial->transaction()!=0||initial->tick()!=0||w.frame!=0||!ready()||
            !activeSet.accepts(initial->config())||!limits.maxRuns||limits.maxRuns>activeSet.maxRuns()||limits.maxOwners!=activeSet.owners().size()||limits.maxResidentChunks!=activeSet.resident().size()||limits.maxCells<activeSet.cells()||limits.maxCells>std::max(size_t(512*1024),activeSet.cells())||
            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");

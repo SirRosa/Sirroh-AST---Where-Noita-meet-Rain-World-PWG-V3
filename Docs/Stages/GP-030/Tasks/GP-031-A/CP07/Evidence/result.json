@@ -1,0 +1,151 @@
+{
+  "status": "PASS",
+  "exe_sha256": "364ff362963d98479f8434c798434e0372195cdb98a2c23914ca8888d1fcb7d4",
+  "results": [
+    {
+      "side": 0,
+      "tag": "init",
+      "exit": 0,
+      "elapsed_s": 0.1251625000149943,
+      "sha256": "9d08514343127a1d44646084d2e5d33007514e60855e33a6b29fa58b855fa8fe",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\0\\init.log"
+    },
+    {
+      "side": 0,
+      "tag": "reject",
+      "exit": 0,
+      "elapsed_s": 0.15316899999743327,
+      "sha256": "cc132ae334d8e043c038de422ce74702994d6479c77480b5f110aad443451b24",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\0\\reject.log"
+    },
+    {
+      "side": 0,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 0.20627539994893596,
+      "sha256": "0bcba093e57e60cc02f0b4b346791970a7c2c81b5394b1dca282b7a96a5b05c0",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\0\\crash.log"
+    },
+    {
+      "side": 0,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 0.8873905999935232,
+      "sha256": "123f49a0c7407d0011b58210370a0de33501685893364049d249785f61572c4c",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\0\\crash-recovery.log"
+    },
+    {
+      "side": 0,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 0.2025429999921471,
+      "sha256": "e6fe35648f76e6c99f6ecd0400f83476be531ec54e50540dd0f50af3941d4822",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\0\\crash-after.log"
+    },
+    {
+      "side": 0,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 0.9043730000266805,
+      "sha256": "6eeab8e9d7588e2c6f0fbc21fc909fdbe7f55abdebf47ef515d9e330f2e91d1a",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\0\\crash-after-recovery.log"
+    },
+    {
+      "side": 128,
+      "tag": "init",
+      "exit": 0,
+      "elapsed_s": 0.13597009994555265,
+      "sha256": "7e5f542f69ed8fe108d34e3e0ba39337fbd879309116574e9f7cb1bb8bc304e4",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\128\\init.log"
+    },
+    {
+      "side": 128,
+      "tag": "reject",
+      "exit": 0,
+      "elapsed_s": 0.19247199996607378,
+      "sha256": "28564d95c2713d690a35f98cbd06a1455ddc55b52d2d8f2b6de85b12652c3b50",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\128\\reject.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 0.2700272999936715,
+      "sha256": "5db57218d2e99594caa227ad631735e69c4119f6d7c14299d7a06127f9219c17",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\128\\crash.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 1.2259624000289477,
+      "sha256": "0c126e011553de4e0748237941234c0b104c070f89a6dc7e72993cabd3f467b9",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\128\\crash-recovery.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 0.2533133000251837,
+      "sha256": "aaee1250d3d573bd9aecf3b06a4526b8c95452f145e9fc780db189462f02c5e9",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\128\\crash-after.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 1.1898580000270158,
+      "sha256": "ef6f216a929195660d9088282c2ce930a9fc99cb488fd057efce125b6d271570",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\128\\crash-after-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "init",
+      "exit": 0,
+      "elapsed_s": 0.4033460000064224,
+      "sha256": "dc30692956cfb722aec60d80dbcaf03f576c43786148d63c9eeccbff5e784ead",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\256\\init.log"
+    },
+    {
+      "side": 256,
+      "tag": "reject",
+      "exit": 0,
+      "elapsed_s": 0.655139299982693,
+      "sha256": "b227abd119bb69a7d7cb454c1bba541633f3a43bb5c337a1372282394218892f",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\256\\reject.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 0.849982000014279,
+      "sha256": "6e630e7f103b8c8bec809f90a4b4567c8ad59325fd4c4bb02c43abb9fbee1018",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\256\\crash.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 4.374817999952938,
+      "sha256": "b30dabbd8ddafc2f239632d2f689b776e6a52d16f50ed7b52e6c9c8b9ee082ad",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\256\\crash-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 0.8756831999635324,
+      "sha256": "b422f009cc73b2f5eca894f2129d9176e3d8bd9401234b1796ad35cca0b0fa81",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\256\\crash-after.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 4.400246400036849,
+      "sha256": "4ed9a237a532d3bf38e9db23d32c6a4115816f42944e857f6fc703528f3a8b87",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\F5CP07-85ba9d90\\256\\crash-after-recovery.log"
+    }
+  ],
+  "scope": "standalone native Box2D and actual canonical field CAS; mock renderer; no UE/MP"
+}

@@ -107,8 +107,9 @@ public:
     const RenderReceipt& render()const noexcept{return render_;}
     const PhysicsReceipt& physics()const noexcept{return physics_;}
     const TraversalReceipt& traversal()const noexcept{return traversal_;}
-    // J1 only: explicit ephemeral sink, never a durability success claim.
-    bool ephemeralNoSave()const noexcept{return true;}
+    // Preparation receipts only. Durability, when configured, is checked by the
+    // sole joint coordinator after token seal and immediately before CAS.
+    bool preparedForCAS()const noexcept{return true;}
 };
 struct RenderTexel {uint8_t r=0,g=0,b=0,a=0;};
 class IFieldOwner;class IRenderOwner;
@@ -144,6 +145,7 @@ struct FieldAccounting {
 class IFieldOwner {
 public:
     virtual ~IFieldOwner()=default;
+    virtual Outcome stageRecovered(const BoundLease&,uint64_t,Origin,const FixtureLimits&){return {Code::Invalid,{}};}
     virtual std::optional<FieldAccounting> accounting()const noexcept{return {};}
     virtual Outcome beginInitial(uint64_t domainEpoch,Origin,const FixtureLimits&)=0;
     virtual Outcome submit(const Request&)=0;

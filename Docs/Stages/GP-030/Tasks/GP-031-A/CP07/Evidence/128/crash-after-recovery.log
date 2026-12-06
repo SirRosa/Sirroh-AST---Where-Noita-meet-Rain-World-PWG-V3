@@ -1,0 +1,13 @@
+WAL_BEFORE_US 1 164225
+STEP tick=1 committed=1 stepped=1 code=0
+WITNESS 1 1a0046a4cdd9ea65c66ffdf3e7e1fee86388538b8e125dc4e92107a5d4647154 c3d65ed1be3bb2a8b076f62cfffd822bb917b5c51ee8b50d9e380a1cbff4640d 0 0
+STEP tick=2 committed=0 stepped=1 code=1
+STEP tick=3 committed=0 stepped=1 code=1
+STEP tick=4 committed=0 stepped=1 code=1
+WAL_BEFORE_US 2 143937
+STEP tick=5 committed=1 stepped=1 code=0
+WITNESS 2 274a51b41a246397b2fc73260385b8723ee3bd3901ebfe963e715e2e4344bcb9 191ec8382661d4538350c45f9a6eebb8499384587a69ad18ece6fe6ced87a03b 8 8
+WAL_BEFORE_US 3 149152
+STEP tick=6 committed=1 stepped=1 code=0
+WITNESS 3 bed7f42b8c198acb5b3c6fca959723c568917fcbfb1739bdc5d03f2d6f89233f 5eab8c40d079b9aab0132dcf4aaade21181fb84e4cea518a497ccc5f94c73a26 16 16
+PASS actual JointRuntime CAS and Box2D step recover side=128 owners=4 resident=16

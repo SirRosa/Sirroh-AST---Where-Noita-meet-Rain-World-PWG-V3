@@ -1,0 +1,100 @@
+{
+  "parent": "de2f115a6b00539852b4cd9c0a7150994a0b623a",
+  "status": "PORTABLE_PASS_FRESH_NATIVE_PILOT_NOT_COMPILED",
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Integration/GP020GP030J1.h",
+      "before_blob": "9c77a94769994dc5622e731544a910db6e522ff2",
+      "before_sha256": "4c038b0c7ea437422a8d11b4cfc4bccc1ae55356405312b36391b64d9f1762d7",
+      "after_blob": "74c0f71c427bffc7a8d3ca7ff878c1f37ca75fbb",
+      "after_sha256": "b3817844944d8d5c7edeccfa9a4d315f97a1e1cad9bb1d11a3713ab1e78b5fb6"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "before_blob": "b0a00df55128158b58ba7aeb87d5f17d3bcad7a2",
+      "before_sha256": "54b270c0dc130352c984097a6486db29063ac441230354bdfe5723953d065be0",
+      "after_blob": "968d7c7a1ad0d0900427f1182a7721f8353d5238",
+      "after_sha256": "6f9c92fb79ef3479cb2d854a3df797406b54bab48bfd6b340687e26d1e72a97b"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "before_blob": "6f1cd37e74a64727f415748f43e08b6bd9fb0aee",
+      "before_sha256": "c6e3e6db548233001d383a7742db9b5270179d0e9ffe866593ee2b82734ca6a4",
+      "after_blob": "25ae1ad7ed469940c0ec621550c4f517aa0e5456",
+      "after_sha256": "e11b6a5dda496c4b5fc6ac08dfff1d210835e3d7b8b75958d1bff3fa117f67a8"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "before_blob": "d3446ca5882968dc881c8ef5ca8f179976de9a0b",
+      "before_sha256": "54e40db3b75f8550030f36de8e025b4b0e248f56354693fad0baae68d63a7116",
+      "after_blob": "cd5493080c83bc856764f6c333080e7ae2a49ee3",
+      "after_sha256": "4821060cb28cd15d8ea248eae609e9388f04bbb40e84253abb3c020349a08104"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Persistence/F5NativeAdapterUE.h",
+      "before_blob": "a9622164527d2cfc57bb0e3ec8524c12e49d37ab",
+      "before_sha256": "78fd2d602a2f6887b036169342990098f47b83d120cce754827d04416549faf4",
+      "after_blob": "0accbdfb2d552ae2286e548a3ab0a8d1c1947cde",
+      "after_sha256": "48f5ed5b0f52a979c309ae4a0d4caa0e8cd462b794eb23240d3e25a3e63a8287"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5DurableOwner.h",
+      "before_blob": "eb829ae0ec90ad79d899217f0165c48f4b5ccdef",
+      "before_sha256": "55c2dbb20cd76b2d44f7418dfaa7a946e4155e9c23db6df458843f1a5aeee562",
+      "after_blob": "dc67a76d705a6c9bb6ea85c7214145b58d5fcad5",
+      "after_sha256": "133fb29de616f15423e1ae56c2e5b78f35af2a797c41e53b2cf1209b9c9365b6"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h",
+      "before_blob": "5f07f61ebd5ad86ec170f241563c3e44a5cb58eb",
+      "before_sha256": "4e8c0f55855bb8cbcb94be95b6dd6b3a702b67b895c203bec392ed131155cdfa",
+      "after_blob": "e8bbd2b36d3ff1da69d2941c5fc3f2e2cab8d1b1",
+      "after_sha256": "30bda69e7122472be96c4c55904e7e47c6aeeecc09815d64cf1642f8cb0ced47"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before_blob": "e4c6a0109da47a030586af07c74124f888d3517b",
+      "before_sha256": "9294df938b0ae468e984a37b8692d62b2407f93e2a73c7551ed412787b43d312",
+      "after_blob": "ba6fd67e7a660436477e363394fbdf2307dff6b8",
+      "after_sha256": "43d365509845d285282454bb97ceac8354d0344c91b830c28c0c492aee678564"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitHooks.h",
+      "before_blob": null,
+      "before_sha256": null,
+      "after_blob": "d856dc9da2a690fc350841632f7eb68e4c06cb34",
+      "after_sha256": "bb22e3c45b46b1f745953fb6f5628e2c065fcd16dbedfe53b17659aaf3d71ced"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h",
+      "before_blob": null,
+      "before_sha256": null,
+      "after_blob": "e6a879a1ec9a50e6e42c72a326dfc3a90425e112",
+      "after_sha256": "3bdeaf997fcea396f7b8996f295e52bf8bf80beeb21ea5bce73a7af42813b7f9"
+    }
+  ],
+  "donor": "08ecc722f201fc100fc9f0b3d17bf134e22c2cf6",
+  "process_cases": 18,
+  "style_support_checks": 510,
+  "wal_timing": {
+    "0": {
+      "n": 12,
+      "min_us": 73894,
+      "median_us": 99511.0,
+      "max_us": 121102
+    },
+    "128": {
+      "n": 12,
+      "min_us": 92130,
+      "median_us": 135346.5,
+      "max_us": 183373
+    },
+    "256": {
+      "n": 12,
+      "min_us": 310847,
+      "median_us": 473542.0,
+      "max_us": 614462
+    }
+  },
+  "captured_at": "2026-12-06T20:54:18.420874+01:00"
+}
