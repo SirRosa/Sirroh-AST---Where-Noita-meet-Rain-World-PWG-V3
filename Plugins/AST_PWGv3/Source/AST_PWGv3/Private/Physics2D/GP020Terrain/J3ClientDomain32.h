@@ -373,7 +373,7 @@ public:
             if(!replacement)return {};
             for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
-            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_);
+            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_);
             out->gate_=gate_;
             if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
@@ -387,7 +387,7 @@ public:
             const std::shared_ptr<const GeometryClosure>& target)const{
         if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Attached)return {};
         try{
-            ClientDomain temporary(recipient_,attached_,profile_,profile_);
+            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_);
             return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
         }catch(...){return {};}
     }

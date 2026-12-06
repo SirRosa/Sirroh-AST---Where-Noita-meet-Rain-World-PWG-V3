@@ -207,7 +207,7 @@ public:
            s.originId<old.originId||s.high<old.high||p->geometry.transaction<last->geometry.transaction||
            p->geometry.job<last->geometry.job)return Admission::Rejected;
         if(s.frame==old.frame)return std::equal(data.begin(),data.end(),exact.begin(),exact.end())?Admission::Duplicate:Admission::Rejected;
-        if(s.revision==old.revision&&!matches(*p,*last,profile_))return Admission::Rejected;
+        if(s.revision==old.revision&&!matches(*p,*last,profile_,transport_))return Admission::Rejected;
         if(s.geometryRevision==old.geometryRevision&&(p->geometry!=last->geometry||s.originId!=old.originId))return Admission::Rejected;
         if(s.geometryRevision>old.geometryRevision&&
            (s.revision==old.revision||p->geometry.activationTick<=old.frame))return Admission::Rejected;
