@@ -122,7 +122,7 @@ inline Space clearance(const j::BoundLease& b,d::XZ center,Capsule capsule) {
         const auto address=a2::addressFromLocalCm(cfg,origin,left+cell*.5,bottom+cell*.5);
         if(!address){unknown=true;continue;}
         const auto it=root.chunks().find(address->chunk);
-        if(it==root.chunks().end()||!it->second||
+        if(it==root.chunks().end()||!it->second||!root.derivedReady(address->chunk)||
            it->second->stamp().epoch!=b->id.content.request.fieldEpoch){unknown=true;continue;}
         const auto* material=root.registry().find(it->second->at(address->x,address->z));
         if(!material){unknown=true;continue;}
