@@ -10,7 +10,8 @@ class UMaterialInterface;
 // Isolated opt-in J1/J2 composition only; game thread owns all UObject work.
 // D4 supplies fixture actor/mesh/material and calls renderer pump while gate closed.
 std::unique_ptr<pwg::field::a2::J1RenderOwner> MakePWGv3J1Renderer(
-    AActor& Owner,UStaticMesh& Plane,UMaterialInterface& Material,double VisualY);
+    AActor& Owner,UStaticMesh& Plane,UMaterialInterface& Material,double VisualY,
+    pwg::field::a2::ActiveSet Active=pwg::field::a2::ActiveSet::legacy());
 pwg::field::a2::J1FieldOwner::Dispatch MakePWGv3J1TaskDispatcher();
 namespace PWGv3J1UE {
     // Loads the accepted A3 isolated material and engine plane before staging.

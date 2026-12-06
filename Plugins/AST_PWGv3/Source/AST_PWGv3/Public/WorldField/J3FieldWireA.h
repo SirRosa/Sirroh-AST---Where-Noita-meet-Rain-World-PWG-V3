@@ -4,7 +4,8 @@
 #include <span>
 
 // Authenticated-server transport payload, not a transport/authenticator.
-// One fixed fixture, canonical LE bytes, explicit previous transition proof.
+// V1 fixed fixture retained byte-for-byte; V2 explicitly selected ActiveSet.
+// Canonical LE bytes, explicit previous transition proof; no transport widening.
 // Detached immutable snapshots are never a second FieldStore.
 namespace pwg::field::a2 {
 namespace j3wire {
@@ -13,16 +14,19 @@ enum class Status {Ok,Invalid,Version,NeedSnapshot,Stale,Conflict,Backpressure};
 inline constexpr size_t MaxMessage=1024*1024,MaxPart=16*1024,MaxParts=64;
 inline constexpr size_t MaxRemovals=2*size_t(j1prep::Side)*j1prep::Side;
 inline constexpr uint16_t Version=1;
+inline size_t messageLimit(const ActiveSet& active)noexcept{return active.isLegacy()?MaxMessage:4*MaxMessage;}
+inline uint16_t version(const ActiveSet& active)noexcept{return active.isLegacy()?Version:2;}
 struct Identity {
     Config config;
     std::shared_ptr<const Registry> registry;
     uint64_t fieldEpoch=0,domainEpoch=0;
     j1::Origin origin;
+    ActiveSet active=ActiveSet::legacy();
     bool valid()const noexcept{
-        return j1prep::validConfig(config)&&config.cellCmNumerator==10&&config.cellCmDenominator==1&&
+        return active.accepts(config)&&(!active.isLegacy()||(config.cellCmNumerator==10&&config.cellCmDenominator==1))&&
             registry&&registry->materials().size()==3&&
             registry->find(0)&&registry->find(7)&&registry->find(42)&&
-            registry->find(7)->solid&&registry->find(42)->solid&&fieldEpoch&&domainEpoch&&j1prep::validOrigin(origin);
+            registry->find(7)->solid&&registry->find(42)->solid&&fieldEpoch&&domainEpoch&&active.accepts(origin);
     }
 };
 struct Writer {
@@ -65,17 +69,17 @@ inline j1::Digest rootHash(const Snapshot& root)noexcept{
     return h.finish();
 }
 inline bool validPrior(const Snapshot& s,const Identity& i)noexcept{
-    if(j1prep::validateRoot(s,i.fieldEpoch)!=j1prep::Error::None||
+    if(j1prep::validateRoot(s,i.fieldEpoch,i.active)!=j1prep::Error::None||
        identityHash(s.config(),s.registry())!=identityHash(i.config,*i.registry)||
        (!s.transaction()&&s.tick())||(s.transaction()&&s.tick()<s.transaction()))return false;
     size_t runs=0;
     for(const auto& [key,ch]:s.chunks()){
         if(!ch->stamp().revision||(!s.transaction()&&ch->stamp().revision!=1))return false;
-        if(!j1prep::ownerKey(key)&&ch->stamp().revision!=1)return false;
+        if(!i.active.owns(key)&&ch->stamp().revision!=1)return false;
         auto d=s.derived(key);
-        if(bool(d)!=(s.transaction()!=0&&j1prep::ownerKey(key)))return false;
+        if(bool(d)!=(s.transaction()!=0&&i.active.owns(key)))return false;
         if(d){
-            if(d->owner!=ch->stamp()||d->runs.size()>j1prep::MaxRuns-runs)return false;
+            if(d->owner!=ch->stamp()||d->runs.size()>i.active.maxRuns()-runs)return false;
             runs+=d->runs.size();
             for(const auto& st:d->dependencies){auto f=s.chunks().find(st.key);if(f==s.chunks().end()||f->second->stamp()!=st)return false;}
         }
@@ -119,42 +123,44 @@ class J3FieldCodec {
     using Kind=j3wire::Kind;using Status=j3wire::Status;using Identity=j3wire::Identity;
     using Writer=j3wire::Writer;using Reader=j3wire::Reader;
     static constexpr size_t WorkBytes=32*1024*1024;
-    static Limits limits(){Limits l;l.chunks=12;l.editedChunks=2;l.totalRuns=128;return l;}
+    static Limits limits(const ActiveSet& active){return active.fieldLimits();}
     static j1::Root prior(Reader& r,const Identity& i,uint64_t tx,uint64_t tick){
-        if(r.u(1)!=12)return {};
+        const auto& active=i.active;const auto side=active.side();
+        if(r.u(1)!=active.resident().size())return {};
         auto s=std::make_shared<Snapshot>();s->config_=i.config;s->registry_=i.registry;s->tx_=tx;s->tick_=tick;
         // Exact canonical order x then z. No missing chunks synthesized.
-        for(int x=-2;x<=1;++x)for(int z=-1;z<=1;++z){
-            auto st=r.stamp();if(!r.ok||st.key!=Key{x,z}||st.epoch!=i.fieldEpoch||!st.revision||r.u(2)!=128)return {};
-            if(r.bytes.size()-r.pos<2*size_t(128)*128)return {};
-            std::vector<MaterialId> cells;cells.reserve(size_t(128)*128);
-            for(size_t n=0;n<size_t(128)*128;++n){auto m=uint16_t(r.u(2));if(!i.registry->find(m))return {};cells.push_back(m);}
-            auto ch=Chunk::create(st,128,std::move(cells),*i.registry);if(!ch)return {};
+        for(auto key:active.resident()){
+            auto st=r.stamp();if(!r.ok||st.key!=key||st.epoch!=i.fieldEpoch||!st.revision||r.u(2)!=side)return {};
+            if(r.bytes.size()-r.pos<2*size_t(side)*side)return {};
+            std::vector<MaterialId> cells;cells.reserve(size_t(side)*side);
+            for(size_t n=0;n<size_t(side)*side;++n){auto m=uint16_t(r.u(2));if(!i.registry->find(m))return {};cells.push_back(m);}
+            auto ch=Chunk::create(st,side,std::move(cells),*i.registry);if(!ch)return {};
             s->chunks_.emplace(st.key,std::move(ch));
         }
         if(tx){
             size_t runs=0;
-            for(auto key:j1prep::Owners){
-                auto c=contours(s->chunks_,key,128,*i.registry,limits().unitEdgesPerChunk);
-                if(c.error!=BuildError::None||!c.value||c.value->runs.size()>128-runs)return {};
+            for(auto key:active.owners()){
+                auto c=contours(s->chunks_,key,side,*i.registry,limits(active).unitEdgesPerChunk);
+                if(c.error!=BuildError::None||!c.value||c.value->runs.size()>active.maxRuns()-runs)return {};
                 runs+=c.value->runs.size();s->derived_.emplace(key,std::move(c.value));
             }
         }
         return j3wire::validPrior(*s,i)?s:j1::Root{};
     }
-    static bool onlyRemoval(const Snapshot& old,const Snapshot& next)noexcept{
-        if(old.chunks().size()!=12||next.chunks().size()!=12)return false;
+    static bool onlyRemoval(const Snapshot& old,const Snapshot& next,const ActiveSet& active)noexcept{
+        const auto side=active.side();
+        if(old.chunks().size()!=active.resident().size()||next.chunks().size()!=active.resident().size())return false;
         for(const auto& [k,c]:old.chunks()){
             auto n=next.chunks().find(k);
             if(n==next.chunks().end()||!n->second||n->second->stamp().epoch!=c->stamp().epoch||
                n->second->stamp().revision<c->stamp().revision)return false;
             bool changed=false;
-            for(uint16_t z=0;z<128;++z)for(uint16_t x=0;x<128;++x){
+            for(uint16_t z=0;z<side;++z)for(uint16_t x=0;x<side;++x){
                 auto a=c->at(x,z),b=n->second->at(x,z);
                 if(a==b)continue;
                 changed=true;
                 auto m=old.registry().find(a);
-                if(!j1prep::ownerKey(k)||!m||!m->solid||b!=0)return false;
+                if(!active.owns(k)||!m||!m->solid||b!=0)return false;
             }
             if(changed!=(n->second->stamp().revision>c->stamp().revision))return false;
         }
@@ -163,10 +169,11 @@ class J3FieldCodec {
 public:
     class Verified final {
         friend class J3FieldCodec;
-        Kind kind_;j1::BoundLease bound_;j1::Root expected_;j1::Digest packet_;
-        Verified(Kind k,j1::BoundLease b,j1::Root old,j1::Digest packet):
-            kind_(k),bound_(std::move(b)),expected_(std::move(old)),packet_(packet){}
+        uint16_t version_;Kind kind_;j1::BoundLease bound_;j1::Root expected_;j1::Digest packet_;
+        Verified(uint16_t version,Kind k,j1::BoundLease b,j1::Root old,j1::Digest packet):
+            version_(version),kind_(k),bound_(std::move(b)),expected_(std::move(old)),packet_(packet){}
     public:
+        uint16_t wireVersion()const noexcept{return version_;}
         Kind kind()const noexcept{return kind_;}
         const j1::BoundLease& bound()const noexcept{return bound_;}
         const j1::Root& expectedLocal()const noexcept{return expected_;}
@@ -176,36 +183,37 @@ public:
     struct Decoded {Status status=Status::Invalid;Lease value;};
     // Server passes its actual committed BoundLease, including immediately
     // prior immutable root. No re-encoding from only the current occupancy.
-    static std::optional<std::vector<uint8_t>> encode(const j1::BoundLease& b,Kind kind){
+    static std::optional<std::vector<uint8_t>> encode(const j1::BoundLease& b,Kind kind,const ActiveSet& active=ActiveSet::legacy()){
+        const auto side=active.side();
         try{
             if(!b||!b->source||!b->source->base||!b->source->unboundPreview||!b->finalRoot||
                (kind!=Kind::Snapshot&&kind!=Kind::Delta))return {};
             const auto& c=*b->source;const auto& old=*c.base;const auto& next=*b->finalRoot;
-            Identity i{old.config(),old.registry_,b->id.content.request.fieldEpoch,b->id.content.request.domainEpoch,b->id.content.origin};
+            Identity i{old.config(),old.registry_,b->id.content.request.fieldEpoch,b->id.content.request.domainEpoch,b->id.content.origin,active};
             if(!i.valid()||!j3wire::validPrior(old,i)||!j3wire::validPrior(next,i)||
                !j3wire::validId(b->id,i,old.tick())||!(c.id==b->id.content)||
                old.transaction()!=c.id.baseTx||next.transaction()!=c.id.nextTx||next.tick()!=b->id.activationTick||
-               !J1FieldOwner::equivalent(*c.unboundPreview,next)||c.owners.size()!=2||
-               c.totalRuns>128||c.totalCells!=12*size_t(128)*128||c.sink.size()>2||c.invalidated.size()>128||
-               j1prep::canonicalDigest(c)!=c.id.digest||!onlyRemoval(old,next)||
+               !J1FieldOwner::equivalent(*c.unboundPreview,next)||c.owners.size()!=active.owners().size()||
+               c.totalRuns>active.maxRuns()||c.totalCells!=active.cells()||c.sink.size()>2||c.invalidated.size()>active.maxRuns()||
+               j1prep::canonicalDigest(c)!=c.id.digest||!onlyRemoval(old,next,active)||
                (kind==Kind::Delta&&!old.transaction()))return {};
             Writer w;w.bytes.reserve(kind==Kind::Snapshot?512*1024:4096);
-            w.u(0x33465750u,4);w.u(j3wire::Version,2);w.u(uint8_t(kind),1);w.u(0,1);
+            w.u(0x33465750u,4);w.u(j3wire::version(active),2);w.u(uint8_t(kind),1);w.u(0,1);
             j3wire::activation(w,b->id);w.digest(j3wire::identityHash(i.config,*i.registry));
             w.u(old.tick(),8);w.digest(j3wire::rootHash(old));
             if(kind==Kind::Snapshot){
-                w.u(12,1);
+                w.u(active.resident().size(),1);
                 for(const auto& [key,ch]:old.chunks()){
                     (void)key;w.stamp(ch->stamp());w.u(ch->side(),2);
-                    for(uint16_t z=0;z<128;++z)for(uint16_t x=0;x<128;++x)w.u(ch->at(x,z),2);
+                    for(uint16_t z=0;z<side;++z)for(uint16_t x=0;x<side;++x)w.u(ch->at(x,z),2);
                 }
             }
             size_t countAt=w.bytes.size();w.u(0,4);size_t count=0;
-            for(size_t n=0;n<j1prep::Owners.size();++n){
-                auto key=j1prep::Owners[n];const auto& a=*old.chunks().at(key);const auto& d=*next.chunks().at(key);
+            for(size_t n=0;n<active.owners().size();++n){
+                auto key=active.owners()[n];const auto& a=*old.chunks().at(key);const auto& d=*next.chunks().at(key);
                 size_t removed=0;
-                for(uint16_t z=0;z<128;++z)for(uint16_t x=0;x<128;++x)if(a.at(x,z)!=d.at(x,z)){
-                    ++removed;++count;w.u(n,1);w.u(size_t(z)*128+x,2);w.u(a.at(x,z),2);
+                for(uint16_t z=0;z<side;++z)for(uint16_t x=0;x<side;++x)if(a.at(x,z)!=d.at(x,z)){
+                    ++removed;++count;w.u(n,1);w.u(size_t(z)*side+x,2);w.u(a.at(x,z),2);
                 }
                 if(old.transaction()){
                     if(removed){
@@ -216,7 +224,7 @@ public:
             if(count>j3wire::MaxRemovals||(!old.transaction()&&count))return {};
             for(unsigned n=0;n<4;++n)w.bytes[countAt+n]=uint8_t(count>>(8u*n));
             j3wire::metadata(w,c);
-            if(w.bytes.size()>j3wire::MaxMessage)return {};
+            if(w.bytes.size()>j3wire::messageLimit(active))return {};
             return std::move(w.bytes);
         }catch(...){return {};}
     }
@@ -224,12 +232,13 @@ public:
     // messages; trusted identity supplied independently by D5 handshake.
     // allowSnapshot is an explicit admission/resync decision, not a packet bit.
     static Decoded decode(std::span<const uint8_t> bytes,const Identity& i,j1::Root local,bool allowSnapshot){
+        const auto& active=i.active;const auto side=active.side();
         try{
-            if(bytes.size()>j3wire::MaxMessage)return {Status::Backpressure,{}};
+            if(bytes.size()>j3wire::messageLimit(active))return {Status::Backpressure,{}};
             if(!i.valid()||bytes.size()<220)return {};
             Reader r{bytes};
             if(r.u(4)!=0x33465750u)return {};
-            if(r.u(2)!=j3wire::Version)return {Status::Version,{}};
+            if(r.u(2)!=j3wire::version(active))return {Status::Version,{}};
             auto kind=Kind(uint8_t(r.u(1)));
             if((kind!=Kind::Snapshot&&kind!=Kind::Delta)||r.u(1))return {};
             auto id=j3wire::activation(r);
@@ -247,7 +256,7 @@ public:
                 if(local&&local->transaction()==c.baseTx){
                     if(j3wire::rootHash(*local)!=baseHash)return {Status::Conflict,{}};
                     base=local; // exact local root, not merely equal reconstructed data
-                }else if(local&&(local->transaction()>c.baseTx||local->tick()>tick||!onlyRemoval(*local,*base)))
+                }else if(local&&(local->transaction()>c.baseTx||local->tick()>tick||!onlyRemoval(*local,*base,active)))
                     return {Status::Conflict,{}};
             }else{
                 if(!local||!c.baseTx||local->transaction()!=c.baseTx)return {Status::NeedSnapshot,{}};
@@ -261,14 +270,15 @@ public:
             req.cells.reserve(size_t(n));
             for(size_t k=0;k<n;++k){
                 auto owner=r.u(1),index=r.u(2);auto material=uint16_t(r.u(2));
-                if(!r.ok||owner>=2||index>=size_t(128)*128)return {};
-                auto key=j1prep::Owners[size_t(owner)];
-                req.cells.push_back({{key,uint16_t(index%128),uint16_t(index/128)},base->chunks().at(key)->stamp(),material});
+                if(!r.ok||owner>=active.owners().size()||index>=size_t(side)*side)return {};
+                auto key=active.owners()[size_t(owner)];
+                req.cells.push_back({{key,uint16_t(index%side),uint16_t(index/side)},base->chunks().at(key)->stamp(),material});
             }
             // Detached capture uses opaque identity only; Prepared is never
             // committed into a temporary store. Reuse actual authority worker.
-            FieldStore::Capture cap(base,limits(),base.get());
-            auto prepared=J1FieldOwner::work(cap,req,c.origin,c.job,c.geometryRevision,WorkBytes,{});
+            FieldStore::Capture cap(base,limits(active),base.get());
+            j1::FixtureLimits budget{active.owners().size(),active.resident().size(),active.maxRuns(),active.cells(),1};
+            auto prepared=J1FieldOwner::work(cap,req,c.origin,c.job,c.geometryRevision,WorkBytes,budget,active);
             if(prepared.code!=j1::Code::Ok||!prepared.content||
                !(prepared.content->id==c))return {};
             auto root=std::make_shared<Snapshot>(*prepared.content->unboundPreview);root->tick_=id.activationTick;
@@ -276,9 +286,9 @@ public:
             // Independent canonical re-encode validates every transmitted
             // manifest/halo, sink, invalidation, order/count and trailing byte.
             // No metadata arrays allocated from untrusted count fields.
-            auto canonical=encode(bound,kind);
+            auto canonical=encode(bound,kind,active);
             if(!canonical||canonical->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),canonical->begin()))return {};
-            return {Status::Ok,Lease(new Verified(kind,std::move(bound),std::move(local),j3wire::hash(bytes)))};
+            return {Status::Ok,Lease(new Verified(j3wire::version(active),kind,std::move(bound),std::move(local),j3wire::hash(bytes)))};
         }catch(const std::bad_alloc&){return {Status::Backpressure,{}};}
         catch(...){return {};}
     }

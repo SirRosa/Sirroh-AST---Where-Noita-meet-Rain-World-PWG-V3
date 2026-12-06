@@ -72,20 +72,22 @@ private:
     j1::BoundLease active_;
     std::optional<j1::ActivationId> initialOutcome_;
     j1::FixtureLimits limits_;
+    const ActiveSet activeSet_;
     j1::Origin origin_;
     uint64_t domainEpoch_=0,generation_=0,highestSeen_=0,highWater_=0,lastPermit_=0;
     std::optional<j1::Request> lastRequest_;
     std::array<std::optional<Record>,j1::RetainedOutcomes> history_{};
     size_t historyNext_=0;
     bool poisoned_=false;
-    // Conservative bounded scratch accounting for two 128-side contour builds.
+    // Conservative scratch reservation: contour builds are sequential and retain
+    // the same 65536 unit-edge ceiling per build. Output/roots charged separately.
     // Logical accounting, not an actual RSS limit or production SLA.
     static constexpr size_t ScratchReserve=24*1024*1024;
     static constexpr size_t MaxRequestCells=2*size_t(j1prep::Side)*j1prep::Side;
     explicit J1FieldOwner(std::unique_ptr<Lifecycle> field,uint64_t epoch,
-                         Dispatch dispatch,bool portableMock,uint64_t timeoutMs):
+                         Dispatch dispatch,bool portableMock,uint64_t timeoutMs,ActiveSet active=ActiveSet::legacy()):
         field_(std::move(field)),dispatch_(std::move(dispatch)),fieldEpoch_(epoch),
-        portableMock_(portableMock),timeout_(static_cast<int64_t>(timeoutMs)){
+        portableMock_(portableMock),timeout_(static_cast<int64_t>(timeoutMs)),activeSet_(std::move(active)){
         life_->owner=this;
     }
     bool onOwner()const noexcept{return std::this_thread::get_id()==ownerThread_;}
@@ -114,18 +116,18 @@ private:
     }
     static WorkerOutput work(const FieldStore::Capture& input,const j1::Request& req,
                              j1::Origin origin,uint64_t job,uint64_t revision,size_t budget,
-                             j1::FixtureLimits limits){
+                             j1::FixtureLimits limits,const ActiveSet& active=ActiveSet::legacy()){
         std::vector<j1prep::Removal> cells;
         cells.reserve(req.cells.size());
         for(const auto& c:req.cells)cells.push_back({c.address,c.expectedOwner,c.expectedSolid});
         auto result=req.key.id==0?
-            j1prep::prepareInitial(input,req.key.fieldEpoch,origin,job,budget):
-            j1prep::prepareRemoval(input,req.key.fieldEpoch,req.baseTransaction,cells,origin,job,budget);
+            j1prep::prepareInitial(input,req.key.fieldEpoch,origin,job,budget,active):
+            j1prep::prepareRemoval(input,req.key.fieldEpoch,req.baseTransaction,cells,origin,job,budget,active);
         WorkerOutput out;out.code=mapError(result.error);
         if(!result.content)return out;
         auto& source=*result.content;
         if(source.runs>limits.maxRuns||source.cells>limits.maxCells||
-           source.render.size()!=limits.maxOwners||source.geometry.size()!=limits.maxOwners){
+           source.render.size()!=active.owners().size()||source.geometry.size()!=active.owners().size()){
             out.code=Code::Backpressure;return out;
         }
         auto view=std::make_shared<j1::ContentView>();
@@ -135,7 +137,7 @@ private:
         view->base=source.base;view->unboundPreview=source.prepared.preview();
         view->geometry=std::move(source.geometry);view->render=std::move(source.render);
         view->totalCells=source.cells;view->totalRuns=source.runs;view->chargedBytes=source.chargedBytes;
-        for(auto key:j1prep::Owners){
+        for(auto key:active.owners()){
             auto c=view->unboundPreview->derived(key);
             if(!c){out.code=Code::Invalid;return out;}
             view->owners.push_back({key,c->owner,c->dependencies});
@@ -201,15 +203,15 @@ private:
         Pending next;
         next.request=req;next.generation=job;
         next.deadline=Clock::now()+timeout_;next.mailbox=mailbox;
-        const auto owner=ownerThread_;const auto origin=origin_;const auto limits=limits_;
-        std::function<void()> invoke=[mailbox,capture=*captured,req,origin,limits,owner,job,revision,budget=available-ScratchReserve](){
+        const auto owner=ownerThread_;const auto origin=origin_;const auto limits=limits_;const auto active=activeSet_;
+        std::function<void()> invoke=[mailbox,capture=*captured,req,origin,limits,active,owner,job,revision,budget=available-ScratchReserve](){
             try{
                 if(mailbox->cancelled.load(std::memory_order_acquire))
                     mailbox->output.code=Code::Cancelled;
                 else if(std::this_thread::get_id()==owner)
                     mailbox->output.code=Code::Invalid; // never fake asynchronous work on owner
                 else
-                    mailbox->output=work(capture,req,origin,job,revision,budget,limits);
+                    mailbox->output=work(capture,req,origin,job,revision,budget,limits,active);
             }catch(const std::bad_alloc&){
                 mailbox->output=WorkerOutput{};mailbox->output.code=Code::Backpressure;
             }catch(...){
@@ -289,13 +291,13 @@ public:
     }
     static std::unique_ptr<J1FieldOwner> create(Config cfg,std::shared_ptr<const Registry> registry,
             Chunks initial,uint64_t fieldEpoch,Dispatch dispatch,bool portableMock=false,
-            Budget budget={},uint64_t timeoutMs=10000){
+            Budget budget={},uint64_t timeoutMs=10000,ActiveSet active=ActiveSet::legacy()){
         if(!dispatch||!fieldEpoch||!timeoutMs||timeoutMs>60000||budget.roots<3||
            budget.outputBytes<=ScratchReserve)return {};
-        Limits limits;limits.chunks=j1prep::ResidentChunks;limits.editedChunks=2;limits.totalRuns=j1prep::MaxRuns;
+        const auto limits=active.fieldLimits();
         auto field=Lifecycle::create(cfg,std::move(registry),std::move(initial),limits,budget);
-        if(!field||j1prep::validateRoot(*field->read(),fieldEpoch)!=j1prep::Error::None)return {};
-        return std::unique_ptr<J1FieldOwner>(new J1FieldOwner(std::move(field),fieldEpoch,std::move(dispatch),portableMock,timeoutMs));
+        if(!field||j1prep::validateRoot(*field->read(),fieldEpoch,active)!=j1prep::Error::None)return {};
+        return std::unique_ptr<J1FieldOwner>(new J1FieldOwner(std::move(field),fieldEpoch,std::move(dispatch),portableMock,timeoutMs,std::move(active)));
     }
     ~J1FieldOwner() override{
         life_->owner=nullptr;
@@ -306,9 +308,9 @@ public:
     j1::Root diagnosticRoot()const noexcept{return field_->read();}
     j1::Outcome beginInitial(uint64_t domainEpoch,j1::Origin origin,const j1::FixtureLimits& limits)override{
         if(!onOwner()||poisoned_)return {Code::Poisoned,{}};
-        if(!domainEpoch||!j1prep::validOrigin(origin)||limits.maxOwners!=2||
-           limits.maxResidentChunks!=12||!limits.maxRuns||limits.maxRuns>128||
-           limits.maxCells<12*size_t(j1prep::Side)*j1prep::Side||limits.maxCells>j1prep::MaxResidentCells||
+        if(!domainEpoch||!activeSet_.accepts(origin)||limits.maxOwners!=activeSet_.owners().size()||
+           limits.maxResidentChunks!=activeSet_.resident().size()||!limits.maxRuns||limits.maxRuns>activeSet_.maxRuns()||
+           limits.maxCells<activeSet_.cells()||limits.maxCells>std::max(j1prep::MaxResidentCells,activeSet_.cells())||
            limits.maxPendingRequests!=1)return {Code::Invalid,{}};
         if(domainEpoch_&&(domainEpoch_!=domainEpoch||!(origin_==origin)))return {Code::Stale,{}};
         if(initialOutcome_)return {Code::DuplicateCommitted,initialOutcome_};

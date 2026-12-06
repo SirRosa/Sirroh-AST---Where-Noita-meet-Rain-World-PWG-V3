@@ -1,21 +1,81 @@
-# GP-030 — plan wykonawczy (initial baseline by GP-022)
-2026-12-01 | Historical initial baseline; current execution per DEC-017 and GP-030-Progress.md | STAGE NOT_ACCEPTED
-Authority: user > ASTRA A-005–009/A-012, Foundation §§1–6, Physics §§1–4 at boundary, Roadmap GP-030–050. GP-030 conductor owns this stage upon user launch; GP-022 owns GP-020 and coordinates shared interfaces/resources only. See [GP-030 independent conductor handoff](Docs/Stages/GP-030/GP030-ConductorHandoff.md). No change to binding ASTRA or automatic stage acceptance. Read current main docs; historical branches are evidence.
-## Baseline and acceptance
-Preserve Astra branch work/gp-030-astra at 550196c2b1057936b61b853d2c3e215b4a6430fd; tested 3449442cc98779117e146f3368ee2e437c0a0210, only report changed since. GP-022 independently inspected Field.h/Contour.h/Publication.h and compare against 530cf26f988069a55c08d3b936271831ba9713b7: seven added files, no pre-existing files changed. Actions run 46540812527, Windows job 142278683192 and Linux job 142278682695, both exact tested SHA and PASS 24515 checks in logs. Accept portable scope only. No UE/renderer/physics readiness claim; no full GP-030 acceptance.
-## Single ordinary-model owner
-GP-030-A: branch work/gp-030-a, base 550196c2b1057936b61b853d2c3e215b4a6430fd. Preserve Astra's source pin and do not write to work/gp-030-astra or work/gp-020-d. No main source merges. GitHub/CI primary for A1; no local UE/build, desktop, heavy IO or shared/live changes. D4 owns GP-020 and its exclusive conditional UE/BUILD reservation. A may continue independent code/tests without waiting for D4; do not launch local build. 15-minute response checkpoints, actual commit/readback, final or true blocker report only.
-## A1 — next assignment (offline, actionable)
-- Retain foundation and independent raster oracle. Add reproducible comparative benchmark at side 128/256/512 with uniform/cave-like/checkerboard data; fixed deterministic fixtures, comparable physical workload where possible, report exact parameters, operation times (distribution), unit edges/runs, cell/contour/root+retained-history memory estimates vs measured bytes, publication and stale-rejection cost. Report rejection at existing limits as a result, not a crash or PASS. Separate explicitly configured stress limits from default behavior; no unbounded workload. No universal cell/chunk scale or product SLA chosen prematurely.
-- Build a portable, bounded renderer-facing data extraction from a single immutable Snapshot, stable material IDs/palette channels, integer X/Z + local origin, explicit readiness/version; test negative seam, stale publication/neighbor dependencies and coherent output. No second authoritative occupancy, Actor per cell, visual Y as gameplay, or duplicate collision data. A1 is not UE renderer proof.
-- Define and test minimal descriptor-to-consumer readiness/revision contract using existing types, without touching D4 or claiming external atomicity. Include rational cm→SI after subtracting local origin, solid-left contour orientation, full ghost data, full nine stamps, runtime-only FeatureRef, unknown halo, reject stale. Specify how the consumer can stage changes and reject before publication; do not publish external preview as gameplay. Avoid freezing API or changing shared solver without agreement between both conductors.
-- Deliver benchmark artifacts/CI, exact code pin, report, recommended next step. Use source/test changes targeted by actual evidence; optimize only with equivalent invariants and demonstrated need. No full GP-040/050 or organic generator. Do not spend Astra quota.
-## A2 — next after A1 review (not granted local slot)
-Bounded load/retire/job lifecycle and actual render adapter from the same snapshot; UE Tasks where appropriate, immutable jobs, full dependencies, bounded pending results/retained roots, cancellation without data loss. Stage renderer and consumer readiness, no gameplay activation from DataReady/derivedReady alone. Actual UE build/render tests require exclusive grant after D4 releases. Test two chunks across x=0, material IDs, visible coherent seams, visual Y. Prioritize a minimal working slice over speculative framework.
-## Joint boundary / GP-020 P3
-D4 owns physics adapter and coordinator. GP-030-A owns WorldField and renderer/lifecycle. Coordinate a single thin adapter with actual D4 state and WorldField code: local origin and rational cell scale, one GeometryRevisionBundle (full dependencies/epoch/revision), one activation tick, verified one-sided Box2D orientation and ghost vertices; authority and history use exact geometry or explicit resync. Stage collision/traversal/render/persist readiness; no field-only publish if gameplay consumers cannot commit. Unknown not air, no per-cell collision bodies. Actual AST capsule across seam/thin support, remove support, invalidate stale anchor and replay old revision. No separate synthetic terrain model; minimal fixture can use portable field contract. Full GP-030 runtime integration follows GP-020 stable interface and exclusive slot; joint thin GP-030/040/050 vertical slice per ASTRA, full traversal/network/persist are later scope.
-## Risks / open product decisions
-Default 256-chunk working set and whole-root CAS are conservative choices, not final production capacities. 512 checkerboard may exceed default edge/run budgets; record controlled rejection and bounded stress case, do not silently remove limits. Missing external consumer atomicity, unload/reload and epoch advance, persistent world UUID/schema, durable dedup, network/save, UE compatibility are open. R-01/R-02 product profile/acceptance, shared modification and ASTRA exceptions reserved for user. No numeric UE resource veto; software queues/geometry limits remain architectural protections, not host admission gates.
+# GP-030 — Detailed Plan, rewizja ASTRA 2026-12-06
 
-## Current execution — DEC-017 (supersedes historical single-worker sequencing)
-[Parallel resume](Docs/Stages/GP-030/Coordination/GP030-DEC-017-ParallelResume.md), [F6 runtime package](Docs/Stages/GP-030/Coordination/GP030-F6-RuntimePackage.md), and GP-030-Progress.md govern current assignments. Three independent offline packages: A isolated F6 native-renderer candidate and compatible MP stress preparation; B minimal F5 durable field transaction/recovery prototype; C F2/F3 query-only traversal/feature invalidation. Separate branches and paths, same exact accepted field base, D8 sole common integrator, A existing field owner. Shared Tester02 executes only actual verified ready packages under scoped grant, no separate local execution by workers. R01 independent diagnostic SP measurement, R02 actual MP requires compatible integrated candidate; do not broaden existing protocol limits or treat R01 as gameplay. F5/C preparations do not launch full GP040/050 or modify shared AST/engine. No new local grant or main source merge. Prior accepted evidence retained; actual native traversal, full lifecycle, integrated durability and stress remain explicit gates.
+Status: IN PROGRESS, nie pełny odbiór etapu. Zakres tej dostawy: problem A / R30-02, R30-08, T02–03. GP-040 zamrożony bez cofania kodu. GP-020 zakończony; GP-050 wymaga osobnego uruchomienia. Ten dokument zastępuje plan operacyjny z 2026-12-01; jego oryginał pozostaje w historii Git (rodzic commita publikacji). Nowsze bezpośrednie instrukcje użytkownika mają pierwszeństwo, w szczególności lokalna praca i publikacja przez wykonawców.
+
+## Punkt wejścia i dowody
+
+Projekt: `D:/PWG`. Pakiet publikacyjny: [handoff, dowody i testy](Docs/Stages/GP-030/Astra-20261206/HANDOFF.md). Nie powtarzać audytu. Obowiązują ASTRA A-001–009/A-012, Foundation SPEC 1–6, Physics SPEC 1–4 na styku solvera.
+
+Zachować INT25 `f7c1220de7d91f7dd6c45e2915d57772bd7aab91`, zaakceptowany manifest i synchronizację main `4423ee9434de054ee79b6cf6490798fd5870960b`. Tester04 `9ed95792` potwierdza portable foundation/consumer i A3, `b58e7d97` zwykły legacy J3 MP: seam i host removal TX2 ze zgodnymi digestami/pikselami oraz utratą podpory. To NIE jest dowód skalowania, F5, akcji GP-040, replay po TX2 ani pełnego GP-030. Nie odtwarzać tych prób bez zmiany ich zależności.
+
+## Wiążące decyzje dla kontynuacji A
+
+### A30-01 — jeden zestaw aktywnej geometrii
+
+Zachować FieldStore, Publication, Lifecycle, koordynatora, solver Box2D 3.2, NP i obecny protokół zatwierdzania. Wprowadzać `ActiveSet` jako lokalną, niemutowalną politykę dopuszczenia: uporządkowane unikalne klucze owners, dokładna unia ich dziewięciochunkowych halo, side i racjonalna skala cm. Nie traktować wszystkich resident jako aktywnych; brak sąsiada nie jest powietrzem. Wszystkie zależne kontury przebudowuje istniejące prepareCaptured, nawet gdy własna rewizja sąsiedniego ownera nie zmieniła się.
+
+Pierwszy rozszerzony wycinek ma stały zestaw przez życie domeny. Zmiana membership/rebase w działającej domenie NIE jest zmianą wektora w miejscu: wymaga osobnej transakcji/epoki zainteresowania z pełną historią i odpowiednimi receipts. Nie dopisywać streamingu GP-070 do tego zadania.
+
+### A30-02 — konfiguracja eksperymentu nie jest wyborem D-02
+
+Domyślny profil legacy zachowuje dwa owners {-1,0},{0,0}, 12 resident, side128, 10cm, 128 runs, origin0/radius2. Jawny profil eksperymentalny obsługuje side128 lub256, do4 owners, unię halo do36 chunków i najwyżej1,048,576 resident cells, do512 runs. Te granice są ograniczonym obszarem implementacji, NIE SLA produktu. Zestaw 4 sąsiadujących owners ma16 resident. Porównanie D-02:128/10cm i256/5cm w takim samym fizycznym obszarze; nie zmieniać tolerancji Box2D ani skalować sylwetki gracza. Brak upraszczania zmieniającego cienkie podpory/clearance. 512 jako trzeci kandydat pozostaje istniejącym benchmarkiem offline, nie automatycznie dopuszczonym profilem native.
+
+Nie podnosić limitu tylko w jednym konsumentcie. Nowy profil jest włączany w composition dopiero po uzgodnieniu field, render, solver/topology wire, field wire, pacing, exact history. Przed tym stare granice odmawiają działania; nie wolno podmieniać profilu INT25 w runtime.
+
+### A30-03 — jedna transakcja i jedna prezentacja
+
+Przepływ bez zmian: capture immutable -> worker prepare -> ContentLease -> hidden GPU resources/fence -> koordynator bind do rzeczywistego N+1 -> wszystkie receipts -> CAS -> gated visibility -> dowód rzeczywistej klatki -> gameplay. Renderer dostaje cały zestaw owners i weryfikuje manifest, pełne halo, raster, lokalne współrzędne, wartości odcinków SI i digest. Brak częściowych aktualizacji widocznego terenu.
+
+Zachować aktywny/staged/retired i nonblocking fences. Co najwyżej dwa batch slots; gdy poprzedni batch czeka na retirement, kolejny stage zwraca Busy. Błąd częściowego uploadu zachowuje batch do fence/cleanup. Nie używać FlushRenderingCommands ani join na GT. Render-thread fence NIE dowodzi wyświetlenia ani zgodności fizyki. Komponenten mają NoCollision.
+
+### A30-04 — limity pamięci, historii i odmowy
+
+Zachować 1 pending request, 32,768 removals/request i 64 ograniczone outcomes. Powiększenie powierzchni pola NIE podnosi liczby zapamiętanych komórek requestu. Duże cięcie dzielić jawnie na transakcje, nigdy po cichu. Używać dotychczasowych liczników input/output/root bytes i weak tracking żywych snapshotów; root trzymany przez rollback nadal zużywa budżet. Nie usuwać takiego root, żeby następna mutacja przeszła.
+
+Konserwatywne koszty, nie pomiar RSS: resident raw MaterialId =2*residentCells; BGRA8 na batch=4*ownerCount*side², dwa batch slots; kanały palety=2*ownerCount*side². Dla256/4/16:2MiB surowych komórek,1MiB BGRA8/batch,512KiB indeksów/bundle. Doliczyć stare/bound/prepared roots, kontury, konwersję SI, requesty, kopie wire, assembly, topology/native snapshots i UObjects/RHI. Existing root accounting celowo wielokrotnie obciąża współdzielone chunki. Scratch contour build ma nadal max65,536 unit edges; builds są sekwencyjne. Nie deklarować limitu RSS na podstawie tych liczników.
+
+Odmowy przed CAS: brak halo, zła epoka/origin/generation, stara baza, za dużo runs/bytes, brak zgody wszystkich konsumentów. Po rozpoczęciu wspólnej instalacji nie ma jednostronnego rollbacku renderer/field; pozostaje istniejący poison/gate/recovery. Queue pressure opóźnia mutację, nie odbiera podłoża graczowi.
+
+### A30-05 — wire i kompatybilność
+
+Zachować wersję1 i jej ograniczenia/kanoniczne bajty dla INT25. Rozszerzenie wymaga jawnego profilu wersji2; handshake wybiera zaufany profil, pakiet nie może zwiększać własnych limitów. Stary peer odmawia v2, nie truncates/downsamples. Przy256/16 samo pole zajmuje2MiB, więc 1MiB/64parts v1 nie może go przenieść.
+
+V2 field snapshot: dokładny uporządkowany resident set, side zgodny z konfiguracją, dane wszystkich komórek, base root hash, activation ID, uporządkowany manifest owners/halo, sink i invalidacje. Delta używa indeksu owner w znanej liście i lokalnego indeksu komórki; u16 wystarcza do side256 (maks indeks65535), nie side512. Bez niejawnego poszerzania formatu. Worker odtwarza pole i kontury niezależnie, canonical re-encode sprawdza każdą metadaną/trailing byte. Nie przesyłać render packet/native key jako autorytetu.
+
+Przyszła integracja v2: cap wiadomości4MiB, part16KiB, max256parts, pojedyncza bounded assembly, timeout i scope epoch/tx. Stare slice/Quantum i backpressure reliable pozostają; większy snapshot ma więcej części, NIE większy fragment UDP. Osobno uaktualnić wszystkie sprawdzenia field transport/ACK/cache; stan aplikacji nie otwiera predykcji przed exact topology+presentation gate.
+
+V2 topology musi osobno dopuszczać do512 segmentów. Obecne TopologyWire32: MaxPacket, FixedAttachedMax oraz decode count<=128 muszą pozostać spójne z Seed validator i GeometryClosure/JointContentDigest. Nie zwiększać limitów bodies/joints/roster przy okazji. World::maxRecords=2048 jest istniejącym sufitem łącznym; sprawdzać wynik po usunięciu starych i dodaniu nowych rekordów. Pusty teren (0 runs) wymaga osobnego uzgodnionego testu/protokołu; na razie jawna odmowa native, bez sztucznego collidera.
+
+Historia wybiera dokładny BoundLease/GeometryStamp dla ticku i tej samej epoki/origin. Poza retained window kontrolowany resync/bariera; nigdy newest terrain dla historycznego ticku. Zamknięcie tego zadania NIE przyznaje Late Join: pozostał GP-050.
+
+## Zadania i kolejność wykonania
+
+| Zadanie | Dokładny zakres | Odbiór |
+|---|---|---|
+| A1 (Astra) | ActiveSet, uogólnione canonical prepare/removal, async owner, pełne admission, zmienna liczba hidden render resources przy zachowaniu starej ścieżki | testy i status w [handoffie](Docs/Stages/GP-030/Astra-20261206/HANDOFF.md) |
+| A2 (codec/replica gotowe, transport pozostał) | Zaufany profil v2 w J3 field codec/replica owner i transport; bez zmiany v1 | initial+delta+resync roundtrip, wrong profile/epoch/base/order, truncation/trailing bytes/overflow; odmowa v1 |
+| A3 | JointBoundary/GeometryClosure/digest oraz topology v2 używają tego samego zestawu i limitów; zachować dokładne ghosty i orientację | regenerated native runs zgodne; wrong profile/halo/runs rejected przed zmianą world |
+| A4 | Composition przekazuje profil niezmiennie wszystkim konsumentom, preflight capacities i historia; nowa fixture tylko opt-in | brak możliwości zatwierdzenia nieprzesyłalnej geometrii; odmowa przed start/CAS |
+| A5 | Jedna celowana próba obu ról dla nowego profilu + D-02 tradeoff | actual frame/render==collision TX1/TX2, seam/support, retained exact history; bounded cleanup/backpressure |
+
+A2 i A3 można opracować niezależnie na kopiach, integruje jeden wykonawca; A4 dopiero po obu. Nie rozbijać ich na długie serie małych raportów. Przydział zawiera ten dokument i konkretne pliki z handoff, nie całą dokumentację projektu. Nie nadpisywać całych modułów historycznymi branchami.
+
+W JointBoundary dodatkowo zastąpić stałe128/10 w floor-support probe konwersją: lokalne cm / racjonalna CellCm -> floor -> split(side), następnie bezpieczne dodanie origin.chunk. Zachować offsety fizyczne kapsuły w cm i test occupancy; nie mnożyć globalnego int64 chunk przez side ani konwertować go do float. Uwzględnić seam/ujemne adresy i overflow. Boundary::cellsSafeFor nadal sprawdza brak nowego solidu w ciele.
+
+## Weryfikacja nowego zakresu (nie powtarzać ogólnego audytu)
+
+Portable:4 owners/16halo dla obu rozdzielczości; radial256 daje240 runs; brak rogu halo; sorted/duplicate/overflow keys; zmiana halo przy niezmienionej rewizji ownera; raster/geometry/digest tamper; stary job/origin/epoch; mały budget; cancelled worker po utracie ownera; retained roots blokują nową pracę, zwolnienie pozwala wznowić; retirement fence blokuje reuse. Delta może dotknąć1,2 lub4 owners, nadal jeden commit. Test maksymalnego u16 indeksu i odmowy>32,768 removals.
+
+Native compile: zmieniony renderer i TU integrujące field/replica/JointBoundary. Wynik compile nie jest dowodem działania GPU. Runtime: jeden opt-in host/client scenario z4owners, matched128/10 vs256/5; TX2 radial/removal support na seam; pełne identyczne manifesty/digest, faktyczna wyświetlona klatka, rzeczywiste kontakty i poprawna utrata podpory; po TX2 ruch i correction/replay dokładnego starego ticku albo kontrolowany resync. Zatrzymanie uploadu/ACK musi utrzymać closed gate i stary terrain, nie częściowe wycięcie. Jedna próbka cleanup po zwolnieniu history leases i GPU retirement. Nie używać automatyzacji UI gameplay; manual user albo dozwolony non-UI harness, z uczciwym zakresem.
+
+Mierzyć: worker contour/render, GT stage/pump, upload bytes i frame time obu ról, raw/charged/history/wire/assembly memory, run/UObject count i backlog; ten sam seed i fizyczne wymiary. Na podstawie tego użytkownik wybiera D-02 albo akceptuje rekomendację. Bez dowodu nie zamrażać5cm/256 jako standardu świata.
+
+## Pozostałe warunki odbioru całego GP-030
+
+A/F6, B/F5 durability i C standing-support query pozostają niezależnymi bramkami (DEC017). B: osobny dziennik/checkpoint/recovery z crash tests, bez dotykania realnych save v2. C: rzeczywisty kontrakt podparcia, nie komplet akcji AST GP-040. Oprawa: prawdziwe rendery wymaganej stylistyki, sylwetka i materiały; dwukolorowy debug raster nie zamyka celu art. Zapis wersjonowania/registry i błędów odczytu pozostaje obowiązkowy. D3/020 nie musi być ponownie otwierane dla ogólnej kwalifikacji; weryfikujemy wyłącznie zmienione styki.
+
+Pełny GP-030 może być zamknięty dopiero po odbiorze tych bramek. R30-02/08 nie są zamknięte samym parametrycznym kodem ani testem portable. Rollback: przywrócić tylko zmienione źródła z preimages po kontroli hash, zachować cudze nowsze zmiany; odbudować właściwy moduł. Nie cofać aktywnego świata per-consumer ani odtwarzać DLL w działającym edytorze.
+
+## Publikacja i zachowane decyzje
+
+Baza publikacji: `d8470b94d9a50f616a7688452364ecb37a000988`. Historyczne kryteria, DEC-017–034 i rozdzielenie właścicieli pozostają w [GP-030-Progress.md](GP-030-Progress.md) oraz dokumentach decyzji; nie są cofane. Rewizja Astry zastępuje kolejność operacyjną problemu A, nie zatwierdza nowych przydziałów, runtime ani zmian B/C. DEC-034 i wyniki Testera04 pozostają dowodami starego profilu. Late Join odroczony do GP-050, Pendulum-H wybrane, GP-020 zamknięty. Zmiany źródłowe są kandydatem, nie załadowanym buildem. Szczegóły zakresu kompilacji i testów: [Evidence](Docs/Stages/GP-030/Astra-20261206/EVIDENCE.md).
