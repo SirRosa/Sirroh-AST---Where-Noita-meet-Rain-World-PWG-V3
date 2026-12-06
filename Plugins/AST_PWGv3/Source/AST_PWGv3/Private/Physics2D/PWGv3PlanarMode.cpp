@@ -1,4 +1,5 @@
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
 #if PWGV3_WITH_BOX2D
@@ -9,7 +10,12 @@
 #include "DefaultMovementSet/Modes/SmoothWalkingMode.h"
 #include "DefaultMovementSet/Modes/FallingMode.h"
 #include "DefaultMovementSet/Settings/CommonLegacyMovementSettings.h"
+#include "DefaultMovementSet/CharacterMoverComponent.h"
+#include "DefaultMovementSet/MovementModifiers/StanceModifier.h"
+#include "MoveLibrary/MovementUtils.h"
+#include "Engine/OverlapResult.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerState.h"
 #include "PWGv3SandboxGameMode.h"
 #include "Dom/JsonObject.h"
 #include "DrawDebugHelpers.h"
@@ -17,6 +23,15 @@
 #include "Misc/Parse.h"
 #include "UObject/UnrealType.h"
 #include "HAL/PlatformTime.h"
+#include <atomic>
+#if PWGV3_WITH_BOX2D32
+#include "Backends/MoverNetworkPredictionLiaison.h"
+#include "NetworkPredictionWorldManager.h"
+#include "Physics2D/GP020Wire/TopologyWire32.h"
+#include "Physics2D/GP020Terrain/J3ExactReceipt32.h"
+#include "Physics2D/GP020Terrain/J3FixedProfile32.h"
+#include "Physics2D/GP020Terrain/J3NPCompact32.h"
+#endif
 
 namespace P=PWGv3Physics2D;
 namespace A=PWGv3MoverPhysics2D;
@@ -26,10 +41,20 @@ const FName Walk(TEXT("Walking")),Fall(TEXT("Falling")),Slide(TEXT("Sliding"));
 const FName WrapperName(TEXT("PWGv3Physics2D_Walking"));
 bool WantsK(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DK"));}
 bool WantsS(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DS"));}
-bool OptIn(){return WantsK()||WantsS();}
-bool Probe(){return OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
+bool Dynamic(){return APWGv3DynamicPlayground::Requested()&&!APWGv3DynamicPlayground::NativeOnly();}
+bool OptIn(){return WantsK()||WantsS()||Dynamic();}
+bool Probe(){return !Dynamic()&&OptIn()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Physics2DProbe"));}
 void Deny(const TCHAR* Reason);
 const P::IBackend* SelectBackend(){
+    if(Dynamic()){
+#if PWGV3_WITH_BOX2D32
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32"))&&!WantsK()&&!WantsS()?&P::SandboxK():nullptr;
+#elif PWGV3_WITH_BOX2D
+        return !WantsK()&&!WantsS()?&P::SandboxK():nullptr;
+#else
+        return nullptr;
+#endif
+    }
     if(WantsK()==WantsS())return nullptr; // exactly one immutable startup flag
     if(WantsK())return &P::SandboxK();
 #if PWGV3_WITH_BOX2D
@@ -72,6 +97,142 @@ UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
     return FindObjectFast<UPWGv3PlanarMode>(const_cast<UMoverComponent*>(&Mover),Name);
 }
 FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
+#if PWGV3_WITH_BOX2D32
+// Witness only. Call the actual active modifier's read-only CanExpand and
+// enumerate the same native query's blockers. Never substitute its decision.
+void INTStanceTrace(UMoverComponent& M,const FSimulationTickParams& Params,const FMoverSyncState& Output){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))||
+       !Dynamic()||Params.TimeStep.bIsResimulating||Params.TimeStep.ServerFrame%15!=0)return;
+    const auto* Pn=Cast<APawn>(M.GetOwner());
+    auto* CM=Cast<UCharacterMoverComponent>(&M);
+    auto* C=Cast<UCapsuleComponent>(M.GetUpdatedComponent());
+    if(!Pn||!CM||!C||Pn->GetLocalRole()==ROLE_SimulatedProxy)return;
+    const auto* Mod=CM->FindMovementModifierByType<FStanceModifier>();
+    const auto* Sync=CM->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    bool OutputCrouch=false;
+    for(auto It=Output.MovementModifiers.GetActiveModifiersIterator();It;++It){
+        const auto& V=*It;
+        if(V&&V->GetScriptStruct()==FStanceModifier::StaticStruct())OutputCrouch=true;
+    }
+    const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("INT_STANCE_NATIVE pawn=%s player=%d role=%d frame=%d engine=%llu want=%d tag=%d modifier=%d output_modifier=%d handling=%d half=%.3f root=%s cached=%s"),
+        *GetNameSafe(Pn),PS?PS->GetPlayerId():-1,int32(Pn->GetLocalRole()),Params.TimeStep.ServerFrame,
+        (unsigned long long)GFrameCounter,int32(CM->GetCrouchIntent()),int32(CM->IsCrouching()),
+        int32(Mod!=nullptr),int32(OutputCrouch),int32(CM->GetHandleStanceChanges()),
+        C->GetScaledCapsuleHalfHeight(),*C->GetComponentLocation().ToString(),
+        Sync?*Sync->GetLocation_WorldSpace().ToString():TEXT("none"));
+    if(!Mod||!Sync||CM->GetCrouchIntent()||C->GetScaledCapsuleHalfHeight()>60.1)return;
+    const bool CanExpand=Mod->CanExpand(CM);
+    const auto* Original=UMovementUtils::GetOriginalComponentType<UCapsuleComponent>(Pn);
+    const float Standing=Original?Original->GetScaledCapsuleHalfHeight():90.f;
+    float Radius=0.f,Half=0.f;C->CalcBoundingCylinder(Radius,Half);
+    FVector Location=Sync->GetLocation_WorldSpace();
+    const bool Maintain=Mod->ShouldExpandingMaintainBase(CM);
+    if(Maintain)Location+=(Standing-C->GetScaledCapsuleHalfHeight()+.01f)*CM->GetUpDirection();
+    const auto Rot=Sync->GetOrientation_WorldSpace().Quaternion();
+    const auto Shape=FCollisionShape::MakeCapsule(Radius,Standing);
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(INTStanceObserve),false,Pn);
+    FCollisionResponseParams Response;UMovementUtils::InitCollisionParams(C,Query,Response);
+    const bool Block=Pn->GetWorld()->OverlapBlockingTestByChannel(Location,Rot,C->GetCollisionObjectType(),Shape,Query,Response);
+    TArray<FOverlapResult> Hits;
+    Pn->GetWorld()->OverlapMultiByChannel(Hits,Location,Rot,C->GetCollisionObjectType(),Shape,Query,Response);
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("INT_STANCE_EXPAND player=%d role=%d frame=%d can_expand=%d native_block=%d maintain_base=%d radius=%.3f standing=%.3f location=%s hits=%d"),
+        PS?PS->GetPlayerId():-1,int32(Pn->GetLocalRole()),Params.TimeStep.ServerFrame,int32(CanExpand),int32(Block),
+        int32(Maintain),Radius,Standing,*Location.ToString(),Hits.Num());
+    for(const auto& H:Hits){
+        const auto* A=H.GetActor();const auto* Part=H.GetComponent();
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("INT_STANCE_OVERLAP player=%d role=%d frame=%d blocking=%d actor=%s class=%s component=%s center=%s extent=%s"),
+            PS?PS->GetPlayerId():-1,int32(Pn->GetLocalRole()),Params.TimeStep.ServerFrame,int32(H.bBlockingHit),
+            *GetNameSafe(A),*GetNameSafe(A?A->GetClass():nullptr),*GetNameSafe(Part),
+            Part?*Part->Bounds.Origin.ToString():TEXT("none"),Part?*Part->Bounds.BoxExtent.ToString():TEXT("none"));
+    }
+}
+bool WantsD32PreInputBootstrap(){return Dynamic()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4NPPreInputBootstrap"));}
+// Log actual native initialization and NP views. Read-only; never manufacture a
+// spawn transform or overwrite a pending state to make the physics gate pass.
+void D32Bootstrap(const TCHAR* Where,UMoverComponent& M,const FMoverDefaultSyncState* Start,int32 Frame){
+    if(!Dynamic()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32Diagnostics")))return;
+    auto* Pn=Cast<APawn>(M.GetOwner());if(!Pn)return;
+    const auto* GS=GameState(M);const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+    auto* L=Pn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+    FMoverSyncState Pending,Presentation;
+    const auto* Cached=M.GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const bool bPending=L&&L->ReadPendingSyncState(Pending),bPresentation=L&&L->ReadPresentationSyncState(Presentation);
+    const auto* P=bPending?Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* V=bPresentation?Presentation.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* NP=M.GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+    const auto* T=NP?&NP->GetFixedTickState():nullptr;
+    auto Pose=[](const FMoverDefaultSyncState* S){return S?S->GetLocation_WorldSpace().ToString():FString(TEXT("missing"));};
+    const FString Root=Pn->GetActorLocation().ToString(),Updated=M.GetUpdatedComponent()?M.GetUpdatedComponent()->GetComponentLocation().ToString():FString(TEXT("missing"));
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_BOOT where=%s pawn=%s role=%d player=%d pawn_epoch=%d ready_epoch=%d ready=%d frame=%d view=%d pending=%d offset=%d confirmed=%d latest_ap=%d latest_sp=%d interp=%d root=(%s) updated=(%s) start=(%s) cached=(%s) pending_pose=(%s) presentation=(%s)"),
+        Where,*GetNameSafe(Pn),int32(Pn->GetLocalRole()),PS?PS->GetPlayerId():INDEX_NONE,PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,GS&&GS->bFixtureReady,Frame,L?L->GetCurrentSimFrame():INDEX_NONE,T?T->PendingFrame:INDEX_NONE,T?T->Offset:INDEX_NONE,T?T->ConfirmedFrame:INDEX_NONE,T?T->Interpolation.LatestRecvFrameAP:INDEX_NONE,T?T->Interpolation.LatestRecvFrameSP:INDEX_NONE,T?T->Interpolation.ToFrame:INDEX_NONE,*Root,*Updated,*Pose(Start),*Pose(Cached),*Pose(P),*Pose(V));
+}
+#endif
+
+#if PWGV3_WITH_BOX2D32
+// Read-only reset probe. Never feeds a pose, clock, seed or decision back to NP.
+void D32ResetProbe(const TCHAR* Where,UMoverComponent& M,const FMoverSyncState* Start,
+                   int32 Frame,bool bResim,bool bTerminal=false){
+    if(!Dynamic()||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32ResetProbe")))return;
+    auto* Pawn=Cast<APawn>(M.GetOwner());auto* D=LookupWrapper(M,WrapperName);
+    if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!D)return;
+    const auto* PS=Pawn->GetPlayerState<APWGv3SandboxPlayerState>();const auto* GS=GameState(M);
+    auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+    const auto* Updated=M.GetUpdatedComponent();
+    const auto* NP=M.GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+    const auto* T=NP?&NP->GetFixedTickState():nullptr;
+    FMoverSyncState Pending,Presentation;
+    const bool bPending=L&&L->ReadPendingSyncState(Pending),bPresentation=L&&L->ReadPresentationSyncState(Presentation);
+    const auto* S=Start?Start->SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* C=M.GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const auto* P=bPending?Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* V=bPresentation?Presentation.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* N=D->D32NativeInitialState.IsSet()?D->D32NativeInitialState->SyncStateCollection.FindDataByType<FMoverDefaultSyncState>():nullptr;
+    const auto* Seed=Start?Start->SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+    const auto* W=APWGv3DynamicPlayground::Find(M.GetWorld());
+    if(FCString::Strcmp(Where,TEXT("install"))==0){
+        D->D32ProbePawnEpoch=PS?PS->PawnEpoch:INDEX_NONE;
+        D->D32ProbeReadyEpoch=GS?GS->ReadyEpoch:INDEX_NONE;
+        D->D32ProbeLiaison=L;D->D32ProbeUpdated=Updated;
+    }
+    const bool bIdentity=PS&&GS&&D->D32ProbePawnEpoch==PS->PawnEpoch&&
+        D->D32ProbeReadyEpoch==GS->ReadyEpoch&&L&&Updated&&
+        D->D32ProbeLiaison.Get()==L&&D->D32ProbeUpdated.Get()==Updated;
+    auto Same=[](const FMoverDefaultSyncState* A,const FMoverDefaultSyncState* B){
+        return A&&B&&A->GetLocation_WorldSpace().Equals(B->GetLocation_WorldSpace(),.1)&&
+            A->GetVelocity_WorldSpace().Equals(B->GetVelocity_WorldSpace(),.1);
+    };
+    // Bit definitions in ResetProbe.md. Observations, NOT admission criteria.
+    uint32 Mask=0;
+    auto Bit=[&](uint32 I,bool Value){if(Value)Mask|=(1u<<I);};
+    Bit(0,N!=nullptr);Bit(1,bIdentity);Bit(2,C!=nullptr);Bit(3,bPending);Bit(4,P!=nullptr);
+    Bit(5,S!=nullptr);Bit(6,Same(S,N));Bit(7,Same(C,N));Bit(8,Same(P,N));
+    Bit(9,S&&S->GetLocation_WorldSpace().IsNearlyZero(.01)&&S->GetVelocity_WorldSpace().IsNearlyZero(.01));
+    Bit(10,N&&Updated&&N->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1));
+    Bit(11,T&&T->Offset==0&&T->ConfirmedFrame>T->PendingFrame);
+    Bit(12,Seed!=nullptr);Bit(13,W&&W->IsActive());Bit(14,bResim);
+    Bit(15,D->bD32NativeTickSeen);Bit(16,D->bD32NativeBootstrapUsed);
+    Bit(17,GS&&GS->bFixtureReady);Bit(18,PS&&PS->PawnEpoch>1);
+    const int32 Offset=T?T->Offset:INDEX_NONE;
+    // At most 64 normal records per wrapper; terminal failure/hold still recorded.
+    const bool bLog=bTerminal||(D->D32ProbeRecords<64&&
+        (D->D32ProbeRecords<12||Mask!=D->D32ProbeLastMask||Offset!=D->D32ProbeLastOffset));
+    D->D32ProbeLastMask=Mask;D->D32ProbeLastOffset=Offset;
+    if(!bLog)return;
+    ++D->D32ProbeRecords;
+    auto Pose=[](const FMoverDefaultSyncState* X){
+        return X?FString::Printf(TEXT("p:%s v:%s"),*X->GetLocation_WorldSpace().ToString(),*X->GetVelocity_WorldSpace().ToString()):FString(TEXT("missing"));
+    };
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP021_RESET_PROBE phase=%s pawn=%s uid=%u wrapper_mode=%s record=%d mask=%u pawn_epoch=%d ready_epoch=%d captured_pawn_epoch=%d captured_ready_epoch=%d frame=%d view=%d pending=%d offset=%d confirmed=%d latest_ap=%d latest_sp=%d pending_read=%d presentation_read=%d seed_epoch=%d seed_frame=%d root=(%s) updated=(%s) start=(%s) native=(%s) cached=(%s) pending_pose=(%s) presentation=(%s)"),
+        Where,*GetNameSafe(Pawn),Pawn->GetUniqueID(),*D->ModeName.ToString(),D->D32ProbeRecords,Mask,
+        PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,D->D32ProbePawnEpoch,D->D32ProbeReadyEpoch,
+        Frame,L?L->GetCurrentSimFrame():INDEX_NONE,T?T->PendingFrame:INDEX_NONE,Offset,T?T->ConfirmedFrame:INDEX_NONE,
+        T?T->Interpolation.LatestRecvFrameAP:INDEX_NONE,T?T->Interpolation.LatestRecvFrameSP:INDEX_NONE,
+        int32(bPending),int32(bPresentation),Seed?Seed->Epoch:INDEX_NONE,Seed?Seed->Frame:INDEX_NONE,
+        *Pawn->GetActorLocation().ToString(),*(Updated?Updated->GetComponentLocation().ToString():FString(TEXT("missing"))),
+        *Pose(S),*Pose(N),*Pose(C),*Pose(P),*Pose(V));
+}
+#endif
 }
 bool FPWGv3PlanarSyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
@@ -95,6 +256,219 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
     *this=Pct<.5f?A:B;
     EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
 }
+bool FPWGv3D32SyncState::Valid() const {
+#if PWGV3_WITH_BOX2D32
+    if(const auto Profile=d32::terrain::j3::npProfile(ProtocolVersion)){
+        if(!APWGv3DynamicPlayground::J3Requested()||Epoch<=0||Frame<=0||Revision<=0||GeometryRevision<=0||
+           NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||OwnId<=0||!Bodies.IsEmpty()||
+           J3Topology.IsEmpty()||size_t(J3Topology.Num())>d32::wire::profileCap(*Profile)||
+           !FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||
+           !FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
+        return d32::terrain::j3::npSyntax(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),ProtocolVersion,
+            {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle});
+    }
+#endif
+    if(!J3Topology.IsEmpty())return false;
+    if(ProtocolVersion!=2||GeometryRevision!=1||Epoch<=0||Frame<=0||NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||Revision<=0||OwnId<=0||Bodies.Num()<2||Bodies.Num()>16||!FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||!FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
+    int32 Last=0;bool Own=false;
+    for(const auto& B:Bodies){
+        if(B.Id<=Last||B.Kind>2||B.Position.ContainsNaN()||B.Velocity.ContainsNaN()||FMath::Abs(B.Position.Y)>.1||FMath::Abs(B.Velocity.Y)>.1||B.Position.Size()>10000||B.Velocity.Size()>10000||
+            !FMath::IsFinite(B.HX)||!FMath::IsFinite(B.HZ)||!FMath::IsFinite(B.Mass)||B.HX<1||B.HZ<1||B.HX>1000||B.HZ>1000||B.Mass<=0||B.Mass>500||
+            !FMath::IsFinite(B.Angle)||!FMath::IsFinite(B.Omega)||!FMath::IsFinite(B.Target)||FMath::Abs(B.Target)>1000||!FMath::IsFinite(B.Jump)||B.Jump<0||B.Jump>700)return false;
+        if(B.LastCommandFrame<0||B.LastCommandFrame>Frame||(B.Kind!=2&&(B.LastCommandFrame!=0||B.Target!=0||B.Jump!=0||B.bActive)))return false;
+        if(B.Id==OwnId){if(B.Kind!=2)return false;Own=true;}Last=B.Id;
+    }
+    return Own;
+}
+bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess){
+    // R04 observation only: before base/header/validity branches, bounded
+    // independently by archive direction. No packet data or network mutation.
+    struct FArchiveTrace {
+        FArchive& Archive;const FPWGv3D32SyncState& State;const bool& Success;
+        uint32 Serial=0;bool Enabled=false;
+        FArchiveTrace(FArchive& A,const FPWGv3D32SyncState& S,const bool& B):Archive(A),State(S),Success(B){
+            if(!APWGv3DynamicPlayground::J3AttachedRequested()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace")))return;
+            static std::atomic<uint32> Save{0},Load{0},Other{0};
+            auto& Counter=A.IsSaving()?Save:(A.IsLoading()?Load:Other);
+            Serial=Counter.fetch_add(1,std::memory_order_relaxed)+1;
+            Enabled=Serial<=64||(Serial<=8192&&Serial%128==0);
+            Mark(TEXT("enter"),false);
+        }
+        void Mark(const TCHAR* Phase,bool ReadSuccess) const{
+            if(!Enabled)return;
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3H_NP_TRACE phase=%s seq=%u loading=%d saving=%d protocol=%u authority=%d epoch=%d frame=%d geometry=%d own=%d bytes=%d error=%d success_known=%d success=%d pos=%lld monotonic=%.6f"),
+                Phase,Serial,int32(Archive.IsLoading()),int32(Archive.IsSaving()),uint32(State.ProtocolVersion),
+                int32(State.bAuthorityBundle),State.Epoch,State.Frame,State.GeometryRevision,State.OwnId,
+                State.J3Topology.Num(),int32(Archive.IsError()),int32(ReadSuccess),ReadSuccess?int32(Success):0,
+                (long long)Archive.Tell(),FPlatformTime::Seconds());
+        }
+        ~FArchiveTrace(){Mark(TEXT("exit"),true);}
+    } Trace(Ar,*this,bOutSuccess);
+    FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
+    Ar<<ProtocolVersion;
+    Trace.Mark(TEXT("protocol"),false);
+    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5){bOutSuccess=false;return false;}
+    Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
+    Trace.Mark(TEXT("header"),false);
+    if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;J3LastAuthorityFrame=0;J3ExactInbox.Reset();}
+    // R03: NP5 archive framing only. J3Topology always contains the same
+    // canonical full packet; validation, cutover, authority and correction
+    // continue to consume exact uncompressed bytes. Legacy NP3 below is
+    // byte-identical and does not execute this branch.
+    if(ProtocolVersion==5){
+#if PWGV3_WITH_BOX2D32
+        namespace Compact=d32::terrain::j3::npcompact;
+        auto Refuse=[&](const TCHAR* Stage){
+            bOutSuccess=false;
+            UE_LOG(LogPWGv3Physics2D,Warning,TEXT("J3H_NP_SERIALIZE_REFUSED stage=%s loading=%d epoch=%d frame=%d own=%d ar_error=%d"),
+                Stage,int32(Ar.IsLoading()),Epoch,Frame,OwnId,int32(Ar.IsError()));
+            return false;
+        };
+        if(!APWGv3DynamicPlayground::J3AttachedRequested()||
+           Ar.IsLoading()==Ar.IsSaving())return Refuse(TEXT("mode"));
+        uint8 Codec=Compact::Version;uint16 RawBytes=0,PackedBytes=0;
+        d32::wire::Bytes Encoded;
+        if(Ar.IsSaving()){
+            if(!Valid())return Refuse(TEXT("save_valid"));
+            auto P=Compact::pack(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())));
+            if(!P||P->size()>65535||J3Topology.Num()>65535)return Refuse(TEXT("pack"));
+            RawBytes=uint16(J3Topology.Num());PackedBytes=uint16(P->size());Encoded=std::move(*P);
+        }
+        Ar<<Codec<<RawBytes<<PackedBytes;
+        if(Ar.IsError()||Codec!=Compact::Version||RawBytes<d32::wire::HeaderBytes||
+           RawBytes>Compact::rawCap()||!PackedBytes||PackedBytes>Compact::encodedCap()||
+           size_t(PackedBytes)>size_t(RawBytes)+(size_t(RawBytes)+127)/128)return Refuse(TEXT("header"));
+        if(Ar.IsLoading())Encoded.resize(PackedBytes);
+        Ar.Serialize(Encoded.data(),PackedBytes);
+        if(Ar.IsError())return Refuse(TEXT("archive_payload"));
+        if(Ar.IsLoading()){
+            auto Raw=Compact::unpack(Encoded,RawBytes);
+            if(!Raw||!d32::terrain::j3::npSyntax(*Raw,ProtocolVersion,
+               {Epoch,Frame,Revision,GeometryRevision,NativeOrigin,OwnId,bAuthorityBundle}))return Refuse(TEXT("unpack_or_stamp"));
+            Bodies.Reset();J3Topology.Reset();J3Topology.Append(Raw->data(),int32(Raw->size()));
+        }
+        if(!Valid())return Refuse(TEXT("final_valid"));
+        bOutSuccess=true;
+        if(bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))){
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3H_NP_ARCHIVE loading=%d epoch=%d frame=%d geometry=%d own=%d raw=%d packed=%d codec=%d"),
+                int32(Ar.IsLoading()),Epoch,Frame,GeometryRevision,OwnId,int32(RawBytes),int32(PackedBytes),int32(Codec));
+            if(Ar.IsLoading())UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_DESERIALIZED epoch=%d frame=%d geometry=%d own=%d bytes=%d"),
+                Epoch,Frame,GeometryRevision,OwnId,int32(RawBytes));
+        }
+        return true;
+#else
+        bOutSuccess=false;return false;
+#endif
+    }
+    if(ProtocolVersion==3){
+#if PWGV3_WITH_BOX2D32
+        const auto Profile=d32::terrain::j3::npProfile(ProtocolVersion);
+        if(!Profile){bOutSuccess=false;return false;}
+        if(Ar.IsSaving()&&!Valid()){bOutSuccess=false;return false;}
+        uint16 Bytes=Ar.IsSaving()?uint16(J3Topology.Num()):0;Ar<<Bytes;
+        if(Bytes<d32::wire::HeaderBytes||Bytes>d32::wire::profileCap(*Profile)||Ar.IsError()){bOutSuccess=false;return false;}
+        if(Ar.IsLoading()){Bodies.Reset();J3Topology.SetNumUninitialized(Bytes);}
+        Ar.Serialize(J3Topology.GetData(),Bytes);
+        bOutSuccess=!Ar.IsError()&&Valid();
+        // Diagnostic only. NetSerialize is not a trusted AP admission hook;
+        // never update a local domain or authority watermark from this call.
+        if(bOutSuccess&&Ar.IsLoading()&&bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace")))
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_DESERIALIZED epoch=%d frame=%d geometry=%d own=%d bytes=%d"),
+                Epoch,Frame,GeometryRevision,OwnId,int32(Bytes));
+        return bOutSuccess;
+#else
+        bOutSuccess=false;return false;
+#endif
+    }
+    if(Ar.IsLoading())J3Topology.Reset();
+    uint8 Count=Ar.IsSaving()?uint8(Bodies.Num()):0;Ar<<Count;
+    if(Count<2||Count>16){bOutSuccess=false;return false;}
+    if(Ar.IsLoading())Bodies.SetNum(Count);
+    for(auto& B:Bodies)Ar<<B.Id<<B.Kind<<B.Position<<B.Velocity<<B.HX<<B.HZ<<B.Mass<<B.Angle<<B.Omega<<B.Target<<B.Jump<<B.LastCommandFrame<<B.bActive;
+    bOutSuccess=!Ar.IsError()&&Valid();return bOutSuccess;
+}
+bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
+    const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
+    if(ProtocolVersion==3||ProtocolVersion==5||A.ProtocolVersion==3||A.ProtocolVersion==5){
+        // Exact matching predictions can otherwise suppress all NP corrections,
+        // starving the persistent domain of confirmed authority until its
+        // 30-tick speculative lead expires. Refresh at 12 ticks, well
+        // within the existing lead, without relaxing any mismatch checks.
+        const bool bMismatch=ProtocolVersion!=A.ProtocolVersion||LocalResyncTicks>0||A.LocalResyncTicks>0||
+            GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||
+            NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||
+            PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
+            J3Topology!=A.J3Topology;
+        if(bMismatch){
+            if((A.ProtocolVersion==3||A.ProtocolVersion==5)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
+                (LocalResyncTicks>0||GeometryRevision!=A.GeometryRevision||Frame!=A.Frame))
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_RECONCILE_MISMATCH own=%d predicted=%d received=%d predicted_geometry=%d received_geometry=%d held=%d"),
+                    OwnId,Frame,A.Frame,GeometryRevision,A.GeometryRevision,LocalResyncTicks);
+            return true;
+        }
+        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
+        const bool bRefresh=bEligible&&(J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
+#if PWGV3_WITH_BOX2D32
+        // Mover's NP liaison compares predicted and received authority sync
+        // states on the game thread. Only this actual AP's weak mailbox can
+        // observe equality; the consumer still proves native retained history.
+        // Keep the accepted periodic correction as a fallback whenever the
+        // mailbox is absent, unconsumed or too old. No extra wire authority.
+        if(bEligible&&!bRefresh&&IsInGameThread()){
+            if(auto Inbox=J3ExactInbox.Pin()){
+                Inbox->offer(uint64_t(A.Frame),
+                    std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),
+                    std::span<const uint8_t>(A.J3Topology.GetData(),size_t(A.J3Topology.Num())));
+            }
+        }
+#endif
+        if(bRefresh)UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_AUTHORITY_REFRESH frame=%d last=%d"),A.Frame,J3LastAuthorityFrame);
+        return bRefresh;
+    }
+    const bool bCost=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe"));
+    const bool bIdleStamp=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4IdleStampReconcile"));
+    if(bCost||bIdleStamp){
+        // Counterfactual old result plus narrow proposed exception. Only the
+        // timestamp of an exactly neutral REMOTE pawn can be irrelevant:
+        // the bounded remote hold repeats target=0, active=false, never jump.
+        // Own timestamps, non-neutral remote commands, topology and all
+        // original numerical thresholds remain unchanged.
+        uint32 Hard=0;bool bNeutralStamp=false;
+        if(LocalResyncTicks>0||A.LocalResyncTicks>0)Hard|=1u;
+        if(ProtocolVersion!=A.ProtocolVersion||GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num())Hard|=2u;
+        if(bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)Hard|=4u;
+        if(Bodies.Num()==A.Bodies.Num())for(int32 I=0;I<Bodies.Num();++I){
+            const auto& B=Bodies[I];const auto& C=A.Bodies[I];
+            const bool bSameBody=B.Id==C.Id&&B.Kind==C.Kind&&B.HX==C.HX&&B.HZ==C.HZ&&B.Mass==C.Mass;
+            if(!bSameBody)Hard|=8u;
+            if(B.LastCommandFrame!=C.LastCommandFrame){
+                if(bSameBody&&B.Kind==2&&B.Id!=OwnId&&C.Id!=A.OwnId&&
+                   !B.bActive&&!C.bActive&&B.Target==0&&C.Target==0&&B.Jump==0&&C.Jump==0)
+                    bNeutralStamp=true;
+                else Hard|=16u;
+            }
+            if(FMath::Abs(B.Jump-C.Jump)>1||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)Hard|=32u;
+            if(!B.Position.Equals(C.Position,2.))Hard|=64u;
+            if(!B.Velocity.Equals(C.Velocity,20.))Hard|=128u;
+            if(FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2)Hard|=256u;
+        }
+        const bool bOld=Hard!=0||bNeutralStamp;
+        const bool bEligible=bNeutralStamp&&Hard==0&&!bAuthorityBundle&&A.bAuthorityBundle&&Valid()&&A.Valid();
+        const bool bNew=bOld&&!(bIdleStamp&&bEligible);
+        if(bCost)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D4_RECONCILE epoch=%d frame=%d auth_epoch=%d auth_frame=%d own=%d mask=%u neutral_stamp=%d eligible=%d old=%d actual=%d"),
+            Epoch,Frame,A.Epoch,A.Frame,OwnId,Hard,int32(bNeutralStamp),int32(bEligible),int32(bOld),int32(bNew));
+        return bNew;
+    }
+    if(LocalResyncTicks>0||A.LocalResyncTicks>0)return true; // next authority receipt must reconcile a held prediction
+    if(ProtocolVersion!=A.ProtocolVersion||GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||Bodies.Num()!=A.Bodies.Num()||bPendingActive!=A.bPendingActive||FMath::Abs(PendingTarget-A.PendingTarget)>1||FMath::Abs(PendingJump-A.PendingJump)>1)return true;
+    for(int32 I=0;I<Bodies.Num();++I){const auto& B=Bodies[I];const auto& C=A.Bodies[I];
+        if(B.Id!=C.Id||B.Kind!=C.Kind||B.HX!=C.HX||B.HZ!=C.HZ||B.Mass!=C.Mass||B.LastCommandFrame!=C.LastCommandFrame||FMath::Abs(B.Jump-C.Jump)>1||!B.Position.Equals(C.Position,2.)||!B.Velocity.Equals(C.Velocity,20.)||FMath::Abs(B.Angle-C.Angle)>.05||FMath::Abs(B.Omega-C.Omega)>.2||FMath::Abs(B.Target-C.Target)>1||B.bActive!=C.bActive)return true;}
+    return false;
+}
+void FPWGv3D32SyncState::Interpolate(const FMoverDataStructBase& From,const FMoverDataStructBase& To,float Pct){
+    *this=static_cast<const FPWGv3D32SyncState&>(Pct<.5f?From:To);
+}
 void UPWGv3PlanarMode::OnRegistered(const FName Name,const FMoverSimContext& Context){
     ModeName=Name;
     // Original was registered by the native component before the adapter. Do
@@ -113,8 +487,86 @@ void UPWGv3PlanarMode::Activate_External(const FMoverEventContext& Context){if(O
 void UPWGv3PlanarMode::Deactivate_External(const FMoverEventContext& Context){if(Original)Original->Deactivate_External(Context);}
 bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return Original&&Original->HasGameplayTag(Tag,bExact);}
 void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
+void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult){
+    // This producer never changes the AST input command. NP's local input
+    // service invokes it BEFORE advancing PendingFrame and selecting InputFrameData.
+    (void)SimTimeMs;(void)InputCmdResult;
+#if PWGV3_WITH_BOX2D32
+    if(!WantsD32PreInputBootstrap()||!bD32PreInputArmed||bD32PreInputAttempted||
+       bD32NativeTickSeen||!D32NativeInitialState.IsSet())return;
+    bD32PreInputAttempted=true;
+    auto* M=GetMoverComponent();
+    auto* Pawn=M?Cast<APawn>(M->GetOwner()):nullptr;
+    const auto* PS=Pawn?Pawn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+    const auto* GS=M?GameState(*M):nullptr;
+    auto* L=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+    const auto* Updated=M?M->GetUpdatedComponent():nullptr;
+    const auto* NP=M&&M->GetWorld()?M->GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>():nullptr;
+    auto Report=[&](const TCHAR* Result){
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D4_PREINPUT result=%s uid=%u pawn_epoch=%d ready_epoch=%d captured_pawn=%d captured_ready=%d capture_local=%d local=%d view=%d offset=%d confirmed=%d"),
+            Result,Pawn?Pawn->GetUniqueID():0,PS?PS->PawnEpoch:INDEX_NONE,GS?GS->ReadyEpoch:INDEX_NONE,
+            D32PreInputPawnEpoch,D32PreInputReadyEpoch,D32PreInputFrame,NP?NP->GetFixedTickState().PendingFrame:INDEX_NONE,
+            L?L->GetCurrentSimFrame():INDEX_NONE,NP?NP->GetFixedTickState().Offset:INDEX_NONE,NP?NP->GetFixedTickState().ConfirmedFrame:INDEX_NONE);
+    };
+    if(!IsInGameThread()||!Pawn||!Pawn->IsLocallyControlled()||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||
+       !PS||!GS||!GS->bFixtureReady||!L||!Updated||!NP||
+       D32PreInputLiaison.Get()!=L||D32PreInputUpdated.Get()!=Updated||
+       int64(PS->PawnEpoch)!=int64(D32PreInputPawnEpoch)+1||
+       int64(GS->ReadyEpoch)!=int64(D32PreInputReadyEpoch)+1){
+        Report(TEXT("refused_identity"));return;
+    }
+    const auto& T=NP->GetFixedTickState();
+    const auto* World=APWGv3DynamicPlayground::Find(M->GetWorld());
+    if(!World||World->IsActive()||T.Offset!=0||T.ConfirmedFrame<=T.PendingFrame||
+       T.PendingFrame!=D32PreInputFrame||L->GetCurrentSimFrame()!=T.PendingFrame){
+        Report(TEXT("refused_mapping"));return;
+    }
+    FMoverSyncState Pending;
+    if(!L->ReadPendingSyncState(Pending)){Report(TEXT("refused_read"));return;}
+    // No overwrite of a real frame, even a legitimate zero position. Only a
+    // completely empty sync slot is eligible. Aux is left untouched; native
+    // KinematicActorSimulation initialization starts it empty.
+    if(!Pending.HasSameContents(FMoverSyncState{})){Report(TEXT("preserved_nonempty"));return;}
+    const auto& Receipt=*D32NativeInitialState;
+    const auto& Cached=M->GetSyncState();
+    const auto* N=Receipt.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    const auto* C=Cached.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    if(!N||!C||Receipt.MovementMode.IsNone()||!Cached.HasSameContents(Receipt)||
+       Receipt.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>()||
+       N->GetLocation_WorldSpace().ContainsNaN()||N->GetLocation_WorldSpace().IsNearlyZero(.01)||
+       !N->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)||
+       !N->GetLocation_WorldSpace().Equals(C->GetLocation_WorldSpace(),.1)||
+       !N->GetOrientation_WorldSpace().Equals(C->GetOrientation_WorldSpace(),.1)||
+       !N->GetOrientation_WorldSpace().Equals(Updated->GetComponentRotation(),.1)||
+       !N->GetVelocity_WorldSpace().IsNearlyZero(.1)||
+       !C->GetVelocity_WorldSpace().Equals(N->GetVelocity_WorldSpace(),.1)||
+       !N->GetAngularVelocityDegrees_WorldSpace().IsNearlyZero(.1)||
+       !C->GetAngularVelocityDegrees_WorldSpace().Equals(N->GetAngularVelocityDegrees_WorldSpace(),.1)){
+        Report(TEXT("refused_receipt"));return;
+    }
+    // Restore the exact captured native sync state into the CURRENT input slot,
+    // before native GenerateMove, not by modifying a solver output or the root.
+    if(!L->WritePendingSyncState(Receipt)){Report(TEXT("refused_write"));return;}
+    FMoverSyncState Readback;
+    if(!L->ReadPendingSyncState(Readback)||!Readback.HasSameContents(Receipt)||
+       !Readback.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>()||
+       !Readback.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>()->GetLocation_WorldSpace().Equals(N->GetLocation_WorldSpace(),.1)){
+        Report(TEXT("readback_failed"));Deny(TEXT("preinput_bootstrap_readback"));return;
+    }
+    bD32NativeBootstrapUsed=true;
+    Report(TEXT("restored_native_input"));
+#endif
+}
 void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
     if(!Original)return;
+#if PWGV3_WITH_BOX2D32
+    if(auto* M=GetMoverComponent();M&&Dynamic()){
+        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigMover77(*M)){
+            Out=FProposedMove{};return;
+        }
+    }
+    if(auto* M=GetMoverComponent())D32ResetProbe(TEXT("generate_enter"),*M,&Start.SyncState,Time.ServerFrame,Time.bIsResimulating);
+#endif
     const auto* Support=Start.SyncState.SyncStateCollection.FindDataByType<FPWGv3PlanarSyncState>();
     // USimpleWalkingMode generates spring velocity from the starting world
     // velocity. Present only support-relative velocity for this native call,
@@ -135,6 +587,17 @@ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Conte
 void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams& Params,FMoverTickEndData& Out){
     auto* M=GetMoverComponent();
     if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
+#if PWGV3_WITH_BOX2D32
+    if(Dynamic()){
+        if(auto* W=APWGv3DynamicPlayground::Find(M->GetWorld());W&&W->IsDesignedRigMover77(*M)){
+            if(!W->PublishDesignedRigOutput66(*M,Params,Out))Deny(TEXT("designed_rig_output66"));
+            return;
+        }
+    }
+#endif
+#if PWGV3_WITH_BOX2D32
+    INTStanceTrace(*M,Params,Out.SyncState);
+#endif
     const auto* Settings=M->FindSharedSettings<UCommonLegacyMovementSettings>();
     if(!Settings){Deny(TEXT("missing_native_settings"));return;}
     const auto* Backend=SelectBackend();
@@ -159,7 +622,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(Probe()&&StartTime>0&&!Clock.bClockValid){Deny(TEXT("missing_clock"));return;}
     auto* Diag=LookupWrapper(*M,WrapperName);
     const auto* StartPose=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
-    if(Probe()&&Diag&&StartPose&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+    if((Probe()||Dynamic())&&Diag&&StartPose&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
         if(Diag->Predicted.Num()==0)Diag->Predicted.SetNum(256);
         if(Params.TimeStep.ServerFrame>=0){
             auto& Slot=Diag->Predicted[Params.TimeStep.ServerFrame%256];
@@ -182,19 +645,198 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
         if(LeadMs<500.){Deny(TEXT("event_arrived_inside_prediction_horizon"));return;}
     }
     const double T0=FPlatformTime::Seconds();
-    auto R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
-        FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
+    A::FResolvedTick R;
+    auto* DynamicWorld=Dynamic()?APWGv3DynamicPlayground::Find(M->GetWorld()):nullptr;
+    if(DynamicWorld&&DynamicWorld->J3ResetBlocked()){
+        if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("j3_reset_invalid_hold"));return;}
+        Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;
+        if(M->GetOwner()->HasAuthority())DynamicWorld->PublishJ3ResetHeldAuthority(*M,Params,Out,
+            Settings->MaxWalkSlopeCosine,bWalking,Settings->GroundMovementModeName,Settings->AirMovementModeName);
+        else if(M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy)DynamicWorld->ObserveJ3ResetHeldAP(*M,Params);
+        if(DynamicWorld->J3ResetBlocked())return;
+    }
+    const bool bAuthorityWorld=DynamicWorld&&DynamicWorld->IsActive()&&M->GetOwner()->HasAuthority();
+    bool bD32Prediction=false;
+#if PWGV3_WITH_BOX2D32
+    FPWGv3D32SyncState D32Seed;
+    bool bHostOnlyLocal=false;
+    const auto* D32Prior=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+    const bool bJ1=APWGv3DynamicPlayground::J1Requested();
+    const bool bJ3=APWGv3DynamicPlayground::J3Requested();
+    if(bJ1&&!bJ3){
+        if(M->GetWorld()->GetNetMode()!=NM_Standalone||!M->GetOwner()->HasAuthority()||D32Prior||Params.TimeStep.bIsResimulating||!Dynamic()){Deny(TEXT("j1_standalone_only"));return;}
+        if(!bAuthorityWorld){
+            if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("j1_initial_pose"));return;}
+            Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;return;
+        }
+    }
+    if(bJ3){
+        const auto Net=M->GetWorld()->GetNetMode();
+        if(!Dynamic()||(Net!=NM_ListenServer&&Net!=NM_Client)||
+           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5)||
+           (M->GetOwner()->HasAuthority()&&Params.TimeStep.bIsResimulating)){
+            Deny(TEXT("j3_protocol_or_role"));return;
+        }
+        // No legacy K fallback, even before first replica/authority receipt.
+        // Simulated proxies use ordinary Mover NP interpolation; if asked to
+        // simulate here, retain the actual start state, never own a solver.
+        if(!bAuthorityWorld&&(!D32Prior||M->GetOwner()->GetLocalRole()!=ROLE_AutonomousProxy)){
+            if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("j3_initial_pose"));return;}
+            Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;return;
+        }
+    }
+    D32ResetProbe(TEXT("tick_enter"),*M,&Params.StartState.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating);
+    // A closed generation may not silently turn an old authoritative D32
+    // sync state into a speculative K tick, including after a failed reset.
+    if(Dynamic()&&D32Prior&&M->GetOwner()->HasAuthority()&&!bAuthorityWorld){Deny(TEXT("retired_authority_seed"));return;}
+    // The exact cancelled Joining actor can linger during retirement and
+    // native teardown. Hold its actual native pose and strip only its own
+    // retired authority seed. Never call Resolve/K/Chaos for this actor.
+    if(bAuthorityWorld&&DynamicWorld->IsRetiredJoiningD32Pawn(*M,D32Prior)){
+        const auto* C=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+        if(Params.TimeStep.bIsResimulating||!C||!StartPose||
+           StartPose->GetLocation_WorldSpace().ContainsNaN()||
+           !StartPose->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)){
+            Deny(TEXT("joining_retired_pose"));return;
+        }
+        Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
+        auto& Collection=Out.SyncState.SyncStateCollection;
+        Collection.RemoveDataByType(FPWGv3D32SyncState::StaticStruct());
+        if(Collection.FindDataByType<FPWGv3D32SyncState>()){Deny(TEXT("joining_retired_seed"));return;}
+        Collection.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
+        Out.MovementEndState.RemainingMs=0;return;
+    }
+    // Pending membership/initial seed is explicitly non-simulating. Preserve
+    // the actual native start state; do not generate a K contact trajectory,
+    // a fabricated pose, or an invalid D32 seed. Authority admission is clock-owned.
+    if(DynamicWorld&&DynamicWorld->IsActive()&&!D32Prior&&
+       ((bAuthorityWorld&&DynamicWorld->IsPendingD32Pawn(*M))||M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy)){
+        if(!StartPose||StartPose->GetLocation_WorldSpace().ContainsNaN()){Deny(TEXT("pending_admission_pose"));return;}
+        Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;Out.MovementEndState.RemainingMs=0;
+        return;
+    }
+    if(bAuthorityWorld){
+        if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed,bHostOnlyLocal,Out.SyncState)){Deny(TEXT("dynamic_resolve_failed"));return;}
+    }else if(Dynamic()&&D32Prior&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+        bD32Prediction=true;
+        const auto Prediction=APWGv3DynamicPlayground::PredictD32(*M,Params,Settings->MaxWalkSlopeCosine,*D32Prior,R,D32Seed);
+        if(Prediction==EPWGv3D32PredictResult::Rejected){Deny(TEXT("d32_prediction_invalid"));return;}
+        if(Prediction==EPWGv3D32PredictResult::AwaitAuthority){
+            // Preserve the actual start pose/velocity and previous application
+            // tick. No K, no synthetic correction, no fabricated domain step.
+            const auto* Capsule=Cast<UCapsuleComponent>(Params.MovingComps.UpdatedComponent.Get());
+            if(!StartPose||!Capsule||StartPose->GetLocation_WorldSpace().ContainsNaN()||
+               !StartPose->GetLocation_WorldSpace().Equals(Capsule->GetComponentLocation(),.1)||!Diag){Deny(TEXT("d32_resync_invalid_pose"));return;}
+            const double Now=FPlatformTime::Seconds();
+            if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
+            if(D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.)){Deny(TEXT("d32_authority_resync_timeout"));return;}
+            Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
+            auto& Held=Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>();
+            Held=*D32Prior;Held.bAuthorityBundle=false;Held.bColdReseed=false;Held.LocalResyncTicks=D32Prior->LocalResyncTicks+1;
+            Out.MovementEndState.RemainingMs=0;
+            if(Held.LocalResyncTicks==1||Held.LocalResyncTicks%15==0)
+                UE_LOG(LogPWGv3Physics2D,Warning,TEXT("GP020D32_AWAIT_AUTHORITY epoch=%d domain_frame=%d native_frame=%d held_ticks=%d"),Held.Epoch,Held.Frame,Params.TimeStep.ServerFrame,Held.LocalResyncTicks);
+            return;
+        }
+        if(Diag&&Diag->D32AwaitSince>0){UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_RESYNC_SOLVED epoch=%d frame=%d"),D32Seed.Epoch,D32Seed.Frame);Diag->D32AwaitSince=0;}
+    }else
+#else
+    if(bAuthorityWorld){
+        if(!DynamicWorld->Resolve(*M,Params,bWalking,Settings->MaxWalkSlopeCosine,R)){Deny(TEXT("dynamic_resolve_failed"));return;}
+    }else
+#endif
+    {
+#if PWGV3_WITH_BOX2D32
+        // UE fixed NP may reset the WORLD offset to zero on the replacement
+        // AP's first receipt (LastConsumedInputFrame==INDEX_NONE). A new
+        // instance can then read a default ring slot instead of its actual
+        // native initialized state. Preserve the observed initialization
+        // once, without solver step, forced root, or synthetic D32 state.
+        if(Dynamic()&&!WantsD32PreInputBootstrap()&&Diag&&!Diag->bD32NativeTickSeen&&!Diag->bD32NativeBootstrapUsed&&
+           Diag->D32NativeInitialState.IsSet()&&!D32Prior&&
+           M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy&&
+           !Params.TimeStep.bIsResimulating&&DynamicWorld&&!DynamicWorld->IsActive()){
+            const auto* Pawn=Cast<APawn>(M->GetOwner());
+            const auto* PS=Pawn?Pawn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+            const auto* GS=GameState(*M);
+            const auto* NP=M->GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+            const auto* Native=Diag->D32NativeInitialState->SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            const auto* Updated=M->GetUpdatedComponent();
+            const auto* Cached=M->GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            if(PS&&PS->PawnEpoch>1&&GS&&GS->ReadyEpoch>0&&GS->bFixtureReady&&NP&&
+               NP->GetFixedTickState().Offset==0&&NP->GetFixedTickState().ConfirmedFrame>NP->GetFixedTickState().PendingFrame&&
+               !Cached&&StartPose&&StartPose->GetLocation_WorldSpace().IsNearlyZero(.01)&&StartPose->GetVelocity_WorldSpace().IsNearlyZero(.01)&&
+               Native&&Updated&&!Native->GetLocation_WorldSpace().IsNearlyZero(.01)&&
+               Native->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)&&
+               Native->GetVelocity_WorldSpace().IsNearlyZero(.1)){
+                Out.SyncState=Params.StartState.SyncState;Out.AuxState=Params.StartState.AuxState;
+                // Copy only the exact prior native initialized movement state.
+                // Keep the current mode and other StartData, no new authority.
+                Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>()=*Native;
+                Out.MovementEndState.RemainingMs=0;
+                D32ResetProbe(TEXT("hold_selected"),*M,&Params.StartState.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating,true);
+                Diag->bD32NativeBootstrapUsed=true;
+                UE_LOG(LogPWGv3Physics2D,Warning,TEXT("GP020D32_NATIVE_BOOTSTRAP_HOLD pawn_epoch=%d ready_epoch=%d local_frame=%d confirmed=%d"),
+                    PS->PawnEpoch,GS->ReadyEpoch,NP->GetFixedTickState().PendingFrame,NP->GetFixedTickState().ConfirmedFrame);
+                return;
+            }
+        }
+#endif
+        // Client K is speculative only; server switches atomically before any dynamic contact.
+        R=A::Resolve([&](double T){return GeometryAt(T,StartTime);},Params,bWalking,
+            FMath::Max(2.f,Settings->FloorSweepDistance),Settings->MaxWalkSlopeCosine,.1,WorldTime);
+    }
     const double Us=(FPlatformTime::Seconds()-T0)*1000000.0;
     if(!R.bReady){
+#if PWGV3_WITH_BOX2D32
+        D32ResetProbe(TEXT("resolve_fail"),*M,&Params.StartState.SyncState,Params.TimeStep.ServerFrame,Params.TimeStep.bIsResimulating,true);
+        D32Bootstrap(TEXT("resolve_fail"),*M,StartPose,Params.TimeStep.ServerFrame);
+#endif
         UE_LOG(LogPWGv3Physics2D,Error,TEXT("GP020_RESOLVE_FAIL mode=%s valid=%d overlap=%d limit=%d step=%f world_ms=%.3f event_ms=%.3f prior_revision=%d prior_end_ms=%.3f frame=%d resim=%d start_z=%.6f"),
             *ModeName.ToString(),R.Move.valid,R.Move.initialOverlap,R.Move.iterationLimit,Params.TimeStep.StepMs,WorldTime*1000.,StartTime*1000.,Clock.Revision,Clock.EndWorldMs,Params.TimeStep.ServerFrame,int32(Params.TimeStep.bIsResimulating),StartPose?StartPose->GetLocation_WorldSpace().Z:0.);
         Deny(TEXT("resolve_failed"));return;
     }
     const auto* NativeFall=Cast<UFallingMode>(Original);
-    if(NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
+    if(!bAuthorityWorld&&!bD32Prediction&&NativeFall&&R.Move.ground.hit&&NativeFall->bCancelVerticalSpeedOnLanding)R.Move.velocity.z=0;
     if(!A::Commit(*M,Params,Out,R,bWalking,Settings->GroundMovementModeName,Settings->AirMovementModeName)){
         Deny(TEXT("commit_failed"));return;
     }
+#if PWGV3_WITH_BOX2D32
+    if(Diag){Diag->bD32NativeTickSeen=true;Diag->D32NativeInitialState.Reset();}
+    if(bHostOnlyLocal){
+        const auto* Pawn=Cast<APawn>(M->GetOwner());
+        if(!bAuthorityWorld||!bJ3||!APWGv3DynamicPlayground::J3AttachedRequested()||bD32Prediction||
+           Params.TimeStep.bIsResimulating||!Pawn||!Pawn->HasAuthority()||!Pawn->IsLocallyControlled()||
+           D32Seed.Epoch!=0||!D32Seed.J3Topology.IsEmpty()||!D32Seed.Bodies.IsEmpty()){
+            Deny(TEXT("hostonly_output_owner"));return;
+        }
+        auto& Collection=Out.SyncState.SyncStateCollection;
+        const bool bHadSeed=Collection.FindDataByType<FPWGv3D32SyncState>()!=nullptr;
+        // Remove the actual type from the committed Mover output. Do not
+        // replace it with an invalid/partial NP5 struct or mutate StartState.
+        const bool bRemoved=Collection.RemoveDataByType(FPWGv3D32SyncState::StaticStruct());
+        if((bHadSeed&&!bRemoved)||Collection.FindDataByType<FPWGv3D32SyncState>()||
+           !Collection.FindDataByType<FMoverDefaultSyncState>()){
+            Deny(TEXT("hostonly_output_seed_clear"));return;
+        }
+        if(D32Prior||bHadSeed)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_HOSTONLY_SEED_CLEARED native_frame=%d prior=%d removed=%d"),Params.TimeStep.ServerFrame,int32(D32Prior!=nullptr),int32(bRemoved));
+    }else if((!bJ1||bJ3)&&(bAuthorityWorld||bD32Prediction)){
+        if(!D32Seed.Valid()){
+            // Pending attached authority still commits real native pose, but
+            // never creates an invalid seed or silently removes an old seed.
+            if(!bAuthorityWorld||!APWGv3DynamicPlayground::J3AttachedRequested()||D32Prior){Deny(TEXT("j3h_invalid_seed"));return;}
+        }else Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FPWGv3D32SyncState>()=D32Seed;
+    }
+    if(bJ1&&!DynamicWorld->J1Interactive())Out.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>().MoveDirectionIntent=FVector::ZeroVector;
+    // A::Commit succeeded and actual NP5 was inserted above. No ACK here;
+    // the local replica owner must independently observe pending NP output.
+    if(DynamicWorld&&bJ3&&bD32Prediction&&!bAuthorityWorld&&!Params.TimeStep.bIsResimulating)
+        DynamicWorld->ObservePreparedAlignedMoverOutput(*M,Out.SyncState,Params.TimeStep.ServerFrame);
+    if(DynamicWorld&&DynamicWorld->IsActive()){
+        auto* Pawn=Cast<APawn>(M->GetOwner());auto* PS=Pawn?Pawn->GetPlayerState():nullptr;const FVector Actual=M->GetOwner()->GetActorLocation();
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D32_COMMIT player_id=%d role=%d native_frame=%d base_ms=%.3f resim=%d x=%.6f y=%.6f z=%.6f vx=%.6f vz=%.6f seed_epoch=%d seed_frame=%d seed_bodies=%d resolve_us=%.3f cold=%d"),PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,BaseMs,int32(Params.TimeStep.bIsResimulating),Actual.X,Actual.Y,Actual.Z,R.Move.velocity.x,R.Move.velocity.z,D32Seed.Epoch,D32Seed.Frame,D32Seed.Bodies.Num(),Us,int32(bD32Prediction&&D32Seed.bColdReseed));
+    }
+#endif
     if(Probe()){
         Clock.EndWorldMs=WorldTime*1000.+Params.TimeStep.StepMs;
         Clock.Revision=R.Revision;
@@ -214,20 +856,46 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             }
         }
     }
-    if(NativeFall&&R.Move.ground.hit){
+    if(NativeFall&&R.Move.ground.hit
+#if PWGV3_WITH_BOX2D32
+        &&!Params.TimeStep.bIsResimulating
+#endif
+    ){
         FFloorCheckResult Floor;
         if(M->GetSimBlackboard_Mutable()->TryGet(CommonBlackboard::LastFloorResult,Floor))
             const_cast<UFallingMode*>(NativeFall)->OnLanded.Broadcast(Settings->GroundMovementModeName,Floor.HitResult);
     }
+#if PWGV3_WITH_BOX2D32
+    if(bJ3&&APWGv3DynamicPlayground::J3AttachedRequested()&&!Params.TimeStep.bIsResimulating&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
+       ((D32Seed.Frame>0&&D32Seed.Frame<=64)||(!D32Prior&&D32Seed.Frame>0)||Params.TimeStep.ServerFrame%60==0)){
+        const auto* Actual=Out.SyncState.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>();
+        FString Types;for(const auto& Item:Out.SyncState.SyncStateCollection.GetDataArray()){
+            if(!Types.IsEmpty())Types+=TEXT(",");
+            Types+=Item&&Item->GetScriptStruct()?Item->GetScriptStruct()->GetName():FString(TEXT("null"));
+        }
+        const auto* Pawn=Cast<APawn>(M->GetOwner());const auto* PS=Pawn?Pawn->GetPlayerState():nullptr;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3H_NP_OUTPUT player=%d role=%d native=%d prior=%d count=%d types=%s seed=%d protocol=%d epoch=%d frame=%d own=%d raw=%d authority=%d"),
+            PS?PS->GetPlayerId():INDEX_NONE,int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,int32(D32Prior!=nullptr),
+            Out.SyncState.SyncStateCollection.GetDataArray().Num(),*Types,int32(Actual!=nullptr),Actual?int32(Actual->ProtocolVersion):INDEX_NONE,
+            Actual?Actual->Epoch:INDEX_NONE,Actual?Actual->Frame:INDEX_NONE,Actual?Actual->OwnId:INDEX_NONE,
+            Actual?Actual->J3Topology.Num():INDEX_NONE,Actual?int32(Actual->bAuthorityBundle):INDEX_NONE);
+    }
+#endif
+#if PWGV3_WITH_BOX2D32
+    if(bAuthorityWorld&&DynamicWorld&&!Params.TimeStep.bIsResimulating&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigSPFinalize64")))
+        DynamicWorld->ObserveDesignedSPCommit64(*M,Out.SyncState,Params.TimeStep.ServerFrame);
+#endif
     // Bounded telemetry, generated from actual contact and committed sync state.
     if(Params.TimeStep.ServerFrame%15==0){
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_%s_TICK pawn=%s role=%d frame=%d ms=%.2f x=%.3f z=%.3f vx=%.3f vz=%.3f inputvx=%.3f ground=%llu contacts=%u steps=%u us=%.3f revision=%d world_ms=%.3f carry_z=%.3f resim=%d"),
-            WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
+            Dynamic()?TEXT("C"):WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(M->GetOwner()),int32(M->GetOwner()->GetLocalRole()),Params.TimeStep.ServerFrame,Params.TimeStep.StepMs,R.Move.center.x,R.Move.center.z,R.Move.velocity.x,R.Move.velocity.z,Params.ProposedMove.LinearVelocity.X,
             (unsigned long long)R.Move.ground.key.id,R.Move.count,R.Substeps,Us,R.Revision,WorldTime*1000.,Clock.Carry.Z,int32(Params.TimeStep.bIsResimulating));
     }
     // Visual reference only; collision is entirely planar data. Draw one
     // batch of lines, no per-edge actors. Existing map remains unchanged.
-    if(auto* Pawn=Cast<APawn>(M->GetOwner());Pawn&&Pawn->IsLocallyControlled()){
+    if(auto* Pawn=Cast<APawn>(M->GetOwner());!APWGv3DynamicPlayground::J1Requested()&&Pawn&&Pawn->IsLocallyControlled()){
         const auto Slice=GeometryAt(WorldTime,StartTime);
         const auto Geometry=Probe()?P::ProbeFixture(Slice.revision):P::SandboxFixture();
         for(const auto& S:Geometry){
@@ -278,6 +946,41 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
         Sim->RegisterMovementMode({Names[I],Adapter,false});
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020_INSTALL backend=%s pawn=%s role=%d mode=%s original=%s"),WantsS()?TEXT("S"):TEXT("K"),*GetNameSafe(Pawn),int32(Pawn->GetLocalRole()),*Names[I].ToString(),*Originals[I]->GetClass()->GetPathName());
     }
+#if PWGV3_WITH_BOX2D32
+    if(Dynamic()&&Pawn->GetLocalRole()==ROLE_AutonomousProxy){
+        const auto* Updated=Mover.GetUpdatedComponent();
+        auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+        FMoverSyncState Pending;
+        const auto* Cached=Mover.GetSyncState().SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+        if(auto* D=LookupWrapper(Mover,WrapperName);D&&Updated&&Cached&&L&&L->ReadPendingSyncState(Pending)){
+            const auto* P=Pending.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+            if(P&&!Pending.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>()&&
+               P->GetLocation_WorldSpace().Equals(Updated->GetComponentLocation(),.1)&&
+               Cached->GetLocation_WorldSpace().Equals(P->GetLocation_WorldSpace(),.1)&&
+               P->GetVelocity_WorldSpace().IsNearlyZero(.1))
+            {
+                D->D32NativeInitialState=MoveTemp(Pending);
+                if(WantsD32PreInputBootstrap()){
+                    const auto* PS=Pawn->GetPlayerState<APWGv3SandboxPlayerState>();
+                    const auto* GS=GameState(Mover);
+                    const auto* NP=Pawn->GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();
+                    const auto* W=APWGv3DynamicPlayground::Find(Pawn->GetWorld());
+                    if(PS&&PS->PawnEpoch>0&&GS&&GS->bFixtureReady&&NP&&W&&W->IsActive()){
+                        D->bD32PreInputArmed=true;
+                        D->D32PreInputPawnEpoch=PS->PawnEpoch;
+                        D->D32PreInputReadyEpoch=GS->ReadyEpoch;
+                        D->D32PreInputFrame=NP->GetFixedTickState().PendingFrame;
+                        D->D32PreInputLiaison=L;D->D32PreInputUpdated=Updated;
+                        Mover.InputProducers.AddUnique(D);
+                        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP020D4_PREINPUT armed uid=%u capture_local=%d view=%d"),Pawn->GetUniqueID(),D->D32PreInputFrame,L->GetCurrentSimFrame());
+                    }
+                }
+            }
+        }
+    }
+    D32ResetProbe(TEXT("install"),Mover,nullptr,INDEX_NONE,false);
+    D32Bootstrap(TEXT("install"),Mover,nullptr,INDEX_NONE);
+#endif
     return IsInstalled(Mover);
 }
 

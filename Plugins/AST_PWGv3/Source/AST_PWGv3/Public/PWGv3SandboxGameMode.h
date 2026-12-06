@@ -5,8 +5,11 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/SaveGame.h"
+#include "PWGv3J3Transport.h"
 #include "PWGv3SandboxGameMode.generated.h"
 
+namespace d32 { namespace terrain { namespace j3 { template<class Handle> struct VerifiedConnection; } } }
+namespace PWGv3J3UE { struct FWeakNativeObject; }
 class FJsonObject;
 class FPWGv3D2Runtime;
 class FPWGv3SandboxPanelService;
@@ -30,6 +33,8 @@ public:
     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistentPlayerId;
     UPROPERTY(Replicated, BlueprintReadOnly) int32 PersistenceMarker = 0;
     UPROPERTY(Replicated, BlueprintReadOnly) FString PersistenceRequestStatus;
+    // Owner-only server-authored denial witness, not a grant or admission.
+    UPROPERTY(Replicated) FString D2RoleDeniedReceipt;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
 };
 
@@ -72,19 +77,63 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void SetupInputComponent() override;
     virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+    virtual void PostProcessInput(const float DeltaTime,const bool bGamePaused) override;
     virtual void SetControlRotation(const FRotator& NewRotation) override;
     void CloseSandboxPanel();
+    // Native setup-only hitbox gate; no Blueprint or network entry.
+    bool PermitInitialRoleBootstrapHit(FName Box);
     void AttachFixtureCamera();
+    // Owner-only reliable J3 sandbox channel. No raw cells or player ID
+    // are accepted in server RPCs; the server uses this actual controller.
+    UFUNCTION(Client, Reliable) void ClientJ3Admission(const FPWGv3J3Admission& Admission);
+    UFUNCTION(Client, Reliable) void ClientJ3AttachedAdmission(const FPWGv3J3AttachedOffer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3AttachedReady(const FPWGv3J3AttachedOffer& Offer);
+    // Reset control stays on the same owning reliable channel, separate from gameplay.
+    UFUNCTION(Client, Reliable) void ClientJ3ResetClose(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId);
+    UFUNCTION(Server, Reliable) void ServerJ3ResetClosed(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId);
+    UFUNCTION(Server, Reliable) void ServerJ3ResetReady(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId);
+    UFUNCTION(Server, Reliable) void ServerJ3ResetPartAck(const FGuid& ResetId,int32 Epoch,int64 Serial,uint16 Index);
+    UFUNCTION(Server, Reliable) void ServerJ3ResetInstalled(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId,int64 Serial,int64 Transaction,const TArray<uint8>& Field,const TArray<uint8>& Receipt);
+    UFUNCTION(Client, Reliable) void ClientJ3ResetPrepareResume(const FPWGv3J3ResetResumePoint& Point);
+    UFUNCTION(Server, Reliable) void ServerJ3ResetResumePrepared(const FPWGv3J3ResetResumePoint& Point);
+    UFUNCTION(Client, Reliable) void ClientJ3ResetPrepareRelease(const FPWGv3J3ResetResumePoint& Point);
+    UFUNCTION(Server, Reliable) void ServerJ3ResetReleaseAck(const FPWGv3J3ResetResumePoint& Point);
+    UFUNCTION(Client, Reliable) void ClientJ3Part(const FPWGv3J3Part& Part);
+    UFUNCTION(Client, Reliable) void ClientJ3PreparedContract(const FPWGv3J3PreparedContractOffer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3PreparedContractReady(int64 Serial);
+    // Peer presentation report on its existing owned channel, not an auth
+    // grant or a command to activate the solver.
+    UFUNCTION(Server, Reliable) void ServerJ3PreparedPresented(int64 Serial);
+    UFUNCTION(Client, Reliable) void ClientJ3PreparedPair(const FPWGv3J3PreparedPairOffer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3PreparedPairStaged(const FPWGv3J3PreparedPairTag& Tag);
+    UFUNCTION(Client, Reliable) void ClientJ3PreparedPairCommit(const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame);
+    UFUNCTION(Server, Reliable) void ServerJ3PreparedAligned(const FPWGv3J3PreparedAlignedReceipt& Receipt);
+    UFUNCTION(Client, Reliable) void ClientJ3PreparedActivated(const FPWGv3J3PreparedAlignedReceipt& Receipt);
+    UFUNCTION(Client, Reliable) void ClientJ3PreparedPart(const FPWGv3J3PreparedPart& Part);
+    UFUNCTION(Server, Reliable) void ServerJ3PreparedPartAck(int64 Serial,uint16 Index);
+    UFUNCTION(Server, Reliable) void ServerJ3Ready(int32 Epoch);
+    UFUNCTION(Server, Reliable) void ServerJ3PartAck(int64 Serial,uint16 Index);
+    UFUNCTION(Server, Reliable) void ServerJ3Installed(int64 Serial,int64 Transaction);
+    UFUNCTION(Server, Reliable) void ServerJ3Resync(int64 Serial);
+    UFUNCTION(Server, Reliable) void ServerJ3Removal(int64 Transaction,int64 Tick,int64 Nonce);
+    bool J3LocalWriterReady()const{return bWriterObservationValid&&!bLegacyWritersActive;}
     // D: call only from observed local writer lifecycle, never from launch flags.
     bool RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths);
 private:
     UFUNCTION(Server, Reliable) void ServerD2SaveDenialProbe();
     // No geometry/time payload is accepted from a remote player.
     UFUNCTION(Server, Reliable) void ServerGP020MutationProbe();
+    TOptional<FPWGv3J3Admission> J3PendingAdmission;
+    TOptional<FPWGv3J3AttachedOffer> J3PendingAttached;
+    bool bJ3AdmissionAccepted=false;
+    int64 J3Nonce=0;
     bool bGP020DeniedOnce=false;
     int32 GP020FpsCap=0;
     bool ScheduleGP020Fixture();
     bool bD2SaveProbeSent = false;
+    bool bAcceptingRoleWriterEvidence = false;
+    TMap<FString,double> SeenRoleDenials;
+    TSet<FString> ConsumedRoleDenials;
     int32 ObservedWriterPawnEpoch = INDEX_NONE;
     int32 ObservedWriterReadyEpoch = INDEX_NONE;
     double NextWriterPoll = 0;
@@ -108,6 +157,9 @@ private:
     void InvalidateReadiness(const TCHAR* Reason, bool bPossessionChanged);
     void C2RespawnProbe();
     void RefreshSandboxPanel();
+    bool CanInitialRoleBootstrapPanel() const;
+    bool bInitialRoleResetAttempted = false;
+    bool bInitialRoleSaveAttempted = false;
     bool bPanelOpen = false;
     bool bPanelOldCursor = false;
 };
@@ -132,6 +184,10 @@ public:
     virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& Transform) override;
     static bool IsIsolatedSandbox(const UWorld* World, FString& Reason);
     bool IsGateOpen() const { return bGateOpen; }
+    // Server C++ only. Called by the approved authentication provider AFTER
+    // independent exact-channel verification; never a reflected/client RPC.
+    // This receives proof, it cannot authenticate or grant Login itself.
+    bool AcceptJ3VerifiedConnection(const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof);
 private:
     bool bGateOpen = false;
     TSharedPtr<FPWGv3D2Runtime> PersistenceRuntime;

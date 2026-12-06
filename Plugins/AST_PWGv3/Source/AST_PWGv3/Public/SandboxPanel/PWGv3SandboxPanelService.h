@@ -7,6 +7,7 @@ class APWGv3SandboxGameMode;
 class APWGv3SandboxGameState;
 class APWGv3SandboxController;
 class APWGv3FixtureBlock;
+class APWGv3DynamicPlayground;
 
 // C2/D2 own actual AST/Mover lifecycle and identity/marker cache. F never
 // teleports a Pawn, synthesizes an observation, replaces it, or binds input.
@@ -57,6 +58,9 @@ public:
     FOperation Load(APWGv3SandboxController& Operator);
     bool Shutdown();
     bool IsPersistenceEnabled() const { return Persistence.IsEnabled(); }
+    bool ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
+                                 const FString& OperationId,const FString& PhysicalFile)
+    { return !IsBusy()&&!bStopped&&Persistence.ConsumeRoleSaveEvidence(Operator,OperationId,PhysicalFile); }
     const std::optional<FRequest>& EffectiveRequest() const { return Effective; }
     TOptional<int32> ObservedFixtureCount() const;
     TOptional<double> LastResetMs() const { return ResetMs; }
@@ -64,6 +68,8 @@ public:
     bool IsBusy() const { return bOperationActive || Transaction.IsBusy(); }
 private:
     friend struct FPWGv3PanelTransactionHooks;
+    friend class APWGv3DynamicPlayground;
+    EStatus ResetSealedJ3(APWGv3SandboxController& Operator,const APWGv3DynamicPlayground& Dynamic);
     using FBlocks = TArray<TWeakObjectPtr<APWGv3FixtureBlock>>;
     PWGv3Fixture::Access AccessFor(const APWGv3SandboxController& Operator) const;
     EStatus ApplyAuthorized(APWGv3SandboxController& Operator,

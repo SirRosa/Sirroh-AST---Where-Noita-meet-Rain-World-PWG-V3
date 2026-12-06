@@ -1,0 +1,61 @@
+// One authenticated transfer-local copy of the EXISTING authority receipt.
+// This is preparation evidence, never a new NP input/clock or pose correction.
+#pragma once
+#include "J3ClientDomain32.h"
+#include "J3FieldFraming32.h"
+namespace d32::terrain::j3 {
+inline constexpr size_t CutoverReceiptMax=8192;
+static_assert(wire::HeaderBytes+128*wire::SegmentBytes+2*wire::BodyBytes+2*wire::MemberBytes<=CutoverReceiptMax);
+static_assert(wire::FixedAttachedMax<=CutoverReceiptMax);
+class CutoverReceipt final {
+    const TransferId channel_;
+    const wire::Profile profile_;
+    const std::shared_ptr<const AttachedAdmission> attached_;
+    std::optional<TransferId> id_;
+    wire::Bytes bytes_;
+public:
+    explicit CutoverReceipt(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
+                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy):
+        channel_(channel),profile_(selected),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
+        if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+            throw std::invalid_argument("cutover receipt profile");
+    }
+    bool part(const PartHeader& h,std::span<const uint8_t> receipt,const Roster& roster){
+        if(!h.id.valid()||!sameChannel(channel_,h.id)||h.index>=h.count)return false;
+        if(h.index)return receipt.empty()&&id_&&*id_==h.id;
+        if(receipt.size()<wire::HeaderBytes||receipt.size()>CutoverReceiptMax)return false;
+        try{
+            auto p=wire::decode(receipt,profile_);
+            if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
+               p->geometry.transaction!=h.id.transaction||p->seed.epoch!=h.id.domainEpoch||
+               !(attached_?attached_->descriptor(*p,roster,h.id.player):matchesRoster(p->seed,roster,h.id.player))||
+               std::none_of(p->seed.members.begin(),p->seed.members.end(),[&](const auto& m){
+                    return m.player==h.id.player&&m.generation==h.id.pawnGeneration;}))return false;
+            if(id_)return *id_==h.id&&bytes_.size()==receipt.size()&&std::equal(bytes_.begin(),bytes_.end(),receipt.begin());
+            bytes_.assign(receipt.begin(),receipt.end());id_=h.id;return true;
+        }catch(...){return false;}
+    }
+    std::span<const uint8_t> forTransfer(const TransferId& id)const noexcept{
+        return id_&&*id_==id?std::span<const uint8_t>(bytes_):std::span<const uint8_t>{};
+    }
+    void discard()noexcept{id_.reset();bytes_.clear();}
+};
+// The local field CAS and exact displayed witness are necessary but NOT
+// sufficient for motion. Only the actual NP call site can attest that a
+// server-received frame has passed the existing pose/clock and native align.
+class NPResumeBarrier final {
+    uint64_t tx_=0,minimum_=0;
+    bool aligned_=false;
+public:
+    void suspend()noexcept{tx_=minimum_=0;aligned_=false;}
+    bool installed(uint64_t tx,uint64_t minimum)noexcept{
+        if(!tx||!minimum||tx_)return false;
+        tx_=tx;minimum_=minimum;aligned_=false;return true;
+    }
+    bool alignedAuthority(uint64_t tx,uint64_t frame)noexcept{
+        if(!tx_||tx!=tx_||frame<minimum_)return false;
+        aligned_=true;return true;
+    }
+    bool allows(uint64_t tx)const noexcept{return aligned_&&tx_&&tx_==tx;}
+};
+}

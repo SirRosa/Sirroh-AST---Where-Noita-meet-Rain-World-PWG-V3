@@ -4,6 +4,7 @@
 
 class APWGv3SandboxGameMode;
 class APWGv3SandboxController;
+class FJsonObject;
 
 // Native-only seam: owned by one authoritative Sandbox GameMode on its game thread.
 // No UObject/subsystem auto-activation, RPC, Blueprint binding or v2 dependency.
@@ -51,6 +52,9 @@ public:
     // FixtureMarker is an observed server fixture value, not an RPC payload.
     FOperation Save(APWGv3SandboxController& Operator, std::vector<FPlayer> ServerPlayers,
                     int32 FixtureMarker);
+    // Native, in-memory, single-use witness; independent scope evidence is still mandatory.
+    bool ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
+                                 const FString& OperationId,const FString& PhysicalFile);
 
     // ApplyAndVerify is a native trusted D/F callback. It must return true only
     // after real successful fixture, markers, and pawn application/readback.
@@ -67,7 +71,8 @@ private:
     bool AppendLifecycle(const FString& OperationId, const TCHAR* Operation,
                          const TCHAR* Event, double MonoMs,
                          const PWGv3Persistence::Result* Result = nullptr,
-                         double DurationMs = 0.0) const;
+                         double DurationMs = 0.0,
+                         const TSharedPtr<FJsonObject>& RoleEvidence = {}) const;
     APWGv3SandboxGameMode& Owner;
     PWGv3Persistence::Store Store;
     PWGv3Persistence::Root Root;
@@ -76,4 +81,5 @@ private:
     bool bInitialized = false;
     bool bEnabled = false;
     bool bBusy = false;
+    TFunction<bool(const APWGv3SandboxController&,const FString&,const FString&)> RoleSaveMatch;
 };

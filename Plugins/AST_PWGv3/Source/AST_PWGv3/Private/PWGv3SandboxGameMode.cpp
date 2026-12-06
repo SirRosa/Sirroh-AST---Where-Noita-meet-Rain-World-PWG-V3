@@ -1,7 +1,9 @@
 #include "PWGv3SandboxGameMode.h"
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "HAL/IConsoleManager.h"
 #include "Persistence/PWGv3D2Runtime.h"
+#include "Persistence/PWGv3WriterCommitEvidence.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "SandboxPanel/PWGv3SandboxPanelHUD.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
@@ -291,6 +293,7 @@ void APWGv3SandboxPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProper
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistentPlayerId);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceMarker);
     DOREPLIFETIME(APWGv3SandboxPlayerState, PersistenceRequestStatus);
+    DOREPLIFETIME_CONDITION(APWGv3SandboxPlayerState, D2RoleDeniedReceipt, COND_OwnerOnly);
 }
 void APWGv3SandboxGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -310,6 +313,14 @@ bool APWGv3SandboxGameState::BeginFixtureReset()
     FString Reason;
     if (!HasAuthority() || !bFixtureReady || bResetPending ||
         !APWGv3SandboxGameMode::IsIsolatedSandbox(GetWorld(), Reason)) return false;
+#if PWGV3_WITH_BOX2D32
+    if (FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32")) &&
+        APWGv3DynamicPlayground::Requested() && !APWGv3DynamicPlayground::NativeOnly())
+    {
+        auto* Dynamic=APWGv3DynamicPlayground::Find(GetWorld());
+        if (!Dynamic || !Dynamic->PrepareD32FixtureReset(*this)) return false;
+    }
+#endif
     bFixtureReady = false;
     bResetPending = true;
     ForceNetUpdate();
@@ -331,6 +342,8 @@ bool APWGv3SandboxGameState::CommitFixtureReady(int32 Seed, const FString& Scena
 }
 bool APWGv3SandboxController::RecordWriterObservation(bool bLegacyActive, const TArray<FString>& PhysicalWriterPaths)
 {
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"))&&!bAcceptingRoleWriterEvidence)
+        return false;
     FString Reason;
     InvalidateReadiness(TEXT("writer_observation_changed"), false);
     bWriterObservationValid = false;
@@ -444,6 +457,10 @@ void APWGv3SandboxController::InvalidateReadiness(const TCHAR* Reason, bool bPos
     PublishedReadyEpoch = INDEX_NONE;
     if (bPossessionChanged)
     {
+        if(bJ3AdmissionAccepted&&APWGv3DynamicPlayground::J3Requested()){
+            // Fixed membership J3 pilot: no silent reuse after possession change.
+            bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();
+        }
         bWriterObservationValid = false;
         bLegacyWritersActive = true;
         ObservedWriterPaths.Reset();
@@ -532,10 +549,190 @@ bool APWGv3SandboxController::ScheduleGP020Fixture()
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_AUTH_EVENT start_ms=%d"),GS->PhysicsFixtureStartMs);
     return true;
 }
+void APWGv3SandboxController::ClientJ3AttachedAdmission_Implementation(const FPWGv3J3AttachedOffer& Offer)
+{
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked()&&!W->CanReceiveJ3ResetOffer(*this,Offer))return;
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Offer.Valid())return;
+    if(J3PendingAdmission.IsSet()||(J3PendingAttached.IsSet()&&!(J3PendingAttached.GetValue()==Offer))){
+        FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3H"));return;
+    }
+    J3PendingAttached=Offer;
+}
+void APWGv3SandboxController::ServerJ3AttachedReady_Implementation(const FPWGv3J3AttachedOffer& Offer)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Offer.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3AttachedReady(*this,Offer);
+}
+void APWGv3SandboxController::ClientJ3Admission_Implementation(const FPWGv3J3Admission& Admission)
+{
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+    if(APWGv3DynamicPlayground::J3AttachedRequested())return; // never downgrade
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld())||!Admission.Valid())return;
+    if(J3PendingAdmission.IsSet()&&!(J3PendingAdmission.GetValue()==Admission)){
+        FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;
+    }
+    J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ClientJ3ResetClose_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
+{
+    // Same isolated owner channel; independent of writer/input readiness after closure.
+    if(!IsLocalController()||HasAuthority()||GetNetMode()!=NM_Client||!CanRunController(GetWorld())||
+       !APWGv3DynamicPlayground::J3AttachedRequested())return;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    if(!P||!P->CloseJ3ResetClient(*this,OldOffer,ResetId))return;
+    bJ3AdmissionAccepted=false;J3PendingAdmission.Reset();J3PendingAttached.Reset();
+    ServerJ3ResetClosed(OldOffer,ResetId);
+}
+void APWGv3SandboxController::ServerJ3ResetClosed_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld())||
+       !APWGv3DynamicPlayground::J3AttachedRequested())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->AckJ3ResetClosed(*this,OldOffer,ResetId);
+}
+void APWGv3SandboxController::ServerJ3ResetReady_Implementation(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld()))return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetReady(*this,Offer,ResetId);
+}
+void APWGv3SandboxController::ServerJ3ResetPartAck_Implementation(const FGuid& ResetId,int32 Epoch,int64 Serial,uint16 Index){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld()))return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetPart(*this,ResetId,Epoch,Serial,Index);
+}
+void APWGv3SandboxController::ServerJ3ResetInstalled_Implementation(const FPWGv3J3AttachedOffer& Offer,const FGuid& ResetId,int64 Serial,int64 Transaction,const TArray<uint8>& Field,const TArray<uint8>& Receipt){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld())||Field.Num()!=32||Receipt.Num()!=32)return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetInstalled(*this,Offer,ResetId,Serial,Transaction,Field,Receipt);
+}
+void APWGv3SandboxController::ClientJ3ResetPrepareResume_Implementation(const FPWGv3J3ResetResumePoint& Point){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||!CanRunController(GetWorld())||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!Point.Valid())return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->PrepareJ3ResetResume(*this,Point);
+}
+void APWGv3SandboxController::ServerJ3ResetResumePrepared_Implementation(const FPWGv3J3ResetResumePoint& Point){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld())||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!Point.Valid())return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetResumePrepared(*this,Point);
+}
+void APWGv3SandboxController::ClientJ3ResetPrepareRelease_Implementation(const FPWGv3J3ResetResumePoint& Point){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||!CanRunController(GetWorld())||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!Point.Valid())return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->PrepareJ3ResetRelease(*this,Point);
+}
+void APWGv3SandboxController::ServerJ3ResetReleaseAck_Implementation(const FPWGv3J3ResetResumePoint& Point){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||!CanRunController(GetWorld())||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!Point.Valid())return;
+    if(auto* W=APWGv3DynamicPlayground::Find(GetWorld()))W->AckJ3ResetRelease(*this,Point);
+}
+void APWGv3SandboxController::ClientJ3Part_Implementation(const FPWGv3J3Part& Part)
+{
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked()&&!W->IsJ3ResetClientTransfer(*this,Part.Epoch))return;
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    if(!bJ3AdmissionAccepted||!P||!P->ReceiveJ3Part(*this,Part)){
+        UE_LOG(LogPWGv3Sandbox,Error,TEXT("J3_CLIENT_PART_REFUSED serial=%lld index=%d"),Part.Serial,int32(Part.Index));
+        if(P&&P->J3ResetBlocked()){P->FailJ3Reset(TEXT("snapshot_part_refused"));return;}
+        FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));
+    }
+}
+void APWGv3SandboxController::ClientJ3PreparedContract_Implementation(const FPWGv3J3PreparedContractOffer& Offer)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3PreparedContract(*this,Offer);
+}
+void APWGv3SandboxController::ServerJ3PreparedContractReady_Implementation(int64 Serial)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedContractReady(*this,Serial);
+}
+void APWGv3SandboxController::ServerJ3PreparedPresented_Implementation(int64 Serial)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||Serial<=0)return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPresented(*this,Serial);
+}
+void APWGv3SandboxController::ClientJ3PreparedPair_Implementation(const FPWGv3J3PreparedPairOffer& Offer)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3PreparedPair(*this,Offer);
+}
+void APWGv3SandboxController::ServerJ3PreparedPairStaged_Implementation(const FPWGv3J3PreparedPairTag& Tag)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPairStaged(*this,Tag);
+}
+void APWGv3SandboxController::ClientJ3PreparedPairCommit_Implementation(const FPWGv3J3PreparedPairTag& Tag,int32 LiveFrame)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Tag.Valid()||LiveFrame<Tag.Frame)return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->PermitJ3PreparedPairCommit(*this,Tag,LiveFrame);
+}
+void APWGv3SandboxController::ServerJ3PreparedAligned_Implementation(const FPWGv3J3PreparedAlignedReceipt& Receipt)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Receipt.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedAligned(*this,Receipt);
+}
+void APWGv3SandboxController::ClientJ3PreparedActivated_Implementation(const FPWGv3J3PreparedAlignedReceipt& Receipt)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld())||!Receipt.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedActivated(*this,Receipt);
+}
+void APWGv3SandboxController::ClientJ3PreparedPart_Implementation(const FPWGv3J3PreparedPart& Part)
+{
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3PreparedPart(*this,Part);
+}
+void APWGv3SandboxController::ServerJ3PreparedPartAck_Implementation(int64 Serial,uint16 Index)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3AttachedRequested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PreparedPartAck(*this,Serial,Index);
+}
+void APWGv3SandboxController::ServerJ3Ready_Implementation(int32 Epoch)
+{
+    if(APWGv3DynamicPlayground::J3AttachedRequested())return;
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch);
+}
+void APWGv3SandboxController::ServerJ3PartAck_Implementation(int64 Serial,uint16 Index)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3PartAck(*this,Serial,Index);
+}
+void APWGv3SandboxController::ServerJ3Installed_Implementation(int64 Serial,int64 Transaction)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Installed(*this,Serial,Transaction);
+}
+void APWGv3SandboxController::ServerJ3Resync_Implementation(int64 Serial)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Resync(*this,Serial);
+}
+void APWGv3SandboxController::ServerJ3Removal_Implementation(int64 Transaction,int64 Tick,int64 Nonce)
+{
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld()))return;
+    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+    if(!P||!P->J3Removal(*this,Transaction,Tick,Nonce))
+        UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOTE_INTENT_REFUSED"));
+}
 void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
 {
     if(!HasAuthority()||IsLocalController()||bGP020DeniedOnce||!CanRunController(GetWorld())||
-        !PWGv3PhysicsRuntime::IsProbeRequested())return;
+        !(PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested()))return;
     auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     if(!GS||!GS->bFixtureReady)return;
     bGP020DeniedOnce=true;
@@ -543,18 +740,147 @@ void APWGv3SandboxController::ServerGP020MutationProbe_Implementation()
     GS->ForceNetUpdate();
     UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020_REMOTE_MUTATION_DENIED count=%d"),GS->PhysicsDeniedRequests);
 }
+bool APWGv3SandboxController::CanInitialRoleBootstrapPanel() const
+{
+    if(!IsInGameThread()||!HasAuthority()||!IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !CanRunController(GetWorld())||IsLegacyDiagnostic()||bWriterObservationValid||
+       !APWGv3DynamicPlayground::J3Requested()||Arg(TEXT("PWGv3Role="))!=TEXT("host")||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleBootstrap"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2WriterPilot"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2Pilot"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Persistence"))||
+       Arg(TEXT("PWGv3Seed="))!=TEXT("847")||Arg(TEXT("PWGv3Scenario="))!=TEXT("GP010A_Control"))return false;
+    auto* W=GetWorld();
+    auto* GM=W?W->GetAuthGameMode<APWGv3SandboxGameMode>():nullptr;
+    auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+    auto* Service=GM?GM->GetPanelService():nullptr;
+    if(!GM||!GM->IsGateOpen()||!GS||!GS->bPersistenceEnabled||GS->ReadyEpoch!=0||
+       !Service||!Service->IsPersistenceEnabled()||Service->IsBusy()||
+       GS->PlayerArray.Num()!=2)return false;
+    const auto Valid=[](const FString& S){return PWGv3Persistence::ValidId(std::string(TCHAR_TO_UTF8(*S)));};
+    if(!Valid(GS->WorldId)||!Valid(GS->SessionId)||GS->WorldId==GS->SessionId)return false;
+    TSet<FString> Ids;Ids.Add(GS->WorldId);Ids.Add(GS->SessionId);
+    int32 Count=0,LocalCount=0;
+    for(auto It=W->GetPlayerControllerIterator();It;++It)
+    {
+        const auto* PC=Cast<APWGv3SandboxController>(It->Get());
+        const auto* PS=PC?PC->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+        const APawn* BootstrapPawn=PC?PC->GetPawn():nullptr;
+        if(!PC||!PC->HasAuthority()||!PS||PS->PawnEpoch<=0||!BootstrapPawn||!BootstrapPawn->HasAuthority()||
+           BootstrapPawn->GetController()!=PC)return false;
+        // ConnectionId is emitted by FGuid as uppercase hex. D2 already
+        // canonicalizes it at the persistence boundary; keep the native
+        // identity unchanged and use the same canonical uniqueness check.
+        const FString CanonicalConnection=PS->ConnectionId.ToLower();
+        for(const FString* Id:{&CanonicalConnection,&PS->ProfileId,&PS->PersistentPlayerId})
+        {
+            if(!Valid(*Id)||Ids.Contains(*Id))return false;
+            Ids.Add(*Id);
+        }
+        ++Count;
+        if(PC->IsLocalController()){if(PC!=this)return false;++LocalCount;}
+    }
+    return Count==2&&LocalCount==1;
+}
+bool APWGv3SandboxController::PermitInitialRoleBootstrapHit(FName Box)
+{
+    if(!APWGv3DynamicPlayground::J1Requested())return true;
+    const auto* J1=APWGv3DynamicPlayground::Find(GetWorld());
+    if(J1&&J1->J1Interactive())return true;
+    if(!bPanelOpen||!CanInitialRoleBootstrapPanel())return false;
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    if(!GS->bFixtureReady&&Box==FName(TEXT("Reset"))&&!bInitialRoleResetAttempted)
+    {
+        bInitialRoleResetAttempted=true; // attempt only; actual Reset remains authority/fixture gated
+        return true;
+    }
+    if(GS->bFixtureReady&&GS->EffectiveSeed==847&&GS->EffectiveScenario==TEXT("GP010A_Control")&&
+       bInitialRoleResetAttempted&&!bInitialRoleSaveAttempted&&Box==FName(TEXT("Save")))
+    {
+        bInitialRoleSaveAttempted=true; // no retry on failed native operation
+        return true;
+    }
+    return false;
+}
 bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
 {
+    const bool bH03Trace=IsLocalController()&&GetNetMode()==NM_Client&&APWGv3DynamicPlayground::J3Requested()&&
+        Params.Key==EKeys::SpaceBar&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace"));
+    auto H03Key=[&](const TCHAR* Gate){
+        if(!bH03Trace)return;
+        const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("H03J_KEY player=%d generation=%d engine=%llu event=%d gate=%s"),
+            PS?PS->GetPlayerId():-1,PS?PS->PawnEpoch:-1,(unsigned long long)GFrameCounter,int32(Params.Event),Gate);
+    };
+    H03Key(TEXT("received"));
+    const bool bStanceTrace=IsLocalController()&&Params.Key==EKeys::C&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"));
+    if(bStanceTrace)
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("INT_STANCE_KEY event=%d engine=%llu panel=%d pawn=%s"),
+            int32(Params.Event),(unsigned long long)GFrameCounter,int32(bPanelOpen),*GetNameSafe(GetPawn()));
+    // The pilot uses the existing local physical-key diagnostic route, never RPC/Exec.
+    if(Params.Key==EKeys::F7&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3ResetPilot"))&&
+       IsLocalController()&&HasAuthority()&&GetNetMode()==NM_ListenServer){
+        if(Params.Event==IE_Pressed){
+            auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+            if(!CanRunController(GetWorld())||IsLegacyDiagnostic()||Arg(TEXT("PWGv3Role="))!=TEXT("host")||bPanelOpen||!P){
+                UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_RESET_PILOT_REFUSED reason=host_gate_panel_or_world"));
+            }else{
+                P->TryJ3ResetPilot(*this);
+            }
+        }
+        return true;
+    }
     if (!IsLocalController() || IsLegacyDiagnostic() || !CanRunController(GetWorld()))
         return Super::InputKey(Params);
-    if(PWGv3PhysicsRuntime::IsProbeRequested()&&!bPanelOpen&&
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return true;
+    if(APWGv3DynamicPlayground::J1Requested()&&Params.Key!=EKeys::F9){
+        const auto* J1=APWGv3DynamicPlayground::Find(GetWorld());
+        if(!J1||!J1->J1Interactive())
+        {
+            // Setup-only panel controls; never forward a pre-J1 gameplay key.
+            // Closing an already-open panel remains safe even after a failure.
+            const bool ClosePanel=bPanelOpen&&Params.Key==EKeys::F8&&
+                FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleBootstrap"));
+            const bool SetupPanel=CanInitialRoleBootstrapPanel()&&!bInitialRoleSaveAttempted&&
+                (Params.Key==EKeys::F8||(bPanelOpen&&Params.Key==EKeys::LeftMouseButton));
+            if(!ClosePanel&&!SetupPanel){H03Key(TEXT("not_interactive"));return true;}
+        }
+    }
+    if((PWGv3PhysicsRuntime::IsProbeRequested()||APWGv3DynamicPlayground::Requested())&&!bPanelOpen&&
         (Params.Key==EKeys::F9||Params.Key==EKeys::F10)){
         if(Params.Event==IE_Pressed){
             if(Params.Key==EKeys::F9){
                 if(HasAuthority()){
-                    if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
+                    if(APWGv3DynamicPlayground::Requested()){
+                        auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                        if(!bWriterObservationValid||!P||(P->IsReference()?!P->SpawnNativeReference():!P->Activate()))UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020C_ACTIVATION_REFUSED"));
+                    }else if(!ScheduleGP020Fixture())UE_LOG(LogPWGv3Sandbox,Warning,TEXT("GP020_EVENT_REFUSED"));
                 }else if(GetNetMode()==NM_Client&&bWriterObservationValid)ServerGP020MutationProbe();
             }else{
+                if(APWGv3DynamicPlayground::J3Requested()){
+                    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                    int64 Tx=0,Tick=0;
+                    if(J3LocalWriterReady()&&P&&J3Nonce<MAX_int64&&P->J3RemovalStamp(Tx,Tick)){
+                        ++J3Nonce;
+                        if(HasAuthority())P->J3Removal(*this,Tx,Tick,J3Nonce);
+                        else if(GetNetMode()==NM_Client)ServerJ3Removal(Tx,Tick,J3Nonce);
+                    }else UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J3_REMOVAL_NOT_READY"));
+                    return true;
+                }
+                if(APWGv3DynamicPlayground::J1Requested()){
+                    auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+                    if(!HasAuthority()||!bWriterObservationValid||!P||!P->RequestJ1Removal(this))UE_LOG(LogPWGv3Sandbox,Warning,TEXT("J1_REMOVAL_REFUSED"));
+                    return true;
+                }
+                if(APWGv3DynamicPlayground::NativeOnly()){
+                    if(bWriterObservationValid)if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("DDCVar.CharacterPhysics.DefaultProfile"))){
+                        const int32 Next=CVar->GetInt()==0?1:0;CVar->Set(Next,ECVF_SetByCode);
+                        UE_LOG(LogPWGv3Sandbox,Display,TEXT("GP020C_NATIVE_PROFILE_CVAR requested=%d actual=%d"),Next,CVar->GetInt());
+                    }
+                    return true;
+                }
                 GP020FpsCap=GP020FpsCap==30?60:30;
                 if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"))){
                     CVar->Set(float(GP020FpsCap),ECVF_SetByCode);
@@ -573,6 +899,17 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
             else
             {
                 RefreshSandboxPanel();
+                if(CanInitialRoleBootstrapPanel())
+                {
+                    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+                    if(!GS->bFixtureReady)
+                    {
+                        PWGv3Fixture::Request Draft;
+                        Draft.Seed=847;Draft.Scene=PWGv3Fixture::Scenario::Control;
+                        Draft.StartX=-440;Draft.StartZ=126;
+                        if(!HUD->SetDraftRequest(Draft))return true;
+                    }
+                }
                 FlushPressedKeys();
                 bPanelOldCursor=bShowMouseCursor;
                 bPanelOpen=true;
@@ -604,9 +941,48 @@ bool APWGv3SandboxController::InputKey(const FInputKeyEventArgs& Params)
                 HUD->UpdateAndDispatchHitBoxClickEvents(FVector2D(X,Y),IE_Pressed);
             }
         }
+        H03Key(TEXT("panel"));
         return true;
     }
-    return Super::InputKey(Params);
+    H03Key(TEXT("forwarded"));
+    const bool Result=Super::InputKey(Params);
+    if(bStanceTrace)
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("INT_STANCE_KEY_FORWARDED event=%d engine=%llu consumed=%d"),
+            int32(Params.Event),(unsigned long long)GFrameCounter,int32(Result));
+    return Result;
+}
+void APWGv3SandboxController::PostProcessInput(const float DeltaTime,const bool bGamePaused)
+{
+    Super::PostProcessInput(DeltaTime,bGamePaused);
+    if(IsLocalController()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))){
+        const auto* P=GetPawn().Get();
+        const auto* M=P?P->FindComponentByClass<UCharacterMoverComponent>():nullptr;
+        const auto* EP=Cast<UEnhancedPlayerInput>(PlayerInput);
+        const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+        const auto* IA=FindObject<UInputAction>(nullptr,TEXT("/Game/Input/IA_Crouch.IA_Crouch"));
+        const auto* Inst=EP&&IA?EP->FindActionInstanceData(IA):nullptr;
+        if(IsInputKeyDown(EKeys::C)||(Inst&&Inst->GetTriggerEvent()!=ETriggerEvent::None)||GFrameCounter%30==0)
+            UE_LOG(LogPWGv3Sandbox,Display,TEXT("INT_STANCE_ACTION pawn=%s engine=%llu down=%d mapped=%d instance=%d event=%d value=%.6f want=%d crouching=%d handling=%d paused=%d"),
+                *GetNameSafe(P),(unsigned long long)GFrameCounter,int32(IsInputKeyDown(EKeys::C)),
+                Sub&&IA?int32(Sub->QueryKeysMappedToAction(IA).Contains(EKeys::C)):-1,int32(Inst!=nullptr),
+                Inst?int32(Inst->GetTriggerEvent()):-1,Inst?Inst->GetValue().GetMagnitude():0.,
+                M?int32(M->GetCrouchIntent()):-1,M?int32(M->IsCrouching()):-1,
+                M?int32(M->GetHandleStanceChanges()):-1,int32(bGamePaused));
+    }
+    if(!IsLocalController()||GetNetMode()!=NM_Client||!APWGv3DynamicPlayground::J3Requested()||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3H03JumpTrace")))return;
+    const auto* PS=GetPlayerState<APWGv3SandboxPlayerState>();
+    const APawn* P=GetPawn().Get();
+    const auto* EP=Cast<UEnhancedPlayerInput>(PlayerInput);
+    const auto* Sub=GetLocalPlayer()?GetLocalPlayer()->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>():nullptr;
+    const auto* IA=FindObject<UInputAction>(nullptr,TEXT("/Game/Input/IA_Jump.IA_Jump"));
+    const auto* Inst=EP&&IA?EP->FindActionInstanceData(IA):nullptr;
+    const auto* Prop=P?FindFProperty<FBoolProperty>(P->GetClass(),FName(TEXT("Jump_JustPressed"))):nullptr;
+    UE_LOG(LogPWGv3Sandbox,Display,TEXT("H03J_ACTION player=%d generation=%d engine=%llu space=%d mapping=%d instance=%d event=%d value=%.6f bp_edge=%d paused=%d"),
+        PS?PS->GetPlayerId():-1,PS?PS->PawnEpoch:-1,(unsigned long long)GFrameCounter,
+        int32(IsInputKeyDown(EKeys::SpaceBar)),Sub&&IA?int32(Sub->QueryKeysMappedToAction(IA).Contains(EKeys::SpaceBar)):-1,
+        int32(Inst!=nullptr),Inst?int32(Inst->GetTriggerEvent()):-1,Inst?Inst->GetValue().GetMagnitude():0.,
+        Prop?int32(Prop->GetPropertyValue_InContainer(P)):-1,int32(bGamePaused));
 }
 void APWGv3SandboxController::C2RespawnProbe()
 {
@@ -652,6 +1028,16 @@ static FString NetRoleName(const AActor* A)
 {
     return A ? UEnum::GetValueAsString(A->GetLocalRole()) : TEXT("none");
 }
+static FString D2RoleReceiptKey(const APWGv3SandboxPlayerState& PS,const APWGv3SandboxGameState& GS,
+                                const FString& Kind,const FString& OperationId)
+{
+    const auto Key=PWGv3Persistence::WriterRoleReceiptKey(
+        std::string(TCHAR_TO_UTF8(*Kind)),std::string(TCHAR_TO_UTF8(*OperationId)),
+        std::string(TCHAR_TO_UTF8(*PS.ConnectionId.ToLower())),
+        std::string(TCHAR_TO_UTF8(*GS.WorldId.ToLower())),
+        std::string(TCHAR_TO_UTF8(*GS.SessionId.ToLower())),PS.PawnEpoch,GS.ReadyEpoch);
+    return FString(UTF8_TO_TCHAR(Key.c_str()));
+}
 // Private supervisor attestation of actual scoped writer evidence. No automatic
 // full-ready from CLI flags, no production approval, no network/Blueprint entry.
 // The supervisor must observe the native physical probe, DEC-015 suppression,
@@ -665,6 +1051,12 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
     const double Now=FPlatformTime::Seconds();
     if(Now<NextWriterPoll)return;
     NextWriterPoll=Now+.25;
+    const bool bRoleEvidence=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"));
+    // Time only a receipt that was actually replicated by the server, not a
+    // supervisor's timestamp or the old replicated status string.
+    if(bRoleEvidence&&GetNetMode()==NM_Client&&!PS.D2RoleDeniedReceipt.IsEmpty()&&
+       !SeenRoleDenials.Contains(PS.D2RoleDeniedReceipt)&&SeenRoleDenials.Num()<64)
+        SeenRoleDenials.Add(PS.D2RoleDeniedReceipt,Now);
     const FString Saved=Canonical(FPaths::ProjectSavedDir());
     const FString RoleRoot=FPaths::GetPath(Saved);
     const FString Dir=RoleRoot/TEXT("d2-private");
@@ -680,7 +1072,7 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
     FString ProcessRole,Run,Nonce,Connection,Scope,Commit,Build;
     bool LegacyActive=true;
     const TArray<TSharedPtr<FJsonValue>>* Paths=nullptr;
-    if(!J->TryGetNumberField(TEXT("version"),Version)||Version!=1 ||
+    if(!J->TryGetNumberField(TEXT("version"),Version)||Version!=(bRoleEvidence?2:1) ||
        !J->TryGetNumberField(TEXT("pid"),Pid)||Pid!=FPlatformProcess::GetCurrentProcessId() ||
        !J->TryGetNumberField(TEXT("pawn_epoch"),PawnEpoch)||PawnEpoch!=PS.PawnEpoch ||
        !J->TryGetNumberField(TEXT("ready_epoch"),ReadyEpoch)||ReadyEpoch!=GS.ReadyEpoch ||
@@ -690,7 +1082,7 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
        !J->TryGetStringField(TEXT("commit"),Commit)||Commit!=Arg(TEXT("PWGv3Commit=")) ||
        !J->TryGetStringField(TEXT("build_id"),Build)||Build!=Arg(TEXT("PWGv3Build=")) ||
        !J->TryGetStringField(TEXT("connection_id"),Connection)||Connection!=PS.ConnectionId ||
-       !J->TryGetStringField(TEXT("scope"),Scope)||Scope!=TEXT("D2_known_writers_observed") ||
+       !J->TryGetStringField(TEXT("scope"),Scope)||Scope!=(bRoleEvidence?TEXT("D2_role_writers_observed"):TEXT("D2_known_writers_observed")) ||
        !J->TryGetBoolField(TEXT("legacy_writers_active"),LegacyActive) ||
        !J->TryGetArrayField(TEXT("writer_paths"),Paths)||!Paths||Paths->Num()<1||Paths->Num()>2)return;
     // Consume this exact observation before applying; stale epoch cannot be reused.
@@ -724,6 +1116,40 @@ void APWGv3SandboxController::PollD2WriterObservation(const APWGv3SandboxPlayerS
     }
     if(!Observed.Contains(SaveGames))return;
     if(ProcessRole==TEXT("client")&&FM.DirectoryExists(*(Saved/TEXT("PWGv3Persistence"))))LegacyActive=true;
+    if(bRoleEvidence)
+    {
+        // V2 retains the independent supervisor contract (actual suppression,
+        // protected hashes and verified scope), and additionally requires the
+        // live native, current-fixture role witness. No v1 downgrade in opt-in.
+        FString Kind,OperationId,World,Session;
+        if(LegacyActive||!GS.bPersistenceEnabled||PS.PersistentPlayerId.IsEmpty()||
+           !J->TryGetStringField(TEXT("role_evidence_kind"),Kind)||
+           !J->TryGetStringField(TEXT("role_operation_id"),OperationId)||
+           !J->TryGetStringField(TEXT("world_id"),World)||World!=GS.WorldId||
+           !J->TryGetStringField(TEXT("session_id"),Session)||Session!=GS.SessionId)return;
+        const FString Key=D2RoleReceiptKey(PS,GS,Kind,OperationId);
+        if(Key.IsEmpty())return;
+        if(ProcessRole==TEXT("host"))
+        {
+            if(Kind!=TEXT("host_save")||!HasAuthority()||GetNetMode()!=NM_ListenServer||Observed.Num()!=2)return;
+            const FString Snapshot=Observed[0]==SaveGames?Observed[1]:Observed[0];
+            auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+            auto* Panel=GM?GM->GetPanelService():nullptr;
+            if(!Panel||!Panel->ConsumeRoleSaveEvidence(*this,OperationId,Snapshot))return;
+        }
+        else if(ProcessRole==TEXT("client"))
+        {
+            const double* FirstSeen=SeenRoleDenials.Find(Key);
+            if(Kind!=TEXT("client_denied")||GetNetMode()!=NM_Client||HasAuthority()||
+               Observed.Num()!=1||PS.PersistenceRequestStatus!=TEXT("DENIED")||
+               PS.D2RoleDeniedReceipt!=Key||!FirstSeen||
+               !PWGv3Persistence::WriterReceiptFresh(*FirstSeen,Now)||ConsumedRoleDenials.Contains(Key)||
+               ConsumedRoleDenials.Num()>=64)return;
+            ConsumedRoleDenials.Add(Key);
+        }
+        else return;
+    }
+    TGuardValue<bool> RoleAdmission(bAcceptingRoleWriterEvidence,bRoleEvidence);
     const bool Accepted=RecordWriterObservation(LegacyActive,Observed);
     if(Accepted) {
         ObservedWriterPawnEpoch=PS.PawnEpoch;ObservedWriterReadyEpoch=GS.ReadyEpoch;
@@ -740,6 +1166,20 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         SetControlRotation(FRotator(0,-90,0));
     Super::Tick(DeltaSeconds);
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
+    if(APWGv3DynamicPlayground::J3Requested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
+       CanRunController(GetWorld())&&J3PendingAdmission.IsSet()&&!bJ3AdmissionAccepted){
+        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue())){
+            bJ3AdmissionAccepted=true;ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
+        }
+    }
+    if(APWGv3DynamicPlayground::J3AttachedRequested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
+       CanRunController(GetWorld())&&J3PendingAttached.IsSet()&&!bJ3AdmissionAccepted){
+        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3AttachedAdmission(*this,J3PendingAttached.GetValue())){
+            bJ3AdmissionAccepted=true;
+            if(P->J3ResetBlocked())ServerJ3ResetReady(J3PendingAttached.GetValue(),P->J3ResetId);
+            else ServerJ3AttachedReady(J3PendingAttached.GetValue());
+        }
+    }
     // E1: observe every active capture frame; revalidate the isolation gate at each request poll.
     if (PWGv3E::ShouldTick())
     {
@@ -845,6 +1285,36 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
         State->SetStringField(TEXT("movement_state"), M->GetMovementModeName().ToString());
         State->SetNumberField(TEXT("capsule_radius_cm"), C->GetScaledCapsuleRadius());
         State->SetNumberField(TEXT("capsule_half_height_cm"), C->GetScaledCapsuleHalfHeight());
+        if(APWGv3DynamicPlayground::Requested()){
+            if(auto* Playground=APWGv3DynamicPlayground::Find(GetWorld()))Playground->Observe(*State);
+            State->SetNumberField(TEXT("dynamic_denied_requests"),GS?GS->PhysicsDeniedRequests:0);
+            State->SetNumberField(TEXT("dynamic_frame_ms"),DeltaSeconds*1000.f);
+            auto Native=MakeShared<FJsonObject>();Native->SetStringField(TEXT("applied_profile"),Fix001ReadProperty(P,TEXT("AppliedPhysicsProfile")));
+            Native->SetStringField(TEXT("default_profile"),Fix001ReadProperty(P,TEXT("DefaultPhysicsProfile")));
+            Native->SetStringField(TEXT("ragdoll_state"),Fix001Getter(Fix001StateManager(P),TEXT("GetIsRagdoll")));
+            TArray<USkeletalMeshComponent*> NativeMeshes;P->GetComponents(NativeMeshes);
+            for(auto* Mesh:NativeMeshes)if(Mesh->GetBoneIndex(TEXT("pelvis"))!=INDEX_NONE){
+                int32 SimCount=0;double MaxY=0;double MinZ=1.e9;
+                for(int32 I=0;I<Mesh->GetNumBones();++I){
+                    const FName Bone=Mesh->GetBoneName(I);
+                    if(Mesh->IsSimulatingPhysics(Bone)){
+                        ++SimCount;const FVector L=Mesh->GetBoneLocation(Bone);MaxY=FMath::Max(MaxY,FMath::Abs(L.Y));MinZ=FMath::Min(MinZ,L.Z);
+                    }
+                }
+                Native->SetNumberField(TEXT("sim_bones"),SimCount);Native->SetNumberField(TEXT("max_sim_bone_y"),MaxY);
+                Native->SetNumberField(TEXT("min_sim_bone_z"),SimCount?MinZ:0);
+                Native->SetObjectField(TEXT("pelvis"),VectorJson(Mesh->GetBoneLocation(TEXT("pelvis"))));
+                Native->SetObjectField(TEXT("pelvis_velocity"),VectorJson(Mesh->GetPhysicsLinearVelocity(TEXT("pelvis"))));break;
+            }
+            for(const auto* Component:P->GetComponents())if(Component&&Component->GetClass()->GetName()==TEXT("PhysicsControlComponent"))Native->SetStringField(TEXT("physics_control"),Component->GetClass()->GetPathName());
+            TArray<TSharedPtr<FJsonValue>> RagKeys;
+            if(Sub&&EI)for(const auto& Binding:EI->GetActionEventBindings())if(Binding&&Binding->GetAction()&&Binding->GetAction()->GetFName()==TEXT("IA_TriggerRagdoll")){
+                for(const auto& Key:Sub->QueryKeysMappedToAction(Binding->GetAction()))if(!Key.IsGamepadKey()&&!Key.IsMouseButton())RagKeys.Add(MakeShared<FJsonValueString>(Key.GetFName().ToString()));
+                break;
+            }
+            Native->SetArrayField(TEXT("ragdoll_keys"),RagKeys);
+            State->SetObjectField(TEXT("native_ast"),Native);
+        }
         if(PWGv3PhysicsRuntime::IsProbeRequested()){
             PWGv3PhysicsRuntime::Observe(P,*M,*State,double(DeltaSeconds)*1000.);
             if(auto* CVar=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS")))
@@ -954,6 +1424,8 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     State->SetStringField(TEXT("persistent_player_id"), PS->PersistentPlayerId);
     State->SetNumberField(TEXT("persistence_marker"), PS->PersistenceMarker);
     State->SetStringField(TEXT("persistence_request_status"), PS->PersistenceRequestStatus);
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence")))
+        State->SetStringField(TEXT("d2_role_denied_receipt"),PS->D2RoleDeniedReceipt);
     State->SetBoolField(TEXT("fixture_ready"), GS && GS->bFixtureReady);
     State->SetStringField(TEXT("world_id"), GS ? GS->WorldId : FString());
     State->SetStringField(TEXT("session_id"), GS ? GS->SessionId : FString());
@@ -1122,15 +1594,42 @@ void APWGv3SandboxGameMode::InitGame(const FString& MapName, const FString& Opti
     Super::InitGame(MapName, Options, ErrorMessage);
     UE_LOG(LogPWGv3Sandbox, Display, TEXT("PWGv3_GATE_OPEN saved=%s map=%s pawn=%s"), *Canonical(FPaths::ProjectSavedDir()), *MapName, *GetNameSafe(DefaultPawnClass));
 }
+// Single ingress for an upstream verified, fresh, same-session provider
+// result. The public PreLogin/Login gates below are intentionally unchanged.
+bool APWGv3SandboxGameMode::AcceptJ3VerifiedConnection(
+        const d32::terrain::j3::VerifiedConnection<PWGv3J3UE::FWeakNativeObject>& Proof){
+    auto* W=GetWorld();
+    if(!IsInGameThread()||!bGateOpen||!HasAuthority()||GetNetMode()!=NM_ListenServer||
+       !W||W->GetAuthGameMode()!=this||!APWGv3DynamicPlayground::J3AttachedRequested())return false;
+    auto* P=APWGv3DynamicPlayground::Find(W);
+    return P&&P->IsActive()&&P->AcceptJ3VerifiedConnection(*this,Proof);
+}
 void APWGv3SandboxGameMode::PreLogin(const FString& Options, const FString& Address,
     const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
     if (!bGateOpen) { ErrorMessage = TEXT("PWGv3_GATE_DENIED"); return; }
+    // J3 fixed pilot can continue with its host after the remote departs,
+    // but no new remote generation is admitted without a coherent NP/field
+    // join barrier. Reject before controller/pawn creation, not after spawn.
+    if(APWGv3DynamicPlayground::J3Requested()){
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        const auto* GS=GetGameState<APWGv3SandboxGameState>();
+        if((P&&P->IsActive())||(GS&&GS->PlayerArray.Num()>=2)){
+            ErrorMessage=TEXT("PWGv3_J3_JOIN_NOT_ADMITTED");return;
+        }
+    }
     Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
 }
 APlayerController* APWGv3SandboxGameMode::Login(UPlayer* NewPlayer, ENetRole InRemoteRole,
     const FString& Portal, const FString& Options, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
 {
+    if(bGateOpen&&APWGv3DynamicPlayground::J3Requested()&&!Cast<ULocalPlayer>(NewPlayer)){
+        const auto* P=APWGv3DynamicPlayground::Find(GetWorld());
+        const auto* GS=GetGameState<APWGv3SandboxGameState>();
+        if((P&&P->IsActive())||(GS&&GS->PlayerArray.Num()>=2)){
+            ErrorMessage=TEXT("PWGv3_J3_JOIN_NOT_ADMITTED");return nullptr;
+        }
+    }
     if (bGateOpen) return Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
     if (Cast<ULocalPlayer>(NewPlayer))
     {
@@ -1194,6 +1693,7 @@ void APWGv3SandboxGameMode::StartPlay()
     Super::StartPlay();
     if (!IsLegacyDiagnostic())
     {
+        if(APWGv3DynamicPlayground::Requested())GetWorld()->SpawnActor<APWGv3DynamicPlayground>();
         PersistenceRuntime = MakeShared<FPWGv3D2Runtime>(*this);
         SetActorTickEnabled(true);
     }
@@ -1227,9 +1727,33 @@ void APWGv3SandboxController::ServerD2SaveDenialProbe_Implementation()
     auto* Panel=GM?GM->GetPanelService():nullptr;
     if(!PS || !Panel || !PS->PersistenceRequestStatus.IsEmpty())return;
     // The operator gate rejects this actual server-side remote PC before any IO.
+    const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    const bool bRoleEvidence=FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"))&&
+        GS&&GS->bFixtureReady&&GS->ReadyEpoch>=0&&PS->PawnEpoch>0&&GetPawn()&&
+        GetPawn()->GetController()==this&&!PS->ConnectionId.IsEmpty()&&
+        !PS->PersistentPlayerId.IsEmpty()&&!GS->WorldId.IsEmpty()&&!GS->SessionId.IsEmpty();
+    const int32 EvidencePawn=PS->PawnEpoch, EvidenceReady=GS?GS->ReadyEpoch:INDEX_NONE;
+    const FString EvidenceConnection=PS->ConnectionId, EvidenceWorld=GS?GS->WorldId:FString(),
+        EvidenceSession=GS?GS->SessionId:FString();
     const auto Result=Panel->Save(*this);
     PS->PersistenceRequestStatus=UTF8_TO_TCHAR(PWGv3Persistence::StatusName(Result.Storage.Code));
     PS->ForceNetUpdate();
     UE_LOG(LogPWGv3Sandbox, Display,TEXT("D2_REMOTE_SAVE_REQUEST status=%s bytes=%llu"),
         *PS->PersistenceRequestStatus,static_cast<unsigned long long>(Result.Storage.Bytes));
+    // Server-side witness only. The independent observer must bind the remote
+    // connection to the actual client's process and observed replicated denial.
+    if(bRoleEvidence&&GS->bFixtureReady&&GS->ReadyEpoch==EvidenceReady&&PS->PawnEpoch==EvidencePawn&&
+       PS->ConnectionId==EvidenceConnection&&GS->WorldId==EvidenceWorld&&GS->SessionId==EvidenceSession&&
+       Result.Storage.Code==PWGv3Persistence::Status::Denied&&Result.Storage.Bytes==0&&
+       Result.Storage.PhysicalFile.empty()&&!Result.bLifecycleComplete)
+    {
+        const FString OperationId=FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
+        PS->D2RoleDeniedReceipt=D2RoleReceiptKey(*PS,*GS,TEXT("client_denied"),OperationId);
+        PS->ForceNetUpdate();
+        UE_LOG(LogPWGv3Sandbox,Display,TEXT("D2_ROLE_WRITE_DENIED observer=host pid=%u subject=remote connection=%s pawn_epoch=%d ready_epoch=%d world=%s session=%s run=%s nonce=%s commit=%s build=%s mono_ms=%.3f operation_id=%s"),
+            FPlatformProcess::GetCurrentProcessId(),*EvidenceConnection,EvidencePawn,EvidenceReady,
+            *EvidenceWorld,*EvidenceSession,*Arg(TEXT("PWGv3Run=")),*Arg(TEXT("PWGv3Nonce=")),
+            *Arg(TEXT("PWGv3Commit=")),*Arg(TEXT("PWGv3Build=")),FPlatformTime::Seconds()*1000.0,
+            *OperationId);
+    }
 }

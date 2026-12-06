@@ -1,4 +1,6 @@
 #include "Persistence/PWGv3SandboxPersistence.h"
+#include "Persistence/PWGv3WriterCommitEvidence.h"
+#include "HAL/PlatformProcess.h"
 #include "PWGv3SandboxGameMode.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -65,6 +67,53 @@ bool LocalPhysicalPolicy(const P::fs::path& Path)
 #else
     return false; // production adapter intentionally Windows-only until verified
 #endif
+}
+// An observation of the actual operator and fixture, not a supervisor attestation.
+struct FWriterFixtureContext
+{
+    FString Connection, World, Session, Commit, Build, Scenario;
+    int32 PawnEpoch=0, ReadyEpoch=INDEX_NONE, Seed=0;
+    bool Same(const FWriterFixtureContext& B) const
+    {
+        return Connection==B.Connection && World==B.World && Session==B.Session &&
+            Commit==B.Commit && Build==B.Build && Scenario==B.Scenario &&
+            PawnEpoch==B.PawnEpoch && ReadyEpoch==B.ReadyEpoch && Seed==B.Seed;
+    }
+    TSharedPtr<FJsonObject> Json() const
+    {
+        auto J=MakeShared<FJsonObject>();
+        J->SetStringField(TEXT("kind"),TEXT("host_save"));
+        J->SetNumberField(TEXT("pid"),FPlatformProcess::GetCurrentProcessId());
+        J->SetStringField(TEXT("connection_id"),Connection);
+        J->SetStringField(TEXT("world_id"),World);
+        J->SetStringField(TEXT("session_id"),Session);
+        J->SetStringField(TEXT("commit"),Commit);
+        J->SetStringField(TEXT("build_id"),Build);
+        J->SetStringField(TEXT("scenario"),Scenario);
+        J->SetNumberField(TEXT("seed"),Seed);
+        J->SetNumberField(TEXT("pawn_epoch"),PawnEpoch);
+        J->SetNumberField(TEXT("ready_epoch"),ReadyEpoch);
+        return J;
+    }
+};
+bool CaptureWriterFixture(const APWGv3SandboxGameMode& Owner,
+                          const APWGv3SandboxController& Operator,FWriterFixtureContext& Out)
+{
+    const auto* W=Owner.GetWorld();
+    const auto* GS=W?W->GetGameState<APWGv3SandboxGameState>():nullptr;
+    const auto* PS=Operator.GetPlayerState<APWGv3SandboxPlayerState>();
+    const APawn* Pawn=Operator.GetPawn();
+    if(!GS||!GS->bFixtureReady||!GS->bPersistenceEnabled||!PS||PS->PawnEpoch<=0||
+       GS->ReadyEpoch<0||!Pawn||Pawn->GetController()!=&Operator||!Pawn->HasAuthority()||
+       !Operator.HasAuthority()||!Operator.IsLocalController()||
+       !P::ValidId(Narrow(PS->ConnectionId.ToLower()))||
+       !P::ValidId(Narrow(GS->WorldId.ToLower()))||!P::ValidId(Narrow(GS->SessionId.ToLower())))
+        return false;
+    Out.Connection=PS->ConnectionId;Out.World=GS->WorldId;Out.Session=GS->SessionId;
+    Out.PawnEpoch=PS->PawnEpoch;Out.ReadyEpoch=GS->ReadyEpoch;
+    Out.Seed=GS->EffectiveSeed;Out.Scenario=GS->EffectiveScenario;
+    Out.Commit=ReadArg(TEXT("PWGv3Commit="));Out.Build=ReadArg(TEXT("PWGv3Build="));
+    return P::SafeToken(Narrow(Out.Commit))&&P::SafeToken(Narrow(Out.Build));
 }
 double MonoMs() { return FPlatformTime::Seconds() * 1000.0; }
 struct FBusyScope
@@ -237,7 +286,7 @@ FPWGv3SandboxPersistence::EStatus FPWGv3SandboxPersistence::ObserveOnline(
 }
 bool FPWGv3SandboxPersistence::AppendLifecycle(
     const FString& OperationId, const TCHAR* Operation, const TCHAR* Event, double Time,
-    const P::Result* Result, double DurationMs) const
+    const P::Result* Result, double DurationMs, const TSharedPtr<FJsonObject>& RoleEvidence) const
 {
     if (!CheckContext() || !bInitialized || P::ValidateRoot(Root, LocalPhysicalPolicy)!=EStatus::Ok)
         return false;
@@ -257,6 +306,7 @@ bool FPWGv3SandboxPersistence::AppendLifecycle(
     Json->SetStringField(TEXT("event"), Event);
     Json->SetStringField(TEXT("utc"), FDateTime::UtcNow().ToIso8601());
     Json->SetNumberField(TEXT("mono_ms"), Time);
+    if(RoleEvidence.IsValid()) Json->SetObjectField(TEXT("role_evidence"),RoleEvidence);
     if (Result)
     {
         Json->SetStringField(TEXT("status"), UTF8_TO_TCHAR(P::StatusName(Result->Code)));
@@ -280,7 +330,15 @@ FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::Save(
     FBusyScope Guard(bBusy);
     const FString Key=FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
     const double Begin=MonoMs();
-    if (!AppendLifecycle(Key,TEXT("save"),TEXT("save_begin"),Begin))
+    const bool bObserve=Root.Role=="host"&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3D2RoleEvidence"));
+    if(bObserve) RoleSaveMatch=nullptr; // a new authorized attempt invalidates the previous unused witness
+    FWriterFixtureContext Before,After;
+    TOptional<FSnapshot> CommittedSnapshot;
+    const bool bCaptured=bObserve&&CaptureWriterFixture(Owner,Operator,Before)&&
+        Narrow(Before.World.ToLower())==Id(WorldId)&&Narrow(Before.Session.ToLower())==Id(SessionId);
+    bool bCommitReadback=false;
+    const auto BeginEvidence=bCaptured?Before.Json():TSharedPtr<FJsonObject>();
+    if (!AppendLifecycle(Key,TEXT("save"),TEXT("save_begin"),Begin,nullptr,0.0,BeginEvidence))
     { Op.Storage.Code=EStatus::IoError; return Op; }
     if (!bEnabled) Op.Storage.Code=EStatus::Disabled;
     else
@@ -289,13 +347,49 @@ FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::Save(
         S.WorldId=Id(WorldId); S.SessionId=Id(SessionId);
         S.FixtureMarker=FixtureMarker; S.Players=std::move(ServerPlayers);
         Op.Storage.Code=ObserveOnline(S,false);
-        if (Op.Storage.Code==EStatus::Ok) Op.Storage=Store.Save(P::Access::ServerOperator,S);
+        if (Op.Storage.Code==EStatus::Ok)
+        {
+            Op.Storage=Store.Save(P::Access::ServerOperator,S);
+            if(bCaptured) {
+                bCommitReadback=P::ObserveCommittedHostSave(Root,S,Op.Storage,LocalPhysicalPolicy);
+                if(bCommitReadback) CommittedSnapshot=MoveTemp(S);
+            }
+        }
     }
     const double End=MonoMs();
     Op.DurationMs=End-Begin;
-    Op.bLifecycleComplete=AppendLifecycle(Key,TEXT("save"),TEXT("save_end"),End,&Op.Storage,Op.DurationMs);
+    auto EndEvidence=bCaptured?Before.Json():TSharedPtr<FJsonObject>();
+    const bool bCurrent=bCaptured&&CaptureWriterFixture(Owner,Operator,After)&&Before.Same(After);
+    if(EndEvidence.IsValid())
+    {
+        EndEvidence->SetBoolField(TEXT("fixture_current"),bCurrent);
+        EndEvidence->SetBoolField(TEXT("commit_readback"),bCurrent&&bCommitReadback);
+        if(bCurrent&&bCommitReadback)
+            EndEvidence->SetStringField(TEXT("physical_file"),DisplayPath(Op.Storage.PhysicalFile));
+    }
+    Op.bLifecycleComplete=AppendLifecycle(Key,TEXT("save"),TEXT("save_end"),End,&Op.Storage,Op.DurationMs,EndEvidence);
     if (!Op.bLifecycleComplete) UE_LOG(LogPWGv3Persistence,Error,TEXT("Save result exists but lifecycle end failed"));
+    if(Op.bLifecycleComplete&&bCurrent&&bCommitReadback&&CommittedSnapshot.IsSet())
+    {
+        RoleSaveMatch=[this,Before,Key,Snapshot=MoveTemp(CommittedSnapshot.GetValue()),Result=Op.Storage,End]
+            (const APWGv3SandboxController& PC,const FString& OperationId,const FString& PhysicalFile)
+        {
+            FWriterFixtureContext Current;
+            return IsOperator(PC)&&IsEnabled()&&OperationId==Key&&
+                P::WriterReceiptFresh(End/1000.0,MonoMs()/1000.0)&&
+                CaptureWriterFixture(Owner,PC,Current)&&Before.Same(Current)&&
+                NativePath(PhysicalFile)==Result.PhysicalFile&&
+                P::ObserveCommittedHostSave(Root,Snapshot,Result,LocalPhysicalPolicy);
+        };
+    }
     return Op;
+}
+bool FPWGv3SandboxPersistence::ConsumeRoleSaveEvidence(const APWGv3SandboxController& Operator,
+    const FString& OperationId,const FString& PhysicalFile)
+{
+    if(!RoleSaveMatch||!RoleSaveMatch(Operator,OperationId,PhysicalFile))return false;
+    RoleSaveMatch=nullptr;
+    return true;
 }
 FPWGv3SandboxPersistence::FOperation FPWGv3SandboxPersistence::LoadAndApply(
     APWGv3SandboxController& Operator, TFunctionRef<bool(const FSnapshot&)> ApplyAndVerify)

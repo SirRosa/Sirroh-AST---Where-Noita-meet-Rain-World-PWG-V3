@@ -1,0 +1,346 @@
+// UE game-thread client adapter. D-owned. No worker touches UObject or
+// solver. The owning controller must supply authenticated recipient/generation,
+// current roster and NP authority receipt; no activation until wired.
+#pragma once
+#include "J3ReplicaDomain32.h"
+#include "J3TransferWindow32.h"
+#include "J3PreparedField32.h"
+#include "J3CutoverReceipt32.h"
+#include "J3FixedProfile32.h"
+#include "J3RepairPacking32.h"
+#include "J2ViewportUE.h"
+#include "Components/SceneComponent.h"
+#include "WorldField/PWGv3J1RenderUE.h"
+#include <atomic>
+namespace PWGv3J3UE {
+namespace C=d32::terrain::j3;namespace F=pwg::field::a2;namespace J=pwg::j1;
+class FReplica final {
+    using Codec=F::J3FieldCodec;
+    using Clock=std::chrono::steady_clock;
+    const C::TransferId Channel;
+    const F::j3wire::Identity Identity;
+    const C::FixedProfile Contract;
+    C::FieldAssembler Assembly;
+    std::unique_ptr<C::PreparedFieldReceiver> PreparedField;
+    uint64_t PreparedPairFrame=0;
+    bool bPreparedPairCommit=false;
+    C::CutoverReceipt Cutover;
+    uint64_t PresentedSerial=0;
+    Clock::time_point DecodeFinished{},StageStarted{};
+    std::unique_ptr<C::ClientReplica> Domain;
+    std::unique_ptr<TPWGv3TerrainViewportProbe<C::ClientReplica>> Viewport;
+    struct Mailbox {std::atomic<bool> done{false};Codec::Decoded result;double elapsedMs=0;};
+    std::shared_ptr<Mailbox> Work;
+    Codec::Lease Verified;
+    C::TransferId Transfer;
+    d32::wire::Bytes Latest;
+    uint64_t LatestFrame=0,LatestTx=0;
+    C::TransferRecovery Recovery;
+    Clock::time_point Deadline{};
+    bool bClosed=false,bSnapshot=true;
+    bool bFaultInitial=false,bFaultDelta=false,bInitialInjected=false,bDeltaInjected=false;
+    void Close()noexcept{
+        bClosed=true;const bool bPrepared=bool(PreparedField);PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;
+        Recovery.close();Cutover.discard();
+        if(Domain){if(bPrepared)Domain->closeMembership();else Domain->suspend();}
+        Verified={};Latest.clear();
+    }
+public:
+    FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
+             uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false,
+             std::shared_ptr<const C::AttachedAdmission> Attached={},d32::wire::Profile Selected=d32::wire::Profile::Legacy,
+             d32::wire::Profile Peer=d32::wire::Profile::Legacy):
+        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer),Assembly(ChannelId),
+        Cutover(ChannelId,Contract.attached(),Selected,Peer),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
+        if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
+           !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
+           Channel.world!=Identity.config.world||Channel.fieldEpoch!=Identity.fieldEpoch||Channel.domainEpoch!=Identity.domainEpoch)
+            throw std::invalid_argument("J3 replica channel");
+        if(!Owner.GetRootComponent()){
+            auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
+            if(!Root)throw std::runtime_error("J3 replica scene root");
+            Owner.SetRootComponent(Root);Owner.AddInstanceComponent(Root);Root->RegisterComponent();
+        }
+        using Probe=TPWGv3TerrainViewportProbe<C::ClientReplica>;
+        if(!Probe::PrepareScene(Owner))throw std::runtime_error("J3 replica scene admission");
+        auto Renderer=PWGv3J1UE::CreateReplicaRenderer(Owner);
+        if(!Renderer)throw std::runtime_error("J3 replica renderer");
+        Domain=std::make_unique<C::ClientReplica>(Channel.player,std::move(Renderer),false,true,Contract.attached(),Contract.profile(),Contract.profile());
+        Viewport=std::make_unique<Probe>(Owner,Bottom,Thickness,Half);
+    }
+    // Trusted receiver owner supplies exact independent reservation pins;
+    // never arm from a part header or the received field bytes.
+    bool ArmPreparedField(const C::PreparedFieldPin& Pin,Clock::time_point Limit){
+        if(!IsInGameThread()||!Healthy()||PreparedField||Contract.profile()!=d32::wire::Profile::Attached||
+           !C::sameChannel(Channel,Pin.id)||Domain->committedRoot()||Domain->busy()||Work||Verified||
+           Recovery.current()||LatestFrame)return false;
+        const auto& A=Contract.attached();const auto& Cid=Pin.activation.content;
+        if(!A||!A->fixedContent||*A->fixedContent!=Cid.digest||A->origin!=Cid.origin.revision||
+           A->world!=Pin.id.world||A->fieldEpoch!=Pin.id.fieldEpoch||A->domainEpoch!=Pin.id.domainEpoch)return false;
+        try{PreparedField=std::make_unique<C::PreparedFieldReceiver>(Pin,Identity,Limit);return true;}
+        catch(...){return false;}
+    }
+    C::PartStatus ReceivePreparedField(const C::PartHeader& H,uint64_t Capsule,uint64_t Revision,
+                                       std::span<const uint8_t> Bytes){
+        if(!IsInGameThread()||!Healthy()||!PreparedField)return C::PartStatus::Rejected;
+        auto S=PreparedField->accept(H,Capsule,Revision,Bytes);
+        if(S!=C::PartStatus::Complete)return S;
+        auto Lease=PreparedField->verified();
+        // Same replica owner and unchanged absolute preparation deadline.
+        // Final byte ACK only after actual canonical verification and staging
+        // acceptance, NOT renderer-ready, CAS, display or NP authorization.
+        if(!Lease||Domain->prepareAttachedField(Lease,PreparedField->pin().activation,
+                PreparedField->deadline())!=J::Code::Pending){Close();return C::PartStatus::Conflict;}
+        return S;
+    }
+    bool PreparedResourcesReady(const C::PreparedFieldPin& Expected){
+        return IsInGameThread()&&Healthy()&&PreparedField&&PreparedField->pin()==Expected&&PreparedField->verified()&&
+            !Domain->committedRoot()&&!Domain->npAuthorized()&&
+            Domain->preparedFieldReady(Expected.activation);
+    }
+    bool PreparedFieldPresented(const C::PreparedFieldPin& Expected){
+        return IsInGameThread()&&Healthy()&&PreparedField&&PreparedField->pin()==Expected&&PreparedField->verified()&&
+            Domain->preparedFieldPresented(Expected.activation)&&!Domain->npAuthorized();
+    }
+    bool StagePreparedPair(const C::PreparedFieldPin& Expected,uint64_t Frame,
+                           std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(PreparedPairFrame||!Frame||!PreparedFieldPresented(Expected)||
+           Expected.revision>=uint64_t(MAX_int32)||Frame>uint64_t(MAX_int32))return false;
+        auto P=Contract.decode(Bytes,Roster);
+        if(!P||P->seed.frame!=Frame||P->seed.revision!=Expected.revision+1||
+           P->seed.high!=Expected.capsule||P->geometry.transaction!=Expected.id.transaction||
+           Frame<Expected.activation.activationTick||
+           !C::npSyntax(*P,{int32(P->seed.epoch),int32(Frame),int32(P->seed.revision),
+               int32(P->seed.geometryRevision),int32(P->seed.nativeOrigin),int32(Expected.capsule),true},Contract.profile())||
+           !Domain->stagePreparedPair(PreparedField->verified(),Bytes,Roster))return false;
+        PreparedPairFrame=Frame;return true;
+    }
+    // The existing owning server RPC must authorize the EXACT previously
+    // staged offer after its matching ACK and native commit. No part ACK.
+    bool PermitPreparedPairCommit(const C::PreparedFieldPin& Expected,uint64_t Frame){
+        if(bPreparedPairCommit||!PreparedPairFrame||Frame!=PreparedPairFrame||
+           !PreparedFieldPresented(Expected))return false;
+        bPreparedPairCommit=true;return true;
+    }
+    // Only the native Mover call site may invoke after actual NP envelope,
+    // pose, native frame and owner checks. Never called by transfer RPC.
+    bool CommitPreparedPair(const C::PreparedFieldPin& Expected,std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!bPreparedPairCommit||!PreparedPairFrame||!PreparedFieldPresented(Expected))return false;
+        auto P=Contract.decode(Bytes,Roster);
+        if(!P||P->seed.frame<PreparedPairFrame||P->seed.revision!=Expected.revision+1||
+           P->seed.high!=Expected.capsule)return false;
+        auto NextRecovery=Recovery;
+        // Transfer serial is per new full-pair channel, NOT reservation
+        // serial. CP14's actual fresh pair starts at serial 1.
+        if(!NextRecovery.start(1))return false;
+        try{
+            d32::wire::Bytes AuthorityBytes(Bytes.begin(),Bytes.end());
+            if(!Domain->commitPreparedPair(Bytes,Roster))return false;
+            Recovery=NextRecovery;Transfer=Channel;Transfer.serial=1;Transfer.transaction=Expected.id.transaction;
+            PresentedSerial=Transfer.serial;Latest=std::move(AuthorityBytes);LatestFrame=P->seed.frame;LatestTx=P->geometry.transaction;
+            PreparedField.reset();PreparedPairFrame=0;bPreparedPairCommit=false;bSnapshot=false;
+            return true; // Domain is still NP-unauthorized until normal Align
+        }catch(...){Close();return false;}
+    }
+    const C::FixedProfile& ProfileContract()const noexcept{return Contract;}
+    void CloseMembership()noexcept{Close();}
+    bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
+    bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
+    bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx;}
+    // Called only for authenticated authority NP history (never local output).
+    bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!IsInGameThread()||!Healthy()||PreparedField)return false;
+        auto p=Contract.decode(Bytes,Roster);
+        if(!p)return false;
+        if(Contract.attached()&&Bound()&&!Domain->matchesCommittedAuthority(*p,Roster))return false;
+        // A retired revision cannot update the actual AP watermark, even
+        // while the fresh field is already displayed and NP has not aligned.
+        if(Bound()&&p->geometry.transaction<Bound()->id.content.nextTx)return false;
+        // Historical NP corrections are not the newest transfer receipt.
+        if(p->seed.frame<LatestFrame)return p->geometry.transaction<=LatestTx;
+        if(p->geometry.transaction<LatestTx)return false;
+        if(p->seed.frame==LatestFrame&&LatestFrame&&
+           (Latest.size()!=Bytes.size()||!std::equal(Bytes.begin(),Bytes.end(),Latest.begin())))return false;
+        const bool NewRevision=LatestTx!=p->geometry.transaction;
+        Latest.assign(Bytes.begin(),Bytes.end());LatestFrame=p->seed.frame;LatestTx=p->geometry.transaction;
+        if(NewRevision)UE_LOG(LogTemp,Display,TEXT("J3_NP_RECEIPT_TX tx=%llu frame=%llu"),(unsigned long long)LatestTx,(unsigned long long)LatestFrame);
+        // Older NP history can still arrive after transfer-local preparation
+        // has published a successor. It may never suspend that newer field or
+        // erase its resume barrier. Only a genuinely newer transaction closes.
+        if(!Domain->committedBound()||Domain->committedBound()->id.content.nextTx<LatestTx){
+            Domain->suspend();
+        }
+        return true;
+    }
+    // Complete bounded message only; one immutable decode job. On error
+    // require explicit snapshot on a new transfer serial. Do not start a
+    // replacement worker until the earlier one actually finished.
+    C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes,std::span<const uint8_t> Receipt,const C::Roster& Roster){
+        using S=C::PartStatus;
+        if(!IsInGameThread()||!Healthy()||PreparedField||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size()))return S::Rejected;
+        using Admit=C::TransferRecovery::Admit;
+        const auto admission=Recovery.classify(Header.id.serial);
+        if(admission==Admit::Stale)return S::Stale;
+        if(admission==Admit::Rejected)return S::Rejected;
+        if(Work||Verified||Domain->busy())return admission==Admit::Current?S::Stale:S::Busy;
+        if(admission==Admit::New){
+            if(Contract.attached()&&!Contract.acceptsFirst(Header,Receipt,Roster))return S::Conflict;
+            if(Header.index!=0||!Recovery.start(Header.id.serial))return S::Rejected;
+            Cutover.discard();Domain->suspend();
+        }
+        if(!Cutover.part(Header,Receipt,Roster))return S::Conflict;
+        if(admission==Admit::New)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_RECEIVED serial=%llu tx=%llu bytes=%d"),
+            (unsigned long long)Header.id.serial,(unsigned long long)Header.id.transaction,int32(Receipt.size()));
+        // Opt-in controlled *client refusal*, not claimed packet loss. Keep
+        // actual reliable RPC traffic in flight; request a fresh snapshot and
+        // prove retired fragments cannot affect it.
+        const bool injectInitial=bFaultInitial&&!bInitialInjected&&Header.id.transaction==1&&Header.index==1;
+        const bool injectDelta=bFaultDelta&&!bDeltaInjected&&Header.id.transaction>1&&Header.index==0;
+        if(injectInitial||injectDelta){
+            bInitialInjected|=injectInitial;bDeltaInjected|=injectDelta;
+            bSnapshot=true;Domain->suspend();
+            UE_LOG(LogTemp,Display,TEXT("J3_TEST_PART_REFUSED serial=%llu tx=%llu index=%d"),
+                (unsigned long long)Header.id.serial,(unsigned long long)Header.id.transaction,int32(Header.index));
+            return S::Conflict;
+        }
+        auto status=Assembly.accept(Header,Bytes);
+        if(status==S::Expired||status==S::Conflict){bSnapshot=true;Domain->suspend();return status;}
+        if(status==S::Pending||status==S::Complete){
+            if(!Domain->committedBound()||Header.id.transaction>Domain->committedBound()->id.content.nextTx)Domain->suspend();
+        }
+        if(status!=S::Complete)return status;
+        auto payload=Assembly.take();if(!payload)return S::Rejected;
+        const auto wireSize=payload->size();
+        const bool packed=C::hasFieldMagic(*payload,C::RepairMagic);
+        const bool ordinaryLegacyInitial=Contract.profile()==d32::wire::Profile::Legacy&&Header.id.serial==1&&Header.id.transaction==1;
+        payload=C::unpackRepairField(std::move(*payload),C::fieldPackingAllowed(bSnapshot,Header.id.transaction,Contract.profile()==d32::wire::Profile::Attached,ordinaryLegacyInitial));
+        if(!payload)return S::Rejected;
+        // Only initial ordinary pair or repair snapshots may be packed, never a delta.
+        if(packed&&(payload->size()<8||(*payload)[6]!=uint8_t(F::j3wire::Kind::Snapshot)))return S::Rejected;
+        if(packed&&Header.id.transaction==1){
+            UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_UNPACK tx=%lld packed=%d raw=%d"),int64(Header.id.transaction),int32(wireSize),int32(payload->size()));
+        }else if(packed){
+            UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_UNPACK tx=%lld wire=%d raw=%d"),int64(Header.id.transaction),int32(wireSize),int32(payload->size()));
+        }
+        auto inspect=Domain->inspectField(*payload);
+        if(inspect==J::Code::DuplicateCommitted){
+            // A new serial for already committed content is outside this pilot's
+            // explicit recovery contract; never reopen using a duplicate field.
+            return S::Rejected; // fail closed; the active transfer must be a successor
+        }
+        if(inspect!=J::Code::Ok)return S::Rejected;
+        Domain->suspend();Transfer=Header.id;
+        const auto local=Domain->committedRoot();const bool full=bSnapshot;
+        auto mailbox=std::make_shared<Mailbox>();
+        auto dispatch=PWGv3J1UE::CreateDispatcher();
+        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full]()mutable{
+            const auto start=Clock::now();
+            try{mailbox->result=Codec::decode(data,id,local,full);}
+            catch(...){mailbox->result={F::j3wire::Status::Invalid,{}};}
+            mailbox->elapsedMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+            mailbox->done.store(true,std::memory_order_release);
+        };
+        if(!dispatch||!dispatch(std::move(invoke))){bSnapshot=true;return S::Rejected;}
+        Work=std::move(mailbox);Deadline=Clock::now()+std::chrono::seconds(10);
+        return S::Complete;
+    }
+    bool NeedsSnapshot()const noexcept{return bSnapshot;}
+    bool PermitSnapshot()noexcept{
+        if(!Healthy()||PreparedField||Work||Verified||Domain->busy()||!Recovery.request())return false;
+        bSnapshot=true;Assembly.discard();Cutover.discard();Domain->suspend();return true;
+    }
+    void MarkInstalled()noexcept{Recovery.installed();}
+    uint64_t Serial()const noexcept{return Recovery.current();}
+    uint64_t InstalledSerial()const noexcept{return PresentationReady()&&Bound()->id.content.nextTx==Transfer.transaction?Transfer.serial:0;}
+    uint64_t AuthorityFrame()const noexcept{return LatestFrame;}
+    J::Code Pump(const C::Roster& Roster){
+        if(!IsInGameThread()||!Healthy())return J::Code::Poisoned;
+        if(PreparedField){
+            if(Clock::now()>=PreparedField->deadline()){Close();return J::Code::Cancelled;}
+            // Run the same field owner, seal/CAS and real viewport witness;
+            // static-only proof never yields pair Installed or NP authority.
+            if(!PreparedField->verified())return J::Code::Pending;
+            auto result=Domain->pump(Roster);Viewport->Pump(*Domain);
+            if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){Close();return result;}
+            return J::Code::Pending;
+        }
+        if(Recovery.expired()){Close();return J::Code::Poisoned;}
+        if(Recovery.waiting())return J::Code::Pending;
+        if(Assembly.expire()){bSnapshot=true;Domain->suspend();return J::Code::Cancelled;}
+        if(Work){
+            if(!Work->done.load(std::memory_order_acquire)){
+                if(Clock::now()>=Deadline){Close();return J::Code::Poisoned;}
+                return J::Code::Pending;
+            }
+            UE_LOG(LogTemp,Display,TEXT("J3_FIELD_DECODE serial=%llu elapsed_ms=%.3f"),(unsigned long long)Transfer.serial,Work->elapsedMs);
+            auto decoded=std::move(Work->result);Work.reset();
+            if(Clock::now()>=Deadline||decoded.status!=F::j3wire::Status::Ok||!decoded.value||
+               decoded.value->bound()->id.content.nextTx!=Transfer.transaction){bSnapshot=true;return J::Code::Stale;}
+            Verified=std::move(decoded.value);DecodeFinished=Clock::now();
+        }
+        if(Verified){
+            if(Clock::now()>=Deadline||LatestTx>Transfer.transaction){Verified={};bSnapshot=true;return J::Code::Stale;}
+            // A transfer-local committed topology receipt proves exactly the
+            // same native geometry closure independently of the NP correction
+            // schedule. It cannot update LatestFrame/LatestTx or open motion.
+            const auto preparation=Cutover.forTransfer(Transfer);
+            const auto before=Clock::now();
+            auto stage=Domain->stage(Verified,preparation,Roster);
+            if(stage==J::Code::Busy)return J::Code::Pending;
+            Verified={};
+            if(stage!=J::Code::Pending){bSnapshot=true;return stage;}
+            StageStarted=Clock::now();
+            UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_STAGED serial=%llu tx=%llu np_tx=%llu decode_to_stage_ms=%.3f stage_ms=%.3f"),
+                (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,(unsigned long long)LatestTx,
+                std::chrono::duration<double,std::milli>(before-DecodeFinished).count(),
+                std::chrono::duration<double,std::milli>(StageStarted-before).count());
+            bSnapshot=false;
+        }
+        auto result=Domain->pump(Roster);Viewport->Pump(*Domain);
+        if(result==J::Code::Poisoned){Close();return result;}
+        if(result!=J::Code::Ok&&result!=J::Code::Pending&&result!=J::Code::NotReady){bSnapshot=true;return result;}
+        if(Domain->presentationReady()&&Bound()&&Bound()->id.content.nextTx==Transfer.transaction&&PresentedSerial!=Transfer.serial){
+            PresentedSerial=Transfer.serial;
+            UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_PRESENTED serial=%llu tx=%llu prepared_frame=%llu np_tx=%llu stage_to_display_ms=%.3f"),
+                (unsigned long long)Transfer.serial,(unsigned long long)Transfer.transaction,(unsigned long long)Domain->confirmedFrame(),
+                (unsigned long long)LatestTx,std::chrono::duration<double,std::milli>(Clock::now()-StageStarted).count());
+            Cutover.discard();
+        }
+        return result;
+    }
+    bool Align(std::span<const uint8_t> Bytes,const C::Roster& Roster,bool bAuthority){
+        if(bAuthority&&!Authority(Bytes,Roster))return false;
+        if(!PresentationReady())return false;
+        auto p=Contract.decode(Bytes,Roster);
+        if(!p||!Bound()||p->geometry.transaction!=Bound()->id.content.nextTx||p->geometry.transaction!=LatestTx)return false;
+        if(!bAuthority)return Interactive()&&Domain->alignExact(Bytes,Roster);
+        const bool first=!Domain->interactive();
+        if(!Domain->alignAuthority(Bytes,Roster))return false;
+        if(first)UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_NP_ALIGNED tx=%llu frame=%llu"),
+            (unsigned long long)p->geometry.transaction,(unsigned long long)p->seed.frame);
+        return true;
+    }
+    // Exact NP compare observation, not a second authority channel. No rollback
+    // or new geometry admission; the portable owner checks retained history.
+    bool ConfirmExact(std::span<const uint8_t> Bytes,const C::Roster& Roster){
+        if(!Interactive())return false;
+        auto p=Contract.decode(Bytes,Roster);
+        if(!p||!Bound()||p->geometry.transaction!=Bound()->id.content.nextTx||
+           p->geometry.transaction!=LatestTx)return false;
+        return Authority(Bytes,Roster)&&Domain->confirmExact(Bytes,Roster);
+    }
+    std::optional<d32::wire::Packet> VisualAuthority(const C::Roster& Roster)const{
+        if(!Interactive()||Latest.empty())return {};
+        auto p=Contract.decode(Latest,Roster);
+        return p&&Domain->matchesCommittedAuthority(*p,Roster)?p:std::nullopt;
+    }
+    uint64_t ConfirmedFrame()const noexcept{return Domain->confirmedFrame();}
+    const d32::topology::Seed* Gameplay(const C::Roster& Roster){return Interactive()?Domain->gameplay(Roster):nullptr;}
+    bool Advance(const d32::Input& Input,const C::Roster& Roster){return Interactive()&&Domain->advance(Input,Roster);}
+    bool Restore(uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+        return Interactive()&&Domain->restore(Frame,Stamp,Roster);
+    }
+    d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+    J::BoundLease Bound()const noexcept{return Domain->committedBound();}
+};
+} // namespace PWGv3J3UE

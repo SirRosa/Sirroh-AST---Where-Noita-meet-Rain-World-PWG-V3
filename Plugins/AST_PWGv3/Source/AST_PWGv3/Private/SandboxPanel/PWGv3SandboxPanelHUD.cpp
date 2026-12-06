@@ -124,6 +124,7 @@ void APWGv3SandboxPanelHUD::NotifyHitBoxClick(FName Box)
     ++ClickSequence;
     LastClick=Box;
     auto* PC=Cast<APWGv3SandboxController>(GetOwningPlayerController());
+    if(!PC||!PC->PermitInitialRoleBootstrapHit(Box)){LocalStatus=TEXT("DENIED: setup scope");return;}
     const bool bWorldOp=Box==FName(TEXT("Reset")) || Box==FName(TEXT("Save")) || Box==FName(TEXT("Load"));
     if(bWorldOp)
     {

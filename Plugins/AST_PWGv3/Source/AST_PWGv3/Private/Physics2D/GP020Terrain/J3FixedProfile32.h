@@ -1,0 +1,106 @@
+// CP77 exact offline seam. Pure admission/receipt helpers, no new owner,
+// network channel, clock, RPC, or actual native profile selection.
+#pragma once
+#include "J3CutoverReceipt32.h"
+#include "J3AdmissionProjection32.h"
+namespace d32::terrain::j3 {
+// Provisional outer NP envelope numbers for review. v3 bytes unchanged;
+// v4 session capability remains unrelated, closed and never inferred here.
+// Recognizing an envelope is syntactic only, never peer negotiation.
+inline constexpr uint8_t LegacyNP=3,AttachedNP=5;
+inline std::optional<wire::Profile> npProfile(uint8_t protocol)noexcept{
+    if(protocol==LegacyNP)return wire::Profile::Legacy;
+    if(protocol==AttachedNP)return wire::Profile::Attached;
+    return {};
+}
+inline uint8_t npProtocol(wire::Profile p)noexcept{
+    return p==wire::Profile::Legacy?LegacyNP:p==wire::Profile::Attached?AttachedNP:0;
+}
+struct NPStamp {
+    int32_t epoch=0,frame=0,revision=0,geometry=0,nativeOrigin=-1,own=0;
+    bool authority=false;
+};
+inline bool npSyntax(const wire::Packet& p,const NPStamp& n,wire::Profile selected){
+    const auto& s=p.seed;
+    if(n.epoch<=0||n.frame<=0||n.revision<=0||n.geometry<=0||n.own<=0||
+       !npFrameFits(n.nativeOrigin,uint64_t(n.frame))||
+       !wire::stampValid(p,selected)||!topology::valid(s)||
+       s.epoch!=uint64_t(n.epoch)||s.frame!=uint64_t(n.frame)||
+       s.revision!=uint64_t(n.revision)||s.geometryRevision!=uint64_t(n.geometry)||s.nativeOrigin!=n.nativeOrigin)return false;
+    if(selected==wire::Profile::Legacy){
+        // Exact original FPWGv3D32SyncState::Valid primitive roster policy.
+        if(s.bodies.size()!=s.members.size()||
+           (s.members.size()!=2&&!(n.authority&&s.members.size()==1))||
+           !s.joints.empty()||!s.groups.empty()||
+           !std::all_of(s.bodies.begin(),s.bodies.end(),[](const auto& b){return b.shape==topology::Shape::Capsule;}))return false;
+    }else if(selected==wire::Profile::Attached){
+        if(!npSeedFits(s)||s.members.size()!=2||s.groups.size()!=1||
+           std::any_of(s.members.begin(),s.members.end(),[](const auto& m){return m.rig!=0;}))return false;
+    }else return false;
+    return std::any_of(s.members.begin(),s.members.end(),[&](const auto& m){
+        return m.player==s.ownPlayer&&m.capsule.id==uint64_t(n.own)&&!m.rig;});
+}
+inline bool npSyntax(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n){
+    auto p=npProfile(protocol);if(!p||bytes.size()>wire::profileCap(*p))return false;
+    auto receipt=wire::decode(bytes,*p);return receipt&&npSyntax(*receipt,n,*p);
+}
+// Immutable independently admitted context used by the existing native
+// adapter; this is a value validator, not a second peer/registry/clock.
+class FixedProfile final {
+    const TransferId channel_;
+    const wire::Profile profile_;
+    const std::shared_ptr<const AttachedAdmission> attached_;
+public:
+    explicit FixedProfile(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
+                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy):
+        channel_(channel),profile_(selected),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
+        if(!channel_.world||!channel_.fieldEpoch||!channel_.domainEpoch||!channel_.player||!channel_.pawnGeneration||
+           !wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+            throw std::invalid_argument("fixed profile channel");
+        if(attached_&&(attached_->world!=channel_.world||attached_->fieldEpoch!=channel_.fieldEpoch||
+           attached_->domainEpoch!=channel_.domainEpoch||!attached_->semanticFeature||!attached_->binding.generation||
+           !attached_->binding.anchorFeature.id||attached_->binding.anchorFeature.epoch!=channel_.domainEpoch||
+           attached_->group.kind!=topology::Assembly::HybridPendulum))
+            throw std::invalid_argument("fixed profile independent admission");
+    }
+    wire::Profile profile()const noexcept{return profile_;}
+    uint8_t protocol()const noexcept{return npProtocol(profile_);}
+    const std::shared_ptr<const AttachedAdmission>& attached()const noexcept{return attached_;}
+    bool admits(const wire::Packet& p,const Roster& roster)const{
+        if(!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
+           p.geometry.world!=channel_.world||p.geometry.fieldEpoch!=channel_.fieldEpoch||
+           p.seed.epoch!=channel_.domainEpoch||p.seed.ownPlayer!=channel_.player||
+           std::none_of(p.seed.members.begin(),p.seed.members.end(),[&](const auto& m){
+               return m.player==channel_.player&&m.generation==channel_.pawnGeneration&&!m.rig;}))return false;
+        return attached_?attached_->descriptor(p,roster,channel_.player):matchesRoster(p.seed,roster,channel_.player);
+    }
+    std::optional<wire::Packet> decode(std::span<const uint8_t> bytes,const Roster& roster)const{
+        auto p=wire::decode(bytes,profile_);
+        return p&&admits(*p,roster)?p:std::nullopt;
+    }
+    std::optional<wire::Packet> decodeNP(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n,
+                                        const Roster& roster)const{
+        if(protocol!=this->protocol())return {};
+        auto p=decode(bytes,roster);return p&&npSyntax(*p,n,profile_)?p:std::nullopt;
+    }
+    // Validate before the real receiver consumes a serial, discards staged
+    // work or suspends the currently installed field. No receipt-derived
+    // expected contract and no claim that geometry is installed yet.
+    bool acceptsFirst(const PartHeader& h,std::span<const uint8_t> bytes,const Roster& roster)const{
+        if(h.index||!h.count||!h.id.valid()||!sameChannel(channel_,h.id)||bytes.size()>CutoverReceiptMax)return false;
+        auto p=decode(bytes,roster);
+        return p&&p->geometry.transaction==h.id.transaction;
+    }
+    // Preserve the actual admitted assembly trailer across existing NP
+    // prediction; never choose profile from incoming topology bytes.
+    std::optional<wire::Bytes> prediction(const wire::Packet& prior,const topology::Seed& next,const Roster& roster)const{
+        if(!admits(prior,roster)||next.frame!=prior.seed.frame+1||next.epoch!=prior.seed.epoch||
+           next.revision!=prior.seed.revision||next.geometryRevision!=prior.seed.geometryRevision||
+           next.originId!=prior.seed.originId||next.nativeOrigin!=prior.seed.nativeOrigin||
+           next.ownPlayer!=prior.seed.ownPlayer||next.high!=prior.seed.high)return {};
+        wire::Packet p{prior.geometry,next,prior.assembly};
+        if(!admits(p,roster))return {};
+        return wire::encode(p,profile_);
+    }
+};
+}

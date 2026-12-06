@@ -1,6 +1,7 @@
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
 #include "PWGv3SandboxGameMode.h"
+#include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -294,10 +295,38 @@ F::Status FPWGv3SandboxPanelService::ApplyAuthorized(APWGv3SandboxController& PC
     auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
     if(!GS || !GS->HasAuthority()) return F::Status::NotReady;
     FPWGv3PanelTransactionHooks Hooks{*this,*GS,Restore,PC};
-    const auto Result=Transaction.Apply(Access,R,Hooks);
+    const bool ClearancePilot=FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTClearancePilot"));
+    if(ClearancePilot&&(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))||
+       GS->bPersistenceEnabled||Restore||Owner.GetNetMode()!=NM_ListenServer||
+       APWGv3DynamicPlayground::J1Requested()||R.Seed!=0||R.Scene!=F::Scenario::Control))
+        return F::Status::BadRequest;
+    const auto Result=Transaction.Apply(Access,R,Hooks,ClearancePilot);
     if(Result!=F::Status::Ok && Hooks.bReset && Hooks.BeginMs>0 && Lifecycle.ResetFailed)
         Lifecycle.ResetFailed(Hooks.OpId,Result,MonoMs());
     return Result;
+}
+F::Status FPWGv3SandboxPanelService::ResetSealedJ3(APWGv3SandboxController& PC,const APWGv3DynamicPlayground& Dynamic)
+{
+    // Private continuation only. The regular F transaction still validates
+    // all blocks, clearance, possession and the actual committed fixture.
+    if(!Dynamic.CanApplySealedJ3Fixture(PC)||Dynamic.GetWorld()!=Owner.GetWorld()||
+       !F::Allowed(AccessFor(PC))||IsBusy()||!Effective||!CurrentPlan||!Staged.IsEmpty())return F::Status::NotReady;
+    const auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+    const FRequest Request=*Effective;
+    if(!GS||GS->bPersistenceEnabled||!GS->bFixtureReady||!F::Valid(Request)||
+       Request.Seed!=GS->EffectiveSeed||GS->EffectiveScenario!=UTF8_TO_TCHAR(F::Name(Request.Scene)))return F::Status::NotReady;
+    const auto Count=ObservedFixtureCount();
+    if(!Count.IsSet()||Count.GetValue()!=Owned.Num()||Owned.Num()!=int32(CurrentPlan->Blocks.size()))return F::Status::NotReady;
+    for(const auto& A:Owned){
+        if(!A.IsValid()||A->IsActorBeingDestroyed()||A->GetOwner()!=&Owner||!A->HasAuthority()||A->IsFixtureActive())
+            return F::Status::NotReady;
+    }
+    // J3 startup hid the exact F-owned blocks. The old Box2D domain is
+    // already sealed; restore these blocks for the normal F preflight,
+    // never bypass ObserveBlocks or let either Mover run here.
+    for(const auto& A:Owned)A->SetFixtureActive(true);
+    return Reset(PC,Request);
 }
 F::Status FPWGv3SandboxPanelService::Reset(APWGv3SandboxController& PC,const FRequest& R)
 {

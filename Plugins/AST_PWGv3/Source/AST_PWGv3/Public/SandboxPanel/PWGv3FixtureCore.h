@@ -43,7 +43,7 @@ inline std::uint32_t Mix(std::uint32_t v) {
 }
 // Additive control geometry, not a generator. Existing A map remains unchanged.
 // Seed alters actual block dimensions and positions, independent of global RNG.
-inline std::optional<Plan> Build(const Request& r) {
+inline std::optional<Plan> Build(const Request& r,bool clearancePilot=false) {
     if(!Valid(r)) return {};
     auto h=Mix(static_cast<std::uint32_t>(r.Seed) ^
         (r.Scene==Scenario::Control?0x91e10da5u:0x7c2d01b3u));
@@ -56,6 +56,11 @@ inline std::optional<Plan> Build(const Request& r) {
     } else {
         p.Blocks={{-435+dx,35,w,70},{-300,75,95,150},{140-dx,90,110,180},
                   {245,150,90,60}};
+    }
+    // Explicit isolated RIG clearance witness; not a new default scenario.
+    if(clearancePilot){
+        if(r.Scene!=Scenario::Control||r.Seed!=0)return {};
+        p.Blocks.push_back({-1100,160,100,40}); // bottom 140: crouch fits, standing does not
     }
     // Marker fingerprints the effective geometry, not the UI draft or profile label.
     std::uint32_t m=2166136261u;
@@ -75,11 +80,11 @@ public:
     bool IsBusy() const { return Busy; }
     bool IsPoisoned() const { return Poisoned; }
     template<class Hooks>
-    Status Apply(const Access& a,const Request& r,Hooks& h) {
+    Status Apply(const Access& a,const Request& r,Hooks& h,bool clearancePilot=false) {
         if(!Allowed(a)) return Status::Denied;
         if(Busy) return Status::Busy;
         if(Poisoned) return Status::NotReady;
-        auto p=Build(r); if(!p) return Status::BadRequest;
+        auto p=Build(r,clearancePilot); if(!p) return Status::BadRequest;
         struct Guard { bool& B; explicit Guard(bool& b):B(b){B=true;} ~Guard(){B=false;} } guard(Busy);
         if(!h.Preflight(r,*p)) return Status::NotReady;
         if(!h.Begin()) return Status::NotReady;

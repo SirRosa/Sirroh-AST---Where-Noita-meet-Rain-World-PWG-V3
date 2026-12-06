@@ -1,0 +1,233 @@
+// D4-owned isolated J2 viewport observer, UE 5.8 public screenshot API.
+// Actual SDR screenshot pixels; not a claim about physical monitor scanout.
+#pragma once
+#include "JointRuntime32.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/Brush.h"
+#include "GameFramework/Volume.h"
+#include "EngineUtils.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/Pawn.h"
+#include "SandboxPanel/PWGv3FixtureBlock.h"
+#include "GameFramework/PlayerController.h"
+#include "UnrealClient.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/Guid.h"
+#include "HAL/FileManager.h"
+template<class Runtime>
+class TPWGv3TerrainViewportProbe final {
+    using Target=d32::terrain::viewport::Target;
+    using Plan=d32::terrain::viewport::Plan;
+    using Rgb=d32::terrain::viewport::Rgb;
+    TWeakObjectPtr<AActor> Owner;
+    TWeakObjectPtr<UGameViewportClient> Viewport;
+    TWeakObjectPtr<APlayerController> Player;
+    Runtime* Joint=nullptr;
+    uint16_t Bottom,Thickness,Half;
+    uint64_t Serial=0,RequestedFrame=0;
+    uint64_t GameplayPendingTx=0,GameplayCapturedTx=0,GameplayObservedTx=0;
+    double GameplaySince=0;
+    FString Run=FGuid::NewGuid().ToString(EGuidFormats::Digits),Filename;
+    std::optional<Target> Pending;
+    Plan Projected;
+    FDelegateHandle Handle;
+    double NextAttempt=0;
+    bool bCaptured=false;
+    void Unbind()noexcept{
+        if(Handle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(Handle);Handle.Reset();}
+    }
+    bool Context(APlayerController*& PC,UGameViewportClient*& VC)const{
+        auto* A=Owner.Get();
+        if(!IsInGameThread()||!A||!A->GetWorld()||!GEngine)return false;
+        const bool bJ3=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));
+        if(bJ3?(A->GetNetMode()!=NM_ListenServer&&A->GetNetMode()!=NM_Client):
+            (!A->HasAuthority()||A->GetNetMode()!=NM_Standalone))return false;
+        PC=A->GetWorld()->GetFirstPlayerController();VC=GEngine->GameViewport;
+        return PC&&PC->IsLocalController()&&VC&&VC->GetWorld()==A->GetWorld()&&PC->GetViewTarget();
+    }
+    std::optional<Plan> Project(const Target& T,APlayerController& PC)const{
+        namespace V=d32::terrain::viewport;
+        auto L=V::layout(T.bound,Bottom,Thickness,Half);if(!L)return {};
+        Plan P;PC.GetViewportSize(P.width,P.height);
+        for(size_t I=0;I<L->points.size();++I){
+            const auto& W=L->points[I];FVector2D Screen;
+            if(!PC.ProjectWorldLocationToScreen(FVector(W.x,0,W.z),Screen,false)||
+               !FMath::IsFinite(Screen.X)||!FMath::IsFinite(Screen.Y)||Screen.X<0||Screen.Y<0||
+               Screen.X>=P.width||Screen.Y>=P.height)return {};
+            P.points[I]={int(FMath::RoundToInt(Screen.X)),int(FMath::RoundToInt(Screen.Y))};
+        }
+        return V::valid(P)?std::optional<Plan>(P):std::nullopt;
+    }
+    bool Archive(int32 W,int32 H,const TArray<FColor>& Bitmap,FString& Path){
+        Path=FPaths::ChangeExtension(Filename,TEXT("ppm"));
+        if(IFileManager::Get().FileExists(*Path))return false;
+        const FString Header=FString::Printf(TEXT("P6\n%d %d\n255\n"),W,H);FTCHARToUTF8 Utf8(*Header);
+        TArray<uint8> Bytes;Bytes.Reserve(Utf8.Length()+Bitmap.Num()*3);
+        Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()),Utf8.Length());
+        for(const auto& C:Bitmap){Bytes.Add(C.R);Bytes.Add(C.G);Bytes.Add(C.B);}
+        return FFileHelper::SaveArrayToFile(Bytes,*Path);
+    }
+    void Captured(int32 W,int32 H,const TArray<FColor>& Bitmap){
+        // Separate, opt-in post-cutover gameplay capture. This is a visual
+        // review artifact, not a substitute for any existing field/NP gate.
+        if(GameplayPendingTx){
+            if(bCaptured||!IsInGameThread()||
+               FPaths::ConvertRelativePathToFull(FScreenshotRequest::GetFilename())!=Filename)return;
+            bCaptured=true;
+            const auto Tx=GameplayPendingTx;GameplayPendingTx=0;
+            APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+            FString File;
+            if(W>0&&H>0&&Bitmap.Num()==int64(W)*H&&Context(PC,VC)&&
+               PC==Player.Get()&&VC==Viewport.Get()&&Joint&&Joint->interactive()&&Archive(W,H,Bitmap,File)){
+                GameplayCapturedTx=Tx;
+                UE_LOG(LogTemp,Display,TEXT("J3H_GAMEPLAY_VIEWPORT tx=%llu w=%d h=%d file=%s"),
+                    (unsigned long long)Tx,W,H,*File);
+            }
+            return;
+        }
+        // Only our uniquely named request is eligible. A global delegate may
+        // also see unrelated captures; never associate them with our field.
+        if(!Pending||bCaptured||!IsInGameThread()||!Joint||
+           FPaths::ConvertRelativePathToFull(FScreenshotRequest::GetFilename())!=Filename)return;
+        bCaptured=true;
+        namespace V=d32::terrain::viewport;
+        const auto T=*Pending;auto Current=Joint->viewportTarget();
+        APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+        if(!Current||!V::same(*Current,T)||!Context(PC,VC)||PC!=Player.Get()||VC!=Viewport.Get()||
+           W!=Projected.width||H!=Projected.height||Bitmap.Num()!=int64(W)*H||
+           GFrameCounter<RequestedFrame||GFrameCounter<=T.submitted)return;
+        auto P=Project(T,*PC);if(!P||!(*P==Projected))return;
+        try{
+            std::vector<Rgb> Pixels;Pixels.reserve(size_t(Bitmap.Num()));
+            for(const auto& C:Bitmap)Pixels.push_back({C.R,C.G,C.B});
+            FString File;if(!Archive(W,H,Bitmap,File))return;
+            auto L=V::layout(T.bound,Bottom,Thickness,Half);
+            if(!L)return;
+            auto Result=V::validatePixels(*P,L->removed,Pixels,L->anchorLost);
+            const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,GFrameCounter,Bottom,Thickness,Half,*P,Pixels);
+            const auto& A=T.bound->id;const auto& C=A.content;
+            UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_OBSERVED result=%d world=%llu field_epoch=%llu domain_epoch=%llu tx=%llu geometry=%llu job=%llu activation=%llu submitted=%llu requested=%llu captured=%llu serial=%llu removed=%d w=%d h=%d file=%s"),
+                int32(Ok),(unsigned long long)C.request.world,(unsigned long long)C.request.fieldEpoch,(unsigned long long)C.request.domainEpoch,
+                (unsigned long long)C.nextTx,(unsigned long long)C.geometryRevision,(unsigned long long)C.job,(unsigned long long)A.activationTick,
+                (unsigned long long)T.submitted,(unsigned long long)RequestedFrame,(unsigned long long)GFrameCounter,(unsigned long long)Serial,int32(L->removed),W,H,*File);
+            if(L->anchorLost)UE_LOG(LogTemp,Display,TEXT("J3H_ANCHOR_VIEWPORT tx=%llu serial=%llu result=%d"),(unsigned long long)C.nextTx,(unsigned long long)Serial,int32(Ok));
+            for(size_t I=0;I<Result.medians.size();++I){auto M=Result.medians[I];auto Q=P->points[I];
+                UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_PIXEL serial=%llu i=%d x=%d y=%d r=%d g=%d b=%d"),(unsigned long long)Serial,int32(I),Q.x,Q.y,int32(M.r),int32(M.g),int32(M.b));}
+        }catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
+    }
+public:
+    // Runtime-only scene isolation, exclusively the authorized standalone
+    // fixture. Keep actual AST pawn/attachments, field owner and camera.
+    // No serialized actor, asset, second terrain, or editor-world mutation.
+    static bool PrepareScene(AActor& A){
+        FString Reason;
+        auto* W=A.GetWorld();
+        const bool bJ3=FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));
+        if(!IsInGameThread()||!W||W->WorldType!=EWorldType::Game||
+           (bJ3?(A.GetNetMode()!=NM_ListenServer&&A.GetNetMode()!=NM_Client):
+              (A.GetNetMode()!=NM_Standalone||!A.HasAuthority()))||
+           !APWGv3SandboxGameMode::IsIsolatedSandbox(W,Reason)||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"))||
+           !GEngine||!GEngine->GameViewport||GEngine->GameViewport->GetWorld()!=W)return false;
+        auto* PC=W->GetFirstPlayerController();
+        auto* Camera=PC?Cast<ACameraActor>(PC->GetViewTarget()):nullptr;
+        if(!PC||!PC->GetPawn()||!Camera||!Camera->ActorHasTag(TEXT("PWGv3FixtureCamera"))||!Camera->GetCameraComponent())return false;
+        int32 Hidden=0,Blocks=0;
+        TArray<APawn*> ActualPawns;
+        for(TActorIterator<APawn> It(W);It;++It)if(IsValid(*It))ActualPawns.Add(*It);
+        for(TActorIterator<AActor> It(W);It;++It){
+            auto* Item=*It;
+            if(!IsValid(Item)||Item==&A||Item==Camera||Item->IsA<APawn>()||
+               ActualPawns.ContainsByPredicate([&](APawn* P){return Item->IsAttachedTo(P)||Item->IsOwnedBy(P);}))continue;
+            if(auto* Block=Cast<APWGv3FixtureBlock>(Item)){
+                Block->SetFixtureActive(false);
+                if(Block->IsFixtureActive())return false;
+                ++Blocks;
+            }else{
+                // Existing placed scene meshes/brushes only. Preserve volume,
+                // light, controller, gameplay service and actual pawn actors.
+                if(Item->IsA<AVolume>()||(!Item->IsA<AStaticMeshActor>()&&
+                    !Item->IsA<ABrush>()&&!Item->FindComponentByClass<UStaticMeshComponent>()))continue;
+                Item->SetActorHiddenInGame(true);Item->SetActorEnableCollision(false);
+                if(!Item->IsHidden()||Item->GetActorEnableCollision())return false;
+                ++Hidden;
+                UE_LOG(LogTemp,Display,TEXT("J2_SCENE_EXCLUDED actor=%s class=%s"),*Item->GetName(),*Item->GetClass()->GetName());
+            }
+        }
+        // Use the supported UE debug view for the isolated Attached test.
+        // Lit geometry is otherwise black in the terrain-only diagnostic.
+        // No dynamic lighting cost, no material or physics asset changes.
+        if(bJ3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))){
+            GEngine->GameViewport->SetViewMode(VMI_Unlit);
+            UE_LOG(LogTemp,Display,TEXT("J3H_VISUAL_UNLIT lighting=%d"),int32(GEngine->GameViewport->EngineShowFlags.Lighting));
+        }
+        // Fixed projection covers both 1280cm owners and the air witnesses.
+        // Disable scene post-processing only on this actual game viewport:
+        // the A3 unlit texture remains the sole terrain color source.
+        auto* C=Camera->GetCameraComponent();
+        Camera->SetActorLocationAndRotation(FVector(0,2000,440),FRotator(0,-90,0));
+        C->SetProjectionMode(ECameraProjectionMode::Orthographic);C->SetOrthoWidth(2680);
+        C->SetAspectRatio(16.f/9.f);C->bConstrainAspectRatio=false;
+        C->PostProcessBlendWeight=0.f;
+        auto& Flags=GEngine->GameViewport->EngineShowFlags;
+        Flags.SetPostProcessing(false);Flags.SetTonemapper(false);Flags.SetEyeAdaptation(false);
+        Flags.SetFog(false);Flags.SetAtmosphere(false);Flags.SetBloom(false);
+        PC->SetViewTarget(Camera);
+        UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
+        return true;
+    }
+    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
+    ~TPWGv3TerrainViewportProbe(){Unbind();} // game thread, before runtime/owner destruction
+    void Pump(Runtime& R){
+        if(!IsInGameThread())return;
+        Joint=&R;
+        if(bCaptured){Unbind();Pending.reset();bCaptured=false;NextAttempt=FPlatformTime::Seconds()+.35;}
+        if(GameplayPendingTx&&!FScreenshotRequest::IsScreenshotRequested()){Unbind();GameplayPendingTx=0;}
+        if(Pending||GameplayPendingTx||!R.healthy()||FPlatformTime::Seconds()<NextAttempt)return;
+        if(R.interactive()){
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3VisualProof")))return;
+            pwg::j1::BoundLease B;
+            if constexpr(requires(const Runtime& X){X.bundle();}){
+                if(auto Live=R.bundle())B=Live->bound;
+            }else B=R.committedBound();
+            if(!B)return;
+            const uint64_t Tx=B->id.content.nextTx;
+            if(Tx!=GameplayObservedTx){GameplayObservedTx=Tx;GameplaySince=FPlatformTime::Seconds();return;}
+            if(Tx==GameplayCapturedTx||FPlatformTime::Seconds()-GameplaySince<.6||FScreenshotRequest::IsScreenshotRequested())return;
+            APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+            if(!Context(PC,VC))return;
+            const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ChatGPT/J2Viewport"));
+            if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir))return;
+            Filename=Dir/FString::Printf(TEXT("J3H-gameplay-%s-%llu.png"),*Run,(unsigned long long)Tx);
+            if(IFileManager::Get().FileExists(*Filename)||IFileManager::Get().FileExists(*FPaths::ChangeExtension(Filename,TEXT("ppm"))))return;
+            GameplayPendingTx=Tx;Player=PC;Viewport=VC;
+            Handle=UGameViewportClient::OnScreenshotCaptured().AddRaw(this,&TPWGv3TerrainViewportProbe::Captured);
+            FScreenshotRequest::RequestScreenshot(Filename,false,false,false,FIntRect(),true);
+            return;
+        }
+        auto Target=R.viewportTarget();
+        if(!Target||GFrameCounter<=Target->submitted||FScreenshotRequest::IsScreenshotRequested()||Serial==UINT64_MAX)return;
+        APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+        if(!Context(PC,VC))return;
+        auto P=Project(*Target,*PC);if(!P)return;
+        const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ChatGPT/J2Viewport"));
+        if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir))return;
+        ++Serial;RequestedFrame=GFrameCounter;Projected=*P;Player=PC;Viewport=VC;
+        Filename=Dir/FString::Printf(TEXT("J2-%s-%llu-%llu.png"),*Run,(unsigned long long)Target->bound->id.content.nextTx,(unsigned long long)Serial);
+        if(IFileManager::Get().FileExists(*Filename))return;
+        Pending=*Target;
+        Handle=UGameViewportClient::OnScreenshotCaptured().AddRaw(this,&TPWGv3TerrainViewportProbe::Captured);
+        // No explicit render flush. Engine screenshot processing/readback can
+        // have a cost; isolate and measure separately from common physics.
+        FScreenshotRequest::RequestScreenshot(Filename,false,false,false,FIntRect(),true);
+    }
+};
+
+using FJ2ViewportProbe=TPWGv3TerrainViewportProbe<d32::terrain::JointRuntime>;
