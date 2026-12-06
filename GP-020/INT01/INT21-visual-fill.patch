@@ -1,0 +1,108 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h
+index f7ace2c..c25152c 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h
+@@ -12,6 +12,7 @@
+ #include "Camera/CameraActor.h"
+ #include "Camera/CameraComponent.h"
+ #include "Components/StaticMeshComponent.h"
++#include "Components/DirectionalLightComponent.h"
+ #include "GameFramework/Pawn.h"
+ #include "SandboxPanel/PWGv3FixtureBlock.h"
+ #include "GameFramework/PlayerController.h"
+@@ -31,6 +32,8 @@ class TPWGv3TerrainViewportProbe final {
+     Runtime* Joint=nullptr;
+     uint16_t Bottom,Thickness,Half;
+     uint64_t Serial=0,RequestedFrame=0;
++    uint64_t GameplayPendingTx=0,GameplayCapturedTx=0,GameplayObservedTx=0;
++    double GameplaySince=0;
+     FString Run=FGuid::NewGuid().ToString(EGuidFormats::Digits),Filename;
+     std::optional<Target> Pending;
+     Plan Projected;
+@@ -72,6 +75,23 @@ class TPWGv3TerrainViewportProbe final {
+         return FFileHelper::SaveArrayToFile(Bytes,*Path);
+     }
+     void Captured(int32 W,int32 H,const TArray<FColor>& Bitmap){
++        // Separate, opt-in post-cutover gameplay capture. This is a visual
++        // review artifact, not a substitute for any existing field/NP gate.
++        if(GameplayPendingTx){
++            if(bCaptured||!IsInGameThread()||
++               FPaths::ConvertRelativePathToFull(FScreenshotRequest::GetFilename())!=Filename)return;
++            bCaptured=true;
++            const auto Tx=GameplayPendingTx;GameplayPendingTx=0;
++            APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
++            FString File;
++            if(W>0&&H>0&&Bitmap.Num()==int64(W)*H&&Context(PC,VC)&&
++               PC==Player.Get()&&VC==Viewport.Get()&&Joint&&Joint->interactive()&&Archive(W,H,Bitmap,File)){
++                GameplayCapturedTx=Tx;
++                UE_LOG(LogTemp,Display,TEXT("J3H_GAMEPLAY_VIEWPORT tx=%llu w=%d h=%d file=%s"),
++                    (unsigned long long)Tx,W,H,*File);
++            }
++            return;
++        }
+         // Only our uniquely named request is eligible. A global delegate may
+         // also see unrelated captures; never associate them with our field.
+         if(!Pending||bCaptured||!IsInGameThread()||!Joint||
+@@ -141,6 +161,31 @@ public:
+                 UE_LOG(LogTemp,Display,TEXT("J2_SCENE_EXCLUDED actor=%s class=%s"),*Item->GetName(),*Item->GetClass()->GetName());
+             }
+         }
++        // Lit character and Pendulum meshes need illumination even when the
++        // diagnostic terrain uses an unlit material and postprocessing is off.
++        // A single transient, camera-facing fill affects only this isolated
++        // Attached sandbox; it has no collision, replication or solver role.
++        if(bJ3&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))){
++            static const FName FillTag(TEXT("PWGv3AttachedVisualFill"));
++            TArray<UDirectionalLightComponent*> Lights;A.GetComponents(Lights);
++            UDirectionalLightComponent* Fill=nullptr;
++            for(auto* L:Lights)if(IsValid(L)&&L->ComponentHasTag(FillTag)){Fill=L;break;}
++            if(!Fill){
++                Fill=NewObject<UDirectionalLightComponent>(&A,NAME_None,RF_Transient);
++                if(!Fill)return false;
++                Fill->ComponentTags.Add(FillTag);
++                Fill->SetMobility(EComponentMobility::Movable);
++                Fill->SetIntensity(10.f);
++                Fill->SetCastShadows(false);
++                Fill->SetAbsolute(true,true,true);
++                Fill->SetupAttachment(A.GetRootComponent());
++                Fill->SetWorldRotation(FRotator(-30,-90,0));
++                A.AddInstanceComponent(Fill);Fill->RegisterComponent();
++            }
++            if(!Fill->IsRegistered())return false;
++            Fill->SetVisibility(true);Fill->SetHiddenInGame(false);
++            UE_LOG(LogTemp,Display,TEXT("J3H_VISUAL_FILL intensity=10 direction=-30,-90 shadow=0"));
++        }
+         // Fixed projection covers both 1280cm owners and the air witnesses.
+         // Disable scene post-processing only on this actual game viewport:
+         // the A3 unlit texture remains the sole terrain color source.
+@@ -162,7 +207,29 @@ public:
+         if(!IsInGameThread())return;
+         Joint=&R;
+         if(bCaptured){Unbind();Pending.reset();bCaptured=false;NextAttempt=FPlatformTime::Seconds()+.35;}
+-        if(Pending||R.interactive()||!R.healthy()||FPlatformTime::Seconds()<NextAttempt)return;
++        if(Pending||GameplayPendingTx||!R.healthy()||FPlatformTime::Seconds()<NextAttempt)return;
++        if(R.interactive()){
++            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))||
++               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3VisualProof")))return;
++            pwg::j1::BoundLease B;
++            if constexpr(requires(const Runtime& X){X.bundle();}){
++                if(auto Live=R.bundle())B=Live->bound;
++            }else B=R.committedBound();
++            if(!B)return;
++            const uint64_t Tx=B->id.content.nextTx;
++            if(Tx!=GameplayObservedTx){GameplayObservedTx=Tx;GameplaySince=FPlatformTime::Seconds();return;}
++            if(Tx==GameplayCapturedTx||FPlatformTime::Seconds()-GameplaySince<.6||FScreenshotRequest::IsScreenshotRequested())return;
++            APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
++            if(!Context(PC,VC))return;
++            const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ChatGPT/J2Viewport"));
++            if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir))return;
++            Filename=Dir/FString::Printf(TEXT("J3H-gameplay-%s-%llu.png"),*Run,(unsigned long long)Tx);
++            if(IFileManager::Get().FileExists(*Filename)||IFileManager::Get().FileExists(*FPaths::ChangeExtension(Filename,TEXT("ppm"))))return;
++            GameplayPendingTx=Tx;Player=PC;Viewport=VC;
++            Handle=UGameViewportClient::OnScreenshotCaptured().AddRaw(this,&TPWGv3TerrainViewportProbe::Captured);
++            FScreenshotRequest::RequestScreenshot(Filename,false,false,false,FIntRect(),true);
++            return;
++        }
+         auto Target=R.viewportTarget();
+         if(!Target||GFrameCounter<=Target->submitted||FScreenshotRequest::IsScreenshotRequested()||Serial==UINT64_MAX)return;
+         APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
