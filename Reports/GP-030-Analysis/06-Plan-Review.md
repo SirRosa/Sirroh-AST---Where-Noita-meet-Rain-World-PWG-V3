@@ -18,3 +18,7 @@ No existing plan/decision edited. Authority user > ASTRA > TheGreaterPlan > deta
 0 baseline/manifest, preserve current deployed INT25 and archive. 1 field/lifecycle/native renderer/geometry ownership contract, reconcile hardcoded fixture constraints. 2 native resolver seam, visual representative scene, coherent multi-chunk lifecycle. 3 minimal durable gate & current MP stress measurements after changed-risk integration. 4 final requirement-by-requirement evidence table. Independent B/C/visual/perf preparation possible in disjoint paths. Maintain ordinary MP-first and no gratuitous reruns.
 ## Scope boundary
 GP040 full AST actions, profile/graph/legacy POI migration remain later; GP030 minimal seam/actual representative action per Foundation only. GP050 full destruction permissions, broader protocol, late join/auth, crash durability product and persistent mutation system remain later; GP030 minimal shared seam only. GP060 organic macro generator not required. No new product SLA or arbitrary numeric completion threshold.
+
+## Aktualizacja końcowa — 2026-12-06 (po Tester04)
+
+**Delta:** zachować TheGreaterPlan GP030→040, 030+040→050 i osobną autoryzację GP050. Działający seam po GP020 dowodzi wykonalności równoległego rozwoju przy przypiętych kontraktach; nie wymaga zakazu równoległości. D-02 (rozmiar komórki/chunka/tolerancja) i wspólna tożsamość lease/feature/cutover są współdzielone; D-03 rzeczywiste zdolności AST zależą od GP040. Późniejsze zadania nie są dodatkowymi warunkami zamknięcia GP030. Zakres w 12.

@@ -26,3 +26,7 @@ Current FJ1Backend buildHidden rejects side !=128 or render.size !=2; two compon
 - Authority request identity+range+epoch/revision/nonce; one writer; host attached anchor-loss fixture explicit opt-in, not arbitrary remote destruction. Acknowledge only exact install; stale/duplicate/lost/gap/resync bounded; history must not replay old step against latest geometry.
 - Async jobs full stamps & limits, no publish stale epoch, no actor per cell, no GT waiting on worker/disk, no source changes without user ownership.
 - F5 durable head requires independent trust source; coherent field/physics/render activation and journal ordering; no ack lost silently and no duplicated matter. Full loot/DetachedBody beyond minimal proof.
+
+## Aktualizacja końcowa — 2026-12-06 (po Tester04)
+
+**Delta:** rzeczywisty ordinary J3 MP potwierdza wspólną publikację pola/renderu/kolizji po removal, zgodny digest i alignment obu ról. Stary lease/feature/native key wycofany. GP040 FieldTraversalView używa Snapshot/ConsumerA1; cztery zależności Field.h, Contour.h, Publication.h, ConsumerA1.h na historycznym pinie fa3f40ec są blob-identyczne z main 4423ee94. Zachować te granice, nie budować nowego właściciela świata/solver/transport. Pełny gameplay gate, profile i action hook wymagają integracji GP040, nie wymiany pola.

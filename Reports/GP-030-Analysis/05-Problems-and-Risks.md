@@ -18,3 +18,7 @@ P0 = blocker to coherent baseline/essential gate; P1 = essential GP030 work; P2 
 | R30-11 | P2 | Material schema/UUID/region identity and dirty microtiles/palette details not fully audited. Field uniform whole chunk optimization != full sparse tiles. | Record concrete gaps and choose minimal contract preserving future world/physics; no premature production format freeze. |
 ## Do not reopen
 Original Pendulum calibration; late join producer/auth (GP050); INT26 repeated-contact perf exact evidence; CP112/114 unchanged offline matrices; broad regression without changed-risk. Do not interpret INT25 TX2 as arbitrary destruction, or a test image as full GPU/production style. Evidence limitations in 09.
+
+## Aktualizacja końcowa — 2026-12-06 (po Tester04)
+
+**Delta ryzyka:** brak ordinary MP i brak źródeł main jako ryzyka bazowe ZAMKNIĘTE przez b58e7d97 i porównanie 124/124. Nie ma udowodnionej regresji rdzenia. Pozostaje ograniczony profil 128/2, brak pełnego F6 pomiaru, native durable receipt/restart, traversal consumer. Tester04 odnotował brak zależności animacji PSD_SM_LocoTransitions, nieblokujący terrain MP; nie ma dowodu defektu GP030 ani sprawności całej animacji. Nie naprawiać hipotetycznie. CP127 dowód canonical bytes nadal niepełny, ale nie blokuje startu projektowania/implementacji GP030. GP050 trusted producer jest odrębnym realnym blokerem późniejszego native late join.

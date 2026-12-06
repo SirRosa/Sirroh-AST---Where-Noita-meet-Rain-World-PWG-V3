@@ -17,3 +17,7 @@ AGENTS §40, TheGreaterPlan GP020/050: Pendulum-H selected, original Pendulum ab
 4. Save/reset evidence is GP020 isolated writer and epoch reset, not durable Material Field journal or GP050 crash/rejoin. Preserve protected save denial and client writer refusal.
 5. Native resolver CP114 generated from old R07 and accepted offline only. Current three files have different Git blob hashes (see 04,09); native code has descriptor matching and Interactive gate but not public Support wrapper in inspected source. Port semantics, not old file overwrite.
 6. GP020 evidence records prior exact binaries; reuse only unchanged-risk conclusions per A012. Current INT25 actual attached MP/endurance stronger than stale plan, but no broad retest now; future targeted changed-risk regression after implementation.
+
+## Aktualizacja końcowa — 2026-12-06 (po Tester04)
+
+**Nowe rozstrzygnięcie:** aktualny INT25 f7c1220d, identyczne DLL i 124 wejścia, bez overlay, wykonał zarówno A3 SP (9ed95792), jak i ordinary J3 MP (b58e7d97). Wcześniejszy MP NOT_RUN wynikał z polityki uruchomienia kontrolera i został zastąpiony rzeczywistą próbą. Nie wykazano regresji działającej granicy J1/J2/J3 wskutek GP020. Oddzielny brak natywnego klientowego resolvera pełnego FeatureKey/descriptor nie jest dowodem regresji; CP114 był tylko offline. Nie wznawiać GP020.
