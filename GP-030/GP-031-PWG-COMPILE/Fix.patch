@@ -1,0 +1,88 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3NativeJoinOwner32.h
+@@ -260,9 +260,10 @@
+         auto bundle=runtime_.bundle();if(!bundle)return false;
+         std::optional<JoinTransfer> candidate;
+         if(!binding_->offerPrepared(*p,std::move(canonical),serial,[&](const wire::Packet& receipt){
+-            candidate=JoinTransfer::prepare(bundle->bound,receipt,*projection,serial);return bool(candidate);
++            auto prepared=JoinTransfer::prepare(bundle->bound,receipt,*projection,serial);if(!prepared){candidate.reset();return false;} candidate.emplace(std::move(*prepared));return true;
+         },now))return false;
+-        transfer_=std::move(candidate);return true;
++        if(!candidate)return false;
++        transfer_.emplace(std::move(*candidate));return true;
+     }
+     bool retry(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+             topology::Registry canonical,uint64_t refused,uint64_t next,Clock::time_point now=Clock::now()){
+@@ -271,9 +272,10 @@
+         auto bundle=runtime_.bundle();if(!bundle)return false;
+         std::optional<JoinTransfer> candidate;
+         if(!binding_->retryPrepared(*p,std::move(canonical),refused,next,[&](const wire::Packet& receipt){
+-            candidate=JoinTransfer::prepare(bundle->bound,receipt,*projection,next);return bool(candidate);
++            auto prepared=JoinTransfer::prepare(bundle->bound,receipt,*projection,next);if(!prepared){candidate.reset();return false;} candidate.emplace(std::move(*prepared));return true;
+         },now))return false;
+-        transfer_=std::move(candidate);return true;
++        if(!candidate)return false;
++        transfer_.emplace(std::move(*candidate));return true;
+     }
+     template<class Emit> JoinPartSend sendNext(const PeerConnection& id,const Objects& actual,const Objects& actualHost,
+                                                Emit&& emit,Clock::time_point now=Clock::now()){
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -1468,8 +1468,9 @@
+         auto Current=PWGv3J3UE::EncodePreparedContract(V);
+         auto Offered=PWGv3J3UE::EncodePreparedContract(*D.OfferedContract);
+         if(!Current||!Offered||*Current!=*Offered)return false;
+-        D.Transfer=PreparedFieldSender::start(V.Field,*Field,D.Pin.deadline);
+-        return bool(D.Transfer);
++        auto Transfer=PreparedFieldSender::start(V.Field,*Field,D.Pin.deadline);
++        if(!Transfer)return false;
++        D.Transfer.emplace(std::move(*Transfer));return true;
+     }
+     bool AckPreparedContract(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,uint64_t Serial){
+         if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->OfferedContract||
+@@ -3908,7 +3909,7 @@
+         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
+         if(P.Generation!=M.Generation||P.Capsule!=M.Capsule)return false;
+         C::PartHeader H{{uint64_t(P.World),uint64_t(P.FieldEpoch),uint64_t(P.DomainEpoch),uint64_t(P.Recipient),
+-            uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},uint32_t(P.Total),P.Index,P.Count,{},P.TransportProfile()};
++            uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},uint32_t(P.Total),P.Index,P.Count,{},C::transport::Profile::Legacy}; // PREPARED v1 uses fixed legacy framing.
+         std::copy_n(P.Digest.GetData(),32,H.digest.begin());
+         const auto S=Replica->ReceivePreparedField(H,uint64_t(P.Capsule),uint64_t(P.Revision),
+             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3JoinTransfer32.h
+@@ -234,8 +234,7 @@
+     // reentrant owner calls. Failed emission consumes no credit.
+     template<class Emit> JoinPartSend sendNext(Emit&& emit,Clock::time_point now){
+         if(!sendingAllowed(now))return JoinPartSend::Rejected;
+-        auto staged=window_;
+-        auto index=staged.next();if(!index)return JoinPartSend::Waiting;
++        auto index=window_.peek();if(!index)return JoinPartSend::Waiting;
+         const PartHeader h{id_,uint32_t(payload_.size()),*index,count_,digest_};
+         auto part=std::span<const uint8_t>(payload_).subspan(size_t(*index)*PartMax,
+                 std::min(PartMax,payload_.size()-size_t(*index)*PartMax));
+@@ -245,7 +244,7 @@
+         try{if(!partValid(h,part.size())||!emit(h,part,receipt))return JoinPartSend::Rejected;}
+         catch(...){return JoinPartSend::Rejected;}
+         if(!firstSent_)firstSent_=now;
+-        window_=staged;return JoinPartSend::Sent;
++        window_.next();return JoinPartSend::Sent;
+     }
+     AckProgress ack(uint64_t serial,uint16_t index,Clock::time_point now)noexcept{
+         if(serial!=id_.serial||!firstSent_||!sendingAllowed(now))return AckProgress::Invalid;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PreparedField32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3PreparedField32.h
+@@ -42,11 +42,11 @@
+     template<class Emit> bool pump(Emit&& emit,Clock::time_point now=Clock::now()){
+         if(expired(now))return false;
+         for(uint16_t n=0;n<FieldWindow;++n){
+-            auto next=window_;auto i=next.next();if(!i)return true;
++            auto i=window_.peek();if(!i)return true;
+             PartHeader h{pin_.id,uint32_t(bytes_.size()),*i,count_,digest_};
+             auto part=std::span<const uint8_t>(bytes_).subspan(size_t(*i)*PartMax,std::min(PartMax,bytes_.size()-size_t(*i)*PartMax));
+             if(!partValid(h,part.size())||!emit(h,part))return false;
+-            window_=next;
++            window_.next(); // Commit pacing credit only after synchronous emission succeeds.
+         }
+         return true;
+     }
