@@ -1,0 +1,94 @@
+{
+  "status": "CLIENT_OWN_RIG_MP_PASS_SCOPED",
+  "stage": "GP-026-INT-2 / INT18",
+  "baseline": "bb4c80c361c5bfa83c0bf0c3edf83f7a9b5df6d1",
+  "candidate": "be2f896a4575ba80efb81be7c2f397b56a1a0052",
+  "run": "20261206-INT18-CLIENT-RIG-233ddad4",
+  "codeChangedThisRun": false,
+  "buildExit": 0,
+  "pwgSHA256": "37594bc8643e5f73abc6d197bebb182bf184ca5763478a5e81258b168038b401",
+  "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+  "profile": {
+    "map": "L_PWGv3_Sandbox",
+    "gameMode": "PWGv3SandboxGameMode",
+    "pawn": "BP_SirrohCharacter_C",
+    "prewarm": "344/344, missing=0, 3536.679ms",
+    "preF9": {
+      "hostX": -1322.905739134249,
+      "clientX": -915.3632142249994
+    },
+    "settled": {
+      "hostX": -1193.705322265625,
+      "clientX": -813.748498281076,
+      "clientZ": 23.788621759839675,
+      "objects": [
+        [
+          13,
+          -680,
+          99.99658203125
+        ],
+        [
+          14,
+          -429.9999694824219,
+          151.99647521972656
+        ],
+        [
+          15,
+          -1554.9998779296875,
+          99.99658203125
+        ],
+        [
+          16,
+          -1268.703125,
+          44.99311447143555
+        ]
+      ]
+    },
+    "method": "Move both real native pawns before server F9, settle the client-owned rig and dynamic obstacle; send SPACE to client's actual window. No collision-policy or authority change in INT18. INT17 recovery failure was sensitive to geometry; exact rejecting shape in failed run was not identified."
+  },
+  "proof": {
+    "entry": "GP020_RIG_SP66_ENTRY committed=1 restored=0 fatal=0 bodies=23 joints=22 gap=DESIGNED_RIG_ACTIVE index=-1 prior_confirmed=2 confirmed=2 app=2 chaos_roster_frame=11793 mass=79.999999 admission=1",
+    "owner": "GP020_RIG_INT17_OWNER player=257 generation=2 local=0 peer=256",
+    "clientRx": "GP020_RIG_MP78_RX app=99 rev=64 player=257 generation=2 role=2 bones=23 max_error_cm=0.000000 collision=0",
+    "recovery": "GP020_RIG_SP72_RECOVER app=226 native=8621 committed=1 restored=0 fatal=0 gap=DESIGNED_CAPSULE_RECOVERED mass=79.999999 angular=0.879435 momentum_x=0.422569 momentum_z=-4.404997",
+    "release": "GP020_RIG_MP78_RX_RELEASE app=227 rev=110 player=257",
+    "postRecoveryMovement": {
+      "clientBeforeX": -815.6702270507812,
+      "clientAfterX": -767.5701293945312,
+      "authorityBeforeX": -815.6702270507812,
+      "authorityAfterX": -767.5701293945312,
+      "deltaCm": 48.10009765625,
+      "authorityCommitCount": 121,
+      "firstNativeFrame": 8675,
+      "lastNativeFrame": 8795,
+      "firstAuthoritySeedFrame": 281,
+      "lastAuthoritySeedFrame": 401,
+      "clientStandingHalfCm": 86
+    },
+    "hostExit": 0,
+    "clientExit": 0,
+    "faults": [],
+    "slotReleased": true,
+    "visual": "No independent operator screenshot; runtime telemetry and real window input."
+  },
+  "artifacts": {
+    "root": "D:/PWGT/INT01/20261206-INT18-CLIENT-RIG-233ddad4",
+    "resultSHA256": "798b2a07f3b3f54c1b88c005fc682febc1b5853ccbe251a0cd6ce29fb215b2ef",
+    "runner": "D:/PWGT/INT01/run-int18-client-rig.py",
+    "runnerSHA256": "a372a92bcd400fc9d50aad99ed5ea25b1da53483869c110c51e537786843812f",
+    "hostLogSHA256": "55158526392124d79bea46e30cd60d9676d86a8ab4506efc372f8c1dd643c59e",
+    "clientLogSHA256": "f491fda534b77056615182e1c930f903d31d39efe3b481f87f2d937c67e0edae",
+    "compiledCandidate": "D:/PWGT/INT01/INT17-ClientRigCandidate/compiled"
+  },
+  "rollback": {
+    "status": "PASS",
+    "verifiedInputs": 124,
+    "preimages": 8,
+    "restoredPWG": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+    "restoredGame": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+    "protectedSaveWrites": false,
+    "projectD_PWGModified": false
+  },
+  "scope": "Client-owned RIG entry/recovery/movement criterion passed in real two-member opt-in pilot. Not a general concurrent multi-RIG or unqualified GP020 acceptance. Prior host clearance/other feature evidence stays scoped to INT16. Late join fail-closed remains open.",
+  "next": "Integrate/pin the proven INT17 delta as common candidate; close the client-specific RIG criterion, retain earlier proofs with their exact scope, document outstanding late-join limitation. Do not repeat this recovery test without changed dependency."
+}
