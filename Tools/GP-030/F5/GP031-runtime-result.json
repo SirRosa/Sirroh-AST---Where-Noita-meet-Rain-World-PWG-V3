@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "exe_sha256": "9a606aa80b0439ec0530865bb73dbffcb7b21a2ed1141a147b80b90975a535db",
+  "logs": {
+    "base.log": "d9f7d82dc5bdfa2dc72e49189328e1ac9e4315ccef3a4cf51b055370491ec527",
+    "crash-after-recovery.log": "df1a9e3c7d6571fb010acffe756c871c0892f051e7aea3353bbf53cc51dfcb37",
+    "crash-after.log": "d4c6c8b0bd44b79453515e0cd3d72151a9ef9f3f09bf0263716e6b439cb90434",
+    "crash-recovery.log": "df1a9e3c7d6571fb010acffe756c871c0892f051e7aea3353bbf53cc51dfcb37",
+    "crash.log": "d4c6c8b0bd44b79453515e0cd3d72151a9ef9f3f09bf0263716e6b439cb90434"
+  }
+}
