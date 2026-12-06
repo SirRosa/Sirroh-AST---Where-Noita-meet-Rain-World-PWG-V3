@@ -1,0 +1,4 @@
+# GP-031-PWG-COMPILE-R01 — terminal result
+Status: NATIVE_COMPILE_PASS_SCOPED / READY_FOR_INTEGRATED_BUILD / OWN_SLOT_RELEASED.
+Verified final report: 8374fc41d6fe48926a3111c6f082f33a47b2caa6 on work/gp-031-pwg-compile. D:/PWG postimages pinned by manifest. Backup c8ac182d52a2bbe56b01ed20035713f32c9fd5b7.
+Actual MSVC 14.44.35207: PWGv3DynamicPlayground.cpp exit 0 (18:46:59), J3D8ComposedCompileProbe.cpp exit 0 (18:47:33); both isolated .obj outputs and logs hashed, no C2280/C2039. Native source repairs verified, no DLL link or runtime claim. Additional portable regression not launched because new UBT dotnet PID 18932 appeared; no competing compiler. PWG compiler agent has no active process. NeoStack/Tester04 to coordinate single incremental integrated build after both repair tracks ready. Dyrygent GP-031: all 3 assigned defects fixed and scoped native compile passed; full build remains pending.
