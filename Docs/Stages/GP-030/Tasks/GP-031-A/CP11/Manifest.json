@@ -1,0 +1,28 @@
+{
+  "parent": "b98e3224bf514aee41df24413ff90e20d4084b64",
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+      "before_blob": "5a252988135370524bc83d7f3ee37222f3850352",
+      "before_sha256": "16cefa7828e21d664907188c518591f269966a8cc68cfc72ec777e005eeba021",
+      "after_blob": "9bc005b61c3d122cee79a9ad5863f1376cf363b6",
+      "after_sha256": "3682fdbad6d5f8b48da5e0fb12c85fd1e408bc3f153bd78775f4ee8130ccd730"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/ViewportReadback32.h",
+      "before_blob": null,
+      "before_sha256": null,
+      "after_blob": "27f51d0dac5c72fc1846cf7fbceabd8ecd1ea3d9",
+      "after_sha256": "9575accd4bedda8f3ec5e946af95698d3814cff03eff5e2759ddeabbc70c7c4f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/ViewportReadbackUE.h",
+      "before_blob": null,
+      "before_sha256": null,
+      "after_blob": "cdd877b079dbe85ac0fd91c45a581efc968c46b6",
+      "after_sha256": "627402320c8722842778823524e0c860b8ddc283586738740739d603e2116b65"
+    }
+  ],
+  "checks": 1080,
+  "tester": "62eec09364eab6058d77e6ac631108e83c9b8e0d"
+}

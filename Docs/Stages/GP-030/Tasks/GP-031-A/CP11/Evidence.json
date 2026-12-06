@@ -1,0 +1,203 @@
+{
+  "actual_logs": {
+    "cp10_host": {
+      "sha256": "8b60d2489b2a442e0610ac1f7dbfeec23c39befb1be94ff340c339c1f2ad8ca5",
+      "events": [
+        {
+          "line": 2603,
+          "event": "[2026.12.06-21.50.15:664][185]LogTemp: Display: GP031_F6_UPLOAD_READY tx=1 fence_ms=2.738498"
+        },
+        {
+          "line": 2627,
+          "event": "[2026.12.06-21.50.16:278][187]LogTemp: Display: J2_VIEWPORT_OBSERVED result=0 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=9186 requested=9187 captured=9187 serial=1 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T05-CP10-SCALED-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-9881EF784DBD4F74399400B65FBE7AA0-1-1.ppm"
+        },
+        {
+          "line": 2928,
+          "event": "[2026.12.06-21.50.16:717][208]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=9186 requested=9208 captured=9208 serial=2 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T05-CP10-SCALED-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-9881EF784DBD4F74399400B65FBE7AA0-1-2.ppm"
+        }
+      ]
+    },
+    "cp10_client": {
+      "sha256": "82e0e32e3bcf342990a73c060f6d7a0c55f8900f8d53de4557d24635e30dd0e2",
+      "events": [
+        {
+          "line": 2507,
+          "event": "[2026.12.06-21.50.12:097][209]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5857. ToFrame: 5860"
+        },
+        {
+          "line": 2511,
+          "event": "[2026.12.06-21.50.12:146][210]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5861. ToFrame: 5863"
+        },
+        {
+          "line": 2512,
+          "event": "[2026.12.06-21.50.12:259][216]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5866. ToFrame: 5867"
+        },
+        {
+          "line": 2513,
+          "event": "[2026.12.06-21.50.12:343][221]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5871. ToFrame: 5872"
+        },
+        {
+          "line": 2590,
+          "event": "[2026.12.06-21.50.16:421][468]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5977. ToFrame: 5978"
+        },
+        {
+          "line": 3348,
+          "event": "[2026.12.06-21.50.19:874][628]LogTemp: Display: GP031_SCALED_FIELD_UNPACK tx=1 snapshot=1 raw=2099220 wire=1043 version=2"
+        },
+        {
+          "line": 3375,
+          "event": "[2026.12.06-21.50.20:023][632]LogTemp: Display: J3_CUTOVER_STAGED serial=1 tx=1 np_tx=1 decode_to_stage_ms=0.000 stage_ms=49.066"
+        },
+        {
+          "line": 3376,
+          "event": "[2026.12.06-21.50.20:023][632]LogTemp: Display: GP031_F6_UPLOAD_READY tx=1 fence_ms=1.829602"
+        },
+        {
+          "line": 3393,
+          "event": "[2026.12.06-21.50.20:068][634]LogPWGv3Physics2D: Display: J3_NP_DESERIALIZED epoch=1 frame=254 geometry=1 own=2 bytes=868"
+        },
+        {
+          "line": 3397,
+          "event": "[2026.12.06-21.50.20:639][634]LogTemp: Display: J2_VIEWPORT_OBSERVED result=0 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=5633 requested=5634 captured=5634 serial=1 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T05-CP10-SCALED-256-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-0185362948255FB388E075BB6FA178D9-1-1.ppm"
+        },
+        {
+          "line": 3415,
+          "event": "[2026.12.06-21.50.20:643][635]LogPWGv3Physics2D: Display: J3_NP_DESERIALIZED epoch=1 frame=255 geometry=1 own=1 bytes=868"
+        },
+        {
+          "line": 3479,
+          "event": "[2026.12.06-21.50.20:649][635]LogPWGv3Physics2D: Display: J3_NP_DESERIALIZED epoch=1 frame=289 geometry=1 own=2 bytes=868"
+        },
+        {
+          "line": 3487,
+          "event": "[2026.12.06-21.50.20:697][635]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+        }
+      ]
+    },
+    "cp09_128_client": {
+      "sha256": "5af58dcb48d261fe0724a65d396a53eb6eb06cde3c288f0c1f59c48a2982542e",
+      "events": [
+        {
+          "line": 2493,
+          "event": "[2026.12.06-21.10.43:032][191]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4968. ToFrame: 4974"
+        },
+        {
+          "line": 7741,
+          "event": "[2026.12.06-21.11.09:041][745]LogTemp: Display: J3_CUTOVER_STAGED serial=1 tx=1 np_tx=1 decode_to_stage_ms=0.000 stage_ms=15.033"
+        },
+        {
+          "line": 7742,
+          "event": "[2026.12.06-21.11.09:041][745]LogTemp: Display: GP031_F6_UPLOAD_READY tx=1 fence_ms=0.930499"
+        },
+        {
+          "line": 7754,
+          "event": "[2026.12.06-21.11.09:608][747]LogTemp: Display: J2_VIEWPORT_OBSERVED result=0 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=1746 requested=1747 captured=1747 serial=1 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T05-CP09-SCALED-128-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-FC66D08D422C1CCF96E70CA17E2EB4BF-1-1.ppm"
+        },
+        {
+          "line": 7946,
+          "event": "[2026.12.06-21.11.10:017][763]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=1746 requested=1763 captured=1763 serial=2 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T05-CP09-SCALED-128-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-FC66D08D422C1CCF96E70CA17E2EB4BF-1-2.ppm"
+        },
+        {
+          "line": 7971,
+          "event": "[2026.12.06-21.11.10:036][764]LogTemp: Display: J3_CUTOVER_PRESENTED serial=1 tx=1 prepared_frame=27 np_tx=1 stage_to_display_ms=994.856"
+        },
+        {
+          "line": 16368,
+          "event": "[2026.12.06-21.11.45:200][114]LogTemp: Display: J3_CUTOVER_STAGED serial=2 tx=2 np_tx=2 decode_to_stage_ms=0.000 stage_ms=10.151"
+        },
+        {
+          "line": 16369,
+          "event": "[2026.12.06-21.11.45:200][114]LogTemp: Display: GP031_F6_UPLOAD_READY tx=2 fence_ms=0.748899"
+        },
+        {
+          "line": 16379,
+          "event": "[2026.12.06-21.11.45:253][116]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=3387 submitted=4115 requested=4116 captured=4116 serial=3 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261206-T05-CP09-SCALED-128-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-FC66D08D422C1CCF96E70CA17E2EB4BF-2-3.ppm"
+        },
+        {
+          "line": 16401,
+          "event": "[2026.12.06-21.11.45:264][117]LogTemp: Display: J3_CUTOVER_PRESENTED serial=2 tx=2 prepared_frame=3388 np_tx=2 stage_to_display_ms=63.506"
+        }
+      ]
+    }
+  },
+  "engine_sources": {
+    "UnrealClient.cpp": {
+      "sha256": "f5ca882721c6be8cee8671b80b07a9b1db3fb46d5705021e9d6b1b5353666bcb",
+      "lines": {
+        "UGameViewportClient::OnViewportRendered().Broadcast(this);": [
+          1870
+        ],
+        "ViewportClientRef.ProcessScreenShots(this);": [
+          1872
+        ],
+        "RenderTarget_RT->GetShaderResourceTexture()": [
+          74,
+          119,
+          142
+        ],
+        "FlushRenderingCommands();": [
+          76,
+          124,
+          147,
+          1714,
+          1731,
+          2013
+        ]
+      }
+    },
+    "SceneViewport.cpp": {
+      "sha256": "a4ed0de6c9fa3d43e7801f57997c9fd60543f1231e61d593bb690c4c4b8e2efd",
+      "lines": {
+        "FSceneViewport::~FSceneViewport()": [
+          99
+        ],
+        "FSceneViewport::EnqueueEndRenderFrame": [
+          2304
+        ]
+      }
+    },
+    "RHIGPUReadback.h": {
+      "sha256": "5e51de2901b8de6cab64c5bea103dd319a859de52310c02419d5adbd86c50439",
+      "lines": {
+        "class FRHIGPUTextureReadback": [
+          151
+        ],
+        "Lock(int32& OutRowPitchInPixels": [
+          160
+        ]
+      }
+    },
+    "RHISurfaceDataConversion.h": {
+      "sha256": "5d9130670bbcde1f912ce64529656e95e48f91f18c6fc4141e5a7412ef6b3918",
+      "lines": {
+        "ConvertRawR10G10B10A2DataToFColor": [
+          126,
+          940,
+          1020
+        ],
+        "ConvertRawB8G8R8A8DataToFColor": [
+          80,
+          935,
+          1017
+        ]
+      }
+    },
+    "NetworkPredictionService_Interpolate.inl": {
+      "sha256": "b94f8d2c4f74891b8f3947acd856b6704868d04dda8ffbf075edce95530fa3c9",
+      "lines": {
+        "npEnsure(ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity());": [
+          131
+        ]
+      }
+    },
+    "NetworkPredictionInstanceData.h": {
+      "sha256": "214fed06e40ec4c59792175ff51559593f25d6e49c78b25d509d9f09b2ff11fc",
+      "lines": {
+        "Buffer(64)": [
+          85
+        ]
+      }
+    }
+  },
+  "interpretation": "CP10 first client all-black viewport captured 21:50:20.639, prior NP frame254 21:50:20.068, next received289 21:50:20.649 then native interpolation ensure 21:50:20.697. Host first blank then second PASS. CP09 128 first blank then second PASS. Source proves synchronous ReadPixels flush and 64-frame NP ring; actual ToFrame not logged, causality remains a changed-risk hypothesis."
+}
