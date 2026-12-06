@@ -1,0 +1,40 @@
+{
+  "base": "1cd8e439066b345446a549ddb107aa2b1ac4c1f4",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "before_sha256": "6f9c92fb79ef3479cb2d854a3df797406b54bab48bfd6b340687e26d1e72a97b",
+      "after_sha256": "9f508fb3d49e6ab2d062865afb77dfadfc3539580ea536134578e95c0fb2527e"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h",
+      "before_sha256": "3bdeaf997fcea396f7b8996f295e52bf8bf80beeb21ea5bce73a7af42813b7f9",
+      "after_sha256": "304e8c9aae1accffc3157761d7f22ddd1a86b2f7ec069897da333f7148897bc4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h",
+      "before_sha256": "30bda69e7122472be96c4c55904e7e47c6aeeecc09815d64cf1642f8cb0ced47",
+      "after_sha256": "cd4bb76c233aa4953cfdc0d803f74ff3e04790630744bab68fdd6a9dfc1df436"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "before_sha256": "e11b6a5dda496c4b5fc6ac08dfff1d210835e3d7b8b75958d1bff3fa117f67a8",
+      "after_sha256": "2db87f84089479f19211a8308dbd04d22abc7bcb70ed1d7eff531fd9236a3e3a"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "before_sha256": "4821060cb28cd15d8ea248eae609e9388f04bbb40e84253abb3c020349a08104",
+      "after_sha256": "b1e976910334c5aa5b72af13bbc73f4e5e10b0e0a727b2ba362da3f6147ff5b7"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+      "before_sha256": "ffd29ff24c22a8102d33b7e4fb02f1c281bd3cd43d5484ccb3f9c7c7deab9cda",
+      "after_sha256": "1d8a85c7cb9907c1c472067992c68bfa8410f874ddf1c764b09f34356d45b5a9"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5AsyncCommitGate.h",
+      "before_sha256": null,
+      "after_sha256": "0b31ff5e95b64d219d00b4134c4b208b1b62864c636d52cb09432b46b0d93d68"
+    }
+  ]
+}
