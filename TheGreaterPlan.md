@@ -113,6 +113,8 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 **Bramka:** otwarcie mapy i Play, postać reaguje, host i klient poruszają się, dowody wejść/stanów; produkcyjne zapisy nienaruszone, v2 smoke test, czas uruchomienia i iteracji zmierzony. **Rollback:** wyłączyć/odłączyć Sandbox i przywrócić wyłącznie zmienione pliki.
 
 ### GP-020 — Fizyka i ruch 2D: decyzja technologiczna
+
+**Decyzja Pawła 2026-12-06:** wybrano Pendulum-H jako jedyny docelowy wariant PWG v3; poprzedni Pendulum porzucono (zachować archiwum i oryginalne AST/v2). Late Join przeniesiono do GP-050, zachowując odmowę niezweryfikowanego dołączenia i zwykły MP w GP-020. Pozostałe kryteria bez rozszerzeń. Szczegóły: [AGENTS.md §40](AGENTS.md).
 **Cel:** usunąć największe ryzyko przed inwestowaniem w generator.
 1. Opisać kontrakt ciała, obrysu, sweeps/raycast, kontaktu, tarcia, skoku, grawitacji, ruchu i replikacji w X/Z. Ustalić konwersję cm/jednostek, czas kroku, lokalny origin, transform animacji.
 2. Na tej samej scenie porównać kandydatów 2D: własny prosty kinematyczny backend i dojrzały solver 2D po audycie; osobno sprawdzić możliwość adaptera Mover i AST. Gdy pełna adaptacja wymaga więcej pracy, odizolować wąskie interfejsy, nie zmieniać v2 i nie wybierać po samym wyglądzie dema.
@@ -138,6 +140,8 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 **Bramka:** rzeczywista postać wykonuje akcje, brak rosnącej liczby Actorów wraz z rozdzielczością terenu/krawędziami, klient i serwer uzgadniają cel, pomiary i regressions PASS. **Nie przechodzi**, jeżeli jedynie wygenerowano punkty chwytu bez wykonania animacji i ruchu.
 
 ### GP-050 — Destrukcja i minimalny kompletny protokół sieci
+
+**Przeniesione z GP-020 decyzją Pawła 2026-12-06:** dokończyć Late Join na podstawie zachowanego [handoff H4 CP37](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/commit/2292fb43a203ce646d7a81a8d3770b4b2e6409c7). Brakuje rzeczywistego zaufanego producenta dowodu przed Login, integracji pojedynczej rezerwacji z possession i testów dołączenia/odmowy w działającej sesji. Zachować dotychczasowe źródła oraz fail-closed do rzeczywistego odbioru. Nie rozpoczynać GP-050 przed osobną autoryzacją.
 **Cel:** pierwszy prawdziwy destrukcyjny teren z synchronizacją, nie efekt kosmetyczny.
 1. Autorytatywna intencja narzędzia, walidacja odległości, progresji i warunków, deterministyczny kształt mutacji, transakcja przez granice chunków. Narzędzie testowe tylko w Sandbox, docelowe odblokowanie progresji później.
 2. Dirty tiles i lokalne kontury/kolizje/traversal. Rewalidacja uchwytu w trakcie akcji i bezpieczne spadanie, gdy podpora znika. Tworzenie nowych chwytów po destrukcji. Wersja renderingu i fizyki nie może prowadzić do trwałego niewidzialnego muru.
