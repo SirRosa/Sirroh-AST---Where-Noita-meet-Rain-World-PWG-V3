@@ -1,0 +1,53 @@
+{
+  "status": "PORTABLE_TRANSACTION_PASS_NOT_NATIVE_UE",
+  "sourceBaseline": "08fe197d32e1c0933ae9a2745d681a0f818e1d79",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h": {
+      "pre": "ea0a2ce60d28306a0a3dab7a1fa3e520d8930ec6c3416e5b0d2cdc9549d715e3",
+      "post": "c3ec78a29d05e8ae28ada2f705804d33425807e6be4798e9658b4de45e4574aa"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h": {
+      "pre": "a542743f1cb3db9de166fb6b9e4bc048bb2291c609b815b9644d1094349aa829",
+      "post": "9fb19ba4ea8efa07c44f7fb05353689d768bbff6db987167c7ee7d38cd198b44"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h": {
+      "pre": "bea7706e27b3f58a51ae45fb1e9e7b325872c0632c80d6bdf675310023384b8b",
+      "post": "5e80e96ffc011501b721fc5788338f4ea1bf54f98c4509901a90f15233ee878f"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h": {
+      "pre": "3e5648844717b2774baee17d00fddac4ad6c80688cdf8cbba80bfae3bc0e661c",
+      "post": "3986fb73a17c7b707a3d6f30146df006e37703fc4b416885ed02bff7eb5b7136"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h": {
+      "pre": "79b786eb0d326fb7d59fd8aca6853faf321800c5435ed54ae12bff35f3f321c5",
+      "post": "56465c35f287c6cc84938dd40bdf94f9b88568c6e1774a6b1b3e5cc2b6ab5b19"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h": {
+      "pre": "c962295400d6f639116b6e85ee02bba2cf01e1d313b1e75d9f384d7573f9d2a9",
+      "post": "3ec71996fd5e15913d4490ac501236cdba601eb2e8ebbd17aa7d52cc19a235a2"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h": {
+      "pre": "d1697e533cf077ac8331b9636b816933ffd656a6a1630a586e7dcd144bab32c7",
+      "post": "8ef8b9c181705e5565676c1c705e832de8a00f46eae70c76eadd3eef5e99e0aa"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h": {
+      "pre": "3bc5dc33101efc9634eb21051630df851630fa9e94eede3e35812bd3488ae9aa",
+      "post": "e2af3160697b775d0f36fb338181277d6b65f2a2d9e6b51e148c3bde920d926d"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h": {
+      "pre": "e6229706b0ffe1db2cbf88ef562a9ac22741e54eedf09c96f7fb8b1763638f6d",
+      "post": "c116d777846553abc6e31bfa9d0bba06ef39834ecdcc37ab9ae5ec53a9fd0d3b"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h": {
+      "pre": "d6980414e3343d9905c0a67dba3ff1bd4a7379bc1c193ae53d2bd222af9f8ab7",
+      "post": "e69d923199c26424d973acf08dc3c411b0b2bd7a063ce84c498c975f7512e068"
+    }
+  },
+  "patchSHA256": "62058f9280fbde772464457882d801e68bf700ff3b694a90f3c787b09200b5ab",
+  "testSHA256": "256875ed983a857c270d24d6e6d8fc7eca93f193e46cc59c3a02a1cb1cf4d384",
+  "testResult": "PASS actual Box2D + canonical field CAS, rollback, native detach and falling payload=63.9408 cm, lower hinge error=0 cm, wire reseed and stale rejection; renderer PortableMock\n",
+  "testLogSHA256": "592664cf17645874f704be7ce6d2d857671692df7f2f60a04688c5bc565a5b1d",
+  "compilerLogSHA256": "6986ae67d3db86a16c70489454f8aaa4ee11fd562ad19e01c8f41a991cfaa742",
+  "testExeSHA256": "68aed86e6326a30aba7a4387e72d64668ce072b6ba9958fac7146446e0c13da6",
+  "targetUntouched": true
+}
