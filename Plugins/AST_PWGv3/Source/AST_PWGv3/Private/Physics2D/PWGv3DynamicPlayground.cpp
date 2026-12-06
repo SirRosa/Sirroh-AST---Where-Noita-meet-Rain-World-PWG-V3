@@ -1554,7 +1554,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
     try{
         if(J3Requested()){
-            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5)return Result::Rejected;
+            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6)return Result::Rejected;
             if(!Owner->J3Client)return Result::AwaitAuthority;
             return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
         }

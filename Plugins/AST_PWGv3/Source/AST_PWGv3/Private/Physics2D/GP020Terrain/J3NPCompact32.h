@@ -16,10 +16,17 @@ inline constexpr uint8_t Version=1;
 // (or a final single zero following a 128-zero run). Strict canonical
 // re-encode on receive rejects alternate forms or trailing junk.
 // One full bounded raw packet per native NP5 receipt; never omit fields.
-inline size_t rawCap()noexcept{return wire::profileCap(wire::Profile::Attached);}
-inline size_t encodedCap()noexcept{return rawCap()+(rawCap()+127)/128;}
-inline std::optional<Bytes> pack(std::span<const uint8_t> in){
-    if(in.size()<wire::HeaderBytes||in.size()>rawCap())return {};
+enum class Mode {Attached,Scaled};
+inline size_t rawCap(Mode mode=Mode::Attached)noexcept{
+    switch(mode){
+        case Mode::Attached:return wire::profileCap(wire::Profile::Attached);
+        case Mode::Scaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled);
+    }
+    return 0;
+}
+inline size_t encodedCap(Mode mode=Mode::Attached)noexcept{return rawCap(mode)+(rawCap(mode)+127)/128;}
+inline std::optional<Bytes> pack(std::span<const uint8_t> in,Mode mode=Mode::Attached){
+    if(in.size()<wire::HeaderBytes||in.size()>rawCap(mode))return {};
     try{
         Bytes out;out.reserve(in.size()+(in.size()+127)/128);
         size_t i=0;
@@ -35,13 +42,13 @@ inline std::optional<Bytes> pack(std::span<const uint8_t> in){
         }
         // Literal spans separated by zero runs can add one token each;
         // the runs save at least one byte, so this global bound holds.
-        if(out.empty()||out.size()>encodedCap())return {};
+        if(out.empty()||out.size()>encodedCap(mode))return {};
         return out;
     }catch(...){return {};}
 }
-inline std::optional<Bytes> unpack(std::span<const uint8_t> in,size_t rawSize){
-    if(rawSize<wire::HeaderBytes||rawSize>rawCap()||in.empty()||
-       in.size()>encodedCap()||in.size()>rawSize+(rawSize+127)/128)return {};
+inline std::optional<Bytes> unpack(std::span<const uint8_t> in,size_t rawSize,Mode mode=Mode::Attached){
+    if(rawSize<wire::HeaderBytes||rawSize>rawCap(mode)||in.empty()||
+       in.size()>encodedCap(mode)||in.size()>rawSize+(rawSize+127)/128)return {};
     try{
         Bytes out;out.reserve(rawSize);
         size_t i=0;
@@ -55,7 +62,7 @@ inline std::optional<Bytes> unpack(std::span<const uint8_t> in,size_t rawSize){
             }
         }
         if(out.size()!=rawSize)return {};
-        auto canonical=pack(out);
+        auto canonical=pack(out,mode);
         if(!canonical||canonical->size()!=in.size()||!std::equal(canonical->begin(),canonical->end(),in.begin()))return {};
         return out;
     }catch(...){return {};}

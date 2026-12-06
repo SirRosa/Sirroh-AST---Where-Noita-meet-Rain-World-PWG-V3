@@ -17,6 +17,7 @@
 #include "Physics2D/GP020Terrain/JointContentDigest32.h"
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
+#include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
@@ -228,7 +229,8 @@ struct FPWGv3DynamicWorld {
     std::shared_ptr<const d32::terrain::ActiveBundle> J2SupportLease;
     std::optional<d32::terrain::FeatureBinding> J2SupportFeature;
     d32::Key J2SupportPawn{};
-    uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0;
+    uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0,J1Scale=1;
+    pwg::field::a2::ActiveSet J1Active=pwg::field::a2::ActiveSet::legacy();
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;d32::PredictionGeometry PrimitiveGeometry;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
@@ -587,6 +589,8 @@ struct FPWGv3DynamicWorld {
         if(Joint||Solver||!Owner.HasAuthority()||
            (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1))||GS.bPersistenceEnabled||
            !GS.bFixtureReady||GS.ReadyEpoch<0||FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum")))return false;
+        auto Scaled=PWGv3J3UE::LocalScaledSide();
+        if(!Scaled||(*Scaled&&(!bJ3||bAttached)))return false;
         int32 WorldId=0,Bottom=0,Thickness=0,Half=0;
         if(!FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),Bottom)||Bottom<=0||
@@ -601,43 +605,46 @@ struct FPWGv3DynamicWorld {
            !Owner.GetActorQuat().IsIdentity()||!Owner.GetActorScale3D().Equals(FVector::OneVector))return false;
         if(!FJ2ViewportProbe::PrepareScene(Owner))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
-        F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));C.side=128;C.cellCmNumerator=10;
+        F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
+        auto Selected=PWGv3J3UE::SelectFixture(C,*Scaled);if(!Selected)return false;
+        J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
+        Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
         d32::terrain::j3::AttachedFixtureSpec Spec;Spec.floorBottom=uint16_t(Bottom);Spec.floorThickness=uint16_t(Thickness);
         auto Chunks=bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
-            F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42);
-        if(Chunks.size()!=12)return false;
+            F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active);
+        if(Chunks.size()!=J1Active.resident().size())return false;
         // Opt-in non-attached MP mutation fixture only. The removed upper
         // strip is still canonical field terrain. An independent retained
         // lower row catches the actual falling capsule, without changing
         // movement gates, bounds, solver, replication or pixel acceptance.
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTTerrainCatchPilot"))){
-            if(!bJ3||bAttached||Bottom!=2||Thickness!=1||Half!=12||
+            if(!bJ3||bAttached||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             for(int32 X=-2;X<=1;++X){
                 const F::Key K{X,0};auto It=Chunks.find(K);
                 if(It==Chunks.end()||!It->second)return false;
                 const auto& Old=*It->second;
-                std::vector<F::MaterialId> Cells(128*128);
-                for(uint16_t Z=0;Z<128;++Z)for(uint16_t I=0;I<128;++I)
-                    Cells[size_t(Z)*128+I]=Old.at(I,Z);
-                for(uint16_t I=0;I<128;++I){
-                    if(Cells[I]!=0||Cells[128+I]!=0)return false;
-                    Cells[I]=X<0?7:42;
+                std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t I=0;I<C.side;++I)
+                    Cells[size_t(Z)*C.side+I]=Old.at(I,Z);
+                for(uint16_t Z=0;Z<J1Scale;++Z)for(uint16_t I=0;I<C.side;++I){
+                    if(Cells[size_t(Z)*C.side+I]!=0||Cells[size_t(Z+J1Scale)*C.side+I]!=0)return false;
+                    Cells[size_t(Z)*C.side+I]=X<0?7:42;
                 }
-                auto Next=F::Chunk::create(Old.stamp(),128,std::move(Cells),*Registry);
+                auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
                 if(!Next)return false;It->second=std::move(Next);
             }
             UE_LOG(LogGP020C,Display,TEXT("INT_TERRAIN_CATCH_AUTHORED world=%d bottom_cm=0 top_cm=10 upper_top_cm=30 half_gap_cm=120"),WorldId);
         }
-        auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false);
-        auto Renderer=PWGv3J1UE::CreateRenderer(Owner);
+        auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
+        auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
         if(!Field||!Renderer)return false;
         auto Initial=Field->diagnosticRoot();
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [](const J::ContentView& V){return d32::terrain::digest::validateContent(V);});
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
@@ -725,7 +732,7 @@ struct FPWGv3DynamicWorld {
         auto Active=Joint->bundle();if(!Active)return true; // first NP step pending
         FPWGv3J3Admission A;
         A.World=int32(Active->bound->id.content.request.world);A.Epoch=int32(Epoch);A.Seed=GS.EffectiveSeed;
-        A.Bottom=J1FloorBottom;A.Thickness=J1FloorThickness;A.Half=J1RemovalHalf;
+        A.Bottom=J1FloorBottom/J1Scale;A.Thickness=J1FloorThickness/J1Scale;A.Half=J1RemovalHalf/J1Scale;
         APWGv3SandboxController* Remote=nullptr;
         for(int32 I=0;I<2;++I){
             const auto& V=Pawns[I];auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
@@ -746,7 +753,7 @@ struct FPWGv3DynamicWorld {
                 auto G=d32::terrain::j3::attachedAgreement(Channel,*Expected,J3Roster(),Active->bound->source);
                 if(!G)return false;
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Attached,PWGv3J3UE::MakeAttachedOffer(A,*G));
-            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A);
+            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active);
         }
         if(!J3Peer->Matches(*Remote,A))return false;
         if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
@@ -890,8 +897,8 @@ struct FPWGv3DynamicWorld {
                Pawns.ContainsByPredicate([&](const FPawn32& X){return X.PlayerId==V.PlayerId;}))return false;
             if(!Solver->capsule(V.Key,Admission.position,V.HX,V.HZ,Admission.mass)||!Solver->setPawn(V.Key)||!Solver->initialMotion(V.Key,Admission.velocity))return false;
             if(Joint){
-                const double Top=double(J1FloorBottom+J1FloorThickness)*10.;
-                if(double(J1RemovalHalf)*10.<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
+                const double Top=double(J1FloorBottom+J1FloorThickness)*10./J1Scale;
+                if(double(J1RemovalHalf)*10./J1Scale<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
@@ -2186,10 +2193,10 @@ struct FPWGv3DynamicWorld {
             if(Profile!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy)||(bAttached&&(!J3Peer||!J3Peer->AttachedReady()||Clock->attachedPending())))return false;
             auto R=AuthorityRegistry();if(!R)return false;
             auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId));
-            auto bytes=p?d32::wire::encode(*p,Profile):std::nullopt;
+            auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile()):std::nullopt;
             if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
                p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
-            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
+            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile());Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
             Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
             Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
             Seed.J3Topology.Append(bytes->data(),int32(bytes->size()));return Seed.Valid();
@@ -3506,7 +3513,7 @@ struct FPWGv3DynamicWorld {
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
                 auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId));
-                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile()):std::nullopt;
+                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile()):std::nullopt;
                 if(!Bytes)return false;
                 if(bAttached&&V.bLocal){
                     const auto& S=Receipt->seed;const auto* C=Joint->selectedAttached();
@@ -3836,7 +3843,11 @@ struct FPWGv3J3Client {
         NativePins=Observed->Native;
         namespace F=pwg::field;namespace C=d32::terrain::j3;
         F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;
-        Config.seed=uint64_t(uint32(Admission.Seed));Config.side=128;Config.cellCmNumerator=10;
+        Config.seed=uint64_t(uint32(Admission.Seed));
+        auto Side=PWGv3J3UE::LocalScaledSide();
+        if(!Side||(*Side&&(PreparedContract||Offer||Attached)))throw std::invalid_argument("J3 local scaled admission");
+        auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
+        const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         C::TransferId Channel{uint64_t(Admission.World),uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),uint64_t(M.Player),uint64_t(M.Generation),0,0};
@@ -3867,13 +3878,13 @@ struct FPWGv3J3Client {
             Attached=std::make_shared<const C::AttachedAdmission>(*Expected);Selected=Peer=d32::wire::Profile::Attached;AttachedOffer=Offer;
         }else if(APWGv3DynamicPlayground::J3AttachedRequested()||Selected!=d32::wire::Profile::Legacy||Attached)
             throw std::invalid_argument("J3H profile not independently agreed");
-        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2}};
-        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom),uint16_t(Admission.Thickness),uint16_t(Admission.Half),
+        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active};
+        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer);
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
-        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer);
+        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled);
         PresentationOwner=&World;
     }
     std::optional<Roster> CurrentRoster()const{
