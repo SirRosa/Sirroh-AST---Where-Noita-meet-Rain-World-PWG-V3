@@ -1,0 +1,49 @@
+{
+  "status": "DEPLOYED_BUILD_PASS_MP_PASS_SCOPED_GP020_OPEN",
+  "deployment": "53d67049127d7772f051a2aad63628a346cb5251",
+  "target": "D:/PWG",
+  "build": {
+    "exit": 0,
+    "actions": 66,
+    "seconds": 118.39,
+    "pwgSha256": "d2c7cdccf15b6eb5a9919503b1e7cb3e2817e733c06d81c4e34bd441c0fd611b",
+    "gameSha256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000"
+  },
+  "mp": {
+    "run": "20261206-FINAL-PWG-MP-2794a0a1",
+    "resultSha256": "54755c232a80e28b89a878b7133199e82047e20142c40423c47cc544186bfafb",
+    "hostLogSha256": "05bd4cdd21f7a575c1bdb69e1d6631cf33b8418c6095feb29d8139d487620636",
+    "clientLogSha256": "b9a4af2413f784855b59c43a12e3398e3409efbd28e63935b4bfcd879ff8ced8",
+    "stance": "both 86->60->86 authority proof",
+    "moveCm": [
+      30.33,
+      38.772
+    ],
+    "jumpCm": [
+      117.698,
+      118.514
+    ],
+    "exits": [
+      0,
+      0
+    ],
+    "visual": "telemetry, no independent screenshot"
+  },
+  "sp": {
+    "run": "20261206-FINAL-PWG-SP-4344a8fc",
+    "stance": "PASS",
+    "moveCm": 43.1756,
+    "jump": "no vertical displacement at x=-787.87, cause unconfirmed",
+    "logSha256": "0e8c6bc3b406b2fa491595c57c672bd0e650521ff8e9e341710ce863b37e4cb7",
+    "exit": 0,
+    "retry": "20261206-FINAL-PWG-SP-JUMP-0b9772fd"
+  },
+  "decisions": {
+    "lateJoin": "DEFERRED_GP050_FAIL_CLOSED",
+    "pendulum": "H selected; original abandoned, legacy assets preserved",
+    "anchorLoss": "OPEN: Runtime32.inl RequestJ3Removal rejects bAttached; J3RemovalGate only allocated when !bAttached; JointRuntime32.h guards structuralOccupied and changed attached feature. Requires legitimate topology transition and synchronization; no bypass."
+  },
+  "rollback": "D:/PWGT/INT01/FINAL-PWG-ROLLBACK",
+  "protectedSaves": "unchanged in completed runs",
+  "scope": "No full GP020 acceptance; preserve tested deployment; no new tests claimed from prior binary."
+}
