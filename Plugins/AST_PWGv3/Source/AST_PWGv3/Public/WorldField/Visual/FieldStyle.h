@@ -119,6 +119,39 @@ inline a1::Result<std::vector<a2::Pixel>> styledRaster(
     }
     return {E::None,std::move(out)};
 }
+// Optional all-or-nothing worker preparation, keyed by the exact caller-held
+// ContentLease. Does not publish or add a new cache/authority. Caller charges
+// the returned BGRA bytes to the existing staging budget and discards on stale.
+inline a1::Result<std::vector<std::vector<a2::Pixel>>> styledBatch(
+        const std::vector<a1::RenderPacket>& packets,const std::shared_ptr<const Snapshot>& expected,
+        size_t maxTotalPixels){
+    using E=a1::Error;
+    if(!expected||packets.empty()||packets.size()>4)return {E::Bounds,{}};
+    std::vector<std::vector<a2::Pixel>> result;result.reserve(packets.size());
+    size_t remaining=std::min(maxTotalPixels,size_t(4)*256*256);
+    for(size_t i=0;i<packets.size();++i){
+        const auto& p=packets[i];
+        if(i&&(!(packets[i-1].version.owner<p.version.owner)||
+               p.version.job!=packets[0].version.job||
+               p.version.origin!=packets[0].version.origin))return {E::Invalid,{}};
+        auto r=styledRaster(p,expected,remaining);
+        if(!r.value)return {r.error,{}};
+        remaining-=r.value->size();result.push_back(std::move(*r.value));
+    }
+    return {E::None,std::move(result)};
+}
+// Read exact BGRA texel at a local physical point, for A's capture adapter.
+// Input pixels must be the same verified styledRaster result used for upload.
+// Empty optional is outside this packet, not air. This is NOT a frame receipt.
+inline std::optional<a2::Pixel> expectedTexel(const a1::RenderPacket& p,
+        const std::vector<a2::Pixel>& pixels,double xCm,double zCm,double cellCm){
+    if(!std::isfinite(xCm)||!std::isfinite(zCm)||!std::isfinite(cellCm)||
+       cellCm<=0.||!validSide(p.side)||pixels.size()!=size_t(p.side)*p.side)return {};
+    const double x=std::floor(xCm/cellCm-double(p.localX));
+    const double z=std::floor(zCm/cellCm-double(p.localZ));
+    if(x<0.||z<0.||x>=p.side||z>=p.side)return {};
+    return pixels[size_t(p.side-1-size_t(z))*p.side+size_t(x)];
+}
 // Decorative, deliberately muted silhouettes. Never reused as a collision mask.
 // Layer 0 fills the backdrop; layers 1/2 have transparent sky above relief.
 inline a2::Pixel backdrop(int layer,double u,double v,uint64_t seed){

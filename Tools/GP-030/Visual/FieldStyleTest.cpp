@@ -87,6 +87,25 @@ static Images run(int n,int cm,const std::string& path){
     a1::Origin origin{{0,0},1,2};
     auto start=std::chrono::steady_clock::now();
     auto before=draw(root,*active,origin);
+    std::vector<a1::RenderPacket> packets;
+    for(Key k:active->owners()){
+        auto q=a1::render(root,k,origin,1,size_t(n)*n,3);
+        check(bool(q.value),"batch packet");packets.push_back(std::move(*q.value));
+    }
+    auto batchStart=std::chrono::steady_clock::now();
+    auto batch=V::styledBatch(packets,root,size_t(4)*n*n);
+    auto batchMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-batchStart).count();
+    check(bool(batch.value)&&batch.value->size()==4,"batch");
+    check(!V::styledBatch(packets,root,size_t(4)*n*n-1).value,"batch budget");
+    for(size_t i=0;i<packets.size();++i){
+        const auto& q=packets[i];const auto& pixels=(*batch.value)[i];
+        const auto& direct=before.at(q.version.owner);
+        for(size_t j=0;j<pixels.size();++j)check(same(pixels[j],direct[j]),"batch differed");
+        auto s=V::expectedTexel(q,pixels,(q.localX+.5)*cm,(q.localZ+.5)*cm,cm);
+        check(s&&same(*s,pixels[size_t(n-1)*n]),"expected texel");
+        check(!V::expectedTexel(q,pixels,(q.localX-.5)*cm,(q.localZ+.5)*cm,cm),"outside texel");
+    }
+    std::cout<<"profile="<<n<<"/"<<cm<<" four_owner_style_ms="<<batchMs<<" bytes="<<size_t(4)*n*n*4<<" PASS\n";
     auto ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     // Draw with an alternate origin; world-space RGB must not move.
     auto rebased=a1::render(root,{-1,0},{{-1,0},2,2},1,size_t(n)*n,3);
@@ -124,6 +143,30 @@ static Images run(int n,int cm,const std::string& path){
     check(delta==removed&&changedRgb>0,"destruction occupancy/rim");
     save(after,n,path+"-after.ppm");
     check(store->commit(tx.prepared,2)==PublishError::None,"commit2");
+    // TX3 modifies only the left owner's final column, well inside the floor.
+    // Right owner's revision and alpha are unchanged, but its halo must affect
+    // visual erosion; this catches a raster that assumes air at chunk borders.
+    auto left=next->chunks().at({-1,0});auto right=next->chunks().at({0,0});
+    const uint16_t z3=uint16_t(100/cm),x3=uint16_t(n-1);
+    check(left->at(x3,z3)!=0&&right->at(0,z3)!=0,"TX3 solid seam");
+    Edit single{left->stamp(),{{x3,z3,0}}};
+    auto third=store->prepare(next,3,3,{single});
+    check(third.error==PublishError::None,"TX3 prepare");
+    auto root3=third.prepared.preview();
+    check(root3->chunks().at({0,0})->stamp()==right->stamp(),"TX3 changed right revision");
+    auto rp=a1::render(root3,{0,0},origin,3,size_t(n)*n,3);
+    check(bool(rp.value),"TX3 render");
+    auto rr=V::styledRaster(*rp.value,root3,size_t(n)*n);
+    check(bool(rr.value),"TX3 style");
+    size_t haloChanges=0;
+    for(size_t i=0;i<rr.value->size();++i){
+        auto a=after.at({0,0})[i],b=(*rr.value)[i];
+        check(a.a==b.a,"TX3 changed right alpha");
+        if(!same(a,b))++haloChanges;
+    }
+    check(haloChanges>0,"TX3 halo erosion missing");
+    check(store->commit(third.prepared,3)==PublishError::None,"commit3");
+    std::cout<<"halo_only_neighbor_rgb_delta="<<haloChanges<<" PASS\n";
     std::cout<<"profile="<<n<<"/"<<cm<<" owners=4 resident=16 removed="<<removed
              <<" alpha_delta="<<delta<<" rim_rgb_delta="<<changedRgb
              <<" draw_validation_ms="<<ms<<" PASS\n";
