@@ -1,3 +1,7 @@
+# Tester04 — GP-031-A-CP05-COMPILE-MP-R01 / reservation
+Request 4ba49a93c37aa12418d94b229d11eee0ce234280, exact candidate a3197515747540fc1badc5b7e7bba71ea0db5814. One combined build, 29 module delta paths (18 existing +11 new), exact Git tree matched manifest. Scratch D:/PWGT/T04A05R01. Census 20:40:56 PROC0; slot reserved for Tester04, A no production mutation. CP03 not rebuilt separately. Scaled128/10 then256/5 if time and native admission; restore before release.
+---
+
 # Tester04 — GP-031-A-CP03-COMPILE-R01 / terminal release
 BUILD_PASS / SUPPORT_MP_NOT_RUN / SLOT_RELEASED. Result a107ed0418111f49486a039e321bd1472c1ce8ac. Qualified manifest 3296694cdf417c8d0231ad5828ca3f98830c54459aa16f17f1d1bbc4847a0d13, D:/PWGT/T04A03R01/Continuation, plugin5896e8d751dc515f590c45252d45b609127cdebc8ba63bd3d9b54f77138ab8ba, game4465e80f unchanged, Box2D3.2.0 compile/link response verified. Actual UBT8/8 exit0, no code error. Original local preflight and log-only qualifier failures preserved; independent proof passed. Rollback14/14, 115/115, eight absent, prior134, six binaries and saves restored, census20:23:06 PROC0. Next targeted support MP on exact new candidate without recompilation if requested; scaled not admitted. Own temporary WorkingTrees pending verified cleanup, not archive. A notified here; no production deployment.
 ---
