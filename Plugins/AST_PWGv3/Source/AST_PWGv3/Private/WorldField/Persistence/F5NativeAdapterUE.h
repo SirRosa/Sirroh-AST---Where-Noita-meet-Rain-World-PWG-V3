@@ -3,15 +3,16 @@
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
-#include "WorldField/Persistence/F5DurableOwner.h"
+#include "WorldField/Persistence/F5CommitHooks.h"
 
 namespace pwg::field::a2::f5 {
 // Test-only isolated native adapter, not an RPC endpoint. The actual
 // authoritative GameMode and its existing CommitPermit must call this.
 // No save path is accepted from a player, packet, or client command.
-class FNativeTerrainDurability final {
+class FNativeTerrainDurability final : public ICommitGate {
     TWeakObjectPtr<AGameModeBase> Owner;
     DurableOwner Durable;
+    CommitGate Gate;
     static bool IsHost(const AGameModeBase& gm) noexcept {
         if(!IsInGameThread()||!gm.HasAuthority())return false;
         const auto* world=gm.GetWorld();
@@ -47,7 +48,7 @@ class FNativeTerrainDurability final {
         return true;
     }
     FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor):
-        Owner(&gm),Durable(std::move(dir),Physical,std::move(identity),std::move(anchor),true){}
+        Owner(&gm),Durable(std::move(dir),Physical,std::move(identity),std::move(anchor),true),Gate(Durable){}
 public:
     FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
     FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
@@ -83,6 +84,20 @@ public:
     Status ConfirmRecovered(const Receipt& witness,const J::Root& actualRoot){
         return Host()?Durable.confirmRecovered(P::Access::ServerInternal,witness,actualRoot):Status::Denied;
     }
+    Status BeginReplay(const J::Root& actualAnchor,const Receipt* witness,bool knownNoAck=false){
+        return Host()?Durable.beginReplay(P::Access::ServerInternal,actualAnchor,witness,knownNoAck):Status::Denied;
+    }
+    std::optional<ReplayRecord> NextReplay()const{
+        return Host()?Durable.nextReplay(P::Access::ServerInternal):std::nullopt;
+    }
+    bool Replaying()const noexcept{return Host()&&Durable.replaying();}
+    bool replaying()const noexcept override{return Replaying();}
+    bool readyForAdmission()const noexcept override{return ReadyForAdmission();}
+    std::optional<ReplayRecord> nextReplay()const override{return NextReplay();}
+    J::Code before(const J::CommitPermit& p,const J::BoundLease& b)noexcept override{return Host()?Gate.before(p,b):J::Code::Poisoned;}
+    bool published(const J::BoundLease& b,const J::Root& r)noexcept override{return Host()&&Gate.published(b,r);}
+    void abandoned()noexcept override{if(Host())Gate.abandoned();}
+    bool ReadyForAdmission()const noexcept{return Host()&&Durable.readyForAdmission();}
     Status PersistBeforeCAS(const J::CommitPermit& permit,const J::BoundLease& bound,Receipt& receipt){
         receipt={};
         return Host()?Durable.persist(P::Access::ServerInternal,permit,bound,receipt):Status::Denied;
