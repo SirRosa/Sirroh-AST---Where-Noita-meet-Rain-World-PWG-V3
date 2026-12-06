@@ -1,0 +1,51 @@
+{
+  "abi_build_exit": 0,
+  "abi_links": [
+    "[18/23] Link [x64] UnrealEditor-NSAI_EpicMCP_Integration.dll",
+    "[19/23] Link [x64] UnrealEditor-NSAI_EpicToolsets_Integration.dll",
+    "[20/23] Link [x64] UnrealEditor-NeoStackAI.dll",
+    "[21/23] Link [x64] UnrealEditor-NSAI_Mover_Integration.dll",
+    "[22/23] Link [x64] UnrealEditor-NSAI_Mutable_Integration.dll",
+    "[23/23] Link [x64] UnrealEditor-NSAI_Niagara_Integration.dll"
+  ],
+  "abi_log_sha256": "112cd559713a8a4131bbbcac30458d9415092215b1d2308208bf98ad4fe25cde",
+  "abi_result_succeeded": true,
+  "all_seven_new": true,
+  "archive_match": true,
+  "build_ids": [
+    "55116800",
+    "55116800",
+    "55116800"
+  ],
+  "changed_binary_paths": {
+    "UnrealEditor-NSAI_EpicMCP_Integration.dll": "955c30a779b6db95425ed0b42706288ecdab2a90be2d651e9048063bea768e46",
+    "UnrealEditor-NSAI_EpicMCP_Integration.pdb": "b00520a8f98ce9e87e83124ea979da400352a450bf244023d4d49519ed7bb789",
+    "UnrealEditor-NSAI_EpicToolsets_Integration.dll": "018212a27883640e315d23a147e8e48387fe5b51f5c8cfcbcf2332058dd2b60e",
+    "UnrealEditor-NSAI_EpicToolsets_Integration.pdb": "0b7a601bcd8e448bade62df92ac2f3033f727514f86831ddddcddfa4ed9951bd",
+    "UnrealEditor-NSAI_Mover_Integration.dll": "aedeb74d20d10e2086d1fe9f5d164cab97f531955085129c9ad9c5e46c1113a9",
+    "UnrealEditor-NSAI_Mover_Integration.pdb": "b9098cb48981457a5d46091ec1ccb4b14ee4a432d8d8470a59b69db82d9fedb3",
+    "UnrealEditor-NSAI_Mutable_Integration.dll": "3e7343a12ef7110fdf9e0596b25f223fcd098922b91245415e36a53cf5a274e4",
+    "UnrealEditor-NSAI_Mutable_Integration.pdb": "1fd3dba4f3f70f416f7c11d2a86e1ba8a3963012d9778431c826cd1a0d9c2764",
+    "UnrealEditor-NSAI_Niagara_Integration.dll": "5f841e751496f77e76db5e9753ead5948ae32aaffb9545b70cb86663a0687e9e",
+    "UnrealEditor-NSAI_Niagara_Integration.pdb": "4b1c2464a0ec10f1cf979d31587089c7f9da5b841523eeb1de9c4ec146024619",
+    "UnrealEditor-NSAI_Python_Integration.dll": "33383f1b59bb68defb75734987457f9409327d6b99e34efc7f8d20b1531cc1a1",
+    "UnrealEditor-NSAI_Python_Integration.pdb": "bca15ffceaae54394651782ac77bcbc354bb5fcbe4764bf75ad95c0a43492217",
+    "UnrealEditor-NeoStackAI.dll": "3c71b3d5f450244220f69a8a3c7f8bc7bc007155289294d866e9f1d9809e85d5",
+    "UnrealEditor-NeoStackAI.pdb": "87f86183a82daf653b4a2af24d21e3b4f17db5b6d687033e769e9304fe246af7"
+  },
+  "compile_abi_pass": false,
+  "content_match_vendor": true,
+  "descriptor_match": true,
+  "dlls_checked": 78,
+  "errors": [],
+  "first_build": 0,
+  "missing_original_core_exports": [],
+  "module_map_match": true,
+  "protected_delta_since_transaction": [],
+  "pwg_game_dll_sha256": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+  "pwg_int25_dlls_match": false,
+  "pwg_plugin_dll_sha256": "812522c383abc49ac227600984b57341ca78b45c222b3783cda8a402f078b9a8",
+  "resources_match_vendor": true,
+  "source_match": true,
+  "unresolved_plugin_imports": {}
+}
