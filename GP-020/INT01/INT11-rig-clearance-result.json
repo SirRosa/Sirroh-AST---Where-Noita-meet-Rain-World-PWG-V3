@@ -1,0 +1,125 @@
+{
+  "status": "GEOMETRY_CLEARANCE_PASS_SCOPED_PRE_F9_NP131_ENSURE",
+  "runnerStatus": "RIG_MP_GEOMETRY_PARITY_CLEARANCE_PASS_SCOPED",
+  "startupFaultScope": "client NP131 ensure at 16:19:18.380Z, before reset 16:19:24.695Z and F9 16:19:25.718Z; no claim clean startup or NP131 generally resolved",
+  "run": "20261205-INT11-RIG-aa1962da",
+  "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 34112,
+      "exit": 0,
+      "logSHA256": "4e7829c089e76dd8b352130e4b30077671efea1a323e19f566a60ed974cf24e7",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 31508,
+      "exit": 0,
+      "logSHA256": "9cc3126b1ec1de7f64a129f98151fbc156e3daab349e58435551903c7f06c4a0",
+      "faults": [
+        "[2026.12.05-16.19.18:380][181]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+      ],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "nativeFixtureMatches": [
+    "GP020D32_NATIVE_FIXTURE_MATCH key=10 actor=PWGv3FixtureBlock_0 center=X=-415.000 Y=0.000 Z=26.000 extent=X=40.500 Y=120.000 Z=26.000",
+    "GP020D32_NATIVE_FIXTURE_MATCH key=11 actor=PWGv3FixtureBlock_1 center=X=120.000 Y=0.000 Z=20.000 extent=X=55.000 Y=120.000 Z=20.000",
+    "GP020D32_NATIVE_FIXTURE_MATCH key=12 actor=PWGv3FixtureBlock_2 center=X=-1100.000 Y=0.000 Z=160.000 extent=X=50.000 Y=120.000 Z=20.000"
+  ],
+  "entry": "GP020_RIG_SP66_ENTRY committed=1 restored=0 fatal=0 bodies=23 joints=22 gap=DESIGNED_RIG_ACTIVE index=-1 prior_confirmed=2 confirmed=2 app=2 chaos_roster_frame=5677 mass=79.999999 admission=1",
+  "recovery": "GP020_RIG_SP72_RECOVER app=492 native=4430 committed=1 restored=0 fatal=0 gap=DESIGNED_CAPSULE_RECOVERED mass=79.999999 angular=0.933933 momentum_x=-0.563942 momentum_z=-2.264911",
+  "replica": "GP020_RIG_MP78_RX app=100 rev=64 player=256 generation=2 role=1 bones=23 max_error_cm=0.000000 collision=0",
+  "release": "GP020_RIG_MP78_RX_RELEASE app=493 rev=110 player=256",
+  "stance": [
+    {
+      "role": "host",
+      "before": 86,
+      "after": 60,
+      "position": {
+        "x": -934.4598999023438,
+        "y": 0,
+        "z": 59.99311065673828
+      },
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_2 old=86.000 new=60.000 frame=851 revision=111"
+    },
+    {
+      "role": "host",
+      "before": 60,
+      "after": 86,
+      "position": {
+        "x": -934.4598999023438,
+        "y": 0,
+        "z": 85.99311065673828
+      },
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_2 old=60.000 new=86.000 frame=984 revision=112"
+    },
+    {
+      "role": "client",
+      "before": 86,
+      "after": 60,
+      "position": {
+        "x": -657.8069458007812,
+        "y": 0,
+        "z": 59.99309539794922
+      },
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_3 old=86.000 new=60.000 frame=1135 revision=113"
+    },
+    {
+      "role": "client",
+      "before": 60,
+      "after": 86,
+      "position": {
+        "x": -657.8069458007812,
+        "y": 0,
+        "z": 85.99309539794922
+      },
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_3 old=60.000 new=86.000 frame=1283 revision=114"
+    },
+    {
+      "role": "host",
+      "before": 86,
+      "after": 60,
+      "position": {
+        "x": -934.4598999023438,
+        "y": 0,
+        "z": 59.99311065673828
+      },
+      "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_2 old=86.000 new=60.000 frame=1431 revision=115"
+    }
+  ],
+  "blocked": {
+    "position": {
+      "x": -1086.6160888671875,
+      "y": 0,
+      "z": 59.99311065673828
+    },
+    "half": 60,
+    "expand": "INT_STANCE_EXPAND player=256 role=3 frame=6690 can_expand=0 native_block=1 maintain_base=1 radius=30.000 standing=86.000 location=X=-1086.616 Y=0.000 Z=86.003 hits=1",
+    "hit": "INT_STANCE_OVERLAP player=256 role=3 frame=6705 blocking=1 actor=PWGv3FixtureBlock_2 class=PWGv3FixtureBlock component=FixtureCube center=X=-1100.000 Y=0.000 Z=160.000 extent=X=50.000 Y=120.000 Z=20.000"
+  },
+  "escape": {
+    "position": {
+      "x": -1011.7989501953125,
+      "y": 0,
+      "z": 85.99311065673828
+    },
+    "half": 86,
+    "authority": "GP020D32_STANCE_APPLIED pawn=BP_SirrohCharacter_C_2 old=60.000 new=86.000 frame=3262 revision=116"
+  },
+  "unexpectedNativeCorrection": [],
+  "resync": [
+    "GP020D32_RESYNC_SOLVED epoch=1 frame=1137",
+    "GP020D32_RESYNC_SOLVED epoch=1 frame=1284"
+  ],
+  "scope": "RIG host real recovery + peer motion and stationary stance both roles, host low overhead native denial and release. Seed0 Control with explicit isolated ceiling opt-in; no claim moving/airborne stance, client-under-ceiling, normal GASP E recovery, J3 or full project. Mover/GASP/base untouched. Visual observation not yet separately recorded."
+}

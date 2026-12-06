@@ -1,0 +1,138 @@
+{
+  "status": "RIG_RECOVERY_OPEN",
+  "attempts": [
+    {
+      "run": "20261205-INT16-RIG-07743304",
+      "status": "FAIL_RUNTIME",
+      "reason": "timeout GP020_RIG_SP72_RECOVER ",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "roles": {
+        "host": {
+          "pid": 18708,
+          "exit": 0,
+          "logSHA256": "f1e7839b24d668800a35b3846cfcf7c6e4cd66efd27157373aa36739ea160fbc",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 27192,
+          "exit": 0,
+          "logSHA256": "a58903e1ffc3a22d48a503462c086972f84b43c2aaa16c7b55d14667ef5438b3",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "slotReleased": true,
+      "profile": {
+        "host": {
+          "load": "[2026.12.05-20.21.47:128][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+          "world": "[2026.12.05-20.21.48:466][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.21.48",
+          "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+          "netRole": "ROLE_Authority"
+        },
+        "client": {
+          "load": "[2026.12.05-20.23.27:936][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+          "world": "[2026.12.05-20.23.28:943][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.23.28",
+          "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+          "netRole": "ROLE_AutonomousProxy"
+        }
+      },
+      "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=6056.747",
+      "entry": "GP020_RIG_SP66_ENTRY committed=1 restored=0 fatal=0 bodies=23 joints=22 gap=DESIGNED_RIG_ACTIVE index=-1 prior_confirmed=2 confirmed=2 app=2 chaos_roster_frame=7539 mass=79.999999 admission=1",
+      "replica": "GP020_RIG_MP78_RX app=99 rev=64 player=256 generation=2 role=1 bones=23 max_error_cm=0.000000 collision=0",
+      "peerInput": "GP020_RIG_MP77_PEER app=195 native=5363 player=257 missing=0 input=34.870342 x=-575.473877 z=85.993088",
+      "arm": "GP020_RIG_SP73_ARM app=351 native=5519 action=62 impulse=0.0211212374 work_j=0.0402713853 residual=-4.17901497e-09 angle_before=-0.212051034 angle_after=-0.212047458 relative_speed=3.99999964",
+      "lastRigPosition": {
+        "x": -1056.9035330979448,
+        "y": 0,
+        "z": 84.37390663454099
+      },
+      "firstRecovery": [
+        "[2026.12.05-20.23.43:425][786]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=476 native=5645 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_MOMENTUM mass=79.999999 angular=-20.253758 momentum_x=0.799796 momentum_z=39.515201",
+        "[2026.12.05-20.23.43:922][816]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=506 native=5675 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_MOMENTUM mass=79.999999 angular=-1.651831 momentum_x=-1.209571 momentum_z=-0.408816",
+        "[2026.12.05-20.23.44:453][849]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=538 native=5707 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.096301 momentum_x=0.048708 momentum_z=-5.040980",
+        "[2026.12.05-20.23.45:010][882]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=571 native=5740 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.433712 momentum_x=0.958892 momentum_z=-5.277659"
+      ],
+      "lastRecovery": [
+        "[2026.12.05-20.24.13:290][556]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=2268 native=7437 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.012096 momentum_x=0.516196 momentum_z=-5.181437",
+        "[2026.12.05-20.24.13:811][587]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=2299 native=7468 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.012048 momentum_x=0.516151 momentum_z=-5.181305",
+        "[2026.12.05-20.24.14:341][618]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=2331 native=7500 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.012036 momentum_x=0.516030 momentum_z=-5.181219"
+      ],
+      "blockedCount": 57
+    },
+    {
+      "run": "20261205-INT16-RIG-8e0a06c5",
+      "status": "FAIL_RUNTIME",
+      "reason": "timeout GP020_RIG_SP72_RECOVER ",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "roles": {
+        "host": {
+          "pid": 33384,
+          "exit": 0,
+          "logSHA256": "7e008d477c05c44122959c1dfc28c2006821ca909fb9c56cf069733668918a19",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 11772,
+          "exit": 0,
+          "logSHA256": "d09e85c3b08901f4418b3f9288980f1a2131df3daee021e6e5f8040e08859294",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "slotReleased": true,
+      "profile": {
+        "host": {
+          "load": "[2026.12.05-20.25.52:236][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+          "world": "[2026.12.05-20.25.53:591][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.25.53",
+          "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+          "netRole": "ROLE_Authority"
+        },
+        "client": {
+          "load": "[2026.12.05-20.27.22:008][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+          "world": "[2026.12.05-20.27.22:576][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.27.22",
+          "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+          "netRole": "ROLE_AutonomousProxy"
+        }
+      },
+      "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3209.878",
+      "entry": "GP020_RIG_SP66_ENTRY committed=1 restored=0 fatal=0 bodies=23 joints=22 gap=DESIGNED_RIG_ACTIVE index=-1 prior_confirmed=2 confirmed=2 app=2 chaos_roster_frame=6589 mass=79.999999 admission=1",
+      "replica": "GP020_RIG_MP78_RX app=99 rev=64 player=256 generation=2 role=1 bones=23 max_error_cm=0.000000 collision=0",
+      "peerInput": "GP020_RIG_MP77_PEER app=135 native=4565 player=257 missing=0 input=14.833048 x=-517.515686 z=85.993103",
+      "arm": "GP020_RIG_SP73_ARM app=285 native=4715 action=60 impulse=0.0236845203 work_j=0.0391859597 residual=2.10304008e-09 angle_before=-0.867542148 angle_after=-0.865719259 relative_speed=4.00000024",
+      "lastRigPosition": {
+        "x": -715.2120884601238,
+        "y": 0,
+        "z": 91.84095662630911
+      },
+      "firstRecovery": [
+        "[2026.12.05-20.27.34:340][779]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=411 native=4842 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_MOMENTUM mass=79.999999 angular=16.553251 momentum_x=-0.046366 momentum_z=53.646354",
+        "[2026.12.05-20.27.34:832][811]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=441 native=4872 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.484378 momentum_x=0.390167 momentum_z=-4.653274",
+        "[2026.12.05-20.27.35:343][843]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=471 native=4902 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=-0.690015 momentum_x=-0.738705 momentum_z=-5.011513",
+        "[2026.12.05-20.27.35:844][874]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=501 native=4932 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=0.824560 momentum_x=0.488331 momentum_z=-7.102613"
+      ],
+      "lastRecovery": [
+        "[2026.12.05-20.28.04:520][653]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=2222 native=6653 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=-0.040307 momentum_x=-0.059586 momentum_z=-4.641071",
+        "[2026.12.05-20.28.05:057][688]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=2254 native=6685 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=-0.039713 momentum_x=-0.058635 momentum_z=-4.640359",
+        "[2026.12.05-20.28.05:578][719]LogGP020C: Display: GP020_RIG_SP72_RECOVER app=2285 native=6716 committed=0 restored=0 fatal=0 gap=DESIGNED_RECOVERY_BLOCKED mass=79.999999 angular=-0.039388 momentum_x=-0.058174 momentum_z=-4.641007"
+      ],
+      "blockedCount": 60
+    }
+  ],
+  "scope": "R1 near overhead; R2 shifted 150cm away, shorter peer motion, same exact DLL. Both entry and simulated replica confirmed, recovery still blocked on R2 away from ceiling. Clear() rejects candidate at actual COM; no exact overlap predicate recorded. No control recovery acceptance. No source or protection changes."
+}

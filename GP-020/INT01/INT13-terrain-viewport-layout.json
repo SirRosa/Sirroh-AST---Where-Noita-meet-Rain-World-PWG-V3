@@ -1,0 +1,34 @@
+{
+  "width": 880,
+  "orthoWidthCm": 2680,
+  "half6ProjectedX": [
+    120,
+    222,
+    320,
+    560,
+    662,
+    760,
+    425,
+    432,
+    435,
+    445,
+    451,
+    455
+  ],
+  "half8ProjectedX": [
+    120,
+    218,
+    317,
+    566,
+    665,
+    763,
+    422,
+    429,
+    435,
+    448,
+    455,
+    461
+  ],
+  "minimumPixelSeparationRequired": 5,
+  "scope": "static projection check from existing observed viewport camera; actual pixel validation unchanged; half6 cannot satisfy valid(Plan); half8 has sufficient space"
+}

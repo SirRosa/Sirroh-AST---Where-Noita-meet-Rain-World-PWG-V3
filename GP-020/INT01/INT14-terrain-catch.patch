@@ -1,0 +1,35 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 3d2aeab..b427fab 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -584,6 +584,30 @@ struct FPWGv3DynamicWorld {
+         auto Chunks=bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
+             F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42);
+         if(Chunks.size()!=12)return false;
++        // Opt-in non-attached MP mutation fixture only. The removed upper
++        // strip is still canonical field terrain. An independent retained
++        // lower row catches the actual falling capsule, without changing
++        // movement gates, bounds, solver, replication or pixel acceptance.
++        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTTerrainCatchPilot"))){
++            if(!bJ3||bAttached||Bottom!=2||Thickness!=1||Half!=12||
++               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
++               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
++            for(int32 X=-2;X<=1;++X){
++                const F::Key K{X,0};auto It=Chunks.find(K);
++                if(It==Chunks.end()||!It->second)return false;
++                const auto& Old=*It->second;
++                std::vector<F::MaterialId> Cells(128*128);
++                for(uint16_t Z=0;Z<128;++Z)for(uint16_t I=0;I<128;++I)
++                    Cells[size_t(Z)*128+I]=Old.at(I,Z);
++                for(uint16_t I=0;I<128;++I){
++                    if(Cells[I]!=0||Cells[128+I]!=0)return false;
++                    Cells[I]=X<0?7:42;
++                }
++                auto Next=F::Chunk::create(Old.stamp(),128,std::move(Cells),*Registry);
++                if(!Next)return false;It->second=std::move(Next);
++            }
++            UE_LOG(LogGP020C,Display,TEXT("INT_TERRAIN_CATCH_AUTHORED world=%d bottom_cm=0 top_cm=10 upper_top_cm=30 half_gap_cm=120"),WorldId);
++        }
+         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false);
+         auto Renderer=PWGv3J1UE::CreateRenderer(Owner);
+         if(!Field||!Renderer)return false;

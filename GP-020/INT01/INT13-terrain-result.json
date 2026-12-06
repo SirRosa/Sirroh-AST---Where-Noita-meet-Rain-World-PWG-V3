@@ -1,0 +1,67 @@
+{
+  "status": "TERRAIN_MUTATION_TX2_SUPPORT_PASS_SCOPED_POST_MUTATION_DOMAIN_EXIT43",
+  "run": "20261205-INT13-TERRAIN-7fc3fd19",
+  "commit": "640d2deb2c6803fb8320ee92cb06733ddf15d7e5",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "ceece5e4a3ea6ea4278bbbdff6c9cd9db6ded493f3574a8d1a9f3d813257e5b5",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 24636,
+      "exit": 0,
+      "logSHA256": "44d01cf7ee006e94e5f43709ad351a0ca8ee049588fb3832ec7c9777d820e3be",
+      "faults": [
+        "[2026.12.05-18.23.47:178][405]LogGP020C: Error: GP020D32_DENY domain_clock_or_ownership native_frame=4632",
+        "[2026.12.05-18.23.47:179][405]LogGP020C: Error: GP020D32_RESOLVE_DENY reason=seed pawn=BP_SirrohCharacter_C_2 native_frame=4632 step_ms=16.000 app_frame=935 resim=0",
+        "[2026.12.05-18.23.47:179][405]LogPWGv3Physics2D: Error: GP020_DENY dynamic_resolve_failed",
+        "[2026.12.05-18.23.47:180][405]LogGP020C: Error: GP020D32_RESOLVE_DENY reason=seed pawn=BP_SirrohCharacter_C_3 native_frame=4632 step_ms=16.000 app_frame=935 resim=0",
+        "[2026.12.05-18.23.47:180][405]LogPWGv3Physics2D: Error: GP020_DENY dynamic_resolve_failed"
+      ],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 30668,
+      "exit": 0,
+      "logSHA256": "97e05f6a28419f3a72d93bb14daaa77a878caba08bc0e1c802aacfa1d77b705f",
+      "faults": [
+        "[2026.12.05-18.23.39:986][678]LogOutputDevice: Error: Ensure condition failed: ToFrame == INDEX_NONE || LocalFrame - ToFrame < Frames.Buffer.Capacity()  [File:D:\\build\\++UE5\\Sync\\Engine\\Plugins\\Runtime\\NetworkPrediction\\Source\\NetworkPrediction\\Public\\Services\\NetworkPredictionService_Interpolate.inl] [Line: 131] "
+      ],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "removal": [
+    "[2026.12.05-18.23.42:594][ 83]LogGP020C: Display: J3_SERVER_REMOVAL player=256 local=1 tx=1 tick=659 nonce=1 status=5 request=1"
+  ],
+  "supportBefore": [
+    "[2026.12.05-18.23.42:594][ 83]LogGP020C: Display: J3_SUPPORT_BEFORE player=256 tx=1 key=4 resolved=1"
+  ],
+  "supportAfter": [
+    "[2026.12.05-18.23.42:697][ 88]LogGP020C: Display: J2_SUPPORT_AFTER old_tx=1 tx=2 old_key=4 old_lease_rejected=1 old_feature_rejected=1 native_key_retired=1 no_stale_ground=1 current_controls=1 next_revision=1"
+  ],
+  "digests": {
+    "1": "27a41ee2853b63c7fc5122ead542e1e033f5ebc5f62a309590850edf7967823f",
+    "2": "55db8fa69b5935f33e242298f6bd44f0f37c1c12f472f4d6149bba083c172016"
+  },
+  "installedTX2": [
+    "[2026.12.05-18.23.42:775][696]LogGP020C: Display: J3_CLIENT_INSTALLED tx=2 geometry=2 activation=663 serial=2"
+  ],
+  "alignedTX2": [
+    "[2026.12.05-18.23.42:790][697]LogTemp: Display: J3_CUTOVER_NP_ALIGNED tx=2 frame=670"
+  ],
+  "lastCommits": [
+    "[2026.12.05-18.23.47:150][403]LogPWGv3Physics2D: Display: GP020D32_COMMIT player_id=256 role=3 native_frame=4630 base_ms=74064.000 resim=0 x=-100.000000 y=0.000000 z=-9899.547852 vx=0.000000 vz=-4430.821777 seed_epoch=1 seed_frame=933 seed_bodies=0 resolve_us=103.299 cold=0",
+    "[2026.12.05-18.23.47:151][403]LogPWGv3Physics2D: Display: GP020D32_COMMIT player_id=257 role=3 native_frame=4630 base_ms=74064.000 resim=0 x=100.000000 y=0.000000 z=-9899.547852 vx=0.000000 vz=-4430.821777 seed_epoch=1 seed_frame=933 seed_bodies=0 resolve_us=105.601 cold=0",
+    "[2026.12.05-18.23.47:165][404]LogPWGv3Physics2D: Display: GP020D32_COMMIT player_id=256 role=3 native_frame=4631 base_ms=74080.000 resim=0 x=-100.000000 y=0.000000 z=-9973.564453 vx=0.000000 vz=-4447.171875 seed_epoch=1 seed_frame=934 seed_bodies=0 resolve_us=176.501 cold=0",
+    "[2026.12.05-18.23.47:166][404]LogPWGv3Physics2D: Display: GP020D32_COMMIT player_id=257 role=3 native_frame=4631 base_ms=74080.000 resim=0 x=100.000000 y=0.000000 z=-9973.564453 vx=0.000000 vz=-4447.171875 seed_epoch=1 seed_frame=934 seed_bodies=0 resolve_us=170.201 cold=0"
+  ],
+  "deny": [
+    "[2026.12.05-18.23.47:178][405]LogGP020C: Error: GP020D32_DENY domain_clock_or_ownership native_frame=4632"
+  ],
+  "runnerDefect": "expected status=4 but actual enum Pending=5; stalled while both fell in the intentionally unbounded gap. Not a clean runtime PASS. Host real exit43; at last valid commit z=-9973.564453. Check actual 10000 bound and fixture lower support design; no unbounded fall acceptance, no protection bypass. Startup NP131 also occurred after initial transfer. No exact replay proof."
+}

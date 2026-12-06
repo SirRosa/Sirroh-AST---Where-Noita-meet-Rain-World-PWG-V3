@@ -1,0 +1,12 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "b9f5c0f6737c45dbe896b6584261ffe2de5db00f",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/AST_PWGv3.cpp": {
+      "pre": "d25f05ef0eb47a23dafddd3bdf062dfc4825e5deefdf8724ae914980446c9616",
+      "post": "8b8829782b5bcb7cc232d653ec88fddd0b20ec4d83538fe41553483cfb05bb53"
+    }
+  },
+  "patchSHA256": "d79c369ce452ae19e08c69f9835bf8c4315d7ceebf0945b1721256b5f02c44d8",
+  "scope": "only measured INT12 pre-network asset warmup module, explicit existing sandbox client opt-in, exact two native animation tables; keep strong refs, no base or NP changes; success requires two actual tables and all discovered animations loaded, trace proves actual ordering"
+}

@@ -1,0 +1,85 @@
+{
+  "status": "CLIENT_RIG_ENTRY_AND_AUTHORITY_INPUT_PASS_SCOPED__RECOVERY_FAIL",
+  "stage": "GP-026-INT-2 / INT17",
+  "baseline": {
+    "commit": "389be5a9355bf1d5c073cf94869d75db77442d53",
+    "checkpoint": "87b96dc9f145ea4f6b6fda0c2f4e4caffea84b17",
+    "run": "20261206-INT16-CLIENT-RIG-7d9ce9fa",
+    "status": "HARNESS_FAIL_AFTER_HOST_RIG_ONLY",
+    "fault": "Runner compared hex connection_id with numeric player ID. Client F9 not sent; no own client RIG admission evidenced.",
+    "hostLogSHA256": "4792702c9f8f81d08aa3c3d2cfcb8d25288c177ac43eaf5cdabe6383f5a06075",
+    "clientLogSHA256": "f4e7687952bf6217a5c06f077b853846580e94854e76271b6de1de057e9bc540"
+  },
+  "candidate": {
+    "commit": "be2f896a4575ba80efb81be7c2f397b56a1a0052",
+    "buildExit": 0,
+    "pwgSHA256": "37594bc8643e5f73abc6d197bebb182bf184ca5763478a5e81258b168038b401",
+    "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+    "scope": "opt-in PWG authority-selected remote pawn and own client pose; host F9 triggers server selection; no new client mutation admission; no base components changed"
+  },
+  "runtime": {
+    "run": "20261206-INT17-CLIENT-RIG-3eebca7f",
+    "map": "L_PWGv3_Sandbox",
+    "gameMode": "PWGv3SandboxGameMode",
+    "pawn": "BP_SirrohCharacter_C",
+    "prewarm": "344/344, missing=0, 3724.215ms",
+    "hostPlayer": 256,
+    "clientPlayer": 257,
+    "entry": "GP020_RIG_SP66_ENTRY committed=1 restored=0 fatal=0 bodies=23 joints=22 gap=DESIGNED_RIG_ACTIVE index=-1 prior_confirmed=2 confirmed=2 app=2 chaos_roster_frame=8367 mass=79.999999 admission=1",
+    "owner": "GP020_RIG_INT17_OWNER player=257 generation=2 local=0 peer=256",
+    "clientReceive": "GP020_RIG_MP78_RX app=94 rev=64 player=257 generation=2 role=2 bones=23 max_error_cm=0.000000 collision=0",
+    "armCommand": "GP020_RIG_SP73_COMMAND app=116 native=6009 input_x=1.000000 direction=1",
+    "arm": "GP020_RIG_SP73_ARM app=128 native=6021 action=12 impulse=0.00418075547",
+    "clientSpaceAuthority": "GP020_RIG_SP72_COMMAND app=222 native=6115 edge=1 held=0",
+    "recovery": {
+      "status": "FAIL_RUNTIME",
+      "reason": "timeout actual client clear recovery",
+      "loggedRows": 67,
+      "commits": 0,
+      "first": "DESIGNED_RECOVERY_MOMENTUM",
+      "last": "DESIGNED_RECOVERY_BLOCKED",
+      "lastApp": 2396,
+      "authorityClientRoot": {
+        "x": -994.0328845897295,
+        "z": 88.94513543096762
+      },
+      "hostRoot": {
+        "x": -861.7962036132812,
+        "z": 85.99311065673828
+      },
+      "dynamicObject16": {
+        "x": -936.7940063476562,
+        "z": 44.99309539794922
+      },
+      "preF9": {
+        "hostX": -990,
+        "clientX": -880.8633892004368
+      },
+      "clearance": "NOT PROVEN at actual recovery location. Physics displaced both pawns; nearby object16. Exact blocker not yet identified; do not conclude collision rule defective."
+    },
+    "postRecoveryMotion": "NOT_RUN",
+    "host": {
+      "exit": 0,
+      "logSHA256": "4ff1cde3285e8c3e73a5f21fd70e0ebe4de16886b8fac006413a034bd48910c9"
+    },
+    "client": {
+      "exit": 0,
+      "logSHA256": "fbcde77827be9a5e1a8daf585c0d20941b7795322c28b1820b480630fa8c3cd1"
+    },
+    "faults": 0,
+    "visual": "NOT independently witnessed",
+    "slotReleased": true,
+    "protectedSaveWrites": false
+  },
+  "rollback": {
+    "status": "PASS",
+    "verifiedInputs": 124,
+    "preimages": 8,
+    "restoredPWG": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+    "restoredGame": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03",
+    "candidateArtifact": "D:/PWGT/INT01/INT17-ClientRigCandidate/compiled",
+    "evidenceRoot": "D:/PWGT/INT01",
+    "note": "Source and DLL plus target/module metadata restored; intermediate compiler products not explicitly restored; no new full project copy."
+  },
+  "next": "Reapply pinned INT17 to existing isolated copy. Use successful INT16 host recovery geometry as reference, choose and verify actual open recovery region for remote pawn after F9 and settle, not merely pre-F9 position. Identify exact overlap blocker using existing recovery geometry/trace; only if confirmed genuinely clear modify PWG clearance, not base/Mover/GASP, then test client SPACE and post-recovery movement on authority and AP. No full GP020 acceptance; late join remains fail-closed."
+}

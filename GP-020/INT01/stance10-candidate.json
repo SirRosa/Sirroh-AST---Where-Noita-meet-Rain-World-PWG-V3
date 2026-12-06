@@ -1,0 +1,16 @@
+{
+  "status": "DIAGNOSTIC_UNBUILT",
+  "base": "b2c41b65c1ae5233da5555883e4d07c613d7828c",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/PWGv3SandboxGameMode.cpp": {
+      "pre": "b03df556ca9f44d6e1eff9861fcac2059a6a4893ae05c812e1001c94f509e811",
+      "post": "66ade591264d2dbef69fc91f135ffd841e1e875bd4caf6d038a8918a29e88208"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp": {
+      "pre": "5b8d6402767199c07e71e683f0b1c7e812916a583510ccd6be42fe8342f8a70d",
+      "post": "9fbcab453368cc9a87cac5aa5ca866673311611ec98e88fc4967acf631a22f6f"
+    }
+  },
+  "patchSHA256": "8cf3fd8f782c8682bb04a8ac1f3350ba6f4175b7d0fe9a72adad0fc2b29e8135",
+  "scope": "flag-gated read-only witness: real controller C forwarding, enhanced IA_Crouch, mover crouch intent/modifier and exact native CanExpand plus same overlap query/actor/component, authority commit existing. No gameplay or decision writes. Native re-observation at sampled tick after native pre-handler, not interception of original call."
+}

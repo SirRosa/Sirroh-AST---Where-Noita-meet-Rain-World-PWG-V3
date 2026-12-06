@@ -1,0 +1,790 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 2e6846a..5ccbef7 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -759,7 +759,7 @@ struct FPWGv3DynamicWorld {
+         },!bAttached||!Clock->attachedPending(),bResetProof);
+     }
+     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
+-        if(bAttached||!bJ3||!JointInteractive()||!J3RemovalGate||!Controller.HasAuthority()||
++        if(!bJ3||!JointInteractive()||(!bAttached&&!J3RemovalGate)||!Controller.HasAuthority()||
+            Tx<=0||Tick<=0||Nonce<=0)return false;
+         const auto* V=Pawns.FindByPredicate([&](const FPawn32& X){return X.Controller.Get()==&Controller;});
+         const auto* PS=Controller.GetPlayerState<APWGv3SandboxPlayerState>();
+@@ -768,6 +768,17 @@ struct FPWGv3DynamicWorld {
+            Controller.GetPawn()!=V->Pawn.Get()||PS->GetPawn()!=V->Pawn.Get())return false;
+         auto B=Joint->bundle();auto R=AuthorityRegistry();if(!B||!R)return false;
+         const auto& id=B->bound->id.content.request;
++        if(bAttached){
++            // Authenticated local listen-server owner only; this fixture
++            // operation derives its exact mount cells from canonical terrain.
++            if(!V->bLocal||!Controller.IsLocalController()||!J3Members||
++               !J3Members->isHost(uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key)||
++               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot")))return false;
++            const auto Reply=Joint->submitAnchorLoss(uint64_t(V->PlayerId),uint64_t(Tx),uint64_t(Tick));
++            UE_LOG(LogGP020C,Display,TEXT("J3H_ANCHOR_LOSS_REQUEST player=%d tx=%lld tick=%lld nonce=%lld status=%d"),
++                V->PlayerId,Tx,Tick,Nonce,int32(Reply.code));
++            return Reply.code==pwg::j1::Code::Pending;
++        }
+         // Reuse the accepted J2 native support audit, but arm it only for
+         // the actual authenticated J3 member and accepted server request.
+         std::optional<d32::terrain::FeatureBinding> AuditFeature;
+@@ -3409,6 +3420,14 @@ struct FPWGv3DynamicWorld {
+             if(!Step.stepped||!Joint->healthy())return false;
+             auto Active=Joint->bundle();if(!Active)return false;
+             Terrain=Active->keys;bJointChanged=Step.committed;
++            if(bAttached&&Step.committed&&Joint->detached()){
++                const auto* C=Joint->selectedAttached();if(!C)return false;
++                const auto& G=C->group;
++                if(Solver->valid(C->binding.anchorFeature)||Solver->valid(G.bodies[0])||Solver->valid(G.joints[0])||
++                   !Solver->bindingValid(G.bodies[1])||!Solver->bindingValid(G.bodies[2])||!Solver->bindingValid(G.joints[1]))return false;
++                UE_LOG(LogGP020C,Display,TEXT("J3H_ANCHOR_LOSS_COMMITTED frame=%llu tx=%llu revision=%llu anchor_retired=1 mount_retired=1 upper_retired=1 lower_retained=1"),
++                    (unsigned long long)Next,(unsigned long long)Active->bound->id.content.nextTx,(unsigned long long)Session->rev());
++            }
+         }else if(StanceChanges.empty()){
+             if(!Clock->advance(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples))return false;
+         }else{
+@@ -3488,7 +3507,7 @@ struct FPWGv3DynamicWorld {
+                         const auto RodPose=Solver->pose(C->group.bodies[1]),BobPose=Solver->pose(C->group.bodies[2]);
+                         UE_LOG(LogGP020C,Display,TEXT("J3H_HOST_SOLVER epoch=%llu frame=%llu rod_x=%.6f rod_z=%.6f rod_a=%.6f bob_x=%.6f bob_z=%.6f bob_a=%.6f hinge_a_cm=%.6f hinge_b_cm=%.6f"),
+                             (unsigned long long)S.epoch,(unsigned long long)S.frame,RodPose.p.x,RodPose.p.z,RodPose.angle,BobPose.p.x,BobPose.p.z,BobPose.angle,
+-                            Solver->jointErrorCm(C->group.joints[0]),Solver->jointErrorCm(C->group.joints[1]));
++                            Joint->detached()?-1.f:Solver->jointErrorCm(C->group.joints[0]),Solver->jointErrorCm(C->group.joints[1]));
+                         UE_LOG(LogGP020C,Display,TEXT("J3H_HOST_PRESENT frame=%llu group=%llu"),(unsigned long long)S.frame,(unsigned long long)C->group.id);
+                     }
+                 }
+@@ -4084,7 +4103,8 @@ struct FPWGv3J3Client {
+             if(PreparedVisualDescriptor)PreparedVisualFrame=ReceiptSeed.frame;
+             if(!HLastPresented||ReceiptSeed.frame>=HLastPresented+15){
+                 HLastPresented=ReceiptSeed.frame;
+-                UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_PRESENT frame=%llu group=%llu"),(unsigned long long)ReceiptSeed.frame,(unsigned long long)A->group.id);
++                UE_LOG(LogGP020C,Display,TEXT("J3H_CLIENT_PRESENT frame=%llu group=%llu geometry=%llu detached=%d"),(unsigned long long)ReceiptSeed.frame,(unsigned long long)A->group.id,(unsigned long long)ReceiptSeed.geometryRevision,
++                    int32(ReceiptSeed.groups.front().kind==d32::topology::Assembly::DetachedHybridPendulum));
+             }
+         }
+         if(bPreparedPairCommitted&&!bPreparedPairActivated)PumpPreparedAligned(*PC);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+index fca10cb..128da4c 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Session32.h
+@@ -118,6 +118,17 @@ private:
+     // Distinct from legacy retire(): only the currently owning, finalized
+     // Attached runtime may authorize its exact remote slot at a boundary.
+     // No permission for rig retirement, join, reset or generic mutations.
++    bool attachedPhysicalValid(Key host={},Key remote={})const{
++        if(!attachedOccupied())return false;
++        const auto& o=*rigOccupation_;
++        const bool detached=o.links[0]==Key{}&&o.joints[0]==Key{};
++        if(!detached&&(!o.links[0].id||!o.joints[0].id))return false;
++        for(size_t i=detached?1:0;i<o.links.size();++i)
++            if(o.links[i]==host||o.links[i]==remote||!world.bindingValid(o.links[i]))return false;
++        for(size_t i=detached?1:0;i<o.joints.size();++i)
++            if(o.joints[i]==host||o.joints[i]==remote||!world.bindingValid(o.joints[i]))return false;
++        return true;
++    }
+     bool canRetireAttachedRemote(const terrain::JointRuntime* owner,Key host,Key remote,bool pendingOnly=false)const{
+         return owner&&healthy()&&attachedOccupied()&&!attachedPending()&&
+             rigOccupation_->attachedOwner==owner&&!rigOccupation_->owner&&
+@@ -127,8 +138,7 @@ private:
+             std::find(players.begin(),players.end(),remote)!=players.end()&&
+             world.rev()<std::numeric_limits<uint64_t>::max()&&
+             world.detachedPawnForRetirement(host)&&world.detachedPawnForRetirement(remote)&&
+-            std::all_of(rigOccupation_->links.begin(),rigOccupation_->links.end(),[&](Key k){return k!=host&&k!=remote&&world.bindingValid(k);})&&
+-            std::all_of(rigOccupation_->joints.begin(),rigOccupation_->joints.end(),[&](Key k){return k!=host&&k!=remote&&world.bindingValid(k);});
++            attachedPhysicalValid(host,remote);
+     }
+     bool retireAttachedRemote(uint64_t at,const terrain::JointRuntime* owner,Key host,Key remote,
+                               const std::vector<Key>& keys,std::vector<Event>& events,bool pendingOnly=false){
+@@ -137,8 +147,7 @@ private:
+         try{
+             if(!retireMembers(at,keys,events)||world.tick()!=at||world.rev()!=revision+1||world.highWater()!=high||
+                players.size()!=1||players.front()!=host||!world.bindingValid(host)||world.valid(remote)||
+-               !std::all_of(rigOccupation_->links.begin(),rigOccupation_->links.end(),[&](Key k){return world.bindingValid(k);})||
+-               !std::all_of(rigOccupation_->joints.begin(),rigOccupation_->joints.end(),[&](Key k){return world.bindingValid(k);})){
++               !attachedPhysicalValid(host,remote)){
+                 failed=true;return false;
+             }
+             return true;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h
+index fe74204..6809671 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020HybridPendulum/Presentation32.h
+@@ -37,16 +37,22 @@ inline std::optional<PresentationPair> projectCommitted(
+        !layout||!d.rodContact||!expected.generation||!expected.feature||
+        expected.group!=d.group||expected.generation!=d.generation||
+        expected.feature!=d.feature||expected.epoch!=d.epoch||
+-       expected.geometryRevision!=d.geometryRevision||
++       (expected.geometryRevision!=d.geometryRevision&&
++        (d.geometryRevision==UINT64_MAX||expected.geometryRevision!=d.geometryRevision+1))||
+        s.epoch!=expected.epoch||s.frame!=expected.frame||
+        s.revision!=expected.topologyRevision||s.geometryRevision!=expected.geometryRevision||
+        s.originId!=expected.origin||s.ownPlayer!=expected.recipient||
+        s.nativeOrigin!=expected.nativeOrigin||!valid(s))return {};
+     auto g=std::find_if(s.groups.begin(),s.groups.end(),[&](const Group& x){return x.id==d.group;});
+-    if(g==s.groups.end()||g->kind!=attachedKind||
+-       g->bodies!=layout->group.bodies||g->joints!=layout->group.joints)return {};
++    if(g==s.groups.end()||attachedKind!=Assembly::HybridPendulum)return {};
++    auto original=layout->group;original.id=d.group;original.kind=attachedKind;
++    const bool detached=g->kind==Assembly::DetachedHybridPendulum;
++    if(detached){
++        auto next=detachedHybrid(original);
++        if(!next||!sameGroup(*g,*next)||expected.geometryRevision!=d.geometryRevision+1)return {};
++    }else if(!sameGroup(*g,original)||expected.geometryRevision!=d.geometryRevision)return {};
+     std::array<const Body*,3> body{};
+-    for(size_t i=0;i<3;++i){
++    for(size_t i=detached?1:0;i<3;++i){
+         auto it=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const Body& x){return x.key==g->bodies[i];});
+         if(it==s.bodies.end())return {};
+         const auto& want=layout->bodies[i];
+@@ -55,8 +61,8 @@ inline std::optional<PresentationPair> projectCommitted(
+            !nearScalar(it->friction,want.friction))return {};
+         body[i]=&*it;
+     }
+-    if(!nearXZ(body[0]->pose.p,d.anchor))return {};
+-    for(size_t i=0;i<2;++i){
++    if(!detached&&!nearXZ(body[0]->pose.p,d.anchor))return {};
++    for(size_t i=detached?1:0;i<2;++i){
+         auto it=std::find_if(s.joints.begin(),s.joints.end(),[&](const Joint& x){return x.key==g->joints[i];});
+         if(it==s.joints.end()||it->a!=layout->joints[i].a||it->b!=layout->joints[i].b||
+            !nearXZ(it->localA,layout->joints[i].localA)||!nearXZ(it->localB,layout->joints[i].localB))return {};
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h
+index 8c206dd..f7ace2c 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h
+@@ -90,13 +90,14 @@ class TPWGv3TerrainViewportProbe final {
+             FString File;if(!Archive(W,H,Bitmap,File))return;
+             auto L=V::layout(T.bound,Bottom,Thickness,Half);
+             if(!L)return;
+-            auto Result=V::validatePixels(*P,L->removed,Pixels);
++            auto Result=V::validatePixels(*P,L->removed,Pixels,L->anchorLost);
+             const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,GFrameCounter,Bottom,Thickness,Half,*P,Pixels);
+             const auto& A=T.bound->id;const auto& C=A.content;
+             UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_OBSERVED result=%d world=%llu field_epoch=%llu domain_epoch=%llu tx=%llu geometry=%llu job=%llu activation=%llu submitted=%llu requested=%llu captured=%llu serial=%llu removed=%d w=%d h=%d file=%s"),
+                 int32(Ok),(unsigned long long)C.request.world,(unsigned long long)C.request.fieldEpoch,(unsigned long long)C.request.domainEpoch,
+                 (unsigned long long)C.nextTx,(unsigned long long)C.geometryRevision,(unsigned long long)C.job,(unsigned long long)A.activationTick,
+                 (unsigned long long)T.submitted,(unsigned long long)RequestedFrame,(unsigned long long)GFrameCounter,(unsigned long long)Serial,int32(L->removed),W,H,*File);
++            if(L->anchorLost)UE_LOG(LogTemp,Display,TEXT("J3H_ANCHOR_VIEWPORT tx=%llu serial=%llu result=%d"),(unsigned long long)C.nextTx,(unsigned long long)Serial,int32(Ok));
+             for(size_t I=0;I<Result.medians.size();++I){auto M=Result.medians[I];auto Q=P->points[I];
+                 UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_PIXEL serial=%llu i=%d x=%d y=%d r=%d g=%d b=%d"),(unsigned long long)Serial,int32(I),Q.x,Q.y,int32(M.r),int32(M.g),int32(M.b));}
+         }catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+index 441e672..91d61bc 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ClientDomain32.h
+@@ -136,6 +136,24 @@ public:
+         const auto t=((point.x-r.a.x)*dx+(point.z-r.a.z)*dz)/len2;
+         return t>=0&&t<=1&&std::hypot(point.x-r.a.x-t*dx,point.z-r.a.z-t*dz)<=.01f;
+     }
++    // Independently installed canonical field must show loss of both cells
++    // adjacent to the exact authored mount coordinate (including cell seam).
++    // A changed contour key alone is not destruction of the mount.
++    bool anchorLost(const j::FeatureKey& feature,Key previous,XZ surface,const wire::Packet& p)const{
++        if(!matches(p)||!topology::bounded(surface)||previous.epoch!=p.seed.epoch||
++           std::find(features_.begin(),features_.end(),feature)!=features_.end()||
++           std::any_of(p.seed.segments.begin(),p.seed.segments.end(),[&](const auto& x){return x.key==previous;}))return false;
++        const auto& root=bound_->finalRoot;const auto& cfg=root->config();
++        if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1||
++           p.geometry.originChunkX||p.geometry.originChunkZ)return false;
++        const auto z=f::split(int64_t(std::floor((surface.z+.01f)/10)),128);
++        for(float offset:{-.01f,.01f}){
++            const auto x=f::split(int64_t(std::floor((surface.x+offset)/10)),128);
++            auto it=root->chunks().find({x.first,z.first});
++            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(x.second,z.second)!=0)return false;
++        }
++        return true;
++    }
+     bool matches(const wire::Packet& p)const{
+         const auto& id=bound_->id;
+         if(p.geometry!=stamp_||p.seed.epoch!=id.content.request.domainEpoch||
+@@ -197,17 +215,23 @@ struct AttachedAdmission {
+     std::optional<j::Digest> fixedContent;
+     bool descriptor(const wire::Packet& p,const Roster& roster,uint64_t recipient)const{
+         const auto& s=p.seed;
+-        if((fixedContent&&(p.geometry.transaction!=1||p.geometry.digest!=*fixedContent))||
+-           !semanticFeature||!wire::stampValid(p,wire::Profile::Attached)||!topology::valid(s)||
++        if(!semanticFeature||!wire::stampValid(p,wire::Profile::Attached)||!topology::valid(s)||
+            p.geometry.world!=world||p.geometry.fieldEpoch!=fieldEpoch||s.epoch!=domainEpoch||s.originId!=origin||
+-           p.assembly!=binding||feature.fieldEpoch!=fieldEpoch||feature.originRevision!=origin||
+-           s.groups.size()!=1||s.bodies.size()!=5||s.joints.size()!=2||
++           feature.fieldEpoch!=fieldEpoch||feature.originRevision!=origin||
+            !matchesCapsuleMembers(s,roster,recipient)||group.kind!=topology::Assembly::HybridPendulum)return false;
+         const auto& g=s.groups.front();
+-        if(g.id!=group.id||g.kind!=group.kind||g.bodies!=group.bodies||g.joints!=group.joints)return false;
++        const bool detached=g.kind==topology::Assembly::DetachedHybridPendulum;
++        if(detached){
++            auto next=topology::detachedHybrid(group);
++            if(!next||!topology::sameGroup(g,*next)||!fixedContent||
++               p.assembly!=wire::AssemblyBinding{binding.generation,{}}||p.geometry.digest==*fixedContent||
++               std::any_of(s.bodies.begin(),s.bodies.end(),[&](const auto& b){return b.key==group.bodies[0];})||
++               std::any_of(s.joints.begin(),s.joints.end(),[&](const auto& j){return j.key==group.joints[0];}))return false;
++        }else if(!topology::sameGroup(g,group)||p.assembly!=binding||
++                 (fixedContent&&(p.geometry.transaction!=1||p.geometry.digest!=*fixedContent)))return false;
+         auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.001f;};
+         auto nearXZ=[&](XZ a,XZ b){return near(a.x,b.x)&&near(a.z,b.z);};
+-        for(size_t i=0;i<bodies.size();++i){
++        for(size_t i=detached?1:0;i<bodies.size();++i){
+             const auto& x=bodies[i];
+             if(x.key!=group.bodies[i])return false;
+             auto y=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& b){return b.key==x.key;});
+@@ -215,7 +239,7 @@ struct AttachedAdmission {
+                !nearXZ(x.half,y->half)||!near(x.mass,y->mass)||!near(x.friction,y->friction)||
+                (i==0&&!nearXZ(x.pose.p,y->pose.p)))return false;
+         }
+-        for(size_t i=0;i<joints.size();++i){
++        for(size_t i=detached?1:0;i<joints.size();++i){
+             const auto& x=joints[i];
+             if(x.key!=group.joints[i])return false;
+             auto y=std::find_if(s.joints.begin(),s.joints.end(),[&](const auto& jn){return jn.key==x.key;});
+@@ -224,6 +248,8 @@ struct AttachedAdmission {
+         return true;
+     }
+     bool geometry(const wire::Packet& p,const GeometryClosure& closure)const{
++        if(p.seed.groups.size()==1&&p.seed.groups.front().kind==topology::Assembly::DetachedHybridPendulum)
++            return closure.anchorLost(feature,binding.anchorFeature,surface,p);
+         if(!closure.anchorMatches(feature,binding.anchorFeature,surface,p))return false;
+         auto it=std::find_if(p.seed.segments.begin(),p.seed.segments.end(),[&](const auto& x){return x.key==binding.anchorFeature;});
+         if(it==p.seed.segments.end()||!it->oneSided)return false;
+@@ -328,7 +354,8 @@ public:
+             const auto* old=gate_.receipt();
+             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
+             auto p=wire::decode(data,profile_);
+-            if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target))return {};
++            if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
++               (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
+             if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
+                p->seed.geometryRevision<=old->seed.geometryRevision||
+                p->geometry.transaction<=old->geometry.transaction||p->geometry.job<=old->geometry.job||
+@@ -393,7 +420,8 @@ public:
+             // when the independently supplied current local field has changed.
+             if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound()))blocked_=true;
+             auto p=wire::decode(data,profile_);
+-            if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed)))return Receive::Rejected;
++            if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed))||
++               (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return Receive::Rejected;
+             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
+                p->seed.revision<old->seed.revision||p->seed.geometryRevision<old->seed.geometryRevision||
+                p->geometry.transaction<old->geometry.transaction||p->geometry.job<old->geometry.job||
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h
+index e38d878..4c3029a 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h
+@@ -34,8 +34,7 @@ inline bool npSyntax(const wire::Packet& p,const NPStamp& n,wire::Profile select
+            !s.joints.empty()||!s.groups.empty()||
+            !std::all_of(s.bodies.begin(),s.bodies.end(),[](const auto& b){return b.shape==topology::Shape::Capsule;}))return false;
+     }else if(selected==wire::Profile::Attached){
+-        if(!npSeedFits(s)||s.members.size()!=2||s.bodies.size()!=5||
+-           s.joints.size()!=2||s.groups.size()!=1||
++        if(!npSeedFits(s)||s.members.size()!=2||s.groups.size()!=1||
+            std::any_of(s.members.begin(),s.members.end(),[](const auto& m){return m.rig!=0;}))return false;
+     }else return false;
+     return std::any_of(s.members.begin(),s.members.end(),[&](const auto& m){
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+index 97817dc..0b8dc90 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaDomain32.h
+@@ -178,9 +178,12 @@ public:
+                 auto p=wire::decode(topologyBytes,wire::Profile::Attached);
+                 auto candidate=GeometryClosure::deriveVerified(v->bound());
+                 if(!p||!candidate||!active_->admits(*p,roster,*candidate))return j::Code::Stale;
+-                // Fixed attached geometry only. A different transaction is
+-                // not authorized even when the wire shape looks plausible.
+-                if(closure_&&closure_->stamp()!=candidate->stamp())return j::Code::Stale;
++                // Only the independently validated mount loss may advance
++                // this fixed profile; ClientDomain::prepareCutover still
++                // verifies the monotonic one-way topology transition.
++                if(closure_&&closure_->stamp()!=candidate->stamp()&&
++                   (closure_->stamp().transaction!=1||candidate->stamp().transaction!=2||
++                    p->seed.groups.front().kind!=topology::Assembly::DetachedHybridPendulum))return j::Code::Stale;
+             }catch(...){return j::Code::Invalid;}
+         }
+         suspend();
+@@ -312,7 +315,7 @@ public:
+         if(!current||!viewport::same(*current,target)||serial<=viewportSerial_||
+            requestFrame<=target.submitted||captureFrame<requestFrame)return false;
+         auto layout=viewport::layout(target.bound,bottom,thickness,half);if(!layout)return false;
+-        viewportSerial_=serial;auto result=viewport::validatePixels(plan,layout->removed,pixels);
++        viewportSerial_=serial;auto result=viewport::validatePixels(plan,layout->removed,pixels,layout->anchorLost);
+         if(!result.pass)return false;
+         display_=viewport::Receipt{target,captureFrame,serial,result};return true;
+     }
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
+index 9881098..9c9ffe5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h
+@@ -40,6 +40,47 @@ class JointBoundary final {
+     j::FixtureLimits limits;
+     uint64_t serial=0;
+     bool closed=false,staging=false;
++    // Private capability: only the current JointRuntime may construct this
++    // exact mount-loss transaction; never a client-provided set of keys.
++    struct AnchorLoss {
++        const JointRuntime* owner;
++        j::FeatureKey feature;
++        Key terrainKey;
++        XZ surface;
++        topology::Group group;
++    };
++    static bool mountAir(const j::Root& root,XZ surface){
++        if(!root||!topology::bounded(surface))return false;
++        const auto& cfg=root->config();
++        if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1)return false;
++        const auto z=field::split(int64_t(std::floor((surface.z+.01f)/10)),128);
++        for(float offset:{-.01f,.01f}){
++            const auto x=field::split(int64_t(std::floor((surface.x+offset)/10)),128);
++            auto it=root->chunks().find({x.first,z.first});
++            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(x.second,z.second)!=0)return false;
++        }
++        return true;
++    }
++    bool exactAnchorLoss(const AnchorLoss& loss,const j::ContentLease& c,const std::vector<Key>& retired)const{
++        if(!active_||!c||c->id.baseTx!=1||c->id.nextTx!=2||c->id.geometryRevision!=2||
++           !clock.attachedOccupied()||clock.attachedPending()||clock.admissionPending()||
++           !session.rigOccupation_||session.rigOccupation_->attachedOwner!=loss.owner||
++           session.rigOccupation_->sequence!=loss.group.id||
++           session.rigOccupation_->links!=loss.group.bodies||session.rigOccupation_->joints!=loss.group.joints||
++           !topology::detachedHybrid(loss.group)||
++           std::count(retired.begin(),retired.end(),loss.terrainKey)!=1||
++           std::count(c->invalidated.begin(),c->invalidated.end(),loss.feature)!=1||
++           support(loss.feature,active_)!=loss.terrainKey||!mountAir(c->unboundPreview,loss.surface))return false;
++        const auto& g=loss.group;
++        for(auto k:g.bodies)if(!w.bindingValid(k))return false;
++        for(auto k:g.joints)if(!w.bindingValid(k))return false;
++        const auto* mount=w.find(g.bodies[0]);const auto* upper=w.find(g.joints[0]);const auto* lower=w.find(g.joints[1]);
++        if(!mount||!upper||!lower||b2Body_GetType(mount->body)!=b2_staticBody||
++           upper->a!=g.bodies[0]||upper->b!=g.bodies[1]||lower->a!=g.bodies[1]||lower->b!=g.bodies[2])return false;
++        // Do not destroy another joint implicitly through the mount body.
++        return std::count_if(w.records.begin(),w.records.end(),[&](const auto& rec){
++            return B2_IS_NON_NULL(rec.joint)&&(rec.a==g.bodies[0]||rec.b==g.bodies[0]);})==1;
++    }
+     static bool eqRun(const field::Run& a,const field::Run& b){
+         return a.ghostBefore==b.ghostBefore&&a.a==b.a&&a.b==b.b&&a.ghostAfter==b.ghostAfter&&a.direction==b.direction;
+     }
+@@ -196,9 +237,11 @@ class JointBoundary final {
+         }
+         return counts.bodyCount==int(bodies)&&counts.shapeCount==int(bodies)&&counts.jointCount==int(joints);
+     }
+-    j::Code transact(const j::ContentLease& candidate,j::RenderToken& render,int64_t native,std::vector<Event>& events,bool inject,bool& didCommit){
++    j::Code transact(const j::ContentLease& candidate,j::RenderToken& render,int64_t native,std::vector<Event>& events,bool inject,bool& didCommit,const AnchorLoss* loss){
+         std::vector<Planned> planned;std::vector<Key> retired;
+         if(!clock.departures.empty()||render.owner()!=&renderOwner||render.source()!=candidate||!plan(candidate,planned,retired))return j::Code::Invalid;
++        if(loss&&(!exactAnchorLoss(*loss,candidate,retired)||w.revision>UINT64_MAX-retired.size()-planned.size()-1))
++            return j::Code::Invalid;
+         auto before=snapshot();if(!before)return j::Code::Backpressure;
+         auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),++serial);
+         std::unique_ptr<j::FieldCommitToken> token;
+@@ -227,7 +270,16 @@ class JointBoundary final {
+             auto& rr=rs.receipt;
+             if(rr.bound!=b||rr.permitSerial!=permit.serial()||!rr.resourceGeneration||
+                rr.ownerCount!=candidate->owners.size()||(rr.evidence!=j::RenderEvidence::PortableMock&&rr.evidence!=j::RenderEvidence::ResourcesReady))return reject(j::Code::NotReady);
+-            mutated=true;if(!installNative(planned,retired,inject))return reject(j::Code::Invalid);
++            mutated=true;
++            if(loss){
++                const auto& g=loss->group;
++                // Destroying the exact static mount removes only its validated
++                // upper joint. Rod/payload and lower hinge retain native state.
++                if(!w.remove(g.bodies[0])||w.valid(g.bodies[0])||w.valid(g.joints[0])||
++                   !w.bindingValid(g.bodies[1])||!w.bindingValid(g.bodies[2])||!w.bindingValid(g.joints[1]))
++                    return reject(j::Code::Invalid);
++            }
++            if(!installNative(planned,retired,inject))return reject(j::Code::Invalid);
+             auto after=snapshot();if(!after)return reject(j::Code::Backpressure);
+             auto next=std::make_shared<ActiveBundle>();next->bound=b;next->render=rr;
+             next->features.reserve(planned.size());next->keys.reserve(planned.size());
+@@ -253,6 +305,12 @@ class JointBoundary final {
+             std::erase_if(w.pending,[&](auto e){return e.frame<=w.frame;});
+             w.confirmed=w.frame;w.history.swap(hist);w.bytes=bytes;
+             session.confirmed=w.frame;session.journal.clear();clock.used.clear();
++            if(loss){
++                // Publish occupation only after the canonical field CAS; a
++                // pre-CAS failure restores the old native snapshot and IDs.
++                auto& occupation=*session.rigOccupation_;
++                occupation.links[0]={};occupation.joints[0]={};
++            }
+             active_.swap(publish);viewportReceipt_.reset();events.swap(out);
+             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
+             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
+@@ -291,7 +349,7 @@ private:
+         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
+         auto current=viewportTarget();if(!current||!viewport::same(*current,target)||witnessSerial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
+         auto l=viewport::layout(target.bound,bottom,thickness,half);if(!l)return false;
+-        viewportSerial_=witnessSerial;auto result=viewport::validatePixels(plan,l->removed,pixels);
++        viewportSerial_=witnessSerial;auto result=viewport::validatePixels(plan,l->removed,pixels,l->anchorLost);
+         if(!result.pass)return false;
+         viewportReceipt_=viewport::Receipt{target,captureFrame,witnessSerial,result};return true;
+     }
+@@ -308,19 +366,25 @@ public:
+         const auto& id=active_->bound->id;const auto& c=id.content;
+         return wire::GeometryStamp{c.request.world,c.request.fieldEpoch,c.nextTx,c.job,id.activationTick,c.origin.chunk.x,c.origin.chunk.z,c.digest};
+     }
++    private:
++    bool exactOwnerForLoss(const AnchorLoss& loss)const noexcept{
++        return clock.attachedOccupied()&&!clock.attachedPending()&&session.rigOccupation_->attachedOwner==loss.owner;
++    }
++    public:
+     // Called exactly once at the existing native output boundary. Pending
+     // preparation does not stop an already active world. Initial activation
+     // is mandatory before the first playable step. No retry of a native tick.
+     JointStep step(int64_t native,const j::ContentLease& candidate,j::RenderToken* render,std::vector<Event>& events,
+-                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false){
++                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,bool neutralWhenHidden=false,const AnchorLoss* loss=nullptr){
+         if(!ready()||native!=clock.nextNative()||(clock.attachedOccupied()&&(candidate||render)&&
+-           !(clock.attachedPending()&&!active_&&w.frame==0&&candidate&&render&&!candidate->id.request.id)))return {j::Code::Invalid};
++           !(clock.attachedPending()&&!active_&&w.frame==0&&candidate&&render&&!candidate->id.request.id)&&
++           !(loss&&candidate&&render&&exactOwnerForLoss(*loss))))return {j::Code::Invalid};
+         j::Code code=j::Code::Pending;bool changed=false;
+         try{
+             if(candidate&&render){
+                 auto status=renderOwner.pollReady(*render);
+                 if(status==j::Code::Ok){
+-                    code=transact(candidate,*render,native,events,inject,changed);
++                    code=transact(candidate,*render,native,events,inject,changed,loss);
+                     if(!changed){renderOwner.discard(*render);if(!closed)fieldOwner.cancel(candidate->id.request);
+                         if(code==j::Code::Pending||code==j::Code::NotReady)code=j::Code::Cancelled;}
+                 }else if(status!=j::Code::Pending&&status!=j::Code::NotReady){code=status;renderOwner.discard(*render);fieldOwner.cancel(candidate->id.request);}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+index e41195a..1766873 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h
+@@ -15,6 +15,12 @@ class JointRuntime final {
+     // incarnation high-water by reconstructing a portable binding wrapper.
+     bool peerBindingClaimed_=false;
+     std::shared_ptr<const j3::AttachedAdmission> attachedProfile_;
++    bool detached_=false,anchorLossPending_=false;
++    uint64_t anchorLossRequest_=0;
++    topology::Group liveAttachedGroup()const{
++        const auto& g=attachedProfile_->group;
++        return detached_?*topology::detachedHybrid(g):g;
++    }
+     // Immutable initial field preparation + owner roster, not a second
+     // transaction or clock. Only the existing occupation reserves ownership.
+     struct PendingAttached {
+@@ -40,7 +46,7 @@ class JointRuntime final {
+     static constexpr auto Timeout=std::chrono::seconds(15);
+     void discard() noexcept{
+         if(token_)renderer_->discard(*token_);
+-        token_.reset();content_.reset();request_.reset();renderReady_=false;
++        token_.reset();content_.reset();request_.reset();renderReady_=false;anchorLossPending_=false;
+     }
+     void fail() noexcept{
+         if(request_)try{field_->cancel(*request_);}catch(...){}
+@@ -165,12 +171,47 @@ public:
+             return result;
+         }catch(...){fail();return {last_,{}};}
+     }
++    // Single authored mount-loss operation. Trusted native caller validates
++    // controller identity and exact transaction/tick; cells come from the
++    // canonical field, never from a network-supplied geometry payload.
++    j::Outcome submitAnchorLoss(uint64_t authorityPlayer,uint64_t baseTx,uint64_t intentTick){
++        if(!authorityPlayer||!healthy()||!interactive()||!clock_||!attachedProfile_||detached_||
++           pendingAttached_||busy()||waitingDisplay_||clock_->admissionPending()||
++           !clock_->departures.empty()||!clock_->attachedOccupied()||clock_->session.rigOccupation_->attachedOwner!=this||
++           baseTx!=1||intentTick>clock_->tick()||clock_->tick()-intentTick>30||anchorLossRequest_==UINT64_MAX)
++            return {j::Code::NotReady,{}};
++        const auto& a=*attachedProfile_;auto active=bundle();
++        if(!active||active->bound->id.content.nextTx!=baseTx||support(a.feature,active)!=a.binding.anchorFeature)return {j::Code::Invalid,{}};
++        auto root=active->bound->finalRoot;
++        if(root->config().side!=128||root->config().cellCmNumerator!=10||root->config().cellCmDenominator!=1||
++           active->bound->id.content.origin.chunk.x||active->bound->id.content.origin.chunk.z)return {j::Code::Invalid,{}};
++        try{
++            j::Request req;req.key=active->bound->id.content.request;req.key.id=++anchorLossRequest_;
++            req.authorityPlayer=authorityPlayer;req.intentTick=clock_->tick();req.baseTransaction=baseTx;
++            const auto z=field::split(int64_t(std::floor((a.surface.z+.01f)/10)),128);
++            std::set<int64_t> xs;
++            for(float offset:{-.01f,.01f})xs.insert(int64_t(std::floor((a.surface.x+offset)/10)));
++            for(auto cell:xs){
++                const auto x=field::split(cell,128);field::Key key{x.first,z.first};
++                auto it=root->chunks().find(key);
++                if(it==root->chunks().end()||!root->derivedReady(key))return {j::Code::Invalid,{}};
++                auto material=it->second->at(x.second,z.second);const auto* def=root->registry().find(material);
++                if(!def||!def->solid)return {j::Code::Invalid,{}};
++                req.cells.push_back({{key,uint16_t(x.second),uint16_t(z.second)},it->second->stamp(),material});
++            }
++            auto result=field_->submit(req);
++            if(result.code==j::Code::Pending){request_=req.key;deadline_=Time::now()+Timeout;last_=j::Code::Pending;anchorLossPending_=true;}
++            return result;
++        }catch(...){fail();return {j::Code::Poisoned,{}};}
++    }
++    bool detached()const noexcept{return detached_;}
+     JointStep step(int64_t native,std::vector<Event>& events,
+                    std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false){
+         if(!healthy()||!boundary_)return {j::Code::Poisoned};
+         if(attachedProfile_&&(!clock_->session.attachedOccupied()||
+            clock_->session.rigOccupation_->attachedOwner!=this||
+-           support(attachedProfile_->feature,bundle())!=attachedProfile_->binding.anchorFeature||request_)){
++           (!detached_&&support(attachedProfile_->feature,bundle())!=attachedProfile_->binding.anchorFeature)||
++           (request_&&!anchorLossPending_))){
+             fail();return {j::Code::Poisoned};
+         }
+         if(pendingAttached_){
+@@ -181,13 +222,19 @@ public:
+             }
+         }
+         const bool candidate=renderReady_&&content_&&token_;
+-        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true);
++        std::optional<JointBoundary::AnchorLoss> loss;
++        if(anchorLossPending_&&candidate&&attachedProfile_&&!detached_)
++            loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
++                attachedProfile_->surface,attachedProfile_->group};
++        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
+         if(result.committed){
++            if(loss)detached_=true;
++            anchorLossPending_=false;
+             token_.reset();content_.reset();request_.reset();renderReady_=false;
+             waitingDisplay_=!result.interactive;displayDeadline_=Time::now()+Timeout;
+         }else if(candidate&&result.code!=j::Code::Pending&&result.code!=j::Code::NotReady){
+             // JointBoundary already discarded the rejected token; drop only our lease.
+-            token_.reset();content_.reset();request_.reset();renderReady_=false;
++            token_.reset();content_.reset();request_.reset();renderReady_=false;anchorLossPending_=false;
+             // Negative real-render probe requires fresh evidence of retained old
+             // floor, not reuse of the previously accepted viewport receipt.
+             if(boundary_->viewportTarget()){
+@@ -239,10 +286,10 @@ private:
+     std::optional<wire::Packet> checkedAttached(topology::Registry registry,uint64_t player,
+           const j3::AttachedAdmission& admitted,const j3::Roster& roster)const{
+         const auto active=bundle();
+-        if(!active||support(admitted.feature,active)!=admitted.binding.anchorFeature)return {};
++        if(!active||(!detached_&&support(admitted.feature,active)!=admitted.binding.anchorFeature))return {};
+         auto p=captureRaw(std::move(registry),player);
+         if(!p)return {};
+-        p->assembly=admitted.binding;
++        p->assembly=detached_?wire::AssemblyBinding{admitted.binding.generation,{}}:admitted.binding;
+         const auto geometry=j3::GeometryClosure::deriveVerified(active->bound);
+         if(!geometry||!admitted.descriptor(*p,roster,player)||!admitted.geometry(*p,*geometry)||
+            !wire::encode(*p,wire::Profile::Attached))return {};
+@@ -351,14 +398,17 @@ public:
+            !base.groups.empty()||!base.joints.empty())return {};
+         const auto& c=*attachedProfile_;const auto& id=active->bound->id.content;
+         if(id.request.world!=c.world||id.request.fieldEpoch!=c.fieldEpoch||id.request.domainEpoch!=c.domainEpoch||
+-           id.origin.revision!=c.origin||!c.fixedContent||id.nextTx!=1||id.digest!=*c.fixedContent||
+-           support(c.feature,active)!=c.binding.anchorFeature||!boundary_->geometryStamp())return {};
++           id.origin.revision!=c.origin||!c.fixedContent||
++           (!detached_&&(id.nextTx!=1||id.digest!=*c.fixedContent||support(c.feature,active)!=c.binding.anchorFeature))||
++           (detached_&&id.nextTx!=2)||!boundary_->geometryStamp())return {};
+         base.terrain=active->keys;base.geometryRevision=id.geometryRevision;base.originId=id.origin.revision;
+-        base.bodies.insert(base.bodies.end(),c.group.bodies.begin(),c.group.bodies.end());
+-        base.joints.assign(c.group.joints.begin(),c.group.joints.end());base.groups.push_back(c.group);
++        const auto g=liveAttachedGroup();
++        for(auto k:g.bodies)if(k.id)base.bodies.push_back(k);
++        for(auto k:g.joints)if(k.id)base.joints.push_back(k);
++        base.groups.push_back(g);
+         auto local=topology::AuthorityReceipt::capture(*clock_,base,host.player);
+         if(!local||local->epoch!=c.domainEpoch||local->frame!=clock_->tick()||local->nativeOrigin!=clock_->origin()||
+-           local->bodies.size()!=4||local->joints.size()!=2||local->groups.size()!=1||
++           local->bodies.size()!=(detached_?3:4)||local->joints.size()!=(detached_?1:2)||local->groups.size()!=1||
+            !j3::matchesCapsuleMembers(*local,std::span<const j3::Participant>(&host,1),host.player))return {};
+         return local;
+     }
+@@ -368,9 +418,9 @@ public:
+         if(base.bodies.size()!=roster.size()||!base.groups.empty()||!base.joints.empty())return {};
+         for(const auto& r:roster)
+             if(std::count(base.bodies.begin(),base.bodies.end(),r.capsule)!=1)return {};
+-        const auto& g=attachedProfile_->group;
+-        base.bodies.insert(base.bodies.end(),g.bodies.begin(),g.bodies.end());
+-        base.joints.assign(g.joints.begin(),g.joints.end());
++        const auto g=liveAttachedGroup();
++        for(auto k:g.bodies)if(k.id)base.bodies.push_back(k);
++        for(auto k:g.joints)if(k.id)base.joints.push_back(k);
+         base.groups.push_back(g);
+         return captureAttached(std::move(base),player,roster,selectedProfile(),selectedProfile());
+     }
+@@ -382,9 +432,9 @@ public:
+         const auto& occupation=*clock_->session.rigOccupation_;
+         const auto& contract=*attachedProfile_;
+         if(occupation.attachedOwner!=this||occupation.generation!=contract.binding.generation||
+-           occupation.sequence!=contract.group.id||occupation.links!=contract.group.bodies||
+-           occupation.joints!=contract.group.joints||contract.domainEpoch!=clock_->epoch||
+-           support(contract.feature,bundle())!=contract.binding.anchorFeature)return false;
++           occupation.sequence!=contract.group.id||occupation.links!=liveAttachedGroup().bodies||
++           occupation.joints!=liveAttachedGroup().joints||contract.domainEpoch!=clock_->epoch||
++           (!detached_&&support(contract.feature,bundle())!=contract.binding.anchorFeature))return false;
+         try{
+             std::vector<Event> confirmed;
+             if(!clock_->sealAttachedForReset(this,confirmed)){fail();return false;}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h
+index f38e211..d1f17c6 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointViewportWitness32.h
+@@ -14,7 +14,7 @@ struct Point {int x=0,y=0;bool operator==(const Point&)const=default;};
+ struct WorldPoint {double x=0,z=0;bool operator==(const WorldPoint&)const=default;};
+ using Landmarks=std::array<WorldPoint,15>; // left control, right control, left seam, right seam, air
+ using Samples=std::array<Point,15>;
+-struct Layout {Landmarks points{};bool removed=false;};
++struct Layout {Landmarks points{};bool removed=false,anchorLost=false;};
+ struct Plan {int width=0,height=0;Samples points{};bool operator==(const Plan&)const=default;};
+ struct Result {std::array<Rgb,15> medians{};bool pass=false;};
+ inline int distance(Rgb a,Rgb b){return std::max({std::abs(int(a.r)-b.r),std::abs(int(a.g)-b.g),std::abs(int(a.b)-b.b)});}
+@@ -54,6 +54,11 @@ inline std::optional<Layout> layout(const j::BoundLease& b,uint16_t bottom,uint1
+         l.points[i]=p(false,li,z);l.points[3+i]=p(true,ri,z);
+         l.points[6+i]=p(false,a,z);l.points[9+i]=p(true,c,z);l.points[12+i]=p(rightAir,airX,airZ);
+     }
++    if(b->id.content.nextTx==2&&!l.removed&&at(false,63,60)==0&&at(false,64,60)==0&&
++       at(false,59,60)==7&&at(false,68,60)==7&&at(true,64,60)==42){
++        l.anchorLost=true;
++        l.points[6]=p(false,59,60);l.points[7]={-640.,605.};l.points[8]=p(false,68,60);
++    }
+     return l;
+ }
+ inline Rgb median(std::array<Rgb,9> a){
+@@ -62,7 +67,7 @@ inline Rgb median(std::array<Rgb,9> a){
+     std::sort(r.begin(),r.end());std::sort(g.begin(),g.end());std::sort(b.begin(),b.end());
+     return {r[4],g[4],b[4]};
+ }
+-inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pixels){
++inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pixels,bool anchorLost=false){
+     Result result;
+     if(!valid(p)||pixels.size()!=size_t(p.width)*size_t(p.height))return result;
+     for(size_t i=0;i<p.points.size();++i){
+@@ -81,7 +86,10 @@ inline Result validatePixels(const Plan& p,bool removed,std::span<const Rgb> pix
+     if(!group(0,left,paletteTolerance)||!group(3,right,paletteTolerance)||
+        !group(0,m[0],agreement)||!group(3,m[3],agreement)||!group(12,m[12],agreement)||
+        distance(m[0],m[3])<separation||distance(m[0],m[12])<separation||distance(m[3],m[12])<separation)return result;
+-    if(!group(6,removed?m[12]:m[0],agreement)||!group(9,removed?m[12]:m[3],agreement))return result;
++    if(anchorLost){
++        if(removed||distance(m[6],m[0])>agreement||distance(m[7],m[12])>agreement||distance(m[8],m[0])>agreement)return result;
++    }else if(!group(6,removed?m[12]:m[0],agreement))return result;
++    if(!group(9,removed?m[12]:m[3],agreement))return result;
+     result.pass=true;return result;
+ }
+ struct Target {j::BoundLease bound;uint64_t submitted=0;};
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
+index 6f4b254..95b844c 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/AuthorityReceipt32.h
+@@ -134,7 +134,8 @@ private:
+             }else if(in(registry.bodies,rec.key)){
+                 auto x=body(w,rec);if(!x)return {};
+                 const bool hybrid=std::any_of(registry.groups.begin(),registry.groups.end(),[&](const auto& g){
+-                    return g.kind==Assembly::HybridPendulum&&std::find(g.bodies.begin(),g.bodies.end(),rec.key)!=g.bodies.end();});
++                    return (g.kind==Assembly::HybridPendulum||g.kind==Assembly::DetachedHybridPendulum)&&
++                        std::find(g.bodies.begin(),g.bodies.end(),rec.key)!=g.bodies.end();});
+                 if(hybrid){
+                     const auto center=b2Body_GetLocalCenter(rec.body);
+                     if(!zeroVec(center))return {};
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
+index f1564f3..6514e81 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Topology/JointedSeed32.h
+@@ -9,7 +9,7 @@
+ 
+ namespace d32::topology {
+ enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule };
+-enum class Assembly:uint8_t { NativePendulum, PassiveRig, HybridPendulum };
++enum class Assembly:uint8_t { NativePendulum, PassiveRig, HybridPendulum, DetachedHybridPendulum };
+ struct Segment { Key key{}; XZ a{},b{}; bool oneSided=false; XZ ghostBefore{},ghostAfter{}; float friction=.7f; };
+ struct Body {
+     Key key{}; Shape shape=Shape::Box; XZ half{}; float mass=0,friction=0;
+@@ -20,6 +20,17 @@ struct Group {
+     uint64_t id=0; Assembly kind=Assembly::NativePendulum;
+     std::array<Key,3> bodies{}; std::array<Key,2> joints{};
+ };
++// Exact one-way loss of the mount. The rod, payload and lower hinge retain IDs.
++inline std::optional<Group> detachedHybrid(const Group& g){
++    if(g.kind!=Assembly::HybridPendulum||!g.id||
++       !g.bodies[0].id||!g.bodies[1].id||!g.bodies[2].id||
++       !g.joints[0].id||!g.joints[1].id)return {};
++    auto out=g;out.kind=Assembly::DetachedHybridPendulum;
++    out.bodies[0]={};out.joints[0]={};return out;
++}
++inline bool sameGroup(const Group& a,const Group& b){
++    return a.id==b.id&&a.kind==b.kind&&a.bodies==b.bodies&&a.joints==b.joints;
++}
+ struct Member {
+     uint64_t player=0,generation=0; Key capsule{}; uint64_t rig=0;
+     Input last{}; uint64_t lastCommand=0;
+@@ -88,8 +99,11 @@ inline bool valid(const Seed& s){
+     for(const auto& g:s.groups){
+         if(!g.id||g.id<=prev)return false;prev=g.id;
+         std::array<const Body*,3> bs{};
+-        for(size_t i=0;i<3;++i){bs[i]=body(g.bodies[i]);if(!bs[i]||!groupBodies.insert(g.bodies[i].id).second)return false;}
+-        for(size_t i=0;i<2;++i){
++        const bool detached=g.kind==Assembly::DetachedHybridPendulum;
++        if(detached&&(g.bodies[0]!=Key{}||g.joints[0]!=Key{}))return false;
++        const size_t start=detached?1:0;
++        for(size_t i=start;i<3;++i){bs[i]=body(g.bodies[i]);if(!bs[i]||!groupBodies.insert(g.bodies[i].id).second)return false;}
++        for(size_t i=start;i<2;++i){
+             auto j=joints.find(g.joints[i].id);
+             if(g.joints[i].epoch!=s.epoch||j==joints.end()||!groupJoints.insert(g.joints[i].id).second||
+                j->second->a!=g.bodies[i]||j->second->b!=g.bodies[i+1])return false;
+@@ -100,6 +114,9 @@ inline bool valid(const Seed& s){
+         }else if(g.kind==Assembly::HybridPendulum){
+             if(bs[0]->shape!=Shape::StaticBox||!bs[0]->noContacts||bs[1]->shape!=Shape::Box||bs[1]->lock||bs[1]->noContacts||
+                bs[2]->shape!=Shape::Box||bs[2]->lock||bs[2]->noContacts)return false;
++        }else if(detached){
++            if(bs[1]->shape!=Shape::Box||bs[1]->lock||bs[1]->noContacts||
++               bs[2]->shape!=Shape::Box||bs[2]->lock||bs[2]->noContacts)return false;
+         }else if(g.kind==Assembly::PassiveRig){
+             rigs.insert(g.id);
+             for(auto* b:bs)if(b->shape!=Shape::Box||b->lock||b->noContacts)return false;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h
+index 4dd0b35..22ec465 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Wire/TopologyWire32.h
+@@ -40,10 +40,16 @@ inline bool stampValid(const Packet& p,Profile profile=Profile::Legacy){
+         for(const auto& g:p.seed.groups)
+             if(g.kind!=topology::Assembly::NativePendulum&&g.kind!=topology::Assembly::PassiveRig)return false;
+     }else{
+-        if(!p.assembly||!p.assembly->generation||p.assembly->anchorFeature.epoch!=p.seed.epoch||
+-           !p.assembly->anchorFeature.id||p.seed.groups.size()!=1||
+-           p.seed.groups.front().kind!=topology::Assembly::HybridPendulum||p.seed.bodies.size()!=5||p.seed.joints.size()!=2||p.seed.members.size()!=2)return false;
+-        if(std::none_of(p.seed.segments.begin(),p.seed.segments.end(),[&](const auto& x){return x.key==p.assembly->anchorFeature;}))return false;
++        if(!p.assembly||!p.assembly->generation||p.seed.groups.size()!=1||p.seed.members.size()!=2)return false;
++        const auto kind=p.seed.groups.front().kind;
++        if(kind==topology::Assembly::HybridPendulum){
++            if(p.assembly->anchorFeature.epoch!=p.seed.epoch||!p.assembly->anchorFeature.id||
++               p.seed.bodies.size()!=5||p.seed.joints.size()!=2||
++               std::none_of(p.seed.segments.begin(),p.seed.segments.end(),[&](const auto& x){return x.key==p.assembly->anchorFeature;}))return false;
++        }else if(kind==topology::Assembly::DetachedHybridPendulum){
++            if(p.assembly->anchorFeature!=Key{}||p.seed.bodies.size()!=4||p.seed.joints.size()!=1||
++               p.geometry.transaction!=2||p.seed.geometryRevision!=2)return false;
++        }else return false;
+     }
+     const auto& g=p.geometry;
+     // Activation is the first physics tick that may use this field. Tick 0
+@@ -201,7 +207,18 @@ public:
+            (s.revision==old.revision||p->geometry.activationTick<=old.frame))return Admission::Rejected;
+         if(profile_==Profile::Attached){
+             const auto& g=s.groups.front();const auto& prev=old.groups.front();
+-            if(p->assembly!=last->assembly||g.id!=prev.id||g.kind!=prev.kind||g.bodies!=prev.bodies||g.joints!=prev.joints)return Admission::Rejected;
++            if(p->assembly!=last->assembly||!topology::sameGroup(g,prev)){
++                // Exactly one irreversible attached -> detached transition, at the
++                // canonical terrain transaction. No arbitrary topology/profile switch.
++                const auto detached=topology::detachedHybrid(prev);
++                if(!detached||!topology::sameGroup(g,*detached)||
++                   p->assembly->generation!=last->assembly->generation||
++                   p->assembly->anchorFeature!=Key{}||last->geometry.transaction!=1||
++                   p->geometry.transaction!=2||s.geometryRevision!=old.geometryRevision+1||
++                   s.revision<=old.revision||std::any_of(s.bodies.begin(),s.bodies.end(),[&](const auto& b){return b.key==prev.bodies[0];})||
++                   std::any_of(s.joints.begin(),s.joints.end(),[&](const auto& j){return j.key==prev.joints[0];})||
++                   std::any_of(s.segments.begin(),s.segments.end(),[&](const auto& x){return x.key==last->assembly->anchorFeature;}))return Admission::Rejected;
++            }
+         }
+         if(!identityTransition(s,old))return Admission::Rejected;
+         return s.frame==old.frame+1&&s.revision==old.revision?Admission::Consecutive:Admission::RequiresReseed;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h
+index 88173be..6a2327a 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3FieldWireA.h
+@@ -208,7 +208,9 @@ public:
+                     ++removed;++count;w.u(n,1);w.u(size_t(z)*128+x,2);w.u(a.at(x,z),2);
+                 }
+                 if(old.transaction()){
+-                    if(!removed||a.stamp().revision==UINT64_MAX||d.stamp().revision!=a.stamp().revision+1)return {};
++                    if(removed){
++                        if(a.stamp().revision==UINT64_MAX||d.stamp().revision!=a.stamp().revision+1)return {};
++                    }else if(d.stamp()!=a.stamp())return {};
+                 }else if(removed||d.stamp()!=a.stamp())return {};
+             }
+             if(count>j3wire::MaxRemovals||(!old.transaction()&&count))return {};
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h
+index 7b1e1c8..fcfae36 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h
+@@ -123,7 +123,7 @@ inline Error removalPlan(const Snapshot& root,uint64_t epoch,
+         plan.edits.back().cells.push_back({c.address.x,c.address.z,0});
+         ++plan.sink[c.solid];
+     }
+-    if(plan.edits.size()!=Owners.size())return Error::Invalid; // seam fixture only
++    if(plan.edits.empty()||plan.edits.size()>Owners.size())return Error::Invalid; // bounded fixture owners; a local mount loss need not touch the other owner
+     out=std::move(plan);return Error::None;
+ }
+ inline Error publishError(PublishError e) noexcept{

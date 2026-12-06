@@ -1,0 +1,36 @@
+{
+  "status": "ANCHOR_LOSS_MP_PASS_SCOPED",
+  "run": "20261206-INT20-ANCHOR-MP-09bbe7de",
+  "deployment": "c5056c0175875f5cfe0200f5e87553c0446110e6",
+  "sourcePatch": "e8c243b585574cd072dc68687f1b2f5b54e580f0",
+  "dll": "b865c59ca61c0cf3dc40d7330af21c2d7040bc6b9e32793ac429562eff05ecfa",
+  "resultSHA256": "38eaa95bf7e3787e8258f4a8aa4835aff3243cd4f8ce4992574f9d9943fd83c2",
+  "tx1": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6",
+  "tx2": "61cc06593aa149dd9cbae56cbe89d4e8a9988994a9356f709ef42c29840d7438",
+  "tx2CommitFrame": 2005,
+  "revision": 36,
+  "clientAlignedFrame": 2050,
+  "fallCm": 204.723633,
+  "hostMotionCm": 146.91156005859375,
+  "clientMotionCm": 190.40603637695312,
+  "remoteIntentRefused": true,
+  "anchorRetired": true,
+  "mountRetired": true,
+  "upperHingeRetired": true,
+  "lowerRetained": true,
+  "host": {
+    "exit": 0,
+    "log": "de10581d5585328cb45e6fafa3a9bd2d1eeca1cabb7c4e5c14566890f026660e",
+    "actualViewport": "b1f0fbca9f0a198f85edf28ea46ec5d98c43b07d2b259cb7e7495923d1c97f0d"
+  },
+  "client": {
+    "exit": 0,
+    "log": "89b7cc2738b30c9c2e7a2203c0395b756022055d011e7c375b0a55f40e3ad0bc",
+    "actualViewport": "d83e377bd2a0a65d9b8152865631edcf3bed5e42e669a5152f2506214ff3f684"
+  },
+  "pixelWitness": "both tx2 PASS, archived 880x540 actual engine captures; image tool returned metadata only, no independent vision inspection",
+  "protectedSavesUnchanged": true,
+  "slotReleased": true,
+  "qualification": "Both processes closed normally; simultaneous shutdown produced J3H_LOGOUT_DENY reason=logout_identity on host. Independent client-only close after TX2 is being tested; do not claim detached logout on this first run.",
+  "lateJoin": "DEFERRED_GP050_FAIL_CLOSED"
+}

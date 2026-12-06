@@ -1,0 +1,20 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "2f10dceb046dd697fd6f208add90de1c8b7846ef",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": {
+      "pre": "bf61f891022a91819028e9c45fae8202e03314185817e568d39ce7b40ab43ce6",
+      "post": "3df6df9a6f5fe71d8e50abbc40b351002f1b0dc831b1522b97317a48699cb2f6"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "pre": "3443333375bbd5dff84329732883e5ab5209a231e69281ed9d4c0bdd3dea50a7",
+      "post": "de1ae931e273fd613074febbf564c26546d9278727f73558f5633e2078a7840e"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "pre": "de45197648177ba9265d6b5f091d692f4f1b0c89f663c811b1bd7141ce08aec6",
+      "post": "5dbfb988da8c16dd2c5fddf212b72c116fc59c6a7e10c5d10bf42740de9feb91"
+    }
+  },
+  "patchSHA256": "27ad9b8be5004867a2faca6a1af2dc3e2aac8dd7c7153837a243edc29080aa25",
+  "scope": "initial attached TX1 only; v5 adaptive 32..512 B slices, actual serializer, original 3072 bit Mover reserve, one packet/frame, unchanged 30s deadline and logical validation; incompatible old fragment v4 refused"
+}

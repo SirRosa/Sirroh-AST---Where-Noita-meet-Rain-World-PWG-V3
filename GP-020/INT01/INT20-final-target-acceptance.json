@@ -1,0 +1,59 @@
+{
+  "status": "INT20_ANCHOR_LOSS_AND_LOGOUT_PASS_SCOPED_READY_FOR_OWNER_ACCEPTANCE",
+  "target": "D:/PWG",
+  "sourcePatch": "e8c243b585574cd072dc68687f1b2f5b54e580f0",
+  "deployment": "c5056c0175875f5cfe0200f5e87553c0446110e6",
+  "firstRealLoss": "30b9994b25874bcd733c44b3c7ada0ee6bfd324f",
+  "priorTargetBasic": "08fe197d32e1c0933ae9a2745d681a0f818e1d79",
+  "priorRig": "0ca6d9dce1a30241ff812b31a3076b23f75045a8",
+  "run": "20261206-INT20-ANCHOR-LOGOUT-538fb9f6",
+  "resultSHA256": "35cc66c2b98fc1123bfc6887b2dc2a517f3b6ac99a64131c1a227711ef7fb6ae",
+  "build": {
+    "exit": 0,
+    "actions": 8,
+    "seconds": 49.22,
+    "pwgSHA256": "b865c59ca61c0cf3dc40d7330af21c2d7040bc6b9e32793ac429562eff05ecfa",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "verifiedInputs": 124,
+    "mismatches": 0
+  },
+  "evidence": {
+    "tx1": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6",
+    "tx2": "61cc06593aa149dd9cbae56cbe89d4e8a9988994a9356f709ef42c29840d7438",
+    "cutoverFrame": 1954,
+    "revision": 36,
+    "fallCm": 204.723633,
+    "hostMotionCm": 150.51107788085938,
+    "clientMotionCm": 176.48023986816406,
+    "clientOnlyLogout": true,
+    "hostAfterLogoutCm": 282.99168062210083,
+    "hostOnlyNativeFrames": [
+      7545,
+      7711
+    ],
+    "remoteF10Refused": true,
+    "hostLogSHA256": "2b46e5c370f68ab8752a62b86bd42899e30601ace40fc90016a54491b0b0a1fc",
+    "clientLogSHA256": "9deb6da7712de3cc98cf11a070ae0a52fad27b297c0bed8b5f45427395380987",
+    "hostViewportSHA256": "9553d55e6da59405982e4d4feba8d87d99d34fbfdc29b19d72ca4cebfc0de62c",
+    "clientViewportSHA256": "8200303a0b8af81c81c2942cba946576c8bda496977a1f3d1a65420ffa3b29d6",
+    "bothExit0": true,
+    "faultsInRunner": [],
+    "slotReleased": true,
+    "protectedSavesUnchanged": true
+  },
+  "rollback": "D:/PWGT/INT01/INT20-PWG-ROLLBACK",
+  "previousRollback": "D:/PWGT/INT01/FINAL-PWG-ROLLBACK",
+  "freeBytes": 243192348672,
+  "decisions": {
+    "pendulum": "H_SELECTED",
+    "original": "ABANDONED",
+    "lateJoin": "DEFERRED_GP050_FAIL_CLOSED"
+  },
+  "scope": {
+    "mountLoss": "actual authored mount-only F10, authenticated local host, single tx1->tx2; both actual UE viewports passed pixel witnesses and NP aligned, no independent visual inspection (image tool returned metadata only)",
+    "logout": "isolated client close after detached transaction PASS. First simultaneous shutdown logged logout_identity refusal; not erased.",
+    "priorTests": "SP/MP basic, rig and earlier reset remain pinned to their exact prior binaries; no fresh full matrix, no claim of reset specifically after detach or general procedural destruction",
+    "launch": "D:/PWGT/INT01/run-int20-anchor-logout.py uses real sandbox L_PWGv3_Sandbox and explicit attached pilot flags; no default v2 activation or production generalization",
+    "ownerAcceptance": "Pending Paweł per AGENTS §41. Anchor-loss criterion closed in actual runtime; stage ready for final owner review, not unconditional full production PASS."
+  }
+}

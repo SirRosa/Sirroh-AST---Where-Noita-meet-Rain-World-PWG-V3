@@ -1,0 +1,214 @@
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -269,7 +269,7 @@
+     int32 CommitCount64=0,FinalizeCount64=0;
+     bool bNativeBoundaryReported64=false;
+     const TCHAR* NativeGap64=TEXT("FINALIZE64_NO_COMMITTED_OUTPUT");
+-    static bool MixedPeer77(const FPawn32& V,const UWorld* W,const UNetConnection* Expected=nullptr){
++    static bool MixedPeer77(const FPawn32& V,const UWorld* W,const UNetConnection* Expected=nullptr,bool bRequireCollision=true){
+         auto* P=V.Pawn.Get();auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
+         auto* PS=Cast<APWGv3SandboxPlayerState>(V.PlayerState.Get());
+         auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
+@@ -283,8 +283,23 @@
+             PC->HasAuthority()&&!PC->IsLocalController()&&P->GetController()==PC&&PC->GetPawn()==P&&
+             P->GetPlayerState()==PS&&PC->GetPlayerState<APWGv3SandboxPlayerState>()==PS&&
+             PS->GetPlayerId()==V.PlayerId&&PS->PawnEpoch==V.PawnEpoch&&!PS->ConnectionId.IsEmpty()&&
+-            P->GetActorEnableCollision()&&!C->IsSimulatingPhysics()&&M->GetUpdatedComponent()==C&&
++            (!bRequireCollision||P->GetActorEnableCollision())&&!C->IsSimulatingPhysics()&&M->GetUpdatedComponent()==C&&
+             !M->IsBackendAsync()&&PWGv3PhysicsRuntime::IsInstalled(*M);
++    }
++    static bool ClientRigOwnerRequested77(){
++        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMPClientOwner77"));
++    }
++    static bool LocalPeer77(const FPawn32& V,const UWorld* W){
++        auto* P=V.Pawn.Get();auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
++        auto* PS=Cast<APWGv3SandboxPlayerState>(V.PlayerState.Get());
++        auto* M=P?P->FindComponentByClass<UMoverComponent>():nullptr;
++        auto* C=P?P->FindComponentByClass<UCapsuleComponent>():nullptr;
++        return IsInGameThread()&&W&&P&&PC&&PS&&M&&C&&V.bLocal&&P->GetWorld()==W&&PC->GetWorld()==W&&
++            P->HasAuthority()&&P->IsLocallyControlled()&&PC->HasAuthority()&&PC->IsLocalController()&&
++            PC->GetPawn()==P&&P->GetController()==PC&&P->GetPlayerState()==PS&&
++            PC->GetPlayerState<APWGv3SandboxPlayerState>()==PS&&PS->GetPlayerId()==V.PlayerId&&
++            PS->PawnEpoch==V.PawnEpoch&&P->GetActorEnableCollision()&&!C->IsSimulatingPhysics()&&
++            M->GetUpdatedComponent()==C&&!M->IsBackendAsync()&&PWGv3PhysicsRuntime::IsInstalled(*M);
+     }
+     struct FDesignedSPLease58 final : d32::p3::DesignedRigBoundary::Lease {
+         TWeakObjectPtr<APawn> Pawn;
+@@ -300,13 +315,21 @@
+         // Set only at the actual two-writer confirmed boundary. It is not
+         // permission to perform the standalone atomic history cut.
+         bool bMixedBoundary80=false;
+-        FPawn32 Peer77;TWeakObjectPtr<UNetConnection> Connection77;
++        FPawn32 Peer77,RemoteOwner77;TWeakObjectPtr<UNetConnection> Connection77;
++        bool bClientOwner77=false;
++        bool ExactMixed77()const noexcept{
++            auto* P=Pawn.Get();if(!P||!Connection77.IsValid())return false;
++            if(!bClientOwner77)return MixedPeer77(Peer77,P->GetWorld(),Connection77.Get());
++            return RemoteOwner77.Pawn.Get()==P&&RemoteOwner77.Key==Key&&
++                MixedPeer77(RemoteOwner77,P->GetWorld(),Connection77.Get(),false)&&
++                LocalPeer77(Peer77,P->GetWorld());
++        }
+         bool allowsMixedMembers(const d32::p3::Stamp& S,d32::Key K,const std::vector<d32::Key>& R)const noexcept override{
+             return bMixed77&&Connection77.IsValid()&&Pawn.IsValid()&&K==Key&&S.epoch==Stamp.epoch&&
+                 S.player==Stamp.player&&S.pawnGeneration==Stamp.pawnGeneration&&
+                 R.size()==2&&R[0].id<R[1].id&&
+                 std::count(R.begin(),R.end(),Key)==1&&std::count(R.begin(),R.end(),Peer77.Key)==1&&
+-                MixedPeer77(Peer77,Pawn->GetWorld(),Connection77.Get());
++                ExactMixed77();
+         }
+         bool allowsAtomicHistoryCut(const d32::p3::Stamp& S,d32::Key K)const noexcept override{
+             return bAtomicHistoryCut66&&prepare(S,K,true);
+@@ -324,8 +347,8 @@
+             auto* Pn=Pawn.Get();auto* M=Mover.Get();auto* C=Capsule.Get();auto* PC=Controller.Get();
+             return IsInGameThread()&&Pn&&M&&C&&PC&&Liaison.IsValid()&&PlayerState.IsValid()&&
+                 (Pn->GetNetMode()==NM_Standalone|| (bMixed77&&Pn->GetNetMode()==NM_ListenServer&&
+-                 Connection77.IsValid()&&MixedPeer77(Peer77,Pn->GetWorld(),Connection77.Get())))&&
+-                Pn->HasAuthority()&&Pn->IsLocallyControlled()&&
++                 ExactMixed77()))&&
++                Pn->HasAuthority()&&(bClientOwner77?!Pn->IsLocallyControlled():Pn->IsLocallyControlled())&&
+                 Pn->GetController()==PC&&PC->GetPawn()==Pn&&Pn->GetPlayerState()==PlayerState.Get()&&
+                 M->GetOwner()==Pn&&M->GetUpdatedComponent()==C&&!M->IsBackendAsync()&&
+                 PWGv3PhysicsRuntime::IsInstalled(*M)&&!C->IsSimulatingPhysics();
+@@ -2494,8 +2517,12 @@
+         const auto& S=*Local;
+         return HPresentation->Publish(S,{S.epoch,S.frame,S.revision,S.geometryRevision,S.originId,C->group.id,C->binding.generation,C->semanticFeature,S.ownPlayer,S.nativeOrigin},d32::topology::Assembly::HybridPendulum);
+     }
+-    FPawn32* DesignedHost77(){return Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});}
+-    const FPawn32* DesignedHost77()const{return Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});}
++    FPawn32* DesignedHost77(){const bool Remote=ClientRigOwnerRequested77();return Pawns.FindByPredicate([Remote](const FPawn32& V){return V.bLocal!=Remote;});}
++    const FPawn32* DesignedHost77()const{const bool Remote=ClientRigOwnerRequested77();return Pawns.FindByPredicate([Remote](const FPawn32& V){return V.bLocal!=Remote;});}
++    bool TargetRole77(const FPawn32& V,const UWorld* W)const{
++        if(!ClientRigOwnerRequested77())return V.bLocal&&V.Pawn.IsValid()&&V.Pawn->IsLocallyControlled();
++        return W&&W->GetNetMode()==NM_ListenServer&&DesignedHost77()==&V&&MixedPeer77(V,W);
++    }
+     bool DesignedMP77(const APWGv3SandboxGameState& GS)const{
+         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))||
+            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMPPose78"))||
+@@ -2503,14 +2530,15 @@
+            GS.bPersistenceEnabled||GS.PlayerArray.Num()!=2||Pawns.Num()!=2||!PendingRetire.empty()||
+            Joint||bJ3||bAttached||bNativeRequested||!Solver||!Clock||!Session||!Clock->healthy()||
+            uint64(GS.ReadyEpoch)+1!=Epoch||Pawns[0].bLocal==Pawns[1].bLocal)return false;
+-        auto* H=DesignedHost77();auto* R=Pawns.FindByPredicate([](const FPawn32& V){return !V.bLocal;});
++        auto* H=Pawns.FindByPredicate([](const FPawn32& V){return V.bLocal;});auto* R=Pawns.FindByPredicate([](const FPawn32& V){return !V.bLocal;});
+         auto* P=H?H->Pawn.Get():nullptr;auto* PC=H?Cast<APWGv3SandboxController>(H->Controller.Get()):nullptr;
+         auto* PS=H?Cast<APWGv3SandboxPlayerState>(H->PlayerState.Get()):nullptr;
+         if(!H||!R||!P||!PC||!PS||!PC->IsLocalController()||!P->HasAuthority()||!P->IsLocallyControlled()||
+            PC->GetPawn()!=P||P->GetController()!=PC||P->GetPlayerState()!=PS||
+            PS->GetPlayerId()!=H->PlayerId||PS->PawnEpoch!=H->PawnEpoch||
+            !GS.PlayerArray.Contains(PS)||!GS.PlayerArray.Contains(R->PlayerState.Get())||
+-           !MixedPeer77(*R,GS.GetWorld())||!Solver->bindingValid(H->Key)||!Solver->bindingValid(R->Key))return false;
++           !MixedPeer77(*R,GS.GetWorld(),nullptr,!ClientRigOwnerRequested77())||
++           (ClientRigOwnerRequested77()&&R->Pawn->GetActorEnableCollision()==(DesignedOwner58&&DesignedOwner58->active()))||!Solver->bindingValid(H->Key)||!Solver->bindingValid(R->Key))return false;
+         int32 Controllers=0;for(auto I=GS.GetWorld()->GetPlayerControllerIterator();I;++I){
+             if(I->Get()!=PC&&I->Get()!=R->Controller.Get())return false;++Controllers;
+         }
+@@ -2545,8 +2573,8 @@
+         auto* Pn=V.Pawn.Get();auto* PC=V.Controller.Get();
+         const auto* PS=Pn?Pn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+         const auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
+-        return IsInGameThread()&&DesignedFinalize64Requested(GS)&&Pn&&PC&&PS&&C&&V.bLocal&&
+-            Pn->HasAuthority()&&Pn->IsLocallyControlled()&&Pn->GetController()==PC&&PC->GetPawn()==Pn&&
++        return IsInGameThread()&&DesignedFinalize64Requested(GS)&&Pn&&PC&&PS&&C&&TargetRole77(V,GS.GetWorld())&&
++            Pn->HasAuthority()&&Pn->GetController()==PC&&PC->GetPawn()==Pn&&
+             PS==V.PlayerState.Get()&&PS->PawnEpoch==V.PawnEpoch&&GS.PlayerArray.Contains(PS)&&
+             V.PlayerId==PS->GetPlayerId()&&M.GetOwner()==Pn&&M.GetUpdatedComponent()==C&&!M.IsBackendAsync()&&
+             PWGv3PhysicsRuntime::IsInstalled(M)&&!M.OnPostMovement.IsBound()&&!C->IsSimulatingPhysics()&&
+@@ -2702,8 +2730,8 @@
+         auto* C=Pawn?Pawn->FindComponentByClass<UCapsuleComponent>():nullptr;
+         auto* Liaison=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+         auto* PC=V.Controller.Get();const auto* PS=Pawn?Pawn->GetPlayerState<APWGv3SandboxPlayerState>():nullptr;
+-        if(!IsInGameThread()||!DesignedSP58Requested(GS)||!Pawn||!V.bLocal||
+-           !Pawn->HasAuthority()||!Pawn->IsLocallyControlled()||!M||!C||!Liaison||!PC||!PS||
++        if(!IsInGameThread()||!DesignedSP58Requested(GS)||!Pawn||!TargetRole77(V,GS.GetWorld())||
++           !Pawn->HasAuthority()||!M||!C||!Liaison||!PC||!PS||
+            Pawn->GetController()!=PC||PC->GetPawn()!=Pawn||PS!=V.PlayerState.Get()||
+            PS->PawnEpoch!=V.PawnEpoch||!GS.PlayerArray.Contains(PS)||
+            M->GetOwner()!=Pawn||M->GetUpdatedComponent()!=C||M->IsBackendAsync()||
+@@ -2919,10 +2947,14 @@
+         L->Controller=V.Controller;L->PlayerState=V.PlayerState;L->Stamp=Prepared.Capsule.stamp;L->Key=V.Key;
+         L->bNativeReceipt=true;L->bAtomicHistoryCut66=!bMixed;
+         if(bMixed){
+-            const auto* Peer=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
+-            if(!Peer||!MixedPeer77(*Peer,GS.GetWorld()))return Fail(TEXT("TRANSFER77_PEER"));
+-            L->bMixed77=true;L->Peer77=*Peer;
+-            L->Connection77=CastChecked<APWGv3SandboxController>(Peer->Controller.Get())->GetNetConnection();
++            const auto* Peer=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key!=V.Key;});
++            const bool Remote=ClientRigOwnerRequested77();
++            if(!Peer||(Remote?(!MixedPeer77(V,GS.GetWorld())||!LocalPeer77(*Peer,GS.GetWorld())):!MixedPeer77(*Peer,GS.GetWorld())))
++                return Fail(TEXT("TRANSFER77_PEER"));
++            L->bMixed77=true;L->Peer77=*Peer;L->bClientOwner77=Remote;
++            if(Remote)L->RemoteOwner77=V;
++            L->Connection77=CastChecked<APWGv3SandboxController>((Remote?V:*Peer).Controller.Get())->GetNetConnection();
++            UE_LOG(LogGP020C,Display,TEXT("GP020_RIG_INT17_OWNER player=%d generation=%d local=%d peer=%d"),V.PlayerId,V.PawnEpoch,int32(V.bLocal),Peer->PlayerId);
+         }
+         auto Fence=std::make_unique<FDesignedSPFence66>();Fence->Mesh=VerifiedRoster66.Mesh;
+         TArray<UPrimitiveComponent*> Parts;Pn->GetComponents(Parts);
+@@ -3134,7 +3166,7 @@
+            !P->GetVelocity_WorldSpace().Equals(Q->GetVelocity_WorldSpace(),.001))return true;
+         if(L.bMixed77){
+             if(!DesignedMP77(GS))return false;
+-            const auto* Peer=Pawns.FindByPredicate([](const FPawn32& X){return !X.bLocal;});
++            const auto* Peer=Pawns.FindByPredicate([&](const FPawn32& X){return X.Key!=V.Key;});
+             auto* PnPeer=Peer?Peer->Pawn.Get():nullptr;
+             auto* PM=PnPeer?PnPeer->FindComponentByClass<UMoverComponent>():nullptr;
+             auto* PL=PnPeer?PnPeer->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020P3/RigPrepareUE.h
+@@ -11,6 +11,7 @@
+ #include "Engine/World.h"
+ #include "GameFramework/Pawn.h"
+ #include "GameFramework/Controller.h"
++#include "GameFramework/PlayerController.h"
+ #include "Components/SkeletalMeshComponent.h"
+ #include "Components/CapsuleComponent.h"
+ #include "Engine/SkeletalMesh.h"
+@@ -1169,13 +1170,23 @@
+     W.Gap=TEXT("MESH_IDENTITY_PASS");
+     return Original;
+ }
++// Only the server-selected remote member of the already validated two-member
++// pilot may supply the original native roster. No client mutation admission.
++inline bool OriginalAuthorityRole77(APawn& Pawn,bool Mixed){
++    if(Pawn.IsLocallyControlled())return true;
++    const auto* PC=Cast<APlayerController>(Pawn.GetController());
++    return Mixed&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMPClientOwner77"))&&
++        Pawn.GetNetMode()==NM_ListenServer&&Pawn.HasAuthority()&&PC&&PC->HasAuthority()&&
++        !PC->IsLocalController()&&PC->GetPawn()==&Pawn&&PC->GetNetConnection()!=nullptr&&
++        Pawn.GetRemoteRole()==ROLE_AutonomousProxy;
++}
+ inline FPrepared Prepare(APawn& Pawn,d32::World& Solver,d32::Key Capsule,uint64 Player,uint64 Generation,
+                          float Radius,float Half,uint64 Tick,uint64 Revision,int32 NativeFrame,FThreadRequest62* ThreadRequest=nullptr,const std::vector<d32::Key>* Mixed=nullptr){
+     if(ThreadRequest)*ThreadRequest=FThreadRequest62{};
+     FPrepared Out;Out.Pawn=Path(&Pawn);Out.World=Path(Pawn.GetWorld());Out.NativeFrame=NativeFrame;
+     Out.BoundaryTick=Tick;Out.BoundaryRevision=Revision;Out.BoundaryEpoch=Capsule.epoch;
+     auto Stop=[&](const TCHAR* Why){Out.Gap=Why;Out.XZDraft.Reset();Out.XZGap=Why;Out.PolicyDraft.Reset();Out.PolicyGap=Why;return MoveTemp(Out);};
+-    if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
++    if(!IsInGameThread()||!Pawn.HasAuthority()||!OriginalAuthorityRole77(Pawn,Mixed&&Mixed->size()==2)||
+        (Pawn.GetNetMode()!=NM_Standalone&&!(Mixed&&Mixed->size()==2&&Pawn.GetNetMode()==NM_ListenServer&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))))||Path(Pawn.GetClass())!=PawnClass||
+        !Pawn.GetController()||Pawn.GetController()->GetPawn()!=&Pawn||
+@@ -1403,7 +1414,7 @@
+ // Recheck the current original mesh and every external joint generation
+ // after delivery; no PT handle access here, no replay of geometry capture.
+ inline bool VerifyThreadRequest62(APawn& Pawn,const FThreadRequest62& Q,bool bMixed=false){
+-    if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.IsLocallyControlled()||
++    if(!IsInGameThread()||!Pawn.HasAuthority()||!OriginalAuthorityRole77(Pawn,bMixed)||
+        (Pawn.GetNetMode()!=NM_Standalone&&!(bMixed&&Pawn.GetNetMode()==NM_ListenServer&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))))||Q.Keys.Num()!=22)return false;
+     FOriginalMeshWitness W;auto* Mesh=OriginalMesh(Pawn,W);
+     if(!Mesh||Mesh!=Q.Mesh.Get()||!Mesh->IsRegistered()||!Mesh->HasValidPhysicsState())return false;
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -704,8 +704,11 @@
+         const auto* S=Cast<APWGv3SandboxPlayerState>(PS.Get());
+         if(S&&S->GetPlayerId()==R.Player&&S->PawnEpoch==R.Generation){P=S->GetPawn();++Matches;}
+     }
+-    if(Matches!=1||!P||P->GetWorld()!=GetWorld()||P->GetLocalRole()!=ROLE_SimulatedProxy||
+-       P->IsLocallyControlled()||P->HasAuthority()||P->GetClass()->GetPathName()!=PWGv3RigPrepare02::PawnClass){
++    const bool bOwnReplica=P&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMPClientOwner77"))&&
++        P->GetLocalRole()==ROLE_AutonomousProxy&&P->IsLocallyControlled()&&P->GetController()&&P->GetController()->GetPawn()==P;
++    const bool bSimReplica=P&&P->GetLocalRole()==ROLE_SimulatedProxy&&!P->IsLocallyControlled();
++    if(Matches!=1||!P||P->GetWorld()!=GetWorld()||(!bSimReplica&&!bOwnReplica)||
++       P->HasAuthority()||P->GetClass()->GetPathName()!=PWGv3RigPrepare02::PawnClass){
+         ReleaseRigReplica78();return;}
+     // Existing client-side view only. No native body or physics creation.
+     TArray<UPoseableMeshComponent*> Views;P->GetComponents(Views);

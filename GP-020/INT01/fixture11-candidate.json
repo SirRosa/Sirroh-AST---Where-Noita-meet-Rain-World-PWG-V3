@@ -1,0 +1,24 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "da3a2d09c4d858b087ef5e668c2b5003285c07aa",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h": {
+      "pre": "7cdce20e1f0fa5a796a0aa1af155a618831341e004100f3a0548e2fe63d2a5a0",
+      "post": "7f272ac81ac5b8fd58ef0944d4fd85a89198a81fc32a7cfe6c4b86ac15f26228"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp": {
+      "pre": "a88fbcea71a09b0e81bde20b55be0edc7d74b130f8cba35f21b2df99091d8f94",
+      "post": "f576f27702e4bd4bc15e5681dd9c2d6d3abb59a47fe759e6673c7c57be6a50fe"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h": {
+      "pre": "50d00fab6010b34c6ce33babf7b7af99905ddf8a4bf5526778d0bea26805183c",
+      "post": "8d67507afb54c962a506222ecb5f9f86147b6cb8858f6cae23baf772fe39174a"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "a45212f047d692d0eeb221eaf8ec8c9f3db13e9a88f04ece79436385e0400f2d",
+      "post": "66ea97be2fe9bd62ee7ab90427b58321bb8aaae0d650ad637bdb7420426c478e"
+    }
+  },
+  "patchSHA256": "76ce53126b3b4e93526ac3dda1973e838087ffcac05718f242f0287ce251927d",
+  "scope": "ordinary primitive D32: shared deterministic F plan, exact native authority observation, actual static box solid collision and prediction reconstruction; rig native terrain readback and clearance retain all solid shapes; opt-in isolated real overhead witness only, no Mover/GASP/native query changes; J1/J3 unchanged"
+}

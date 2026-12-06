@@ -1,0 +1,303 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h
+index 08faacf..2706972 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/SandboxPanel/PWGv3FixtureCore.h
+@@ -43,7 +43,7 @@ inline std::uint32_t Mix(std::uint32_t v) {
+ }
+ // Additive control geometry, not a generator. Existing A map remains unchanged.
+ // Seed alters actual block dimensions and positions, independent of global RNG.
+-inline std::optional<Plan> Build(const Request& r) {
++inline std::optional<Plan> Build(const Request& r,bool clearancePilot=false) {
+     if(!Valid(r)) return {};
+     auto h=Mix(static_cast<std::uint32_t>(r.Seed) ^
+         (r.Scene==Scenario::Control?0x91e10da5u:0x7c2d01b3u));
+@@ -57,6 +57,11 @@ inline std::optional<Plan> Build(const Request& r) {
+         p.Blocks={{-435+dx,35,w,70},{-300,75,95,150},{140-dx,90,110,180},
+                   {245,150,90,60}};
+     }
++    // Explicit isolated RIG clearance witness; not a new default scenario.
++    if(clearancePilot){
++        if(r.Scene!=Scenario::Control||r.Seed!=0)return {};
++        p.Blocks.push_back({-1100,160,100,40}); // bottom 140: crouch fits, standing does not
++    }
+     // Marker fingerprints the effective geometry, not the UI draft or profile label.
+     std::uint32_t m=2166136261u;
+     for(const auto& b:p.Blocks) for(int v:{b.X,b.Z,b.Width,b.Height})
+@@ -75,11 +80,11 @@ public:
+     bool IsBusy() const { return Busy; }
+     bool IsPoisoned() const { return Poisoned; }
+     template<class Hooks>
+-    Status Apply(const Access& a,const Request& r,Hooks& h) {
++    Status Apply(const Access& a,const Request& r,Hooks& h,bool clearancePilot=false) {
+         if(!Allowed(a)) return Status::Denied;
+         if(Busy) return Status::Busy;
+         if(Poisoned) return Status::NotReady;
+-        auto p=Build(r); if(!p) return Status::BadRequest;
++        auto p=Build(r,clearancePilot); if(!p) return Status::BadRequest;
+         struct Guard { bool& B; explicit Guard(bool& b):B(b){B=true;} ~Guard(){B=false;} } guard(Busy);
+         if(!h.Preflight(r,*p)) return Status::NotReady;
+         if(!h.Begin()) return Status::NotReady;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp
+index 9638587..1fa1df5 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/SandboxPanel/PWGv3SandboxPanelService.cpp
+@@ -295,7 +295,13 @@ F::Status FPWGv3SandboxPanelService::ApplyAuthorized(APWGv3SandboxController& PC
+     auto* GS=Owner.GetWorld()->GetGameState<APWGv3SandboxGameState>();
+     if(!GS || !GS->HasAuthority()) return F::Status::NotReady;
+     FPWGv3PanelTransactionHooks Hooks{*this,*GS,Restore,PC};
+-    const auto Result=Transaction.Apply(Access,R,Hooks);
++    const bool ClearancePilot=FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTClearancePilot"));
++    if(ClearancePilot&&(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))||
++       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))||
++       GS->bPersistenceEnabled||Restore||Owner.GetNetMode()!=NM_ListenServer||
++       APWGv3DynamicPlayground::J1Requested()||R.Seed!=0||R.Scene!=F::Scenario::Control))
++        return F::Status::BadRequest;
++    const auto Result=Transaction.Apply(Access,R,Hooks,ClearancePilot);
+     if(Result!=F::Status::Ok && Hooks.bReset && Hooks.BeginMs>0 && Lifecycle.ResetFailed)
+         Lifecycle.ResetFailed(Hooks.OpId,Result,MonoMs());
+     return Result;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h
+index 118fbd8..27a4e0c 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Prediction32.h
+@@ -9,8 +9,10 @@ namespace d32 {
+ struct PredictionSegment {
+     uint64_t id=0;XZ a{},b{};
+ };
++struct PredictionStaticBox {uint64_t id=0;XZ center{},half{};};
+ struct PredictionGeometry {
+     uint64_t revision=0;std::vector<PredictionSegment> segments;
++    std::vector<PredictionStaticBox> boxes;
+ };
+ struct PredictionBody {
+     enum Kind:uint8_t{Box=0,Circle=1,Pawn=2};
+@@ -45,8 +47,10 @@ class PredictionDomain {
+     static bool eq(XZ a,XZ b){return a.x==b.x&&a.z==b.z;}
+     static bool eq(Pose a,Pose b){return eq(a.p,b.p)&&eq(a.v,b.v)&&a.angle==b.angle&&a.omega==b.omega;}
+     static bool eq(const PredictionGeometry& a,const PredictionGeometry& b){
+-        if(a.revision!=b.revision||a.segments.size()!=b.segments.size())return false;
+-        for(size_t i=0;i<a.segments.size();++i){auto& x=a.segments[i];auto& y=b.segments[i];if(x.id!=y.id||!eq(x.a,y.a)||!eq(x.b,y.b))return false;}return true;
++        if(a.revision!=b.revision||a.segments.size()!=b.segments.size()||a.boxes.size()!=b.boxes.size())return false;
++        for(size_t i=0;i<a.segments.size();++i){auto& x=a.segments[i];auto& y=b.segments[i];if(x.id!=y.id||!eq(x.a,y.a)||!eq(x.b,y.b))return false;}
++        for(size_t i=0;i<a.boxes.size();++i){auto& x=a.boxes[i];auto& y=b.boxes[i];if(x.id!=y.id||!eq(x.center,y.center)||!eq(x.half,y.half))return false;}
++        return true;
+     }
+     static bool sameTopology(const PredictionSeed& a,const PredictionSeed& b){
+         if(a.epoch!=b.epoch||a.revision!=b.revision||a.geometryRevision!=b.geometryRevision||a.nativeOrigin!=b.nativeOrigin||a.own!=b.own||a.bodies.size()!=b.bodies.size())return false;
+@@ -66,10 +70,13 @@ class PredictionDomain {
+            s.nativeOrigin<0||s.frame>uint64_t(std::numeric_limits<int32_t>::max())||
+            uint64_t(s.nativeOrigin)>uint64_t(std::numeric_limits<int32_t>::max())-s.frame||
+            s.own.epoch!=s.epoch||!s.own.id||!validInput(s.pending,s.own)||
+-           s.bodies.empty()||s.bodies.size()>MaxBodies||g.segments.empty()||g.segments.size()>MaxSegments)return false;
++           s.bodies.empty()||s.bodies.size()>MaxBodies||g.segments.empty()||g.segments.size()+g.boxes.size()>MaxSegments)return false;
+         uint64_t id=0;for(auto& x:g.segments){
+             if(x.id<=id||!bounded(x.a)||!bounded(x.b)||std::hypot(x.a.x-x.b.x,x.a.z-x.b.z)<1)return false;id=x.id;
+         }
++        for(auto& x:g.boxes){
++            if(x.id<=id||!bounded(x.center)||!bounded(x.half)||x.half.x<1||x.half.z<1)return false;id=x.id;
++        }
+         size_t pawns=0;bool own=false;
+         for(auto& x:s.bodies){
+             if(x.key.epoch!=s.epoch||x.key.id<=id||x.kind>PredictionBody::Pawn||!bounded(x.pose.p)||!bounded(x.pose.v)||
+@@ -86,7 +93,7 @@ class PredictionDomain {
+     PredictionAlign reject(){++stats.rejected;return PredictionAlign::Rejected;}
+     void measure(){
+         stats.snapshotBytes=world?world->historyBytes():0;stats.historyFrames=history.size();stats.nativeBytes=world?world->nativeBytes():0;
+-        stats.applicationBytes=geometry.segments.capacity()*sizeof(PredictionSegment);
++        stats.applicationBytes=geometry.segments.capacity()*sizeof(PredictionSegment)+geometry.boxes.capacity()*sizeof(PredictionStaticBox);
+         for(auto& s:history)stats.applicationBytes+=sizeof(PredictionSeed)+s.bodies.capacity()*sizeof(PredictionBody);
+     }
+     void clearCache(){world.reset();history.clear();geometry={};base=0;cold=false;measure();}
+@@ -99,6 +106,7 @@ class PredictionDomain {
+         // Build replacement first. Failure cannot destroy the previous healthy cache.
+         auto w=std::make_unique<World>(s.epoch,4,SnapshotBudget,MaxFrames);
+         for(auto& x:g.segments)if(!w->segment({s.epoch,x.id},x.a,x.b))return false;
++        for(auto& x:g.boxes)if(!w->box({s.epoch,x.id},x.center,x.half,0,true,.7f))return false;
+         for(auto& x:s.bodies){
+             bool ok=x.kind==PredictionBody::Pawn?w->capsule(x.key,x.pose.p,x.hx,x.hz,x.mass):
+                 x.kind==PredictionBody::Circle?w->circle(x.key,x.pose.p,x.hx,x.mass):w->box(x.key,x.pose.p,{x.hx,x.hz},x.mass,true,.25f);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 09e286a..3d2aeab 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2,6 +2,8 @@
+ // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
+ #include "Physics2D/GP020D32/Coordinator32.h"
+ #include "Physics2D/GP020D32/Prediction32.h"
++#include "SandboxPanel/PWGv3FixtureCore.h"
++#include "SandboxPanel/PWGv3FixtureBlock.h"
+ #include "DefaultMovementSet/MovementModifiers/StanceModifier.h"
+ #include "Physics2D/GP020P3/RigPrepareUE.h"
+ #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
+@@ -33,6 +35,46 @@
+ namespace {
+ d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
+ FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
++// The actual native F transaction and ordinary D32 must describe the same
++// solid overlay. Derive immutable geometry from the replicated effective
++// seed/scenario, never from transient per-frame actor samples.
++std::optional<d32::PredictionGeometry> PrimitiveGeometry32(const APWGv3SandboxGameState& GS){
++    using namespace PWGv3Fixture;
++    const auto Scene=ParseScenario(TCHAR_TO_UTF8(*GS.EffectiveScenario));
++    if(!GS.bFixtureReady||!Scene)return {};
++    Request R;R.Seed=GS.EffectiveSeed;R.Scene=*Scene;
++    const bool Pilot=FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTClearancePilot"));
++    if(Pilot&&(GS.bPersistenceEnabled||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3RigMP77"))||
++        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTStanceTrace"))))return {};
++    const auto Plan=Build(R,Pilot);if(!Plan)return {};
++    d32::PredictionGeometry G;G.revision=1;uint64_t Id=0;
++    for(const auto& S:P::SandboxFixture())G.segments.push_back({++Id,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}});
++    for(const auto& B:Plan->Blocks)G.boxes.push_back({++Id,{float(B.X),float(B.Z)},{float(B.Width)*.5f,float(B.Height)*.5f}});
++    return G;
++}
++bool ObservePrimitiveBoxes32(const APWGv3SandboxGameState& GS,const d32::PredictionGeometry& G){
++    const auto* GM=GS.GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
++    if(!GM||!GS.HasAuthority())return false;
++    TSet<uint64> Seen;
++    for(TActorIterator<APWGv3FixtureBlock> It(GS.GetWorld());It;++It){
++        const auto* B=*It;
++        if(!IsValid(B)||B->IsActorBeingDestroyed()||B->GetOwner()!=GM||!B->HasAuthority()||
++           !B->IsFixtureActive()||!B->HasUsableMesh()||!B->GetActorQuat().IsIdentity())return false;
++        const auto* C=Cast<UStaticMeshComponent>(B->GetRootComponent());
++        if(!C||C->GetCollisionEnabled()!=ECollisionEnabled::QueryAndPhysics||
++           C->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)return false;
++        const auto Match=std::find_if(G.boxes.begin(),G.boxes.end(),[&](const auto& X){
++            return B->GetActorLocation().Equals(Vector32(X.center),.01)&&
++                C->Bounds.Origin.Equals(Vector32(X.center),.1)&&
++                C->Bounds.BoxExtent.Equals(FVector(X.half.x,120,X.half.z),.1);
++        });
++        if(Match==G.boxes.end()||Seen.Contains(Match->id))return false;
++        Seen.Add(Match->id);
++        UE_LOG(LogGP020C,Display,TEXT("GP020D32_NATIVE_FIXTURE_MATCH key=%llu actor=%s center=%s extent=%s"),
++            (unsigned long long)Match->id,*GetNameSafe(B),*C->Bounds.Origin.ToString(),*C->Bounds.BoxExtent.ToString());
++    }
++    return Seen.Num()==int32(G.boxes.size());
++}
+ // Same immutable wire hash already used by the J3 part assembler.
+ FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<const uint8_t> Bytes){
+     FPWGv3J3PreparedPairTag Tag;Tag.Serial=Serial;Tag.Frame=Frame;
+@@ -187,7 +229,7 @@ struct FPWGv3DynamicWorld {
+     d32::Key J2SupportPawn{};
+     uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0;
+     uint64_t J1RequestId=0;
+-    TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;
++    TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;d32::PredictionGeometry PrimitiveGeometry;
+     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
+     uint64_t Epoch=0,NextId=0;bool bReplayDone=false;
+     bool bRigPrepare02Attempted=false;
+@@ -310,26 +352,44 @@ struct FPWGv3DynamicWorld {
+     // capsule output. Do not introduce a fixture or second solver.
+     struct FDesignedSPTerrain58 final : d32::p3::TerrainClearance {
+         std::vector<d32::Key> Keys;
+-        explicit FDesignedSPTerrain58(const std::vector<d32::Key>& K):Keys(K){}
++        d32::PredictionGeometry Geometry;
++        explicit FDesignedSPTerrain58(const std::vector<d32::Key>& K,const d32::PredictionGeometry& G):Keys(K),Geometry(G){}
+         bool owns(const d32::World& W,d32::Key K)const override{
+             const auto I=std::find(Keys.begin(),Keys.end(),K);
+-            const auto Fixture=P::SandboxFixture();
+-            if(I==Keys.end()||Keys.size()!=Fixture.size()||std::count(Keys.begin(),Keys.end(),K)!=1)return false;
++            if(I==Keys.end()||Keys.size()!=Geometry.segments.size()+Geometry.boxes.size()||std::count(Keys.begin(),Keys.end(),K)!=1)return false;
+             const auto Id=W.nativeBody(K);b2ShapeId Shape=b2_nullShapeId;
+             if(!W.bindingValid(K)||!b2Body_IsValid(Id)||b2Body_GetType(Id)!=b2_staticBody||
+                !b2Body_IsEnabled(Id)||b2Body_GetShapes(Id,&Shape,1)!=1||!b2Shape_IsValid(Shape)||
+-               b2Shape_IsSensor(Shape)||b2Shape_GetType(Shape)!=b2_segmentShape)return false;
+-            const auto Seg=b2Shape_GetSegment(Shape);
+-            const auto A=b2Body_GetWorldPoint(Id,Seg.point1),B=b2Body_GetWorldPoint(Id,Seg.point2);
+-            const auto& S=Fixture[size_t(I-Keys.begin())];
+-            return A.x==float(S.a.x)*.01f&&A.y==float(S.a.z)*.01f&&
+-                   B.x==float(S.b.x)*.01f&&B.y==float(S.b.z)*.01f;
++               b2Shape_IsSensor(Shape))return false;
++            const size_t Index=size_t(I-Keys.begin());
++            if(Index<Geometry.segments.size()){
++                if(b2Shape_GetType(Shape)!=b2_segmentShape)return false;
++                const auto Seg=b2Shape_GetSegment(Shape);
++                const auto A=b2Body_GetWorldPoint(Id,Seg.point1),B=b2Body_GetWorldPoint(Id,Seg.point2);
++                const auto& S=Geometry.segments[Index];
++                return K.id==S.id&&A.x==S.a.x*.01f&&A.y==S.a.z*.01f&&B.x==S.b.x*.01f&&B.y==S.b.z*.01f;
++            }
++            const auto& X=Geometry.boxes[Index-Geometry.segments.size()];
++            if(K.id!=X.id||b2Shape_GetType(Shape)!=b2_polygonShape)return false;
++            const auto Pos=b2Body_GetPosition(Id);const auto Poly=b2Shape_GetPolygon(Shape);
++            if(Poly.count!=4||Poly.radius!=0.f||!FMath::IsNearlyEqual(Pos.x,X.center.x*.01f,.00001f)||
++               !FMath::IsNearlyEqual(Pos.y,X.center.z*.01f,.00001f))return false;
++            unsigned Mask=0;
++            for(int32 N=0;N<4;++N){
++                const auto V=Poly.vertices[N];
++                if(!FMath::IsNearlyEqual(FMath::Abs(V.x),X.half.x*.01f,.00001f)||
++                   !FMath::IsNearlyEqual(FMath::Abs(V.y),X.half.z*.01f,.00001f))return false;
++                Mask|=1u<<((V.x>0?1:0)+(V.y>0?2:0));
++            }
++            return Mask==15;
+         }
+         bool clearAabb(const d32::World& W,const d32::p3::Stamp& S,d32::XZ C,d32::XZ H)const override{
+             // Only the initial immutable flat runway, no inferred field.
+             // CP57 separately tests every actual native shape and segment.
+             if(S.tick!=W.tick()||S.revision!=W.rev()||!d32::finite(C)||!d32::finite(H)||
+                H.x<=0||H.z<=0||C.x-H.x<=-1600||C.x+H.x>=200||C.z-H.z<-.5f||C.z+H.z>=350)return false;
++            for(const auto& B:Geometry.boxes)if(std::abs(C.x-B.center.x)<H.x+B.half.x-.5f&&
++                std::abs(C.z-B.center.z)<H.z+B.half.z-.5f)return false;
+             return !Keys.empty()&&std::all_of(Keys.begin(),Keys.end(),[&](auto K){return K.epoch==S.epoch&&owns(W,K);});
+         }
+     };
+@@ -747,7 +807,11 @@ struct FPWGv3DynamicWorld {
+                (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1)))return false;
+             // No legacy segments, startup ball, boxes or duplicate floor.
+         }else{
+-            for(auto& S:P::SandboxFixture()){auto K=NewKey();if(!Solver->segment(K,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}))return false;Terrain.push_back(K);}
++            const auto G=PrimitiveGeometry32(GS);
++            if(!G||!ObservePrimitiveBoxes32(GS,*G))return false;
++            PrimitiveGeometry=*G;
++            for(const auto& S:G->segments){auto K=NewKey();if(K.id!=S.id||!Solver->segment(K,S.a,S.b))return false;Terrain.push_back(K);}
++            for(const auto& B:G->boxes){auto K=NewKey();if(K.id!=B.id||!Solver->box(K,B.center,B.half,0,true,.7f))return false;Terrain.push_back(K);}
+             if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
+             auto K=NewKey();if(!Solver->circle(K,{-1450,45},45,120)||!Solver->initialMotion(K,{500,0}))return false;
+             Objects.Add({K,45,45,true});
+@@ -1998,7 +2062,13 @@ struct FPWGv3DynamicWorld {
+     // Existing primitive transport unchanged. Prepare real authority closure
+     // before introducing a new wire version.
+     std::optional<d32::topology::Registry> AuthorityRegistry(){
+-        d32::topology::Registry R;R.geometryRevision=1;R.originId=1;R.terrain=Terrain;
++        d32::topology::Registry R;R.geometryRevision=1;R.originId=1;
++        if(Joint)R.terrain=Terrain;
++        else{
++            if(Terrain.size()!=PrimitiveGeometry.segments.size()+PrimitiveGeometry.boxes.size())return {};
++            R.terrain.assign(Terrain.begin(),Terrain.begin()+PrimitiveGeometry.segments.size());
++            R.bodies.insert(R.bodies.end(),Terrain.begin()+PrimitiveGeometry.segments.size(),Terrain.end());
++        }
+         for(const auto& O:Objects)R.bodies.push_back(O.Key);
+         for(const auto& V:Pawns){
+             if(V.PlayerId<=0||V.PawnEpoch<=0||(bJ3&&!J3NativeMatches(V)))return {};
+@@ -2816,7 +2886,7 @@ struct FPWGv3DynamicWorld {
+             PWGv3RigPrepare02::EmitDesignedSPPlan01(Prepared);
+             return Fail(TEXT("TRANSFER66_DESIGNED_INPUT"));
+         }
+-        auto Provider=std::make_unique<FDesignedSPTerrain58>(Terrain);
++        auto Provider=std::make_unique<FDesignedSPTerrain58>(Terrain,PrimitiveGeometry);
+         if(Terrain.empty()||!std::all_of(Terrain.begin(),Terrain.end(),[&](auto K){return Provider->owns(*Solver,K);})||
+            !d32::p3::designTerrainRoute(In.GetValue().Domain,Terrain))return Fail(TEXT("TRANSFER66_TERRAIN"));
+         auto L=std::make_unique<FDesignedSPLease58>();
+@@ -2888,7 +2958,7 @@ struct FPWGv3DynamicWorld {
+         const auto Input=PWGv3RigPrepare02::BuildDesignedSPNativeInput01(Prepared,*Solver);
+         // Verify the exact source terrain keys against native readback.
+         // This scope is the immutable nine-segment Sandbox, not J1/J3.
+-        auto Provider=std::make_unique<FDesignedSPTerrain58>(Terrain);
++        auto Provider=std::make_unique<FDesignedSPTerrain58>(Terrain,PrimitiveGeometry);
+         bool bTerrain=Input.IsSet()&&!Terrain.empty();int32 TerrainCount=0;bool bRoute=false,bRecode=false;
+         if(Input.IsSet()){
+             for(auto K:Terrain){if(!Provider->owns(*Solver,K)){bTerrain=false;break;}++TerrainCount;}
+@@ -3486,9 +3556,12 @@ EPWGv3D32PredictResult PredictPersistent32(d32::PredictionDomain& Domain,UMoverC
+     const FVector Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
+     if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1)return Result::Rejected;
+     if(!Pos.Equals(C->GetComponentLocation(),.1))return Result::Rejected; // cannot freeze an inconsistent native root
+-    d32::PredictionGeometry Geometry;Geometry.revision=uint64_t(Prior.GeometryRevision);
+-    uint64_t Id=0;
+-    for(const auto& S:P::SandboxFixture())Geometry.segments.push_back({++Id,{float(S.a.x),float(S.a.z)},{float(S.b.x),float(S.b.z)}});
++    const auto* GS=M.GetWorld()->GetGameState<APWGv3SandboxGameState>();
++    if(!GS||int64(GS->ReadyEpoch)+1!=Prior.Epoch)return Result::AwaitAuthority;
++    const auto G0=PrimitiveGeometry32(*GS);
++    if(!G0||G0->revision!=uint64_t(Prior.GeometryRevision))return Result::AwaitAuthority;
++    const auto& Geometry=*G0;
++    const uint64_t Id=Geometry.segments.size()+Geometry.boxes.size();
+     const d32::Key Own{uint64_t(Prior.Epoch),uint64_t(Prior.OwnId)};
+     d32::PredictionSeed Input{uint64_t(Prior.Epoch),uint64_t(Prior.Frame),uint64_t(Prior.Revision),uint64_t(Prior.GeometryRevision),int64_t(Prior.NativeOrigin),Own};
+     Input.pending={Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};

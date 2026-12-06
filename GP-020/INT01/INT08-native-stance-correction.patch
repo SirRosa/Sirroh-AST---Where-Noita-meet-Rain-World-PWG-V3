@@ -1,0 +1,119 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+index 6780557..9457d08 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.h
+@@ -136,7 +136,7 @@ public:
+     bool IsReference() const{return bReference;}
+     bool IsActive() const{return bActive;}
+     bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,bool bWalking,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out);
+-    bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal);
++    bool ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal,const FMoverSyncState& NativeOutput);
+     static EPWGv3D32PredictResult PredictD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,PWGv3MoverPhysics2D::FResolvedTick& Out,FPWGv3D32SyncState& Seed);
+     void Observe(FJsonObject& State) const;
+     bool IsPendingD32Pawn(UMoverComponent& M) const;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+index 35c9810..963dab3 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3DynamicPlayground.cpp
+@@ -1527,12 +1527,12 @@ bool APWGv3DynamicPlayground::PublishDesignedRigOutput66(UMoverComponent& M,cons
+     return false;
+ #endif
+ }
+-bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal){
++bool APWGv3DynamicPlayground::ResolveD32(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool& HostOnlyLocal,const FMoverSyncState& NativeOutput){
+     HostOnlyLocal=false;
+     if(J3ResetBlocked())return false;
+ #if PWGV3_WITH_BOX2D32
+     if(!bActive||!HasAuthority()||!Physics||!IsInGameThread())return false;
+-    try{return Physics->Resolve(M,Params,MinGroundNormal,R,Seed,&HostOnlyLocal);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
++    try{return Physics->Resolve(M,Params,MinGroundNormal,R,Seed,&HostOnlyLocal,&NativeOutput);}catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_RESOLVE %s"),UTF8_TO_TCHAR(E.what()));return false;}
+ #else
+     return false;
+ #endif
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+index ce87a67..ba28f6b 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/PWGv3PlanarMode.cpp
+@@ -660,7 +660,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
+         return;
+     }
+     if(bAuthorityWorld){
+-        if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed,bHostOnlyLocal)){Deny(TEXT("dynamic_resolve_failed"));return;}
++        if(!DynamicWorld->ResolveD32(*M,Params,Settings->MaxWalkSlopeCosine,R,D32Seed,bHostOnlyLocal,Out.SyncState)){Deny(TEXT("dynamic_resolve_failed"));return;}
+     }else if(Dynamic()&&D32Prior&&M->GetOwner()->GetLocalRole()==ROLE_AutonomousProxy){
+         bD32Prediction=true;
+         const auto Prediction=APWGv3DynamicPlayground::PredictD32(*M,Params,Settings->MaxWalkSlopeCosine,*D32Prior,R,D32Seed);
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+index 8a41dc1..1c47e62 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl
+@@ -2,6 +2,7 @@
+ // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
+ #include "Physics2D/GP020D32/Coordinator32.h"
+ #include "Physics2D/GP020D32/Prediction32.h"
++#include "DefaultMovementSet/MovementModifiers/StanceModifier.h"
+ #include "Physics2D/GP020P3/RigPrepareUE.h"
+ #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
+ #include "Physics2D/GP020Terrain/JointRuntime32.h"
+@@ -2217,7 +2218,7 @@ struct FPWGv3DynamicWorld {
+            !Joint->resumeAttachedReset(uint64_t(Point.Offer.Admission.Epoch),Point.SnapshotOrigin,Frame))return false;
+         FrozenResetSeeds.Reset();ResetNativeTargets.Reset();return true;
+     }
+-    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool* HostOnlyLocal=nullptr){
++    bool Resolve(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,A::FResolvedTick& R,FPWGv3D32SyncState& Seed,bool* HostOnlyLocal=nullptr,const FMoverSyncState* NativeOutput=nullptr){
+         if(HostOnlyLocal)*HostOnlyLocal=false;
+         // Held native publication does not grant a normal continuation.
+         // Never submit input or publish a different seed during the hold.
+@@ -2245,16 +2246,50 @@ struct FPWGv3DynamicWorld {
+             const float NativeHalf=C->GetScaledCapsuleHalfHeight();
+             StanceOffset=NativeHalf-Slot->HZ;
+             const FVector Expected=Slot->CommittedPosition+FVector(0,0,StanceOffset);
++            const FVector Actual=C->GetComponentLocation();
+             if(Joint||bNativeRequested||Clock->structuralOccupied()||!PendingRetire.empty()||
+                !IsNativeStancePair(Slot->HX,Slot->HZ,NativeHalf)||C->IsSimulatingPhysics()||
+                !Solver->bindingValid(Slot->Key)||Slot->CommittedFrame+1!=int32(Session->tick())||
+-               Slot->LastNativeFrame+1!=F||!C->GetComponentLocation().Equals(Expected,.2)||
+-               !S->GetLocation_WorldSpace().Equals(C->GetComponentLocation(),.1)){
++               Slot->LastNativeFrame+1!=F||Slot->Controller.Get()!=Pn->GetController()||
++               M.GetUpdatedComponent()!=C||Actual.ContainsNaN()||
++               !S->GetLocation_WorldSpace().Equals(Actual,.1)){
+                 UE_LOG(LogGP020C,Error,TEXT("GP020D32_STANCE_UNALIGNED old=%.3f new=%.3f previous_frame=%d app=%llu expected=%s actual=%s start=%s"),
+                     Slot->HZ,NativeHalf,Slot->CommittedFrame,(unsigned long long)Session->tick(),*Expected.ToString(),
+                     *C->GetComponentLocation().ToString(),*S->GetLocation_WorldSpace().ToString());
+                 return Reject(TEXT("owner_identity_or_shape"));
+             }
++            if(!Actual.Equals(Expected,.2)){
++                // Native FStanceModifier resizes first, then queues FTeleportEffect.
++                // TeleportTo can depenetrate against native Chaos geometry (which
++                // is not the D32 authority). For a real grounded shrink only,
++                // the feet-preserving smaller capsule is wholly inside the
++                // previously solved larger capsule. Retain the solver's pose;
++                // do not treat native depenetration as a gameplay teleport.
++                // Current OutputState owns this tick's newly active modifiers;
++                // StartState's modifier group can still describe the old stance.
++                bool Crouch=false;
++                if(NativeOutput){
++                    for(auto It=NativeOutput->MovementModifiers.GetActiveModifiersIterator();It;++It){
++                        const auto& Mod=*It;
++                        if(Mod&&Mod->GetScriptStruct()==FStanceModifier::StaticStruct()&&
++                           static_cast<const FStanceModifier*>(Mod.Get())->ActiveStance==EStanceMode::Crouch){
++                            Crouch=true;break;
++                        }
++                    }
++                }
++                const auto Ground=Solver->ground(Slot->Key);
++                const FVector Correction=Actual-Expected;
++                if(StanceOffset>=0||!Crouch||!Ground.support.id||Ground.nz<MinGroundNormal||
++                   !M.GetUpDirection().Equals(FVector::UpVector,.01)||
++                   FMath::Abs(Correction.X)>.2||FMath::Abs(Correction.Y)>.1||
++                   Correction.Z<-.2||Correction.Z>2.*FMath::Abs(StanceOffset)+.2){
++                    UE_LOG(LogGP020C,Error,TEXT("GP020D32_STANCE_NATIVE_DENY pawn=%s crouch=%d support=%llu expected=%s actual=%s"),
++                        *GetNameSafe(Pn),int32(Crouch),(unsigned long long)Ground.support.id,*Expected.ToString(),*Actual.ToString());
++                    return Reject(TEXT("owner_identity_or_shape"));
++                }
++                UE_LOG(LogGP020C,Display,TEXT("GP020D32_STANCE_NATIVE_CORRECTION pawn=%s correction_z=%.6f support=%llu app=%llu native=%d"),
++                    *GetNameSafe(Pn),Correction.Z,(unsigned long long)Ground.support.id,(unsigned long long)Session->tick(),F);
++            }
+             UE_LOG(LogGP020C,Display,TEXT("GP020D32_STANCE_PROJECT pawn=%s old=%.3f new=%.3f app=%llu native=%d"),
+                 *GetNameSafe(Pn),Slot->HZ,NativeHalf,(unsigned long long)Session->tick(),F);
+         }

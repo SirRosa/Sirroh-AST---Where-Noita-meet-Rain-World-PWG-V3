@@ -1,0 +1,96 @@
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+index e9aa189..2b07c76 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h
+@@ -7,14 +7,15 @@
+ #include <vector>
+ #include <span>
+ namespace pwg::j3pace {
+-inline constexpr int32_t Slice=128, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
++inline constexpr int32_t Slice=512, MinSlice=32, Quantum=8, LogicalHeader=81, MaxLogical=LogicalHeader+16*1024+8192;
+ inline constexpr int64_t RpcMarginBits=512, MoverReserveBits=3072;
+ inline bool scope(bool attached,bool prepared,bool reset,int64_t serial,int64_t tx) noexcept {
+     return attached&&!prepared&&!reset&&serial==1&&tx==1;
+ }
+ inline bool shape(int32_t total,int32_t offset,int32_t bytes) noexcept {
+-    return total>=LogicalHeader&&total<=MaxLogical&&offset>=0&&offset<total&&offset%Slice==0&&
+-        bytes==std::min(Slice,total-offset);
++    return total>=LogicalHeader&&total<=MaxLogical&&offset>=0&&offset<total&&offset%Quantum==0&&
++        bytes>0&&bytes<=std::min(Slice,total-offset)&&
++        (bytes==total-offset||(bytes>=MinSlice&&bytes%Quantum==0));
+ }
+ // UE FlushNet charges PacketBytes*8, not MaxPacket*8. Bound the
+ // measured envelope plus RPC/bunch margin, byte rounding and actual packet
+@@ -33,6 +34,26 @@ inline bool budget(bool ready,int64_t queued,int64_t buffered,int64_t measured,
+         packetCharge<=(maxPacketBytes+packetOverhead)*8&&
+         -queued>=packetCharge+MoverReserveBits;
+ }
++// Exact v5 envelope uses the v4 fixed-width header plus N raw bytes.
++// Estimate the largest legal chunk, then measure the actual serializer
++// again before sending. Never borrow credit, even for the final fragment.
++inline constexpr int64_t FragmentHeaderBits=696;
++inline int32_t chooseSlice(int32_t total,int32_t offset,bool ready,int64_t queued,int64_t buffered,
++                           int64_t maxBunch,int64_t maxPacketBytes,int64_t packetOverhead) noexcept {
++    if(total<LogicalHeader||total>MaxLogical||offset<0||offset>=total||offset%Quantum!=0||
++       !ready||queued>=0||queued<INT32_MIN||buffered<0||buffered>128||
++       maxBunch<=0||maxBunch>65536||maxPacketBytes<=0||maxPacketBytes>8192||
++       packetOverhead<0||packetOverhead>1024)return 0;
++    const int64_t credit=-queued-MoverReserveBits-packetOverhead*8;
++    const int64_t bits=std::min({maxBunch,maxPacketBytes*8,(credit/8)*8})
++        -RpcMarginBits-buffered-FragmentHeaderBits;
++    if(bits<=0)return 0;
++    const int32_t remaining=total-offset;
++    int32_t n=int32_t(std::min<int64_t>({bits/8,Slice,remaining}));
++    if(n!=remaining)n=(n/Quantum)*Quantum;
++    return shape(total,offset,n)&&budget(ready,queued,buffered,FragmentHeaderBits+int64_t(n)*8,
++                                         maxBunch,maxPacketBytes,packetOverhead)?n:0;
++}
+ struct Key {
+     int32_t world=0,epoch=0,recipient=0,generation=0,total=0;
+     int64_t serial=0,tx=0;
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+index 1b571ce..1a37c72 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h
+@@ -96,8 +96,8 @@ struct FPWGv3J3Part
+     static constexpr int32 MaxPart=16*1024,MaxMessage=1024*1024,MaxParts=64,MaxCutover=8192;
+     // Incompatible header extension: reject old builds before allocation.
+     static constexpr uint32 PartMagic=0x33574350u;
+-    static constexpr uint8 PartVersion=3, InitialFragmentVersion=4;
+-    // v4 is a transport envelope over one exact v3 logical part. No new field/NP schema.
++    static constexpr uint8 PartVersion=3, InitialFragmentVersion=5;
++    // v5 uses variable-size fragments over one exact v3 logical part. No new field/NP schema.
+     UPROPERTY() int32 FragmentTotal=0;
+     UPROPERTY() int32 FragmentOffset=0;
+     bool IsInitialFragment()const{return FragmentTotal!=0;}
+diff --git a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+index dcb6119..0bb9664 100644
+--- a/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
++++ b/Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h
+@@ -342,15 +342,22 @@ public:
+             F.Serial=Serial;F.Transaction=SentTx;F.Total=int32(Payload.size());F.Index=*Index;F.Count=Count;
+             F.Digest.Append(Digest.data(),int32(Digest.size()));
+             F.FragmentTotal=InitialWire.Num();F.FragmentOffset=InitialOffset;
+-            const int32 N=FMath::Min(int32(Slice),F.FragmentTotal-InitialOffset);
++            const auto* Conn=PC->GetNetConnection();
++            if(!Conn||Conn->IsClosingOrClosed()||Conn->GetConnectionState()!=USOCK_Open)return false;
++            const int64 Queued=Conn->QueuedBits,Buffered=Conn->SendBuffer.GetNumBits();
++            const int32 N=chooseSlice(F.FragmentTotal,InitialOffset,Conn->IsNetReady(),Queued,Buffered,
++                Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead);
++            if(!N){
++                if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_DEFER serial=%lld part=%d offset=%d queued=%lld buffered=%lld bits=0 ready=%d"),
++                    Serial,int32(*Index),InitialOffset,(long long)Queued,(long long)Buffered,int32(Conn->IsNetReady()));
++                return true;
++            }
+             if(!F.FragmentValid(N))return false;
+             F.Payload.Append(InitialWire.GetData()+InitialOffset,N);
+             FBitWriter Measure(0,true);bool Ok=false;
+             if(!F.NetSerialize(Measure,nullptr,Ok)||!Ok||Measure.IsError())return false;
+-            const auto* Conn=PC->GetNetConnection();
+-            if(!Conn||Conn->IsClosingOrClosed()||Conn->GetConnectionState()!=USOCK_Open)return false;
+             const int64 Bits=Measure.GetNumBits();
+-            const int64 Queued=Conn->QueuedBits,Buffered=Conn->SendBuffer.GetNumBits();
++            if(Bits!=FragmentHeaderBits+int64(N)*8)return false;
+             if(!budget(Conn->IsNetReady(),Queued,Buffered,Bits,Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead)){
+                 if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_DEFER serial=%lld part=%d offset=%d queued=%lld buffered=%lld bits=%lld ready=%d"),
+                     Serial,int32(*Index),InitialOffset,(long long)Queued,(long long)Buffered,(long long)Bits,int32(Conn->IsNetReady()));

@@ -1,0 +1,110 @@
+{
+  "status": "ATTACHED_TX1_NP5_MP_PASS_SCOPED",
+  "reason": null,
+  "run": "20261205-INT07-J3-d10a2a52",
+  "commit": "a2f5ec600ed9183709bf42b9ba77276e90c8252e",
+  "build": {
+    "exit": 0,
+    "start": "2026-12-05T15:05:57.850268",
+    "end": "2026-12-05T15:07:01.543740",
+    "dlls": {
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "cba4e2d10b5cd4136831dcf271a38152c2565a8a779012f8ef6164c1a4d90c4d",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+    },
+    "commit": "a2f5ec600ed9183709bf42b9ba77276e90c8252e",
+    "dllSHA256": "cba4e2d10b5cd4136831dcf271a38152c2565a8a779012f8ef6164c1a4d90c4d",
+    "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 18116,
+      "exit": 0,
+      "logSHA256": "464e3cf7bf12f53db3b3376e07aaa5b378aeb8c912378be43367a27706a52ec5",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 22384,
+      "exit": 0,
+      "logSHA256": "4579e9cbd26ea7bba346fd3428874b5dec3ed408ef90333d2bc233fbad7aa4de",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "visual": "OPERATOR_OBSERVATION_REQUIRED",
+  "domain": {
+    "epoch": "1",
+    "serial": "1",
+    "finalized": [
+      "51",
+      "1"
+    ],
+    "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6"
+  },
+  "np5": [
+    "1",
+    "64",
+    "1",
+    "2",
+    "1286",
+    "694",
+    "1"
+  ],
+  "motion": [
+    {
+      "role": "client",
+      "local_displacement": 30.315658569335938,
+      "peer_displacement": 29.863021850585938
+    },
+    {
+      "role": "host",
+      "local_displacement": 25.50213623046875,
+      "peer_displacement": 25.5
+    }
+  ],
+  "fragments": 90,
+  "sent": 10906,
+  "reserveBits": 3072,
+  "firstSend": {
+    "serial": 1,
+    "part": 0,
+    "offset": 0,
+    "bytes": 512,
+    "total": 10906,
+    "frame": 8359,
+    "serialized_bits": 4496,
+    "queued": -13332,
+    "buffered": 0,
+    "packet_bound_bits": 5232,
+    "reserve_bits": 3072
+  },
+  "lastSend": {
+    "serial": 1,
+    "part": 0,
+    "offset": 10880,
+    "bytes": 26,
+    "total": 10906,
+    "frame": 8686,
+    "serialized_bits": 616,
+    "queued": -4794,
+    "buffered": 0,
+    "packet_bound_bits": 1352,
+    "reserve_bits": 3072
+  },
+  "rawResultSHA256": "c8107e11f62337140af711e5a35326469de9e2e71d705359844815aa7e40abb9",
+  "scope": "One actual attached host/client initial TX1, matching digest, cutover installed, NP5 save/load and alignment, paired movement; no NP131 symptom in this run. No stress/latejoin/terrain mutation/rig proof, admission estimates not actual wire accounting.",
+  "hostMarkers": [
+    "J3_FIELD_ACK_ALL serial=1 tx=1 transfer_ms=26503.233",
+    "J3_SERVER_CLIENT_INSTALLED player=257 tx=1 serial=1"
+  ],
+  "clientMarkers": [
+    "J3_INITIAL_PACE_REASSEMBLED serial=1 part=0 bytes=10906 payload=9539 cutover=1286",
+    "J3_CUTOVER_NP_ALIGNED tx=1 frame=1710",
+    "J3_CUTOVER_PRESENTED serial=1 tx=1 prepared_frame=51 np_tx=1 stage_to_display_ms=855.070"
+  ]
+}

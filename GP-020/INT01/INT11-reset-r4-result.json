@@ -1,0 +1,207 @@
+{
+  "status": "RESET_MP_PASS_SCOPED",
+  "run": "20261205-INT11-RESET-30e27f59",
+  "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+  "build": {
+    "exit": 0,
+    "start": "2026-12-05T17:15:44.986782",
+    "end": "2026-12-05T17:16:32.731164",
+    "dlls": {
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+    },
+    "commit": "fc773fa9fc002b45be4ea5f79424e8af60549bfe",
+    "dllSHA256": "e32a6102f81039e1fae918fd79397ef8e7900c7e7d8532a00469058477eccd40",
+    "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "roles": {
+    "host": {
+      "pid": 30436,
+      "exit": 0,
+      "logSHA256": "d676d1ea60f8486b774078c7db22d82440e91249c461abaf455fc51d867e27a1",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 26248,
+      "exit": 0,
+      "logSHA256": "0579971bddfe45bb4ca6fc99c1add98f0b0e57a45ebefb3f25e06ac96a1f31c4",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "verdict": {
+    "domain": {
+      "epoch": "1",
+      "serial": "1",
+      "finalized": [
+        "51",
+        "1"
+      ],
+      "digest": "a8f0c86f1e2fb187548aec4014df4a78790cd0bc4bde35ccf43ff8445877c1b6"
+    },
+    "np5": [
+      "1",
+      "57",
+      "1",
+      "2",
+      "1286",
+      "694",
+      "1"
+    ],
+    "RESET_NATIVE_RELEASE": {
+      "ok": true,
+      "old_epoch": 1,
+      "new_epoch": 2,
+      "reset_id": "D43A54204CF10D7AD2D2C8A94C356F33",
+      "first_native": 5760,
+      "field_digest": "e6cea626a0b5d0846c537fd4a0ee5bc70d4fb828a01df2c9bdf6d12b192f189b",
+      "old_pair": [
+        {
+          "observer": "host",
+          "native": 256,
+          "role": 3,
+          "generation": 2,
+          "own": 1,
+          "epoch": 1,
+          "seed_frame": 1759,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        },
+        {
+          "observer": "host",
+          "native": 257,
+          "role": 3,
+          "generation": 2,
+          "own": 2,
+          "epoch": 1,
+          "seed_frame": 1759,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        },
+        {
+          "observer": "client",
+          "native": 256,
+          "role": 1,
+          "generation": 2,
+          "own": 1,
+          "epoch": 1,
+          "seed_frame": 1733,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 115.99000000000001
+          }
+        },
+        {
+          "observer": "client",
+          "native": 257,
+          "role": 2,
+          "generation": 2,
+          "own": 2,
+          "epoch": 1,
+          "seed_frame": 1774,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.99317932128906
+          }
+        }
+      ],
+      "new_pair": [
+        {
+          "observer": "host",
+          "native": 256,
+          "role": 3,
+          "generation": 3,
+          "own": 1,
+          "epoch": 2,
+          "seed_frame": 12,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 115.99555969238281
+          }
+        },
+        {
+          "observer": "host",
+          "native": 257,
+          "role": 3,
+          "generation": 3,
+          "own": 2,
+          "epoch": 2,
+          "seed_frame": 12,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.99555969238281
+          }
+        },
+        {
+          "observer": "client",
+          "native": 256,
+          "role": 1,
+          "generation": 3,
+          "own": 1,
+          "epoch": 2,
+          "seed_frame": 1,
+          "position": {
+            "x": -440,
+            "y": 0,
+            "z": 125.83
+          }
+        },
+        {
+          "observer": "client",
+          "native": 257,
+          "role": 2,
+          "generation": 3,
+          "own": 2,
+          "epoch": 2,
+          "seed_frame": 32,
+          "position": {
+            "x": -239.99998474121094,
+            "y": 0,
+            "z": 115.9931869506836
+          }
+        }
+      ]
+    },
+    "RESET_NATIVE_MOTION_host": {
+      "ok": true,
+      "local_cm": 29.404449462890625,
+      "authority_cm": 29.404449462890625,
+      "drive_observed": true,
+      "player": 256,
+      "generation": 3
+    },
+    "RESET_NATIVE_MOTION_client": {
+      "ok": true,
+      "local_cm": 37.4775390625,
+      "authority_cm": 37.47752380371094,
+      "drive_observed": true,
+      "player": 257,
+      "generation": 3
+    },
+    "RESET_MP_SCOPED": {
+      "ok": true,
+      "reset_id": "D43A54204CF10D7AD2D2C8A94C356F33",
+      "old_epoch": 1,
+      "new_epoch": 2,
+      "host_pid": 30436,
+      "client_pid": 26248,
+      "scope": "native reset and bilateral movement; no late join or H04 claim"
+    }
+  }
+}

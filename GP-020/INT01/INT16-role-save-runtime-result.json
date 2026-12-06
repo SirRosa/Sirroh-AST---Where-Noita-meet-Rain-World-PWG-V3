@@ -1,0 +1,97 @@
+{
+  "status": "ROLE_SAVE_DENIAL_V2_MP_PASS_SCOPED",
+  "run": "20261205-INT16-ROLE-SAVE-c4f21581",
+  "commit": "389be5a9355bf1d5c073cf94869d75db77442d53",
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "a612773f1f070920e703f11c23a02e78c705a8b4a9121e7127f57922a5b4bb46",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "slotReleased": true,
+  "protectedSavesEqual": true,
+  "roles": {
+    "host": {
+      "pid": 17000,
+      "exit": 0,
+      "logSHA256": "82e1c6bca70f36995a53586edca32f3a07c94094d99f175c216c92168fe0a042",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": true
+    },
+    "client": {
+      "pid": 1368,
+      "exit": 0,
+      "logSHA256": "5e637a3d110830ef52f8c8ac41154e25368df9164940bb5e1d3fe56763063e31",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "profile": {
+    "host": {
+      "load": "[2026.12.05-20.50.05:679][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+      "world": "[2026.12.05-20.50.07:032][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.50.07",
+      "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+      "netRole": "ROLE_Authority"
+    },
+    "client": {
+      "load": "[2026.12.05-20.51.37:017][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+      "world": "[2026.12.05-20.51.37:603][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.05-21.51.37",
+      "pawn": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+      "netRole": "ROLE_AutonomousProxy"
+    }
+  },
+  "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3292.803",
+  "snapshot": {
+    "bytes": 286,
+    "sha256": "d763ff1d058043c45225fa0d2d1eadfe9daaeacf74cb0ecae5059d5903f5d67a",
+    "nativeReadback": true,
+    "currentFixture": true,
+    "checksumVerified": true,
+    "actualPlayers": 2
+  },
+  "clientServerDenial": {
+    "status": "DENIED",
+    "nativeReceiptMatches": true,
+    "operation_id": "22ff676d4564ead26ba15b91e1fcf6ab",
+    "clientStorageAbsent": true
+  },
+  "writerHost": "D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=2 pawn_epoch=2 ready_epoch=0",
+  "writerClient": "D2_WRITER_OBSERVATION accepted=1 legacy_active=0 paths=1 pawn_epoch=2 ready_epoch=0",
+  "panel": [
+    {
+      "name": "Reset",
+      "pointer": "PWGv3_F2_POINTER kind=0 x=64.0 y=215.0",
+      "state": {
+        "seed": 847,
+        "scenario": "GP010A_Control",
+        "start_x": -440,
+        "start_z": 126,
+        "depth": 0,
+        "profile": 0,
+        "desired_persistence": true,
+        "status": "Ready: F8 closes panel",
+        "click_sequence": 1,
+        "last_click": "Reset"
+      }
+    },
+    {
+      "name": "Save",
+      "pointer": "PWGv3_F2_POINTER kind=0 x=170.0 y=215.0",
+      "state": {
+        "seed": 847,
+        "scenario": "GP010A_Control",
+        "start_x": -440,
+        "start_z": 126,
+        "depth": 0,
+        "profile": 0,
+        "desired_persistence": true,
+        "status": "Save: PASS",
+        "click_sequence": 2,
+        "last_click": "Save"
+      }
+    }
+  ],
+  "scope": "Same INT16 exact pair; ordinary host F8 Reset and Save, actual client-originated negative probe; no F9. Native state and matching actual pointer log both verified. No NP131, base or protected-save changes."
+}

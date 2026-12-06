@@ -1,0 +1,28 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "6961998aceb56481467df979a72970095e4eeb2f",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": {
+      "pre": "27b731e72c554ddcd7eb6d20e728407547dcbf323e9d46b54ece52acedd266f9",
+      "post": "ee51e1b9aaf4165963cefd0495c4abd76b2c34b95c696d231efe6860b2e236dc"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RepairPacking32.h": {
+      "pre": "87c9a59f279d4ac9f900fde3a61d2eb6531d38b782d6f25fae97ae64388e025c",
+      "post": "3c1cd7db626fca3bc1a5d9308bdcee27c64020a1ab61b2d91ad3a99f03fe40eb"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "pre": "fa8c1ace760cb85bd2e4e400de446873cd1349ce25f68804ef3b47720824c35b",
+      "post": "0eb3107d7b4a8fcea00fa040a725e52119bab8f7ef737752f0b68d022b3e9f29"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h": {
+      "pre": "9693fd220619d07eba071f4a8284887cd091705e7d53851f7da39c3019871f83",
+      "post": "2d80ef4db2009c8d2fa6bb0ca75e38ed6d9d60e6a13b949fb394791c0d04fd8a"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl": {
+      "pre": "6833d2b8b9ab94e0c867f206ab90fdc4c01f7207f25e0eddc21a825b820a0c41",
+      "post": "c8395163126a65246238af46f8740e4caf0a5962a86daac057ace1edd6348323"
+    }
+  },
+  "patchSHA256": "6f571fa2533c02b212af19dd93335323a22613e6e397a3e69c6049a3308d361c",
+  "scope": "Extend existing lossless packing, exact serialized budget, one fragment per engine frame and 3072-bit reserve to authenticated ordinary Legacy TX1 only. Preserve attached, reset, prepared, repair and delta contracts, no change to native NP, Mover, data identity, buffer, or field digest. New legacy sender/receiver both same build; initial whole part refused."
+}

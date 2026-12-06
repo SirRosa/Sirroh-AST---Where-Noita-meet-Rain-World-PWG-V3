@@ -1,0 +1,311 @@
+{
+  "run": "20261205-INT15-NP131-0893cbc4",
+  "simulationId": 4,
+  "clientTraceId": 5,
+  "hostTraceId": 4,
+  "clientFrames": [
+    3835,
+    3864
+  ],
+  "gap": 29,
+  "clientEngineFrames": [
+    241,
+    268
+  ],
+  "packetBounds": [
+    10268,
+    10276
+  ],
+  "hostPacketCount": 9,
+  "clientPacketCount": 9,
+  "matchedPackets": 9,
+  "missingAtClient": 0,
+  "hostSimulatedPropertyPackets": [
+    10275
+  ],
+  "hostClientJ3PartPackets": [
+    10274
+  ],
+  "hostPacketBits": 29579,
+  "hostNativeTickCountInGap": 30,
+  "hostNativeTickRange": [
+    3835,
+    3864
+  ],
+  "traceHashes": {
+    "host": "9a24edd89ea714b69d2d0b886a647f72964847d2c2fe6d0cb0b8891b5595e6f0",
+    "client": "5e8b382d8634b3fe06fa3966d8f232ca3c448361c20a4960231d3ab9daa58c23"
+  },
+  "caveat": "Named packet properties may be shared by objects; same NP SimulationID is independently mapped across host/client. PacketContent scopes/seq are actual trace events; no claim exact wire debt without queue instrumentation.",
+  "transfer": {
+    "pack": [
+      "J3_INITIAL_FIELD_PACK tx=1 raw=394508 packed=9530 envelope=1"
+    ],
+    "unpack": [
+      "J3_INITIAL_FIELD_UNPACK tx=1 packed=9530 raw=394508"
+    ],
+    "aligned": [
+      "J3_CUTOVER_NP_ALIGNED tx=1 frame=360"
+    ],
+    "bytes": 10479,
+    "fragments": 49,
+    "allReserve": true
+  },
+  "np131": false,
+  "roles": {
+    "host": {
+      "pid": 10760,
+      "exit": 0,
+      "logSHA256": "8b6bc336b8ebe75953fcbb5a448fa1549ad19b410cae2005a1d26fe502c4cf94",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 33956,
+      "exit": 0,
+      "logSHA256": "3575f940af29991aeb888621b19c4b46511b7d15304ce174f7a5ebb5f0cd9fe9",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "status": "LEGACY_TX1_PACED_MP_PASS_SCOPED",
+  "reason": null,
+  "motion": {
+    "motion_host": {
+      "cm": 54.15077209472656,
+      "observed": {
+        "own": {
+          "player_id": 256,
+          "role": 3,
+          "x": -139.15077209472656,
+          "y": 0,
+          "z": 115.99317932128906,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 505,
+          "local_world_s": 72.32001962786308,
+          "server_clock_s": 72.32001962786308,
+          "playerstate_ping_ms": 0,
+          "mover_cached_sync": {
+            "x": -139.15077209472656,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 506,
+            "seed_own_id": 1,
+            "seed_body_count": 0
+          },
+          "mover_last_tick_frame": 4339,
+          "updated_x": -139.15077209472656,
+          "updated_y": 0,
+          "updated_z": 115.99317932128906,
+          "visual_x": -139.15077209472656,
+          "visual_y": 0,
+          "visual_z": 27.993179321289062,
+          "np_view_frame": 4339,
+          "np_view_time_ms": 69408,
+          "np_pending_sync": {
+            "x": -139.15077209472656,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 506,
+            "seed_own_id": 1,
+            "seed_body_count": 0
+          },
+          "np_presentation_sync": {
+            "x": -139.15077209472656,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 506,
+            "seed_own_id": 1,
+            "seed_body_count": 0
+          }
+        },
+        "peer": {
+          "player_id": 256,
+          "role": 1,
+          "x": -139.15,
+          "y": 0,
+          "z": 115.99000000000001,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 504,
+          "local_world_s": 11.89126032218337,
+          "server_clock_s": 72.23762338981032,
+          "playerstate_ping_ms": 0,
+          "mover_cached_sync": {
+            "x": -139.15,
+            "y": 0,
+            "z": 115.99000000000001,
+            "seed_epoch": 1,
+            "seed_world_frame": 469,
+            "seed_own_id": 1,
+            "seed_body_count": 0
+          },
+          "mover_last_tick_frame": 4302,
+          "updated_x": -139.15,
+          "updated_y": 0,
+          "updated_z": 115.99000000000001,
+          "visual_x": -139.15,
+          "visual_y": 0,
+          "visual_z": 27.99000000000001,
+          "np_view_frame": 4303,
+          "np_view_time_ms": 68846,
+          "np_pending_sync": {
+            "x": -139.15,
+            "y": 0,
+            "z": 115.99000000000001,
+            "seed_epoch": 1,
+            "seed_world_frame": 469,
+            "seed_own_id": 1,
+            "seed_body_count": 0
+          },
+          "np_presentation_sync": {
+            "x": -139.15,
+            "y": 0,
+            "z": 115.99000000000001,
+            "seed_epoch": 1,
+            "seed_world_frame": 469,
+            "seed_own_id": 1,
+            "seed_body_count": 0
+          }
+        }
+      }
+    },
+    "motion_client": {
+      "cm": 42.74969482421875,
+      "observed": {
+        "own": {
+          "player_id": 257,
+          "role": 2,
+          "x": 157.27317810058594,
+          "y": 0,
+          "z": 115.99317932128906,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 630,
+          "local_world_s": 13.989902723580599,
+          "server_clock_s": 74.3491327650845,
+          "playerstate_ping_ms": 32.46428680419922,
+          "mover_cached_sync": {
+            "x": 157.27317810058594,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 641,
+            "seed_own_id": 2,
+            "seed_body_count": 0
+          },
+          "mover_last_tick_frame": 4474,
+          "updated_x": 157.27317810058594,
+          "updated_y": 0,
+          "updated_z": 115.99317932128906,
+          "visual_x": 157.27317810058594,
+          "visual_y": 0,
+          "visual_z": 27.993179321289062,
+          "np_view_frame": 4474,
+          "np_view_time_ms": 71568,
+          "np_pending_sync": {
+            "x": 157.27317810058594,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 641,
+            "seed_own_id": 2,
+            "seed_body_count": 0
+          },
+          "np_presentation_sync": {
+            "x": 157.27317810058594,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 641,
+            "seed_own_id": 2,
+            "seed_body_count": 0
+          }
+        },
+        "peer": {
+          "player_id": 257,
+          "role": 3,
+          "x": 157.27317810058594,
+          "y": 0,
+          "z": 115.99317932128906,
+          "vx": 0,
+          "vz": 0,
+          "observed_rep_sequence": 635,
+          "local_world_s": 74.48460892861476,
+          "server_clock_s": 74.48460892861476,
+          "playerstate_ping_ms": 172.14285278320312,
+          "mover_cached_sync": {
+            "x": 157.27317810058594,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 636,
+            "seed_own_id": 2,
+            "seed_body_count": 0
+          },
+          "mover_last_tick_frame": 4469,
+          "updated_x": 157.27317810058594,
+          "updated_y": 0,
+          "updated_z": 115.99317932128906,
+          "visual_x": 157.27317810058594,
+          "visual_y": 0,
+          "visual_z": 27.993179321289062,
+          "np_view_frame": 4469,
+          "np_view_time_ms": 71488,
+          "np_pending_sync": {
+            "x": 157.27317810058594,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 636,
+            "seed_own_id": 2,
+            "seed_body_count": 0
+          },
+          "np_presentation_sync": {
+            "x": 157.27317810058594,
+            "y": 0,
+            "z": 115.99317932128906,
+            "seed_epoch": 1,
+            "seed_world_frame": 636,
+            "seed_own_id": 2,
+            "seed_body_count": 0
+          }
+        }
+      }
+    }
+  },
+  "pixelWitnesses": {
+    "host": [
+      "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=6671 requested=6695 captured=6695 serial=2 removed=0 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT15-NP131-0893cbc4/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-D5BE465F4D77449AB2697DA7FC8555EE-1-2.ppm"
+    ],
+    "client": [
+      "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=495 requested=513 captured=513 serial=2 removed=0 w=880 h=540 file=D:/PWGT/R5CP64/P/Saved/ChatGPT/PWGv3/GP-010/20261205-INT15-NP131-0893cbc4/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-19BE9B814C23907FA4FE1B8609BC95A5-1-2.ppm"
+    ]
+  },
+  "commonDigest": {
+    "tx": 1,
+    "serial": "1",
+    "digest": "c898cdcf1bc43fbd43d89048ce3509c2278815dda0abf4a7217a4036b6f600ca",
+    "alignedFrame": "360",
+    "receiptFrame": "2"
+  },
+  "dlls": {
+    "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "8c107cb01b7d985051249ec1b0cf23cc5aeb361de7f19378e32eeda14adbf833",
+    "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+  },
+  "commit": "b9f5c0f6737c45dbe896b6584261ffe2de5db00f",
+  "faults": {
+    "host": [],
+    "client": []
+  },
+  "scope": "Same INT14 lower-field fixture, native pair initial TX1, matched trace packets, no new mutation. Full raw log fault census; no conclusion about pre-F9 intermittent asset loading, low-FPS attached deadline or untested stress."
+}

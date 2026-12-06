@@ -1,0 +1,104 @@
+{
+  "20261205-INT05-J3-eb9d2925": {
+    "status": "FAIL_RUNTIME",
+    "build": {
+      "exit": 0,
+      "start": "2026-12-05T14:36:33.745652",
+      "end": "2026-12-05T14:37:26.358567",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "d84e06ceb577caad5fe0be657d4a003b520eba300a2b94e1b58b77f9d0bdec17",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "commit": "2f10dceb046dd697fd6f208add90de1c8b7846ef",
+      "dllSHA256": "d84e06ceb577caad5fe0be657d4a003b520eba300a2b94e1b58b77f9d0bdec17",
+      "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+    },
+    "sent": 6784,
+    "total": 10906,
+    "fragments": 53,
+    "first": "[2026.12.05-13.46.02:590][491]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=0 bytes=128 total=10906 frame=7491 serialized_bits=1720 queued=-13332 buffered=0 packet_bound_bits=2456 reserve_bits=3072",
+    "last": "[2026.12.05-13.46.31:876][881]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=6656 bytes=128 total=10906 frame=7881 serialized_bits=1720 queued=-5958 buffered=0 packet_bound_bits=2456 reserve_bits=3072",
+    "everyLoggedSendRetainedReserve": true,
+    "oneSendPerLoggedEngineFrame": true,
+    "actualWireSizeVerified": false,
+    "cutoverPresented": false,
+    "roles": {
+      "host": {
+        "pid": 28600,
+        "exit": 0,
+        "logSHA256": "7a3550882cdb2d61f3426fc5fd25aaff26a9df46cdaab1d3ffeaa626d6ed5aa6",
+        "faults": [
+          "[2026.12.05-13.46.32:623][891]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+        ],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      },
+      "client": {
+        "pid": 33628,
+        "exit": 0,
+        "logSHA256": "0f5238d81655a0afe739e949163cd3b0210fe4cc656796cfa7e0708fe4d5569b",
+        "faults": [
+          "[2026.12.05-13.46.32:646][674]LogPWGv3Physics2D: Error: GP020_DENY d32_authority_resync_timeout"
+        ],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      }
+    },
+    "npReceiptRows": [
+      "J3_NP_RECEIPT_TX tx=1 frame=54"
+    ],
+    "rawResultSHA256": "a61fbee75aa4f78cecd2f435817d7375849ce7f10ac8558121cdeca81194ee54"
+  },
+  "20261205-INT06-J3-99b7d146": {
+    "status": "FAIL_RUNTIME",
+    "build": {
+      "exit": 0,
+      "start": "2026-12-05T14:58:36.448251",
+      "end": "2026-12-05T14:59:41.643195",
+      "dlls": {
+        "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "4a057e3a6c5e12a66e3c468cff9d8811ccb9a829224d24f0bb677e20bcf9d9e9",
+        "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+      },
+      "commit": "9009b7999d116fdb1a7f8bc2d15a02c41d71213c",
+      "dllSHA256": "4a057e3a6c5e12a66e3c468cff9d8811ccb9a829224d24f0bb677e20bcf9d9e9",
+      "gameSHA256": "8134ba3a2ae7be9dc49c9cd2f5a8a724cdfb376881171362c42b2e5ace1f3e03"
+    },
+    "sent": 10592,
+    "total": 10906,
+    "fragments": 79,
+    "first": "[2026.12.05-14.02.45:070][490]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=0 bytes=512 total=10906 frame=7490 serialized_bits=4792 queued=-13332 buffered=0 packet_bound_bits=5528 reserve_bits=3072",
+    "last": "[2026.12.05-14.03.14:942][863]LogTemp: Display: J3_INITIAL_PACE_SEND serial=1 part=0 offset=10416 bytes=176 total=10906 frame=7863 serialized_bits=2104 queued=-5970 buffered=0 packet_bound_bits=2840 reserve_bits=3072",
+    "everyLoggedSendRetainedReserve": true,
+    "oneSendPerLoggedEngineFrame": true,
+    "actualWireSizeVerified": false,
+    "cutoverPresented": false,
+    "roles": {
+      "host": {
+        "pid": 31600,
+        "exit": 0,
+        "logSHA256": "271476963b0623fb6381528dd5278b74ed406405975082992acd0652e8fb7677",
+        "faults": [
+          "[2026.12.05-14.03.15:092][865]LogGP020C: Error: GP020D32_DENY domain_frame_or_epoch"
+        ],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      },
+      "client": {
+        "pid": 32244,
+        "exit": 0,
+        "logSHA256": "ee4a869dd16a729aa2536df06b7649fc66875808d4a3940dc2eedfbdb21db36f",
+        "faults": [],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      }
+    },
+    "npReceiptRows": [
+      "J3_NP_RECEIPT_TX tx=1 frame=55"
+    ],
+    "rawResultSHA256": "271355f2b872c95f270c264a1249f7dc16cd3deec9939b2408721518f405a805"
+  }
+}

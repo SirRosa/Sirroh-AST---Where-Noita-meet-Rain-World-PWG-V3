@@ -1,0 +1,20 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "9009b7999d116fdb1a7f8bc2d15a02c41d71213c",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": {
+      "pre": "3df6df9a6f5fe71d8e50abbc40b351002f1b0dc831b1522b97317a48699cb2f6",
+      "post": "27b731e72c554ddcd7eb6d20e728407547dcbf323e9d46b54ece52acedd266f9"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/PWGv3J3Transport.h": {
+      "pre": "de1ae931e273fd613074febbf564c26546d9278727f73558f5633e2078a7840e",
+      "post": "61c3606a4ac7ebbf60550afa67be94dc134847db037ebebba2d180dc8a22e52b"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "pre": "5dbfb988da8c16dd2c5fddf212b72c116fc59c6a7e10c5d10bf42740de9feb91",
+      "post": "fa8c1ace760cb85bd2e4e400de446873cd1349ce25f68804ef3b47720824c35b"
+    }
+  },
+  "patchSHA256": "e36f1495df7093f9f8b4e053bbe21d85e0b3e921f53b578aec7bc5f232951e8f",
+  "scope": "initial attached TX1 only, v6 packed positive identity/length fields, implicit serial/tx1 and derived count; full digest every fragment; actual measured header and chosen packet; same reserve and 30s; v3 unchanged, older fragments rejected"
+}

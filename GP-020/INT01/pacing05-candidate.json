@@ -1,0 +1,16 @@
+{
+  "status": "CANDIDATE_UNBUILT",
+  "base": "6a26445f4e286e8d9350a8e93f176182c309f886",
+  "changes": {
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J3InitialPacing32.h": {
+      "pre": "e5bc9cd32a50d8ae46efb1f328e81a3c1d1e39ab034c7dd29406f46c4a905326",
+      "post": "bf61f891022a91819028e9c45fae8202e03314185817e568d39ce7b40ab43ce6"
+    },
+    "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3AuthorityUE.h": {
+      "pre": "6bfb6525c1bca8bfabf05803d934fc66abbcc16ca0af6f4a13b56aa2d79fd123",
+      "post": "de45197648177ba9265d6b5f091d692f4f1b0c89f663c811b1bd7141ce08aec6"
+    }
+  },
+  "patchSHA256": "0d6d6c75182453fccdf0c4a5bb3d8153fd329f697b0c84df087204c0d365120b",
+  "scope": "initial attached TX1 only; 128-byte fragments, actual measured bounded packet credit, same reserve, 30s bounded transfer; other transfer modes unchanged"
+}
