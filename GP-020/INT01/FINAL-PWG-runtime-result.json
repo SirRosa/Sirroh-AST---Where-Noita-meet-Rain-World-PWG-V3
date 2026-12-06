@@ -1,0 +1,42 @@
+{
+  "status": "DEPLOYED_BUILD_PASS_SP_MP_BASIC_PASS_SCOPED_GP020_OPEN",
+  "deployment": "53d67049127d7772f051a2aad63628a346cb5251",
+  "runtimeCheckpoint": "2d1b0aba3094e6f52c25bdad054104be748de42d",
+  "target": "D:/PWG",
+  "finalSourceVerification": {
+    "count": 124,
+    "mismatches": 0
+  },
+  "spJumpRetry": {
+    "run": "20261206-FINAL-PWG-SP-JUMP-0b9772fd",
+    "status": "FINAL_PWG_STANDALONE_D32_PASS_SCOPED",
+    "sameDeployedBuild": true,
+    "grounded": true,
+    "xBefore": -831.0606689453125,
+    "spacePulseSeconds": 0.3,
+    "riseCm": 118.51404571533203,
+    "resultSha256": "8f85a8f56f2a663ab72c38644e127530a43044107a8add2c9d39bd42555b7a1e",
+    "logSha256": "441e9dcbf3bc79c0813f4251f9499fb858452a67d5bcc73986c4f03e079e6c3b",
+    "exit": 0,
+    "slotReleased": true,
+    "protectedSavesUnchanged": true,
+    "visual": "OPERATOR_OBSERVATION_REQUIRED",
+    "priorFailure": "Jump at x=-787.87 after stance/move with shorter pulse did not rise; cause not established, do not erase or claim fixed."
+  },
+  "acceptance": {
+    "build": "PASS",
+    "mpBasic": "PASS_SCOPED",
+    "spBasic": "PASS_SCOPED across two runs",
+    "lateJoin": "DEFERRED_GP050_FAIL_CLOSED",
+    "originalPendulum": "ABANDONED",
+    "pendulumHAnchorLoss": "OPEN",
+    "fullFinalAcceptance": "NOT_CLAIMED"
+  },
+  "anchorLoss": {
+    "blocker": "Attached route rejects J3 removal before transaction; JointRuntime32 guards occupied structure and changed attached feature.",
+    "next": "Design smallest legitimate authority-owned detach/topology transition at anchor loss, synchronize both roles and validate real loss of anchor; retain fail-closed boundaries. Do not remove guards as shortcut."
+  },
+  "targetDisposition": "Retain verified build and backup; no UnrealEditor/UnrealBuildTool active; no further source changes after deployment; real saves unchanged.",
+  "rollback": "D:/PWGT/INT01/FINAL-PWG-ROLLBACK",
+  "remainingFreeBytes": 244027326464
+}
