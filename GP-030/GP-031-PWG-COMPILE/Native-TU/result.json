@@ -1,0 +1,11 @@
+{
+  "exit_code": 0,
+  "object": "D:\\0 Sirro\\Reports\\GP-031-PWG-COMPILE\\Native-TU\\PWGv3DynamicPlayground.obj",
+  "object_exists": true,
+  "object_sha256": "30c2b22a8b7a22b3646c6416a475f02d06ebb1f0c9ab2b92d4f1a19c7aa6130f",
+  "log_sha256": "e65cd67550e5d49232f11e48eeb85862f3224afe07af5a5a12a5394410d16b73",
+  "original_rsp_sha256": "16d4cbc496658cac6a4f4e22e605696616eab658b49856709cd26315aad2685a",
+  "local_rsp_sha256": "0876104a6e4ad2cbef3ddad7551b4a3efe844e6ca67441483c95f3805e81b218",
+  "end": "2026-12-06T18:46:59.276139",
+  "compiler": "D:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe"
+}
