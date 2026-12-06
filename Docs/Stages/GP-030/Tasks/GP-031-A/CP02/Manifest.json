@@ -1,0 +1,30 @@
+{
+  "parent": "c696954409e372f9bb3390371d5302112496ce48",
+  "status": "PORTABLE_PASS_CANDIDATE_NOT_DEPLOYED",
+  "checks": 251,
+  "source_changes": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3FixedProfile32.h",
+      "before_sha256": "3986fb73a17c7b707a3d6f30146df006e37703fc4b416885ed02bff7eb5b7136",
+      "after_sha256": "cd3d268c9a05a2f8efabb8758158a5a3c10a264933583ed64ad73b113d7ff35b",
+      "before_blob": "4c3029a58b3cbb758a542dd869f39de70a4958a6",
+      "after_blob": "dab01c0a2e8ee2fa9e0dab27d0a002dbfd568987"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3ReplicaUE.h",
+      "before_sha256": "fa655e8d39a5eec961639e8772b69b6b9ffc3d87b8d75dbbf07076447f7a9970",
+      "after_sha256": "2cf6e507d72353e5655a072060f9174de5037b2e5f3acb92a2a0555376b71648",
+      "before_blob": "029f045247f8d9e1010b0c2bdd49e21ffb82720f",
+      "after_blob": "acc53389cb7605b7b1388b1b5e715d26bddc4b0d"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/JointFixtureA.h",
+      "before_sha256": "bb9131dd6a4ddc6dd5857e1c26831ff833cfd8bc7acdfa0e29573e610d654df0",
+      "after_sha256": "7916edf90c0b983c18915dfa6584408412da82e9debf4b3fdd61aae8c279e840",
+      "before_blob": "f15252019fda30cc7dd366f95c48969f7cf8aff5",
+      "after_blob": "1797030546d4fdb5583084135c43b8a58a34ad3d"
+    }
+  ],
+  "branch_snapshot": "c696954409e372f9bb3390371d5302112496ce48\trefs/heads/work/gp-031-a-integrate\n66de2d30f71928dbad890f177b01b62117e5c929\trefs/heads/work/gp-031-b-durability\n778fe7bc4633bfde9207ac9648c8e5d463d11e80\trefs/heads/work/gp-031-c-support\n757e4049febb52fa4ca08fbef646bdd34ada5651\trefs/heads/work/gp-031-neostack-fix\n8374fc41d6fe48926a3111c6f082f33a47b2caa6\trefs/heads/work/gp-031-pwg-compile\n546ba4c5f043f6956953e68ae063b8c385b35633\trefs/heads/work/gp-031-v-visual",
+  "captured_at": "2026-12-06T19:48:28.744475+01:00"
+}

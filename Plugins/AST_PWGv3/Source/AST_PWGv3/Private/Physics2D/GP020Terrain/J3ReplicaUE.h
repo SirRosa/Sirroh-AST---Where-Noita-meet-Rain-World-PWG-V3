@@ -51,7 +51,7 @@ public:
              uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false,
              std::shared_ptr<const C::AttachedAdmission> Attached={},d32::wire::Profile Selected=d32::wire::Profile::Legacy,
              d32::wire::Profile Peer=d32::wire::Profile::Legacy):
-        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
         Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||

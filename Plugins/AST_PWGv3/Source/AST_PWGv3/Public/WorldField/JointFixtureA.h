@@ -71,21 +71,23 @@ inline Error validateRoot(const Snapshot& root,uint64_t epoch,const ActiveSet& a
 // capsule values or production tuning. All halo chunks contain explicit data.
 inline Chunks fixture(const Config& cfg,const Registry& registry,uint64_t epoch,
                       uint16_t floorBottom,uint16_t floorThickness,
-                      MaterialId leftSolid,MaterialId rightSolid){
+                      MaterialId leftSolid,MaterialId rightSolid,
+                      const ActiveSet& active=ActiveSet::legacy()){
     const auto* l=registry.find(leftSolid);
     const auto* r=registry.find(rightSolid);
-    if(!validConfig(cfg)||!epoch||!l||!r||!l->solid||!r->solid||leftSolid==rightSolid||
-       !floorBottom||!floorThickness||uint32_t(floorBottom)+floorThickness>=Side)return {};
+    if(!active.accepts(cfg)||!epoch||!l||!r||!l->solid||!r->solid||leftSolid==rightSolid||
+       !active.owns({-1,0})||!active.owns({0,0})||
+       !floorBottom||!floorThickness||uint32_t(floorBottom)+floorThickness>=active.side())return {};
     Chunks result;
-    for(int z=-1;z<=1;++z)for(int x=-2;x<=1;++x){
-        Key k{x,z};
-        std::vector<MaterialId> cells(size_t(Side)*Side,0);
-        if(z==0){
+    const auto side=active.side();
+    for(auto k:active.resident()){
+        std::vector<MaterialId> cells(size_t(side)*side,0);
+        if(k.z==0){
             for(uint16_t j=floorBottom;j<uint32_t(floorBottom)+floorThickness;++j)
-                for(uint16_t i=0;i<Side;++i)
-                    cells[size_t(j)*Side+i]=x<0?leftSolid:rightSolid;
+                for(uint16_t i=0;i<side;++i)
+                    cells[size_t(j)*side+i]=k.x<0?leftSolid:rightSolid;
         }
-        auto chunk=Chunk::create({k,epoch,1},Side,std::move(cells),registry);
+        auto chunk=Chunk::create({k,epoch,1},side,std::move(cells),registry);
         if(!chunk)return {};
         result.emplace(k,std::move(chunk));
     }

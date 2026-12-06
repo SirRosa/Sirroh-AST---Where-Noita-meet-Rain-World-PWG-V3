@@ -1,0 +1,8 @@
+NativeGeometryTests.cpp
+FIXED: explicit scaled receipt accepted, mismatch rejected side=128 bytes=7228
+v2 snapshot=526356 delta=13195 resync=538028
+profile side=128 resident=16 cells=262144 radialRuns=128
+FIXED: explicit scaled receipt accepted, mismatch rejected side=256 bytes=13164
+v2 snapshot=2099220 delta=40335 resync=2138032
+profile side=256 resident=16 cells=1048576 radialRuns=240
+PASS 244 active-set checks (portable, no native activation claim)

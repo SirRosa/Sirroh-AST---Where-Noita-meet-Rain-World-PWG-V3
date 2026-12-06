@@ -49,13 +49,14 @@ inline bool npSyntax(std::span<const uint8_t> bytes,uint8_t protocol,const NPSta
 class FixedProfile final {
     const TransferId channel_;
     const wire::Profile profile_;
+    const transport::Profile transport_;
     const std::shared_ptr<const AttachedAdmission> attached_;
 public:
     explicit FixedProfile(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
-                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy):
-        channel_(channel),profile_(selected),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
+                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile tp=transport::Profile::Legacy):
+        channel_(channel),profile_(selected),transport_(tp),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
         if(!channel_.world||!channel_.fieldEpoch||!channel_.domainEpoch||!channel_.player||!channel_.pawnGeneration||
-           !wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+           (tp!=transport::Profile::Legacy&&tp!=transport::Profile::Scaled)||!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("fixed profile channel");
         if(attached_&&(attached_->world!=channel_.world||attached_->fieldEpoch!=channel_.fieldEpoch||
            attached_->domainEpoch!=channel_.domainEpoch||!attached_->semanticFeature||!attached_->binding.generation||
@@ -67,7 +68,7 @@ public:
     uint8_t protocol()const noexcept{return npProtocol(profile_);}
     const std::shared_ptr<const AttachedAdmission>& attached()const noexcept{return attached_;}
     bool admits(const wire::Packet& p,const Roster& roster)const{
-        if(!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
+        if(p.seed.transportProfile!=transport_||!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
            p.geometry.world!=channel_.world||p.geometry.fieldEpoch!=channel_.fieldEpoch||
            p.seed.epoch!=channel_.domainEpoch||p.seed.ownPlayer!=channel_.player||
            std::none_of(p.seed.members.begin(),p.seed.members.end(),[&](const auto& m){
@@ -75,26 +76,27 @@ public:
         return attached_?attached_->descriptor(p,roster,channel_.player):matchesRoster(p.seed,roster,channel_.player);
     }
     std::optional<wire::Packet> decode(std::span<const uint8_t> bytes,const Roster& roster)const{
-        auto p=wire::decode(bytes,profile_);
+        auto p=wire::decode(bytes,profile_,transport_);
         return p&&admits(*p,roster)?p:std::nullopt;
     }
     std::optional<wire::Packet> decodeNP(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n,
                                         const Roster& roster)const{
-        if(protocol!=this->protocol())return {};
+        // Scaled transport does not negotiate a new outer NP envelope.
+        if(transport_!=transport::Profile::Legacy||protocol!=this->protocol())return {};
         auto p=decode(bytes,roster);return p&&npSyntax(*p,n,profile_)?p:std::nullopt;
     }
     // Validate before the real receiver consumes a serial, discards staged
     // work or suspends the currently installed field. No receipt-derived
     // expected contract and no claim that geometry is installed yet.
     bool acceptsFirst(const PartHeader& h,std::span<const uint8_t> bytes,const Roster& roster)const{
-        if(h.index||!h.count||!h.id.valid()||!sameChannel(channel_,h.id)||bytes.size()>CutoverReceiptMax)return false;
+        if(h.profile!=transport_||h.index||!h.count||!h.id.valid()||!sameChannel(channel_,h.id)||bytes.size()>transport::cutover(transport_))return false;
         auto p=decode(bytes,roster);
         return p&&p->geometry.transaction==h.id.transaction;
     }
     // Preserve the actual admitted assembly trailer across existing NP
     // prediction; never choose profile from incoming topology bytes.
     std::optional<wire::Bytes> prediction(const wire::Packet& prior,const topology::Seed& next,const Roster& roster)const{
-        if(!admits(prior,roster)||next.frame!=prior.seed.frame+1||next.epoch!=prior.seed.epoch||
+        if(transport_!=transport::Profile::Legacy||!admits(prior,roster)||next.frame!=prior.seed.frame+1||next.epoch!=prior.seed.epoch||
            next.revision!=prior.seed.revision||next.geometryRevision!=prior.seed.geometryRevision||
            next.originId!=prior.seed.originId||next.nativeOrigin!=prior.seed.nativeOrigin||
            next.ownPlayer!=prior.seed.ownPlayer||next.high!=prior.seed.high)return {};
