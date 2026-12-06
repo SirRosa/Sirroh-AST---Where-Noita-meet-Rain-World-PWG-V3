@@ -1,0 +1,103 @@
+{
+  "status": "PASS",
+  "exe_sha256": "a4f6f2184e5dcefc328f99acbf5ede0892b7d76e89b9081197d6e920942a2424",
+  "results": [
+    {
+      "side": 128,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 3.1871717000030912,
+      "sha256": "7fdc220d8ea9c389a1b217d4f4d4b446820eef9d17ae7351242fa0e932826f54",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\128\\crash.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 6.949012800003402,
+      "sha256": "4d609709349f7b3e014f4431741e46b075b3036623d47d3757cfa5faebba6b69",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\128\\crash-recovery.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 3.129430200031493,
+      "sha256": "2f4b504e9741926f84eb7f6f42095f37656dcd9da9e631b018d15b01a250dd4d",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\128\\crash-after.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 6.951077300007455,
+      "sha256": "fb6c0b8b073fca1d6cec72504ad1cd5add0e8e7b70eb5937bfc2fff3c1329ff1",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\128\\crash-after-recovery.log"
+    },
+    {
+      "side": 128,
+      "tag": "late",
+      "exit": 0,
+      "elapsed_s": 0.668358700000681,
+      "sha256": "1b9c6e5105285362d55a897678d1cfb03c9e69debfdeb9140a5fabd491a6adbc",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\128\\late.log"
+    },
+    {
+      "side": 128,
+      "tag": "late-recovery",
+      "exit": 0,
+      "elapsed_s": 4.419203999976162,
+      "sha256": "1f6171c27fd46a5d0154d7c904fb6a4b190e3f04aee585493f058b265ecb1750",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\128\\late-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 3.488919800030999,
+      "sha256": "1cc9058f34f2117dddfa8ee7d92a309807ee19a9da28d3fd65526062683a86c0",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\256\\crash.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 9.659006999980193,
+      "sha256": "d6741a02ca2088d779409544ae015db5ea78bcd98c84e25a1db8beb3530ef25c",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\256\\crash-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 3.438624100002926,
+      "sha256": "4b95fe162e01809d011554146848e965fbdb5178cffbfe44367624bca1027cc2",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\256\\crash-after.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 9.507998900022358,
+      "sha256": "1978fcac007a8b083f1d5b5e5d14031a6e1ff81429f693af65c78b2fbc338429",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\256\\crash-after-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "late",
+      "exit": 0,
+      "elapsed_s": 1.2378617000067607,
+      "sha256": "8336392bd6db9508afcd95add323a25557093fcdeac486742aea5cc896710e47",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\256\\late.log"
+    },
+    {
+      "side": 256,
+      "tag": "late-recovery",
+      "exit": 0,
+      "elapsed_s": 7.30196369998157,
+      "sha256": "99b0d1bef1c137858b249d03ee363584c34f2c2213faf64e4824a2a8ca26ca6e",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-B\\cp03\\run-4f6d92d767ff4186ad989c48e56c2414\\256\\late-recovery.log"
+    }
+  ],
+  "scope": "standalone real Box2D/CP06 JointRuntime, async durable exact bound, simulated 180ms I/O delay, paced host fixed-step; mock renderer; no UE/MP"
+}
