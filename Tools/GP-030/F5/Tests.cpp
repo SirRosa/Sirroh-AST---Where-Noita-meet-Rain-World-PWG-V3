@@ -149,7 +149,28 @@ int main(int argc,char** argv){
     F::Journal j(dir,policy,f.id,f.anchor,true);F::Receipt receipt;
     auto now=[](){return std::chrono::steady_clock::now();};
     auto start=now();
-    if(mode=="owner-init"||mode=="hold"){
+    if(mode=="empty-write"){
+        CHECK(argc==4);
+        Fixture live;auto b=live.candidate(0,false);
+        F::DurableOwner owner(dir,policy,live.id,live.anchor,true);
+        CHECK(owner.startNew(Server,live.anchor)==F::Status::Ok);
+        auto fault=static_cast<F::Fault>(std::stoi(argv[3]));
+        auto stop=[](F::Fault){std::_Exit(77);};
+        auto status=owner.persistBound(Server,live.anchor,b,receipt,fault,stop);
+        CHECK(status==F::Status::Io&&!receipt.tx&&owner.needsColdRecovery());
+    }else if(mode=="empty-recover"){
+        Fixture live;auto b=live.candidate(0,false);
+        F::DurableOwner owner(dir,policy,live.id,live.anchor,true);
+        auto v=owner.inspect(Server);
+        CHECK(v.status==F::Status::Ok&&v.root==live.anchor&&v.tail&&!v.needsManifest);
+        CHECK(owner.startNew(Server,live.anchor)==F::Status::Conflict);
+        CHECK(owner.repairEmpty(S::Access::Client,live.anchor)==F::Status::Denied);
+        CHECK(owner.repairEmpty(Server,live.anchor)==F::Status::Ok);
+        CHECK(owner.startNew(Server,live.anchor)==F::Status::Ok);
+        CHECK(owner.persistBound(Server,live.anchor,b,receipt)==F::Status::Ok&&receipt.tx==1);
+        live.commitDeferred();CHECK(owner.observePublished(Server,b,live.store->read(),receipt)==F::Status::Ok);
+        conservation(live,owner.inspect(Server));printReceipt(receipt);
+    }else if(mode=="owner-init"||mode=="hold"){
         Fixture live;auto b=live.candidate(0,false);
         F::DurableOwner owner(dir,policy,live.id,live.anchor,true);
         CHECK(owner.startNew(S::Access::Client,live.anchor)==F::Status::Denied);
