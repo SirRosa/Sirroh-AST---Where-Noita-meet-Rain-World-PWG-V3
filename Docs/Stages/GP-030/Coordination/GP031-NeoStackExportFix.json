@@ -1,0 +1,6 @@
+{
+  "path": "Source/NeoStackAI/Private/Lua/LuaCoroutineAwait.h",
+  "pre_sha256": "e281696cc877ead15c86e25ef481bc852fa1a89180a09ee4ef106960bfea6a27",
+  "post_sha256": "37991502292b6ffd221fcbf26edcdf7022970fa1a2ab05f5bdc8c03c0b11fdf5",
+  "change": "Add NEOSTACKAI_API to existing AwaitAsync and AwaitDelay declarations, matching public header; no implementation change."
+}
