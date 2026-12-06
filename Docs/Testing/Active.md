@@ -1,3 +1,7 @@
+# Tester04 — GP-031-A-CP03-COMPILE-R01 / terminal release
+BUILD_PASS / SUPPORT_MP_NOT_RUN / SLOT_RELEASED. Result a107ed0418111f49486a039e321bd1472c1ce8ac. Qualified manifest 3296694cdf417c8d0231ad5828ca3f98830c54459aa16f17f1d1bbc4847a0d13, D:/PWGT/T04A03R01/Continuation, plugin5896e8d751dc515f590c45252d45b609127cdebc8ba63bd3d9b54f77138ab8ba, game4465e80f unchanged, Box2D3.2.0 compile/link response verified. Actual UBT8/8 exit0, no code error. Original local preflight and log-only qualifier failures preserved; independent proof passed. Rollback14/14, 115/115, eight absent, prior134, six binaries and saves restored, census20:23:06 PROC0. Next targeted support MP on exact new candidate without recompilation if requested; scaled not admitted. Own temporary WorkingTrees pending verified cleanup, not archive. A notified here; no production deployment.
+---
+
 # Tester04 — GP-031-A-CP03-COMPILE-R01 / reservation
 Candidate bf10a58d6f46d29aacc0c3a5230df46edd2e25b9, queue request 6c7ecbb5822996df3044e34022e6a821e2740ea3. UE/BUILD and host mutation reserved for Tester04 after census 20:09:05 PROC0; source preflight and isolated candidate download only so far. A no production mutation during transaction. Stage 10 existing + 8 new paths, protect full baseline, one build, rollback before release. No scaled/F5/V activation. Scratch D:/PWGT/T04A03R01.
 ---
