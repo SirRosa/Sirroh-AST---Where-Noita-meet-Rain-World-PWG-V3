@@ -118,6 +118,30 @@ int main(){
     CHECK(sweepMovingBox(p.capsule,{0,150},{100,150},{0,0},{100,0},{500,10},0,0,60)==Availability::Unavailable);
     CHECK(sweepMovingBox(p.capsule,{0,150},{100,150},{0,0},{100,0},{500,10},0,-1,0)==Availability::Invalid);
     CHECK(sweepMovingBox(p.capsule,{-200,0},{200,0},{0,0},{0,0},{10,500},0,0,0)==Availability::Unavailable);
+    // Capture the real admitted host seed, not a fabricated geometry receipt.
+    D::topology::Registry ledger;ledger.bodies={p1,p2};ledger.terrain=*runtime.nativeCommittedKeys();
+    for(const auto& u:clock.lastUsed()){
+        const auto player=u.input.pawn==p1?uint64_t(1):uint64_t(2);
+        ledger.members.push_back({player,1,u.input.pawn,0,u.input,u.missing?uint64_t(0):clock.tick()});
+    }
+    const auto packet=runtime.capture(ledger,1);CHECK(packet);
+    const auto& seed=packet->seed;
+    auto frozen=D::topology::FrozenDomain::fromAuthority(seed);CHECK(frozen);
+    auto binding=[&](D::Key k){return frozen->binding(k);};
+    N::FrameRequest original{b,N::stampOf(b),seed.frame};
+    auto historical=N::seedField(original,b,frozen->receipt(),p1,v.scope,p.capsule,coverage,materials,binding);
+    CHECK(historical.field&&historical.field->lease()==b);
+    CHECK(N::seedFieldSupport(*historical.field,t.descriptor,frozen->receipt(),binding)==runtime.support(t.descriptor.feature,bundle));
+    const auto oldHash=frozen->hash();
+    std::vector<D::Input> inputs;
+    for(const auto& m:seed.members)inputs.push_back(m.last);
+    CHECK(frozen->step(seed.frame+1,inputs));
+    CHECK(!N::seedField(original,b,frozen->receipt(),p1,v.scope,p.capsule,coverage,materials,binding).field);
+    CHECK(frozen->restore(seed.frame)&&frozen->hash()==oldHash);
+    historical=N::seedField(original,b,frozen->receipt(),p1,v.scope,p.capsule,coverage,materials,binding);
+    CHECK(historical.field&&historical.field->resolve(t.descriptor).status==Availability::Valid);
+    CHECK(!N::seedField(original,foreign,frozen->receipt(),p1,v.scope,p.capsule,coverage,materials,binding).field);
+    CHECK(N::seedFieldSupport(*historical.field,t.descriptor,frozen->receipt(),binding)==runtime.support(t.descriptor.feature,bundle));
     // Lease selection is explicit; never substitute a current frame for a historical one.
     std::cout<<"PASS actual JointRuntime CAS + showcase edge + native feature key + capsule clearance "<<side<<"/"<<cfg.cellCmNumerator<<std::endl;
  }
