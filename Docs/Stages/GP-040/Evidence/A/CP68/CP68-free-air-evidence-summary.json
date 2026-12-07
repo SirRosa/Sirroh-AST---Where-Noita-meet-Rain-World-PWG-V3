@@ -1,0 +1,168 @@
+{
+  "status": "CP68_FREE_HANG_UP_MP_PASS_SCOPED",
+  "reason": null,
+  "commit": "0f1e59ea806dae3f8a5aefeaf879d04d5b397a97",
+  "build": {
+    "exit": 0,
+    "commit": "0f1e59ea806dae3f8a5aefeaf879d04d5b397a97",
+    "dllSHA256": "69a6312221dd21ca08d6feacb460e9cf2a97090afd4e090524a6265ef2578baa",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 256
+  },
+  "resultSHA256": "8ce2188afe18a6c635927353c6e2159d1a73ff227ad370a1873140430f897371",
+  "roleLogs": {
+    "host": {
+      "sha256": "54b703671e5fd3ea27809beeccc8047c739bfbf0701de503d06e4bcf21a15849",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motor": [
+        "[2026.12.07-23.33.28:929][522]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1094 phase=0 clip=0.000000 warp_end=1.711023 x=157.680 z=162.139 vx=0.000 vz=0.000 actual_vx=0.001 actual_vz=-0.001 error=194.165",
+        "[2026.12.07-23.33.28:953][523]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1095 phase=0 clip=0.016667 warp_end=1.711023 x=157.680 z=162.071 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=-4.088 error=194.224",
+        "[2026.12.07-23.33.29:205][531]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1110 phase=0 clip=0.266667 warp_end=1.711023 x=157.716 z=161.294 vx=2.422 vz=17.229 actual_vx=2.422 actual_vz=13.142 error=194.882",
+        "[2026.12.07-23.33.29:269][533]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1115 phase=1 clip=0.350000 warp_end=1.711023 x=158.335 z=165.202 vx=15.876 vz=108.998 actual_vx=11.621 actual_vz=76.186 error=191.182",
+        "[2026.12.07-23.33.29:446][539]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1125 phase=1 clip=0.516667 warp_end=1.711023 x=162.226 z=190.164 vx=34.185 vz=215.069 actual_vx=31.003 actual_vz=194.942 error=167.856",
+        "[2026.12.07-23.33.29:688][547]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1140 phase=1 clip=0.766667 warp_end=1.711023 x=172.815 z=250.205 vx=49.926 vz=258.123 actual_vx=49.935 actual_vz=253.943 error=114.275",
+        "[2026.12.07-23.33.29:937][555]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1155 phase=1 clip=1.016667 warp_end=1.711023 x=180.459 z=305.153 vx=65.790 vz=155.241 actual_vx=47.820 actual_vz=165.911 error=77.687",
+        "[2026.12.07-23.33.30:187][563]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1170 phase=1 clip=1.266667 warp_end=1.711023 x=196.050 z=323.587 vx=72.470 vz=27.458 actual_vx=72.480 actual_vz=23.247 error=58.176",
+        "[2026.12.07-23.33.30:435][571]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1185 phase=1 clip=1.516667 warp_end=1.711023 x=217.234 z=328.605 vx=88.097 vz=16.735 actual_vx=89.243 actual_vz=15.297 error=36.605",
+        "[2026.12.07-23.33.30:661][578]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1197 phase=2 clip=1.716667 warp_end=1.711023 x=234.613 z=330.587 vx=89.820 vz=16.355 actual_vx=91.829 actual_vz=14.233 error=19.159",
+        "[2026.12.07-23.33.30:699][579]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1200 phase=2 clip=1.766667 warp_end=1.711023 x=238.886 z=330.661 vx=82.623 vz=-0.000 actual_vx=82.623 actual_vz=-4.088 error=14.885",
+        "[2026.12.07-23.33.30:959][586]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1215 phase=2 clip=2.016667 warp_end=1.711023 x=253.269 z=329.631 vx=10.712 vz=-0.000 actual_vx=15.820 actual_vz=-4.088 error=1.327",
+        "[2026.12.07-23.33.31:209][592]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1230 phase=2 clip=2.266667 warp_end=1.711023 x=253.834 z=328.610 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=-4.088 error=2.251",
+        "[2026.12.07-23.33.31:453][599]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1245 phase=2 clip=2.516667 warp_end=1.711023 x=253.834 z=327.589 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=-4.088 error=3.271",
+        "[2026.12.07-23.33.31:698][607]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1260 phase=2 clip=2.766667 warp_end=1.711023 x=253.834 z=326.568 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=-4.088 error=4.293",
+        "[2026.12.07-23.33.31:937][615]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1275 phase=2 clip=3.016667 warp_end=1.711023 x=253.834 z=325.994 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=4.866",
+        "[2026.12.07-23.33.31:966][616]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1276 phase=3 clip=3.033333 warp_end=1.711023 x=253.834 z=325.994 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=4.867"
+      ],
+      "contact": [
+        "[2026.12.07-23.33.29:838][552]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=1148 status=0 mask=1 x=179.77478 z=282.41797 wanted=(53.840,226.900) actual=(0.000,226.900)",
+        "[2026.12.07-23.33.29:842][552]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=1149 status=0 mask=1 x=179.95590 z=286.11374 wanted=(56.016,212.904) actual=(0.000,212.904)",
+        "[2026.12.07-23.33.29:866][553]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=1150 status=0 mask=1 x=179.95590 z=289.59399 wanted=(58.260,212.911) actual=(0.000,212.911)",
+        "[2026.12.07-23.33.29:872][553]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=1151 status=0 mask=1 x=179.95590 z=293.07431 wanted=(60.405,196.152) actual=(0.000,196.152)",
+        "[2026.12.07-23.33.29:901][554]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=1152 status=0 mask=1 x=179.95590 z=296.27713 wanted=(62.596,196.132) actual=(0.000,196.132)",
+        "[2026.12.07-23.33.29:907][554]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=1153 status=0 mask=1 x=179.95590 z=299.47784 wanted=(64.070,176.861) actual=(0.000,176.861)"
+      ],
+      "refusal": [],
+      "successorAP": [],
+      "captures": [
+        {
+          "receipt": "[2026.12.07-23.33.29:909][554]LogTemp: Display: GP040_CATCH_CAPTURE role=3 pawn=BP_SirrohCharacter_C_3 sequence=2 tick=1146 clip=0.866667 result=1 draw=7551 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP68-FREE-AIR-HANG-UP-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_3-2-2-1146.png",
+          "sha256": "3e46fba9967a2ee3798151006450a584849dd47acc22634c343cec68b24255a8",
+          "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP68-FREE-AIR-HANG-UP-R01\\host-climb.png"
+        }
+      ]
+    },
+    "client": {
+      "sha256": "cc1fc6022459cc21a86aedd2988c04b9197d27401d2be288c5cca470dd29c47b",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motor": [],
+      "contact": [
+        "[2026.12.07-23.33.29:754][  4]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1148 status=0 mask=1 x=179.77478 z=282.41797 wanted=(53.840,226.900) actual=(0.000,226.900)",
+        "[2026.12.07-23.33.29:780][  5]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1149 status=0 mask=1 x=179.95590 z=286.11374 wanted=(56.016,212.904) actual=(0.000,212.904)",
+        "[2026.12.07-23.33.29:803][  6]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1150 status=0 mask=1 x=179.95590 z=289.59399 wanted=(58.260,212.911) actual=(0.000,212.911)",
+        "[2026.12.07-23.33.29:809][  6]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1151 status=0 mask=1 x=179.95590 z=293.07431 wanted=(60.405,196.152) actual=(0.000,196.152)",
+        "[2026.12.07-23.33.29:832][  7]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1152 status=0 mask=1 x=179.95590 z=296.27713 wanted=(62.596,196.132) actual=(0.000,196.132)",
+        "[2026.12.07-23.33.29:837][  7]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1153 status=0 mask=1 x=179.95590 z=299.47784 wanted=(64.070,176.861) actual=(0.000,176.861)",
+        "[2026.12.07-23.33.29:889][  9]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1149 status=0 mask=1 x=179.95590 z=286.11374 wanted=(56.016,212.904) actual=(0.000,212.904)",
+        "[2026.12.07-23.33.29:892][  9]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1150 status=0 mask=1 x=179.95590 z=289.59399 wanted=(58.260,212.911) actual=(0.000,212.911)",
+        "[2026.12.07-23.33.29:894][  9]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1151 status=0 mask=1 x=179.95590 z=293.07431 wanted=(60.405,196.152) actual=(0.000,196.152)",
+        "[2026.12.07-23.33.29:897][  9]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1152 status=0 mask=1 x=179.95590 z=296.27713 wanted=(62.596,196.132) actual=(0.000,196.132)",
+        "[2026.12.07-23.33.29:900][  9]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=1153 status=0 mask=1 x=179.95590 z=299.47784 wanted=(64.070,176.861) actual=(0.000,176.861)"
+      ],
+      "refusal": [],
+      "successorAP": [
+        "[2026.12.07-23.33.28:872][977]LogGP020C: Display: GP040_AST_AP_START player=257 frame=1094 sequence=2 authority_seed=0 resim=0 clip=0.000000 section=1",
+        "[2026.12.07-23.33.31:914][ 66]LogGP020C: Display: GP040_AST_AP_STEP player=257 frame=1277 sequence=2 phase=3 active=0 authority_seed=0 resim=0"
+      ],
+      "captures": [
+        {
+          "receipt": "[2026.12.07-23.33.29:813][  6]LogTemp: Display: GP040_CATCH_CAPTURE role=2 pawn=BP_SirrohCharacter_C_2 sequence=2 tick=1146 clip=0.866667 result=1 draw=1003 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP68-FREE-AIR-HANG-UP-R01/GP-010-B/roles/client/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_2-2-2-1146.png",
+          "sha256": "cddaea3f7a192c46268afce056a1f6313a43af0ac45babd2078fd76499f1395c",
+          "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP68-FREE-AIR-HANG-UP-R01\\client-climb.png"
+        }
+      ]
+    }
+  },
+  "actual": {
+    "groundMeasure": [],
+    "groundSelection": [],
+    "groundIngress": [],
+    "airIngress": [
+      "GP040_CATCH_INGRESS player=257 sequence=1 tick=905 start=917 style=1 x=210.000 z=240.000 pose_start=0.833333"
+    ],
+    "motorStart": "GP040_CATCH_MOTOR player=257 sequence=1 tick=917 phase=0 clip=0.833333 warp_end=1.080414 x=141.682 z=216.803 vx=0.000 vz=0.000 actual_vx=-74.727 actual_vz=57.878 error=56.629",
+    "motorAttached": "GP040_CATCH_MOTOR player=257 sequence=1 tick=945 phase=1 clip=1.230000 warp_end=1.080414 x=156.882 z=167.498 vx=0.000 vz=0.000 actual_vx=10.379 actual_vz=-71.428 error=5.081",
+    "apStart": [
+      "GP040_AST_AP_START player=257 frame=917 sequence=1 authority_seed=0 resim=0 clip=0.833333 section=1"
+    ],
+    "dependencyAP": [
+      "GP040_AST_DEPENDENCY_AP player=257 sequence=1 start=917 confirmed=900 asset=95 admission=0"
+    ],
+    "hangBpc": [
+      "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---",
+      "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---"
+    ],
+    "hangRequest": [
+      "GP040_HANG_REQUEST player=257 tick=1064 previous=1 x=157.680 z=162.139"
+    ],
+    "hangSelection": [
+      "GP040_HANG_SELECT player=257 tick=1064 status=0 type=26 height=163.861 depth=120.000 landing=(253.770,326.020) pose=0.000000"
+    ],
+    "hangOffer": [
+      "GP040_HANG_INGRESS player=257 sequence=2 previous=1 tick=1064 start=1094 type=26"
+    ],
+    "hangStart": "GP040_HANG_START player=257 sequence=2 tick=1094 previous=1",
+    "hangComplete": [
+      "GP040_HANG_COMPLETE player=257 sequence=2 tick=1277 x=253.834 z=325.994 support=76"
+    ],
+    "upAPStart": [
+      "GP040_AST_AP_START player=257 frame=917 sequence=1 authority_seed=0 resim=0 clip=0.833333 section=1",
+      "GP040_AST_AP_START player=257 frame=1094 sequence=2 authority_seed=0 resim=0 clip=0.000000 section=1"
+    ],
+    "upVisual": {
+      "host": [
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1095 sequence=2 instance=1 clip=0.016667 phase=0 observed=0.016667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1116 sequence=2 instance=1 clip=0.366667 phase=1 observed=0.366667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1146 sequence=2 instance=1 clip=0.866667 phase=1 observed=0.866667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1176 sequence=2 instance=1 clip=1.366667 phase=1 observed=1.366667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1197 sequence=2 instance=1 clip=1.716667 phase=2 observed=1.716667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1228 sequence=2 instance=1 clip=2.233333 phase=2 observed=2.233333 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1259 sequence=2 instance=1 clip=2.750000 phase=2 observed=2.750000 weight=1.000"
+      ],
+      "client": [
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1094 sequence=2 instance=7 clip=0.000000 phase=0 observed=0.000000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1116 sequence=2 instance=7 clip=0.366667 phase=1 observed=0.366667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1146 sequence=2 instance=7 clip=0.866667 phase=1 observed=0.866667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1176 sequence=2 instance=7 clip=1.366667 phase=1 observed=1.366667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1197 sequence=2 instance=7 clip=1.716667 phase=2 observed=1.716667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1227 sequence=2 instance=7 clip=2.216667 phase=2 observed=2.216667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1258 sequence=2 instance=7 clip=2.733333 phase=2 observed=2.733333 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1276 sequence=2 instance=7 clip=3.033333 phase=3 observed=3.033333 weight=1.000"
+      ]
+    },
+    "landed": [
+      {
+        "player_id": 257,
+        "x": 253.83355712890625,
+        "y": 0,
+        "z": 325.99334716796875,
+        "vx": 0,
+        "vz": 0
+      },
+      {
+        "player_id": 257,
+        "x": 253.83355712890625,
+        "y": 0,
+        "z": 325.9932556152344,
+        "vx": 0,
+        "vz": 0
+      }
+    ]
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true
+}
