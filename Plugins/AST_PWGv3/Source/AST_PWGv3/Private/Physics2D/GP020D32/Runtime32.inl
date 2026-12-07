@@ -1009,7 +1009,14 @@ struct FPWGv3DynamicWorld {
         if(!V.CatchOffer){if(Active)Refuse(TEXT("missing_offer"));return;}
         const auto& Offer=V.CatchOffer->Dependency;
         if(!Active&&Next<Offer.start)return;
-        if(!Active&&Next!=Offer.start){Refuse(TEXT("missed_start"));return;}
+        if(!Active&&Next!=Offer.start){
+            if(Prior&&Prior->ticket.plan.sequence==Offer.sequence&&!Prior->ticket.active){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_TERMINAL player=%d sequence=%llu tick=%llu grip_lost=%d"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,int32(Solver->traversalGripLost(V.Key)));
+                V.CatchOffer.reset();V.CatchLastRequest=Tick;return;
+            }
+            Refuse(TEXT("missed_start"));return;
+        }
         if(!Joint||Joint->busy()||!JointInteractive()||!J3Peer||!J3NativeMatches(V)||
            !Offer.targets[0]||Params.TimeStep.bIsResimulating||
            int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
@@ -1081,12 +1088,18 @@ struct FPWGv3DynamicWorld {
             // integrated through the original AST input hook.
             const auto Direction=Params.ProposedMove.DirectionIntent.X;
             if(Prior->ticket.phase==T::Phase::Attached&&
-               Params.ProposedMove.bHasDirIntent&&Direction*Def->OutwardSide>.5){
+               Params.ProposedMove.bHasDirIntent&&Direction*Def->OutwardSide>.25){
                 Refuse(TEXT("release_direction"));return;
             }
             auto Clip=Prior->clip;Clip.simTick=Next;
             Clip.position=FMath::Min(Clip.length,Clip.position+Def->Warp.RateScale*Clip.rate/60.);
-            const auto Phase=Prior->ticket.phase==T::Phase::Attached||Prior->clip.position>=Prior->clip.length?
+            // The authored FrontLedge attach-bone warping window is the
+            // physical acquisition boundary, not the end of the montage.
+            // Never enable the grip outside its existing acquisition limit.
+            const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z);
+            const bool WarpDone=Prior->clip.position>=Def->Warp.WindowEnd;
+            const auto Phase=Prior->ticket.phase==T::Phase::Attached||
+                (WarpDone&&Error<=Def->Definition.limits[1].maxGripErrorCm)?
                 T::Phase::Attached:T::Phase::Approach;
             auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
             const T::FHistoricalWarpClock WarpClock{Next,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
@@ -1100,13 +1113,28 @@ struct FPWGv3DynamicWorld {
             const auto Native=T::AdvanceNativeAction(*Prior,View,Phase,false,Clip,Provider,Asset,WarpClock,Start,Time,
                 FVector::ZeroVector,Def->Warp.VisualRelative,Bindings,*Blackboard,false,&Def->Warp);
             Step=Native.Action;
+            // Keep the original root-motion evaluator through the warp
+            // window. After it, the physical motor follows the authored
+            // final capsule target, not the uncorrected animation tail.
+            // Use one feedback law only: solveDrive already applies grip
+            // error correction for Attached; Supported needs that velocity
+            // explicitly while acquiring. No change to grip error/force cap.
+            if(WarpDone&&Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
+                auto& Drive=Step.drive.command;
+                Drive.relativeVelocity=Phase==T::Phase::Attached?T::Vec2{}:
+                    (Hang-Center)*Def->Definition.limits[1].gripGainPerS;
+            }
         }
         if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready){
             Refuse(TEXT("step_or_clearance"));return;
         }
         const auto& Drive=Step.drive.command;
-        const double Speed=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
-        const auto VIntent=Drive.relativeVelocity*(Speed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/Speed:1.);
+        // Clearance covers the actual requested grip correction as well as
+        // root motion. Use the same target speed clamp as the native motor.
+        auto Wanted=Drive.relativeVelocity;
+        if(Drive.mode==T::DriveMode::Grip)Wanted=Wanted+(Hang-Center)*Drive.limits.gripGainPerS;
+        const double WantedSpeed=std::hypot(Wanted.x,Wanted.z);
+        const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
         if(!Clear(Center+VIntent*(1./60))){Refuse(TEXT("root_step_clearance"));return;}
         const auto NativeBody=Solver->nativeBody(*Support);
         if(!b2Body_IsValid(NativeBody)||b2Body_GetType(NativeBody)!=b2_staticBody){Refuse(TEXT("native_support"));return;}
@@ -1115,9 +1143,9 @@ struct FPWGv3DynamicWorld {
         if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("accepted_frame"));return;}
         In={V.Key,0,0,false,Frame};
         if(!Active||Prior->ticket.phase!=Frame.state.ticket.phase||Next%15==0)
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f error=%.3f"),
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f warp_end=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f error=%.3f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,unsigned(Frame.state.ticket.phase),
-                Frame.state.clip.position,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,
+                Frame.state.clip.position,Def->Warp.WindowEnd,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,
                 std::hypot(Center.x-Hang.x,Center.z-Hang.z));
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
