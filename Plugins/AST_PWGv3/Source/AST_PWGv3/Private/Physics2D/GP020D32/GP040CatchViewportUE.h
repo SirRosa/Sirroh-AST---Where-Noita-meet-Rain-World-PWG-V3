@@ -57,7 +57,7 @@ public:
         if(C.action==CapturedSequence)return;
         if(!AttachedSince||C.simTick<AttachedSince){AttachedSince=C.simTick;return;}
         if(C.simTick<AttachedSince+30)return;
-        auto* VC=GEngine?GEngine->GameViewport:nullptr;
+        UGameViewportClient* VC=GEngine?GEngine->GameViewport.Get():nullptr;
         if(!VC||VC->GetWorld()!=P->GetWorld()||!VC->Viewport||FScreenshotRequest::IsScreenshotRequested())return;
         const auto Size=VC->Viewport->GetSizeXY();
         if(Size.X<=0||Size.Y<=0||uint64_t(Size.X)*uint64_t(Size.Y)>4194304)return;
