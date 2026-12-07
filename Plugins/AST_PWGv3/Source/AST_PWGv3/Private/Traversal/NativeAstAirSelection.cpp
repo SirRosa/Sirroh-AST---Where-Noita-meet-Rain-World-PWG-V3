@@ -478,3 +478,83 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
     Out=Sample;return true;
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+namespace pwg::traversal {
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040GroundChooserTest,"PWGv3.GP040.GroundChooser",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040GroundChooserTest::RunTest(const FString&){
+    // Isolated fixture: actual authored Chooser and catalogue, no Blueprint
+    // gameplay invocation, no live world, no asset writes.
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original ground chooser"),Table)||!TestNotNull(TEXT("original air chooser"),Air)||
+       !TestNotNull(TEXT("actual AST library"),Library)||!TestNotNull(TEXT("actual game instance class"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);
+    if(!TestNotNull(TEXT("isolated AST game instance"),GI))return false;
+    World->SetGameInstance(GI);
+    TArray<UAnimMontage*> Catalogue;
+    if(!TestTrue(TEXT("actual authored catalogue available"),OriginalCatalogue(Library,World,Catalogue)))return false;
+    AddInfo(FString::Printf(TEXT("Original catalogue entries=%d"),Catalogue.Num()));
+    const auto Context=Table->GetContextData();
+    if(!TestEqual(TEXT("ground table two contexts"),Context.Num(),2))return false;
+    const UScriptStruct* In=nullptr;
+    for(const auto& Entry:Context){
+        const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
+        if(P&&P->Struct&&P->Struct->GetPathName()==GroundInputStruct)In=P->Struct;
+    }
+    if(!TestNotNull(TEXT("exact authored input schema"),In))return false;
+    FStructOnScope Input(In);
+    for(const TCHAR* N:{TEXT("WallHeight"),TEXT("WallDepth"),TEXT("VaultHeight"),TEXT("CharacterMovementSpeed")})
+        TestTrue(N,WriteReal(In,Input.GetStructMemory(),N,42.));
+    for(const TCHAR* N:{TEXT("CurrentState"),TEXT("CurrentClimbStyle"),TEXT("NextClimbStyle"),TEXT("LedgeType")})
+        TestTrue(N,WriteByte(In,Input.GetStructMemory(),N,0));
+    FNativeAstGroundChooserInput G;
+    TArray<FNativeAstAirCandidate> Candidates;
+    auto Read=[&](UChooserTable* T,const FNativeAstGroundChooserInput& V){
+        return ReadAstCandidatesInWorld(World,T,Library,V.NextClimbStyle,&V,Candidates);
+    };
+    TestTrue(TEXT("reject air chooser substituted for ground"),Read(Air,G)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    auto Bad=G;Bad.WallHeight=-1;
+    TestTrue(TEXT("invalid height rejected"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=G;Bad.CharacterMovementSpeed=-1;
+    TestTrue(TEXT("negative speed rejected"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=G;Bad.CurrentClimbStyle=1;
+    TestTrue(TEXT("authored literal current climb style protected"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=G;Bad.LedgeType=255;
+    TestTrue(TEXT("invalid authored enum rejected"),Read(Table,Bad)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    // Representative finite inputs to exercise actual table/array indexing;
+    // these are test vectors only, not a gameplay profile or geometry proof.
+    int32 Match=0,Empty=0,Rejected=0;
+    for(double Height:{50.,100.,150.,210.})for(double Depth:{50.,150.})
+        for(uint8 Ledge:{uint8(0),uint8(1),uint8(2)})for(uint8 Style:{uint8(0),uint8(1)}){
+        G.WallHeight=Height;G.WallDepth=Depth;G.VaultHeight=300.;
+        G.CharacterMovementSpeed=250.;G.LedgeType=Ledge;G.NextClimbStyle=Style;
+        const auto Result=Read(Table,G);
+        if(Result==EAstAirCapture::NoChoice){++Empty;continue;}
+        if(Result!=EAstAirCapture::Captured){++Rejected;continue;}
+        ++Match;
+        TestTrue(TEXT("nonempty bounded result"),Candidates.Num()>0&&Candidates.Num()<=MaxRows);
+        for(const auto& C:Candidates){
+            TestTrue(TEXT("authored catalogue index and actual montage"),C.ParkourType&&Catalogue.IsValidIndex(C.ParkourType-1)&&
+                C.Montage.Get()==Catalogue[C.ParkourType-1]&&C.ClimbStyle==Style);
+            TestTrue(TEXT("original first row states retained"),C.InState==Candidates[0].InState&&C.OutState==Candidates[0].OutState);
+        }
+        AddInfo(FString::Printf(TEXT("GROUND_CHOOSER h=%.0f d=%.0f ledge=%u style=%u rows=%d first=%u in=%u out=%u"),
+            Height,Depth,unsigned(Ledge),unsigned(Style),Candidates.Num(),unsigned(Candidates[0].ParkourType),
+            unsigned(Candidates[0].InState),unsigned(Candidates[0].OutState)));
+    }
+    AddInfo(FString::Printf(TEXT("GROUND_CHOOSER summary captured=%d empty=%d rejected=%d"),Match,Empty,Rejected));
+    TestTrue(TEXT("at least one actual grounded chooser result"),Match>0);
+    TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
+    return true;
+}
+}
+#endif
