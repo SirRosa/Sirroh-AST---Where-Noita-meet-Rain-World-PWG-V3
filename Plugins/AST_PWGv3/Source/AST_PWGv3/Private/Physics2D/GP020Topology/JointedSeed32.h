@@ -35,7 +35,7 @@ inline bool sameGroup(const Group& a,const Group& b){
 }
 struct Member {
     uint64_t player=0,generation=0; Key capsule{}; uint64_t rig=0;
-    Input last{}; uint64_t lastCommand=0;
+    Input last{}; uint64_t lastCommand=0;std::optional<tr::ActionState> action;
 };
 struct Seed {
     uint64_t epoch=0,frame=0,revision=0,geometryRevision=0,originId=0,high=0,ownPlayer=0;
@@ -130,10 +130,15 @@ inline bool valid(const Seed& s){
     for(const auto& m:s.members){
         if(!m.player||m.player<=prev||!m.generation||m.lastCommand>s.frame)return false;prev=m.player;
         if(m.rig){
-            if(m.capsule!=Key{}||!rigs.contains(m.rig)||!claimedRigs.insert(m.rig).second||m.last!=Input{}||m.lastCommand)return false;
+            if(m.capsule!=Key{}||!rigs.contains(m.rig)||!claimedRigs.insert(m.rig).second||m.last!=Input{}||m.lastCommand||m.action)return false;
         }else{
             auto* b=body(m.capsule);
-            if(!b||b->shape!=Shape::Capsule||groupBodies.contains(m.capsule.id)||!capsules.insert(m.capsule.id).second||!validInput(m.last,m.capsule))return false;
+            if(!b||b->shape!=Shape::Capsule||groupBodies.contains(m.capsule.id)||!capsules.insert(m.capsule.id).second||!validInput(m.last,m.capsule)||!validTraversalInput(m.last,m.lastCommand))return false;
+            if(m.action&&(!validActionState(*m.action,m.capsule,s.frame)||
+               m.action->ticket.plan.scope.pawn!=m.player||m.action->ticket.plan.scope.pawnEpoch!=m.generation))return false;
+            if(m.last.traversal&&(!m.action||m.lastCommand!=s.frame||
+               m.last.traversal->state.ticket.plan.scope.pawn!=m.player||
+               m.last.traversal->state.ticket.plan.scope.pawnEpoch!=m.generation))return false;
         }
         own|=m.player==s.ownPlayer;
     }
@@ -177,7 +182,8 @@ public:
                 const auto& j=seed.joints[ji++];if(!w->hinge(j.key,j.a,j.b,j.localA,j.localB))return {};
             }else return {};
         }
-        for(const auto& m:seed.members)if(!m.rig&&(!w->setPawn(m.capsule)||!w->seedJumpHeld(m.capsule,m.last.jump>0)))return {};
+        for(const auto& m:seed.members)if(!m.rig&&(!w->setPawn(m.capsule)||!w->seedJumpHeld(m.capsule,m.last.jump>0)||
+           (m.action&&!w->seedTraversalAction(m.capsule,*m.action,seed.frame))))return {};
         if(!w->capture())return {};
         out->world=std::move(w);out->initial=seed;out->receipts.push_back(seed);return out;
     }
@@ -205,17 +211,19 @@ public:
         std::vector<Key> caps;for(auto& m:old.members)if(!m.rig)caps.push_back(m.capsule);
         std::sort(caps.begin(),caps.end(),[](auto a,auto b){return a.id<b.id;});
         if(caps.size()!=inputs.size())return false;
-        for(size_t i=0;i<caps.size();++i)if(!validInput(inputs[i],caps[i]))return false;
+        for(size_t i=0;i<caps.size();++i)if(!validInput(inputs[i],caps[i])||!validTraversalInput(inputs[i],next))return false;
         Seed s=old;s.frame=next;
         std::vector<Command> cmds;
         for(auto& in:inputs){
-            cmds.push_back({Command::Drive,in.pawn,in.targetX,{},{},in.active});
-            cmds.push_back({Command::Jump,in.pawn,in.jump});
+            if(!appendInputCommands(in,next,world->tick()+1,cmds))return false;
             auto m=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return x.capsule==in.pawn;});
+            if(in.traversal&&(in.traversal->state.ticket.plan.scope.pawn!=m->player||
+               in.traversal->state.ticket.plan.scope.pawnEpoch!=m->generation))return false;
             m->last=in;m->lastCommand=next;
         }
         if(!world->step(world->tick()+1,cmds,nullptr,nullptr,world->tick()==0)||!world->capture()){failed=true;return false;}
         for(auto& b:s.bodies)b.pose=world->pose(b.key);
+        for(auto& m:s.members)if(!m.rig)m.action=world->traversalAction(m.capsule);
         // Joint separation beyond the admission bound is a runtime failure, not
         // a reason to synthesize a more convenient seed.
         if(!valid(s)){failed=true;return false;}

@@ -100,7 +100,8 @@ inline size_t bytesFor(size_t a,size_t b,size_t c,size_t d,size_t e){
 }
 inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy){
     if(!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
-    const auto& s=p.seed;const auto& g=p.geometry;
+    const auto& s=p.seed;
+    if(std::any_of(s.members.begin(),s.members.end(),[](const auto& m){return m.action||m.last.traversal;}))return {};const auto& g=p.geometry;
     Writer w(bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size()));
     w.u(Magic,4);w.u(wireTag(profile,tp),4);
     for(auto x:{g.world,g.fieldEpoch,g.transaction,g.job,g.activationTick,std::bit_cast<uint64_t>(g.originChunkX),std::bit_cast<uint64_t>(g.originChunkZ)})w.u(x,8);

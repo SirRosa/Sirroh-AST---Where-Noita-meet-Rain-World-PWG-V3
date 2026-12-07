@@ -62,7 +62,7 @@ class PredictionDomain {
         for(size_t i=0;i<a.bodies.size();++i){auto& x=a.bodies[i];auto& y=b.bodies[i];if(!eq(x.pose,y.pose)||x.applied!=y.applied||x.lastCommand!=y.lastCommand)return false;}return true;
     }
     static bool validInput(const Input& i,Key k){
-        return i.pawn==k&&std::isfinite(i.targetX)&&std::abs(i.targetX)<=1000&&std::isfinite(i.jump)&&i.jump>=0&&i.jump<=700;
+        return !i.traversal&&i.pawn==k&&std::isfinite(i.targetX)&&std::abs(i.targetX)<=1000&&std::isfinite(i.jump)&&i.jump>=0&&i.jump<=700;
     }
     static bool bounded(XZ v){return finite(v)&&std::hypot(v.x,v.z)<=10000;}
     static bool valid(const PredictionSeed& s,const PredictionGeometry& g){

@@ -504,7 +504,9 @@ public:
         const auto& s=world_->receipt();const auto& auth=gate_.receipt()->seed;
         if(s.frame<auth.frame||s.frame-auth.frame>=MaxLead)return false;
         const auto own=std::find_if(s.members.begin(),s.members.end(),[&](const auto& m){return m.player==recipient_;});
-        if(own==s.members.end()||!topology::validInput(local,own->capsule))return false;
+        // This negotiated legacy packet cannot carry traversal state yet.
+        // Do not advance it with a local-only action and then pretend NP is exact.
+        if(own==s.members.end()||local.traversal||!topology::validInput(local,own->capsule))return false;
         std::vector<Input> inputs;inputs.reserve(2);
         for(const auto& m:auth.members){
             if(m.player==recipient_){inputs.push_back(local);continue;}

@@ -167,6 +167,7 @@ private:
         for(auto& m:s.members)if(!m.rig){
             auto i=std::find_if(w.intents.begin(),w.intents.end(),[&](const Intent& x){return x.pawn==m.capsule;});
             if(i==w.intents.end()||m.last.pawn!=i->pawn||m.last.targetX!=i->relativeSpeedCm||m.last.jump!=i->jumpCm||m.last.active!=i->active)return {};
+            m.action=w.traversalAction(m.capsule);
             caps.push_back(m.capsule);
         }
         std::sort(caps.begin(),caps.end(),[](auto a,auto b){return a.id<b.id;});

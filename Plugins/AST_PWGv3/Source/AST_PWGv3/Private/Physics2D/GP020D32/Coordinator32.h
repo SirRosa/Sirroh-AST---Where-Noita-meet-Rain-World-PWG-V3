@@ -107,11 +107,12 @@ private:
     // claiming this coordinator. Existing non-pilot v3 path is unchanged.
     SubmitResult submitOwned(int64_t f,Input in){
         if(!healthy())return SubmitResult::Closed;
-        if(attachedPending()&&(in.targetX!=0||in.jump!=0||in.active))return SubmitResult::Invalid;
+        if(attachedPending()&&(in.targetX!=0||in.jump!=0||in.active||in.traversal))return SubmitResult::Invalid;
         if(!member(in.pawn)||admissionPending(in.pawn)||std::find(departures.begin(),departures.end(),in.pawn)!=departures.end())return SubmitResult::Unknown;
         if(!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700)return SubmitResult::Invalid;
         if(f<nextNative())return SubmitResult::Late;
         if(f-nextNative()>FutureWindow)return SubmitResult::Future;
+        if(!validTraversalInput(in,session.tick()+1+uint64_t(f-nextNative())))return SubmitResult::Invalid;
         auto& v=inbox[f];auto it=std::find_if(v.begin(),v.end(),[&](auto& x){return x.pawn==in.pawn;});
         if(it!=v.end())return *it==in?SubmitResult::Duplicate:SubmitResult::Conflict;
         v.push_back(in);return SubmitResult::Accepted;

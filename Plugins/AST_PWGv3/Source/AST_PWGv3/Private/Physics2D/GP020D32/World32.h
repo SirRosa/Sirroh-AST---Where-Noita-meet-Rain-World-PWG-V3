@@ -13,7 +13,7 @@
 #include <vector>
 #include <array>
 #include <optional>
-#include "Traversal/TraversalDrive.h"
+#include "Traversal/ActionRuntime.h"
 
 namespace d32 {
 struct XZ {float x=0,z=0;};
@@ -33,10 +33,82 @@ struct Event{
     bool operator<(const Event& x)const{return std::tie(frame,a,b)<std::tie(x.frame,x.a,x.b);}
 };
 struct NativeTraversalDrive { pwg::traversal::DriveCommand command; Key support{}; XZ localAnchor{}; };
-struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;};
+// Internal owner input, NOT a client-authored command or wire descriptor.
+// Every tick stores the accepted selection/phase and exact resolved drive.
+namespace tr=pwg::traversal;
+inline bool sameRef(const tr::Ref& a,const tr::Ref& b){
+    return std::tie(a.source,a.owner,a.generation,a.feature,a.bundle,a.parameter)==
+           std::tie(b.source,b.owner,b.generation,b.feature,b.bundle,b.parameter);
+}
+inline bool sameAnchor(const tr::Anchor& a,const tr::Anchor& b){
+    return std::tie(a.x,a.z,a.nx,a.nz,a.vx,a.vz)==std::tie(b.x,b.z,b.nx,b.nz,b.vx,b.vz);
+}
+inline bool sameLimits(const tr::DriveLimits& a,const tr::DriveLimits& b){
+    return std::tie(a.maxSpeedCmS,a.maxForceKgCmS2,a.maxGripErrorCm,a.gripGainPerS)==
+           std::tie(b.maxSpeedCmS,b.maxForceKgCmS2,b.maxGripErrorCm,b.gripGainPerS);
+}
+inline bool sameVec(tr::Vec2 a,tr::Vec2 b){return a.x==b.x&&a.z==b.z;}
+inline bool sameAction(const tr::ActionState& a,const tr::ActionState& b){
+    const auto& p=a.ticket.plan;const auto& q=b.ticket.plan;
+    if(!(p.scope==q.scope)||std::tie(p.sequence,p.startTick,p.expiresTick,p.profile,p.required,p.grips)!=
+       std::tie(q.sequence,q.startTick,q.expiresTick,q.profile,q.required,q.grips)||
+       std::tie(a.ticket.phase,a.ticket.lastTick,a.ticket.held,a.ticket.active,a.suspended)!=
+       std::tie(b.ticket.phase,b.ticket.lastTick,b.ticket.held,b.ticket.active,b.suspended))return false;
+    for(unsigned i=0;i<tr::RoleCount;++i)if(!sameRef(p.targets[i],q.targets[i]))return false;
+    const auto& d=a.definition;const auto& e=b.definition;
+    if(std::tie(d.id,d.revision,d.asset,d.assetRevision,d.profile,d.length,d.velocitySpace,d.modes,d.supportRoles)!=
+       std::tie(e.id,e.revision,e.asset,e.assetRevision,e.profile,e.length,e.velocitySpace,e.modes,e.supportRoles))return false;
+    for(unsigned i=0;i<tr::PhaseCount;++i)if(!sameLimits(d.limits[i],e.limits[i])||!sameVec(d.gripOffsets[i],e.gripOffsets[i]))return false;
+    const auto& x=a.clip;const auto& y=b.clip;
+    return tr::sameClip(x,y)&&std::tie(x.section,x.cycle,x.simTick,x.position,x.length,x.rate,x.blendSeconds,x.phase)==
+           std::tie(y.section,y.cycle,y.simTick,y.position,y.length,y.rate,y.blendSeconds,y.phase);
+}
+inline bool sameDrive(const NativeTraversalDrive& a,const NativeTraversalDrive& b){
+    const auto& x=a.command;const auto& y=b.command;
+    return a.support==b.support&&a.localAnchor.x==b.localAnchor.x&&a.localAnchor.z==b.localAnchor.z&&x.scope==y.scope&&
+        std::tie(x.action,x.tick,x.receipt,x.profile,x.mode,x.supportRole)==std::tie(y.action,y.tick,y.receipt,y.profile,y.mode,y.supportRole)&&
+        sameRef(x.support,y.support)&&sameAnchor(x.anchor,y.anchor)&&sameVec(x.relativeVelocity,y.relativeVelocity)&&
+        sameVec(x.gripOffset,y.gripOffset)&&sameLimits(x.limits,y.limits);
+}
+struct AcceptedTraversalFrame {
+    tr::ActionState state;
+    std::optional<NativeTraversalDrive> drive;
+    bool operator==(const AcceptedTraversalFrame& o)const{
+        return sameAction(state,o.state)&&bool(drive)==bool(o.drive)&&(!drive||sameDrive(*drive,*o.drive));
+    }
+};
+inline bool validActionState(const tr::ActionState& a,Key pawn,uint64_t tick){
+    const auto& t=a.ticket;const auto& p=t.plan;
+    if(!tick||!p.valid()||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
+       unsigned(t.phase)>=tr::PhaseCount||!tr::matchingClip(a.definition,p,a.clip,{p.scope,tick,p.profile,1,true}))return false;
+    if(t.active){
+        if(tick>p.expiresTick||(t.held&uint8_t(~p.grips[unsigned(t.phase)])))return false;
+        return a.suspended?a.clip.phase==tr::ClipPhase::Suspended:tr::visible(a.clip.phase);
+    }
+    return !t.held&&!a.suspended&&a.clip.phase==tr::ClipPhase::Finished;
+}
+inline bool validAcceptedTraversal(const AcceptedTraversalFrame& f,Key pawn,uint64_t tick){
+    const auto& a=f.state;const auto& t=a.ticket;const auto& p=t.plan;
+    if(!validActionState(a,pawn,tick))return false;
+    const unsigned phase=unsigned(t.phase);
+    if(!t.active||a.suspended||a.definition.modes[phase]==tr::DriveMode::None)return !f.drive;
+    if(!f.drive)return false;
+    const auto& n=*f.drive;const auto& d=n.command;
+    if(!(d.scope==p.scope)||d.tick!=tick||d.action!=p.sequence||d.profile!=p.profile||!d.receipt||
+       d.mode!=a.definition.modes[phase]||d.supportRole!=a.definition.supportRoles[phase]||
+       !sameLimits(d.limits,a.definition.limits[phase])||!sameVec(d.gripOffset,a.definition.gripOffsets[phase])||
+       !d.relativeVelocity.finite()||!finite(n.localAnchor))return false;
+    if(d.mode==tr::DriveMode::Free)return n.support==Key{};
+    const unsigned role=unsigned(d.supportRole);
+    return role<tr::RoleCount&&(p.required[phase]&tr::bit(d.supportRole))&&
+        (d.mode!=tr::DriveMode::Grip||(t.held&tr::bit(d.supportRole)))&&
+        sameRef(d.support,p.targets[role])&&d.anchor.valid()&&n.support.epoch==pawn.epoch&&n.support.id&&n.support!=pawn;
+}
+struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;std::optional<tr::ActionState> action;};
 struct Command{
     enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle,ResizePawnCapsule,Traversal} type=Drive;Key key{};
     float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;NativeTraversalDrive traversal{};
+    std::optional<tr::ActionState> action;uint64_t domainTick=0;
 };
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
 struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;}; // impulse: N*s (signed for traction), budget: N
@@ -225,6 +297,15 @@ class World{
     bool validTraversal(const Command& c,uint64_t next)const{
         namespace T=pwg::traversal;
         const auto& d=c.traversal.command;
+        if(c.action){
+            AcceptedTraversalFrame f{*c.action,{}};
+            if(d.mode!=T::DriveMode::None){
+                if(d.tick!=next)return false;
+                f.drive=c.traversal;f.drive->command.tick=c.domainTick;
+            }
+            if(!validAcceptedTraversal(f,c.key,c.domainTick))return false;
+            if(!f.drive)return c.traversal.support==Key{}&&intentForConst(c.key);
+        }else if(c.domainTick)return false;
         const auto* pawn=find(c.key);
         if(!pawn||!intentForConst(c.key)||!b2Body_IsValid(pawn->body)||
            b2Shape_GetType(pawn->shape)!=b2_capsuleShape||
@@ -285,7 +366,14 @@ class World{
             }
         }
         const auto result=T::solveDrive(d,state);
-        if(result.status==T::DriveStatus::GripLost){i.traversalGripLost=true;sample.gripLost=true;return sample;}
+        if(result.status==T::DriveStatus::GripLost){
+            i.traversalGripLost=true;sample.gripLost=true;
+            if(i.action){
+                i.action->ticket.active=false;i.action->ticket.held=0;
+                i.action->clip.phase=T::ClipPhase::Finished;i.action->suspended=false;
+            }
+            return sample;
+        }
         if(result.status!=T::DriveStatus::Ready){poisoned=true;throw std::runtime_error("invalid traversal drive state");}
         const b2Vec2 impulse{float(result.impulse.x*.01),float(result.impulse.z*.01)};
         b2Body_ApplyLinearImpulseToCenter(pawn,impulse,true);
@@ -426,6 +514,13 @@ public:
     // Cold predictor restores the prior held bit from the frame-bound seed.
     // No position or velocity is altered by this initialization.
     bool seedJumpHeld(Key k,bool held){auto* i=intentFor(k);if(poisoned||frame!=0||!i)return false;i->jumpHeld=held;return true;}
+    bool seedTraversalAction(Key k,const tr::ActionState& a,uint64_t domainTick){
+        auto* i=intentFor(k);if(poisoned||frame!=0||!i||!validActionState(a,k,domainTick))return false;
+        i->action=a;return true;
+    }
+    std::optional<tr::ActionState> traversalAction(Key k)const{
+        const auto* i=intentForConst(k);return i?i->action:std::nullopt;
+    }
     // Read-only witness of the existing per-pawn jump state after a world step.
     bool jumpObservation(Key k,bool& held,bool& applied)const{
         for(const auto& i:intents)if(i.pawn==k){held=i.jumpHeld;applied=i.jumpThisFrame;return true;}
@@ -453,16 +548,21 @@ public:
         }
         for(const auto& c:commands)if(c.type==Command::Traversal&&c.traversal.support.id&&
             std::find(removed.begin(),removed.end(),c.traversal.support)!=removed.end())return false;
-        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();i.traversalGripLost=false;}
-        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)intentFor(c.key)->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
-        if(!cold)for(auto& i:intents){if(!i.traversal)jump(i);i.jumpHeld=i.jumpCm>0;}
+        for(const auto& in:intents)if(in.action&&in.action->ticket.active&&
+            std::find(traversed.begin(),traversed.end(),in.pawn)==traversed.end())return false;
+        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();i.traversalGripLost=false;i.action.reset();}
+        for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){auto* in=intentFor(c.key);in->action=c.action;if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)in->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
+        auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||(i.action&&i.action->ticket.active);};
+        if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
         for(int i=0;i<refresh;++i){
-            for(auto& in:intents){auto t=in.traversal?traversalTraction(in,(1.f/60)/refresh):traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
+            for(auto& in:intents){DriveSample t{};t.pawn=in.pawn;
+                if(in.traversal)t=traversalTraction(in,(1.f/60)/refresh);
+                else if(!actionOwnsMotor(in))t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
             b2World_Step(w,(1.f/60)/refresh,4/refresh);collect();
             // Cold reconstruction has no cached contacts. The first REAL microstep
             // establishes them; apply the bounded jump afterward, with no extra dt.
-            if(cold&&i==0)for(auto& in:intents){if(!in.traversal)jump(in);in.jumpHeld=in.jumpCm>0;}
+            if(cold&&i==0)for(auto& in:intents){if(!actionOwnsMotor(in))jump(in);in.jumpHeld=in.jumpCm>0;}
             if(probes)for(auto& p:*probes){auto c=pair(p.a,p.b);p.contact.impulse+=c.impulse;p.contact.points=std::max(p.contact.points,c.points);p.contact.minSepCm=std::min({p.contact.minSepCm,c.minSepCm,freshPair(p.a,p.b)});if(valid(p.b)){auto v=pose(p.b).v;p.peakSpeedB=std::max(p.peakSpeedB,std::hypot(v.x,v.z));}}
         }
         ++frame;return true;
