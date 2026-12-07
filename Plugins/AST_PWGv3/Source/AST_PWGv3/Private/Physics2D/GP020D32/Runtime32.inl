@@ -201,6 +201,23 @@ pwg::traversal::Vec2 CatchStepDestination32(const pwg::traversal::DriveCommand& 
     const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
     return Center+VIntent*(1./60);
 }
+// Shared authority/AP projection at the actual fixed motor boundary.
+bool ConstrainGroundCatchStep32(pwg::traversal::DriveCommand& Drive,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const pwg::traversal::View& View,
+    const pwg::traversal::CapsuleProfile& Capsule,const pwg::traversal::BoundFieldTraversal& Field,
+    pwg::traversal::Vec2 Center,pwg::traversal::Vec2 Hang,pwg::traversal::Vec2 Front,bool Authority){
+    namespace T=pwg::traversal;
+    if(!T::NativeAstGroundCatchAsset(Def.Definition.asset)||Drive.mode!=T::DriveMode::Supported)return true;
+    const auto Wanted=Drive.relativeVelocity;
+    const auto Delta=CatchStepDestination32(Drive,Hang,Center)-Center;
+    const auto Result=T::constrainGroundApproach(View,Capsule,Field.geometry(),Center,Delta,Front,Def.OutwardSide);
+    if(Result.status==T::Availability::Valid&&Result.blocked)Drive.relativeVelocity=Result.delta*60.;
+    if(Result.blocked||Result.status!=T::Availability::Valid)
+        UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_CONTACT_STEP role=%s player=%llu tick=%llu status=%d mask=%u x=%.5f z=%.5f wanted=(%.3f,%.3f) actual=(%.3f,%.3f)"),
+            Authority?TEXT("authority"):TEXT("autonomous"),(unsigned long long)View.scope.pawn,(unsigned long long)View.tick,
+            int32(Result.status),unsigned(Result.blocked),Center.x,Center.z,Wanted.x,Wanted.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+    return Result.status==T::Availability::Valid;
+}
 bool CatchReleaseDrop32(const pwg::traversal::ActionState& State,const FSimulationTickParams& Params){
     if(State.ticket.phase!=pwg::traversal::Phase::Attached||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
@@ -1532,10 +1549,16 @@ struct FPWGv3DynamicWorld {
         if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready){
             Refuse(TEXT("step_or_clearance"));return;
         }
-        const auto& Drive=Step.drive.command;
-        // Clearance covers the actual requested grip correction as well as
-        // root motion. Use the same target speed clamp as the native motor.
-        if(!Clear(CatchStepDestination32(Drive,Hang,Center))){Refuse(TEXT("root_step_clearance"));return;}
+        auto& Drive=Step.drive.command;
+        // Only grounded supported approach can project against an exact
+        // wall/floor contact. The full ordinary terrain AND other-body
+        // clearance still must pass for the command submitted to Box2D.
+        if(!ConstrainGroundCatchStep32(Drive,*Def,View,Capsule,*Field,Center,Hang,{A.x,A.z},true)||
+           !Clear(CatchStepDestination32(Drive,Hang,Center))){
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_ROOT_REFUSE player=%d tick=%llu x=%.5f z=%.5f vx=%.3f vz=%.3f clip=%.6f"),
+                V.PlayerId,(unsigned long long)Next,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,Step.next.clip.position);
+            Refuse(TEXT("root_step_clearance"));return;
+        }
         const auto NativeBody=Solver->nativeBody(*Support);
         if(!b2Body_IsValid(NativeBody)||b2Body_GetType(NativeBody)!=b2_staticBody){Refuse(TEXT("native_support"));return;}
         const auto Local=d32::cm(b2Body_GetLocalPoint(NativeBody,d32::meters({float(A.x),float(A.z)})));
@@ -5432,6 +5455,7 @@ struct FPWGv3J3Client {
             Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
         }else Step=ContinueCatch32(*Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready||
+           !ConstrainGroundCatchStep32(Step.drive.command,*Def,View,Capsule,*Field,Center,Hang,{Anchor.x,Anchor.z},false)||
            !Clear(CatchStepDestination32(Step.drive.command,Hang,Center)))return false;
         const auto Local=Replica->TerrainLocalAnchor(*Support,{float(Anchor.x),float(Anchor.z)},Tick,Packet.geometry,Roster);
         if(!Local)return false;

@@ -49,6 +49,61 @@ inline GroundSphereHit sweepGroundSphere(const BoundFieldTraversal& frame,Vec2 f
     out.status=ambiguous?Availability::Unavailable:Availability::Valid;
     return out;
 }
+// Grounded AST approach may start touching the authored wall and floor.
+// Project only an inward component against a proven canonical contact
+// face; preserve the other authored component. Never clear a penetrating
+// start, unknown coverage, an unrelated obstacle, or an unverified path.
+struct GroundApproachStep {
+    Availability status=Availability::Invalid;
+    Vec2 delta{};
+    uint8_t blocked=0; // 1 wall, 2 floor
+};
+inline GroundApproachStep constrainGroundApproach(const View& view,const CapsuleProfile& capsule,
+        const ClearanceGeometry& geom,Vec2 center,Vec2 delta,Vec2 front,int side){
+    GroundApproachStep out;
+    if(!center.finite()||!delta.finite()||!front.finite()||(side!=-1&&side!=1)||
+       !capsule.valid()||std::hypot(delta.x,delta.z)>10.001)return out;
+    auto clear=[&](Vec2 step){
+        return sweepCapsulePath(view,capsule,{{center,0},{center+step,0}},geom,1).evidence.status;
+    };
+    out.status=clear(delta);
+    if(out.status==Availability::Valid){out.delta=delta;return out;}
+    if(out.status!=Availability::Removed)return out;
+    const auto start=clear({});
+    if(start!=Availability::Valid){out.status=start;return out;}
+    const double r=capsule.radiusCm,stem=capsule.halfHeightCm-r,eps=capsule.contactToleranceCm;
+    if(geom.edges().size()>512){out.status=Availability::Unavailable;return out;}
+    for(const auto& e:geom.edges()){
+        if(!e.a.finite()||!e.b.finite()){out.status=Availability::Invalid;return out;}
+        if(delta.x*side<0&&e.a.x==front.x&&e.b.x==front.x&&
+           side*(center.x-front.x)>=r-eps&&side*(center.x+delta.x-front.x)<r-eps){
+            const double lo=std::max(std::min(e.a.z,e.b.z),center.z-stem);
+            const double hi=std::min(std::max(e.a.z,e.b.z),center.z+stem);
+            if(hi>lo){
+                const double z=(lo+hi)*.5;
+                const auto outside=geom.interior({front.x+side*.1,z},view);
+                const auto inside=geom.interior({front.x-side*.1,z},view);
+                if(outside==Interior::Unknown||inside==Interior::Unknown){out.status=Availability::Unavailable;return out;}
+                if(outside==Interior::Air&&inside==Interior::Solid)out.blocked|=1;
+            }
+        }
+        // Upward top contour and exact support witness below current
+        // center. Do not treat arbitrary ceiling/side edges as floor.
+        if(delta.z<0&&e.a.z==e.b.z&&e.a.x>e.b.x&&center.x>=e.b.x&&center.x<=e.a.x&&
+           center.z-capsule.halfHeightCm>=e.a.z-eps&&
+           center.z+delta.z-capsule.halfHeightCm<e.a.z-eps){
+            const auto above=geom.interior({center.x,e.a.z+.1},view);
+            const auto below=geom.interior({center.x,e.a.z-.1},view);
+            if(above==Interior::Unknown||below==Interior::Unknown){out.status=Availability::Unavailable;return out;}
+            if(above==Interior::Air&&below==Interior::Solid)out.blocked|=2;
+        }
+    }
+    if(!out.blocked)return out;
+    const Vec2 projected{(out.blocked&1)?0.:delta.x,(out.blocked&2)?0.:delta.z};
+    out.status=clear(projected);
+    if(out.status==Availability::Valid)out.delta=projected;
+    return out;
+}
 struct GroundObstacleMeasure {
     Availability status=Availability::Invalid;
     double heightCm=0,depthCm=0;
