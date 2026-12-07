@@ -126,6 +126,9 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     if(Intent==EPWGv3AstInput::CheckParkourDrop&&Route==EAstInputRoute::Consumed)
         if(auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb")))
             Can->SetPropertyValue_InContainer(Parkour,false);
+    if(Intent==EPWGv3AstInput::CheckParkour&&Route==EAstInputRoute::NoAction)
+        if(auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb")))
+            Can->SetPropertyValue_InContainer(Parkour,true);
     switch(Route){
     case EAstInputRoute::Legacy:return false; // explicit retained legacy POI decision
     case EAstInputRoute::NoAction:return true; // native jump/crouch fallback outside BPC

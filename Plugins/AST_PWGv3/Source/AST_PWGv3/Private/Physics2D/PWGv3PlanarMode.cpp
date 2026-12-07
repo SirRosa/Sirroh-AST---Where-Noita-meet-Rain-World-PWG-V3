@@ -165,6 +165,11 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
     }
     // Ground witness deliberately does not own original success/fallback.
+    // Scoped terrain-only pilot: keep the original caller's normal jump
+    // fallback, but do not execute the old Chaos parkour action. Authority
+    // cancels the proposed jump only when a valid native offer is queued.
+    if(Ground&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
+       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return R::NoAction;
     return Ground?R::Legacy:R::Consumed;
 }
 void RegisterAstProducer(APawn& Pawn,UMoverComponent& Mover){

@@ -10,6 +10,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Components/ActorComponent.h"
 #include "UObject/Package.h"
 #include "IO/IoHash.h"
 #include "Traversal/BoundFieldTraversal.h"
@@ -511,6 +512,55 @@ EAstAirCapture CaptureNativeAstCatchSelection(APawn& Pawn,const FVector& Locatio
     auto* Chooser=FindObject<UChooserTable>(nullptr,AirChooser);
     auto* Library=FindObject<UClass>(nullptr,LibraryClass);
     return CaptureAstAirSelection(Anim,Chooser,Library,Location,Normal,Style,Previous,Out);
+}
+
+EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
+    const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
+    Out={};
+    if(!IsInGameThread()||!Pawn.HasAuthority()||G.LedgeType!=2||G.WallDepth<=60||G.WallDepth>150)return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    UActorComponent* BPC=nullptr;UActorComponent* State=nullptr;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    for(auto* C:Components)if(IsValid(C)){
+        const auto Path=C->GetClass()->GetPathName();
+        if(Path==TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C")){
+            if(BPC)return EAstAirCapture::SchemaChanged;BPC=C;
+        }
+        if(Path==TEXT("/AST_StateManager/Blueprints/ActorComponent/StateActorComponent.StateActorComponent_C")){
+            if(State)return EAstAirCapture::SchemaChanged;State=C;
+        }
+    }
+    if(!BPC||!State)return EAstAirCapture::SchemaChanged;
+    const auto* Doing=FindFProperty<FBoolProperty>(BPC->GetClass(),TEXT("DoingTraversalAction"));
+    uint8 BPCState=255;
+    if(!Doing||!ReadByte(BPC->GetClass(),reinterpret_cast<const uint8*>(BPC),TEXT("Parkour State"),BPCState))
+        return EAstAirCapture::SchemaChanged;
+    if(Doing->GetPropertyValue_InContainer(BPC)||BPCState!=0)return EAstAirCapture::Invalid;
+    auto* Getter=State->FindFunction(TEXT("Get Parkour State"));
+    if(!Getter||Getter->NumParms!=1||Getter->HasAnyFunctionFlags(FUNC_Net))return EAstAirCapture::SchemaChanged;
+    auto* Ret=Getter->GetReturnProperty();
+    if(!Ret)return EAstAirCapture::SchemaChanged;
+    FStructOnScope Params(Getter);
+    State->ProcessEvent(Getter,Params.GetStructMemory());
+    if(!ReadByte(Getter,Params.GetStructMemory(),*Ret->GetName(),G.CurrentState)||G.CurrentState!=BPCState)
+        return EAstAirCapture::Invalid;
+    // The >60 branch sets LedgeType NewEnumerator2 and bypasses the
+    // NewEnumerator1 back-floor trace. Read the actual local UDS default,
+    // not the unrelated no-hit 300 literal or test-vector input.
+    auto* Result=FindObject<UScriptStruct>(nullptr,TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"));
+    const auto* Height=Result?CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight"))):nullptr;
+    if(!Height)return EAstAirCapture::SchemaChanged;
+    FStructOnScope Defaults(Result);
+    G.VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
+    if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::SchemaChanged;
+    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    auto* Chooser=FindObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=FindObject<UClass>(nullptr,LibraryClass);
+    return CaptureAstGroundSelection(Anim,Chooser,Library,G,Location,Normal,Previous,Out);
 }
 
 bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,

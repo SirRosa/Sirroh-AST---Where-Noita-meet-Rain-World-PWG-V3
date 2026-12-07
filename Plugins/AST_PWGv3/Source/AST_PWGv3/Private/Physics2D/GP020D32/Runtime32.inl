@@ -1156,7 +1156,7 @@ struct FPWGv3DynamicWorld {
     // existing authority/native pose. No RPC from a client supplies a target,
     // revision, clip or physical force. The next step will consume the
     // accepted offer in Session, not in this diagnostic ingress.
-    void CaptureCatchIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::Input& In,
+    void CaptureCatchIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
                             const d32::ContactView& Ground){
         namespace T=pwg::traversal;
         namespace F=pwg::field::traversal32;
@@ -1168,6 +1168,7 @@ struct FPWGv3DynamicWorld {
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(V.CatchOffer){
+            if(V.CatchOffer->Dependency.asset==2||V.CatchOffer->Dependency.asset==4)In.jump=0;
             // Motor mode retains immutable accepted dependencies and original
             // selection until the existing world action ends.
             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor")))return;
@@ -1211,13 +1212,95 @@ struct FPWGv3DynamicWorld {
             UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_QUERY player=%d status=%d count=%d visited=%d edges=%d"),
                 V.PlayerId,int32(Targets.status),int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
             if(Targets.status!=T::LedgeStatus::Ready||Joint->bundle()!=B||Clock->tick()!=Tick)return;
-            for(const auto& Target:Targets.targets){
+            const bool Motor=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
+                FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"));
+            auto* Pawn=V.Pawn.Get();
+            if(!Pawn)return;
+            // One closest actual canonical candidate (same distance metric
+            // as Find Parkour Location). Query remains bounded.
+            auto Ordered=Targets.targets;
+            std::sort(Ordered.begin(),Ordered.end(),[&](const auto& A,const auto& B){
+                return std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z)<std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
+            });
+            for(const auto& Target:Ordered){
                 if((Target.anchor.x-Center.x)*(-Side)<0||FMath::Abs(Target.anchor.x-Center.x)>Reach+35.||
                    FMath::Abs(Target.anchor.z-Probe.z)>120.)continue;
                 const auto Measure=T::measureGroundObstacle(*Field.field,Target.descriptor,Center,Capsule);
                 UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_MEASURE player=%d tick=%llu status=%d height=%.3f depth=%.3f front=(%.3f,%.3f) back=(%.3f,%.3f) edges=%d"),
                     V.PlayerId,(unsigned long long)Tick,int32(Measure.status),Measure.heightCm,Measure.depthCm,
                     Measure.front.x,Measure.front.z,Measure.back.x,Measure.back.z,int32(Measure.visited));
+                if(!Motor||Measure.status!=T::Availability::Valid||Measure.depthCm<=60||Measure.depthCm>150||
+                   Measure.front.z<=Center.z-V.HZ)continue;
+                // Exact capsule trace candidate envelope: radius35, stem85,
+                // +50Z and velocity-dependent forward distance.
+                const double EndX=Center.x-Side*Reach;
+                const double DX=Measure.front.x-std::clamp(Measure.front.x,std::min(Center.x,EndX),std::max(Center.x,EndX));
+                const double DZ=Measure.front.z-std::clamp(Measure.front.z,Center.z+50.-85.,Center.z+50.+85.);
+                if(std::hypot(DX,DZ)>35.)continue;
+                // Check Ground Jump Surface Exist and Check Block Path on
+                // the admitted contour. Use physical capsule foot as the
+                // native root reference; do not query legacy Chaos geometry.
+                const T::Vec2 GroundStart{Measure.front.x+Side*60.,Measure.front.z};
+                const T::Vec2 GroundEnd{GroundStart.x,Center.z-V.HZ-20.};
+                const T::Vec2 PathStart{Center.x+Side*60.,Center.z+50.};
+                const auto GroundHit=T::sweepGroundSphere(*Field.field,GroundStart,GroundEnd,25.);
+                const auto PathHit=T::sweepGroundSphere(*Field.field,PathStart,Measure.front,15.);
+                if(GroundHit.status!=T::Availability::Valid||!GroundHit.hit||
+                   PathHit.status!=T::Availability::Valid||!PathHit.hit||
+                   std::hypot(PathHit.impact.x-Measure.front.x,PathHit.impact.z-Measure.front.z)>=25.){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=authored_traces ground=%d/%d path=%d/%d"),V.PlayerId,
+                        int32(GroundHit.status),int32(GroundHit.hit),int32(PathHit.status),int32(PathHit.hit));continue;
+                }
+                const auto Interior=Field.field->geometry().interior({Measure.front.x-Side,Measure.front.z-V.HZ},Field.field->view());
+                if(Interior==T::Interior::Unknown)continue;
+                const uint8 Style=Interior==T::Interior::Solid?0:1;
+                T::FNativeAstGroundChooserInput G;
+                G.WallHeight=Measure.heightCm;G.WallDepth=Measure.depthCm;G.LedgeType=2;
+                G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));G.NextClimbStyle=Style;
+                T::FNativeAstAirSelection Selection;
+                const double SelectionStart=FPlatformTime::Seconds();
+                const auto Selected=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(Measure.front.x,0,Measure.front.z),FVector(Side,0,0),Selection);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_SELECT player=%d status=%d type=%u style=%u in=%u out=%u state=%u vault=%.3f speed=%.3f pose_start=%.6f ms=%.3f"),
+                    V.PlayerId,int32(Selected),unsigned(Selection.ParkourType),unsigned(Style),unsigned(Selection.InState),unsigned(Selection.OutState),
+                    unsigned(G.CurrentState),G.VaultHeight,G.CharacterMovementSpeed,Selection.StartTime,(FPlatformTime::Seconds()-SelectionStart)*1000.);
+                if(Selected!=T::EAstAirCapture::Captured)continue;
+                const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Candidate.ParkourType==Selection.ParkourType&&X.Candidate.Montage==Selection.Montage&&
+                        X.Candidate.ClimbStyle==Style&&X.Candidate.InState==Selection.InState&&X.Candidate.OutState==Selection.OutState;
+                });
+                if(!Def||(Def->Candidate.ParkourType!=2&&Def->Candidate.ParkourType!=4)||Selection.StartTime>=Def->Warp.WindowEnd)continue;
+                const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
+                const auto SelectedField=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,
+                    [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+                if(!SelectedField.field||!F::hostFieldSupport(*SelectedField.field,Target.descriptor,*Joint))continue;
+                const T::Vec2 Hang{Measure.front.x+Def->Definition.gripOffsets[1].x,Measure.front.z+Def->Definition.gripOffsets[1].z};
+                if(T::sweepCapsulePath(SelectedField.field->view(),SelectedCapsule,{{Center,0},{Hang,0}},SelectedField.field->geometry(),1).evidence.status!=T::Availability::Valid)continue;
+                auto Registry=AuthorityRegistry();
+                const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+                const auto Obstacles=Receipt?TerrainCatchObstacles32(SelectedField,Receipt->seed,V.Key,Coverage,
+                    [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+                if(!Obstacles||Obstacles->sweep(SelectedCapsule,Hang,Hang,{},0.,true)!=T::Availability::Valid||Joint->bundle()!=B||Clock->tick()!=Tick)continue;
+                bool Blocked=false;
+                for(const auto& O:Pawns)if(O.Key!=V.Key){
+                    if(!Solver->bindingValid(O.Key)){Blocked=true;break;}
+                    const auto P=Solver->pose(O.Key).p;
+                    const double Stem=V.HZ-V.HX+O.HZ-O.HX,OtherStem=O.HZ-O.HX;
+                    if(T::detail::segmentDistance(Center,Hang,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX||
+                       T::detail::segmentDistance(GroundStart,GroundEnd,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<25.+O.HX||
+                       T::detail::segmentDistance(PathStart,Measure.front,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<15.+O.HX){Blocked=true;break;}
+                }
+                if(Blocked||V.CatchSequence==MAX_uint64)continue;
+                D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;Offer.start=Tick+12;Offer.expires=Offer.start+300;
+                Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
+                Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
+                Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+                T::FNativeAstAirSelection Checked;
+                if(!CatchStartSelection32(Offer,*Def,Checked)||!J3Peer->QueueTraversal(Offer,B->bound,Tick))continue;
+                V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};V.CatchLastRequest=Tick;
+                In.jump=0;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u pose_start=%.6f"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Selection.ParkourType),Selection.StartTime);
+                return;
             }
             return;
         }
@@ -1359,7 +1442,8 @@ struct FPWGv3DynamicWorld {
            Next>=Offer.expires){Refuse(TEXT("owner_or_expired"));return;}
         const auto B=Joint->bundle();
         if(!B||Offer.targets[0]->activation!=B->bound->id||
-           (!Active&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||Ground.support.id))){
+           (!Active&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||
+               (bool(Ground.support.id)!=(Offer.asset==2||Offer.asset==4))))){
             Refuse(TEXT("ack_or_ground_or_geometry"));return;
         }
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
@@ -5278,7 +5362,7 @@ struct FPWGv3J3Client {
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
         if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||Offer->sequence!=Old->ticket.plan.sequence)))return false;
-        if(Start&&Replica->Ground(In.pawn,Roster).support.id)return false;
+        if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=(Offer->asset==2||Offer->asset==4)))return false;
         // A terminal command is explicit, never inferred from ordinary
         // motion fields or a future Blueprint state. Local release is
         // speculative only; authoritative state still owns acceptance.
@@ -5490,7 +5574,8 @@ struct FPWGv3J3Client {
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_RELEASE_INTENT player=%d frame=%d dir=%.4f resim=%d"),
                         Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
-            }else if(!G.support.id&&TraversalDependencies.canonicalStart(Packet->geometry,*Member,Next->frame+1)){
+            }else if(const auto StartOffer=TraversalDependencies.canonicalStart(Packet->geometry,*Member,Next->frame+1);
+                     StartOffer&&bool(G.support.id)==(StartOffer->asset==2||StartOffer->asset==4)){
                 // Local speculation only from an already authenticated
                 // scheduled selection. Authority can still deny clearance,
                 // ACK or ground at its actual start. Its next correction

@@ -2,6 +2,53 @@
 #include "Traversal/BoundFieldTraversal.h"
 
 namespace pwg::traversal {
+// Exact 2D swept sphere against the immutable axis-aligned terrain contour.
+struct GroundSphereHit {
+    Availability status=Availability::Invalid;
+    bool hit=false;
+    Vec2 impact{};
+    double time=1.;
+};
+inline GroundSphereHit sweepGroundSphere(const BoundFieldTraversal& frame,Vec2 from,Vec2 to,double radius){
+    GroundSphereHit out;
+    if(!from.finite()||!to.finite()||!std::isfinite(radius)||radius<=0||radius>120.)return out;
+    const auto& g=frame.geometry();const auto& v=frame.view();
+    const Bounds2 box{{std::min(from.x,to.x)-radius,std::min(from.z,to.z)-radius},
+                      {std::max(from.x,to.x)+radius,std::max(from.z,to.z)+radius}};
+    if(g.coverage(box,v)!=Availability::Valid||g.interior(from,v)!=Interior::Air||g.edges().size()>512){
+        out.status=Availability::Unavailable;return out;
+    }
+    const auto d=to-from;
+    const double rr=radius*radius,dd=dot(d,d);
+    bool ambiguous=false;
+    auto accept=[&](double t,Vec2 impact){
+        if(!std::isfinite(t)||t<0||t>1)return;
+        if(!out.hit||t<out.time-1.e-9){out.hit=true;out.time=t;out.impact=impact;ambiguous=false;}
+        else if(std::abs(t-out.time)<=1.e-9&&std::hypot(impact.x-out.impact.x,impact.z-out.impact.z)>1.e-5)ambiguous=true;
+    };
+    for(const auto& edge:g.edges()){
+        const auto a=edge.a,b=edge.b;
+        if(!a.finite()||!b.finite()||(a.x!=b.x&&a.z!=b.z)){out.status=Availability::Unavailable;return out;}
+        const bool horizontal=a.z==b.z;
+        const double lo=horizontal?std::min(a.x,b.x):std::min(a.z,b.z),hi=horizontal?std::max(a.x,b.x):std::max(a.z,b.z);
+        const double axis=horizontal?a.z:a.x, start=horizontal?from.z:from.x,vel=horizontal?d.z:d.x;
+        const double tangent=horizontal?from.x:from.z,tangentVel=horizontal?d.x:d.z;
+        auto at=[&](double x){return horizontal?Vec2{x,axis}:Vec2{axis,x};};
+        const auto nearest=at(std::clamp(tangent,lo,hi));
+        if(std::hypot(from.x-nearest.x,from.z-nearest.z)<=radius){accept(0.,nearest);continue;}
+        if(vel!=0)for(double sign:{-1.,1.}){
+            const double t=(axis+sign*radius-start)/vel,x=tangent+t*tangentVel;
+            if(x>=lo&&x<=hi)accept(t,at(x));
+        }
+        if(dd>0)for(auto endpoint:{a,b}){
+            const auto m=from-endpoint;
+            const double md=dot(m,d),disc=md*md-dd*(dot(m,m)-rr);
+            if(disc>=0)accept((-md-std::sqrt(disc))/dd,endpoint);
+        }
+    }
+    out.status=ambiguous?Availability::Unavailable:Availability::Valid;
+    return out;
+}
 struct GroundObstacleMeasure {
     Availability status=Availability::Invalid;
     double heightCm=0,depthCm=0;
