@@ -1,0 +1,4 @@
+FreeCornerTests.cpp
+CP69A profile 128 actual free lower-corner projection PASS
+CP69A profile 256 actual free lower-corner projection PASS
+PASS 112 CP69A lower-corner checks
