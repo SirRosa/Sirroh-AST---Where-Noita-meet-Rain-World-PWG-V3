@@ -1,0 +1,4 @@
+GroundSphereTests.cpp
+CP52 actual bounded sphere geometry 128 PASS
+CP52 actual bounded sphere geometry 256 PASS
+PASS 98 CP52 focused checks

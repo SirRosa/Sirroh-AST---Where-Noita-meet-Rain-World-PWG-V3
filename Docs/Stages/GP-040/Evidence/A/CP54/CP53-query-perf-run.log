@@ -1,0 +1,10 @@
+QueryPerf.cpp
+PERF side=128 dense=0 runs=14 visits=14 edge_visits=14 targets=1 samples=120 build_ms_p50=0.0246 build_ms_p95=0.0254 build_ms_max=0.0281 query_ms_p50=0.0022 query_ms_p95=0.0022 query_ms_max=0.0027 resolve_ms_p50=0.0012 resolve_ms_p95=0.0012 resolve_ms_max=0.0019 combined_ms_p50=0.0279 combined_ms_p95=0.0288 combined_ms_max=0.0315
+CP53 immutable query benchmark 128 PASS
+PERF side=128 dense=1 runs=134 visits=134 edge_visits=134 targets=1 samples=120 build_ms_p50=0.0562 build_ms_p95=0.0586 build_ms_max=0.0679 query_ms_p50=0.0182 query_ms_p95=0.0191 query_ms_max=0.0591 resolve_ms_p50=0.002 resolve_ms_p95=0.0021 resolve_ms_max=0.0037 combined_ms_p50=0.0764 combined_ms_p95=0.0796 combined_ms_max=0.1175
+CP53 immutable query benchmark 128 PASS
+PERF side=256 dense=0 runs=14 visits=14 edge_visits=14 targets=1 samples=120 build_ms_p50=0.0431 build_ms_p95=0.0437 build_ms_max=0.051 query_ms_p50=0.0021 query_ms_p95=0.0022 query_ms_max=0.0029 resolve_ms_p50=0.0012 resolve_ms_p95=0.0012 resolve_ms_max=0.0013 combined_ms_p50=0.0463 combined_ms_p95=0.0471 combined_ms_max=0.0543
+CP53 immutable query benchmark 256 PASS
+PERF side=256 dense=1 runs=134 visits=134 edge_visits=134 targets=1 samples=120 build_ms_p50=0.0889 build_ms_p95=0.0914 build_ms_max=0.098 query_ms_p50=0.0182 query_ms_p95=0.0187 query_ms_max=0.0451 resolve_ms_p50=0.0018 resolve_ms_p95=0.002 resolve_ms_max=0.0099 combined_ms_p50=0.109 combined_ms_p95=0.1118 combined_ms_max=0.1438
+CP53 immutable query benchmark 256 PASS
+PASS 2132 CP53 benchmark contract checks

@@ -1,0 +1,12 @@
+BackFloorTests.cpp
+BACK_FLOOR side=128 front=300 depth=60 hit=1 vault=110
+BACK_FLOOR side=128 front=360 depth=60 hit=1 vault=110
+BACK_FLOOR side=128 front=600 depth=50 hit=0 vault=300
+BACK_FLOOR side=128 front=650 depth=50 hit=0 vault=300
+CP55 exact back-floor geometry 128 PASS
+BACK_FLOOR side=256 front=300 depth=60 hit=1 vault=110
+BACK_FLOOR side=256 front=360 depth=60 hit=1 vault=110
+BACK_FLOOR side=256 front=600 depth=50 hit=0 vault=300
+BACK_FLOOR side=256 front=650 depth=50 hit=0 vault=300
+CP55 exact back-floor geometry 256 PASS
+PASS 112 CP55 focused checks
