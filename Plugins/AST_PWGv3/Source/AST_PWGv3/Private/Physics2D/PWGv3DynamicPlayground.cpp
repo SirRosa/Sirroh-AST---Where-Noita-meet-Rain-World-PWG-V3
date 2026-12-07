@@ -1862,6 +1862,7 @@ void APWGv3DynamicPlayground::Tick(float Dt){
     }
     if(!HasAuthority()&&J3Requested()&&J3Client){
         if(!J3Client->Pump()){UE_LOG(LogGP020C,Error,TEXT("J3_CLIENT_CLOSED replica_or_membership"));FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;}
+        J3Client->PresentCatchMontages();
     }
     if(HasAuthority()&&bActive&&Physics){
         if(Physics->Joint&&!Physics->AttachedLogout&&!Physics->JointInteractive())for(auto& V:Physics->Pawns){
@@ -1877,6 +1878,7 @@ void APWGv3DynamicPlayground::Tick(float Dt){
         bool Ok=false;try{Ok=GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&NP&&Physics->Clock&&Physics->Clock->healthy()&&Physics->Clock->nextNative()==NP->GetFixedTickState().GetNextTimeStep().Frame&&Physics->PumpJ3(*GS);
             if(Ok&&!Physics->AttachedLogout){BacklogMs=NP->GetFixedTickState().UnspentTimeMS;
                 const double StartPublish=FPlatformTime::Seconds();Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
+                Physics->PresentCatchMontages();
                 if(!Physics->PresentDesigned70(*this)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_SP70_POSE_REFUSED"));Ok=false;}
                 if(Ok&&!Physics->PublishRigPose78(RigPose78)){UE_LOG(LogGP020C,Error,TEXT("GP020_RIG_MP78_POSE_REFUSED"));Ok=false;}
                 if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))
