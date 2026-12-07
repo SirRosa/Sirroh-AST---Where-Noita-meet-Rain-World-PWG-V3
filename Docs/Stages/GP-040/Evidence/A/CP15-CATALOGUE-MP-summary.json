@@ -1,0 +1,347 @@
+{
+  "status": "CP15_CATALOGUE_MP_PASS_SCOPED",
+  "reason": null,
+  "run": "20261207-GP040-CP15-CATALOGUE-R02",
+  "commit": "0c3c819fe3550cd53ddc79a29a04f323c0fdbb47",
+  "build": {
+    "exit": 0,
+    "commit": "0c3c819fe3550cd53ddc79a29a04f323c0fdbb47",
+    "dllSHA256": "e75c00b10b0a319b625c3450ab1c1b43d039438f315eef10a145f9ec54b2266a",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "roles": {
+    "host": {
+      "pid": 5496,
+      "exit": 0,
+      "logSHA256": "599e25bc1266ebc2a54abecbb621584db292da29e6e02f82a38385600f85dba0",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 37308,
+      "exit": 0,
+      "logSHA256": "a1c452aaae38e15eba382f58bc7cf3b16edba369cf1a076eaa7743e887a691b4",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "verdict": {
+    "domain": {
+      "tx": 1,
+      "serial": "1",
+      "digest": "67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0",
+      "alignedFrame": "1641",
+      "receiptFrame": "7",
+      "elapsed": 29.094000000040978,
+      "observedProgress": {
+        "0": [
+          6869,
+          6869
+        ]
+      },
+      "parts": 1,
+      "packing": {
+        "version": 2,
+        "raw": 526356,
+        "wire": 2579,
+        "host": "GP031_SCALED_FIELD_PACK tx=1 kind=1 raw=526356 wire=2579 version=2",
+        "client": "GP031_SCALED_FIELD_UNPACK tx=1 snapshot=1 raw=526356 wire=2579 version=2"
+      }
+    },
+    "agreement": "GP040_NP_AGREED epoch=1 protocol=9",
+    "np9": "J3_NP_DESERIALIZED epoch=1 frame=1902 geometry=1 own=2 bytes=4209",
+    "catch": {
+      "host": {
+        "catalogue": [
+          {
+            "role": "authority",
+            "player": "256",
+            "generation": "2",
+            "status": "0",
+            "count": "4"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "generation": "2",
+            "status": "0",
+            "count": "4"
+          }
+        ],
+        "definitions": [
+          {
+            "role": "authority",
+            "player": "256",
+            "id": "188",
+            "revision": "17188323415798452214",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "256",
+            "id": "189",
+            "revision": "17965701729542658724",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "256",
+            "id": "190",
+            "revision": "11188045058441004083",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "256",
+            "id": "191",
+            "revision": "180679092539795257",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "id": "188",
+            "revision": "17188323415798452214",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "id": "189",
+            "revision": "17965701729542658724",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "id": "190",
+            "revision": "11188045058441004083",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "id": "191",
+            "revision": "180679092539795257",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          }
+        ]
+      },
+      "client": {
+        "catalogue": [
+          {
+            "role": "client",
+            "player": "256",
+            "generation": "2",
+            "status": "0",
+            "count": "4"
+          },
+          {
+            "role": "client",
+            "player": "257",
+            "generation": "2",
+            "status": "0",
+            "count": "4"
+          }
+        ],
+        "definitions": [
+          {
+            "role": "client",
+            "player": "256",
+            "id": "188",
+            "revision": "17188323415798452214",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "256",
+            "id": "189",
+            "revision": "17965701729542658724",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "256",
+            "id": "190",
+            "revision": "11188045058441004083",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "256",
+            "id": "191",
+            "revision": "180679092539795257",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "257",
+            "id": "188",
+            "revision": "17188323415798452214",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "257",
+            "id": "189",
+            "revision": "17965701729542658724",
+            "asset": "94",
+            "assetrev": "16667836148504852059",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "257",
+            "id": "190",
+            "revision": "11188045058441004083",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "-1",
+            "offset_x": "-52.3200",
+            "offset_z": "-77.5200"
+          },
+          {
+            "role": "client",
+            "player": "257",
+            "id": "191",
+            "revision": "180679092539795257",
+            "asset": "95",
+            "assetrev": "6515029315400679192",
+            "side": "1",
+            "offset_x": "52.3200",
+            "offset_z": "-77.5200"
+          }
+        ]
+      }
+    },
+    "asyncTX1": {
+      "host": {
+        "receipt": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "1",
+          "geometry": "1",
+          "job": "1",
+          "activation": "1",
+          "submitted": "7412",
+          "requested": "7429",
+          "captured": "7429",
+          "serial": "2",
+          "removed": "0",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP15-CATALOGUE-R02/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-05561E14404840057FD69BB2D1FF1D5D-1-2.ppm"
+        },
+        "async": {
+          "serial": "2",
+          "eligible": "1",
+          "elapsed_ms": "46.286",
+          "map_ms": "1.666",
+          "archive_ms": "1.593",
+          "format": "2",
+          "frame": "7429"
+        },
+        "sha256": "08b730b67d97feed9b17b980c57c53f22a438a50d787649c398985ee669aca37",
+        "bytes": 1425615,
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP15-CATALOGUE-R02\\host-TX1.ppm"
+      },
+      "client": {
+        "receipt": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "1",
+          "geometry": "1",
+          "job": "1",
+          "activation": "1",
+          "submitted": "1464",
+          "requested": "1483",
+          "captured": "1483",
+          "serial": "2",
+          "removed": "0",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP15-CATALOGUE-R02/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-9E770F464ECCB5877A0DFEAC923C17DE-1-2.ppm"
+        },
+        "async": {
+          "serial": "2",
+          "eligible": "1",
+          "elapsed_ms": "44.143",
+          "map_ms": "1.881",
+          "archive_ms": "1.063",
+          "format": "2",
+          "frame": "1483"
+        },
+        "sha256": "1f97c9f6bbb3587f399c0a6a329d37dea02c64987db5ed81c83d424b2455b494",
+        "bytes": 1425615,
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP15-CATALOGUE-R02\\client-TX1.ppm"
+      }
+    }
+  },
+  "resultSHA256": "dae80e4ce4f516432f0ce0e255f75511d18a623c256cec1e39f9559e2c1a65f7"
+}
