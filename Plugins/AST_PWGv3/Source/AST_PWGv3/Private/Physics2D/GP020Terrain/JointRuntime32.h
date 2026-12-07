@@ -388,14 +388,14 @@ public:
     // closed until the worker has independently observed publication.
     // No cold replay, pending reservation, attached, or foreign clock/frame.
     std::optional<wire::Packet> captureForNativeFrame(const Coordinator& owner,int64_t native,
-                         topology::Registry registry,uint64_t player)const{
+                         topology::Registry registry,uint64_t player,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(!healthy()||!boundary_||clock_!=&owner||!clock_->tick()||
            native!=clock_->nextNative()-1||pendingAttached_||attachedProfile_)return {};
-        if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player);
+        if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player,traversal);
         if(!durability_->deferred()||durability_->replaying()||
            !durability_->publicationPending()||!boundary_->committed())return {};
         auto p=captureRaw(std::move(registry),player,true);
-        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
+        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal)?p:std::nullopt;
     }
 private:
     // BoundView, source, root, chunks and contours are immutable leases.

@@ -881,7 +881,8 @@ struct FPWGv3DynamicWorld {
                 auto G=d32::terrain::j3::attachedAgreement(Channel,*Expected,J3Roster(),Active->bound->source);
                 if(!G)return false;
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Attached,PWGv3J3UE::MakeAttachedOffer(A,*G));
-            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active);
+            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
+                APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled);
         }
         if(!J3Peer->Matches(*Remote,A))return false;
         if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
@@ -895,7 +896,7 @@ struct FPWGv3DynamicWorld {
         const auto Durable=F5?F5->ReceiptForPublished(Active->bound):std::nullopt;
         if(F5&&!Durable){Joint->stop();return false;}
         if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
-            auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient)):std::nullopt;
+            auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient,APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled)):std::nullopt;
         },!bAttached||!Clock->attachedPending(),bResetProof))return false;
         if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
             if(Durable->tx<=F5AckTx){Joint->stop();return false;}
@@ -2401,12 +2402,13 @@ struct FPWGv3DynamicWorld {
             const auto Profile=Joint->selectedProfile();
             if(Profile!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy)||(bAttached&&(!J3Peer||!J3Peer->AttachedReady()||Clock->attachedPending())))return false;
             auto R=AuthorityRegistry();if(!R)return false;
+            const auto Traversal=APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled;
             auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
-                (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));
-            auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile()):std::nullopt;
+                (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),Traversal):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),Traversal));
+            auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile(),Traversal):std::nullopt;
             if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
                p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
-            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile());Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
+            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile(),Traversal);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
             Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
             Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
             Seed.J3Topology.Append(bytes->data(),int32(bytes->size()));return Seed.Valid();
@@ -3954,6 +3956,7 @@ struct FPWGv3J3Client {
     using NativeRoster=d32::terrain::j3::ClientRosterObservation<PWGv3J3UE::FWeakNativeObject>;
     struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
+    const uint8 TraversalProtocol;
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
     TWeakObjectPtr<UNetConnection> PreparedServer;
     std::chrono::steady_clock::time_point PreparedDeadline{};
@@ -4060,8 +4063,8 @@ struct FPWGv3J3Client {
                   std::optional<FPWGv3J3AttachedOffer> Offer={},
                   std::optional<PWGv3J3UE::FPreparedClientContract> Prepared={},
                   UNetConnection* VerifiedServer=nullptr,
-                  std::chrono::steady_clock::time_point Limit={}):
-        Admission(std::move(A)),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
+                  std::chrono::steady_clock::time_point Limit={},uint8 InTraversalProtocol=0):
+        Admission(std::move(A)),TraversalProtocol(InTraversalProtocol),PreparedContract(std::move(Prepared)),PreparedServer(VerifiedServer),PreparedDeadline(Limit),
         Owner(&PC),LocalPawn(PC.GetPawn()){
         const auto Observed=Describe(PC,Admission);
         if(!Observed)throw std::invalid_argument("J3 actual client roster");
@@ -4072,7 +4075,9 @@ struct FPWGv3J3Client {
         F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;
         Config.seed=uint64_t(uint32(Admission.Seed));
         auto Side=PWGv3J3UE::LocalScaledSide();
-        if(!Side||(*Side&&(PreparedContract||Offer||Attached)))throw std::invalid_argument("J3 local scaled admission");
+        if(!Side||(*Side&&(PreparedContract||Offer||Attached))||
+           (TraversalProtocol&&(!*Side||TraversalProtocol!=9||!APWGv3DynamicPlayground::TraversalNPRequested())))
+            throw std::invalid_argument("J3 local scaled admission");
         auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
         if(PWGv3Visual::ShowcaseRequested()){
             if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active)||
@@ -4127,10 +4132,14 @@ struct FPWGv3J3Client {
         }
         Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
-            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin);
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin,
+            TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled,
+            // Until the existing action owner admits a canonical dependency,
+            // this resolver deliberately refuses every nonempty action stamp.
+            [](const d32::wire::GeometryStamp&,const d32::topology::Member&,uint64_t,const d32::wire::ActionStamp&)->std::optional<d32::wire::ActionDependency>{return {};});
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
-        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled);
+        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled);
         PresentationOwner=&World;
     }
     std::optional<Roster> CurrentRoster()const{

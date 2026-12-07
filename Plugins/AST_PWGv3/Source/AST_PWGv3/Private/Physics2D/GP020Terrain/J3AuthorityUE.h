@@ -44,6 +44,7 @@ class FAuthorityPeer final {
     using Clock=std::chrono::steady_clock;
     const FPWGv3J3Admission Admission;
     const d32::wire::Profile Profile;
+    const d32::wire::TraversalReceipt Traversal=d32::wire::TraversalReceipt::Disabled;
     const pwg::field::a2::ActiveSet Active=pwg::field::a2::ActiveSet::legacy();
     pwg::j3transport::Profile TransportProfile()const{return Active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled;}
     const std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
@@ -174,9 +175,10 @@ public:
            !Transfer->attachedSnapshot()->matchesOffer(Transfer->id(),*Projection))return {};
         return FPreparedAttachedDormant{*HP,*RP,*H,*R,std::move(*Transfer)};
     }
-    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy()):
-        Admission(std::move(A)),Profile(Selected),Active(std::move(ActiveSet)),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
-        if(!Admission.Valid()||!Owns(PC)||
+    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy(),d32::wire::TraversalReceipt SelectedTraversal=d32::wire::TraversalReceipt::Disabled):
+        Admission(std::move(A)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
+        if(!Admission.Valid()||!Owns(PC)||!d32::wire::validTraversalReceipt(Traversal)||
+           (Traversal==d32::wire::TraversalReceipt::Version1&&(Active.isLegacy()||Selected!=d32::wire::Profile::Legacy))||
            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
     }
     // Logout occurs after native unpossession. Match the immutable admitted
@@ -195,8 +197,10 @@ public:
         return AttachedOffer;
     }
     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
-    bool Ready(APWGv3SandboxController& PC,int32 Epoch){
-        if(Profile!=d32::wire::Profile::Legacy||!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch)return false;
+    bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0){
+        const uint8 Expected=Traversal==d32::wire::TraversalReceipt::Version1?d32::terrain::j3::TraversalScaledNP:0;
+        if(Profile!=d32::wire::Profile::Legacy||!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch||Protocol!=Expected)return false;
+        if(Expected)UE_LOG(LogTemp,Display,TEXT("GP040_NP_AGREED epoch=%d protocol=%u"),Epoch,uint32(Protocol));
         bReady=true;return true;
     }
     bool ReadyAttached(APWGv3SandboxController& PC,const FPWGv3J3AttachedOffer& Echo){
@@ -268,7 +272,9 @@ public:
             PC->ClientJ3PreparedActivated(*PreparedReceipt);
         }
         if(!bAdmissionSent){
-            if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);else PC->ClientJ3Admission(Admission);
+            if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);
+            else if(Traversal==d32::wire::TraversalReceipt::Version1)PC->ClientJ3TraversalAdmission(Admission,d32::terrain::j3::TraversalScaledNP);
+            else PC->ClientJ3Admission(Admission);
             bAdmissionSent=true;
             Deadline=now+std::chrono::seconds(30);return true;
         }
@@ -294,7 +300,7 @@ public:
             if(!receipt||receipt->geometry.transaction!=id.nextTx||receipt->geometry.digest!=id.digest||
                receipt->geometry.world!=id.request.world||receipt->seed.epoch!=id.request.domainEpoch||
                receipt->seed.ownPlayer!=uint64_t(Admission.Recipient))return false;
-            auto topology=d32::wire::encode(*receipt,Profile,TransportProfile());
+            auto topology=d32::wire::encode(*receipt,Profile,TransportProfile(),Traversal);
             static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
             if(!topology||topology->size()>pwg::j3transport::cutover(TransportProfile()))return false;
             Cutover=std::move(*topology);

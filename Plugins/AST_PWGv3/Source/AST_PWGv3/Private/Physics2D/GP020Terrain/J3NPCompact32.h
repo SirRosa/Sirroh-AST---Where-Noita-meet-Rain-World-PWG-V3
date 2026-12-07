@@ -16,11 +16,12 @@ inline constexpr uint8_t Version=1;
 // (or a final single zero following a 128-zero run). Strict canonical
 // re-encode on receive rejects alternate forms or trailing junk.
 // One full bounded raw packet per native NP5 receipt; never omit fields.
-enum class Mode {Attached,Scaled};
+enum class Mode {Attached,Scaled,TraversalScaled};
 inline size_t rawCap(Mode mode=Mode::Attached)noexcept{
     switch(mode){
         case Mode::Attached:return wire::profileCap(wire::Profile::Attached);
         case Mode::Scaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled);
+        case Mode::TraversalScaled:return wire::profileCap(wire::Profile::Legacy,wire::transport::Profile::Scaled,wire::TraversalReceipt::Version1);
     }
     return 0;
 }

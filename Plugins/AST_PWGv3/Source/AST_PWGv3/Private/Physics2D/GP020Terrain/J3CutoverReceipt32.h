@@ -11,14 +11,15 @@ class CutoverReceipt final {
     const TransferId channel_;
     const transport::Profile transport_;
     const wire::Profile profile_;
+    const wire::TraversalReceipt traversal_;
     const std::shared_ptr<const AttachedAdmission> attached_;
     std::optional<TransferId> id_;
     wire::Bytes bytes_;
 public:
     explicit CutoverReceipt(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
-                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile transportProfile=transport::Profile::Legacy):
-        channel_(channel),transport_(transportProfile),profile_(selected),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
-        if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile transportProfile=transport::Profile::Legacy,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled):
+        channel_(channel),transport_(transportProfile),profile_(selected),traversal_(traversal),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
+        if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("cutover receipt profile");
     }
     bool part(const PartHeader& h,std::span<const uint8_t> receipt,const Roster& roster){
@@ -26,7 +27,7 @@ public:
         if(h.index)return receipt.empty()&&id_&&*id_==h.id;
         if(receipt.size()<wire::HeaderBytes||receipt.size()>transport::cutover(transport_))return false;
         try{
-            auto p=wire::decode(receipt,profile_,transport_);
+            auto p=wire::decode(receipt,profile_,transport_,traversal_);
             if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
                p->geometry.transaction!=h.id.transaction||p->seed.epoch!=h.id.domainEpoch||
                !(attached_?attached_->descriptor(*p,roster,h.id.player):matchesRoster(p->seed,roster,h.id.player))||

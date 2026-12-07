@@ -352,6 +352,16 @@ bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Ge
 bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"));}
 bool APWGv3DynamicPlayground::J3Requested(){return J1Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));}
 bool APWGv3DynamicPlayground::J3AttachedRequested(){return J3Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"));}
+bool APWGv3DynamicPlayground::TraversalNPRequested(){
+#if PWGV3_WITH_BOX2D32
+    const auto Side=PWGv3J3UE::LocalScaledSide();
+    return J3Requested()&&!J3AttachedRequested()&&Side&&*Side&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalNP"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::J1Interactive()const{
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
@@ -392,15 +402,15 @@ bool APWGv3DynamicPlayground::J3AttachedReady(APWGv3SandboxController& Controlle
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission){
+bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol){
     if(J3ResetBlocked())return false;
-    if(J3AttachedRequested())return false;
+    if(J3AttachedRequested()||TraversalProtocol!=(TraversalNPRequested()?9:0))return false;
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||
        Controller.GetWorld()!=GetWorld()||!Controller.J3LocalWriterReady())return false;
-    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->CurrentRoster().has_value();
+    if(J3Client)return J3Client->Owner.Get()==&Controller&&J3Client->Admission==Admission&&J3Client->TraversalProtocol==TraversalProtocol&&J3Client->CurrentRoster().has_value();
     if(!FPWGv3J3Client::Describe(Controller,Admission))return false;
-    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission);return true;}
+    try{J3Client=MakeShared<FPWGv3J3Client>(*this,Controller,Admission,nullptr,d32::wire::Profile::Legacy,d32::wire::Profile::Legacy,std::nullopt,std::nullopt,nullptr,std::chrono::steady_clock::time_point{},TraversalProtocol);return true;}
     catch(const std::exception& E){UE_LOG(LogGP020C,Warning,TEXT("J3_CLIENT_ADMISSION_WAIT %s"),UTF8_TO_TCHAR(E.what()));return false;}
 #else
     return false;
@@ -414,10 +424,10 @@ bool APWGv3DynamicPlayground::ReceiveJ3Part(APWGv3SandboxController& Controller,
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch){
+bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32
-    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch);
+    return IsInGameThread()&&J3Requested()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->Ready(Controller,Epoch,TraversalProtocol);
 #else
     return false;
 #endif
@@ -1584,7 +1594,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
     try{
         if(J3Requested()){
-            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6)return Result::Rejected;
+            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9)return Result::Rejected;
             if(!Owner->J3Client)return Result::AwaitAuthority;
             return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
         }
@@ -1611,7 +1621,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
 }
 bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior){
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||Prior.ProtocolVersion!=6||Prior.Epoch<=0||Prior.OwnId<=0)return false;
+    if(!IsInGameThread()||(Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9)||Prior.Epoch<=0||Prior.OwnId<=0)return false;
     auto* Pawn=Cast<APawn>(M.GetOwner());
     auto* Owner=Find(M.GetWorld());
     if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||

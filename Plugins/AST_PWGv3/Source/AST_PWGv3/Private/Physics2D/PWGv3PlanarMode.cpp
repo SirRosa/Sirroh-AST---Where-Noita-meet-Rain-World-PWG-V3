@@ -260,13 +260,15 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
 }
 bool FPWGv3D32SyncState::Valid() const {
 #if PWGV3_WITH_BOX2D32
+    if(ProtocolVersion==7||ProtocolVersion==8||
+       (ProtocolVersion==9&&!APWGv3DynamicPlayground::TraversalNPRequested()))return false;
     if(const auto Profile=d32::terrain::j3::npProfile(ProtocolVersion)){
         const auto Side=PWGv3J3UE::LocalScaledSide();
         const auto Transport=d32::terrain::j3::npTransport(ProtocolVersion);
         if(!Side||!Transport||bool(*Side)!=(*Transport==pwg::j3transport::Profile::Scaled)||
            !APWGv3DynamicPlayground::J3Requested()||Epoch<=0||Frame<=0||Revision<=0||GeometryRevision<=0||
            NativeOrigin<0||int64(NativeOrigin)+Frame>MAX_int32||OwnId<=0||!Bodies.IsEmpty()||
-           J3Topology.IsEmpty()||size_t(J3Topology.Num())>d32::wire::profileCap(*Profile,*Transport)||
+           J3Topology.IsEmpty()||size_t(J3Topology.Num())>d32::wire::profileCap(*Profile,*Transport,d32::terrain::j3::npTraversal(ProtocolVersion))||
            !FMath::IsFinite(PendingTarget)||FMath::Abs(PendingTarget)>1000||
            !FMath::IsFinite(PendingJump)||PendingJump<0||PendingJump>700)return false;
         return d32::terrain::j3::npSyntax(std::span<const uint8_t>(J3Topology.GetData(),size_t(J3Topology.Num())),ProtocolVersion,
@@ -313,7 +315,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     FMoverDataStructBase::NetSerialize(Ar,Map,bOutSuccess);
     Ar<<ProtocolVersion;
     Trace.Mark(TEXT("protocol"),false);
-    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6){bOutSuccess=false;return false;}
+    if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6&&ProtocolVersion!=9){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
     Trace.Mark(TEXT("header"),false);
     if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;J3LastAuthorityFrame=0;J3ExactInbox.Reset();}
@@ -321,7 +323,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     // canonical full packet; validation, cutover, authority and correction
     // continue to consume exact uncompressed bytes. Legacy NP3 below is
     // byte-identical and does not execute this branch.
-    if(ProtocolVersion==5||ProtocolVersion==6){
+    if(ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9){
 #if PWGV3_WITH_BOX2D32
         namespace Compact=d32::terrain::j3::npcompact;
         auto Refuse=[&](const TCHAR* Stage){
@@ -331,10 +333,10 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
             return false;
         };
         const auto Side=PWGv3J3UE::LocalScaledSide();
-        const bool Scaled=ProtocolVersion==6;
+        const bool Scaled=ProtocolVersion==6||ProtocolVersion==9;
         if(!Side||(Scaled?!*Side:(*Side||!APWGv3DynamicPlayground::J3AttachedRequested()))||
            Ar.IsLoading()==Ar.IsSaving())return Refuse(TEXT("mode"));
-        const auto Mode=Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
+        const auto Mode=ProtocolVersion==9?Compact::Mode::TraversalScaled:Scaled?Compact::Mode::Scaled:Compact::Mode::Attached;
         uint8 Codec=Compact::Version;uint16 RawBytes=0,PackedBytes=0;
         d32::wire::Bytes Encoded;
         if(Ar.IsSaving()){
@@ -398,7 +400,7 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
 }
 bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const{
     const auto& A=static_cast<const FPWGv3D32SyncState&>(Other);
-    if(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6){
+    if(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9||A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9){
         // Exact matching predictions can otherwise suppress all NP corrections,
         // starving the persistent domain of confirmed authority until its
         // 30-tick speculative lead expires. Refresh at 12 ticks, well
@@ -409,13 +411,13 @@ bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const
             PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
             J3Topology!=A.J3Topology;
         if(bMismatch){
-            if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
+            if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
                 (LocalResyncTicks>0||GeometryRevision!=A.GeometryRevision||Frame!=A.Frame))
                 UE_LOG(LogPWGv3Physics2D,Display,TEXT("J3_NP_RECONCILE_MISMATCH own=%d predicted=%d received=%d predicted_geometry=%d received_geometry=%d held=%d"),
                     OwnId,Frame,A.Frame,GeometryRevision,A.GeometryRevision,LocalResyncTicks);
             return true;
         }
-        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
+        const bool bEligible=(ProtocolVersion==3||ProtocolVersion==5||ProtocolVersion==6||ProtocolVersion==9)&&ProtocolVersion==A.ProtocolVersion&&!bAuthorityBundle&&A.bAuthorityBundle;
         const bool bRefresh=bEligible&&(J3LastAuthorityFrame<=0||int64(A.Frame)-int64(J3LastAuthorityFrame)>=12);
 #if PWGV3_WITH_BOX2D32
         // Mover's NP liaison compares predicted and received authority sync
@@ -681,7 +683,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
     if(bJ3){
         const auto Net=M->GetWorld()->GetNetMode();
         if(!Dynamic()||(Net!=NM_ListenServer&&Net!=NM_Client)||
-           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6)||
+           (D32Prior&&D32Prior->ProtocolVersion!=3&&D32Prior->ProtocolVersion!=5&&D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9)||
            (M->GetOwner()->HasAuthority()&&Params.TimeStep.bIsResimulating)){
             Deny(TEXT("j3_protocol_or_role"));return;
         }
@@ -738,7 +740,7 @@ void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams
             const double Now=FPlatformTime::Seconds();
             if(Diag->D32AwaitSince<=0)Diag->D32AwaitSince=Now;
             const bool Limit=D32Prior->LocalResyncTicks>=(bJ3?1800:120)||Now-Diag->D32AwaitSince>(bJ3?30.:2.);
-            if(Limit&&(!bJ3||D32Prior->ProtocolVersion!=6||
+            if(Limit&&(!bJ3||(D32Prior->ProtocolVersion!=6&&D32Prior->ProtocolVersion!=9)||
                 Now-Diag->D32AwaitSince>=double(pwg::j3pace::ProgressWindow::HardSeconds)||
                 D32Prior->LocalResyncTicks>=pwg::j3pace::ProgressWindow::HardSeconds*60||
                 !APWGv3DynamicPlayground::AllowsScaledTransferWait(*M,*D32Prior))){

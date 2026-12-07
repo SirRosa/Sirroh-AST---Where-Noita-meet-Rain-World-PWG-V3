@@ -568,13 +568,25 @@ void APWGv3SandboxController::ServerJ3AttachedReady_Implementation(const FPWGv3J
 void APWGv3SandboxController::ClientJ3Admission_Implementation(const FPWGv3J3Admission& Admission)
 {
     if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
-    if(APWGv3DynamicPlayground::J3AttachedRequested())return; // never downgrade
+    if(APWGv3DynamicPlayground::J3AttachedRequested()||APWGv3DynamicPlayground::TraversalNPRequested())return; // never downgrade
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
        !APWGv3DynamicPlayground::J3Requested()||!CanRunController(GetWorld())||!Admission.Valid())return;
     if(J3PendingAdmission.IsSet()&&!(J3PendingAdmission.GetValue()==Admission)){
         FPlatformMisc::RequestExitWithStatus(false,43,TEXT("J3"));return;
     }
     J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ClientJ3TraversalAdmission_Implementation(const FPWGv3J3Admission& Admission,uint8 Protocol){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=9||!CanRunController(GetWorld())||!Admission.Valid())return;
+    if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
+    if(J3PendingAdmission.IsSet()&&(!(J3PendingAdmission.GetValue()==Admission)||J3PendingTraversalProtocol!=Protocol))return;
+    J3PendingTraversalProtocol=Protocol;J3PendingAdmission=Admission;
+}
+void APWGv3SandboxController::ServerJ3TraversalReady_Implementation(int32 Epoch,uint8 Protocol){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=9||!CanRunController(GetWorld()))return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch,Protocol);
 }
 void APWGv3SandboxController::ClientJ3ResetClose_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
 {
@@ -1168,8 +1180,10 @@ void APWGv3SandboxController::Tick(float DeltaSeconds)
     if (!IsLocalController() || IsLegacyDiagnostic()) return;
     if(APWGv3DynamicPlayground::J3Requested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
        CanRunController(GetWorld())&&J3PendingAdmission.IsSet()&&!bJ3AdmissionAccepted){
-        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue())){
-            bJ3AdmissionAccepted=true;ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
+        if(auto* P=APWGv3DynamicPlayground::Find(GetWorld());P&&P->AcceptJ3Admission(*this,J3PendingAdmission.GetValue(),J3PendingTraversalProtocol)){
+            bJ3AdmissionAccepted=true;
+            if(J3PendingTraversalProtocol)ServerJ3TraversalReady(J3PendingAdmission.GetValue().Epoch,J3PendingTraversalProtocol);
+            else ServerJ3Ready(J3PendingAdmission.GetValue().Epoch);
         }
     }
     if(APWGv3DynamicPlayground::J3AttachedRequested()&&!HasAuthority()&&GetNetMode()==NM_Client&&
