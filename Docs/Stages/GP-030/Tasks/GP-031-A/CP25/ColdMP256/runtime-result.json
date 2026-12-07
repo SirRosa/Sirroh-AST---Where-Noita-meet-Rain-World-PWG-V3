@@ -1,0 +1,1855 @@
+{
+  "status": "CP23_COLD_TERRAIN_REPLAY_PASS_SCOPED",
+  "reason": null,
+  "run": "20261207-A-CP23-F5-COLD-256-R01",
+  "commit": "cad498a65877134503364beecae7659ff830dce3",
+  "build": {
+    "exit": 0,
+    "commit": "cad498a65877134503364beecae7659ff830dce3",
+    "dlls": {
+      "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "b7a1f37d8552484c7cd3f5711d592cbf6e7b5010efcda711e85528db1f6bbcfc"
+    },
+    "sourceIdentityKind": "qualified CP23 binary-only; baseline source unchanged",
+    "integratedBuildLog": "D:\\PWGT\\A23R01\\build.stdout.log",
+    "candidateManifestSHA256": "9b9b8ca46416d3cbd8bb8078f4bd0341c630f39f355fb215ee57e7c1ab0134b9",
+    "scaledSide": 256,
+    "dllSHA256": "b7a1f37d8552484c7cd3f5711d592cbf6e7b5010efcda711e85528db1f6bbcfc",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000"
+  },
+  "verdict": {
+    "profile": {
+      "host": {
+        "load": "[2026.12.07-05.22.08:228][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+        "world": "[2026.12.07-05.22.09:571][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-06.22.09",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_Authority",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      },
+      "client": {
+        "load": "[2026.12.07-05.23.39:015][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+        "world": "[2026.12.07-05.23.39:669][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-06.23.39",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_AutonomousProxy",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      }
+    },
+    "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3602.055",
+    "F9": {
+      "role": "host",
+      "vk": 120,
+      "hwnd": 41095852,
+      "background": true,
+      "samples": [
+        {
+          "seq": 1004,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 75.9840184142231,
+              "server_clock_s": 75.9840184142231,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4559,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4559,
+              "np_view_time_ms": 72928,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 75.9840184142231,
+              "server_clock_s": 75.9840184142231,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4559,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4559,
+              "np_view_time_ms": 72928,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1004,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 75.9840184142231,
+              "server_clock_s": 75.9840184142231,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4559,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4559,
+              "np_view_time_ms": 72928,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 75.9840184142231,
+              "server_clock_s": 75.9840184142231,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4559,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4559,
+              "np_view_time_ms": 72928,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        },
+        {
+          "seq": 1005,
+          "epoch": 2,
+          "ready": 0,
+          "role": "host",
+          "pos": {
+            "x": -85,
+            "y": 0,
+            "z": 126
+          },
+          "vel": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "half": 86,
+          "grounded": false,
+          "active": false,
+          "sequence": 0,
+          "roots": [
+            {
+              "player_id": 256,
+              "role": 3,
+              "x": -85,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 0,
+              "mover_cached_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": -85,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": -85,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": -85,
+                "y": 0,
+                "z": 126
+              }
+            },
+            {
+              "player_id": 257,
+              "role": 3,
+              "x": 115,
+              "y": 0,
+              "z": 126,
+              "vx": 0,
+              "vz": 0,
+              "observed_rep_sequence": 0,
+              "local_world_s": 76.05855751311174,
+              "server_clock_s": 76.05855751311174,
+              "playerstate_ping_ms": 252.25,
+              "mover_cached_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "mover_last_tick_frame": 4563,
+              "updated_x": 115,
+              "updated_y": 0,
+              "updated_z": 126,
+              "visual_x": 115,
+              "visual_y": 0,
+              "visual_z": 38,
+              "np_view_frame": 4563,
+              "np_view_time_ms": 72992,
+              "np_pending_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              },
+              "np_presentation_sync": {
+                "x": 115,
+                "y": 0,
+                "z": 126
+              }
+            }
+          ]
+        }
+      ],
+      "exit": null
+    },
+    "cold": {
+      "open": "GP031_F5_REPLAY_OPEN role=host side=256 head=2 tick=4196 first=4661 budget=6079",
+      "done": "GP031_F5_REPLAY_COMPLETE tx=2 tick=4196 archived_native=8856 high=1 record=3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5 root=e2ab7a0bbdf84ce9f2fe9483b4cb73744bd0109c6b376c00a3f3460be0dcdc38 ledger7=48 ledger42=48 runs=73 writes=0 gameplay=0",
+      "commits": [
+        {
+          "tick": "1",
+          "archived_native": "4661"
+        },
+        {
+          "tick": "4196",
+          "archived_native": "8856"
+        }
+      ],
+      "ppm": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=4196 submitted=7691 requested=7717 captured=7717 serial=4 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-F16F8CB64C3AC38743AB6698882DED49-2-4.ppm",
+      "png": "GP031_SHOWCASE_CAPTURE_COMPLETE role=host epoch=1 tx=2 result=1 elapsed_ms=53.880 map_ms=1.821 archive_ms=25.108 format=2 frame=7778 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP031Showcase/Showcase-host-1-2.png",
+      "clientDeniedMarker": null,
+      "journalUnchanged": true
+    }
+  },
+  "roles": {
+    "host": {
+      "pid": 32608,
+      "exit": 0,
+      "logSHA256": "06b56484995a4c61b704801b59a561f96f92f5732067a7c895a77dbd67a1af6e",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 36792,
+      "exit": 0,
+      "logSHA256": "665a59e833cb960e00165f474fd60bc2df57aae4f00c844db1e6b7bdd53a8098",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "visual": "native J2 viewport witnesses and actual per-role showcase PNGs; visual judgment separately",
+  "journalAfter": {
+    ".writer.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "1.commit": {
+      "bytes": 126,
+      "sha256": "3e03bd11e105286344615d9637aaefac1518f140ffbc2d8829404290affa84a7"
+    },
+    "1.manifest": {
+      "bytes": 126,
+      "sha256": "b7385fc74441ce468c9b1a8bc4a8c34db958a455564982b7f894f40405c92eea"
+    },
+    "1.record": {
+      "bytes": 2099400,
+      "sha256": "d927321405e9621718d7c6ce24a9f6e44791a2141f2877352917d9e1003fb0c4"
+    },
+    "2.commit": {
+      "bytes": 126,
+      "sha256": "a3adddfb82df705b1fe58e696692a8cc5db4d883b7eef2b8d934d517d743189b"
+    },
+    "2.manifest": {
+      "bytes": 126,
+      "sha256": "b0932551dc88b0791e9c64af80e686c8bf5793c064a3ef4561b36c153deeddff"
+    },
+    "2.record": {
+      "bytes": 25562,
+      "sha256": "3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5"
+    }
+  },
+  "scaledSide": 256,
+  "np6Evidence": "raw native traces and exact admitted source/receipt; independent analysis required",
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "journalUnchangedAfterExit": true
+}
