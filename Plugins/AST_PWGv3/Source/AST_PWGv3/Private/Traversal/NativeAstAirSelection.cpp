@@ -340,7 +340,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out){
     Out={};
     auto* M=C.Montage.Get();
-    const bool CorrectType=Grounded?((C.ParkourType==2&&C.ClimbStyle==0)||(C.ParkourType==4&&C.ClimbStyle==1)):
+    const bool CorrectType=Grounded?(NativeAstGroundCatchAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=3)):
         ((C.ParkourType==94&&C.ClimbStyle==0)||(C.ParkourType==95&&C.ClimbStyle==1));
     if(!IsInGameThread()||!IsValid(M)||!CorrectType||
        C.InState!=4||C.OutState!=3||
@@ -420,20 +420,20 @@ bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandidate& C,const F
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
-    if(Entries.Num()!=4&&Entries.Num()!=8)return false;
-    if(Entries.Num()==8&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness")))return false;
-    uint8 Mask=0;
+    if(Entries.Num()!=4&&Entries.Num()!=8&&Entries.Num()!=12)return false;
+    if(Entries.Num()>4&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness")))return false;
+    uint16 Mask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
-        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:-1;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
-           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==4))return false;
-        const uint8 Bit=uint8(1u<<(Base+(X.OutwardSide>0?1:0)));
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4))return false;
+        const uint16 Bit=uint16(1u<<(Base+(X.OutwardSide>0?1:0)));
         if(Mask&Bit)return false;
         Mask|=Bit;
     }
-    return Mask==(Entries.Num()==4?0x0f:0xff);
+    return Mask==0x00f||Mask==0x0ff||Mask==0xf0f||Mask==0xfff;
 }
 
 EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double Half,double Mass,TArray<FNativeAstCatchDefinition>& Out){
@@ -474,25 +474,38 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
     // only: they are NEVER used to select a live action or prove geometry.
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
         auto* GroundTable=LoadObject<UChooserTable>(nullptr,GroundChooser);
-        TArray<FNativeAstCatchDefinition> GroundDefinitions;
-        for(uint8 Style:{uint8(0),uint8(1)}){
-            FNativeAstGroundChooserInput G;
-            G.WallHeight=210;G.WallDepth=50;G.VaultHeight=300;G.CharacterMovementSpeed=250;
-            G.NextClimbStyle=Style;G.LedgeType=2;
-            TArray<FNativeAstAirCandidate> Candidates;
-            const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),GroundTable,Library,Style,&G,Candidates);
-            if(Status!=EAstAirCapture::Captured||Candidates.Num()!=1||
-               Candidates[0].ParkourType!=(Style?4:2)||Candidates[0].InState!=4||Candidates[0].OutState!=3)break;
-            FNativeAstAirWarpProfile P;
-            if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P))break;
-            for(int Side:{-1,1}){
-                FNativeAstCatchDefinition Def;
-                if(!BuildNativeAstGroundCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))break;
-                GroundDefinitions.Add(MoveTemp(Def));
+        // Each speed group is a complete bilateral/side pair or absent.
+        // Real chooser enumeration; CP53 actual stationary input selected
+        // row 1 at speed 0, not the previously proven running row 2.
+        for(bool Stationary:{false,true}){
+            TArray<FNativeAstCatchDefinition> GroundDefinitions;
+            for(uint8 Style:{uint8(0),uint8(1)}){
+                FNativeAstGroundChooserInput G;
+                G.WallHeight=210;G.WallDepth=Stationary?80:50;
+                G.VaultHeight=Stationary?0:300;G.CharacterMovementSpeed=Stationary?0:250;
+                G.NextClimbStyle=Style;G.LedgeType=2;
+                const uint8 Expected=uint8((Style?3:1)+(Stationary?0:1));
+                TArray<FNativeAstAirCandidate> Candidates;
+                const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),GroundTable,Library,Style,&G,Candidates);
+                if(Status!=EAstAirCapture::Captured||Candidates.Num()!=1||
+                   Candidates[0].ParkourType!=Expected||Candidates[0].InState!=4||Candidates[0].OutState!=3){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_CATALOGUE_REFUSE pawn=%s type=%u stage=chooser status=%d count=%d"),
+                        *GetNameSafe(&Pawn),unsigned(Expected),int32(Status),Candidates.Num());break;
+                }
+                FNativeAstAirWarpProfile P;
+                if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P)){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_CATALOGUE_REFUSE pawn=%s type=%u stage=warp"),*GetNameSafe(&Pawn),unsigned(Expected));break;
+                }
+                for(int Side:{-1,1}){
+                    FNativeAstCatchDefinition Def;
+                    if(!BuildNativeAstGroundCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def)){
+                        UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_CATALOGUE_REFUSE pawn=%s type=%u stage=definition side=%d"),*GetNameSafe(&Pawn),unsigned(Expected),Side);break;
+                    }
+                    GroundDefinitions.Add(MoveTemp(Def));
+                }
             }
+            if(GroundDefinitions.Num()==4)Complete.Append(MoveTemp(GroundDefinitions));
         }
-        // Ground opt-in failure must not invalidate previously accepted air.
-        if(GroundDefinitions.Num()==4)Complete.Append(MoveTemp(GroundDefinitions));
     }
     if(!NativeAstCatchCatalogueValid(Complete))return EAstAirCapture::SchemaChanged;
     Out=MoveTemp(Complete);return EAstAirCapture::Captured;

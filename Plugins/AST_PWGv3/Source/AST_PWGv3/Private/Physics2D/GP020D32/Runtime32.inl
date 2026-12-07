@@ -1168,7 +1168,7 @@ struct FPWGv3DynamicWorld {
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(V.CatchOffer){
-            if(V.CatchOffer->Dependency.asset==2||V.CatchOffer->Dependency.asset==4)In.jump=0;
+            if(T::NativeAstGroundCatchAsset(V.CatchOffer->Dependency.asset))In.jump=0;
             // Motor mode retains immutable accepted dependencies and original
             // selection until the existing world action ends.
             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor")))return;
@@ -1268,18 +1268,22 @@ struct FPWGv3DynamicWorld {
                     return X.OutwardSide==Side&&X.Candidate.ParkourType==Selection.ParkourType&&X.Candidate.Montage==Selection.Montage&&
                         X.Candidate.ClimbStyle==Style&&X.Candidate.InState==Selection.InState&&X.Candidate.OutState==Selection.OutState;
                 });
-                if(!Def||(Def->Candidate.ParkourType!=2&&Def->Candidate.ParkourType!=4)||Selection.StartTime>=Def->Warp.WindowEnd)continue;
+                auto DenyGround=[&](const TCHAR* Why){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=%s type=%u"),V.PlayerId,Why,unsigned(Selection.ParkourType));
+                };
+                if(!Def||!T::NativeAstGroundCatchAsset(Def->Candidate.ParkourType)){DenyGround(TEXT("selected_definition"));continue;}
+                if(Selection.StartTime>=Def->Warp.WindowEnd){DenyGround(TEXT("selected_clip_window"));continue;}
                 const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
                 const auto SelectedField=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,
                     [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
-                if(!SelectedField.field||!F::hostFieldSupport(*SelectedField.field,Target.descriptor,*Joint))continue;
+                if(!SelectedField.field||!F::hostFieldSupport(*SelectedField.field,Target.descriptor,*Joint)){DenyGround(TEXT("selected_field_support"));continue;}
                 const T::Vec2 Hang{Measure.front.x+Def->Definition.gripOffsets[1].x,Measure.front.z+Def->Definition.gripOffsets[1].z};
-                if(T::sweepCapsulePath(SelectedField.field->view(),SelectedCapsule,{{Center,0},{Hang,0}},SelectedField.field->geometry(),1).evidence.status!=T::Availability::Valid)continue;
+                if(T::sweepCapsulePath(SelectedField.field->view(),SelectedCapsule,{{Center,0},{Hang,0}},SelectedField.field->geometry(),1).evidence.status!=T::Availability::Valid){DenyGround(TEXT("selected_clearance"));continue;}
                 auto Registry=AuthorityRegistry();
                 const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
                 const auto Obstacles=Receipt?TerrainCatchObstacles32(SelectedField,Receipt->seed,V.Key,Coverage,
                     [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
-                if(!Obstacles||Obstacles->sweep(SelectedCapsule,Hang,Hang,{},0.,true)!=T::Availability::Valid||Joint->bundle()!=B||Clock->tick()!=Tick)continue;
+                if(!Obstacles||Obstacles->sweep(SelectedCapsule,Hang,Hang,{},0.,true)!=T::Availability::Valid||Joint->bundle()!=B||Clock->tick()!=Tick){DenyGround(TEXT("selected_inventory"));continue;}
                 bool Blocked=false;
                 for(const auto& O:Pawns)if(O.Key!=V.Key){
                     if(!Solver->bindingValid(O.Key)){Blocked=true;break;}
@@ -1289,13 +1293,13 @@ struct FPWGv3DynamicWorld {
                        T::detail::segmentDistance(GroundStart,GroundEnd,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<25.+O.HX||
                        T::detail::segmentDistance(PathStart,Measure.front,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<15.+O.HX){Blocked=true;break;}
                 }
-                if(Blocked||V.CatchSequence==MAX_uint64)continue;
+                if(Blocked||V.CatchSequence==MAX_uint64){DenyGround(TEXT("selected_other_or_sequence"));continue;}
                 D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;Offer.start=Tick+12;Offer.expires=Offer.start+300;
                 Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
                 Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
                 Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
                 T::FNativeAstAirSelection Checked;
-                if(!CatchStartSelection32(Offer,*Def,Checked)||!J3Peer->QueueTraversal(Offer,B->bound,Tick))continue;
+                if(!CatchStartSelection32(Offer,*Def,Checked)||!J3Peer->QueueTraversal(Offer,B->bound,Tick)){DenyGround(TEXT("selected_offer"));continue;}
                 V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};V.CatchLastRequest=Tick;
                 In.jump=0;
                 UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u pose_start=%.6f"),
@@ -1443,7 +1447,7 @@ struct FPWGv3DynamicWorld {
         const auto B=Joint->bundle();
         if(!B||Offer.targets[0]->activation!=B->bound->id||
            (!Active&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||
-               (bool(Ground.support.id)!=(Offer.asset==2||Offer.asset==4))))){
+               (bool(Ground.support.id)!=T::NativeAstGroundCatchAsset(Offer.asset))))){
             Refuse(TEXT("ack_or_ground_or_geometry"));return;
         }
         const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
@@ -5362,7 +5366,7 @@ struct FPWGv3J3Client {
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
         if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||Offer->sequence!=Old->ticket.plan.sequence)))return false;
-        if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=(Offer->asset==2||Offer->asset==4)))return false;
+        if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=T::NativeAstGroundCatchAsset(Offer->asset)))return false;
         // A terminal command is explicit, never inferred from ordinary
         // motion fields or a future Blueprint state. Local release is
         // speculative only; authoritative state still owns acceptance.
@@ -5575,7 +5579,7 @@ struct FPWGv3J3Client {
                         Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
             }else if(const auto StartOffer=TraversalDependencies.canonicalStart(Packet->geometry,*Member,Next->frame+1);
-                     StartOffer&&bool(G.support.id)==(StartOffer->asset==2||StartOffer->asset==4)){
+                     StartOffer&&bool(G.support.id)==pwg::traversal::NativeAstGroundCatchAsset(StartOffer->asset)){
                 // Local speculation only from an already authenticated
                 // scheduled selection. Authority can still deny clearance,
                 // ACK or ground at its actual start. Its next correction
