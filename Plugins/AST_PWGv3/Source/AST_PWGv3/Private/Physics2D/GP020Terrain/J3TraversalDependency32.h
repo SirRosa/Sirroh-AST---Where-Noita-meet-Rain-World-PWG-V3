@@ -208,7 +208,26 @@ public:
             const auto& p=e.bound.plan;
             if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
                p.scope.pawnEpoch!=m.generation||p.startTick!=tick||!e.initial||
+               e.bound.definition.asset==25||e.bound.definition.asset==26||
                (m.action&&p.sequence<=m.action->ticket.plan.sequence))continue;
+            if(found)return {};
+            found=&e;
+        }
+        return found?decode(found->canonical):std::nullopt;
+    }
+    // Unique authenticated successor of the currently held static ledge.
+    // The existing active action dependency must still be present on this
+    // exact historical geometry; a future entry alone cannot authorize it.
+    std::optional<TerrainActionDependency> canonicalHangUpStart(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick)const{
+        if(tick<floor_||!m.action||!m.action->ticket.active||!tick||
+           !matching(g,m,tick-1,wire::actionStamp(*m.action)))return {};
+        const Entry* found=nullptr;
+        for(const auto& e:entries_){
+            const auto& p=e.bound.plan;
+            if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
+               p.scope.pawnEpoch!=m.generation||!e.initial||
+               !permitsHangUpSuccessor(*m.action,p,e.bound.definition,tick))continue;
             if(found)return {};
             found=&e;
         }

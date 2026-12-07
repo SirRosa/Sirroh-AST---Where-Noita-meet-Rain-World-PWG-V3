@@ -112,8 +112,36 @@ inline AcceptedTraversalFrame abortTraversal(const tr::ActionState& prior,uint64
     out.state.clip.simTick=tick;out.state.clip.phase=tr::ClipPhase::Finished;out.state.suspended=false;
     return out;
 }
+// Scoped AST continuation: one atomic accepted command replaces the
+// existing held static Front ledge with its authored climb-up action.
+// No generic active sequence replacement, history rewrite, or teleport.
+// The existing authority/AP dependency admission independently validates
+// the entire new plan and immutable definition against the exact lease.
+inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
+    const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
+    const auto front=tr::bit(tr::Role::Front);
+    const auto asset=prior.asset;
+    const uint64_t expected=(asset==1||asset==2||asset==94)?25:(asset==3||asset==4||asset==95)?26:0;
+    if(!expected||def.asset!=expected||prior.id/2!=asset||def.id/2!=expected||
+       prior.id%2!=def.id%2||!t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
+       prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
+       prior.supportRoles[unsigned(t.phase)]!=tr::Role::Front||
+       t.lastTick==UINT64_MAX||tick!=t.lastTick+1||tick>=a.expiresTick||
+       !p.valid()||!def.valid()||p.scope!=a.scope||p.sequence<=a.sequence||p.startTick!=tick||p.profile!=def.profile||
+       a.targets[0].source!=tr::Source::Terrain||!sameRef(p.targets[0],a.targets[0]))return false;
+    for(unsigned i=0;i<tr::PhaseCount;++i)
+        if(p.required[i]!=front||p.grips[i]!=0||def.modes[i]!=tr::DriveMode::Supported||
+           def.supportRoles[i]!=tr::Role::Front)return false;
+    for(unsigned i=1;i<tr::RoleCount;++i)if(p.targets[i].valid())return false;
+    return true;
+}
 inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState& next){
-    if(!old.ticket.active)return !next.ticket.active||next.ticket.plan.sequence>old.ticket.plan.sequence;
+    if(!old.ticket.active)return !next.ticket.active||
+        ((next.definition.asset!=25&&next.definition.asset!=26)&&next.ticket.plan.sequence>old.ticket.plan.sequence);
+    if(next.ticket.plan.sequence!=old.ticket.plan.sequence)
+        return next.ticket.active&&!next.suspended&&next.ticket.phase==tr::Phase::Approach&&!next.ticket.held&&
+            next.clip.phase==tr::ClipPhase::Playing&&next.ticket.lastTick==next.ticket.plan.startTick&&
+            permitsHangUpSuccessor(old,next.ticket.plan,next.definition,next.ticket.lastTick);
     if(old.ticket.lastTick==UINT64_MAX||next.ticket.lastTick!=old.ticket.lastTick+1||
        unsigned(next.ticket.phase)<unsigned(old.ticket.phase)||
        unsigned(next.ticket.phase)>unsigned(old.ticket.phase)+1||
@@ -327,6 +355,7 @@ class World{
             if(!validAcceptedTraversal(f,c.key,c.domainTick))return false;
             const auto* previous=intentForConst(c.key);
             if(!previous)return false;
+            if(!previous->action&&c.action->ticket.active&&(c.action->definition.asset==25||c.action->definition.asset==26))return false;
             if(previous->action&&!continuesTraversal(*previous->action,*c.action))return false;
             if((!previous->action||!previous->action->ticket.active)&&c.action->ticket.active&&
                c.action->ticket.plan.startTick!=c.domainTick)return false;
