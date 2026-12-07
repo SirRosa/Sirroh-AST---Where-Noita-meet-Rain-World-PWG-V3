@@ -78,6 +78,8 @@ AST_PWGV3_API bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate&,
 AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
+// Exact admitted catalogue identities: air 94/95, optionally ground 2/4.
+AST_PWGV3_API bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>&);
 AST_PWGV3_API EAstAirCapture CaptureNativeAstCatchCatalogue(APawn&,double RadiusCm,double HalfHeightCm,double MassKg,
     TArray<FNativeAstCatchDefinition>&);
 

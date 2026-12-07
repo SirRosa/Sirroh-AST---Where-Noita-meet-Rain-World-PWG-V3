@@ -1164,7 +1164,7 @@ struct FPWGv3DynamicWorld {
         if(!bJ3||bAttached||F5||!APWGv3DynamicPlayground::TraversalNPRequested()||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
            !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
-           Objects.Num()!=0||Pawns.Num()!=2||V.CatchCatalogue.Num()<4||!J3NativeMatches(V))return;
+           Objects.Num()!=0||Pawns.Num()!=2||!T::NativeAstCatchCatalogueValid(V.CatchCatalogue)||!J3NativeMatches(V))return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(V.CatchOffer){

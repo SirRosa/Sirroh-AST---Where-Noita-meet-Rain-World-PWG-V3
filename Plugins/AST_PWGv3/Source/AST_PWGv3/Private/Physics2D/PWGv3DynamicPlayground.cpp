@@ -384,13 +384,13 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
         if(!Physics||Physics->Pawns.Num()!=2||Physics->Objects.Num()!=0)return Result(4);
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn;});
         if(!V||!V->bLocal)return Result(5);
-        if(V->CatchCatalogue.Num()!=4)return Result(6);
+        if(!pwg::traversal::NativeAstCatchCatalogueValid(V->CatchCatalogue))return Result(6);
         return Result(Physics->J3NativeMatches(*V)?0:7);
     }
     if(!J3Client||J3Client->TraversalProtocol!=9||J3Client->LocalPawn.Get()!=&Pawn)return Result(8);
     for(const auto& Entry:J3Client->TraversalCatalogue)
         if(Entry.Player==uint64(PS->GetPlayerId())&&Entry.Generation==uint64(PS->PawnEpoch))
-            return Result(Entry.Attempted&&Entry.Entries.Num()==4?0:9);
+            return Result(Entry.Attempted&&pwg::traversal::NativeAstCatchCatalogueValid(Entry.Entries)?0:9);
 #endif
     return Result(10);
 }

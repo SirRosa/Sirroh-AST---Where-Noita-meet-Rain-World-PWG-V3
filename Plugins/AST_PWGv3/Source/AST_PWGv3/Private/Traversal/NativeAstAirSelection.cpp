@@ -418,6 +418,23 @@ bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandidate& C,const F
     return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,true,Out);
 }
 
+bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
+    if(Entries.Num()!=4&&Entries.Num()!=8)return false;
+    if(Entries.Num()==8&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness")))return false;
+    uint8 Mask=0;
+    for(const auto& X:Entries){
+        const auto Type=X.Candidate.ParkourType;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:-1;
+        if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
+           X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==4))return false;
+        const uint8 Bit=uint8(1u<<(Base+(X.OutwardSide>0?1:0)));
+        if(Mask&Bit)return false;
+        Mask|=Bit;
+    }
+    return Mask==(Entries.Num()==4?0x0f:0xff);
+}
+
 EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double Half,double Mass,TArray<FNativeAstCatchDefinition>& Out){
     Out.Reset();
     if(!IsInGameThread()||!IsValid(&Pawn))return EAstAirCapture::Invalid;
@@ -476,6 +493,7 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
         // Ground opt-in failure must not invalidate previously accepted air.
         if(GroundDefinitions.Num()==4)Complete.Append(MoveTemp(GroundDefinitions));
     }
+    if(!NativeAstCatchCatalogueValid(Complete))return EAstAirCapture::SchemaChanged;
     Out=MoveTemp(Complete);return EAstAirCapture::Captured;
 }
 
