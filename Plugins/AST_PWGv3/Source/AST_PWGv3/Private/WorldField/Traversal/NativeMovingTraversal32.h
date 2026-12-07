@@ -1,0 +1,150 @@
+// W40-4: local immutable moving-target/obstacle view of an admitted domain frame.
+// The domain and authored POI owner retain authority and history. No new writer.
+#pragma once
+#include "NativeTraversalField32.h"
+#include "Traversal/MovingFeatureView.h"
+namespace pwg::field::traversal32 {
+// Native body identity is epoch + non-reused Key::id. Local shape revision is
+// supplied by the existing owner; geometry is checked against the actual seed.
+// POI ids/generations are authored owner values, never derived from a pointer.
+struct MovingTargetBinding {
+    T::Ref ref;
+    d::Key body;
+    d::topology::Shape shape=d::topology::Shape::Box;
+    d::XZ half{};
+    T::Vec2 a,b,normal;
+    uint64_t capabilities=0;
+};
+struct MotionBound {
+    d::Key body;
+    T::Vec2 end;
+    double angularExcursion=0,relativeChordError=0;
+};
+struct NativeMovingFrame {
+    T::View view{};
+    j::BoundLease lease;
+    std::shared_ptr<const T::FeatureSnapshot> targets;
+    std::vector<d::topology::Body> obstacles;
+    std::vector<MovingTargetBinding> bindings;
+    // Lookup the exact native support key and body-local point. Never derive
+    // a motor binding from nearest geometry or a POI owner number.
+    std::optional<std::pair<d::Key,T::Vec2>> support(const T::Ref& ref,const T::View& exact)const{
+        if(!targets||targets->resolve(ref,exact).status!=T::Availability::Valid)return {};
+        auto it=std::find_if(bindings.begin(),bindings.end(),[&](const auto& t){
+            return T::featureKey(t.ref)==T::featureKey(ref);});
+        if(it==bindings.end())return {};
+        return std::pair{it->body,it->a*(1-ref.parameter)+it->b*ref.parameter};
+    }
+    // Clearance must be combined with terrain clearance. Every contacting body
+    // except the querying capsule is included, even if it has no traversal target.
+    T::Availability sweep(const T::CapsuleProfile& capsule,T::Vec2 a,T::Vec2 b,
+                          const std::vector<MotionBound>& motion,double pawnChordError,bool instant=false)const{
+        using A=T::Availability;
+        if(!targets||!lease||!capsule.valid()||capsule.revision!=view.profile||!a.finite()||!b.finite()||
+           !std::isfinite(pawnChordError)||pawnChordError<0||
+           (instant&&(a.x!=b.x||a.z!=b.z||!motion.empty()||pawnChordError!=0))||motion.size()>64)return A::Invalid;
+        size_t used=0;
+        for(const auto& o:obstacles){
+            T::Vec2 start{o.pose.p.x,o.pose.p.z},end=start;
+            double angular=0,error=pawnChordError;
+            if(!instant&&o.shape!=d::topology::Shape::StaticBox){
+                auto it=std::find_if(motion.begin(),motion.end(),[&](const auto& m){return m.body==o.key;});
+                if(it==motion.end()||std::count_if(motion.begin(),motion.end(),[&](const auto& m){return m.body==o.key;})!=1)
+                    return A::Unavailable;
+                ++used;end=it->end;angular=it->angularExcursion;error=std::max(pawnChordError,it->relativeChordError);
+                if(!std::isfinite(it->relativeChordError)||it->relativeChordError<0)return A::Invalid;
+                if(!std::isfinite(angular)||angular<0)return A::Invalid;
+            }
+            A result=A::Invalid;
+            switch(o.shape){
+            case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
+                result=T::sweepMovingBox(capsule,a,b,start,end,{o.half.x,o.half.z},o.pose.angle,angular,error);break;
+            case d::topology::Shape::Circle:case d::topology::Shape::Capsule:
+                result=T::sweepMovingDisk(capsule,a,b,start,end,o.half.z,error);break;
+            }
+            if(result!=A::Valid)return result;
+        }
+        return used==motion.size()?A::Valid:A::Unavailable;
+    }
+};
+// Exact admitted frame only. bindings is a complete trusted authored target
+// inventory for this frame; it may be empty (no authored targets). A missing
+// or stale POI inventory must be supplied as incomplete, never as empty-complete.
+// Actual seed is obtained from existing local domain owner, not a received packet.
+template<class Binding>
+std::optional<NativeMovingFrame> movingFrame(const FieldFrame& terrain,const d::topology::Seed& seed,
+        d::Key pawn,T::FeatureCoverage coverage,const std::vector<MovingTargetBinding>& bindings,
+        bool complete,Binding&& binding){
+    if(!terrain.field||!complete||bindings.size()>256||!d::topology::valid(seed))return {};
+    const auto& lease=terrain.field->lease();const auto& view=terrain.field->view();
+    const auto& id=lease->id.content;
+    if(seed.frame!=view.tick||seed.epoch!=view.scope.domainEpoch||seed.epoch!=pawn.epoch||
+       seed.geometryRevision!=id.geometryRevision||seed.originId!=id.origin.revision||
+       seed.segments.size()!=lease->source->totalRuns)return {};
+    // All admitted segments must map one-to-one to canonical terrain, not merely
+    // have the right count. No unaccounted colliding geometry.
+    // Build the canonical native run inventory once (bounded 512); no
+    // repeated geometry extraction for each solver record.
+    std::vector<a1::MetreRun> expected;
+    for(const auto& o:lease->source->owners){
+        auto g=a1::geometry(lease->finalRoot,o.key,id.origin,id.job,512);
+        if(!g.value||g.value->runs.size()>512-expected.size())return {};
+        expected.insert(expected.end(),g.value->runs.begin(),g.value->runs.end());
+    }
+    if(expected.size()!=seed.segments.size())return {};
+    std::vector<bool> matched(expected.size(),false);
+    for(const auto& s:seed.segments){
+        if(!binding(s.key))return {};
+        size_t found=expected.size();
+        for(size_t i=0;i<expected.size();++i)if(matchesShape(s,expected[i])){
+            if(found!=expected.size()||matched[i])return {};
+            found=i;
+        }
+        if(found==expected.size())return {};
+        matched[found]=true;
+    }
+    const auto member=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& m){
+        return m.capsule==pawn&&m.player==view.scope.pawn&&m.generation==view.scope.pawnEpoch;});
+    if(member==seed.members.end())return {};
+    NativeMovingFrame out;out.view=view;out.lease=lease;
+    for(const auto& o:seed.bodies){
+        if(!binding(o.key))return {};
+        if(o.key!=pawn&&!o.noContacts)out.obstacles.push_back(o);
+    }
+    for(const auto& joint:seed.joints)if(!binding(joint.key))return {};
+    std::vector<T::MovingFeature> features;
+    std::vector<T::FeatureOwner> owners;
+    for(const auto& target:bindings){
+        const auto& r=target.ref;
+        if(!r.valid()||r.parameter!=0||!target.capabilities||target.body==pawn||
+           (r.source!=T::Source::Body&&r.source!=T::Source::POI))return {};
+        auto it=std::find_if(out.obstacles.begin(),out.obstacles.end(),[&](const auto& o){return o.key==target.body;});
+        if(it==out.obstacles.end()||it->shape!=target.shape||it->half.x!=target.half.x||
+           it->half.z!=target.half.z||(it->shape!=d::topology::Shape::Box&&it->shape!=d::topology::Shape::StaticBox))return {};
+        // Non-reused native Key identifies body generation. POI identity is
+        // explicitly supplied by its authored owner; never substitute body ID.
+        if(r.source==T::Source::Body&&(r.owner!=it->key.id||r.generation!=it->key.epoch))return {};
+        const auto& n=target.normal;const auto& a=target.a;const auto& b=target.b;
+        if(!a.finite()||!b.finite()||!n.finite()||std::hypot(b.x-a.x,b.z-a.z)<1||
+           std::abs(T::dot(n,n)-1)>1.e-6)return {};
+        // Only actual rectangle surface segments, with outward normal.
+        const double hx=it->half.x,hz=it->half.z;
+        auto surface=[&](T::Vec2 p){
+            if(std::abs(p.x)>hx+.001||std::abs(p.z)>hz+.001)return false;
+            return (n.x==1&&n.z==0&&std::abs(p.x-hx)<.001)||
+                   (n.x==-1&&n.z==0&&std::abs(p.x+hx)<.001)||
+                   (n.z==1&&n.x==0&&std::abs(p.z-hz)<.001)||
+                   (n.z==-1&&n.x==0&&std::abs(p.z+hz)<.001);
+        };
+        if(!surface(a)||!surface(b))return {};
+        auto owner=std::find_if(owners.begin(),owners.end(),[&](const auto& x){return x.source==r.source&&x.owner==r.owner;});
+        if(owner==owners.end())owners.push_back({r.source,r.owner,r.generation,r.bundle,true});
+        else if(owner->generation!=r.generation||owner->bundle!=r.bundle)return {};
+        const auto& p=it->pose;
+        features.push_back({r,a,b,n,{p.p.x,p.p.z},{p.v.x,p.v.z},p.angle,p.omega,target.capabilities});
+    }
+    out.bindings=bindings;
+    out.targets=T::movingFeatureView(view,lease,features,true,coverage,std::move(owners),256);
+    return out.targets?std::optional<NativeMovingFrame>(std::move(out)):std::nullopt;
+}
+}

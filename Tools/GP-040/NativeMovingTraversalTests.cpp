@@ -1,0 +1,134 @@
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "Traversal/MovingFeatureView.h"
+#include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/J1FieldOwner.h"
+#include "WorldField/J1RenderOwner.h"
+#include "WorldField/ScaledFixtureA.h"
+#include "WorldField/Visual/ShowcaseField.h"
+#include <iostream>
+#include <cstdlib>
+namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;namespace D=d32;
+using namespace pwg::traversal;
+static int checks=0;
+#define CHECK(x) do{++checks;if(!(x)){std::cerr<<"FAIL line "<<__LINE__<<" "<<#x<<std::endl;std::exit(1);}}while(false)
+struct Batch:A::J1RenderOwner::Batch{};
+struct Backend:A::J1RenderOwner::Backend {
+ using R=A::J1RenderOwner;
+ uint64_t count=0;
+ J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::PortableMock;}
+ R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<::Batch>()};}
+ J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
+ J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++count;return J::Code::Ok;}
+ J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
+ J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
+ J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
+};
+int main(){
+ for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+    F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+    auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
+    auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+    CHECK(reg);
+    const auto factor=uint16_t(10/cfg.cellCmNumerator);
+    auto chunks=F::visual::showcase::chunks(cfg,*reg,1,*active,uint16_t(2*factor),factor,uint16_t(12*factor));CHECK(chunks.size()==16);
+    std::thread task;
+    auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+    CHECK(owner);auto initial=owner->diagnosticRoot();
+    D::World world(9);D::Key p1{9,1},p2{9,2},platform{9,3},ball{9,4},wall{9,5};
+    CHECK(world.capsule(p1,{-260,920},30,86,80)&&world.capsule(p2,{-240,126},30,86,80));
+    CHECK(world.box(platform,{300,600},{100,15},20,false,.7f));
+    CHECK(world.initialMotion(platform,{30,0},0,1));
+    CHECK(world.circle(ball,{500,600},20,10));
+    CHECK(world.box(wall,{700,600},{20,60},0,true,.7f));
+    CHECK(world.setPawn(p1)&&world.setPawn(p2));
+    D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+    auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+    D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+        [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+        A::scaledfixture::FixtureLimits(*active),*active);
+    const J::Origin origin{{0,0},1,2};
+    CHECK(runtime.begin(9,1,origin));task.join();CHECK(runtime.pump()==J::Code::Ok);
+    CHECK(runtime.initialReady());CHECK(runtime.attach(clock));
+    std::vector<D::Event> events;
+    auto step=runtime.step(clock.nextNative(),events);
+    CHECK(step.stepped&&step.committed&&runtime.healthy());
+    CHECK(runtime.pump()==J::Code::Ok);
+    CHECK(runtime.bundle()&&runtime.interactive());
+    auto bundle=runtime.bundle();const auto b=bundle->bound;
+    CHECK(b&&b->finalRoot->tick()==world.tick());
+    // Actual GP030 CAS and Box2D installed geometry. Render backend is portable mock.
+    View v{{17,9,1,1},world.tick(),6,b->id.content.job,true};
+    const FeatureCoverage coverage{{-1200,-1200},{1200,1200}};
+    auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+    auto view=BoundFieldTraversal::build(v,b,b,world.tick(),coverage,materials);
+    CHECK(view);
+    namespace N=F::traversal32;
+    auto hf=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,v.scope,{6,30,86,.1},coverage,materials);
+    CHECK(hf.field&&hf.field->lease()==b);
+    CHECK(!N::hostField({b,N::stampOf(b),world.tick()+1},runtime,p1,v.scope,{6,30,86,.1},coverage,materials).field);
+    D::topology::Registry ledger;ledger.bodies={p1,p2,platform,ball,wall};
+    ledger.terrain=*runtime.nativeCommittedKeys();
+    for(const auto& u:clock.lastUsed()){
+        const auto player=u.input.pawn==p1?uint64_t(1):uint64_t(2);
+        ledger.members.push_back({player,1,u.input.pawn,0,u.input,u.missing?uint64_t(0):clock.tick()});
+    }
+    const auto packet=runtime.capture(ledger,1);CHECK(packet);
+    const auto& seed=packet->seed;
+    auto frozen=D::topology::FrozenDomain::fromAuthority(seed);CHECK(frozen);
+    auto binding=[&](D::Key k){return frozen->binding(k);};
+    N::FrameRequest original{b,N::stampOf(b),seed.frame};
+    CapsuleProfile cap{6,30,86,.1};
+    auto frame=N::seedField(original,b,frozen->receipt(),p1,v.scope,cap,coverage,materials,binding);
+    CHECK(frame.field);
+    const auto native=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& o){return o.key==platform;});
+    CHECK(native!=seed.bodies.end());
+    N::MovingTargetBinding target{{Source::Body,platform.id,platform.epoch,1,1,0},platform,native->shape,native->half,{-100,15},{100,15},{0,1},1};
+    auto poi=target;poi.ref={Source::POI,1001,4,7,2,0};poi.a={-20,15};poi.b={20,15};
+    std::vector<N::MovingTargetBinding> bindings{target,poi};
+
+    auto moving=N::movingFrame(frame,frozen->receipt(),p1,coverage,bindings,true,binding);
+    CHECK(moving&&moving->obstacles.size()==4&&moving->bindings.size()==2);
+    auto ref=target.ref;ref.parameter=.5;
+    auto e=moving->targets->resolve(ref,frame.field->view());
+    CHECK(e.status==Availability::Valid);
+    auto support=moving->support(ref,frame.field->view());
+    CHECK(support&&support->first==platform&&support->second.x==0&&support->second.z==15);
+    auto pr=poi.ref;pr.parameter=.5;
+    auto pe=moving->targets->resolve(pr,frame.field->view());
+    CHECK(pe.status==Availability::Valid&&std::abs(pe.anchor.x-e.anchor.x)<1.e-6&&std::abs(pe.anchor.vz-e.anchor.vz)<1.e-6);
+    auto ps=moving->support(pr,frame.field->view());CHECK(ps&&ps->first==platform);
+    auto stale=pr;++stale.generation;
+    CHECK(moving->targets->resolve(stale,frame.field->view()).status==Availability::Stale);
+    CHECK(!moving->support(stale,frame.field->view()));
+    CHECK(!N::movingFrame(frame,seed,p1,coverage,bindings,false,binding));
+    auto bad=bindings;bad[0].half.x+=1;
+    CHECK(!N::movingFrame(frame,seed,p1,coverage,bad,true,binding));
+    bad=bindings;bad[0].a.z=14;
+    CHECK(!N::movingFrame(frame,seed,p1,coverage,bad,true,binding));
+    bad=bindings;bad[0].ref.owner=ball.id;
+    CHECK(!N::movingFrame(frame,seed,p1,coverage,bad,true,binding));
+    auto omitted=seed;omitted.segments.pop_back();
+    CHECK(!N::movingFrame(frame,omitted,p1,coverage,bindings,true,binding));
+    CHECK(!N::movingFrame(frame,seed,p1,coverage,bindings,true,[&](D::Key k){return k!=ball&&binding(k);}));
+    CHECK(moving->sweep(cap,{-800,600},{-800,600},{},0,true)==Availability::Valid);
+    CHECK(moving->sweep(cap,{500,600},{500,600},{},0,true)==Availability::Unavailable);
+    CHECK(moving->sweep(cap,{700,600},{700,600},{},0,true)==Availability::Unavailable);
+    CHECK(moving->sweep(cap,{-800,600},{-700,600},{},0)==Availability::Unavailable);
+    std::vector<N::MotionBound> motion;
+    for(const auto& o:moving->obstacles)if(o.shape!=D::topology::Shape::StaticBox)motion.push_back({o.key,{o.pose.p.x,o.pose.p.z},0,0});
+    CHECK(moving->sweep(cap,{-800,600},{-700,600},motion,0)==Availability::Valid);
+    motion.pop_back();
+    CHECK(moving->sweep(cap,{-800,600},{-700,600},motion,0)==Availability::Unavailable);
+    const auto h=frozen->hash();std::vector<D::Input> inputs;
+    for(const auto& m:seed.members)inputs.push_back(m.last);
+    CHECK(frozen->step(seed.frame+1,inputs));
+    CHECK(!N::movingFrame(frame,frozen->receipt(),p1,coverage,bindings,true,binding));
+    CHECK(frozen->restore(seed.frame)&&frozen->hash()==h);
+    auto restored=N::movingFrame(frame,frozen->receipt(),p1,coverage,bindings,true,binding);
+    CHECK(restored);
+    auto again=restored->targets->resolve(pr,frame.field->view());
+    CHECK(again.status==Availability::Valid&&again.anchor.x==pe.anchor.x&&again.anchor.z==pe.anchor.z&&again.anchor.vx==pe.anchor.vx&&again.anchor.vz==pe.anchor.vz);
+    std::cout<<"CP06 native admitted body/POI binding, obstacle inventory and exact restore PASS "<<side<<std::endl;
+ }
+ std::cout<<"PASS "<<checks<<" CP06 focused checks"<<std::endl;
+}
