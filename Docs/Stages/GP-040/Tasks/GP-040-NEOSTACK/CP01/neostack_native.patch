@@ -1,0 +1,20 @@
+--- a/neostack_native.py
++++ b/neostack_native.py
+@@ -34,7 +34,16 @@
+     req(any(x.get("name")==item["name"] for x in tools),"tool not advertised by server")
+     result=r.call("tools/call",item)
+     txt="\n".join(x.get("text","") for x in result.get("content",[]) if x.get("type")=="text")
+-    return result, bool(result.get("isError") or "[FAIL]" in txt or "[ERROR]" in txt)
++    failed = bool(result.get("isError") or "[FAIL]" in txt or "[ERROR]" in txt)
++    if item["name"] == "execute_script":
++        # The Lua wrapper may return these diagnostic markers with no isError.
++        # Fail closed; do not retry scripts (they may have side effects).
++        failed = failed or any(
++            line.startswith("[return] <return serialization error:")
++            or line in ("# ERRORS", "[return] # ERRORS")
++            for line in (part.strip() for part in txt.splitlines())
++        )
++    return result, failed
+ def run_dir():
+     p=REPORT/"NativeRuns"/(time.strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8])
+     p.mkdir(parents=True,exist_ok=False);return p
