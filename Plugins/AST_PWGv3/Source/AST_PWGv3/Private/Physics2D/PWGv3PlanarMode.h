@@ -18,16 +18,17 @@ struct FPWGv3AstInputCmd : public FMoverDataStructBase
     GENERATED_BODY()
     UPROPERTY() uint8 AirCheck=0;
     UPROPERTY() uint8 DropCheck=0;
+    UPROPERTY() uint8 GroundCheck=0;
     virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
     virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstInputCmd(*this);}
     virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
     virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
         const auto& A=static_cast<const FPWGv3AstInputCmd&>(AuthorityState);
-        return AirCheck!=A.AirCheck||DropCheck!=A.DropCheck;
+        return AirCheck!=A.AirCheck||DropCheck!=A.DropCheck||GroundCheck!=A.GroundCheck;
     }
-    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=DropCheck=0;}
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=DropCheck=GroundCheck=0;}
     virtual void Merge(const FMoverDataStructBase&)override{} // do not repeat an old edge
-    virtual void Decay(float)override{AirCheck=DropCheck=0;}
+    virtual void Decay(float)override{AirCheck=DropCheck=GroundCheck=0;}
 };
 template<> struct TStructOpsTypeTraits<FPWGv3AstInputCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstInputCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
@@ -144,7 +145,7 @@ public:
     // Pending local event belongs to this single existing producer. Cleared
     // on every ProduceInput, possession/epoch mismatch or reset; never read by sim.
     bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
-    bool bAstDropCheck=false;
+    bool bAstDropCheck=false,bAstGroundCheck=false;
     uint64 AstLastDropFrame=MAX_uint64;
     int32 AstLastGate=INDEX_NONE,AstLastSchedule=INDEX_NONE;
     TWeakObjectPtr<AController> AstInputController;

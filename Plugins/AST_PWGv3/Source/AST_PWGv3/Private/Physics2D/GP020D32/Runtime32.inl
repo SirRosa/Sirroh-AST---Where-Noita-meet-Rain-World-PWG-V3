@@ -2,6 +2,7 @@
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Traversal/NativeAstAirSelection.h"
+#include "Traversal/GroundObstacleMeasure.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
@@ -1175,6 +1176,47 @@ struct FPWGv3DynamicWorld {
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS_END player=%d sequence=%llu ack=%d tick=%llu"),
                     V.PlayerId,(unsigned long long)Offer.sequence,int32(J3Peer->TraversalReady(Offer,B->bound,Tick)),(unsigned long long)Tick);
                 V.CatchOffer.reset();
+            }
+            return;
+        }
+        // Observe an authentic CheckParkour through the existing NP ingress.
+        // No offer or motor is emitted while grounded selection is incomplete.
+        const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&!GroundCmd->AirCheck&&!GroundCmd->DropCheck&&
+           !Params.TimeStep.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
+            const auto Pose=Solver->pose(V.Key);
+            const T::Vec2 Center{Pose.p.x,Pose.p.z};
+            const double Direction=Params.ProposedMove.DirectionIntent.X;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REQUEST player=%d tick=%llu x=%.3f z=%.3f dir=%.3f"),
+                V.PlayerId,(unsigned long long)Tick,Center.x,Center.z,Direction);
+            if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||FMath::Abs(Direction)<.01)return;
+            const int Side=Direction>0?-1:1;
+            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0;});
+            if(!Profile)return;
+            const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+            // Conservative witness envelope for original capsule trace (+50 Z,
+            // half 120, radius 35). Not a replacement for authored eligibility.
+            const double Reach=FMath::GetMappedRangeValueClamped(FVector2D(0,375),FVector2D(75,300),FMath::Abs(double(Pose.v.x)));
+            const T::Vec2 Probe{Center.x-Side*Reach*.5,Center.z+50};
+            const double R=FMath::Sqrt(FMath::Square(Reach*.5+35.)+FMath::Square(120.));
+            const T::FeatureCoverage Coverage{{Probe.x-R,Probe.z-R},{Probe.x+R,Probe.z+R}};
+            const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+            const T::LedgeProfile Ledge{{Capsule.revision,1,R,0,.99,{0,1}},Capsule,
+                std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+            auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,
+                [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+            if(!Field.field){UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=field"),V.PlayerId);return;}
+            const auto Targets=Field.field->ledges(Ledge,Probe,Center);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_QUERY player=%d status=%d count=%d visited=%d edges=%d"),
+                V.PlayerId,int32(Targets.status),int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
+            if(Targets.status!=T::LedgeStatus::Ready||Joint->bundle()!=B||Clock->tick()!=Tick)return;
+            for(const auto& Target:Targets.targets){
+                if((Target.anchor.x-Center.x)*(-Side)<0||FMath::Abs(Target.anchor.x-Center.x)>Reach+35.||
+                   FMath::Abs(Target.anchor.z-Probe.z)>120.)continue;
+                const auto Measure=T::measureGroundObstacle(*Field.field,Target.descriptor,Center,Capsule);
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_MEASURE player=%d tick=%llu status=%d height=%.3f depth=%.3f front=(%.3f,%.3f) back=(%.3f,%.3f) edges=%d"),
+                    V.PlayerId,(unsigned long long)Tick,int32(Measure.status),Measure.heightCm,Measure.depthCm,
+                    Measure.front.x,Measure.front.z,Measure.back.x,Measure.back.z,int32(Measure.visited));
             }
             return;
         }
