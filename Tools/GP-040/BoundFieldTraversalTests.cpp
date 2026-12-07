@@ -1,4 +1,5 @@
 #include "WorldField/Traversal/NativeTraversalField32.h"
+#include "Traversal/MovingFeatureView.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
@@ -97,6 +98,18 @@ int main(){
     auto blocked=p;blocked.hangOutwardCm=5;
     CHECK(view->validateLedge(t.descriptor,blocked,hand,center).status==LedgeStatus::NoTarget);
     CHECK(encodeParameter(1)==ParameterOne&&encodeParameter(0)==0&&encodeParameter(.5)==ParameterOne/2);
+    MovingFeature mf{{Source::Body,100,2,1,3,0},{-10,0},{10,0},{0,1},{5,20},{3,4},0,2,1};
+    auto seg=movingSegment(mf);CHECK(seg&&seg->a.x==-5&&seg->a.vz==-16&&seg->b.vz==24);
+    auto mv=movingFeatureView(v,b,{mf},true,coverage,{{Source::Body,100,2,3,true}});
+    CHECK(mv&&mv->resolve(mf.identity,v).status==Availability::Valid);
+    auto stale=mf.identity;++stale.generation;
+    CHECK(mv->resolve(stale,v).status==Availability::Stale);
+    CHECK(mv->resolve(mf.identity,wrong).status==Availability::Unavailable);
+    mf.identity.source=Source::POI;
+    CHECK(movingSegment(mf).has_value());
+    CHECK(sweepMovingDisk(p.capsule,{0,0},{100,0},{0,200},{100,200},20,0)==Availability::Valid);
+    CHECK(sweepMovingDisk(p.capsule,{0,0},{100,0},{50,0},{50,0},20,0)==Availability::Unavailable);
+    CHECK(sweepMovingDisk(p.capsule,{0,0},{0,0},{0,200},{0,200},20,-1)==Availability::Invalid);
     // Lease selection is explicit; never substitute a current frame for a historical one.
     std::cout<<"PASS actual JointRuntime CAS + showcase edge + native feature key + capsule clearance "<<side<<"/"<<cfg.cellCmNumerator<<std::endl;
  }
