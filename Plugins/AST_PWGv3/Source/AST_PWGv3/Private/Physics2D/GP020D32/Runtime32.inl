@@ -670,6 +670,34 @@ struct FPWGv3DynamicWorld {
             }
             UE_LOG(LogGP020C,Display,TEXT("INT_TERRAIN_CATCH_AUTHORED world=%d bottom_cm=0 top_cm=10 upper_top_cm=30 half_gap_cm=120"),WorldId);
         }
+        // A separate harness-only canonical fixture, not a gameplay teleport.
+        // Existing showcase has no reachable elevated corner from its initial
+        // floor: after F10 the pawns land ~6m below the strip. Add one real
+        // grippable column in the normal initial scene, retaining all legacy
+        // baseline spawn/terrain and the original AST movement/physics.
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))){
+            if(!bJ3||bAttached||!Showcase||!*Scaled||
+               !APWGv3DynamicPlayground::TraversalNPRequested()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
+            const F::Key K{-1,0};auto It=Chunks.find(K);
+            if(It==Chunks.end()||!It->second)return false;
+            const auto& Old=*It->second;
+            std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+            const int Cell=C.cellCmNumerator;
+            for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
+                const int Wx=-1280+int(X)*Cell,Wz=int(Z)*Cell;
+                auto M=Old.at(X,Z);
+                if(Wx>=-290&&Wx< -210&&Wz>=30&&Wz<240){
+                    if(M!=0)return false;M=7;
+                }
+                Cells[size_t(Z)*C.side+X]=M;
+            }
+            auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
+            if(!Next)return false;It->second=std::move(Next);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=-290 right=-210 top=240"));
+        }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
         if(!Field||!Renderer)return false;
@@ -878,7 +906,11 @@ struct FPWGv3DynamicWorld {
             return;
         }
         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
-        if(!Cmd||!Cmd->bIsJumpJustPressed||!In.active||FMath::Abs(In.targetX)<1||Ground.support.id||
+        if(!Cmd||!Cmd->bIsJumpJustPressed)return;
+        const auto Actual=Solver->pose(V.Key);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REQUEST player=%d tick=%llu active=%d target=%.3f support=%llu x=%.3f z=%.3f"),
+            V.PlayerId,(unsigned long long)Tick,int32(In.active),In.targetX,(unsigned long long)Ground.support.id,Actual.p.x,Actual.p.z);
+        if(!In.active||FMath::Abs(In.targetX)<1||Ground.support.id||
            (V.CatchLastRequest&&Tick-V.CatchLastRequest<30))return;
         V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
@@ -897,8 +929,10 @@ struct FPWGv3DynamicWorld {
             std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
         auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,
             [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
-        if(!Field.field)return;
+        if(!Field.field){UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=field"),V.PlayerId);return;}
         const auto Targets=Field.field->ledges(Ledge,Probe,Center);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_QUERY player=%d status=%d count=%d visited=%d edges=%d"),
+            V.PlayerId,int32(Targets.status),int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
         if(Targets.status!=T::LedgeStatus::Ready)return;
         for(const auto& Target:Targets.targets){
             // Exact known two-capsule inventory. Check the other actual
@@ -913,7 +947,9 @@ struct FPWGv3DynamicWorld {
                     Blocked=true;break;
                 }
             }
-            if(Blocked||!F::hostFieldSupport(*Field.field,Target.descriptor,*Joint))continue;
+            if(Blocked||!F::hostFieldSupport(*Field.field,Target.descriptor,*Joint)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=other_or_support"),V.PlayerId);continue;
+            }
             const auto& LedgeAnchor=Target.anchor;
             const auto Interior=Field.field->geometry().interior({LedgeAnchor.x-Side,LedgeAnchor.z-Profile->HalfHeightCm},Field.field->view());
             if(Interior==T::Interior::Unknown)continue;
@@ -922,6 +958,8 @@ struct FPWGv3DynamicWorld {
             if(!Def||!d32::sameVec(Def->Definition.gripOffsets[1],Profile->Definition.gripOffsets[1]))continue;
             T::FNativeAstAirSelection Selection;
             const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(LedgeAnchor.x,0,LedgeAnchor.z),FVector(Side,0,0),Style,Selection);
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_SELECT player=%d status=%d style=%u x=%.3f z=%.3f"),
+                V.PlayerId,int32(Capture),unsigned(Style),LedgeAnchor.x,LedgeAnchor.z);
             if(Capture!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
                Selection.ParkourType!=Def->Candidate.ParkourType)continue;
             if(V.CatchSequence==MAX_uint64)return;
@@ -929,7 +967,9 @@ struct FPWGv3DynamicWorld {
             Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
             Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
             Offer.targets[0]=Target.descriptor;
-            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=queue"),V.PlayerId);return;
+            }
             V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
             UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS player=%d sequence=%llu tick=%llu start=%llu style=%u x=%.3f z=%.3f pose_start=%.6f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),LedgeAnchor.x,LedgeAnchor.z,Selection.StartTime);
