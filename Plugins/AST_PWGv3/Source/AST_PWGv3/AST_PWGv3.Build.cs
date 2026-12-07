@@ -30,6 +30,6 @@ public class AST_PWGv3 : ModuleRules
             PublicSystemIncludePaths.Add(Path.Combine(BoxRoot, "include"));
             PublicAdditionalLibraries.Add(BoxLib);
         }
-        PrivateDependencyModuleNames.AddRange(new[] { "Mover", "GameplayTags", "EnhancedInput", "Json", "InputCore", "RHI" });
+        PrivateDependencyModuleNames.AddRange(new[] { "Mover", "GameplayTags", "EnhancedInput", "Json", "InputCore", "RHI", "MotionWarping", "Chooser", "PoseSearch" });
     }
 }

@@ -29,6 +29,11 @@ public:
     EActionPresentation Publish(UAnimInstance*,UAnimMontage*,UMotionWarpingComponent*,
         uint64 Serial,const ActionStep&,const View&,SampleKind,float Weight,
         const FVector& Origin,TConstArrayView<FWarpBinding>);
+    // Final presentation only, including after correction/replay. No selection,
+    // simulation tick, RPC, event dispatch or modification of restored state.
+    EActionPresentation PublishRestored(UAnimInstance*,UAnimMontage*,UMotionWarpingComponent*,
+        uint64 Serial,const ActionState&,const View&,const Provider&,SampleKind,float Weight,
+        const FVector& Origin,TConstArrayView<FWarpBinding>);
     const FPresentedIK& IK()const{return LastIK;}
     const ClipUpdate& CosmeticRange()const{return LastRange;}
 private:

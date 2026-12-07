@@ -1,0 +1,243 @@
+// W40-4: exact-frame projection of the existing J1 BoundLease. No terrain
+// store, history, solver, wire authority or Actor ownership is introduced.
+#pragma once
+#include "Integration/GP020GP030J1.h"
+#include "Traversal/FieldTraversalView.h"
+
+namespace pwg::traversal {
+// Q0.32 plus the exact endpoint 2^32. Always reconstruct from the descriptor.
+inline constexpr uint64_t ParameterOne=uint64_t{1}<<32;
+inline std::optional<uint64_t> encodeParameter(double u){
+    if(!std::isfinite(u)||u<0||u>1)return {};
+    return uint64_t(std::floor(u*double(ParameterOne)+.5));
+}
+inline double decodeParameter(uint64_t u){return double(u)/double(ParameterOne);}
+inline bool equalRun(const field::Run& a,const field::Run& b){
+    return a.a==b.a&&a.b==b.b&&a.ghostBefore==b.ghostBefore&&
+           a.ghostAfter==b.ghostAfter&&a.direction==b.direction;
+}
+// K40-A descriptor; local Ref tokens are deliberately NOT serialized.
+// Rebind across mutation/origin revision requires an explicit K40-C proof.
+struct TerrainTargetDescriptor {
+    j1::ActivationId activation;
+    j1::FeatureKey feature;
+    field::Run run;
+    uint64_t parameter=0;
+};
+struct LedgeProfile {
+    QueryProfile query; // actual trusted AST capability mapping and reach
+    CapsuleProfile capsule;
+    double hangOutwardCm=0,hangDownCm=0; // authored grip -> capsule center
+    int outwardSide=0; // -1 left of ledge, +1 right, 0 either
+    bool valid()const{
+        return query.valid()&&capsule.valid()&&query.revision==capsule.revision&&
+            std::isfinite(hangOutwardCm)&&hangOutwardCm>0&&
+            std::isfinite(hangDownCm)&&hangDownCm>0&&
+            (outwardSide==-1||outwardSide==0||outwardSide==1);
+    }
+};
+struct LedgeTarget {
+    TerrainTargetDescriptor descriptor;
+    Ref ref; // local, exact lease only
+    Anchor anchor;
+    Vec2 hangCenter;
+    double distanceSquared=0;
+};
+enum class LedgeStatus:uint8_t {Ready,NoTarget,Unavailable,Incomplete,Invalid};
+struct LedgeQuery {
+    LedgeStatus status=LedgeStatus::Invalid;
+    std::vector<LedgeTarget> targets;
+    size_t visited=0,edgeVisits=0;
+};
+class BoundFieldTraversal final {
+    // Non-owning history semantics: only the current query pins the admitted
+    // immutable lease. Persist the descriptor in the EXISTING action history.
+    j1::BoundLease bound_;
+    View view_;
+    std::shared_ptr<const FieldTraversalView> field_;
+    std::vector<j1::OwnerManifest> owners_; // complete sorted canonical inventory
+    BoundFieldTraversal()=default;
+    static bool validBinding(const View& v,const j1::BoundLease& b,uint64_t resolvedTick){
+        if(!b||!b->source||!b->finalRoot||!b->source->unboundPreview||
+           !v.scope.valid()||!v.coherent||!v.profile||v.tick!=resolvedTick)return false;
+        const auto& id=b->id.content;const auto& cfg=b->finalRoot->config();
+        return cfg.valid()&&id==b->source->id&&id.request.world==cfg.world&&
+            id.request.world==v.scope.world&&id.request.domainEpoch==v.scope.domainEpoch&&
+            id.request.fieldEpoch&&id.origin.revision&&id.origin.radius>=0&&id.origin.radius<=8&&
+            id.job&&v.receipt==id.job&&id.geometryRevision&&id.nextTx&&
+            id.baseTx!=UINT64_MAX&&id.nextTx==id.baseTx+1&&id.nextTx==b->finalRoot->transaction()&&
+            b->id.activationTick&&b->id.activationTick==b->finalRoot->tick()&&
+            b->id.completedDomainTick==b->id.activationTick-1&&b->id.nativeOutputFrame>=0&&
+            resolvedTick>=b->id.activationTick&&
+            std::any_of(id.digest.begin(),id.digest.end(),[](auto n){return n!=0;})&&
+            !b->source->owners.empty()&&b->source->owners.size()<=4&&b->source->totalRuns<=512&&
+            ((cfg.side==128&&uint64_t(cfg.cellCmNumerator)==10ULL*cfg.cellCmDenominator)||
+             (cfg.side==256&&uint64_t(cfg.cellCmNumerator)==5ULL*cfg.cellCmDenominator));
+    }
+    const field::Run* runFor(const Ref& ref)const{
+        if(ref.source!=Source::Terrain||!ref.valid()||ref.owner>owners_.size()||
+           ref.bundle!=bound_->id.content.job)return nullptr;
+        const auto& o=owners_[size_t(ref.owner-1)];
+        if(ref.generation!=o.owner.revision)return nullptr;
+        const auto c=bound_->finalRoot->derived(o.key);
+        if(!c||ref.feature>c->runs.size())return nullptr;
+        return &c->runs[size_t(ref.feature-1)];
+    }
+    // A convex top corner only: a collinear ghost at a chunk seam is not a ledge.
+    static int outward(const field::Run& r,uint64_t parameter){
+        if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x)return 0;
+        if(parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z)return 1;
+        if(parameter==ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)return -1;
+        return 0;
+    }
+    LedgeStatus evaluate(const TerrainTargetDescriptor& desc,const LedgeProfile& p,Vec2 hand,Vec2 center,
+                         size_t maxEdgeVisits,size_t& used,LedgeTarget& out)const{
+        auto ref=localRef(desc);
+        if(!ref)return LedgeStatus::Unavailable;
+        const int side=outward(desc.run,desc.parameter);
+        if(!side||(p.outwardSide&&side!=p.outwardSide))return LedgeStatus::NoTarget;
+        const auto& cfg=bound_->finalRoot->config();
+        const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+        if(double(desc.run.a.x-desc.run.b.x)*cell<p.query.gripMarginCm)return LedgeStatus::NoTarget;
+        auto caps=field_->features()->capabilities(*ref,view_);
+        if(!caps)return LedgeStatus::Unavailable;
+        if((*caps&p.query.capability)!=p.query.capability)return LedgeStatus::NoTarget;
+        const auto ev=field_->features()->resolve(*ref,view_);
+        if(ev.status!=Availability::Valid)return LedgeStatus::Unavailable;
+        const auto& a=ev.anchor;
+        if(a.nx*p.query.desiredNormal.x+a.nz*p.query.desiredNormal.z<p.query.minNormalDot)return LedgeStatus::NoTarget;
+        const double dist=std::hypot(a.x-hand.x,a.z-hand.z);
+        if(!std::isfinite(dist)||dist>p.query.reachCm)return LedgeStatus::NoTarget;
+        const Vec2 hang{a.x+side*p.hangOutwardCm,a.z-p.hangDownCm};
+        // Exact linear approach witness; a nonlinear authored path must also
+        // pass sweepCapsulePath with verified chord error before admission.
+        if(used>=maxEdgeVisits)return LedgeStatus::Incomplete;
+        auto clear=sweepCapsulePath(view_,p.capsule,{{center,0},{hang,0}},*field_,1,maxEdgeVisits-used);
+        used+=clear.work.edgeVisits;
+        if(clear.evidence.status==Availability::Removed)return LedgeStatus::NoTarget;
+        if(clear.evidence.status!=Availability::Valid)
+            return used>=maxEdgeVisits?LedgeStatus::Incomplete:LedgeStatus::Unavailable;
+        out={desc,*ref,a,hang,dist*dist};return LedgeStatus::Ready;
+    }
+public:
+    // The existing history/current domain owner resolves the lease for exactly
+    // resolvedTick. No latest-root fallback. expected is the lease pinned by
+    // that caller's admitted frame, actual is the owner lookup result.
+    static std::shared_ptr<const BoundFieldTraversal> build(
+        View view,const j1::BoundLease& expected,const j1::BoundLease& actual,uint64_t resolvedTick,
+        FeatureCoverage coverage,MaterialCapabilityMap materialCapabilities,
+        size_t maxRuns=512,size_t maxMaterialReads=65536){
+        if(!expected||expected!=actual||!validBinding(view,actual,resolvedTick)||
+           !materialCapabilities||!maxRuns||maxRuns>512||actual->source->totalRuns>maxRuns)return {};
+        auto out=std::shared_ptr<BoundFieldTraversal>(new BoundFieldTraversal);
+        out->bound_=actual;out->view_=view;out->owners_=actual->source->owners;
+        const auto& id=actual->id.content;
+        std::vector<FieldOwnerBinding> bindings;size_t total=0;
+        for(size_t i=0;i<out->owners_.size();++i){
+            const auto& o=out->owners_[i];
+            if(i&&!(out->owners_[i-1].key<o.key))return {};
+            const auto c=actual->finalRoot->derived(o.key);
+            if(!c||o.owner!=c->owner||o.halo!=c->dependencies||o.owner.key!=o.key||
+               o.owner.epoch!=id.request.fieldEpoch||!o.owner.revision||
+               c->runs.size()>maxRuns-total||c!=actual->source->unboundPreview->derived(o.key))return {};
+            total+=c->runs.size();
+            bindings.push_back({o.key,uint64_t(i+1),o.owner.revision,id.job,UINT64_MAX});
+        }
+        if(total!=actual->source->totalRuns)return {};
+        // No omitted derived owner masquerading as complete coverage.
+        if(actual->finalRoot->chunks().size()>36)return {};
+        for(const auto& item:actual->finalRoot->chunks()){
+            if(!actual->finalRoot->derivedReady(item.first))continue;
+            if(std::none_of(out->owners_.begin(),out->owners_.end(),[&](const auto& o){return o.key==item.first;}))return {};
+        }
+        auto gate=[&](const j1::Root& root,field::a1::Origin origin,const View& requested){
+            return root==actual->finalRoot&&origin==id.origin&&requested.scope==view.scope&&
+                requested.tick==resolvedTick&&requested.receipt==id.job&&requested.profile==view.profile?
+                Availability::Valid:Availability::Unavailable;
+        };
+        out->field_=FieldTraversalView::build(actual->finalRoot,view,id.origin,id.request.fieldEpoch,
+            std::move(bindings),coverage,gate,std::move(materialCapabilities),4,maxRuns,maxMaterialReads);
+        return out->field_?out:std::shared_ptr<const BoundFieldTraversal>{};
+    }
+    const View& view()const{return view_;}
+    const j1::BoundLease& lease()const{return bound_;}
+    const FieldTraversalView& geometry()const{return *field_;}
+    std::optional<TerrainTargetDescriptor> describe(const Ref& ref)const{
+        const auto* r=runFor(ref);const auto u=encodeParameter(ref.parameter);
+        if(!r||!u)return {};
+        const auto& o=owners_[size_t(ref.owner-1)];
+        const auto& id=bound_->id.content;
+        return TerrainTargetDescriptor{bound_->id,{id.request.fieldEpoch,o.key,o.halo,r->a,r->direction,id.origin.revision},*r,*u};
+    }
+    std::optional<Ref> localRef(const TerrainTargetDescriptor& d)const{
+        if(d.activation!=bound_->id||d.parameter>ParameterOne)return {};
+        const auto& id=bound_->id.content;
+        if(d.feature.fieldEpoch!=id.request.fieldEpoch||d.feature.originRevision!=id.origin.revision)return {};
+        for(size_t i=0;i<owners_.size();++i){
+            const auto& o=owners_[i];if(o.key!=d.feature.owner)continue;
+            if(o.halo!=d.feature.halo)return {};
+            const auto c=bound_->finalRoot->derived(o.key);
+            std::optional<Ref> result;
+            for(size_t k=0;k<c->runs.size();++k){
+                const auto& r=c->runs[k];
+                if(r.a!=d.feature.start||r.direction!=d.feature.direction)continue;
+                if(result||!equalRun(r,d.run))return {};
+                result=Ref{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),id.job,decodeParameter(d.parameter)};
+            }
+            return result;
+        }
+        return {};
+    }
+    Evidence resolve(const TerrainTargetDescriptor& d)const{
+        const auto r=localRef(d);
+        return r?field_->features()->resolve(*r,view_):Evidence{Availability::Stale,view_.tick,view_.receipt,{}};
+    }
+    LedgeQuery ledges(const LedgeProfile& p,Vec2 hand,Vec2 center,
+                     size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
+        LedgeQuery out;
+        if(!p.valid()||p.query.revision!=view_.profile||!hand.finite()||!center.finite()||
+           !maxVisited||maxVisited>512||!maxCandidates||maxCandidates>128||!maxEdgeVisits||maxEdgeVisits>65536)return out;
+        if(field_->coverage({{hand.x-p.query.reachCm,hand.z-p.query.reachCm},
+                             {hand.x+p.query.reachCm,hand.z+p.query.reachCm}},view_)!=Availability::Valid){
+            out.status=LedgeStatus::Unavailable;return out;
+        }
+        for(size_t i=0;i<owners_.size();++i){
+            const auto& o=owners_[i];const auto c=bound_->finalRoot->derived(o.key);
+            for(size_t k=0;k<c->runs.size();++k){
+                if(out.visited==maxVisited){out.targets.clear();out.status=LedgeStatus::Incomplete;return out;}
+                ++out.visited;
+                for(uint64_t u:{uint64_t{0},ParameterOne}){
+                    if(!outward(c->runs[k],u))continue;
+                    Ref r{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),
+                          bound_->id.content.job,decodeParameter(u)};
+                    auto desc=describe(r);
+                    if(!desc){out.targets.clear();out.status=LedgeStatus::Unavailable;return out;}
+                    LedgeTarget candidate;
+                    const auto status=evaluate(*desc,p,hand,center,maxEdgeVisits,out.edgeVisits,candidate);
+                    if(status==LedgeStatus::NoTarget)continue;
+                    if(status!=LedgeStatus::Ready||out.targets.size()==maxCandidates){
+                        out.targets.clear();out.status=status==LedgeStatus::Ready?LedgeStatus::Incomplete:status;return out;
+                    }
+                    out.targets.push_back(std::move(candidate));
+                }
+            }
+        }
+        std::sort(out.targets.begin(),out.targets.end(),[](const auto& a,const auto& b){
+            if(a.distanceSquared!=b.distanceSquared)return a.distanceSquared<b.distanceSquared;
+            if(featureKey(a.ref)!=featureKey(b.ref))return featureKey(a.ref)<featureKey(b.ref);
+            return a.descriptor.parameter<b.descriptor.parameter;
+        });
+        out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
+    }
+    LedgeQuery validateLedge(const TerrainTargetDescriptor& desc,const LedgeProfile& p,Vec2 hand,Vec2 center,
+                             size_t maxEdgeVisits=65536)const{
+        LedgeQuery out;
+        if(!p.valid()||p.query.revision!=view_.profile||!hand.finite()||!center.finite()||
+           !maxEdgeVisits||maxEdgeVisits>65536)return out;
+        LedgeTarget candidate;
+        out.status=evaluate(desc,p,hand,center,maxEdgeVisits,out.edgeVisits,candidate);
+        if(out.status==LedgeStatus::Ready)out.targets.push_back(std::move(candidate));
+        return out;
+    }
+};
+}
