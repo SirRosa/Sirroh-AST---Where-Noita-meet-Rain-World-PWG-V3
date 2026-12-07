@@ -1,0 +1,111 @@
+{
+  "CP66-FREE-AIR-HANG-UP-R02": {
+    "status": "FAIL_RUNTIME",
+    "reason": "[{'role': 'authority', 'player': '256', 'generation': '2', 'status': '5', 'count': '0'}, {'role': 'authority', 'player': '257', 'generation': '2', 'status': '5', 'count': '0'}]",
+    "commit": "7289dfaca056b8426e55ae572f6ddb28b8bee6ba",
+    "build": {
+      "exit": 0,
+      "commit": "7289dfaca056b8426e55ae572f6ddb28b8bee6ba",
+      "dllSHA256": "25ef6bfc8bfd3f893e60f8d18ecda4d15bb84e3644e76d87e8cfa02268f67185",
+      "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "scaledSide": 256
+    },
+    "resultSHA256": "19151bb6075b622fe371ab3e4ee40a512957267c641aa5024b64cea340b24d87",
+    "roleLogs": {
+      "host": {
+        "sha256": "5bd507d889aeafb69b4b184bc71876a08c655b11044adab3af373c099bc636eb",
+        "exit": 0,
+        "faults": [],
+        "np131LiteralMatches": 0,
+        "catalogue": [
+          "[2026.12.07-23.20.39:120][801]LogGP020C: Display: GP040_CATCH_CATALOGUE role=authority player=256 generation=2 status=5 count=0",
+          "[2026.12.07-23.20.39:120][801]LogGP020C: Display: GP040_CATCH_CATALOGUE role=authority player=257 generation=2 status=5 count=0"
+        ],
+        "attachedInput": [],
+        "abort": []
+      },
+      "client": {
+        "sha256": "42685946b231a2d323e398ac44e8489aa27d6bcb288ee97dea89fb5e7e6b31c7",
+        "exit": 0,
+        "faults": [],
+        "np131LiteralMatches": 0,
+        "catalogue": [
+          "[2026.12.07-23.20.39:210][758]LogGP020C: Display: GP040_CATCH_CATALOGUE role=client player=256 generation=2 status=5 count=0",
+          "[2026.12.07-23.20.39:211][758]LogGP020C: Display: GP040_CATCH_CATALOGUE role=client player=257 generation=2 status=5 count=0"
+        ],
+        "attachedInput": [],
+        "abort": []
+      }
+    },
+    "actual": {},
+    "slotReleased": true,
+    "protectedSavesUnchanged": true,
+    "inputsUnchanged": true
+  },
+  "CP67-FREE-AIR-HANG-UP-R01": {
+    "status": "FAIL_RUNTIME",
+    "reason": "timeout actual AP attached input authority",
+    "commit": "886cdb585dae3e588f48bfbc33f1e281bf7b7506",
+    "build": {
+      "exit": 0,
+      "commit": "886cdb585dae3e588f48bfbc33f1e281bf7b7506",
+      "dllSHA256": "f11dec0331e6ca324a144b66e1e26ab2ecb0aa54a883fa43888c98cc443c592b",
+      "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "scaledSide": 256
+    },
+    "resultSHA256": "0829678602496101a97b7da5d21ac9558dd2c667b63a4d0ac1afa855cd6ccda1",
+    "roleLogs": {
+      "host": {
+        "sha256": "9f39076c7a8440dbac3208926ec13824621a2b2d346fc5771970f81bad7b3b12",
+        "exit": 0,
+        "faults": [],
+        "np131LiteralMatches": 0,
+        "catalogue": [
+          "[2026.12.07-23.27.15:591][385]LogGP020C: Display: GP040_CATCH_CATALOGUE role=authority player=256 generation=2 status=0 count=8",
+          "[2026.12.07-23.27.15:591][385]LogGP020C: Display: GP040_CATCH_CATALOGUE role=authority player=257 generation=2 status=0 count=8"
+        ],
+        "attachedInput": [],
+        "abort": [
+          "[2026.12.07-23.27.26:570][757]LogGP020C: Display: GP040_CATCH_ABORT player=257 sequence=1 tick=1339 reason=owner_or_expired"
+        ]
+      },
+      "client": {
+        "sha256": "c26551a875f29d8bf56668983e6584e61b96a12ea649baaf13bb707d54a4f0c7",
+        "exit": 0,
+        "faults": [],
+        "np131LiteralMatches": 0,
+        "catalogue": [
+          "[2026.12.07-23.27.15:827][774]LogGP020C: Display: GP040_CATCH_CATALOGUE role=client player=256 generation=2 status=0 count=8",
+          "[2026.12.07-23.27.15:828][774]LogGP020C: Display: GP040_CATCH_CATALOGUE role=client player=257 generation=2 status=0 count=8"
+        ],
+        "attachedInput": [
+          "[2026.12.07-23.27.24:128][ 22]LogPWGv3Physics2D: Display: GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---",
+          "[2026.12.07-23.27.24:135][ 22]LogPWGv3Physics2D: Display: GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---"
+        ],
+        "abort": []
+      }
+    },
+    "actual": {
+      "groundIngress": [],
+      "airIngress": [
+        "GP040_CATCH_INGRESS player=257 sequence=1 tick=1027 start=1039 style=1 x=210.000 z=240.000 pose_start=0.833333"
+      ],
+      "motorStart": "GP040_CATCH_MOTOR player=257 sequence=1 tick=1050 phase=0 clip=0.989167 warp_end=1.080414 x=151.801 z=194.704 vx=9.930 vz=-5.729 actual_vx=11.001 actual_vz=-10.417 error=32.756",
+      "motorAttached": "GP040_CATCH_MOTOR player=257 sequence=1 tick=1066 phase=1 clip=1.215833 warp_end=1.080414 x=156.398 z=170.131 vx=0.000 vz=0.000 actual_vx=19.601 actual_vz=-122.850 error=7.757",
+      "apStart": [
+        "GP040_AST_AP_START player=257 frame=1039 sequence=1 authority_seed=0 resim=0 clip=0.833333 section=1",
+        "GP040_AST_AP_START player=257 frame=1039 sequence=1 authority_seed=0 resim=1 clip=0.833333 section=1"
+      ],
+      "dependencyAP": [
+        "GP040_AST_DEPENDENCY_AP player=257 sequence=1 start=1039 confirmed=1016 asset=95 admission=0"
+      ],
+      "hangBpc": [
+        "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---",
+        "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---"
+      ]
+    },
+    "slotReleased": true,
+    "protectedSavesUnchanged": true,
+    "inputsUnchanged": true
+  }
+}
