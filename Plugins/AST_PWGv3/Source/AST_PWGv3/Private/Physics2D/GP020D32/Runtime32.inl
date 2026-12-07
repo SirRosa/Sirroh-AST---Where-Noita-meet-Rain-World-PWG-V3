@@ -2,6 +2,7 @@
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Traversal/NativeAstAirSelection.h"
+#include "Traversal/NativeActionAdapter.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "Animation/AnimMontage.h"
 #include "Physics2D/GP020D32/Prediction32.h"
@@ -897,6 +898,9 @@ struct FPWGv3DynamicWorld {
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(V.CatchOffer){
+            // Motor mode retains immutable accepted dependencies and original
+            // selection until the existing world action ends.
+            if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor")))return;
             const auto& Offer=V.CatchOffer->Dependency;
             if(Tick>=Offer.start||B->bound->id!=Offer.targets[0]->activation){
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS_END player=%d sequence=%llu ack=%d tick=%llu"),
@@ -966,7 +970,10 @@ struct FPWGv3DynamicWorld {
             if(Capture!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
                Selection.ParkourType!=Def->Candidate.ParkourType)continue;
             if(V.CatchSequence==MAX_uint64)return;
-            D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;Offer.start=Tick+60;Offer.expires=Offer.start+300;
+            D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;
+            // Pilot start lead; fail closed if ACK/clearance misses it.
+            Offer.start=Tick+(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))?12:60);
+            Offer.expires=Offer.start+300;
             Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
             Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
             Offer.targets[0]=Target.descriptor;
@@ -978,6 +985,140 @@ struct FPWGv3DynamicWorld {
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),LedgeAnchor.x,LedgeAnchor.z,Selection.StartTime);
             return;
         }
+    }
+    // Existing Resolve submits the next NP output frame, after this frame's
+    // authoritative solver step. No separate clock, transform write, or
+    // animation-driven physics. Active state is owned by World/Session.
+    void PrepareCatchMotor(FPawn32& V,UMoverComponent& M,const FSimulationTickParams& Params,d32::Input& In,
+                            const d32::ContactView& Ground){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||!Solver||!Clock)return;
+        const auto Prior=Solver->traversalAction(V.Key);
+        const bool Active=Prior&&Prior->ticket.active;
+        const uint64 Tick=Clock->tick(),Next=Tick+1;
+        auto Refuse=[&](const TCHAR* Why){
+            if(Active){
+                In={V.Key,0,0,false,d32::abortTraversal(*Prior,Next)};
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_ABORT player=%d sequence=%llu tick=%llu reason=%s"),
+                    V.PlayerId,(unsigned long long)Prior->ticket.plan.sequence,(unsigned long long)Next,Why);
+            }else if(V.CatchOffer)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_START_DENY player=%d tick=%llu reason=%s"),
+                V.PlayerId,(unsigned long long)Next,Why);
+            V.CatchOffer.reset();
+        };
+        if(!V.CatchOffer){if(Active)Refuse(TEXT("missing_offer"));return;}
+        const auto& Offer=V.CatchOffer->Dependency;
+        if(!Active&&Next<Offer.start)return;
+        if(!Active&&Next!=Offer.start){Refuse(TEXT("missed_start"));return;}
+        if(!Joint||Joint->busy()||!JointInteractive()||!J3Peer||!J3NativeMatches(V)||
+           !Offer.targets[0]||Params.TimeStep.bIsResimulating||
+           int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
+           (Active&&(Prior->suspended||Prior->ticket.plan.sequence!=Offer.sequence))||
+           Next>=Offer.expires){Refuse(TEXT("owner_or_expired"));return;}
+        const auto B=Joint->bundle();
+        if(!B||Offer.targets[0]->activation!=B->bound->id||
+           (!Active&&(!J3Peer->TraversalReady(Offer,B->bound,Tick)||Ground.support.id))){
+            Refuse(TEXT("ack_or_ground_or_geometry"));return;
+        }
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+            const auto& D=X.Definition;return D.id==Offer.definition&&D.revision==Offer.definitionRevision&&
+                D.asset==Offer.asset&&D.assetRevision==Offer.assetRevision&&D.profile==Offer.profile;
+        });
+        if(!Def||Objects.Num()!=0||Pawns.Num()!=2){Refuse(TEXT("catalogue_or_inventory"));return;}
+        auto* Asset=Def->Candidate.Montage.Get();
+        auto* Blackboard=M.GetSimBlackboard_Mutable();
+        if(!Asset||!Blackboard){Refuse(TEXT("asset_or_blackboard"));return;}
+        const auto Pose=Solver->pose(V.Key);
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        // Actual current immutable geometry remains valid for the one
+        // upcoming command interval. A cutover clears queued inputs in
+        // JointBoundary before advance; no stale support motor survives.
+        const T::CapsuleProfile Capsule{Def->Definition.profile,V.HX,V.HZ,.01};
+        const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        const auto Current=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
+        const auto Support=Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt;
+        if(!Current.field||!Support){Refuse(TEXT("support"));return;}
+        const T::View View{Offer.scope,Next,Def->Definition.profile,B->bound->id.content.job,true};
+        auto Field=T::BoundFieldTraversal::build(View,B->bound,B->bound,Next,Coverage,Materials);
+        if(!Field||Joint->bundle()!=B||Joint->busy()||Clock->tick()!=Tick){Refuse(TEXT("next_view"));return;}
+        const auto Ref=Field->localRef(*Offer.targets[0]);
+        const auto Evidence=Field->resolve(*Offer.targets[0]);
+        if(!Ref||Evidence.status!=T::Availability::Valid){Refuse(TEXT("target"));return;}
+        const auto& A=Evidence.anchor;
+        const T::Vec2 Hang{A.x+Def->Definition.gripOffsets[1].x,A.z+Def->Definition.gripOffsets[1].z};
+        auto Clear=[&](T::Vec2 Destination){
+            const auto Result=T::sweepCapsulePath(View,Capsule,{{Center,0},{Destination,0}},Field->geometry(),1);
+            if(Result.evidence.status!=T::Availability::Valid)return false;
+            for(const auto& O:Pawns)if(O.Key!=V.Key){
+                if(!Solver->bindingValid(O.Key))return false;
+                const auto P=Solver->pose(O.Key).p;
+                const double Stem=V.HZ-V.HX+O.HZ-O.HX;
+                if(T::detail::segmentDistance(Center,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX)return false;
+            }
+            return true;
+        };
+        // Same exact canonical target and capsule inventory at admission and
+        // every accepted interval. Intended physical path is linear per fixed
+        // motor step, not a continuous root-transform teleport.
+        T::IndexedProvider Provider(Field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+                const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+            return T::Clearance{Clear(Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+        });
+        T::ActionStep Step;
+        if(!Active){
+            if(std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120){Refuse(TEXT("start_range"));return;}
+            T::Plan Plan;Plan.scope=Offer.scope;Plan.sequence=Offer.sequence;Plan.startTick=Offer.start;
+            Plan.expiresTick=Offer.expires;Plan.profile=Offer.profile;
+            Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
+            T::ClipSample Clip;
+            if(!T::MakeAcceptedAstAirClip(V.CatchOffer->Selection,Def->Definition,Asset,Plan,View,Clip)){
+                Refuse(TEXT("clip"));return;
+            }
+            Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+        }else{
+            // Move away to release; normal jump/drop routing will be
+            // integrated through the original AST input hook.
+            const auto Direction=Params.ProposedMove.DirectionIntent.X;
+            if(Prior->ticket.phase==T::Phase::Attached&&
+               Params.ProposedMove.bHasDirIntent&&Direction*Def->OutwardSide>.5){
+                Refuse(TEXT("release_direction"));return;
+            }
+            auto Clip=Prior->clip;Clip.simTick=Next;
+            Clip.position=FMath::Min(Clip.length,Clip.position+Def->Warp.RateScale*Clip.rate/60.);
+            const auto Phase=Prior->ticket.phase==T::Phase::Attached||Prior->clip.position>=Prior->clip.length?
+                T::Phase::Attached:T::Phase::Approach;
+            auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+            const T::FHistoricalWarpClock WarpClock{Next,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+            // Evaluate from the already completed native solver pose, not
+            // StartState (which may still be the prior frame's Mover pose).
+            FMoverTickStartData Start=Params.StartState;
+            auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def->OutwardSide,0,0)).ToQuat();
+            Sync.SetTransforms_WorldSpace(Vector32(Pose.p),Facing.Rotator(),Vector32(Pose.v),FVector::ZeroVector);
+            TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def->Warp.FrontWarpOffset}};
+            const auto Native=T::AdvanceNativeAction(*Prior,View,Phase,false,Clip,Provider,Asset,WarpClock,Start,Time,
+                FVector::ZeroVector,Def->Warp.VisualRelative,Bindings,*Blackboard,false,&Def->Warp);
+            Step=Native.Action;
+        }
+        if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready){
+            Refuse(TEXT("step_or_clearance"));return;
+        }
+        const auto& Drive=Step.drive.command;
+        const double Speed=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+        const auto VIntent=Drive.relativeVelocity*(Speed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/Speed:1.);
+        if(!Clear(Center+VIntent*(1./60))){Refuse(TEXT("root_step_clearance"));return;}
+        const auto NativeBody=Solver->nativeBody(*Support);
+        if(!b2Body_IsValid(NativeBody)||b2Body_GetType(NativeBody)!=b2_staticBody){Refuse(TEXT("native_support"));return;}
+        const auto Local=d32::cm(b2Body_GetLocalPoint(NativeBody,d32::meters({float(A.x),float(A.z)})));
+        d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Drive,*Support,Local}};
+        if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("accepted_frame"));return;}
+        In={V.Key,0,0,false,Frame};
+        if(!Active||Prior->ticket.phase!=Frame.state.ticket.phase||Next%15==0)
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f error=%.3f"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,unsigned(Frame.state.ticket.phase),
+                Frame.state.clip.position,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,
+                std::hypot(Center.x-Hang.x,Center.z-Hang.z));
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
         if(!bJ3)return true;
@@ -2852,6 +2993,7 @@ struct FPWGv3DynamicWorld {
         if(Joint&&!JointInteractive()&&!(bJoining&&Slot->bLocal)){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
         CaptureCatchIngress(*Slot,Params,In,G);
+        PrepareCatchMotor(*Slot,M,Params,In,G);
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
         // A dormant remote is NOT a command producer. Do not call submit
