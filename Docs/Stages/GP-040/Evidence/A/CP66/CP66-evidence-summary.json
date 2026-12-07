@@ -1,0 +1,511 @@
+{
+  "status": "CP66_HANG_UP_MP_PASS_SCOPED",
+  "reason": null,
+  "commit": "7289dfaca056b8426e55ae572f6ddb28b8bee6ba",
+  "build": {
+    "exit": 0,
+    "commit": "7289dfaca056b8426e55ae572f6ddb28b8bee6ba",
+    "dllSHA256": "25ef6bfc8bfd3f893e60f8d18ecda4d15bb84e3644e76d87e8cfa02268f67185",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "resultSHA256": "3689d3ad660f96b5766dc8f66bd838af9e6e5935399e598edd1502eb021854c7",
+  "roleLogs": {
+    "host": {
+      "sha256": "fb12e24f783a42b968320c3460851a3809c4d7948b3ecd98eff4f8bad773925b",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motor": [
+        "[2026.12.07-23.11.51:175][336]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=870 phase=0 clip=0.000000 warp_end=1.476638 x=157.620 z=162.019 vx=0.000 vz=0.000 actual_vx=-0.001 actual_vz=0.001 error=199.776",
+        "[2026.12.07-23.11.51:423][345]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=885 phase=0 clip=0.250000 warp_end=1.476638 x=157.620 z=169.881 vx=-0.001 vz=74.691 actual_vx=-0.000 actual_vz=63.050 error=193.347",
+        "[2026.12.07-23.11.51:541][349]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=893 phase=1 clip=0.383333 warp_end=1.476638 x=157.620 z=180.656 vx=0.074 vz=99.360 actual_vx=-0.002 actual_vz=90.185 error=184.716",
+        "[2026.12.07-23.11.51:669][354]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=900 phase=1 clip=0.500000 warp_end=1.476638 x=157.729 z=192.479 vx=1.119 vz=112.133 actual_vx=1.122 actual_vz=108.004 error=175.448",
+        "[2026.12.07-23.11.51:916][363]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=915 phase=1 clip=0.750000 warp_end=1.476638 x=158.225 z=221.820 vx=29.926 vz=205.909 actual_vx=11.208 actual_vz=178.002 error=153.802",
+        "[2026.12.07-23.11.52:162][371]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=930 phase=1 clip=1.000000 warp_end=1.476638 x=176.628 z=279.265 vx=111.327 vz=239.333 actual_vx=111.362 actual_vz=235.111 error=105.376",
+        "[2026.12.07-23.11.52:412][380]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=945 phase=1 clip=1.250000 warp_end=1.476638 x=195.304 z=322.431 vx=150.913 vz=64.703 actual_vx=164.248 actual_vz=94.949 error=75.546",
+        "[2026.12.07-23.11.52:645][388]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=959 phase=2 clip=1.483333 warp_end=1.476638 x=215.120 z=325.998 vx=599.339 vz=28.151 actual_vx=195.679 actual_vz=0.000 error=55.614",
+        "[2026.12.07-23.11.52:676][389]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=960 phase=2 clip=1.500000 warp_end=1.476638 x=218.891 z=325.997 vx=104.244 vz=0.000 actual_vx=244.598 actual_vz=0.000 error=51.843",
+        "[2026.12.07-23.11.52:930][397]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=975 phase=2 clip=1.750000 warp_end=1.476638 x=247.308 z=325.993 vx=86.968 vz=0.000 actual_vx=92.439 actual_vz=0.000 error=23.433",
+        "[2026.12.07-23.11.53:183][404]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=990 phase=2 clip=2.000000 warp_end=1.476638 x=261.714 z=325.993 vx=15.092 vz=0.000 actual_vx=15.092 actual_vz=0.000 error=9.043",
+        "[2026.12.07-23.11.53:405][411]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1005 phase=2 clip=2.250000 warp_end=1.476638 x=262.835 z=325.993 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=7.925",
+        "[2026.12.07-23.11.53:662][420]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1020 phase=2 clip=2.500000 warp_end=1.476638 x=262.835 z=325.993 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=7.925",
+        "[2026.12.07-23.11.53:909][429]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1035 phase=2 clip=2.750000 warp_end=1.476638 x=262.837 z=325.993 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=7.924",
+        "[2026.12.07-23.11.54:166][437]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1050 phase=2 clip=3.000000 warp_end=1.476638 x=262.837 z=325.993 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=7.924",
+        "[2026.12.07-23.11.54:394][445]LogGP020C: Display: GP040_CATCH_MOTOR player=257 sequence=2 tick=1063 phase=3 clip=3.200000 warp_end=1.476638 x=262.837 z=325.993 vx=0.000 vz=0.000 actual_vx=0.000 actual_vz=0.000 error=7.924"
+      ],
+      "contact": [
+        "[2026.12.07-23.11.48:582][240]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=715 status=0 mask=1 x=180.00006 z=115.99318 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.11.48:612][241]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=716 status=0 mask=1 x=180.00006 z=116.33379 wanted=(44.294,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.11.52:187][372]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=931 status=0 mask=1 x=178.48389 z=283.18619 wanted=(116.114,229.880) actual=(0.000,229.880)",
+        "[2026.12.07-23.11.52:190][372]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=932 status=0 mask=1 x=179.82896 z=286.93466 wanted=(118.258,230.068) actual=(0.000,230.068)",
+        "[2026.12.07-23.11.52:218][373]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=933 status=0 mask=1 x=179.96298 z=290.65887 wanted=(128.296,216.876) actual=(0.000,216.876)",
+        "[2026.12.07-23.11.52:221][373]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=934 status=0 mask=1 x=179.96298 z=294.20541 wanted=(136.640,217.003) actual=(0.000,217.003)",
+        "[2026.12.07-23.11.52:245][374]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=935 status=0 mask=1 x=179.96298 z=297.75403 wanted=(146.491,200.401) actual=(0.000,200.401)",
+        "[2026.12.07-23.11.52:267][375]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=936 status=0 mask=1 x=179.96298 z=301.02695 wanted=(156.356,200.509) actual=(0.000,200.509)",
+        "[2026.12.07-23.11.52:271][375]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=937 status=0 mask=1 x=179.96298 z=304.30063 wanted=(164.525,180.161) actual=(0.000,180.161)",
+        "[2026.12.07-23.11.52:445][381]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=947 status=0 mask=1 x=200.36256 z=324.54361 wanted=(136.328,26.845) actual=(0.000,26.845)",
+        "[2026.12.07-23.11.52:474][382]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=949 status=0 mask=1 x=204.50151 z=325.67078 wanted=(123.307,5.162) actual=(0.000,5.162)",
+        "[2026.12.07-23.11.52:499][383]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=950 status=0 mask=1 x=206.28624 z=325.81253 wanted=(124.782,4.857) actual=(0.000,4.857)",
+        "[2026.12.07-23.11.52:528][384]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=951 status=0 mask=1 x=207.22919 z=325.87219 wanted=(141.257,5.267) actual=(0.000,5.267)",
+        "[2026.12.07-23.11.52:532][384]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=952 status=0 mask=1 x=207.39047 z=325.89441 wanted=(157.071,5.740) actual=(0.000,5.740)",
+        "[2026.12.07-23.11.52:558][385]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=954 status=0 mask=1 x=207.89027 z=325.92639 wanted=(216.166,7.761) actual=(0.000,7.761)"
+      ],
+      "refusal": [],
+      "successorAP": [],
+      "captures": [
+        {
+          "receipt": "[2026.12.07-23.11.52:164][371]LogTemp: Display: GP040_CATCH_CAPTURE role=3 pawn=BP_SirrohCharacter_C_3 sequence=2 tick=924 clip=0.900000 result=1 draw=7368 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP66-HANG-UP-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_3-2-2-924.png",
+          "sha256": "5bcecd58b274ca92101c44456b1dd1dbe271fdbe7f8cbf6ac663a8dc3b365c4d",
+          "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP66-HANG-UP-R01\\host-climb.png"
+        }
+      ]
+    },
+    "client": {
+      "sha256": "bb805b76170845ff4f41fdc5b64ac5ebd0d474824ffcfdc3b215fa91b941a66e",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motor": [],
+      "contact": [
+        "[2026.12.07-23.11.48:500][777]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=715 status=0 mask=1 x=180.00006 z=115.99318 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.11.48:504][777]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=716 status=0 mask=1 x=180.00006 z=116.33379 wanted=(44.294,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.11.48:630][781]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=715 status=0 mask=1 x=180.00006 z=115.99318 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.11.48:633][781]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=716 status=0 mask=1 x=180.00006 z=116.33379 wanted=(44.294,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.11.52:120][888]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=931 status=0 mask=1 x=178.48389 z=283.18619 wanted=(116.114,229.880) actual=(0.000,229.880)",
+        "[2026.12.07-23.11.52:147][889]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=932 status=0 mask=1 x=179.82896 z=286.93466 wanted=(118.258,230.068) actual=(0.000,230.068)",
+        "[2026.12.07-23.11.52:152][889]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=933 status=0 mask=1 x=179.96298 z=290.65887 wanted=(128.296,216.876) actual=(0.000,216.876)",
+        "[2026.12.07-23.11.52:177][890]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=934 status=0 mask=1 x=179.96298 z=294.20541 wanted=(136.640,217.003) actual=(0.000,217.003)",
+        "[2026.12.07-23.11.52:182][890]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=935 status=0 mask=1 x=179.96298 z=297.75403 wanted=(146.491,200.401) actual=(0.000,200.401)",
+        "[2026.12.07-23.11.52:207][891]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=936 status=0 mask=1 x=179.96298 z=301.02695 wanted=(156.356,200.509) actual=(0.000,200.509)",
+        "[2026.12.07-23.11.52:211][891]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=937 status=0 mask=1 x=179.96298 z=304.30063 wanted=(164.525,180.161) actual=(0.000,180.161)",
+        "[2026.12.07-23.11.52:234][892]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=932 status=0 mask=1 x=179.82896 z=286.93466 wanted=(118.258,230.068) actual=(0.000,230.068)",
+        "[2026.12.07-23.11.52:237][892]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=933 status=0 mask=1 x=179.96298 z=290.65887 wanted=(128.296,216.876) actual=(0.000,216.876)",
+        "[2026.12.07-23.11.52:240][892]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=934 status=0 mask=1 x=179.96298 z=294.20541 wanted=(136.640,217.003) actual=(0.000,217.003)",
+        "[2026.12.07-23.11.52:243][892]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=935 status=0 mask=1 x=179.96298 z=297.75403 wanted=(146.491,200.401) actual=(0.000,200.401)",
+        "[2026.12.07-23.11.52:246][892]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=936 status=0 mask=1 x=179.96298 z=301.02695 wanted=(156.356,200.509) actual=(0.000,200.509)",
+        "[2026.12.07-23.11.52:249][892]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=937 status=0 mask=1 x=179.96298 z=304.30063 wanted=(164.525,180.161) actual=(0.000,180.161)",
+        "[2026.12.07-23.11.52:396][897]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=947 status=0 mask=1 x=200.36256 z=324.54361 wanted=(136.328,26.845) actual=(0.000,26.845)",
+        "[2026.12.07-23.11.52:427][898]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=949 status=0 mask=1 x=204.50151 z=325.67078 wanted=(123.307,5.162) actual=(0.000,5.162)",
+        "[2026.12.07-23.11.52:434][898]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=950 status=0 mask=1 x=206.28624 z=325.81253 wanted=(124.782,4.857) actual=(0.000,4.857)",
+        "[2026.12.07-23.11.52:456][899]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=951 status=0 mask=1 x=207.22919 z=325.87219 wanted=(141.257,5.267) actual=(0.000,5.267)",
+        "[2026.12.07-23.11.52:460][899]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=952 status=0 mask=1 x=207.39047 z=325.89441 wanted=(157.071,5.740) actual=(0.000,5.740)",
+        "[2026.12.07-23.11.52:509][901]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=949 status=0 mask=1 x=204.50151 z=325.67078 wanted=(123.307,5.162) actual=(0.000,5.162)",
+        "[2026.12.07-23.11.52:513][901]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=950 status=0 mask=1 x=206.28624 z=325.81253 wanted=(124.782,4.857) actual=(0.000,4.857)",
+        "[2026.12.07-23.11.52:516][901]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=951 status=0 mask=1 x=207.22919 z=325.87219 wanted=(141.257,5.267) actual=(0.000,5.267)",
+        "[2026.12.07-23.11.52:518][901]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=952 status=0 mask=1 x=207.39047 z=325.89441 wanted=(157.071,5.740) actual=(0.000,5.740)",
+        "[2026.12.07-23.11.52:525][901]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=954 status=0 mask=1 x=207.89027 z=325.92639 wanted=(216.166,7.761) actual=(0.000,7.761)"
+      ],
+      "refusal": [],
+      "successorAP": [
+        "[2026.12.07-23.11.51:124][856]LogGP020C: Display: GP040_AST_AP_START player=257 frame=870 sequence=2 authority_seed=0 resim=0 clip=0.000000 section=1",
+        "[2026.12.07-23.11.51:199][858]LogGP020C: Display: GP040_AST_AP_START player=257 frame=870 sequence=2 authority_seed=0 resim=1 clip=0.000000 section=1"
+      ],
+      "captures": [
+        {
+          "receipt": "[2026.12.07-23.11.52:072][886]LogTemp: Display: GP040_CATCH_CAPTURE role=2 pawn=BP_SirrohCharacter_C_2 sequence=2 tick=924 clip=0.900000 result=1 draw=884 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP66-HANG-UP-R01/GP-010-B/roles/client/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_2-2-2-924.png",
+          "sha256": "53f056b5d16fa36783c7554c93da9e127c58bda29658acd9b0f3771cd35c71ba",
+          "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP66-HANG-UP-R01\\client-climb.png"
+        }
+      ]
+    }
+  },
+  "actual": {
+    "groundMeasure": [
+      "GP040_GROUND_MEASURE player=257 tick=684 status=0 height=210.007 depth=120.000 front=(210.000,240.000) back=(330.000,240.000) edges=75"
+    ],
+    "groundSelection": [
+      "GP040_GROUND_SELECT player=257 status=0 type=1 style=0 in=4 out=3 state=0 vault=0.000 speed=0.000 pose_start=0.233333 ms=1.941"
+    ],
+    "groundIngress": [
+      "GP040_GROUND_INGRESS player=257 sequence=1 tick=684 start=714 type=1 pose_start=0.233333"
+    ],
+    "hangBpc": [
+      "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---"
+    ],
+    "hangRequest": [
+      "GP040_HANG_REQUEST player=257 tick=840 previous=1 x=157.620 z=162.019"
+    ],
+    "hangSelection": [
+      "GP040_HANG_SELECT player=257 tick=840 status=0 type=25 height=163.981 depth=120.000 landing=(270.730,326.020) pose=0.000000"
+    ],
+    "hangOffer": [
+      "GP040_HANG_INGRESS player=257 sequence=2 previous=1 tick=840 start=870 type=25"
+    ],
+    "hangStart": "GP040_HANG_START player=257 sequence=2 tick=870 previous=1",
+    "hangComplete": [
+      "GP040_HANG_COMPLETE player=257 sequence=2 tick=1064 x=262.837 z=325.993 support=76"
+    ],
+    "upAPStart": [
+      "GP040_AST_AP_START player=257 frame=714 sequence=1 authority_seed=0 resim=0 clip=0.233333 section=1",
+      "GP040_AST_AP_START player=257 frame=870 sequence=2 authority_seed=0 resim=0 clip=0.000000 section=1",
+      "GP040_AST_AP_START player=257 frame=870 sequence=2 authority_seed=0 resim=1 clip=0.000000 section=1"
+    ],
+    "upVisual": {
+      "host": [
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=870 sequence=2 instance=3 clip=0.000000 phase=0 observed=0.000000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=893 sequence=2 instance=3 clip=0.383333 phase=1 observed=0.383333 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=924 sequence=2 instance=3 clip=0.900000 phase=1 observed=0.900000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=955 sequence=2 instance=3 clip=1.416667 phase=1 observed=1.416667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=960 sequence=2 instance=3 clip=1.500000 phase=2 observed=1.500000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=990 sequence=2 instance=3 clip=2.000000 phase=2 observed=2.000000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1021 sequence=2 instance=3 clip=2.516667 phase=2 observed=2.516667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1051 sequence=2 instance=3 clip=3.016667 phase=2 observed=3.016667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_3 role=3 tick=1063 sequence=2 instance=3 clip=3.200000 phase=3 observed=3.200000 weight=1.000"
+      ],
+      "client": [
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=870 sequence=2 instance=1 clip=0.000000 phase=0 observed=0.000000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=894 sequence=2 instance=1 clip=0.400000 phase=1 observed=0.400000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=924 sequence=2 instance=1 clip=0.900000 phase=1 observed=0.900000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=955 sequence=2 instance=1 clip=1.416667 phase=1 observed=1.416667 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=959 sequence=2 instance=1 clip=1.483333 phase=2 observed=1.483333 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=989 sequence=2 instance=1 clip=1.983333 phase=2 observed=1.983333 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1020 sequence=2 instance=1 clip=2.500000 phase=2 observed=2.500000 weight=1.000",
+        "GP040_CATCH_VISUAL pawn=BP_SirrohCharacter_C_2 role=2 tick=1051 sequence=2 instance=1 clip=3.016667 phase=2 observed=3.016667 weight=1.000"
+      ]
+    },
+    "motorFinal": [
+      {
+        "seq": 1247,
+        "epoch": 2,
+        "ready": 0,
+        "role": "host",
+        "pos": {
+          "x": -85,
+          "y": 0,
+          "z": 115.9931869506836
+        },
+        "vel": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "half": 86,
+        "grounded": true,
+        "active": true,
+        "sequence": 1078,
+        "roots": [
+          {
+            "player_id": 256,
+            "role": 3,
+            "x": -85,
+            "y": 0,
+            "z": 115.9931869506836,
+            "vx": 0,
+            "vz": 0,
+            "observed_rep_sequence": 1078,
+            "local_world_s": 94.33691941102734,
+            "server_clock_s": 94.33691941102734,
+            "playerstate_ping_ms": 0,
+            "mover_cached_sync": {
+              "x": -85,
+              "y": 0,
+              "z": 115.9931869506836,
+              "seed_epoch": 1,
+              "seed_world_frame": 1080,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            },
+            "mover_last_tick_frame": 5660,
+            "updated_x": -85,
+            "updated_y": 0,
+            "updated_z": 115.9931869506836,
+            "visual_x": -85,
+            "visual_y": 0,
+            "visual_z": 27.993186950683594,
+            "np_view_frame": 5660,
+            "np_view_time_ms": 90544,
+            "np_pending_sync": {
+              "x": -85,
+              "y": 0,
+              "z": 115.9931869506836,
+              "seed_epoch": 1,
+              "seed_world_frame": 1080,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            },
+            "np_presentation_sync": {
+              "x": -85,
+              "y": 0,
+              "z": 115.9931869506836,
+              "seed_epoch": 1,
+              "seed_world_frame": 1080,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            }
+          },
+          {
+            "player_id": 257,
+            "role": 3,
+            "x": 262.8370056152344,
+            "y": 0,
+            "z": 325.9932556152344,
+            "vx": 0,
+            "vz": 0,
+            "observed_rep_sequence": 1078,
+            "local_world_s": 94.33691941102734,
+            "server_clock_s": 94.33691941102734,
+            "playerstate_ping_ms": 63.07143020629883,
+            "mover_cached_sync": {
+              "x": 262.8370056152344,
+              "y": 0,
+              "z": 325.9932556152344,
+              "seed_epoch": 1,
+              "seed_world_frame": 1080,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            },
+            "mover_last_tick_frame": 5660,
+            "updated_x": 262.8370056152344,
+            "updated_y": 0,
+            "updated_z": 325.9932556152344,
+            "visual_x": 262.8370056152344,
+            "visual_y": 0,
+            "visual_z": 237.99325561523438,
+            "np_view_frame": 5660,
+            "np_view_time_ms": 90544,
+            "np_pending_sync": {
+              "x": 262.8370056152344,
+              "y": 0,
+              "z": 325.9932556152344,
+              "seed_epoch": 1,
+              "seed_world_frame": 1080,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            },
+            "np_presentation_sync": {
+              "x": 262.8370056152344,
+              "y": 0,
+              "z": 325.9932556152344,
+              "seed_epoch": 1,
+              "seed_world_frame": 1080,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            }
+          }
+        ]
+      },
+      {
+        "seq": 293,
+        "epoch": 2,
+        "ready": 0,
+        "role": "client",
+        "pos": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344
+        },
+        "vel": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "half": 86,
+        "grounded": true,
+        "active": true,
+        "sequence": 1070,
+        "roots": [
+          {
+            "player_id": 256,
+            "role": 1,
+            "x": -85,
+            "y": 0,
+            "z": 115.99000000000001,
+            "vx": 0,
+            "vz": 0,
+            "observed_rep_sequence": 1070,
+            "local_world_s": 23.620209999382496,
+            "server_clock_s": 94.33825809508562,
+            "playerstate_ping_ms": 0,
+            "mover_cached_sync": {
+              "x": -85,
+              "y": 0,
+              "z": 115.99000000000001,
+              "seed_epoch": 1,
+              "seed_world_frame": 1061,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            },
+            "mover_last_tick_frame": 5633,
+            "updated_x": -85,
+            "updated_y": 0,
+            "updated_z": 115.99000000000001,
+            "visual_x": -85,
+            "visual_y": 0,
+            "visual_z": 27.99000000000001,
+            "np_view_frame": 5634,
+            "np_view_time_ms": 90143,
+            "np_pending_sync": {
+              "x": -85,
+              "y": 0,
+              "z": 115.99000000000001,
+              "seed_epoch": 1,
+              "seed_world_frame": 1061,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            },
+            "np_presentation_sync": {
+              "x": -85,
+              "y": 0,
+              "z": 115.99000000000001,
+              "seed_epoch": 1,
+              "seed_world_frame": 1061,
+              "seed_own_id": 1,
+              "seed_body_count": 0
+            }
+          },
+          {
+            "player_id": 257,
+            "role": 2,
+            "x": 262.8370056152344,
+            "y": 0,
+            "z": 325.9932556152344,
+            "vx": 0,
+            "vz": 0,
+            "observed_rep_sequence": 1070,
+            "local_world_s": 23.620209999382496,
+            "server_clock_s": 94.33825809508562,
+            "playerstate_ping_ms": 57.89285659790039,
+            "mover_cached_sync": {
+              "x": 262.8370056152344,
+              "y": 0,
+              "z": 325.9932556152344,
+              "seed_epoch": 1,
+              "seed_world_frame": 1084,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            },
+            "mover_last_tick_frame": 5664,
+            "updated_x": 262.8370056152344,
+            "updated_y": 0,
+            "updated_z": 325.9932556152344,
+            "visual_x": 262.8370056152344,
+            "visual_y": 0,
+            "visual_z": 237.99325561523438,
+            "np_view_frame": 5664,
+            "np_view_time_ms": 90608,
+            "np_pending_sync": {
+              "x": 262.8370056152344,
+              "y": 0,
+              "z": 325.9932556152344,
+              "seed_epoch": 1,
+              "seed_world_frame": 1084,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            },
+            "np_presentation_sync": {
+              "x": 262.8370056152344,
+              "y": 0,
+              "z": 325.9932556152344,
+              "seed_epoch": 1,
+              "seed_world_frame": 1084,
+              "seed_own_id": 2,
+              "seed_body_count": 0
+            }
+          }
+        ]
+      },
+      {
+        "player_id": 257,
+        "role": 3,
+        "x": 262.8370056152344,
+        "y": 0,
+        "z": 325.9932556152344,
+        "vx": 0,
+        "vz": 0,
+        "observed_rep_sequence": 1078,
+        "local_world_s": 94.33691941102734,
+        "server_clock_s": 94.33691941102734,
+        "playerstate_ping_ms": 63.07143020629883,
+        "mover_cached_sync": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344,
+          "seed_epoch": 1,
+          "seed_world_frame": 1080,
+          "seed_own_id": 2,
+          "seed_body_count": 0
+        },
+        "mover_last_tick_frame": 5660,
+        "updated_x": 262.8370056152344,
+        "updated_y": 0,
+        "updated_z": 325.9932556152344,
+        "visual_x": 262.8370056152344,
+        "visual_y": 0,
+        "visual_z": 237.99325561523438,
+        "np_view_frame": 5660,
+        "np_view_time_ms": 90544,
+        "np_pending_sync": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344,
+          "seed_epoch": 1,
+          "seed_world_frame": 1080,
+          "seed_own_id": 2,
+          "seed_body_count": 0
+        },
+        "np_presentation_sync": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344,
+          "seed_epoch": 1,
+          "seed_world_frame": 1080,
+          "seed_own_id": 2,
+          "seed_body_count": 0
+        }
+      },
+      {
+        "player_id": 257,
+        "role": 2,
+        "x": 262.8370056152344,
+        "y": 0,
+        "z": 325.9932556152344,
+        "vx": 0,
+        "vz": 0,
+        "observed_rep_sequence": 1070,
+        "local_world_s": 23.620209999382496,
+        "server_clock_s": 94.33825809508562,
+        "playerstate_ping_ms": 57.89285659790039,
+        "mover_cached_sync": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344,
+          "seed_epoch": 1,
+          "seed_world_frame": 1084,
+          "seed_own_id": 2,
+          "seed_body_count": 0
+        },
+        "mover_last_tick_frame": 5664,
+        "updated_x": 262.8370056152344,
+        "updated_y": 0,
+        "updated_z": 325.9932556152344,
+        "visual_x": 262.8370056152344,
+        "visual_y": 0,
+        "visual_z": 237.99325561523438,
+        "np_view_frame": 5664,
+        "np_view_time_ms": 90608,
+        "np_pending_sync": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344,
+          "seed_epoch": 1,
+          "seed_world_frame": 1084,
+          "seed_own_id": 2,
+          "seed_body_count": 0
+        },
+        "np_presentation_sync": {
+          "x": 262.8370056152344,
+          "y": 0,
+          "z": 325.9932556152344,
+          "seed_epoch": 1,
+          "seed_world_frame": 1084,
+          "seed_own_id": 2,
+          "seed_body_count": 0
+        }
+      }
+    ]
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true
+}
