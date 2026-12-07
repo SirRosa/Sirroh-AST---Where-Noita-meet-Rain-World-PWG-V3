@@ -1,6 +1,6 @@
 # GP-040 — stan Dyrygenta, 2026-12-07
 
-**DEC-040-001 — START / 25% szacunkowo / 0 z 9 bramek odebranych / PLANS_READY, GAMEPLAY_NOT_RUN.**
+**DEC-040-003 — WIP po Astrze / ok. 28% szacunkowo / 0 z 9 bramek odebranych / HEADER_COMPILE_PASS, FULL_BUILD_NOT_RUN, GAMEPLAY_NOT_RUN.**
 
 Baza main: a471541eb978a2b66c89afc146e53b7a19e8bd29; GP-030 zamknięty na 6aa159b0e6e3a15441d4dc5d75a5357eef518f9e; GP-020 zamknięty. Aktualny plan: [plan rew. 2](Docs/Stages/GP-040/Astra-Reports/2026-12-07/GP-040-DetailedPlan.md), [kontrakty](Docs/Stages/GP-040/Astra-Reports/2026-12-07/Integration-Contracts.md), [odbiór](Docs/Stages/GP-040/Astra-Reports/2026-12-07/Acceptance.md), [handoff](Docs/Stages/GP-040/Astra-Reports/2026-12-07/HANDOFF.md). Zasady AGENTS.md, CONDUCTORS.md §7, ASTRA A-001–009, A-012, R40-01–07 wiążące.
 
@@ -21,3 +21,7 @@ Baza main: a471541eb978a2b66c89afc146e53b7a19e8bd29; GP-030 zamknięty na 6aa159
 [Gotowe prompty](Docs/Stages/GP-040/Assignments.md). Nie uruchomiono agentów. Brak aktywnego slotu GP-040; przed ciężką operacją sprawdzić rzeczywiste procesy/kolizje; po przekazaniu przez Astrę A lub Tester, nigdy obaj. Budżet max 1 Dyrygent + 4 wykonawców + 1 Tester, w tej fazie 3 wykonawców + Tester dopiero gdy mają niezależną pracę. Tylko D:/PWG i uzgodnione D: ścieżki, brak pełnych kopii/PDB archiwów, zachować preimage zmienianych assetów/plików, małe raporty. Nie obniżać zabezpieczeń. Po dwóch nieudanych wariantach zmienić podejście; eskalować konkretną sprzeczność z dowodem, nie ogólny FAIL.
 
 Następny krok: użytkownik przekazuje prompt Astrze; po dostawie Dyrygent sprawdza dowody i publikuje/wyznacza bazę integracji. Brak bieżącego blokera przydziału. Pozostały limit Astry podany przez użytkownika, nie zmierzony samodzielnie.
+
+## DEC-040-003 — przejęcie po wyczerpaniu limitu Astry
+
+Weryfikacja niezależna: [raport](Docs/Stages/GP-040/Astra-Reports/2026-12-07-Grip/Verification.md), [handoff](Docs/Stages/GP-040/Astra-Reports/2026-12-07-Grip/Astra-Handoff.md), [WIP ca1763c](https://github.com/SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3/commit/ca1763c80477104de4238b1d82c75fb7db8347b1). Wszystkie 13 zmienionych plików zgodne z manifestem, 357/358 wcześniejszych źródeł niezmienionych; World32.h zmieniony, 12 nagłówków dodanych. Własny compile header exit0, bez pełnego builda i runtime. Szacunkowo +3 pp za rozpoczętą integrację motoru (wcześniejsze helpery już liczone); 0/9 bramek nadal. Nie ma działającego chwytu. Handoff wystarczający do wznowienia, nie dowiedziono pełnej kompletności. Slot UE zajęty PID5812, pozostawiony przez Astrę; przed buildem zweryfikować i zwolnić bezpiecznie. Nie wydawać kolejnego limitu Astry. Następny aktywny agent GP-040-A: zweryfikowany WIP, test realnego Box2D motoru i kontynuacja W40-1/2/3 wg raportu, potem W4. Nie uruchomiono wykonawców samą publikacją. DEC-040-003 zastępuje instrukcję uruchomienia Astry z DEC-040-002. Pozostałe granice pozostają.

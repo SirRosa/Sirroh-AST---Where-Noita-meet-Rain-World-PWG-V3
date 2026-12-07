@@ -1,0 +1,67 @@
+[
+  {
+    "path": "Private/Physics2D/GP020D32/World32.h",
+    "before": "d1bdce9372733f7e8cb94037ed64f90871f06d097d101e11556e639506ea7a5c",
+    "after": "f2fc604a63e2fa910d225ec324a14c682f6ff8fe1014522544b515ce6f625224"
+  },
+  {
+    "path": "Public/Traversal/ActionRuntime.h",
+    "before": null,
+    "after": "1445e659819cc8b4c97a705eda2167ddaf2b044a17141ff1438f22f85da1fc9f"
+  },
+  {
+    "path": "Public/Traversal/CapsuleClearance.h",
+    "before": null,
+    "after": "9a1d649f44fdc3f525d6ded7af7c1cfc12796dd4f5c3cbb173781449a00a4318"
+  },
+  {
+    "path": "Public/Traversal/FeatureProvider.h",
+    "before": null,
+    "after": "48e39a9d1848d35aba87680ca2efa829b83e805de8ad993e7b83eead743c2ae6"
+  },
+  {
+    "path": "Public/Traversal/FieldTraversalView.h",
+    "before": null,
+    "after": "21a4a6eab4ba9beeb549790c791deb78a07cac9bfa0f6a6a02d20202643ae76e"
+  },
+  {
+    "path": "Public/Traversal/HistoricalWarp.h",
+    "before": null,
+    "after": "398264867ad343df991287ee2ca9d47ff08ac68aab92cbe1a539bcf2e9864946"
+  },
+  {
+    "path": "Public/Traversal/MontageTimeline.h",
+    "before": null,
+    "after": "7f427485996b92ce535664fffb341d8142339e1c9fc10c6038ef15e9e82ee631"
+  },
+  {
+    "path": "Public/Traversal/NativeActionAdapter.h",
+    "before": null,
+    "after": "7dec2bd3091e73ef870a2b29b7d67446b3d4fcaa035c3206c0adef72c46c24e6"
+  },
+  {
+    "path": "Public/Traversal/NativeMontagePresentation.h",
+    "before": null,
+    "after": "4e5293d848c419a96b05e63715dfff831d6671819da21eda4f61e30448952145"
+  },
+  {
+    "path": "Public/Traversal/NativeRootMotion.h",
+    "before": null,
+    "after": "8248e26551947ea2e0eb41eee587bed190a716c20e730370c72f543dff78318b"
+  },
+  {
+    "path": "Public/Traversal/NativeWarpTargets.h",
+    "before": null,
+    "after": "1672551a098334358d948939dec894bb121be813b7fe91484f4661b4a983c7d7"
+  },
+  {
+    "path": "Public/Traversal/TargetTicket.h",
+    "before": null,
+    "after": "95b1a8f6ccb25f31f141d0797deb1527c8cdf92799e70ebb878d992805d29f98"
+  },
+  {
+    "path": "Public/Traversal/TraversalDrive.h",
+    "before": null,
+    "after": "7da2e119d113d959d484333001de1b493246d46836b64cc3a4dfb763a5e34437"
+  }
+]
