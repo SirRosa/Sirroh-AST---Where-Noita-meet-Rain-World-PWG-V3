@@ -8,6 +8,7 @@
 #include "J3PreparedField32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
+#include "J3RecoveredInitial32.h"
 #include "F6MetricsUE.h"
 #include "J3RepairPacking32.h"
 #include "J2ViewportUE.h"
@@ -22,6 +23,7 @@ class FReplica final {
     const C::TransferId Channel;
     const F::j3wire::Identity Identity;
     const C::FixedProfile Contract;
+    const std::optional<C::RecoveredInitialPin> Recovered;
     C::FieldAssembler Assembly;
     std::unique_ptr<C::PreparedFieldReceiver> PreparedField;
     uint64_t PreparedPairFrame=0;
@@ -53,13 +55,17 @@ public:
     FReplica(AActor& Owner,C::TransferId ChannelId,F::j3wire::Identity Id,
              uint16_t Bottom,uint16_t Thickness,uint16_t Half,bool FaultInitial=false,bool FaultDelta=false,
              std::shared_ptr<const C::AttachedAdmission> Attached={},d32::wire::Profile Selected=d32::wire::Profile::Legacy,
-             d32::wire::Profile Peer=d32::wire::Profile::Legacy):
-        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
-        Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
+             d32::wire::Profile Peer=d32::wire::Profile::Legacy,
+             std::optional<C::RecoveredInitialPin> RecoveredPin={}):
+        Channel(ChannelId),Identity(std::move(Id)),Contract(ChannelId,std::move(Attached),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),Recovered(std::move(RecoveredPin)),Assembly(ChannelId,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+        Cutover(ChannelId,Contract.attached(),Selected,Peer,Identity.active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled),
+        ScaledProgress(Recovered?pwg::j3pace::ProgressWindow::Start::RecoveredTX2:pwg::j3pace::ProgressWindow::Start::Fresh),bFaultInitial(FaultInitial),bFaultDelta(FaultDelta){
         if(!IsInGameThread()||Owner.GetNetMode()!=NM_Client||!Identity.valid()||
            !Channel.world||!Channel.fieldEpoch||!Channel.domainEpoch||!Channel.player||!Channel.pawnGeneration||
            Channel.world!=Identity.config.world||Channel.fieldEpoch!=Identity.fieldEpoch||Channel.domainEpoch!=Identity.domainEpoch)
             throw std::invalid_argument("J3 replica channel");
+        if(Recovered&&(!Recovered->valid()||Identity.active.isLegacy()||Contract.attached()||Selected!=d32::wire::Profile::Legacy))
+            throw std::invalid_argument("J3 recovered initial scope");
         if(!Owner.GetRootComponent()){
             auto* Root=NewObject<USceneComponent>(&Owner,NAME_None,RF_Transient);
             if(!Root)throw std::runtime_error("J3 replica scene root");
@@ -155,7 +161,7 @@ public:
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy()||PreparedField)return false;
         auto p=Contract.decode(Bytes,Roster);
-        if(!p)return false;
+        if(!p||(Recovered&&(!Recovered->authority(*p)||(!Domain->committedBound()&&p->geometry.transaction!=2))))return false;
         if(Contract.attached()&&Bound()&&!Domain->matchesCommittedAuthority(*p,Roster))return false;
         // A retired revision cannot update the actual AP watermark, even
         // while the fresh field is already displayed and NP has not aligned.
@@ -182,6 +188,7 @@ public:
     C::PartStatus Part(const C::PartHeader& Header,std::span<const uint8_t> Bytes,std::span<const uint8_t> Receipt,const C::Roster& Roster){
         using S=C::PartStatus;
         if(!IsInGameThread()||!Healthy()||PreparedField||!C::sameChannel(Channel,Header.id)||!C::partValid(Header,Bytes.size(),TransportProfile()))return S::Rejected;
+        if(Recovered&&!Domain->committedBound()&&Header.id.transaction!=2)return S::Rejected;
         using Admit=C::TransferRecovery::Admit;
         const auto admission=Recovery.classify(Header.id.serial);
         if(admission==Admit::Stale)return S::Stale;
@@ -251,9 +258,14 @@ public:
         const auto local=Domain->committedRoot();const bool full=bSnapshot;
         auto mailbox=std::make_shared<Mailbox>();
         auto dispatch=PWGv3J1UE::CreateDispatcher();
-        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full]()mutable{
+        const auto pin=local?std::optional<C::RecoveredInitialPin>{}:Recovered;
+        auto invoke=[mailbox,data=std::move(*payload),id=Identity,local,full,pin]()mutable{
             const auto start=Clock::now();
-            try{mailbox->result=Codec::decode(data,id,local,full);}
+            try{
+                mailbox->result=Codec::decode(data,id,local,full);
+                if(pin&&(!mailbox->result.value||!pin->matches(mailbox->result.value->bound(),full)))
+                    mailbox->result={F::j3wire::Status::Invalid,{}};
+            }
             catch(...){mailbox->result={F::j3wire::Status::Invalid,{}};}
             mailbox->elapsedMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
             mailbox->done.store(true,std::memory_order_release);
@@ -270,7 +282,7 @@ public:
            uint64_t(K.recipient)!=Channel.player||uint64_t(K.generation)!=Channel.pawnGeneration)return false;
         const auto Prior=Domain->committedBound();
         const uint64_t PriorTx=Prior?Prior->id.content.nextTx:0;
-        if(PriorTx==UINT64_MAX||uint64_t(K.tx)!=PriorTx+1)return false;
+        if(PriorTx==UINT64_MAX||uint64_t(K.tx)!=(PriorTx?PriorTx+1:(Recovered?2:1)))return false;
         using Admit=C::TransferRecovery::Admit;
         const auto A=Recovery.classify(uint64_t(K.serial));
         if(A==Admit::Stale||A==Admit::Rejected)return false;

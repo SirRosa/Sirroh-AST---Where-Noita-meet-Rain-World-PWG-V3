@@ -79,12 +79,15 @@ public:
     static constexpr int InstallSeconds=30;
     static constexpr int HardSeconds=transport::lifetimeSeconds(transport::Profile::Scaled);
 private:
+    const int64_t initialTx_;
     std::optional<Key> key_;
     int32_t total_=0,end_=0;
     Clock::time_point start_{},last_{};
     bool finished_=false;
     bool complete()const noexcept{return key_&&end_==total_&&key_->index+1==key_->count;}
 public:
+    enum class Start {Fresh=1,RecoveredTX2=2};
+    explicit ProgressWindow(Start start=Start::Fresh) noexcept:initialTx_(static_cast<int64_t>(start)){}
     bool pending()const noexcept{return key_&&!finished_;}
     uint64_t transaction()const noexcept{return key_?uint64_t(key_->tx):0;}
     bool allows(uint64_t tx,Clock::time_point now=Clock::now())const noexcept{
@@ -101,7 +104,7 @@ public:
            k.count!=(size_t(k.total)+transport::Part-1)/transport::Part)return false;
         if(key_&&(k.world!=key_->world||k.epoch!=key_->epoch||k.recipient!=key_->recipient||k.generation!=key_->generation))return false;
         if(!key_||k.tx!=key_->tx){
-            if(!newSerial||k.index||offset||(!key_?(k.tx!=1||k.serial!=1):
+            if(!newSerial||k.index||offset||(!key_?(k.tx!=initialTx_||k.serial!=1):
                 (!previousInstalled||k.tx<=key_->tx||k.tx-key_->tx!=1||k.serial<=key_->serial||k.serial-key_->serial!=1)))return false;
             start_=now;finished_=false;
         }else{

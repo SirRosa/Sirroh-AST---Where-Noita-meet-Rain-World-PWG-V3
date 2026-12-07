@@ -4054,9 +4054,21 @@ struct FPWGv3J3Client {
         }else if(APWGv3DynamicPlayground::J3AttachedRequested()||Selected!=d32::wire::Profile::Legacy||Attached)
             throw std::invalid_argument("J3H profile not independently agreed");
         F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active};
+        std::optional<C::RecoveredInitialPin> RecoveredPin;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"))){
+            FString Role,Value;
+            if(PreparedContract||Offer||Attached||!*Side||!PWGv3Visual::ShowcaseScope()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("client")||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value,false))
+                throw std::invalid_argument("J3 recovered startup scope");
+            const auto Spec=F::a2::f5::FColdReplaySpec::Parse(Value);
+            if(!Spec)throw std::invalid_argument("J3 recovered startup receipt");
+            RecoveredPin=C::RecoveredInitialPin{Spec->first,Spec->budget,Spec->head.root};
+        }
         Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
-            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer);
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin);
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
         ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled);
