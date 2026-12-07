@@ -36,6 +36,10 @@ AST_PWGV3_API EAstAirCapture ReadAstAirCandidates(UAnimInstance*,UChooserTable*,
 struct FNativeAstGroundChooserInput {
     double WallHeight=0,WallDepth=0,VaultHeight=0,CharacterMovementSpeed=0;
     uint8 CurrentState=0,CurrentClimbStyle=0,NextClimbStyle=0,LedgeType=0;
+    // Original Select Hang Parkour Type uses an authored enum literal,
+    // not the current locomotion state getter. CurrentState must remain
+    // zero/unused in this branch; only the existing attached owner may ask.
+    bool bFromHang=false;
 };
 AST_PWGV3_API EAstAirCapture ReadAstGroundCandidates(UAnimInstance*,UChooserTable*,UClass*,
     const FNativeAstGroundChooserInput&,TArray<FNativeAstAirCandidate>&);
