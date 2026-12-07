@@ -9,6 +9,10 @@
 #include <atomic>
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "MeshDescription.h"
+#include "MeshDescriptionBuilder.h"
+#include "StaticMeshAttributes.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -33,6 +37,10 @@ struct FJ1Batch final:R::Batch {
     TArray<TStrongObjectPtr<UObject>> Objects;
     TArray<TWeakObjectPtr<UStaticMeshComponent>> Components;
     TArray<TWeakObjectPtr<UTexture2D>> Textures;
+    // Query-only projection of the SAME canonical geometry packet. No new actor,
+    // solver body, movement collision, or per-cell components.
+    TWeakObjectPtr<UStaticMeshComponent> AstQuery;
+    bool bAstQueryExpected=false;
     FRenderCommandFence Fence;
     bool bRemoved=false;
     int32 ExpectedOwners=0;
@@ -46,7 +54,12 @@ struct FJ1Batch final:R::Batch {
                 C->DestroyComponent();
             }
         }
-        bRemoved=true;
+        if(auto* C=AstQuery.Get()){
+            C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(auto* A=C->GetOwner())A->RemoveInstanceComponent(C);
+            C->DestroyComponent();
+        }
+        AstQuery.Reset();bRemoved=true;
     }
     ~FJ1Batch() override {
         // Normal retirement waits nonblocking for a fence before destruction.
@@ -71,6 +84,7 @@ class FJ1Backend final:public R::Backend {
             if(!C||!C->IsRegistered())return false;
         }
         for(const auto& Item:b.Textures)if(!Item.IsValid())return false;
+        if(b.bAstQueryExpected&&(!b.AstQuery.IsValid()||!b.AstQuery->IsRegistered()))return false;
         return true;
     }
 public:
@@ -85,6 +99,65 @@ public:
         return Live(Batch)&&Batch.Style?Batch.Style->sample(x,z):std::nullopt;
     }
 private:
+    // The authored CR_ParkourIK uses complex sphere sweeps on TraceTypeQuery1.
+    // J1 render quads have no collision: expose the exact already-admitted
+    // contour runs, extruded only in presentation Y. Preserve original rig,
+    // native physical owner and all other channels. Built once per J1 batch.
+    static bool BuildAstQuery(FJ1Batch& Batch,AActor& A,const J::ContentLease& Content){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return true;
+        if(!Content||Content->totalRuns>512||Content->geometry.size()!=Content->owners.size())return false;
+        if(!Content->totalRuns)return true;
+        const double Start=FPlatformTime::Seconds();
+        constexpr double HalfDepth=128.; // presentation-only extrusion; hand width fits within this slab
+        FMeshDescription Desc;FStaticMeshAttributes Attrs(Desc);Attrs.Register();
+        FMeshDescriptionBuilder Builder;Builder.SetMeshDescription(&Desc);Builder.SetNumUVLayers(1);
+        const auto Group=Builder.AppendPolygonGroup(TEXT("PWGAstQuery"));
+        size_t Count=0;
+        for(const auto& Packet:Content->geometry)for(const auto& Run:Packet.runs){
+            if(++Count>Content->totalRuns||Run.direction>3)return false;
+            const FVector P(Run.a.x*100.,0,Run.a.z*100.),Q(Run.b.x*100.,0,Run.b.z*100.);
+            if(P.ContainsNaN()||Q.ContainsNaN()||P.Equals(Q))return false;
+            const FVector N=FVector::CrossProduct(FVector::YAxisVector,Q-P).GetSafeNormal();
+            const auto V0=Builder.AppendVertex(P-FVector(0,HalfDepth,0));
+            const auto V1=Builder.AppendVertex(P+FVector(0,HalfDepth,0));
+            const auto V2=Builder.AppendVertex(Q+FVector(0,HalfDepth,0));
+            const auto V3=Builder.AppendVertex(Q-FVector(0,HalfDepth,0));
+            auto Inst=[&](FVertexID V,FVector2D UV){
+                const auto I=Builder.AppendInstance(V);Builder.SetInstanceUV(I,UV);
+                Builder.SetInstanceTangentSpace(I,N,FVector::YAxisVector,1.);
+                Builder.SetInstanceColor(I,FVector4f(1,1,1,1));return I;
+            };
+            // UE triangle convention; two-sided complex query covers both approach directions.
+            Builder.AppendTriangle(Inst(V0,{0,0}),Inst(V1,{1,0}),Inst(V2,{1,1}),Group);
+            Builder.AppendTriangle(Inst(V0,{0,0}),Inst(V2,{1,1}),Inst(V3,{0,1}),Group);
+        }
+        if(Count!=Content->totalRuns)return false;
+        auto* Mesh=NewObject<UStaticMesh>(GetTransientPackage(),NAME_None,RF_Transient);
+        if(!Mesh)return false;
+        Batch.Hold(Mesh);Mesh->bAllowCPUAccess=true;
+        Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr,TEXT("PWGAstQuery")));
+        UStaticMesh::FBuildMeshDescriptionsParams Params;Params.bMarkPackageDirty=false;
+        Params.bBuildSimpleCollision=false;Params.bFastBuild=true;Params.bAllowCpuAccess=true;
+        TArray<const FMeshDescription*> Descriptions;Descriptions.Add(&Desc);
+        if(!Mesh->BuildFromMeshDescriptions(Descriptions,Params)||!Mesh->GetBodySetup())return false;
+        auto* Body=Mesh->GetBodySetup();Body->CollisionTraceFlag=CTF_UseComplexAsSimple;
+        Body->bDoubleSidedGeometry=true;Body->CreatePhysicsMeshes();
+        auto* C=NewObject<UStaticMeshComponent>(&A,NAME_None,RF_Transient);
+        if(!C)return false;
+        Batch.Hold(C);Batch.AstQuery=C;Batch.bAstQueryExpected=true;A.AddInstanceComponent(C);
+        C->SetupAttachment(A.GetRootComponent());C->SetMobility(EComponentMobility::Movable);
+        C->SetStaticMesh(Mesh);C->SetIsReplicated(false);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionObjectType(ECC_WorldStatic);
+        const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
+        if(Channel==ECC_MAX||Channel==ECC_Pawn)return false;
+        C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(Channel,ECR_Block);
+        C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);C->SetCastShadow(false);
+        C->SetHiddenInGame(true);C->SetVisibility(false);C->RegisterComponent();
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_BUILD tx=%llu runs=%llu channel=%d ms=%.3f registered=%d"),
+            (unsigned long long)Content->id.nextTx,(unsigned long long)Count,int32(Channel),
+            (FPlatformTime::Seconds()-Start)*1000.,int32(C->IsRegistered()));
+        return C->IsRegistered();
+    }
     Code upload(FJ1Batch& batch,const J::ContentLease& content){
         if(!IsInGameThread()||!content||!content->unboundPreview||!Owner.IsValid()||!Plane.Get()||!Material.Get())
             return Code::Invalid;
@@ -162,6 +235,7 @@ private:
             C->SetMaterial(0,MID);C->RegisterComponent();
             if(!C->IsRegistered())return reject(Code::Invalid);
         }
+        if(!BuildAstQuery(batch,*A,content))return reject(Code::Invalid);
         // Render-thread fence for submitted resource initialization, not
         // GPU scanout or proof of actual pixels. Poll on later owner ticks.
         batch.Fence.BeginFence();
@@ -219,12 +293,14 @@ public:
         if(!Live(N))return Code::Poisoned;
         if(previous&&!Live(As(*previous)))return Code::Poisoned;
         // Outside CAS, with the coordinator observer gate CLOSED.
+        if(previous)if(auto* C=As(*previous).AstQuery.Get())C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if(previous)for(const auto& Item:As(*previous).Components){
             auto* C=Item.Get();C->SetVisibility(false);C->SetHiddenInGame(true);
         }
         for(const auto& Item:N.Components){
             auto* C=Item.Get();C->SetHiddenInGame(false);C->SetVisibility(true);
         }
+        if(auto* C=N.AstQuery.Get())C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
         N.Fence.BeginFence();submittedFrame=GFrameCounter;
         return Code::Ok;
     }
@@ -237,6 +313,7 @@ public:
             const auto* C=Item.Get();
             if(!C||!C->IsVisible())return Code::Poisoned;
         }
+        if(Batch.bAstQueryExpected&&Batch.AstQuery->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly)return Code::Poisoned;
         // Still not a displayed frame. D4/J2 must establish real presentation.
         return Code::Ok;
     }
