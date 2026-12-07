@@ -22,6 +22,7 @@
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "WorldField/Persistence/F5NativeAdapterUE.h"
 #include "Physics2D/GP020Terrain/F5FreshStart32.h"
+#include "Physics2D/GP020Terrain/F5RecoveredStart32.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
@@ -134,7 +135,8 @@ struct FPWGv3DynamicWorld {
     std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
     uint64_t F5ColdHeadTick=0,F5ColdHighWater=0;
     double F5ColdDeadline=0.;
-    bool bF5ColdComplete=false;
+    bool bF5ColdComplete=false,bF5ColdResume=false,bF5ColdLive=false;
+    TArray<FVector> F5ColdSpawnPositions;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
@@ -664,7 +666,8 @@ struct FPWGv3DynamicWorld {
         // has a different lifetime than the terrain-only replay harness.
         const bool F5Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="));
         const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
-        if(ColdRequested&&!F5Requested)return false;
+        bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+        if((ColdRequested&&!F5Requested)||(bF5ColdResume&&!ColdRequested))return false;
         if(F5Requested){
             FString Root;
             auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
@@ -774,7 +777,12 @@ struct FPWGv3DynamicWorld {
            F5->Metrics().flushes||F5->Metrics().renames||B->features.empty()||
            !std::all_of(B->features.begin(),B->features.end(),[&](const auto& F){
                auto K=Joint->support(F.feature,B);return K&&*K==F.key&&Solver->bindingValid(*K);}))return false;
-        const auto High=Joint->claimRecoveredRemovalHighWater();
+        std::optional<uint64_t> High;
+        if(bF5ColdResume){
+            if(J3RemovalGate||bAttached)return false;
+            J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+            High=J3RemovalGate->requestHighWater();
+        }else High=Joint->claimRecoveredRemovalHighWater();
         if(!High||*High!=F5ColdHighWater||Joint->claimRecoveredRemovalHighWater())return false;
         const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
         UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMPLETE tx=%llu tick=%llu archived_native=%lld high=%llu record=%s root=%s ledger7=%llu ledger42=%llu runs=%llu writes=0 gameplay=0"),
@@ -1029,6 +1037,11 @@ struct FPWGv3DynamicWorld {
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
+            if(bF5ColdResume){
+                // Fresh spawn on intact terrain, not a restored player save.
+                if(std::abs(Admission.position.x)<=double(J1RemovalHalf)*10./J1Scale+V.HX+1.)return false;
+                F5ColdSpawnPositions.Add(Vector32(Admission.position));
+            }
             Pawns.Add(V);Keys.push_back(V.Key);
         }
         // Gate real native asset until approved bridge is present; never silently
@@ -1078,6 +1091,41 @@ struct FPWGv3DynamicWorld {
             if(!Vector32(Pose.p).Equals(Vector32(A.position),.1)||
                !Vector32(Pose.v).Equals(Vector32(A.velocity),.1))return false;
         }
+        return true;
+    }
+    // Real fresh fixed pair, immutable archived clock. No rebase or synthetic NP output.
+    bool F5RecoveredContext(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+        using namespace d32::terrain::f5recovered;
+        if(!bF5ColdResume||!bF5ColdComplete||bF5ColdLive||!F5Cold||!F5||!Joint||!Clock||!Session||!Solver||
+           !Clock->healthy()||!Joint->healthy()||!Joint->interactive()||Joint->busy()||F5->replaying()||
+           F5->publicationPending()||!bJ3||bAttached||!PendingRetire.empty()||Pawns.Num()!=2||
+           F5ColdSpawnPositions.Num()!=2||GS.bPersistenceEnabled||!GS.bFixtureReady||GS.ReadyEpoch<0||
+           uint64_t(GS.ReadyEpoch)+1!=Epoch||!J3Members||!J3KnownPlayers(GS)||J3Peer||F5AckTx||
+           !J3RemovalGate||J3RemovalGate->requestHighWater()!=std::optional<uint64_t>(F5ColdHighWater)||
+           Clock->tick()!=F5ColdHeadTick||Clock->origin()!=int64_t(F5Cold->first)||
+           Clock->nextNative()!=NativeFrame||decision(NativeFrame,F5Cold->first,F5ColdHeadTick,true)!=Decision::Release)return false;
+        const auto B=Joint->bundle();
+        const auto Receipt=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!B||!Receipt||*Receipt!=F5Cold->head||F5->Metrics().flushes||F5->Metrics().renames)return false;
+        const auto& Used=Clock->lastUsed();
+        if(Used.size()!=2||!std::all_of(Used.begin(),Used.end(),[](const auto& U){return U.missing&&!U.input.active&&U.input.targetX==0&&U.input.jump==0;}))return false;
+        for(int32 I=0;I<Pawns.Num();++I){
+            const auto& P=Pawns[I];FPawn32 Now;d32::PawnAdmission A;
+            if(!DescribePawn(P.PlayerState.Get(),Now,A)||Now.Pawn!=P.Pawn||
+               Now.PlayerState!=P.PlayerState||Now.Controller!=P.Controller||Now.bLocal!=P.bLocal||
+               Now.PlayerId!=P.PlayerId||Now.PawnEpoch!=P.PawnEpoch||!P.NativeIdentity||Now.NativeIdentity!=P.NativeIdentity||
+               !FMath::IsNearlyEqual(Now.HX,P.HX,.01f)||!FMath::IsNearlyEqual(Now.HZ,P.HZ,.01f)||
+               !Solver->bindingValid(P.Key)||!Vector32(A.position).Equals(F5ColdSpawnPositions[I],.1))return false;
+            const auto Pose=Solver->pose(P.Key);const auto G=Solver->ground(P.Key);
+            const auto Feature=std::find_if(B->features.begin(),B->features.end(),[&](const auto& F){return F.key==G.support;});
+            const bool Supported=Feature!=B->features.end()&&Joint->support(Feature->feature,B)==std::optional<d32::Key>(G.support)&&Solver->bindingValid(G.support);
+            if(!settledSpawn(A.position.x,A.position.z,A.velocity.x,A.velocity.z,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,
+                P.HZ,double(J1FloorBottom+J1FloorThickness)*10./J1Scale,Supported,G.nz)){
+                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_RESUME_POSE_DENIED player=%d actual=%s solver=%s support=%d nz=%.3f"),P.PlayerId,*Vector32(A.position).ToString(),*Vector32(Pose.p).ToString(),int32(Supported),G.nz);
+                return false;
+            }
+        }
+        Terrain=B->keys;
         return true;
     }
     bool AbortAttachedLogout(const TCHAR* Why){

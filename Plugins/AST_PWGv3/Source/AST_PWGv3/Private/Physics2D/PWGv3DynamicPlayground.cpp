@@ -1402,7 +1402,14 @@ bool APWGv3DynamicPlayground::Activate(){
         if(bJ1){
             if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS)){Physics.Reset();return false;}}
             if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint()){Physics.Reset();return false;}
-            if(Physics->F5Cold&&Physics->Clock)return Physics->PumpColdReplay(*GS);
+            if(Physics->F5Cold&&Physics->Clock){
+                if(!Physics->PumpColdReplay(*GS))return false;
+                if(Physics->bF5ColdResume&&First>Physics->F5Cold->first+Physics->F5ColdHeadTick){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_RESUME_DENIED reason=missed_archived_boundary actual=%d target=%lld"),First,(long long)(Physics->F5Cold->first+Physics->F5ColdHeadTick));
+                    Physics->Joint->stop();return false;
+                }
+                return true;
+            }
             if(Physics->F5&&Physics->Clock){
                 // The exact initial permit has been scheduled on the one
                 // worker. Only the reserved actual NP callback may release.
@@ -1696,10 +1703,10 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         if(J3ResetBlocked())return;
     }
 #if PWGV3_WITH_BOX2D32
-    if(!HasAuthority()||!Physics||Physics->F5Cold)return;
+    if(!HasAuthority()||!Physics||(Physics->F5Cold&&!Physics->bF5ColdResume))return;
     const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     const double Start=FPlatformTime::Seconds();bool Ok=false;
-    bool F5Release=false;
+    bool F5Release=false,F5RecoveredRelease=false;
     try{
         const bool NativeContext=NP&&GS&&GS->bFixtureReady&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
             NP->GetFixedTickState().PendingFrame==NativeFrame&&
@@ -1707,6 +1714,18 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         if(!bActive){
             if(!Physics->F5||!Physics->Clock)return;
             const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+            if(Physics->bF5ColdResume){
+                namespace Q=d32::terrain::f5recovered;
+                if(!Physics->F5Cold)return;
+                const auto D=Q::decision(NativeFrame,Physics->F5Cold->first,Physics->F5ColdHeadTick,Physics->bF5ColdComplete);
+                if(D==Q::Decision::Wait)return;
+                if(D!=Q::Decision::Release||!NativeContext||!GM||!GM->IsGateOpen()||!Physics->F5RecoveredContext(*GS,NativeFrame)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_RESUME_DENIED reason=boundary_or_context native=%d"),NativeFrame);
+                    if(Physics->Joint)Physics->Joint->stop();
+                    FPlatformMisc::RequestExitWithStatus(false,43,TEXT("F5Resume"));return;
+                }
+                F5RecoveredRelease=true;
+            }else{
             const auto Decision=d32::terrain::f5start::atBoundary(NativeFrame,Physics->Clock->nextNative(),
                 Physics->Clock->tick(),NativeContext&&GM&&GM->IsGateOpen()&&Physics->Joint&&Physics->Joint->healthy()&&
                 Physics->Clock->healthy()&&GS->ReadyEpoch>=0&&uint64_t(GS->ReadyEpoch)+1==Physics->Epoch,
@@ -1718,8 +1737,16 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
                 FPlatformMisc::RequestExitWithStatus(false,43,TEXT("F5Start"));return;
             }
             F5Release=true;
+            }
         }
-        Ok=NativeContext&&(F5Release||GS->ReadyEpoch==ReadyEpoch)&&Physics->StepDomain(*GS,NativeFrame);
+        Ok=NativeContext&&(F5Release||F5RecoveredRelease||GS->ReadyEpoch==ReadyEpoch)&&Physics->StepDomain(*GS,NativeFrame);
+        if(Ok&&F5RecoveredRelease){
+            if(Physics->Clock->tick()!=Physics->F5ColdHeadTick+1){Physics->Joint->stop();Ok=false;}
+            else{
+                Physics->bF5ColdLive=true;bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_RESUME_RELEASE native=%d logical=%llu origin=%lld tx=2 fresh_pair=1"),NativeFrame,(unsigned long long)Physics->Clock->tick(),(long long)Physics->Clock->origin());
+            }
+        }
         if(Ok&&F5Release){
             if(Physics->Clock->tick()!=1){Physics->Joint->stop();Ok=false;}
             else{
