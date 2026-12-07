@@ -4397,8 +4397,10 @@ struct FPWGv3J3Client {
             if(Closure&&Entry.Attempted)for(const auto& PS:GS->PlayerArray)
                 if(PS&&uint64(PS->GetPlayerId())==Entry.Player){Pawn=PS->GetPawn();break;}
             if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
-            auto* M=Pawn->FindComponentByClass<UMoverComponent>();
-            const auto* NP=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+            auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+            FMoverSyncState Presentation;
+            const bool HasPresentation=L&&L->ReadPresentationSyncState(Presentation);
+            const auto* NP=HasPresentation?Presentation.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
             std::optional<pwg::traversal::ActionState> Action;
             // Presentation consumes the actual local NP presentation frame
             // (including the delayed simulated proxy), not an unrelated
@@ -4416,6 +4418,10 @@ struct FPWGv3J3Client {
                         return X.player==Entry.Player&&X.generation==Entry.Generation;});
                     if(Member!=Packet->seed.members.end())Action=Member->action;
                 }
+            }
+            if(NP&&NP->Frame%30==0){
+                UE_LOG(LogTemp,Verbose,TEXT("GP040_CATCH_CLIENT_SOURCE player=%llu frame=%d protocol=%d valid=%d action=%d"),
+                    (unsigned long long)Entry.Player,int32(NP->Frame),int32(NP->ProtocolVersion),int32(NP->Valid()),int32(Action.has_value()));
             }
             if(!Action&&!Entry.CatchVisual)continue;
             if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
