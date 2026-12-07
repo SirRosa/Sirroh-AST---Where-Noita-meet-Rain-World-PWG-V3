@@ -478,8 +478,8 @@ bool BuildNativeAstHangUpDefinition(const FNativeAstAirCandidate& C,const FNativ
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
     if(Entries.Num()!=4&&Entries.Num()!=8&&Entries.Num()!=12&&Entries.Num()!=16)return false;
-    if(Entries.Num()==16&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp")))return false;
-    if(Entries.Num()>4&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness")))return false;
+    const bool Hang=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"));
+    const bool Ground=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"));
     uint16 Mask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
@@ -491,7 +491,14 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
         if(Mask&Bit)return false;
         Mask|=Bit;
     }
-    return Mask==0x00f||Mask==0x0ff||Mask==0xf0f||Mask==0xfff||Mask==0xffff;
+    // Every enabled group is a complete pair of styles and mirrored
+    // sides. The air + attached catalogue is independent of the ground
+    // witness. A hang flag requires both attached assets, not a partial
+    // or accidentally accepted ground-only catalogue.
+    if((Mask&0x000f)!=0x000f)return false;
+    if((Mask&0xf000)!=(Hang?0xf000:0))return false;
+    const auto GroundMask=Mask&0x0ff0;
+    return Ground? (GroundMask==0||GroundMask==0x00f0||GroundMask==0x0f00||GroundMask==0x0ff0):GroundMask==0;
 }
 
 EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double Half,double Mass,TArray<FNativeAstCatchDefinition>& Out){
