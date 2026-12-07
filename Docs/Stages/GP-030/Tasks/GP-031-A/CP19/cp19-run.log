@@ -1,0 +1,59 @@
+BUILD 0 F5StyledReplicaCP19.cpp
+
+NATIVE_ARCHIVED_RGB host i=0 distance=29
+NATIVE_ARCHIVED_RGB host i=1 distance=33
+NATIVE_ARCHIVED_RGB host i=2 distance=26
+NATIVE_ARCHIVED_RGB host i=3 distance=20
+NATIVE_ARCHIVED_RGB host i=4 distance=27
+NATIVE_ARCHIVED_RGB host i=5 distance=24
+NATIVE_ARCHIVED_RGB host i=6 distance=2
+NATIVE_ARCHIVED_RGB host i=7 distance=2
+NATIVE_ARCHIVED_RGB host i=8 distance=2
+NATIVE_ARCHIVED_RGB host i=9 distance=1
+NATIVE_ARCHIVED_RGB host i=10 distance=2
+NATIVE_ARCHIVED_RGB host i=11 distance=2
+NATIVE_ARCHIVED_RGB host i=12 distance=0
+NATIVE_ARCHIVED_RGB host i=13 distance=0
+NATIVE_ARCHIVED_RGB host i=14 distance=0
+ACTUAL_ENTRYPOINT host side=256 tx=1 version=2 accepted=1
+NATIVE_ARCHIVED_RGB client i=0 distance=29
+NATIVE_ARCHIVED_RGB client i=1 distance=33
+NATIVE_ARCHIVED_RGB client i=2 distance=26
+NATIVE_ARCHIVED_RGB client i=3 distance=20
+NATIVE_ARCHIVED_RGB client i=4 distance=27
+NATIVE_ARCHIVED_RGB client i=5 distance=24
+NATIVE_ARCHIVED_RGB client i=6 distance=2
+NATIVE_ARCHIVED_RGB client i=7 distance=2
+NATIVE_ARCHIVED_RGB client i=8 distance=2
+NATIVE_ARCHIVED_RGB client i=9 distance=1
+NATIVE_ARCHIVED_RGB client i=10 distance=2
+NATIVE_ARCHIVED_RGB client i=11 distance=2
+NATIVE_ARCHIVED_RGB client i=12 distance=0
+NATIVE_ARCHIVED_RGB client i=13 distance=0
+NATIVE_ARCHIVED_RGB client i=14 distance=0
+ACTUAL_ENTRYPOINT client side=256 tx=1 version=2 accepted=1
+WITNESS 1 083d6b0577862ea847a8305fcef87ac69f6c68a9e44ce62f6d0784b588c2034d 1ba15fb4e8bddd71e3c4691ce7a8587d866f7443480428acce0286fb16d7bd35 0 0
+ACTUAL_ENTRYPOINT host side=256 tx=2 version=2 accepted=1
+ACTUAL_ENTRYPOINT client side=256 tx=2 version=2 accepted=1
+WITNESS 2 48e3f3be09dc60852f17104687e94e81f0b780693a0b7531a97bfa9b7e87c646 c22fb37fe82a03639d9593f866fc687c1c88920f78c1e553f9b95624e4450329 48 48
+DURABLE_V_BILATERAL side=256 old_steps=90 io_us=447450
+BILATERAL_ENTRYPOINT_PASS side=256 tx1_tx2
+ACTUAL_ENTRYPOINT host side=128 tx=1 version=1 accepted=1
+ACTUAL_ENTRYPOINT client side=128 tx=1 version=1 accepted=1
+WITNESS 1 0a322e73cc6f3e49de0c65980c7ffa663f762f9dbb3bcddf4086643855aad13d c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0 0 0
+ACTUAL_ENTRYPOINT host side=128 tx=2 version=1 accepted=1
+ACTUAL_ENTRYPOINT client side=128 tx=2 version=1 accepted=1
+WITNESS 2 c6fa83281bde2637f7d1d3a3d3a06213a0faa0dd119ae81876218a6d0fa0775d 8c699ab2429ee2c8d95d3d79c687a1d3bb12f3d6f6a6c4e339ef7385ad389764 12 12
+DURABLE_V_BILATERAL side=128 old_steps=90 io_us=133317
+BILATERAL_ENTRYPOINT_PASS side=128 tx1_tx2
+PASS 1809 checks
+
+VERIFY 256 0 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=153 native=17245 ledger7=48 ledger42=48
+F5_NATIVE_JOURNAL_VERIFIED side=256 mode=showcase exact_tx=2 read_only=1
+
+VERIFY 128 0 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=153 native=17245 ledger7=12 ledger42=12
+F5_NATIVE_JOURNAL_VERIFIED side=128 mode=showcase exact_tx=2 read_only=1
+
+CP19_COMBINED_PASS D:\0 Sirro\Reports\GP-031-A-20261206\portable\tests\combined-cp19-33b24c9c5177457b8ab2681794ff39f5
