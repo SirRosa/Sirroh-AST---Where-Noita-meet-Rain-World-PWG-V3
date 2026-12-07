@@ -23,6 +23,7 @@ struct FPWGv3AstVisual {
     UPROPERTY(BlueprintReadOnly) FTransform ClimbStartPoint=FTransform::Identity;
     UPROPERTY(BlueprintReadOnly) float IKWeight=0.f;
     UPROPERTY(BlueprintReadOnly) uint8 ParkourState=0;
+    UPROPERTY(BlueprintReadOnly) uint8 ApproachState=0;
     UPROPERTY(BlueprintReadOnly) uint8 ClimbStyle=0;
 };
 

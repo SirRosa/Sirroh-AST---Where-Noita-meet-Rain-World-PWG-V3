@@ -577,7 +577,10 @@ bool PWGv3PhysicsRuntime::InstallAstInputHooks(const void* Module){
     // semantics are implemented. The BPC input hook is explicitly scoped.
     return pwg::traversal::InstallAstBlueprintHooks(Module,{
         [](const APawn&){return false;},&AstRoute,
-        [](const APawn&,FPWGv3AstVisual&){return false;},&AstPartialOwns});
+        [](const APawn& P,FPWGv3AstVisual& V){
+            auto* W=APWGv3DynamicPlayground::Find(P.GetWorld());
+            return !GAstReplay&&W&&W->NativeAstVisual(P,V);
+        },&AstPartialOwns});
 }
 void PWGv3PhysicsRuntime::RemoveAstInputHooks(const void* Module){
     pwg::traversal::RemoveAstBlueprintHooks(Module);

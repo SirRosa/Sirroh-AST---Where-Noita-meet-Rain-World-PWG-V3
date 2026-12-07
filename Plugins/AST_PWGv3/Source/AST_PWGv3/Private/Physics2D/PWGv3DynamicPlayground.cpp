@@ -1,5 +1,6 @@
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
 #include "PWGv3SandboxGameMode.h"
 #include "SandboxPanel/PWGv3SandboxPanelService.h"
 #include "Components/CapsuleComponent.h"
@@ -392,6 +393,31 @@ bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Re
             return Result(Entry.Attempted&&Entry.Entries.Num()==4?0:9);
 #endif
     return Result(10);
+}
+bool APWGv3DynamicPlayground::NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out)const{
+    Out={};
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!TraversalNPRequested()||Pawn.GetWorld()!=GetWorld()||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
+    const FCatchMontageConsumer* Consumer=nullptr;
+    if(HasAuthority()){
+        if(!Physics)return false;
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn&&X.PawnEpoch==PS->PawnEpoch;});
+        if(!V||!Physics->J3NativeMatches(*V))return false;
+        Consumer=V->CatchVisual.Get();
+    }else if(J3Client&&J3Client->TraversalProtocol==9&&J3Client->CurrentRoster()){
+        for(const auto& E:J3Client->TraversalCatalogue)
+            if(E.Player==uint64(PS->GetPlayerId())&&E.Generation==uint64(PS->PawnEpoch)){
+                Consumer=E.CatchVisual.Get();break;
+            }
+    }
+    if(!Consumer||Consumer->VisualPawn.Get()!=&Pawn)return false;
+    if(J1Interactive())Out=Consumer->NativeVisual;
+    return true; // owned even after clear: no stale legacy IK/State
+#endif
+    return false;
 }
 bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
 #if PWGV3_WITH_BOX2D32

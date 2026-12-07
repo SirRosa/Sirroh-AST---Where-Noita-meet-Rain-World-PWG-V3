@@ -115,10 +115,12 @@ bool UPWGv3AstBlueprintBridge::ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3Ast
     Visual={};
     if(!IsInGameThread()||!IsValid(Anim))return false;
     const APawn* P=Anim->TryGetPawnOwner();
-    if(!Owned(P))return false;
     FPWGv3AstVisual Candidate;
+    // Visual ownership is independent of the legacy gameplay/RPC guard.
+    // The existing owner returns true also for a cleared sample.
+    if(!P||!OwnerToken||!Hooks.Visual||!Hooks.Visual(*P,Candidate))return false;
     const auto* Mesh=Anim->GetSkelMeshComponent();
-    if(!Mesh||Mesh->IsRunningParallelEvaluation()||!Hooks.Visual(*P,Candidate)||
+    if(!Mesh||Mesh->IsRunningParallelEvaluation()||
        !Candidate.bValid||!FMath::IsFinite(Candidate.IKWeight)||Candidate.IKWeight<0.f||Candidate.IKWeight>1.f||
        !ValidTransform(Candidate.ClimbPoint)||!ValidTransform(Candidate.ClimbStartPoint))return true;
     Visual=Candidate;return true;
@@ -139,6 +141,20 @@ FNumericProperty* WeightField(UAnimInstance* Anim) {
     auto* P=FindFProperty<FNumericProperty>(Anim->GetClass(),TEXT("PWGv3NativeIKWeight"));
     return P&&P->IsFloatingPoint()?P:nullptr;
 }
+UEnum* EnumType(FProperty* Prop){
+    if(auto* E=CastField<FEnumProperty>(Prop))return E->GetEnum();
+    if(auto* B=CastField<FByteProperty>(Prop))return B->Enum;
+    return nullptr;
+}
+int64 EnumNamed(FProperty* Prop,const TCHAR* Name){
+    auto* E=EnumType(Prop);return E?E->GetValueByNameString(Name):INDEX_NONE;
+}
+int64 EnumRead(FProperty* Prop,UAnimInstance* Anim){
+    if(auto* E=CastField<FEnumProperty>(Prop))
+        return E->GetUnderlyingProperty()->GetSignedIntPropertyValue(E->ContainerPtrToValuePtr<void>(Anim));
+    if(auto* B=CastField<FByteProperty>(Prop))return B->GetPropertyValue_InContainer(Anim);
+    return INDEX_NONE;
+}
 bool CanSetEnum(FProperty* Prop,uint8 Value) {
     if(auto* E=CastField<FEnumProperty>(Prop))return E->GetEnum()&&E->GetEnum()->IsValidEnumValue(Value);
     if(auto* B=CastField<FByteProperty>(Prop))return B->Enum&&B->Enum->IsValidEnumValue(Value);
@@ -154,8 +170,11 @@ void SetEnum(FProperty* Prop,UAnimInstance* Anim,uint8 Value) {
 bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     constexpr TCHAR ClassPath[]=TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourIK.ABP_ParkourIK_C");
     if(!IsAstAnimClass(Anim,ClassPath))return false;
-    if(auto* Mesh=Anim->GetSkelMeshComponent();!Mesh||Mesh->IsRunningParallelEvaluation())
-        return pwg::traversal::Owned(Anim->TryGetPawnOwner());
+    if(auto* Mesh=Anim->GetSkelMeshComponent();!Mesh||Mesh->IsRunningParallelEvaluation()){
+        FPWGv3AstVisual Ignored;
+        const auto* P=Anim->TryGetPawnOwner();
+        return P&&pwg::traversal::OwnerToken&&pwg::traversal::Hooks.Visual&&pwg::traversal::Hooks.Visual(*P,Ignored);
+    }
     FPWGv3AstVisual Visual;
     const bool bOwned=ReadNativeAstVisual(Anim,Visual);
     auto* Weight=WeightField(Anim);
@@ -169,29 +188,69 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     };
     if(!bOwned){SetWeight(1.f);return false;}
     auto* Point=TransformField(Anim,TEXT("Climb Point Transform"));
-    auto* Start=TransformField(Anim,TEXT("Climb Start Point Transform"));
     auto* State=FindFProperty<FProperty>(Anim->GetClass(),TEXT("Parkour State"));
-    if(!Point||!Start||!Visual.bValid||!CanSetEnum(State,Visual.ParkourState)){
-        SetWeight(0.f);
-        return true;
+    const auto Old=EnumRead(State,Anim);
+    if(!Visual.bValid){
+        const auto Neutral=EnumNamed(State,TEXT("NewEnumerator0"));
+        if(Neutral>=0&&Neutral<=255&&CanSetEnum(State,uint8(Neutral))){
+            SetEnum(State,Anim,uint8(Neutral));
+            if(Old!=Neutral)UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_CLEAR pawn=%s state=%lld"),*GetNameSafe(Anim->TryGetPawnOwner()),Neutral);
+        }
+        SetWeight(0.f);return true;
     }
-    // Existing Control Rig reads the two world-space transforms, authored
-    // hand/foot and offset curves, and IK type indices from this instance.
-    // Update before animation evaluation, not during worker execution.
+    auto* Enum=EnumType(State);
+    if(!Point||!Enum||!CanSetEnum(State,Visual.ParkourState)||!CanSetEnum(State,Visual.ApproachState)){SetWeight(0.f);return true;}
+    const auto InName=Enum->GetNameStringByValue(Visual.ApproachState);
+    const auto Name=Enum->GetNameStringByValue(Visual.ParkourState);
+    // Verified original Set Parkour State switch: NewEnumerator4 selects
+    // IK NewEnumerator0; NewEnumerator1/11 select NewEnumerator1. A phase
+    // with no branch retains the original approach IK type.
+    if(InName!=TEXT("NewEnumerator4")){
+        if(Old!=Visual.ParkourState)UE_LOG(LogTemp,Warning,TEXT("GP040_AST_IK_REFUSED pawn=%s in=%s state=%s"),*GetNameSafe(Anim->TryGetPawnOwner()),*InName,*Name);
+        SetWeight(0.f);return true;
+    }
+    const TCHAR* IKName=(Name==TEXT("NewEnumerator1")||Name==TEXT("NewEnumerator11"))?TEXT("NewEnumerator1"):TEXT("NewEnumerator0");
+    TArray<TPair<FProperty*,uint8>> Types;
+    for(const TCHAR* Field:{TEXT("Left Hand IK Type"),TEXT("Right Hand IK Type"),TEXT("Left Foot IK Type"),TEXT("Right Foot IK Type")}){
+        auto* Prop=FindFProperty<FProperty>(Anim->GetClass(),Field);
+        const auto Value=EnumNamed(Prop,IKName);
+        if(Value<0||Value>255||!CanSetEnum(Prop,uint8(Value))){SetWeight(0.f);return true;}
+        Types.Emplace(Prop,uint8(Value));
+    }
+    // Catch's original state path only assigns ClimbPoint, never the
+    // separate ClimbStartPoint used by other traversal actions.
     *Point->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbPoint;
-    *Start->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbStartPoint;
     SetEnum(State,Anim,Visual.ParkourState);
+    for(const auto& P:Types)SetEnum(P.Key,Anim,P.Value);
     SetWeight(Visual.IKWeight);
+    if(Old!=Visual.ParkourState)
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_APPLIED pawn=%s role=%d state=%s value=%u ik=%s types=4 weight=%.2f point=%s"),
+            *GetNameSafe(Anim->TryGetPawnOwner()),int32(Anim->TryGetPawnOwner()->GetLocalRole()),*Name,
+            unsigned(Visual.ParkourState),IKName,Visual.IKWeight,*Visual.ClimbPoint.GetLocation().ToString());
     return true;
 }
 void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
     constexpr TCHAR ClassPath[]=TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourSystemLayer.ABP_ParkourSystemLayer_C");
     if(!IsAstAnimClass(Anim,ClassPath))return;
+    auto* Mesh=Anim->GetSkelMeshComponent();if(!Mesh||Mesh->IsRunningParallelEvaluation())return;
     FPWGv3AstVisual Visual;
-    if(!ReadNativeAstVisual(Anim,Visual)||!Visual.bValid)return;
+    if(!ReadNativeAstVisual(Anim,Visual))return;
     auto* State=FindFProperty<FProperty>(Anim->GetClass(),TEXT("ParkourState"));
     auto* Style=FindFProperty<FProperty>(Anim->GetClass(),TEXT("Climb Style"));
+    const auto Old=EnumRead(State,Anim);
+    if(!Visual.bValid){
+        const auto Neutral=EnumNamed(State,TEXT("NewEnumerator0"));
+        if(Neutral>=0&&Neutral<=255&&CanSetEnum(State,uint8(Neutral))){
+            SetEnum(State,Anim,uint8(Neutral));
+            if(Old!=Neutral)UE_LOG(LogTemp,Display,TEXT("GP040_AST_LAYER_CLEAR pawn=%s state=%lld"),*GetNameSafe(Anim->TryGetPawnOwner()),Neutral);
+        }
+        return;
+    }
     if(!CanSetEnum(State,Visual.ParkourState)||!CanSetEnum(Style,Visual.ClimbStyle))return;
     SetEnum(State,Anim,Visual.ParkourState);
     SetEnum(Style,Anim,Visual.ClimbStyle);
+    if(Old!=Visual.ParkourState)
+        UE_LOG(LogTemp,Display,TEXT("GP040_AST_LAYER_APPLIED pawn=%s role=%d state=%u name=%s style=%u"),
+            *GetNameSafe(Anim->TryGetPawnOwner()),int32(Anim->TryGetPawnOwner()->GetLocalRole()),
+            unsigned(Visual.ParkourState),*EnumType(State)->GetNameStringByValue(Visual.ParkourState),unsigned(Visual.ClimbStyle));
 }

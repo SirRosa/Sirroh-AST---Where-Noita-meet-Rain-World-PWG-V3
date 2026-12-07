@@ -19,6 +19,7 @@ class APlayerState;
 class APWGv3SandboxController;
 class FPWGv3SandboxPanelService;
 struct FPWGv3D32SyncState;
+struct FPWGv3AstVisual;
 struct FPWGv3DynamicWorld;
 struct FPWGv3D32Clock;
 struct FPWGv3D32Prediction;
@@ -106,6 +107,7 @@ public:
     static bool TraversalNPRequested();
     bool J1Interactive() const;
     bool NativeAstInputAdmitted(const APawn& Pawn,int32* Reason=nullptr)const;
+    bool NativeAstVisual(const APawn& Pawn,FPWGv3AstVisual& Out)const;
     bool J3ResetBlocked() const{return J3ResetPhase!=EJ3ResetPhase::Idle;}
     bool ObserveJ3ResetHeldAP(UMoverComponent& M,const FSimulationTickParams& Params);
     void PublishJ3ResetHeldAuthority(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,

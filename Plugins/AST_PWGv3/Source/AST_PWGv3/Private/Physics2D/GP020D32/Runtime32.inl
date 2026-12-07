@@ -2,6 +2,7 @@
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Traversal/NativeAstAirSelection.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "Animation/AnimMontage.h"
@@ -213,6 +214,41 @@ struct FCatchMontageConsumer {
     TWeakObjectPtr<USkeletalMeshComponent> OrderedMesh;
     TWeakObjectPtr<AActor> TickOwner;
     bool bVisible=false;
+    TWeakObjectPtr<APawn> VisualPawn;
+    FPWGv3AstVisual NativeVisual;
+    std::optional<pwg::j1::ActivationId> VisualActivation;
+    std::optional<pwg::traversal::Anchor> VisualAnchor;
+    uint64 VisualSequence=0;
+    void RefreshNativeVisual(APawn& Pawn,const pwg::traversal::ActionState& State,
+        const pwg::traversal::FNativeAstCatchDefinition& Def,
+        const d32::terrain::j3::TerrainActionDependency* Offer,const pwg::j1::BoundLease& B,d32::XZ Center){
+        namespace T=pwg::traversal;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return;
+        if(VisualPawn.Get()!=&Pawn){VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;}
+        VisualPawn=&Pawn;NativeVisual={};
+        const auto& P=State.ticket.plan;
+        if(!Offer||!B||!Offer->targets[0]||Offer->targets[0]->activation!=B->id||
+           Offer->scope!=P.scope||Offer->sequence!=P.sequence)return;
+        if(!VisualAnchor||!VisualActivation||*VisualActivation!=B->id||VisualSequence!=P.sequence){
+            VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+            const T::View View{P.scope,State.clip.simTick,Def.Definition.profile,B->id.content.job,true};
+            const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+            auto Field=T::BoundFieldTraversal::build(View,B,B,View.tick,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            if(!Field)return;
+            const auto Ref=Field->localRef(*Offer->targets[0]);const auto Result=Field->resolve(*Offer->targets[0]);
+            if(!Ref||!d32::sameRef(*Ref,P.targets[0])||Result.status!=T::Availability::Valid)return;
+            VisualAnchor=Result.anchor;VisualActivation=B->id;VisualSequence=P.sequence;
+        }
+        // Native terrain is extruded along Y: the authored spline's
+        // outward right vector maps to the admitted Catch side. Original
+        // MakeRotFromX(-Right) faces into that same exact canonical edge.
+        const auto& A=*VisualAnchor;
+        NativeVisual.ClimbPoint=FTransform(FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat(),FVector(A.x,0,A.z));
+        NativeVisual.ApproachState=Def.Candidate.InState;
+        NativeVisual.ParkourState=State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
+        NativeVisual.ClimbStyle=Def.Candidate.ClimbStyle;NativeVisual.IKWeight=1.f;NativeVisual.bValid=true;
+    }
     void Unorder(){
         if(auto* Mesh=OrderedMesh.Get())if(auto* Owner=TickOwner.Get())Mesh->RemoveTickPrerequisiteActor(Owner);
         OrderedMesh.Reset();TickOwner.Reset();
@@ -220,21 +256,26 @@ struct FCatchMontageConsumer {
     ~FCatchMontageConsumer(){Unorder();}
     void Clear(){
         Capture.Pump(nullptr,nullptr,false);
+        NativeVisual={};VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
         if(bVisible&&!Montage.Release())return;
         if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
         bVisible=false;LastFrame=0;LastSequence=0;
         Unorder();
     }
     void Present(APawn& Pawn,const std::optional<pwg::traversal::ActionState>& State,
-        const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue,AActor* Presenter){
+        const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue,AActor* Presenter,
+        const d32::terrain::j3::TerrainActionDependency* Offer=nullptr,const pwg::j1::BoundLease& Bound={},d32::XZ Center={}){
         namespace T=pwg::traversal;
         if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
         const auto& A=*State;const auto& C=A.clip;
-        if(bVisible&&LastFrame==C.simTick&&LastSequence==C.action){Capture.Pump(&Pawn,&A,true);return;}
         const auto* Def=Catalogue.FindByPredicate([&](const auto& X){
             const auto& Y=X.Definition;return Y.id==A.definition.id&&Y.revision==A.definition.revision&&
                 Y.asset==C.asset&&Y.assetRevision==C.assetRevision&&Y.profile==A.definition.profile;
         });
+        if(bVisible&&LastFrame==C.simTick&&LastSequence==C.action){
+            if(Def)RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center);
+            Capture.Pump(&Pawn,&A,true);return;
+        }
         auto* M=Pawn.FindComponentByClass<UMoverComponent>();
         auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
         auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
@@ -272,6 +313,7 @@ struct FCatchMontageConsumer {
             Clear();LastFrame=C.simTick;return;
         }
         Trace(0);
+        RefreshNativeVisual(Pawn,A,*Def,Offer,Bound,Center);
         const bool New=!bVisible||LastSequence!=C.action;
         bVisible=true;LastFrame=C.simTick;LastSequence=C.action;
         // A simulated proxy may skip every multiple of 30. Report actual
@@ -1326,7 +1368,9 @@ struct FPWGv3DynamicWorld {
             const auto State=Solver->traversalAction(V.Key);
             if(!State&&!V.CatchVisual)continue;
             if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
-            V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter);
+            const auto B=Joint->bundle();
+            V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter,
+                V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p);
         }
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
@@ -4516,6 +4560,8 @@ struct FPWGv3J3Client {
             const bool HasPresentation=L&&L->ReadPresentationSyncState(Presentation);
             const auto* NP=HasPresentation?Presentation.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
             std::optional<pwg::traversal::ActionState> Action;
+            std::optional<d32::terrain::j3::TerrainActionDependency> VisualOffer;
+            d32::XZ VisualCenter{};
             // Each gate remains fail-closed. Bounded receipts distinguish missing
             // source, hydration, geometry, roster, syntax and member rejection.
             int32 Gate=!Closure?1:!Pawn?2:!L?3:!HasPresentation?4:!NP?5:
@@ -4536,7 +4582,14 @@ struct FPWGv3J3Client {
                     const auto Member=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& X){
                         return X.player==Entry.Player&&X.generation==Entry.Generation;});
                     if(Member==Packet->seed.members.end())Gate=15;
-                    else {Action=Member->action;Gate=Action?16:17;}
+                    else {
+                        Action=Member->action;Gate=Action?16:17;
+                        if(Action&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual"))){
+                            VisualOffer=TraversalDependencies.canonicalTerrain(Packet->geometry,*Member,Packet->seed.frame,d32::wire::actionStamp(*Action));
+                            const auto Body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& X){return X.key==Member->capsule;});
+                            if(Body==Packet->seed.bodies.end())VisualOffer.reset();else VisualCenter=Body->pose.p;
+                        }
+                    }
                 }
             }
             const int32 Frame=NP?NP->Frame:INDEX_NONE,Bytes=NP?NP->J3Topology.Num():INDEX_NONE;
@@ -4550,7 +4603,8 @@ struct FPWGv3J3Client {
             if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
             if(!Action&&!Entry.CatchVisual)continue;
             if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
-            Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries,Presenter);
+            Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries,Presenter,
+                VisualOffer?&*VisualOffer:nullptr,Closure?Closure->bound():pwg::j1::BoundLease{},VisualCenter);
         }
     }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
