@@ -1337,7 +1337,8 @@ struct FPWGv3DynamicWorld {
                     }
                 }
                 if(Blocked||V.CatchSequence==MAX_uint64){DenyGround(TEXT("selected_other_or_sequence"));continue;}
-                D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;Offer.start=Tick+12;Offer.expires=Offer.start+300;
+                D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;
+                Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
                 Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;
                 Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
                 Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
@@ -5101,6 +5102,9 @@ struct FPWGv3J3Client {
         if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
         const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
         PC.ServerJ3TraversalDependencyAck(Ack);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_AST_DEPENDENCY_AP player=%llu sequence=%llu start=%llu confirmed=%llu asset=%llu admission=%d"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start,
+            (unsigned long long)Frame,(unsigned long long)D->asset,int32(Accepted));
         return true;
     }
     bool RequestResync(){
@@ -5420,7 +5424,23 @@ struct FPWGv3J3Client {
         if(Member==Restored->members.end())return false;
         const bool Active=Member->action&&Member->action->ticket.active;
         const bool Start=!Active&&Prior.PendingAstTransition==S::AstStart;
-        if(!Active&&!Start)return Prior.PendingAstTransition==S::AstNone;
+        if(!Active&&!Start){
+            if(Prior.PendingAstTransition!=S::AstNone)return false;
+            // Authority has already suppressed the original ground jump
+            // while this exact authenticated offer is pending. Replayed
+            // speculative input must not reintroduce it. Never suppress
+            // an unoffered jump, start/deny frame, or an airborne command.
+            if(In.jump>0&&Replica->Ground(In.pawn,Roster).support.id){
+                const auto Pending=TraversalDependencies.canonicalPending(Packet.geometry,*Member,uint64(Prior.Frame)+1,
+                    T::NativeAstGroundOfferLeadTicks,T::NativeAstGroundCatchAsset);
+                if(Pending&&CatchDefinition(*Member,&*Pending)){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%llu frame=%d sequence=%llu jump=%.3f resim=%d"),
+                        (unsigned long long)Member->player,Prior.Frame+1,(unsigned long long)Pending->sequence,In.jump,int32(Params.TimeStep.bIsResimulating));
+                    In.jump=0;
+                }
+            }
+            return true;
+        }
         if(TraversalProtocol!=9||(Active&&(Prior.PendingAstTransition<S::AstContinue||Member->action->suspended))||
            Restored->members.size()!=2||Restored->bodies.size()!=2||!Restored->groups.empty()||
            !Restored->joints.empty())return false;
@@ -5655,6 +5675,14 @@ struct FPWGv3J3Client {
                 // supersedes this pending marker and all predicted state.
                 Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
+            }else if(Seed.PendingJump>0&&G.support.id){
+                const auto Pending=TraversalDependencies.canonicalPending(Packet->geometry,*Member,Next->frame+1,
+                    pwg::traversal::NativeAstGroundOfferLeadTicks,pwg::traversal::NativeAstGroundCatchAsset);
+                if(Pending&&CatchDefinition(*Member,&*Pending)){
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%d frame=%d sequence=%llu jump=%.3f resim=%d"),
+                        Admission.Recipient,int32(Next->frame+1),(unsigned long long)Pending->sequence,Seed.PendingJump,int32(Params.TimeStep.bIsResimulating));
+                    Seed.PendingJump=0;
+                }
             }
         }
         // No remote input just because the local staged replica aligned.

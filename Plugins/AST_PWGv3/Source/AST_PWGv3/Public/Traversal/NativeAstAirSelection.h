@@ -79,6 +79,10 @@ AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandid
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
 inline constexpr bool NativeAstGroundCatchAsset(uint64 Asset){return Asset>=1&&Asset<=4;}
+// Grounded pilot must leave an authenticated pre-start correction window.
+// 12 ticks was shorter than the observed 15-frame correction cadence.
+// Same constant on authority and AP; no wall-clock or new protocol.
+inline constexpr uint64 NativeAstGroundOfferLeadTicks=30;
 // Exact admitted catalogue identities: air 94/95, optional complete pairs 1/3 and 2/4.
 AST_PWGV3_API bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>&);
 AST_PWGV3_API EAstAirCapture CaptureNativeAstCatchCatalogue(APawn&,double RadiusCm,double HalfHeightCm,double MassKg,

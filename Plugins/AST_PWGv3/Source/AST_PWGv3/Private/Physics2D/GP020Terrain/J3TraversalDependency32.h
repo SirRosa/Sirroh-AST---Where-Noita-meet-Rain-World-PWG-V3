@@ -214,6 +214,25 @@ public:
         }
         return found?decode(found->canonical):std::nullopt;
     }
+    // A pending dependency is not a motor permit. It only identifies an
+    // admitted inactive member's unique scheduled offer within its exact
+    // bounded lead interval. No use of latest geometry on replay.
+    template<class Accept>
+    std::optional<TerrainActionDependency> canonicalPending(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick,uint64_t lead,Accept&& accepts)const{
+        if(tick<floor_||!lead||lead>120||(m.action&&m.action->ticket.active))return {};
+        const Entry* found=nullptr;
+        for(const auto& e:entries_){
+            const auto& p=e.bound.plan;
+            if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
+               p.scope.pawnEpoch!=m.generation||p.startTick<=tick||p.startTick-tick>lead||
+               !e.initial||!accepts(e.bound.definition.asset)||
+               (m.action&&p.sequence<=m.action->ticket.plan.sequence))continue;
+            if(found)return {};
+            found=&e;
+        }
+        return found?decode(found->canonical):std::nullopt;
+    }
     std::optional<wire::ActionDependency> resolve(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
         const auto* e=matching(g,m,tick,a);
