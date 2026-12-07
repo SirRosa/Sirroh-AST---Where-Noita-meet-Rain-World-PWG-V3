@@ -59,7 +59,8 @@ struct GroundApproachStep {
     uint8_t blocked=0; // 1 wall, 2 floor
 };
 inline GroundApproachStep constrainGroundApproach(const View& view,const CapsuleProfile& capsule,
-        const ClearanceGeometry& geom,Vec2 center,Vec2 delta,Vec2 front,int side){
+        const ClearanceGeometry& geom,Vec2 center,Vec2 delta,Vec2 front,int side,
+        bool allowFrontCorner=false){
     GroundApproachStep out;
     if(!center.finite()||!delta.finite()||!front.finite()||(side!=-1&&side!=1)||
        !capsule.valid()||std::hypot(delta.x,delta.z)>10.001)return out;
@@ -96,6 +97,40 @@ inline GroundApproachStep constrainGroundApproach(const View& view,const Capsule
             const auto below=geom.interior({center.x,e.a.z-.1},view);
             if(above==Interior::Unknown||below==Interior::Unknown){out.status=Availability::Unavailable;return out;}
             if(above==Interior::Air&&below==Interior::Solid)out.blocked|=2;
+        }
+    }
+    // Climb-up's lower capsule hemisphere can touch the *vertex* after
+    // its straight stem has cleared the vertical face. CP65 tick1065:
+    // bottom stem 241.754, corner 240, radius30. The original wall test
+    // correctly no longer sees a stem/face overlap. Admit projection
+    // only for this exact canonical convex front and upward/inward step.
+    // No rounding/expansion of the collision shape, no unknown fallback.
+    const double h=center.z-stem-front.z;
+    if(allowFrontCorner&&!(out.blocked&1)&&delta.z>0&&delta.x*side<0&&
+       h>=0&&h<r&&side*(center.x-front.x)>0&&
+       side*(center.x-front.x)<=r+std::hypot(delta.x,delta.z)+eps){
+        const Vec2 bottom{center.x,center.z-stem};
+        const double distance=detail::segmentDistance(bottom,bottom+delta,front,front);
+        if(distance<r){
+            bool wall=false,top=false;
+            for(const auto& e:geom.edges()){
+                if(e.a.x==front.x&&e.b.x==front.x&&
+                   std::max(e.a.z,e.b.z)==front.z&&std::min(e.a.z,e.b.z)<front.z)wall=true;
+                if(e.a.z==front.z&&e.b.z==front.z&&e.a.x>e.b.x&&
+                   (side<0?e.b.x==front.x:e.a.x==front.x))top=true;
+            }
+            if(wall&&top){
+                const auto outer=geom.interior({front.x+side*.1,front.z-.1},view);
+                const auto inner=geom.interior({front.x-side*.1,front.z-.1},view);
+                const auto aboveOuter=geom.interior({front.x+side*.1,front.z+.1},view);
+                const auto aboveInner=geom.interior({front.x-side*.1,front.z+.1},view);
+                if(outer==Interior::Unknown||inner==Interior::Unknown||
+                   aboveOuter==Interior::Unknown||aboveInner==Interior::Unknown){
+                    out.status=Availability::Unavailable;return out;
+                }
+                if(outer==Interior::Air&&inner==Interior::Solid&&aboveOuter==Interior::Air&&aboveInner==Interior::Air)
+                    out.blocked|=1;
+            }
         }
     }
     if(!out.blocked)return out;

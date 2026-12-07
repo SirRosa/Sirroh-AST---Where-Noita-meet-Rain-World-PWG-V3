@@ -266,7 +266,8 @@ bool ConstrainGroundCatchStep32(pwg::traversal::DriveCommand& Drive,
     if((!T::NativeAstGroundCatchAsset(Def.Definition.asset)&&!T::NativeAstHangUpAsset(Def.Definition.asset))||Drive.mode!=T::DriveMode::Supported)return true;
     const auto Wanted=Drive.relativeVelocity;
     const auto Delta=CatchStepDestination32(Drive,Hang,Center)-Center;
-    const auto Result=T::constrainGroundApproach(View,Capsule,Field.geometry(),Center,Delta,Front,Def.OutwardSide);
+    const auto Result=T::constrainGroundApproach(View,Capsule,Field.geometry(),Center,Delta,Front,Def.OutwardSide,
+        T::NativeAstHangUpAsset(Def.Definition.asset));
     if(Result.status==T::Availability::Valid&&Result.blocked)Drive.relativeVelocity=Result.delta*60.;
     if(Result.blocked||Result.status!=T::Availability::Valid)
         UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_CONTACT_STEP role=%s player=%llu tick=%llu status=%d mask=%u x=%.5f z=%.5f wanted=(%.3f,%.3f) actual=(%.3f,%.3f)"),
