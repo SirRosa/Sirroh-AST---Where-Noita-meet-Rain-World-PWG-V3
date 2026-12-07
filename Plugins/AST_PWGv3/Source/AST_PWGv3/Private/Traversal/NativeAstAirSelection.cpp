@@ -3,6 +3,7 @@
 #include "Animation/AnimMontage.h"
 #include "Chooser.h"
 #include "ChooserFunctionLibrary.h"
+#include "ChooserPropertyAccess.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Math/RotationMatrix.h"
