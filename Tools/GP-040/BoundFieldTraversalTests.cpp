@@ -1,4 +1,4 @@
-#include "Traversal/BoundFieldTraversal.h"
+#include "WorldField/Traversal/NativeTraversalField32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
 #include "WorldField/J1RenderOwner.h"
@@ -57,6 +57,10 @@ int main(){
     auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
     auto view=BoundFieldTraversal::build(v,b,b,world.tick(),coverage,materials);
     CHECK(view);
+    namespace N=F::traversal32;
+    auto hf=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,v.scope,{6,30,86,.1},coverage,materials);
+    CHECK(hf.field&&hf.field->lease()==b);
+    CHECK(!N::hostField({b,N::stampOf(b),world.tick()+1},runtime,p1,v.scope,{6,30,86,.1},coverage,materials).field);
     LedgeProfile p{{6,1,150,10,.9,{0,1}},{6,30,86,.1},40,80,1};
     const auto pose=world.pose(p1).p;
     const Vec2 center{pose.x,pose.z},hand{-320,1020};
@@ -68,6 +72,7 @@ int main(){
     CHECK(t.anchor.x==-320&&t.anchor.z==1050&&t.anchor.nz==1);
     CHECK(t.hangCenter.x==-280&&t.hangCenter.z==970);
     CHECK(runtime.support(t.descriptor.feature,bundle).has_value()); // actual native binding
+    CHECK(N::hostFieldSupport(*hf.field,t.descriptor,runtime)==runtime.support(t.descriptor.feature,bundle));
     CHECK(view->validateLedge(t.descriptor,p,hand,center).status==LedgeStatus::Ready);
     CHECK(view->resolve(t.descriptor).status==Availability::Valid);
     auto bad=t.descriptor;++bad.feature.halo[0].revision;
