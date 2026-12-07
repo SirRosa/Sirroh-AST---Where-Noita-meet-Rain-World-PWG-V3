@@ -250,6 +250,45 @@ bool FGP040AstCatchRootTest::RunTest(const FString&){
         TestTrue(TEXT("missing binding refused"),Eval(Profile,D,Clock,{}).Status==ERootStep::MissingTarget);
         auto Wrong=Clock;++Wrong.DomainTick;
         TestTrue(TEXT("wrong domain tick refused"),Eval(Profile,D,Wrong,Bindings).Status==ERootStep::EvaluatorRejected);
+        // Interior-window sweep from the same reference pose, at the actual
+        // 60 Hz domain step and authored .85 montage rate. This exercises
+        // successive skew steps, not only one favourable sample.
+        Pawn->SetActorLocationAndRotation(ActorPos,Facing);
+        FVector Pos=ActorPos;FQuat Rot=Facing;
+        int32 Accepted=0,Rejected=0;
+        Time.bIsResimulating=false;
+        for(float F=Modifier->StartTime+.001f;F<Modifier->EndTime;){
+            const float T=FMath::Min(Modifier->EndTime,F+float(Profile.RateScale/60.));
+            if(T<=F)break;
+            Pawn->SetActorLocationAndRotation(Pos,Rot);
+            Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+            Ctx.PreviousPosition=F;Ctx.CurrentPosition=T;Ctx.PlayRate=(T-F)*60;
+            Modifier->Update(Ctx);
+            const auto RawRange=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,F,T);
+            const auto NativeRange=Modifier->ProcessRootMotion(RawRange,Ctx.DeltaSeconds);
+            const FTransform HistoricalActor(Rot,Pos);
+            const FTransform HistoricalMesh=Profile.VisualRelative*HistoricalActor;
+            const auto EndActor=HistoricalActor.GetRelativeTransform(HistoricalMesh)*(NativeRange*HistoricalMesh);
+            const auto Delta=EndActor.GetLocation()-Pos;
+            const auto Step=EvaluateNativeAstAirRootStep(Asset,F,T,D,V,Clock,Start,Time,Origin,Profile,Bindings,*Blackboard);
+            const bool PlanarRange=FMath::Abs(Delta.Y)<=.1&&EndActor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
+            if(PlanarRange){
+                TestTrue(TEXT("native window sweep parity"),
+                    Step.Status==ERootStep::Evaluated&&Step.HasActorRotation&&
+                    FMath::IsNearlyEqual(Step.Velocity.x/60,Delta.X,.01)&&FMath::IsNearlyEqual(Step.Velocity.z/60,Delta.Z,.01)&&
+                    Step.ActorRotation.Equals(EndActor.GetRotation(),1.e-4));
+                if(Step.Status==ERootStep::Evaluated)++Accepted;else ++Rejected;
+            }else{
+                TestTrue(TEXT("nonplanar reference step refused"),Step.Status==ERootStep::EvaluatorRejected);
+                ++Rejected;
+            }
+            // Reference fixture enforces the actual PWG planar constraint.
+            // Production motor/clearance are not tested by this animation test.
+            Pos=EndActor.GetLocation();Pos.Y=0;Rot=FRotator(0,EndActor.Rotator().Yaw,0).Quaternion();
+            F=T;
+        }
+        AddInfo(FString::Printf(TEXT("Catch window sweep %s evaluated=%d refused=%d"),Name,Accepted,Rejected));
+        TestTrue(TEXT("window has evaluated intervals"),Accepted>0);
         Pawn->Destroy();
     }
     return true;
