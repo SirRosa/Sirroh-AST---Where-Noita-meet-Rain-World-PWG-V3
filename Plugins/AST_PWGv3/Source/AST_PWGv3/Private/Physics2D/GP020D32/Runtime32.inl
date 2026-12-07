@@ -4364,6 +4364,8 @@ struct FPWGv3J3Client {
         TArray<pwg::traversal::FNativeAstCatchDefinition> Entries;
         bool Attempted=false;
         TSharedPtr<FCatchMontageConsumer> CatchVisual;
+        int32 LastVisualGate=INDEX_NONE,LastVisualLogFrame=INDEX_NONE;
+        int32 LastVisualBytes=INDEX_NONE;
     };
     std::array<FCatchCatalogueMember,2> TraversalCatalogue;
     void CaptureCatchCatalogue(const Roster& R){
@@ -4393,36 +4395,47 @@ struct FPWGv3J3Client {
         auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
         const auto Closure=R&&GS&&Replica&&Interactive()?Replica->TraversalClosure():nullptr;
         for(auto& Entry:TraversalCatalogue){
+            if(!Entry.Attempted)continue;
             APawn* Pawn=nullptr;
-            if(Closure&&Entry.Attempted)for(const auto& PS:GS->PlayerArray)
+            if(Closure)for(const auto& PS:GS->PlayerArray)
                 if(PS&&uint64(PS->GetPlayerId())==Entry.Player){Pawn=PS->GetPawn();break;}
-            if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
-            auto* L=Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>();
+            auto* L=Pawn?Pawn->FindComponentByClass<UMoverNetworkPredictionLiaisonComponent>():nullptr;
             FMoverSyncState Presentation;
             const bool HasPresentation=L&&L->ReadPresentationSyncState(Presentation);
             const auto* NP=HasPresentation?Presentation.SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
             std::optional<pwg::traversal::ActionState> Action;
-            // Presentation consumes the actual local NP presentation frame
-            // (including the delayed simulated proxy), not an unrelated
-            // latest authority clock or fabricated extrapolated animation.
-            if(NP&&NP->ProtocolVersion==9&&NP->Epoch==Admission.Epoch&&NP->Valid()){
+            // Each gate remains fail-closed. Bounded receipts distinguish missing
+            // source, hydration, geometry, roster, syntax and member rejection.
+            int32 Gate=!Closure?1:!Pawn?2:!L?3:!HasPresentation?4:!NP?5:
+                NP->ProtocolVersion!=9||NP->Epoch!=Admission.Epoch?6:!NP->Valid()?7:8;
+            int32 ResolveCalls=0,ResolveOK=0;
+            uint64 PacketOwner=0;
+            if(Gate==8){
                 auto Packet=d32::wire::decode(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
                     d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,d32::wire::TraversalReceipt::Version1,
-                    [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& Member,uint64_t Tick,const d32::wire::ActionStamp& A){
-                        return TraversalDependencies.resolve(G,Member,Tick,A);
+                    [this,&ResolveCalls,&ResolveOK](const d32::wire::GeometryStamp& G,const d32::topology::Member& Member,uint64_t Tick,const d32::wire::ActionStamp& A){
+                        ++ResolveCalls;auto D=TraversalDependencies.resolve(G,Member,Tick,A);if(D)++ResolveOK;return D;
                     });
-                if(Packet&&Closure->matches(*Packet)&&d32::terrain::j3::matchesRoster(Packet->seed,*R,Entry.Player)&&
-                   d32::terrain::j3::npSyntax(*Packet,{NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,NP->bAuthorityBundle},
-                    d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled)&&Packet->seed.ownPlayer==Entry.Player){
+                if(Packet)PacketOwner=Packet->seed.ownPlayer;
+                Gate=!Packet?9:!Closure->matches(*Packet)?10:!d32::terrain::j3::matchesRoster(Packet->seed,*R,Entry.Player)?11:
+                    !d32::terrain::j3::npSyntax(*Packet,{NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,NP->bAuthorityBundle},
+                    d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled)?12:PacketOwner!=Entry.Player?13:14;
+                if(Gate==14){
                     const auto Member=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& X){
                         return X.player==Entry.Player&&X.generation==Entry.Generation;});
-                    if(Member!=Packet->seed.members.end())Action=Member->action;
+                    if(Member==Packet->seed.members.end())Gate=15;
+                    else {Action=Member->action;Gate=Action?16:17;}
                 }
             }
-            if(NP&&NP->Frame%30==0){
-                UE_LOG(LogTemp,Verbose,TEXT("GP040_CATCH_CLIENT_SOURCE player=%llu frame=%d protocol=%d valid=%d action=%d"),
-                    (unsigned long long)Entry.Player,int32(NP->Frame),int32(NP->ProtocolVersion),int32(NP->Valid()),int32(Action.has_value()));
+            const int32 Frame=NP?NP->Frame:INDEX_NONE,Bytes=NP?NP->J3Topology.Num():INDEX_NONE;
+            if(Gate!=Entry.LastVisualGate||Bytes!=Entry.LastVisualBytes||
+               (Frame>=0&&(Entry.LastVisualLogFrame<0||Frame>=Entry.LastVisualLogFrame+60))){
+                Entry.LastVisualGate=Gate;Entry.LastVisualLogFrame=Frame;Entry.LastVisualBytes=Bytes;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CLIENT_GATE player=%llu role=%d frame=%d gate=%d bytes=%d packet_owner=%llu resolve_calls=%d resolve_ok=%d deps=%d"),
+                    (unsigned long long)Entry.Player,Pawn?int32(Pawn->GetLocalRole()):INDEX_NONE,Frame,Gate,Bytes,
+                    (unsigned long long)PacketOwner,ResolveCalls,ResolveOK,int32(TraversalDependencies.size()));
             }
+            if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
             if(!Action&&!Entry.CatchVisual)continue;
             if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
             Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries);
