@@ -1,0 +1,11 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-07T07:16:36.690909+01:00",
+  "side": 256,
+  "controllerExit": 0,
+  "runtimeStatus": "FAIL_RUNTIME",
+  "failure": null,
+  "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+  "freeAfter": 72005943296,
+  "processes": 0
+}

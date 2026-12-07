@@ -218,5 +218,51 @@
       "bytes": 313272,
       "sha256": "1784f8771ecbb718918c352899d308f216c0c20f3e318cb8b140d99d48177647"
     }
+  },
+  "clientDenial": [
+    "[2026.12.07-06.11.45:977][885]LogGP020C: Display: GP031_F5_CLIENT_DENIED writer=0 role=client"
+  ],
+  "systemFaults": {
+    "host": {
+      "count": 42,
+      "examples": [
+        "[2026.12.07-06.10.16:231][473]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.10.16:231][473]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.10.16:231][473]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.10.16:231][473]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.10.16:231][473]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0"
+      ]
+    },
+    "client": {
+      "count": 4,
+      "examples": [
+        "[2026.12.07-06.10.16:195][190]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4085. ToFrame: 4086",
+        "[2026.12.07-06.10.16:238][191]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4087. ToFrame: 4088",
+        "[2026.12.07-06.10.16:265][192]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4088. ToFrame: 4090",
+        "[2026.12.07-06.10.16:373][198]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4094. ToFrame: 4095"
+      ]
+    }
+  },
+  "continuousCommon": {
+    "count": 918,
+    "first": [
+      4313,
+      9359
+    ],
+    "last": [
+      5230,
+      10276
+    ]
+  },
+  "transaction": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-07T07:12:08.717939+01:00",
+    "side": 128,
+    "controllerExit": 0,
+    "runtimeStatus": "CP27_COLD_RECOVERED_MP_PASS_SCOPED",
+    "failure": null,
+    "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+    "freeAfter": 72048189440,
+    "processes": 0
   }
 }
