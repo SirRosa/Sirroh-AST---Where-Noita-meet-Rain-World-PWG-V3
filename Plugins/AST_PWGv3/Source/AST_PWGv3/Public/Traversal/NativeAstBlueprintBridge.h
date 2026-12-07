@@ -54,6 +54,9 @@ AST_PWGV3_API int32 InvokeOriginalAstAirCheck(APawn& Pawn);
 // Original parameterless X action, invoked ONLY on an actual local
 // input edge within the already admitted Catch's partial ownership.
 AST_PWGV3_API int32 InvokeOriginalAstDropCheck(APawn& Pawn);
+// Original parameterless Check Parkour, single bool output. Only invoked
+// on an actual local Space edge when the existing native hang owns it.
+AST_PWGV3_API int32 InvokeOriginalAstHangCheck(APawn& Pawn);
 
 // Original rig consumes two WORLD-space ledge transforms plus its own curves.
 // Rotations and local offsets are supplied by the actual AST definition, not

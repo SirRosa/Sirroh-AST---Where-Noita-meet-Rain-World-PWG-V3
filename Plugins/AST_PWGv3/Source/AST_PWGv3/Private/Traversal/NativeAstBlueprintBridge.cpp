@@ -12,6 +12,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UObject/Stack.h"
+#include "UObject/StructOnScope.h"
 
 namespace pwg::traversal {
 namespace {
@@ -72,6 +73,24 @@ int32 InvokeOriginalAstDropCheck(APawn& Pawn){
     if(!Fn||Fn->NumParms||Fn->ParmsSize||Fn->HasAnyFunctionFlags(FUNC_Net))return 4;
     BPC->ProcessEvent(Fn,nullptr);
     return 0;
+}
+int32 InvokeOriginalAstHangCheck(APawn& Pawn){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!OwnerToken||
+       !Hooks.InputOwns||!Hooks.InputOwns(Pawn,EPWGv3AstInput::CheckParkour))return 4;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    UActorComponent* BPC=nullptr;
+    for(auto* C:Components)if(ParkourPawn(C)==&Pawn){if(BPC)return 3;BPC=C;}
+    if(!BPC)return 3;
+    auto* Fn=BPC->FindFunction(TEXT("Check Parkour"));
+    if(!Fn||Fn->NumParms!=1||Fn->HasAnyFunctionFlags(FUNC_Net))return 4;
+    const FBoolProperty* Output=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It;++It)if(It->HasAnyPropertyFlags(CPF_Parm)){
+        if(Output||!It->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return 4;
+        Output=CastField<FBoolProperty>(*It);if(!Output)return 4;
+    }
+    if(!Output)return 4;
+    FStructOnScope Args(Fn);BPC->ProcessEvent(Fn,Args.GetStructMemory());
+    return Output->GetPropertyValue_InContainer(Args.GetStructMemory())?0:5;
 }
 bool ProjectAstIKPoint(const FPresentedIK& IK,const FVector& Origin,
     const FNativeAstIKBinding& Binding,FTransform& Out) {
@@ -231,6 +250,11 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     // Verified original Set Parkour State switch: NewEnumerator4 selects
     // IK NewEnumerator0; NewEnumerator1/11 select NewEnumerator1. A phase
     // with no branch retains the original approach IK type.
+    if(InName==TEXT("NewEnumerator5")&&Visual.IKWeight==0.f){
+        // The terminal climb montage owns presentation. The original
+        // attached IK contact is not projected throughout its locomotion.
+        SetEnum(State,Anim,Visual.ParkourState);SetWeight(0.f);return true;
+    }
     if(InName!=TEXT("NewEnumerator4")){
         if(Old!=Visual.ParkourState)UE_LOG(LogTemp,Warning,TEXT("GP040_AST_IK_REFUSED pawn=%s in=%s state=%s"),*GetNameSafe(Anim->TryGetPawnOwner()),*InName,*Name);
         SetWeight(0.f);return true;

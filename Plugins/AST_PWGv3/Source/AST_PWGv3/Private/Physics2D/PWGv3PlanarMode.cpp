@@ -123,10 +123,19 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
     }
     return Registered&&Admitted?D:nullptr;
 }
+bool AstHangVisual(const APawn& Pawn,FPWGv3AstVisual& V){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid;
+}
 bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
     if(!AstProducer(Pawn))return false;
     if(Intent==EPWGv3AstInput::AirParkourCheck)return true;
-    if(Intent==EPWGv3AstInput::CheckParkour)return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))&&Pawn.FindComponentByClass<UMoverComponent>()->GetMovementModeName()==Walk;
+    if(Intent==EPWGv3AstInput::CheckParkour){
+        FPWGv3AstVisual V;if(AstHangVisual(Pawn,V))return true;
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))&&Pawn.FindComponentByClass<UMoverComponent>()->GetMovementModeName()==Walk;
+    }
     if(Intent!=EPWGv3AstInput::CheckParkourDrop||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
     // Only the already presented native Catch owns this original input.
@@ -143,7 +152,7 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     auto* D=AstProducer(Pawn);
     if(!D)return R::Legacy;
     // Never latch from a replay of an original mode.
-    if(GAstReplay)return Ground?R::Legacy:R::Suppressed;
+    if(GAstReplay){FPWGv3AstVisual V;return Ground&&!AstHangVisual(Pawn,V)?R::Legacy:R::Suppressed;}
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     const auto* GS=GameState(*Pawn.FindComponentByClass<UMoverComponent>());
     if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return Ground?R::Legacy:R::Suppressed;
@@ -155,8 +164,18 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
         D->AstLastDropFrame=GFrameCounter;D->bAstDropCheck=true;
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_DROP pawn=%s role=%d stack=%s"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
-    }else if(Ground)D->bAstGroundCheck=true;
-    else D->bAstAirCheck=true;
+    }else if(Ground){
+        FPWGv3AstVisual V;
+        if(AstHangVisual(Pawn,V)){
+            // Preserve the actual admitted catch's local presentation
+            // gate; authority separately checks the active physical grip.
+            if(V.ApproachState!=4||V.ParkourState!=3)return R::Suppressed;
+            if(D->bAstGroundCheck)return R::Consumed;
+            D->bAstGroundCheck=true;
+            UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HANG pawn=%s role=%d stack=%s"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+        }else D->bAstGroundCheck=true;
+    }else D->bAstAirCheck=true;
     D->AstInputController=Pawn.GetController();
     D->AstInputPawnEpoch=PS->PawnEpoch;D->AstInputReadyEpoch=GS->ReadyEpoch;
     if(Intent==EPWGv3AstInput::AirParkourCheck&&!D->bAstRouteReported){
@@ -168,6 +187,7 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     // Scoped terrain-only pilot: keep the original caller's normal jump
     // fallback, but do not execute the old Chaos parkour action. Authority
     // cancels the proposed jump only when a valid native offer is queued.
+    if(Ground){FPWGv3AstVisual V;if(AstHangVisual(Pawn,V))return R::Consumed;}
     if(Ground&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return R::NoAction;
     return Ground?R::Legacy:R::Consumed;
@@ -652,6 +672,17 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                     const int32 Result=pwg::traversal::InvokeOriginalAstDropCheck(*Pn);
                     UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_DROP_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
                         *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstDropCheck));
+                }
+            }
+            // As with the original X action, recover only a real local
+            // input edge if the old mode switch skipped Check Parkour.
+            FPWGv3AstVisual Hang;
+            if(!GAstReplay&&!bAstGroundCheck&&AstHangVisual(*Pn,Hang)&&Hang.ApproachState==4&&Hang.ParkourState==3){
+                auto* PC=Cast<APlayerController>(Pn->GetController());
+                if(PC&&PC->WasInputKeyJustPressed(EKeys::SpaceBar)){
+                    const auto Result=pwg::traversal::InvokeOriginalAstHangCheck(*Pn);
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_HANG_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstGroundCheck));
                 }
             }
             // The authored BPC air check is automatic and parameterless.
