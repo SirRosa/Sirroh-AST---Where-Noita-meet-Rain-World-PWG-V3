@@ -1,0 +1,23 @@
+﻿[2026.12.07-22.20.48:694][ 64]LogAutomationController: Display: Test Completed. Result={Success} Name={HangChooser} Path={PWGv3.GP040.HangChooser}
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_PROFILE type=25 asset=/AST_ParkourSystem/Character/Animation/ClimbAnimations/ClimbUp/M_Neutral_Traversal_BracedClimb_Up_Montage.M_Neutral_Traversal_BracedClimb_Up_Montage len=3.200000 rate=1.000000 in=6 out=0 windows=1
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_WINDOW type=25 from=0.382098 to=1.476638 target=FrontLedge bone=attach feet=1 provider=2 translation=1 rotation=1 ignore_z=0 subtract=0
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=130 d=80 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_PROFILE type=26 asset=/AST_ParkourSystem/Character/Animation/ClimbAnimations/ClimbUp/M_Neutral_Traversal_FreeHangClimb_Up_Montage.M_Neutral_Traversal_FreeHangClimb_Up_Montage len=3.033333 rate=1.000000 in=6 out=0 windows=1
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_WINDOW type=26 from=0.343433 to=1.711023 target=FrontLedge bone=attach feet=1 provider=2 translation=1 rotation=1 ignore_z=0 subtract=0
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=130 d=80 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=130 d=150 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=130 d=150 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=165 d=80 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=165 d=80 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=165 d=150 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=165 d=150 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=210 d=80 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=210 d=80 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=210 d=150 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=210 d=150 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=250 d=80 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=250 d=80 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=250 d=150 ledge=2 style=0 rows=1 types=25,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER h=250 d=150 ledge=2 style=1 rows=1 types=26,
+[2026.12.07-22.20.48:694][ 64]LogAutomationController: HANG_CHOOSER summary captured=16 empty=8 rejected=0 types=2
+[2026.12.07-22.20.48:695][ 65]LogExit: Display: **** TestExit: Automation Test Queue Empty ****
