@@ -5273,7 +5273,15 @@ struct FPWGv3J3Client {
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundTestWithholdAck"));
-        if(!WithholdGroundAck)PC.ServerJ3TraversalDependencyAck(Ack);
+        const bool WithholdHangAck=pwg::traversal::NativeAstHangUpAsset(D->asset)&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangTestWithholdAck"));
+        if(!WithholdGroundAck&&!WithholdHangAck)PC.ServerJ3TraversalDependencyAck(Ack);
+        else if(WithholdHangAck)UE_LOG(LogGP020C,Display,TEXT("GP040_HANG_TEST_ACK_WITHHELD player=%llu sequence=%llu start=%llu"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start);
         else UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_TEST_ACK_WITHHELD player=%llu sequence=%llu start=%llu"),
             (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start);
         UE_LOG(LogGP020C,Display,TEXT("GP040_AST_DEPENDENCY_AP player=%llu sequence=%llu start=%llu confirmed=%llu asset=%llu admission=%d"),
