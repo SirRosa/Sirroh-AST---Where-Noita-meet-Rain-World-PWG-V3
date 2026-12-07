@@ -1,0 +1,153 @@
+{
+  "source": "369d84359bb105de2ef81f3d27dce56dfd6df2fc",
+  "buildManifest": "5b0acf7281266526d8df5b3e3952e6079059d454be98c6f95e38c5276fe24f62",
+  "buildReceipt": "ddd10f34227e60e12d65262314cfad010d4bb1da19cb1adde4c26f1c8c46f8ae",
+  "dll": "d4a23ac651e3eb16c26adfac6bc46f8fa17bbf29a73cd423cc8ad5b63d144bf4",
+  "buildLog": "bc9edae3d26866d190db1fc0453c7352aea71ae51b8bbb3825392fbd5a2711d9",
+  "UBTLog": "9a6d0851cf1d115c56e7934b8117ad6a8a18db9f5c63ebe5db4bee62b0bdceec",
+  "runtime": [
+    {
+      "scope": "MP256",
+      "status": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+      "reason": null,
+      "resultSHA256": "85c083b94437dbd5b46d7e3c1ed1021ac9ae8c1fc5b37fa8aaf53bd76b2713aa",
+      "restore": {
+        "state": "RESTORED_SLOT_RELEASED",
+        "time": "2026-12-07T05:37:28.761244+01:00",
+        "side": 256,
+        "controllerExit": 0,
+        "runtimeStatus": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+        "failure": null,
+        "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+        "freeAfter": 126906015744,
+        "processes": 0
+      },
+      "logs": {
+        "analysis-first-fail.log": {
+          "sha256": "947d582e4884aa26784fb5a2e1a6198f4cb4f3a9a4500b3c58af8b9af22a3fa2",
+          "bytes": 25396
+        },
+        "analysis.log": {
+          "sha256": "18e56d6f44a07b95f386054369d61b63e0b703ff66f03843db6f6a0bd51723f7",
+          "bytes": 61478
+        },
+        "budget.json": {
+          "sha256": "ee6da30d762f129ee2da5fc4f114beb60863804bfd497dfa95c33a20780bf83b",
+          "bytes": 177
+        },
+        "client-ready.json": {
+          "sha256": "393daf1ecdb89bcf5901226620ff73e6cdfc2c9a449be194c7db53a447194ab7",
+          "bytes": 25758
+        },
+        "client-TX1.png": {
+          "sha256": "9e6aa72811a8936717723389fa91a5f03a4d5dcc96664e077c3b02393384212d",
+          "bytes": 1426313
+        },
+        "client-TX1.ppm": {
+          "sha256": "2da595dd1d9c45b28364977dabf2e309d555e7b27c3eb30544496a0cac58928f",
+          "bytes": 1425615
+        },
+        "client-TX1.preview.png": {
+          "sha256": "db94eedfbedb6e84d332bece8588d2a8e933a67026abc0fad03aacbe2b756a96",
+          "bytes": 134513
+        },
+        "client-TX2.png": {
+          "sha256": "20f9c631f1a7956a345898eadf2e8a095911bf7dd00f443f74069fcacd985a5d",
+          "bytes": 1426313
+        },
+        "client-TX2.ppm": {
+          "sha256": "60f6d3750bf9dd07d3fd89ff32a4743651eb1c8740230fdff7b49d533ccb39c3",
+          "bytes": 1425615
+        },
+        "client-TX2.preview.png": {
+          "sha256": "00a1bdde9c18789f714c9d54f6bb41bc11d0111eb59e84adea4f1367c3c3ad8b",
+          "bytes": 134180
+        },
+        "client-UE.log": {
+          "sha256": "4ae56c4e0a144dbfaaa7e71fcb2782b2ac2a7b0fee04d0ac573abb797f8b9bb1",
+          "bytes": 1923568
+        },
+        "client-writer.json": {
+          "sha256": "7b0d66e144c6ae90cc0e0ee39cae03837190c9b5db0055320f0303aa255b6cf8",
+          "bytes": 13460
+        },
+        "client.utrace": {
+          "sha256": "154a4ae9a9a150d14d36608755fa2958074d3ff587fb4062a7fb2cd3962f4b44",
+          "bytes": 5679550
+        },
+        "events.jsonl": {
+          "sha256": "1c96493dada21823932d2ee6960b82abbb90facfe0f093559ec182725069962b",
+          "bytes": 52090
+        },
+        "host-ready.json": {
+          "sha256": "c57a88a977022785436a1c56b32f7ee0284e65bcefe41bcad856fb8c3ea58aa4",
+          "bytes": 25859
+        },
+        "host-TX1.png": {
+          "sha256": "5c42b21285e50780dc0fb4707dc1788873c7bfd70f50264021243c8f73e38c6b",
+          "bytes": 1426313
+        },
+        "host-TX1.ppm": {
+          "sha256": "1e8bd035d1bbb21dee3b2a138bec6a076cc3270ce859154effd09ce13767bf34",
+          "bytes": 1425615
+        },
+        "host-TX1.preview.png": {
+          "sha256": "9cdd697b9cd31bcc24193425479ca88765c02cad72ef8a31747eb1324399226e",
+          "bytes": 134570
+        },
+        "host-TX2.png": {
+          "sha256": "496a96feb8cc90c021badbdf4dcc1eb9c8066e0206e4719624ad0896ef17175e",
+          "bytes": 1426313
+        },
+        "host-TX2.ppm": {
+          "sha256": "41548de70423d6518c98c51ad708968616337e344812b417a073f8f3a5eaf563",
+          "bytes": 1425615
+        },
+        "host-TX2.preview.png": {
+          "sha256": "eb790c00fb475a0fa2c842323b462a2d3011b5494776fead79b08edf1e3c52c7",
+          "bytes": 133377
+        },
+        "host-UE.log": {
+          "sha256": "aa0e1656ea33d41720e93a2dde508cc1f97d2453ea2724bd5da918b300a35828",
+          "bytes": 6525080
+        },
+        "host-writer.json": {
+          "sha256": "1f4640767bfd679f8bbf7bf3c060918be5f927fd8e837a5b468d3030516c5fbd",
+          "bytes": 13509
+        },
+        "host.utrace": {
+          "sha256": "ed8a1d31d877f86968f7347268f96e8e7998ae5893ac2ec67af1d0bc1c0eb985",
+          "bytes": 9841424
+        },
+        "physical-inputs.json": {
+          "sha256": "1dd6aa286a83d186bf50f3ca55ffd080c90e48da01ba014dbb71c20e93d3f844",
+          "bytes": 21534
+        },
+        "runtime-result.json": {
+          "sha256": "85c083b94437dbd5b46d7e3c1ed1021ac9ae8c1fc5b37fa8aaf53bd76b2713aa",
+          "bytes": 3075359
+        }
+      },
+      "roles": {
+        "host": {
+          "pid": 22564,
+          "exit": 0,
+          "logSHA256": "aa0e1656ea33d41720e93a2dde508cc1f97d2453ea2724bd5da918b300a35828",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 37340,
+          "exit": 0,
+          "logSHA256": "4ae56c4e0a144dbfaaa7e71fcb2782b2ac2a7b0fee04d0ac573abb797f8b9bb1",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      }
+    }
+  ]
+}
