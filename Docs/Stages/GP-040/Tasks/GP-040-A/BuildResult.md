@@ -1,0 +1,1 @@
+CP02 build completed: PID 26888 exit 0, UnrealBuildTool Result: Succeeded, 58.10 s, linked AST_PWGv3.dll in D:/PWG. Full build log attached. UE/BUILD idle, exclusively reserved for A. Warnings C4305 in ShowcaseUE.h. No runtime test performed. Supersedes pending build state in Checkpoint.md.
