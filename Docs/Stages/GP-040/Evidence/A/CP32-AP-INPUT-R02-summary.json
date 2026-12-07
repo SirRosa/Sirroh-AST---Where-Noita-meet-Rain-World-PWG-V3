@@ -1,0 +1,119 @@
+{
+  "status": "CP32_AP_INPUT_MP_PASS_SCOPED",
+  "reason": null,
+  "roles": {
+    "host": {
+      "pid": 16476,
+      "exit": 0,
+      "logSHA256": "cdc0d37c15b7716972f857c2abf4fb1d9f88e7f4d1ab76c2533d00c8407e337c",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 16764,
+      "exit": 0,
+      "logSHA256": "eecc6a616257cf3e753e541650ba36defd15fee7880c8992146714b5c23726fe",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "scaledSide": 128,
+  "commit": "b4bcb40a4a9e5df5c9fbe1c3ca024adc8d6a3772",
+  "build": {
+    "exit": 0,
+    "commit": "b4bcb40a4a9e5df5c9fbe1c3ca024adc8d6a3772",
+    "dllSHA256": "86cb88b443bccc3b178623d9b555806b766f391763655baa13edbfb25b3d7b93",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "ap": {
+    "steps": 64,
+    "resim": 56,
+    "forward": 8,
+    "terminal": [
+      "GP040_AST_AP_STEP player=257 frame=836 sequence=1 phase=1 active=0 authority_seed=0 resim=0"
+    ],
+    "intent": [
+      "GP040_AST_AP_RELEASE_INTENT player=257 frame=835 dir=-0.5000 resim=0"
+    ]
+  },
+  "catch": {
+    "ingress": [
+      "GP040_CATCH_INGRESS player=257 sequence=1 tick=694 start=706 style=0 x=210.000 z=240.000 pose_start=0.933333"
+    ],
+    "motorStart": "GP040_CATCH_MOTOR player=257 sequence=1 tick=720 phase=0 clip=1.131667 warp_end=1.109241 x=159.296 z=184.816 vx=-15.122 vz=-209.069 actual_vx=-71.685 actual_vz=-219.192 error=22.395",
+    "motorAttached": "GP040_CATCH_MOTOR player=257 sequence=1 tick=725 phase=1 clip=1.202500 warp_end=1.109241 x=158.024 z=169.921 vx=0.000 vz=0.000 actual_vx=-5.255 actual_vz=-119.601 error=7.449",
+    "release": "GP040_CATCH_ABORT player=257 sequence=1 tick=836 reason=release_direction",
+    "physicalHoldOK": true,
+    "visualFailures": [],
+    "hangCaptures": {
+      "host": [
+        {
+          "receipt": {
+            "role": "3",
+            "pawn": "BP_SirrohCharacter_C_3",
+            "sequence": "1",
+            "tick": "757",
+            "clip": "1.655833",
+            "result": "1",
+            "draw": "8022",
+            "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP32-AP-INPUT-R02/GP-010-B/roles/host/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_3-2-1-757.png"
+          },
+          "sha256": "e6a4e1cfed82386c95888b6cd6b03478008115ea94a1d8cb718504ab1b37ad17",
+          "bytes": 1426313,
+          "width": 880,
+          "height": 540,
+          "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP32-AP-INPUT-R02\\host-hang.png"
+        }
+      ],
+      "client": [
+        {
+          "receipt": {
+            "role": "2",
+            "pawn": "BP_SirrohCharacter_C_2",
+            "sequence": "1",
+            "tick": "757",
+            "clip": "1.655833",
+            "result": "1",
+            "draw": "814",
+            "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP32-AP-INPUT-R02/GP-010-B/roles/client/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_2-2-1-757.png"
+          },
+          "sha256": "d3032085b90ef9d2669713ed96e72eb2477ccfcfd074dadf7b4e5025647132a7",
+          "bytes": 1426313,
+          "width": 880,
+          "height": 540,
+          "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP32-AP-INPUT-R02\\client-hang.png"
+        }
+      ]
+    }
+  },
+  "pixels": {
+    "host": {
+      "sha256": "e6a4e1cfed82386c95888b6cd6b03478008115ea94a1d8cb718504ab1b37ad17",
+      "width": 880,
+      "height": 540,
+      "nonblack": 475151,
+      "total": 475200,
+      "rgbSHA256": "9f87d2fe69689d3cc388993e402b902027242b632efbe93529235ac35ac5645f",
+      "min": 0,
+      "max": 255
+    },
+    "client": {
+      "sha256": "d3032085b90ef9d2669713ed96e72eb2477ccfcfd074dadf7b4e5025647132a7",
+      "width": 880,
+      "height": 540,
+      "nonblack": 475139,
+      "total": 475200,
+      "rgbSHA256": "9675424df11cb01060ea1d579667e5aa8d1875fa08e669129ff291447c26412f",
+      "min": 0,
+      "max": 255
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "host": {
+    "sha256": "e6a4e1cfed82386c95888b6cd6b03478008115ea94a1d8cb718504ab1b37ad17",
+    "width": 880,
+    "height": 540,
+    "nonblack": 475151,
+    "total": 475200,
+    "rgbSHA256": "9f87d2fe69689d3cc388993e402b902027242b632efbe93529235ac35ac5645f",
+    "min": 0,
+    "max": 255
+  },
+  "client": {
+    "sha256": "d3032085b90ef9d2669713ed96e72eb2477ccfcfd074dadf7b4e5025647132a7",
+    "width": 880,
+    "height": 540,
+    "nonblack": 475139,
+    "total": 475200,
+    "rgbSHA256": "9675424df11cb01060ea1d579667e5aa8d1875fa08e669129ff291447c26412f",
+    "min": 0,
+    "max": 255
+  }
+}
