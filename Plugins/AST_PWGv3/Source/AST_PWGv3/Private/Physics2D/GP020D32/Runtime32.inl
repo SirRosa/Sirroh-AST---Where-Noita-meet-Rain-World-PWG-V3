@@ -21,6 +21,7 @@
 #include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "WorldField/Persistence/F5NativeAdapterUE.h"
+#include "Physics2D/GP020Terrain/F5FreshStart32.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
@@ -660,17 +661,20 @@ struct FPWGv3DynamicWorld {
         if(F5Requested){
             FString Root;
             auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
-            if(!GM||!bJ3||bAttached||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+            if(!GM||!bJ3||bAttached||!*Scaled||Showcase||
+               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
             namespace Q=F::a2::f5;
             F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active};
-            F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial);
+            F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
+                uint64_t(d32::terrain::f5start::Lead));
             if(!F5||F5->StartNew(Initial)!=Q::Status::Ok){
                 UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=scope_or_nonempty"));
                 return false;
             }
-            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_OPEN role=host side=%u fresh=1"),unsigned(C.side));
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_OPEN role=host side=%u fresh=1 async=1 lead_ticks=%d"),unsigned(C.side),d32::terrain::f5start::Lead);
         }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
             [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get());
@@ -807,6 +811,11 @@ struct FPWGv3DynamicWorld {
             UE_LOG(LogGP020C,Display,TEXT("GP031_F5_ACK tx=%llu record=%s root=%s ledger7=%llu ledger42=%llu"),
                 (unsigned long long)Durable->tx,*Hex(Durable->record),*Hex(Durable->root),
                 (unsigned long long)Durable->ledger[0],(unsigned long long)Durable->ledger[1]);
+            const auto Metrics=F5->Metrics();
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_IO tx=%llu worker_us=%llu flush_us=%llu rename_us=%llu flushes=%llu renames=%llu"),
+                (unsigned long long)Durable->tx,(unsigned long long)F5->IoMicros(),
+                (unsigned long long)Metrics.flushMicros,(unsigned long long)Metrics.renameMicros,
+                (unsigned long long)Metrics.flushes,(unsigned long long)Metrics.renames);
             F5AckTx=Durable->tx;
         }
         return true;
@@ -974,6 +983,28 @@ struct FPWGv3DynamicWorld {
             J3Members=std::make_unique<d32::terrain::j3::Membership>(roster[host],roster[1-host]);
         }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
+        return true;
+    }
+    // No domain frame has been consumed while the initial WAL is in flight.
+    // Revalidate the exact originally described real pair and actual pose
+    // at the reserved NP callback. Never adopt a different pawn or retime.
+    bool F5FreshContext(const APWGv3SandboxGameState& GS){
+        if(!F5||!Joint||!Clock||!Session||!Solver||!Clock->healthy()||!Joint->healthy()||
+           Session->tick()!=0||!bJ3||bAttached||!PendingRetire.empty()||Pawns.Num()!=2||
+           GS.bPersistenceEnabled||!GS.bFixtureReady||GS.ReadyEpoch<0||uint64_t(GS.ReadyEpoch)+1!=Epoch||
+           !J3Members||!J3KnownPlayers(GS)||F5->replaying())return false;
+        for(const auto& P:Pawns){
+            FPawn32 Now;d32::PawnAdmission A;
+            if(!DescribePawn(P.PlayerState.Get(),Now,A)||Now.Pawn!=P.Pawn||
+               Now.PlayerState!=P.PlayerState||Now.Controller!=P.Controller||Now.bLocal!=P.bLocal||
+               Now.PlayerId!=P.PlayerId||Now.PawnEpoch!=P.PawnEpoch||
+               !P.NativeIdentity||Now.NativeIdentity!=P.NativeIdentity||
+               !FMath::IsNearlyEqual(Now.HX,P.HX,.01f)||!FMath::IsNearlyEqual(Now.HZ,P.HZ,.01f)||
+               !Solver->bindingValid(P.Key))return false;
+            const auto Pose=Solver->pose(P.Key);
+            if(!Vector32(Pose.p).Equals(Vector32(A.position),.1)||
+               !Vector32(Pose.v).Equals(Vector32(A.velocity),.1))return false;
+        }
         return true;
     }
     bool AbortAttachedLogout(const TCHAR* Why){
@@ -2201,7 +2232,8 @@ struct FPWGv3DynamicWorld {
     }
     std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
         auto R=AuthorityRegistry();if(!Clock||Own.PlayerId<=0||!R)return {};
-        if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId));if(!Packet)return {};return std::move(Packet->seed);}
+        if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
+            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));if(!Packet)return {};return std::move(Packet->seed);}
         return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
@@ -2237,7 +2269,8 @@ struct FPWGv3DynamicWorld {
             const auto Profile=Joint->selectedProfile();
             if(Profile!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy)||(bAttached&&(!J3Peer||!J3Peer->AttachedReady()||Clock->attachedPending())))return false;
             auto R=AuthorityRegistry();if(!R)return false;
-            auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId));
+            auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
+                (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));
             auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile()):std::nullopt;
             if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
                p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
@@ -3484,8 +3517,15 @@ struct FPWGv3DynamicWorld {
                 if(Step.committed||Step.code!=pwg::j1::Code::Invalid)return false;
             }
             if(!Step.stepped||!Joint->healthy())return false;
-            auto Active=Joint->bundle();if(!Active)return false;
-            Terrain=Active->keys;bJointChanged=Step.committed;
+            auto Active=Joint->bundle();
+            if(F5){
+                const auto* Keys=Joint->nativeCommittedKeys();if(!Keys||Keys->empty()||bAttached)return false;
+                Terrain=*Keys;
+            }else{
+                if(!Active)return false;
+                Terrain=Active->keys;
+            }
+            bJointChanged=Step.committed;
             if(bAttached&&Step.committed&&Joint->detached()){
                 const auto* C=Joint->selectedAttached();if(!C)return false;
                 const auto& G=C->group;
@@ -3542,7 +3582,7 @@ struct FPWGv3DynamicWorld {
             return PrepareVerifiedAttachedOffer(GS,NativeFrame);
         }
         if(bJ3Retiring){
-            if(Pawns.Num()!=1||!Pawns[0].bLocal)return false;
+            if((F5&&!Joint->bundle())||Pawns.Num()!=1||!Pawns[0].bLocal)return false;
             const auto& Remote=J3Members->remote();
             if(!bAttached){
                 if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,
@@ -3563,7 +3603,8 @@ struct FPWGv3DynamicWorld {
             if(Pawns.Num()!=Expected)return false;
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
-                auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId));
+                auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):
+                    (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId)):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId)));
                 auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile()):std::nullopt;
                 if(!Bytes)return false;
                 if(bAttached&&V.bLocal){

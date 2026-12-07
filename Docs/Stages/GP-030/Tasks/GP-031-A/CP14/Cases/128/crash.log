@@ -1,0 +1,5 @@
+START_EXACT reserved=17093 preadmission_frames=90 logical_before=0
+COMMIT tick=1 tx=1
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=1 tx=1
+WITNESS 1 eba955123ffa9f65aaae62200204b3ba0745c002d70e6572528bfbb7e13f9ee9 c3d65ed1be3bb2a8b076f62cfffd822bb917b5c51ee8b50d9e380a1cbff4640d 0 0
+OBSERVED tx=1 ledger=0,0 io_us=112833 flush_us=12599 rename_us=1383 flushes=3 renames=3

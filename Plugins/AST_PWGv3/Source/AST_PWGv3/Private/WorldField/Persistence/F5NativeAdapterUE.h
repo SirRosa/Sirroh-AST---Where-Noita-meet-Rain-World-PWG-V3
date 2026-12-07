@@ -3,7 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
-#include "WorldField/Persistence/F5CommitHooks.h"
+#include "WorldField/Persistence/F5AsyncCommitGate.h"
 
 namespace pwg::field::a2::f5 {
 // Test-only isolated native adapter, not an RPC endpoint. The actual
@@ -11,8 +11,7 @@ namespace pwg::field::a2::f5 {
 // No save path is accepted from a player, packet, or client command.
 class FNativeTerrainDurability final : public ICommitGate {
     TWeakObjectPtr<AGameModeBase> Owner;
-    DurableOwner Durable;
-    CommitGate Gate;
+    AsyncCommitGate Gate;
     static bool IsHost(const AGameModeBase& gm) noexcept {
         if(!IsInGameThread()||!gm.HasAuthority())return false;
         const auto* world=gm.GetWorld();
@@ -58,14 +57,14 @@ class FNativeTerrainDurability final : public ICommitGate {
             if(ec||q==q.parent_path())return false;
         }
     }
-    FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor):
-        Owner(&gm),Durable(std::move(dir),Physical,std::move(identity),std::move(anchor),true),Gate(Durable){}
+    FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor,uint64_t lead):
+        Owner(&gm),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead){}
 public:
     FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
     FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
     static std::unique_ptr<FNativeTerrainDurability> Open(AGameModeBase& gm,bool explicitlyEnabled,
-            const fs::path& isolatedRoot,W::Identity identity,J::Root anchor){
-        if(!explicitlyEnabled||!IsHost(gm)||!anchor||!identity.valid()||
+            const fs::path& isolatedRoot,W::Identity identity,J::Root anchor,uint64_t leadTicks){
+        if(!explicitlyEnabled||!IsHost(gm)||!anchor||!identity.valid()||!leadTicks||
            isolatedRoot.filename()!=fs::path("F5-Isolated"))return {};
         try {
             const auto dir=isolatedRoot/"TerrainJournal";
@@ -76,50 +75,30 @@ public:
             const FString project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
             const FString saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
             if(!IsSeparate(dir,fs::path(*project))||!IsSeparate(dir,fs::path(*saved)))return {};
-            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor)));
+            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor),leadTicks));
         } catch (...) { return {}; }
     }
-    Recovery Inspect(const Receipt* witness=nullptr)const{
-        if(!Host())return {Status::Denied};
-        return Durable.inspect(P::Access::ServerInternal,witness);
+    // Fresh startup only, called before any domain frame is consumed.
+    Status StartNew(const J::Root& anchor){
+        return Host()?Gate.startNew(P::Access::ServerInternal,anchor):Status::Denied;
     }
-    Status StartNew(const J::Root& actualAnchor){
-        return Host()?Durable.startNew(P::Access::ServerInternal,actualAnchor):Status::Denied;
-    }
-    Status RepairEmpty(const J::Root& actualAnchor){
-        return Host()?Durable.repairEmpty(P::Access::ServerInternal,actualAnchor):Status::Denied;
-    }
-    Status Repair(const Receipt& witness){
-        return Host()?Durable.repair(P::Access::ServerInternal,witness):Status::Denied;
-    }
-    Status ConfirmRecovered(const Receipt& witness,const J::Root& actualRoot){
-        return Host()?Durable.confirmRecovered(P::Access::ServerInternal,witness,actualRoot):Status::Denied;
-    }
-    Status BeginReplay(const J::Root& actualAnchor,const Receipt* witness,bool knownNoAck=false){
-        return Host()?Durable.beginReplay(P::Access::ServerInternal,actualAnchor,witness,knownNoAck):Status::Denied;
-    }
-    std::optional<ReplayRecord> NextReplay()const{
-        return Host()?Durable.nextReplay(P::Access::ServerInternal):std::nullopt;
-    }
-    bool Replaying()const noexcept{return Host()&&Durable.replaying();}
-    bool replaying()const noexcept override{return Replaying();}
-    bool readyForAdmission()const noexcept override{return ReadyForAdmission();}
-    std::optional<ReplayRecord> nextReplay()const override{return NextReplay();}
+    bool deferred()const noexcept override{return true;}
+    uint64_t leadTicks()const noexcept override{return Gate.leadTicks();}
+    bool schedule(const J::BoundLease& b)override{return Host()&&Gate.schedule(b);}
+    bool pollIO()noexcept override{return Host()&&Gate.pollIO();}
+    bool prepared(const J::BoundLease& b)const noexcept override{return Host()&&Gate.prepared(b);}
+    bool publicationPending()const noexcept override{return Host()&&Gate.publicationPending();}
+    bool recoveredHead(const J::BoundLease& b)const noexcept override{return Host()&&Gate.recoveredHead(b);}
+    bool replaying()const noexcept override{return Host()&&Gate.replaying();}
+    bool readyForAdmission()const noexcept override{return Host()&&Gate.readyForAdmission();}
+    std::optional<ReplayRecord> nextReplay()const override{return Host()?Gate.nextReplay():std::nullopt;}
     J::Code before(const J::CommitPermit& p,const J::BoundLease& b)noexcept override{return Host()?Gate.before(p,b):J::Code::Poisoned;}
     bool published(const J::BoundLease& b,const J::Root& r)noexcept override{return Host()&&Gate.published(b,r);}
-    void abandoned()noexcept override{if(Host())Gate.abandoned();}
-    bool ReadyForAdmission()const noexcept{return Host()&&Durable.readyForAdmission();}
+    void abandoned()noexcept override{Gate.abandoned();} // game thread, even if GM ended
     std::optional<Receipt> ReceiptForPublished(const J::BoundLease& b)const noexcept{
         return Host()?Gate.publishedReceipt(b):std::nullopt;
     }
-    Status PersistBeforeCAS(const J::CommitPermit& permit,const J::BoundLease& bound,Receipt& receipt){
-        receipt={};
-        return Host()?Durable.persist(P::Access::ServerInternal,permit,bound,receipt):Status::Denied;
-    }
-    Status ObservePublished(const J::BoundLease& actual,const J::Root& actualRoot,const Receipt& receipt){
-        return Host()?Durable.observePublished(P::Access::ServerInternal,actual,actualRoot,receipt):Status::Denied;
-    }
-    void PoisonAfterDurableFailure()noexcept{if(Host())Durable.poison();}
-    bool NeedsColdRecovery()const noexcept{return !Host()||Durable.needsColdRecovery();}
+    uint64_t IoMicros()const noexcept{return Host()?Gate.ioMicros():0;}
+    IoMetrics Metrics()const noexcept{return Host()?Gate.ioMetrics():IoMetrics{};}
 };
 } // namespace pwg::field::a2::f5
