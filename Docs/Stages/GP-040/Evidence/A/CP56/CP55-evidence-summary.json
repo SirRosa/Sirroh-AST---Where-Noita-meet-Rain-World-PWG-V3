@@ -1,0 +1,115 @@
+{
+  "status": "CP55_GROUND_MOTOR_MP_PASS_SCOPED",
+  "commit": "8156cf5eea91ff6c52ac06fb4eb5a32efef07a7c",
+  "build": {
+    "exit": 0,
+    "commit": "8156cf5eea91ff6c52ac06fb4eb5a32efef07a7c",
+    "dllSHA256": "d265215bd06db367fe868eb70582f3e4e2ffdd72e16ea8363a0157849ae8c863",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "resultSHA256": "bb5f03a995b4ef7d9e6147f5bdbc154f35f371264fd92df1b256998963080e05",
+  "roleLogs": {
+    "host": {
+      "sha256": "02afe3fb8a091927166a1a1f41bd68e747d844f21e8210c09c5717630361236e",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "finalIK": "[2026.12.07-21.42.37:240][370]LogTemp: Display: GP040_AST_IK_TRACE pawn=BP_SirrohCharacter_C_3 frame=8370 state=3 lh=1.000 rh=1.000 lf=1.000 rf=1.000 main_lh=1.000 main_rh=1.000 main_lf=1.000 main_rf=1.000 hands_present=1 feet_present=1 lh_pos=X=205.339 Y=-10.975 Z=231.295 rh_pos=X=205.254 Y=11.891 Z=231.369 lf_pos=X=196.044 Y=-18.619 Z=143.485 rf_pos=X=193.524 Y=19.761 Z=141.867 target=X=210.000 Y=0.000 Z=240.000 mesh=157.620102,0.000000,74.019211|-0.000000,-90.000000,-0.000000|1.000000,1.000000,1.000000",
+      "contactProjection": [
+        "[2026.12.07-21.42.35:626][311]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=757 status=0 mask=1 x=180.00153 z=115.99318 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-21.42.35:629][311]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=758 status=0 mask=1 x=180.00114 z=116.33379 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-21.42.35:658][312]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=759 status=0 mask=1 x=180.00084 z=117.17564 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-21.42.35:662][312]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=760 status=0 mask=1 x=180.00063 z=118.45056 wanted=(44.294,104.085) actual=(0.000,104.085)"
+      ],
+      "captureOriginalSHA256": "34c8237b64b071c710e14e1377a7156cc75c93cec8604c3e2a475d190612fe1b",
+      "reviewJpegSHA256": "43e50af8d049e6791ae912f9f256c2bee133bb1c7ed26dc9cc61357c69302859"
+    },
+    "client": {
+      "sha256": "5b0ea5a4b92aae8340711baf30bd1c275d415aa9970a31e91a7b6e347065d975",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "finalIK": "[2026.12.07-21.42.36:704][810]LogTemp: Display: GP040_AST_IK_TRACE pawn=BP_SirrohCharacter_C_2 frame=810 state=3 lh=1.000 rh=1.000 lf=1.000 rf=1.000 main_lh=1.000 main_rh=1.000 main_lf=1.000 main_rf=1.000 hands_present=1 feet_present=1 lh_pos=X=205.339 Y=-10.975 Z=231.295 rh_pos=X=205.254 Y=11.891 Z=231.369 lf_pos=X=196.044 Y=-18.619 Z=143.485 rf_pos=X=193.524 Y=19.761 Z=141.867 target=X=210.000 Y=0.000 Z=240.000 mesh=157.620102,0.000000,74.019211|-0.000000,-90.000000,-0.000000|1.000000,1.000000,1.000000",
+      "contactProjection": [
+        "[2026.12.07-21.42.35:527][774]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=757 status=0 mask=1 x=180.00122 z=115.99318 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-21.42.35:554][775]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=758 status=0 mask=1 x=180.00092 z=116.33379 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-21.42.35:559][775]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=759 status=0 mask=1 x=180.00067 z=117.17564 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-21.42.35:587][776]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=760 status=0 mask=1 x=180.00049 z=118.45056 wanted=(44.294,104.085) actual=(0.000,104.085)"
+      ],
+      "captureOriginalSHA256": "9c2e6223dd61141476cfea66e1d5d9cd7bd3066540e9fd3b67de0521d80ec142",
+      "reviewJpegSHA256": "6d06a16624d2f7768fc37ecc190581af08b1c2917d769f39ba0c9fd799952101"
+    }
+  },
+  "actual": {
+    "groundRequest": [
+      "GP040_GROUND_REQUEST player=257 tick=744 x=180.001 z=115.993 dir=0.500"
+    ],
+    "measure": [
+      "GP040_GROUND_MEASURE player=257 tick=744 status=0 height=210.007 depth=80.000 front=(210.000,240.000) back=(290.000,240.000) edges=75"
+    ],
+    "selection": [
+      "GP040_GROUND_SELECT player=257 status=0 type=1 style=0 in=4 out=3 state=0 vault=0.000 speed=0.000 pose_start=0.200000 ms=1.431"
+    ],
+    "ingress": [
+      "GP040_GROUND_INGRESS player=257 sequence=1 tick=744 start=756 type=1 pose_start=0.200000"
+    ],
+    "apStart": [
+      "GP040_AST_AP_START player=257 frame=756 sequence=1 authority_seed=0 resim=0 clip=0.200000 section=1"
+    ],
+    "motorAttached": "GP040_CATCH_MOTOR player=257 sequence=1 tick=780 phase=1 clip=0.600000 warp_end=0.536218 x=157.999 z=161.175 vx=0.000 vz=0.000 actual_vx=-4.793 actual_vz=10.667 error=1.244",
+    "release": "GP040_CATCH_ABORT player=257 sequence=1 tick=881 reason=release_original_drop",
+    "holdSampleCount": 10,
+    "converged": {
+      "authority": {
+        "x": 157.62765502929688,
+        "z": 162.0022430419922,
+        "vx": -0.0968041941523552,
+        "vz": 0.21620355546474457
+      },
+      "autonomous": {
+        "x": 157.62274169921875,
+        "z": 162.0132293701172,
+        "vx": -0.03473144769668579,
+        "vz": 0.07740966975688934
+      }
+    },
+    "bilateralXZErrorCm": 0.012034958168883423
+  },
+  "visual": {
+    "host": [
+      {
+        "receipt": {
+          "role": "3",
+          "pawn": "BP_SirrohCharacter_C_3",
+          "sequence": "1",
+          "tick": "808",
+          "clip": "0.833333",
+          "result": "1",
+          "draw": "8342",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP55-GROUND-MOTOR-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_3-2-1-808.png"
+        },
+        "sha256": "34c8237b64b071c710e14e1377a7156cc75c93cec8604c3e2a475d190612fe1b",
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP55-GROUND-MOTOR-R01\\host-hang.png"
+      }
+    ],
+    "client": [
+      {
+        "receipt": {
+          "role": "2",
+          "pawn": "BP_SirrohCharacter_C_2",
+          "sequence": "1",
+          "tick": "809",
+          "clip": "0.833333",
+          "result": "1",
+          "draw": "800",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP55-GROUND-MOTOR-R01/GP-010-B/roles/client/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_2-2-1-809.png"
+        },
+        "sha256": "9c2e6223dd61141476cfea66e1d5d9cd7bd3066540e9fd3b67de0521d80ec142",
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP55-GROUND-MOTOR-R01\\client-hang.png"
+      }
+    ]
+  },
+  "buildLogSHA256": "e767119609ca04b62c194df94ca67c2b7aae893c13315524fc70eef5ebc5ca20",
+  "offlineLogSHA256": "08b418e7e6e7aa20eb6da65836092a7e1fc6cf91b9382c7a442d77fc32c368e7"
+}
