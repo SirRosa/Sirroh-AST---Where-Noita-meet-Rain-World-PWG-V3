@@ -12,6 +12,9 @@ local plan = {
    to="6C81B33A47721EE5EC52C8AFA8E01CAE", to_pin="execute", intent="CheckParkourDrop"},
   {graph="Air Parkour Check", from="537BB65D4341087F1804EC975DB7F0A0", from_pin="then",
    to="7A99BC524F6C8FE35741D2BB975C9A15", to_pin="execute", intent="AirParkourCheck"},
+  {graph="Parkour Movement Input", from="FE40318041F8C636EC5EDEAFB674A4FA", from_pin="then",
+   to="5448534745C4B55F55429DB0E331A5E8", to_pin="execute",
+   clone_return="D28F53E0400D413B435519BEEE9AAE22", result_pin="ReturnValue", neutral_vector=true},
   -- Guard the legacy writer even if an unexpected native path reaches it.
   -- Owns must be FALSE during explicitly retained POI ownership.
   {graph="EventGraph", from="8F38E84141D562C61C6EBD8C163C5782", from_pin="then",
@@ -116,6 +119,12 @@ for i,p in ipairs(plan) do
       c(br.handle,bt,ret,"execute")
     end
     -- For the two void functions the handled branch intentionally terminates.
+  elseif p.neutral_vector then
+    local m=assert(duplicate_nodes({q.ret},400,200))
+    local ret=assert(m[q.ret],"no cloned movement return")
+    assert(disconnect(ret,p.result_pin),"disconnect copied movement source")
+    assert(set_pin(ret,p.result_pin,{x=0,y=0,z=0}),"neutral movement")
+    c(br.handle,bt,ret,"execute")
   end
   assert(disconnect_from(q.from,p.from_pin,q.to,p.to_pin),"disconnect old link")
   c(q.from,p.from_pin,first,first_pin)
