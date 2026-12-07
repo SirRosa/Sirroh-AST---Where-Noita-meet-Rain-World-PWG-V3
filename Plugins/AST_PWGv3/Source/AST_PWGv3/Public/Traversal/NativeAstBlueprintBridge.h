@@ -48,7 +48,7 @@ AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);
 // Rotations and local offsets are supplied by the actual AST definition, not
 // inferred from a terrain normal (spline and warp orientations may differ).
 struct FNativeAstIKBinding {
-    Role SourceRole;
+    Role SourceRole{};
     FQuat Rotation=FQuat::Identity;
     FVector LocalOffset=FVector::ZeroVector;
 };
