@@ -134,10 +134,19 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
     const auto Status=WithHistoricalWarpTargets(V.scope,D.next.plan.sequence,D,V,Clock,Time,Origin,
         Profile.VisualRelative,Bindings,Names,Blackboard,[&]{
             const auto& A=D.anchors[unsigned(Role::Front)];
-            const FTransform Target=Profile.RootRelativeToAttach*
+            FTransform Target=Profile.RootRelativeToAttach*
                 FTransform(B->Rotation,Origin+FVector(A.x,0,A.z)+B->Offset);
             if(!Valid(Target))return false;
+            // Do the projection before skew, not by accumulating an
+            // impossible lateral target every fixed tick. Only the trusted
+            // 25/26 catalogue sets this explicit profile bit.
+            if(Profile.bPlanarHangUp){
+                const auto P=Target.GetLocation();
+                if(FMath::Abs(P.Y-Origin.Y)>15.)return false;
+                Target.SetLocation(FVector(P.X,Origin.Y,P.Z));
+            }
             FTransform Current=Actor;
+            double Discarded=0.;
             // Each interval is integrated from the historical actor and fixed
             // visual/feet offset. Split at window boundaries: pre/post native
             // root motion is not skewed and is never counted twice.
@@ -146,10 +155,20 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                 const FTransform Mesh=Profile.VisualRelative*Current;
                 FTransform Delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,T);
                 if(!Valid(Delta))return false;
+                auto Project=[&](FTransform& Motion){
+                    if(!Profile.bPlanarHangUp)return;
+                    auto World=Mesh.TransformVectorNoScale(Motion.GetTranslation());
+                    World.Y=0.;
+                    Motion.SetTranslation(Mesh.InverseTransformVectorNoScale(World));
+                };
+                if(Profile.bPlanarHangUp)Discarded+=Mesh.TransformVectorNoScale(Delta.GetTranslation()).Y;
+                Project(Delta);
                 if(Warp){
-                    const auto Total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,W.EndTime);
-                    const auto Whole=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,W.StartTime,W.EndTime);
-                    if(!Valid(Total)||!Valid(Whole)||Whole.GetTranslation().IsNearlyZero(2.e-4))return false;
+                    auto Total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,W.EndTime);
+                    auto Whole=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,W.StartTime,W.EndTime);
+                    if(!Valid(Total)||!Valid(Whole))return false;
+                    Project(Total);Project(Whole);
+                    if(Whole.GetTranslation().IsNearlyZero(2.e-4))return false;
                     if(!Delta.GetTranslation().IsNearlyZero(2.e-4)){
                         if(Total.GetTranslation().IsNearlyZero(2.e-4))return false;
                         Delta.SetTranslation(URootMotionModifier_SkewWarp::WarpTranslation(FTransform::Identity,
@@ -169,6 +188,10 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                 if(!Valid(Delta))return false;
                 const auto ActorToMesh=Current.GetRelativeTransform(Mesh);
                 Current=ActorToMesh*(Delta*Mesh);
+                if(Profile.bPlanarHangUp){
+                    const auto P=Current.GetLocation();Discarded+=P.Y-Origin.Y;
+                    Current.SetLocation(FVector(P.X,Origin.Y,P.Z));
+                }
                 return Valid(Current);
             };
             const float Pre=FMath::Clamp(W.StartTime,From,To);
@@ -184,7 +207,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             const double LateralBudget=FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
             if(FMath::Abs(Delta.Y)>LateralBudget||
                !Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
-            R.DiscardedLateralCm=Delta.Y;
+            R.DiscardedLateralCm=Profile.bPlanarHangUp?Discarded:Delta.Y;
             R.Velocity={Delta.X/Clock.DomainStepSeconds,Delta.Z/Clock.DomainStepSeconds};
             R.ActorRotation=Current.GetRotation();R.HasActorRotation=true;
             return R.Velocity.finite();

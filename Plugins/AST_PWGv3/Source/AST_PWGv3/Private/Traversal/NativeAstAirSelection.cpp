@@ -410,13 +410,18 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     const FVector Offset=End.GetLocation();
     if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_AUTHORED type=%u side=%d window=%s tail=%s end=%s up=%s lateral=%.6f"),
         unsigned(C.ParkourType),Side,*Actor.ToString(),*Tail.ToString(),*End.ToString(),*End.GetRotation().GetUpVector().ToString(),Offset.Y);
-    if(!TransformValid(End)||FMath::Abs(Offset.Y)>.5||
+    if(!TransformValid(End)||(!HangUp&&FMath::Abs(Offset.Y)>.5)||
        !End.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
        FMath::Abs(Offset.X)>300||FMath::Abs(Offset.Z)>300)return false;
     if(HangUp){
         // Final center is an authored landing, not a ledge grip.
         // Exact top support/capsule clearance is checked by live owner.
-        if(Side*Offset.X>=0||Offset.Z<=0)return false;
+        // CP62 measured original bilateral endpoints: 5.36 cm braced,
+        // 12.76 cm free; window <=13.58. Explicit 2D adaptation for these
+        // exact assets only, retaining authored X/Z and upright capsule.
+        if(Side*Offset.X>=0||Offset.Z<=0||FMath::Abs(Offset.Y)>15.||
+           FMath::Abs(Actor.GetLocation().Y)>15.||
+           !Actor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
     }else if(Side*Offset.X<=Radius||Offset.Z>=0||FMath::Abs(Offset.X)>200||FMath::Abs(Offset.Z)>200)return false;
     // Canonicalize authored center offsets to .01 cm, never use client
     // transforms as the definition. Different pawn/asset revisions differ.
@@ -448,7 +453,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     }
     D.gripOffsets[1]={Canon(Offset.X),Canon(Offset.Z)};
     if(!D.valid())return false;
-    Out.Candidate=C;Out.Warp=P;Out.Definition=D;Out.OutwardSide=Side;
+    Out.Candidate=C;Out.Warp=P;Out.Warp.bPlanarHangUp=HangUp;Out.Definition=D;Out.OutwardSide=Side;
     Out.RadiusCm=Canon(Radius);Out.HalfHeightCm=Canon(Half);
     Out.Required=HangUp?std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),bit(Role::Front),bit(Role::Front)}:
         std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),0,0};
@@ -732,6 +737,9 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
 #include "GameFramework/Character.h"
+#include "Traversal/NativeRootMotion.h"
+#include "MoverSimulationTypes.h"
+#include "MoveLibrary/MoverBlackboard.h"
 namespace pwg::traversal {
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040GroundChooserTest,"PWGv3.GP040.GroundChooser",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -860,6 +868,52 @@ bool FGP040HangChooserTest::RunTest(const FString&){
                     Def.Definition.revision==Again.Definition.revision&&Def.Definition.assetRevision==Again.Definition.assetRevision);
                 TestTrue(TEXT("no hang grip during terminal action"),Def.Grips==std::array<uint8_t,PhaseCount>{0,0,0,0}&&
                     Def.Definition.modes[0]==DriveMode::Supported&&Def.Definition.modes[3]==DriveMode::Supported);
+                // Actual original prior air-catch definition supplies the
+                // initial hang geometry. Test the same runtime evaluator
+                // from every contiguous 60Hz sample, then exact replay.
+                TArray<FNativeAstAirCandidate> OldCandidates;
+                auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+                if(!TestTrue(TEXT("actual prior hang catalogue"),ReadAstCandidatesInWorld(World,Air,Library,Style,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
+                FNativeAstAirWarpProfile OldProfile;
+                FNativeAstCatchDefinition Old;
+                if(!TestTrue(TEXT("original previous attached definition"),CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile)&&
+                    BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)))return false;
+                FVector Pos(Old.Definition.gripOffsets[1].x,0,Old.Definition.gripOffsets[1].z);
+                const FVector Initial=Pos;
+                const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+                Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.profile=Def.Definition.profile;
+                Plan.startTick=100;Plan.expiresTick=400;Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required=Def.Required;
+                auto* BB=NewObject<UMoverBlackboard>();
+                int32 Evaluated=0;double MaxLateral=0,MaxSpeed=0;
+                for(float F=0;F<Profile.Length;){
+                    const float To=FMath::Min(float(Profile.Length),F+1.f/60.f);if(To<=F)break;
+                    const uint64 Tick=100+uint64(Evaluated);
+                    View V{S,Tick,Plan.profile,77,true};
+                    Decision D;D.next={Plan,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;D.resolved=1;
+                    D.anchors[0]={0,0,0,1,0,0};
+                    FMoverTickStartData Start;auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+                    Sync.SetTransforms_WorldSpace(Pos,Facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+                    FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
+                    const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
+                    TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,Profile.FrontWarpOffset}};
+                    const auto Step=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Def.Warp,Bindings,*BB);
+                    if(!TestTrue(TEXT("actual planar authored interval evaluated"),Step.Status==ERootStep::Evaluated)){
+                        AddError(FString::Printf(TEXT("HANG_ROOT_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),unsigned(C.ParkourType),Side,F,To,int32(Step.Status),*Pos.ToString()));break;
+                    }
+                    Time.bIsResimulating=true;
+                    const auto Replay=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Def.Warp,Bindings,*BB);
+                    TestTrue(TEXT("exact authored replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&Replay.Velocity.z==Step.Velocity.z);
+                    Pos+=FVector(Step.Velocity.x/60,0,Step.Velocity.z/60);
+                    MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
+                    MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+                    ++Evaluated;F=To;
+                }
+                const auto End=Def.Definition.gripOffsets[3];
+                const double Error=std::hypot(Pos.X-End.x,Pos.Z-End.z);
+                AddInfo(FString::Printf(TEXT("HANG_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f"),
+                    unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed));
+                TestTrue(TEXT("all original intervals evaluated"),Evaluated>=int32(Profile.Length*60)-1);
+                TestTrue(TEXT("planar terminal is near original projected endpoint"),Error<5.0&&Pos.Y==0);
                 AddInfo(FString::Printf(TEXT("HANG_DEFINITION type=%u side=%d id=%llu revision=%llu window=(%.3f,%.3f) terminal=(%.3f,%.3f)"),
                     unsigned(C.ParkourType),Side,Def.Definition.id,Def.Definition.revision,
                     Def.Definition.gripOffsets[0].x,Def.Definition.gripOffsets[0].z,

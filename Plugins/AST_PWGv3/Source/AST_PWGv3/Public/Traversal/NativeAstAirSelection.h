@@ -60,6 +60,9 @@ struct FNativeAstAirWarpProfile {
     FTransform RootRelativeToAttach=FTransform::Identity;
     FTransform VisualRelative=FTransform::Identity;
     FVector FrontWarpOffset=FVector::ZeroVector;
+    // Only the two actual validated climb-up assets use planar projection.
+    // The existing Catch profile and strict .5 cm policy stay unchanged.
+    bool bPlanarHangUp=false;
 };
 AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
 
