@@ -89,6 +89,10 @@ struct FPWGv3D32SyncState : public FMoverDataStructBase
     UPROPERTY() float PendingTarget=0;
     UPROPERTY() float PendingJump=0;
     UPROPERTY() bool bPendingActive=false;
+    // Development traversal NP9 extension: next fixed-frame disposition.
+    // No target/asset/force supplied by input or another replication path.
+    enum : uint8 { AstNone=0,AstStart=1,AstContinue=2,AstRelease=3 };
+    UPROPERTY() uint8 PendingAstTransition=AstNone;
     UPROPERTY() TArray<FPWGv3D32BodySeed> Bodies;
     // Protocol 3: bounded existing TopologyWire32 receipt. Protocol 2 stays byte-for-byte unchanged.
     UPROPERTY() TArray<uint8> J3Topology;

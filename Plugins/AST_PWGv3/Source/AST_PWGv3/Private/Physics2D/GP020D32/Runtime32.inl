@@ -101,6 +101,90 @@ FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<co
 FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
     return PreparedBytesTag32(O.Serial,O.Frame,std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
 }
+// Shared forward/replay evaluator for an already admitted Catch state.
+// All geometry/pose/definition and the scratch blackboard belong to the
+// caller's exact restored or authoritative frame; no live animation reads.
+pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionState& Old,
+    const pwg::traversal::FNativeAstCatchDefinition& Definition,const d32::Pose& Pose,
+    pwg::traversal::Vec2 Hang,const pwg::traversal::View& View,
+    const pwg::traversal::Provider& Provider,const FSimulationTickParams& Params,
+    UAnimMontage* Asset,UMoverBlackboard& Scratch){
+    namespace T=pwg::traversal;
+    const auto* Prior=&Old;
+    const auto* Def=&Definition;
+    auto* Blackboard=&Scratch;
+    const uint64 Next=View.tick;
+    const T::Vec2 Center{Pose.p.x,Pose.p.z};
+    T::ActionStep Step;
+    auto Clip=Prior->clip;Clip.simTick=Next;
+    Clip.position=FMath::Min(Clip.length,Clip.position+Def->Warp.RateScale*Clip.rate/60.);
+    // The authored FrontLedge attach-bone warping window is the
+    // physical acquisition boundary, not the end of the montage.
+    // Never enable the grip outside its existing acquisition limit.
+    const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z);
+    const double ActualSpeed=std::hypot(Pose.v.x,Pose.v.z);
+    const auto& Limits=Def->Definition.limits[1];
+    // Conservative acceleration budget (one gravity) within the
+    // existing three-body-weight force cap; allow for gravity and
+    // discrete substeps. Acquire only when even the worst-direction
+    // braking distance fits INSIDE the grip-loss radius.
+    constexpr double BrakeCmS2=981.;
+    constexpr double MarginCm=3.;
+    const double StoppingDistance=ActualSpeed*ActualSpeed/(2*BrakeCmS2);
+    const bool WarpDone=Prior->clip.position>=Def->Warp.WindowEnd;
+    const auto Phase=Prior->ticket.phase==T::Phase::Attached||
+        (WarpDone&&Error+StoppingDistance+MarginCm<=Limits.maxGripErrorCm)?
+        T::Phase::Attached:T::Phase::Approach;
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock WarpClock{Next,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    // Evaluate from the already completed native solver pose, not
+    // StartState (which may still be the prior frame's Mover pose).
+    FMoverTickStartData Start=Params.StartState;
+    auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def->OutwardSide,0,0)).ToQuat();
+    Sync.SetTransforms_WorldSpace(Vector32(Pose.p),Facing.Rotator(),Vector32(Pose.v),FVector::ZeroVector);
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def->Warp.FrontWarpOffset}};
+    const auto Native=T::AdvanceNativeAction(*Prior,View,Phase,false,Clip,Provider,Asset,WarpClock,Start,Time,
+        FVector::ZeroVector,Def->Warp.VisualRelative,Bindings,*Blackboard,false,&Def->Warp);
+    Step=Native.Action;
+    // Keep the original root-motion evaluator through the warp
+    // window. After it, the physical motor follows the authored
+    // final capsule target, not the uncorrected animation tail.
+    // Use one feedback law only: solveDrive already applies grip
+    // error correction for Attached; Supported needs that velocity
+    // explicitly while acquiring. No change to grip error/force cap.
+    if(Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
+        auto& Drive=Step.drive.command;
+        if(Phase==T::Phase::Attached)Drive.relativeVelocity={};
+        else {
+            // Preserve authored root direction before the end of the
+            // warp, but bound its speed by the distance remaining
+            // to the final physical center. Do not feed a late
+            // unbrakeable animation impulse into the motor.
+            if(WarpDone)Drive.relativeVelocity=(Hang-Center)*Limits.gripGainPerS;
+            const double MaxApproach=FMath::Min(Limits.maxSpeedCmS,
+                FMath::Sqrt(2*BrakeCmS2*Error));
+            const double Requested=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+            if(Requested>MaxApproach&&Requested>0)
+                Drive.relativeVelocity=Drive.relativeVelocity*(MaxApproach/Requested);
+        }
+    }
+    return Step;
+}
+pwg::traversal::Vec2 CatchStepDestination32(const pwg::traversal::DriveCommand& Drive,
+    pwg::traversal::Vec2 Hang,pwg::traversal::Vec2 Center){
+    namespace T=pwg::traversal;
+    auto Wanted=Drive.relativeVelocity;
+    if(Drive.mode==T::DriveMode::Grip)Wanted=Wanted+(Hang-Center)*Drive.limits.gripGainPerS;
+    const double WantedSpeed=std::hypot(Wanted.x,Wanted.z);
+    const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
+    return Center+VIntent*(1./60);
+}
+bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const FSimulationTickParams& Params){
+    return State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
+        Params.ProposedMove.DirectionIntent.X*Def.OutwardSide>.25;
+}
 // Presentation-only owner, tied to the exact admitted pawn, not an
 // additional simulation state/clock. Paused native montage instance only.
 struct FCatchMontageConsumer {
@@ -1189,64 +1273,10 @@ struct FPWGv3DynamicWorld {
         }else{
             // Move away to release; normal jump/drop routing will be
             // integrated through the original AST input hook.
-            const auto Direction=Params.ProposedMove.DirectionIntent.X;
-            if(Prior->ticket.phase==T::Phase::Attached&&
-               Params.ProposedMove.bHasDirIntent&&Direction*Def->OutwardSide>.25){
+            if(CatchReleaseDirection32(*Prior,*Def,Params)){
                 Refuse(TEXT("release_direction"));return;
             }
-            auto Clip=Prior->clip;Clip.simTick=Next;
-            Clip.position=FMath::Min(Clip.length,Clip.position+Def->Warp.RateScale*Clip.rate/60.);
-            // The authored FrontLedge attach-bone warping window is the
-            // physical acquisition boundary, not the end of the montage.
-            // Never enable the grip outside its existing acquisition limit.
-            const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z);
-            const double ActualSpeed=std::hypot(Pose.v.x,Pose.v.z);
-            const auto& Limits=Def->Definition.limits[1];
-            // Conservative acceleration budget (one gravity) within the
-            // existing three-body-weight force cap; allow for gravity and
-            // discrete substeps. Acquire only when even the worst-direction
-            // braking distance fits INSIDE the grip-loss radius.
-            constexpr double BrakeCmS2=981.;
-            constexpr double MarginCm=3.;
-            const double StoppingDistance=ActualSpeed*ActualSpeed/(2*BrakeCmS2);
-            const bool WarpDone=Prior->clip.position>=Def->Warp.WindowEnd;
-            const auto Phase=Prior->ticket.phase==T::Phase::Attached||
-                (WarpDone&&Error+StoppingDistance+MarginCm<=Limits.maxGripErrorCm)?
-                T::Phase::Attached:T::Phase::Approach;
-            auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
-            const T::FHistoricalWarpClock WarpClock{Next,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
-            // Evaluate from the already completed native solver pose, not
-            // StartState (which may still be the prior frame's Mover pose).
-            FMoverTickStartData Start=Params.StartState;
-            auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
-            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def->OutwardSide,0,0)).ToQuat();
-            Sync.SetTransforms_WorldSpace(Vector32(Pose.p),Facing.Rotator(),Vector32(Pose.v),FVector::ZeroVector);
-            TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def->Warp.FrontWarpOffset}};
-            const auto Native=T::AdvanceNativeAction(*Prior,View,Phase,false,Clip,Provider,Asset,WarpClock,Start,Time,
-                FVector::ZeroVector,Def->Warp.VisualRelative,Bindings,*Blackboard,false,&Def->Warp);
-            Step=Native.Action;
-            // Keep the original root-motion evaluator through the warp
-            // window. After it, the physical motor follows the authored
-            // final capsule target, not the uncorrected animation tail.
-            // Use one feedback law only: solveDrive already applies grip
-            // error correction for Attached; Supported needs that velocity
-            // explicitly while acquiring. No change to grip error/force cap.
-            if(Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
-                auto& Drive=Step.drive.command;
-                if(Phase==T::Phase::Attached)Drive.relativeVelocity={};
-                else {
-                    // Preserve authored root direction before the end of the
-                    // warp, but bound its speed by the distance remaining
-                    // to the final physical center. Do not feed a late
-                    // unbrakeable animation impulse into the motor.
-                    if(WarpDone)Drive.relativeVelocity=(Hang-Center)*Limits.gripGainPerS;
-                    const double MaxApproach=FMath::Min(Limits.maxSpeedCmS,
-                        FMath::Sqrt(2*BrakeCmS2*Error));
-                    const double Requested=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
-                    if(Requested>MaxApproach&&Requested>0)
-                        Drive.relativeVelocity=Drive.relativeVelocity*(MaxApproach/Requested);
-                }
-            }
+            Step=ContinueCatch32(*Prior,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         }
         if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready){
             Refuse(TEXT("step_or_clearance"));return;
@@ -1254,11 +1284,7 @@ struct FPWGv3DynamicWorld {
         const auto& Drive=Step.drive.command;
         // Clearance covers the actual requested grip correction as well as
         // root motion. Use the same target speed clamp as the native motor.
-        auto Wanted=Drive.relativeVelocity;
-        if(Drive.mode==T::DriveMode::Grip)Wanted=Wanted+(Hang-Center)*Drive.limits.gripGainPerS;
-        const double WantedSpeed=std::hypot(Wanted.x,Wanted.z);
-        const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
-        if(!Clear(Center+VIntent*(1./60))){Refuse(TEXT("root_step_clearance"));return;}
+        if(!Clear(CatchStepDestination32(Drive,Hang,Center))){Refuse(TEXT("root_step_clearance"));return;}
         const auto NativeBody=Solver->nativeBody(*Support);
         if(!b2Body_IsValid(NativeBody)||b2Body_GetType(NativeBody)!=b2_staticBody){Refuse(TEXT("native_support"));return;}
         const auto Local=d32::cm(b2Body_GetLocalPoint(NativeBody,d32::meters({float(A.x),float(A.z)})));
@@ -2868,6 +2894,11 @@ struct FPWGv3DynamicWorld {
             Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile(),Traversal);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
             Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
             Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
+            if(Seed.ProtocolVersion==9&&Own.Input.traversal){
+                const auto& A=Own.Input.traversal->state;
+                Seed.PendingAstTransition=!A.ticket.active?FPWGv3D32SyncState::AstRelease:
+                    A.ticket.lastTick==A.ticket.plan.startTick?FPWGv3D32SyncState::AstStart:FPWGv3D32SyncState::AstContinue;
+            }
             Seed.J3Topology.Append(bytes->data(),int32(bytes->size()));return Seed.Valid();
         }
         if(Joint||bNativeRequested||Objects.Num()!=4||Pawns.Num()<1)return false; // primitive closure only; never cut native joints
@@ -5030,6 +5061,96 @@ struct FPWGv3J3Client {
            !Vector32(B->pose.p).Equals(Pos,.1)||!Vector32(B->pose.v).Equals(Vel,.1)||!Replica->Authority(Bytes,*R))return false;
         ResetContinuation=Point;ResetId.Invalidate();return true;
     }
+    const pwg::traversal::FNativeAstCatchDefinition* CatchDefinition(const d32::topology::Member& Member)const{
+        if(!Member.action)return nullptr;
+        const auto& D=Member.action->definition;
+        for(const auto& E:TraversalCatalogue)if(E.Attempted&&E.Player==Member.player&&E.Generation==Member.generation)
+            return E.Entries.FindByPredicate([&](const auto& X){
+                const auto& Y=X.Definition;
+                return Y.id==D.id&&Y.revision==D.revision&&Y.asset==D.asset&&Y.assetRevision==D.assetRevision&&Y.profile==D.profile;
+            });
+        return nullptr;
+    }
+    bool PrepareLocalCatch(UMoverComponent& M,const FSimulationTickParams& Params,
+        const FPWGv3D32SyncState& Prior,const d32::wire::Packet& Packet,const Roster& Roster,
+        d32::Input& In){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        using S=FPWGv3D32SyncState;
+        const auto* Restored=Replica->Gameplay(Roster);
+        if(!Restored||Restored->frame!=Packet.seed.frame||Restored->frame!=uint64(Prior.Frame))return false;
+        const auto Member=std::find_if(Restored->members.begin(),Restored->members.end(),[&](const auto& X){
+            return X.capsule==In.pawn&&X.player==uint64(Admission.Recipient)&&!X.rig;
+        });
+        if(Member==Restored->members.end())return false;
+        const bool Active=Member->action&&Member->action->ticket.active;
+        if(!Active)return Prior.PendingAstTransition==S::AstNone; // first clip must come from authority
+        if(TraversalProtocol!=9||Prior.PendingAstTransition<S::AstContinue||
+           Restored->members.size()!=2||Restored->bodies.size()!=2||!Restored->groups.empty()||
+           !Restored->joints.empty()||Member->action->suspended)return false;
+        const auto& Old=*Member->action;
+        const uint64 Tick=Restored->frame,Next=Tick+1;
+        const auto Closure=Replica->TraversalClosure();
+        const auto Bound=Replica->Bound();
+        if(!Closure||!Bound||Closure->bound()!=Bound||Closure->stamp()!=Packet.geometry||!Closure->matches(Packet))return false;
+        const auto Offer=TraversalDependencies.canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(Old));
+        const auto* Def=CatchDefinition(*Member);
+        if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
+           Offer->scope!=Old.ticket.plan.scope||Offer->sequence!=Old.ticket.plan.sequence)return false;
+        // A terminal command is explicit, never inferred from ordinary
+        // motion fields or a future Blueprint state. Local release is
+        // speculative only; authoritative state still owns acceptance.
+        if(Prior.PendingAstTransition==S::AstRelease){
+            auto Frame=d32::abortTraversal(Old,Next);
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+            In={In.pawn,0,0,false,Frame};
+            return true;
+        }
+        if(Next>=Offer->expires)return false;
+        const auto Body=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key==In.pawn;});
+        const auto Other=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key!=In.pawn;});
+        if(Body==Restored->bodies.end()||Other==Restored->bodies.end()||Body->shape!=d32::topology::Shape::Capsule||
+           Other->shape!=d32::topology::Shape::Capsule||!Replica->SupportBinding(Other->key,Roster))return false;
+        const auto Pose=Body->pose;
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        const T::CapsuleProfile Capsule{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
+        const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+        const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,Roster);};
+        const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
+        const auto Support=Current.field?F::seedFieldSupport(*Current.field,*Offer->targets[0],*Restored,Binding):std::nullopt;
+        if(!Current.field||!Support)return false;
+        const T::View View{Offer->scope,Next,Def->Definition.profile,Bound->id.content.job,true};
+        auto Field=T::BoundFieldTraversal::build(View,Bound,Bound,Next,Coverage,Materials);
+        if(!Field||Replica->Bound()!=Bound)return false;
+        const auto Ref=Field->localRef(*Offer->targets[0]);
+        const auto Evidence=Field->resolve(*Offer->targets[0]);
+        if(!Ref||Evidence.status!=T::Availability::Valid||!(*Ref==Old.ticket.plan.targets[0]))return false;
+        const auto& Anchor=Evidence.anchor;
+        const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
+        auto Clear=[&](T::Vec2 Destination){
+            const auto Result=T::sweepCapsulePath(View,Capsule,{{Center,0},{Destination,0}},Field->geometry(),1);
+            if(Result.evidence.status!=T::Availability::Valid)return false;
+            const auto P=Other->pose.p;
+            const double Stem=Body->half.z-Body->half.x+Other->half.z-Other->half.x;
+            return T::detail::segmentDistance(Center,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})>=Body->half.x+Other->half.x;
+        };
+        T::IndexedProvider Provider(Field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+                const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+            return T::Clearance{Clear(Hang)?T::Availability::Valid:T::Availability::Removed,View.tick,View.receipt};
+        });
+        auto* Asset=Def->Candidate.Montage.Get();auto* Blackboard=M.GetSimBlackboard_Mutable();
+        if(!Asset||!Blackboard)return false;
+        const auto Step=ContinueCatch32(Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
+        if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready||
+           !Clear(CatchStepDestination32(Step.drive.command,Hang,Center)))return false;
+        const auto Local=Replica->TerrainLocalAnchor(*Support,{float(Anchor.x),float(Anchor.z)},Tick,Packet.geometry,Roster);
+        if(!Local)return false;
+        d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Step.drive.command,*Support,*Local}};
+        if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+        In={In.pawn,0,0,false,Frame};
+        return true;
+    }
     Result Predict(UMoverComponent& M,const FSimulationTickParams& Params,double MinGroundNormal,const FPWGv3D32SyncState& Prior,A::FResolvedTick& R,FPWGv3D32SyncState& Seed){
         if(ResetId.IsValid())return Result::AwaitAuthority;
         if(ResetContinuation.IsSet()){
@@ -5088,7 +5209,14 @@ struct FPWGv3J3Client {
         }
         const bool F6=PWGv3F6UE::Enabled()&&!Params.TimeStep.bIsResimulating;
         const double F6Start=F6?FPlatformTime::Seconds():0.;
-        if(!Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
+        d32::Input Input{Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};
+        if(TraversalProtocol==9&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input))return Result::AwaitAuthority;
+        if(!Replica->Advance(Input,*roster))return Result::AwaitAuthority;
+        if(Input.traversal&&(Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||Prior.Frame%15==0))
+            UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_STEP player=%d frame=%d sequence=%llu phase=%u active=%d authority_seed=%d resim=%d"),
+                Admission.Recipient,Prior.Frame+1,(unsigned long long)Input.traversal->state.ticket.plan.sequence,
+                unsigned(Input.traversal->state.ticket.phase),int32(Input.traversal->state.ticket.active),
+                int32(Prior.bAuthorityBundle),int32(Params.TimeStep.bIsResimulating));
         const auto* Next=Replica->Gameplay(*roster);
         if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
         if(F6&&Next->frame>F6LastPredFrame){
@@ -5137,6 +5265,18 @@ struct FPWGv3J3Client {
         Seed.J3Topology.Reset();Seed.J3Topology.Append(Encoded->data(),int32(Encoded->size()));
         Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
+        Seed.PendingAstTransition=FPWGv3D32SyncState::AstNone;
+        if(TraversalProtocol==9){
+            const auto Member=std::find_if(Next->members.begin(),Next->members.end(),[&](const auto& X){return X.capsule==Own;});
+            if(Member==Next->members.end())return Result::Rejected;
+            if(Member->action&&Member->action->ticket.active){
+                const auto* Def=CatchDefinition(*Member);if(!Def)return Result::AwaitAuthority;
+                Seed.PendingAstTransition=CatchReleaseDirection32(*Member->action,*Def,Params)||
+                    Next->frame+1>=Member->action->ticket.plan.expiresTick?
+                    FPWGv3D32SyncState::AstRelease:FPWGv3D32SyncState::AstContinue;
+                Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
+            }
+        }
         // No remote input just because the local staged replica aligned.
         // Do not reopen until the server's distinct final activation gate.
         if(bPreparedPairCommitted&&!bPreparedPairActivated){

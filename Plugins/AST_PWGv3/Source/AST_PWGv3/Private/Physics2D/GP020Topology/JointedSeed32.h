@@ -196,6 +196,16 @@ public:
 
     uint64_t hash()const{return world->stateHash();}
     bool binding(Key k)const{return world->bindingValid(k);}
+    // Exact restored native terrain segment only. The caller must prove
+    // canonical descriptor membership before obtaining the local anchor.
+    std::optional<XZ> terrainLocalAnchor(Key k,XZ point)const{
+        if(failed||!finite(point)||!world->bindingValid(k)||
+           std::none_of(receipt().segments.begin(),receipt().segments.end(),[&](const auto& x){return x.key==k;}))return {};
+        const auto body=world->nativeBody(k);
+        if(!b2Body_IsValid(body)||b2Body_GetType(body)!=b2_staticBody)return {};
+        const auto local=cm(b2Body_GetLocalPoint(body,meters(point)));
+        return finite(local)?std::optional<XZ>(local):std::nullopt;
+    }
     float jointError(Key k)const{return world->jointErrorCm(k);}
     PairContact contact(Key a,Key b)const{return world->pair(a,b);}
     size_t snapshotBytes()const{return world->historyBytes();}

@@ -312,6 +312,8 @@ void FPWGv3PlanarSyncState::Interpolate(const FMoverDataStructBase& From,const F
     EndWorldMs=FMath::Lerp(A.EndWorldMs,B.EndWorldMs,Pct);
 }
 bool FPWGv3D32SyncState::Valid() const {
+    if(PendingAstTransition>AstRelease||
+       (PendingAstTransition!=AstNone&&(ProtocolVersion!=9||PendingTarget!=0||PendingJump!=0||bPendingActive)))return false;
 #if PWGV3_WITH_BOX2D32
     if(ProtocolVersion==7||ProtocolVersion==8||
        (ProtocolVersion==9&&!APWGv3DynamicPlayground::TraversalNPRequested()))return false;
@@ -370,6 +372,14 @@ bool FPWGv3D32SyncState::NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSu
     Trace.Mark(TEXT("protocol"),false);
     if(ProtocolVersion!=2&&ProtocolVersion!=3&&ProtocolVersion!=5&&ProtocolVersion!=6&&ProtocolVersion!=9){bOutSuccess=false;return false;}
     Ar<<bAuthorityBundle<<GeometryRevision<<Epoch<<Frame<<NativeOrigin<<Revision<<OwnId<<PendingTarget<<PendingJump<<bPendingActive;
+    // Marker rejects pre-CP30 development traversal archives. Other
+    // protocols remain byte-for-byte unchanged. Both NP9 peers use this build.
+    if(ProtocolVersion==9){
+        uint8 Tagged=uint8(0xa0|PendingAstTransition);
+        Ar<<Tagged;
+        if(Ar.IsError()||(Tagged&0xfc)!=0xa0){bOutSuccess=false;return false;}
+        if(Ar.IsLoading())PendingAstTransition=Tagged&3;
+    }else if(Ar.IsLoading())PendingAstTransition=AstNone;
     Trace.Mark(TEXT("header"),false);
     if(Ar.IsLoading()){bColdReseed=false;LocalResyncTicks=0;J3LastAuthorityFrame=0;J3ExactInbox.Reset();}
     // R03: NP5 archive framing only. J3Topology always contains the same
@@ -462,7 +472,7 @@ bool FPWGv3D32SyncState::ShouldReconcile(const FMoverDataStructBase& Other)const
             GeometryRevision!=A.GeometryRevision||Epoch!=A.Epoch||Frame!=A.Frame||
             NativeOrigin!=A.NativeOrigin||Revision!=A.Revision||OwnId!=A.OwnId||
             PendingTarget!=A.PendingTarget||PendingJump!=A.PendingJump||bPendingActive!=A.bPendingActive||
-            J3Topology!=A.J3Topology;
+            PendingAstTransition!=A.PendingAstTransition||J3Topology!=A.J3Topology;
         if(bMismatch){
             if((A.ProtocolVersion==3||A.ProtocolVersion==5||A.ProtocolVersion==6||A.ProtocolVersion==9)&&A.bAuthorityBundle&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3PhaseTrace"))&&
                 (LocalResyncTicks>0||GeometryRevision!=A.GeometryRevision||Frame!=A.Frame))

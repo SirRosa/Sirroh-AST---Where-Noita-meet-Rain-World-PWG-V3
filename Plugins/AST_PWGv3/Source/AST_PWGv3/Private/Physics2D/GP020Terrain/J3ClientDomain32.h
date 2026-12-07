@@ -630,5 +630,10 @@ public:
     bool supportBinding(Key k,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->binding(k);
     }
+    std::optional<XZ> terrainLocalAnchor(Key k,XZ point,uint64_t frame,const wire::GeometryStamp& stamp,
+                                         const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||geometry_->stamp()!=stamp||world_->receipt().frame!=frame)return {};
+        return world_->terrainLocalAnchor(k,point);
+    }
 };
 } // namespace d32::terrain::j3

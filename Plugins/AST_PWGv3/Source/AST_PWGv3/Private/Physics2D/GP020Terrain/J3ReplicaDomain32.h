@@ -361,6 +361,10 @@ public:
     bool supportBinding(Key key,const Roster& roster){
         return interactive()&&!busy()&&healthy()&&active_->supportBinding(key,roster,installed());
     }
+    std::optional<XZ> terrainLocalAnchor(Key key,XZ point,uint64_t frame,const wire::GeometryStamp& stamp,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->terrainLocalAnchor(key,point,frame,stamp,roster,installed());
+    }
 };
 using ClientReplica=ReplicaDomain<f::a2::J3ReplicaOwner,f::a2::J1RenderOwner,f::a2::J3FieldCodec::Lease>;
 } // namespace d32::terrain::j3

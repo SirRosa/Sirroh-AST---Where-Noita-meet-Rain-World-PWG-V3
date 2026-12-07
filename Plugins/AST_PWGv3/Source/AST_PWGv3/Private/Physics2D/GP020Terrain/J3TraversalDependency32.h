@@ -162,7 +162,8 @@ public:
         entries_.push_back({closure.stamp(),m->capsule,std::move(*bound),wire::Bytes(bytes.begin(),bytes.end())});
         w={d->scope,d->sequence};return Admission::Accepted;
     }
-    std::optional<wire::ActionDependency> resolve(const wire::GeometryStamp& g,
+private:
+    const Entry* matching(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
         if(tick<floor_)return {};
         const auto e=std::find_if(entries_.begin(),entries_.end(),[&](const auto& x){
@@ -174,7 +175,18 @@ public:
         const auto& p=e->bound.plan;const auto& d=e->bound.definition;
         if(p.startTick!=a.start||p.expiresTick!=a.expires||p.profile!=a.profile||
            d.id!=a.definition||d.revision!=a.definitionRevision||d.asset!=a.asset||d.assetRevision!=a.assetRevision)return {};
-        return e->bound;
+        return &*e;
+    }
+public:
+    std::optional<wire::ActionDependency> resolve(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
+        const auto* e=matching(g,m,tick,a);
+        return e?std::optional<wire::ActionDependency>(e->bound):std::nullopt;
+    }
+    std::optional<TerrainActionDependency> canonicalTerrain(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
+        const auto* e=matching(g,m,tick,a);
+        return e?decode(e->canonical):std::nullopt;
     }
     // Owner passes the oldest still-replayable frame, never wall time or
     // newest speculative tick. Expiration can produce a terminal at expiry.
