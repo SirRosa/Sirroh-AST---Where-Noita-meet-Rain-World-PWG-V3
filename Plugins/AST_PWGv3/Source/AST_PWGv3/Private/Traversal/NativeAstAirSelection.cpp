@@ -335,12 +335,14 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
     return Adapter&&CaptureWarpProfile(Montage,Adapter->GetMesh(),Adapter,Out);
 }
 
-bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
-    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out){
     Out={};
     auto* M=C.Montage.Get();
-    if(!IsInGameThread()||!IsValid(M)||(C.ParkourType!=94&&C.ParkourType!=95)||
-       C.ClimbStyle!=C.ParkourType-94||C.InState!=4||C.OutState!=3||
+    const bool CorrectType=Grounded?((C.ParkourType==2&&C.ClimbStyle==0)||(C.ParkourType==4&&C.ClimbStyle==1)):
+        ((C.ParkourType==94&&C.ClimbStyle==0)||(C.ParkourType==95&&C.ClimbStyle==1));
+    if(!IsInGameThread()||!IsValid(M)||!CorrectType||
+       C.InState!=4||C.OutState!=3||
        (Side!=-1&&Side!=1)||!FMath::IsFinite(Radius)||Radius<=0||!FMath::IsFinite(Half)||Half<Radius||
        !FMath::IsFinite(Mass)||Mass<=0||Mass>500||
        P.Length!=M->GetPlayLength()||P.RateScale!=M->RateScale||
@@ -405,6 +407,15 @@ bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNative
     Out.Grips={0,bit(Role::Front),0,0};
     return true;
 #endif
+}
+
+bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out);
+}
+bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,true,Out);
 }
 
 EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double Half,double Mass,TArray<FNativeAstCatchDefinition>& Out){
@@ -605,7 +616,26 @@ bool FGP040GroundCatchProfileTest::RunTest(const FString&){
         const bool Ok=CaptureWarpProfile(Asset,Mesh,nullptr,Profile);
         AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE result type=%u compatible=%d windows=%d root=%s"),
             unsigned(C.ParkourType),int32(Ok),Windows.Num(),*Profile.RootRelativeToAttach.ToString()));
-        if(Ok)++Compatible;
+        if(Ok){
+            ++Compatible;
+            FNativeAstCatchDefinition Wrong;
+            TestFalse(TEXT("air-only builder refuses ground asset"),BuildNativeAstCatchDefinition(C,Profile,-1,30,86,80,Wrong));
+            for(int Side:{-1,1}){
+                FNativeAstCatchDefinition Def,Again;
+                const bool Built=BuildNativeAstGroundCatchDefinition(C,Profile,Side,30,86,80,Def);
+                TestTrue(TEXT("actual authored ground definition"),Built);
+                if(Built){
+                    TestTrue(TEXT("distinct grounded identity"),Def.Definition.id==uint64(C.ParkourType)*2+uint64(Side>0));
+                    TestTrue(TEXT("deterministic actual asset revision"),BuildNativeAstGroundCatchDefinition(C,Profile,Side,30,86,80,Again)&&
+                        Def.Definition.revision==Again.Definition.revision&&Def.Definition.assetRevision==Again.Definition.assetRevision);
+                    TestTrue(TEXT("physical scope remains supported-to-grip"),Def.Definition.modes[0]==DriveMode::Supported&&Def.Definition.modes[1]==DriveMode::Grip&&
+                        Def.Required[0]==bit(Role::Front)&&Def.Grips[1]==bit(Role::Front));
+                    AddInfo(FString::Printf(TEXT("GROUND_CATCH_DEFINITION type=%u side=%d id=%llu assetrev=%llu dx=%.4f dz=%.4f"),
+                        unsigned(C.ParkourType),Side,(unsigned long long)Def.Definition.id,(unsigned long long)Def.Definition.assetRevision,
+                        Def.Definition.gripOffsets[1].x,Def.Definition.gripOffsets[1].z));
+                }
+            }
+        }
         Pawn->Destroy();
     }
     AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE summary compatible=%d/2"),Compatible));

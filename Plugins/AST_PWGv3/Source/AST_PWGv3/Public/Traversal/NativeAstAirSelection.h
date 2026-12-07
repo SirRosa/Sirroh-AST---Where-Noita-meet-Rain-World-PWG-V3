@@ -73,6 +73,11 @@ struct FNativeAstCatchDefinition {
 AST_PWGV3_API bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
+// Grounded run-to-braced/free climb (actual CHT_ParkourType rows 2/4).
+// Separate admission contract from airborne Catch rows 94/95.
+AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
+    FNativeAstCatchDefinition&);
 AST_PWGV3_API EAstAirCapture CaptureNativeAstCatchCatalogue(APawn&,double RadiusCm,double HalfHeightCm,double MassKg,
     TArray<FNativeAstCatchDefinition>&);
 
