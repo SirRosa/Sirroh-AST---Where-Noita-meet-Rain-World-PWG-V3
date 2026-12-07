@@ -1,0 +1,8 @@
+PendingTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+CP57 profile 128 pending exact identity/window/floor/ambiguity PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+CP57 profile 256 pending exact identity/window/floor/ambiguity PASS
+PASS 148 CP57 focused pending checks
