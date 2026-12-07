@@ -914,14 +914,14 @@ struct FPWGv3DynamicWorld {
                 }
             }
             if(Blocked||!F::hostFieldSupport(*Field.field,Target.descriptor,*Joint))continue;
-            const auto& Anchor=Target.anchor;
-            const auto Interior=Field.field->geometry().interior({Anchor.x-Side,Anchor.z-Profile->HalfHeightCm},Field.field->view());
+            const auto& LedgeAnchor=Target.anchor;
+            const auto Interior=Field.field->geometry().interior({LedgeAnchor.x-Side,LedgeAnchor.z-Profile->HalfHeightCm},Field.field->view());
             if(Interior==T::Interior::Unknown)continue;
             const uint8 Style=Interior==T::Interior::Solid?0:1;
             const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==Style;});
             if(!Def||!d32::sameVec(Def->Definition.gripOffsets[1],Profile->Definition.gripOffsets[1]))continue;
             T::FNativeAstAirSelection Selection;
-            const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(Anchor.x,0,Anchor.z),FVector(Side,0,0),Style,Selection);
+            const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(LedgeAnchor.x,0,LedgeAnchor.z),FVector(Side,0,0),Style,Selection);
             if(Capture!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
                Selection.ParkourType!=Def->Candidate.ParkourType)continue;
             if(V.CatchSequence==MAX_uint64)return;
@@ -932,7 +932,7 @@ struct FPWGv3DynamicWorld {
             if(!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
             V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
             UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS player=%d sequence=%llu tick=%llu start=%llu style=%u x=%.3f z=%.3f pose_start=%.6f"),
-                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),Anchor.x,Anchor.z,Selection.StartTime);
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),LedgeAnchor.x,LedgeAnchor.z,Selection.StartTime);
             return;
         }
     }
