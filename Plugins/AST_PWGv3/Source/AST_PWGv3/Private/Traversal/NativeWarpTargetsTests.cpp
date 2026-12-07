@@ -121,3 +121,137 @@ bool FGP040NativeSchemaTest::RunTest(const FString&) {
     return true;
 }
 #endif
+
+#include "Traversal/NativeAstAirSelection.h"
+#include "Traversal/NativeRootMotion.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/Skeleton.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "MotionWarpingComponent.h"
+#include "MotionWarpingAdapter.h"
+#include "MotionWarpingCharacterAdapter.h"
+#include "BoneContainer.h"
+#include "Misc/MemStack.h"
+#include "AnimNotifyState_MotionWarping.h"
+#include "RootMotionModifier_SkewWarp.h"
+#include "MoveLibrary/MoverBlackboard.h"
+#include "MoverSimulationTypes.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/ScopeExit.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040AstCatchRootTest,"PWGv3.GP040.AstCatchRoot",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040AstCatchRootTest::RunTest(const FString&){
+    using namespace pwg::traversal;
+    UWorld* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("transient test world"),World))return false;
+    ON_SCOPE_EXIT {World->DestroyWorld(false);};
+    for(const TCHAR* Name:{TEXT("M_Neutral_Traversal_Catch_Climb_high_stand_Montage"),TEXT("M_Neutral_Traversal_Catch_FreeClimb_high_stand_Montage")}){
+        const FString Path=FString(TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Catch/"))+Name+TEXT(".")+Name;
+        auto* Asset=LoadObject<UAnimMontage>(nullptr,*Path);
+        if(!TestNotNull(TEXT("original montage"),Asset))return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();
+        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!TestNotNull(TEXT("original compatible preview mesh"),MeshAsset))return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!TestNotNull(TEXT("transient reference character"),Pawn))return false;
+        auto* Mesh=Pawn->GetMesh();
+        Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+        Mesh->SetAnimInstanceClass(UAnimInstance::StaticClass());
+        Mesh->InitAnim(true);
+        // Fixture pose, not a production pawn or authored force parameter.
+        // Match native reference's actual cached relative transform.
+        const FRotator Relative(0,-90,0);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),Relative);
+        Pawn->CacheInitialMeshOffset(FVector(0,0,-88),Relative);
+        auto* Warp=NewObject<UMotionWarpingComponent>(Pawn);
+        Pawn->AddInstanceComponent(Warp);Warp->RegisterComponent();
+        if(!Warp->GetOwnerAdapter()){
+            auto* Adapter=Warp->CreateOwnerAdapter<UMotionWarpingCharacterAdapter>();
+            Adapter->SetCharacter(Pawn);
+        }
+        TArray<FMotionWarpingWindowData> DebugWindows;
+        UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,DebugWindows);
+        const auto* DebugM=DebugWindows.Num()==1?Cast<URootMotionModifier_SkewWarp>(DebugWindows[0].AnimNotify->RootMotionModifier):nullptr;
+        const auto* Anim=Mesh->GetAnimInstance();
+        AddInfo(FString::Printf(TEXT("capture preflight adapter=%d mesh=%s bone=%d anim=%d ready=%d poseBone=%d windows=%d rotType=%d rotMethod=%d timeMult=%.4f addRot=%s"),
+            int32(Warp->GetOwnerAdapter()!=nullptr),*GetNameSafe(MeshAsset),Mesh->GetBoneIndex(TEXT("attach")),int32(Anim!=nullptr),
+            int32(Anim&&Anim->IsInitialized()),Anim?Anim->GetRequiredBones().GetPoseBoneIndexForBoneName(TEXT("attach")):INDEX_NONE,
+            DebugWindows.Num(),DebugM?int32(DebugM->RotationType):-1,DebugM?int32(DebugM->RotationMethod):-1,
+            DebugM?DebugM->WarpRotationTimeMultiplier:0.f,DebugM?*DebugM->AdditionalRotationOffset.ToString():TEXT("none")));
+        FNativeAstAirWarpProfile Profile;
+        if(!TestTrue(TEXT("capture actual native bone/feet profile"),CaptureAstAirWarpProfile(Asset,Warp,Profile)))return false;
+        AddInfo(FString::Printf(TEXT("Catch %s attach root=%s visual=%s"),Name,*Profile.RootRelativeToAttach.ToString(),*Profile.VisualRelative.ToString()));
+        TArray<FMotionWarpingWindowData> Windows;
+        UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,Windows);
+        const auto* Original=Cast<URootMotionModifier_SkewWarp>(Windows[0].AnimNotify->RootMotionModifier);
+        if(!TestNotNull(TEXT("actual modifier"),Original))return false;
+        auto* Modifier=DuplicateObject<URootMotionModifier_SkewWarp>(Original,Warp);
+        Modifier->Animation=Asset;Modifier->StartTime=Windows[0].StartTime;Modifier->EndTime=Windows[0].EndTime;
+        // Exact interior range: compare actual UE modifier, including its
+        // cached attach offset and rotation, against historical evaluation.
+        const float From=Modifier->StartTime+.02f,To=From+.01f;
+        const FVector Origin=FVector::ZeroVector;
+        const FVector Ledge(100,0,180);
+        const FTransform WarpTarget(FQuat::Identity,Ledge+Profile.FrontWarpOffset);
+        Warp->AddOrUpdateWarpTargetFromTransform(TEXT("FrontLedge"),WarpTarget);
+        const FTransform Desired=Profile.RootRelativeToAttach*WarpTarget;
+        // Choose a planar reference actor pose close to the target, with
+        // the target's yaw; native and historical consume identical pose.
+        const FQuat Facing=FRotator(0,Desired.Rotator().Yaw,0).Quaternion();
+        const FVector ActorPos(Desired.GetLocation().X-30,0,Desired.GetLocation().Z+20);
+        Pawn->SetActorLocationAndRotation(ActorPos,Facing);
+        const FTransform Actor(Facing,ActorPos);
+        Modifier->TotalRootMotionWithinWindow=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,Modifier->StartTime,Modifier->EndTime);
+        FMotionWarpingUpdateContext Ctx;Ctx.Animation=Asset;Ctx.PreviousPosition=From;Ctx.CurrentPosition=To;
+        Ctx.PlayRate=(To-From)*60;Ctx.Weight=1;Ctx.DeltaSeconds=1.f/60;
+        FMemMark Mark(FMemStack::Get());
+        Modifier->Update(Ctx);
+        if(!TestTrue(TEXT("native reference activated"),Modifier->GetState()==ERootMotionModifierState::Active))return false;
+        const auto Raw=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,From,To);
+        const auto Native=Modifier->ProcessRootMotion(Raw,Ctx.DeltaSeconds);
+        const auto Component=Profile.VisualRelative*Actor;
+        const auto Ref=Actor.GetRelativeTransform(Component)*(Native*Component);
+        const auto RefDelta=Ref.GetLocation()-ActorPos;
+        Scope S{1,2,3,4};Plan P;P.scope=S;P.sequence=9;P.profile=1;P.startTick=100;P.expiresTick=200;
+        P.targets[0]={Source::Terrain,1,1,1,1};P.required={1,1,1,1};
+        Decision D;D.next={P,Phase::Approach,100,0,true};D.outcome=Outcome::Proceed;D.resolved=1;
+        D.anchors[0]={Ledge.X,Ledge.Z,1,0,0,0};
+        View V{S,100,1,77,true};
+        FMoverTickStartData Start;auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        Sync.SetTransforms_WorldSpace(ActorPos,Facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        FMoverTimeStep Time;Time.ServerFrame=150;Time.BaseSimTimeMs=2000;Time.StepMs=16;
+        FHistoricalWarpClock Clock{100,150,2000,16,1./60};
+        TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,FQuat::Identity,Profile.FrontWarpOffset}};
+        auto* Blackboard=NewObject<UMoverBlackboard>();
+        auto Eval=[&](const FNativeAstAirWarpProfile& C,const Decision& Dec,const FHistoricalWarpClock& Cl,TConstArrayView<FWarpBinding> B){
+            return EvaluateNativeAstAirRootStep(Asset,From,To,Dec,V,Cl,Start,Time,Origin,C,B,*Blackboard);
+        };
+        auto Got=Eval(Profile,D,Clock,Bindings);
+        AddInfo(FString::Printf(TEXT("Native delta=%s; status=%d; historical=(%.6f,%.6f); native rotation=%s"),*RefDelta.ToString(),int32(Got.Status),Got.Velocity.x/60,Got.Velocity.z/60,*Ref.Rotator().ToString()));
+        const bool Planar=FMath::Abs(RefDelta.Y)<=.1&&Ref.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
+        if(Planar){
+            TestTrue(TEXT("historical actual variant evaluated"),Got.Status==ERootStep::Evaluated&&Got.HasActorRotation);
+            TestTrue(TEXT("native X/Z translation parity"),FMath::IsNearlyEqual(Got.Velocity.x/60,RefDelta.X,.01)&&FMath::IsNearlyEqual(Got.Velocity.z/60,RefDelta.Z,.01));
+            TestTrue(TEXT("native rotation parity"),Got.ActorRotation.Equals(Ref.GetRotation(),1.e-4));
+        }else TestTrue(TEXT("nonplanar native reference explicitly refused"),Got.Status==ERootStep::EvaluatorRejected);
+        Time.bIsResimulating=true;
+        Pawn->SetActorLocation(FVector(999,0,999)); // irrelevant live pose
+        const auto Replay=Eval(Profile,D,Clock,Bindings);
+        TestTrue(TEXT("replay independent of live pawn"),Replay.Status==Got.Status&&Replay.Velocity.x==Got.Velocity.x&&Replay.Velocity.z==Got.Velocity.z&&Replay.ActorRotation.Equals(Got.ActorRotation));
+        auto Bad=Profile;Bad.WindowEnd+=.01;
+        TestTrue(TEXT("changed authored revision refused"),Eval(Bad,D,Clock,Bindings).Status==ERootStep::UnsupportedWarp);
+        auto Missing=D;Missing.outcome=Outcome::AwaitView;
+        TestTrue(TEXT("missing historical view suspended"),Eval(Profile,Missing,Clock,Bindings).Status==ERootStep::Suspended);
+        TestTrue(TEXT("missing binding refused"),Eval(Profile,D,Clock,{}).Status==ERootStep::MissingTarget);
+        auto Wrong=Clock;++Wrong.DomainTick;
+        TestTrue(TEXT("wrong domain tick refused"),Eval(Profile,D,Wrong,Bindings).Status==ERootStep::EvaluatorRejected);
+        Pawn->Destroy();
+    }
+    return true;
+}
+#endif

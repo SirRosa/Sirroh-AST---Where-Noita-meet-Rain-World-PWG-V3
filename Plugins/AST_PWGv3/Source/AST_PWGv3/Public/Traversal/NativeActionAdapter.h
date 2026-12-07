@@ -14,7 +14,8 @@ AST_PWGV3_API FNativeActionStep AdvanceNativeAction(const ActionState& Old,
     const View&,Phase,bool Finish,const ClipSample&,const Provider&,UAnimMontage*,
     const FHistoricalWarpClock&,const FMoverTickStartData&,const FMoverTimeStep&,
     const FVector& Origin,const FTransform& HistoricalVisualRelative,
-    TConstArrayView<FWarpBinding>,UMoverBlackboard&,bool NoMotionTransition=false);
+    TConstArrayView<FWarpBinding>,UMoverBlackboard&,bool NoMotionTransition=false,
+    const FNativeAstAirWarpProfile* AirProfile=nullptr);
 
 enum class EActionPresentation:uint8 { Published, Suspended, Stale, Invalid, Busy, Conflict };
 struct FPresentedIK {

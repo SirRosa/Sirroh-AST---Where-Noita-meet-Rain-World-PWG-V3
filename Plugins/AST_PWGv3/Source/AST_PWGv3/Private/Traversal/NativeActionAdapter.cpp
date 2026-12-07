@@ -8,11 +8,13 @@ FNativeActionStep AdvanceNativeAction(const ActionState& Old,const View& V,Phase
     bool Finish,const ClipSample& Clip,const Provider& Provider,UAnimMontage* Asset,
     const FHistoricalWarpClock& Clock,const FMoverTickStartData& Start,const FMoverTimeStep& Time,
     const FVector& Origin,const FTransform& Visual,TConstArrayView<FWarpBinding> Bindings,
-    UMoverBlackboard& Blackboard,bool NoMotionTransition){
+    UMoverBlackboard& Blackboard,bool NoMotionTransition,const FNativeAstAirWarpProfile* AirProfile){
     FNativeActionStep Out;
     Out.Action=advanceAction(Old,V,PhaseIntent,Finish,Clip,Provider,
         [&](const ClipSample& From,const ClipSample& To,const Decision& D,Vec2& Relative){
-            Out.Root=EvaluateNativeRootStep(Asset,float(From.position),float(To.position),D,V,
+            Out.Root=AirProfile?EvaluateNativeAstAirRootStep(Asset,float(From.position),float(To.position),D,V,
+                Clock,Start,Time,Origin,*AirProfile,Bindings,Blackboard):
+                EvaluateNativeRootStep(Asset,float(From.position),float(To.position),D,V,
                 Clock,Start,Time,Origin,Visual,Bindings,Blackboard);
             if(Out.Root.Status!=ERootStep::Evaluated)return false;
             Relative=Out.Root.Velocity;

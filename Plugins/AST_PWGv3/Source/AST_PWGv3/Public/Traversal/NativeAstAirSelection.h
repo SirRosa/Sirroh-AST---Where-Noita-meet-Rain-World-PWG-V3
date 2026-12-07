@@ -35,6 +35,8 @@ AST_PWGV3_API EAstAirCapture ReadAstAirCandidates(UAnimInstance*,UChooserTable*,
 // sample the live mesh during correction. This is not a physical motor.
 struct FNativeAstAirWarpProfile {
     double WindowStart=0,WindowEnd=0,Length=0,RateScale=0;
+    double RotationTimeMultiplier=0;
+    FQuat AdditionalRotation=FQuat::Identity;
     FTransform RootRelativeToAttach=FTransform::Identity;
     FTransform VisualRelative=FTransform::Identity;
     FVector FrontWarpOffset=FVector::ZeroVector;

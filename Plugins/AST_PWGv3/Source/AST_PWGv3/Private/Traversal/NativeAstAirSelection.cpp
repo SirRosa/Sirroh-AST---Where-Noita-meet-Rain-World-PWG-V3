@@ -1,6 +1,8 @@
 #include "Traversal/NativeAstAirSelection.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "BoneContainer.h"
+#include "Misc/MemStack.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "MotionWarpingComponent.h"
@@ -221,6 +223,9 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
     auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
     if(!IsValid(Mesh)||Mesh->IsRunningParallelEvaluation()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE||
        !Mesh->GetComponentScale().Equals(FVector::OneVector,1.e-5))return false;
+    const auto* Anim=Mesh->GetAnimInstance();
+    if(!Ready(const_cast<UAnimInstance*>(Anim))||
+       Anim->GetRequiredBones().GetPoseBoneIndexForBoneName(TEXT("attach"))==INDEX_NONE)return false;
     TArray<FMotionWarpingWindowData> Windows;
     UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Montage,Windows);
     if(Windows.Num()!=1)return false;
@@ -230,14 +235,23 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
        M->WarpTargetName!=TEXT("FrontLedge")||!M->bWarpTranslation||!M->bWarpRotation||
        M->bIgnoreZAxis||!M->bWarpToFeetLocation||M->bSubtractRemainingRootMotion||
        M->WarpPointAnimProvider!=EWarpPointAnimProvider::Bone||M->WarpPointAnimBoneName!=TEXT("attach")||
+       M->RotationType!=EMotionWarpRotationType::Default||
+       M->RotationMethod!=EMotionWarpRotationMethod::Slerp||
+       !FMath::IsFinite(M->WarpRotationTimeMultiplier)||M->WarpRotationTimeMultiplier<=0||
+       M->AdditionalRotationOffset.ContainsNaN()||
        !(W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=Montage->GetPlayLength()))return false;
     const auto* Clamp=FindFProperty<FFloatProperty>(M->GetClass(),TEXT("MaxSpeedClampRatio"));
     if(!Clamp||Clamp->GetPropertyValue_InContainer(M)!=0)return false;
+    // Engine pose extraction uses the thread memstack; this GT admission
+    // is outside its usual animation update allocation scope.
+    FMemMark Mark(FMemStack::Get());
     const auto Offset=UMotionWarpingUtilities::CalculateRootTransformRelativeToWarpPointAtTime(*Adapter,Montage,W.EndTime,M->WarpPointAnimBoneName);
     const auto Visual=FTransform(Adapter->GetBaseVisualRotationOffset(),Adapter->GetBaseVisualTranslationOffset());
     if(!TransformValid(Offset)||!TransformValid(Visual))return false;
     Out.WindowStart=W.StartTime;Out.WindowEnd=W.EndTime;Out.Length=Montage->GetPlayLength();Out.RateScale=Montage->RateScale;
     Out.RootRelativeToAttach=Offset;Out.VisualRelative=Visual;
+    Out.RotationTimeMultiplier=M->WarpRotationTimeMultiplier;
+    Out.AdditionalRotation=M->AdditionalRotationOffset.Quaternion();
     Out.FrontWarpOffset=FVector(0,0,.5); // actual SetWarpTargets authored pin
     return FMath::IsFinite(Out.RateScale)&&Out.RateScale>0;
 }

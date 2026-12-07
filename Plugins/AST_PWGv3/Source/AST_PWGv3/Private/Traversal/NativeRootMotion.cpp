@@ -1,4 +1,5 @@
 #include "Traversal/NativeRootMotion.h"
+#include "Traversal/NativeAstAirSelection.h"
 #include "Animation/AnimMontage.h"
 #include "DefaultMovementSet/LayeredMoves/AnimRootMotionLayeredMove.h"
 #include "MoverSimulationTypes.h"
@@ -80,5 +81,110 @@ FRootStepResult EvaluateNativeRootStep(UAnimMontage* Montage,float From,float To
     Result.Velocity={Move.LinearVelocity.X*Ratio,Move.LinearVelocity.Z*Ratio};
     if(!Result.Velocity.finite())return FRootStepResult{};
     Result.Status=ERootStep::Evaluated;return Result;
+}
+
+FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,float To,
+    const Decision& D,const View& V,const FHistoricalWarpClock& Clock,
+    const FMoverTickStartData& Start,const FMoverTimeStep& Time,
+    const FVector& Origin,const FNativeAstAirWarpProfile& Profile,TConstArrayView<FWarpBinding> Bindings,
+    UMoverBlackboard& Blackboard){
+    FRootStepResult R;
+    if(D.outcome==Outcome::AwaitView||D.outcome==Outcome::Abort||D.outcome==Outcome::Complete){
+        R.Status=ERootStep::Suspended;return R;
+    }
+    auto Valid=[](const FTransform& T){
+        return !T.ContainsNaN()&&T.GetRotation().IsNormalized()&&T.GetScale3D().Equals(FVector::OneVector,1.e-5);
+    };
+    if(!IsInGameThread()||!IsValid(Montage)||!FMath::IsFinite(From)||!FMath::IsFinite(To)||
+       From<0||To<From||To>Montage->GetPlayLength()||Profile.Length!=Montage->GetPlayLength()||
+       Profile.RateScale!=Montage->RateScale||!FMath::IsFinite(Profile.RateScale)||Profile.RateScale<=0||
+       !FMath::IsFinite(Profile.RotationTimeMultiplier)||Profile.RotationTimeMultiplier<=0||
+       Profile.AdditionalRotation.ContainsNaN()||!Profile.AdditionalRotation.IsNormalized()||
+       !Valid(Profile.RootRelativeToAttach)||!Valid(Profile.VisualRelative)||
+       !Profile.FrontWarpOffset.Equals(FVector(0,0,.5),1.e-5)||
+       !FMath::IsFinite(Clock.DomainStepSeconds)||Clock.DomainStepSeconds<=0||
+       !FMath::IsFinite(double(Time.StepMs))||Time.StepMs<=0)return R;
+    const auto* Sync=Start.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
+    if(!Sync)return R;
+    const FTransform Actor(Sync->GetOrientation_WorldSpace().Quaternion(),Sync->GetLocation_WorldSpace());
+    if(!Valid(Actor)||FMath::Abs(Actor.GetLocation().Y-Origin.Y)>.1)return R;
+    TArray<FMotionWarpingWindowData> Windows;
+    UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Montage,Windows);
+    if(Windows.Num()!=1)return R;
+    const auto& W=Windows[0];
+    const auto* M=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+    const auto* Clamp=M?FindFProperty<FFloatProperty>(M->GetClass(),TEXT("MaxSpeedClampRatio")):nullptr;
+    if(!M||M->GetClass()!=URootMotionModifier_SkewWarp::StaticClass()||
+       M->WarpTargetName!=TEXT("FrontLedge")||!M->bWarpTranslation||!M->bWarpRotation||
+       M->bIgnoreZAxis||!M->bWarpToFeetLocation||M->bSubtractRemainingRootMotion||
+       M->WarpPointAnimProvider!=EWarpPointAnimProvider::Bone||M->WarpPointAnimBoneName!=TEXT("attach")||
+       M->RotationType!=EMotionWarpRotationType::Default||M->RotationMethod!=EMotionWarpRotationMethod::Slerp||
+       M->WarpRotationTimeMultiplier!=Profile.RotationTimeMultiplier||
+       !M->AdditionalRotationOffset.Quaternion().Equals(Profile.AdditionalRotation,1.e-5)||
+       !Clamp||Clamp->GetPropertyValue_InContainer(M)!=0||
+       W.StartTime!=Profile.WindowStart||W.EndTime!=Profile.WindowEnd||
+       !(W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=Profile.Length)){
+        R.Status=ERootStep::UnsupportedWarp;R.UnsupportedProperty=TEXT("AuthoredCatchProfile");return R;
+    }
+    const auto* B=Bindings.FindByPredicate([](const FWarpBinding& X){return X.Name==TEXT("FrontLedge");});
+    if(!B||B->SourceRole!=Role::Front||!B->Offset.Equals(Profile.FrontWarpOffset,1.e-5)){
+        R.Status=ERootStep::MissingTarget;R.WarpTarget=TEXT("FrontLedge");return R;
+    }
+    const TArray<FName> Names{FName(TEXT("FrontLedge"))};
+    const auto Status=WithHistoricalWarpTargets(V.scope,D.next.plan.sequence,D,V,Clock,Time,Origin,
+        Profile.VisualRelative,Bindings,Names,Blackboard,[&]{
+            const auto& A=D.anchors[unsigned(Role::Front)];
+            const FTransform Target=Profile.RootRelativeToAttach*
+                FTransform(B->Rotation,Origin+FVector(A.x,0,A.z)+B->Offset);
+            if(!Valid(Target))return false;
+            FTransform Current=Actor;
+            // Each interval is integrated from the historical actor and fixed
+            // visual/feet offset. Split at window boundaries: pre/post native
+            // root motion is not skewed and is never counted twice.
+            auto Advance=[&](float F,float T,bool Warp){
+                if(F==T)return true;
+                const FTransform Mesh=Profile.VisualRelative*Current;
+                FTransform Delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,T);
+                if(!Valid(Delta))return false;
+                if(Warp){
+                    const auto Total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,W.EndTime);
+                    const auto Whole=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,W.StartTime,W.EndTime);
+                    if(!Valid(Total)||!Valid(Whole)||Whole.GetTranslation().IsNearlyZero(2.e-4))return false;
+                    if(!Delta.GetTranslation().IsNearlyZero(2.e-4)){
+                        if(Total.GetTranslation().IsNearlyZero(2.e-4))return false;
+                        Delta.SetTranslation(URootMotionModifier_SkewWarp::WarpTranslation(FTransform::Identity,
+                            Delta.GetTranslation(),Total.GetTranslation(),Mesh.InverseTransformPositionNoScale(Target.GetLocation())));
+                    }
+                    // Native default Slerp: time ratio is animation time,
+                    // already includes the actual montage rate. Feet-space
+                    // rotation uses the captured visual rotation offset.
+                    const auto Base=Profile.VisualRelative.GetRotation();
+                    const auto TargetRot=Mesh.GetRotation().Inverse()*
+                        (Profile.AdditionalRotation*Target.GetRotation()*Base);
+                    const double Alpha=FMath::Clamp(double(T-F)/((W.EndTime-F)*Profile.RotationTimeMultiplier),0.,1.);
+                    const FQuat Remaining=Total.GetRotation();
+                    const FQuat Correction=FQuat::Slerp(Remaining,TargetRot,Alpha)*Remaining.Inverse();
+                    Delta.SetRotation((Correction*Delta.GetRotation()).GetNormalized());
+                }
+                if(!Valid(Delta))return false;
+                const auto ActorToMesh=Current.GetRelativeTransform(Mesh);
+                Current=ActorToMesh*(Delta*Mesh);
+                return Valid(Current);
+            };
+            const float Pre=FMath::Clamp(W.StartTime,From,To);
+            const float End=FMath::Clamp(W.EndTime,Pre,To);
+            if(!Advance(From,Pre,false)||!Advance(Pre,End,Pre>=W.StartTime&&Pre<W.EndTime)||
+               !Advance(End,To,false))return false;
+            const auto Delta=Current.GetLocation()-Actor.GetLocation();
+            // PWG planar solver cannot accept lateral translation or pitch/roll.
+            // Report refusal, never project arbitrary 3D motion silently.
+            if(FMath::Abs(Delta.Y)>.1||!Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
+            R.Velocity={Delta.X/Clock.DomainStepSeconds,Delta.Z/Clock.DomainStepSeconds};
+            R.ActorRotation=Current.GetRotation();R.HasActorRotation=true;
+            return R.Velocity.finite();
+        });
+    if(Status==EHistoricalWarpResult::Suspended){R.Status=ERootStep::Suspended;return R;}
+    if(Status!=EHistoricalWarpResult::Evaluated){R={};R.Status=ERootStep::EvaluatorRejected;return R;}
+    R.Status=ERootStep::Evaluated;return R;
 }
 }
