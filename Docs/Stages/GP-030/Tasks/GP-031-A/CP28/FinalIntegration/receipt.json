@@ -1,0 +1,31 @@
+{
+  "state": "COMMON_OPT_IN_INSTALLED",
+  "time": "2026-12-07T07:46:12.740010+01:00",
+  "source": "e030fdfb73c25cc90f2f2b8a06ae17f3d0ee1db4",
+  "evidence": "fd4e165c28c6069e5a54f92776f9c2655944eabf",
+  "files": 59,
+  "sourceFiles": 57,
+  "dll": "d46c91e8bae6b1bcb2715a3e6d0dfcc1f04c544f1dc851276f7a3f9132983bb2",
+  "pdb": "856b1f0f47a365dc5c3181c6ff4aa6b3d2e43b5ed87f1ab9c0d2e9e6d6ad807e",
+  "protected": 127,
+  "saves": {
+    "Saved/SaveGames": {
+      "PWGv2_asd.sav": [
+        2556168,
+        "e968af6ad68a9f5034ce86fc8128ed8950174387fdd8866bc458c1627b831d68"
+      ],
+      "SirrohCharacter.sav": [
+        2503,
+        "7855e71d5b468f8f9841ad297b6af23779d55eb1511fc1e8e0d32de5ffae1513"
+      ]
+    },
+    "Saved/PWGv3Persistence": {}
+  },
+  "nativeProof": {
+    "128": "d1e59f6796ad5074e7a84abfb71fcd3377633196dace81d05227213254b892d7",
+    "256": "963d00e1319adcef2f525f35e79b1d8b84591c71d1f643e14b94b8563aad485d"
+  },
+  "processes": 0,
+  "freeAfter": 58189836288,
+  "manifestSHA256": "cad2dda6a6588679ed2845cfa7201608feb4693496134905506eeb36b25726b9"
+}
