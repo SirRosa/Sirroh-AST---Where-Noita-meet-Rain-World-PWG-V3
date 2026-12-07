@@ -88,6 +88,8 @@ public:
     UFUNCTION(Client, Reliable) void ClientJ3Admission(const FPWGv3J3Admission& Admission);
     UFUNCTION(Client, Reliable) void ClientJ3TraversalAdmission(const FPWGv3J3Admission& Admission,uint8 Protocol);
     UFUNCTION(Server, Reliable) void ServerJ3TraversalReady(int32 Epoch,uint8 Protocol);
+    UFUNCTION(Client, Reliable) void ClientJ3TraversalDependency(const FPWGv3J3TraversalDependencyOffer& Offer);
+    UFUNCTION(Server, Reliable) void ServerJ3TraversalDependencyAck(const FPWGv3J3TraversalDependencyAck& Ack);
     UFUNCTION(Client, Reliable) void ClientJ3AttachedAdmission(const FPWGv3J3AttachedOffer& Offer);
     UFUNCTION(Server, Reliable) void ServerJ3AttachedReady(const FPWGv3J3AttachedOffer& Offer);
     // Reset control stays on the same owning reliable channel, separate from gameplay.

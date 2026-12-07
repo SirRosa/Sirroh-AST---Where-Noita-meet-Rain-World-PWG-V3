@@ -71,6 +71,9 @@ public:
     std::optional<j::FieldAccounting> accounting()const noexcept{return field_?field_->accounting():std::nullopt;}
     size_t historyBytes()const noexcept{return active_?active_->historyBytes():0;}
     j::BoundLease committedBound()const noexcept{return closure_?closure_->bound():j::BoundLease{};}
+    std::shared_ptr<const GeometryClosure> traversalClosure()const noexcept{
+        return interactive()?closure_:nullptr;
+    }
     // Existing verified geometry closure; do not rebuild or trust packet
     // geometry solely from its transaction number.
     bool matchesCommittedAuthority(const wire::Packet& packet)const{return healthy()&&closure_&&closure_->matches(packet);}

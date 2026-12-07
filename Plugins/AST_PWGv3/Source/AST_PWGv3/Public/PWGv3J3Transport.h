@@ -52,6 +52,45 @@ struct FPWGv3J3AttachedOffer
     bool Valid()const{return Admission.Valid()&&Protocol==5&&(D0||D1||D2||D3);}
     bool operator==(const FPWGv3J3AttachedOffer& O)const{return Admission==O.Admission&&Protocol==O.Protocol&&D0==O.D0&&D1==O.D1&&D2==O.D2&&D3==O.D3;}
 };
+// Once-per-action dependency, same authenticated J3 owning channel.
+// Explicit bounded serializer; no TArray allocation from an unchecked count.
+USTRUCT()
+struct FPWGv3J3TraversalDependencyOffer
+{
+    GENERATED_BODY()
+    UPROPERTY() TArray<uint8> Payload;
+    static constexpr uint16 MaxBytes=2048;
+    bool Valid()const{return Payload.Num()>0&&Payload.Num()<=MaxBytes;}
+    bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+        bOutSuccess=false;
+        if(Ar.IsSaving()&&!Valid())return false;
+        uint32 Magic=Ar.IsSaving()?0x3144544au:0;uint8 Version=Ar.IsSaving()?1:0;Ar<<Magic<<Version;
+        uint16 N=Ar.IsSaving()?uint16(Payload.Num()):0;Ar<<N;
+        if(Ar.IsError()||Magic!=0x3144544au||Version!=1||!N||N>MaxBytes){Ar.SetError();return false;}
+        if(Ar.IsLoading())Payload.SetNumUninitialized(N);
+        Ar.Serialize(Payload.GetData(),N);bOutSuccess=!Ar.IsError();return bOutSuccess;
+    }
+};
+template<> struct TStructOpsTypeTraits<FPWGv3J3TraversalDependencyOffer>:TStructOpsTypeTraitsBase2<FPWGv3J3TraversalDependencyOffer>{enum{WithNetSerializer=true,WithCopy=true};};
+USTRUCT()
+struct FPWGv3J3TraversalDependencyAck
+{
+    GENERATED_BODY()
+    UPROPERTY() uint64 Epoch=0;
+    UPROPERTY() uint64 Player=0;
+    UPROPERTY() uint64 Generation=0;
+    UPROPERTY() uint64 Sequence=0;
+    UPROPERTY() uint64 Transaction=0;
+    UPROPERTY() uint64 D0=0;
+    UPROPERTY() uint64 D1=0;
+    UPROPERTY() uint64 D2=0;
+    UPROPERTY() uint64 D3=0;
+    bool Valid()const{return Epoch&&Player&&Generation&&Sequence&&Transaction&&(D0||D1||D2||D3);}
+    bool operator==(const FPWGv3J3TraversalDependencyAck& O)const{
+        return Epoch==O.Epoch&&Player==O.Player&&Generation==O.Generation&&Sequence==O.Sequence&&
+            Transaction==O.Transaction&&D0==O.D0&&D1==O.D1&&D2==O.D2&&D3==O.D3;
+    }
+};
 // Reset-only control message. The frozen receipt's native origin remains
 // immutable; the proposed physical NP boundary is distinct from it.
 // This is an agreement to prepare, NOT permission to run either solver.

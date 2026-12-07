@@ -108,4 +108,82 @@ inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> by
     if(!canonical||canonical->size()!=bytes.size()||!std::equal(canonical->begin(),canonical->end(),bytes.begin()))return {};
     return d;
 }
+
+// Bounded dependency index of the existing replica owner. It contains only
+// immutable, already admitted value dependencies, not simulation/history
+// of physics or presentation. Never resolve a newer geometry for an older
+// stamp. Retire only on an explicit owner-proved history floor.
+enum class Admission {Accepted,Duplicate,Rejected,Full};
+struct Definition {
+    tr::ActionDefinition action;
+    std::array<uint8_t,tr::PhaseCount> required{},grips{};
+};
+class Dependencies final {
+    struct Entry {
+        wire::GeometryStamp geometry;
+        Key capsule;
+        wire::ActionDependency bound;
+        wire::Bytes canonical;
+    };
+    struct Watermark {
+        tr::Scope scope;
+        uint64_t sequence=0;
+    };
+    std::vector<Entry> entries_;
+    std::array<Watermark,2> high_{};
+    uint64_t floor_=0;
+public:
+    static constexpr size_t MaxEntries=64;
+    size_t size()const noexcept{return entries_.size();}
+    // Called only by the authenticated server-RPC receiver, with the
+    // actual roster, current installed closure and locally trusted catalogue.
+    Admission admit(std::span<const uint8_t> bytes,const Roster& roster,
+                    const GeometryClosure& closure,const Definition& trusted){
+        auto d=decode(bytes);if(!d||d->start<floor_)return Admission::Rejected;
+        const auto m=std::find_if(roster.begin(),roster.end(),[&](const auto& member){
+            return member.player==d->scope.pawn&&member.generation==d->scope.pawnEpoch&&
+                member.capsule.epoch==d->scope.domainEpoch&&member.capsule.id;
+        });
+        if(m==roster.end()||m->player!=roster[size_t(m-roster.begin())].player)return Admission::Rejected;
+        auto bound=bindTerrainAction(*d,trusted.action,trusted.required,trusted.grips,closure);
+        if(!bound)return Admission::Rejected;
+        for(const auto& e:entries_)if(e.bound.plan.scope==d->scope&&e.bound.plan.sequence==d->sequence){
+            if(e.geometry!=closure.stamp()||e.capsule!=m->capsule||
+               e.canonical.size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),e.canonical.begin()))
+                return Admission::Rejected;
+            // Catalogue revision must identify the same immutable definition.
+            tr::ActionState a,b;a.ticket.plan=e.bound.plan;b.ticket.plan=bound->plan;
+            a.definition=e.bound.definition;b.definition=bound->definition;
+            return sameAction(a,b)?Admission::Duplicate:Admission::Rejected;
+        }
+        auto& w=high_[size_t(m-roster.begin())];
+        if((w.sequence&&!(w.scope==d->scope))||d->sequence<=w.sequence)return Admission::Rejected;
+        if(entries_.size()>=MaxEntries)return Admission::Full;
+        entries_.push_back({closure.stamp(),m->capsule,std::move(*bound),wire::Bytes(bytes.begin(),bytes.end())});
+        w={d->scope,d->sequence};return Admission::Accepted;
+    }
+    std::optional<wire::ActionDependency> resolve(const wire::GeometryStamp& g,
+             const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
+        if(tick<floor_)return {};
+        const auto e=std::find_if(entries_.begin(),entries_.end(),[&](const auto& x){
+            const auto& p=x.bound.plan;
+            return x.geometry==g&&x.capsule==m.capsule&&p.scope.pawn==m.player&&
+                p.scope.pawnEpoch==m.generation&&p.sequence==a.sequence&&p.startTick<=tick;
+        });
+        if(e==entries_.end())return {};
+        const auto& p=e->bound.plan;const auto& d=e->bound.definition;
+        if(p.startTick!=a.start||p.expiresTick!=a.expires||p.profile!=a.profile||
+           d.id!=a.definition||d.revision!=a.definitionRevision||d.asset!=a.asset||d.assetRevision!=a.assetRevision)return {};
+        return e->bound;
+    }
+    // Owner passes the oldest still-replayable frame, never wall time or
+    // newest speculative tick. Expiration can produce a terminal at expiry.
+    // Preserve monotonic sequence watermarks even after payload retirement.
+    bool retireBefore(uint64_t confirmedHistoryFloor){
+        if(!confirmedHistoryFloor||confirmedHistoryFloor<floor_)return false;
+        floor_=confirmedHistoryFloor;
+        std::erase_if(entries_,[&](const auto& e){return e.bound.plan.expiresTick<floor_;});
+        return true;
+    }
+};
 } // namespace d32::terrain::j3::traversalwire

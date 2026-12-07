@@ -3957,6 +3957,10 @@ struct FPWGv3J3Client {
     struct FObservedRoster { Roster Members{};NativeRoster Native{}; };
     const FPWGv3J3Admission Admission;
     const uint8 TraversalProtocol;
+    d32::terrain::j3::traversalwire::Dependencies TraversalDependencies;
+    // Only the actual local AST catalogue builder may populate these trusted
+    // definitions. No network payload provides a physical profile or masks.
+    std::vector<d32::terrain::j3::traversalwire::Definition> TraversalCatalogue;
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
     TWeakObjectPtr<UNetConnection> PreparedServer;
     std::chrono::steady_clock::time_point PreparedDeadline{};
@@ -4134,9 +4138,9 @@ struct FPWGv3J3Client {
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin,
             TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled,
-            // Until the existing action owner admits a canonical dependency,
-            // this resolver deliberately refuses every nonempty action stamp.
-            [](const d32::wire::GeometryStamp&,const d32::topology::Member&,uint64_t,const d32::wire::ActionStamp&)->std::optional<d32::wire::ActionDependency>{return {};});
+            [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& M,uint64_t Tick,const d32::wire::ActionStamp& A){
+                return TraversalDependencies.resolve(G,M,Tick,A);
+            });
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
         ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled);
@@ -4165,6 +4169,31 @@ struct FPWGv3J3Client {
     bool PreparedFieldPresented(APWGv3SandboxController& PC,uint64_t Serial)const{
         return PreparedContract&&Owner.Get()==&PC&&Serial==PreparedContract->Field.id.serial&&
             bool(CurrentRoster())&&Replica&&Replica->PreparedFieldPresented(PreparedContract->Field);
+    }
+    bool TraversalDependency(APWGv3SandboxController& PC,const FPWGv3J3TraversalDependencyOffer& Offer){
+        namespace W=d32::terrain::j3::traversalwire;
+        const auto R=CurrentRoster();
+        if(!IsInGameThread()||TraversalProtocol!=9||Owner.Get()!=&PC||!R||!Replica||!Offer.Valid())return false;
+        auto Closure=Replica->TraversalClosure();
+        if(!Closure)return false;
+        const auto Bytes=std::span<const uint8_t>(Offer.Payload.GetData(),size_t(Offer.Payload.Num()));
+        const auto D=W::decode(Bytes);
+        if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
+           D->expires<=Replica->ConfirmedFrame())return false;
+        const auto Def=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+            const auto& A=X.action;return A.id==D->definition&&A.revision==D->definitionRevision&&
+                A.asset==D->asset&&A.assetRevision==D->assetRevision&&A.profile==D->profile;
+        });
+        if(Def==TraversalCatalogue.end())return false;
+        // Native history keeps at most 121 frames. A confirmed floor can
+        // retire old expired values, never a speculative future frame.
+        const auto Frame=Replica->ConfirmedFrame();
+        if(Frame>121&&!TraversalDependencies.retireBefore(Frame-121))return false;
+        const auto Accepted=TraversalDependencies.admit(Bytes,*R,*Closure,*Def);
+        if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
+        const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
+        PC.ServerJ3TraversalDependencyAck(Ack);
+        return true;
     }
     bool RequestResync(){
         if(ResetId.IsValid())return false; // one frozen initial transfer, no recovery/delta

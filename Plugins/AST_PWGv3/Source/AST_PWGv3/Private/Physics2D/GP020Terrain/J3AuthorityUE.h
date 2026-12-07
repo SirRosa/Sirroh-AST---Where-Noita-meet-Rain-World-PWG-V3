@@ -12,11 +12,22 @@
 #include "J3NativeRegistryUE.h"
 #include "J3JoinTransfer32.h"
 #include "J3PreparedClientUE.h"
+#include "J3TraversalDependency32.h"
 #include "Serialization/MemoryWriter.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/BitWriter.h"
 #include "CoreGlobals.h"
 namespace PWGv3J3UE {
+inline FPWGv3J3TraversalDependencyAck TraversalAck(const d32::terrain::j3::TerrainActionDependency& D,
+                                                  std::span<const uint8_t> Bytes){
+    FPWGv3J3TraversalDependencyAck A;
+    A.Epoch=D.scope.domainEpoch;A.Player=D.scope.pawn;A.Generation=D.scope.pawnEpoch;A.Sequence=D.sequence;
+    for(const auto& T:D.targets)if(T){A.Transaction=T->activation.content.nextTx;break;}
+    const auto Hash=d32::terrain::j3::payloadHash(Bytes);
+    uint64* Words[]={&A.D0,&A.D1,&A.D2,&A.D3};
+    for(size_t i=0;i<32;++i)*Words[i/8]|=uint64(Hash[i])<<((i%8)*8);
+    return A;
+}
 inline FPWGv3J3AttachedOffer MakeAttachedOffer(const FPWGv3J3Admission& A,const d32::terrain::j3::AttachedAgreement& G){
     FPWGv3J3AttachedOffer O;O.Admission=A;O.Protocol=G.protocol;
     uint64* Words[]={&O.D0,&O.D1,&O.D2,&O.D3};
@@ -69,6 +80,16 @@ class FAuthorityPeer final {
     uint64 LastInitialSendFrame=MAX_uint64;
     bool bReady=false,bAdmissionSent=false,bSnapshot=true,bClosed=false;
     uint8 Retries=0;
+    // At most one outstanding immutable dependency per admitted pawn. A
+    // gameplay producer must observe exact ACK before issuing start tick.
+    struct FTraversalTransfer {
+        FPWGv3J3TraversalDependencyOffer Offer;
+        FPWGv3J3TraversalDependencyAck Tag;
+        pwg::j1::ActivationId Activation;
+        uint64_t Start=0,Expires=0;
+        bool Sent=false,Acked=false;
+    };
+    std::array<std::optional<FTraversalTransfer>,2> TraversalTransfers;
     Clock::time_point Deadline{},TransferStart{},ScaledTransactionStart{};
     uint64_t ScaledTransaction=0;
     const FPWGv3J3Member& Member()const{return Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;}
@@ -190,13 +211,49 @@ public:
             uint64_t(Admission.Epoch)==Epoch&&uint64_t(Admission.Recipient)==Player&&
             uint64_t(Member().Generation)==Generation&&Capsule.epoch==Epoch&&uint64_t(Member().Capsule)==Capsule.id;
     }
-    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();Owner.Reset();}
+    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();for(auto& T:TraversalTransfers)T.reset();Owner.Reset();}
     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     std::optional<FPWGv3J3AttachedOffer> ResetOffer(APWGv3SandboxController& PC)const{
         if(!Owns(PC)||!AttachedReady()||!AttachedOffer)return {};
         return AttachedOffer;
     }
     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
+    // Called on GT only by the existing authority action owner after exact
+    // profile/geometry/range validation. Queueing never starts the motor.
+    bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick){
+        namespace W=d32::terrain::j3::traversalwire;
+        auto* PC=Owner.Get();
+        if(!IsInGameThread()||Traversal!=d32::wire::TraversalReceipt::Version1||!PC||!Owns(*PC)||!B||
+           !Installed(B->id.content.nextTx)||D.scope.world!=uint64_t(Admission.World)||D.scope.domainEpoch!=uint64_t(Admission.Epoch)||
+           D.start<=CurrentTick)return false;
+        const size_t I=D.scope.pawn==uint64_t(Admission.First.Player)?0:1;
+        const auto& M=I?Admission.Second:Admission.First;
+        if(D.scope.pawn!=uint64_t(M.Player)||D.scope.pawnEpoch!=uint64_t(M.Generation))return false;
+        for(const auto& T:D.targets)if(T&&T->activation!=B->id)return false;
+        const auto Bytes=W::encode(D);if(!Bytes)return false;
+        const auto Tag=TraversalAck(D,*Bytes);if(!Tag.Valid())return false;
+        auto& Old=TraversalTransfers[I];
+        if(Old&&Old->Tag==Tag)return true;
+        if(Old&&(D.sequence<=Old->Tag.Sequence||(!Old->Acked&&CurrentTick<Old->Start)))return false;
+        FTraversalTransfer Next;Next.Tag=Tag;Next.Activation=B->id;Next.Start=D.start;Next.Expires=D.expires;
+        Next.Offer.Payload.Append(Bytes->data(),int32(Bytes->size()));
+        if(!Next.Offer.Valid())return false;
+        Old=std::move(Next);return true;
+    }
+    bool TraversalReady(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t Tick)const{
+        auto* PC=Owner.Get();if(!PC||!Owns(*PC)||!B||!Installed(B->id.content.nextTx)||Tick>D.start)return false;
+        auto Bytes=d32::terrain::j3::traversalwire::encode(D);if(!Bytes)return false;
+        const auto Tag=TraversalAck(D,*Bytes);
+        return std::any_of(TraversalTransfers.begin(),TraversalTransfers.end(),[&](const auto& T){
+            return T&&T->Sent&&T->Acked&&T->Tag==Tag&&T->Activation==B->id&&T->Start==D.start;
+        });
+    }
+    bool AckTraversal(APWGv3SandboxController& PC,const FPWGv3J3TraversalDependencyAck& Ack){
+        if(!IsInGameThread()||Traversal!=d32::wire::TraversalReceipt::Version1||!Owns(PC)||!Ack.Valid()||
+           !Installed(Ack.Transaction))return false;
+        for(auto& T:TraversalTransfers)if(T&&T->Sent&&T->Tag==Ack){T->Acked=true;return true;}
+        return false;
+    }
     bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0){
         const uint8 Expected=Traversal==d32::wire::TraversalReceipt::Version1?d32::terrain::j3::TraversalScaledNP:0;
         if(Profile!=d32::wire::Profile::Legacy||!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch||Protocol!=Expected)return false;
@@ -280,7 +337,13 @@ public:
         }
         if(!bReady)return now<Deadline;
         if(!CanPublish)return now<Deadline;
-        if(Installed(id.nextTx))return true;
+        if(Installed(id.nextTx)){
+            // Actor pump only, at most one small reliable RPC each call.
+            for(auto& T:TraversalTransfers)if(T&&!T->Sent&&T->Activation==B->id){
+                PC->ClientJ3TraversalDependency(T->Offer);T->Sent=true;break;
+            }
+            return true;
+        }
         if(!Active.isLegacy()){
             if(!ScaledTransaction||id.nextTx>ScaledTransaction){
                 ScaledTransaction=id.nextTx;ScaledTransactionStart=now;

@@ -432,6 +432,20 @@ bool APWGv3DynamicPlayground::J3Ready(APWGv3SandboxController& Controller,int32 
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::ReceiveJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyOffer& Offer){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&TraversalNPRequested()&&!J3ResetBlocked()&&!HasAuthority()&&J3Client&&J3Client->TraversalDependency(Controller,Offer);
+#else
+    return false;
+#endif
+}
+bool APWGv3DynamicPlayground::AckJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyAck& Ack){
+#if PWGV3_WITH_BOX2D32
+    return IsInGameThread()&&TraversalNPRequested()&&!J3ResetBlocked()&&HasAuthority()&&bActive&&Physics&&Physics->J3Peer&&Physics->J3Peer->AckTraversal(Controller,Ack);
+#else
+    return false;
+#endif
+}
 bool APWGv3DynamicPlayground::J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index){
     if(J3ResetBlocked())return false;
 #if PWGV3_WITH_BOX2D32

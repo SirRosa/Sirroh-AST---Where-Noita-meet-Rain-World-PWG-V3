@@ -124,6 +124,8 @@ public:
     bool J3PreparedFieldPresented(APWGv3SandboxController& Controller,int64 Serial)const;
     bool J3PreparedResourcesReady(APWGv3SandboxController& Controller,int64 Serial)const;
     bool J3Ready(APWGv3SandboxController& Controller,int32 Epoch,uint8 TraversalProtocol=0);
+    bool ReceiveJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyOffer& Offer);
+    bool AckJ3TraversalDependency(APWGv3SandboxController& Controller,const FPWGv3J3TraversalDependencyAck& Ack);
     bool J3PartAck(APWGv3SandboxController& Controller,int64 Serial,uint16 Index);
     bool J3Installed(APWGv3SandboxController& Controller,int64 Serial,int64 Transaction);
     bool J3Resync(APWGv3SandboxController& Controller,int64 Serial);

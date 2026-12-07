@@ -588,6 +588,17 @@ void APWGv3SandboxController::ServerJ3TraversalReady_Implementation(int32 Epoch,
        !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=9||!CanRunController(GetWorld()))return;
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch,Protocol);
 }
+void APWGv3SandboxController::ClientJ3TraversalDependency_Implementation(const FPWGv3J3TraversalDependencyOffer& Offer){
+    if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||!CanRunController(GetWorld())||
+       !bJ3AdmissionAccepted||J3PendingTraversalProtocol!=9||!Offer.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3TraversalDependency(*this,Offer);
+}
+void APWGv3SandboxController::ServerJ3TraversalDependencyAck_Implementation(const FPWGv3J3TraversalDependencyAck& Ack){
+    if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
+       !APWGv3DynamicPlayground::TraversalNPRequested()||!CanRunController(GetWorld())||!Ack.Valid())return;
+    if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->AckJ3TraversalDependency(*this,Ack);
+}
 void APWGv3SandboxController::ClientJ3ResetClose_Implementation(const FPWGv3J3AttachedOffer& OldOffer,const FGuid& ResetId)
 {
     // Same isolated owner channel; independent of writer/input readiness after closure.
