@@ -83,6 +83,14 @@ AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandid
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
     FNativeAstCatchDefinition&);
 inline constexpr bool NativeAstGroundCatchAsset(uint64 Asset){return Asset>=1&&Asset<=4;}
+inline constexpr bool NativeAstHangUpAsset(uint64 Asset){return Asset==25||Asset==26;}
+// Terminal locomotion definition using original FrontLedge warp and
+// montage tail. Same catalogue, not a second solver or action owner.
+AST_PWGV3_API bool BuildNativeAstHangUpDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
+    FNativeAstCatchDefinition&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstHangUpSelection(APawn&,FNativeAstGroundChooserInput&,
+    const FVector& FrontLedgeLocation,const FVector& FrontLedgeNormal,FNativeAstAirSelection&);
 // Grounded pilot must leave an authenticated pre-start correction window.
 // 12 ticks was shorter than the observed 15-frame correction cadence.
 // Same constant on authority and AP; no wall-clock or new protocol.
