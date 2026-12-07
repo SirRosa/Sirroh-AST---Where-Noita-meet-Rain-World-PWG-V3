@@ -185,6 +185,21 @@ bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
     return State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
         Params.ProposedMove.DirectionIntent.X*Def.OutwardSide>.25;
 }
+// Resolve the scalar start selection against the actual trusted asset.
+// No live animation state or PoseSearch is sampled during correction.
+bool CatchStartSelection32(const d32::terrain::j3::TerrainActionDependency& Offer,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::FNativeAstAirSelection& Selection){
+    if(!Offer.initial||!Offer.initial->valid()||Offer.initial->position>Def.Definition.length)return false;
+    auto* Asset=Def.Candidate.Montage.Get();
+    if(!Asset||Offer.initial->position>Asset->GetPlayLength())return false;
+    const auto Section=Asset->GetSectionIndexFromPosition(float(Offer.initial->position));
+    if(Section==INDEX_NONE||uint64(Section)+1!=Offer.initial->section)return false;
+    Selection={};Selection.Montage=Asset;Selection.StartTime=Offer.initial->position;
+    Selection.Section=Offer.initial->section;Selection.Rate=Offer.initial->rate;
+    Selection.ParkourType=Def.Candidate.ParkourType;Selection.ClimbStyle=Def.Candidate.ClimbStyle;
+    Selection.InState=Def.Candidate.InState;Selection.OutState=Def.Candidate.OutState;
+    return true;
+}
 // Presentation-only owner, tied to the exact admitted pawn, not an
 // additional simulation state/clock. Paused native montage instance only.
 struct FCatchMontageConsumer {
@@ -1166,6 +1181,9 @@ struct FPWGv3DynamicWorld {
             Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
             Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
             Offer.targets[0]=Target.descriptor;
+            Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+            T::FNativeAstAirSelection Checked;
+            if(!CatchStartSelection32(Offer,*Def,Checked))continue;
             if(!J3Peer->QueueTraversal(Offer,B->bound,Tick)){
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REFUSE player=%d reason=queue"),V.PlayerId);return;
             }
@@ -4762,7 +4780,8 @@ struct FPWGv3J3Client {
             const auto& A=X.Definition;return A.id==D->definition&&A.revision==D->definitionRevision&&
                 A.asset==D->asset&&A.assetRevision==D->assetRevision&&A.profile==D->profile;
         });
-        if(!Def)return false;
+        pwg::traversal::FNativeAstAirSelection Checked;
+        if(!Def||!CatchStartSelection32(*D,*Def,Checked))return false;
         // Native history keeps at most 121 frames. A confirmed floor can
         // retire old expired values, never a speculative future frame.
         const auto Frame=Replica->ConfirmedFrame();
@@ -5063,12 +5082,15 @@ struct FPWGv3J3Client {
            !Vector32(B->pose.p).Equals(Pos,.1)||!Vector32(B->pose.v).Equals(Vel,.1)||!Replica->Authority(Bytes,*R))return false;
         ResetContinuation=Point;ResetId.Invalidate();return true;
     }
-    const pwg::traversal::FNativeAstCatchDefinition* CatchDefinition(const d32::topology::Member& Member)const{
-        if(!Member.action)return nullptr;
-        const auto& D=Member.action->definition;
+    const pwg::traversal::FNativeAstCatchDefinition* CatchDefinition(const d32::topology::Member& Member,
+        const d32::terrain::j3::TerrainActionDependency* Offer=nullptr)const{
+        if(!Member.action&&!Offer)return nullptr;
         for(const auto& E:TraversalCatalogue)if(E.Attempted&&E.Player==Member.player&&E.Generation==Member.generation)
             return E.Entries.FindByPredicate([&](const auto& X){
                 const auto& Y=X.Definition;
+                if(Offer)return Y.id==Offer->definition&&Y.revision==Offer->definitionRevision&&
+                    Y.asset==Offer->asset&&Y.assetRevision==Offer->assetRevision&&Y.profile==Offer->profile;
+                const auto& D=Member.action->definition;
                 return Y.id==D.id&&Y.revision==D.revision&&Y.asset==D.asset&&Y.assetRevision==D.assetRevision&&Y.profile==D.profile;
             });
         return nullptr;
@@ -5086,24 +5108,27 @@ struct FPWGv3J3Client {
         });
         if(Member==Restored->members.end())return false;
         const bool Active=Member->action&&Member->action->ticket.active;
-        if(!Active)return Prior.PendingAstTransition==S::AstNone; // first clip must come from authority
-        if(TraversalProtocol!=9||Prior.PendingAstTransition<S::AstContinue||
+        const bool Start=!Active&&Prior.PendingAstTransition==S::AstStart;
+        if(!Active&&!Start)return Prior.PendingAstTransition==S::AstNone;
+        if(TraversalProtocol!=9||(Active&&(Prior.PendingAstTransition<S::AstContinue||Member->action->suspended))||
            Restored->members.size()!=2||Restored->bodies.size()!=2||!Restored->groups.empty()||
-           !Restored->joints.empty()||Member->action->suspended)return false;
-        const auto& Old=*Member->action;
+           !Restored->joints.empty())return false;
+        const auto* Old=Active?&*Member->action:nullptr;
         const uint64 Tick=Restored->frame,Next=Tick+1;
         const auto Closure=Replica->TraversalClosure();
         const auto Bound=Replica->Bound();
         if(!Closure||!Bound||Closure->bound()!=Bound||Closure->stamp()!=Packet.geometry||!Closure->matches(Packet))return false;
-        const auto Offer=TraversalDependencies.canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(Old));
-        const auto* Def=CatchDefinition(*Member);
+        const auto Offer=Start?TraversalDependencies.canonicalStart(Packet.geometry,*Member,Next):
+            TraversalDependencies.canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
+        const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
         if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
-           Offer->scope!=Old.ticket.plan.scope||Offer->sequence!=Old.ticket.plan.sequence)return false;
+           (Old&&(Offer->scope!=Old->ticket.plan.scope||Offer->sequence!=Old->ticket.plan.sequence)))return false;
+        if(Start&&Replica->Ground(In.pawn,Roster).support.id)return false;
         // A terminal command is explicit, never inferred from ordinary
         // motion fields or a future Blueprint state. Local release is
         // speculative only; authoritative state still owns acceptance.
         if(Prior.PendingAstTransition==S::AstRelease){
-            auto Frame=d32::abortTraversal(Old,Next);
+            auto Frame=d32::abortTraversal(*Old,Next);
             if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
             In={In.pawn,0,0,false,Frame};
             return true;
@@ -5127,7 +5152,7 @@ struct FPWGv3J3Client {
         if(!Field||Replica->Bound()!=Bound)return false;
         const auto Ref=Field->localRef(*Offer->targets[0]);
         const auto Evidence=Field->resolve(*Offer->targets[0]);
-        if(!Ref||Evidence.status!=T::Availability::Valid||!d32::sameRef(*Ref,Old.ticket.plan.targets[0]))return false;
+        if(!Ref||Evidence.status!=T::Availability::Valid||(Old&&!d32::sameRef(*Ref,Old->ticket.plan.targets[0])))return false;
         const auto& Anchor=Evidence.anchor;
         const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
         auto Clear=[&](T::Vec2 Destination){
@@ -5143,7 +5168,17 @@ struct FPWGv3J3Client {
         });
         auto* Asset=Def->Candidate.Montage.Get();auto* Blackboard=M.GetSimBlackboard_Mutable();
         if(!Asset||!Blackboard)return false;
-        const auto Step=ContinueCatch32(Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
+        T::ActionStep Step;
+        if(Start){
+            if(std::hypot(Center.x-Hang.x,Center.z-Hang.z)>120)return false;
+            T::Plan Plan;Plan.scope=Offer->scope;Plan.sequence=Offer->sequence;Plan.startTick=Offer->start;
+            Plan.expiresTick=Offer->expires;Plan.profile=Offer->profile;
+            Plan.targets[0]=*Ref;Plan.required=Def->Required;Plan.grips=Def->Grips;
+            T::FNativeAstAirSelection Selection;T::ClipSample Clip;
+            if(!CatchStartSelection32(*Offer,*Def,Selection)||
+               !T::MakeAcceptedAstAirClip(Selection,Def->Definition,Asset,Plan,View,Clip))return false;
+            Step=T::beginAction(Plan,Def->Definition,Clip,View,Provider);
+        }else Step=ContinueCatch32(*Old,*Def,Pose,Hang,View,Provider,Params,Asset,*Blackboard);
         if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready||
            !Clear(CatchStepDestination32(Step.drive.command,Hang,Center)))return false;
         const auto Local=Replica->TerrainLocalAnchor(*Support,{float(Anchor.x),float(Anchor.z)},Tick,Packet.geometry,Roster);
@@ -5217,6 +5252,11 @@ struct FPWGv3J3Client {
         // A terminal can occur on a forward tick outside the sampling
         // cadence. Always record it; never count a presentation clear as
         // proof of a predicted native command.
+        if(Input.traversal&&Input.traversal->state.ticket.plan.startTick==uint64(Prior.Frame)+1)
+            UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_START player=%d frame=%d sequence=%llu authority_seed=%d resim=%d clip=%.6f section=%llu"),
+                Admission.Recipient,Prior.Frame+1,(unsigned long long)Input.traversal->state.ticket.plan.sequence,
+                int32(Prior.bAuthorityBundle),int32(Params.TimeStep.bIsResimulating),
+                Input.traversal->state.clip.position,(unsigned long long)Input.traversal->state.clip.section);
         if(Input.traversal&&(!Input.traversal->state.ticket.active||Prior.bAuthorityBundle||
                             Params.TimeStep.bIsResimulating||Prior.Frame%15==0))
             UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_STEP player=%d frame=%d sequence=%llu phase=%u active=%d authority_seed=%d resim=%d"),
@@ -5283,6 +5323,13 @@ struct FPWGv3J3Client {
                 if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstRelease)
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_RELEASE_INTENT player=%d frame=%d dir=%.4f resim=%d"),
                         Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
+                Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
+            }else if(!G.support.id&&TraversalDependencies.canonicalStart(Packet->geometry,*Member,Next->frame+1)){
+                // Local speculation only from an already authenticated
+                // scheduled selection. Authority can still deny clearance,
+                // ACK or ground at its actual start. Its next correction
+                // supersedes this pending marker and all predicted state.
+                Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
             }
         }

@@ -205,10 +205,19 @@ public:
 // masks come from the trusted AST catalogue, NOT from the peer's stamp.
 // This value binds an already approved action; it does not admit a request,
 // allocate an ActionId or replace the existing owner's history.
+struct TerrainStartClip {
+    uint64_t section=0;
+    double position=0,rate=1;
+    bool valid()const{
+        return section&&section<=INT32_MAX&&std::isfinite(position)&&position>=0&&rate==1.;
+    }
+};
 struct TerrainActionDependency {
     tr::Scope scope;
     uint64_t sequence=0,start=0,expires=0,definition=0,definitionRevision=0,asset=0,assetRevision=0,profile=0;
     std::array<std::optional<tr::TerrainTargetDescriptor>,tr::RoleCount> targets{};
+    // Only the captured initial chooser result, not a second action owner.
+    std::optional<TerrainStartClip> initial;
 };
 inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
         const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
@@ -217,7 +226,8 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
     if(!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
        received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
-       received.start<id.activationTick)return {};
+       received.start<id.activationTick||
+       (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length)))return {};
     wire::ActionDependency out;
     out.definition=trusted;auto& p=out.plan;
     p.scope=received.scope;p.sequence=received.sequence;p.startTick=received.start;p.expiresTick=received.expires;
