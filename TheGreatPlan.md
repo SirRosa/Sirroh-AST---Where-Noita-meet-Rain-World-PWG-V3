@@ -390,3 +390,7 @@ Restored native AST ownership contract in isolated Sandbox controller, causal A/
 ## Organizacja pracy od GP-020 — ustalenie użytkownika 2026-11-30
 
 GP-010 zamknięty, FIX-001 rozwiązany. Kolejne etapy mają być wyraźnie szybsze dzięki proporcjonalnej weryfikacji, samodzielności wykonawców, ograniczonej eskalacji i MP First. Obowiązujące szczegóły w AGENTS §20 i CONDUCTORS §10. Nie oznacza to rezygnacji z rzeczywistych testów i ochrony istniejącej gry. Użytkownik zleca nowemu Dyrygentowi zaplanowanie i rozdzielenie GP-020; wybór backendu pozostaje otwarty.
+
+## GP-030 — D-02 i odbiór oprawy (DEC-043, 2026-12-07)
+
+Użytkownik wybiera 128/10 cm jako domyślny profil dalszego rozwoju świata; zachować obsługę 256/5 cm jako profil eksperymentalny. Oba mają bok chunka 12,8 m. Obecna scena V jest demonstratorem technicznym, nie zatwierdzonym stylem gry. Ocenę estetyczną i ewentualną przebudowę oprawy przenieść do GP-060, wraz z rzeczywistym organicznym krajobrazem; GP-140 pozostaje etapem rozbudowy stylistyki. Zachować techniczną zgodność renderingu, materii i kolizji oraz obie konfiguracje. Szczegóły: GP-030-Progress.md DEC-043, commit d753f8089d4dfb3917636d9ad58b31501d8baa16. Brak automatycznego formalnego odbioru GP-030, uruchomienia GP-040 lub migracji istniejących zapisów.
