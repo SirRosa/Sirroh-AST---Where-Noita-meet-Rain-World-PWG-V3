@@ -1,0 +1,10 @@
+START_EXACT reserved=17093 preadmission_frames=90 logical_before=0
+COMMIT tick=1 tx=1
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=1 tx=1
+WITNESS 1 735da05c4a70d00306036b7ea0a9c5090224a2a4302a3c63b04531acf7e1b724 ed4c891974a75f3962049638750d74bb0c73612a016dd6ae9e51af1127173760 0 0
+OBSERVED tx=1 ledger=0,0 io_us=312872 flush_us=13613 rename_us=1489 flushes=3 renames=3
+COMMIT tick=95 tx=2
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=95 tx=2
+WITNESS 2 283a2721bef58b5a8b5dee7fa814797bd05401635e369ea4d4a60c430acef624 94b63d2e64bd9e9e46378f8f9fc3c3d490ca026b02c2f5afa9a78c0b2917e1ca 48 48
+OBSERVED tx=2 ledger=48,48 io_us=418240 flush_us=12849 rename_us=1165 flushes=3 renames=3
+PASS_ASYNC side=256 mode=fresh old_steps=93 max_step_us=13408 max_gate_us=3 last_io_us=418240

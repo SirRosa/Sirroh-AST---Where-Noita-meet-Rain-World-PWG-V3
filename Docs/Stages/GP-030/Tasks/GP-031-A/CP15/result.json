@@ -1,0 +1,119 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "side": 128,
+      "case": "valid",
+      "exit": 0,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\valid.log",
+      "sha256": "9aa57a704ce00bad386e2024dc415437414f502a70b279b136b7f828dbe24e88",
+      "journal_unchanged": true
+    },
+    {
+      "side": 128,
+      "case": "wrong_seed",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\wrong_seed.log",
+      "sha256": "67977d421dd3a9af66d1814900c2a7ee834f4f17c6c18d266db0b6a162d2660d",
+      "journal_unchanged": true
+    },
+    {
+      "side": 128,
+      "case": "wrong_native",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\wrong_native.log",
+      "sha256": "9d78fe8ee2455c5fe7309baf1a2e8e2bbb113b1f4b47296b6526f06777f54117",
+      "journal_unchanged": true
+    },
+    {
+      "side": 128,
+      "case": "wrong_ack",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\wrong_ack.log",
+      "sha256": "4c3586225c4bb6e692373a93b90d41d6cc25ea5a7116ab48424f7c32c152c750",
+      "journal_unchanged": true
+    },
+    {
+      "side": 128,
+      "case": "corrupt_record",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\corrupt_record.log",
+      "sha256": "30977a88a4eb49ca265cc8e594324d7f79e9b78f566540819e199b504cc2acb4",
+      "journal_unchanged": true
+    },
+    {
+      "side": 128,
+      "case": "missing_manifest",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\missing_manifest.log",
+      "sha256": "1d0d268e878afd9afe30435737d3245642bb68d6b899b8a3d547e542ab6ead8c",
+      "journal_unchanged": true
+    },
+    {
+      "side": 128,
+      "case": "pending_tail",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\128\\pending_tail.log",
+      "sha256": "11971c5fdeedb1ff7838bdf7c7bb9c050283141ac6039b8d8f4b3a4b8d6c5e78",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "valid",
+      "exit": 0,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\valid.log",
+      "sha256": "f39d785578991995aa880bf4260d83c9fc82262caa0a83b479b3411151ad09ed",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "wrong_seed",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\wrong_seed.log",
+      "sha256": "67977d421dd3a9af66d1814900c2a7ee834f4f17c6c18d266db0b6a162d2660d",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "wrong_native",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\wrong_native.log",
+      "sha256": "9d78fe8ee2455c5fe7309baf1a2e8e2bbb113b1f4b47296b6526f06777f54117",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "wrong_ack",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\wrong_ack.log",
+      "sha256": "4c3586225c4bb6e692373a93b90d41d6cc25ea5a7116ab48424f7c32c152c750",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "corrupt_record",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\corrupt_record.log",
+      "sha256": "30977a88a4eb49ca265cc8e594324d7f79e9b78f566540819e199b504cc2acb4",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "missing_manifest",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\missing_manifest.log",
+      "sha256": "1d0d268e878afd9afe30435737d3245642bb68d6b899b8a3d547e542ab6ead8c",
+      "journal_unchanged": true
+    },
+    {
+      "side": 256,
+      "case": "pending_tail",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp15-c9bdf0dc1a1b4f228dd372f9707b12a0\\256\\pending_tail.log",
+      "sha256": "11971c5fdeedb1ff7838bdf7c7bb9c050283141ac6039b8d8f4b3a4b8d6c5e78",
+      "journal_unchanged": true
+    }
+  ],
+  "verifier_sha256": "33926a0cd616044336fd30d06b250c701017558b614d6ef3474770fbadc95b1a",
+  "producer_sha256": "890507e0bb574a31aa1f3dd9742d7e2a9c4d7e7d82f927d19c71d5e4e076fdb5"
+}

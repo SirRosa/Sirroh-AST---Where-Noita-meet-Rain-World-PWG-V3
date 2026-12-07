@@ -1,0 +1,7 @@
+FAIL line 126 runtime.attach(clock)
+
+Traceback (most recent call last):
+  File "D:\0 Sirro\Reports\GP-031-A-20261206\portable\tests\F5VerifyCP15-run.py", line 12, in <module>
+    (p/'producer.log').write_bytes(proc.stdout);print(proc.stdout.decode(errors='replace'),flush=True);assert proc.returncode==0
+                                                                                                              ^^^^^^^^^^^^^^^^^^
+AssertionError

@@ -1,0 +1,2 @@
+VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 84 e&&e->bound&&e->bound->finalRoot

@@ -1,0 +1,3 @@
+VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=95 native=17187 ledger7=12 ledger42=12
+F5_NATIVE_JOURNAL_VERIFIED side=128 exact_tx=2 read_only=1

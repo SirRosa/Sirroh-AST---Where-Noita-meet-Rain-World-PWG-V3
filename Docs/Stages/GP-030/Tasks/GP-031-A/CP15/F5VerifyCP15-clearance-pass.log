@@ -1,0 +1,59 @@
+START_EXACT reserved=17093 preadmission_frames=90 logical_before=0
+COMMIT tick=1 tx=1
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=1 tx=1
+WITNESS 1 ded2a1a7a163e09d8dd1ab6d3de90e9fe53e94c15d244980a5ae44d4248dfc5a 2f89a69d2c644e4a43f4a7348bff2dc62a3757e5c0d017c6ea2c0ef579b2d45e 0 0
+OBSERVED tx=1 ledger=0,0 io_us=109634 flush_us=2597 rename_us=1428 flushes=3 renames=3
+COMMIT tick=95 tx=2
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=95 tx=2
+WITNESS 2 4de3bb898f702c0966f979a181524666f00d177005db722ce8247b0208586c9e 98ac254907bb98c8a56125dce1eba39de1ea48a1c4225842d9a9650d2eb1eff0 12 12
+OBSERVED tx=2 ledger=12,12 io_us=142120 flush_us=12338 rename_us=1457 flushes=3 renames=3
+PASS_ASYNC side=128 mode=fresh old_steps=93 max_step_us=2806 max_gate_us=2 last_io_us=142120
+
+128 valid 0 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=95 native=17187 ledger7=12 ledger42=12
+F5_NATIVE_JOURNAL_VERIFIED side=128 exact_tx=2 read_only=1
+
+128 wrong_seed 2 DENIED line 84 e&&e->bound&&e->bound->finalRoot
+
+128 wrong_native 2 DENIED line 86 b.id.nativeOutputFrame>=0&&uint64_t(b.id.nativeOutputFrame)==*first+b.id.completedDomainTick
+
+128 wrong_ack 2 DENIED line 94 expected[i]==(Q::Receipt{uint64_t(i+1),e->recordHash,W::rootHash(*b.finalRoot),ledger})
+
+128 corrupt_record 2 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 84 e&&e->bound&&e->bound->finalRoot
+
+128 missing_manifest 2 DENIED line 79 files.empty()
+
+128 pending_tail 2 DENIED line 76 files.erase(item.path().filename().string())==1
+
+NATIVE_SHAPED_JOURNAL 128 {'.writer.lock': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '1.commit': '6d2cc1c4f7ddb635264aea2c26f62c7cf1a77763f0f5eb43d623ca98dc3ef58c', '1.manifest': 'fa89c31ee56e6ae37e8d436eb8fbdd73145b94ba1667da5b632fa10e71f25b1f', '1.record': 'ded2a1a7a163e09d8dd1ab6d3de90e9fe53e94c15d244980a5ae44d4248dfc5a', '2.commit': 'f09a0d8c83ce2a015b4587e7271962ece66857d59df17adc050eeda4616c07d7', '2.manifest': '77f5d236faff1a8de36b418b35f05e220fc8e07ca29de5844dd5f548b2bfb184', '2.record': '4de3bb898f702c0966f979a181524666f00d177005db722ce8247b0208586c9e'}
+START_EXACT reserved=17093 preadmission_frames=90 logical_before=0
+COMMIT tick=1 tx=1
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=1 tx=1
+WITNESS 1 735da05c4a70d00306036b7ea0a9c5090224a2a4302a3c63b04531acf7e1b724 ed4c891974a75f3962049638750d74bb0c73612a016dd6ae9e51af1127173760 0 0
+OBSERVED tx=1 ledger=0,0 io_us=325624 flush_us=3232 rename_us=1480 flushes=3 renames=3
+COMMIT tick=95 tx=2
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=95 tx=2
+WITNESS 2 283a2721bef58b5a8b5dee7fa814797bd05401635e369ea4d4a60c430acef624 94b63d2e64bd9e9e46378f8f9fc3c3d490ca026b02c2f5afa9a78c0b2917e1ca 48 48
+OBSERVED tx=2 ledger=48,48 io_us=417913 flush_us=2229 rename_us=1415 flushes=3 renames=3
+PASS_ASYNC side=256 mode=fresh old_steps=93 max_step_us=9304 max_gate_us=3 last_io_us=417913
+
+256 valid 0 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=95 native=17187 ledger7=48 ledger42=48
+F5_NATIVE_JOURNAL_VERIFIED side=256 exact_tx=2 read_only=1
+
+256 wrong_seed 2 DENIED line 84 e&&e->bound&&e->bound->finalRoot
+
+256 wrong_native 2 DENIED line 86 b.id.nativeOutputFrame>=0&&uint64_t(b.id.nativeOutputFrame)==*first+b.id.completedDomainTick
+
+256 wrong_ack 2 DENIED line 94 expected[i]==(Q::Receipt{uint64_t(i+1),e->recordHash,W::rootHash(*b.finalRoot),ledger})
+
+256 corrupt_record 2 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 84 e&&e->bound&&e->bound->finalRoot
+
+256 missing_manifest 2 DENIED line 79 files.empty()
+
+256 pending_tail 2 DENIED line 76 files.erase(item.path().filename().string())==1
+
+NATIVE_SHAPED_JOURNAL 256 {'.writer.lock': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '1.commit': 'c1508c09fb84d6852b0a519c234a2a9e3fe65842e7e1b8f8f8618ecf22efed7b', '1.manifest': '9b4ea290efb4c5811a445498dc5ebbeb7296c65948a3c0081f507512b1c016a6', '1.record': '735da05c4a70d00306036b7ea0a9c5090224a2a4302a3c63b04531acf7e1b724', '2.commit': '86df0b0e9553c050eab21d1a74ee43b6c9440f393e8321163214a335cc5a3aca', '2.manifest': 'a827572d2459c17a3920d6b6304145784f7ace49ac233eaa780faa2017b66b1c', '2.record': '283a2721bef58b5a8b5dee7fa814797bd05401635e369ea4d4a60c430acef624'}
+F5_VERIFY_CP15_PASS 14 D:\0 Sirro\Reports\GP-031-A-20261206\portable\tests\verify-cp15-7d3315fa2c0f4a5790a89a7aeb2bc0be
