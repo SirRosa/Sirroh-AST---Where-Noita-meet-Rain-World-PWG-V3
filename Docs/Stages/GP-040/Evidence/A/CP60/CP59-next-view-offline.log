@@ -1,0 +1,6 @@
+NextViewTests.cpp
+PERF side=128 dense=0 runs=14 samples=120 rebuild_ms_p50=0.0245 rebuild_ms_p95=0.0251 rebuild_ms_max=0.0268 clone_ms_p50=0.001 clone_ms_p95=0.0011 clone_ms_max=0.0012
+PERF side=128 dense=1 runs=134 samples=120 rebuild_ms_p50=0.0564 rebuild_ms_p95=0.0572 rebuild_ms_max=0.0617 clone_ms_p50=0.0013 clone_ms_p95=0.0015 clone_ms_max=0.0058
+PERF side=256 dense=0 runs=14 samples=120 rebuild_ms_p50=0.0429 rebuild_ms_p95=0.0435 rebuild_ms_max=0.0446 clone_ms_p50=0.0008 clone_ms_p95=0.001 clone_ms_max=0.0015
+PERF side=256 dense=1 runs=134 samples=120 rebuild_ms_p50=0.0902 rebuild_ms_p95=0.0926 rebuild_ms_max=0.1201 clone_ms_p50=0.0013 clone_ms_p95=0.0015 clone_ms_max=0.0084
+PASS 7156 CP59 adjacent exact view checks

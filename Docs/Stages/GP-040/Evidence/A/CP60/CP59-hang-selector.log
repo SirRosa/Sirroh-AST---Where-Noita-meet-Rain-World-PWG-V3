@@ -1,0 +1,383 @@
+Select Hang Parkour Type 640928B644F5D931371A5BABAEAAEE21 []
+OUT then Sequence execute
+Sequence 20B5E50940AC6B3BFCFA64865392943E []
+IN execute Select Hang Parkour Type then
+OUT then_0 Reroute Node InputPin
+OUT then_1 Reroute Node InputPin
+OUT then_2 Evaluate Chooser: CHT_ParkourType execute
+OUT then_3 Reroute Node InputPin
+Get LedgeInfo 39926A9C43A723A9C3A2FEA795DAC29B []
+OUT LedgeInfo Break S Ledge Info S_LedgeInfo
+Evaluate Chooser: CHT_ParkourType 2548CE1F49CC3748292CA68EEB3C957B []
+IN execute Sequence then_2
+OUT execute For Each Loop Exec
+OUT S_ParkourTypeOutput For Each Loop Array
+IN S_ParkourMontageChooserInput Make S Parkour Montage Chooser Input S_ParkourMontageChooserInput
+Make S Parkour Montage Chooser Input 74B417F540DB88437AAD5A8AC22A64B7 ['CurrentState_12_DBC465B44694885FE03C77A2FA52844A=NewEnumerator1', 'CurrentClimbStyle_17_55A946354936F6F0E076B4A6BBFC9928=NewEnumerator0']
+OUT S_ParkourMontageChooserInput Evaluate Chooser: CHT_ParkourType S_ParkourMontageChooserInput
+IN CharacterMovementSpeed_9_3EC2FC9D4A0B987FF6CD6C8B9E8D4C39 Vector Length XY ReturnValue
+IN WallHeight_2_3C1F8F154E625D073C7A32922E2D2269 Break S Parkour Check Result ObstacleHeight_63_0A6EB46D4C92C5D9173661B88701D23F
+IN WallDepth_5_38B3B5534074ED1DB95952BE4C657915 Break S Parkour Check Result ObstacleDepth_17_34DBDE1142FC8B90DA8440A77C6664CB
+IN VaultHeight_6_75F483E64EADD440AEC7D19DD3347EE3 Break S Parkour Check Result BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3
+IN LedgeType_27_5D184D514DB50B2FAE04F2806D794CDF Break S Parkour Check Result LedgeType_79_FC7266A642FA03F447DE1BB263485E3C
+IN NextClimbStyle_19_04057B46442B66A49BCB558A176D863E Break S Parkour Check Result ClimbStyle_88_C706CA994EEEEDBB81DE759091868C1F
+Break S Parkour Type Output FA2D71514A7B97E2B73979AF4A5C0F99 []
+OUT ParkourTypeNumber_5_74602135497C2E07217C7A9EE3B6C016 To Integer (Byte) InByte
+IN S_ParkourTypeOutput For Each Loop Array Element
+Get MoverComponent A77DCCCE4B7EDE2C60040EAD896D9FD7 []
+OUT MoverComponent GetVelocity self
+GetVelocity 6DB9AA1D46BA821491DC099786919BD4 []
+IN self Get MoverComponent MoverComponent
+OUT ReturnValue Vector Length XY A
+Vector Length XY 97A76EB54075AAA869906D90D7AC5277 ['self=Default__KismetMathLibrary']
+IN A GetVelocity ReturnValue
+OUT ReturnValue Make S Parkour Montage Chooser Input CharacterMovementSpeed_9_3EC2FC9D4A0B987FF6CD6C8B9E8D4C39
+Get LedgeInfo DB5785A7488D4864070206B275CE4BA4 []
+OUT LedgeInfo Break S Ledge Info S_LedgeInfo
+Break S Ledge Info 4324EAED4BE1437B212E03A86E12E3A3 []
+IN S_LedgeInfo Get LedgeInfo LedgeInfo
+OUT LedgeActor_6_A1262E904ED823695B31849E6879E613 Get LedgeInfo self
+Get LedgeInfo 26B97C2B43C6A53227D04CB110FF9EED []
+IN self Break S Ledge Info LedgeActor_6_A1262E904ED823695B31849E6879E613
+OUT then Set members in S Parkour Check Result execute
+OUT LedgeType Switch on E_LedgeType Selection
+OUT LedgeType Reroute Node InputPin
+OUT ClimbStyle Reroute Node InputPin
+IN execute Set members in S Parkour Check Result then
+Switch on E_LedgeType 010BD3A841547DE0E5D658887AFCA7D5 ['NotEqual_ByteByte=Default__KismetMathLibrary']
+IN Selection Get LedgeInfo LedgeType
+OUT NewEnumerator1 Find Vault Location execute
+OUT NewEnumerator2 Find Vault Location execute
+IN execute Set members in S Parkour Check Result then
+Find Vault Location 3C2694984405F0F7C24168A0D4484C4E []
+IN execute Switch on E_LedgeType NewEnumerator1
+IN execute Switch on E_LedgeType NewEnumerator2
+OUT then Set members in S Parkour Check Result execute
+OUT VaultPoint Set members in S Parkour Check Result BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F
+OUT VaultNormal Set members in S Parkour Check Result BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3
+IN Start Point Break S Ledge Info LedgeLocation_8_4C460CAB456591805BB513AE714C82B6
+IN Ledge Direction Break S Ledge Info LedgeDirection_7_61D0BB64437031B80767ABB1A576C70D
+IN LedgeActor Break S Ledge Info LedgeActor_6_A1262E904ED823695B31849E6879E613
+Get LedgeInfo 8CDB03FC4F13E3DF302F4F887D1F6DE6 []
+OUT LedgeInfo Break S Ledge Info S_LedgeInfo
+Break S Ledge Info C020B9AE4FD73B142E60BC9C2064B9ED []
+IN S_LedgeInfo Get LedgeInfo LedgeInfo
+OUT LedgeLocation_8_4C460CAB456591805BB513AE714C82B6 Find Vault Location Start Point
+OUT LedgeDirection_7_61D0BB64437031B80767ABB1A576C70D Find Vault Location Ledge Direction
+OUT LedgeActor_6_A1262E904ED823695B31849E6879E613 Find Vault Location LedgeActor
+vector * vector 728B008247CCB4F2FEC193B5EF4070DE ['B=55.000000']
+OUT ReturnValue vector + vector B
+IN A Normalize ReturnValue
+vector + vector 42EF0C6D4C08DFDDBB16E88642EBD5F2 []
+IN B vector * vector ReturnValue
+OUT ReturnValue vector - vector A
+OUT ReturnValue Sphere Trace By Channel Start
+IN A Break S Parkour Check Result BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F
+Make Array BD70F064401DFF55D823A18387CA0B3A ['[0]=ObjectTypeQuery7']
+BreakHitResult 954DD21D40A02EEBECFA58AAC2FF51CC ['self=Default__GameplayStatics']
+OUT ImpactPoint Set members in S Parkour Check Result BackFloorLocation_58_0BB660F246B00F3211984E9AC5FE310D
+OUT ImpactPoint vector - vector A
+IN Hit Sphere Trace By Channel OutHit
+Normalize 469CAB61430D2B0BD60799A5960EA12A ['self=Default__KismetMathLibrary', 'Tolerance=0.000100']
+OUT ReturnValue vector * vector A
+IN A Break S Parkour Check Result BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3
+vector - vector 4B6968E74B2F6C9A3E2442A0A1A09A40 ['B=0.000000,0.000000,250.000000']
+IN A vector + vector ReturnValue
+OUT ReturnValue Sphere Trace By Channel End
+Sphere Trace By Channel 9BB3C58B405245279A50C5AEE976DB4E ['self=Default__KismetSystemLibrary', 'Radius=35.000000', 'TraceChannel=TraceTypeQuery1', 'bTraceComplex=false', 'DrawDebugType=None', 'bIgnoreSelf=true', 'TraceColor=(R=1.000000,G=0.000000,B=0.000000,A=1.000000)', 'TraceHitColor=(R=0.000000,G=1.000000,B=0.000000,A=1.000000)', 'DrawTime=5.000000']
+IN Start vector + vector ReturnValue
+IN End vector - vector ReturnValue
+OUT then Set members in S Parkour Check Result execute
+OUT OutHit BreakHitResult Hit
+IN execute Branch then
+Get ParkourCheckResult 1B01357F4629BD08DDA3E6A46CAB459F []
+OUT ParkourCheckResult Break S Parkour Check Result S_ParkourCheckResult
+Break S Ledge Info F622CD9E48C900EB83824FB8196DEE97 []
+IN S_LedgeInfo Get LedgeInfo LedgeInfo
+OUT LedgeLocation_8_4C460CAB456591805BB513AE714C82B6 Set members in S Parkour Check Result FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8
+OUT LedgeDirection_7_61D0BB64437031B80767ABB1A576C70D Normalize A
+OUT LedgeActor_6_A1262E904ED823695B31849E6879E613 Set members in S Parkour Check Result LedgeActor_91_2773D2D04B7E705C9BC92394D40AAEAF
+OUT LedgeActor_6_A1262E904ED823695B31849E6879E613 Get Spline self
+Get ParkourCheckResult 97C075CD4EC3C30176507EAD0AB798AF []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Get Actor Location F0C2C47D46DE51C8A0A62F9ED7B7EEFA []
+OUT Actor Location vector - vector A
+vector - vector 2872D745425F1E4CB5FDB9A0FB2B1825 []
+OUT ReturnValue_Z Absolute (Float) A
+IN A vector - vector ReturnValue
+IN B Break S Parkour Check Result FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8
+Get ParkourCheckResult 6821A8E6469196197DB0D8AEBD7EED7F []
+OUT ParkourCheckResult Break S Parkour Check Result S_ParkourCheckResult
+Absolute (Float) E1EE2C6C481148B9B30E3C95BA72D781 ['self=Default__KismetMathLibrary']
+IN A vector - vector ReturnValue_Z
+OUT ReturnValue Set members in S Parkour Check Result ObstacleHeight_63_0A6EB46D4C92C5D9173661B88701D23F
+vector - vector 6EDBCC6041CB8A3B94201499CE9C85F0 ['B_X=0.0', 'B_Y=0.0']
+IN A Get Actor Location Actor Location
+OUT ReturnValue vector - vector A
+IN B_Z Get CapsuleHalfHeight CapsuleHalfHeight
+Get CapsuleCollision 4FDAABED456EBCC72FE53396280F4417 []
+OUT CapsuleCollision Get CapsuleHalfHeight self
+Get CapsuleHalfHeight 38E3AC4546E5EC3B9F520CBB9A1CC016 []
+IN self Get CapsuleCollision CapsuleCollision
+OUT CapsuleHalfHeight vector - vector B_Z
+GetOwner 5D66E48542586469AC66EAA963900F74 []
+OUT ReturnValue Get Actor Location self
+Get Actor Location 0AA5AE7F4FEDE51F74EA948281C36207 []
+IN self GetOwner ReturnValue
+OUT ReturnValue Set Actor Location Actor Location
+Set Actor Location 3EB7432C40179A7D98C202AADEC65258 []
+IN Actor Location Get Actor Location ReturnValue
+IN execute Reroute Node OutputPin
+Reroute Node FB93B95C4043984C4720E1ADE349D574 []
+IN InputPin Sequence then_0
+OUT OutputPin Set Actor Location execute
+Get ParkourCheckResult 990E1AAF48EB6C317B683EBD09DA6752 []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result 555223D943388367F46DAC873C60BD4A []
+IN FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 Break S Ledge Info LedgeLocation_8_4C460CAB456591805BB513AE714C82B6
+IN LedgeActor_91_2773D2D04B7E705C9BC92394D40AAEAF Break S Ledge Info LedgeActor_6_A1262E904ED823695B31849E6879E613
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+OUT then Set members in S Parkour Check Result execute
+IN FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A NegateVector ReturnValue
+IN execute Get Spline then
+IN Spline_94_348F3FF34170AFF2A5766DACADC5B35C Get Spline Spline
+Reroute Node CA2649C64C40B7E4435036BC924A53DC []
+IN InputPin Sequence then_1
+OUT OutputPin Get Spline execute
+Break S Parkour Check Result 8DB2BA5A40F9B5A5797F43AB4B529867 []
+IN S_ParkourCheckResult Get ParkourCheckResult ParkourCheckResult
+OUT FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 vector - vector B
+Set members in S Parkour Check Result C6E20D4743CC4F311EBD14AF0FB75686 []
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+IN ObstacleHeight_63_0A6EB46D4C92C5D9173661B88701D23F Absolute (Float) ReturnValue
+IN execute Set members in S Parkour Check Result then
+OUT then Get LedgeInfo execute
+Get ParkourCheckResult 3E103391498328E793175DB3F1AF90BF []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result 3BA7393E47A4A330E647C39393429C92 []
+IN execute Find Vault Location then
+IN BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F Find Vault Location VaultPoint
+IN BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3 Find Vault Location VaultNormal
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+OUT then Set members in S Parkour Check Result execute
+vector - vector 64DAA0F2405A4AE02C3E89AA42072DBD []
+OUT ReturnValue Vector Length XY A
+IN A Break S Parkour Check Result FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8
+IN B Break S Parkour Check Result BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F
+Vector Length XY C17A7BA347BED642779F0588B9EE1620 ['self=Default__KismetMathLibrary']
+IN A vector - vector ReturnValue
+OUT ReturnValue Set members in S Parkour Check Result ObstacleDepth_17_34DBDE1142FC8B90DA8440A77C6664CB
+OUT ReturnValue float > float A
+Get ParkourCheckResult CAD087E34C24FAADEB32E09A0151B34F []
+OUT ParkourCheckResult Break S Parkour Check Result S_ParkourCheckResult
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Break S Parkour Check Result 9A69DB334FD025DAF949BB9B1F9AAAB4 []
+IN S_ParkourCheckResult Get ParkourCheckResult ParkourCheckResult
+OUT FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 vector - vector A
+OUT BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F vector - vector B
+Set members in S Parkour Check Result C774C9C54C66DB1EDD9792AA2B76BCB4 []
+IN execute Set members in S Parkour Check Result then
+IN ObstacleDepth_17_34DBDE1142FC8B90DA8440A77C6664CB Vector Length XY ReturnValue
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+OUT then Branch execute
+Get ParkourCheckResult F977B5C94BC913A5B6A72D974AC6E8CF []
+OUT ParkourCheckResult Break S Parkour Check Result S_ParkourCheckResult
+Break S Parkour Check Result 2918D38B451ED2D4A2E9658059A533B4 []
+IN S_ParkourCheckResult Get ParkourCheckResult ParkourCheckResult
+OUT BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F vector + vector A
+OUT BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3 Normalize A
+OUT LedgeType_79_FC7266A642FA03F447DE1BB263485E3C Equal (Enum) A
+Branch 04E9C35C4282E3E64C96998E6F919CB5 []
+OUT then Sphere Trace By Channel execute
+IN Condition Equal (Enum) ReturnValue
+IN execute Set members in S Parkour Check Result then
+IN execute Reroute Node OutputPin
+Get ParkourCheckResult B149DBB1436776104BB303962880D612 []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result 83AE3071438E213B4F84C6BA6E62E9AA []
+IN BackFloorLocation_58_0BB660F246B00F3211984E9AC5FE310D BreakHitResult ImpactPoint
+IN execute Sphere Trace By Channel then
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+IN BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3 Absolute (Float) ReturnValue
+vector - vector 94628DE34F1C5C935259EBA0111540F6 []
+IN A BreakHitResult ImpactPoint
+OUT ReturnValue_Z Absolute (Float) A
+IN B Break S Parkour Check Result BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F
+Absolute (Float) 1EF471F749F4328AE95475970B287AE5 ['self=Default__KismetMathLibrary']
+IN A vector - vector ReturnValue_Z
+OUT ReturnValue Set members in S Parkour Check Result BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3
+Get ParkourCheckResult 059252CF4F5787280A5BEB9DF2AA2C15 []
+OUT ParkourCheckResult Break S Parkour Check Result S_ParkourCheckResult
+Break S Parkour Check Result D14C7C1A476811032E9194BCF4B2AA8C []
+IN S_ParkourCheckResult Get ParkourCheckResult ParkourCheckResult
+OUT BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F vector - vector B
+Break S Parkour Check Result 7B9DCBE6490A04A800EF9AACB63DD991 []
+IN S_ParkourCheckResult Get ParkourCheckResult ParkourCheckResult
+OUT ObstacleHeight_63_0A6EB46D4C92C5D9173661B88701D23F Make S Parkour Montage Chooser Input WallHeight_2_3C1F8F154E625D073C7A32922E2D2269
+OUT ObstacleDepth_17_34DBDE1142FC8B90DA8440A77C6664CB Make S Parkour Montage Chooser Input WallDepth_5_38B3B5534074ED1DB95952BE4C657915
+OUT BackLedgeHeight_64_FA78930E475E1B89F0CCC5BC6F6043A3 Make S Parkour Montage Chooser Input VaultHeight_6_75F483E64EADD440AEC7D19DD3347EE3
+OUT LedgeType_79_FC7266A642FA03F447DE1BB263485E3C Make S Parkour Montage Chooser Input LedgeType_27_5D184D514DB50B2FAE04F2806D794CDF
+OUT ClimbStyle_88_C706CA994EEEEDBB81DE759091868C1F Make S Parkour Montage Chooser Input NextClimbStyle_19_04057B46442B66A49BCB558A176D863E
+GetParkourMontages 11DD41A747D59AB56A11D4AAD8A6AAF8 ['self=Default__BPFL_AST_C']
+OUT ParkourMontages Get (a copy) Array
+GetAnimInstance B3A8C7AD49F4420A98974D838E1F2CBA []
+OUT ReturnValue MotionMatch AnimInstance
+IN self Get Mesh Mesh
+MotionMatch 736B8AF244F26D116D14CFB7FA901AF7 ['self=Default__PoseSearchLibrary', 'PoseHistoryName=PoseHistory']
+IN AnimInstance GetAnimInstance ReturnValue
+OUT Result Break Pose Search Blueprint Result PoseSearchBlueprintResult
+IN AssetsToSearch Get ChoosenMontages ChoosenMontages
+Break Pose Search Blueprint Result 81E68E944E8CFA52629047A471E0D209 []
+IN PoseSearchBlueprintResult MotionMatch Result
+OUT SelectedAnim Cast To AnimMontage Object
+OUT SelectedTime Set members in S Parkour Check Result StartTime_76_4FA49F3344FEA4D96254CDB1FC1F017C
+Get Mesh 19F149F9474E7717BBA0699D641A2B8F []
+OUT Mesh GetAnimInstance self
+Get ParkourCheckResult 1BFE404444E98FD19FADFBBC6873EBAF []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result 9848D05C42FF67487FF48599F5A9114E ['PlayRate_74_00E9AF42469278FFB8DE808171FD4ABF=1.000000']
+IN StartTime_76_4FA49F3344FEA4D96254CDB1FC1F017C Break Pose Search Blueprint Result SelectedTime
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+IN execute Cast To AnimMontage then
+IN ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD Cast To AnimMontage AsAnim Montage
+Cast To AnimMontage 28C33B314676E7AB32E1B29DC1A6C789 []
+IN Object Break Pose Search Blueprint Result SelectedAnim
+OUT then Set members in S Parkour Check Result execute
+OUT CastFailed Return Node execute
+OUT AsAnim Montage Set members in S Parkour Check Result ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD
+IN execute Set_InteractionTransform then
+Get ParkourCheckResult D9DA57804AC608ADD8199EA22F0AA0D1 []
+OUT ParkourCheckResult Set Parkour Result Parkour Result
+Set Parkour Result C63F79A14DF888B63A4C60BAD447520E []
+IN Parkour Result Get ParkourCheckResult ParkourCheckResult
+OUT then PerformTraversalAction execute
+OUT Output_Get PerformTraversalAction_Server TraversalResult
+IN execute Reroute Node OutputPin
+Reroute Node 844D5F8240C754E0717A36A841E8769A []
+IN InputPin Sequence then_3
+OUT OutputPin Set Parkour Result execute
+PerformTraversalAction 60D5ABB841DB3A4D47633E8F114A7204 []
+IN execute Set Parkour Result then
+OUT then PerformTraversalAction_Server execute
+PerformTraversalAction_Server A6B6D47F4B300C77B0419BB9111170E0 []
+IN TraversalResult Set Parkour Result Output_Get
+IN execute PerformTraversalAction then
+NegateVector 05A34E2846BAFF580B02BD90C2BBC67D ['self=Default__KismetMathLibrary']
+OUT ReturnValue Set members in S Parkour Check Result FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A
+IN A Normalize ReturnValue
+Normalize 1E74702F4A462B190BE550AAC99F8FCA ['self=Default__KismetMathLibrary', 'Tolerance=0.000100']
+IN A Break S Ledge Info LedgeDirection_7_61D0BB64437031B80767ABB1A576C70D
+OUT ReturnValue NegateVector A
+GetAnimInstance 5D1DD79641B9E230D00B738D21A7B513 []
+OUT ReturnValue Cast To BPI_SandboxCharacter_ABP Object
+IN self Get Mesh Mesh
+Cast To BPI_SandboxCharacter_ABP 8982BBAF4149BD8160DE62B9423A5236 []
+IN Object GetAnimInstance ReturnValue
+OUT then Set_InteractionTransform execute
+OUT AsBPI Sandbox Character ABP Set_InteractionTransform self
+IN execute For Each Loop Completed
+Set_InteractionTransform 0E33BBE844501369DEB248BDE75D1B5A []
+IN execute Cast To BPI_SandboxCharacter_ABP then
+IN self Cast To BPI_SandboxCharacter_ABP AsBPI Sandbox Character ABP
+OUT then Cast To AnimMontage execute
+IN InteractionTransform MakeTransform ReturnValue
+Get Mesh 8C94404E49429E1EE68618A35D8BF30C []
+OUT Mesh GetAnimInstance self
+NegateVector 91B9FFA340A158F3C249A7872D281ABC ['self=Default__KismetMathLibrary']
+OUT ReturnValue MakeRotFromX X
+IN A Break S Parkour Check Result FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A
+MakeRotFromX 4A6A91244E55C916384D80B77985151D ['self=Default__KismetMathLibrary']
+IN X NegateVector ReturnValue
+OUT ReturnValue MakeTransform Rotation
+Get ParkourCheckResult 149070B04A9D29D72B1E9B86C211A3D2 []
+OUT ParkourCheckResult Break S Parkour Check Result S_ParkourCheckResult
+Break S Parkour Check Result 7152981740AA2FEC755B2C92891DC407 []
+IN S_ParkourCheckResult Get ParkourCheckResult ParkourCheckResult
+OUT FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 MakeTransform Location
+OUT FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A NegateVector A
+MakeTransform 13D8AA3C4069C3C6DF4412883A73CCCE ['self=Default__KismetMathLibrary', 'Scale=1.000000,1.000000,1.000000']
+IN Rotation MakeRotFromX ReturnValue
+IN Location Break S Parkour Check Result FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8
+OUT ReturnValue Set_InteractionTransform InteractionTransform
+Get ParkourCheckResult 7F79F88D41C7F2762AF600A46258B58E []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result BC12A1524D3D2AA1888DBD9094DF8F7F []
+IN execute Get LedgeInfo then
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+OUT then Switch on E_LedgeType execute
+IN LedgeType_79_FC7266A642FA03F447DE1BB263485E3C Reroute Node OutputPin
+IN ClimbStyle_88_C706CA994EEEEDBB81DE759091868C1F Reroute Node OutputPin
+Reroute Node 3D70EB4941ED0DD8678A159853BBAD4F []
+IN InputPin Get LedgeInfo LedgeType
+OUT OutputPin Set members in S Parkour Check Result LedgeType_79_FC7266A642FA03F447DE1BB263485E3C
+For Each Loop 168146F14D0840F5A2615F8CF5EEE8AC []
+IN Exec Evaluate Chooser: CHT_ParkourType execute
+IN Array Evaluate Chooser: CHT_ParkourType S_ParkourTypeOutput
+OUT LoopBody Add execute
+OUT Array Element Break S Parkour Type Output S_ParkourTypeOutput
+OUT Array Index Equal (Integer) A
+OUT Completed Cast To BPI_SandboxCharacter_ABP execute
+Get ChoosenMontages 411BA6A742E106A7252FBFA76BCDC5B0 []
+OUT ChoosenMontages Add TargetArray
+Add B87B08504E039F594869948490458FF3 ['self=Default__KismetArrayLibrary']
+IN execute For Each Loop LoopBody
+IN TargetArray Get ChoosenMontages ChoosenMontages
+OUT then Branch execute
+IN NewItem Get (a copy) Output
+Get ChoosenMontages D99183B14DC417E643AA29A5798A70B9 []
+OUT ChoosenMontages MotionMatch AssetsToSearch
+Equal (Enum) 0FE5176549EA4E72734FD9AEB42C40F3 ['B=NewEnumerator1']
+IN A Break S Parkour Check Result LedgeType_79_FC7266A642FA03F447DE1BB263485E3C
+OUT ReturnValue Branch Condition
+Equal (Integer) 99D7B392444D981188D33CA066FC94AD []
+IN A For Each Loop Array Index
+OUT ReturnValue Branch Condition
+Branch 93773E1E4E9DA0B5EC6D41874B01940B []
+IN execute Add then
+IN Condition Equal (Integer) ReturnValue
+OUT then Set members in S Parkour Check Result execute
+Get ParkourCheckResult 654EFC374D7C9EA74D9230B5A8CFB5B9 []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result 9B431F8844D216F8630BB8B8ACC36124 ['InState_84_7C25F2A042971A81A7999F9F19F6DF6C=NewEnumerator5', 'OutState_85_490F6A764ED4A3C9052D0FBA3DDB436D=NewEnumerator0']
+IN execute Branch then
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+Reroute Node 93182CF3499E6F7526A93BA09452676F []
+IN InputPin Get LedgeInfo ClimbStyle
+OUT OutputPin Set members in S Parkour Check Result ClimbStyle_88_C706CA994EEEEDBB81DE759091868C1F
+float > float 7CF4EBCC4A239DD29A1EF88F04D4EEFC ['B=60.000000']
+IN A Vector Length XY ReturnValue
+OUT ReturnValue Branch Condition
+Branch A54E43BD40A17454D3B51A9AA83588D2 []
+IN execute Set members in S Parkour Check Result then
+IN Condition float > float ReturnValue
+OUT then Set members in S Parkour Check Result execute
+OUT else Reroute Node InputPin
+Get ParkourCheckResult B0EB778E4DA72D036BB744B150DD6A95 []
+OUT ParkourCheckResult Set members in S Parkour Check Result StructRef
+Set members in S Parkour Check Result 00C69B7F490E330DFC4DD08240E97ED2 ['LedgeType_79_FC7266A642FA03F447DE1BB263485E3C=NewEnumerator2']
+IN execute Branch then
+IN StructRef Get ParkourCheckResult ParkourCheckResult
+OUT then Branch execute
+Reroute Node 5B60A77C411CFE7DB5E256974EE58EB1 []
+OUT OutputPin Branch execute
+IN InputPin Reroute Node OutputPin
+Reroute Node EA46C58E4CAFB77ACB0B19854DCB1642 []
+IN InputPin Branch else
+OUT OutputPin Reroute Node InputPin
+Return Node B571A09B4701920E95D00BAEDF034FF3 []
+IN execute Cast To AnimMontage CastFailed
+Get (a copy) 7EC83F784B2BE886B107C98C140C385A []
+IN Array GetParkourMontages ParkourMontages
+OUT Output Add NewItem
+IN Dimension 1 int - int ReturnValue
+To Integer (Byte) D224BA504E14C73D206CE9B4DDA9BB0C ['self=Default__KismetMathLibrary']
+IN InByte Break S Parkour Type Output ParkourTypeNumber_5_74602135497C2E07217C7A9EE3B6C016
+OUT ReturnValue int - int A
+int - int 501ECC69472F9F22C269C49C41837A10 ['B=1']
+IN A To Integer (Byte) ReturnValue
+OUT ReturnValue Get (a copy) Dimension 1
+Get Spline 075FDB854594205B0BC537AD098E17E8 []
+IN self Break S Ledge Info LedgeActor_6_A1262E904ED823695B31849E6879E613
+IN execute Reroute Node OutputPin
+OUT then Set members in S Parkour Check Result execute
+OUT Spline Set members in S Parkour Check Result Spline_94_348F3FF34170AFF2A5766DACADC5B35C

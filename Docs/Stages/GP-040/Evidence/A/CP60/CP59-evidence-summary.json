@@ -1,0 +1,384 @@
+{
+  "status": "CP59_GROUND_MOTOR_MP_PASS_SCOPED",
+  "commit": "898555f9aca77b33baceaf557763efff91dcc15b",
+  "build": {
+    "exit": 0,
+    "commit": "898555f9aca77b33baceaf557763efff91dcc15b",
+    "dllSHA256": "00434e482f98871cf587217d949f7be5f9d6d76fcdbd333e89e1288405a25323",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "resultSHA256": "bebc66ffef042c2135508e2f0af49bbbad710f3af0a4e0cc61df4278c544c19c",
+  "roleLogs": {
+    "host": {
+      "sha256": "66bd5b0ca812766506ca82b4c0ded536eb42027654406d6e02f5d3a1825c1d40",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "finalIK": "[2026.12.07-22.17.14:711][130]LogTemp: Display: GP040_AST_IK_TRACE pawn=BP_SirrohCharacter_C_3 frame=8130 state=3 lh=1.000 rh=1.000 lf=1.000 rf=1.000 main_lh=1.000 main_rh=1.000 main_lf=1.000 main_rf=1.000 hands_present=1 feet_present=1 lh_pos=X=205.339 Y=-10.975 Z=231.295 rh_pos=X=205.254 Y=11.891 Z=231.369 lf_pos=X=196.044 Y=-18.619 Z=143.485 rf_pos=X=193.524 Y=19.761 Z=141.867 target=X=210.000 Y=0.000 Z=240.000 mesh=157.620102,0.000000,74.019211|-0.000000,-90.000000,-0.000000|1.000000,1.000000,1.000000",
+      "contactProjection": [
+        "[2026.12.07-22.17.13:307][ 78]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=742 status=0 mask=1 x=180.00006 z=115.99318 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-22.17.13:331][ 79]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=743 status=0 mask=1 x=180.00006 z=116.33379 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-22.17.13:362][ 80]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=744 status=0 mask=1 x=180.00006 z=117.17564 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-22.17.13:365][ 80]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=745 status=0 mask=1 x=180.00006 z=118.45056 wanted=(44.294,104.085) actual=(0.000,104.085)"
+      ],
+      "captureOriginalSHA256": "993330217f3f95361baf320fa6a26143d78abfa9754f21d79e2c502381651c19",
+      "reviewJpegSHA256": "578efac51f2fdc9b6f668217b94854644610a41946bd8ab28fca5f16ce4314dc",
+      "fieldPerf": {
+        "samples": [
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "741",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.396099",
+            "next_ms": "0.011202"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "750",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.334300",
+            "next_ms": "0.010397"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "765",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.237800",
+            "next_ms": "0.004102"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "780",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.195600",
+            "next_ms": "0.004701"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "795",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.311702",
+            "next_ms": "0.009999"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "810",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.199299",
+            "next_ms": "0.003498"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "825",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.337999",
+            "next_ms": "0.009000"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "840",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.202298",
+            "next_ms": "0.004299"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "855",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.359498",
+            "next_ms": "0.007000"
+          },
+          {
+            "role": "authority",
+            "player": "257",
+            "tick": "870",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.311300",
+            "next_ms": "0.011999"
+          }
+        ],
+        "currentMedianMs": 0.31150100000000003,
+        "currentMaxMs": 0.396099,
+        "nextMedianMs": 0.008,
+        "nextMaxMs": 0.011999
+      },
+      "queryBridge": {
+        "build": [
+          {
+            "tx": "1",
+            "runs": "75",
+            "channel": "3",
+            "ms": "12.500",
+            "registered": "1"
+          }
+        ],
+        "activate": [
+          {
+            "tx": "1",
+            "runs": "75",
+            "registered": "1",
+            "enabled": "1",
+            "wrong_channel": "0",
+            "ms": "0.082001"
+          }
+        ],
+        "retire": [
+          {
+            "tx": "1",
+            "runs": "75",
+            "registered": "0",
+            "ms": "0.069000"
+          }
+        ]
+      }
+    },
+    "client": {
+      "sha256": "73a69b2d972d316af4b9f649a31fb0f65243a5109787d56077bf7a7ebaeff8f7",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "finalIK": "[2026.12.07-22.17.14:520][810]LogTemp: Display: GP040_AST_IK_TRACE pawn=BP_SirrohCharacter_C_2 frame=810 state=3 lh=1.000 rh=1.000 lf=1.000 rf=1.000 main_lh=1.000 main_rh=1.000 main_lf=1.000 main_rf=1.000 hands_present=1 feet_present=1 lh_pos=X=205.339 Y=-10.975 Z=231.295 rh_pos=X=205.254 Y=11.891 Z=231.369 lf_pos=X=196.044 Y=-18.619 Z=143.485 rf_pos=X=193.524 Y=19.761 Z=141.867 target=X=210.000 Y=0.000 Z=240.000 mesh=157.620102,0.000000,74.019211|-0.000000,-90.000000,-0.000000|1.000000,1.000000,1.000000",
+      "contactProjection": [
+        "[2026.12.07-22.17.13:220][772]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=742 status=0 mask=1 x=180.00006 z=115.99318 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-22.17.13:272][773]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=742 status=0 mask=1 x=180.00006 z=115.99318 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-22.17.13:275][773]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=743 status=0 mask=1 x=180.00006 z=116.33379 wanted=(46.249,60.146) actual=(0.000,60.146)",
+        "[2026.12.07-22.17.13:279][773]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=744 status=0 mask=1 x=180.00006 z=117.17564 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-22.17.13:283][773]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=745 status=0 mask=1 x=180.00006 z=118.45056 wanted=(44.294,104.085) actual=(0.000,104.085)"
+      ],
+      "captureOriginalSHA256": "988c8266fd19495e082b6933dd3e3d51e95e3373bbbc98e67437deffe6ecb65f",
+      "reviewJpegSHA256": "63b816027bc203a3f6e68d41a2c496884134e3c404e7ac16e2e9a578b1f49f0c",
+      "fieldPerf": {
+        "samples": [
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "741",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.448700",
+            "next_ms": "0.024199"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "741",
+            "resim": "1",
+            "runs": "75",
+            "current_ms": "0.331700",
+            "next_ms": "0.004202"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "750",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.547402",
+            "next_ms": "0.006199"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "765",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.330999",
+            "next_ms": "0.003699"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "780",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.336099",
+            "next_ms": "0.002902"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "795",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.389099",
+            "next_ms": "0.008199"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "810",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.477102",
+            "next_ms": "0.004098"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "825",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.485901",
+            "next_ms": "0.004899"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "840",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.334699",
+            "next_ms": "0.003200"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "855",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.369500",
+            "next_ms": "0.007801"
+          },
+          {
+            "role": "autonomous",
+            "player": "257",
+            "tick": "870",
+            "resim": "0",
+            "runs": "75",
+            "current_ms": "0.342999",
+            "next_ms": "0.003200"
+          }
+        ],
+        "currentMedianMs": 0.3695,
+        "currentMaxMs": 0.547402,
+        "nextMedianMs": 0.004202,
+        "nextMaxMs": 0.024199
+      },
+      "queryBridge": {
+        "build": [
+          {
+            "tx": "1",
+            "runs": "75",
+            "channel": "3",
+            "ms": "2.655",
+            "registered": "1"
+          }
+        ],
+        "activate": [
+          {
+            "tx": "1",
+            "runs": "75",
+            "registered": "1",
+            "enabled": "1",
+            "wrong_channel": "0",
+            "ms": "0.100501"
+          }
+        ],
+        "retire": [
+          {
+            "tx": "1",
+            "runs": "75",
+            "registered": "0",
+            "ms": "0.066198"
+          }
+        ]
+      }
+    }
+  },
+  "actual": {
+    "groundRequest": [
+      "GP040_GROUND_REQUEST player=257 tick=711 x=180.000 z=115.993 dir=0.500"
+    ],
+    "measure": [
+      "GP040_GROUND_MEASURE player=257 tick=711 status=0 height=210.007 depth=80.000 front=(210.000,240.000) back=(290.000,240.000) edges=75"
+    ],
+    "selection": [
+      "GP040_GROUND_SELECT player=257 status=0 type=1 style=0 in=4 out=3 state=0 vault=0.000 speed=0.000 pose_start=0.200000 ms=2.156"
+    ],
+    "ingress": [
+      "GP040_GROUND_INGRESS player=257 sequence=1 tick=711 start=741 type=1 pose_start=0.200000"
+    ],
+    "apStart": [
+      "GP040_AST_AP_START player=257 frame=741 sequence=1 authority_seed=0 resim=0 clip=0.200000 section=1",
+      "GP040_AST_AP_START player=257 frame=741 sequence=1 authority_seed=0 resim=1 clip=0.200000 section=1"
+    ],
+    "motorAttached": "GP040_CATCH_MOTOR player=257 sequence=1 tick=765 phase=1 clip=0.600000 warp_end=0.536218 x=157.999 z=161.175 vx=0.000 vz=0.000 actual_vx=-4.792 actual_vz=10.667 error=1.244",
+    "release": "GP040_CATCH_ABORT player=257 sequence=1 tick=872 reason=release_original_drop",
+    "holdSampleCount": 10,
+    "converged": {
+      "authority": {
+        "x": 157.63746643066406,
+        "z": 161.98046875,
+        "vx": -0.2207665890455246,
+        "vz": 0.49141085147857666
+      },
+      "autonomous": {
+        "x": 157.62765502929688,
+        "z": 162.00225830078125,
+        "vx": -0.0968041941523552,
+        "vz": 0.21620355546474457
+      }
+    },
+    "bilateralXZErrorCm": 0.023896613149915643,
+    "backFloor": [],
+    "dependencyAP": [
+      "GP040_AST_DEPENDENCY_AP player=257 sequence=1 start=741 confirmed=700 asset=1 admission=0"
+    ]
+  },
+  "visual": {
+    "host": [
+      {
+        "receipt": {
+          "role": "3",
+          "pawn": "BP_SirrohCharacter_C_3",
+          "sequence": "1",
+          "tick": "793",
+          "clip": "0.833333",
+          "result": "1",
+          "draw": "8110",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP59-GROUND-MOTOR-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_3-2-1-793.png"
+        },
+        "sha256": "993330217f3f95361baf320fa6a26143d78abfa9754f21d79e2c502381651c19",
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP59-GROUND-MOTOR-R01\\host-hang.png"
+      }
+    ],
+    "client": [
+      {
+        "receipt": {
+          "role": "2",
+          "pawn": "BP_SirrohCharacter_C_2",
+          "sequence": "1",
+          "tick": "794",
+          "clip": "0.833333",
+          "result": "1",
+          "draw": "796",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP59-GROUND-MOTOR-R01/GP-010-B/roles/client/1/Saved/ChatGPT/GP040Catch/Catch-BP_SirrohCharacter_C_2-2-1-794.png"
+        },
+        "sha256": "988c8266fd19495e082b6933dd3e3d51e95e3373bbbc98e67437deffe6ecb65f",
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\CP59-GROUND-MOTOR-R01\\client-hang.png"
+      }
+    ]
+  },
+  "buildLogSHA256": "de42a68fb1bc2de05e78b86a15c39faa042ab8c384d2772fa25b8398a255d52f",
+  "offlineLogSHA256": "2a3177e501ec10712b6fa85d08e5626ba910ce93014e213b3a5a5356191f4f03"
+}
