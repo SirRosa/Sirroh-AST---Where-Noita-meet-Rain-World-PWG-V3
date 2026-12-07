@@ -1,0 +1,10 @@
+TerrainDependencyHarness.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+PASS exact canonical dependency, native authority receipt, negotiated J3 client correction and release 128
+PASS actual JointRuntime CAS + showcase edge + native feature key + capsule clearance 128/10
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+PASS exact canonical dependency, native authority receipt, negotiated J3 client correction and release 256
+PASS actual JointRuntime CAS + showcase edge + native feature key + capsule clearance 256/5
+PASS 194 checks; standalone actual Box2D / mock renderer; not UE/AST/MP acceptance
