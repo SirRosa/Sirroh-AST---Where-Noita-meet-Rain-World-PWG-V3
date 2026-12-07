@@ -1,0 +1,111 @@
+// K40-A: once-per-admission terrain dependency value on the existing
+// authenticated owner channel. Not a request, gameplay receipt or new clock.
+// Syntax validation does not replace bindTerrainAction on verified geometry
+// and the independently trusted AST definition/catalogue.
+#pragma once
+#include "J3ClientDomain32.h"
+
+namespace d32::terrain::j3::traversalwire {
+inline constexpr uint32_t Magic=0x31445450u; // PTD1
+inline constexpr uint8_t Version=1;
+inline constexpr size_t HeaderBytes=5+12*8+148+1;
+inline constexpr size_t RoleBytes=8+16+9*32+8+1+8+4*8+1+8;
+inline constexpr size_t MaxBytes=HeaderBytes+tr::RoleCount*RoleBytes;
+static_assert(MaxBytes<2048);
+
+inline bool validActivation(const j::ActivationId& a,const tr::Scope& scope){
+    const auto& c=a.content;
+    return c.request.world==scope.world&&c.request.domainEpoch==scope.domainEpoch&&
+        c.request.fieldEpoch&&c.nextTx&&c.baseTx!=UINT64_MAX&&c.nextTx==c.baseTx+1&&
+        c.job&&c.geometryRevision&&c.origin.revision&&c.origin.radius>=0&&c.origin.radius<=8&&
+        std::any_of(c.digest.begin(),c.digest.end(),[](auto n){return n!=0;})&&
+        a.activationTick&&a.completedDomainTick==a.activationTick-1&&a.nativeOutputFrame>=0&&
+        uint64_t(a.nativeOutputFrame)>=a.completedDomainTick&&a.nativeOutputFrame<=INT32_MAX;
+}
+inline bool validTarget(const tr::TerrainTargetDescriptor& t,const j::ActivationId& a){
+    const auto& k=t.feature;const auto& c=a.content;
+    if(t.activation!=a||k.fieldEpoch!=c.request.fieldEpoch||k.originRevision!=c.origin.revision||
+       k.start!=t.run.a||k.direction!=t.run.direction||k.direction>3||t.run.a==t.run.b||
+       t.parameter>tr::ParameterOne)return false;
+    for(int z=-1;z<=1;++z)for(int x=-1;x<=1;++x){
+        const auto key=f::neighbor(k.owner,x,z);const auto& s=k.halo[size_t((z+1)*3+x+1)];
+        if(!key||s.key!=*key||s.epoch!=k.fieldEpoch||!s.revision)return false;
+    }
+    // Local contour coordinates only. These arithmetic checks cannot prove
+    // existence, material, reach or clearance; the actual closure must.
+    auto point=[](f::Point p){return p.x>=-1024&&p.x<=1024&&p.z>=-1024&&p.z<=1024;};
+    if(!point(t.run.a)||!point(t.run.b)||!point(t.run.ghostBefore)||!point(t.run.ghostAfter))return false;
+    const auto dx=int64_t(t.run.b.x)-t.run.a.x,dz=int64_t(t.run.b.z)-t.run.a.z;
+    return k.direction==0?(dx>0&&!dz):k.direction==1?(!dx&&dz>0):
+        k.direction==2?(dx<0&&!dz):(!dx&&dz<0);
+}
+inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
+    if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
+       !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile)return {};
+    const j::ActivationId* activation=nullptr;uint8_t mask=0;
+    for(unsigned i=0;i<tr::RoleCount;++i)if(d.targets[i]){
+        if(!activation)activation=&d.targets[i]->activation;
+        if(!validTarget(*d.targets[i],*activation))return {};
+        mask|=uint8_t(1u<<i);
+    }
+    if(!activation||!validActivation(*activation,d.scope)||d.start<activation->activationTick)return {};
+    wire::Writer w(MaxBytes);
+    auto i32=[&](int32_t n){w.u(std::bit_cast<uint32_t>(n),4);};
+    auto i64=[&](int64_t n){w.u(std::bit_cast<uint64_t>(n),8);};
+    auto key=[&](f::Key k){i64(k.x);i64(k.z);};
+    auto point=[&](f::Point p){i32(p.x);i32(p.z);};
+    w.u(Magic,4);w.u(Version,1);
+    for(auto n:{d.scope.world,d.scope.domainEpoch,d.scope.pawn,d.scope.pawnEpoch,
+        d.sequence,d.start,d.expires,d.definition,d.definitionRevision,d.asset,d.assetRevision,d.profile})w.u(n,8);
+    const auto& a=*activation;const auto& c=a.content;
+    for(auto n:{c.request.world,c.request.fieldEpoch,c.request.domainEpoch,c.request.id,
+        c.baseTx,c.nextTx,c.job,c.geometryRevision})w.u(n,8);
+    key(c.origin.chunk);w.u(c.origin.revision,8);i32(c.origin.radius);
+    for(auto n:c.digest)w.u(n,1);
+    w.u(a.completedDomainTick,8);w.u(a.activationTick,8);i64(a.nativeOutputFrame);
+    w.u(mask,1);
+    for(const auto& item:d.targets)if(item){
+        const auto& t=*item;const auto& k=t.feature;
+        w.u(k.fieldEpoch,8);key(k.owner);
+        for(const auto& s:k.halo){key(s.key);w.u(s.epoch,8);w.u(s.revision,8);}
+        point(k.start);w.u(k.direction,1);w.u(k.originRevision,8);
+        point(t.run.ghostBefore);point(t.run.a);point(t.run.b);point(t.run.ghostAfter);
+        w.u(t.run.direction,1);w.u(t.parameter,8);
+    }
+    if(w.b.size()!=HeaderBytes+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
+    return std::move(w.b);
+}
+inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> bytes){
+    if(bytes.size()<HeaderBytes+RoleBytes||bytes.size()>MaxBytes)return {};
+    wire::Reader r(bytes);
+    if(r.u(4)!=Magic||r.u(1)!=Version)return {};
+    auto i32=[&](){return std::bit_cast<int32_t>(uint32_t(r.u(4)));};
+    auto i64=[&](){return std::bit_cast<int64_t>(r.u(8));};
+    auto key=[&](){return f::Key{i64(),i64()};};
+    auto point=[&](){return f::Point{i32(),i32()};};
+    TerrainActionDependency d;
+    d.scope={r.u(8),r.u(8),r.u(8),r.u(8)};
+    d.sequence=r.u(8);d.start=r.u(8);d.expires=r.u(8);d.definition=r.u(8);d.definitionRevision=r.u(8);
+    d.asset=r.u(8);d.assetRevision=r.u(8);d.profile=r.u(8);
+    j::ActivationId a;auto& c=a.content;
+    c.request={r.u(8),r.u(8),r.u(8),r.u(8)};c.baseTx=r.u(8);c.nextTx=r.u(8);
+    c.job=r.u(8);c.geometryRevision=r.u(8);c.origin.chunk=key();c.origin.revision=r.u(8);c.origin.radius=i32();
+    for(auto& n:c.digest)n=uint8_t(r.u(1));
+    a.completedDomainTick=r.u(8);a.activationTick=r.u(8);a.nativeOutputFrame=i64();
+    const auto mask=uint8_t(r.u(1));
+    if(!r.ok()||!mask||(mask&0xf0)||bytes.size()!=HeaderBytes+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
+    for(unsigned i=0;i<tr::RoleCount;++i)if(mask&(1u<<i)){
+        tr::TerrainTargetDescriptor t;t.activation=a;auto& k=t.feature;
+        k.fieldEpoch=r.u(8);k.owner=key();
+        for(auto& s:k.halo){s.key=key();s.epoch=r.u(8);s.revision=r.u(8);}
+        k.start=point();k.direction=uint8_t(r.u(1));k.originRevision=r.u(8);
+        t.run.ghostBefore=point();t.run.a=point();t.run.b=point();t.run.ghostAfter=point();
+        t.run.direction=uint8_t(r.u(1));t.parameter=r.u(8);
+        d.targets[i]=std::move(t);
+    }
+    if(!r.done())return {};
+    auto canonical=encode(d);
+    if(!canonical||canonical->size()!=bytes.size()||!std::equal(canonical->begin(),canonical->end(),bytes.begin()))return {};
+    return d;
+}
+} // namespace d32::terrain::j3::traversalwire
