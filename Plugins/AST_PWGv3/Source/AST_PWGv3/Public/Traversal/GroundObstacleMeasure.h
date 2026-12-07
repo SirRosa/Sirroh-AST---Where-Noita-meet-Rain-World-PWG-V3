@@ -60,7 +60,7 @@ struct GroundApproachStep {
 };
 inline GroundApproachStep constrainGroundApproach(const View& view,const CapsuleProfile& capsule,
         const ClearanceGeometry& geom,Vec2 center,Vec2 delta,Vec2 front,int side,
-        bool allowFrontCorner=false){
+        bool allowFrontCorner=false,bool allowFreeLowerCorner=false){
     GroundApproachStep out;
     if(!center.finite()||!delta.finite()||!front.finite()||(side!=-1&&side!=1)||
        !capsule.valid()||std::hypot(delta.x,delta.z)>10.001)return out;
@@ -131,6 +131,66 @@ inline GroundApproachStep constrainGroundApproach(const View& view,const Capsule
                 if(outer==Interior::Air&&inner==Interior::Solid&&aboveOuter==Interior::Air&&aboveInner==Interior::Air)
                     out.blocked|=1;
             }
+        }
+    }
+    // Free ground catches have an additional *lower* convex vertex.
+    // The upper capsule hemisphere can start outside and below this
+    // vertex even when the center X is closer than one capsule radius
+    // to the face. Use the actual front-connected wall and underside
+    // only; project onto the radial contact tangent before exact sweep.
+    if(allowFreeLowerCorner&&!(out.blocked&1)&&delta.x*side<0){
+        const Vec2 upper{center.x,center.z+stem};
+        for(const auto& wall:geom.edges()){
+            if(wall.a.x!=front.x||wall.b.x!=front.x||
+               std::max(wall.a.z,wall.b.z)!=front.z)continue;
+            const Vec2 corner{front.x,std::min(wall.a.z,wall.b.z)};
+            const auto offset=upper-corner;
+            const double length=std::hypot(offset.x,offset.z);
+            if(corner.z>=front.z||offset.z>0||offset.x*side<=0||
+               length<r-eps||length>r+std::hypot(delta.x,delta.z)+eps||
+               detail::segmentDistance(upper,upper+delta,corner,corner)>=r)continue;
+            bool underside=false;
+            for(const auto& edge:geom.edges()){
+                if(edge.a.z==corner.z&&edge.b.z==corner.z&&edge.a.x<edge.b.x&&
+                   (side<0?edge.a.x==corner.x:edge.b.x==corner.x)){underside=true;break;}
+            }
+            if(!underside)continue;
+            const auto aboveOuter=geom.interior({corner.x+side*.1,corner.z+.1},view);
+            const auto aboveInner=geom.interior({corner.x-side*.1,corner.z+.1},view);
+            const auto belowOuter=geom.interior({corner.x+side*.1,corner.z-.1},view);
+            const auto belowInner=geom.interior({corner.x-side*.1,corner.z-.1},view);
+            if(aboveOuter==Interior::Unknown||aboveInner==Interior::Unknown||
+               belowOuter==Interior::Unknown||belowInner==Interior::Unknown){
+                out.status=Availability::Unavailable;return out;
+            }
+            if(aboveOuter!=Interior::Air||aboveInner!=Interior::Solid||
+               belowOuter!=Interior::Air||belowInner!=Interior::Air)continue;
+            const auto normal=offset*(1./length);
+            const double inward=dot(delta,normal);
+            if(inward>=0)continue;
+            auto slide=delta-normal*inward;
+            // Two simultaneous exact contacts (lower vertex and floor).
+            // When the tangent points down into the verified floor, the
+            // feasible cone for this horizontal approach is stationary.
+            // No arbitrary escape vector; later authored upward motion
+            // can follow the outward/upward tangent around the vertex.
+            if(slide.z<0){
+                for(const auto& e:geom.edges()){
+                    if(e.a.z!=e.b.z||e.a.x<=e.b.x||center.x<e.b.x||center.x>e.a.x||
+                       center.z-capsule.halfHeightCm<e.a.z-eps||
+                       center.z+slide.z-capsule.halfHeightCm>=e.a.z-eps)continue;
+                    const auto above=geom.interior({center.x,e.a.z+.1},view);
+                    const auto below=geom.interior({center.x,e.a.z-.1},view);
+                    if(above==Interior::Unknown||below==Interior::Unknown){out.status=Availability::Unavailable;return out;}
+                    if(above==Interior::Air&&below==Interior::Solid){
+                        slide={};out.blocked|=2;break;
+                    }
+                }
+            }
+            out.blocked|=1;
+            out.status=clear(slide);
+            if(out.status==Availability::Valid)out.delta=slide;
+            return out;
         }
     }
     if(!out.blocked)return out;

@@ -652,7 +652,11 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
         if(Pn&&Pn->IsLocallyControlled()&&LookupWrapper(*M,WrapperName)==this){
             auto& Cmd=InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstInputCmd>();
             Cmd.AirCheck=Cmd.DropCheck=0;
-            auto* GroundCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))?
+            // The attached original CheckParkour uses the same fixed
+            // input command even when ordinary ground witness is off.
+            auto* GroundCmd=(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))||
+                (FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HangUp"))&&
+                 FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))))?
                 &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstGroundCheckCmd>():nullptr;
             if(GroundCmd)GroundCmd->GroundCheck=0;
             static uint32 Seen=0;
