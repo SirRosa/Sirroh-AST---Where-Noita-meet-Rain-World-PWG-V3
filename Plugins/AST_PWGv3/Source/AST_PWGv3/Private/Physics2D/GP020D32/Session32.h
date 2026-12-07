@@ -66,6 +66,8 @@ class Session{
     }
     bool valid(const Frame& f)const{
         if(f.epoch!=epoch||f.inputs.size()!=players.size()||f.mutations.size()>48)return false;
+        const auto actions=std::count_if(f.inputs.begin(),f.inputs.end(),[](const auto& i){return i.traversal.has_value();});
+        if(f.mutations.size()+2*f.inputs.size()+size_t(actions)>64)return false;
         for(size_t i=0;i<players.size();++i){auto& in=f.inputs[i];if(in.pawn!=players[i]||!std::isfinite(in.targetX)||std::abs(in.targetX)>1000||!std::isfinite(in.jump)||in.jump<0||in.jump>700||!validTraversalInput(in,f.tick))return false;}
         for(const auto& in:f.inputs)if(dormantAt(in.pawn,f.tick)&&in!=Input{in.pawn,0,0,false})return false;
         return std::all_of(f.mutations.begin(),f.mutations.end(),[](auto& c){return c.type==Command::Remove||c.type==Command::StaticBox||c.type==Command::DynamicCircle||c.type==Command::ResizePawnCapsule;});

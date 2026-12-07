@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <functional>
 namespace d32::wire {
 namespace transport=pwg::j3transport;
 using topology::Seed;
@@ -32,11 +33,20 @@ inline constexpr size_t HeaderBytes=180,SegmentBytes=53,BodyBytes=59,JointBytes=
 inline constexpr size_t MaxPacket=HeaderBytes+128*SegmentBytes+64*BodyBytes+32*JointBytes+8*GroupBytes+8*MemberBytes;
 inline constexpr size_t BindingBytes=24,MaxProfilePacket=MaxPacket+BindingBytes;
 inline constexpr size_t FixedAttachedMax=HeaderBytes+128*SegmentBytes+5*BodyBytes+2*JointBytes+GroupBytes+2*MemberBytes+BindingBytes;
-inline size_t profileCap(Profile profile,transport::Profile tp=transport::Profile::Legacy){
+// Separate explicitly negotiated receipt revision. The base profile/topology
+// stays unchanged. Legacy callers never accept or silently strip this suffix.
+enum class TraversalReceipt:uint8_t {Disabled,Version1};
+inline constexpr size_t ActionStampBytes=108;
+inline constexpr size_t MaxActionSuffix=8*(1+ActionStampBytes);
+inline bool validTraversalReceipt(TraversalReceipt v){return v==TraversalReceipt::Disabled||v==TraversalReceipt::Version1;}
+inline size_t profileCap(Profile profile,transport::Profile tp=transport::Profile::Legacy,TraversalReceipt traversal=TraversalReceipt::Disabled){
     const auto base=profile==Profile::Legacy?MaxPacket:profile==Profile::Attached?FixedAttachedMax:0;
-    return base&&transport::valid(tp)?base+(tp==transport::Profile::Scaled?384*SegmentBytes:0):0;
+    return base&&transport::valid(tp)&&validTraversalReceipt(traversal)?
+        base+(tp==transport::Profile::Scaled?384*SegmentBytes:0)+(traversal==TraversalReceipt::Version1?MaxActionSuffix:0):0;
 }
-inline uint32_t wireTag(Profile p,transport::Profile tp){return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u);}
+inline uint32_t wireTag(Profile p,transport::Profile tp,TraversalReceipt traversal=TraversalReceipt::Disabled){
+    return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u)+(traversal==TraversalReceipt::Version1?256u:0u);
+}
 static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
 inline bool stampValid(const Packet& p,Profile profile=Profile::Legacy){
     if(!compatibleProfile(profile,profile))return false;
@@ -68,6 +78,7 @@ public:
     explicit Writer(size_t n){b.reserve(n);}
     void u(uint64_t x,size_t n){for(size_t i=0;i<n;++i)b.push_back(uint8_t(x>>(8*i)));}
     void f(float x){u(std::bit_cast<uint32_t>(x==0?0.f:x),4);}
+    void f64(double x){u(std::bit_cast<uint64_t>(x==0?0.:x),8);}
     void flag(bool x){u(x?1:0,1);}
     void key(Key k){u(k.epoch,8);u(k.id,8);}
     void xz(XZ x){f(x.x);f(x.z);}
@@ -87,6 +98,11 @@ public:
         if(!std::isfinite(v)||x==0x80000000u)good=false;
         return v;
     }
+    double f64(){
+        auto x=u(8);auto v=std::bit_cast<double>(x);
+        if(!std::isfinite(v)||x==0x8000000000000000ull)good=false;
+        return v;
+    }
     bool flag(){auto x=u(1);if(x>1)good=false;return x==1;}
     Key key(){return {u(8),u(8)};}
     XZ xz(){return {f(),f()};}
@@ -95,15 +111,84 @@ public:
     bool ok()const{return good;}
     bool done()const{return good&&p==b.size();}
 };
+// K40-A: a correction receipt references an already admitted immutable
+// action dependency. No full definition, halo, UObject, local owner token,
+// solver handle or client-supplied anchor crosses this per-tick suffix.
+struct ActionStamp {
+    uint64_t sequence=0,start=0,expires=0,definition=0,definitionRevision=0,asset=0,assetRevision=0,profile=0,section=0,cycle=0;
+    double position=0,rate=0,blend=0;
+    tr::Phase phase=tr::Phase::Approach;
+    uint8_t held=0;
+    tr::ClipPhase clip=tr::ClipPhase::Playing;
+    bool active=false,suspended=false;
+    bool operator==(const ActionStamp&)const=default;
+    bool valid(uint64_t tick)const{
+        return sequence&&start&&start<=tick&&expires>start&&definition&&definitionRevision&&asset&&assetRevision&&profile&&section&&
+            unsigned(phase)<tr::PhaseCount&&!(held&0xf0)&&unsigned(clip)<=unsigned(tr::ClipPhase::Suspended)&&
+            std::isfinite(position)&&position>=0&&std::isfinite(rate)&&rate!=0&&std::isfinite(blend)&&blend>=0&&
+            (active?(tick<=expires&&(suspended?clip==tr::ClipPhase::Suspended:tr::visible(clip))):(!held&&!suspended&&clip==tr::ClipPhase::Finished));
+    }
+};
+inline ActionStamp actionStamp(const tr::ActionState& a){
+    const auto& t=a.ticket;const auto& p=t.plan;const auto& d=a.definition;const auto& c=a.clip;
+    return {p.sequence,p.startTick,p.expiresTick,d.id,d.revision,d.asset,d.assetRevision,p.profile,c.section,c.cycle,
+        c.position,c.rate,c.blendSeconds,t.phase,t.held,c.phase,t.active,a.suspended};
+}
+struct ActionDependency {tr::Plan plan;tr::ActionDefinition definition;};
+// Callback belongs to the existing authenticated domain/history owner. It
+// resolves full canonical target descriptors against the exact admitted
+// geometry/activation (not latest). Missing/expired -> reject/resync.
+// A syntax-valid stamp is never sufficient to reconstruct an action.
+using ActionResolver=std::function<std::optional<ActionDependency>(const GeometryStamp&,const topology::Member&,uint64_t,const ActionStamp&)>;
+inline void writeAction(Writer& w,const ActionStamp& a){
+    for(auto x:{a.sequence,a.start,a.expires,a.definition,a.definitionRevision,a.asset,a.assetRevision,a.profile,a.section,a.cycle})w.u(x,8);
+    w.f64(a.position);w.f64(a.rate);w.f64(a.blend);
+    w.u(uint8_t(a.phase),1);w.u(a.held,1);w.u(uint8_t(a.clip),1);w.u((a.active?1:0)|(a.suspended?2:0),1);
+}
+inline std::optional<ActionStamp> readAction(Reader& r,uint64_t tick){
+    ActionStamp a;
+    a.sequence=r.u(8);a.start=r.u(8);a.expires=r.u(8);a.definition=r.u(8);a.definitionRevision=r.u(8);
+    a.asset=r.u(8);a.assetRevision=r.u(8);a.profile=r.u(8);a.section=r.u(8);a.cycle=r.u(8);
+    a.position=r.f64();a.rate=r.f64();a.blend=r.f64();a.phase=tr::Phase(r.u(1));a.held=uint8_t(r.u(1));a.clip=tr::ClipPhase(r.u(1));
+    const auto bits=r.u(1);a.active=bool(bits&1);a.suspended=bool(bits&2);
+    return r.ok()&&bits<=3&&a.valid(tick)?std::optional<ActionStamp>(a):std::nullopt;
+}
+inline std::optional<tr::ActionState> hydrateAction(const GeometryStamp& g,const topology::Member& m,uint64_t tick,
+                                                    const ActionStamp& a,const ActionResolver& resolve){
+    if(!resolve||!a.valid(tick)||m.rig)return {};
+    auto dep=resolve(g,m,tick,a);if(!dep)return {};
+    const auto& p=dep->plan;const auto& d=dep->definition;
+    if(!p.valid()||!d.valid()||p.scope.world!=g.world||p.scope.domainEpoch!=m.capsule.epoch||
+       p.scope.pawn!=m.player||p.scope.pawnEpoch!=m.generation||p.sequence!=a.sequence||p.startTick!=a.start||p.expiresTick!=a.expires||
+       d.id!=a.definition||d.revision!=a.definitionRevision||d.asset!=a.asset||d.assetRevision!=a.assetRevision||
+       p.profile!=a.profile||d.profile!=a.profile)return {};
+    tr::ActionState out;
+    out.ticket={p,a.phase,tick,a.held,a.active};out.definition=d;out.suspended=a.suspended;
+    out.clip={p.scope,a.sequence,a.asset,a.assetRevision,a.section,a.cycle,tick,a.position,d.length,a.rate,a.blend,a.clip};
+    return validActionState(out,m.capsule,tick)&&actionStamp(out)==a?std::optional<tr::ActionState>(out):std::nullopt;
+}
 inline size_t bytesFor(size_t a,size_t b,size_t c,size_t d,size_t e){
     return HeaderBytes+a*SegmentBytes+b*BodyBytes+c*JointBytes+d*GroupBytes+e*MemberBytes;
 }
-inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy){
+inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
+                                  TraversalReceipt traversal=TraversalReceipt::Disabled){
     if(!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
     const auto& s=p.seed;
-    if(std::any_of(s.members.begin(),s.members.end(),[](const auto& m){return m.action||m.last.traversal;}))return {};const auto& g=p.geometry;
-    Writer w(bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size()));
-    w.u(Magic,4);w.u(wireTag(profile,tp),4);
+    if(!validTraversalReceipt(traversal))return {};
+    const auto& g=p.geometry;
+    size_t suffix=0;
+    for(const auto& m:s.members){
+        if(traversal==TraversalReceipt::Disabled){if(m.action||m.last.traversal)return {};}
+        else {
+            ++suffix;
+            if(m.action){
+                if(m.action->ticket.plan.scope.world!=g.world||!actionStamp(*m.action).valid(s.frame))return {};
+                suffix+=ActionStampBytes;
+            }else if(m.last.traversal)return {};
+        }
+    }
+    Writer w(bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+suffix);
+    w.u(Magic,4);w.u(wireTag(profile,tp,traversal),4);
     for(auto x:{g.world,g.fieldEpoch,g.transaction,g.job,g.activationTick,std::bit_cast<uint64_t>(g.originChunkX),std::bit_cast<uint64_t>(g.originChunkZ)})w.u(x,8);
     for(auto b:g.digest)w.u(b,1);
     for(auto x:{s.epoch,s.frame,s.revision,s.geometryRevision,s.originId,s.high,s.ownPlayer,uint64_t(s.nativeOrigin)})w.u(x,8);
@@ -115,14 +200,16 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
     for(auto& x:s.members){w.u(x.player,8);w.u(x.generation,8);w.key(x.capsule);w.u(x.rig,8);w.input(x.last);w.u(x.lastCommand,8);}
     if(p.assembly){w.u(p.assembly->generation,8);w.key(p.assembly->anchorFeature);}
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
-    if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra||w.b.size()>profileCap(profile,tp))return {};
+    if(traversal==TraversalReceipt::Version1)for(const auto& m:s.members){w.flag(bool(m.action));if(m.action)writeAction(w,actionStamp(*m.action));}
+    if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra+suffix||w.b.size()>profileCap(profile,tp,traversal))return {};
     return std::move(w.b);
 }
-inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy){
-    if(!compatibleProfile(profile,profile))return {};
+inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
+                                  TraversalReceipt traversal=TraversalReceipt::Disabled,const ActionResolver& resolve={}){
+    if(!compatibleProfile(profile,profile)||!validTraversalReceipt(traversal))return {};
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
-    if(b.size()<HeaderBytes+extra||b.size()>profileCap(profile,tp))return {};
-    Reader r(b);if(r.u(4)!=Magic||r.u(4)!=wireTag(profile,tp))return {};
+    if(b.size()<HeaderBytes+extra||b.size()>profileCap(profile,tp,traversal))return {};
+    Reader r(b);if(r.u(4)!=Magic||r.u(4)!=wireTag(profile,tp,traversal))return {};
     Packet p;auto& g=p.geometry;auto& s=p.seed;s.transportProfile=tp;
     g.world=r.u(8);g.fieldEpoch=r.u(8);g.transaction=r.u(8);g.job=r.u(8);g.activationTick=r.u(8);
     g.originChunkX=std::bit_cast<int64_t>(r.u(8));g.originChunkZ=std::bit_cast<int64_t>(r.u(8));
@@ -131,8 +218,10 @@ inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=P
     auto native=r.u(8);if(native>uint64_t(INT32_MAX))return {};s.nativeOrigin=int64_t(native);
     auto a=r.u(4),c=r.u(4),d=r.u(4),e=r.u(4),f=r.u(4);
     // Validate length/counts BEFORE vector allocations. No unbounded decode.
-    if(!r.ok()||!a||a>(tp==transport::Profile::Scaled?512u:128u)||!c||c>64||d>32||e>8||!f||f>8||
-       b.size()!=bytesFor(size_t(a),size_t(c),size_t(d),size_t(e),size_t(f))+extra)return {};
+    if(!r.ok()||!a||a>(tp==transport::Profile::Scaled?512u:128u)||!c||c>64||d>32||e>8||!f||f>8)return {};
+    const size_t baseSize=bytesFor(size_t(a),size_t(c),size_t(d),size_t(e),size_t(f))+extra;
+    if(traversal==TraversalReceipt::Disabled?b.size()!=baseSize:
+       (b.size()<baseSize+size_t(f)||b.size()>baseSize+size_t(f)*(1+ActionStampBytes)))return {};
     s.segments.reserve(size_t(a));s.bodies.reserve(size_t(c));s.joints.reserve(size_t(d));s.groups.reserve(size_t(e));s.members.reserve(size_t(f));
     for(uint64_t i=0;i<a;++i){topology::Segment x;x.key=r.key();x.a=r.xz();x.b=r.xz();x.oneSided=r.flag();x.ghostBefore=r.xz();x.ghostAfter=r.xz();x.friction=r.f();s.segments.push_back(x);}
     for(uint64_t i=0;i<c;++i){topology::Body x;x.key=r.key();x.shape=topology::Shape(r.u(1));x.half=r.xz();x.mass=r.f();x.friction=r.f();x.lock=r.flag();x.noContacts=r.flag();x.pose=r.pose();s.bodies.push_back(x);}
@@ -140,6 +229,10 @@ inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=P
     for(uint64_t i=0;i<e;++i){topology::Group x;x.id=r.u(8);x.kind=topology::Assembly(r.u(1));for(auto& k:x.bodies)k=r.key();for(auto& k:x.joints)k=r.key();s.groups.push_back(x);}
     for(uint64_t i=0;i<f;++i){topology::Member x;x.player=r.u(8);x.generation=r.u(8);x.capsule=r.key();x.rig=r.u(8);x.last=r.input();x.lastCommand=r.u(8);s.members.push_back(x);}
     if(profile==Profile::Attached)p.assembly=AssemblyBinding{r.u(8),r.key()};
+    if(traversal==TraversalReceipt::Version1)for(auto& m:s.members){
+        const bool present=r.flag();if(!r.ok())return {};
+        if(present){auto action=readAction(r,s.frame);if(!action)return {};m.action=hydrateAction(g,m,s.frame,*action,resolve);if(!m.action)return {};}
+    }
     if(!r.done()||!stampValid(p,profile)||!topology::valid(s))return {};
     return p;
 }
@@ -194,12 +287,16 @@ class Gate {
     std::optional<Packet> last;Bytes exact;
     Profile profile_;
     transport::Profile transport_;
+    TraversalReceipt traversal_;
+    ActionResolver resolve_;
 public:
-    explicit Gate(Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy):profile_(profile),transport_(tp){}
+    explicit Gate(Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
+                  TraversalReceipt traversal=TraversalReceipt::Disabled,ActionResolver resolve={}):
+        profile_(profile),transport_(tp),traversal_(traversal),resolve_(std::move(resolve)){}
     // Non-mutating classification. Reseed must be explicitly installed only
     // AFTER the caller has built and validated its replacement local world.
     Admission inspect(std::span<const uint8_t> data,const Packet& trusted)const{
-        auto p=decode(data,profile_,transport_);if(!p||!matches(*p,trusted,profile_,transport_))return Admission::Rejected;
+        auto p=decode(data,profile_,transport_,traversal_,resolve_);if(!p||!matches(*p,trusted,profile_,transport_))return Admission::Rejected;
         if(!last)return Admission::RequiresReseed;
         const auto& s=p->seed;const auto& old=last->seed;
         if(p->geometry.world!=last->geometry.world||p->geometry.fieldEpoch!=last->geometry.fieldEpoch||
@@ -234,7 +331,7 @@ public:
         auto a=inspect(data,trusted);
         if(a==Admission::Duplicate)return installed==a;
         if(a==Admission::Rejected||installed!=a)return false;
-        auto p=decode(data,profile_,transport_);if(!p)return false;
+        auto p=decode(data,profile_,transport_,traversal_,resolve_);if(!p)return false;
         Bytes bytes(data.begin(),data.end());last=std::move(*p);exact.swap(bytes);return true;
     }
     void reset(){last.reset();exact.clear();}
