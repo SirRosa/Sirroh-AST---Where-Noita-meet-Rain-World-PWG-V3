@@ -3,6 +3,10 @@
 #include "Physics2D/GP020Terrain/ViewportReadbackUE.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
@@ -16,6 +20,52 @@ class FGP040CatchViewport final {
     FDelegateHandle Draw;
     uint64 Sequence=0,RequestedFrame=0,SampleTick=0,AttachedSince=0,CapturedSequence=0;
     double Clip=0;
+    TWeakObjectPtr<ACameraActor> FocusCamera;
+    TWeakObjectPtr<APlayerController> FocusController;
+    FTransform OriginalCamera,FocusedCamera;
+    float OriginalWidth=0;
+    static constexpr float CloseWidth=480.f;
+    bool CloseRequested()const{
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CloseCapture"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+    }
+    void RestoreFocus(){
+        if(auto* C=FocusCamera.Get())if(auto* CC=C->GetCameraComponent())
+            if(FMath::IsNearlyEqual(CC->OrthoWidth,CloseWidth,0.01f)&&C->GetActorTransform().Equals(FocusedCamera,.01)){
+                C->SetActorTransform(OriginalCamera);
+                CC->SetOrthoWidth(OriginalWidth);
+            }
+        FocusCamera.Reset();FocusController.Reset();
+    }
+    bool Focus(APawn& P){
+        if(!CloseRequested())return true;
+        auto* W=P.GetWorld();auto* PC=W?W->GetFirstPlayerController():nullptr;
+        auto* C=PC?Cast<ACameraActor>(PC->GetViewTarget()):nullptr;
+        auto* CC=C?C->GetCameraComponent():nullptr;
+        if(!PC||!PC->IsLocalController()||!CC||CC->ProjectionMode!=ECameraProjectionMode::Orthographic)return false;
+        if(FocusCamera.Get()!=C){RestoreFocus();FocusCamera=C;FocusController=PC;}
+        // Showcase may update the existing camera earlier this frame.
+        // Preserve its latest ordinary pose; restore only our own override.
+        if(!FMath::IsNearlyEqual(CC->OrthoWidth,CloseWidth,.01f)||!C->GetActorTransform().Equals(FocusedCamera,.01)){
+            OriginalCamera=C->GetActorTransform();OriginalWidth=CC->OrthoWidth;
+        }
+        const auto Root=P.GetActorLocation();
+        const auto Prev=OriginalCamera.GetLocation();
+        FocusedCamera=OriginalCamera;
+        FocusedCamera.SetLocation(FVector(Root.X,Prev.Y,Root.Z+20.));
+        C->SetActorTransform(FocusedCamera);CC->SetOrthoWidth(CloseWidth);
+        return true;
+    }
+    bool CloseViewObserved()const{
+        if(!CloseRequested())return true;
+        auto* PC=FocusController.Get();auto* Cam=FocusCamera.Get();
+        if(!PC||!Cam||PC->GetViewTarget()!=Cam||!PC->PlayerCameraManager)return false;
+        const auto& POV=PC->PlayerCameraManager->GetCameraCacheView();
+        const auto P=FocusedCamera.GetLocation();
+        return POV.ProjectionMode==ECameraProjectionMode::Orthographic&&
+            FMath::IsNearlyEqual(POV.OrthoWidth,CloseWidth,.1f)&&
+            FMath::Abs(POV.Location.X-P.X)<5&&FMath::Abs(POV.Location.Z-P.Z)<5;
+    }
     void Unbind(){
         if(Draw.IsValid()){UGameViewportClient::OnViewportRendered().Remove(Draw);Draw.Reset();}
     }
@@ -28,10 +78,14 @@ class FGP040CatchViewport final {
            FScreenshotRequest::IsScreenshotRequested()||Drawn->GetSceneHDREnabled())return;
         if(GFrameCounter<RequestedFrame||Drawn->GetSizeXY()!=FIntPoint(Job->W,Job->H)||
            Drawn->GetRenderTargetTextureSizeXY()!=FIntPoint(Job->W,Job->H)){Q::Cancel(Job);return;}
+        if(!CloseViewObserved())return; // do not label an overview as close-up
+        if(CloseRequested())UE_LOG(LogTemp,Display,TEXT("GP040_CATCH_CLOSE_VIEW role=%d pawn=%s width=%.1f draw=%llu"),
+            int32(P->GetLocalRole()),*GetNameSafe(P),CloseWidth,(unsigned long long)GFrameCounter);
         Q::Submit(Job,*Drawn,GFrameCounter);
+        RestoreFocus();
     }
 public:
-    ~FGP040CatchViewport(){Unbind();if(Job)PWGv3ViewportReadback::Cancel(Job);}
+    ~FGP040CatchViewport(){Unbind();RestoreFocus();if(Job)PWGv3ViewportReadback::Cancel(Job);}
     void Pump(APawn* P,const pwg::traversal::ActionState* State,bool Published){
         namespace Q=PWGv3ViewportReadback;
         namespace T=pwg::traversal;
@@ -40,10 +94,12 @@ public:
         if(Job){
             const auto Old=Job->Status();
             if((!Attached&&Old==Q::EPhase::AwaitDraw)||FPlatformTime::Seconds()-Job->RequestedAt>10.)Q::Cancel(Job);
+            if(Attached&&Old==Q::EPhase::AwaitDraw&&!Focus(*P))Q::Cancel(Job);
+            if(!Attached)RestoreFocus();
             Q::Poll(Job);
             const auto Phase=Job->Status();
             if(Phase==Q::EPhase::Ready||Phase==Q::EPhase::Failed){
-                Unbind();
+                Unbind();RestoreFocus();
                 const bool Ok=Phase==Q::EPhase::Ready&&!Job->Cancelled.load(std::memory_order_acquire)&&Job->DrawFrame>=RequestedFrame;
                 UE_LOG(LogTemp,Display,TEXT("GP040_CATCH_CAPTURE role=%d pawn=%s sequence=%llu tick=%llu clip=%.6f result=%d draw=%llu file=%s"),
                     Pawn.IsValid()?int32(Pawn->GetLocalRole()):INDEX_NONE,*GetNameSafe(Pawn.Get()),
@@ -52,20 +108,21 @@ public:
             }
             return;
         }
-        if(!Attached){AttachedSince=0;return;}
+        if(!Attached){RestoreFocus();AttachedSince=0;return;}
         const auto& C=State->clip;
         if(C.action==CapturedSequence)return;
         if(!AttachedSince||C.simTick<AttachedSince){AttachedSince=C.simTick;return;}
         if(C.simTick<AttachedSince+30)return;
+        if(!Focus(*P))return;
         UGameViewportClient* VC=GEngine?GEngine->GameViewport.Get():nullptr;
-        if(!VC||VC->GetWorld()!=P->GetWorld()||!VC->Viewport||FScreenshotRequest::IsScreenshotRequested())return;
+        if(!VC||VC->GetWorld()!=P->GetWorld()||!VC->Viewport||FScreenshotRequest::IsScreenshotRequested()){RestoreFocus();return;}
         const auto Size=VC->Viewport->GetSizeXY();
-        if(Size.X<=0||Size.Y<=0||uint64_t(Size.X)*uint64_t(Size.Y)>4194304)return;
+        if(Size.X<=0||Size.Y<=0||uint64_t(Size.X)*uint64_t(Size.Y)>4194304){RestoreFocus();return;}
         const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ChatGPT/GP040Catch"));
-        if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir))return;
+        if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir)){RestoreFocus();return;}
         const FString File=Dir/FString::Printf(TEXT("Catch-%s-%llu-%llu-%llu.png"),
             *GetNameSafe(P),(unsigned long long)C.scope.pawnEpoch,(unsigned long long)C.action,(unsigned long long)C.simTick);
-        if(IFileManager::Get().FileExists(*File))return;
+        if(IFileManager::Get().FileExists(*File)){RestoreFocus();return;}
         Pawn=P;Viewport=VC;CapturedSequence=Sequence=C.action;SampleTick=C.simTick;Clip=C.position;RequestedFrame=GFrameCounter;
         Job=MakeShared<Q::FJob,ESPMode::ThreadSafe>(Size.X,Size.Y,File,FPlatformTime::Seconds(),Q::EArchive::Png);
         Draw=UGameViewportClient::OnViewportRendered().AddRaw(this,&FGP040CatchViewport::Rendered);

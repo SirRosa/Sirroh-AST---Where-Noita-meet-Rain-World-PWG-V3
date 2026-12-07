@@ -56,6 +56,20 @@ int32 InvokeOriginalAstAirCheck(APawn& Pawn){
     BPC->ProcessEvent(Fn,nullptr);
     return 0;
 }
+int32 InvokeOriginalAstDropCheck(APawn& Pawn){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!OwnerToken||
+       !Hooks.InputOwns||!Hooks.InputOwns(Pawn,EPWGv3AstInput::CheckParkourDrop))return 4;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    UActorComponent* BPC=nullptr;
+    for(auto* C:Components)if(ParkourPawn(C)==&Pawn){
+        if(BPC)return 3;BPC=C;
+    }
+    if(!BPC)return 3;
+    auto* Fn=BPC->FindFunction(TEXT("Check Parkour Drop"));
+    if(!Fn||Fn->NumParms||Fn->ParmsSize||Fn->HasAnyFunctionFlags(FUNC_Net))return 4;
+    BPC->ProcessEvent(Fn,nullptr);
+    return 0;
+}
 bool ProjectAstIKPoint(const FPresentedIK& IK,const FVector& Origin,
     const FNativeAstIKBinding& Binding,FTransform& Out) {
     const unsigned R=unsigned(Binding.SourceRole);

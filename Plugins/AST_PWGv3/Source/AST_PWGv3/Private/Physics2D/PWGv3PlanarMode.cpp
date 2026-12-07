@@ -1,4 +1,6 @@
 #include "Physics2D/PWGv3PlanarMode.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
@@ -144,7 +146,10 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return R::Suppressed;
     if(Intent==EPWGv3AstInput::CheckParkourDrop){
         if(!AstPartialOwns(Pawn,Intent))return R::Legacy;
-        D->bAstDropCheck=true;
+        // The original pawn event and producer recovery may observe the
+        // same real edge. Consume once for this engine frame.
+        if(D->AstLastDropFrame==GFrameCounter)return R::Consumed;
+        D->AstLastDropFrame=GFrameCounter;D->bAstDropCheck=true;
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_DROP pawn=%s role=%d stack=%s"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
     }else D->bAstAirCheck=true;
@@ -618,6 +623,17 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             }
             const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
             const auto* GS=GameState(*M);
+            // The authored X caller's old E_MovementMode switch may not
+            // run in this 2D pilot. Recover ONLY an actual controller
+            // key edge; call the original BPC, never synthesize its bit.
+            if(!GAstReplay&&AstPartialOwns(*Pn,EPWGv3AstInput::CheckParkourDrop)){
+                auto* PC=Cast<APlayerController>(Pn->GetController());
+                if(PC&&PC->WasInputKeyJustPressed(EKeys::X)&&AstLastDropFrame!=GFrameCounter){
+                    const int32 Result=pwg::traversal::InvokeOriginalAstDropCheck(*Pn);
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_DROP_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstDropCheck));
+                }
+            }
             // The authored BPC air check is automatic and parameterless.
             // Schedule that exact Blueprint call in the existing input
             // producer when falling; do not manufacture its raw intent.
