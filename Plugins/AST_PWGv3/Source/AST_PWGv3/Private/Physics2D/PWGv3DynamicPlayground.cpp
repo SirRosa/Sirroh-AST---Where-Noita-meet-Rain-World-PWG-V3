@@ -371,23 +371,27 @@ bool APWGv3DynamicPlayground::J1Interactive()const{
     return false;
 #endif
 }
-bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn)const{
+bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn,int32* Reason)const{
+    auto Result=[&](int32 Gate){if(Reason)*Reason=Gate;return Gate==0;};
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!TraversalNPRequested()||!Pawn.IsLocallyControlled()||
-       Pawn.GetWorld()!=GetWorld()||!J1Interactive())return false;
+       Pawn.GetWorld()!=GetWorld())return Result(1);
+    if(!J1Interactive())return Result(2);
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
-    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return Result(3);
     if(HasAuthority()){
-        if(!Physics||Physics->Pawns.Num()!=2||Physics->Objects.Num()!=0)return false;
+        if(!Physics||Physics->Pawns.Num()!=2||Physics->Objects.Num()!=0)return Result(4);
         const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn;});
-        return V&&V->bLocal&&V->CatchCatalogue.Num()==4&&Physics->J3NativeMatches(*V);
+        if(!V||!V->bLocal)return Result(5);
+        if(V->CatchCatalogue.Num()!=4)return Result(6);
+        return Result(Physics->J3NativeMatches(*V)?0:7);
     }
-    if(!J3Client||J3Client->TraversalProtocol!=9||J3Client->LocalPawn.Get()!=&Pawn)return false;
+    if(!J3Client||J3Client->TraversalProtocol!=9||J3Client->LocalPawn.Get()!=&Pawn)return Result(8);
     for(const auto& Entry:J3Client->TraversalCatalogue)
         if(Entry.Player==uint64(PS->GetPlayerId())&&Entry.Generation==uint64(PS->PawnEpoch))
-            return Entry.Attempted&&Entry.Entries.Num()==4;
+            return Result(Entry.Attempted&&Entry.Entries.Num()==4?0:9);
 #endif
-    return false;
+    return Result(10);
 }
 bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
 #if PWGV3_WITH_BOX2D32

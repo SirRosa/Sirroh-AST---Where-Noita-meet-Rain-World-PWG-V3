@@ -109,13 +109,15 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
     auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     auto* D=M?LookupWrapper(*M,WrapperName):nullptr;
     const bool Registered=D&&M->InputProducers.Contains(D);
-    const bool Admitted=W&&W->NativeAstInputAdmitted(Pawn);
-    static uint32 Seen=0;
-    if(Seen<24){
-        ++Seen;
-        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_OWNER_GATE pawn=%s role=%d mover=%d wrapper=%d registered=%d world=%d admitted=%d replay=%d"),
+    int32 Reason=100;
+    const bool Admitted=W&&W->NativeAstInputAdmitted(Pawn,&Reason);
+    const int32 Gate=Reason+(Registered?0:1000);
+    // Per actual wrapper/incarnation, not a process-wide startup counter.
+    if(D&&D->AstLastGate!=Gate){
+        D->AstLastGate=Gate;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_OWNER_GATE pawn=%s role=%d mover=%d wrapper=%d registered=%d world=%d admitted=%d reason=%d replay=%d"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),int32(M!=nullptr),int32(D!=nullptr),int32(Registered),
-            int32(W!=nullptr),int32(Admitted),int32(GAstReplay));
+            int32(W!=nullptr),int32(Admitted),Reason,int32(GAstReplay));
     }
     return Registered&&Admitted?D:nullptr;
 }
@@ -586,6 +588,20 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             }
             const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
             const auto* GS=GameState(*M);
+            // The authored BPC air check is automatic and parameterless.
+            // Schedule that exact Blueprint call in the existing input
+            // producer when falling; do not manufacture its raw intent.
+            // This also survives an ordinary fixture pawn replacement.
+            if(!GAstReplay&&M->GetMovementModeName()==Fall){
+                const bool Admitted=AstProducer(*Pn)==this;
+                const int32 Result=!Admitted?1:bAstAirCheck?2:
+                    pwg::traversal::InvokeOriginalAstAirCheck(*Pn);
+                if(AstLastSchedule!=Result){
+                    AstLastSchedule=Result;
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstAirCheck));
+                }
+            }
             if(bAstAirCheck&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
                PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
                AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){

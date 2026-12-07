@@ -46,6 +46,10 @@ struct FNativeAstBlueprintHooks {
 };
 AST_PWGV3_API bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks&);
 AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);
+// Call only the actual authored parameterless automatic Air Parkour Check,
+// from the existing local Mover producer, after the exact ownership gate.
+// Result: 0 invoked, 3 no exact component, 4 schema/permission, 5 CanAirClimb false.
+AST_PWGV3_API int32 InvokeOriginalAstAirCheck(APawn& Pawn);
 
 // Original rig consumes two WORLD-space ledge transforms plus its own curves.
 // Rotations and local offsets are supplied by the actual AST definition, not

@@ -40,6 +40,22 @@ bool RemoveAstBlueprintHooks(const void* Owner) {
     if(!IsInGameThread()||!Owner||OwnerToken!=Owner)return false;
     Hooks={};OwnerToken=nullptr;return true;
 }
+int32 InvokeOriginalAstAirCheck(APawn& Pawn){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled()||!OwnerToken||
+       !Hooks.InputOwns||!Hooks.InputOwns(Pawn,EPWGv3AstInput::AirParkourCheck))return 4;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    UActorComponent* BPC=nullptr;
+    for(auto* C:Components)if(ParkourPawn(C)==&Pawn){
+        if(BPC)return 3;BPC=C;
+    }
+    if(!BPC)return 3;
+    auto* Fn=BPC->FindFunction(TEXT("Air Parkour Check"));
+    const auto* Can=FindFProperty<FBoolProperty>(BPC->GetClass(),TEXT("CanAirClimb"));
+    if(!Fn||Fn->NumParms||Fn->ParmsSize||Fn->HasAnyFunctionFlags(FUNC_Net)||!Can)return 4;
+    if(!Can->GetPropertyValue_InContainer(BPC))return 5;
+    BPC->ProcessEvent(Fn,nullptr);
+    return 0;
+}
 bool ProjectAstIKPoint(const FPresentedIK& IK,const FVector& Origin,
     const FNativeAstIKBinding& Binding,FTransform& Out) {
     const unsigned R=unsigned(Binding.SourceRole);
@@ -65,9 +81,10 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     const bool bOwned=Owned(P)||(P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,Intent));
     if(IsInGameThread()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"))){
         // Bounded witness BEFORE the ownership branch. No gameplay change.
-        static uint32 Seen=0;
-        if(Seen<24){
-            ++Seen;
+        static TSet<uint64> Seen;
+        const uint64 Key=(uint64(P?P->GetUniqueID():0)<<8)|(uint64(unsigned(Intent))<<1)|uint64(bOwned);
+        if(Seen.Num()<64&&!Seen.Contains(Key)){
+            Seen.Add(Key);
             UE_LOG(LogTemp,Display,TEXT("GP040_AST_BPC_ENTRY intent=%u pawn=%s class=%s role=%d local=%d owned=%d stack=%s"),
                 unsigned(Intent),*GetNameSafe(P),Parkour?*Parkour->GetClass()->GetPathName():TEXT("null"),
                 P?int32(P->GetLocalRole()):-1,P?int32(P->IsLocallyControlled()):0,int32(bOwned),*FFrame::GetScriptCallstack());
@@ -78,6 +95,12 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     // on invalid input/owner state. No direct RPC or physical mutation here.
     if(!P->IsLocallyControlled()||unsigned(Intent)>unsigned(EPWGv3AstInput::AirParkourCheck)){
         bParkourSuccess=true;return true;
+    }
+    if(Intent==EPWGv3AstInput::AirParkourCheck){
+        const auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb"));
+        // Preserve the actual authored air-climb enable switch, not the
+        // legacy Chaos query. A disabled/missing switch cannot emit input.
+        if(!Can||!Can->GetPropertyValue_InContainer(Parkour))return true;
     }
     const EAstInputRoute Route=Hooks.Route(*P,Intent);
     switch(Route){

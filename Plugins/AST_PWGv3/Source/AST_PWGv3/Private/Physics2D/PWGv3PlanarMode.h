@@ -138,6 +138,7 @@ public:
     // Pending local event belongs to this single existing producer. Cleared
     // on every ProduceInput, possession/epoch mismatch or reset; never read by sim.
     bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
+    int32 AstLastGate=INDEX_NONE,AstLastSchedule=INDEX_NONE;
     TWeakObjectPtr<AController> AstInputController;
     int32 AstInputPawnEpoch=INDEX_NONE,AstInputReadyEpoch=INDEX_NONE;
     virtual void ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult) override;
