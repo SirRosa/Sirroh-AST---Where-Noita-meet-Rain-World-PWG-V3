@@ -75,4 +75,15 @@ public:
     // and the graph must not read legacy targets. FALSE -> unchanged legacy.
     UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
     static bool ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual);
+
+    // Directly updates the actual linked AST IK instance, not the replicated
+    // BPC fields. Bind PWGv3NativeIKWeight to existing Control Rig Alpha.
+    // True means bypass legacy BPC target copy, even while no sample exists.
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static bool UpdateNativeAstIK(UAnimInstance* Anim);
+
+    // Actual ABP_ParkourSystemLayer presentation variables only. Never invoke
+    // StateManager gameplay setters (they also resize the capsule).
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static void UpdateNativeAstLayer(UAnimInstance* Anim);
 };
