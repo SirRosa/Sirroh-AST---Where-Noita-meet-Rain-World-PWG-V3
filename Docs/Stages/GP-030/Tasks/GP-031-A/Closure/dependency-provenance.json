@@ -1,0 +1,108 @@
+{
+  "box2d": {
+    "version": "3.2.0",
+    "librarySHA256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1"
+  },
+  "licensedNeoStack": {
+    "descriptorSHA256": "dda0d6024e04ec6443ccd40ae0e88c6fa9f07c8cd97b3b49818d8b2b17321c56",
+    "recordedDescriptorSHA256": "dda0d6024e04ec6443ccd40ae0e88c6fa9f07c8cd97b3b49818d8b2b17321c56",
+    "descriptorMatchesRecorded": true,
+    "exportFix": {
+      "path": "Source/NeoStackAI/Private/Lua/LuaCoroutineAwait.h",
+      "pre_sha256": "e281696cc877ead15c86e25ef481bc852fa1a89180a09ee4ef106960bfea6a27",
+      "post_sha256": "37991502292b6ffd221fcbf26edcdf7022970fa1a2ab05f5bdc8c03c0b11fdf5",
+      "change": "Add NEOSTACKAI_API to existing AwaitAsync and AwaitDelay declarations, matching public header; no implementation change."
+    },
+    "exportMatches": true,
+    "archivedPaths": {
+      "Source/NeoStackAI/Private/ACPClient.cpp": {
+        "originalSHA256": "556c4d77948e71ab53d40172e7f69d8f391a74d3d9d76ba3fdc412cb226ad93e",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/ElevenLabsProvider.cpp": {
+        "originalSHA256": "9f6a562940caa9013c74d7557bad5f8f1548d7f3b8536ace93429d7305162d14",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/GenerativeProviderBase.cpp": {
+        "originalSHA256": "88046bd771cbdfbc4564c9450b89bef0392b03dd44a769a6da3fae20fcb77703",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/GenerativeProviderRegistry.cpp": {
+        "originalSHA256": "cfea31e927c52053625de00f77361e2085ece7380e033cc91d754f0a432f14a1",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/MeshyProvider.cpp": {
+        "originalSHA256": "4b98c11124a3fcfa4e58096f1ba971a88b433cdb4293f242ee3039449e91b1c0",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/OpenAIImageProvider.cpp": {
+        "originalSHA256": "cf116697f0cc815751f39c272b3ec2a381cfbe5b9597c0d9192ec2004fe9ab40",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/OpenRouterImageProvider.cpp": {
+        "originalSHA256": "b2eef62eb5997dab5073bd158710702054bb3a7c91fef15a7733b1b674b7fa3c",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Providers/TripoProvider.cpp": {
+        "originalSHA256": "19468392e19de3394879f1bb28d8ac0358be4fa8240ca7f6a4864da0753229e4",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/RelayClient.cpp": {
+        "originalSHA256": "0351e76d7936f25177b14e157096e7c785fa522c45a919800cd11efd591a460e",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Tools/ExecutePythonTool.cpp": {
+        "originalSHA256": "ebaf376f5807385567cdfcf05a178dfba3cd56bc36defc7d4471c537f998617f",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/WebUIBridge.cpp": {
+        "originalSHA256": "5068f8ba9169e245aec6f8925c1c2120ee34c406e1f3307aead6134f34c103a5",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Private/Widgets/SACPAttachmentDropTarget.cpp": {
+        "originalSHA256": "c2537d523e3710ef38b66c5b2be82b01962149d92474c02abdc06637aa458f15",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/ACPClient.h": {
+        "originalSHA256": "3103c97d037ac552be7eeb86f57525cb839fc55260323804a4ad159b633cd6b4",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/Providers/GenerativeProvider.h": {
+        "originalSHA256": "dd13cd9a4d95219bec2a6733e66496ec69fc9fb0d84d333588eb4cc1d2636706",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/Providers/GenerativeProviderRegistry.h": {
+        "originalSHA256": "465640e1c503944c1e63395328f4a27fe9d0c82b140092e9100301762ab831a6",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/RelayClient.h": {
+        "originalSHA256": "d50896855322c33047c7998f0d601edea5036e910a7712ce7fbb9dd347010502",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/Tools/ExecutePythonTool.h": {
+        "originalSHA256": "9ada61a6aefc04ddf8819888d0a7e16b7bced4ba964e63960c7a2102620a8a7c",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/WebUIBridge.h": {
+        "originalSHA256": "a4bc355683065407a42ea4ab6f865325ad20042eecf1fdf783e619986290eea6",
+        "activeSourceAbsent": true
+      },
+      "Source/NeoStackAI/Public/Widgets/SACPAttachmentDropTarget.h": {
+        "originalSHA256": "6162d26bf82bf49eb54bc210b6184eb8c93cab63f0b48f0601b4f0efbdbd60f9",
+        "activeSourceAbsent": true
+      }
+    },
+    "sourceManifestCount": 2010,
+    "sourceManifestSHA256": "eca5883866fb2a0ef728c044330786d11e959344e88bc559ed0484344d400f9d",
+    "sourceMismatches": [],
+    "R03EvidenceSHA256": "d8e1843ac54f26226345d122ebf9ff2b455ae17d13595fe22cd3ee3b3b20cadc",
+    "R03AbiBuildExit": 0,
+    "R03MissingCoreExports": [],
+    "R03UnresolvedImports": {},
+    "currentCoreDLLSHA256": "3c71b3d5f450244220f69a8a3c7f8bc7bc007155289294d866e9f1d9809e85d5",
+    "integratedFreshGraphExit": "0",
+    "integratedFreshGraphLogSHA256": "bb0df33de3b966fbfc98cd20a4f78529f675d210a48ff684a70b3fe68d4d1894",
+    "localReportRoot": "D:\\0 Sirro\\Reports\\GP-031-NEOSTACK",
+    "publishVendorContent": false
+  }
+}
