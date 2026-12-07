@@ -5,6 +5,10 @@
 #include "Misc/MemStack.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "UObject/Package.h"
+#include "IO/IoHash.h"
+#include "Traversal/BoundFieldTraversal.h"
 #include "MotionWarpingComponent.h"
 #include "MotionWarpingAdapter.h"
 #include "AnimNotifyState_MotionWarping.h"
@@ -254,6 +258,105 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
     Out.AdditionalRotation=M->AdditionalRotationOffset.Quaternion();
     Out.FrontWarpOffset=FVector(0,0,.5); // actual SetWarpTargets authored pin
     return FMath::IsFinite(Out.RateScale)&&Out.RateScale>0;
+}
+
+bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    Out={};
+    auto* M=C.Montage.Get();
+    if(!IsInGameThread()||!IsValid(M)||(C.ParkourType!=94&&C.ParkourType!=95)||
+       C.ClimbStyle!=C.ParkourType-94||C.InState!=4||C.OutState!=3||
+       (Side!=-1&&Side!=1)||!FMath::IsFinite(Radius)||Radius<=0||!FMath::IsFinite(Half)||Half<Radius||
+       !FMath::IsFinite(Mass)||Mass<=0||Mass>500||
+       P.Length!=M->GetPlayLength()||P.RateScale!=M->RateScale||
+       !(P.WindowStart>=0&&P.WindowEnd>P.WindowStart&&P.WindowEnd<=P.Length)||
+       !TransformValid(P.RootRelativeToAttach)||!TransformValid(P.VisualRelative))return false;
+#if !WITH_EDITOR
+    // This first GP040 catalogue is scoped to the existing editor NP pilot.
+    // No fabricated content revision on an unverified cooked build.
+    return false;
+#else
+    uint64 AssetRevision=14695981039346656037ULL;
+    auto HashText=[&](const FString& S){
+        FTCHARToUTF8 Utf8(*S);pwg::field::hashWord(AssetRevision,uint64(Utf8.Length()));
+        for(int32 I=0;I<Utf8.Length();++I){AssetRevision^=uint8(Utf8.Get()[I]);AssetRevision*=1099511628211ULL;}
+    };
+    auto HashAsset=[&](const UObject* Asset){
+        if(!IsValid(Asset))return false;
+        const auto Hash=Asset->GetPackage()->GetSavedHash();
+        if(Hash==FIoHash::Zero)return false;
+        HashText(Asset->GetPathName());HashText(LexToString(Hash));return true;
+    };
+    if(!HashAsset(M)||!M->GetSkeleton()||!HashAsset(M->GetSkeleton())||M->SlotAnimTracks.Num()!=1)return false;
+    for(const auto& Segment:M->SlotAnimTracks[0].AnimTrack.AnimSegments)
+        if(!HashAsset(Segment.GetAnimReference()))return false;
+    // Warp target origin is the exact ledge, facing inward (original AST
+    // MakeFromX(-Normal)). The engine's attach-root offset refers to feet.
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    const FTransform Feet=P.RootRelativeToAttach*FTransform(Facing,P.FrontWarpOffset);
+    const FQuat ActorRot=P.AdditionalRotation*Feet.GetRotation();
+    const FTransform Actor(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(P.VisualRelative.GetLocation()));
+    const FTransform Mesh=P.VisualRelative*Actor;
+    const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,float(P.WindowEnd),float(P.Length));
+    const FTransform End=Actor.GetRelativeTransform(Mesh)*(Tail*Mesh);
+    const FVector Offset=End.GetLocation();
+    if(!TransformValid(End)||FMath::Abs(Offset.Y)>.5||
+       !End.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
+       Side*Offset.X<=Radius||Offset.Z>=0||FMath::Abs(Offset.X)>200||FMath::Abs(Offset.Z)>200)return false;
+    // Canonicalize authored center offsets to .01 cm, never use client
+    // transforms as the definition. Different pawn/asset revisions differ.
+    auto Q=[](double V){return FMath::RoundToInt64(V*100.);};
+    auto Canon=[&](double V){return double(Q(V))*.01;};
+    ActionDefinition D;
+    D.id=uint64(C.ParkourType)*2+uint64(Side>0);
+    D.asset=C.ParkourType;D.assetRevision=AssetRevision;
+    uint64 Revision=14695981039346656037ULL;
+    for(auto N:{uint64(1),AssetRevision,D.id,uint64(Q(Radius)),uint64(Q(Half)),uint64(Q(Mass)),
+               uint64(Q(Offset.X)),uint64(Q(Offset.Z))})pwg::field::hashWord(Revision,N);
+    D.revision=Revision;D.profile=Revision;D.length=P.Length;D.velocitySpace=RootVelocitySpace::World;
+    D.modes={DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
+    D.supportRoles.fill(Role::Front);
+    // Initial bounded PWG policy: supported approach, max 3 body weights
+    // of force, limited 6 m/s intent and 20 cm grip error. Requires actual
+    // physical acceptance testing; these values are not copied from AST.
+    const double CanonMass=Canon(Mass);
+    D.limits[0]={600.,CanonMass*981.*3.,20.,12.};
+    D.limits[1]=D.limits[0];
+    D.gripOffsets[1]={Canon(Offset.X),Canon(Offset.Z)};
+    if(!D.valid())return false;
+    Out.Candidate=C;Out.Warp=P;Out.Definition=D;Out.OutwardSide=Side;
+    Out.RadiusCm=Canon(Radius);Out.HalfHeightCm=Canon(Half);
+    Out.Required={bit(Role::Front),bit(Role::Front),0,0};
+    Out.Grips={0,bit(Role::Front),0,0};
+    return true;
+#endif
+}
+
+EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double Half,double Mass,TArray<FNativeAstCatchDefinition>& Out){
+    Out.Reset();
+    if(!IsInGameThread()||!IsValid(&Pawn))return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    auto* Chooser=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    TArray<FNativeAstCatchDefinition> Complete;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstAirCandidates(Anim,Chooser,Library,Style,Candidates);
+        if(Status!=EAstAirCapture::Captured)return Status;
+        if(Candidates.Num()!=1)return EAstAirCapture::SchemaChanged;
+        FNativeAstAirWarpProfile P;
+        if(!CaptureAstAirWarpProfile(Candidates[0].Montage.Get(),Warp,P))return EAstAirCapture::SchemaChanged;
+        for(int Side:{-1,1}){
+            FNativeAstCatchDefinition Def;
+            if(!BuildNativeAstCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))return EAstAirCapture::SchemaChanged;
+            Complete.Add(MoveTemp(Def));
+        }
+    }
+    Out=MoveTemp(Complete);return EAstAirCapture::Captured;
 }
 
 bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,

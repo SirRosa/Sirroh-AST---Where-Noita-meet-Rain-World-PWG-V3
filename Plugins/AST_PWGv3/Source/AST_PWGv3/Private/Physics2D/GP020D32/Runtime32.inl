@@ -1,6 +1,7 @@
 // Included only in opt-in 3.2 build by PWGv3DynamicPlayground.cpp.
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
+#include "Traversal/NativeAstAirSelection.h"
 #include "Physics2D/GP020D32/Prediction32.h"
 #include "SandboxPanel/PWGv3FixtureCore.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
@@ -100,6 +101,8 @@ struct FPawn32{
     float HX=0,HZ=0;int32 LastNativeFrame=INDEX_NONE;
     int64_t LastUsedNativeFrame=-1;uint64_t LastCommandFrame=0;bool bMissing=true;d32::Input Input{},LastApplied{};
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
+    TArray<pwg::traversal::FNativeAstCatchDefinition> CatchCatalogue;
+    bool CatchCaptureAttempted=false;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
 // Strict reflected boundary: verify exact parameter count/type/name before invocation.
@@ -827,6 +830,19 @@ struct FPWGv3DynamicWorld {
         for(int32 I=0;I<2;++I){const auto& V=Pawns[I];R[size_t(I)]={uint64_t(V.PlayerId),uint64_t(V.PawnEpoch),V.Key,V.HX,V.HZ,80};}
         return R;
     }
+    void CaptureCatchCatalogue(FPawn32& V){
+        if(!APWGv3DynamicPlayground::TraversalNPRequested()||V.CatchCaptureAttempted||!J3NativeMatches(V))return;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        const auto Status=pwg::traversal::CaptureNativeAstCatchCatalogue(*Pawn,V.HX,V.HZ,80,V.CatchCatalogue);
+        if(Status==pwg::traversal::EAstAirCapture::Busy)return;
+        V.CatchCaptureAttempted=true;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CATALOGUE role=authority player=%d generation=%d status=%d count=%d"),
+            V.PlayerId,V.PawnEpoch,int32(Status),V.CatchCatalogue.Num());
+        for(const auto& X:V.CatchCatalogue)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_DEFINITION role=authority player=%d id=%llu revision=%llu asset=%llu assetrev=%llu side=%d offset_x=%.4f offset_z=%.4f"),
+            V.PlayerId,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
+            (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
+            X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+    }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
         if(!bJ3)return true;
         // Never reconstruct/pump a peer in the cleanup interval. Actor Tick
@@ -885,6 +901,7 @@ struct FPWGv3DynamicWorld {
                 APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled);
         }
         if(!J3Peer->Matches(*Remote,A))return false;
+        if(!bAttached&&JointInteractive())for(auto& V:Pawns)CaptureCatchCatalogue(V);
         if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
         if(bAttached&&Clock->attachedPending()&&J3Peer->AttachedReady()&&Joint->attachedDisplayReady()){
             auto R=AuthorityRegistry();std::vector<d32::Event> Events;
@@ -3737,9 +3754,10 @@ struct FPWGv3DynamicWorld {
             if(Pawns.Num()!=Expected)return false;
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
+                const auto Traversal=bJ3&&APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled;
                 auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):
-                    (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId)):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId)));
-                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile()):std::nullopt;
+                    (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId),Traversal):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),Traversal));
+                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
                 if(!Bytes)return false;
                 if(bAttached&&V.bLocal){
                     const auto& S=Receipt->seed;const auto* C=Joint->selectedAttached();
@@ -3960,7 +3978,33 @@ struct FPWGv3J3Client {
     d32::terrain::j3::traversalwire::Dependencies TraversalDependencies;
     // Only the actual local AST catalogue builder may populate these trusted
     // definitions. No network payload provides a physical profile or masks.
-    std::vector<d32::terrain::j3::traversalwire::Definition> TraversalCatalogue;
+    struct FCatchCatalogueMember {
+        uint64 Player=0,Generation=0;
+        TArray<pwg::traversal::FNativeAstCatchDefinition> Entries;
+        bool Attempted=false;
+    };
+    std::array<FCatchCatalogueMember,2> TraversalCatalogue;
+    void CaptureCatchCatalogue(const Roster& R){
+        if(TraversalProtocol!=9||!Interactive())return;
+        auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+        if(!GS)return;
+        for(size_t I=0;I<R.size();++I){
+            const auto& M=R[I];auto& Out=TraversalCatalogue[I];
+            if(Out.Attempted)continue;
+            APawn* Pawn=nullptr;
+            for(const auto& PS:GS->PlayerArray)if(PS&&uint64(PS->GetPlayerId())==M.player){Pawn=PS->GetPawn();break;}
+            if(!Pawn)continue;
+            const auto Status=pwg::traversal::CaptureNativeAstCatchCatalogue(*Pawn,M.radius,M.half,M.mass,Out.Entries);
+            if(Status==pwg::traversal::EAstAirCapture::Busy)continue;
+            Out.Attempted=true;Out.Player=M.player;Out.Generation=M.generation;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_CATALOGUE role=client player=%llu generation=%llu status=%d count=%d"),
+                (unsigned long long)M.player,(unsigned long long)M.generation,int32(Status),Out.Entries.Num());
+            for(const auto& X:Out.Entries)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_DEFINITION role=client player=%llu id=%llu revision=%llu asset=%llu assetrev=%llu side=%d offset_x=%.4f offset_z=%.4f"),
+                (unsigned long long)M.player,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
+                (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
+                X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+        }
+    }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
     TWeakObjectPtr<UNetConnection> PreparedServer;
     std::chrono::steady_clock::time_point PreparedDeadline{};
@@ -4180,16 +4224,20 @@ struct FPWGv3J3Client {
         const auto D=W::decode(Bytes);
         if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
            D->expires<=Replica->ConfirmedFrame())return false;
-        const auto Def=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
-            const auto& A=X.action;return A.id==D->definition&&A.revision==D->definitionRevision&&
+        const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+            return X.Attempted&&X.Player==D->scope.pawn&&X.Generation==D->scope.pawnEpoch;
+        });
+        if(Member==TraversalCatalogue.end())return false;
+        const auto* Def=Member->Entries.FindByPredicate([&](const auto& X){
+            const auto& A=X.Definition;return A.id==D->definition&&A.revision==D->definitionRevision&&
                 A.asset==D->asset&&A.assetRevision==D->assetRevision&&A.profile==D->profile;
         });
-        if(Def==TraversalCatalogue.end())return false;
+        if(!Def)return false;
         // Native history keeps at most 121 frames. A confirmed floor can
         // retire old expired values, never a speculative future frame.
         const auto Frame=Replica->ConfirmedFrame();
         if(Frame>121&&!TraversalDependencies.retireBefore(Frame-121))return false;
-        const auto Accepted=TraversalDependencies.admit(Bytes,*R,*Closure,*Def);
+        const auto Accepted=TraversalDependencies.admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips});
         if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
         const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
         PC.ServerJ3TraversalDependencyAck(Ack);
@@ -4432,6 +4480,7 @@ struct FPWGv3J3Client {
                     int32(ReceiptSeed.groups.front().kind==d32::topology::Assembly::DetachedHybridPendulum));
             }
         }
+        if(TraversalProtocol==9)CaptureCatchCatalogue(*R);
         if(bPreparedPairCommitted&&!bPreparedPairActivated)PumpPreparedAligned(*PC);
         return true;
     }

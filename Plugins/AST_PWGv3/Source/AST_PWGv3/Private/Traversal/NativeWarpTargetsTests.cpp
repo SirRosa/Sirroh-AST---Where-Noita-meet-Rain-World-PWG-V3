@@ -186,6 +186,22 @@ bool FGP040AstCatchRootTest::RunTest(const FString&){
         FNativeAstAirWarpProfile Profile;
         if(!TestTrue(TEXT("capture actual native bone/feet profile"),CaptureAstAirWarpProfile(Asset,Warp,Profile)))return false;
         AddInfo(FString::Printf(TEXT("Catch %s attach root=%s visual=%s"),Name,*Profile.RootRelativeToAttach.ToString(),*Profile.VisualRelative.ToString()));
+        // The same builder used by both actual runtime owners. Verify the
+        // physical center comes from actual montage tail, not test constants.
+        FNativeAstAirCandidate Candidate;
+        Candidate.Montage=Asset;Candidate.InState=4;Candidate.OutState=3;
+        Candidate.ClimbStyle=FCString::Strstr(Name,TEXT("FreeClimb"))?1:0;
+        Candidate.ParkourType=94+Candidate.ClimbStyle;
+        FNativeAstCatchDefinition Left,Right;
+        if(!TestTrue(TEXT("actual left catalogue definition"),BuildNativeAstCatchDefinition(Candidate,Profile,-1,30,86,80,Left))||
+           !TestTrue(TEXT("actual right catalogue definition"),BuildNativeAstCatchDefinition(Candidate,Profile,1,30,86,80,Right)))return false;
+        TestTrue(TEXT("mirrored side definitions distinct"),Left.Definition.id!=Right.Definition.id&&Left.Definition.revision!=Right.Definition.revision&&Left.Definition.assetRevision==Right.Definition.assetRevision);
+        TestTrue(TEXT("actual mirrored hang center"),FMath::IsNearlyEqual(Left.Definition.gripOffsets[1].x,-Right.Definition.gripOffsets[1].x,.01)&&FMath::IsNearlyEqual(Left.Definition.gripOffsets[1].z,Right.Definition.gripOffsets[1].z,.01));
+        TestTrue(TEXT("grip only attached phase"),Right.Required[0]==bit(Role::Front)&&Right.Grips[0]==0&&Right.Grips[1]==bit(Role::Front)&&Right.Definition.modes[1]==DriveMode::Grip);
+        FNativeAstCatchDefinition Again;
+        TestTrue(TEXT("same immutable catalogue revision"),BuildNativeAstCatchDefinition(Candidate,Profile,1,30,86,80,Again)&&Again.Definition.revision==Right.Definition.revision);
+        AddInfo(FString::Printf(TEXT("Catch authored catalogue %s id=%llu/%llu rev=%llu/%llu grip=%f,%f"),Name,(unsigned long long)Left.Definition.id,(unsigned long long)Right.Definition.id,(unsigned long long)Left.Definition.revision,(unsigned long long)Right.Definition.revision,Right.Definition.gripOffsets[1].x,Right.Definition.gripOffsets[1].z));
+
         TArray<FMotionWarpingWindowData> Windows;
         UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,Windows);
         const auto* Original=Cast<URootMotionModifier_SkewWarp>(Windows[0].AnimNotify->RootMotionModifier);

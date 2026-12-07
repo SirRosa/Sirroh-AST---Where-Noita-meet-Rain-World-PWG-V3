@@ -6,6 +6,7 @@ class UAnimInstance;
 class UAnimMontage;
 class UChooserTable;
 class UMotionWarpingComponent;
+class APawn;
 
 namespace pwg::traversal {
 // GT-only result of the original AST chooser and PoseSearch. Resolve the
@@ -42,6 +43,23 @@ struct FNativeAstAirWarpProfile {
     FVector FrontWarpOffset=FVector::ZeroVector;
 };
 AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
+
+// Immutable catalogue entries from the actual admitted pawn's original
+// chooser, montage and mesh. Side is the outward direction of the ledge.
+// Motor tuning is explicitly PWG physics policy, not an AST-authored force.
+struct FNativeAstCatchDefinition {
+    FNativeAstAirCandidate Candidate;
+    FNativeAstAirWarpProfile Warp;
+    ActionDefinition Definition;
+    std::array<uint8_t,PhaseCount> Required{},Grips{};
+    int OutwardSide=0;
+    double RadiusCm=0,HalfHeightCm=0;
+};
+AST_PWGV3_API bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
+    FNativeAstCatchDefinition&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstCatchCatalogue(APawn&,double RadiusCm,double HalfHeightCm,double MassKg,
+    TArray<FNativeAstCatchDefinition>&);
 
 
 // Call once for a new authenticated/predicted request, BEFORE any legacy
