@@ -1,0 +1,30 @@
+ShowcaseCountCP12.cpp
+VALID_BUT_NOT_REGENERATED kind=0 x=-121 z=30 salt=3144467052
+ANCHOR_LEDGER seed=0 side=128 kind=0 before=206 after=181 lost=25 added=0 kept=181
+ANCHOR_LEDGER seed=0 side=128 kind=1 before=24 after=22 lost=2 added=0 kept=22
+ANCHOR_LEDGER seed=0 side=128 kind=2 before=4 after=4 lost=0 added=0 kept=4
+ANCHOR_LEDGER seed=0 side=128 kind=3 before=7 after=7 lost=0 added=0 kept=7
+ANCHOR_LEDGER seed=0 side=128 kind=4 before=2 after=2 lost=0 added=0 kept=2
+profile=128/10 runs=71 counts grass=206 roots=24 stones=4 fungi=7 fire=2 removed_cells=24 invalidated_grass=24 invalidated_roots=2 after=216 PASS
+VALID_BUT_NOT_REGENERATED kind=0 x=-121 z=30 salt=3144467052
+ANCHOR_LEDGER seed=0 side=256 kind=0 before=206 after=181 lost=25 added=0 kept=181
+ANCHOR_LEDGER seed=0 side=256 kind=1 before=24 after=22 lost=2 added=0 kept=22
+ANCHOR_LEDGER seed=0 side=256 kind=2 before=4 after=4 lost=0 added=0 kept=4
+ANCHOR_LEDGER seed=0 side=256 kind=3 before=7 after=7 lost=0 added=0 kept=7
+ANCHOR_LEDGER seed=0 side=256 kind=4 before=2 after=2 lost=0 added=0 kept=2
+profile=256/5 runs=71 counts grass=206 roots=24 stones=4 fungi=7 fire=2 removed_cells=96 invalidated_grass=24 invalidated_roots=2 after=216 PASS
+VALID_BUT_NOT_REGENERATED kind=0 x=-121 z=30 salt=1318903714
+ANCHOR_LEDGER seed=17 side=128 kind=0 before=206 after=181 lost=25 added=0 kept=181
+ANCHOR_LEDGER seed=17 side=128 kind=1 before=24 after=22 lost=2 added=0 kept=22
+ANCHOR_LEDGER seed=17 side=128 kind=2 before=6 after=6 lost=0 added=0 kept=6
+ANCHOR_LEDGER seed=17 side=128 kind=3 before=5 after=5 lost=0 added=0 kept=5
+ANCHOR_LEDGER seed=17 side=128 kind=4 before=2 after=2 lost=0 added=0 kept=2
+profile=128/10 runs=71 counts grass=206 roots=24 stones=6 fungi=5 fire=2 removed_cells=24 invalidated_grass=24 invalidated_roots=2 after=216 PASS
+VALID_BUT_NOT_REGENERATED kind=0 x=-121 z=30 salt=1318903714
+ANCHOR_LEDGER seed=17 side=256 kind=0 before=206 after=181 lost=25 added=0 kept=181
+ANCHOR_LEDGER seed=17 side=256 kind=1 before=24 after=22 lost=2 added=0 kept=22
+ANCHOR_LEDGER seed=17 side=256 kind=2 before=6 after=6 lost=0 added=0 kept=6
+ANCHOR_LEDGER seed=17 side=256 kind=3 before=5 after=5 lost=0 added=0 kept=5
+ANCHOR_LEDGER seed=17 side=256 kind=4 before=2 after=2 lost=0 added=0 kept=2
+profile=256/5 runs=71 counts grass=206 roots=24 stones=6 fungi=5 fire=2 removed_cells=96 invalidated_grass=24 invalidated_roots=2 after=216 PASS
+SHOWCASE_FIELD_PASS

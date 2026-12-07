@@ -113,6 +113,12 @@ public:
         }
         return true;
     }
+    void SetVisible(bool bVisible){
+        check(IsInGameThread());
+        for(const auto& Item:Components)if(auto* C=Item.Get()){
+            C->SetHiddenInGame(!bVisible);C->SetVisibility(bVisible);
+        }
+    }
     int32 ComponentCount()const{return Components.Num();}
 };
 } // namespace PWGv3Visual

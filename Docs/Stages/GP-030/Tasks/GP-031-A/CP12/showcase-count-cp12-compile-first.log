@@ -1,0 +1,2 @@
+ShowcaseCountCP12.cpp
+ShowcaseCountCP12.cpp(58): error C2676: dwuargumentowy "==": "const pwg::field::Address" nie definiuje tego operatora lub konwersji do typu akceptowalnego dla wst©pnie zdefiniowanego operatora

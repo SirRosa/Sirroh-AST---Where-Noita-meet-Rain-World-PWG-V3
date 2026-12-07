@@ -21,6 +21,7 @@
 #include "Misc/Guid.h"
 #include "HAL/FileManager.h"
 #include "ViewportReadbackUE.h"
+#include "WorldField/Visual/ShowcaseUE.h"
 template<class Runtime>
 class TPWGv3TerrainViewportProbe final {
     using Target=d32::terrain::viewport::Target;
@@ -39,6 +40,8 @@ class TPWGv3TerrainViewportProbe final {
     Plan Projected;
     FDelegateHandle Handle,DrawHandle;
     PWGv3ViewportReadback::FJobPtr AsyncCapture;
+    std::unique_ptr<PWGv3Visual::FShowcaseScene> Showcase;
+    bool bShowcaseFailed=false;
     double NextAttempt=0;
     bool bCaptured=false;
     void UnbindDraw()noexcept{
@@ -258,6 +261,33 @@ public:
         if(PumpAsync())return;
         if(bCaptured){Unbind();Pending.reset();bCaptured=false;NextAttempt=FPlatformTime::Seconds()+.35;}
         if(GameplayPendingTx&&!FScreenshotRequest::IsScreenshotRequested()){Unbind();GameplayPendingTx=0;}
+        // DEC041: all decorative resources and camera changes are local-only
+        // and active exclusively after the existing gameplay/pixel gate opens.
+        if(PWGv3Visual::ShowcaseRequested()){
+            if(!R.healthy()||!R.interactive()){
+                if(Showcase)Showcase->Suspend();
+            }else{
+                if(!bShowcaseFailed){
+                    pwg::j1::BoundLease B;
+                    if constexpr(requires(const Runtime& X){X.bundle();}){
+                        if(auto Live=R.bundle())B=Live->bound;
+                    }else B=R.committedBound();
+                    APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+                    auto* A=Owner.Get();
+                    if(B&&A&&Context(PC,VC)&&PC->GetPawn()){
+                        auto* Cam=Cast<ACameraActor>(PC->GetViewTarget());
+                        if(Cam){
+                            if(!Showcase)Showcase=std::make_unique<PWGv3Visual::FShowcaseScene>();
+                            if(!Showcase->Pump(*A,B,*Cam,*VC,*PC->GetPawn())){
+                                Showcase->Suspend();bShowcaseFailed=true;
+                                UE_LOG(LogTemp,Error,TEXT("GP031_SHOWCASE_PRESENTATION_FAILED"));
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+        }
         if(Pending||GameplayPendingTx||!R.healthy()||FPlatformTime::Seconds()<NextAttempt)return;
         if(R.interactive()){
             if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))||

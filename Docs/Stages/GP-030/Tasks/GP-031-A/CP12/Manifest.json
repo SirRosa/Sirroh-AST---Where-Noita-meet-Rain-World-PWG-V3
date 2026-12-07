@@ -1,0 +1,55 @@
+{
+  "base": "927190edc630f9e3571314dcf451c4923876844c",
+  "donor": "2b40f873ac845305d9949b0907cb9dfef0107ba9",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/AST_PWGv3.uplugin",
+      "before_sha256": "fdf58789fa3e7b42c8065be44b5c20444d4b97d49f595218c06f6e6b7489a481",
+      "after_sha256": "c085aed05b3abb911e9591331967742e3e86457ec9d6550a2d45204a14c78431",
+      "before_blob": "a73adc574615fee4ccaec5fef10ad4c48f6fa7f8",
+      "after_blob": "17c74340cabb76a6be5983c1471ab98a88d9fa23"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+      "before_sha256": "14deb1be60704751a77739e2a831526f9850ef6b185cb5182b8b44143051c294",
+      "after_sha256": "8dccbf3c903ff585cc01b69244ab2290f8a5582db761ce8094219bed6bb1c9ef",
+      "before_blob": "d73dbb90c10c5f3af3ce87d9fd45d559c4455f14",
+      "after_blob": "239fa4337c728646bb2df8fef1bbf8468748eada"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+      "before_sha256": "70d174a6b710f065fdb5078f89c04849834a6af65fba949cda6590d605ff6617",
+      "after_sha256": "2e4f64245e9c3d7ef9fa9533a46af4867cc473022dd4c62befedd7a590ddffd9",
+      "before_blob": "e95e2ea6429f4aff1568ffc214e0afe456eab722",
+      "after_blob": "df55424b09a7597d88435d543a9a8c1f8f678012"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+      "before_sha256": "3682fdbad6d5f8b48da5e0fb12c85fd1e408bc3f153bd78775f4ee8130ccd730",
+      "after_sha256": "ea60e24fa898c9ea9a83a4f1e7b9d1eb89f46074678d11e76c4d53874c7925c4",
+      "before_blob": "9bc005b61c3d122cee79a9ad5863f1376cf363b6",
+      "after_blob": "07d74e06fd6ac0f37195b22215135a4aaa144bae"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/BackdropUE.h",
+      "before_sha256": "ccb835a0f7db1358616b20d4f5c9814b002ac8c3fb941a353b86d94d014c442d",
+      "after_sha256": "04217cf230c65413b65da38a278486dee59bac8c6e2609b74a5882e30ec5a405",
+      "before_blob": "e4da3b35130f4e87e984a3996aaf74b84d8ad4e1",
+      "after_blob": "5306b76045258131f5a05395b6799e3b84335a66"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/ShowcaseField.h",
+      "before_sha256": null,
+      "after_sha256": "7e197dd9a2b4501c5a57c268cce26dbe5246adc22cdac5b17feb8f3d851e85da",
+      "before_blob": null,
+      "after_blob": "6b0448dd9081913a8bc7871b0e8a9c88a495cdff"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Visual/ShowcaseUE.h",
+      "before_sha256": null,
+      "after_sha256": "65cd20650d028216b5f03c07c8e68a07185b595fcc5fc59ba45c443756e64dda",
+      "before_blob": null,
+      "after_blob": "19986be831c587820b0de4118be312677b422675"
+    }
+  ]
+}
