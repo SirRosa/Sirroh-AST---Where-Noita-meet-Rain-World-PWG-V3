@@ -905,16 +905,19 @@ struct FPWGv3DynamicWorld {
             }
             return;
         }
-        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
-        if(!Cmd||!Cmd->bIsJumpJustPressed)return;
-        const auto Actual=Solver->pose(V.Key);
-        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REQUEST player=%d tick=%llu active=%d target=%.3f support=%llu x=%.3f z=%.3f"),
-            V.PlayerId,(unsigned long long)Tick,int32(In.active),In.targetX,(unsigned long long)Ground.support.id,Actual.p.x,Actual.p.z);
-        if(!In.active||FMath::Abs(In.targetX)<1||Ground.support.id||
-           (V.CatchLastRequest&&Tick-V.CatchLastRequest<30))return;
+        // Original AST attempts air catches during airborne movement, not
+        // only on a second jump edge (which Mover may suppress in air).
+        // Bounded authority queries, real direction intent even at a wall.
+        const auto Direction=Params.ProposedMove.DirectionIntent.X;
+        if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||
+           FMath::Abs(Direction)<.01||Ground.support.id||Params.TimeStep.bIsResimulating||
+           (V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
         V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
-        const int Side=In.targetX>0?-1:1;
+        const auto Actual=Solver->pose(V.Key);
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_REQUEST player=%d tick=%llu direction=%.3f target=%.3f x=%.3f z=%.3f"),
+            V.PlayerId,(unsigned long long)Tick,Direction,In.targetX,Actual.p.x,Actual.p.z);
+        const int Side=Direction>0?-1:1;
         const auto Pose=Solver->pose(V.Key);
         const T::Vec2 Center{Pose.p.x,Pose.p.z};
         // Actual AirPredictPath pins: +20 forward/up, 50cm forward, sphere
