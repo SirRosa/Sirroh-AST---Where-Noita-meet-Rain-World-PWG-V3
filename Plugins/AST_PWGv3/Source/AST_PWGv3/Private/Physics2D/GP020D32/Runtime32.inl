@@ -5101,7 +5101,18 @@ struct FPWGv3J3Client {
         const auto Accepted=TraversalDependencies.admit(Bytes,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips});
         if(Accepted!=W::Admission::Accepted&&Accepted!=W::Admission::Duplicate)return false;
         const auto Ack=PWGv3J3UE::TraversalAck(*D,Bytes);if(!Ack.Valid())return false;
-        PC.ServerJ3TraversalDependencyAck(Ack);
+        // Fault injection is fenced to an explicitly opted-in test-only
+        // standalone harness fixture. The real dependency is admitted
+        // and validated as usual; only its acknowledgement is withheld.
+        const bool WithholdGroundAck=pwg::traversal::NativeAstGroundCatchAsset(D->asset)&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundTestWithholdAck"));
+        if(!WithholdGroundAck)PC.ServerJ3TraversalDependencyAck(Ack);
+        else UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_TEST_ACK_WITHHELD player=%llu sequence=%llu start=%llu"),
+            (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start);
         UE_LOG(LogGP020C,Display,TEXT("GP040_AST_DEPENDENCY_AP player=%llu sequence=%llu start=%llu confirmed=%llu asset=%llu admission=%d"),
             (unsigned long long)D->scope.pawn,(unsigned long long)D->sequence,(unsigned long long)D->start,
             (unsigned long long)Frame,(unsigned long long)D->asset,int32(Accepted));
