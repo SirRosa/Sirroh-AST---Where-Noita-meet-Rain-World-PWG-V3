@@ -56,4 +56,36 @@ inline Availability sweepMovingDisk(const CapsuleProfile& capsule,Vec2 pawnA,Vec
     // Overlap of enclosing volumes is uncertainty, not proof of actual collision.
     return dist>clearance?Availability::Valid:Availability::Unavailable;
 }
+// Shape-specific conservative sweep. The reference rectangle is frozen at
+// angleA. Every actual rotated point stays within R * angularExcursion of
+// this rectangle, even for nonlinear rotation. The owner certifies excursion
+// over the WHOLE interval (not just the difference of endpoint angles).
+inline Availability sweepMovingBox(const CapsuleProfile& capsule,Vec2 pawnA,Vec2 pawnB,
+    Vec2 bodyA,Vec2 bodyB,Vec2 half,double angleA,double angularExcursion,
+    double relativeChordError){
+    auto bounded=[](Vec2 p){return p.finite()&&std::abs(p.x)<=1.e7&&std::abs(p.z)<=1.e7;};
+    if(!capsule.valid()||!bounded(pawnA)||!bounded(pawnB)||!bounded(bodyA)||!bounded(bodyB)||
+       !bounded(half)||half.x<=0||half.z<=0||!std::isfinite(angleA)||
+       !std::isfinite(angularExcursion)||angularExcursion<0||
+       !std::isfinite(relativeChordError)||relativeChordError<0)return Availability::Invalid;
+    const auto a=pawnA-bodyA,b=pawnB-bodyB;
+    const double r=std::hypot(half.x,half.z);
+    const double clearance=capsule.radiusCm+relativeChordError+r*std::min(angularExcursion,2.);
+    const double stem=capsule.halfHeightCm-capsule.radiusCm;
+    if(!bounded(a)||!bounded(b)||!std::isfinite(clearance)||clearance>1.e7||stem>1.e7)
+        return Availability::Invalid;
+    const double c=std::cos(angleA),s=std::sin(angleA);
+    auto local=[&](Vec2 p){return Vec2{c*p.x+s*p.z,-s*p.x+c*p.z};};
+    const std::array<Vec2,4> q{{local(a+Vec2{0,-stem}),local(b+Vec2{0,-stem}),
+                              local(b+Vec2{0,stem}),local(a+Vec2{0,stem})}};
+    const std::array<Vec2,4> box{{{-half.x,-half.z},{half.x,-half.z},{half.x,half.z},{-half.x,half.z}}};
+    double dist=std::numeric_limits<double>::infinity();
+    for(const auto& v:q)if(detail::insideQuad(v,box))dist=0;
+    for(const auto& v:box)if(detail::insideQuad(v,q))dist=0;
+    for(size_t i=0;i<4;++i)for(size_t k=0;k<4;++k)
+        dist=std::min(dist,detail::segmentDistance(q[i],q[(i+1)%4],box[k],box[(k+1)%4]));
+    // No false clearance on a possible collision. Tight contact is handled
+    // by the actual action/contact policy, not by ignoring an entire body.
+    return dist>clearance?Availability::Valid:Availability::Unavailable;
+}
 }
