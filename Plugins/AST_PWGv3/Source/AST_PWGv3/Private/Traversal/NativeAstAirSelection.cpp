@@ -523,44 +523,75 @@ EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChoos
     auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
     auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
     if(!Ready(Anim))return EAstAirCapture::Busy;
+    auto Refuse=[&](const TCHAR* Reason){
+        UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_SCHEMA_REFUSE pawn=%s reason=%s"),*GetNameSafe(&Pawn),Reason);
+        return EAstAirCapture::SchemaChanged;
+    };
+    const auto OriginalClass=[](const UActorComponent* C,const TCHAR* Path){
+        for(const UClass* Class=C->GetClass();Class;Class=Class->GetSuperClass())
+            if(Class->GetPathName()==Path)return true;
+        return false;
+    };
     UActorComponent* BPC=nullptr;UActorComponent* State=nullptr;
     TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
     for(auto* C:Components)if(IsValid(C)){
-        const auto Path=C->GetClass()->GetPathName();
-        if(Path==TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C")){
-            if(BPC)return EAstAirCapture::SchemaChanged;BPC=C;
+        if(OriginalClass(C,TEXT("/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C"))){
+            if(BPC)return Refuse(TEXT("duplicate_bpc"));BPC=C;
         }
-        if(Path==TEXT("/AST_StateManager/Blueprints/ActorComponent/StateActorComponent.StateActorComponent_C")){
-            if(State)return EAstAirCapture::SchemaChanged;State=C;
+        if(OriginalClass(C,TEXT("/AST_StateManager/Blueprints/ActorComponent/StateActorComponent.StateActorComponent_C"))){
+            if(State)return Refuse(TEXT("duplicate_state"));State=C;
         }
     }
-    if(!BPC||!State)return EAstAirCapture::SchemaChanged;
-    const auto* Doing=FindFProperty<FBoolProperty>(BPC->GetClass(),TEXT("DoingTraversalAction"));
+    if(!BPC)return Refuse(TEXT("missing_bpc"));
+    if(!State)return Refuse(TEXT("missing_state_component"));
+    const auto* Doing=CastField<FBoolProperty>(Field(BPC->GetClass(),TEXT("DoingTraversalAction")));
     uint8 BPCState=255;
-    if(!Doing||!ReadByte(BPC->GetClass(),reinterpret_cast<const uint8*>(BPC),TEXT("Parkour State"),BPCState))
-        return EAstAirCapture::SchemaChanged;
+    if(!Doing)return Refuse(TEXT("doing_property"));
+    if(!ReadByte(BPC->GetClass(),reinterpret_cast<const uint8*>(BPC),TEXT("Parkour State"),BPCState))
+        return Refuse(TEXT("bpc_parkour_state_property"));
     if(Doing->GetPropertyValue_InContainer(BPC)||BPCState!=0)return EAstAirCapture::Invalid;
+    // Blueprint interface function result may be a named OutParm rather
+    // than C++ ReturnParm. Follow its single actual enum output, not a
+    // hardcoded byte offset or a fabricated ground state.
     auto* Getter=State->FindFunction(TEXT("Get Parkour State"));
-    if(!Getter||Getter->NumParms!=1||Getter->HasAnyFunctionFlags(FUNC_Net))return EAstAirCapture::SchemaChanged;
-    auto* Ret=Getter->GetReturnProperty();
-    if(!Ret)return EAstAirCapture::SchemaChanged;
+    if(!Getter||Getter->NumParms!=1||Getter->HasAnyFunctionFlags(FUNC_Net))return Refuse(TEXT("state_getter_signature"));
+    FProperty* Ret=nullptr;
+    for(TFieldIterator<FProperty> It(Getter);It;++It){
+        auto* P=*It;
+        if(!P->HasAnyPropertyFlags(CPF_Parm))continue;
+        if(Ret||!P->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return Refuse(TEXT("state_getter_not_single_output"));
+        Ret=P;
+    }
+    if(!Ret)return Refuse(TEXT("state_getter_missing_output"));
+    const UEnum* Enum=nullptr;
+    if(auto* E=CastField<FEnumProperty>(Ret))Enum=E->GetEnum();
+    else if(auto* B=CastField<FByteProperty>(Ret))Enum=B->Enum;
+    if(!Enum||Enum->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Enums/E_ParkourState.E_ParkourState"))
+        return Refuse(TEXT("state_getter_wrong_enum"));
     FStructOnScope Params(Getter);
     State->ProcessEvent(Getter,Params.GetStructMemory());
-    if(!ReadByte(Getter,Params.GetStructMemory(),*Ret->GetName(),G.CurrentState)||G.CurrentState!=BPCState)
-        return EAstAirCapture::Invalid;
-    // The >60 branch sets LedgeType NewEnumerator2 and bypasses the
-    // NewEnumerator1 back-floor trace. Read the actual local UDS default,
-    // not the unrelated no-hit 300 literal or test-vector input.
-    auto* Result=FindObject<UScriptStruct>(nullptr,TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"));
-    const auto* Height=Result?CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight"))):nullptr;
-    if(!Height)return EAstAirCapture::SchemaChanged;
+    if(!ReadByte(Getter,Params.GetStructMemory(),*Ret->GetName(),G.CurrentState))
+        return Refuse(TEXT("state_getter_output_value"));
+    if(G.CurrentState!=BPCState)return EAstAirCapture::Invalid;
+    // Read the exact authored result struct through its actual BPC
+    // property (the graph's local and persistent result share this type).
+    const auto* ResultProp=CastField<FStructProperty>(Field(BPC->GetClass(),TEXT("Parkour Result")));
+    const UScriptStruct* Result=ResultProp?ResultProp->Struct:nullptr;
+    if(!Result||Result->GetPathName()!=TEXT("/AST_ParkourSystem/Blueprints/S_ParkourCheckResult.S_ParkourCheckResult"))
+        return Refuse(TEXT("parkour_result_struct"));
+    const auto* Height=CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight")));
+    if(!Height)return Refuse(TEXT("back_ledge_height_property"));
     FStructOnScope Defaults(Result);
     G.VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
-    if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::SchemaChanged;
-    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return Refuse(TEXT("back_ledge_height_value"));
+    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return Refuse(TEXT("interaction_transform"));
+    UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_SCHEMA_OK pawn=%s state=%u out=%s vault=%.3f"),*GetNameSafe(&Pawn),
+        unsigned(G.CurrentState),*Ret->GetName(),G.VaultHeight);
     auto* Chooser=FindObject<UChooserTable>(nullptr,GroundChooser);
     auto* Library=FindObject<UClass>(nullptr,LibraryClass);
-    return CaptureAstGroundSelection(Anim,Chooser,Library,G,Location,Normal,Previous,Out);
+    const auto Status=CaptureAstGroundSelection(Anim,Chooser,Library,G,Location,Normal,Previous,Out);
+    if(Status==EAstAirCapture::SchemaChanged)return Refuse(TEXT("chooser_or_pose_schema"));
+    return Status;
 }
 
 bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,
