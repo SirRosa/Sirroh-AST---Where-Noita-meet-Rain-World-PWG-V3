@@ -4,6 +4,9 @@
 #include "Components/ActorComponent.h"
 #include "GameFramework/Pawn.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "Engine/EngineTypes.h"
+#include "CollisionQueryParams.h"
 #include "UObject/UnrealType.h"
 #include "UObject/EnumProperty.h"
 #include "Misc/CommandLine.h"
@@ -253,6 +256,32 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
             const auto H=Visual.ClimbPoint.GetLocation();
             const auto LH=Mesh->GetSocketLocation(TEXT("hand_l")),RH=Mesh->GetSocketLocation(TEXT("hand_r"));
             const auto LF=Mesh->GetSocketLocation(TEXT("foot_l")),RF=Mesh->GetSocketLocation(TEXT("foot_r"));
+            // CP39: sample the real distal chains and the same complex trace
+            // channel as CR_ParkourIK. Opt-in evidence only, no pose mutation.
+            const auto Forward=Visual.ClimbPoint.GetRotation().RotateVector(FVector::ForwardVector);
+            const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(PWG040HandContact),true,Anim->TryGetPawnOwner());
+            FHitResult Top,Wall;
+            const auto* World=Mesh->GetWorld();
+            const auto Above=H+Forward*1.0;
+            const auto Below=H-FVector(0,0,1.0);
+            const bool bTop=World&&World->LineTraceSingleByChannel(Top,Above+FVector(0,0,25),Above-FVector(0,0,25),Channel,Params);
+            const bool bWall=World&&World->LineTraceSingleByChannel(Wall,Below-Forward*25.0,Below+Forward*25.0,Channel,Params);
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_SURFACE pawn=%s frame=%llu state=%u anchor=%s forward=%s top=%d top_pos=%s top_normal=%s top_component=%s wall=%d wall_pos=%s wall_normal=%s wall_component=%s"),
+                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
+                *H.ToString(),*Forward.ToString(),int32(bTop),*Top.ImpactPoint.ToString(),*Top.ImpactNormal.ToString(),*GetNameSafe(Top.GetComponent()),
+                int32(bWall),*Wall.ImpactPoint.ToString(),*Wall.ImpactNormal.ToString(),*GetNameSafe(Wall.GetComponent()));
+            for(int32 I=0;I<Mesh->GetNumBones();++I){
+                const FName Bone=Mesh->GetBoneName(I);
+                const FString BoneName=Bone.ToString();
+                if(!(BoneName.Contains(TEXT("thumb"))||BoneName.Contains(TEXT("index"))||BoneName.Contains(TEXT("middle"))||
+                     BoneName.Contains(TEXT("ring"))||BoneName.Contains(TEXT("pinky"))||BoneName.Contains(TEXT("little"))))continue;
+                const auto Position=Mesh->GetSocketLocation(Bone);
+                const auto Delta=Position-H;
+                UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_BONE pawn=%s frame=%llu state=%u bone=%s pos=%s inward_cm=%.3f above_cm=%.3f"),
+                    *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),*BoneName,*Position.ToString(),
+                    FVector::DotProduct(Delta,Forward),Delta.Z);
+            }
             UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_TRACE pawn=%s frame=%llu state=%u lh=%.3f rh=%.3f lf=%.3f rf=%.3f main_lh=%.3f main_rh=%.3f main_lf=%.3f main_rf=%.3f hands_present=%d feet_present=%d lh_pos=%s rh_pos=%s lf_pos=%s rf_pos=%s target=%s mesh=%s"),
                 *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
                 Anim->GetCurveValue(TEXT("LeftHandIK")),Anim->GetCurveValue(TEXT("RightHandIK")),Anim->GetCurveValue(TEXT("LeftFootIK")),Anim->GetCurveValue(TEXT("RightFootIK")),
