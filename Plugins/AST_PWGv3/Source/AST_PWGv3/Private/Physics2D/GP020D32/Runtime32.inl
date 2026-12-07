@@ -1164,7 +1164,7 @@ struct FPWGv3DynamicWorld {
         if(!bJ3||bAttached||F5||!APWGv3DynamicPlayground::TraversalNPRequested()||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
            !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
-           Objects.Num()!=0||Pawns.Num()!=2||V.CatchCatalogue.Num()!=4||!J3NativeMatches(V))return;
+           Objects.Num()!=0||Pawns.Num()!=2||V.CatchCatalogue.Num()<4||!J3NativeMatches(V))return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(V.CatchOffer){
@@ -1181,8 +1181,9 @@ struct FPWGv3DynamicWorld {
         }
         // Observe an authentic CheckParkour through the existing NP ingress.
         // No offer or motor is emitted while grounded selection is incomplete.
-        const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
-        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&!GroundCmd->AirCheck&&!GroundCmd->DropCheck&&
+        const auto* GroundCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstGroundCheckCmd>();
+        const auto* AirCmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+        if(Ground.support.id&&GroundCmd&&GroundCmd->GroundCheck==1&&AirCmd&&!AirCmd->AirCheck&&!AirCmd->DropCheck&&
            !Params.TimeStep.bIsResimulating&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
             const auto Pose=Solver->pose(V.Key);
             const T::Vec2 Center{Pose.p.x,Pose.p.z};
@@ -1191,12 +1192,12 @@ struct FPWGv3DynamicWorld {
                 V.PlayerId,(unsigned long long)Tick,Center.x,Center.z,Direction);
             if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||FMath::Abs(Direction)<.01)return;
             const int Side=Direction>0?-1:1;
-            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0;});
+            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ParkourType==2;});
             if(!Profile)return;
             const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
             // Conservative witness envelope for original capsule trace (+50 Z,
             // half 120, radius 35). Not a replacement for authored eligibility.
-            const double Reach=FMath::GetMappedRangeValueClamped(FVector2D(0,375),FVector2D(75,300),FMath::Abs(double(Pose.v.x)));
+            const double Reach=75.+225.*FMath::Clamp(FMath::Abs(double(Pose.v.x))/375.,0.,1.);
             const T::Vec2 Probe{Center.x-Side*Reach*.5,Center.z+50};
             const double R=FMath::Sqrt(FMath::Square(Reach*.5+35.)+FMath::Square(120.));
             const T::FeatureCoverage Coverage{{Probe.x-R,Probe.z-R},{Probe.x+R,Probe.z+R}};
@@ -1246,7 +1247,7 @@ struct FPWGv3DynamicWorld {
         const T::Vec2 Probe{Center.x-70*Side,Center.z+20};
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
         const T::FeatureCoverage Coverage{{Probe.x-50,Probe.z-50},{Probe.x+50,Probe.z+50}};
-        const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0;});
+        const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0&&X.Candidate.ParkourType>=94;});
         if(!Profile)return;
         const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
         const T::LedgeProfile Ledge{{Capsule.revision,1,50,0,.99,{0,1}},Capsule,
@@ -1292,7 +1293,7 @@ struct FPWGv3DynamicWorld {
             const auto Interior=Field.field->geometry().interior({LedgeAnchor.x-Side,LedgeAnchor.z-Profile->HalfHeightCm},Field.field->view());
             if(Interior==T::Interior::Unknown)continue;
             const uint8 Style=Interior==T::Interior::Solid?0:1;
-            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==Style;});
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==Style&&X.Candidate.ParkourType>=94;});
             if(!Def||!d32::sameVec(Def->Definition.gripOffsets[1],Profile->Definition.gripOffsets[1]))continue;
             T::FNativeAstAirSelection Selection;
             const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(LedgeAnchor.x,0,LedgeAnchor.z),FVector(Side,0,0),Style,Selection);

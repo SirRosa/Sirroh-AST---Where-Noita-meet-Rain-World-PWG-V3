@@ -126,7 +126,7 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
 bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
     if(!AstProducer(Pawn))return false;
     if(Intent==EPWGv3AstInput::AirParkourCheck)return true;
-    if(Intent==EPWGv3AstInput::CheckParkour)return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))&&Pawn.FindComponentByClass<UMoverComponent>()->GetMovementModeName()!=Fall;
+    if(Intent==EPWGv3AstInput::CheckParkour)return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))&&Pawn.FindComponentByClass<UMoverComponent>()->GetMovementModeName()==Walk;
     if(Intent!=EPWGv3AstInput::CheckParkourDrop||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
     // Only the already presented native Catch owns this original input.
@@ -587,13 +587,18 @@ void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Orig
 bool FPWGv3AstInputCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
     // New pilot build on both peers. Tag the original air and new drop
     // raw bits; neither can carry a target or state claim.
-    // Explicit matched-build witness protocol only; existing air/drop stays 2 bits otherwise.
-    const bool GroundWire=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"));
-    if(Ar.IsSaving()&&(AirCheck>1||DropCheck>1||GroundCheck>1||(!GroundWire&&GroundCheck))){bOutSuccess=false;return false;}
-    uint8 Bits=uint8(AirCheck|(DropCheck<<1)|(GroundCheck<<2));
-    Ar.SerializeBits(&Bits,GroundWire?3:2);
-    if(Ar.IsLoading()){AirCheck=Bits&1;DropCheck=(Bits>>1)&1;GroundCheck=GroundWire?((Bits>>2)&1):0;}
-    bOutSuccess=!Ar.IsError()&&AirCheck<=1&&DropCheck<=1&&GroundCheck<=1;return bOutSuccess;
+    if(Ar.IsSaving()&&(AirCheck>1||DropCheck>1)){bOutSuccess=false;return false;}
+    uint8 Bits=uint8(AirCheck|(DropCheck<<1));
+    Ar.SerializeBits(&Bits,2);
+    if(Ar.IsLoading()){AirCheck=Bits&1;DropCheck=(Bits>>1)&1;}
+    bOutSuccess=!Ar.IsError()&&AirCheck<=1&&DropCheck<=1;return bOutSuccess;
+}
+bool FPWGv3AstGroundCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&GroundCheck>1){bOutSuccess=false;return false;}
+    uint8 Bit=GroundCheck;
+    Ar.SerializeBits(&Bit,1);
+    if(Ar.IsLoading())GroundCheck=Bit&1;
+    bOutSuccess=!Ar.IsError()&&GroundCheck<=1;return bOutSuccess;
 }
 bool PWGv3PhysicsRuntime::NativeAstInputRequested(){
     return Dynamic()&&APWGv3DynamicPlayground::TraversalNPRequested()&&
@@ -621,7 +626,10 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
         auto* Pn=M?Cast<APawn>(M->GetOwner()):nullptr;
         if(Pn&&Pn->IsLocallyControlled()&&LookupWrapper(*M,WrapperName)==this){
             auto& Cmd=InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstInputCmd>();
-            Cmd.AirCheck=Cmd.DropCheck=Cmd.GroundCheck=0;
+            Cmd.AirCheck=Cmd.DropCheck=0;
+            auto* GroundCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))?
+                &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstGroundCheckCmd>():nullptr;
+            if(GroundCmd)GroundCmd->GroundCheck=0;
             static uint32 Seen=0;
             if(Seen<4){
                 ++Seen;
@@ -660,9 +668,9 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
                AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){
                 Cmd.DropCheck=bAstDropCheck?1:0;
-                Cmd.GroundCheck=bAstGroundCheck&&!bAstDropCheck?1:0;
-                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!Cmd.GroundCheck?1:0;
-                if(Cmd.GroundCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_GROUND pawn=%s role=%d engine=%llu"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                if(GroundCmd)GroundCmd->GroundCheck=bAstGroundCheck&&!bAstDropCheck?1:0;
+                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!(GroundCmd&&GroundCmd->GroundCheck)?1:0;
+                if(GroundCmd&&GroundCmd->GroundCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_GROUND pawn=%s role=%d engine=%llu"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
                 if(Cmd.DropCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_DROP pawn=%s role=%d engine=%llu"),
                     *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
                 if(Cmd.AirCheck&&!bAstProduceReported){

@@ -18,19 +18,37 @@ struct FPWGv3AstInputCmd : public FMoverDataStructBase
     GENERATED_BODY()
     UPROPERTY() uint8 AirCheck=0;
     UPROPERTY() uint8 DropCheck=0;
-    UPROPERTY() uint8 GroundCheck=0;
     virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
     virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstInputCmd(*this);}
     virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
     virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
         const auto& A=static_cast<const FPWGv3AstInputCmd&>(AuthorityState);
-        return AirCheck!=A.AirCheck||DropCheck!=A.DropCheck||GroundCheck!=A.GroundCheck;
+        return AirCheck!=A.AirCheck||DropCheck!=A.DropCheck;
     }
-    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=DropCheck=GroundCheck=0;}
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=DropCheck=0;}
     virtual void Merge(const FMoverDataStructBase&)override{} // do not repeat an old edge
-    virtual void Decay(float)override{AirCheck=DropCheck=GroundCheck=0;}
+    virtual void Decay(float)override{AirCheck=DropCheck=0;}
 };
 template<> struct TStructOpsTypeTraits<FPWGv3AstInputCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstInputCmd>{enum{WithNetSerializer=true,WithCopy=true};};
+
+// Ground witness uses a distinct Mover data type. Never change the bit
+// length of the existing air/drop command based on a command-line flag.
+USTRUCT()
+struct FPWGv3AstGroundCheckCmd : public FMoverDataStructBase
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 GroundCheck=0;
+    virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
+    virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstGroundCheckCmd(*this);}
+    virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
+    virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
+        return GroundCheck!=static_cast<const FPWGv3AstGroundCheckCmd&>(AuthorityState).GroundCheck;
+    }
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{GroundCheck=0;}
+    virtual void Merge(const FMoverDataStructBase&)override{}
+    virtual void Decay(float)override{GroundCheck=0;}
+};
+template<> struct TStructOpsTypeTraits<FPWGv3AstGroundCheckCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstGroundCheckCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
 // Native Mover sync data: carry and clock survive prediction rollback.
 USTRUCT()

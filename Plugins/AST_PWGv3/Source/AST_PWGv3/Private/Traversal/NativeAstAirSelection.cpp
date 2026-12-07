@@ -451,6 +451,31 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
             Complete.Add(MoveTemp(Def));
         }
     }
+    // Enumerate the CP47-proven catalogue identities from the actual
+    // chooser and real pawn adapter. These fixture inputs enumerate rows
+    // only: they are NEVER used to select a live action or prove geometry.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundWitness"))){
+        auto* GroundTable=LoadObject<UChooserTable>(nullptr,GroundChooser);
+        TArray<FNativeAstCatchDefinition> GroundDefinitions;
+        for(uint8 Style:{uint8(0),uint8(1)}){
+            FNativeAstGroundChooserInput G;
+            G.WallHeight=210;G.WallDepth=50;G.VaultHeight=300;G.CharacterMovementSpeed=250;
+            G.NextClimbStyle=Style;G.LedgeType=2;
+            TArray<FNativeAstAirCandidate> Candidates;
+            const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),GroundTable,Library,Style,&G,Candidates);
+            if(Status!=EAstAirCapture::Captured||Candidates.Num()!=1||
+               Candidates[0].ParkourType!=(Style?4:2)||Candidates[0].InState!=4||Candidates[0].OutState!=3)break;
+            FNativeAstAirWarpProfile P;
+            if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P))break;
+            for(int Side:{-1,1}){
+                FNativeAstCatchDefinition Def;
+                if(!BuildNativeAstGroundCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))break;
+                GroundDefinitions.Add(MoveTemp(Def));
+            }
+        }
+        // Ground opt-in failure must not invalidate previously accepted air.
+        if(GroundDefinitions.Num()==4)Complete.Append(MoveTemp(GroundDefinitions));
+    }
     Out=MoveTemp(Complete);return EAstAirCapture::Captured;
 }
 
