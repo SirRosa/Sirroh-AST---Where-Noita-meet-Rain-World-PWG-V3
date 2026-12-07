@@ -1,0 +1,78 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "NativeAstBlueprintBridge.generated.h"
+
+class APawn;
+class UActorComponent;
+class UAnimInstance;
+
+UENUM(BlueprintType)
+enum class EPWGv3AstInput : uint8 {
+    CheckParkour, CheckParkourDrop, AirParkourCheck
+};
+
+// Final, local presentation values only. Enum values must come from the
+// accepted AST definition/state, not guessed from a generic traversal phase.
+// No UObject, gameplay event, network command or stored simulation state.
+USTRUCT(BlueprintType)
+struct FPWGv3AstVisual {
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly) bool bValid=false;
+    UPROPERTY(BlueprintReadOnly) FTransform ClimbPoint=FTransform::Identity;
+    UPROPERTY(BlueprintReadOnly) FTransform ClimbStartPoint=FTransform::Identity;
+    UPROPERTY(BlueprintReadOnly) float IKWeight=0.f;
+    UPROPERTY(BlueprintReadOnly) uint8 ParkourState=0;
+    UPROPERTY(BlueprintReadOnly) uint8 ClimbStyle=0;
+};
+
+namespace pwg::traversal {
+struct FPresentedIK;
+enum class Role:uint8_t;
+enum class EAstInputRoute:uint8 { Legacy, NoAction, Consumed, Suppressed };
+
+// These are routes to the EXISTING Runtime32/NP owner; this bridge holds no
+// request queue, input state, action registry, history, tick or replication.
+// Static function pointers have module lifetime; owner resolves the actual
+// pawn/world/epoch on every call. Register before opted-in pawn admission;
+// remove only after all such pawns are released. No callback during replay.
+struct FNativeAstBlueprintHooks {
+    bool (*Owns)(const APawn&)=nullptr;
+    EAstInputRoute (*Route)(APawn&,EPWGv3AstInput)=nullptr;
+    bool (*Visual)(const APawn&,FPWGv3AstVisual&)=nullptr;
+};
+AST_PWGV3_API bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks&);
+AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);
+
+// Original rig consumes two WORLD-space ledge transforms plus its own curves.
+// Rotations and local offsets are supplied by the actual AST definition, not
+// inferred from a terrain normal (spline and warp orientations may differ).
+struct FNativeAstIKBinding {
+    Role SourceRole;
+    FQuat Rotation=FQuat::Identity;
+    FVector LocalOffset=FVector::ZeroVector;
+};
+AST_PWGV3_API bool ProjectAstIKPoint(const FPresentedIK&,const FVector& Origin,
+    const FNativeAstIKBinding&,FTransform& Out);
+}
+
+UCLASS()
+class AST_PWGV3_API UPWGv3AstBlueprintBridge : public UBlueprintFunctionLibrary {
+    GENERATED_BODY()
+public:
+    // TRUE -> original BPC returns without invoking legacy Perform/RPC.
+    // CheckParkour's boolean result still controls native ordinary jump.
+    // FALSE -> unchanged legacy path (including explicitly retained POI).
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static bool RouteNativeAstInput(UActorComponent* Parkour,EPWGv3AstInput Intent,bool& bParkourSuccess);
+
+    // Query only: used in guarded legacy side-effect paths, not to route input.
+    UFUNCTION(BlueprintPure,Category="PWGv3|AST")
+    static bool IsNativeAstOwned(UActorComponent* Parkour);
+
+    // GT Animation Update only, NEVER thread-safe AnimGraph/worker evaluation.
+    // TRUE -> owned path, even if sample invalid. In that case IKWeight=0
+    // and the graph must not read legacy targets. FALSE -> unchanged legacy.
+    UFUNCTION(BlueprintCallable,Category="PWGv3|AST")
+    static bool ReadNativeAstVisual(UAnimInstance* Anim,FPWGv3AstVisual& Visual);
+};
