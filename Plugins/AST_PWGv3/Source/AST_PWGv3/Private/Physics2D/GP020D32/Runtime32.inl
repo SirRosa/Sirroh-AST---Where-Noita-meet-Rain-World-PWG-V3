@@ -392,6 +392,9 @@ struct FPawn32{
     struct FCatchOffer {
         d32::terrain::j3::TerrainActionDependency Dependency;
         pwg::traversal::FNativeAstAirSelection Selection;
+        // Exact original jump held until this scheduled ground offer
+        // starts or is refused. No new RPC, timer or physics writer.
+        float DeferredJump=0;
     };
     std::optional<FCatchOffer> CatchOffer;
     uint64 CatchSequence=0,CatchLastRequest=0;
@@ -964,7 +967,10 @@ struct FPWGv3DynamicWorld {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             const bool AP=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureAP"));
-            const int Left=AP?210:-290,Right=AP?290:-210;
+            const bool Shallow=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureShallow"));
+            if(Shallow&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor")))return false;
+            const int Width=Shallow?50:80;
+            const int Left=AP?210:-210-Width,Right=AP?210+Width:-210;
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
             const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
@@ -1246,7 +1252,7 @@ struct FPWGv3DynamicWorld {
                 UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_MEASURE player=%d tick=%llu status=%d height=%.3f depth=%.3f front=(%.3f,%.3f) back=(%.3f,%.3f) edges=%d"),
                     V.PlayerId,(unsigned long long)Tick,int32(Measure.status),Measure.heightCm,Measure.depthCm,
                     Measure.front.x,Measure.front.z,Measure.back.x,Measure.back.z,int32(Measure.visited));
-                if(!Motor||Measure.status!=T::Availability::Valid||Measure.depthCm<=60||Measure.depthCm>150||
+                if(!Motor||Measure.status!=T::Availability::Valid||Measure.depthCm<=0||Measure.depthCm>150||
                    Measure.front.z<=Center.z-V.HZ)continue;
                 // Exact capsule trace candidate envelope: radius35, stem85,
                 // +50Z and velocity-dependent forward distance.
@@ -1272,7 +1278,24 @@ struct FPWGv3DynamicWorld {
                 if(Interior==T::Interior::Unknown)continue;
                 const uint8 Style=Interior==T::Interior::Solid?0:1;
                 T::FNativeAstGroundChooserInput G;
-                G.WallHeight=Measure.heightCm;G.WallDepth=Measure.depthCm;G.LedgeType=2;
+                G.WallHeight=Measure.heightCm;G.WallDepth=Measure.depthCm;G.LedgeType=Measure.depthCm>60?2:1;
+                // Terrain-only equivalent of authored finite ledge/vault
+                // classification: CP48 proved both exact convex corners of
+                // one continuous top. The graph changes Vault (1) to
+                // LedgeType 2 above 60 cm and bypasses back-floor then.
+                const T::Vec2 BackFloorStart{Measure.back.x-Side*55.,Measure.back.z};
+                const T::Vec2 BackFloorEnd{BackFloorStart.x,BackFloorStart.z-250.};
+                if(G.LedgeType==1){
+                    const auto Floor=T::sweepGroundSphere(*Field.field,BackFloorStart,BackFloorEnd,35.);
+                    if(Floor.status!=T::Availability::Valid||(Floor.hit&&Floor.time<=0.)){
+                        UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_REFUSE player=%d reason=back_floor_unknown status=%d"),V.PlayerId,int32(Floor.status));continue;
+                    }
+                    // 300 is the literal original graph's verified NO-HIT
+                    // branch only; incomplete coverage is not a no-hit.
+                    G.VaultHeight=Floor.hit?std::abs(Floor.impact.z-Measure.back.z):300.;
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_BACK_FLOOR player=%d tick=%llu ledge=1 hit=%d height=%.3f impact=(%.3f,%.3f)"),
+                        V.PlayerId,(unsigned long long)Tick,int32(Floor.hit),G.VaultHeight,Floor.impact.x,Floor.impact.z);
+                }
                 G.CharacterMovementSpeed=FMath::Abs(double(Pose.v.x));G.NextClimbStyle=Style;
                 T::FNativeAstAirSelection Selection;
                 const double SelectionStart=FPlatformTime::Seconds();
@@ -1308,7 +1331,10 @@ struct FPWGv3DynamicWorld {
                     const double Stem=V.HZ-V.HX+O.HZ-O.HX,OtherStem=O.HZ-O.HX;
                     if(T::detail::segmentDistance(Center,Hang,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX||
                        T::detail::segmentDistance(GroundStart,GroundEnd,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<25.+O.HX||
-                       T::detail::segmentDistance(PathStart,Measure.front,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<15.+O.HX){Blocked=true;break;}
+                       T::detail::segmentDistance(PathStart,Measure.front,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<15.+O.HX||
+                       (G.LedgeType==1&&T::detail::segmentDistance(BackFloorStart,BackFloorEnd,{P.x,P.z-OtherStem},{P.x,P.z+OtherStem})<35.+O.HX)){
+                        Blocked=true;break;
+                    }
                 }
                 if(Blocked||V.CatchSequence==MAX_uint64){DenyGround(TEXT("selected_other_or_sequence"));continue;}
                 D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;Offer.start=Tick+12;Offer.expires=Offer.start+300;
@@ -1317,7 +1343,9 @@ struct FPWGv3DynamicWorld {
                 Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
                 T::FNativeAstAirSelection Checked;
                 if(!CatchStartSelection32(Offer,*Def,Checked)||!J3Peer->QueueTraversal(Offer,B->bound,Tick)){DenyGround(TEXT("selected_offer"));continue;}
-                V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};V.CatchLastRequest=Tick;
+                V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection,In.jump};V.CatchLastRequest=Tick;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_DEFER_JUMP player=%d sequence=%llu tick=%llu jump=%.3f"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,In.jump);
                 In.jump=0;
                 UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_INGRESS player=%d sequence=%llu tick=%llu start=%llu type=%u pose_start=%.6f"),
                     V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Selection.ParkourType),Selection.StartTime);
@@ -1441,8 +1469,24 @@ struct FPWGv3DynamicWorld {
                 In={V.Key,0,0,false,d32::abortTraversal(*Prior,Next)};
                 UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_ABORT player=%d sequence=%llu tick=%llu reason=%s"),
                     V.PlayerId,(unsigned long long)Prior->ticket.plan.sequence,(unsigned long long)Next,Why);
-            }else if(V.CatchOffer)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_START_DENY player=%d tick=%llu reason=%s"),
-                V.PlayerId,(unsigned long long)Next,Why);
+            }else if(V.CatchOffer){
+                const auto& O=V.CatchOffer->Dependency;
+                const float Jump=V.CatchOffer->DeferredJump;
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_START_DENY player=%d tick=%llu reason=%s"),
+                    V.PlayerId,(unsigned long long)Next,Why);
+                // Only return a real deferred original jump on the same
+                // exact still-admitted ground owner and fixed input frame.
+                // No restoration after an action acquired its motor.
+                if(T::NativeAstGroundCatchAsset(O.asset)&&Jump>50.f&&Jump<=700.f&&FMath::IsFinite(Jump)&&
+                   Next>=O.start&&Next-O.start<=1&&O.scope.domainEpoch==Epoch&&O.scope.pawn==uint64(V.PlayerId)&&
+                   O.scope.pawnEpoch==uint64(V.PawnEpoch)&&Ground.support.id&&Solver->bindingValid(Ground.support)&&
+                   Joint&&JointInteractive()&&!Joint->busy()&&J3NativeMatches(V)&&
+                   !Params.TimeStep.bIsResimulating&&int64(Params.TimeStep.ServerFrame)+1==Clock->nextNative()){
+                    In.jump=Jump;
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_GROUND_FALLBACK player=%d sequence=%llu tick=%llu jump=%.3f"),
+                        V.PlayerId,(unsigned long long)O.sequence,(unsigned long long)Next,Jump);
+                }
+            }
             V.CatchOffer.reset();
         };
         if(!V.CatchOffer){if(Active)Refuse(TEXT("missing_offer"));return;}
@@ -1565,6 +1609,7 @@ struct FPWGv3DynamicWorld {
         d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Drive,*Support,Local}};
         if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("accepted_frame"));return;}
         In={V.Key,0,0,false,Frame};
+        if(!Active)V.CatchOffer->DeferredJump=0; // consumed only at actual motor start
         if(!Active||Prior->ticket.phase!=Frame.state.ticket.phase||Next%15==0)
             UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f warp_end=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f actual_vx=%.3f actual_vz=%.3f error=%.3f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,unsigned(Frame.state.ticket.phase),

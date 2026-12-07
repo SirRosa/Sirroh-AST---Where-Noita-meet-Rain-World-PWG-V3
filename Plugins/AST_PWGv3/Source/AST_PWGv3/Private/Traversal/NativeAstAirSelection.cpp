@@ -530,7 +530,8 @@ EAstAirCapture CaptureNativeAstCatchSelection(APawn& Pawn,const FVector& Locatio
 EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChooserInput& G,
     const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
     Out={};
-    if(!IsInGameThread()||!Pawn.HasAuthority()||G.LedgeType!=2||G.WallDepth<=60||G.WallDepth>150)return EAstAirCapture::Invalid;
+    if(!IsInGameThread()||!Pawn.HasAuthority()||!FMath::IsFinite(G.WallDepth)||G.WallDepth<=0||G.WallDepth>150||
+       G.LedgeType!=(G.WallDepth>60?2:1)||!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return EAstAirCapture::Invalid;
     auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
     auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
     auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
@@ -594,9 +595,11 @@ EAstAirCapture CaptureNativeAstGroundSelection(APawn& Pawn,FNativeAstGroundChoos
         return Refuse(TEXT("parkour_result_struct"));
     const auto* Height=CastField<FDoubleProperty>(Field(Result,TEXT("BackLedgeHeight")));
     if(!Height)return Refuse(TEXT("back_ledge_height_property"));
-    FStructOnScope Defaults(Result);
-    G.VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
-    if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return Refuse(TEXT("back_ledge_height_value"));
+    if(G.LedgeType==2){
+        FStructOnScope Defaults(Result);
+        G.VaultHeight=Height->GetPropertyValue_InContainer(Defaults.GetStructMemory());
+        if(!FMath::IsFinite(G.VaultHeight)||G.VaultHeight<0)return Refuse(TEXT("back_ledge_height_value"));
+    } // type 1 supplied by exact admitted back-floor sphere, never a fixture default
     FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return Refuse(TEXT("interaction_transform"));
     UE_LOG(LogTemp,Display,TEXT("GP040_GROUND_SCHEMA_OK pawn=%s state=%u out=%s vault=%.3f"),*GetNameSafe(&Pawn),
         unsigned(G.CurrentState),*Ret->GetName(),G.VaultHeight);
