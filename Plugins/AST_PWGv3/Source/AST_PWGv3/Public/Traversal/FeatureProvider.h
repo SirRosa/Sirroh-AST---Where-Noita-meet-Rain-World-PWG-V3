@@ -113,6 +113,16 @@ public:
         }
         return out;
     }
+    // Exact local feature capability; never infer permission from a normal or
+    // from solidity. Callers must still prove profile/clearance separately.
+    std::optional<uint64_t> capabilities(const Ref& ref,const View& v)const{
+        if(!matches(v)||!ref.valid())return {};
+        const auto key=featureKey(ref);
+        const auto it=std::lower_bound(records_.begin(),records_.end(),key,
+            [](const FeatureSegment& a,const auto& k){return featureKey(a.ref)<k;});
+        if(it==records_.end()||featureKey(it->ref)!=key||it->status!=Availability::Valid)return {};
+        return it->capabilities;
+    }
     FeatureQuery query(const View& v,const QueryProfile& p,Vec2 point,size_t maxVisited=4096,size_t maxCandidates=64)const{
         FeatureQuery out;
         if(!p.valid()||p.revision!=v.profile||!point.finite()||!maxVisited||!maxCandidates||maxCandidates>1024)return out;
