@@ -1097,9 +1097,18 @@ struct FPWGv3DynamicWorld {
             // physical acquisition boundary, not the end of the montage.
             // Never enable the grip outside its existing acquisition limit.
             const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z);
+            const double ActualSpeed=std::hypot(Pose.v.x,Pose.v.z);
+            const auto& Limits=Def->Definition.limits[1];
+            // Conservative acceleration budget (one gravity) within the
+            // existing three-body-weight force cap; allow for gravity and
+            // discrete substeps. Acquire only when even the worst-direction
+            // braking distance fits INSIDE the grip-loss radius.
+            constexpr double BrakeCmS2=981.;
+            constexpr double MarginCm=3.;
+            const double StoppingDistance=ActualSpeed*ActualSpeed/(2*BrakeCmS2);
             const bool WarpDone=Prior->clip.position>=Def->Warp.WindowEnd;
             const auto Phase=Prior->ticket.phase==T::Phase::Attached||
-                (WarpDone&&Error<=Def->Definition.limits[1].maxGripErrorCm)?
+                (WarpDone&&Error+StoppingDistance+MarginCm<=Limits.maxGripErrorCm)?
                 T::Phase::Attached:T::Phase::Approach;
             auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
             const T::FHistoricalWarpClock WarpClock{Next,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
@@ -1119,10 +1128,21 @@ struct FPWGv3DynamicWorld {
             // Use one feedback law only: solveDrive already applies grip
             // error correction for Attached; Supported needs that velocity
             // explicitly while acquiring. No change to grip error/force cap.
-            if(WarpDone&&Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
+            if(Step.status==T::ActionStatus::Ready&&Step.drive.status==T::DriveStatus::Ready){
                 auto& Drive=Step.drive.command;
-                Drive.relativeVelocity=Phase==T::Phase::Attached?T::Vec2{}:
-                    (Hang-Center)*Def->Definition.limits[1].gripGainPerS;
+                if(Phase==T::Phase::Attached)Drive.relativeVelocity={};
+                else {
+                    // Preserve authored root direction before the end of the
+                    // warp, but bound its speed by the distance remaining
+                    // to the final physical center. Do not feed a late
+                    // unbrakeable animation impulse into the motor.
+                    if(WarpDone)Drive.relativeVelocity=(Hang-Center)*Limits.gripGainPerS;
+                    const double MaxApproach=FMath::Min(Limits.maxSpeedCmS,
+                        FMath::Sqrt(2*BrakeCmS2*Error));
+                    const double Requested=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+                    if(Requested>MaxApproach&&Requested>0)
+                        Drive.relativeVelocity=Drive.relativeVelocity*(MaxApproach/Requested);
+                }
             }
         }
         if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready){
@@ -1143,9 +1163,9 @@ struct FPWGv3DynamicWorld {
         if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("accepted_frame"));return;}
         In={V.Key,0,0,false,Frame};
         if(!Active||Prior->ticket.phase!=Frame.state.ticket.phase||Next%15==0)
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f warp_end=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f error=%.3f"),
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MOTOR player=%d sequence=%llu tick=%llu phase=%u clip=%.6f warp_end=%.6f x=%.3f z=%.3f vx=%.3f vz=%.3f actual_vx=%.3f actual_vz=%.3f error=%.3f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,unsigned(Frame.state.ticket.phase),
-                Frame.state.clip.position,Def->Warp.WindowEnd,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,
+                Frame.state.clip.position,Def->Warp.WindowEnd,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,Pose.v.x,Pose.v.z,
                 std::hypot(Center.x-Hang.x,Center.z-Hang.z));
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
