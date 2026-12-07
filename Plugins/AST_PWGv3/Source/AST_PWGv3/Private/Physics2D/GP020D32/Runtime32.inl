@@ -863,22 +863,24 @@ struct FPWGv3DynamicWorld {
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
-            const F::Key K{-1,0};auto It=Chunks.find(K);
+            const bool AP=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureAP"));
+            const int Left=AP?210:-290,Right=AP?290:-210;
+            const F::Key K{AP?0:-1,0};auto It=Chunks.find(K);
             if(It==Chunks.end()||!It->second)return false;
             const auto& Old=*It->second;
             std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
             const int Cell=C.cellCmNumerator;
             for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
-                const int Wx=-1280+int(X)*Cell,Wz=int(Z)*Cell;
+                const int Wx=int(K.x)*1280+int(X)*Cell,Wz=int(Z)*Cell;
                 auto M=Old.at(X,Z);
-                if(Wx>=-290&&Wx< -210&&Wz>=30&&Wz<240){
+                if(Wx>=Left&&Wx<Right&&Wz>=30&&Wz<240){
                     if(M!=0)return false;M=7;
                 }
                 Cells[size_t(Z)*C.side+X]=M;
             }
             auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
             if(!Next)return false;It->second=std::move(Next);
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=-290 right=-210 top=240"));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=240 ap=%d"),Left,Right,int32(AP));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
