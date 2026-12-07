@@ -8,6 +8,7 @@
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
 #include "MotionWarpingAdapter.h"
+#include "Physics2D/GP020D32/GP040CatchViewportUE.h"
 #include "Physics2D/GP020D32/Prediction32.h"
 #include "SandboxPanel/PWGv3FixtureCore.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
@@ -105,6 +106,9 @@ FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
 struct FCatchMontageConsumer {
     pwg::traversal::FNativeMontagePresentation Montage;
     uint64 Serial=0,LastFrame=0,LastSequence=0;
+    uint64 LastReceipt=0;
+    int32 LastReceiptPhase=INDEX_NONE;
+    FGP040CatchViewport Capture;
     uint64 LastDiagnosticFrame=0;
     int32 LastDiagnostic=INDEX_NONE;
     TWeakObjectPtr<USkeletalMeshComponent> OrderedMesh;
@@ -116,6 +120,7 @@ struct FCatchMontageConsumer {
     }
     ~FCatchMontageConsumer(){Unorder();}
     void Clear(){
+        Capture.Pump(nullptr,nullptr,false);
         if(bVisible&&!Montage.Release())return;
         if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
         bVisible=false;LastFrame=0;LastSequence=0;
@@ -126,7 +131,7 @@ struct FCatchMontageConsumer {
         namespace T=pwg::traversal;
         if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
         const auto& A=*State;const auto& C=A.clip;
-        if(bVisible&&LastFrame==C.simTick&&LastSequence==C.action)return;
+        if(bVisible&&LastFrame==C.simTick&&LastSequence==C.action){Capture.Pump(&Pawn,&A,true);return;}
         const auto* Def=Catalogue.FindByPredicate([&](const auto& X){
             const auto& Y=X.Definition;return Y.id==A.definition.id&&Y.revision==A.definition.revision&&
                 Y.asset==C.asset&&Y.assetRevision==C.assetRevision&&Y.profile==A.definition.profile;
@@ -170,9 +175,22 @@ struct FCatchMontageConsumer {
         Trace(0);
         const bool New=!bVisible||LastSequence!=C.action;
         bVisible=true;LastFrame=C.simTick;LastSequence=C.action;
-        if(New||C.simTick%30==0)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u"),
-            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,(unsigned long long)C.action,
-            Montage.InstanceId(),C.position,unsigned(A.ticket.phase));
+        // A simulated proxy may skip every multiple of 30. Report actual
+        // phase transitions and bounded elapsed-frame milestones instead.
+        if(New||LastReceiptPhase!=int32(A.ticket.phase)||C.simTick<LastReceipt||C.simTick>=LastReceipt+30){
+            LastReceipt=C.simTick;LastReceiptPhase=int32(A.ticket.phase);
+            const auto* Instance=Anim->GetMontageInstanceForID(Montage.InstanceId());
+            if(!Instance||Instance->Montage!=Asset||Instance->IsPlaying()||
+               !FMath::IsNearlyEqual(double(Instance->GetPosition()),C.position,1.e-5)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_REFUSED pawn=%s tick=%llu reason=instance_observation"),
+                    *GetNameSafe(&Pawn),(unsigned long long)C.simTick);
+                Clear();return;
+            }
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u observed=%.6f weight=%.3f"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,(unsigned long long)C.action,
+                Montage.InstanceId(),C.position,unsigned(A.ticket.phase),Instance->GetPosition(),Instance->GetWeight());
+        }
+        Capture.Pump(&Pawn,&A,true);
     }
 };
 struct FPawn32{
