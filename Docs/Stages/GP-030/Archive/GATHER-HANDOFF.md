@@ -1,0 +1,7 @@
+# GP-030 Gather — handoff to Compact
+Pinned closure: 6aa159b0e6e3a15441d4dc5d75a5357eef518f9e; technical scoped closure, formal acceptance separate. No UE/build, copying, compression, deletion, or change to main/D:/PWG by Gather.
+Read on D:/0 Sirro/Archiwa/PWG - GP-030:
+- GATHER.md SHA256 21fb598970301b99422572cc4f8381f44614a2f9dd9e33c1166d4663faf8fe4b
+- MANIFEST-GATHER.csv (220 rows) SHA256 d44e7e5265234ae3f82aa6e1f082a61b2bc7a3d3a8734a4180ff5aae60a8d356
+- CANDIDATES-CLEANUP.md SHA256 1211514d40badac154d46553a992148b225660914f3277393181d74df4bba6ef
+Compact already prepared partial CP28 core and ZIP; deduplicate using existing manifests. Complete raw evidence and preserve protected originals. Original install-common.py hardcodes D:/PWGT/A2CP28 and requires exact WorkingTrees DLL and PDB plus Stage/Preimage/Candidate/manifest/rollback/recovered proof. Do not lose those inputs; do not execute rollback. Protect active D:/PWG, saves, existing backups, Astra GP030/GP040, licensed dependencies. K8C excluded. 13 WorkingTrees logical 176120039891 B, conditional candidates only; not guaranteed physical reclaimed bytes. No whole PWGT cleanup. Preserve source/identity distinctions, failed trials (CP22, CP23 lock, CP27 NP131) and scoped PASS; CP12 tester 256 raw FAIL vs separate summary, do not mislabel. Future profile 128/10, retain 256/5; Late Join fail-closed, art GP060. Compact must verify hashes, stable destinations and report remaining uncertainty before any separate user-authorized cleanup.
