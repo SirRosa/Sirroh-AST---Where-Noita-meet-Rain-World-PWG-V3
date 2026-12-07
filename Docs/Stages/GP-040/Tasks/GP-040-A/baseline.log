@@ -1,0 +1,49 @@
+GripHarness.cpp
+refresh=1
+PASS setup
+PASS 60 grip steps/captures
+PASS SI impulse <= F/60
+hang z=179.148 vz=-6.13143
+PASS stable static hang
+PASS capture restore replay hash
+PASS atomic remove+grip denial
+PASS release/remove gravity
+refresh=2
+PASS setup
+PASS 60 grip steps/captures
+PASS SI impulse <= F/60
+hang z=179.489 vz=-2.04445
+PASS stable static hang
+PASS capture restore replay hash
+PASS atomic remove+grip denial
+PASS release/remove gravity
+refresh=4
+PASS setup
+PASS 60 grip steps/captures
+PASS SI impulse <= F/60
+hang z=179.659 vz=-0.00131875
+PASS stable static hang
+PASS capture restore replay hash
+PASS atomic remove+grip denial
+PASS release/remove gravity
+PASS dynamic setup
+PASS dynamic grip
+mass=40 px=0 omega=-4.27708 pvz=19.3348 svz=-87.7197
+PASS horizontal momentum conservation
+PASS opposite support torque
+PASS vertical momentum incl gravity
+PASS dynamic setup
+PASS dynamic grip
+mass=160 px=-9.53674e-07 omega=-1.12496 pvz=21.1497 svz=-35.0999
+PASS horizontal momentum conservation
+PASS opposite support torque
+PASS vertical momentum incl gravity
+PASS loss setup
+PASS GripLost tick accepted
+loss cold=0 impulse=1.25 vx=1.5625
+FAIL GripLost no secondary locomotion
+PASS loss setup
+PASS GripLost tick accepted
+loss cold=1 impulse=1.25 vx=1.5625
+FAIL GripLost no secondary locomotion
+FAILURES 2
