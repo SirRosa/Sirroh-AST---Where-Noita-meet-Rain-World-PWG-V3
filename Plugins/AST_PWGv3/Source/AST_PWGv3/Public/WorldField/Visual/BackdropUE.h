@@ -81,7 +81,7 @@ public:
             auto* C=NewObject<UStaticMeshComponent>(&A,NAME_None,RF_Transient);
             if(!C)return Fail();
             Objects.Emplace(C);Components.Add(C);A.AddInstanceComponent(C);
-            C->SetupAttachment(A.GetRootComponent());C->SetMobility(EComponentMobility::Movable);
+            C->SetIsReplicated(false);C->SetupAttachment(A.GetRootComponent());C->SetMobility(EComponentMobility::Movable);
             C->SetStaticMesh(&Plane);C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             C->SetGenerateOverlapEvents(false);C->SetCanEverAffectNavigation(false);C->SetCastShadow(false);
             C->SetVisibility(false);C->SetHiddenInGame(true);
@@ -110,6 +110,22 @@ public:
         for(int32 L=0;L<Layers;++L){
             if(!Components[L].IsValid())return false;
             Position(L,CameraLocation);
+        }
+        return true;
+    }
+    void SetVisible(bool bVisible){
+        check(IsInGameThread());
+        for(const auto& Item:Components)if(auto* C=Item.Get()){
+            C->SetHiddenInGame(!bVisible);C->SetVisibility(bVisible);
+        }
+    }
+    bool NonColliding()const{
+        if(Components.Num()!=Layers)return false;
+        for(const auto& P:Components){
+            auto* C=P.Get();
+            if(!C||!C->IsRegistered()||C->GetIsReplicated()||
+               C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||C->GetGenerateOverlapEvents()||
+               C->CanEverAffectNavigation())return false;
         }
         return true;
     }

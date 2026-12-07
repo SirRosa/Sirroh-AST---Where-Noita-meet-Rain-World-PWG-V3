@@ -21,6 +21,8 @@
 #include "Misc/Guid.h"
 #include "HAL/FileManager.h"
 #include "ViewportReadbackUE.h"
+#include "ShowcaseCaptureUE.h"
+#include "WorldField/Visual/ShowcaseUE.h"
 template<class Runtime>
 class TPWGv3TerrainViewportProbe final {
     using Target=d32::terrain::viewport::Target;
@@ -39,6 +41,9 @@ class TPWGv3TerrainViewportProbe final {
     Plan Projected;
     FDelegateHandle Handle,DrawHandle;
     PWGv3ViewportReadback::FJobPtr AsyncCapture;
+    std::unique_ptr<PWGv3Visual::FShowcaseScene> Showcase;
+    PWGv3Visual::FShowcaseCapture ShowcaseCapture;
+    bool bShowcaseFailed=false;
     double NextAttempt=0;
     bool bCaptured=false;
     void UnbindDraw()noexcept{
@@ -250,16 +255,53 @@ public:
         UE_LOG(LogTemp,Display,TEXT("J2_SCENE_ISOLATED hidden_mesh_actors=%d fixture_blocks=%d ortho_width=2680 postprocess=0"),Hidden,Blocks);
         return true;
     }
-    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
+    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){
+        if(PWGv3Visual::ShowcaseRequested()){
+            Showcase=std::make_unique<PWGv3Visual::FShowcaseScene>();
+            if(!Showcase->StartPreload()){
+                bShowcaseFailed=true;
+                UE_LOG(LogTemp,Error,TEXT("GP031_SHOWCASE_PRESENTATION_FAILED stage=preload"));
+            }
+        }
+    }
     ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
         if(!IsInGameThread())return;
         Joint=&R;
+        // Before CP11's diagnostic readback can observe a frame, remove all
+        // showcase-only decoration/light/camera state and cancel its separate
+        // async evidence. Never contaminate or replace the existing receipt.
+        if(Showcase&&(!R.healthy()||!R.interactive())){
+            ShowcaseCapture.Suspend();Showcase->Suspend();
+        }
         if(PumpAsync())return;
         if(bCaptured){Unbind();Pending.reset();bCaptured=false;NextAttempt=FPlatformTime::Seconds()+.35;}
         if(GameplayPendingTx&&!FScreenshotRequest::IsScreenshotRequested()){Unbind();GameplayPendingTx=0;}
         if(Pending||GameplayPendingTx||!R.healthy()||FPlatformTime::Seconds()<NextAttempt)return;
         if(R.interactive()){
+            if(PWGv3Visual::ShowcaseRequested()){
+                if(Showcase&&!bShowcaseFailed){
+                    pwg::j1::BoundLease B;
+                    if constexpr(requires(const Runtime& X){X.bundle();}){
+                        if(auto Live=R.bundle())B=Live->bound;
+                    }else B=R.committedBound();
+                    APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+                    auto* A=Owner.Get();
+                    if(B&&A&&Context(PC,VC)&&PC->GetPawn()){
+                        auto* Cam=Cast<ACameraActor>(PC->GetViewTarget());
+                        if(Cam){
+                            if(!Showcase->Pump(*A,B,*Cam,*VC,*PC->GetPawn())){
+                                ShowcaseCapture.Suspend();Showcase->Suspend();bShowcaseFailed=true;
+                                UE_LOG(LogTemp,Error,TEXT("GP031_SHOWCASE_PRESENTATION_FAILED stage=pump"));
+                            }else if(Showcase->IsVisible()){
+                                ShowcaseCapture.Pump(*VC,B->id.content.request.fieldEpoch,
+                                    B->id.content.nextTx,A->HasAuthority()?TEXT("host"):TEXT("client"));
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3VisualProof")))return;
             pwg::j1::BoundLease B;

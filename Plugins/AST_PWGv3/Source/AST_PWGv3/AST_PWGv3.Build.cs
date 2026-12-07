@@ -24,7 +24,7 @@ public class AST_PWGv3 : ModuleRules
             throw new BuildException("Explicit Box2D 3.2 selection requires the verified separate Win64 library");
         PrivateDefinitions.Add("PWGV3_WITH_BOX2D=" + (WithBox && !Select32 ? "1" : "0"));
         PrivateDefinitions.Add("PWGV3_WITH_BOX2D32=" + (WithBox && Select32 ? "1" : "0"));
-        if (Select32) { CppStandard = CppStandardVersion.Cpp20; bEnableExceptions = true; PrivateDependencyModuleNames.AddRange(new[] { "NetworkPrediction", "RenderCore", "NetCore", "PhysicsCore", "Chaos" }); }
+        if (Select32) { CppStandard = CppStandardVersion.Cpp20; bEnableExceptions = true; PrivateDependencyModuleNames.AddRange(new[] { "NetworkPrediction", "RenderCore", "NetCore", "PhysicsCore", "Chaos", "Niagara", "MeshDescription", "StaticMeshDescription", "MeshConversion" }); }
         if (WithBox)
         {
             PublicSystemIncludePaths.Add(Path.Combine(BoxRoot, "include"));
