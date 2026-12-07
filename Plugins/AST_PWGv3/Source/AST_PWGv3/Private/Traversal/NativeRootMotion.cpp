@@ -107,7 +107,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
     const auto* Sync=Start.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
     if(!Sync)return R;
     const FTransform Actor(Sync->GetOrientation_WorldSpace().Quaternion(),Sync->GetLocation_WorldSpace());
-    if(!Valid(Actor)||FMath::Abs(Actor.GetLocation().Y-Origin.Y)>.1)return R;
+    if(!Valid(Actor)||FMath::Abs(Actor.GetLocation().Y-Origin.Y)>.1||!Actor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return R;
     TArray<FMotionWarpingWindowData> Windows;
     UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Montage,Windows);
     if(Windows.Num()!=1)return R;
@@ -176,9 +176,15 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             if(!Advance(From,Pre,false)||!Advance(Pre,End,Pre>=W.StartTime&&Pre<W.EndTime)||
                !Advance(End,To,false))return false;
             const auto Delta=Current.GetLocation()-Actor.GetLocation();
-            // PWG planar solver cannot accept lateral translation or pitch/roll.
-            // Report refusal, never project arbitrary 3D motion silently.
-            if(FMath::Abs(Delta.Y)>.1||!Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
+            // The actual Catch clips have a ~0.2 cm sideways attach-bone
+            // offset. Explicitly adapt this tiny mesh-authored lateral drift
+            // to the X/Z solver (never move Y). Bound by the measured attach
+            // lateral offset plus .05 cm numerical allowance, with an absolute
+            // .5 cm per-tick cap. Reject arbitrary lateral targets/tilt.
+            const double LateralBudget=FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
+            if(FMath::Abs(Delta.Y)>LateralBudget||
+               !Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
+            R.DiscardedLateralCm=Delta.Y;
             R.Velocity={Delta.X/Clock.DomainStepSeconds,Delta.Z/Clock.DomainStepSeconds};
             R.ActorRotation=Current.GetRotation();R.HasActorRotation=true;
             return R.Velocity.finite();

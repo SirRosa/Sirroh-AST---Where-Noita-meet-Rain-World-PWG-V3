@@ -233,7 +233,8 @@ bool FGP040AstCatchRootTest::RunTest(const FString&){
         };
         auto Got=Eval(Profile,D,Clock,Bindings);
         AddInfo(FString::Printf(TEXT("Native delta=%s; status=%d; historical=(%.6f,%.6f); native rotation=%s"),*RefDelta.ToString(),int32(Got.Status),Got.Velocity.x/60,Got.Velocity.z/60,*Ref.Rotator().ToString()));
-        const bool Planar=FMath::Abs(RefDelta.Y)<=.1&&Ref.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
+        const double LateralBudget=FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
+        const bool Planar=FMath::Abs(RefDelta.Y)<=LateralBudget&&Ref.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
         if(Planar){
             TestTrue(TEXT("historical actual variant evaluated"),Got.Status==ERootStep::Evaluated&&Got.HasActorRotation);
             TestTrue(TEXT("native X/Z translation parity"),FMath::IsNearlyEqual(Got.Velocity.x/60,RefDelta.X,.01)&&FMath::IsNearlyEqual(Got.Velocity.z/60,RefDelta.Z,.01));
@@ -271,15 +272,17 @@ bool FGP040AstCatchRootTest::RunTest(const FString&){
             const auto EndActor=HistoricalActor.GetRelativeTransform(HistoricalMesh)*(NativeRange*HistoricalMesh);
             const auto Delta=EndActor.GetLocation()-Pos;
             const auto Step=EvaluateNativeAstAirRootStep(Asset,F,T,D,V,Clock,Start,Time,Origin,Profile,Bindings,*Blackboard);
-            const bool PlanarRange=FMath::Abs(Delta.Y)<=.1&&EndActor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
+            const bool PlanarRange=FMath::Abs(Delta.Y)<=LateralBudget&&EndActor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
             if(PlanarRange){
                 TestTrue(TEXT("native window sweep parity"),
                     Step.Status==ERootStep::Evaluated&&Step.HasActorRotation&&
                     FMath::IsNearlyEqual(Step.Velocity.x/60,Delta.X,.01)&&FMath::IsNearlyEqual(Step.Velocity.z/60,Delta.Z,.01)&&
-                    Step.ActorRotation.Equals(EndActor.GetRotation(),1.e-4));
+                    Step.ActorRotation.Equals(EndActor.GetRotation(),1.e-4)&&
+                    FMath::IsNearlyEqual(Step.DiscardedLateralCm,Delta.Y,.01));
                 if(Step.Status==ERootStep::Evaluated)++Accepted;else ++Rejected;
             }else{
                 TestTrue(TEXT("nonplanar reference step refused"),Step.Status==ERootStep::EvaluatorRejected);
+                AddInfo(FString::Printf(TEXT("Catch lateral refusal %s %.6f..%.6f delta=%s tilt=%.8f"),Name,F,T,*Delta.ToString(),FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(EndActor.GetRotation().GetUpVector().Z,-1.,1.)))));
                 ++Rejected;
             }
             // Reference fixture enforces the actual PWG planar constraint.
@@ -288,7 +291,17 @@ bool FGP040AstCatchRootTest::RunTest(const FString&){
             F=T;
         }
         AddInfo(FString::Printf(TEXT("Catch window sweep %s evaluated=%d refused=%d"),Name,Accepted,Rejected));
-        TestTrue(TEXT("window has evaluated intervals"),Accepted>0);
+        TestTrue(TEXT("all actual window intervals fit bounded planar adaptation"),Accepted>0&&Rejected==0);
+        // A forged lateral attach offset is not accepted even with a real
+        // asset and a valid historical clock. Test at the end of the window
+        // where the native modifier would seek that target in one step.
+        auto Wide=Profile;Wide.RootRelativeToAttach.AddToTranslation(FVector(0,20,0));
+        Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        auto Refused=EvaluateNativeAstAirRootStep(Asset,Modifier->EndTime-.01f,Modifier->EndTime,D,V,Clock,Start,Time,Origin,Wide,Bindings,*Blackboard);
+        TestTrue(TEXT("arbitrary lateral root request refused"),Refused.Status==ERootStep::EvaluatorRejected);
+        auto Tilted=FRotator(20,0,0);
+        Sync.SetTransforms_WorldSpace(Pos,Tilted,FVector::ZeroVector,FVector::ZeroVector);
+        TestTrue(TEXT("nonupright historical pawn refused"),Eval(Profile,D,Clock,Bindings).Status==ERootStep::Invalid);
         Pawn->Destroy();
     }
     return true;

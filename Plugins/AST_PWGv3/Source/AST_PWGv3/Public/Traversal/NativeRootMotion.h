@@ -13,6 +13,7 @@ struct FRootStepResult {
     // with the accepted physical frame; never apply from presentation.
     FQuat ActorRotation=FQuat::Identity;
     bool HasActorRotation=false;
+    double DiscardedLateralCm=0; // diagnostics only; never applied to solver/actor
     FName UnsupportedProperty;
     FName WarpTarget;
 };
