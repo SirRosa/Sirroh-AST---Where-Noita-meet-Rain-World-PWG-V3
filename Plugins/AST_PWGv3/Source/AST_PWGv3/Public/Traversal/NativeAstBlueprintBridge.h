@@ -40,6 +40,9 @@ struct FNativeAstBlueprintHooks {
     bool (*Owns)(const APawn&)=nullptr;
     EAstInputRoute (*Route)(APawn&,EPWGv3AstInput)=nullptr;
     bool (*Visual)(const APawn&,FPWGv3AstVisual&)=nullptr;
+    // Partial input migration must not enable unrelated gameplay/IK guards.
+    // Optional, exact per-intent ingress ownership independent of Owns.
+    bool (*InputOwns)(const APawn&,EPWGv3AstInput)=nullptr;
 };
 AST_PWGV3_API bool InstallAstBlueprintHooks(const void* Owner,const FNativeAstBlueprintHooks&);
 AST_PWGV3_API bool RemoveAstBlueprintHooks(const void* Owner);

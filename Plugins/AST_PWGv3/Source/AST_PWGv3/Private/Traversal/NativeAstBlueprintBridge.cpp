@@ -59,7 +59,7 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     using namespace pwg::traversal;
     bParkourSuccess=false;
     APawn* P=ParkourPawn(Parkour);
-    if(!Owned(P))return false;
+    if(!Owned(P)&&!(P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,Intent)))return false;
     // A remote/simulated proxy cannot initiate a second action. Fail closed
     // on invalid input/owner state. No direct RPC or physical mutation here.
     if(!P->IsLocallyControlled()||unsigned(Intent)>unsigned(EPWGv3AstInput::AirParkourCheck)){

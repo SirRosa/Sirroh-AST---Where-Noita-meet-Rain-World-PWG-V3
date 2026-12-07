@@ -6,8 +6,28 @@
 #include "PWGv3PlanarMode.generated.h"
 class UMoverComponent;
 class APawn;
+class AController;
 class FJsonObject;
 namespace d32::terrain::j3 { class ExactReceiptInbox; }
+
+// A raw one-frame AST air-check request, never a target, accepted action,
+// physical command or authority claim. Stored in the existing Mover NP input.
+USTRUCT()
+struct FPWGv3AstInputCmd : public FMoverDataStructBase
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 AirCheck=0;
+    virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
+    virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstInputCmd(*this);}
+    virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
+    virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
+        return AirCheck!=static_cast<const FPWGv3AstInputCmd&>(AuthorityState).AirCheck;
+    }
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=0;}
+    virtual void Merge(const FMoverDataStructBase&)override{} // do not repeat an old edge
+    virtual void Decay(float)override{AirCheck=0;}
+};
+template<> struct TStructOpsTypeTraits<FPWGv3AstInputCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstInputCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
 // Native Mover sync data: carry and clock survive prediction rollback.
 USTRUCT()
@@ -115,6 +135,11 @@ public:
     int32 D32ProbeRecords=0,D32ProbeLastOffset=INDEX_NONE;
     uint32 D32ProbeLastMask=0;
 #endif
+    // Pending local event belongs to this single existing producer. Cleared
+    // on every ProduceInput, possession/epoch mismatch or reset; never read by sim.
+    bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
+    TWeakObjectPtr<AController> AstInputController;
+    int32 AstInputPawnEpoch=INDEX_NONE,AstInputReadyEpoch=INDEX_NONE;
     virtual void ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult) override;
     virtual void OnRegistered(const FName Name,const FMoverSimContext& Context) override;
     virtual void OnUnregistered(const FMoverSimContext& Context) override;
@@ -128,6 +153,9 @@ public:
     virtual void GetGameplayTags(FGameplayTagContainer& Tags) const override;
 };
 namespace PWGv3PhysicsRuntime {
+bool InstallAstInputHooks(const void* Module);
+void RemoveAstInputHooks(const void* Module);
+bool NativeAstInputRequested();
 bool IsRequested();
 bool IsProbeRequested();
 void Observe(APawn* Pawn,UMoverComponent& Mover,FJsonObject& State,double FrameMs);

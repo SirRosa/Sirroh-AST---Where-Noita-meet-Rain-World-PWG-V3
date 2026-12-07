@@ -1,4 +1,5 @@
 #include "Modules/ModuleManager.h"
+#include "Physics2D/PWGv3PlanarMode.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -44,6 +45,7 @@ struct FCombatWarmScan {
 };
 class FPWGv3Module final:public FDefaultModuleImpl {
     FDelegateHandle Boot;
+    bool bAstHooks=false;
     TArray<TStrongObjectPtr<UObject>> Retained;
     void WarmBeforeNetwork(){
         FCoreDelegates::GetOnPostEngineInit().Remove(Boot);Boot.Reset();
@@ -78,6 +80,10 @@ class FPWGv3Module final:public FDefaultModuleImpl {
 public:
     void StartupModule()override{
         const TCHAR* Cmd=FCommandLine::Get();
+        if(FParse::Param(Cmd,TEXT("PWGv3GP040NativeAstInput"))){
+            bAstHooks=PWGv3PhysicsRuntime::InstallAstInputHooks(this);
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_HOOKS installed=%d"),int32(bAstHooks));
+        }
         FString Role;
         if(FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
            FParse::Param(Cmd,TEXT("PWGv3CombatRigSlicedStartup"))&&FParse::Param(Cmd,TEXT("PWGv3CombatPrewarmPilot"))&&
@@ -86,6 +92,7 @@ public:
     }
     void ShutdownModule()override{
         if(Boot.IsValid())FCoreDelegates::GetOnPostEngineInit().Remove(Boot);
+        if(bAstHooks)PWGv3PhysicsRuntime::RemoveAstInputHooks(this);
         Retained.Reset();
     }
 };

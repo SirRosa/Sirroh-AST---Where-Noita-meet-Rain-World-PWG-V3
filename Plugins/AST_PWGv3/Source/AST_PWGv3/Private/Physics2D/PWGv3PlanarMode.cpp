@@ -2,6 +2,8 @@
 #include "Physics2D/PWGv3DynamicPlayground.h"
 #include "Physics2D/PWGv3MoverPhysics2D.h"
 #include "Physics2D/PWGv3Fixture2D.h"
+#include "Traversal/NativeAstBlueprintBridge.h"
+#include "UObject/Stack.h"
 #if PWGV3_WITH_BOX2D
 #include "Physics2D/PWGv3Box2D.h"
 #endif
@@ -99,6 +101,41 @@ UPWGv3PlanarMode* LookupWrapper(const UMoverComponent& Mover,FName Name){
     return FindObjectFast<UPWGv3PlanarMode>(const_cast<UMoverComponent*>(&Mover),Name);
 }
 FName Key(FName Mode){return FName(*FString::Printf(TEXT("PWGv3Physics2D_%s"),*Mode.ToString()));}
+thread_local bool GAstReplay=false;
+UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
+    if(!IsInGameThread()||!PWGv3PhysicsRuntime::NativeAstInputRequested()||
+       !Pawn.IsLocallyControlled())return nullptr;
+    auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    auto* D=M?LookupWrapper(*M,WrapperName):nullptr;
+    return D&&M->InputProducers.Contains(D)&&W&&W->NativeAstInputAdmitted(Pawn)?D:nullptr;
+}
+bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
+    return Intent==EPWGv3AstInput::AirParkourCheck&&AstProducer(Pawn)!=nullptr;
+}
+pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
+    using R=pwg::traversal::EAstInputRoute;
+    if(Intent!=EPWGv3AstInput::AirParkourCheck)return R::Legacy;
+    auto* D=AstProducer(Pawn);
+    if(!D)return R::Legacy;
+    // Never latch from a replay of an original mode.
+    if(GAstReplay)return R::Suppressed;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    const auto* GS=GameState(*Pawn.FindComponentByClass<UMoverComponent>());
+    if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return R::Suppressed;
+    D->bAstAirCheck=true;D->AstInputController=Pawn.GetController();
+    D->AstInputPawnEpoch=PS->PawnEpoch;D->AstInputReadyEpoch=GS->ReadyEpoch;
+    if(!D->bAstRouteReported){
+        D->bAstRouteReported=true;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_INPUT pawn=%s role=%d intent=air stack=%s"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+    }
+    return R::Consumed;
+}
+void RegisterAstProducer(APawn& Pawn,UMoverComponent& Mover){
+    if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&Pawn.IsLocallyControlled())
+        if(auto* D=LookupWrapper(Mover,WrapperName))Mover.InputProducers.AddUnique(D);
+}
 #if PWGV3_WITH_BOX2D32
 // Witness only. Call the actual active modifier's read-only CanExpand and
 // enumerate the same native query's blockers. Never substitute its decision.
@@ -497,10 +534,53 @@ void UPWGv3PlanarMode::Activate_External(const FMoverEventContext& Context){if(O
 void UPWGv3PlanarMode::Deactivate_External(const FMoverEventContext& Context){if(Original)Original->Deactivate_External(Context);}
 bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return Original&&Original->HasGameplayTag(Tag,bExact);}
 void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
+bool FPWGv3AstInputCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&AirCheck>1){bOutSuccess=false;return false;}
+    if(Ar.IsLoading())AirCheck=0;
+    Ar.SerializeBits(&AirCheck,1);
+    bOutSuccess=!Ar.IsError()&&AirCheck<=1;return bOutSuccess;
+}
+bool PWGv3PhysicsRuntime::NativeAstInputRequested(){
+    return Dynamic()&&APWGv3DynamicPlayground::TraversalNPRequested()&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"));
+}
+bool PWGv3PhysicsRuntime::InstallAstInputHooks(const void* Module){
+    // Leave general ownership and visual guards inactive until their native
+    // semantics are implemented. The BPC input hook is explicitly scoped.
+    return pwg::traversal::InstallAstBlueprintHooks(Module,{
+        [](const APawn&){return false;},&AstRoute,
+        [](const APawn&,FPWGv3AstVisual&){return false;},&AstPartialOwns});
+}
+void PWGv3PhysicsRuntime::RemoveAstInputHooks(const void* Module){
+    pwg::traversal::RemoveAstBlueprintHooks(Module);
+}
 void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputCmdContext& InputCmdResult){
-    // This producer never changes the AST input command. NP's local input
-    // service invokes it BEFORE advancing PendingFrame and selecting InputFrameData.
-    (void)SimTimeMs;(void)InputCmdResult;
+    (void)SimTimeMs;
+    if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
+        auto* M=GetMoverComponent();
+        auto* Pn=M?Cast<APawn>(M->GetOwner()):nullptr;
+        if(Pn&&Pn->IsLocallyControlled()&&LookupWrapper(*M,WrapperName)==this){
+            auto& Cmd=InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstInputCmd>();
+            Cmd.AirCheck=0;
+            const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
+            const auto* GS=GameState(*M);
+            if(bAstAirCheck&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
+               PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
+               AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){
+                Cmd.AirCheck=1;
+                if(!bAstProduceReported){
+                    bAstProduceReported=true;
+                    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_INPUT pawn=%s role=%d air=1 engine=%llu"),
+                        *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                }
+            }
+        }
+        // No carry of events across input frames or possession boundaries.
+        bAstAirCheck=false;AstInputController.Reset();AstInputPawnEpoch=AstInputReadyEpoch=INDEX_NONE;
+    }
+    // Preserve the existing native pre-input bootstrap below.
 #if PWGV3_WITH_BOX2D32
     if(!WantsD32PreInputBootstrap()||!bD32PreInputArmed||bD32PreInputAttempted||
        bD32NativeTickSeen||!D32NativeInitialState.IsSet())return;
@@ -568,6 +648,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
 #endif
 }
 void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Context,const FMoverTickStartData& Start,const FMoverTimeStep& Time,FProposedMove& Out)const{
+    TGuardValue<bool> AstReplay(GAstReplay,GAstReplay||bool(Time.bIsResimulating));
     if(!Original)return;
 #if PWGV3_WITH_BOX2D32
     if(auto* M=GetMoverComponent();M&&Dynamic()){
@@ -595,6 +676,7 @@ void UPWGv3PlanarMode::GenerateMove_Implementation(const FMoverSimContext& Conte
     Original->GenerateMove(Context,Start,Time,Out);
 }
 void UPWGv3PlanarMode::SimulationTick_Implementation(const FSimulationTickParams& Params,FMoverTickEndData& Out){
+    TGuardValue<bool> AstReplay(GAstReplay,GAstReplay||bool(Params.TimeStep.bIsResimulating));
     auto* M=GetMoverComponent();
     if(!M||!Original||!OptIn()){Deny(TEXT("adapter_context"));return;}
 #if PWGV3_WITH_BOX2D32
@@ -937,7 +1019,7 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     if(!OptIn())return true;
     if(!SelectBackend())return false;
     if(!Pawn||!IsInGameThread()||Mover.GetOwner()!=Pawn||Mover.IsBackendAsync())return false;
-    if(IsInstalled(Mover))return true;
+    if(IsInstalled(Mover)){RegisterAstProducer(*Pawn,Mover);return true;}
     // UE 5.8.1 exposes RegisterMovementMode on UMoverSimulation but not a
     // getter. Read the reflected owned Simulation pointer (exact type checked).
     // We never alter class metadata, engine binaries, Blueprint assets or
@@ -1003,6 +1085,7 @@ bool PWGv3PhysicsRuntime::Install(APawn* Pawn,UMoverComponent& Mover){
     D32ResetProbe(TEXT("install"),Mover,nullptr,INDEX_NONE,false);
     D32Bootstrap(TEXT("install"),Mover,nullptr,INDEX_NONE);
 #endif
+    RegisterAstProducer(*Pawn,Mover);
     return IsInstalled(Mover);
 }
 

@@ -1013,6 +1013,12 @@ struct FPWGv3DynamicWorld {
         if(!Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Direction)||
            FMath::Abs(Direction)<.01||Ground.support.id||Params.TimeStep.bIsResimulating||
            (V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
+        if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
+            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+            if(!Cmd||Cmd->AirCheck!=1)return;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AUTH_INPUT player=%d generation=%d native=%d tick=%llu air=1 local=%d"),
+                V.PlayerId,V.PawnEpoch,Params.TimeStep.ServerFrame,(unsigned long long)Tick,int32(V.bLocal));
+        }
         V.CatchLastRequest=Tick;
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
         const auto Actual=Solver->pose(V.Key);

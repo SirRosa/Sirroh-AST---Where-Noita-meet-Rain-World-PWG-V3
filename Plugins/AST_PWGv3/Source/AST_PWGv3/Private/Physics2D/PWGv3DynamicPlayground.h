@@ -105,6 +105,7 @@ public:
     static bool J3AttachedRequested();
     static bool TraversalNPRequested();
     bool J1Interactive() const;
+    bool NativeAstInputAdmitted(const APawn& Pawn)const;
     bool J3ResetBlocked() const{return J3ResetPhase!=EJ3ResetPhase::Idle;}
     bool ObserveJ3ResetHeldAP(UMoverComponent& M,const FSimulationTickParams& Params);
     void PublishJ3ResetHeldAuthority(UMoverComponent& M,const FSimulationTickParams& Params,FMoverTickEndData& Out,

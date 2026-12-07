@@ -371,6 +371,24 @@ bool APWGv3DynamicPlayground::J1Interactive()const{
     return false;
 #endif
 }
+bool APWGv3DynamicPlayground::NativeAstInputAdmitted(const APawn& Pawn)const{
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||!TraversalNPRequested()||!Pawn.IsLocallyControlled()||
+       Pawn.GetWorld()!=GetWorld()||!J1Interactive())return false;
+    const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
+    if(!PS||PS->GetPawn()!=&Pawn||PS->PawnEpoch<=0)return false;
+    if(HasAuthority()){
+        if(!Physics||Physics->Pawns.Num()!=2||Physics->Objects.Num()!=0)return false;
+        const auto* V=Physics->Pawns.FindByPredicate([&](const auto& X){return X.Pawn.Get()==&Pawn;});
+        return V&&V->bLocal&&V->CatchCatalogue.Num()==4&&Physics->J3NativeMatches(*V);
+    }
+    if(!J3Client||J3Client->TraversalProtocol!=9||J3Client->LocalPawn.Get()!=&Pawn)return false;
+    for(const auto& Entry:J3Client->TraversalCatalogue)
+        if(Entry.Player==uint64(PS->GetPlayerId())&&Entry.Generation==uint64(PS->PawnEpoch))
+            return Entry.Attempted&&Entry.Entries.Num()==4;
+#endif
+    return false;
+}
 bool APWGv3DynamicPlayground::RequestJ1Removal(AController* Controller){
 #if PWGV3_WITH_BOX2D32
     return J1Requested()&&HasAuthority()&&GetNetMode()==NM_Standalone&&IsInGameThread()&&bActive&&Physics&&Physics->RequestJointRemoval(Controller);
