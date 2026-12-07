@@ -33,13 +33,13 @@ struct Event{
     bool operator<(const Event& x)const{return std::tie(frame,a,b)<std::tie(x.frame,x.a,x.b);}
 };
 struct NativeTraversalDrive { pwg::traversal::DriveCommand command; Key support{}; XZ localAnchor{}; };
-struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;};
+struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;};
 struct Command{
     enum Type{Drive,Remove,StaticBox,Jump,DynamicCircle,ResizePawnCapsule,Traversal} type=Drive;Key key{};
     float value=0;XZ p{},half{};bool active=true;XZ velocity{};float mass=0,gravity=1;NativeTraversalDrive traversal{};
 };
 struct ContactView{Key support{};XZ point{},pointVelocity{};float nz=0,normalImpulse=0;float nx=0;};
-struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};};
+struct DriveSample{float impulse=0,budget=0,supportLoad=0,relativeBefore=0,relativeAfter=0;Key support{},pawn{};bool gripLost=false;}; // impulse: N*s (signed for traction), budget: N
 struct PairContact{float minSepCm=0,impulse=0;int points=0;};
 struct PairSample{Key a{},b{};PairContact contact{};float peakSpeedB=0;};
 struct Pose{XZ p{},v{};float angle=0,omega=0;};
@@ -251,6 +251,8 @@ class World{
         namespace T=pwg::traversal;
         const auto& n=*i.traversal;auto d=n.command;
         DriveSample sample{};sample.pawn=i.pawn;sample.support=n.support;
+        // GripLost owns the remainder of this tick: no reacquire, traction or jump.
+        if(i.traversalGripLost){sample.gripLost=true;return sample;}
         const auto pawn=nativeBody(i.pawn);
         const float mass=b2Body_GetMass(pawn);
         T::DriveBodyState state;
@@ -283,7 +285,7 @@ class World{
             }
         }
         const auto result=T::solveDrive(d,state);
-        if(result.status==T::DriveStatus::GripLost){i.traversal.reset();return sample;}
+        if(result.status==T::DriveStatus::GripLost){i.traversalGripLost=true;sample.gripLost=true;return sample;}
         if(result.status!=T::DriveStatus::Ready){poisoned=true;throw std::runtime_error("invalid traversal drive state");}
         const b2Vec2 impulse{float(result.impulse.x*.01),float(result.impulse.z*.01)};
         b2Body_ApplyLinearImpulseToCenter(pawn,impulse,true);
@@ -429,6 +431,8 @@ public:
         for(const auto& i:intents)if(i.pawn==k){held=i.jumpHeld;applied=i.jumpThisFrame;return true;}
         held=false;applied=false;return false;
     }
+    // Historical read-only outcome of the last completed native world tick.
+    bool traversalGripLost(Key k)const{const auto* i=intentForConst(k);return i&&i->traversalGripLost;}
     // One world frame; inputs are absolute commands, one per frame; validate the entire batch before mutation.
     // Structural commands strictly increasing app IDs, no resurrection of retired ID in a timeline.
     bool step(uint64_t next,const std::vector<Command>& commands,std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool cold=false){
@@ -449,7 +453,7 @@ public:
         }
         for(const auto& c:commands)if(c.type==Command::Traversal&&c.traversal.support.id&&
             std::find(removed.begin(),removed.end(),c.traversal.support)!=removed.end())return false;
-        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();}
+        for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();i.traversalGripLost=false;}
         for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)intentFor(c.key)->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
         if(!cold)for(auto& i:intents){if(!i.traversal)jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
