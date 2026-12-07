@@ -4,8 +4,43 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "WorldField/Persistence/F5AsyncCommitGate.h"
+#include <charconv>
 
 namespace pwg::field::a2::f5 {
+// Explicit local test-process receipt and archived clock coordinates.
+// Never populated from RPC or a client-supplied path. The historical clock
+// is used only while live native admission remains closed.
+struct FColdReplaySpec {
+    uint64_t first=0,budget=0;
+    Receipt head{};
+    static std::optional<FColdReplaySpec> Parse(const FString& text){
+        TArray<FString> parts;text.ParseIntoArray(parts,TEXT(","),false);
+        if(parts.Num()!=7)return {};
+        auto number=[](const FString& v,uint64_t& n){
+            const std::string s(TCHAR_TO_UTF8(*v));
+            auto result=std::from_chars(s.data(),s.data()+s.size(),n);
+            return result.ec==std::errc{}&&result.ptr==s.data()+s.size();
+        };
+        auto digest=[](const FString& v,Digest& d){
+            const std::string s(TCHAR_TO_UTF8(*v));
+            if(s.size()!=64)return false;
+            for(size_t i=0;i<32;++i){
+                unsigned n=0;auto p=s.data()+2*i;auto result=std::from_chars(p,p+2,n,16);
+                if(result.ec!=std::errc{}||result.ptr!=p+2||n>255)return false;
+                d[i]=uint8_t(n);
+            }
+            return true;
+        };
+        FColdReplaySpec v;
+        if(!number(parts[0],v.first)||!number(parts[1],v.budget)||!number(parts[2],v.head.tx)||
+           !digest(parts[3],v.head.record)||!digest(parts[4],v.head.root)||
+           !number(parts[5],v.head.ledger[0])||!number(parts[6],v.head.ledger[1])||
+           v.first>=uint64_t(INT32_MAX)||!v.budget||v.budget>uint64_t(INT32_MAX)-v.first||
+           v.head.tx!=2)return {};
+        return v;
+    }
+};
+
 // Test-only isolated native adapter, not an RPC endpoint. The actual
 // authoritative GameMode and its existing CommitPermit must call this.
 // No save path is accepted from a player, packet, or client command.
@@ -81,6 +116,21 @@ public:
     // Fresh startup only, called before any domain frame is consumed.
     Status StartNew(const J::Root& anchor){
         return Host()?Gate.startNew(P::Access::ServerInternal,anchor):Status::Denied;
+    }
+    // Clean copied native journal only. Real crash/repair remains covered
+    // by the independent portable recovery tests; no recovery of real saves.
+    std::optional<Recovery> BeginColdReplay(const J::Root& anchor,const FColdReplaySpec& spec){
+        if(!Host())return {};
+        const auto access=P::Access::ServerInternal;
+        auto v=Gate.inspect(access,&spec.head);
+        if(v.status!=Status::Ok||!v.root||v.tail||v.needsManifest||!v.highestRequest||
+           Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger}!=spec.head||
+           v.root->tick()>spec.budget)return {};
+        if(Gate.beginReplay(access,anchor,&spec.head)!=Status::Ok||!Gate.replaying())return {};
+        auto initial=Gate.nextReplay();
+        if(!initial||!initial->bound||initial->bound->id.nativeOutputFrame!=int64_t(spec.first)||
+           initial->bound->id.activationTick!=1)return {};
+        return v;
     }
     bool deferred()const noexcept override{return true;}
     uint64_t leadTicks()const noexcept override{return Gate.leadTicks();}

@@ -1402,6 +1402,7 @@ bool APWGv3DynamicPlayground::Activate(){
         if(bJ1){
             if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS)){Physics.Reset();return false;}}
             if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint()){Physics.Reset();return false;}
+            if(Physics->F5Cold&&Physics->Clock)return Physics->PumpColdReplay(*GS);
             if(Physics->F5&&Physics->Clock){
                 // The exact initial permit has been scheduled on the one
                 // worker. Only the reserved actual NP callback may release.
@@ -1411,6 +1412,12 @@ bool APWGv3DynamicPlayground::Activate(){
             }
             if(!Physics->Joint->initialReady())return true; // accepted asynchronous activation, no NP domain step yet
         }else Physics=MakeShared<FPWGv3DynamicWorld>();
+        if(Physics->F5Cold){
+            if(!Physics->Init(*this,*GS,int32(Physics->F5Cold->first))){Physics.Reset();return false;}
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_ORIGIN archived_first=%llu actual_next=%d gameplay=0"),
+                (unsigned long long)Physics->F5Cold->first,First);
+            return true;
+        }
         if(Physics->F5){
             const auto Future=d32::terrain::f5start::reserve(First);
             if(!Future||!Physics->Init(*this,*GS,*Future)){Physics.Reset();return false;}
@@ -1689,7 +1696,7 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         if(J3ResetBlocked())return;
     }
 #if PWGV3_WITH_BOX2D32
-    if(!HasAuthority()||!Physics)return;
+    if(!HasAuthority()||!Physics||Physics->F5Cold)return;
     const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     const double Start=FPlatformTime::Seconds();bool Ok=false;
     bool F5Release=false;

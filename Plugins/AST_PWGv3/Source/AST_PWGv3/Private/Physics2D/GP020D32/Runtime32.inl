@@ -131,6 +131,10 @@ struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
     std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
     uint64_t F5AckTx=0;
+    std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
+    uint64_t F5ColdHeadTick=0,F5ColdHighWater=0;
+    double F5ColdDeadline=0.;
+    bool bF5ColdComplete=false;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
@@ -659,6 +663,8 @@ struct FPWGv3DynamicWorld {
         // automatically admitted: actual NP frame/initial-pair composition
         // has a different lifetime than the terrain-only replay harness.
         const bool F5Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="));
+        const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
+        if(ColdRequested&&!F5Requested)return false;
         if(F5Requested){
             FString Root;
             auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
@@ -671,14 +677,30 @@ struct FPWGv3DynamicWorld {
             F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active};
             F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
                 uint64_t(d32::terrain::f5start::Lead));
-            if(!F5||F5->StartNew(Initial)!=Q::Status::Ok){
-                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=scope_or_nonempty"));
-                return false;
+            if(!F5)return false;
+            if(ColdRequested){
+                FString Value,Role;
+                if(!Showcase||!FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("host")||
+                   !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value))return false;
+                F5Cold=Q::FColdReplaySpec::Parse(Value);
+                if(!F5Cold)return false;
+                const auto Recovered=F5->BeginColdReplay(Initial,*F5Cold);
+                if(!Recovered)return false;
+                F5ColdHeadTick=Recovered->root->tick();F5ColdHighWater=Recovered->highestRequest;
+                F5ColdDeadline=FPlatformTime::Seconds()+120.;
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_OPEN role=host side=%u head=%llu tick=%llu first=%llu budget=%llu"),
+                    unsigned(C.side),(unsigned long long)F5Cold->head.tx,(unsigned long long)F5ColdHeadTick,
+                    (unsigned long long)F5Cold->first,(unsigned long long)F5Cold->budget);
+            }else{
+                if(F5->StartNew(Initial)!=Q::Status::Ok){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=scope_or_nonempty"));
+                    return false;
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_OPEN role=host side=%u fresh=1 async=1 lead_ticks=%d"),unsigned(C.side),d32::terrain::f5start::Lead);
             }
-            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_OPEN role=host side=%u fresh=1 async=1 lead_ticks=%d"),unsigned(C.side),d32::terrain::f5start::Lead);
         }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get());
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
         return Joint->begin(Epoch,Epoch,{{0,0},1,2});
@@ -710,6 +732,45 @@ struct FPWGv3DynamicWorld {
             }
         }
         return Joint->healthy();
+    }
+    // A cold terrain-only replay uses the one actual world/renderer and
+    // archived logical frame numbers. It never feeds NP or releases gameplay.
+    bool PumpColdReplay(const APWGv3SandboxGameState& GS){
+        if(!F5Cold||!F5||!Joint||!Clock||!Solver||!Clock->healthy()||!Joint->healthy()||
+           GS.bPersistenceEnabled||!GS.bFixtureReady||GS.ReadyEpoch<0||uint64_t(GS.ReadyEpoch)+1!=Epoch||
+           !J3KnownPlayers(GS)||Pawns.Num()!=2||J3Peer||F5AckTx)return false;
+        for(const auto& P:Pawns)if(!J3NativeMatches(P))return false;
+        if(bF5ColdComplete)return true;
+        if(FPlatformTime::Seconds()>=F5ColdDeadline)return false;
+        const double SliceEnd=FPlatformTime::Seconds()+.004;
+        for(int32 I=0;I<128&&F5->replaying()&&FPlatformTime::Seconds()<SliceEnd;++I){
+            if(Joint->bundle()||Joint->interactive()||Joint->authorityWorld()||
+               Clock->tick()>F5ColdHeadTick)return false;
+            if(!Joint->initialStepReady())break;
+            std::vector<d32::Event> Events;
+            const auto Result=Joint->step(Clock->nextNative(),Events);
+            if(!Result.stepped||!Joint->healthy())return false;
+            if(Result.committed){
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMMIT tick=%llu archived_native=%lld"),
+                    (unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1);
+                break; // pump actual renderer/worker on a subsequent actor tick
+            }
+        }
+        if(F5->replaying()||F5->publicationPending()||!Joint->interactive())return true;
+        const auto B=Joint->bundle();
+        const auto R=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!B||!R||*R!=F5Cold->head||Clock->tick()!=F5ColdHeadTick||
+           F5->Metrics().flushes||F5->Metrics().renames||B->features.empty()||
+           !std::all_of(B->features.begin(),B->features.end(),[&](const auto& F){
+               auto K=Joint->support(F.feature,B);return K&&*K==F.key&&Solver->bindingValid(*K);}))return false;
+        const auto High=Joint->claimRecoveredRemovalHighWater();
+        if(!High||*High!=F5ColdHighWater||Joint->claimRecoveredRemovalHighWater())return false;
+        const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
+        UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMPLETE tx=%llu tick=%llu archived_native=%lld high=%llu record=%s root=%s ledger7=%llu ledger42=%llu runs=%llu writes=0 gameplay=0"),
+            (unsigned long long)R->tx,(unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1,
+            (unsigned long long)*High,*Hex(R->record),*Hex(R->root),(unsigned long long)R->ledger[0],
+            (unsigned long long)R->ledger[1],(unsigned long long)B->features.size());
+        bF5ColdComplete=true;return true;
     }
     bool J3NativeMatches(const FPawn32& V)const{
         auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
