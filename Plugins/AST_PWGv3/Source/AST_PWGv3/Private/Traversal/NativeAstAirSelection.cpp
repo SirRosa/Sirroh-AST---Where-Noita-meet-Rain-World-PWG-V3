@@ -8,6 +8,7 @@
 #include "Math/RotationMatrix.h"
 #include "PoseSearch/PoseSearchLibrary.h"
 #include "UObject/StructOnScope.h"
+#include "UObject/EnumProperty.h"
 #include "UObject/UnrealType.h"
 
 namespace pwg::traversal {

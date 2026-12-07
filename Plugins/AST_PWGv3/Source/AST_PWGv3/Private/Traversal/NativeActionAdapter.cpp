@@ -68,4 +68,32 @@ EActionPresentation FNativeActionPresentation::Publish(UAnimInstance* Anim,UAnim
     LastIK.Targets=D.anchors;LastIK.Mask=D.resolved;LastIK.Weight=Weight;
     return EActionPresentation::Published;
 }
+EActionPresentation FNativeActionPresentation::PublishRestored(UAnimInstance* Anim,UAnimMontage* Asset,
+    UMotionWarpingComponent* Warping,uint64 Serial,const ActionState& State,const View& V,
+    const Provider& Provider,SampleKind Kind,float Weight,const FVector& Origin,TConstArrayView<FWarpBinding> Bindings){
+    if(!IsInGameThread())return EActionPresentation::Invalid;
+    if(!Serial||Serial<=LastSerial)return EActionPresentation::Stale;
+    ActionStep Step;
+    Step.next=State;
+    const auto& T=State.ticket;
+    // The restored admission tick originally resolved every required role.
+    // Later ticks resolve only this phase. Reproduce that exact policy.
+    if(T.active&&!State.suspended&&T.plan.valid()&&T.plan.scope==V.scope&&
+       V.coherent&&V.receipt&&T.lastTick==V.tick&&V.tick>=T.plan.startTick&&
+       V.tick<T.plan.expiresTick&&unsigned(T.phase)<PhaseCount&&
+       T.held==T.plan.grips[unsigned(T.phase)]&&visible(State.clip.phase)&&
+       matchingClip(State.definition,T.plan,State.clip,V)){
+        uint8 Mask=T.plan.required[unsigned(T.phase)];
+        if(V.tick==T.plan.startTick)for(auto M:T.plan.required)Mask|=M;
+        Step.decision.next=T;
+        Step.decision.reason=evaluate(T.plan,T.phase,Mask,V,Provider,Step.decision.anchors);
+        if(Step.decision.reason==Reason::None){
+            Step.decision.outcome=Outcome::Proceed;Step.decision.resolved=Mask;
+            Step.status=ActionStatus::Ready;Step.recover=false;
+        }
+    }
+    // Invalid/missing history, inactive or released state clears visual
+    // ownership; no stale target reuse and no mutation of physics.
+    return Publish(Anim,Asset,Warping,Serial,Step,V,Kind,Weight,Origin,Bindings);
+}
 }
