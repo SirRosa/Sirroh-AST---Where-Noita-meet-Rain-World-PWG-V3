@@ -6,6 +6,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "UObject/UnrealType.h"
 #include "UObject/EnumProperty.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "UObject/Stack.h"
 
 namespace pwg::traversal {
 namespace {
@@ -59,7 +62,18 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
     using namespace pwg::traversal;
     bParkourSuccess=false;
     APawn* P=ParkourPawn(Parkour);
-    if(!Owned(P)&&!(P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,Intent)))return false;
+    const bool bOwned=Owned(P)||(P&&OwnerToken&&Hooks.InputOwns&&Hooks.InputOwns(*P,Intent));
+    if(IsInGameThread()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstInput"))){
+        // Bounded witness BEFORE the ownership branch. No gameplay change.
+        static uint32 Seen=0;
+        if(Seen<24){
+            ++Seen;
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_BPC_ENTRY intent=%u pawn=%s class=%s role=%d local=%d owned=%d stack=%s"),
+                unsigned(Intent),*GetNameSafe(P),Parkour?*Parkour->GetClass()->GetPathName():TEXT("null"),
+                P?int32(P->GetLocalRole()):-1,P?int32(P->IsLocallyControlled()):0,int32(bOwned),*FFrame::GetScriptCallstack());
+        }
+    }
+    if(!bOwned)return false;
     // A remote/simulated proxy cannot initiate a second action. Fail closed
     // on invalid input/owner state. No direct RPC or physical mutation here.
     if(!P->IsLocallyControlled()||unsigned(Intent)>unsigned(EPWGv3AstInput::AirParkourCheck)){

@@ -108,7 +108,16 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
     auto* M=Pawn.FindComponentByClass<UMoverComponent>();
     auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     auto* D=M?LookupWrapper(*M,WrapperName):nullptr;
-    return D&&M->InputProducers.Contains(D)&&W&&W->NativeAstInputAdmitted(Pawn)?D:nullptr;
+    const bool Registered=D&&M->InputProducers.Contains(D);
+    const bool Admitted=W&&W->NativeAstInputAdmitted(Pawn);
+    static uint32 Seen=0;
+    if(Seen<24){
+        ++Seen;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_OWNER_GATE pawn=%s role=%d mover=%d wrapper=%d registered=%d world=%d admitted=%d replay=%d"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),int32(M!=nullptr),int32(D!=nullptr),int32(Registered),
+            int32(W!=nullptr),int32(Admitted),int32(GAstReplay));
+    }
+    return Registered&&Admitted?D:nullptr;
 }
 bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
     return Intent==EPWGv3AstInput::AirParkourCheck&&AstProducer(Pawn)!=nullptr;
@@ -134,7 +143,12 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
 }
 void RegisterAstProducer(APawn& Pawn,UMoverComponent& Mover){
     if(PWGv3PhysicsRuntime::NativeAstInputRequested()&&Pawn.IsLocallyControlled())
-        if(auto* D=LookupWrapper(Mover,WrapperName))Mover.InputProducers.AddUnique(D);
+        if(auto* D=LookupWrapper(Mover,WrapperName)){
+            const bool Existing=Mover.InputProducers.Contains(D);
+            Mover.InputProducers.AddUnique(D);
+            if(!Existing)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_REGISTER_PRODUCER pawn=%s role=%d count=%d"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),Mover.InputProducers.Num());
+        }
 }
 #if PWGV3_WITH_BOX2D32
 // Witness only. Call the actual active modifier's read-only CanExpand and
@@ -564,6 +578,12 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
         if(Pn&&Pn->IsLocallyControlled()&&LookupWrapper(*M,WrapperName)==this){
             auto& Cmd=InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstInputCmd>();
             Cmd.AirCheck=0;
+            static uint32 Seen=0;
+            if(Seen<4){
+                ++Seen;
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_PRODUCE_TICK pawn=%s role=%d latch=%d registered=%d"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),int32(bAstAirCheck),int32(M->InputProducers.Contains(this)));
+            }
             const auto* PS=Pn->GetPlayerState<APWGv3SandboxPlayerState>();
             const auto* GS=GameState(*M);
             if(bAstAirCheck&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
