@@ -1,3 +1,7 @@
+# GP-031-A — exclusive UE/BUILD owner / CP17 BUILD_PASS / MP256 active
+User grant 05:24 CET remains in force. Exact CP17 369d84359bb105de2ef81f3d27dce56dfd6df2fc, 140/140 verified module+descriptor tree, 55 staged/31 existing/24 absent, 7 assets. Actual UBT PID38708 exit0 21/21, 227.31s Box2D3.2.0, manifest5b0acf7281266526d8df5b3e3952e6079059d454be98c6f95e38c5276fe24f62, DLLd4a23ac651e3eb16c26adfac6bc46f8fa17bbf29a73cd423cc8ad5b63d144bf4. Restore 05:31:50.685305 CET, 14/14 full rollback trees, 13 protected, both saves unchanged, PROC0. Runtime wrapper orchestrator38208, child36004 admitted 05:31:54.699 CET, host22564. D:/PWGT/A17R01/MP256-transaction/controller.stdout.log and transaction.json. No other Tester/UE/BUILD may start; A owns current trial and all future trials until revocation. No production deployment. Await actual CP17 proof before F5 on same retained DLL.
+---
+
 # GP-031-A — exclusive UE/BUILD owner until user revokes
 Direct user authorization 2026-12-07 05:24 CET: A owns all compilation and runtime tests autonomously until stage completion or revocation; Tester05 must not start queued trials. CP16 terminal slot released, fresh process census PID5956 exit0 no UE/BUILD processes, free D:140565315584B. A takes over pending CP17 exact source369d84359bb105de2ef81f3d27dce56dfd6df2fc (CP18/19 docs-only), default V256 first, then128 and F5 on same retained build if qualified. Reversible staging and protected saves, one trial per run, preserve result. Reservation retained by A across turns. No parallel Tester or other UE/BUILD.
 ---
