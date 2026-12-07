@@ -931,7 +931,7 @@ struct FPWGv3DynamicWorld {
             // Canonical static ledge with air at authored foot probe.
             // Test-only geometry, never force a chooser style.
             const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
-            const int Bottom=Free?180:30;
+            const int FixtureBottom=Free?180:30;
             const F::Key K{AP?0:-1,0};auto It=Chunks.find(K);
             if(It==Chunks.end()||!It->second)return false;
             const auto& Old=*It->second;
@@ -940,14 +940,14 @@ struct FPWGv3DynamicWorld {
             for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
                 const int Wx=int(K.x)*1280+int(X)*Cell,Wz=int(Z)*Cell;
                 auto M=Old.at(X,Z);
-                if(Wx>=Left&&Wx<Right&&Wz>=Bottom&&Wz<240){
+                if(Wx>=Left&&Wx<Right&&Wz>=FixtureBottom&&Wz<240){
                     if(M!=0)return false;M=7;
                 }
                 Cells[size_t(Z)*C.side+X]=M;
             }
             auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
             if(!Next)return false;It->second=std::move(Next);
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=240 ap=%d bottom=%d free=%d"),Left,Right,int32(AP),Bottom,int32(Free));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=240 ap=%d bottom=%d free=%d"),Left,Right,int32(AP),FixtureBottom,int32(Free));
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
         auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
