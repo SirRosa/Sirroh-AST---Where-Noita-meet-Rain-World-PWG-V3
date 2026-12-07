@@ -1,0 +1,149 @@
+{
+  "status": "CP08_NP9_NEUTRAL_MP_PASS_SCOPED",
+  "reason": null,
+  "run": "20261207-GP040-CP08-NP9-R01",
+  "commit": "ac150342aa6c5cca431f668d6a3e6d04c0ead6a8",
+  "build": {
+    "exit": 0,
+    "commit": "ac150342aa6c5cca431f668d6a3e6d04c0ead6a8",
+    "dllSHA256": "329e31e7ed6529c10a4411fe1f7ef216c949d0e6b87b55273f1110b361491f20",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "roles": {
+    "host": {
+      "pid": 27076,
+      "exit": 0,
+      "logSHA256": "853149c2fe98a9557cd4ecc37fa328eb088a849f050bf0e83fd3b118fe556a1f",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 40408,
+      "exit": 0,
+      "logSHA256": "a946fecfeb2a2af35a0c5b4283fcddd8ee96ac57578fab753c2a4c3a7fe4ced7",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": false,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "verdict": {
+    "domain": {
+      "tx": 1,
+      "serial": "1",
+      "digest": "67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0",
+      "alignedFrame": "2000",
+      "receiptFrame": "18",
+      "elapsed": 36.11000000004424,
+      "observedProgress": {
+        "0": [
+          6869,
+          6869
+        ]
+      },
+      "parts": 1,
+      "packing": {
+        "version": 2,
+        "raw": 526356,
+        "wire": 2579,
+        "host": "GP031_SCALED_FIELD_PACK tx=1 kind=1 raw=526356 wire=2579 version=2",
+        "client": "GP031_SCALED_FIELD_UNPACK tx=1 snapshot=1 raw=526356 wire=2579 version=2"
+      }
+    },
+    "agreement": "GP040_NP_AGREED epoch=1 protocol=9",
+    "np9": "J3_NP_DESERIALIZED epoch=1 frame=2337 geometry=1 own=2 bytes=4209",
+    "confirmed": [],
+    "asyncTX1": {
+      "host": {
+        "receipt": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "1",
+          "geometry": "1",
+          "job": "1",
+          "activation": "1",
+          "submitted": "8151",
+          "requested": "8164",
+          "captured": "8164",
+          "serial": "2",
+          "removed": "0",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP08-NP9-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-83A7C6CA4B06D937133C09869C87E200-1-2.ppm"
+        },
+        "async": {
+          "serial": "2",
+          "eligible": "1",
+          "elapsed_ms": "57.193",
+          "map_ms": "1.666",
+          "archive_ms": "1.226",
+          "format": "2",
+          "frame": "8164"
+        },
+        "sha256": "1bb03b1492d52c1429337e8663b401c43315d639d2c7ffa90033fadecfafd69e",
+        "bytes": 1425615,
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\MP9-R01\\host-TX1.ppm"
+      },
+      "client": {
+        "receipt": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "1",
+          "geometry": "1",
+          "job": "1",
+          "activation": "1",
+          "submitted": "1528",
+          "requested": "1548",
+          "captured": "1548",
+          "serial": "2",
+          "removed": "0",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-GP040-CP08-NP9-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-1CFAA542490689E04AA79EB273976375-1-2.ppm"
+        },
+        "async": {
+          "serial": "2",
+          "eligible": "1",
+          "elapsed_ms": "53.777",
+          "map_ms": "1.485",
+          "archive_ms": "1.200",
+          "format": "2",
+          "frame": "1548"
+        },
+        "sha256": "718dc723d757bd74a81bb4a4ac58907adfba11fde5f67f44928ce53ba8575a42",
+        "bytes": 1425615,
+        "archive": "D:\\0 Sirro\\Reports\\GP-040-A\\MP9-R01\\client-TX1.ppm"
+      }
+    }
+  },
+  "runtimeResultSHA256": "f7c944d58ee36ff3276b51015721807b025848e6b1b64b8dd7b9aeba98dfa317",
+  "hostCounts": {
+    "GP040_NP_AGREED": 1,
+    "J3_NP_DESERIALIZED": 0,
+    "J3_EXACT_CONFIRMED": 0,
+    "J3H_NP_SERIALIZE_REFUSED": 0,
+    "GP020D32_DENY": 0,
+    "Ensure condition failed:": 0,
+    "NetworkPrediction: Warning: SystemFault": 0
+  },
+  "clientCounts": {
+    "GP040_NP_AGREED": 0,
+    "J3_NP_DESERIALIZED": 328,
+    "J3_EXACT_CONFIRMED": 0,
+    "J3H_NP_SERIALIZE_REFUSED": 0,
+    "GP020D32_DENY": 0,
+    "Ensure condition failed:": 0,
+    "NetworkPrediction: Warning: SystemFault": 0
+  },
+  "scope": "Neutral NP9 ordinary scaled 128 only. Wrapper exit2 solely slot census false; both UE exits0 and pins/saves unchanged. No traversal action."
+}
