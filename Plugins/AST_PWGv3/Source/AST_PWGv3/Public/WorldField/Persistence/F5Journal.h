@@ -49,6 +49,15 @@ inline bool sealed(std::span<const uint8_t> b){
     const auto h=W::hash(b.first(b.size()-32));
     return equal(h,b.last(32));
 }
+struct IoMetrics {uint64_t flushMicros=0,renameMicros=0;uint32_t flushes=0,renames=0;};
+inline thread_local IoMetrics* CurrentIoMetrics=nullptr;
+class MeasureIo final {
+    IoMetrics* prior_;
+public:
+    explicit MeasureIo(IoMetrics& metrics):prior_(CurrentIoMetrics){CurrentIoMetrics=&metrics;}
+    ~MeasureIo(){CurrentIoMetrics=prior_;}
+    MeasureIo(const MeasureIo&)=delete;MeasureIo& operator=(const MeasureIo&)=delete;
+};
 inline bool writeFile(const fs::path& p,std::span<const uint8_t> b,bool simulateFlushError=false){
 #ifdef _WIN32
     int fd=-1;
@@ -68,11 +77,13 @@ inline bool writeFile(const fs::path& p,std::span<const uint8_t> b,bool simulate
         if(n<=0)break;
         off+=static_cast<size_t>(n);
     }
+    const auto flushStart=std::chrono::steady_clock::now();
 #ifdef _WIN32
     const bool flushed=::_commit(fd)==0;const bool closed=::_close(fd)==0;
 #else
     const bool flushed=::fsync(fd)==0;const bool closed=::close(fd)==0;
 #endif
+    if(CurrentIoMetrics){++CurrentIoMetrics->flushes;CurrentIoMetrics->flushMicros+=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-flushStart).count());}
     return off==b.size()&&flushed&&closed&&!simulateFlushError;
 }
 inline bool syncDirectory(const fs::path& p){
@@ -88,12 +99,15 @@ inline bool syncDirectory(const fs::path& p){
 }
 inline bool publish(const fs::path& from,const fs::path& to){
     if(!P::IsAbsent(to))return false;
+    const auto renameStart=std::chrono::steady_clock::now();
 #ifdef _WIN32
-    return ::MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_WRITE_THROUGH)!=0;
+    const bool ok=::MoveFileExW(from.c_str(),to.c_str(),MOVEFILE_WRITE_THROUGH)!=0;
 #else
     std::error_code ec;fs::rename(from,to,ec);
-    return !ec&&syncDirectory(to.parent_path());
+    const bool ok=!ec&&syncDirectory(to.parent_path());
 #endif
+    if(CurrentIoMetrics){++CurrentIoMetrics->renames;CurrentIoMetrics->renameMicros+=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-renameStart).count());}
+    return ok;
 }
 struct Envelope {
     J::BoundLease bound;

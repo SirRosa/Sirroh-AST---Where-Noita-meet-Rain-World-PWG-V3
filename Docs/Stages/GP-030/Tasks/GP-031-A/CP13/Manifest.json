@@ -1,0 +1,56 @@
+{
+  "base": "8ba65d372706b3db9e0f1a30ff7452faf5e61f3c",
+  "donor": "ecf99c4fe76ed72946d035f508deadce5ae1cd34",
+  "files": [
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/J1FieldOwner.h",
+      "before_sha256": "6f9c92fb79ef3479cb2d854a3df797406b54bab48bfd6b340687e26d1e72a97b",
+      "after_sha256": "9f508fb3d49e6ab2d062865afb77dfadfc3539580ea536134578e95c0fb2527e",
+      "before_blob": "968d7c7a1ad0d0900427f1182a7721f8353d5238",
+      "after_blob": "49983083b9d1e413830115d9afe375b7b055a6e6"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5CommitContract.h",
+      "before_sha256": "3bdeaf997fcea396f7b8996f295e52bf8bf80beeb21ea5bce73a7af42813b7f9",
+      "after_sha256": "304e8c9aae1accffc3157761d7f22ddd1a86b2f7ec069897da333f7148897bc4",
+      "before_blob": "e6a879a1ec9a50e6e42c72a326dfc3a90425e112",
+      "after_blob": "c976aa22566b0bd8505b9584b102cc8df91e34df"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5Journal.h",
+      "before_sha256": "30bda69e7122472be96c4c55904e7e47c6aeeecc09815d64cf1642f8cb0ced47",
+      "after_sha256": "cd4bb76c233aa4953cfdc0d803f74ff3e04790630744bab68fdd6a9dfc1df436",
+      "before_blob": "e8bbd2b36d3ff1da69d2941c5fc3f2e2cab8d1b1",
+      "after_blob": "732e953f5aee84696e70f7695c88f6d6c2437477"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointRuntime32.h",
+      "before_sha256": "e11b6a5dda496c4b5fc6ac08dfff1d210835e3d7b8b75958d1bff3fa117f67a8",
+      "after_sha256": "965fcb7be18983478d18582ca499e8cf7d3f5e77cc56c897257e00aa56939da4",
+      "donor_after_sha256": "2db87f84089479f19211a8308dbd04d22abc7bcb70ed1d7eff531fd9236a3e3a",
+      "before_blob": "25ae1ad7ed469940c0ec621550c4f517aa0e5456",
+      "after_blob": "611c8cc946efb3c11fb471b9b0c96be51d936a2f"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/JointBoundary32.h",
+      "before_sha256": "4821060cb28cd15d8ea248eae609e9388f04bbb40e84253abb3c020349a08104",
+      "after_sha256": "b1e976910334c5aa5b72af13bbc73f4e5e10b0e0a727b2ba362da3f6147ff5b7",
+      "before_blob": "cd5493080c83bc856764f6c333080e7ae2a49ee3",
+      "after_blob": "8ecfa63a9e6736d6617ff8b04fa389c101039b93"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J3RemovalAuthority32.h",
+      "before_sha256": "ffd29ff24c22a8102d33b7e4fb02f1c281bd3cd43d5484ccb3f9c7c7deab9cda",
+      "after_sha256": "1d8a85c7cb9907c1c472067992c68bfa8410f874ddf1c764b09f34356d45b5a9",
+      "before_blob": "8f0c5b6528e7f892ac1dd51b2787673635a65407",
+      "after_blob": "6df2e3674af755b10f5d9debbe83a5e9f1a13cf4"
+    },
+    {
+      "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Public/WorldField/Persistence/F5AsyncCommitGate.h",
+      "before_sha256": null,
+      "after_sha256": "0b31ff5e95b64d219d00b4134c4b208b1b62864c636d52cb09432b46b0d93d68",
+      "before_blob": null,
+      "after_blob": "6eb78314264083f04b7b17db128a43f62d0e86e2"
+    }
+  ]
+}

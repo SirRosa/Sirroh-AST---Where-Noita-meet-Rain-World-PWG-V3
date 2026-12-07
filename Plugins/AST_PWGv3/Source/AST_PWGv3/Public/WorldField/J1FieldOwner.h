@@ -356,13 +356,16 @@ public:
             auto capture=field_->store_->captureForPreparation(base);
             auto available=availableContent();
             if(!capture||available<=ScratchReserve)return {Code::Backpressure,{}};
+            const auto begin=Clock::now();
             auto output=work(*capture,req,origin,c.job,c.geometryRevision,available-ScratchReserve,limits,activeSet_);
             if(output.code!=Code::Ok||!output.content||output.content->id!=c)
                 return {Code::Conflict,{}};
             Pending next;next.request=req;next.generation=c.job;
             next.deadline=Clock::now()+timeout_;
             next.mailbox=std::make_shared<Mailbox>();
-            next.mailbox->output=std::move(output);next.mailbox->done.store(true,std::memory_order_release);
+            next.mailbox->output=std::move(output);
+            next.mailbox->workerMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-begin).count());
+            next.mailbox->done.store(true,std::memory_order_release);
             domainEpoch_=epoch;origin_=origin;limits_=limits;generation_=c.job;
             highestSeen_=c.request.id;lastRequest_.reset();
             pending_.emplace(std::move(next));

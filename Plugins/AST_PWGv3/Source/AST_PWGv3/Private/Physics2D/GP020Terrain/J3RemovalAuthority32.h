@@ -101,11 +101,17 @@ public:
         auto active=runtime_.bundle();
         const auto* cfg=active&&active->bound&&active->bound->finalRoot?&active->bound->finalRoot->config():nullptr;
         const auto cm=cfg?cellCm(*cfg,runtime_.transportProfile()):0;
-        if(!cm||!active||active->bound->id.content.request.id||active->bound->id.content.nextTx!=1||
+        if(!cm||!active||
            !thickness_||uint32_t(bottom_)+thickness_>cfg->side||!half_||half_>cfg->side||
            size_t(half_)*2*thickness_>MaxCells*size_t(10/cm)*size_t(10/cm)||roster_[0].player==roster_[1].player||
-           roster_[0].capsule==roster_[1].capsule)closed_=true;
+           roster_[0].capsule==roster_[1].capsule){closed_=true;return;}
+        const auto& id=active->bound->id.content;
+        if(id.nextTx==1&&!id.request.id)return;
+        auto recovered=runtime_.claimRecoveredRemovalHighWater();
+        if(!recovered||*recovered!=id.request.id){closed_=true;return;}
+        high_=*recovered;
     }
+    std::optional<uint64_t> requestHighWater()const noexcept{return closed_?std::nullopt:std::optional<uint64_t>(high_);}
     RemovalAuthority(const RemovalAuthority&)=delete;RemovalAuthority& operator=(const RemovalAuthority&)=delete;
     // Retire one exact pre-admitted member after the native boundary. Keep
     // the surviving member's nonce ledger and request high-water unchanged.
@@ -139,7 +145,7 @@ private:
         });
         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
-        if(!active||!w)return {RemovalStatus::Closed};
+        if(!active||!w)return {runtime_.busy()?RemovalStatus::Busy:RemovalStatus::Closed};
         if(joining_){if(nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||

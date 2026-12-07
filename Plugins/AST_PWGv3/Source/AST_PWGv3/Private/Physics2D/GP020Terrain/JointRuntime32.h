@@ -35,6 +35,7 @@ class JointRuntime final {
     j::Root initial_;
     field::a2::f5::ICommitGate* durability_=nullptr;
     std::optional<j::ActivationId> replayExpected_;
+    bool recoveredRemovalClaimed_=false;
     j::FixtureLimits limits_;
     const field::a2::ActiveSet activeSet_;
     std::unique_ptr<JointBoundary> boundary_;
@@ -59,7 +60,7 @@ class JointRuntime final {
     j::Code reject(j::Code c){
         if(request_)field_->cancel(*request_);
         discard();last_=c;
-        if(!boundary_||!boundary_->committed()||c==j::Code::Poisoned){fail();return last_;}
+        if(!boundary_||boundary_->hasReservation()||!boundary_->committed()||c==j::Code::Poisoned){fail();return last_;}
         return c;
     }
     bool stageNextReplay(){
@@ -118,12 +119,14 @@ public:
     j::Code pump(){
         if(!healthy())return j::Code::Poisoned;
         try{
+            if(durability_&&!durability_->pollIO()){fail();return last_;}
             auto present=renderer_->pollRetirement();
             if(present!=j::Code::Ok&&present!=j::Code::Pending&&present!=j::Code::NotReady){fail();return last_;}
             if(waitingDisplay_){
                 if(boundary_&&boundary_->activeForGameplay())waitingDisplay_=false;
                 else if(Time::now()>=displayDeadline_){fail();return last_;}
             }
+            if(!request_&&durability_&&durability_->publicationPending())return j::Code::Pending;
             if(!request_&&durability_&&durability_->replaying()&&!stageNextReplay()){fail();return last_;}
             if(!request_)return present==j::Code::Pending||present==j::Code::NotReady?present:last_;
             if(Time::now()>=deadline_)return reject(j::Code::Cancelled);
@@ -144,7 +147,10 @@ public:
             auto c=renderer_->pollReady(*token_);
             if(c==j::Code::Pending||c==j::Code::NotReady)return last_=c;
             if(c!=j::Code::Ok)return reject(c);
-            renderReady_=true;return last_=j::Code::Ok;
+            renderReady_=true;
+            if(boundary_&&durability_&&durability_->deferred()&&
+               !boundary_->reserveDurable(content_,replayExpected_)){fail();return last_;}
+            return last_=j::Code::Ok;
         }catch(...){fail();return last_;}
     }
     j::ContentLease initialContent()const noexcept{return initialReady()?content_:j::ContentLease{};}
@@ -152,8 +158,26 @@ public:
     bool attach(Coordinator& clock){
         if(!initialReady()||clock.tick()!=0||clock.jointRuntimeClaimed_||clock.structuralOccupied())return false;
         if(replayExpected_&&replayExpected_->nativeOutputFrame!=clock.nextNative()){fail();return false;}
-        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;return true;}
+        try{boundary_=std::make_unique<JointBoundary>(clock,*field_,*renderer_,initial_,limits_,activeSet_,durability_);clock_=&clock;clock.jointRuntimeClaimed_=true;
+            if(durability_&&durability_->deferred()&&!boundary_->reserveDurable(content_,replayExpected_)){fail();return false;}
+            return true;}
         catch(...){fail();return false;}
+    }
+    // External fixed-step owner must gate STARTUP only, before consuming
+    // native frame one. Never pauses already active simulation for disk.
+    bool initialStepReady()const noexcept{
+        if(!healthy()||!boundary_)return false;
+        if(!durability_||!durability_->deferred())return true;
+        if(!boundary_->committed())return boundary_->reservationPrepared();
+        // Cold replay has no live player, native NP admission or exposed root.
+        // Await the exact historical boundary before consuming its logical tick.
+        if(durability_->replaying()){
+            if(durability_->publicationPending())return false;
+            if(!boundary_->reserved_)return false;
+            if(clock_->tick()==boundary_->reserved_->id.completedDomainTick)
+                return boundary_->reservationPrepared();
+        }
+        return true;
     }
     std::shared_ptr<const ActiveBundle> bundle()const noexcept{return boundary_&&(!durability_||durability_->readyForAdmission())?boundary_->committed():nullptr;}
     bool interactive()const noexcept{return !pendingAttached_&&boundary_&&(!durability_||durability_->readyForAdmission())&&bool(boundary_->activeForGameplay());}
@@ -165,21 +189,40 @@ public:
     // accepts a second world supplied by a network caller.
     bool ownsClock(const Coordinator& clock)const noexcept{return clock_==&clock;}
     const World* authorityWorld()const noexcept{return healthy()&&boundary_&&(!durability_||durability_->readyForAdmission())?&boundary_->w:nullptr;}
-    bool busy()const noexcept{return request_.has_value();}
+    bool busy()const noexcept{return request_.has_value()||(durability_&&durability_->publicationPending());}
+    // One recovered authority can seed the removal high-water from the exact
+    // observed WAL head, not a received nonce or an arbitrary active root.
+    std::optional<uint64_t> claimRecoveredRemovalHighWater(){
+        auto active=bundle();
+        if(recoveredRemovalClaimed_||!interactive()||busy()||!active||!durability_||
+           !durability_->recoveredHead(active->bound)||!active->bound->id.content.request.id)return {};
+        recoveredRemovalClaimed_=true;return active->bound->id.content.request.id;
+    }
     // A membership boundary wins over an uncommitted terrain edit. No CAS
     // rollback, no geometry revision fabrication. The original intent ledger
     // will observe Aborted and retain its consumed request ID.
     bool cancelForMembership(){
         if(!healthy()||!bundle()||!clock_||clock_->structuralOccupied())return false;
         if(!request_)return true;
-        if(!request_->id)return false;
+        if(!request_->id||boundary_->hasReservation())return false;
         try{
             const auto code=field_->cancel(*request_);
             if(code!=j::Code::Cancelled&&code!=j::Code::Stale){fail();return false;}
             discard();last_=j::Code::Cancelled;return true;
         }catch(...){fail();return false;}
     }
-    bool readyForCommit()const noexcept{return renderReady_&&content_&&token_;}
+    bool readyForCommit()const noexcept{
+        if(!renderReady_||!content_||!token_)return false;
+        if(!durability_||!durability_->deferred())return true;
+        return boundary_&&boundary_->reserved_&&clock_->tick()==boundary_->reserved_->id.completedDomainTick&&boundary_->reservationPrepared();
+    }
+    // Internal solver bookkeeping only. Does not expose a bound lease or
+    // authorize replication, support, gameplay, or acknowledgement.
+    const std::vector<Key>* nativeCommittedKeys()const noexcept{
+        if(!healthy()||!boundary_)return nullptr;
+        auto active=boundary_->committed();
+        return active?&active->keys:nullptr;
+    }
     std::optional<viewport::Target> viewportTarget()const noexcept{return healthy()&&boundary_?boundary_->viewportTarget():std::nullopt;}
     bool recordViewport(const viewport::Target& target,uint64_t serial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
@@ -250,7 +293,19 @@ public:
         }
         bool candidate=renderReady_&&content_&&token_;
         const bool replay=durability_&&durability_->replaying();
-        if(replay){
+        if(durability_&&durability_->deferred()){
+            if(!initialStepReady())return {j::Code::NotReady};
+            if(boundary_->hasReservation()){
+                const auto& id=boundary_->reserved_->id;
+                if(clock_->tick()>id.completedDomainTick||clock_->structuralOccupied()||
+                   clock_->admissionPending()||!clock_->departures.empty()){fail();return {j::Code::Poisoned};}
+                if(clock_->tick()<id.completedDomainTick)candidate=false;
+                else if(!candidate||native!=id.nativeOutputFrame||!boundary_->reservationPrepared()){
+                    fail();return {j::Code::Poisoned};
+                }
+            }else if(candidate)candidate=false; // only pump can reserve/dispatch I/O
+        }
+        if(replay&&!(durability_&&durability_->publicationPending())){
             if(!replayExpected_||attachedProfile_||pendingAttached_||clock_->structuralOccupied()||
                clock_->tick()>replayExpected_->completedDomainTick){fail();return {j::Code::Poisoned};}
             if(clock_->tick()<replayExpected_->completedDomainTick)candidate=false;
@@ -262,7 +317,7 @@ public:
             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
                 attachedProfile_->surface,attachedProfile_->group};
         auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
-        if(replay&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
+        if((replay||boundary_->hasReservation())&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
         if(result.committed){
             replayExpected_.reset();
             if(loss)detached_=true;
@@ -303,8 +358,8 @@ private:
         return healthy()&&interactive()&&attachedProfile_&&!pendingAttached_&&!busy()&&clock_&&
             clock_->queueAttachedRemoteRetire(*this,host,remote);
     }
-    std::optional<wire::Packet> captureRaw(topology::Registry registry,uint64_t player)const{
-        auto active=bundle();if(!active||!clock_||!healthy())return {};
+    std::optional<wire::Packet> captureRaw(topology::Registry registry,uint64_t player,bool nativeOnly=false)const{
+        auto active=nativeOnly&&boundary_?boundary_->committed():bundle();if(!active||!clock_||!healthy())return {};
         auto geometry=boundary_->geometryStamp();if(!geometry)return {};
         registry.terrain=active->keys;
         registry.geometryRevision=active->bound->id.content.geometryRevision;
@@ -319,6 +374,21 @@ public:
     std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player)const{
         if(pendingAttached_||attachedProfile_)return {};
         auto p=captureRaw(std::move(registry),player);
+        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
+    }
+    // Current native simulation output only. An async F5 commit has already
+    // passed the durable WAL + canonical CAS before this read is possible.
+    // The public bundle, interactive gate, field transfer and ACK remain
+    // closed until the worker has independently observed publication.
+    // No cold replay, pending reservation, attached, or foreign clock/frame.
+    std::optional<wire::Packet> captureForNativeFrame(const Coordinator& owner,int64_t native,
+                         topology::Registry registry,uint64_t player)const{
+        if(!healthy()||!boundary_||clock_!=&owner||!clock_->tick()||
+           native!=clock_->nextNative()-1||pendingAttached_||attachedProfile_)return {};
+        if(!durability_||durability_->readyForAdmission())return capture(std::move(registry),player);
+        if(!durability_->deferred()||durability_->replaying()||
+           !durability_->publicationPending()||!boundary_->committed())return {};
+        auto p=captureRaw(std::move(registry),player,true);
         return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
     }
 private:

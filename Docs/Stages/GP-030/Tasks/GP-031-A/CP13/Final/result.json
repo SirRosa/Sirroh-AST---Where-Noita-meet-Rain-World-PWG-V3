@@ -1,0 +1,103 @@
+{
+  "status": "PASS",
+  "exe_sha256": "75af393db19a97b78a77f61827875b335020c58548d28453c717704b52840dfe",
+  "results": [
+    {
+      "side": 128,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 3.1559246000251733,
+      "sha256": "79699da0a0804c1a97fdf7f582e8b2515aa269fa6342387eab553f7a7fd82fbc",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\128\\crash.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 6.827786400041077,
+      "sha256": "9a38f2493ecdc04dd1d01e09b1bdc0e5d889af387076fc8b747b499fa2d63a43",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\128\\crash-recovery.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 3.1125221999827772,
+      "sha256": "9f90a7de342c1416b314b56e2cb33c4ef980d38cc69a2d518a1605106e2be832",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\128\\crash-after.log"
+    },
+    {
+      "side": 128,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 6.874094099970534,
+      "sha256": "4eb8a0d8e6a8bbc483dfa9bb8eab88fa14ae99af986c389a0ce32c6d5539ecfe",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\128\\crash-after-recovery.log"
+    },
+    {
+      "side": 128,
+      "tag": "late",
+      "exit": 0,
+      "elapsed_s": 0.6662493000039831,
+      "sha256": "3da51483c332703d9cf689bddd550fc7a416bd0a8298fd393d31b06eb9a8fce2",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\128\\late.log"
+    },
+    {
+      "side": 128,
+      "tag": "late-recovery",
+      "exit": 0,
+      "elapsed_s": 4.337169500009622,
+      "sha256": "965920f9e2f76389b1d7eeaf4706cbf47dd8b986d9f98d98d52e9e8aee19f36d",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\128\\late-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash",
+      "exit": 77,
+      "elapsed_s": 3.4332810000050813,
+      "sha256": "c843f4e001dfb6c420dfc3ccb036ca9e477b56bfc9f9a44022e296333a2b01a0",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\256\\crash.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-recovery",
+      "exit": 0,
+      "elapsed_s": 9.300873600004707,
+      "sha256": "f0276d4923b9b8a8a0d46a5f4811f9b6a384d28d1761b246f3efca655dd97568",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\256\\crash-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-after",
+      "exit": 78,
+      "elapsed_s": 3.436203300021589,
+      "sha256": "66eb2bb66ee343f35712a1e88c199a547d87e2c8ee1f89d8f83239df4792ded7",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\256\\crash-after.log"
+    },
+    {
+      "side": 256,
+      "tag": "crash-after-recovery",
+      "exit": 0,
+      "elapsed_s": 9.578299099986907,
+      "sha256": "1ac6c9d352110c3af42f65f1388442e597bdd52800d13f04594d80e0e087f376",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\256\\crash-after-recovery.log"
+    },
+    {
+      "side": 256,
+      "tag": "late",
+      "exit": 0,
+      "elapsed_s": 1.2440430000424385,
+      "sha256": "884e9bd65b1d5a77f967c9c837152d5b1e8b0779c4fda7dd54716b06058fcf51",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\256\\late.log"
+    },
+    {
+      "side": 256,
+      "tag": "late-recovery",
+      "exit": 0,
+      "elapsed_s": 7.330149799992796,
+      "sha256": "3f587b84508075c62d6828be653fc46c64057ade645451adc137bfe207260627",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\run-1a19b70136914ac095277a937a82e13e\\256\\late-recovery.log"
+    }
+  ],
+  "scope": "standalone real Box2D/CP12+exact CP03 donor JointRuntime, async durable exact bound, simulated 180ms I/O delay, paced host fixed-step; mock renderer; no UE/MP"
+}

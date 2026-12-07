@@ -43,6 +43,37 @@ class JointBoundary final {
     const field::a2::ActiveSet activeSet;
     field::a2::f5::ICommitGate* durability=nullptr;
     uint64_t serial=0;
+    j::BoundLease reserved_;
+    bool hasReservation()const noexcept{return bool(reserved_);}
+    bool reservationPrepared()const noexcept{return reserved_&&durability&&durability->prepared(reserved_);}
+    bool reserveDurable(const j::ContentLease& c,const std::optional<j::ActivationId>& replay){
+        if(!durability||!durability->deferred()||closed||staging||!c)return false;
+        if(reserved_)return reserved_->source==c;
+        if(!ready()||clock.structuralOccupied()||clock.admissionPending()||!clock.departures.empty()||c->base!=oldRoot())return false;
+        std::vector<Planned> planned;std::vector<Key> retired;
+        if(!plan(c,planned,retired))return false;
+        const auto lead=active_?durability->leadTicks():0;
+        if(w.frame>=UINT64_MAX-lead-1||clock.nextNative()<0||
+           uint64_t(clock.nextNative())>uint64_t(INT32_MAX)-lead)return false;
+        j::ActivationId id{c->id,w.frame+lead,w.frame+lead+1,clock.nextNative()+int64_t(lead)};
+        if(replay){
+            if(replay->content!=c->id||replay->completedDomainTick<w.frame||
+               replay->completedDomainTick-w.frame>uint64_t(INT32_MAX)-uint64_t(clock.nextNative())||
+               replay->nativeOutputFrame!=clock.nextNative()+int64_t(replay->completedDomainTick-w.frame))return false;
+            id=*replay;
+        }
+        // Reservation is not a second authority: a single prospective permit is
+        // closed before the fixed-step permit is minted with same serial/id.
+        // bind retains the exact prepared pointer for that serial.
+        auto permit=j::CoordinatorAccess::permit(id,oldRoot(),++serial);
+        auto result=fieldOwner.bind(permit,c);
+        j::CoordinatorAccess::close(permit);
+        if(result.code!=j::Code::Ok||!result.lease||result.lease->id!=id||
+           !result.lease->finalRoot||result.lease->source!=c)return false;
+        reserved_=result.lease;
+        if(!durability->schedule(reserved_)){durability->abandoned();return false;}
+        return true;
+    }
     bool closed=false,staging=false;
     // Private capability: only the current JointRuntime may construct this
     // exact mount-loss transaction; never a client-provided set of keys.
@@ -246,12 +277,16 @@ class JointBoundary final {
         if(loss&&(!exactAnchorLoss(*loss,candidate,retired)||w.revision>UINT64_MAX-retired.size()-planned.size()-1))
             return j::Code::Invalid;
         auto before=snapshot();if(!before)return j::Code::Backpressure;
-        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),++serial);
+        const bool deferred=durability&&durability->deferred();
+        if(deferred&&(!reserved_||reserved_->source!=candidate||
+           reserved_->id!=j::ActivationId{candidate->id,w.frame,w.frame+1,native}||!reservationPrepared()))
+            return j::Code::Poisoned;
+        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),deferred?serial:++serial);
         std::unique_ptr<j::FieldCommitToken> token;
         staging=true;
         bool mutated=false,committed=false,durableArmed=false;
         auto reject=[&](j::Code why)noexcept{
-            if(durableArmed){durability->abandoned();why=j::Code::Poisoned;}
+            if(durableArmed||deferred){durability->abandoned();why=j::Code::Poisoned;}
             if(committed){poison();why=j::Code::Poisoned;}
             else{
                 if(mutated&&!restore(*before))why=j::Code::Poisoned;
@@ -267,7 +302,7 @@ class JointBoundary final {
             auto bound=fieldOwner.bind(permit,candidate);
             if(bound.code!=j::Code::Ok)return reject(bound.code);
             auto b=bound.lease;
-            if(!b||b->source!=candidate||!(b->id==permit.id())||!sameRoot(b->finalRoot,candidate->unboundPreview)||
+            if(!b||(deferred&&b!=reserved_)||b->source!=candidate||!(b->id==permit.id())||!sameRoot(b->finalRoot,candidate->unboundPreview)||
                b->finalRoot->tick()!=permit.id().activationTick)return reject(j::Code::Invalid);
             auto rs=renderOwner.seal(render,permit,b);
             if(rs.code!=j::Code::Ok)return reject(rs.code);
@@ -323,7 +358,7 @@ class JointBoundary final {
             active_.swap(publish);viewportReceipt_.reset();events.swap(out);
             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
             if(durability&&!durability->published(b,b->finalRoot))return reject(j::Code::Poisoned);
-            durableArmed=false;
+            durableArmed=false;reserved_.reset();
             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
         }catch(...){return reject(j::Code::Invalid);}
     }
@@ -335,12 +370,12 @@ public:
            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
     }
     bool healthy()const noexcept{return !closed&&clock.healthy();}
-    void stop()noexcept{poison();}
+    void stop()noexcept{if(reserved_&&durability)durability->abandoned();poison();}
     // Only the coordinator may use this for physics diagnostics; gameplay
     // must use activeForGameplay(), not raw mutable native-world access.
     std::shared_ptr<const ActiveBundle> committed()const noexcept{return !staging&&!closed?active_:nullptr;}
     std::shared_ptr<const ActiveBundle> activeForGameplay()const noexcept{
-        if(staging||closed||!active_)return {};
+        if(staging||closed||!active_||(durability&&!durability->readyForAdmission()))return {};
         const auto observed=renderOwner.observeCommitted();
         if(observed.code!=j::Code::Ok||!observed.committed||!(*observed.committed==active_->bound->id))return {};
         if(active_->render.evidence==j::RenderEvidence::PortableMock&&observed.evidence==j::RenderEvidence::PortableMock)return active_;

@@ -1,0 +1,168 @@
+#pragma once
+#include "WorldField/Persistence/F5CommitHooks.h"
+#include <atomic>
+#include <condition_variable>
+#include <future>
+#include <mutex>
+#include <thread>
+namespace pwg::field::a2::f5 {
+// Exactly one long-lived I/O owner. The game-thread gate never touches
+// filesystem, locks or waits in before()/published()/abandoned().
+// Construction, startup inspection, cold replay reading and shutdown occur
+// outside the active fixed-step callback. No UE objects cross the worker.
+class AsyncCommitGate final : public ICommitGate {
+    using Clock=std::chrono::steady_clock;
+    const std::thread::id thread_=std::this_thread::get_id();
+    const uint64_t lead_;
+    const std::chrono::milliseconds faultDelay_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::function<void(DurableOwner&)> task_;
+    bool stopping_=false;
+    std::thread worker_;
+    struct Job {
+        J::BoundLease bound;
+        Receipt receipt{};
+        Status status=Status::NotReady;
+        uint64_t ioMicros=0;IoMetrics metrics{};
+        bool replaying=false;
+        std::atomic<int> phase{0}; // 0 writing, 1 durable, 2 observed, 3 error
+        std::atomic<int> signal{0}; // 0 waiting, 1 publish, -1 abandon
+        explicit Job(J::BoundLease b):bound(std::move(b)){}
+    };
+    std::shared_ptr<Job> job_;
+    J::BoundLease last_;
+    Receipt lastReceipt_{};
+    uint64_t lastMicros_=0;IoMetrics lastMetrics_{};
+    bool started_=false,replay_=false,poisoned_=false,cutover_=false,recoveredHead_=false;
+    bool owner()const noexcept{return std::this_thread::get_id()==thread_;}
+    bool enqueue(std::function<void(DurableOwner&)> task){
+        std::lock_guard lock(mutex_);
+        if(stopping_||task_)return false;
+        task_=std::move(task);cv_.notify_one();return true;
+    }
+    template<class F> auto cold(F f)const{
+        using R=std::invoke_result_t<F,DurableOwner&>;
+        auto work=std::make_shared<std::packaged_task<R(DurableOwner&)>>(std::move(f));
+        auto future=work->get_future();
+        if(!const_cast<AsyncCommitGate*>(this)->enqueue([work](DurableOwner& o){(*work)(o);}))
+            throw std::runtime_error("F5 worker queue");
+        return future.get(); // explicitly cold startup / recovery diagnostic only
+    }
+public:
+    AsyncCommitGate(fs::path dir,P::PhysicalPolicy policy,W::Identity identity,J::Root anchor,
+                    uint64_t leadTicks,std::chrono::milliseconds testDelay={}):
+        lead_(leadTicks),faultDelay_(testDelay){
+        if(!lead_||lead_>uint64_t(INT32_MAX)||faultDelay_.count()<0)throw std::invalid_argument("F5 lead");
+        worker_=std::thread([this,dir=std::move(dir),policy=std::move(policy),identity=std::move(identity),anchor=std::move(anchor)]()mutable{
+            DurableOwner o(std::move(dir),std::move(policy),std::move(identity),std::move(anchor),true);
+            for(;;){
+                std::function<void(DurableOwner&)> f;
+                {
+                    std::unique_lock lock(mutex_);cv_.wait(lock,[&]{return stopping_||bool(task_);});
+                    if(stopping_&&!task_)break;
+                    f=std::move(task_);task_={};
+                }
+                f(o);
+            }
+        });
+    }
+    ~AsyncCommitGate()override{
+        abandoned();
+        {std::lock_guard lock(mutex_);stopping_=true;}
+        cv_.notify_one();if(worker_.joinable())worker_.join(); // teardown only
+    }
+    Status startNew(P::Access a,const J::Root& anchor){
+        if(!owner()||a!=P::Access::ServerInternal||started_)return Status::Denied;
+        try{auto s=cold([anchor,a](DurableOwner& o){return o.startNew(a,anchor);});started_=s==Status::Ok;return s;}catch(...){return Status::Io;}
+    }
+    Status beginReplay(P::Access a,const J::Root& anchor,const Receipt* witness,bool knownNoAck=false){
+        if(!owner()||a!=P::Access::ServerInternal||started_)return Status::Denied;
+        try{
+            std::optional<Receipt> w;if(witness)w=*witness;
+            auto r=cold([=](DurableOwner& o){auto s=o.beginReplay(a,anchor,w?&*w:nullptr,knownNoAck);return std::pair{s,o.replaying()};});
+            started_=r.first==Status::Ok;replay_=r.second;return r.first;
+        }catch(...){return Status::Io;}
+    }
+    Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
+        if(!owner()||a!=P::Access::ServerInternal||job_)return {Status::Denied};
+        try{std::optional<Receipt> w;if(witness)w=*witness;
+            return cold([=](DurableOwner& o){return o.inspect(a,w?&*w:nullptr);});
+        }catch(...){return {Status::Io};}
+    }
+    bool deferred()const noexcept override{return true;}
+    uint64_t leadTicks()const noexcept override{return lead_;}
+    bool schedule(const J::BoundLease& bound)override{
+        if(!owner()||!started_||poisoned_||job_||!bound||!bound->source||!bound->finalRoot)return false;
+        auto j=std::make_shared<Job>(bound);
+        if(!enqueue([j,delay=faultDelay_](DurableOwner& o){
+            try{
+                if(j->signal.load(std::memory_order_acquire)<0){o.poison();j->phase.store(3,std::memory_order_release);return;}
+                if(delay.count())std::this_thread::sleep_for(delay);
+                auto start=Clock::now();MeasureIo measured(j->metrics);
+                j->status=o.persistBound(P::Access::ServerInternal,j->bound->source->base,j->bound,j->receipt);
+                j->ioMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-start).count());
+                if(j->status!=Status::Ok){o.poison();j->phase.store(3,std::memory_order_release);return;}
+                j->phase.store(1,std::memory_order_release);
+                int signal=j->signal.load(std::memory_order_acquire);
+                while(!signal){j->signal.wait(0,std::memory_order_acquire);signal=j->signal.load(std::memory_order_acquire);}
+                if(signal!=1||o.observePublished(P::Access::ServerInternal,j->bound,j->bound->finalRoot,j->receipt)!=Status::Ok){
+                    o.poison();j->phase.store(3,std::memory_order_release);return;
+                }
+                j->replaying=o.replaying();
+                j->phase.store(2,std::memory_order_release);
+            }catch(...){o.poison();j->phase.store(3,std::memory_order_release);}
+        }))return false;
+        job_=std::move(j);return true;
+    }
+    bool pollIO()noexcept override{
+        if(!owner()||poisoned_)return false;
+        if(!job_)return true;
+        const int phase=job_->phase.load(std::memory_order_acquire);
+        if(phase==3){poisoned_=true;return false;}
+        if(phase==2){
+            if(!cutover_){poisoned_=true;return false;}
+            last_=job_->bound;lastReceipt_=job_->receipt;lastMicros_=job_->ioMicros;lastMetrics_=job_->metrics;
+            recoveredHead_=replay_&&!job_->replaying;
+            replay_=job_->replaying;cutover_=false;job_.reset();
+        }
+        return true;
+    }
+    bool prepared(const J::BoundLease& b)const noexcept override{
+        return owner()&&!poisoned_&&job_&&job_->bound==b&&!cutover_&&
+               job_->phase.load(std::memory_order_acquire)==1&&job_->receipt.tx==b->id.content.nextTx;
+    }
+    J::Code before(const J::CommitPermit& permit,const J::BoundLease& bound)noexcept override{
+        if(!prepared(bound)||!permit.live()||!permit.serial()||permit.id()!=bound->id||
+           permit.oldRoot()!=bound->source->base){abandoned();return J::Code::Poisoned;}
+        return J::Code::Ok;
+    }
+    bool published(const J::BoundLease& bound,const J::Root& root)noexcept override{
+        if(!prepared(bound)||bound->finalRoot!=root){abandoned();return false;}
+        cutover_=true;
+        job_->signal.store(1,std::memory_order_release);job_->signal.notify_one();
+        return true;
+    }
+    void abandoned()noexcept override{
+        if(!owner())return;
+        poisoned_=true;
+        if(job_){job_->signal.store(-1,std::memory_order_release);job_->signal.notify_one();}
+    }
+    bool replaying()const noexcept override{return owner()&&!poisoned_&&replay_;}
+    bool readyForAdmission()const noexcept override{return owner()&&started_&&!poisoned_&&!replay_&&!cutover_;}
+    bool publicationPending()const noexcept override{return owner()&&cutover_;}
+    bool recoveredHead(const J::BoundLease& b)const noexcept override{return readyForAdmission()&&recoveredHead_&&b&&b==last_;}
+    std::optional<ReplayRecord> nextReplay()const override{
+        if(!owner()||poisoned_||!replay_||job_)return {};
+        try{return cold([](DurableOwner& o){return o.nextReplay(P::Access::ServerInternal);});}catch(...){return {};}
+    }
+    std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{
+        if(!readyForAdmission()||!b||b!=last_||lastReceipt_.tx!=b->id.content.nextTx)return {};
+        return lastReceipt_;
+    }
+    // Diagnostic only, including replay; not an external ACK.
+    const Receipt& receipt()const noexcept{return lastReceipt_;}
+    uint64_t ioMicros()const noexcept{return lastMicros_;}
+    const IoMetrics& ioMetrics()const noexcept{return lastMetrics_;}
+};
+} // namespace pwg::field::a2::f5

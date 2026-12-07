@@ -1,0 +1,10 @@
+COMMIT tick=1 tx=1
+OBSERVED tx=1 ledger=0,0 io_us=607307 flush_us=0 rename_us=0 flushes=0 renames=0
+COMMIT tick=6 tx=2
+WITNESS 2 2edc75bb8d2728436e239d4bbcd999010603222f0185a5d237e74c2009934249 1d51117962da6d67b08c7b9e95b4e68ae65c0c1b451dfa8e69e3aaabab46846d 32 32
+OBSERVED tx=2 ledger=32,32 io_us=517894 flush_us=0 rename_us=0 flushes=0 renames=0
+RECOVERED_AUTHORITY_HIGH_WATER=19 duplicate_denied=1
+COMMIT tick=97 tx=3
+WITNESS 3 432dd6937f620ef8dee42806463a5e9e40534c43d43ada3621e3c41b797e3ccc dbe6b111b30eb2ca122154246771014ed7a79ebdb73b706db6ea0926a576aecc 64 64
+OBSERVED tx=3 ledger=64,64 io_us=573544 flush_us=19083 rename_us=1491 flushes=3 renames=3
+PASS_ASYNC side=256 mode=recover old_steps=94 max_step_us=12255 max_gate_us=3 last_io_us=573544
