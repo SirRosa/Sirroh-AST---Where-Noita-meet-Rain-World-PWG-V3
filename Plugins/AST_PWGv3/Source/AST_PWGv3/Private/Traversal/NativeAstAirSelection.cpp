@@ -2,6 +2,10 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "BoneContainer.h"
+#include "BonePose.h"
+#include "Engine/SkeletalMesh.h"
+#include "MoverComponent.h"
+#include "MotionWarpingMoverAdapter.h"
 #include "Misc/MemStack.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -76,15 +80,14 @@ bool WriteByte(const UStruct* S,uint8* Memory,const TCHAR* Name,uint8 Value) {
 bool TransformValid(const FTransform& T) {
     return !T.ContainsNaN()&&T.GetRotation().IsNormalized();
 }
-bool OriginalCatalogue(UClass* Class,UAnimInstance* Anim,TArray<UAnimMontage*>& Out) {
+bool OriginalCatalogue(UClass* Class,UWorld* World,TArray<UAnimMontage*>& Out) {
     // BPFL_AST.GetParkourMontages is an EXEC function forwarding the
     // BPI_ASTGI message to AST_GameInstance.GetParkourMontages. Its graph
     // returns precisely the authored Parkour Montage array. Read that
     // actual instance property instead of executing a possibly impure BP
     // call or requiring FUNC_BlueprintPure (the original does not have it).
     if(!IsValid(Class)||Class->GetPathName()!=LibraryClass||
-       !Class->IsChildOf(UBlueprintFunctionLibrary::StaticClass())||!IsValid(Anim))return false;
-    auto* World=Anim->GetWorld();
+       !Class->IsChildOf(UBlueprintFunctionLibrary::StaticClass())||!IsValid(World))return false;
     auto* GI=World?World->GetGameInstance():nullptr;
     if(!IsValid(GI)||GI->GetClass()->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"))return false;
     auto* P=CastField<FArrayProperty>(Field(GI->GetClass(),TEXT("Parkour Montage")));
@@ -124,12 +127,11 @@ bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
     Out=T;return true;
 }
 
-EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+static EAstAirCapture ReadAstAirCandidatesInWorld(UWorld* World,UChooserTable* Chooser,UClass* ASTLibrary,
     uint8 ClimbStyle,TArray<FNativeAstAirCandidate>& Out) {
     Out.Reset();
-    if(!IsInGameThread()||!IsValid(Anim)||!IsValid(Chooser)||Chooser->GetPathName()!=AirChooser)
+    if(!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||Chooser->GetPathName()!=AirChooser)
         return EAstAirCapture::Invalid;
-    if(!Ready(Anim))return EAstAirCapture::Busy;
     // Read the real table's context types and order; never reinterpret an
     // arbitrary UDS or a context layout from a different version.
     const auto Data=Chooser->GetContextData();
@@ -162,7 +164,7 @@ EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,U
     if(Rows.IsEmpty())return EAstAirCapture::NoChoice;
     if(Rows.Num()>MaxRows)return EAstAirCapture::Invalid;
     TArray<UAnimMontage*> Catalog;
-    if(!OriginalCatalogue(ASTLibrary,Anim,Catalog))return EAstAirCapture::SchemaChanged;
+    if(!OriginalCatalogue(ASTLibrary,World,Catalog))return EAstAirCapture::SchemaChanged;
     TArray<UObject*> Search;
     TArray<uint8> Types;
     uint8 InState=0,OutState=0;
@@ -189,6 +191,12 @@ EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,U
         Candidates.Add(Candidate);
     }
     Out=MoveTemp(Candidates);return EAstAirCapture::Captured;
+}
+
+EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    uint8 ClimbStyle,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
+    return ReadAstAirCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,Out);
 }
 
 EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
@@ -220,16 +228,15 @@ EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser
     return EAstAirCapture::Captured;
 }
 
-bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* Warp,FNativeAstAirWarpProfile& Out){
+static bool CaptureWarpProfile(UAnimMontage* Montage,USkeletalMeshComponent* Mesh,
+    UMotionWarpingBaseAdapter* Adapter,FNativeAstAirWarpProfile& Out){
     Out={};
-    if(!IsInGameThread()||!IsValid(Montage)||!IsValid(Warp))return false;
-    auto* Adapter=Warp->GetOwnerAdapter();
-    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
-    if(!IsValid(Mesh)||Mesh->IsRunningParallelEvaluation()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE||
+    if(!IsInGameThread()||!IsValid(Montage)||!IsValid(Mesh)||!Mesh->GetSkeletalMeshAsset()||
+       Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE||
        !Mesh->GetComponentScale().Equals(FVector::OneVector,1.e-5))return false;
     const auto* Anim=Mesh->GetAnimInstance();
-    if(!Ready(const_cast<UAnimInstance*>(Anim))||
-       Anim->GetRequiredBones().GetPoseBoneIndexForBoneName(TEXT("attach"))==INDEX_NONE)return false;
+    if(Adapter&&(!Ready(const_cast<UAnimInstance*>(Anim))||
+       Anim->GetRequiredBones().GetPoseBoneIndexForBoneName(TEXT("attach"))==INDEX_NONE))return false;
     TArray<FMotionWarpingWindowData> Windows;
     UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Montage,Windows);
     if(Windows.Num()!=1)return false;
@@ -249,8 +256,30 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
     // Engine pose extraction uses the thread memstack; this GT admission
     // is outside its usual animation update allocation scope.
     FMemMark Mark(FMemStack::Get());
-    const auto Offset=UMotionWarpingUtilities::CalculateRootTransformRelativeToWarpPointAtTime(*Adapter,Montage,W.EndTime,M->WarpPointAnimBoneName);
-    const auto Visual=FTransform(Adapter->GetBaseVisualRotationOffset(),Adapter->GetBaseVisualTranslationOffset());
+    const auto Visual=Adapter?FTransform(Adapter->GetBaseVisualRotationOffset(),Adapter->GetBaseVisualTranslationOffset()):
+        FTransform(Mesh->GetRelativeRotation().Quaternion(),Mesh->GetRelativeLocation());
+    FTransform Offset;
+    if(Adapter)Offset=UMotionWarpingUtilities::CalculateRootTransformRelativeToWarpPointAtTime(*Adapter,Montage,W.EndTime,M->WarpPointAnimBoneName);
+    else {
+        // Simulated Mover proxies need not install the root-motion delegate.
+        // Extract the same two immutable asset bones as the engine adapter;
+        // never bind a new delegate or use interpolated live animation pose.
+        auto* Asset=Mesh->GetSkeletalMeshAsset();
+        const auto& Skeleton=Asset->GetRefSkeleton();
+        const int32 Index=Skeleton.FindBoneIndex(M->WarpPointAnimBoneName);
+        if(Index<=0)return false;
+        TArray<FBoneIndexType> Indices{0,FBoneIndexType(Index)};
+        Skeleton.EnsureParentsExistAndSort(Indices);
+        // Current native utility reads compact indices 0 and 1. Only use
+        // this fallback if attach really is that second compact bone.
+        if(Indices.Num()!=2||Indices[1]!=Index)return false;
+        FBoneContainer Bones(Indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*Asset);
+        FCSPose<FCompactPose> Pose;
+        UMotionWarpingUtilities::ExtractComponentSpacePose(Montage,Bones,W.EndTime,false,Pose);
+        const FTransform Inv(Visual.GetRotation().Inverse());
+        Offset=(Inv*Pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(0))).GetRelativeTransform(
+            Inv*Pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(1)));
+    }
     if(!TransformValid(Offset)||!TransformValid(Visual))return false;
     Out.WindowStart=W.StartTime;Out.WindowEnd=W.EndTime;Out.Length=Montage->GetPlayLength();Out.RateScale=Montage->RateScale;
     Out.RootRelativeToAttach=Offset;Out.VisualRelative=Visual;
@@ -258,6 +287,11 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
     Out.AdditionalRotation=M->AdditionalRotationOffset.Quaternion();
     Out.FrontWarpOffset=FVector(0,0,.5); // actual SetWarpTargets authored pin
     return FMath::IsFinite(Out.RateScale)&&Out.RateScale>0;
+}
+
+bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* Warp,FNativeAstAirWarpProfile& Out){
+    auto* Adapter=IsValid(Warp)?Warp->GetOwnerAdapter():nullptr;
+    return Adapter&&CaptureWarpProfile(Montage,Adapter->GetMesh(),Adapter,Out);
 }
 
 bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
@@ -337,19 +371,28 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
     if(!IsInGameThread()||!IsValid(&Pawn))return EAstAirCapture::Invalid;
     auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
     auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
-    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
-    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
-    if(!Ready(Anim))return EAstAirCapture::Busy;
+    auto* Mover=Pawn.FindComponentByClass<UMoverComponent>();
+    auto* Mesh=Adapter?Adapter->GetMesh():(Mover?Mover->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
+    const bool Simulated=Pawn.GetLocalRole()==ROLE_SimulatedProxy;
+    if(!IsValid(Mesh)||!Mesh->GetSkeletalMeshAsset())return EAstAirCapture::Busy;
+    if(!Simulated&&!Ready(Mesh->GetAnimInstance()))return EAstAirCapture::Busy;
+    if(!Simulated&&!Adapter)return EAstAirCapture::Busy;
+    // Simulated pawns reconstruct from their actual primary visual mesh;
+    // do not wait indefinitely for a locally controlled warp adapter.
+    if(Simulated&&Adapter&&!Ready(Mesh->GetAnimInstance())){
+        if(!Cast<UMotionWarpingMoverAdapter>(Adapter))return EAstAirCapture::SchemaChanged;
+        Adapter=nullptr;
+    }
     auto* Chooser=LoadObject<UChooserTable>(nullptr,AirChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
     TArray<FNativeAstCatchDefinition> Complete;
     for(uint8 Style:{uint8(0),uint8(1)}){
         TArray<FNativeAstAirCandidate> Candidates;
-        const auto Status=ReadAstAirCandidates(Anim,Chooser,Library,Style,Candidates);
+        const auto Status=ReadAstAirCandidatesInWorld(Pawn.GetWorld(),Chooser,Library,Style,Candidates);
         if(Status!=EAstAirCapture::Captured)return Status;
         if(Candidates.Num()!=1)return EAstAirCapture::SchemaChanged;
         FNativeAstAirWarpProfile P;
-        if(!CaptureAstAirWarpProfile(Candidates[0].Montage.Get(),Warp,P))return EAstAirCapture::SchemaChanged;
+        if(!CaptureWarpProfile(Candidates[0].Montage.Get(),Mesh,Adapter,P))return EAstAirCapture::SchemaChanged;
         for(int Side:{-1,1}){
             FNativeAstCatchDefinition Def;
             if(!BuildNativeAstCatchDefinition(Candidates[0],P,Side,Radius,Half,Mass,Def))return EAstAirCapture::SchemaChanged;
