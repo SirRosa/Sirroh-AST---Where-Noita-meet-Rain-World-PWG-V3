@@ -1,0 +1,8 @@
+[2026.12.07-20.13.53:855][ 64]LogAutomationController: Display: Test Completed. Result={Success} Name={GroundCatchProfile} Path={PWGv3.GP040.GroundCatchProfile}
+[2026.12.07-20.13.53:855][ 64]LogAutomationController: GROUND_CATCH_PROFILE type=2 asset=/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/M_Neutral_Traversal_Run_BracedClimb_Montage.M_Neutral_Traversal_Run_BracedClimb_Montage len=1.233333 rate=1.000000
+[2026.12.07-20.13.53:855][ 64]LogAutomationController: GROUND_CATCH_WINDOW type=2 from=0.528128 to=0.965995 target=FrontLedge bone=attach feet=1 translation=1 rotation=1 ignore_z=0 subtract=0
+[2026.12.07-20.13.53:855][ 64]LogAutomationController: GROUND_CATCH_PROFILE result type=2 compatible=1 windows=1 root=-52.375991,-0.119363,-166.372940|0.000000,0.367479,-0.000000|1.000000,1.000000,1.000000
+[2026.12.07-20.13.53:856][ 64]LogAutomationController: GROUND_CATCH_PROFILE type=4 asset=/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/M_Neutral_Traversal_Run_FreeHangClimb_Montage.M_Neutral_Traversal_Run_FreeHangClimb_Montage len=1.900000 rate=1.000000
+[2026.12.07-20.13.53:856][ 64]LogAutomationController: GROUND_CATCH_WINDOW type=4 from=0.526218 to=0.960006 target=FrontLedge bone=attach feet=1 translation=1 rotation=1 ignore_z=0 subtract=0
+[2026.12.07-20.13.53:856][ 64]LogAutomationController: GROUND_CATCH_PROFILE result type=4 compatible=1 windows=1 root=-51.996136,0.299736,-166.293045|0.000000,-0.000000,-0.000000|1.000000,1.000000,1.000000
+[2026.12.07-20.13.53:856][ 64]LogAutomationController: GROUND_CATCH_PROFILE summary compatible=2/2

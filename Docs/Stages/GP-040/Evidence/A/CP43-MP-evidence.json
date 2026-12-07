@@ -1,0 +1,60 @@
+{
+  "CP43-BRACED-IK-TRACE-R01": {
+    "status": "CP43_BRACED_IK_TRACE_MP_PASS_SCOPED",
+    "scaledSide": 128,
+    "slotReleased": true,
+    "protectedSavesUnchanged": true,
+    "inputsUnchanged": true,
+    "roles": {
+      "host": {
+        "pid": 38532,
+        "exit": 0,
+        "logSHA256": "1acbeb3c3ae93a6cfaf0b94336915f4008320d2939fc25f8302d9c9d724a03a2",
+        "faults": [],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      },
+      "client": {
+        "pid": 16148,
+        "exit": 0,
+        "logSHA256": "59212cfbc98a6a110d122ef17e1ade865fff633144f23d027cf1369a2e071906",
+        "faults": [],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      }
+    },
+    "hostObstacle": "GP040_CATCH_OBSTACLE_FRAME player=257 tick=700 role=authority valid=1 bodies=1 ms=0.232",
+    "clientObstacle": "GP040_CATCH_OBSTACLE_FRAME player=257 tick=711 role=autonomous valid=1 bodies=1 ms=14.738"
+  },
+  "CP43-FREE-CLOSE-256-R01": {
+    "status": "CP43_FREE_CLOSE_MP_PASS_SCOPED",
+    "scaledSide": 256,
+    "slotReleased": true,
+    "protectedSavesUnchanged": true,
+    "inputsUnchanged": true,
+    "roles": {
+      "host": {
+        "pid": 2704,
+        "exit": 0,
+        "logSHA256": "bf5fd795f2d350e727d7cafb999ab21772f3821349869024a509183ddeee8586",
+        "faults": [],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      },
+      "client": {
+        "pid": 35028,
+        "exit": 0,
+        "logSHA256": "99a5928656007486ab355e466b5ec3f7dadfece42ce2fa06863066413815bfee",
+        "faults": [],
+        "remainingReady": [],
+        "saves": [],
+        "persistence": false
+      }
+    },
+    "hostObstacle": "GP040_CATCH_OBSTACLE_FRAME player=257 tick=905 role=authority valid=1 bodies=1 ms=0.109",
+    "clientObstacle": "GP040_CATCH_OBSTACLE_FRAME player=257 tick=916 role=autonomous valid=1 bodies=1 ms=14.126"
+  }
+}

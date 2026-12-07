@@ -482,6 +482,7 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "GameFramework/Character.h"
 namespace pwg::traversal {
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040GroundChooserTest,"PWGv3.GP040.GroundChooser",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -554,6 +555,63 @@ bool FGP040GroundChooserTest::RunTest(const FString&){
     AddInfo(FString::Printf(TEXT("GROUND_CHOOSER summary captured=%d empty=%d rejected=%d"),Match,Empty,Rejected));
     TestTrue(TEXT("at least one actual grounded chooser result"),Match>0);
     TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040GroundCatchProfileTest,"PWGv3.GP040.GroundCatchProfile",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040GroundCatchProfileTest::RunTest(const FString&){
+    // Exercise actual selected assets; do not assume GroundCatch shares
+    // the airborne Catch warp contract or substitute a montage.
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original chooser"),Table)||!TestNotNull(TEXT("actual AST library"),Library)||
+       !TestNotNull(TEXT("actual game instance class"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);
+    World->SetGameInstance(GI);
+    int32 Compatible=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        FNativeAstGroundChooserInput G;
+        G.WallHeight=210;G.WallDepth=50;G.VaultHeight=300;G.CharacterMovementSpeed=250;
+        G.NextClimbStyle=Style;G.LedgeType=2;
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,Style,&G,Candidates);
+        if(!TestTrue(TEXT("actual high ground catch row"),Status==EAstAirCapture::Captured&&Candidates.Num()==1))return false;
+        const auto& C=Candidates[0];
+        auto* Asset=C.Montage.Get();
+        if(!TestTrue(TEXT("actual selected ground catch identity"),IsValid(Asset)&&C.ParkourType==(Style?4:2)&&C.InState==4&&C.OutState==3))return false;
+        AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE type=%u asset=%s len=%.6f rate=%.6f"),
+            unsigned(C.ParkourType),*Asset->GetPathName(),Asset->GetPlayLength(),Asset->RateScale));
+        TArray<FMotionWarpingWindowData> Windows;
+        UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Asset,Windows);
+        for(const auto& W:Windows){
+            const auto* M=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+            AddInfo(FString::Printf(TEXT("GROUND_CATCH_WINDOW type=%u from=%.6f to=%.6f target=%s bone=%s feet=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                unsigned(C.ParkourType),W.StartTime,W.EndTime,M?*M->WarpTargetName.ToString():TEXT("unsupported"),
+                M?*M->WarpPointAnimBoneName.ToString():TEXT("none"),int32(M&&M->bWarpToFeetLocation),
+                int32(M&&M->bWarpTranslation),int32(M&&M->bWarpRotation),int32(M&&M->bIgnoreZAxis),int32(M&&M->bSubtractRemainingRootMotion)));
+        }
+        auto* MeshAsset=Asset->GetPreviewMesh();
+        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!TestNotNull(TEXT("actual montage compatible mesh"),MeshAsset))return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!TestNotNull(TEXT("transient reference pawn"),Pawn))return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile;
+        const bool Ok=CaptureWarpProfile(Asset,Mesh,nullptr,Profile);
+        AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE result type=%u compatible=%d windows=%d root=%s"),
+            unsigned(C.ParkourType),int32(Ok),Windows.Num(),*Profile.RootRelativeToAttach.ToString()));
+        if(Ok)++Compatible;
+        Pawn->Destroy();
+    }
+    AddInfo(FString::Printf(TEXT("GROUND_CATCH_PROFILE summary compatible=%d/2"),Compatible));
+    // A negative is meaningful evidence and deliberately not counted as
+    // compatibility PASS. The actual contract is required before reuse.
+    TestEqual(TEXT("both actual ground variants fit existing single-window contract"),Compatible,2);
     return true;
 }
 }

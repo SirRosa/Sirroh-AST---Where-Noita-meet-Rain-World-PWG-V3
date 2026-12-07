@@ -1,0 +1,35 @@
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: Display: Test Completed. Result={Success} Name={GroundChooser} Path={PWGv3.GP040.GroundChooser}
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: Original catalogue entries=95
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=50 d=50 ledge=2 style=0 rows=2 first=17 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=50 d=50 ledge=2 style=1 rows=2 first=17 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=50 d=150 ledge=2 style=0 rows=2 first=17 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=50 d=150 ledge=2 style=1 rows=2 first=17 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=50 ledge=1 style=0 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=50 ledge=1 style=1 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=50 ledge=2 style=0 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=50 ledge=2 style=1 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=150 ledge=1 style=0 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=150 ledge=1 style=1 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=150 ledge=2 style=0 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=100 d=150 ledge=2 style=1 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=50 ledge=1 style=0 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=50 ledge=1 style=1 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=50 ledge=2 style=0 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=50 ledge=2 style=1 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=150 ledge=1 style=0 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=150 ledge=1 style=1 rows=1 first=5 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=150 ledge=2 style=0 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=150 d=150 ledge=2 style=1 rows=4 first=21 in=2 out=0
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=50 ledge=0 style=0 rows=1 first=2 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=50 ledge=0 style=1 rows=1 first=4 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=50 ledge=1 style=0 rows=1 first=2 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=50 ledge=1 style=1 rows=1 first=4 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=50 ledge=2 style=0 rows=1 first=2 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=50 ledge=2 style=1 rows=1 first=4 in=4 out=3
+[2026.12.07-20.10.41:204][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=150 ledge=0 style=0 rows=1 first=2 in=4 out=3
+[2026.12.07-20.10.41:205][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=150 ledge=0 style=1 rows=1 first=4 in=4 out=3
+[2026.12.07-20.10.41:205][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=150 ledge=1 style=0 rows=1 first=2 in=4 out=3
+[2026.12.07-20.10.41:205][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=150 ledge=1 style=1 rows=1 first=4 in=4 out=3
+[2026.12.07-20.10.41:205][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=150 ledge=2 style=0 rows=1 first=2 in=4 out=3
+[2026.12.07-20.10.41:205][ 65]LogAutomationController: GROUND_CHOOSER h=210 d=150 ledge=2 style=1 rows=1 first=4 in=4 out=3
+[2026.12.07-20.10.41:205][ 65]LogAutomationController: GROUND_CHOOSER summary captured=32 empty=16 rejected=0
