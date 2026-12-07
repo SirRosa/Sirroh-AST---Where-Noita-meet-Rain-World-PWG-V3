@@ -396,10 +396,8 @@ private:
         auto current=viewportTarget();if(!current||!viewport::same(*current,target)||witnessSerial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
         auto l=viewport::layout(target.bound,bottom,thickness,half);if(!l)return false;
         viewportSerial_=witnessSerial;
-        if(target.styleVersion>1)return false;
-        auto result=target.styleVersion==1?viewport::validateStyledPixels(plan,*l,pixels,
-            [&](double x,double z){return renderOwner.sampleCommitted(target.bound,x,z);}):
-            viewport::validatePixels(plan,l->removed,pixels,l->anchorLost);
+        auto result=viewport::validateVersionedPixels(target,plan,*l,pixels,
+            [&](double x,double z){return renderOwner.sampleCommitted(target.bound,x,z);});
         if(!result.pass)return false;
         viewportReceipt_=viewport::Receipt{target,captureFrame,witnessSerial,result};return true;
     }

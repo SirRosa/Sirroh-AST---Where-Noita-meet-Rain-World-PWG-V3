@@ -1,0 +1,4 @@
+StyleEntryCP17.cpp
+StyleEntryCP17.cpp(35): error C2220: nast©puj¥ce ostrze¾enie jest traktowane jako bˆ¥d
+StyleEntryCP17.cpp(35): warning C4458: deklaracja "frame" powoduje ukrycie skˆadowej klasy
+StyleEntryCP17.cpp(20): note: zobacz deklaracj© "Backend::frame"

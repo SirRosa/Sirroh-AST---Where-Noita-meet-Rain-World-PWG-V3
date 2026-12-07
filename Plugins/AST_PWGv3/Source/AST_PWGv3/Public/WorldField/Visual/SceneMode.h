@@ -2,6 +2,7 @@
 #include <cstdint>
 namespace pwg::field::visual {
 inline constexpr uint64_t ShowcaseGeneratorHash=0x4750333156533031ULL;
+inline constexpr uint32_t StyleVersion=1,ShowcaseFineStyleVersion=2;
 enum class SceneMode:uint8_t{Diagnostic,Showcase,Invalid};
 struct SceneSelection {
     bool scaled=false,ordinary=false,sandbox=false,harness=false,j1=false;

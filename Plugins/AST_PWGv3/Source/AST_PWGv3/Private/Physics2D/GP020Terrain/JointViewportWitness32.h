@@ -135,6 +135,25 @@ Result validateStyledPixels(const Plan& p,const Layout& l,std::span<const Rgb> p
 }
 struct Target {j::BoundLease bound;uint64_t submitted=0;uint32_t styleVersion=0;};
 struct Receipt {Target target;uint64_t captureFrame=0,serial=0;Result result;};
+// One versioned dispatch shared by host and client. The fine style is only
+// defined for the exact authored showcase grid; unknown versions fail closed.
+template<class Sample>
+Result validateVersionedPixels(const Target& target,const Plan& plan,const Layout& l,
+                              std::span<const Rgb> pixels,Sample&& sample){
+    if(!target.bound||!target.bound->finalRoot)return {};
+    switch(target.styleVersion){
+    case 0:return validatePixels(plan,l.removed,pixels,l.anchorLost);
+    case f::visual::StyleVersion:break;
+    case f::visual::ShowcaseFineStyleVersion:{
+        const auto& cfg=target.bound->finalRoot->config();
+        if(cfg.generatorHash!=f::visual::ShowcaseGeneratorHash||cfg.side!=256||
+           cfg.cellCmNumerator!=5||cfg.cellCmDenominator!=1)return {};
+        break;
+    }
+    default:return {};
+    }
+    return validateStyledPixels(plan,l,pixels,std::forward<Sample>(sample));
+}
 inline bool same(const Target& a,const Target& b){return a.bound&&a.bound==b.bound&&a.submitted&&a.submitted==b.submitted&&a.styleVersion==b.styleVersion;}
 inline bool matches(const Receipt& r,const Target& t){return same(r.target,t)&&r.serial&&r.captureFrame>t.submitted&&r.result.pass;}
 }

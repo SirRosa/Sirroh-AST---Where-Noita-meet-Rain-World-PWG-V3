@@ -1,0 +1,17 @@
+NATIVE_ARCHIVED_RGB host i=0 distance=29
+NATIVE_ARCHIVED_RGB host i=1 distance=33
+NATIVE_ARCHIVED_RGB host i=2 distance=26
+NATIVE_ARCHIVED_RGB host i=3 distance=20
+NATIVE_ARCHIVED_RGB host i=4 distance=27
+NATIVE_ARCHIVED_RGB host i=5 distance=24
+NATIVE_ARCHIVED_RGB host i=6 distance=2
+NATIVE_ARCHIVED_RGB host i=7 distance=2
+NATIVE_ARCHIVED_RGB host i=8 distance=2
+NATIVE_ARCHIVED_RGB host i=9 distance=1
+NATIVE_ARCHIVED_RGB host i=10 distance=2
+NATIVE_ARCHIVED_RGB host i=11 distance=2
+NATIVE_ARCHIVED_RGB host i=12 distance=0
+NATIVE_ARCHIVED_RGB host i=13 distance=0
+NATIVE_ARCHIVED_RGB host i=14 distance=0
+ACTUAL_ENTRYPOINT host side=256 tx=1 version=2 accepted=0
+FAIL line 162 ok

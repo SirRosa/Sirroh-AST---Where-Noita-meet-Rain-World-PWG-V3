@@ -6,7 +6,6 @@
 namespace pwg::field::visual {
 // Presentation only. BGRA8, same dimensions/alpha and immutable dependency as
 // the admitted raster. No geometry, field writes, collision, or new wire state.
-inline constexpr uint32_t StyleVersion=1,ShowcaseFineStyleVersion=2;
 struct RGB {double r,g,b;};
 inline RGB mix(RGB a,RGB b,double t){return {a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t};}
 inline RGB addColor(RGB a,double t){return {a.r+t,a.g+t,a.b+t};}

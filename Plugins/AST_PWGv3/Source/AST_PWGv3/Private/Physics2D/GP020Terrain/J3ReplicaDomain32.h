@@ -320,10 +320,8 @@ public:
            requestFrame<=target.submitted||captureFrame<requestFrame)return false;
         auto layout=viewport::layout(target.bound,bottom,thickness,half);if(!layout)return false;
         viewportSerial_=serial;
-        if(target.styleVersion>1)return false;
-        auto result=target.styleVersion==1?viewport::validateStyledPixels(plan,*layout,pixels,
-            [&](double x,double z){return renderer_->sampleCommitted(target.bound,x,z);}):
-            viewport::validatePixels(plan,layout->removed,pixels,layout->anchorLost);
+        auto result=viewport::validateVersionedPixels(target,plan,*layout,pixels,
+            [&](double x,double z){return renderer_->sampleCommitted(target.bound,x,z);});
         if(!result.pass)return false;
         display_=viewport::Receipt{target,captureFrame,serial,result};return true;
     }
