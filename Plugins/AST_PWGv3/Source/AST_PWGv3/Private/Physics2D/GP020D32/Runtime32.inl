@@ -181,6 +181,12 @@ pwg::traversal::Vec2 CatchStepDestination32(const pwg::traversal::DriveCommand& 
     const auto VIntent=Wanted*(WantedSpeed>Drive.limits.maxSpeedCmS?Drive.limits.maxSpeedCmS/WantedSpeed:1.);
     return Center+VIntent*(1./60);
 }
+bool CatchReleaseDrop32(const pwg::traversal::ActionState& State,const FSimulationTickParams& Params){
+    if(State.ticket.phase!=pwg::traversal::Phase::Attached||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
+    const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+    return Cmd&&Cmd->DropCheck==1;
+}
 bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
     const pwg::traversal::FNativeAstCatchDefinition& Def,const FSimulationTickParams& Params){
     return State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
@@ -1158,7 +1164,7 @@ struct FPWGv3DynamicWorld {
            (V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
         if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
             const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
-            if(!Cmd||Cmd->AirCheck!=1)return;
+            if(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck)return;
             UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AUTH_INPUT player=%d generation=%d native=%d tick=%llu air=1 local=%d"),
                 V.PlayerId,V.PawnEpoch,Params.TimeStep.ServerFrame,(unsigned long long)Tick,int32(V.bLocal));
         }
@@ -1335,6 +1341,11 @@ struct FPWGv3DynamicWorld {
         }else{
             // Move away to release; normal jump/drop routing will be
             // integrated through the original AST input hook.
+            if(CatchReleaseDrop32(*Prior,Params)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AUTH_DROP player=%d generation=%d native=%d tick=%llu local=%d"),
+                    V.PlayerId,V.PawnEpoch,Params.TimeStep.ServerFrame,(unsigned long long)Tick,int32(V.bLocal));
+                Refuse(TEXT("release_original_drop"));return;
+            }
             if(CatchReleaseDirection32(*Prior,*Def,Params)){
                 Refuse(TEXT("release_direction"));return;
             }
@@ -5371,7 +5382,9 @@ struct FPWGv3J3Client {
             if(Member==Next->members.end())return Result::Rejected;
             if(Member->action&&Member->action->ticket.active){
                 const auto* Def=CatchDefinition(*Member);if(!Def)return Result::AwaitAuthority;
-                Seed.PendingAstTransition=CatchReleaseDirection32(*Member->action,*Def,Params)||
+                const bool Drop=CatchReleaseDrop32(*Member->action,Params);
+                if(Drop)UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DROP player=%d frame=%d resim=%d"),Admission.Recipient,int32(Next->frame),int32(Params.TimeStep.bIsResimulating));
+                Seed.PendingAstTransition=Drop||CatchReleaseDirection32(*Member->action,*Def,Params)||
                     Next->frame+1>=Member->action->ticket.plan.expiresTick?
                     FPWGv3D32SyncState::AstRelease:FPWGv3D32SyncState::AstContinue;
                 if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstRelease)

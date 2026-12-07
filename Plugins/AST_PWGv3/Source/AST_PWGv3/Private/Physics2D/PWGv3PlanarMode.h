@@ -10,22 +10,24 @@ class AController;
 class FJsonObject;
 namespace d32::terrain::j3 { class ExactReceiptInbox; }
 
-// A raw one-frame AST air-check request, never a target, accepted action,
+// Raw one-frame AST input intents, never a target, accepted action,
 // physical command or authority claim. Stored in the existing Mover NP input.
 USTRUCT()
 struct FPWGv3AstInputCmd : public FMoverDataStructBase
 {
     GENERATED_BODY()
     UPROPERTY() uint8 AirCheck=0;
+    UPROPERTY() uint8 DropCheck=0;
     virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
     virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstInputCmd(*this);}
     virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
     virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
-        return AirCheck!=static_cast<const FPWGv3AstInputCmd&>(AuthorityState).AirCheck;
+        const auto& A=static_cast<const FPWGv3AstInputCmd&>(AuthorityState);
+        return AirCheck!=A.AirCheck||DropCheck!=A.DropCheck;
     }
-    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=0;}
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{AirCheck=DropCheck=0;}
     virtual void Merge(const FMoverDataStructBase&)override{} // do not repeat an old edge
-    virtual void Decay(float)override{AirCheck=0;}
+    virtual void Decay(float)override{AirCheck=DropCheck=0;}
 };
 template<> struct TStructOpsTypeTraits<FPWGv3AstInputCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstInputCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
@@ -142,6 +144,7 @@ public:
     // Pending local event belongs to this single existing producer. Cleared
     // on every ProduceInput, possession/epoch mismatch or reset; never read by sim.
     bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
+    bool bAstDropCheck=false;
     int32 AstLastGate=INDEX_NONE,AstLastSchedule=INDEX_NONE;
     TWeakObjectPtr<AController> AstInputController;
     int32 AstInputPawnEpoch=INDEX_NONE,AstInputReadyEpoch=INDEX_NONE;

@@ -122,11 +122,19 @@ UPWGv3PlanarMode* AstProducer(const APawn& Pawn){
     return Registered&&Admitted?D:nullptr;
 }
 bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
-    return Intent==EPWGv3AstInput::AirParkourCheck&&AstProducer(Pawn)!=nullptr;
+    if(!AstProducer(Pawn))return false;
+    if(Intent==EPWGv3AstInput::AirParkourCheck)return true;
+    if(Intent!=EPWGv3AstInput::CheckParkourDrop||
+       !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
+    // Only the already presented native Catch owns this original input.
+    // The actual authority independently verifies the accepted action.
+    auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
+    FPWGv3AstVisual V;
+    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&V.ParkourState!=V.ApproachState;
 }
 pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     using R=pwg::traversal::EAstInputRoute;
-    if(Intent!=EPWGv3AstInput::AirParkourCheck)return R::Legacy;
+    if(Intent!=EPWGv3AstInput::AirParkourCheck&&Intent!=EPWGv3AstInput::CheckParkourDrop)return R::Legacy;
     auto* D=AstProducer(Pawn);
     if(!D)return R::Legacy;
     // Never latch from a replay of an original mode.
@@ -134,9 +142,15 @@ pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     const auto* PS=Pawn.GetPlayerState<APWGv3SandboxPlayerState>();
     const auto* GS=GameState(*Pawn.FindComponentByClass<UMoverComponent>());
     if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return R::Suppressed;
-    D->bAstAirCheck=true;D->AstInputController=Pawn.GetController();
+    if(Intent==EPWGv3AstInput::CheckParkourDrop){
+        if(!AstPartialOwns(Pawn,Intent))return R::Legacy;
+        D->bAstDropCheck=true;
+        UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_DROP pawn=%s role=%d stack=%s"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+    }else D->bAstAirCheck=true;
+    D->AstInputController=Pawn.GetController();
     D->AstInputPawnEpoch=PS->PawnEpoch;D->AstInputReadyEpoch=GS->ReadyEpoch;
-    if(!D->bAstRouteReported){
+    if(Intent==EPWGv3AstInput::AirParkourCheck&&!D->bAstRouteReported){
         D->bAstRouteReported=true;
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_INPUT pawn=%s role=%d intent=air stack=%s"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
@@ -561,10 +575,13 @@ void UPWGv3PlanarMode::Deactivate_External(const FMoverEventContext& Context){if
 bool UPWGv3PlanarMode::HasGameplayTag(FGameplayTag Tag,bool bExact)const{return Original&&Original->HasGameplayTag(Tag,bExact);}
 void UPWGv3PlanarMode::GetGameplayTags(FGameplayTagContainer& Tags)const{if(Original)Original->GetGameplayTags(Tags);}
 bool FPWGv3AstInputCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
-    if(Ar.IsSaving()&&AirCheck>1){bOutSuccess=false;return false;}
-    if(Ar.IsLoading())AirCheck=0;
-    Ar.SerializeBits(&AirCheck,1);
-    bOutSuccess=!Ar.IsError()&&AirCheck<=1;return bOutSuccess;
+    // New pilot build on both peers. Tag the original air and new drop
+    // raw bits; neither can carry a target or state claim.
+    if(Ar.IsSaving()&&(AirCheck>1||DropCheck>1)){bOutSuccess=false;return false;}
+    uint8 Bits=uint8(AirCheck|(DropCheck<<1));
+    Ar.SerializeBits(&Bits,2);
+    if(Ar.IsLoading()){AirCheck=Bits&1;DropCheck=(Bits>>1)&1;}
+    bOutSuccess=!Ar.IsError()&&AirCheck<=1&&DropCheck<=1;return bOutSuccess;
 }
 bool PWGv3PhysicsRuntime::NativeAstInputRequested(){
     return Dynamic()&&APWGv3DynamicPlayground::TraversalNPRequested()&&
@@ -592,7 +609,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
         auto* Pn=M?Cast<APawn>(M->GetOwner()):nullptr;
         if(Pn&&Pn->IsLocallyControlled()&&LookupWrapper(*M,WrapperName)==this){
             auto& Cmd=InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstInputCmd>();
-            Cmd.AirCheck=0;
+            Cmd.AirCheck=Cmd.DropCheck=0;
             static uint32 Seen=0;
             if(Seen<4){
                 ++Seen;
@@ -616,11 +633,14 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                         *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstAirCheck));
                 }
             }
-            if(bAstAirCheck&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
+            if((bAstAirCheck||bAstDropCheck)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
                PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
                AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){
-                Cmd.AirCheck=1;
-                if(!bAstProduceReported){
+                Cmd.DropCheck=bAstDropCheck?1:0;
+                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck?1:0;
+                if(Cmd.DropCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_DROP pawn=%s role=%d engine=%llu"),
+                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+                if(Cmd.AirCheck&&!bAstProduceReported){
                     bAstProduceReported=true;
                     UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_INPUT pawn=%s role=%d air=1 engine=%llu"),
                         *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
@@ -628,7 +648,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             }
         }
         // No carry of events across input frames or possession boundaries.
-        bAstAirCheck=false;AstInputController.Reset();AstInputPawnEpoch=AstInputReadyEpoch=INDEX_NONE;
+        bAstAirCheck=bAstDropCheck=false;AstInputController.Reset();AstInputPawnEpoch=AstInputReadyEpoch=INDEX_NONE;
     }
     // Preserve the existing native pre-input bootstrap below.
 #if PWGV3_WITH_BOX2D32

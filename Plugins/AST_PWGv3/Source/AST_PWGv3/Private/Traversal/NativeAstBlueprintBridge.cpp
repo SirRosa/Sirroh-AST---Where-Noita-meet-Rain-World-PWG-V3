@@ -103,6 +103,12 @@ bool UPWGv3AstBlueprintBridge::RouteNativeAstInput(UActorComponent* Parkour,EPWG
         if(!Can||!Can->GetPropertyValue_InContainer(Parkour))return true;
     }
     const EAstInputRoute Route=Hooks.Route(*P,Intent);
+    // Original attached drop disables automatic air re-catch until the
+    // next authored Check Parkour (normal jump). Local flag only, no RPC,
+    // movement mode or replicated StateManager mutation.
+    if(Intent==EPWGv3AstInput::CheckParkourDrop&&Route==EAstInputRoute::Consumed)
+        if(auto* Can=FindFProperty<FBoolProperty>(Parkour->GetClass(),TEXT("CanAirClimb")))
+            Can->SetPropertyValue_InContainer(Parkour,false);
     switch(Route){
     case EAstInputRoute::Legacy:return false; // explicit retained legacy POI decision
     case EAstInputRoute::NoAction:return true; // native jump/crouch fallback outside BPC
