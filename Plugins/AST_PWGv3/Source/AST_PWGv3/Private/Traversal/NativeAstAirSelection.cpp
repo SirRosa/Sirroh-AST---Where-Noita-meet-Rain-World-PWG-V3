@@ -1,0 +1,214 @@
+#include "Traversal/NativeAstAirSelection.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Chooser.h"
+#include "ChooserFunctionLibrary.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Kismet/BlueprintFunctionLibrary.h"
+#include "Math/RotationMatrix.h"
+#include "PoseSearch/PoseSearchLibrary.h"
+#include "UObject/StructOnScope.h"
+#include "UObject/UnrealType.h"
+
+namespace pwg::traversal {
+namespace {
+constexpr TCHAR AirChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourAirMontages.CHT_ParkourAirMontages");
+constexpr TCHAR InputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourDropChooserInput.S_ParkourDropChooserInput");
+constexpr TCHAR OutputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/NewPlugin/S_ParkourTypeOutput.S_ParkourTypeOutput");
+constexpr TCHAR LibraryClass[]=TEXT("/AST_StateManager/Blueprints/Instance/BPFL_AST.BPFL_AST_C");
+constexpr int32 MaxRows=256; // finite GT guard; refuse, never truncate the chooser
+bool Ready(UAnimInstance* Anim) {
+    return IsInGameThread()&&IsValid(Anim)&&Anim->IsInitialized()&&
+        Anim->GetSkelMeshComponent()&&!Anim->GetSkelMeshComponent()->IsRunningParallelEvaluation();
+}
+FProperty* Field(const UStruct* Struct,const TCHAR* Name) {
+    // Blueprint user-defined struct names carry generated suffixes. Match
+    // authored name or generated prefix, refusing ambiguity, not ordinal.
+    FProperty* Found=nullptr;
+    const FString Prefix=FString(Name)+TEXT("_");
+    for(TFieldIterator<FProperty> It(Struct);It;++It) {
+        FProperty* P=*It;
+        if(P->GetName()!=Name&&P->GetAuthoredName()!=Name&&!P->GetName().StartsWith(Prefix))continue;
+        if(Found)return nullptr;
+        Found=P;
+    }
+    return Found;
+}
+bool ReadByte(const UStruct* S,const uint8* Memory,const TCHAR* Name,uint8& Out) {
+    auto* P=Field(S,Name);
+    if(auto* E=CastField<FEnumProperty>(P)) {
+        const auto V=E->GetUnderlyingProperty()->GetUnsignedIntPropertyValue(E->ContainerPtrToValuePtr<void>(Memory));
+        if(V>MAX_uint8||!E->GetEnum()->IsValidEnumValue(int64(V)))return false;
+        Out=uint8(V);return true;
+    }
+    if(auto* B=CastField<FByteProperty>(P)) {
+        Out=B->GetPropertyValue_InContainer(Memory);
+        return !B->Enum||B->Enum->IsValidEnumValue(Out);
+    }
+    return false;
+}
+bool WriteByte(const UStruct* S,uint8* Memory,const TCHAR* Name,uint8 Value) {
+    auto* P=Field(S,Name);
+    if(auto* E=CastField<FEnumProperty>(P)) {
+        if(!E->GetEnum()->IsValidEnumValue(Value))return false;
+        E->GetUnderlyingProperty()->SetIntPropertyValue(E->ContainerPtrToValuePtr<void>(Memory),uint64(Value));return true;
+    }
+    if(auto* B=CastField<FByteProperty>(P)) {
+        if(B->Enum&&!B->Enum->IsValidEnumValue(Value))return false;
+        B->SetPropertyValue_InContainer(Memory,Value);return true;
+    }
+    return false;
+}
+bool TransformValid(const FTransform& T) {
+    return !T.ContainsNaN()&&T.GetRotation().IsNormalized();
+}
+bool OriginalCatalogue(UClass* Class,UAnimInstance* Anim,TArray<UAnimMontage*>& Out) {
+    if(!IsValid(Class)||Class->GetPathName()!=LibraryClass||
+       !Class->IsChildOf(UBlueprintFunctionLibrary::StaticClass()))return false;
+    UObject* CDO=Class->GetDefaultObject();
+    UFunction* Fn=CDO?CDO->FindFunction(TEXT("GetParkourMontages")):nullptr;
+    if(!Fn||!Fn->HasAllFunctionFlags(FUNC_Static|FUNC_BlueprintPure))return false;
+    FStructOnScope Args(Fn);
+    FArrayProperty* Montages=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It&&It->HasAnyPropertyFlags(CPF_Parm);++It) {
+        FProperty* Prop=*It;
+        if(Prop->GetName()==TEXT("__WorldContext")) {
+            auto* Obj=CastField<FObjectPropertyBase>(Prop);
+            if(!Obj||Prop->HasAnyPropertyFlags(CPF_OutParm)||!Anim->IsA(Obj->PropertyClass))return false;
+            Obj->SetObjectPropertyValue_InContainer(Args.GetStructMemory(),Anim);
+        } else if(Prop->GetName()==TEXT("ParkourMontages")) {
+            Montages=CastField<FArrayProperty>(Prop);
+            if(!Montages||!Prop->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return false;
+        } else return false;
+    }
+    auto* Inner=Montages?CastField<FObjectPropertyBase>(Montages->Inner):nullptr;
+    if(!Inner||!Inner->PropertyClass->IsChildOf(UAnimMontage::StaticClass()))return false;
+    CDO->ProcessEvent(Fn,Args.GetStructMemory());
+    FScriptArrayHelper Array(Montages,Montages->ContainerPtrToValuePtr<void>(Args.GetStructMemory()));
+    if(!Array.Num()||Array.Num()>MaxRows)return false;
+    Out.Reserve(Array.Num());
+    for(int32 I=0;I<Array.Num();++I)Out.Add(Cast<UAnimMontage>(Inner->GetObjectPropertyValue(Array.GetRawPtr(I))));
+    return true;
+}
+}
+
+bool SetAstInteractionTransform(UAnimInstance* Anim,const FTransform& Transform) {
+    if(!Ready(Anim)||!TransformValid(Transform))return false;
+    UFunction* Fn=Anim->FindFunction(TEXT("Set_InteractionTransform"));
+    if(!Fn||Fn->HasAnyFunctionFlags(FUNC_Net))return false;
+    FStructProperty* Input=nullptr;
+    for(TFieldIterator<FProperty> It(Fn);It&&It->HasAnyPropertyFlags(CPF_Parm);++It) {
+        auto* P=CastField<FStructProperty>(*It);
+        if(Input||!P||P->GetName()!=TEXT("InteractionTransform")||
+           P->Struct!=TBaseStructure<FTransform>::Get()||P->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return false;
+        Input=P;
+    }
+    if(!Input)return false;
+    FStructOnScope Args(Fn);
+    *Input->ContainerPtrToValuePtr<FTransform>(Args.GetStructMemory())=Transform;
+    Anim->ProcessEvent(Fn,Args.GetStructMemory());
+    return true;
+}
+bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
+    if(!Ready(const_cast<UAnimInstance*>(Anim)))return false;
+    const auto* P=CastField<FStructProperty>(Field(Anim->GetClass(),TEXT("InteractionTransform")));
+    if(!P||P->Struct!=TBaseStructure<FTransform>::Get())return false;
+    const FTransform T=*P->ContainerPtrToValuePtr<FTransform>(Anim);
+    if(!TransformValid(T))return false;
+    Out=T;return true;
+}
+
+EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    Out={};
+    if(!IsInGameThread()||!IsValid(Anim)||!IsValid(Chooser)||Chooser->GetPathName()!=AirChooser||
+       Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
+       !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    // Read the real table's context types and order; never reinterpret an
+    // arbitrary UDS or a context layout from a different version.
+    const auto Data=Chooser->GetContextData();
+    if(Data.Num()!=2)return EAstAirCapture::SchemaChanged;
+    const UScriptStruct* In=nullptr;const UScriptStruct* Result=nullptr;
+    for(const auto& Entry:Data) {
+        const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
+        if(!P||!P->Struct)return EAstAirCapture::SchemaChanged;
+        const FString Path=P->Struct->GetPathName();
+        if(Path==InputStruct&&P->Direction==EContextObjectDirection::Read&&!In)In=P->Struct;
+        else if(Path==OutputStruct&&P->Direction!=EContextObjectDirection::Read&&!Result)Result=P->Struct;
+        else return EAstAirCapture::SchemaChanged;
+    }
+    if(!In||!Result)return EAstAirCapture::SchemaChanged;
+    FStructOnScope Input(In),Output(Result);
+    if(!WriteByte(In,Input.GetStructMemory(),TEXT("ClimbStyle"),ClimbStyle))return EAstAirCapture::SchemaChanged;
+    FChooserEvaluationContext Ctx;
+    for(const auto& Entry:Data) {
+        const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
+        if(P->Struct==In)Ctx.AddStructViewParam(FStructView(In,Input.GetStructMemory()));
+        else {
+            Ctx.OutputArrays.Add(FChooserEvaluationOutputArray(uint32(Ctx.Params.Num())));
+            Ctx.AddStructViewParam(FStructView(Result,Output.GetStructMemory()));
+        }
+    }
+    const auto Selector=UChooserFunctionLibrary::MakeEvaluateChooser(Chooser);
+    UChooserFunctionLibrary::EvaluateObjectChooserBaseMulti(Ctx,Selector,UObject::StaticClass(),false);
+    if(Ctx.OutputArrays.Num()!=1)return EAstAirCapture::SchemaChanged;
+    const auto& Rows=Ctx.OutputArrays[0].OutputValues;
+    if(Rows.IsEmpty())return EAstAirCapture::NoChoice;
+    if(Rows.Num()>MaxRows)return EAstAirCapture::Invalid;
+    TArray<UAnimMontage*> Catalog;
+    if(!OriginalCatalogue(ASTLibrary,Anim,Catalog))return EAstAirCapture::SchemaChanged;
+    TArray<UObject*> Search;
+    TArray<uint8> Types;
+    uint8 InState=0,OutState=0;
+    for(int32 I=0;I<Rows.Num();++I) {
+        const auto& Row=Rows[I];
+        uint8 Type=0;
+        if(Row.GetScriptStruct()!=Result||!ReadByte(Result,Row.GetMemory(),TEXT("ParkourTypeNumber"),Type)||
+           !Type||!Catalog.IsValidIndex(int32(Type)-1)||!IsValid(Catalog[int32(Type)-1]))
+            return EAstAirCapture::SchemaChanged;
+        Search.Add(Catalog[int32(Type)-1]);Types.Add(Type);
+        // Original graph takes the states from array index zero, NOT from the
+        // row that later wins PoseSearch. Preserve that AST semantics.
+        if(I==0&&(!ReadByte(Result,Row.GetMemory(),TEXT("InState"),InState)||
+                 !ReadByte(Result,Row.GetMemory(),TEXT("OutState"),OutState)))
+            return EAstAirCapture::SchemaChanged;
+    }
+    const FTransform Interaction(FRotationMatrix::MakeFromX(-Normal).ToQuat(),Location);
+    if(!SetAstInteractionTransform(Anim,Interaction))return EAstAirCapture::SchemaChanged;
+    FPoseSearchBlueprintResult Match;
+    UPoseSearchLibrary::MotionMatch(Anim,Search,FName(TEXT("PoseHistory")),
+        FPoseSearchContinuingProperties{},FPoseSearchFutureProperties{},Match);
+    if(!SetAstInteractionTransform(Anim,PreviousInteraction))return EAstAirCapture::Invalid;
+    auto* Montage=Cast<UAnimMontage>(Match.SelectedAnim.Get());
+    const int32 Index=Search.IndexOfByKey(Montage);
+    if(!IsValid(Montage)||Index==INDEX_NONE||!FMath::IsFinite(Match.SelectedTime)||
+       Match.SelectedTime<0||Match.SelectedTime>Montage->GetPlayLength())return EAstAirCapture::NoPose;
+    const int32 Section=Montage->GetSectionIndexFromPosition(Match.SelectedTime);
+    if(Section==INDEX_NONE)return EAstAirCapture::NoPose;
+    Out.Montage=Montage;Out.StartTime=Match.SelectedTime;Out.Section=uint64(Section)+1;
+    Out.InState=InState;Out.OutState=OutState;Out.ClimbStyle=ClimbStyle;
+    Out.ParkourType=Types[Index];Out.Interaction=Interaction;Out.Rate=1.;
+    return EAstAirCapture::Captured;
+}
+
+bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,
+    UAnimMontage* TrustedMontage,const Plan& P,const View& V,ClipSample& Out) {
+    Out={};
+    if(!IsInGameThread()||!IsValid(TrustedMontage)||Selection.Montage.Get()!=TrustedMontage||
+       !Selection.Section||!Selection.ParkourType||Selection.Rate!=1.||
+       !P.valid()||!V.coherent||!V.receipt||P.startTick!=V.tick||
+       !FMath::IsNearlyEqual(double(TrustedMontage->GetPlayLength()),Def.length,1.e-5)||
+       !FMath::IsFinite(Selection.StartTime)||Selection.StartTime<0||
+       Selection.StartTime>TrustedMontage->GetPlayLength())return false;
+    const int32 Section=TrustedMontage->GetSectionIndexFromPosition(float(Selection.StartTime));
+    if(Section==INDEX_NONE||uint64(Section)+1!=Selection.Section)return false;
+    ClipSample Sample;
+    Sample.scope=P.scope;Sample.action=P.sequence;Sample.asset=Def.asset;Sample.assetRevision=Def.assetRevision;
+    Sample.section=Selection.Section;Sample.simTick=V.tick;Sample.position=Selection.StartTime;
+    Sample.length=Def.length;Sample.rate=Selection.Rate;Sample.phase=ClipPhase::Playing;
+    if(!matchingClip(Def,P,Sample,V))return false;
+    Out=Sample;return true;
+}
+}
