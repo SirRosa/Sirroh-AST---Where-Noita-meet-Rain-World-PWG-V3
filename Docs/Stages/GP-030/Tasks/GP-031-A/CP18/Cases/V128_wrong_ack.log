@@ -1,0 +1,2 @@
+VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 100 expected[i]==(Q::Receipt{uint64_t(i+1),e->recordHash,W::rootHash(*b.finalRoot),ledger})

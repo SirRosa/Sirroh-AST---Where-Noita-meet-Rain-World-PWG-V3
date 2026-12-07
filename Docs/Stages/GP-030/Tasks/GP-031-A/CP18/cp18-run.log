@@ -1,0 +1,72 @@
+F5VerifyCP18 COMPILER_EXIT 0 F5VerifyCP18.cpp
+
+F5ShowcaseProducerCP18 COMPILER_EXIT 0 F5ShowcaseProducerCP18.cpp
+
+actual_CP14_TX1 0 VERIFIED_ACK tx=1 tick=1 native=5517 ledger7=0 ledger42=0
+F5_NATIVE_JOURNAL_VERIFIED side=128 mode=catch exact_tx=1 read_only=1
+
+START_EXACT reserved=17093 preadmission_frames=90 logical_before=0
+COMMIT tick=1 tx=1
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=1 tx=1
+WITNESS 1 0a322e73cc6f3e49de0c65980c7ffa663f762f9dbb3bcddf4086643855aad13d c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0 0 0
+OBSERVED tx=1 ledger=0,0 io_us=105555 flush_us=2368 rename_us=1472 flushes=3 renames=3
+COMMIT tick=95 tx=2
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=95 tx=2
+WITNESS 2 990121e2b5f5acea497c3f65f3aaa684bd93419a033dbddcbd7932fe94a8640a 9ef8a2f6235d4fbc2cdfeda15e85fc7df4507cb7176bc2f7421af8df2d4fb24b 12 12
+OBSERVED tx=2 ledger=12,12 io_us=147370 flush_us=2358 rename_us=1445 flushes=3 renames=3
+PASS_ASYNC side=128 mode=fresh old_steps=93 max_step_us=7294 max_gate_us=3 last_io_us=147370
+
+V128_valid 0 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=95 native=17187 ledger7=12 ledger42=12
+F5_NATIVE_JOURNAL_VERIFIED side=128 mode=showcase exact_tx=2 read_only=1
+
+V128_wrong_scene 2 DENIED line 90 e&&e->bound&&e->bound->finalRoot
+
+V128_wrong_seed 2 DENIED line 90 e&&e->bound&&e->bound->finalRoot
+
+V128_wrong_origin 2 DENIED line 92 b.id.nativeOutputFrame>=0&&uint64_t(b.id.nativeOutputFrame)==*first+b.id.completedDomainTick
+
+V128_truncated_scope 2 DENIED line 55 !(input>>extra)
+
+V128_wrong_ack 2 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 100 expected[i]==(Q::Receipt{uint64_t(i+1),e->recordHash,W::rootHash(*b.finalRoot),ledger})
+
+V128_corrupt 2 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 90 e&&e->bound&&e->bound->finalRoot
+
+V128_missing 2 DENIED line 85 files.empty()
+
+V_JOURNAL 128 {'.writer.lock': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '1.commit': '976b733dff1a9cdeeb6bec0845834bc684e53049b6a7df62ef2e8789a574b925', '1.manifest': '1b8f2fc18f1bfda5d794ba653049b082c5363fcf818b7134d6254e63cca115c9', '1.record': '0a322e73cc6f3e49de0c65980c7ffa663f762f9dbb3bcddf4086643855aad13d', '2.commit': '4fc50521ac0e81befb247eaa852675d086a46f42ded754a4c6524868bb79452f', '2.manifest': 'aecbdc3ce784ba166b2b83535eb047e6bcb124bc09a014741def6373c62bdb67', '2.record': '990121e2b5f5acea497c3f65f3aaa684bd93419a033dbddcbd7932fe94a8640a'}
+START_EXACT reserved=17093 preadmission_frames=90 logical_before=0
+COMMIT tick=1 tx=1
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=1 tx=1
+WITNESS 1 083d6b0577862ea847a8305fcef87ac69f6c68a9e44ce62f6d0784b588c2034d 1ba15fb4e8bddd71e3c4691ce7a8587d866f7443480428acce0286fb16d7bd35 0 0
+OBSERVED tx=1 ledger=0,0 io_us=333831 flush_us=3574 rename_us=1509 flushes=3 renames=3
+COMMIT tick=95 tx=2
+NATIVE_FRAME_EXACT_WHILE_ACK_CLOSED frame=95 tx=2
+WITNESS 2 c5b2a29b36341f96f55b3155edd40f8a09ff6c03e5d2856c7b33a8e8a07c2695 135e83f8c57b852f5dd926c4000ddc840c025e2e107d03cc610b1ebface5bf82 48 48
+OBSERVED tx=2 ledger=48,48 io_us=450799 flush_us=12604 rename_us=1509 flushes=3 renames=3
+PASS_ASYNC side=256 mode=fresh old_steps=93 max_step_us=18586 max_gate_us=4 last_io_us=450799
+
+V256_valid 0 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=95 native=17187 ledger7=48 ledger42=48
+F5_NATIVE_JOURNAL_VERIFIED side=256 mode=showcase exact_tx=2 read_only=1
+
+V256_wrong_scene 2 DENIED line 90 e&&e->bound&&e->bound->finalRoot
+
+V256_wrong_seed 2 DENIED line 90 e&&e->bound&&e->bound->finalRoot
+
+V256_wrong_origin 2 DENIED line 92 b.id.nativeOutputFrame>=0&&uint64_t(b.id.nativeOutputFrame)==*first+b.id.completedDomainTick
+
+V256_truncated_scope 2 DENIED line 55 !(input>>extra)
+
+V256_wrong_ack 2 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 100 expected[i]==(Q::Receipt{uint64_t(i+1),e->recordHash,W::rootHash(*b.finalRoot),ledger})
+
+V256_corrupt 2 VERIFIED_ACK tx=1 tick=1 native=17093 ledger7=0 ledger42=0
+DENIED line 90 e&&e->bound&&e->bound->finalRoot
+
+V256_missing 2 DENIED line 85 files.empty()
+
+V_JOURNAL 256 {'.writer.lock': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '1.commit': '25ab924c6286dbacfe3cfde340c43aa4d6cb5909abf15fa06865f0c838e9ce9f', '1.manifest': '366a2875d87c7e045c9172da1d7d2f02b452febbbca2f927548ec94c784fdc02', '1.record': '083d6b0577862ea847a8305fcef87ac69f6c68a9e44ce62f6d0784b588c2034d', '2.commit': 'e666b8f69b6b48f4ec839a5644195268eb505081f050b9c31f06e9375b95c7f6', '2.manifest': '16026fb05fbd8f8d7bc4e1000fc39903ec673454f9475e97e5ce44987e47b136', '2.record': 'c5b2a29b36341f96f55b3155edd40f8a09ff6c03e5d2856c7b33a8e8a07c2695'}
+CP18_PASS 17 D:\0 Sirro\Reports\GP-031-A-20261206\portable\tests\verify-cp18-90f52c2c9ffb43caa79300d29558091f

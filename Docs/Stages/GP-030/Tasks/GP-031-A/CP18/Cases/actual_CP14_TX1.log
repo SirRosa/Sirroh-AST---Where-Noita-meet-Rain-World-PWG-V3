@@ -1,0 +1,2 @@
+VERIFIED_ACK tx=1 tick=1 native=5517 ledger7=0 ledger42=0
+F5_NATIVE_JOURNAL_VERIFIED side=128 mode=catch exact_tx=1 read_only=1

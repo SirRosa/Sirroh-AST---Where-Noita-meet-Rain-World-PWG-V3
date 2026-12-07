@@ -1,0 +1,132 @@
+{
+  "status": "PASS",
+  "rows": [
+    {
+      "case": "actual_CP14_TX1",
+      "exit": 0,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\actual_CP14_TX1.log",
+      "sha256": "c950e95ac9ed5af38f359b4228c16dba747e148b2e98aa13f12cf28f2fb73386",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_valid",
+      "exit": 0,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_valid.log",
+      "sha256": "af264b5f8e84a0029f171e1eaeb9794f2a0eabf299670337d12fab11103a7536",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_wrong_scene",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_wrong_scene.log",
+      "sha256": "78a58faed37381f4f07efe7aa3b1046d0e7bcd80168fac61331898fd23d52906",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_wrong_seed",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_wrong_seed.log",
+      "sha256": "78a58faed37381f4f07efe7aa3b1046d0e7bcd80168fac61331898fd23d52906",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_wrong_origin",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_wrong_origin.log",
+      "sha256": "2aac90e5ef7586c31eff1ea8f00ef8076ffdc698dabc76869c1c0fa8f58c6bb9",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_truncated_scope",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_truncated_scope.log",
+      "sha256": "3d879ac741417358d7e359784fea45da9c23eaeec7819420ed5391639c9d9fd6",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_wrong_ack",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_wrong_ack.log",
+      "sha256": "f12f70fe27f3c04c2db3b0308322ab18f39a9022ebbbef8b971c9d8b6e784bf3",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_corrupt",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_corrupt.log",
+      "sha256": "622d198ec7cb36626ae28ccf2a4a94b6f0264325188e2fc00e79308e682db32c",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V128_missing",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V128_missing.log",
+      "sha256": "7c88827cea78e956733d1cbc7389888f51fbecd5258fb2ceed4713d67e0ecd4d",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_valid",
+      "exit": 0,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_valid.log",
+      "sha256": "4c08aa0661f60dc1fa85bdd1aa5aea9c4d7263c4312f463c12ebbacd9c8509e7",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_wrong_scene",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_wrong_scene.log",
+      "sha256": "78a58faed37381f4f07efe7aa3b1046d0e7bcd80168fac61331898fd23d52906",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_wrong_seed",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_wrong_seed.log",
+      "sha256": "78a58faed37381f4f07efe7aa3b1046d0e7bcd80168fac61331898fd23d52906",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_wrong_origin",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_wrong_origin.log",
+      "sha256": "2aac90e5ef7586c31eff1ea8f00ef8076ffdc698dabc76869c1c0fa8f58c6bb9",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_truncated_scope",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_truncated_scope.log",
+      "sha256": "3d879ac741417358d7e359784fea45da9c23eaeec7819420ed5391639c9d9fd6",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_wrong_ack",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_wrong_ack.log",
+      "sha256": "f12f70fe27f3c04c2db3b0308322ab18f39a9022ebbbef8b971c9d8b6e784bf3",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_corrupt",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_corrupt.log",
+      "sha256": "622d198ec7cb36626ae28ccf2a4a94b6f0264325188e2fc00e79308e682db32c",
+      "journal_unchanged": true
+    },
+    {
+      "case": "V256_missing",
+      "exit": 2,
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\verify-cp18-90f52c2c9ffb43caa79300d29558091f\\V256_missing.log",
+      "sha256": "7c88827cea78e956733d1cbc7389888f51fbecd5258fb2ceed4713d67e0ecd4d",
+      "journal_unchanged": true
+    }
+  ],
+  "actual_cp14_tx1_hashes": {
+    ".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "1.commit": "c284457678872c1f093aaf8646080bb447365a9c692679b33a2f3cf2efc8c73e",
+    "1.manifest": "861ea69600bcd832e9f8344c125c61509013b8452db5f50b41c7af9cc99fc007",
+    "1.record": "e914285f09425b15d3f2fe1998846a896147cb6f0d5c3b7d1617ef7f22472c24"
+  },
+  "verifier_sha256": "1f1ed47f3b785f63fcde6bc0272efc8b51bdf5b588823d1f55642fd7e5c2e455",
+  "producer_sha256": "c3646a4e851f7a6457dea1e51dcad047040e13e36e5129d44d929512043b73a7"
+}
