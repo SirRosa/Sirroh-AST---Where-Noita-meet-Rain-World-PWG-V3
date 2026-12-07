@@ -1,0 +1,564 @@
+Using bundled DotNet SDK version: 10.0 win-x64
+Running UnrealBuildTool: dotnet "..\..\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" AST_V1_18Editor Win64 Development -Project="D:/PWG/AST_V1_18.uproject" -NoUBTMakefiles -ForceRulesCompile -NoEngineChanges -NoHotReloadFromIDE -MaxParallelActions=2 -Log="D:/PWGT/A2CP27/UBT.log"
+Log file: D:\PWGT\A2CP27\UBT.log
+Executing up to 2 actions based on MaxProcessorCount override
+UbaServer - Listening on 0.0.0.0:1345
+Invalidating makefile for AST_V1_18Editor (source directory added)
+Warning: Plugin 'NeoStackAI' does not list plugin 'Water' as a dependency, but module 'NSAI_MeshTerrainWater_Integration' depends on module 'Water'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Water' as a dependency, but module 'NSAI_MeshTerrainWater_Integration' depends on module 'WaterEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshPartition' as a dependency, but module 'NSAI_MeshTerrainWater_Integration' depends on module 'MeshPartition'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshPartition' as a dependency, but module 'NSAI_MeshTerrainWater_Integration' depends on module 'MeshPartitionEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshPartitionWater' as a dependency, but module 'NSAI_MeshTerrainWater_Integration' depends on module 'MeshPartitionWater'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshPartition' as a dependency, but module 'NSAI_MeshTerrain_Integration' depends on module 'MeshPartition'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshPartition' as a dependency, but module 'NSAI_MeshTerrain_Integration' depends on module 'MeshPartitionEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshPartition' as a dependency, but module 'NSAI_MeshTerrain_Integration' depends on module 'MeshPartitionModelingToolset'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshModelingToolset' as a dependency, but module 'NSAI_MeshTerrain_Integration' depends on module 'MeshModelingTools'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MeshModelingToolset' as a dependency, but module 'NSAI_MeshTerrain_Integration' depends on module 'ModelingComponents'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GeometryProcessing' as a dependency, but module 'NSAI_MeshTerrain_Integration' depends on module 'DynamicMesh'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PCG' as a dependency, but module 'NSAI_PCG_Integration' depends on module 'PCG'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PCG' as a dependency, but module 'NSAI_PCG_Integration' depends on module 'PCGEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PCG' as a dependency, but module 'NSAI_Vegetation_Integration' depends on module 'PCG'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PCG' as a dependency, but module 'NSAI_Vegetation_Integration' depends on module 'PCGEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ProceduralVegetationEditor' as a dependency, but module 'NSAI_Vegetation_Integration' depends on module 'ProceduralVegetation'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicWind' as a dependency, but module 'NSAI_Vegetation_Integration' depends on module 'DynamicWind'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Niagara' as a dependency, but module 'NSAI_Niagara_Integration' depends on module 'Niagara'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Niagara' as a dependency, but module 'NSAI_Niagara_Integration' depends on module 'NiagaraEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ControlRig' as a dependency, but module 'NSAI_ControlRig_Integration' depends on module 'ControlRig'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ControlRig' as a dependency, but module 'NSAI_ControlRig_Integration' depends on module 'ControlRigDeveloper'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RigVM' as a dependency, but module 'NSAI_ControlRig_Integration' depends on module 'RigVM'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RigVM' as a dependency, but module 'NSAI_ControlRig_Integration' depends on module 'RigVMDeveloper'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayAbilities' as a dependency, but module 'NSAI_GameplayAbilities_Integration' depends on module 'GameplayAbilities'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StateTree' as a dependency, but module 'NSAI_StateTree_Integration' depends on module 'StateTreeModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StateTree' as a dependency, but module 'NSAI_StateTree_Integration' depends on module 'StateTreeEditorModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayStateTree' as a dependency, but module 'NSAI_StateTree_Integration' depends on module 'GameplayStateTreeModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PropertyBindingUtils' as a dependency, but module 'NSAI_StateTree_Integration' depends on module 'PropertyBindingUtils'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SmartObjects' as a dependency, but module 'NSAI_SmartObjects_Integration' depends on module 'SmartObjectsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'WorldConditions' as a dependency, but module 'NSAI_SmartObjects_Integration' depends on module 'WorldConditions'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Metasound' as a dependency, but module 'NSAI_MetaSound_Integration' depends on module 'MetasoundEngine'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Metasound' as a dependency, but module 'NSAI_MetaSound_Integration' depends on module 'MetasoundFrontend'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Metasound' as a dependency, but module 'NSAI_MetaSound_Integration' depends on module 'MetasoundGenerator'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Metasound' as a dependency, but module 'NSAI_MetaSound_Integration' depends on module 'MetasoundGraphCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Metasound' as a dependency, but module 'NSAI_MetaSound_Integration' depends on module 'MetasoundStandardNodes'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Metasound' as a dependency, but module 'NSAI_MetaSound_Integration' depends on module 'MetasoundEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MovieRenderPipeline' as a dependency, but module 'NSAI_MovieRenderPipeline_Integration' depends on module 'MovieRenderPipelineCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MovieRenderPipeline' as a dependency, but module 'NSAI_MovieRenderPipeline_Integration' depends on module 'MovieRenderPipelineSettings'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MovieRenderPipeline' as a dependency, but module 'NSAI_MovieRenderPipeline_Integration' depends on module 'MovieRenderPipelineRenderPasses'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MovieRenderPipeline' as a dependency, but module 'NSAI_MovieRenderPipeline_Integration' depends on module 'MovieRenderPipelineEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MovieRenderPipeline' as a dependency, but module 'NSAI_MovieRenderPipeline_Integration' depends on module 'MovieRenderPipelineMP4Encoder'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Composure' as a dependency, but module 'NSAI_Composure_Integration' depends on module 'Composure'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Composure' as a dependency, but module 'NSAI_Composure_Integration' depends on module 'ComposureLayersEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MediaIOFramework' as a dependency, but module 'NSAI_MediaCapture_Integration' depends on module 'MediaIOCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PythonScriptPlugin' as a dependency, but module 'NSAI_Python_Integration' depends on module 'PythonScriptPlugin'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'IKRig' as a dependency, but module 'NSAI_IKRig_Integration' depends on module 'IKRig'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'IKRig' as a dependency, but module 'NSAI_IKRig_Integration' depends on module 'IKRigEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'FullBodyIK' as a dependency, but module 'NSAI_IKRig_Integration' depends on module 'PBIK'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PoseSearch' as a dependency, but module 'NSAI_PoseSearch_Integration' depends on module 'PoseSearch'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PoseSearch' as a dependency, but module 'NSAI_PoseSearch_Integration' depends on module 'PoseSearchEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Chooser' as a dependency, but module 'NSAI_PoseSearch_Integration' depends on module 'Chooser'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayBehaviors' as a dependency, but module 'NSAI_GameplayBehaviors_Integration' depends on module 'GameplayBehaviorsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayAbilities' as a dependency, but module 'NSAI_GameplayBehaviors_Integration' depends on module 'GameplayAbilities'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayBehaviorSmartObjects' as a dependency, but module 'NSAI_GameplayBehaviorSmartObjects_Integration' depends on module 'GameplayBehaviorSmartObjectsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayBehaviors' as a dependency, but module 'NSAI_GameplayBehaviorSmartObjects_Integration' depends on module 'GameplayBehaviorsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SmartObjects' as a dependency, but module 'NSAI_GameplayBehaviorSmartObjects_Integration' depends on module 'SmartObjectsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayInteractions' as a dependency, but module 'NSAI_GameplayInteractions_Integration' depends on module 'GameplayInteractionsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SmartObjects' as a dependency, but module 'NSAI_GameplayInteractions_Integration' depends on module 'SmartObjectsModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StateTree' as a dependency, but module 'NSAI_GameplayInteractions_Integration' depends on module 'StateTreeModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayStateTree' as a dependency, but module 'NSAI_GameplayInteractions_Integration' depends on module 'GameplayStateTreeModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GeometryScripting' as a dependency, but module 'NSAI_GeometryScripting_Integration' depends on module 'GeometryScriptingCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Interchange' as a dependency, but module 'NSAI_Interchange_Integration' depends on module 'InterchangePipelines'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Interchange' as a dependency, but module 'NSAI_Interchange_Integration' depends on module 'InterchangeNodes'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Interchange' as a dependency, but module 'NSAI_Interchange_Integration' depends on module 'InterchangeFactoryNodes'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'LiveLink' as a dependency, but module 'NSAI_LiveLink_Integration' depends on module 'LiveLink'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Paper2D' as a dependency, but module 'NSAI_Paper2D_Integration' depends on module 'Paper2D'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Paper2D' as a dependency, but module 'NSAI_Paper2D_Integration' depends on module 'Paper2DEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Water' as a dependency, but module 'NSAI_Water_Integration' depends on module 'Water'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Water' as a dependency, but module 'NSAI_Water_Integration' depends on module 'WaterEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioCapture' as a dependency, but module 'NSAI_AudioCapture_Integration' depends on module 'AudioCapture'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioGameplay' as a dependency, but module 'NSAI_AudioGameplayVolume_Integration' depends on module 'AudioGameplay'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioGameplayVolume' as a dependency, but module 'NSAI_AudioGameplayVolume_Integration' depends on module 'AudioGameplayVolume'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioModulation' as a dependency, but module 'NSAI_AudioModulation_Integration' depends on module 'AudioModulation'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioMotorSim' as a dependency, but module 'NSAI_AudioMotorSim_Integration' depends on module 'AudioMotorSim'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioMotorSim' as a dependency, but module 'NSAI_AudioMotorSim_Integration' depends on module 'AudioMotorSimStandardComponents'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioSynesthesia' as a dependency, but module 'NSAI_AudioSynesthesia_Integration' depends on module 'AudioSynesthesia'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioSynesthesia' as a dependency, but module 'NSAI_AudioSynesthesia_Integration' depends on module 'AudioSynesthesiaCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioWidgets' as a dependency, but module 'NSAI_AudioWidgets_Integration' depends on module 'AudioWidgets'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioSynesthesia' as a dependency, but module 'NSAI_AudioWidgets_Integration' depends on module 'AudioSynesthesia'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SoundCueTemplates' as a dependency, but module 'NSAI_SoundCueTemplates_Integration' depends on module 'SoundCueTemplates'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SoundCueTemplates' as a dependency, but module 'NSAI_SoundCueTemplates_Integration' depends on module 'SoundCueTemplatesEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Soundscape' as a dependency, but module 'NSAI_Soundscape_Integration' depends on module 'Soundscape'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SoundUtilities' as a dependency, but module 'NSAI_SoundUtilities_Integration' depends on module 'SoundUtilities'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SoundUtilities' as a dependency, but module 'NSAI_SoundUtilities_Integration' depends on module 'SoundUtilitiesEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Synthesis' as a dependency, but module 'NSAI_Synthesis_Integration' depends on module 'Synthesis'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Synthesis' as a dependency, but module 'NSAI_Synthesis_Integration' depends on module 'SynthesisEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioSynesthesia' as a dependency, but module 'NSAI_Synthesis_Integration' depends on module 'AudioSynesthesia'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'Avalanche'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheAttribute'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheCamera'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheComponentVisualizers'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheMask'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheMedia'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheOutliner'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheRemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheSceneTree'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheSceneRig'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheSceneRigEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheSequence'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheSequencer'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheViewport'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheShapes'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheText'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheTag'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'AvalancheTransition'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ActorModifierCore' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'ActorModifierCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GeometryProcessing' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'DynamicMesh'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GeometryMask' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'GeometryMask'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MediaIOFramework' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'MediaIOCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'RemoteControlLogic'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StructUtils' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'StructUtils'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Text3D' as a dependency, but module 'NSAI_Avalanche_Integration' depends on module 'Text3D'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ActorModifierCore' as a dependency, but module 'NSAI_ActorModifier_Integration' depends on module 'ActorModifierCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ActorModifier' as a dependency, but module 'NSAI_ActorModifier_Integration' depends on module 'ActorModifier'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ActorModifier' as a dependency, but module 'NSAI_ActorModifier_Integration' depends on module 'ActorModifierLayout'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ActorModifier' as a dependency, but module 'NSAI_ActorModifier_Integration' depends on module 'ActorModifierRendering'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ClonerEffector' as a dependency, but module 'NSAI_ClonerEffector_Integration' depends on module 'ClonerEffector'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ClonerEffector' as a dependency, but module 'NSAI_ClonerEffector_Integration' depends on module 'ClonerEffectorEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Niagara' as a dependency, but module 'NSAI_ClonerEffector_Integration' depends on module 'Niagara'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterial' as a dependency, but module 'NSAI_DynamicMaterial_Integration' depends on module 'DynamicMaterial'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterial' as a dependency, but module 'NSAI_DynamicMaterial_Integration' depends on module 'DynamicMaterialEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterial' as a dependency, but module 'NSAI_DynamicMaterial_Integration' depends on module 'DynamicMaterialTextureSet'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterial' as a dependency, but module 'NSAI_DynamicMaterial_Integration' depends on module 'DynamicMaterialTextureSetEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PropertyAnimatorCore' as a dependency, but module 'NSAI_PropertyAnimator_Integration' depends on module 'PropertyAnimatorCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PropertyAnimator' as a dependency, but module 'NSAI_PropertyAnimator_Integration' depends on module 'PropertyAnimator'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AudioSynesthesia' as a dependency, but module 'NSAI_PropertyAnimator_Integration' depends on module 'AudioSynesthesia'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControl_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControl_Integration' depends on module 'RemoteControlCommon'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControl_Integration' depends on module 'RemoteControlLogic'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StructUtils' as a dependency, but module 'NSAI_RemoteControl_Integration' depends on module 'StructUtils'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'nDisplay' as a dependency, but module 'NSAI_NDisplay_Integration' depends on module 'DisplayCluster'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'nDisplay' as a dependency, but module 'NSAI_NDisplay_Integration' depends on module 'DisplayClusterConfiguration'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'nDisplay' as a dependency, but module 'NSAI_NDisplay_Integration' depends on module 'DisplayClusterConfigurator'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SVGImporter' as a dependency, but module 'NSAI_SVGImporter_Integration' depends on module 'SVGImporter'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ActorModifierCore' as a dependency, but module 'NSAI_SVGImporter_Integration' depends on module 'ActorModifierCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Text3D' as a dependency, but module 'NSAI_Text3D_Integration' depends on module 'Text3D'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterial' as a dependency, but module 'NSAI_DMMediaBridge_Integration' depends on module 'DynamicMaterial'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterial' as a dependency, but module 'NSAI_DMMediaBridge_Integration' depends on module 'DynamicMaterialEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MediaStream' as a dependency, but module 'NSAI_DMMediaBridge_Integration' depends on module 'MediaStream'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicMaterialMediaStreamBridge' as a dependency, but module 'NSAI_DMMediaBridge_Integration' depends on module 'DynamicMaterialMediaStreamBridge'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'Avalanche'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AvalancheDataLink' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'AvalancheDataLink'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'AvalancheRemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DataLink' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'DataLink'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DataLink' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'DataLinkEdGraph'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_AvalancheDataLink_Integration' depends on module 'RemoteControlLogic'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'Avalanche'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AvalancheSceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'AvalancheSceneState'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AvalancheSceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'AvalancheSceneStateBlueprint'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PropertyBindingUtils' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'PropertyBindingUtils'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneState'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateBinding'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateBlueprint'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateBlueprintEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateEvent'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateGameplay'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateMachineGraph'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateTransitionGraph'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_AvalancheSceneState_Integration' depends on module 'SceneStateTasks'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheSequence_Integration' depends on module 'Avalanche'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheSequence_Integration' depends on module 'AvalancheSequence'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheSequence_Integration' depends on module 'AvalancheSequencer'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheSequence_Integration' depends on module 'AvalancheTag'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StateTree' as a dependency, but module 'NSAI_AvalancheTransition_Integration' depends on module 'StateTreeModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StateTree' as a dependency, but module 'NSAI_AvalancheTransition_Integration' depends on module 'StateTreeEditorModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheTransition_Integration' depends on module 'AvalancheTag'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Avalanche' as a dependency, but module 'NSAI_AvalancheTransition_Integration' depends on module 'AvalancheTransition'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AvalancheSceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'AvalancheSceneState'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AvalancheSceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'AvalancheSceneStateBlueprint'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DataLink' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'DataLink'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'SceneState'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'SceneStateBinding'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'SceneStateBlueprint'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneStateDataLink' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'SceneStateDataLink'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'SceneStateMachineGraph'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SceneState' as a dependency, but module 'NSAI_SceneStateDataLink_Integration' depends on module 'SceneStateTasks'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlComponents_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControlComponents' as a dependency, but module 'NSAI_RemoteControlComponents_Integration' depends on module 'RemoteControlComponents'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlProtocolDMX_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlProtocolDMX_Integration' depends on module 'RemoteControlProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControlProtocolDMX' as a dependency, but module 'NSAI_RemoteControlProtocolDMX_Integration' depends on module 'RemoteControlProtocolDMX'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXProtocol' as a dependency, but module 'NSAI_RemoteControlProtocolDMX_Integration' depends on module 'DMXProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXEngine' as a dependency, but module 'NSAI_RemoteControlProtocolDMX_Integration' depends on module 'DMXRuntime'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlProtocolMIDI_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlProtocolMIDI_Integration' depends on module 'RemoteControlProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControlProtocolMIDI' as a dependency, but module 'NSAI_RemoteControlProtocolMIDI_Integration' depends on module 'RemoteControlProtocolMIDI'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MIDIDevice' as a dependency, but module 'NSAI_RemoteControlProtocolMIDI_Integration' depends on module 'MIDIDevice'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlProtocolOSC_Integration' depends on module 'RemoteControl'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControl' as a dependency, but module 'NSAI_RemoteControlProtocolOSC_Integration' depends on module 'RemoteControlProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RemoteControlProtocolOSC' as a dependency, but module 'NSAI_RemoteControlProtocolOSC_Integration' depends on module 'RemoteControlProtocolOSC'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'OSC' as a dependency, but module 'NSAI_RemoteControlProtocolOSC_Integration' depends on module 'OSC'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXEngine' as a dependency, but module 'NSAI_DMXEngine_Integration' depends on module 'DMXRuntime'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXProtocol' as a dependency, but module 'NSAI_DMXEngine_Integration' depends on module 'DMXProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXControlConsole' as a dependency, but module 'NSAI_DMXControlConsole_Integration' depends on module 'DMXControlConsole'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXEngine' as a dependency, but module 'NSAI_DMXControlConsole_Integration' depends on module 'DMXRuntime'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXProtocol' as a dependency, but module 'NSAI_DMXControlConsole_Integration' depends on module 'DMXProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXGDTF' as a dependency, but module 'NSAI_DMXControlConsole_Integration' depends on module 'DMXGDTF'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXFixtures' as a dependency, but module 'NSAI_DMXFixtures_Integration' depends on module 'DMXFixtures'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXEngine' as a dependency, but module 'NSAI_DMXFixtures_Integration' depends on module 'DMXRuntime'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXProtocol' as a dependency, but module 'NSAI_DMXFixtures_Integration' depends on module 'DMXProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ProceduralMeshComponent' as a dependency, but module 'NSAI_DMXFixtures_Integration' depends on module 'ProceduralMeshComponent'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DMXProtocol' as a dependency, but module 'NSAI_DMXProtocol_Integration' depends on module 'DMXProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Fracture' as a dependency, but module 'NSAI_ChaosFracture_Integration' depends on module 'FractureEngine'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Dataflow' as a dependency, but module 'NSAI_ChaosFracture_Integration' depends on module 'DataflowEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ChaosOutfitAsset' as a dependency, but module 'NSAI_ChaosOutfit_Integration' depends on module 'ChaosOutfitAssetEngine'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ChaosClothAsset' as a dependency, but module 'NSAI_ChaosOutfit_Integration' depends on module 'ChaosClothAssetEngine'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Chooser' as a dependency, but module 'NSAI_Chooser_Integration' depends on module 'Chooser'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Chooser' as a dependency, but module 'NSAI_Chooser_Integration' depends on module 'ProxyTable'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Chooser' as a dependency, but module 'NSAI_Chooser_Integration' depends on module 'ProxyTableEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ModelContextProtocol' as a dependency, but module 'NSAI_EpicMCP_Integration' depends on module 'ModelContextProtocol'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ModelContextProtocol' as a dependency, but module 'NSAI_EpicMCP_Integration' depends on module 'ModelContextProtocolEngine'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'FileSandbox' as a dependency, but module 'NSAI_EpicToolsets_Integration' depends on module 'FileSandboxCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicWind' as a dependency, but module 'NSAI_DynamicWind_Integration' depends on module 'DynamicWind'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DynamicWind' as a dependency, but module 'NSAI_DynamicWind_Integration' depends on module 'DynamicWindEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RigVM' as a dependency, but module 'NSAI_UAFLayering_Integration' depends on module 'RigVM'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'UAF' as a dependency, but module 'NSAI_UAFLayering_Integration' depends on module 'UAF'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'UAF' as a dependency, but module 'NSAI_UAFLayering_Integration' depends on module 'UAFUncookedOnly'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'UAFLayering' as a dependency, but module 'NSAI_UAFLayering_Integration' depends on module 'UAFLayering'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Mutable' as a dependency, but module 'NSAI_Mutable_Integration' depends on module 'CustomizableObject'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Mutable' as a dependency, but module 'NSAI_Mutable_Integration' depends on module 'CustomizableObjectEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Mutable' as a dependency, but module 'NSAI_Mutable_Integration' depends on module 'MutableRuntime'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Mutable' as a dependency, but module 'NSAI_Mutable_Integration' depends on module 'MutableTools'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'SkeletalMerging' as a dependency, but module 'NSAI_Mutable_Integration' depends on module 'SkeletalMerging'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Mover' as a dependency, but module 'NSAI_Mover_Integration' depends on module 'Mover'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'GameplayCameras' as a dependency, but module 'NSAI_GameplayCameras_Integration' depends on module 'GameplayCameras'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'StateTree' as a dependency, but module 'NSAI_GameplayCameras_Integration' depends on module 'StateTreeModule'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'Dataflow' as a dependency, but module 'NSAI_Dataflow_Integration' depends on module 'DataflowEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'DataRegistry' as a dependency, but module 'NSAI_DataRegistry_Integration' depends on module 'DataRegistry'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'EnvironmentQueryEditor' as a dependency, but module 'NSAI_EQS_Integration' depends on module 'EnvironmentQueryEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ZoneGraph' as a dependency, but module 'NSAI_MassAI_Integration' depends on module 'ZoneGraph'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MassGameplay' as a dependency, but module 'NSAI_MassAI_Integration' depends on module 'MassSpawner'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MassGameplay' as a dependency, but module 'NSAI_MassAI_Integration' depends on module 'MassSimulation'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MassGameplay' as a dependency, but module 'NSAI_MassAI_Integration' depends on module 'MassCommon'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MassCrowd' as a dependency, but module 'NSAI_MassAI_Integration' depends on module 'MassCrowd'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCharacter' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanCharacter'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanSDK' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanSDKRuntime'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanSDK' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanSDKEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCharacter' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanCharacterEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCharacter' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanCharacterPalette'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCharacter' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanCharacterPaletteEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCoreTech' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanCoreTechLib'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHuman' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanIdentity'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHuman' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanPerformance'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCoreTech' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanCoreTech'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHumanCoreTech' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanPipelineCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MetaHuman' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'MetaHumanPipeline'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'CaptureData' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'CaptureDataCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'CaptureData' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'CaptureDataEditor'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ImgMedia' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'ImgMedia'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'ControlRig' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'ControlRig'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'RigVM' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'RigVM'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'IKRig' as a dependency, but module 'NSAI_MetaHuman_Integration' depends on module 'IKRig'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'WaveTable' as a dependency, but module 'NSAI_WaveTable_Integration' depends on module 'WaveTable'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PixelStreaming2' as a dependency, but module 'NSAI_PixelStreaming2_Integration' depends on module 'PixelStreaming2'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PixelStreaming2' as a dependency, but module 'NSAI_PixelStreaming2_Integration' depends on module 'PixelStreaming2Input'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PixelStreaming2' as a dependency, but module 'NSAI_PixelStreaming2_Integration' depends on module 'PixelStreaming2Core'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'MediaIOFramework' as a dependency, but module 'NSAI_PixelStreaming2_Integration' depends on module 'MediaIOCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'PixelCapture' as a dependency, but module 'NSAI_PixelStreaming2_Integration' depends on module 'PixelCapture'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'NaniteAssemblyEditorUtils' as a dependency, but module 'NSAI_NaniteAssembly_Integration' depends on module 'NaniteAssemblyEditorUtils'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AVCodecsCore' as a dependency, but module 'NSAI_VideoEncoding_Integration' depends on module 'AVCodecsCore'.
+Warning: Plugin 'NeoStackAI' does not list plugin 'AVCodecsCore' as a dependency, but module 'NSAI_VideoEncoding_Integration' depends on module 'AVCodecsCoreRHI'.
+UHT compiled-in object format Default
+UHT processed AST_V1_18Editor in 8.2179716 seconds (0 generated files written)
+Building AST_V1_18Editor...
+===== Toolchain Information =====
+Using ISPC compiler (D:\0 Sirro\UE 5.8.1\UE_5.8\Engine\Source\ThirdParty\Intel\ISPC\bin\Windows\ispc.exe)
+  Intel(r) Implicit SPMD Program Compiler (Intel(r) ISPC), 1.24.0 (build commit  @ 20250404, LLVM 18.1.2) 
+Using Visual Studio 14.44.35228 toolchain (D:\Sirro\Programy\VS\VC\Tools\MSVC\14.44.35207) and Windows 10.0.22621.0 SDK (C:\Program Files (x86)\Windows Kits\10).
+[Upgrade]
+[Upgrade] Using backward-compatible include order. The latest version of UE has changed the order of includes, which may require code changes. The current setting is:
+[Upgrade]     IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_6
+[Upgrade] Suppress this message by setting 'IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;' in AST_V1_18Editor.Target.cs.
+[Upgrade] Alternatively you can set this to 'EngineIncludeOrderVersion.Latest' to always use the latest include order. This will potentially cause compile errors when integrating new versions of the engine.
+[Upgrade]
+[Adaptive Build] Excluded from NSAI_MeshTerrainWater_Integration unity file: LuaBinding_MeshTerrainWater.cpp, MeshTerrainWaterTests.cpp, NSAI_MeshTerrainWaterModule.cpp
+[Adaptive Build] Excluded from ASTCharacterFireBounce unity file: ASTCharacterFireBounceModule.cpp, ASTCharacterFireBounceSubsystem.cpp
+[Adaptive Build] Excluded from DragonIKPlugin unity file: AnimNode_ChineseDragonSolver.cpp, AnimNode_DragonAimSolver.cpp, AnimNode_DragonControlBase.cpp, AnimNode_DragonFabrikSolver.cpp, AnimNode_DragonFatSolver.cpp, AnimNode_DragonFeetSolver.cpp, AnimNode_DragonFeetSolverV2.cpp, AnimNode_DragonPhysicsSolver.cpp, AnimNode_DragonSpineSolver.cpp, AnimNode_DragonSpineSolverV2.cpp, AnimNode_DragonTransformRelayer.cpp, AnimNode_DragonTwistArmSolver.cpp, AnimNode_DragonWarpSolver.cpp, AnimNode_DragonWeaponArmSolver.cpp, AnimNode_TailSolver.cpp, DragonIKFootStepsComponent.cpp, DragonIKPhysicsComponent.cpp, DragonIKPhysicsHolder.cpp, DragonIKPlugin.cpp, DragonIKTraceManagerComponent.cpp, DragonIKTransformReceiverComp.cpp, DragonIKWeaponPhysicsComponent.cpp, DragonIK_Library.cpp, DragonFeetSolverV2Preset.cpp, DragonSpeedWarperSolverPreset.cpp, DragonSpineSolverV2Preset.cpp
+[Adaptive Build] Excluded from DragonIKPluginEditor unity file: AnimGraphNode_ChineseDragonSolver.cpp, AnimGraphNode_DragonAimSolver.cpp, AnimGraphNode_DragonControlBase.cpp, AnimGraphNode_DragonFatSolver.cpp, AnimGraphNode_DragonFeetSolver.cpp, AnimGraphNode_DragonFeetSolverV2.cpp, AnimGraphNode_DragonPhysicsSolver.cpp, AnimGraphNode_DragonSpineSolver.cpp, AnimGraphNode_DragonSpineSolverV2.cpp, AnimGraphNode_DragonTransformRelayer.cpp, AnimGraphNode_DragonTwistArmSolver.cpp, AnimGraphNode_DragonWarpSolver.cpp, AnimGraphNode_DragonWeaponArmSolver.cpp, AnimGraphNode_TailSolver.cpp, ChineseDragonSolverEditMode.cpp, DragonAimSolverEditMode.cpp, DragonControlBaseEditMode.cpp, DragonFeetSolverV2EditMode.cpp, DragonFootSolverEditMode.cpp, DragonIKPluginEditor.cpp, DragonPhysicsSolverEditMode.cpp, DragonSpineSolverV2EditMode.cpp, DragonTwistArmSolverEditMode.cpp, DragonWarpSolverEditMode.cpp, DragonWeaponArmSolverEditMode.cpp, TailSolverEditMode.cpp
+[Adaptive Build] Excluded from BlueprintAnalyzer unity file: BlueprintAnalyzer.cpp, BlueprintAnalyzerLibrary.cpp, BlueprintAnalyzerMenuExtension.cpp
+[Adaptive Build] Excluded from ASTFireEditor unity file: ASTFireEditorLibrary.cpp, ASTFireEditorModule.cpp
+[Adaptive Build] Excluded from NSAI_MeshTerrain_Integration unity file: LuaBinding_MeshTerrain.cpp, LuaBinding_MeshTerrainAssets.cpp, LuaBinding_MeshTerrainBuild.cpp, LuaBinding_MeshTerrainConversion.cpp, LuaBinding_MeshTerrainEdit.cpp, LuaBinding_MeshTerrainHoleFill.cpp, LuaBinding_MeshTerrainImport.cpp, LuaBinding_MeshTerrainMerge.cpp, LuaBinding_MeshTerrainResection.cpp, LuaBinding_MeshTerrainTopology.cpp, LuaBinding_MeshTerrainWeld.cpp, MeshTerrainActorTests.cpp, MeshTerrainBrushTests.cpp, MeshTerrainConversionTests.cpp, MeshTerrainEditTests.cpp, MeshTerrainHoleFillTests.cpp, MeshTerrainImportTests.cpp, MeshTerrainMergeTests.cpp, MeshTerrainNativeCapAttributes.cpp, MeshTerrainNativeFillJobs.cpp, MeshTerrainNativeFillJobsTests.cpp, MeshTerrainNativeFillWorker.cpp, MeshTerrainNativeFillWorkerTests.cpp, MeshTerrainResectionTests.cpp, MeshTerrainTopologyTests.cpp, MeshTerrainWeldTests.cpp, MeshTerrainWorkerMeshCodec.cpp, MeshTerrainWorkerMeshCodecTests.cpp, MeshTerrainWorkerProcess.cpp, MeshTerrainWorkerProcessTests.cpp, NSAI_MeshTerrainModule.cpp
+[Adaptive Build] Excluded from AST_PWGv3 unity file: AST_PWGv3.cpp, PWGv3SandboxGameMode.cpp, PWGv3D2Runtime.cpp, PWGv3SandboxPersistence.cpp, PWGv3D4SPTraceSubsystem.cpp, PWGv3DynamicPlayground.cpp, PWGv3PlanarMode.cpp, GP020HybridPendulumPresentation.cpp, J3D8ComposedCompileProbe.cpp, PWGv3FixtureBlock.cpp, PWGv3SandboxPanelHUD.cpp, PWGv3SandboxPanelObservation.cpp, PWGv3SandboxPanelService.cpp, PWGv3J1RenderUE.cpp, PWGv3TerrainA3GameMode.cpp, PWGv3TerrainPreviewA2.cpp, F5NativeAdapterUE.cpp
+[Adaptive Build] Excluded from ASTFireRuntime unity file: ASTFireBlueprintLibrary.cpp, ASTFireFreeFlameComponent.cpp, ASTFireIgnitionZoneComponent.cpp, ASTFireMotionAudit.cpp, ASTFireReactiveComponent.cpp, ASTFireRuntimeModule.cpp, ASTFireWoodAudit.cpp
+[Adaptive Build] Excluded from Sirroh_Reimagineg_v3 unity file: Sirroh_Reimagineg_v3.cpp, SirrohASTCombatBridgeComponent.cpp, SirrohASTNPCComponent.cpp, SirrohCharacterBodyParts.cpp, SirrohCharacterCustomizationCatalog.cpp, SirrohCharacterCustomizationComponent.cpp, SirrohCharacterIdentityComponent.cpp, SirrohPoseBridgeComponent.cpp, SirrohProceduralHairComponent.cpp, AnimNotify_CombatPoseHint.cpp, CombatBodySolver.cpp, CombatContactSubsystem.cpp, CombatDefenseProjectile.cpp, CombatDefenseResolver.cpp, CombatDirectionalPlanner.cpp, CombatDragonBodyAdapter.cpp, CombatDragonWeaponAdapter.cpp, CombatEffectsComponent.cpp, CombatFootPlanner.cpp, CombatGripAdapter.cpp, CombatGripMode.cpp, CombatIndicatorDefense.cpp, CombatInertiaMove.cpp, CombatLibraryActions.cpp, CombatMotionCatalog.cpp, CombatMotionContactSubsystem.cpp, CombatMotionLibrary.cpp, CombatMotionReactions.cpp, CombatMotionTransitions.cpp, CombatPhysicsTargets.cpp, CombatReactionCatalog.cpp, CombatStyleSelection.cpp, CombatTrainingNPC.cpp, CombatTwoHandSolver.cpp, CombatVitalityComponent.cpp, DirectionalCombatAttacks.cpp, DirectionalCombatBodyAttacks.cpp, DirectionalCombatComponent.cpp, DirectionalCombatMotionCore.cpp, DirectionalCombatRuntime.cpp, GrimEffectsSubsystem.cpp, SirrohDebugSubsystem.cpp, SirrohASTInventoryComponent.cpp, SirrohCarryProps.cpp, SirrohCarryPropsTests.cpp, SirrohWorldItem.cpp, PlaceholderBackSlots.cpp, PlaceholderBerry.cpp, PlaceholderHandsComponent.cpp, PlaceholderHandsRig.cpp, POIArtPool.cpp, POICorridorTools.cpp, POIGenerator.cpp, POIInteractiveProp.cpp, POIKitBlock.cpp, POIModule.cpp, POIModuleAuthor.cpp, POIMovingTraversalComponent.cpp, POIPendulum.cpp, POIPhysicalPushComponent.cpp, POIPlannerTests.cpp, POIProp.cpp, POIPublishedTests.cpp, POIPushSupportTests.cpp, POIPushTraversalComponent.cpp, POIRoomChainTests.cpp, POIShaft.cpp, POIShaftTerrainTests.cpp, POIShaftTests.cpp, POIStateComponent.cpp, POITerrain.cpp, POIVisibility.cpp, POIWorkshopGameMode.cpp, PWGSpawnGeometryAudit.cpp, PWGStreamingCostTests.cpp, PWGGrassPatch.cpp, PWGGrassSubsystem.cpp, PWGLivingEnvSubsystem.cpp, PWGProceduralTree.cpp, PWGv2AuthoredPOI.cpp, PWGv2CardMesh.cpp, PWGv2Debug.cpp, PWGv2Decorations.cpp, PWGv2DepthPrototypeTests.cpp, PWGv2Generator.cpp, PWGv2Grass.cpp, PWGv2IndependentCave.cpp, PWGv2IndependentCaveTests.cpp, PWGv2LivingEnv.cpp, PWGv2PixelBackground.cpp, PWGv2PixelFieldTests.cpp, PWGv2Plan.cpp, PWGv2ShaftTerrain.cpp, PWGv2Underground.cpp, PWGv2VisualMasks.cpp, PWGEnvironmentV2.cpp, PWGEnvironmentV2SemanticVerification.cpp, PWGEnvironmentV2Verification.cpp, PWGGameMode.cpp, PWGGenerator.cpp, PWGGeneratorRocks.cpp, PWGLedgeActor.cpp, PWGNavigationBounds.cpp, PWGPhysicsContactComponent.cpp, PWGPlayerController.cpp, PWGSidescrollerCamera.cpp, PWGSidescrollerInputComponent.cpp, PWGVisualProfileTests.cpp, ProceduralSword.cpp, SwordWorldSubsystem.cpp, SirrohCharacterCreator.cpp, SirrohMainMenu.cpp, SirrohUIResources.cpp, SirrohUISubsystem.cpp, SirrohWorldPicker.cpp
+[Adaptive Build] Excluded from NSAI_PCG_Integration unity file: LuaBinding_PCG.cpp, LuaBinding_PCGInterops.cpp, NSAI_PCGModule.cpp, PCGInteropsTests.cpp, PCGNodeSpawn.cpp, PCGStandaloneGeneration.cpp
+[Adaptive Build] Excluded from NSAI_Vegetation_Integration unity file: LuaBinding_Vegetation.cpp, NSAI_VegetationModule.cpp, VegetationGenerationJobs.cpp, VegetationTests.cpp
+[Adaptive Build] Excluded from NeoStackAI unity file: ACPAgentManager.cpp, ACPAgentQuirks.cpp, ACPAttachmentManager.cpp, ACPClaudeCodeHistoryReader.cpp, ACPClipboardImageParser.cpp, ACPClipboardImageReader.cpp, ACPCodexHistoryReader.cpp, ACPContextSerializer.cpp, ACPCopilotHistoryReader.cpp, ACPGeminiHistoryReader.cpp, ACPProviderPreferences.cpp, ACPRegistryClient.cpp, ACPRegistryConfigGenerator.cpp, ACPRequests.cpp, ACPSessionManager.cpp, ACPSessionPersistence.cpp, ACPSettings.cpp, ACPSettingsCustomization.cpp, ACPTerminalResumeCommand.cpp, AgentInstaller.cpp, AgentService.cpp, AgentUsageCredentials.cpp, AgentUsageMonitor.cpp, AIDetailPanelExtension.cpp, EntitlementClient.cpp, ExecutableResolver.cpp, LocalClient.cpp, MCPGuidedCheckProtocol.cpp, MCPGuidedCheckState.cpp, MCPLaunchConfig.cpp, MCPProtocol.cpp, MCPServer.cpp, MCPToolTimeoutScheduler.cpp, MediaGenerationClient.cpp, NeoGatewayClient.cpp, NeoStackAIModule.cpp, NeoStackAuthCrypto.cpp, NeoStackAuthManager.cpp, NeoStackDeviceAuth.cpp, NeoStackDeviceLink.cpp, NeoStackPaths.cpp, NeoStackSessionJournal.cpp, NeoStackSessionMirror.cpp, NeoStackSessionMirrorRemote.cpp, NeoStackSessionMirrorUpload.cpp, NeoStackUrl.cpp, NeoTelemetry.cpp, NeoTelemetryTraces.cpp, NodeRuntime.cpp, NSAIAnalytics.cpp, NSAICrashReporter.cpp, ProjectIndexManager.cpp, TerminalManager.cpp, UserPreferencesSubsystem.cpp, ACPSessionUpdateProcessor.cpp, ACPTranscriptParser.cpp, ACPTranscriptReducer.cpp, AgentConfigurationApply.cpp, AgentRuntimeService.cpp, AssistantImageCapture.cpp, BridgeAuthProgress.cpp, ClaudeDesktopPackage.cpp, ClientCandidateDiscovery.cpp, ClientConnectionInstall.cpp, ClientConnectionOperation.cpp, ClientReadiness.cpp, CodexProjectMcpConfig.cpp, CustomAgentConfiguration.cpp, CustomAgentDraftEditor.cpp, CustomAgentDraftPersistence.cpp, DaemonEndpoint.cpp, DetachedRuntimeReattach.cpp, ManagedAgentReadiness.cpp, PromptImageCapture.cpp, PromptImagePersistence.cpp, PromptPresentation.cpp, RegistryAgentSetup.cpp, ReplayPresentation.cpp, ReplayProjectionWorker.cpp, RuntimeBundle.cpp, RuntimeBundleManifest.cpp, RuntimeCloseGuard.cpp, RuntimeHostClient.cpp, RuntimeHostPlanGoal.cpp, RuntimeHostSessionBridge.cpp, RuntimeHostSmokeCommand.cpp, RuntimeHostWriter.cpp, RuntimeInstall.cpp, RuntimeInstallTransport.cpp, RuntimeToolTerminalState.cpp, SettingsPersistence.cpp, SidecarPaths.cpp, ACPTranscriptFoundationTests.cpp, AntigravityPluginInstallTests.cpp, AssistantImageIngressTests.cpp, ClientConnectionInstallTests.cpp, CodexFastModeRuntimeAcceptance.cpp, CodexReadOnlyToolRuntimeAcceptance.cpp, CodexSubscriptionRuntimeAcceptance.cpp, ManagedAgentReadinessTests.cpp, NativeAgentAuthenticationRetryTests.cpp, NativeExplicitAccountIntentTests.cpp, NativeRuntimeAgentApplyTests.cpp, NativeRuntimePlanGoalTests.cpp, NativeRuntimeSessionActionsTests.cpp, NativeTerminalSignInTests.cpp, PromptPresentationTests.cpp, ReplayPresentationTests.cpp, RuntimeBridgeMcpEntryTests.cpp, RuntimeBundleManifestTests.cpp, RuntimeConfigScalarTests.cpp, RuntimeDaemonBridgeTests.cpp, RuntimeDaemonClientTests.cpp, RuntimeHistoryReplayOrderTests.cpp, RuntimeHostBudgetedDrainTests.cpp, RuntimeHostExpectedShutdownTests.cpp, RuntimeHostProviderIdTests.cpp, RuntimeHostRecordParseTests.cpp, RuntimeHostWriterTests.cpp, RuntimeInstallLiveAcceptance.cpp, RuntimeInstallTests.cpp, RuntimeParserReentryTests.cpp, RuntimePendingRequestSnapshotTests.cpp, RuntimeReasoningRestoreTests.cpp, RuntimeReplayProjectionTests.cpp, RuntimeReplayReentryTests.cpp, RuntimeReplayWorkerTests.cpp, AttachmentPreparation.cpp, AttachmentPreparationWorker.cpp, AttachmentCapacityTests.cpp, AttachmentPreparationDataTests.cpp, AttachmentPreparationTests.cpp, AuthRequestOwner.cpp, LicenceLease.cpp, LoginListenerWorker.cpp, SignedToken.cpp, AuthManagerLifetimeTests.cpp, AuthRequestOwnerTests.cpp, LicenceLeaseTests.cpp, LoginListenerWorkerTests.cpp, AssetTypeAliasRegistry.cpp, AutoNodePlacement.cpp, BlueprintUtils.cpp, GraphLayoutEngine.cpp, NodeUtils.cpp, ChatHistoryProducer.cpp, ChatHistoryWriteMemory.cpp, ChatHistoryWriter.cpp, ChatModelRegistry.cpp, ChatProviderRegistrar.cpp, ChatSession.cpp, ChatSessionManager.cpp, ChatStore.cpp, ChatStoreProducerWrites.cpp, ChatStoreSearch.cpp, ChatStoreSnapshot.cpp, ChatTypes.cpp, NeoStackCloudProvider.cpp, OllamaChatProvider.cpp, OpenAICompatProviderBase.cpp, OpenRouterProvider.cpp, UserDefinedChatProvider.cpp, VercelChatProvider.cpp, HttpStreamHandle.cpp, SseLineReader.cpp, ChatHistoryStoreSinkTests.cpp, ChatHistoryWriterTests.cpp, ChatMessageSerializationTests.cpp, ChatStoreSnapshotTests.cpp, NativeCrashReportOperation.cpp, NativeCrashUploadReceipts.cpp, IntegrationProjectPreferences.cpp, NeoStackExtensionCatalog.cpp, NeoStackExtensionInstaller.cpp, NeoStackExtensionInstallerFs.cpp, NeoStackExtensionInstallerHttp.cpp, NeoStackExtensionProjectService.cpp, NeoStackExtensionRegistrar.cpp, NeoStackExtensionRegistry.cpp, NeoStackExtensionUIMetadata.cpp, NeoStackIntegrationCatalog.cpp, NeoStackIntegrationManager.cpp, NeoStackIntegrationSettings.cpp, NeoStackLegacyExtensionMigration.cpp, WorkspaceLinkDispatch.cpp, WorkspaceRequestOwner.cpp, LuaActorResolver.cpp, LuaAssetCapabilityRegistry.cpp, LuaAssetResolver.cpp, LuaBindingRegistry.cpp, LuaCoroutineAwait.cpp, LuaEditorActions.cpp, LuaGraphCapabilityRegistry.cpp, LuaPathSandbox.cpp, LuaPropertyHelper.cpp, LuaPropertyTable.cpp, LuaPropertyTableTests.cpp, NeoLuaState.cpp, NeoSlateTree.cpp, PlaytestSelectors.cpp, PlaytestTrackRegistry.cpp, LuaBinding_ActorMerging.cpp, LuaBinding_AddNode.cpp, LuaBinding_AddVariable.cpp, LuaBinding_AnimComposite.cpp, LuaBinding_AnimMontage.cpp, LuaBinding_AnimSequence.cpp, LuaBinding_AssetCollections.cpp, LuaBinding_AssetImport.cpp, LuaBinding_AutomationTesting.cpp, LuaBinding_BehaviorTree.cpp, LuaBinding_BlendSpace.cpp, LuaBinding_Blueprint.cpp, LuaBinding_ChaosFracture.cpp, LuaBinding_ChooserTable.cpp, LuaBinding_ClothingFitting.cpp, LuaBinding_Connect.cpp, LuaBinding_ControlRig.cpp, LuaBinding_ControlRigGraphOps.cpp, LuaBinding_CreateBlueprint.cpp, LuaBinding_Curve.cpp, LuaBinding_CurveTable.cpp, LuaBinding_Dataflow.cpp, LuaBinding_DataStructure.cpp, LuaBinding_DeleteNode.cpp, LuaBinding_DialogueVoice.cpp, LuaBinding_DialogueWave.cpp, LuaBinding_EnhancedInput.cpp, LuaBinding_EQS.cpp, LuaBinding_ExecutePython.cpp, LuaBinding_Explore.cpp, LuaBinding_FindNodes.cpp, LuaBinding_FoliageType.cpp, LuaBinding_GameplayAbility.cpp, LuaBinding_GameplayEffect.cpp, LuaBinding_Generate.cpp, LuaBinding_GraphOps.cpp, LuaBinding_GuidedCheck.cpp, LuaBinding_Help.cpp, LuaBinding_HLOD.cpp, LuaBinding_IKRetargeter.cpp, LuaBinding_IKRig.cpp, LuaBinding_LevelDesign.cpp, LuaBinding_LevelInstance.cpp, LuaBinding_LiveLink.cpp, LuaBinding_Localization.cpp, LuaBinding_MassAI.cpp, LuaBinding_MaterialFunction.cpp, LuaBinding_MaterialInstance.cpp, LuaBinding_MaterialParamCollection.cpp, LuaBinding_MetaHuman.cpp, LuaBinding_MovieRenderQueue.cpp, LuaBinding_NavMesh.cpp, LuaBinding_NDisplay.cpp, LuaBinding_Niagara.cpp, LuaBinding_OpenAsset.cpp, LuaBinding_PaperSprite.cpp, LuaBinding_PaperTileMap.cpp, LuaBinding_PCG.cpp, LuaBinding_PhysicalMaterial.cpp, LuaBinding_PhysicsAsset.cpp, LuaBinding_Playtest.cpp, LuaBinding_PlaytestRecording.cpp, LuaBinding_PlaytestSurvey.cpp, LuaBinding_PlaytestTrack.cpp, LuaBinding_PlaytestUI.cpp, LuaBinding_PoseAsset.cpp, LuaBinding_PoseSearch.cpp, LuaBinding_Profile.cpp, LuaBinding_ReadFile.cpp, LuaBinding_ReadGraph.cpp, LuaBinding_ReadLog.cpp, LuaBinding_Reflection.cpp, LuaBinding_Replay.cpp, LuaBinding_ReplaySystem.cpp, LuaBinding_ReportIssue.cpp, LuaBinding_RuntimeVirtualTexture.cpp, LuaBinding_Screenshot.cpp, LuaBinding_Sequencer.cpp, LuaBinding_SetNodeProperty.cpp, LuaBinding_SetPin.cpp, LuaBinding_Settings.cpp, LuaBinding_SkeletalMesh.cpp, LuaBinding_Skeleton.cpp, LuaBinding_SmartObject.cpp, LuaBinding_SoundAttenuation.cpp, LuaBinding_SoundClass.cpp, LuaBinding_SoundConcurrency.cpp, LuaBinding_SoundCue.cpp, LuaBinding_SoundMix.cpp, LuaBinding_SoundWave.cpp, LuaBinding_SourceControl.cpp, LuaBinding_StateTree.cpp, LuaBinding_StaticMesh.cpp, LuaBinding_Texture.cpp, LuaBinding_UEToolsets.cpp, LuaBinding_Water.cpp, LuaBinding_WidgetBlueprint.cpp, NativeChatAccountProjects.cpp, NativeChatAccountProjectWidget.cpp, NativeChatAccountSettings.cpp, NativeChatAgentAuth.cpp, NativeChatAgentAuthSettings.cpp, NativeChatAgentChoice.cpp, NativeChatAgentExecutionSettings.cpp, NativeChatAgentSetupProbe.cpp, NativeChatAgentSetupSettings.cpp, NativeChatAssetReferenceIngress.cpp, NativeChatAttachmentIngress.cpp, NativeChatBackgroundJobs.cpp, NativeChatClaudeDesktopSettings.cpp, NativeChatClientConnectionsSettings.cpp, NativeChatClientConnectSettings.cpp, NativeChatClientRecovery.cpp, NativeChatClipboard.cpp, NativeChatComposerInteractions.cpp, NativeChatContextPicker.cpp, NativeChatContextPickerPaths.cpp, NativeChatDesign.cpp, NativeChatDocument.cpp, NativeChatFilePreview.cpp, NativeChatFirstUse.cpp, NativeChatFirstUseLayout.cpp, NativeChatFold.cpp, NativeChatForms.cpp, NativeChatHistorySearch.cpp, NativeChatImagePreview.cpp, NativeChatImageSaveStatus.cpp, NativeChatIndexingSettings.cpp, NativeChatIntegrationLocalization.cpp, NativeChatLicenceChip.cpp, NativeChatLoadedSearch.cpp, NativeChatLocalization.cpp, NativeChatMaintenanceSettings.cpp, NativeChatMarkdown.cpp, NativeChatMatchedDigest.cpp, NativeChatMatchedPerformanceData.cpp, NativeChatMatchedWheel.cpp, NativeChatMCPSettings.cpp, NativeChatMeter.cpp, NativeChatNotificationSettings.cpp, NativeChatOnboarding.cpp, NativeChatOnboardingModel.cpp, NativeChatOnboardingPersistence.cpp, NativeChatOnboardingVerification.cpp, NativeChatOptionPicker.cpp, NativeChatOptions.cpp, NativeChatParagraph.cpp, NativeChatPlanGoal.cpp, NativeChatPreferencesSettings.cpp, NativeChatPreferenceWrites.cpp, NativeChatPreparation.cpp, NativeChatPresentation.cpp, NativeChatPreview.cpp, NativeChatPromptRecall.cpp, NativeChatProviderSettings.cpp, NativeChatRateLimits.cpp, NativeChatRemoteStatus.cpp, NativeChatRows.cpp, NativeChatRuntimeInstall.cpp, NativeChatRuntimeInstallPanel.cpp, NativeChatSearchContext.cpp, NativeChatSelection.cpp, NativeChatSessionActions.cpp, NativeChatSessionDialog.cpp, NativeChatSessionExport.cpp, NativeChatSettings.cpp, NativeChatSetupIntent.cpp, NativeChatSignInCard.cpp, NativeChatSnapshot.cpp, NativeChatSourceControl.cpp, NativeChatStaging.cpp, NativeChatStatus.cpp, NativeChatStoredSources.cpp, NativeChatStudio.cpp, NativeChatStudioFileInput.cpp, NativeChatStudioFiles.cpp, NativeChatStudioModel.cpp, NativeChatStudioState.cpp, NativeChatStudioUploads.cpp, NativeChatTerminal.cpp, NativeChatTerminalDispatch.cpp, NativeChatTerminalModel.cpp, NativeChatTerminalService.cpp, NativeChatToolActions.cpp, NativeChatToolDetail.cpp, NativeChatToolNavigation.cpp, NativeChatTranscriptHit.cpp, NativeChatTutorials.cpp, NativeChatUsage.cpp, NativeChatUsagePill.cpp, NativeChatWheelScroll.cpp, NativeChatWorkspace.cpp, NativePluginSettings.cpp, NativePluginSettingsStore.cpp, NativeChatAccountProjectsRenderingTests.cpp, NativeChatAccountProjectsTests.cpp, NativeChatActionGroupRenderingTests.cpp, NativeChatAgentAuthRenderingTests.cpp, NativeChatAgentAuthSettingsTests.cpp, NativeChatAgentAuthTests.cpp, NativeChatAgentChoiceRenderingTests.cpp, NativeChatAgentChoiceTests.cpp, NativeChatAgentExecutionSettingsTests.cpp, NativeChatAgentHandoffTests.cpp, NativeChatAgentSetupTests.cpp, NativeChatAntigravityAppRenderingTests.cpp, NativeChatAntigravityRenderingTests.cpp, NativeChatAntigravityTests.cpp, NativeChatAppendDeltaTests.cpp, NativeChatAssetReferenceTests.cpp, NativeChatAttachmentIngressTests.cpp, NativeChatAttachmentRenderingTests.cpp, NativeChatAttachmentTests.cpp, NativeChatBackgroundJobsTests.cpp, NativeChatClaudeDesktopRenderingTests.cpp, NativeChatClaudeDesktopTests.cpp, NativeChatClientConnectionsTests.cpp, NativeChatClientConnectRenderingTests.cpp, NativeChatClientConnectTests.cpp, NativeChatClientConnectUpgradeTests.cpp, NativeChatClientRecoveryRenderingTests.cpp, NativeChatClientRecoveryTests.cpp, NativeChatClipboardPlatformTests.cpp, NativeChatCodexConnectAcceptance.cpp, NativeChatComposerInteractionTests.cpp, NativeChatContextPickerRenderingTests.cpp, NativeChatContextPickerTests.cpp, NativeChatCopilotRenderingTests.cpp, NativeChatCopilotTests.cpp, NativeChatCrashDetailsTests.cpp, NativeChatCrashHistoryStateTests.cpp, NativeChatCrashReportPreparationTests.cpp, NativeChatCrashReportRenderingTests.cpp, NativeChatCrashUploadLifecycleTests.cpp, NativeChatCustomAgentConfigurationTests.cpp, NativeChatCustomAgentDraftTests.cpp, NativeChatDesignRenderingTests.cpp, NativeChatDesignTests.cpp, NativeChatDocumentTests.cpp, NativeChatEntryPointTests.cpp, NativeChatFilePreviewTests.cpp, NativeChatFirstUseRenderingTests.cpp, NativeChatFirstUseTests.cpp, NativeChatFoldParityTests.cpp, NativeChatFormsTests.cpp, NativeChatHistoryCompletionTests.cpp, NativeChatHistoryInputBenchmarkTests.cpp, NativeChatHistorySearchInteractionTests.cpp, NativeChatHistorySearchTests.cpp, NativeChatImagePreviewTests.cpp, NativeChatIndexingTests.cpp, NativeChatIndexStorageTests.cpp, NativeChatIntegrationControlsTests.cpp, NativeChatIntegrationDetailsTests.cpp, NativeChatInteractionRegressionTests.cpp, NativeChatJsonTests.cpp, NativeChatKeyboardScrollTests.cpp, NativeChatLayoutTests.cpp, NativeChatLicenceChipTests.cpp, NativeChatLoadedSearchRenderingTests.cpp, NativeChatLoadedSearchTests.cpp, NativeChatLocalizationRenderingTests.cpp, NativeChatLocalizationTests.cpp, NativeChatMarkdownDetailTests.cpp, NativeChatMarkdownSoftBreakRenderingTests.cpp, NativeChatMarkdownSoftBreakTests.cpp, NativeChatMatchedLongProfileTests.cpp, NativeChatMatchedPerformanceTests.cpp, NativeChatMatchedPreviewTests.cpp, NativeChatMatchedProseProfileTests.cpp, NativeChatMatchedWheelRenderingTests.cpp, NativeChatMatchedWheelTests.cpp, NativeChatMCPSettingsRenderingTests.cpp, NativeChatMCPSettingsTests.cpp, NativeChatOnboardingCompletionTests.cpp, NativeChatOnboardingPersistenceTests.cpp, NativeChatOnboardingRenderingTests.cpp, NativeChatOnboardingTests.cpp, NativeChatOnboardingVerificationRenderingTests.cpp, NativeChatOnboardingVerificationTests.cpp, NativeChatOptionPickerTests.cpp, NativeChatParagraphRenderingTests.cpp, NativeChatParagraphTests.cpp, NativeChatPersistenceRenderingBenchmark.cpp, NativeChatPlanGoalTests.cpp, NativeChatPreferencesFirstFrameTests.cpp, NativeChatPresentationAppendBenchmarkTests.cpp, NativeChatPresentationAppendRenderingTests.cpp, NativeChatPresentationAppendTests.cpp, NativeChatPresentationTests.cpp, NativeChatPreviewTests.cpp, NativeChatPromptProvenanceTests.cpp, NativeChatPromptRecallRenderingTests.cpp, NativeChatPromptRecallTests.cpp, NativeChatProviderRenderingTests.cpp, NativeChatRateLimitCredentialTests.cpp, NativeChatRateLimitRenderingTests.cpp, NativeChatRateLimitTests.cpp, NativeChatRemoteStatusRenderingTests.cpp, NativeChatRemoteStatusTests.cpp, NativeChatResumeRetryTests.cpp, NativeChatRuntimeInstallRenderingTests.cpp, NativeChatRuntimeInstallTests.cpp, NativeChatSavedImageRenderingTests.cpp, NativeChatSavedImageTests.cpp, NativeChatSearchHitRenderingTests.cpp, NativeChatSearchHitTests.cpp, NativeChatSelectionRenderingTests.cpp, NativeChatSessionActionsTests.cpp, NativeChatSessionLifecycleTests.cpp, NativeChatSessionPersistenceRegressionTests.cpp, NativeChatSessionSourceTests.cpp, NativeChatSessionTests.cpp, NativeChatSettingsRetainedControlsTests.cpp, NativeChatSettingsSectionsTests.cpp, NativeChatSettingsWakeRenderTests.cpp, NativeChatSetupIntentTests.cpp, NativeChatSignInCardTests.cpp, NativeChatSkillInlinePreviewTests.cpp, NativeChatSmokeTests.cpp, NativeChatSnapshotRenderingTests.cpp, NativeChatSourceControlTests.cpp, NativeChatStagingTests.cpp, NativeChatStoredHistoryTests.cpp, NativeChatStoredSelectionRenderingTests.cpp, NativeChatStoredSourcesTests.cpp, NativeChatStreamingStabilityRenderingTests.cpp, NativeChatStudioFileRenderingTests.cpp, NativeChatStudioFileTests.cpp, NativeChatStudioRenderingTests.cpp, NativeChatStudioTests.cpp, NativeChatTableTests.cpp, NativeChatTerminalConPTYAcceptance.cpp, NativeChatTerminalRenderingTests.cpp, NativeChatTerminalTests.cpp, NativeChatToolActionsRenderingTests.cpp, NativeChatToolActionsTests.cpp, NativeChatToolDetailRenderingTests.cpp, NativeChatToolDetailTests.cpp, NativeChatToolFileProjectionTests.cpp, NativeChatToolNavigationRenderingTests.cpp, NativeChatToolNavigationTests.cpp, NativeChatToolStopRuntimeAcceptance.cpp, NativeChatTranscriptHitRenderingTests.cpp, NativeChatTranscriptHitTests.cpp, NativeChatTranscriptSnapshotTests.cpp, NativeChatTutorialRenderingTests.cpp, NativeChatTutorialTests.cpp, NativeChatTypographyTests.cpp, NativeChatUpdateControlsTests.cpp, NativeChatUsagePillTests.cpp, NativeChatUsageTests.cpp, NativeChatUserImageCaptureTests.cpp, NativeChatUserImagePersistenceTests.cpp, NativeChatUserImageSaveRenderingTests.cpp, NativeChatWheelDeferredDisplayTests.cpp, NativeChatWheelEdgeTests.cpp, NativeChatWheelExtendedGeometryTests.cpp, NativeChatWheelGeometryTests.cpp, NativeChatWheelHighIndexTests.cpp, NativeChatWheelScrollTests.cpp, NativeChatWheelTailBoundTests.cpp, NativeChatWheelTailInvalidationTests.cpp, NativeChatWindowCloseTests.cpp, NativeChatWindowRestoreTests.cpp, NativeChatWorkspaceRenderingTests.cpp, NativeChatWorkspaceTests.cpp, NativePluginSettingsTests.cpp, NeoStackNotificationService.cpp, PlaytestMp4Sink.cpp, PlaytestRecorder.cpp, PlaytestRecordingManifest.cpp, PlaytestRecordingRegistry.cpp, PlaytestStillEncoder.cpp, AnnexB.cpp, FragmentedMp4Writer.cpp, FragmentedMp4WriterTests.cpp, ProjectIndexHttp.cpp, ProjectIndexJobs.cpp, ProjectIndexStorage.cpp, NeoStackSkill.cpp, NeoStackSkillInstaller.cpp, NeoStackSkillRegistry.cpp, SkillInstallStore.cpp, SkillInstallStoreTests.cpp, NeoSourceControlGuard.cpp, NeoSourceControlGuardTests.cpp, AccountToolGateTests.cpp, ACPClipboardImageTests.cpp, AssetEditorRollbackTests.cpp, AttachmentSessionTests.cpp, AutoConnectPinSelectionTests.cpp, BlueprintPropertyTests.cpp, ClientCandidateDiscoveryTests.cpp, ClientReadinessTests.cpp, EntitlementRefusalCodeTests.cpp, EntitlementRefusalTests.cpp, EntitlementStateMachineTests.cpp, GraphLayoutEngineTests.cpp, GraphSaveFinalizationTests.cpp, GuidedCheckToolTests.cpp, HLODTransactionTests.cpp, IntegrationProjectPreferenceTests.cpp, LuaDiscoveryTests.cpp, LuaDispatchTests.cpp, LuaReturnValueTests.cpp, LuaRunnerTransactionRecoveryTests.cpp, ManagedRegistryAgentFallbackTests.cpp, MCPConnectionReceiptTests.cpp, MCPGuidedCheckStateTests.cpp, MCPGuidedServerTests.cpp, MCPLaunchConfigTests.cpp, MCPProtocolTests.cpp, MCPServerOwnershipTests.cpp, MCPToolTimeoutTests.cpp, MCPToolUseObservationTests.cpp, NativeAccountSettingsTests.cpp, NativeChatSettingsTests.cpp, NativeChatStatusTests.cpp, NativeClaudeUsageLimitsTests.cpp, NativeIntegrationMetadataTests.cpp, NativeIntegrationPersistenceTests.cpp, NativeMaintenanceSettingsTests.cpp, NativeNotificationTests.cpp, NativePreferencesSettingsTests.cpp, NativePreferenceWritesTests.cpp, NativeProviderAvailabilityTests.cpp, NativeProviderDiscoveryTests.cpp, NativeProviderPersistenceTests.cpp, NativeUserPreferenceStoreTests.cpp, NeoStackIntegrationRuntimeTests.cpp, NeoStackLegacyExtensionMigrationTests.cpp, NeoStackPathsTests.cpp, NeoStackUrlTests.cpp, NeoTelemetryTests.cpp, NodeDiscoveryTransactionTests.cpp, NodeSpawnerLifetimeTests.cpp, OwnedTransactionTests.cpp, RemoteReliabilityTests.cpp, SessionJournalSchedulingTests.cpp, ToolRegistryHandleDispatchTests.cpp, UEToolsetsBridgeTests.cpp, AccountTool.cpp, AssetImportUtils.cpp, ExecuteNeoStackLuaTool.cpp, GuidedCheckTool.cpp, NeoStackToolRegistry.cpp, NeoStackToolUtils.cpp, NodeNameRegistry.cpp, NodeSpawnerCache.cpp, ScreenshotViewportTool.cpp, UEToolsetsBridgePolicy.cpp, UEToolsetsBridgeTool.cpp, NeoStackCoreInPlaceInstall.cpp, NeoStackCoreUpdater.cpp, NeoStackCoreInPlaceInstallTests.cpp, NeoStackUpdateInstallationSafetyTests.cpp, NeoTypeResolver.cpp
+[Adaptive Build] Excluded from NSAI_MovieRenderPipeline_Integration unity file: LuaBinding_MovieRenderGraph.cpp, LuaBinding_MovieRenderQueue.cpp, MovieRenderGraphTests.cpp, NSAI_MovieRenderPipelineModule.cpp
+[Adaptive Build] Excluded from NSAI_Python_Integration unity file: LuaBinding_ExecutePython.cpp, NSAI_PythonModule.cpp, PythonTransactionIsolationTests.cpp, ExecutePythonTool.cpp
+[Adaptive Build] Excluded from NSAI_ControlRig_Integration unity file: ControlRigPinBridgeUndoTests.cpp, ControlRigTransactionTests.cpp, LuaBinding_ControlRig.cpp, LuaBinding_ControlRigGraphOps.cpp, NSAI_ControlRigModule.cpp
+[Adaptive Build] Excluded from NSAI_Niagara_Integration unity file: LuaBinding_Niagara.cpp, NiagaraStructHandlers.cpp, NSAI_NiagaraModule.cpp
+[Adaptive Build] Excluded from NSAI_EnhancedInput_Integration unity file: LuaBinding_EnhancedInput.cpp, NSAI_EnhancedInputModule.cpp
+[Adaptive Build] Excluded from NSAI_MediaCapture_Integration unity file: LuaBinding_MediaCapture.cpp, MediaCaptureJobs.cpp, MediaCaptureTests.cpp, NSAI_MediaCaptureModule.cpp
+[Adaptive Build] Excluded from NSAI_StateTree_Integration unity file: LuaBinding_StateTree.cpp, NSAI_StateTreeModule.cpp, StateTreeTransactionTests.cpp
+[Adaptive Build] Excluded from NSAI_MetaSound_Integration unity file: NSAI_MetaSoundModule.cpp
+[Adaptive Build] Excluded from NSAI_SmartObjects_Integration unity file: LuaBinding_SmartObject.cpp, NSAI_SmartObjectsModule.cpp
+[Adaptive Build] Excluded from NSAI_Composure_Integration unity file: ComposureTests.cpp, LuaBinding_Composure.cpp, NSAI_ComposureModule.cpp
+[Adaptive Build] Excluded from NSAI_IKRig_Integration unity file: IKRetargetOverrideTests.cpp, LuaBinding_IKRetargeter.cpp, LuaBinding_IKRetargetOverrides.cpp, LuaBinding_IKRig.cpp, NSAI_IKRigModule.cpp
+[Adaptive Build] Excluded from NSAI_PoseSearch_Integration unity file: LuaBinding_PoseSearch.cpp, LuaBinding_PoseSearchChooserColumn.cpp, NSAI_PoseSearchModule.cpp, PoseSearchChooserColumnTests.cpp
+[Adaptive Build] Excluded from NSAI_GameplayAbilities_Integration unity file: LuaBinding_GameplayAbility.cpp, LuaBinding_GameplayEffect.cpp, NSAI_GameplayAbilitiesModule.cpp
+[Adaptive Build] Excluded from NSAI_LiveLink_Integration unity file: LuaBinding_LiveLink.cpp, NSAI_LiveLinkModule.cpp
+[Adaptive Build] Excluded from NSAI_Paper2D_Integration unity file: LuaBinding_PaperLevelActor.cpp, LuaBinding_PaperSprite.cpp, LuaBinding_PaperTileMap.cpp, NSAI_Paper2DModule.cpp, Paper2DTransactionTests.cpp
+[Adaptive Build] Excluded from NSAI_GeometryScripting_Integration unity file: GeometryScriptingTransactionTests.cpp, LuaBinding_GeometryScripting.cpp, NSAI_GeometryScriptingModule.cpp
+[Adaptive Build] Excluded from NSAI_GameplayBehaviors_Integration unity file: NSAI_GameplayBehaviorsModule.cpp
+[Adaptive Build] Excluded from NSAI_Water_Integration unity file: LuaBinding_Water.cpp, NSAI_WaterModule.cpp, WaterInfoReadback.cpp, WaterInfoReadbackTests.cpp, WaterMutationTests.cpp
+[Adaptive Build] Excluded from NSAI_GameplayInteractions_Integration unity file: NSAI_GameplayInteractionsModule.cpp
+[Adaptive Build] Excluded from NSAI_GameplayBehaviorSmartObjects_Integration unity file: NSAI_GameplayBehaviorSmartObjectsModule.cpp
+[Adaptive Build] Excluded from NSAI_AudioMotorSim_Integration unity file: NSAI_AudioMotorSimModule.cpp
+[Adaptive Build] Excluded from NSAI_AudioModulation_Integration unity file: NSAI_AudioModulationModule.cpp
+[Adaptive Build] Excluded from NSAI_AudioCapture_Integration unity file: NSAI_AudioCaptureModule.cpp
+[Adaptive Build] Excluded from NSAI_AudioGameplayVolume_Integration unity file: NSAI_AudioGameplayVolumeModule.cpp
+[Adaptive Build] Excluded from NSAI_AudioSynesthesia_Integration unity file: NSAI_AudioSynesthesiaModule.cpp
+[Adaptive Build] Excluded from NSAI_Interchange_Integration unity file: InterchangeMeshOptions.cpp, InterchangeTests.cpp, LuaBinding_AssetImport.cpp, LuaBinding_InterchangePlan.cpp, NSAI_InterchangeModule.cpp
+[Adaptive Build] Excluded from NSAI_AudioWidgets_Integration unity file: NSAI_AudioWidgetsModule.cpp
+[Adaptive Build] Excluded from NSAI_Synthesis_Integration unity file: NSAI_SynthesisModule.cpp
+[Adaptive Build] Excluded from NSAI_SoundUtilities_Integration unity file: NSAI_SoundUtilitiesModule.cpp
+[Adaptive Build] Excluded from NSAI_ClonerEffector_Integration unity file: NSAI_ClonerEffectorModule.cpp
+[Adaptive Build] Excluded from NSAI_ActorModifier_Integration unity file: NSAI_ActorModifierModule.cpp
+[Adaptive Build] Excluded from NSAI_SoundCueTemplates_Integration unity file: NSAI_SoundCueTemplatesModule.cpp
+[Adaptive Build] Excluded from NSAI_Soundscape_Integration unity file: NSAI_SoundscapeModule.cpp
+[Adaptive Build] Excluded from NSAI_Avalanche_Integration unity file: NSAI_AvalancheModule.cpp
+[Adaptive Build] Excluded from NSAI_DynamicMaterial_Integration unity file: LuaBinding_DynamicMaterial.cpp, NSAI_DynamicMaterialModule.cpp
+[Adaptive Build] Excluded from NSAI_PropertyAnimator_Integration unity file: NSAI_PropertyAnimatorModule.cpp
+[Adaptive Build] Excluded from NSAI_RemoteControl_Integration unity file: NSAI_RemoteControlModule.cpp
+[Adaptive Build] Excluded from NSAI_SVGImporter_Integration unity file: NSAI_SVGImporterModule.cpp
+[Adaptive Build] Excluded from NSAI_DMMediaBridge_Integration unity file: LuaBinding_DynamicMaterialMediaStreamBridge.cpp, NSAI_DynamicMaterialMediaStreamBridgeModule.cpp
+[Adaptive Build] Excluded from NSAI_AvalancheDataLink_Integration unity file: NSAI_AvalancheDataLinkModule.cpp
+[Adaptive Build] Excluded from NSAI_AvalancheTransition_Integration unity file: NSAI_AvalancheTransitionModule.cpp
+[Adaptive Build] Excluded from NSAI_AvalancheSequence_Integration unity file: NSAI_AvalancheSequenceModule.cpp
+[Adaptive Build] Excluded from NSAI_AvalancheSceneState_Integration unity file: NSAI_AvalancheSceneStateModule.cpp
+[Adaptive Build] Excluded from NSAI_NDisplay_Integration unity file: LuaBinding_NDisplay.cpp, NSAI_NDisplayModule.cpp
+[Adaptive Build] Excluded from NSAI_SceneStateDataLink_Integration unity file: NSAI_SceneStateDataLinkModule.cpp
+[Adaptive Build] Excluded from NSAI_Text3D_Integration unity file: NSAI_Text3DModule.cpp
+[Adaptive Build] Excluded from NSAI_RemoteControlProtocolOSC_Integration unity file: NSAI_RemoteControlProtocolOSCModule.cpp
+[Adaptive Build] Excluded from NSAI_RemoteControlProtocolMIDI_Integration unity file: NSAI_RemoteControlProtocolMIDIModule.cpp
+[Adaptive Build] Excluded from NSAI_DMXEngine_Integration unity file: NSAI_DMXEngineModule.cpp
+[Adaptive Build] Excluded from NSAI_RemoteControlProtocolDMX_Integration unity file: NSAI_RemoteControlProtocolDMXModule.cpp
+[Adaptive Build] Excluded from NSAI_RemoteControlComponents_Integration unity file: NSAI_RemoteControlComponentsModule.cpp
+[Adaptive Build] Excluded from NSAI_DMXFixtures_Integration unity file: NSAI_DMXFixturesModule.cpp
+[Adaptive Build] Excluded from NSAI_DMXProtocol_Integration unity file: NSAI_DMXProtocolModule.cpp
+[Adaptive Build] Excluded from NSAI_ChaosFracture_Integration unity file: ChaosFractureTransactionTests.cpp, LuaBinding_ChaosFracture.cpp, NSAI_ChaosFractureModule.cpp
+[Adaptive Build] Excluded from NSAI_Chooser_Integration unity file: LuaBinding_ChooserTable.cpp, NSAI_ChooserModule.cpp
+[Adaptive Build] Excluded from NSAI_UAFLayering_Integration unity file: LuaBinding_UAFLayering.cpp, NSAI_UAFLayeringModule.cpp, UAFLayeringTests.cpp
+[Adaptive Build] Excluded from NSAI_EpicMCP_Integration unity file: EpicMCPActions.cpp, EpicMCPBridgeTool.cpp, EpicMCPBuiltinTools.cpp, EpicMCPCommon.cpp, EpicMCPConsumer.cpp, EpicMCPPublisher.cpp, EpicMCPSkillResourceProvider.cpp, EpicMCPStatus.cpp, EpicMCPTests.cpp, LuaBinding_EpicMCP.cpp, NSAIEpicMCPSettings.cpp, NSAI_EpicMCPModule.cpp
+[Adaptive Build] Excluded from NSAI_DynamicWind_Integration unity file: DynamicWindBridge.cpp, DynamicWindTests.cpp, LuaBinding_DynamicWind.cpp, LuaBinding_DynamicWindAssets.cpp, NSAI_DynamicWindModule.cpp
+[Adaptive Build] Excluded from NSAI_Mutable_Integration unity file: LuaBinding_Mutable.cpp, LuaBinding_MutableInstance.cpp, MutableGraphAuthoring.cpp, MutableJobs.cpp, MutableTests.cpp, NSAI_MutableModule.cpp
+[Adaptive Build] Excluded from NSAI_EpicToolsets_Integration unity file: EpicAgentSkillBridge.cpp, EpicSkillCatalogue.cpp, EpicToolsetCoverage.cpp, EpicToolsetsTests.cpp, LuaBinding_EpicSkills.cpp, LuaBinding_EpicToolsetsMatrix.cpp, LuaBinding_FileSandbox.cpp, NeoStackFileSandbox.cpp, NSAIEpicToolsetsSettings.cpp, NSAI_EpicToolsetsModule.cpp
+[Adaptive Build] Excluded from NSAI_ChaosOutfit_Integration unity file: LuaBinding_ClothingFitting.cpp, NSAI_ChaosOutfitModule.cpp
+[Adaptive Build] Excluded from NSAI_Mover_Integration unity file: LuaBinding_Mover.cpp, LuaBinding_MoverQueue.cpp, LuaBinding_MoverVerify.cpp, MoverTests.cpp, NSAI_MoverModule.cpp
+[Adaptive Build] Excluded from NSAI_DMXControlConsole_Integration unity file: NSAI_DMXControlConsoleModule.cpp
+[Adaptive Build] Excluded from NSAI_EQS_Integration unity file: LuaBinding_EQS.cpp, NSAI_EQSModule.cpp
+[Adaptive Build] Excluded from NSAI_DataRegistry_Integration unity file: LuaBinding_DataRegistry.cpp, NSAI_DataRegistryModule.cpp
+[Adaptive Build] Excluded from NSAI_WaveTable_Integration unity file: LuaBinding_WaveTable.cpp, NSAI_WaveTableModule.cpp
+[Adaptive Build] Excluded from NSAI_GameplayCameras_Integration unity file: GameplayCamerasHelpers.cpp, GameplayCamerasTests.cpp, LuaBinding_GameplayCamerasActors.cpp, LuaBinding_GameplayCamerasAssets.cpp, LuaBinding_GameplayCamerasRig.cpp, NSAI_GameplayCamerasModule.cpp
+[Adaptive Build] Excluded from NSAI_NaniteAssembly_Integration unity file: GeometryScriptingTests.cpp, LuaBinding_NaniteAssembly.cpp, NSAI_NaniteAssemblyModule.cpp
+[Adaptive Build] Excluded from NSAI_MassAI_Integration unity file: LuaBinding_MassAI.cpp, NSAI_MassAIModule.cpp
+[Adaptive Build] Excluded from NSAI_VideoEncoding_Integration unity file: AVCodecsVideoBackend.cpp, NSAI_VideoEncodingModule.cpp
+[Adaptive Build] Excluded from NSAI_PixelStreaming2_Integration unity file: NeoClientVideoProducer.cpp, NeoMultiStreamController.cpp, NSAI_PixelStreaming2Module.cpp, NeoStreamingTools.cpp
+[Adaptive Build] Excluded from NSAI_MetaHuman_Integration unity file: LuaBinding_MetaHuman.cpp, LuaBinding_MetaHumanExport.cpp, LuaBinding_MetaHumanPerformance.cpp, MetaHumanPerformanceJobs.cpp, MetaHumanTests.cpp, NSAI_MetaHumanModule.cpp
+[Adaptive Build] Excluded from NSAI_Dataflow_Integration unity file: LuaBinding_Dataflow.cpp, NSAI_DataflowModule.cpp
+=================================
+Using Unreal Build Accelerator local executor to run 21 action(s)
+  CPU 8 physical cores, 16 logical cores
+  Memory 27.86 GB physical, 20.91 GB/45.07 GB committed
+  UBA Storage capacity 40 GB
+[1/21] Compile [x64] AST_PWGv3.cpp
+[2/21] Compile [x64] GP020HybridPendulumPresentation.cpp
+[3/21] Compile [x64] F5NativeAdapterUE.cpp
+[4/21] Compile [x64] Module.AST_PWGv3.cpp
+[5/21] Compile [x64] PWGv3D2Runtime.cpp
+[6/21] Compile [x64] J3D8ComposedCompileProbe.cpp
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(163,86): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.07,.045,.02,1));
+                                                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(163,81): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.07,.045,.02,1));
+                                                                                ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(163,77): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.07,.045,.02,1));
+                                                                            ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(164,84): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor_Param"),FLinearColor(.17,.11,.05,1));
+                                                                                   ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(164,80): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor_Param"),FLinearColor(.17,.11,.05,1));
+                                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(164,76): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor_Param"),FLinearColor(.17,.11,.05,1));
+                                                                           ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(165,87): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("AccentColor_Param"),FLinearColor(.27,.19,.09,1));
+                                                                                      ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(165,83): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("AccentColor_Param"),FLinearColor(.27,.19,.09,1));
+                                                                                  ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(165,79): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("AccentColor_Param"),FLinearColor(.27,.19,.09,1));
+                                                                              ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(169,87): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.032,.052,.036,1));
+                                                                                      ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(169,82): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.032,.052,.036,1));
+                                                                                 ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(169,77): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.032,.052,.036,1));
+                                                                            ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(170,80): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor"),FLinearColor(.105,.165,.095,1));
+                                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(170,75): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor"),FLinearColor(.105,.165,.095,1));
+                                                                          ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(170,70): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor"),FLinearColor(.105,.165,.095,1));
+                                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(171,80): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("TipColor"),FLinearColor(.215,.275,.145,1));
+                                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(171,75): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("TipColor"),FLinearColor(.215,.275,.145,1));
+                                                                          ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(171,70): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("TipColor"),FLinearColor(.215,.275,.145,1));
+                                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(227,72): warning C4305: "argument": obci©cie z "double" do "float"
+        MID->SetVectorParameterValue(TEXT("Tint"),FLinearColor(.35,.47,.54,1));
+                                                                       ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(227,68): warning C4305: "argument": obci©cie z "double" do "float"
+        MID->SetVectorParameterValue(TEXT("Tint"),FLinearColor(.35,.47,.54,1));
+                                                                   ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(227,64): warning C4305: "argument": obci©cie z "double" do "float"
+        MID->SetVectorParameterValue(TEXT("Tint"),FLinearColor(.35,.47,.54,1));
+                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(236,46): warning C4305: "argument": obci©cie z "double" do "float"
+        Fill->SetLightColor(FLinearColor(.73,.83,1.0,1));if(!Register(*Fill))return false;
+                                             ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(236,42): warning C4305: "argument": obci©cie z "double" do "float"
+        Fill->SetLightColor(FLinearColor(.73,.83,1.0,1));if(!Register(*Fill))return false;
+                                         ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(240,49): warning C4305: "argument": obci©cie z "double" do "float"
+        Key->SetLightColor(FLinearColor(1.0,.87,.64,1));if(!Register(*Key))return false;
+                                                ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(240,45): warning C4305: "argument": obci©cie z "double" do "float"
+        Key->SetLightColor(FLinearColor(1.0,.87,.64,1));if(!Register(*Key))return false;
+                                            ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(252,54): warning C4305: "argument": obci©cie z "double" do "float"
+            Light->SetLightColor(FLinearColor(1.,.32,.08,1.));if(!Register(*Light))return false;
+                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(252,50): warning C4305: "argument": obci©cie z "double" do "float"
+            Light->SetLightColor(FLinearColor(1.,.32,.08,1.));if(!Register(*Light))return false;
+                                                 ^
+[7/21] Compile [x64] PWGv3D4SPTraceSubsystem.cpp
+[8/21] Compile [x64] PWGv3FixtureBlock.cpp
+[9/21] Compile [x64] PWGv3J1RenderUE.cpp
+[10/21] Compile [x64] PWGv3PlanarMode.cpp
+[11/21] Compile [x64] PWGv3SandboxGameMode.cpp
+[12/21] Compile [x64] PWGv3SandboxPanelHUD.cpp
+[13/21] Compile [x64] PWGv3DynamicPlayground.cpp
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(163,86): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.07,.045,.02,1));
+                                                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(163,81): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.07,.045,.02,1));
+                                                                                ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(163,77): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.07,.045,.02,1));
+                                                                            ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(164,84): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor_Param"),FLinearColor(.17,.11,.05,1));
+                                                                                   ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(164,80): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor_Param"),FLinearColor(.17,.11,.05,1));
+                                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(164,76): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor_Param"),FLinearColor(.17,.11,.05,1));
+                                                                           ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(165,87): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("AccentColor_Param"),FLinearColor(.27,.19,.09,1));
+                                                                                      ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(165,83): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("AccentColor_Param"),FLinearColor(.27,.19,.09,1));
+                                                                                  ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(165,79): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("AccentColor_Param"),FLinearColor(.27,.19,.09,1));
+                                                                              ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(169,87): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.032,.052,.036,1));
+                                                                                      ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(169,82): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.032,.052,.036,1));
+                                                                                 ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(169,77): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("BaseColor_Param"),FLinearColor(.032,.052,.036,1));
+                                                                            ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(170,80): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor"),FLinearColor(.105,.165,.095,1));
+                                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(170,75): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor"),FLinearColor(.105,.165,.095,1));
+                                                                          ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(170,70): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("MidColor"),FLinearColor(.105,.165,.095,1));
+                                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(171,80): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("TipColor"),FLinearColor(.215,.275,.145,1));
+                                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(171,75): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("TipColor"),FLinearColor(.215,.275,.145,1));
+                                                                          ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(171,70): warning C4305: "argument": obci©cie z "double" do "float"
+            M->SetVectorParameterValue(TEXT("TipColor"),FLinearColor(.215,.275,.145,1));
+                                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(227,72): warning C4305: "argument": obci©cie z "double" do "float"
+        MID->SetVectorParameterValue(TEXT("Tint"),FLinearColor(.35,.47,.54,1));
+                                                                       ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(227,68): warning C4305: "argument": obci©cie z "double" do "float"
+        MID->SetVectorParameterValue(TEXT("Tint"),FLinearColor(.35,.47,.54,1));
+                                                                   ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(227,64): warning C4305: "argument": obci©cie z "double" do "float"
+        MID->SetVectorParameterValue(TEXT("Tint"),FLinearColor(.35,.47,.54,1));
+                                                               ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(236,46): warning C4305: "argument": obci©cie z "double" do "float"
+        Fill->SetLightColor(FLinearColor(.73,.83,1.0,1));if(!Register(*Fill))return false;
+                                             ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(236,42): warning C4305: "argument": obci©cie z "double" do "float"
+        Fill->SetLightColor(FLinearColor(.73,.83,1.0,1));if(!Register(*Fill))return false;
+                                         ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(240,49): warning C4305: "argument": obci©cie z "double" do "float"
+        Key->SetLightColor(FLinearColor(1.0,.87,.64,1));if(!Register(*Key))return false;
+                                                ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(240,45): warning C4305: "argument": obci©cie z "double" do "float"
+        Key->SetLightColor(FLinearColor(1.0,.87,.64,1));if(!Register(*Key))return false;
+                                            ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(252,54): warning C4305: "argument": obci©cie z "double" do "float"
+            Light->SetLightColor(FLinearColor(1.,.32,.08,1.));if(!Register(*Light))return false;
+                                                     ^
+D:\PWG\Plugins\AST_PWGv3\Source\AST_PWGv3\Public\WorldField\Visual\ShowcaseUE.h(252,50): warning C4305: "argument": obci©cie z "double" do "float"
+            Light->SetLightColor(FLinearColor(1.,.32,.08,1.));if(!Register(*Light))return false;
+                                                 ^
+[14/21] Compile [x64] PWGv3SandboxPanelObservation.cpp
+[15/21] Compile [x64] PWGv3SandboxPanelService.cpp
+[16/21] Compile [x64] PWGv3SandboxPersistence.cpp
+[17/21] Compile [x64] PWGv3TerrainA3GameMode.cpp
+[18/21] Compile [x64] PWGv3TerrainPreviewA2.cpp
+[19/21] Link [x64] UnrealEditor-AST_PWGv3.lib
+   Trwa tworzenie biblioteki D:/PWG/Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.lib i obiektu D:/PWG/Plugins/AST_PWGv3/Intermediate/Build/Win64/x64/UnrealEditor/Development/AST_PWGv3/UnrealEditor-AST_PWGv3.exp
+[20/21] Link [x64] UnrealEditor-AST_PWGv3.dll
+[21/21] WriteMetadata AST_V1_18Editor.target [NoUba]
+
+Total time in Unreal Build Accelerator local executor: 110.89 seconds
+Output binary: D:\0 Sirro\UE 5.8.1\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe
+
+Result: Succeeded
+Total execution time: 222.64 seconds
+Trace written to file C:\Users\piski\AppData\Local\UnrealBuildTool\Trace.uba with size 28.5kb

@@ -1,0 +1,222 @@
+{
+  "status": "CP27_COLD_RECOVERED_MP_PASS_SCOPED",
+  "reason": null,
+  "run": "20261207-A2-CP27-F5-RESUME-128-R01",
+  "commit": "d023b721a1e3f6016f35fba3fad8a1d6d59ad4d9",
+  "build": {
+    "exit": 0,
+    "commit": "d023b721a1e3f6016f35fba3fad8a1d6d59ad4d9",
+    "dlls": {
+      "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "b9ba37c2e711d71ebdddd4ea6eeed28a394b1980f9e19d1bcfca4b7ba722d52c"
+    },
+    "sourceIdentityKind": "qualified CP27 binary-only; baseline source unchanged",
+    "integratedBuildLog": "D:\\PWGT\\A2CP27\\build.stdout.log",
+    "candidateManifestSHA256": "56877d16daa8c31cd9f95112f94ce629af63752c2cc2ece3dd691e9d5c840210",
+    "scaledSide": 128,
+    "dllSHA256": "b9ba37c2e711d71ebdddd4ea6eeed28a394b1980f9e19d1bcfca4b7ba722d52c",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000"
+  },
+  "roles": {
+    "host": {
+      "pid": 23740,
+      "exit": 0,
+      "logSHA256": "c374985a292cb3a023e14ac5bd2ed31374b0603487baa8a24749b6dae893a2d7",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 31484,
+      "exit": 0,
+      "logSHA256": "6933a555d506846cad6745dc0a76dec6f2f60ddc477ff0c605777b0e746e3da8",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "visual": "native J2 viewport witnesses and actual per-role showcase PNGs; visual judgment separately",
+  "journalAfter": {
+    ".writer.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "1.commit": {
+      "bytes": 126,
+      "sha256": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d"
+    },
+    "1.manifest": {
+      "bytes": 126,
+      "sha256": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e"
+    },
+    "1.record": {
+      "bytes": 526536,
+      "sha256": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139"
+    },
+    "2.commit": {
+      "bytes": 126,
+      "sha256": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7"
+    },
+    "2.manifest": {
+      "bytes": 126,
+      "sha256": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a"
+    },
+    "2.record": {
+      "bytes": 25202,
+      "sha256": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+    }
+  },
+  "scaledSide": 128,
+  "np6Evidence": "raw native traces and exact admitted source/receipt; independent analysis required",
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "journalUnchangedAfterExit": true,
+  "verdict": {
+    "profile": {
+      "host": {
+        "load": "[2026.12.07-06.08.34:444][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+        "world": "[2026.12.07-06.08.35:942][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-07.08.35",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_Authority",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      },
+      "client": {
+        "load": "[2026.12.07-06.10.14:242][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+        "world": "[2026.12.07-06.10.14:847][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-07.10.14",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_AutonomousProxy",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      }
+    },
+    "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3019.841",
+    "cold": {
+      "open": "GP031_F5_REPLAY_OPEN role=host side=128 head=2 tick=4312 first=5047 budget=6104",
+      "done": "GP031_F5_REPLAY_COMPLETE tx=2 tick=4312 archived_native=9358 high=1 record=58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3 root=5f9c7ddd03673f0cbdc2fd44b58d7a1900b71071d8026ec156d6323d08f85565 ledger7=12 ledger42=12 runs=73 writes=0 gameplay=0",
+      "commits": [
+        {
+          "tick": "1",
+          "archived_native": "5047"
+        },
+        {
+          "tick": "4312",
+          "archived_native": "9358"
+        }
+      ],
+      "ppm": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=4312 submitted=7658 requested=7676 captured=7676 serial=3 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP27-F5-RESUME-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-9CCBD02D453BF0A1CC3D1A8DDC54C8B4-2-3.ppm",
+      "png": "GP031_SHOWCASE_CAPTURE_COMPLETE role=host epoch=1 tx=2 result=1 elapsed_ms=56.646 map_ms=1.924 archive_ms=24.193 format=2 frame=7743 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP27-F5-RESUME-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP031Showcase/Showcase-host-1-2.png",
+      "clientDeniedMarker": null,
+      "journalUnchanged": true
+    },
+    "recoveredMP": {
+      "release": "GP031_F5_RESUME_RELEASE native=9359 logical=4313 origin=5047 tx=2 fresh_pair=1",
+      "firstCommon": {
+        "frame": "4313",
+        "native_frame": "9359",
+        "players": "2",
+        "missing": "2",
+        "total_missing": "8626"
+      },
+      "transfer": "J3_SERVER_TRANSFER player=257 tx=2 serial=1 parts=1 bytes=11754 snapshot=1",
+      "presented": "J3_CUTOVER_PRESENTED serial=1 tx=2 prepared_frame=4316 np_tx=2 stage_to_display_ms=538.276",
+      "installed": "J3_SERVER_CLIENT_INSTALLED player=257 tx=2 serial=1",
+      "authorityDigest": "c18837b9423f265cd4c95fd7b0c48c4b718958477a5c024f501a6a4482eb154b",
+      "clientDigest": "c18837b9423f265cd4c95fd7b0c48c4b718958477a5c024f501a6a4482eb154b",
+      "aligned": "J3_CUTOVER_NP_ALIGNED tx=2 frame=4858",
+      "np": "J3_NP_RECEIPT_TX tx=2 frame=4331",
+      "ack": "GP031_F5_ACK tx=2 record=58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3 root=5f9c7ddd03673f0cbdc2fd44b58d7a1900b71071d8026ec156d6323d08f85565 ledger7=12 ledger42=12",
+      "clientPPM": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=4312 submitted=7452 requested=7479 captured=7479 serial=2 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP27-F5-RESUME-128-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-B6BC39784F7F395A8998558E9A99A110-2-2.ppm",
+      "clientPNG": "GP031_SHOWCASE_CAPTURE_COMPLETE role=client epoch=1 tx=2 result=1 elapsed_ms=69.408 map_ms=2.134 archive_ms=22.543 format=2 frame=7526 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP27-F5-RESUME-128-R01/GP-010-B/roles/client/1/Saved/ChatGPT/GP031Showcase/Showcase-client-1-2.png"
+    }
+  },
+  "movement": {
+    "hostMovement": {
+      "minX": -557.717041015625,
+      "maxX": -440,
+      "samples": 30,
+      "background": true
+    },
+    "clientMovement": {
+      "minX": -342.9222717285156,
+      "maxX": -239.99998474121094,
+      "samples": 29,
+      "background": true
+    }
+  },
+  "artifactHashes": {
+    "budget.json": {
+      "bytes": 177,
+      "sha256": "3501ccce9cd1cce9d77a9ca4443cd6bbbda5bc391b36b4d4ba31626c22703ed2"
+    },
+    "client-ready.json": {
+      "bytes": 25818,
+      "sha256": "ce59acc33936d1ec61b223cf3a38f918937cf58b10b5e5387545bae85d56f678"
+    },
+    "client-recovered-TX2.png": {
+      "bytes": 1426313,
+      "sha256": "fac73fa3ae1cc87dc46f3dd4075b19fc33ba4b4e5de1030482a9d5320c419617"
+    },
+    "client-recovered-TX2.ppm": {
+      "bytes": 1425615,
+      "sha256": "769a697181fc1edf715f4f5b61e6448768f1f42ea90e38261b2094985eabc0b8"
+    },
+    "client-UE.log": {
+      "bytes": 561233,
+      "sha256": "6933a555d506846cad6745dc0a76dec6f2f60ddc477ff0c605777b0e746e3da8"
+    },
+    "client-writer.json": {
+      "bytes": 13496,
+      "sha256": "a0183bc0ff3a14e3b154e0d9baf4d8d6e80e1b6783b1d952f6d1cf0c24ea27d4"
+    },
+    "client.utrace": {
+      "bytes": 6550828,
+      "sha256": "1ce0da44990cac56099d5531ce2aeecc37387c9c5276cb0d9abbdb41e514a70f"
+    },
+    "events.jsonl": {
+      "bytes": 10242,
+      "sha256": "4334f8ce7994adc0ad46408f767b281546ddaf5b87834e50691b8181368e8419"
+    },
+    "host-ready.json": {
+      "bytes": 25864,
+      "sha256": "6230f4aa1ae3e3b13d0f907779b1e93309c9d7daec6fa58d40cd7cb711e45a5f"
+    },
+    "host-recovered-TX2.png": {
+      "bytes": 1426313,
+      "sha256": "bea6f278c73e87472074f23e63f37a12bd9155c6075ad0b80a584ee50bd8d327"
+    },
+    "host-recovered-TX2.ppm": {
+      "bytes": 1425615,
+      "sha256": "628cff229000e77a3833104b461f7cbd926619df3be5ae78b18afaefe285f182"
+    },
+    "host-UE.log": {
+      "bytes": 1394572,
+      "sha256": "c374985a292cb3a023e14ac5bd2ed31374b0603487baa8a24749b6dae893a2d7"
+    },
+    "host-writer.json": {
+      "bytes": 13538,
+      "sha256": "d2b10c3a5499a83634e607656c88ba89e2cb4673040025cca391375bf7a09a5f"
+    },
+    "host.utrace": {
+      "bytes": 9586527,
+      "sha256": "b27cd37ea2b29674a3b24a4899f4e0335a62725f76200448adad5a69a3f3dd25"
+    },
+    "journal-before.json": {
+      "bytes": 568,
+      "sha256": "e47edb7f2d39bc28825d115e594155926bf546ec1d57827c2636b3bba21718fb"
+    },
+    "physical-inputs.json": {
+      "bytes": 21534,
+      "sha256": "7d0c75e03fd70446816faa69bb958b94031081b0bcb2ce8797f9a400b3f8ea55"
+    },
+    "runtime-result.json": {
+      "bytes": 313272,
+      "sha256": "1784f8771ecbb718918c352899d308f216c0c20f3e318cb8b140d99d48177647"
+    }
+  }
+}
