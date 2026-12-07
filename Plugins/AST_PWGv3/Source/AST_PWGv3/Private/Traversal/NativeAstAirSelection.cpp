@@ -402,6 +402,22 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
     Out=MoveTemp(Complete);return EAstAirCapture::Captured;
 }
 
+EAstAirCapture CaptureNativeAstCatchSelection(APawn& Pawn,const FVector& Location,const FVector& Normal,
+    uint8 Style,FNativeAstAirSelection& Out){
+    Out={};
+    if(!IsInGameThread()||!Pawn.HasAuthority())return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    FTransform Previous;
+    if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    auto* Chooser=FindObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=FindObject<UClass>(nullptr,LibraryClass);
+    return CaptureAstAirSelection(Anim,Chooser,Library,Location,Normal,Style,Previous,Out);
+}
+
 bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,
     UAnimMontage* TrustedMontage,const Plan& P,const View& V,ClipSample& Out) {
     Out={};

@@ -74,6 +74,9 @@ AST_PWGV3_API EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,
     const FVector& FrontLedgeNormal,uint8 ClimbStyle,const FTransform& PreviousInteraction,
     FNativeAstAirSelection& Out);
 
+// Authority forward selection only, actual admitted pawn and exact native ledge.
+AST_PWGV3_API EAstAirCapture CaptureNativeAstCatchSelection(APawn&,const FVector&,const FVector&,uint8,FNativeAstAirSelection&);
+
 // Invoke the original AnimBP interface, never the traversal component.
 AST_PWGV3_API bool SetAstInteractionTransform(UAnimInstance*,const FTransform&);
 AST_PWGV3_API bool ReadAstInteractionTransform(const UAnimInstance*,FTransform&);

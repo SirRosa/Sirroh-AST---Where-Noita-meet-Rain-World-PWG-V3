@@ -2,6 +2,8 @@
 // UE-specific integration source. Must be compiled/tested with actual 5.8.1 before acceptance.
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Traversal/NativeAstAirSelection.h"
+#include "WorldField/Traversal/NativeTraversalField32.h"
+#include "Animation/AnimMontage.h"
 #include "Physics2D/GP020D32/Prediction32.h"
 #include "SandboxPanel/PWGv3FixtureCore.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
@@ -103,6 +105,14 @@ struct FPawn32{
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
     TArray<pwg::traversal::FNativeAstCatchDefinition> CatchCatalogue;
     bool CatchCaptureAttempted=false;
+    // Once-only authority selection retained by the existing pawn owner.
+    // No action/physics writes occur in this ingress-only pilot.
+    struct FCatchOffer {
+        d32::terrain::j3::TerrainActionDependency Dependency;
+        pwg::traversal::FNativeAstAirSelection Selection;
+    };
+    std::optional<FCatchOffer> CatchOffer;
+    uint64 CatchSequence=0,CatchLastRequest=0;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
 // Strict reflected boundary: verify exact parameter count/type/name before invocation.
@@ -842,6 +852,89 @@ struct FPWGv3DynamicWorld {
             V.PlayerId,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
             (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
             X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+    }
+    // First live request/ACK pilot. Use only actual fixed NP input and the
+    // existing authority/native pose. No RPC from a client supplies a target,
+    // revision, clip or physical force. The next step will consume the
+    // accepted offer in Session, not in this diagnostic ingress.
+    void CaptureCatchIngress(FPawn32& V,const FSimulationTickParams& Params,const d32::Input& In,
+                            const d32::ContactView& Ground){
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        using D=d32::terrain::j3::TerrainActionDependency;
+        if(!bJ3||bAttached||F5||!APWGv3DynamicPlayground::TraversalNPRequested()||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
+           !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
+           Objects.Num()!=0||Pawns.Num()!=2||V.CatchCatalogue.Num()!=4||!J3NativeMatches(V))return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        if(!B||!Tick)return;
+        if(V.CatchOffer){
+            const auto& Offer=V.CatchOffer->Dependency;
+            if(Tick>=Offer.start||B->bound->id!=Offer.targets[0]->activation){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS_END player=%d sequence=%llu ack=%d tick=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,int32(J3Peer->TraversalReady(Offer,B->bound,Tick)),(unsigned long long)Tick);
+                V.CatchOffer.reset();
+            }
+            return;
+        }
+        const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FCharacterDefaultInputs>();
+        if(!Cmd||!Cmd->bIsJumpJustPressed||!In.active||FMath::Abs(In.targetX)<1||Ground.support.id||
+           (V.CatchLastRequest&&Tick-V.CatchLastRequest<30))return;
+        V.CatchLastRequest=Tick;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        const int Side=In.targetX>0?-1:1;
+        const auto Pose=Solver->pose(V.Key);
+        const T::Vec2 Center{Pose.p.x,Pose.p.z};
+        // Actual AirPredictPath pins: +20 forward/up, 50cm forward, sphere
+        // radius50. Static convex terrain only in this first request pilot.
+        const T::Vec2 Probe{Center.x-70*Side,Center.z+20};
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const T::FeatureCoverage Coverage{{Probe.x-50,Probe.z-50},{Probe.x+50,Probe.z+50}};
+        const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==0;});
+        if(!Profile)return;
+        const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+        const T::LedgeProfile Ledge{{Capsule.revision,1,50,0,.99,{0,1}},Capsule,
+            std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+        auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,
+            [](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;});
+        if(!Field.field)return;
+        const auto Targets=Field.field->ledges(Ledge,Probe,Center);
+        if(Targets.status!=T::LedgeStatus::Ready)return;
+        for(const auto& Target:Targets.targets){
+            // Exact known two-capsule inventory. Check the other actual
+            // capsule along the conservative linear approach envelope;
+            // original nonlinear root trajectory still needs per-step proof.
+            bool Blocked=false;
+            for(const auto& O:Pawns)if(O.Key!=V.Key){
+                if(!Solver->bindingValid(O.Key)){Blocked=true;break;}
+                const auto P=Solver->pose(O.Key).p;
+                const double Stem=V.HZ-V.HX+O.HZ-O.HX;
+                if(T::detail::segmentDistance(Center,Target.hangCenter,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.HX+O.HX){
+                    Blocked=true;break;
+                }
+            }
+            if(Blocked||!F::hostFieldSupport(*Field.field,Target.descriptor,*Joint))continue;
+            const auto& Anchor=Target.anchor;
+            const auto Interior=Field.field->geometry().interior({Anchor.x-Side,Anchor.z-Profile->HalfHeightCm},Field.field->view());
+            if(Interior==T::Interior::Unknown)continue;
+            const uint8 Style=Interior==T::Interior::Solid?0:1;
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Candidate.ClimbStyle==Style;});
+            if(!Def||!d32::sameVec(Def->Definition.gripOffsets[1],Profile->Definition.gripOffsets[1]))continue;
+            T::FNativeAstAirSelection Selection;
+            const auto Capture=T::CaptureNativeAstCatchSelection(*Pawn,FVector(Anchor.x,0,Anchor.z),FVector(Side,0,0),Style,Selection);
+            if(Capture!=T::EAstAirCapture::Captured||Selection.Montage!=Def->Candidate.Montage||
+               Selection.ParkourType!=Def->Candidate.ParkourType)continue;
+            if(V.CatchSequence==MAX_uint64)return;
+            D Offer;Offer.scope=Scope;Offer.sequence=++V.CatchSequence;Offer.start=Tick+60;Offer.expires=Offer.start+300;
+            Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
+            Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
+            Offer.targets[0]=Target.descriptor;
+            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_INGRESS player=%d sequence=%llu tick=%llu start=%llu style=%u x=%.3f z=%.3f pose_start=%.6f"),
+                V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Tick,(unsigned long long)Offer.start,unsigned(Style),Anchor.x,Anchor.z,Selection.StartTime);
+            return;
+        }
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
         if(!bJ3)return true;
@@ -2715,6 +2808,7 @@ struct FPWGv3DynamicWorld {
         float Jump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
         if(Joint&&!JointInteractive()&&!(bJoining&&Slot->bLocal)){Target=0;Jump=0;bActive=false;}
         d32::Input In{Slot->Key,Target,Jump,bActive};
+        CaptureCatchIngress(*Slot,Params,In,G);
         // Mover sees the already committed current domain tick. Its AST
         // intent is for the next NP output frame, regardless of pawn order.
         // A dormant remote is NOT a command producer. Do not call submit
