@@ -5125,7 +5125,7 @@ struct FPWGv3J3Client {
         if(!Field||Replica->Bound()!=Bound)return false;
         const auto Ref=Field->localRef(*Offer->targets[0]);
         const auto Evidence=Field->resolve(*Offer->targets[0]);
-        if(!Ref||Evidence.status!=T::Availability::Valid||!(*Ref==Old.ticket.plan.targets[0]))return false;
+        if(!Ref||Evidence.status!=T::Availability::Valid||!d32::sameRef(*Ref,Old.ticket.plan.targets[0]))return false;
         const auto& Anchor=Evidence.anchor;
         const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
         auto Clear=[&](T::Vec2 Destination){
