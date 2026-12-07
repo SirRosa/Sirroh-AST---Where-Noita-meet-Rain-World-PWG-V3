@@ -24,26 +24,13 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "UnrealClient.h"
+#include "WorldField/Visual/SceneModeUE.h"
+#include "Physics2D/GP020Terrain/ViewportReadbackUE.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace PWGv3Visual {
 namespace S=pwg::field::visual::showcase;
 namespace J=pwg::j1;
-inline bool ShowcaseRequested(){
-    const auto* C=FCommandLine::Get();
-    return FParse::Param(C,TEXT("PWGv3GP031Showcase"));
-}
-inline bool ShowcaseScope(){
-    const auto* C=FCommandLine::Get();
-    return ShowcaseRequested()&&FParse::Param(C,TEXT("PWGv3Sandbox"))&&
-        FParse::Param(C,TEXT("PWGv3Harness"))&&FParse::Param(C,TEXT("PWGv3J1Terrain"))&&
-        FParse::Param(C,TEXT("PWGv3J3TerrainMP"))&&FParse::Param(C,TEXT("PWGv3GP031Style"))&&
-        !FParse::Param(C,TEXT("PWGv3J3AttachedPilot"))&&
-        !FParse::Param(C,TEXT("PWGv3INTTerrainCatchPilot"))&&
-        !FParse::Param(C,TEXT("PWGv3GP031Metrics"))&&
-        !FParse::Param(C,TEXT("PWGv3GP031SupportAudit"))&&
-        !FString(C).Contains(TEXT("PWGv3GP031F5Root="));
-}
 // Reuse the v2 ribbon contract: root UV.y=0, tip UV.y=1, 100cm unit
 // dimensions and the existing 8 custom instance floats. Thin adaptation of
 // PWGGrassSubsystem.cpp / PWGLivingEnvSubsystem.cpp; no dependency on v2
@@ -104,7 +91,51 @@ class FShowcaseScene final {
     bool bOriginalLighting=false,bReady=false,bVisible=false,bFailed=false;
     uint64_t Epoch=0,Tx=0,CapturedTx=0;
     double ShownSince=0.;
-    uint64_t CapturedEpoch=0;
+    uint64_t CapturedEpoch=0,CaptureEpoch=0,CaptureTx=0,RequestedDraw=0,AttemptEpoch=0,AttemptTx=0;
+    int32 CaptureAttempts=0;
+    double NextCapture=0.;
+    FDelegateHandle CaptureDraw;
+    PWGv3ViewportReadback::FJobPtr CaptureJob;
+    void UnbindCapture(){
+        if(CaptureDraw.IsValid()){UGameViewportClient::OnViewportRendered().Remove(CaptureDraw);CaptureDraw.Reset();}
+    }
+    void CaptureRendered(FViewport* Drawn){
+        namespace Q=PWGv3ViewportReadback;
+        if(!IsInGameThread()||!CaptureJob||CaptureJob->Status()!=Q::EPhase::AwaitDraw)return;
+        auto* VC=Viewport.Get();auto* A=Owner.Get();
+        if(!bVisible||!VC||!A||VC->GetWorld()!=A->GetWorld()||
+           Epoch!=CaptureEpoch||Tx!=CaptureTx){Q::Cancel(CaptureJob);return;}
+        if(!Drawn||!Drawn->AsSceneViewport()||Drawn->AsSceneViewport()!=VC->Viewport||
+           FScreenshotRequest::IsScreenshotRequested()||Drawn->GetSceneHDREnabled())return;
+        if(GFrameCounter<RequestedDraw||Drawn->GetSizeXY()!=FIntPoint(CaptureJob->W,CaptureJob->H)||
+           Drawn->GetRenderTargetTextureSizeXY()!=FIntPoint(CaptureJob->W,CaptureJob->H)){
+            Q::Cancel(CaptureJob);return;
+        }
+        Q::Submit(CaptureJob,*Drawn,GFrameCounter);
+    }
+    void PumpCapture(bool AllowDraw){
+        namespace Q=PWGv3ViewportReadback;
+        if(!CaptureJob)return;
+        const double Now=FPlatformTime::Seconds();
+        const auto Old=CaptureJob->Status();
+        // An already submitted actual frame is a valid old visual artifact
+        // even when a new field transaction closes the gameplay gate.
+        // Never submit an old AwaitDraw request after camera suspension.
+        if((!AllowDraw&&Old==Q::EPhase::AwaitDraw)||Now-CaptureJob->RequestedAt>10.)Q::Cancel(CaptureJob);
+        Q::Poll(CaptureJob);
+        const auto Phase=CaptureJob->Status();
+        if(Phase!=Q::EPhase::Ready&&Phase!=Q::EPhase::Failed)return;
+        UnbindCapture();
+        const bool Ok=Phase==Q::EPhase::Ready&&!CaptureJob->Cancelled.load(std::memory_order_acquire)&&
+            CaptureJob->DrawFrame>=RequestedDraw&&RequestedDraw!=0;
+        if(Ok){CapturedEpoch=CaptureEpoch;CapturedTx=CaptureTx;}
+        UE_LOG(LogTemp,Display,TEXT("GP031_SHOWCASE_CAPTURE_COMPLETE role=%s epoch=%llu tx=%llu result=%d elapsed_ms=%.3f map_ms=%.3f archive_ms=%.3f format=%u frame=%llu w=%d h=%d file=%s"),
+            Owner.IsValid()&&Owner->HasAuthority()?TEXT("host"):TEXT("client"),
+            (unsigned long long)CaptureEpoch,(unsigned long long)CaptureTx,int32(Ok),
+            (Now-CaptureJob->RequestedAt)*1000.,CaptureJob->MapMs,CaptureJob->ArchiveMs,unsigned(CaptureJob->Format),
+            (unsigned long long)CaptureJob->DrawFrame,CaptureJob->W,CaptureJob->H,*CaptureJob->File);
+        CaptureJob.Reset();NextCapture=Now+.35;
+    }
     template<class T> T* NewComponent(AActor& A){
         auto* C=NewObject<T>(&A,NAME_None,RF_Transient);
         if(!C)return nullptr;
@@ -290,7 +321,9 @@ public:
     FShowcaseScene& operator=(const FShowcaseScene&)=delete;
     ~FShowcaseScene(){Reset();}
     void Suspend(){
-        if(!IsInGameThread()||!bReady||!bVisible)return;
+        if(!IsInGameThread())return;
+        PumpCapture(false);
+        if(!bReady||!bVisible)return;
         // Exact old diagnostic pixel gate sees the original camera and no
         // decorative backdrop, lighting or components. Never alter its receipt.
         SetVisible(false);RestoreCamera();
@@ -298,6 +331,7 @@ public:
     void Reset(){
         check(IsInGameThread());
         if(bReady&&bVisible)Suspend();
+        UnbindCapture();PWGv3ViewportReadback::Cancel(CaptureJob);CaptureJob.Reset();
         Backdrop.Reset();
         for(const auto& P:Components)if(auto* C=P.Get()){
             if(auto* FX=Cast<UNiagaraComponent>(C))FX->DeactivateImmediate();
@@ -330,16 +364,30 @@ public:
         const double Now=FPlatformTime::Seconds();
         for(int32 I=0;I<ActiveFireCount;++I)if(auto* L=FireLights[I].Get())
             L->SetIntensity(float(1100.+150.*FMath::Sin(Now*6.+I*1.7)+70.*FMath::Sin(Now*13.)));
-        if((CapturedEpoch!=Epoch||CapturedTx!=Tx)&&Now-ShownSince>.8&&!FScreenshotRequest::IsScreenshotRequested()){
+        PumpCapture(true);
+        if(AttemptEpoch!=Epoch||AttemptTx!=Tx){AttemptEpoch=Epoch;AttemptTx=Tx;CaptureAttempts=0;NextCapture=Now;}
+        if(!CaptureJob&&(CapturedEpoch!=Epoch||CapturedTx!=Tx)&&Now-ShownSince>.8&&Now>=NextCapture&&
+           CaptureAttempts<3&&!FScreenshotRequest::IsScreenshotRequested()&&VC.Viewport){
+            namespace Q=PWGv3ViewportReadback;
+            const auto Size=VC.Viewport->GetSizeXY();
+            if(Size.X<=0||Size.Y<=0||uint64_t(Size.X)*uint64_t(Size.Y)>4194304)return true;
             const FString Dir=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("ChatGPT/GP031Showcase"));
-            if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir))return false;
+            ++CaptureAttempts;
+            if(!IFileManager::Get().MakeDirectory(*Dir,true)&&!IFileManager::Get().DirectoryExists(*Dir)){
+                UE_LOG(LogTemp,Error,TEXT("GP031_SHOWCASE_CAPTURE_DIR_FAILED"));NextCapture=Now+.35;return true;
+            }
             const FString File=Dir/FString::Printf(TEXT("Showcase-%s-%llu-%llu.png"),
                A.HasAuthority()?TEXT("host"):TEXT("client"),(unsigned long long)Epoch,(unsigned long long)Tx);
-            if(IFileManager::Get().FileExists(*File))return false;
-            FScreenshotRequest::RequestScreenshot(File,false,false);
-            CapturedEpoch=Epoch;CapturedTx=Tx;
-            UE_LOG(LogTemp,Display,TEXT("GP031_SHOWCASE_CAPTURE_REQUEST role=%s tx=%llu file=%s"),
-               A.HasAuthority()?TEXT("host"):TEXT("client"),(unsigned long long)Tx,*File);
+            if(IFileManager::Get().FileExists(*File)){
+                // Do not attribute a pre-existing artifact to this request.
+                UE_LOG(LogTemp,Error,TEXT("GP031_SHOWCASE_CAPTURE_FILE_EXISTS file=%s"),*File);
+                CaptureAttempts=3;return true;
+            }
+            CaptureEpoch=Epoch;CaptureTx=Tx;RequestedDraw=GFrameCounter;
+            CaptureJob=MakeShared<Q::FJob,ESPMode::ThreadSafe>(Size.X,Size.Y,File,Now,Q::EArchive::Png);
+            CaptureDraw=UGameViewportClient::OnViewportRendered().AddRaw(this,&FShowcaseScene::CaptureRendered);
+            UE_LOG(LogTemp,Display,TEXT("GP031_SHOWCASE_CAPTURE_REQUEST role=%s tx=%llu async=1 frame=%llu file=%s"),
+                A.HasAuthority()?TEXT("host"):TEXT("client"),(unsigned long long)Tx,(unsigned long long)RequestedDraw,*File);
         }
         return true;
     }

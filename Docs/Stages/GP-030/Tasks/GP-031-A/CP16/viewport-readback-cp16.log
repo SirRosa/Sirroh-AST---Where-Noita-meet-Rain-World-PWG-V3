@@ -1,0 +1,5 @@
+ViewportReadbackCP11.cpp
+FORMAT 0 padded full-frame TX1/TX2/black/stale/invalid PASS
+FORMAT 1 padded full-frame TX1/TX2/black/stale/invalid PASS
+FORMAT 2 padded full-frame TX1/TX2/black/stale/invalid PASS
+VIEWPORT_READBACK_CP11_PASS 1080/1080

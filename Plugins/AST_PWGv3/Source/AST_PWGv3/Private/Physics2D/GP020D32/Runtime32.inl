@@ -621,7 +621,8 @@ struct FPWGv3DynamicWorld {
         d32::terrain::j3::AttachedFixtureSpec Spec;Spec.floorBottom=uint16_t(Bottom);Spec.floorThickness=uint16_t(Thickness);
         const bool Showcase=PWGv3Visual::ShowcaseRequested();
         if(Showcase&&(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(C,J1Active)))return false;
-        if(Showcase)C.generatorHash=0x4750333156533031ULL;
+        if(Showcase)C.generatorHash=F::visual::ShowcaseGeneratorHash;
+        UE_LOG(LogGP020C,Display,TEXT("GP031_SCENE_SELECTED role=host showcase=%d side=%u"),int32(Showcase),unsigned(C.side));
         auto Chunks=Showcase?F::visual::showcase::chunks(C,*Registry,Epoch,J1Active,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)):
             (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
              F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));
@@ -661,8 +662,8 @@ struct FPWGv3DynamicWorld {
         if(F5Requested){
             FString Root;
             auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
-            if(!GM||!bJ3||bAttached||!*Scaled||Showcase||
-               FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style"))||
+            if(!GM||!bJ3||bAttached||!*Scaled||
+               (!Showcase&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style")))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
                !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
@@ -3946,8 +3947,9 @@ struct FPWGv3J3Client {
             if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active)||
                Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
                 throw std::invalid_argument("GP031 showcase client scope");
-            Config.generatorHash=0x4750333156533031ULL;
+            Config.generatorHash=F::visual::ShowcaseGeneratorHash;
         }
+        UE_LOG(LogGP020C,Display,TEXT("GP031_SCENE_SELECTED role=client showcase=%d side=%u"),int32(PWGv3Visual::ShowcaseScope()),unsigned(Config.side));
         const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;

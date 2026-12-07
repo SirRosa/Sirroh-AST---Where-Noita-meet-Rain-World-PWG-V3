@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "rows": [
+    {
+      "format": 0,
+      "bytes": 1426313,
+      "sha256": "7f0fc53bd1bbb9034ab24546216e51e91573c6dc377fb0cf6c9212aaf8c14faf",
+      "exact_pixels": 475200
+    },
+    {
+      "format": 1,
+      "bytes": 1426313,
+      "sha256": "7f0fc53bd1bbb9034ab24546216e51e91573c6dc377fb0cf6c9212aaf8c14faf",
+      "exact_pixels": 475200
+    },
+    {
+      "format": 2,
+      "bytes": 1426313,
+      "sha256": "7f0fc53bd1bbb9034ab24546216e51e91573c6dc377fb0cf6c9212aaf8c14faf",
+      "exact_pixels": 475200
+    }
+  ]
+}

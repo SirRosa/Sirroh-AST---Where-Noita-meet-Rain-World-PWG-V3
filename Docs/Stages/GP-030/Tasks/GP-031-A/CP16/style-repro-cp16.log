@@ -1,0 +1,27 @@
+StyleReproCP16.cpp
+MEDIAN i=0 world=-987.5,27.5 expected=120,134,126 actual=92,105,102 distance=29
+MEDIAN i=1 world=-697.5,27.5 expected=118,132,125 actual=87,99,96 distance=33
+MEDIAN i=2 world=-407.5,27.5 expected=125,139,131 actual=102,113,111 distance=26
+MEDIAN i=3 world=412.5,27.5 expected=165,127,81 actual=145,109,74 distance=20
+MEDIAN i=4 world=702.5,27.5 expected=159,121,76 actual=132,96,62 distance=27
+MEDIAN i=5 world=992.5,27.5 expected=161,123,77 actual=137,101,66 distance=24
+MEDIAN i=6 world=-87.5,27.5 expected=121,135,127 actual=74,87,86 distance=48
+FAIL_TEXEL 6
+MEDIAN i=7 world=-57.5,27.5 expected=122,136,128 actual=76,87,87 distance=49
+FAIL_TEXEL 7
+MEDIAN i=8 world=-27.5,27.5 expected=117,131,124 actual=67,79,78 distance=52
+FAIL_TEXEL 8
+MEDIAN i=9 world=32.5,27.5 expected=159,122,75 actual=117,82,51 distance=42
+FAIL_TEXEL 9
+MEDIAN i=10 world=62.5,27.5 expected=163,125,78 actual=125,89,58 distance=38
+MEDIAN i=11 world=92.5,27.5 expected=164,126,80 actual=126,90,59 distance=38
+MEDIAN i=12 world=-987.5,652.5 expected=0,0,0 actual=0,0,0 distance=0
+MEDIAN i=13 world=-697.5,652.5 expected=0,0,0 actual=0,0,0 distance=0
+MEDIAN i=14 world=992.5,652.5 expected=0,0,0 actual=0,0,0 distance=0
+VALID_BUT_NOT_REGENERATED kind=0 x=-121 z=30 salt=2246219593
+ANCHOR_LEDGER seed=847 side=256 kind=0 before=206 after=181 lost=25 added=0 kept=181
+ANCHOR_LEDGER seed=847 side=256 kind=1 before=24 after=22 lost=2 added=0 kept=22
+ANCHOR_LEDGER seed=847 side=256 kind=2 before=5 after=5 lost=0 added=0 kept=5
+ANCHOR_LEDGER seed=847 side=256 kind=3 before=6 after=6 lost=0 added=0 kept=6
+ANCHOR_LEDGER seed=847 side=256 kind=4 before=2 after=2 lost=0 added=0 kept=2
+profile=256/5 runs=71 counts grass=206 roots=24 stones=5 fungi=6 fire=2 removed_cells=96 invalidated_grass=24 invalidated_roots=2 after=216 PASS

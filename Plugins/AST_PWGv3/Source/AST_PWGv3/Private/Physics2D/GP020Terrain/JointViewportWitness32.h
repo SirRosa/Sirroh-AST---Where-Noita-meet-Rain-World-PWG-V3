@@ -2,6 +2,7 @@
 // Only actual capture adapter may supply real pixels; tests use synthetic images.
 #pragma once
 #include "Integration/GP020GP030J1.h"
+#include "WorldField/Visual/SceneMode.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -56,6 +57,15 @@ inline std::optional<Layout> layout(const j::BoundLease& b,uint16_t bottom,uint1
         if(at(rightAir,airX,airZ)!=0)return {};
         l.points[i]=p(false,li,z);l.points[3+i]=p(true,ri,z);
         l.points[6+i]=p(false,a,z);l.points[9+i]=p(true,c,z);l.points[12+i]=p(rightAir,airX,airZ);
+        if(cfg.generatorHash==f::visual::ShowcaseGeneratorHash&&side==256&&thickness==2){
+            // Both actual rows must independently agree with canonical
+            // occupancy. Project the center of the physical 10cm slab,
+            // not the upper 5cm cell center near the masked edge.
+            if(at(false,li,bottom)!=7||at(true,ri,bottom)!=42||
+               at(false,a,bottom)!=(l.removed?0:7)||at(true,c,bottom)!=(l.removed?0:42))return {};
+            for(size_t j:{size_t(i),size_t(3+i),size_t(6+i),size_t(9+i)})
+                l.points[j].z=(double(bottom)+double(thickness)*.5)*cm;
+        }
     }
     if(side==128&&b->id.content.nextTx==2&&!l.removed&&at(false,63,60)==0&&at(false,64,60)==0&&
        at(false,59,60)==7&&at(false,68,60)==7&&at(true,64,60)==42){

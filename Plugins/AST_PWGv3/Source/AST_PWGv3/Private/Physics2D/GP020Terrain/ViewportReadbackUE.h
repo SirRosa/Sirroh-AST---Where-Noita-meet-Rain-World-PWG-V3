@@ -1,5 +1,6 @@
 #pragma once
 #include "ViewportReadback32.h"
+#include "PngArchive32.h"
 #include "Async/Async.h"
 #include "RHIGPUReadback.h"
 #include "RHICommandList.h"
@@ -12,6 +13,7 @@
 namespace PWGv3ViewportReadback {
 namespace V=d32::terrain::viewport;
 enum class EPhase:uint8_t{AwaitDraw,InFlight,Archive,Ready,Failed};
+enum class EArchive:uint8_t{Ppm,Png};
 // Exactly one outstanding job per probe. Render commands and the archive
 // worker capture only this shared job, never the owning probe or a UObject.
 // Readback is created, polled, mapped and released on the render thread.
@@ -19,6 +21,7 @@ struct FJob {
     const int32 W,H;
     const FString File;
     const double RequestedAt;
+    const EArchive ArchiveFormat;
     uint64_t DrawFrame=0;
     double MapMs=0.,ArchiveMs=0.;
     std::atomic<EPhase> Phase{EPhase::AwaitDraw};
@@ -26,8 +29,8 @@ struct FJob {
     TUniquePtr<FRHIGPUTextureReadback> Readback;
     V::SdrFormat Format=V::SdrFormat::BGRA8;
     std::vector<V::Rgb> Pixels;
-    FJob(int32 InW,int32 InH,FString InFile,double Now):
-        W(InW),H(InH),File(MoveTemp(InFile)),RequestedAt(Now){}
+    FJob(int32 InW,int32 InH,FString InFile,double Now,EArchive InFormat=EArchive::Ppm):
+        W(InW),H(InH),File(MoveTemp(InFile)),RequestedAt(Now),ArchiveFormat(InFormat){}
     EPhase Status()const noexcept{return Phase.load(std::memory_order_acquire);}
     void Finish(bool Ok)noexcept{
         Phase.store(Ok&&!Cancelled.load(std::memory_order_acquire)?EPhase::Ready:EPhase::Failed,
@@ -96,6 +99,22 @@ inline void Poll(const FJobPtr& J){
                 const double Start=FPlatformTime::Seconds();
                 try{
                     if(!J->Cancelled.load(std::memory_order_acquire)&&!IFileManager::Get().FileExists(*J->File)){
+                        if(J->ArchiveFormat==EArchive::Png){
+                            const auto Png=V::rgbPng(J->W,J->H,J->Pixels);
+                            if(Png&&!J->Cancelled.load(std::memory_order_acquire)){
+                                const FString Temp=J->File+TEXT(".pending");
+                                TArray<uint8> Out;Out.Append(Png->data(),int32(Png->size()));
+                                // Final pathname is never a partially encoded image.
+                                // Only this worker owns its uniquely named temporary.
+                                auto& FM=IFileManager::Get();
+                                if(!FM.FileExists(*Temp)&&!FM.FileExists(*J->File)){
+                                    const bool Written=FFileHelper::SaveArrayToFile(Out,*Temp,&FM,FILEWRITE_NoReplaceExisting);
+                                    if(Written&&!J->Cancelled.load(std::memory_order_acquire))
+                                        Saved=FM.Move(*J->File,*Temp,false,false,false,true);
+                                    if(!Saved&&FM.FileExists(*Temp))FM.Delete(*Temp,false,true,true);
+                                }
+                            }
+                        }else{
                         const FString Header=FString::Printf(TEXT("P6\n%d %d\n255\n"),J->W,J->H);
                         FTCHARToUTF8 Utf8(*Header);
                         static_assert(sizeof(V::Rgb)==3);
@@ -103,6 +122,7 @@ inline void Poll(const FJobPtr& J){
                         Out.Append(reinterpret_cast<const uint8*>(Utf8.Get()),Utf8.Length());
                         Out.Append(reinterpret_cast<const uint8*>(J->Pixels.data()),int32(J->Pixels.size()*3));
                         Saved=FFileHelper::SaveArrayToFile(Out,*J->File);
+                        }
                     }
                 }catch(...){Saved=false;}
                 J->ArchiveMs=(FPlatformTime::Seconds()-Start)*1000.;

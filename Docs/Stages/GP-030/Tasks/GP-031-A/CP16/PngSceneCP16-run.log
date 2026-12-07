@@ -1,0 +1,9 @@
+PNG format=0 bytes=1426313 encode_us=17993
+PNG format=1 bytes=1426313 encode_us=18177
+PNG format=2 bytes=1426313 encode_us=18182
+MODE_POLICY 512/512 PASS
+
+PNG_DECODE_EXACT {'format': 0, 'bytes': 1426313, 'sha256': '7f0fc53bd1bbb9034ab24546216e51e91573c6dc377fb0cf6c9212aaf8c14faf', 'exact_pixels': 475200}
+PNG_DECODE_EXACT {'format': 1, 'bytes': 1426313, 'sha256': '7f0fc53bd1bbb9034ab24546216e51e91573c6dc377fb0cf6c9212aaf8c14faf', 'exact_pixels': 475200}
+PNG_DECODE_EXACT {'format': 2, 'bytes': 1426313, 'sha256': '7f0fc53bd1bbb9034ab24546216e51e91573c6dc377fb0cf6c9212aaf8c14faf', 'exact_pixels': 475200}
+PNG CP16 PASS 3/3 exact decoded full frames, 512/512 mode selection

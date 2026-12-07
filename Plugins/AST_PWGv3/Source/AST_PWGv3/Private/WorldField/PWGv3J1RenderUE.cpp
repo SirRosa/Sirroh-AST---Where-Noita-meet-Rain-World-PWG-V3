@@ -2,6 +2,7 @@
 #if PWGV3_WITH_BOX2D32
 #include "WorldField/RasterA2.h"
 #include "WorldField/Visual/PreparedStyleA.h"
+#include "WorldField/Visual/SceneModeUE.h"
 #include "Physics2D/GP020Terrain/F6MetricsUE.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -76,7 +77,8 @@ public:
     FJ1Backend(AActor& InOwner,UStaticMesh& InPlane,UMaterialInterface& InMaterial,double Y,F::a2::ActiveSet InActive,bool Styled):
         Owner(&InOwner),Plane(&InPlane),Material(&InMaterial),VisualY(Y),Active(std::move(InActive)),bStyled(Styled){}
     J::RenderEvidence evidence()const noexcept override{return J::RenderEvidence::ResourcesReady;}
-    uint32_t styleVersion()const noexcept override{return bStyled?F::visual::StyleVersion:0;}
+    uint32_t styleVersion()const noexcept override{return !bStyled?0:
+        (PWGv3Visual::ShowcaseScope()&&Active.side()==256?F::visual::ShowcaseFineStyleVersion:F::visual::StyleVersion);}
     std::optional<J::RenderTexel> sample(const R::Batch& b,double x,double z)const noexcept override{
         if(!IsInGameThread()||!bStyled)return {};
         const auto& Batch=static_cast<const FJ1Batch&>(b);
@@ -260,7 +262,7 @@ std::unique_ptr<pwg::field::a2::J1RenderOwner> MakePWGv3J1Renderer(
     // Explicit isolated terrain-art option; legacy debug pixels unchanged.
     // Attached anchor fixtures and decorative backgrounds are excluded from
     // this first exact styled pixel gate.
-    const bool Styled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style"));
+    const bool Styled=PWGv3Visual::StyledSceneRequested();
     if(Styled&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot")))return {};
     return std::make_unique<pwg::field::a2::J1RenderOwner>(
         std::make_unique<FJ1Backend>(Owner,Plane,Material,VisualY,Active,Styled),Active);

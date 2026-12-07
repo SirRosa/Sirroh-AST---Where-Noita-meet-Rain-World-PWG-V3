@@ -1,11 +1,12 @@
 #pragma once
 #include "WorldField/RasterA2.h"
+#include "WorldField/Visual/SceneMode.h"
 #include <cmath>
 
 namespace pwg::field::visual {
 // Presentation only. BGRA8, same dimensions/alpha and immutable dependency as
 // the admitted raster. No geometry, field writes, collision, or new wire state.
-inline constexpr uint32_t StyleVersion=1;
+inline constexpr uint32_t StyleVersion=1,ShowcaseFineStyleVersion=2;
 struct RGB {double r,g,b;};
 inline RGB mix(RGB a,RGB b,double t){return {a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t};}
 inline RGB addColor(RGB a,double t){return {a.r+t,a.g+t,a.b+t};}
@@ -112,9 +113,25 @@ inline a1::Result<std::vector<a2::Pixel>> styledRaster(
         const auto idx=p.channels[size_t(z)*n+x];const auto id=p.palette[idx].id;
         if(!id)continue;
         size_t i=size_t(z+pad)*w+x+pad;
-        const double distance=std::max(0.,(double(dist[i])/3.-.5)*cm);
-        const double xx=physical(k.x,x,cfg.side,cm),zz=physical(k.z,z,cfg.side,cm);
-        const bool top=!solid[i+w],bottom=!solid[i-w];
+        double distance=std::max(0.,(double(dist[i])/3.-.5)*cm);
+        const double xx=physical(k.x,x,cfg.side,cm);
+        double zz=physical(k.z,z,cfg.side,cm);
+        bool top=!solid[i+w],bottom=!solid[i-w];
+        // Showcase authored 10cm band. At 5cm resolution two equal-material
+        // cells forming an exposed thin slab share the 10cm edge profile.
+        // No alpha/occupancy change, no extra solid, no general coarsening.
+        // The exact upload still provides the witness RGB.
+        if(cfg.generatorHash==ShowcaseGeneratorHash&&cm==5.){
+            const int low=z&~1;
+            const size_t pair=size_t(low+pad)*w+x+pad;
+            if(low+1<n&&!solid[pair-w]&&!solid[pair+2*w]&&
+               solid[pair]&&solid[pair+w]&&
+               halo[4]->at(uint16_t(x),uint16_t(low))==id&&
+               halo[4]->at(uint16_t(x),uint16_t(low+1))==id){
+                distance=5.;zz=physical(k.z,low,cfg.side,cm)+2.5;
+                top=true;bottom=true;
+            }
+        }
         out[size_t(n-1-z)*n+x]=pixel(surface(id,xx,zz,distance,top,bottom,seed));
     }
     return {E::None,std::move(out)};
