@@ -88,6 +88,7 @@ Wszystkie kroki początkowo PROPOSED. Zależności oznaczają minimalne bramki, 
 | GP-140 | Biomy, tła i kompozycja — rozwinięcie | 060, 080, 120, 130 | Rozpoznawalny, bogatszy świat |
 | GP-150 | Testy skali, stabilności i gotowość | 000–140 | Udokumentowany kandydat do akceptacji |
 | GP-160 | Opcjonalna integracja produkcyjna | 150 + zgoda | Osobny wybór v3, bez nadpisania v2 |
+| GP-170 | Wycofanie legacy PWG v1/v2 i usunięcie martwego kodu | Pełne ukończenie v3, 150, rozstrzygnięte 160 + osobna zgoda | Uporządkowany, w pełni funkcjonalny PWG v3 |
 
 Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-010/020/030. GP-050 nie jest pierwszą chwilą, w której myślimy o sieci, GP-070 nie jest pierwszym momentem definiowania granic chunków, a GP-140 nie jest pierwszym momentem projektowania grafiki. Systemy od początku posiadają kontrakty pod późniejsze etapy; rozbudowa jest stopniowa.
 
@@ -237,6 +238,20 @@ Minimalny prototyp sieciowy, wizualny i wydajnościowy pojawia się już w GP-01
 2. Zabezpieczyć menu, hostowanie, progresję, assety i zależności. Testy całego przepływu nowego i starego świata, install/cook/package według celu produktu, reconnect i rollback.
 3. Użytkownik decyduje, czy v3 jest domyślny, opcjonalny lub pozostaje eksperymentem. Zachować działający v2 i odzyskiwalny checkpoint.
 **Bramka:** jawna akceptacja integracji i wyników, nie automatyczna konsekwencja GP-150.
+
+### GP-170 — Wycofanie legacy PWG v1/v2 i końcowe porządki
+
+**Decyzja użytkownika (2026-12-07):** porządki po PWG v1 i PWG v2 są osobnym, końcowym etapem, dopiero po pełnym ukończeniu i potwierdzeniu funkcjonalności PWG v3. Status: DEFERRED / NOT_STARTED. Nie jest to zadanie GP-040 ani któregokolwiek wcześniejszego etapu.
+
+**Cel:** pozostawić spójny projekt PWG v3 bez zbędnych pozostałości poprzednich generatorów i martwego kodu.
+
+1. Warunek rozpoczęcia: ukończenie i akceptacja wszystkich wymaganych funkcji PWG v3, pozytywny odbiór GP-150, rozstrzygnięcie i wykonanie GP-160, jeżeli jest wymagany do docelowego uruchamiania gry, oraz osobna decyzja użytkownika o rozpoczęciu wycofywania legacy. Sam działający prototyp, kompilacja albo zakończenie jednego etapu nie spełniają tego warunku.
+2. Dopiero wtedy zidentyfikować nieużywane systemy v1/v2, martwy kod C++/Blueprint, stare generatory, niepotrzebne assety, mapy, konfiguracje, zależności i ścieżki uruchamiania. Sprawdzić również referencje pośrednie (soft references, Asset Registry, konfiguracja, dynamiczne ładowanie i cook/package). Brak bezpośredniego wywołania nie dowodzi, że element jest zbędny.
+3. Zachować wszystkie komponenty używane przez v3, niezależnie od ich pochodzenia: współdzielone mechaniki AST, zaadaptowane systemy proceduralne, materiały, animacje, efekty, roślinność i inne wartościowe zasoby. Nie usuwać danych użytkownika ani historycznych zapisów bez odrębnej decyzji.
+4. Ustalić odzyskiwalny checkpoint i listę zatwierdzonych elementów do wycofania; usuwać wyłącznie potwierdzone zbędne elementy w odwracalnych pakietach. Zachować potrzebne archiwum kodu i zasobów bez powielania całego projektu bez potrzeby. Uporządkować pozostałe referencje, zależności, konfigurację i dokumentację.
+5. Zweryfikować pełny build i cook/package właściwego celu oraz regresję rzeczywistego PWG v3: start gry, SP/MP, zapis/odczyt, generacja i streaming, traversal, destrukcja i pozostałe zatwierdzone mechaniki. Porównać rozmiar projektu i liczbę wycofanych elementów, nie deklarować z góry konkretnych oszczędności.
+
+**Bramka:** PWG v3 nadal w pełni funkcjonalne po usunięciu potwierdzonego legacy, brak uszkodzonych referencji i regresji, udokumentowany rollback oraz akceptacja użytkownika. Do chwili osobnej aktywacji GP-170 obowiązują dotychczasowe zasady ochrony PWG v1/v2 i zasobów współdzielonych. Nie rozpoczynać teraz audytu ani porządków GP-170.
 
 ## 5. Wydajność — plan pomiarów i decyzji
 
