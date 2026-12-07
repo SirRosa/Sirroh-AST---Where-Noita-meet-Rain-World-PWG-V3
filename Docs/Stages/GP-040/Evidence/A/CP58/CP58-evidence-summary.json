@@ -1,0 +1,79 @@
+{
+  "status": "CP58_GROUND_ACK_DENY_PASS_SCOPED",
+  "commit": "059cb67c2dec185208adfc17543108fa1bd3f1b1",
+  "build": {
+    "exit": 0,
+    "commit": "059cb67c2dec185208adfc17543108fa1bd3f1b1",
+    "dllSHA256": "3385363e9ed7df11f677c1e13e31168dc249111a648b1917a24581d36db4edf5",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 256
+  },
+  "resultSHA256": "bca1e66486db62ffb3196695999407f243e9fff25fa7a854fa3c67726ce8042b",
+  "roleLogs": {
+    "host": {
+      "sha256": "b399b572fb0c58d69ef2618fc95331736edc5d5fd251898dbab593f49d8b6d7e",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motorStarts": 0,
+      "APSpecStart": []
+    },
+    "client": {
+      "sha256": "dd6132cc8f8f2d979f5867b0e25170c8efd71444d047e059c73934886f61492d",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motorStarts": 0,
+      "APSpecStart": [
+        "[2026.12.07-22.05.41:784][333]LogGP020C: Display: GP040_AST_AP_START player=257 frame=830 sequence=1 authority_seed=0 resim=0 clip=0.233333 section=1"
+      ]
+    }
+  },
+  "actual": {
+    "groundProducer": [
+      "GP040_AST_MOVER_GROUND pawn=BP_SirrohCharacter_C_2 role=2 engine=7315"
+    ],
+    "groundRequest": [
+      "GP040_GROUND_REQUEST player=257 tick=800 x=180.000 z=115.993 dir=0.500"
+    ],
+    "groundMeasure": [
+      "GP040_GROUND_MEASURE player=257 tick=800 status=0 height=210.007 depth=50.000 front=(210.000,240.000) back=(260.000,240.000) edges=75"
+    ],
+    "groundBackFloor": [
+      "GP040_GROUND_BACK_FLOOR player=257 tick=800 ledge=1 hit=1 height=210.000 impact=(315.000,30.000)"
+    ],
+    "groundSelection": [
+      "GP040_GROUND_SELECT player=257 status=0 type=1 style=0 in=4 out=3 state=0 vault=210.000 speed=0.000 pose_start=0.233333 ms=2.347"
+    ],
+    "groundIngress": [
+      "GP040_GROUND_INGRESS player=257 sequence=1 tick=800 start=830 type=1 pose_start=0.233333"
+    ],
+    "ackWithheld": "GP040_GROUND_TEST_ACK_WITHHELD player=257 sequence=1 start=830",
+    "startDenied": "GP040_CATCH_START_DENY player=257 tick=830 reason=ack_or_ground_or_geometry",
+    "defer": "GP040_GROUND_DEFER_JUMP player=257 sequence=1 tick=800 jump=484.320",
+    "fallback": "GP040_GROUND_FALLBACK player=257 sequence=1 tick=830 jump=484.320"
+  },
+  "actualJump": {
+    "x": 180.00006103515625,
+    "z": 192.8284454345703,
+    "vx": 0,
+    "vz": 288.12017822265625
+  },
+  "landed": [
+    {
+      "x": 180.00006103515625,
+      "z": 115.99595642089844,
+      "vx": 0,
+      "vz": 0
+    },
+    {
+      "x": 180.00006103515625,
+      "z": 115.99346160888672,
+      "vx": 0,
+      "vz": 0
+    }
+  ],
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "slotReleased": true
+}
