@@ -1,0 +1,6 @@
+NativeMovingTraversalTests.cpp
+CP43 exact terrain-only admission 128 0 PASS
+CP43 exact terrain-only admission 128 1 PASS
+CP43 exact terrain-only admission 256 0 PASS
+CP43 exact terrain-only admission 256 1 PASS
+PASS 106 CP43 focused checks

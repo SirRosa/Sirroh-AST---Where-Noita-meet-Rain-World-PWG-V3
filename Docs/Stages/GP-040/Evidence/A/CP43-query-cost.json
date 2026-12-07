@@ -1,0 +1,110 @@
+{
+  "CP39-BRACED-IK-TRACE-R01": {
+    "host": {
+      "builds": [
+        {
+          "tx": 1,
+          "runs": 75,
+          "channel": 3,
+          "ms": 11.372,
+          "registered": 1
+        }
+      ],
+      "count": 1,
+      "per_tx": {
+        "1": 1
+      },
+      "max_ms": 11.372,
+      "NP_ensure_131": false
+    },
+    "client": {
+      "builds": [
+        {
+          "tx": 1,
+          "runs": 75,
+          "channel": 3,
+          "ms": 1.892,
+          "registered": 1
+        }
+      ],
+      "count": 1,
+      "per_tx": {
+        "1": 1
+      },
+      "max_ms": 1.892,
+      "NP_ensure_131": false
+    }
+  },
+  "CP39-FREE-CLOSE-R01": {
+    "host": {
+      "builds": [
+        {
+          "tx": 1,
+          "runs": 75,
+          "channel": 3,
+          "ms": 11.998,
+          "registered": 1
+        }
+      ],
+      "count": 1,
+      "per_tx": {
+        "1": 1
+      },
+      "max_ms": 11.998,
+      "NP_ensure_131": false
+    },
+    "client": {
+      "builds": [
+        {
+          "tx": 1,
+          "runs": 75,
+          "channel": 3,
+          "ms": 3.365,
+          "registered": 1
+        }
+      ],
+      "count": 1,
+      "per_tx": {
+        "1": 1
+      },
+      "max_ms": 3.365,
+      "NP_ensure_131": false
+    }
+  },
+  "CP40-BRACED-IK-TRACE-R01": {
+    "host": {
+      "builds": [
+        {
+          "tx": 1,
+          "runs": 75,
+          "channel": 3,
+          "ms": 11.87,
+          "registered": 1
+        }
+      ],
+      "count": 1,
+      "per_tx": {
+        "1": 1
+      },
+      "max_ms": 11.87,
+      "NP_ensure_131": false
+    },
+    "client": {
+      "builds": [
+        {
+          "tx": 1,
+          "runs": 75,
+          "channel": 3,
+          "ms": 1.817,
+          "registered": 1
+        }
+      ],
+      "count": 1,
+      "per_tx": {
+        "1": 1
+      },
+      "max_ms": 1.817,
+      "NP_ensure_131": false
+    }
+  }
+}
