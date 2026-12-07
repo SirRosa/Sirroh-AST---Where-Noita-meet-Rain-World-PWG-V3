@@ -8,6 +8,7 @@
 #include "Physics2D/GP020P3/RigPrepareUE.h"
 #include "Physics2D/GP020Topology/AuthorityReceipt32.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
+#include "WorldField/Traversal/NativeStandingSupport32.h"
 #include "Components/SceneComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "InputCoreTypes.h"
@@ -15,7 +16,13 @@
 #include "WorldField/PWGv3J1RenderUE.h"
 #include "Physics2D/GP020Terrain/JointContentDigest32.h"
 #include "Physics2D/GP020Terrain/J2ViewportUE.h"
+#include "WorldField/Visual/ShowcaseUE.h"
 #include "Physics2D/GP020Terrain/J3AuthorityUE.h"
+#include "Physics2D/GP020Terrain/J3ScaledFixtureUE.h"
+#include "Physics2D/GP020Terrain/F6MetricsUE.h"
+#include "WorldField/Persistence/F5NativeAdapterUE.h"
+#include "Physics2D/GP020Terrain/F5FreshStart32.h"
+#include "Physics2D/GP020Terrain/F5RecoveredStart32.h"
 #include "Physics2D/GP020Terrain/J3ReplicaUE.h"
 #include "Physics2D/GP020Terrain/J3PreparedClientUE.h"
 #include "Physics2D/GP020Terrain/J3ClientRosterObservation32.h"
@@ -123,6 +130,13 @@ bool Descriptor32(AActor* A,FVector& Extent,float& Mass){
 }
 struct FPWGv3DynamicWorld {
     TUniquePtr<d32::World> Solver;TUniquePtr<d32::Session> Session;TUniquePtr<d32::Coordinator> Clock;
+    std::unique_ptr<pwg::field::a2::f5::FNativeTerrainDurability> F5; // outlives Joint
+    uint64_t F5AckTx=0;
+    std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
+    uint64_t F5ColdHeadTick=0,F5ColdHighWater=0;
+    double F5ColdDeadline=0.;
+    bool bF5ColdComplete=false,bF5ColdResume=false,bF5ColdLive=false,bF5ColdOpenPending=false;
+    TArray<FVector> F5ColdSpawnPositions;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
     std::unique_ptr<PWGv3J3UE::FAuthorityPeer> J3Peer;
@@ -227,7 +241,9 @@ struct FPWGv3DynamicWorld {
     std::shared_ptr<const d32::terrain::ActiveBundle> J2SupportLease;
     std::optional<d32::terrain::FeatureBinding> J2SupportFeature;
     d32::Key J2SupportPawn{};
-    uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0;
+    uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0,J1Scale=1;
+    uint64_t F6LastPumpFrame=MAX_uint64;
+    pwg::field::a2::ActiveSet J1Active=pwg::field::a2::ActiveSet::legacy();
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;d32::PredictionGeometry PrimitiveGeometry;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
@@ -586,6 +602,8 @@ struct FPWGv3DynamicWorld {
         if(Joint||Solver||!Owner.HasAuthority()||
            (bJ3?(Owner.GetNetMode()!=NM_ListenServer||GS.PlayerArray.Num()!=2):(Owner.GetNetMode()!=NM_Standalone||GS.PlayerArray.Num()!=1))||GS.bPersistenceEnabled||
            !GS.bFixtureReady||GS.ReadyEpoch<0||FParse::Param(FCommandLine::Get(),TEXT("PWGv3D32NativePendulum")))return false;
+        auto Scaled=PWGv3J3UE::LocalScaledSide();
+        if(!Scaled||(*Scaled&&(!bJ3||bAttached)))return false;
         int32 WorldId=0,Bottom=0,Thickness=0,Half=0;
         if(!FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1WorldId="),WorldId)||WorldId<=0||
            !FParse::Value(FCommandLine::Get(),TEXT("PWGv3J1FloorBottom="),Bottom)||Bottom<=0||
@@ -600,51 +618,125 @@ struct FPWGv3DynamicWorld {
            !Owner.GetActorQuat().IsIdentity()||!Owner.GetActorScale3D().Equals(FVector::OneVector))return false;
         if(!FJ2ViewportProbe::PrepareScene(Owner))return false;
         Epoch=uint64_t(GS.ReadyEpoch)+1;
-        F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));C.side=128;C.cellCmNumerator=10;
+        F::Config C;C.world=uint64_t(WorldId);C.generatorVersion=1;C.generatorHash=0x4a314632;C.seed=uint64_t(uint32(GS.EffectiveSeed));
+        auto Selected=PWGv3J3UE::SelectFixture(C,*Scaled);if(!Selected)return false;
+        J1Active=*Selected;J1Scale=uint16_t(10/C.cellCmNumerator);
+        Bottom*=J1Scale;Thickness*=J1Scale;Half*=J1Scale;
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         if(!Registry)return false;
         d32::terrain::j3::AttachedFixtureSpec Spec;Spec.floorBottom=uint16_t(Bottom);Spec.floorThickness=uint16_t(Thickness);
-        auto Chunks=bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
-            F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42);
-        if(Chunks.size()!=12)return false;
+        const bool Showcase=PWGv3Visual::ShowcaseRequested();
+        if(Showcase&&(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(C,J1Active)))return false;
+        if(Showcase)C.generatorHash=F::visual::ShowcaseGeneratorHash;
+        UE_LOG(LogGP020C,Display,TEXT("GP031_SCENE_SELECTED role=host showcase=%d side=%u"),int32(Showcase),unsigned(C.side));
+        auto Chunks=Showcase?F::visual::showcase::chunks(C,*Registry,Epoch,J1Active,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)):
+            (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):
+             F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));
+        if(Chunks.size()!=J1Active.resident().size())return false;
         // Opt-in non-attached MP mutation fixture only. The removed upper
         // strip is still canonical field terrain. An independent retained
         // lower row catches the actual falling capsule, without changing
         // movement gates, bounds, solver, replication or pixel acceptance.
         if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3INTTerrainCatchPilot"))){
-            if(!bJ3||bAttached||Bottom!=2||Thickness!=1||Half!=12||
+            if(!bJ3||bAttached||Bottom!=2*J1Scale||Thickness!=J1Scale||Half!=12*J1Scale||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
                !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox")))return false;
             for(int32 X=-2;X<=1;++X){
                 const F::Key K{X,0};auto It=Chunks.find(K);
                 if(It==Chunks.end()||!It->second)return false;
                 const auto& Old=*It->second;
-                std::vector<F::MaterialId> Cells(128*128);
-                for(uint16_t Z=0;Z<128;++Z)for(uint16_t I=0;I<128;++I)
-                    Cells[size_t(Z)*128+I]=Old.at(I,Z);
-                for(uint16_t I=0;I<128;++I){
-                    if(Cells[I]!=0||Cells[128+I]!=0)return false;
-                    Cells[I]=X<0?7:42;
+                std::vector<F::MaterialId> Cells(size_t(C.side)*C.side);
+                for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t I=0;I<C.side;++I)
+                    Cells[size_t(Z)*C.side+I]=Old.at(I,Z);
+                for(uint16_t Z=0;Z<J1Scale;++Z)for(uint16_t I=0;I<C.side;++I){
+                    if(Cells[size_t(Z)*C.side+I]!=0||Cells[size_t(Z+J1Scale)*C.side+I]!=0)return false;
+                    Cells[size_t(Z)*C.side+I]=X<0?7:42;
                 }
-                auto Next=F::Chunk::create(Old.stamp(),128,std::move(Cells),*Registry);
+                auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
                 if(!Next)return false;It->second=std::move(Next);
             }
             UE_LOG(LogGP020C,Display,TEXT("INT_TERRAIN_CATCH_AUTHORED world=%d bottom_cm=0 top_cm=10 upper_top_cm=30 half_gap_cm=120"),WorldId);
         }
-        auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false);
-        auto Renderer=PWGv3J1UE::CreateRenderer(Owner);
+        auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
+        auto Renderer=PWGv3J1UE::CreateRenderer(Owner,J1Active);
         if(!Field||!Renderer)return false;
         auto Initial=Field->diagnosticRoot();
+        // Fresh host-only isolated durable pilot. Cold recovery is NOT
+        // automatically admitted: actual NP frame/initial-pair composition
+        // has a different lifetime than the terrain-only replay harness.
+        const bool F5Requested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root="));
+        const bool ColdRequested=FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Replay="));
+        bF5ColdResume=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+        if((ColdRequested&&!F5Requested)||(bF5ColdResume&&!ColdRequested))return false;
+        if(F5Requested){
+            FString Root;
+            auto* GM=Owner.GetWorld()?Owner.GetWorld()->GetAuthGameMode():nullptr;
+            if(!GM||!bJ3||bAttached||!*Scaled||
+               (!Showcase&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031Style")))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Root="),Root)||Root.IsEmpty())return false;
+            namespace Q=F::a2::f5;
+            F::a2::j3wire::Identity Identity{C,Registry,Epoch,Epoch,{{0,0},1,2},J1Active};
+            F5=Q::FNativeTerrainDurability::Open(*GM,true,Q::fs::path(*Root),std::move(Identity),Initial,
+                uint64_t(d32::terrain::f5start::Lead));
+            if(!F5)return false;
+            if(ColdRequested){
+                FString Value,Role;
+                if(!Showcase||!FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("host")||
+                   !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value,false)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_scope_or_argument"));
+                    return false;
+                }
+                // Windows UE startup normalizes quotes around non-whitespace
+                // arguments; default FParse::Value stops at commas.
+                F5Cold=Q::FColdReplaySpec::Parse(Value);
+                if(!F5Cold){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_receipt_syntax"));
+                    return false;
+                }
+                if(!F5->QueueColdReplay(Initial,*F5Cold)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_worker_queue"));
+                    return false;
+                }
+                bF5ColdOpenPending=true;F5ColdDeadline=FPlatformTime::Seconds()+120.;
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_QUEUED role=host side=%u head=%llu"),unsigned(C.side),(unsigned long long)F5Cold->head.tx);
+            }else{
+                if(F5->StartNew(Initial)!=Q::Status::Ok){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=scope_or_nonempty"));
+                    return false;
+                }
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_OPEN role=host side=%u fresh=1 async=1 lead_ticks=%d"),unsigned(C.side),d32::terrain::f5start::Lead);
+            }
+        }
         Joint=std::make_unique<d32::terrain::JointRuntime>(std::move(Field),std::move(Renderer),Initial,
-            [](const J::ContentView& V){return d32::terrain::digest::validateContent(V);});
+            [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
-        return Joint->begin(Epoch,Epoch,{{0,0},1,2});
+        return bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
     bool PumpJoint(){
         if(!Joint||!J2Viewport)return false;
+        if(bF5ColdOpenPending){
+            if(!F5||!F5Cold||FPlatformTime::Seconds()>=F5ColdDeadline)return false;
+            const auto Recovered=F5->PollColdReplay();
+            if(!Recovered)return true;
+            if(Recovered->status!=pwg::field::a2::f5::Status::Ok||!Recovered->root||
+               !Joint->begin(Epoch,Epoch,{{0,0},1,2})){
+                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_worker_receipt_or_journal"));
+                Joint->stop();return false;
+            }
+            F5ColdHeadTick=Recovered->root->tick();F5ColdHighWater=Recovered->highestRequest;
+            bF5ColdOpenPending=false;
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_OPEN role=host side=%u head=%llu tick=%llu first=%llu budget=%llu"),
+                unsigned(Recovered->root->config().side),(unsigned long long)F5Cold->head.tx,(unsigned long long)F5ColdHeadTick,
+                (unsigned long long)F5Cold->first,(unsigned long long)F5Cold->budget);
+        }
+        const bool F6=PWGv3F6UE::Enabled()&&GFrameCounter%60==0&&F6LastPumpFrame!=GFrameCounter;
+        const double Start=F6?FPlatformTime::Seconds():0.;
         Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
+        if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("host"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(J2SupportFeature&&J2SupportLease&&Joint->interactive()){
             auto Current=Joint->bundle();
             if(Current&&Current!=J2SupportLease){
@@ -665,6 +757,50 @@ struct FPWGv3DynamicWorld {
             }
         }
         return Joint->healthy();
+    }
+    // A cold terrain-only replay uses the one actual world/renderer and
+    // archived logical frame numbers. It never feeds NP or releases gameplay.
+    bool PumpColdReplay(const APWGv3SandboxGameState& GS){
+        if(!F5Cold||!F5||!Joint||!Clock||!Solver||!Clock->healthy()||!Joint->healthy()||
+           GS.bPersistenceEnabled||!GS.bFixtureReady||GS.ReadyEpoch<0||uint64_t(GS.ReadyEpoch)+1!=Epoch||
+           !J3KnownPlayers(GS)||Pawns.Num()!=2||J3Peer||F5AckTx)return false;
+        for(const auto& P:Pawns)if(!J3NativeMatches(P))return false;
+        if(bF5ColdComplete)return true;
+        if(FPlatformTime::Seconds()>=F5ColdDeadline)return false;
+        const double SliceEnd=FPlatformTime::Seconds()+.001;
+        for(int32 I=0;I<32&&F5->replaying()&&FPlatformTime::Seconds()<SliceEnd;++I){
+            if(Joint->bundle()||Joint->interactive()||Joint->authorityWorld()||
+               Clock->tick()>F5ColdHeadTick)return false;
+            if(!Joint->initialStepReady())break;
+            std::vector<d32::Event> Events;
+            const auto Result=Joint->step(Clock->nextNative(),Events);
+            if(!Result.stepped||!Joint->healthy())return false;
+            if(Result.committed){
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMMIT tick=%llu archived_native=%lld"),
+                    (unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1);
+                break; // pump actual renderer/worker on a subsequent actor tick
+            }
+        }
+        if(F5->replaying()||F5->publicationPending()||!Joint->interactive())return true;
+        const auto B=Joint->bundle();
+        const auto R=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!B||!R||*R!=F5Cold->head||Clock->tick()!=F5ColdHeadTick||
+           F5->Metrics().flushes||F5->Metrics().renames||B->features.empty()||
+           !std::all_of(B->features.begin(),B->features.end(),[&](const auto& F){
+               auto K=Joint->support(F.feature,B);return K&&*K==F.key&&Solver->bindingValid(*K);}))return false;
+        std::optional<uint64_t> High;
+        if(bF5ColdResume){
+            if(J3RemovalGate||bAttached)return false;
+            J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
+            High=J3RemovalGate->requestHighWater();
+        }else High=Joint->claimRecoveredRemovalHighWater();
+        if(!High||*High!=F5ColdHighWater||Joint->claimRecoveredRemovalHighWater())return false;
+        const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
+        UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_COMPLETE tx=%llu tick=%llu archived_native=%lld high=%llu record=%s root=%s ledger7=%llu ledger42=%llu runs=%llu writes=0 gameplay=0"),
+            (unsigned long long)R->tx,(unsigned long long)Clock->tick(),(long long)Clock->nextNative()-1,
+            (unsigned long long)*High,*Hex(R->record),*Hex(R->root),(unsigned long long)R->ledger[0],
+            (unsigned long long)R->ledger[1],(unsigned long long)B->features.size());
+        bF5ColdComplete=true;return true;
     }
     bool J3NativeMatches(const FPawn32& V)const{
         auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
@@ -724,7 +860,7 @@ struct FPWGv3DynamicWorld {
         auto Active=Joint->bundle();if(!Active)return true; // first NP step pending
         FPWGv3J3Admission A;
         A.World=int32(Active->bound->id.content.request.world);A.Epoch=int32(Epoch);A.Seed=GS.EffectiveSeed;
-        A.Bottom=J1FloorBottom;A.Thickness=J1FloorThickness;A.Half=J1RemovalHalf;
+        A.Bottom=J1FloorBottom/J1Scale;A.Thickness=J1FloorThickness/J1Scale;A.Half=J1RemovalHalf/J1Scale;
         APWGv3SandboxController* Remote=nullptr;
         for(int32 I=0;I<2;++I){
             const auto& V=Pawns[I];auto* PC=Cast<APWGv3SandboxController>(V.Controller.Get());
@@ -745,7 +881,7 @@ struct FPWGv3DynamicWorld {
                 auto G=d32::terrain::j3::attachedAgreement(Channel,*Expected,J3Roster(),Active->bound->source);
                 if(!G)return false;
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Attached,PWGv3J3UE::MakeAttachedOffer(A,*G));
-            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A);
+            }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active);
         }
         if(!J3Peer->Matches(*Remote,A))return false;
         if(!bAttached&&!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,J3Roster(),J1FloorBottom,J1FloorThickness,J1RemovalHalf);
@@ -754,9 +890,27 @@ struct FPWGv3DynamicWorld {
             if(!R||!Joint->finalizeAttached(std::move(*R),uint64_t(A.Recipient),J3Roster(),Events))return false;
             UE_LOG(LogGP020C,Display,TEXT("J3H_FINALIZED frame=%llu epoch=%llu"),(unsigned long long)Clock->tick(),(unsigned long long)Epoch);
         }
-        return J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
+        // The WAL receipt is never obtained from a client. No transfer or
+        // external ACK for a root not durably and canonically published.
+        const auto Durable=F5?F5->ReceiptForPublished(Active->bound):std::nullopt;
+        if(F5&&!Durable){Joint->stop();return false;}
+        if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
             auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient)):std::nullopt;
-        },!bAttached||!Clock->attachedPending(),bResetProof);
+        },!bAttached||!Clock->attachedPending(),bResetProof))return false;
+        if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
+            if(Durable->tx<=F5AckTx){Joint->stop();return false;}
+            const auto Hex=[](const pwg::j1::Digest& D){FString S;for(auto Byte:D)S+=FString::Printf(TEXT("%02x"),uint32(Byte));return S;};
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_ACK tx=%llu record=%s root=%s ledger7=%llu ledger42=%llu"),
+                (unsigned long long)Durable->tx,*Hex(Durable->record),*Hex(Durable->root),
+                (unsigned long long)Durable->ledger[0],(unsigned long long)Durable->ledger[1]);
+            const auto Metrics=F5->Metrics();
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_IO tx=%llu worker_us=%llu flush_us=%llu rename_us=%llu flushes=%llu renames=%llu"),
+                (unsigned long long)Durable->tx,(unsigned long long)F5->IoMicros(),
+                (unsigned long long)Metrics.flushMicros,(unsigned long long)Metrics.renameMicros,
+                (unsigned long long)Metrics.flushes,(unsigned long long)Metrics.renames);
+            F5AckTx=Durable->tx;
+        }
+        return true;
     }
     bool RequestJ3Removal(APWGv3SandboxController& Controller,int64 Tx,int64 Tick,int64 Nonce){
         if(!bJ3||!JointInteractive()||(!bAttached&&!J3RemovalGate)||!Controller.HasAuthority()||
@@ -785,6 +939,12 @@ struct FPWGv3DynamicWorld {
         const auto Ground=Solver->ground(V->Key);
         const auto I=std::find_if(B->features.begin(),B->features.end(),[&](const auto& F){return F.key==Ground.support;});
         if(I!=B->features.end()&&Joint->support(I->feature,B)==std::optional<d32::Key>(Ground.support)&&Solver->bindingValid(Ground.support))AuditFeature=*I;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031SupportAudit"))){
+            namespace S=pwg::field::traversal32;
+            const auto Audit=S::hostCurrent({B->bound,S::stampOf(B->bound),Solver->tick()},*Joint,V->Key,{V->HX,V->HZ});
+            UE_LOG(LogGP020C,Display,TEXT("GP031_SUPPORT_HOST tx=%llu frame=%llu player=%d status=%d space=%d support=%llu"),
+                (unsigned long long)B->bound->id.content.nextTx,(unsigned long long)Solver->tick(),V->PlayerId,int32(Audit.status),int32(Audit.space),(unsigned long long)Audit.localSupport.id);
+        }
         auto Reply=J3RemovalGate->submit({uint64_t(V->PlayerId),uint64_t(V->PawnEpoch),V->Key},
             {id.world,id.fieldEpoch,id.domainEpoch,uint64_t(Tx),uint64_t(Tick),uint64_t(Nonce)},std::move(*R));
         UE_LOG(LogGP020C,Display,TEXT("J3_SERVER_REMOVAL player=%d local=%d tx=%lld tick=%lld nonce=%lld status=%d request=%llu"),
@@ -883,11 +1043,16 @@ struct FPWGv3DynamicWorld {
                Pawns.ContainsByPredicate([&](const FPawn32& X){return X.PlayerId==V.PlayerId;}))return false;
             if(!Solver->capsule(V.Key,Admission.position,V.HX,V.HZ,Admission.mass)||!Solver->setPawn(V.Key)||!Solver->initialMotion(V.Key,Admission.velocity))return false;
             if(Joint){
-                const double Top=double(J1FloorBottom+J1FloorThickness)*10.;
-                if(double(J1RemovalHalf)*10.<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
+                const double Top=double(J1FloorBottom+J1FloorThickness)*10./J1Scale;
+                if(double(J1RemovalHalf)*10./J1Scale<=V.HX+1.||Admission.position.z-V.HZ<Top||Admission.position.z-V.HZ>Top+100||
                    std::abs(Admission.position.x)+V.HX>=1280)return false; // actual spawn must fit declared floor
                 UE_LOG(LogGP020C,Display,TEXT("J1_ACTUAL_ADMISSION radius_cm=%.3f half_cm=%.3f x=%.3f z=%.3f floor_top_cm=%.3f"),V.HX,V.HZ,Admission.position.x,Admission.position.z,Top);
             }else ++NextId;
+            if(bF5ColdResume){
+                // Fresh spawn on intact terrain, not a restored player save.
+                if(std::abs(Admission.position.x)<=double(J1RemovalHalf)*10./J1Scale+V.HX+1.)return false;
+                F5ColdSpawnPositions.Add(Vector32(Admission.position));
+            }
             Pawns.Add(V);Keys.push_back(V.Key);
         }
         // Gate real native asset until approved bridge is present; never silently
@@ -915,6 +1080,63 @@ struct FPWGv3DynamicWorld {
             J3Members=std::make_unique<d32::terrain::j3::Membership>(roster[host],roster[1-host]);
         }
         UE_LOG(LogGP020C,Display,TEXT("GP020D32_DOMAIN_ORIGIN epoch=%llu first_native=%d rate_num=60 rate_den=1"),(unsigned long long)Epoch,FirstNative);
+        return true;
+    }
+    // No domain frame has been consumed while the initial WAL is in flight.
+    // Revalidate the exact originally described real pair and actual pose
+    // at the reserved NP callback. Never adopt a different pawn or retime.
+    bool F5FreshContext(const APWGv3SandboxGameState& GS){
+        if(!F5||!Joint||!Clock||!Session||!Solver||!Clock->healthy()||!Joint->healthy()||
+           Session->tick()!=0||!bJ3||bAttached||!PendingRetire.empty()||Pawns.Num()!=2||
+           GS.bPersistenceEnabled||!GS.bFixtureReady||GS.ReadyEpoch<0||uint64_t(GS.ReadyEpoch)+1!=Epoch||
+           !J3Members||!J3KnownPlayers(GS)||F5->replaying())return false;
+        for(const auto& P:Pawns){
+            FPawn32 Now;d32::PawnAdmission A;
+            if(!DescribePawn(P.PlayerState.Get(),Now,A)||Now.Pawn!=P.Pawn||
+               Now.PlayerState!=P.PlayerState||Now.Controller!=P.Controller||Now.bLocal!=P.bLocal||
+               Now.PlayerId!=P.PlayerId||Now.PawnEpoch!=P.PawnEpoch||
+               !P.NativeIdentity||Now.NativeIdentity!=P.NativeIdentity||
+               !FMath::IsNearlyEqual(Now.HX,P.HX,.01f)||!FMath::IsNearlyEqual(Now.HZ,P.HZ,.01f)||
+               !Solver->bindingValid(P.Key))return false;
+            const auto Pose=Solver->pose(P.Key);
+            if(!Vector32(Pose.p).Equals(Vector32(A.position),.1)||
+               !Vector32(Pose.v).Equals(Vector32(A.velocity),.1))return false;
+        }
+        return true;
+    }
+    // Real fresh fixed pair, immutable archived clock. No rebase or synthetic NP output.
+    bool F5RecoveredContext(const APWGv3SandboxGameState& GS,int32 NativeFrame){
+        using namespace d32::terrain::f5recovered;
+        if(!bF5ColdResume||!bF5ColdComplete||bF5ColdLive||!F5Cold||!F5||!Joint||!Clock||!Session||!Solver||
+           !Clock->healthy()||!Joint->healthy()||!Joint->interactive()||Joint->busy()||F5->replaying()||
+           F5->publicationPending()||!bJ3||bAttached||!PendingRetire.empty()||Pawns.Num()!=2||
+           F5ColdSpawnPositions.Num()!=2||GS.bPersistenceEnabled||!GS.bFixtureReady||GS.ReadyEpoch<0||
+           uint64_t(GS.ReadyEpoch)+1!=Epoch||!J3Members||!J3KnownPlayers(GS)||J3Peer||F5AckTx||
+           !J3RemovalGate||J3RemovalGate->requestHighWater()!=std::optional<uint64_t>(F5ColdHighWater)||
+           Clock->tick()!=F5ColdHeadTick||Clock->origin()!=int64_t(F5Cold->first)||
+           Clock->nextNative()!=NativeFrame||decision(NativeFrame,F5Cold->first,F5ColdHeadTick,true)!=Decision::Release)return false;
+        const auto B=Joint->bundle();
+        const auto Receipt=B?F5->ReceiptForPublished(B->bound):std::nullopt;
+        if(!B||!Receipt||*Receipt!=F5Cold->head||F5->Metrics().flushes||F5->Metrics().renames)return false;
+        const auto& Used=Clock->lastUsed();
+        if(Used.size()!=2||!std::all_of(Used.begin(),Used.end(),[](const auto& U){return U.missing&&!U.input.active&&U.input.targetX==0&&U.input.jump==0;}))return false;
+        for(int32 I=0;I<Pawns.Num();++I){
+            const auto& P=Pawns[I];FPawn32 Now;d32::PawnAdmission A;
+            if(!DescribePawn(P.PlayerState.Get(),Now,A)||Now.Pawn!=P.Pawn||
+               Now.PlayerState!=P.PlayerState||Now.Controller!=P.Controller||Now.bLocal!=P.bLocal||
+               Now.PlayerId!=P.PlayerId||Now.PawnEpoch!=P.PawnEpoch||!P.NativeIdentity||Now.NativeIdentity!=P.NativeIdentity||
+               !FMath::IsNearlyEqual(Now.HX,P.HX,.01f)||!FMath::IsNearlyEqual(Now.HZ,P.HZ,.01f)||
+               !Solver->bindingValid(P.Key)||!Vector32(A.position).Equals(F5ColdSpawnPositions[I],.1))return false;
+            const auto Pose=Solver->pose(P.Key);const auto G=Solver->ground(P.Key);
+            const auto Feature=std::find_if(B->features.begin(),B->features.end(),[&](const auto& F){return F.key==G.support;});
+            const bool Supported=Feature!=B->features.end()&&Joint->support(Feature->feature,B)==std::optional<d32::Key>(G.support)&&Solver->bindingValid(G.support);
+            if(!settledSpawn(A.position.x,A.position.z,A.velocity.x,A.velocity.z,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,
+                P.HZ,double(J1FloorBottom+J1FloorThickness)*10./J1Scale,Supported,G.nz)){
+                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_RESUME_POSE_DENIED player=%d actual=%s solver=%s support=%d nz=%.3f"),P.PlayerId,*Vector32(A.position).ToString(),*Vector32(Pose.p).ToString(),int32(Supported),G.nz);
+                return false;
+            }
+        }
+        Terrain=B->keys;
         return true;
     }
     bool AbortAttachedLogout(const TCHAR* Why){
@@ -1468,8 +1690,9 @@ struct FPWGv3DynamicWorld {
         auto Current=PWGv3J3UE::EncodePreparedContract(V);
         auto Offered=PWGv3J3UE::EncodePreparedContract(*D.OfferedContract);
         if(!Current||!Offered||*Current!=*Offered)return false;
-        D.Transfer=PreparedFieldSender::start(V.Field,*Field,D.Pin.deadline);
-        return bool(D.Transfer);
+        auto Transfer=PreparedFieldSender::start(V.Field,*Field,D.Pin.deadline);
+        if(!Transfer)return false;
+        D.Transfer.emplace(std::move(*Transfer));return true;
     }
     bool AckPreparedContract(const APWGv3SandboxGameState& GS,APWGv3SandboxController& PC,uint64_t Serial){
         if(!AttachedPrepared||AttachedPrepared->Cancelled||!AttachedPrepared->OfferedContract||
@@ -2141,7 +2364,8 @@ struct FPWGv3DynamicWorld {
     }
     std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
         auto R=AuthorityRegistry();if(!Clock||Own.PlayerId<=0||!R)return {};
-        if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId));if(!Packet)return {};return std::move(Packet->seed);}
+        if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
+            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));if(!Packet)return {};return std::move(Packet->seed);}
         return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
@@ -2177,11 +2401,12 @@ struct FPWGv3DynamicWorld {
             const auto Profile=Joint->selectedProfile();
             if(Profile!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy)||(bAttached&&(!J3Peer||!J3Peer->AttachedReady()||Clock->attachedPending())))return false;
             auto R=AuthorityRegistry();if(!R)return false;
-            auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId));
-            auto bytes=p?d32::wire::encode(*p,Profile):std::nullopt;
+            auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
+                (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));
+            auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile()):std::nullopt;
             if(!bytes||p->seed.frame>uint64_t(MAX_int32)||p->seed.revision>uint64_t(MAX_int32)||
                p->seed.geometryRevision>uint64_t(MAX_int32)||Own.Key.id>uint64_t(MAX_int32))return false;
-            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
+            Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile());Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
             Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
             Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
             Seed.J3Topology.Append(bytes->data(),int32(bytes->size()));return Seed.Valid();
@@ -3412,14 +3637,27 @@ struct FPWGv3DynamicWorld {
         bool bJointChanged=false;
         if(Joint){
             const bool Inject=bJ2RejectNext&&Joint->readyForCommit();
+            const bool F6=PWGv3F6UE::Enabled();
+            const double Start=F6?FPlatformTime::Seconds():0.;
             auto Step=Joint->step(NativeFrame,MembershipEvents,&DriveSamples,&PairSamples,Inject);
+            if(F6&&(Step.committed||Next%30==0)){
+                PWGv3F6UE::Timing(TEXT("host"),TEXT("step"),Next,(FPlatformTime::Seconds()-Start)*1000.,Step.committed);
+                if(auto B=Joint->bundle();B&&Solver)PWGv3F6UE::Accounting(TEXT("host"),B->bound,Joint->accounting(),Solver->historyBytes(),0,Next);
+            }
             if(Inject){bJ2RejectNext=false;bJ2RejectionUsed=true;
                 UE_LOG(LogGP020C,Display,TEXT("J2_NEGATIVE_REMOVAL frame=%llu code=%d committed=%d stepped=%d"),(unsigned long long)Next,int32(Step.code),int32(Step.committed),int32(Step.stepped));
                 if(Step.committed||Step.code!=pwg::j1::Code::Invalid)return false;
             }
             if(!Step.stepped||!Joint->healthy())return false;
-            auto Active=Joint->bundle();if(!Active)return false;
-            Terrain=Active->keys;bJointChanged=Step.committed;
+            auto Active=Joint->bundle();
+            if(F5){
+                const auto* Keys=Joint->nativeCommittedKeys();if(!Keys||Keys->empty()||bAttached)return false;
+                Terrain=*Keys;
+            }else{
+                if(!Active)return false;
+                Terrain=Active->keys;
+            }
+            bJointChanged=Step.committed;
             if(bAttached&&Step.committed&&Joint->detached()){
                 const auto* C=Joint->selectedAttached();if(!C)return false;
                 const auto& G=C->group;
@@ -3476,7 +3714,7 @@ struct FPWGv3DynamicWorld {
             return PrepareVerifiedAttachedOffer(GS,NativeFrame);
         }
         if(bJ3Retiring){
-            if(Pawns.Num()!=1||!Pawns[0].bLocal)return false;
+            if((F5&&!Joint->bundle())||Pawns.Num()!=1||!Pawns[0].bLocal)return false;
             const auto& Remote=J3Members->remote();
             if(!bAttached){
                 if(!J3RemovalGate)J3RemovalGate=std::make_unique<d32::terrain::j3::RemovalAuthority>(*Joint,
@@ -3497,8 +3735,9 @@ struct FPWGv3DynamicWorld {
             if(Pawns.Num()!=Expected)return false;
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
-                auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId));
-                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile()):std::nullopt;
+                auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):
+                    (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId)):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId)));
+                auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile()):std::nullopt;
                 if(!Bytes)return false;
                 if(bAttached&&V.bLocal){
                     const auto& S=Receipt->seed;const auto* C=Joint->selectedAttached();
@@ -3724,10 +3963,13 @@ struct FPWGv3J3Client {
     std::unique_ptr<PWGv3J3UE::FReplica> Replica;
     TSharedPtr<d32::terrain::j3::ExactReceiptInbox> ExactInbox;
     uint64_t ExactConfirmed=0;
+    uint64_t GP031SupportTx=0;d32::Key GP031SupportKey{};uint32_t GP031SupportSamples=0;
+    uint64_t F6LastPumpFrame=MAX_uint64,F6LastPredFrame=0,F6LastTx=0;
     uint64_t AckedSerial=0,RequestedResyncSerial=0;
     FGuid ResetId;
     pwg::j3pace::Assembly InitialParts;
     uint16 InitialNextPart=0;
+    uint64 InitialPartSerial=0;
     TOptional<FPWGv3J3ResetResumePoint> ResetContinuation;
     TArray<uint8> ResetFieldDigest,ResetCutoverDigest;
     int32 ResetSnapshotOrigin=INDEX_NONE;
@@ -3823,10 +4065,23 @@ struct FPWGv3J3Client {
         Owner(&PC),LocalPawn(PC.GetPawn()){
         const auto Observed=Describe(PC,Admission);
         if(!Observed)throw std::invalid_argument("J3 actual client roster");
+        if(FString(FCommandLine::Get()).Contains(TEXT("PWGv3GP031F5Root=")))
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_CLIENT_DENIED writer=0 role=client"));
         NativePins=Observed->Native;
         namespace F=pwg::field;namespace C=d32::terrain::j3;
         F::Config Config;Config.world=uint64_t(Admission.World);Config.generatorVersion=1;Config.generatorHash=0x4a314632;
-        Config.seed=uint64_t(uint32(Admission.Seed));Config.side=128;Config.cellCmNumerator=10;
+        Config.seed=uint64_t(uint32(Admission.Seed));
+        auto Side=PWGv3J3UE::LocalScaledSide();
+        if(!Side||(*Side&&(PreparedContract||Offer||Attached)))throw std::invalid_argument("J3 local scaled admission");
+        auto Active=PWGv3J3UE::SelectFixture(Config,*Side);if(!Active)throw std::invalid_argument("J3 active profile");
+        if(PWGv3Visual::ShowcaseRequested()){
+            if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active)||
+               Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)
+                throw std::invalid_argument("GP031 showcase client scope");
+            Config.generatorHash=F::visual::ShowcaseGeneratorHash;
+        }
+        UE_LOG(LogGP020C,Display,TEXT("GP031_SCENE_SELECTED role=client showcase=%d side=%u"),int32(PWGv3Visual::ShowcaseScope()),unsigned(Config.side));
+        const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);
         auto Registry=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         C::TransferId Channel{uint64_t(Admission.World),uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),uint64_t(M.Player),uint64_t(M.Generation),0,0};
@@ -3857,13 +4112,25 @@ struct FPWGv3J3Client {
             Attached=std::make_shared<const C::AttachedAdmission>(*Expected);Selected=Peer=d32::wire::Profile::Attached;AttachedOffer=Offer;
         }else if(APWGv3DynamicPlayground::J3AttachedRequested()||Selected!=d32::wire::Profile::Legacy||Attached)
             throw std::invalid_argument("J3H profile not independently agreed");
-        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2}};
-        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom),uint16_t(Admission.Thickness),uint16_t(Admission.Half),
+        F::a2::j3wire::Identity Identity{Config,Registry,uint64_t(Admission.Epoch),uint64_t(Admission.Epoch),{{0,0},1,2},*Active};
+        std::optional<C::RecoveredInitialPin> RecoveredPin;
+        if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"))){
+            FString Role,Value;
+            if(PreparedContract||Offer||Attached||!*Side||!PWGv3Visual::ShowcaseScope()||
+               !FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3Sandbox"))||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("client")||
+               !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value,false))
+                throw std::invalid_argument("J3 recovered startup scope");
+            const auto Spec=F::a2::f5::FColdReplaySpec::Parse(Value);
+            if(!Spec)throw std::invalid_argument("J3 recovered startup receipt");
+            RecoveredPin=C::RecoveredInitialPin{Spec->first,Spec->budget,Spec->head.root};
+        }
+        Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
-            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer);
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin);
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
-        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer);
+        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled);
         PresentationOwner=&World;
     }
     std::optional<Roster> CurrentRoster()const{
@@ -3907,7 +4174,7 @@ struct FPWGv3J3Client {
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         if(P.Generation!=M.Generation||P.Capsule!=M.Capsule)return false;
         C::PartHeader H{{uint64_t(P.World),uint64_t(P.FieldEpoch),uint64_t(P.DomainEpoch),uint64_t(P.Recipient),
-            uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},uint32_t(P.Total),P.Index,P.Count,{}};
+            uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},uint32_t(P.Total),P.Index,P.Count,{},C::transport::Profile::Legacy}; // PREPARED v1 uses fixed legacy framing.
         std::copy_n(P.Digest.GetData(),32,H.digest.begin());
         const auto S=Replica->ReceivePreparedField(H,uint64_t(P.Capsule),uint64_t(P.Revision),
             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
@@ -3993,19 +4260,36 @@ struct FPWGv3J3Client {
     bool Part(APWGv3SandboxController& PC,const FPWGv3J3Part& P){
         using namespace pwg::j3pace;
         const bool Eligible=bool(AttachedOffer)||(Replica&&Replica->ProfileContract().profile()==d32::wire::Profile::Legacy);
-        const bool Initial=scope(Eligible,bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
+        if(!Replica||P.TransportProfile()!=Replica->TransportProfile())return false;
+        const bool Scaled=P.FieldProtocol==2;
+        const bool Initial=Scaled||scope(Eligible,bool(PreparedContract)||bPreparedPairCommitted,ResetId.IsValid(),P.Serial,P.Transaction);
         if(!P.IsInitialFragment())return !Initial&&!InitialParts.active()&&PartWhole(PC,P);
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         if(!Initial||Owner.Get()!=&PC||!CurrentRoster()||!Replica||!Replica->Healthy()||
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation||
            P.Digest.Num()!=32||!P.Cutover.IsEmpty()||!P.FragmentValid(P.Payload.Num()))return false;
-        if(RequestedResyncSerial==1)return true; // retired initial fragments drain, no ACK
+        if(uint64(P.Serial)<=RequestedResyncSerial)return true; // retired fragments drain, no ACK
+        if(Scaled&&uint64(P.Serial)!=InitialPartSerial){
+            if(uint64(P.Serial)<InitialPartSerial)return true;
+            if(P.Index||P.FragmentOffset||(InitialPartSerial>RequestedResyncSerial&&InitialParts.active()))return false;
+            InitialParts=pwg::j3pace::Assembly{};InitialNextPart=0;InitialPartSerial=uint64(P.Serial);
+        }
         if(P.Index!=InitialNextPart)return false;
         const auto K=P.FragmentKey();
         const auto Status=InitialParts.push(K,P.FragmentTotal,P.FragmentOffset,
             std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())));
         if(Status==pwg::j3pace::Status::Reject)return false;
+        if(Scaled&&!Replica->NoteScaledFragment(K,P.FragmentTotal,P.FragmentOffset,P.Payload.Num())){
+            UE_LOG(LogGP020C,Error,TEXT("GP031_SCALED_PROGRESS_DENIED serial=%lld tx=%lld part=%d offset=%d"),
+                P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset);
+            return false;
+        }
+        if(Scaled&&(P.FragmentOffset==0||Status==pwg::j3pace::Status::Complete||P.FragmentOffset/2048!=(P.FragmentOffset+P.Payload.Num())/2048))
+            UE_LOG(LogGP020C,Display,TEXT("GP031_SCALED_PROGRESS serial=%lld tx=%lld part=%d offset=%d bytes=%d total=%d"),
+                P.Serial,P.Transaction,int32(P.Index),P.FragmentOffset,P.Payload.Num(),P.FragmentTotal);
         if(Status==pwg::j3pace::Status::Pending)return true;
+        if(PWGv3F6UE::Enabled()&&P.Index==0)UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=client tx=%lld serial=%lld phase=fragment fragment_capacity=%llu"),
+            P.Transaction,P.Serial,(unsigned long long)InitialParts.bufferCapacity());
         auto Whole=InitialParts.take();if(!Whole)return false;
         TArray<uint8> Wire;Wire.Append(Whole->data(),int32(Whole->size()));
         FMemoryReader Reader(Wire);FPWGv3J3Part Logical;bool Ok=false;
@@ -4020,11 +4304,11 @@ struct FPWGv3J3Client {
         namespace C=d32::terrain::j3;
         const auto& M=Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;
         auto R=CurrentRoster();
-        if(Owner.Get()!=&PC||!R||!Replica->Healthy()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
+        if(Owner.Get()!=&PC||!R||!Replica->Healthy()||P.TransportProfile()!=Replica->TransportProfile()||!P.HeaderValid(P.Payload.Num())||P.Digest.Num()!=32||!P.CutoverValid(P.Cutover.Num())||
            P.World!=Admission.World||P.Epoch!=Admission.Epoch||P.Recipient!=M.Player||P.Generation!=M.Generation)return false;
         if(ResetId.IsValid()&&(P.Serial!=1||P.Transaction!=1))return false;
         C::PartHeader H{{uint64_t(P.World),uint64_t(P.Epoch),uint64_t(P.Epoch),uint64_t(P.Recipient),uint64_t(P.Generation),uint64_t(P.Serial),uint64_t(P.Transaction)},
-            uint32_t(P.Total),P.Index,P.Count,{}};
+            uint32_t(P.Total),P.Index,P.Count,{},P.TransportProfile()};
         std::copy_n(P.Digest.GetData(),32,H.digest.begin());
         const auto S=Replica->Part(H,std::span<const uint8_t>(P.Payload.GetData(),size_t(P.Payload.Num())),
             std::span<const uint8_t>(P.Cutover.GetData(),size_t(P.Cutover.Num())),*R);
@@ -4057,7 +4341,10 @@ struct FPWGv3J3Client {
             bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;
         }
         using J=pwg::j1::Code;
+        const bool F6=PWGv3F6UE::Enabled()&&GFrameCounter%60==0&&F6LastPumpFrame!=GFrameCounter;
+        const double Start=F6?FPlatformTime::Seconds():0.;
         const auto C=Replica->Pump(*R);
+        if(F6){F6LastPumpFrame=GFrameCounter;PWGv3F6UE::Timing(TEXT("client"),TEXT("pump"),GFrameCounter,(FPlatformTime::Seconds()-Start)*1000.,false);}
         if(C==J::Poisoned){bClosed=true;if(HPresentation)HPresentation->Shutdown();Replica->CloseMembership();ExactInbox.Reset();return false;}
         // PREPARED has no admitted pair, final Installed, resync or NP ACK.
         if(PreparedContract){
@@ -4215,9 +4502,20 @@ struct FPWGv3J3Client {
                 }
             }
         }
+        const bool F6=PWGv3F6UE::Enabled()&&!Params.TimeStep.bIsResimulating;
+        const double F6Start=F6?FPlatformTime::Seconds():0.;
         if(!Replica->Advance({Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive},*roster))return Result::AwaitAuthority;
         const auto* Next=Replica->Gameplay(*roster);
         if(!Next||Next->frame!=uint64_t(Prior.Frame)+1)return Result::Rejected;
+        if(F6&&Next->frame>F6LastPredFrame){
+            auto Bound=Replica->Bound();
+            if(Bound&&(F6LastTx!=Bound->id.content.nextTx||Next->frame%30==0)){
+                const bool New=F6LastTx!=Bound->id.content.nextTx;
+                F6LastTx=Bound->id.content.nextTx;F6LastPredFrame=Next->frame;
+                PWGv3F6UE::Timing(TEXT("client"),TEXT("step"),Next->frame,(FPlatformTime::Seconds()-F6Start)*1000.,New);
+                PWGv3F6UE::Accounting(TEXT("client"),Bound,Replica->Accounting(),Replica->HistoryBytes(),Replica->ExactWireBytes(),Next->frame);
+            }
+        }
         if(AttachedFixture&&!Params.TimeStep.bIsResimulating&&Next->frame%15==0&&Next->frame>HLastPredicted){
             const auto& G=AttachedFixture->unbound.group;
             auto Rod=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==G.bodies[1];});
@@ -4230,6 +4528,19 @@ struct FPWGv3J3Client {
         const auto own=std::find_if(Next->bodies.begin(),Next->bodies.end(),[&](const auto& B){return B.key==Own;});
         if(own==Next->bodies.end())return Result::Rejected;
         const auto G=Replica->Ground(Own,*roster);const auto Pose=own->pose;
+        // Opt-in diagnostic only, never gates or alters the actual Mover output.
+        // Query on support/transaction transition, not every prediction frame.
+        if(!Params.TimeStep.bIsResimulating&&GP031SupportSamples<32&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031SupportAudit"))){
+            if(auto Bound=Replica->Bound();Bound&&(GP031SupportTx!=Bound->id.content.nextTx||GP031SupportKey!=G.support)){
+                namespace S=pwg::field::traversal32;
+                const auto Audit=S::clientCurrent({Bound,S::stampOf(Bound),Next->frame},*Replica,*roster,Own,
+                    {C->GetScaledCapsuleRadius(),C->GetScaledCapsuleHalfHeight()},
+                    [&](d32::Key K){return Replica->SupportBinding(K,*roster);});
+                GP031SupportTx=Bound->id.content.nextTx;GP031SupportKey=G.support;++GP031SupportSamples;
+                UE_LOG(LogGP020C,Display,TEXT("GP031_SUPPORT_CLIENT tx=%llu frame=%llu player=%d status=%d space=%d support=%llu"),
+                    (unsigned long long)GP031SupportTx,(unsigned long long)Next->frame,Admission.Recipient,int32(Audit.status),int32(Audit.space),(unsigned long long)Audit.localSupport.id);
+            }
+        }
         R.Start=A::ToPlane(Pos);R.Move.valid=true;R.Move.center={Pose.p.x,Pose.p.z};R.Move.velocity={Pose.v.x,Pose.v.z};R.Move.displacement=R.Move.center-R.Start;
         if(G.support.id&&G.nz>=MinGroundNormal){R.Move.ground.hit=true;R.Move.ground.key={G.support.id,uint32_t(Next->revision)};R.Move.ground.normal={G.nx,G.nz};R.Move.ground.point={G.point.x,G.point.z};R.Move.ground.bodyVelocity={G.pointVelocity.x,G.pointVelocity.z};}
         R.AngularVelocity=Params.ProposedMove.AngularVelocityDegrees;
@@ -4268,7 +4579,9 @@ struct FPWGv3J3Client {
                 PS?PS->GetPlayerId():-1,PS?PS->PawnEpoch:-1,Prior.Epoch,(unsigned long long)Own.id,Seed.Frame,Params.TimeStep.ServerFrame,(unsigned long long)GFrameCounter,int32(Params.TimeStep.bIsResimulating),
                 int32(Cmd!=nullptr),Cmd?int32(Cmd->bIsJumpJustPressed):-1,Cmd?int32(Cmd->bIsJumpPressed):-1,Intent.Z,(unsigned long long)G.support.id,Prior.PendingJump,Seed.PendingJump,Pose.p.z,Pose.v.z);
         }
-        return Seed.Valid()?Result::Solved:Result::Rejected;
+        if(!Seed.Valid())return Result::Rejected;
+        if(!Params.TimeStep.bIsResimulating)Replica->FinishScaledWait(Packet->geometry.transaction);
+        return Result::Solved;
     }
 };
 struct FPWGv3D32Prediction{

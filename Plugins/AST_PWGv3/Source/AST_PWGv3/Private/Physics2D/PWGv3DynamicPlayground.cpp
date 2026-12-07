@@ -1402,8 +1402,38 @@ bool APWGv3DynamicPlayground::Activate(){
         if(bJ1){
             if(!Physics){Physics=MakeShared<FPWGv3DynamicWorld>();if(!Physics->PrepareJoint(*this,*GS)){Physics.Reset();return false;}}
             if(!Physics->Joint||Physics->Epoch!=uint64_t(GS->ReadyEpoch)+1||!Physics->PumpJoint()){Physics.Reset();return false;}
+            if(Physics->F5Cold&&Physics->Clock){
+                if(!Physics->PumpColdReplay(*GS))return false;
+                if(Physics->bF5ColdResume&&First>Physics->F5Cold->first+Physics->F5ColdHeadTick){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_RESUME_DENIED reason=missed_archived_boundary actual=%d target=%lld"),First,(long long)(Physics->F5Cold->first+Physics->F5ColdHeadTick));
+                    Physics->Joint->stop();return false;
+                }
+                return true;
+            }
+            if(Physics->F5&&Physics->Clock){
+                // The exact initial permit has been scheduled on the one
+                // worker. Only the reserved actual NP callback may release.
+                if(!Physics->Clock->healthy()||Physics->Clock->tick()!=0||
+                   First>Physics->Clock->nextNative()){Physics->Joint->stop();return false;}
+                return true;
+            }
             if(!Physics->Joint->initialReady())return true; // accepted asynchronous activation, no NP domain step yet
         }else Physics=MakeShared<FPWGv3DynamicWorld>();
+        if(Physics->F5Cold){
+            if(!Physics->Init(*this,*GS,int32(Physics->F5Cold->first))){Physics.Reset();return false;}
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_ORIGIN archived_first=%llu actual_next=%d gameplay=0"),
+                (unsigned long long)Physics->F5Cold->first,First);
+            return true;
+        }
+        if(Physics->F5){
+            const auto Future=d32::terrain::f5start::reserve(First);
+            if(!Future||!Physics->Init(*this,*GS,*Future)){Physics.Reset();return false;}
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_START_RESERVED native_now=%d native_first=%d epoch=%llu"),
+                First,*Future,(unsigned long long)Physics->Epoch);
+            // bActive remains false; ordinary pre-admission Mover holds the
+            // actual pose. No logical frames, seed or gameplay are minted.
+            return true;
+        }
         if(!Physics->Init(*this,*GS,First)){Physics.Reset();return false;}
         Physics->Publish(Sequence,BodyCount,ContactCount,Samples);
     }
@@ -1554,7 +1584,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
     try{
         if(J3Requested()){
-            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5)return Result::Rejected;
+            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6)return Result::Rejected;
             if(!Owner->J3Client)return Result::AwaitAuthority;
             return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
         }
@@ -1577,6 +1607,22 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     }catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_PREDICT %s"),UTF8_TO_TCHAR(E.what()));return Result::Rejected;}
 #else
     return Result::Rejected;
+#endif
+}
+bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior){
+#if PWGV3_WITH_BOX2D32
+    if(!IsInGameThread()||Prior.ProtocolVersion!=6||Prior.Epoch<=0||Prior.OwnId<=0)return false;
+    auto* Pawn=Cast<APawn>(M.GetOwner());
+    auto* Owner=Find(M.GetWorld());
+    if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||
+       !Owner||Owner->HasAuthority()||Owner->J3ResetBlocked()||!Owner->J3Client)return false;
+    auto& Client=*Owner->J3Client;
+    const auto& A=Client.Admission;const auto& Member=A.Recipient==A.First.Player?A.First:A.Second;
+    return Client.LocalPawn.Get()==Pawn&&A.Epoch==Prior.Epoch&&Member.Capsule==Prior.OwnId&&
+        !Client.PreparedContract&&!Client.ResetId.IsValid()&&Client.CurrentRoster().has_value()&&
+        Client.Replica&&Client.Replica->AllowsScaledWait();
+#else
+    return false;
 #endif
 }
 void APWGv3DynamicPlayground::ObservePreparedAlignedMoverOutput(UMoverComponent& M,const FMoverSyncState& Actual,int32 NativeFrame){
@@ -1657,12 +1703,59 @@ void APWGv3DynamicPlayground::TickD32Domain(int32 NativeFrame,int32 StepMs){
         if(J3ResetBlocked())return;
     }
 #if PWGV3_WITH_BOX2D32
-    if(!HasAuthority()||!bActive||!Physics)return;
+    if(!HasAuthority()||!Physics||(Physics->F5Cold&&!Physics->bF5ColdResume))return;
     const auto* NP=GetWorld()->GetSubsystem<UNetworkPredictionWorldManager>();const auto* GS=GetWorld()->GetGameState<APWGv3SandboxGameState>();
     const double Start=FPlatformTime::Seconds();bool Ok=false;
-    try{Ok=NP&&GS&&GS->bFixtureReady&&GS->ReadyEpoch==ReadyEpoch&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
-        NP->GetFixedTickState().PendingFrame==NativeFrame&&FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f)&&
-        Physics->StepDomain(*GS,NativeFrame);}
+    bool F5Release=false,F5RecoveredRelease=false;
+    try{
+        const bool NativeContext=NP&&GS&&GS->bFixtureReady&&StepMs==16&&NP->GetFixedTickState().Offset==0&&
+            NP->GetFixedTickState().PendingFrame==NativeFrame&&
+            FMath::IsNearlyEqual(NP->GetFixedTickState().FixedStepRealTimeMS,1000.f/60.f,.01f);
+        if(!bActive){
+            if(!Physics->F5||!Physics->Clock)return;
+            const auto* GM=GetWorld()->GetAuthGameMode<APWGv3SandboxGameMode>();
+            if(Physics->bF5ColdResume){
+                namespace Q=d32::terrain::f5recovered;
+                if(!Physics->F5Cold)return;
+                const auto D=Q::decision(NativeFrame,Physics->F5Cold->first,Physics->F5ColdHeadTick,Physics->bF5ColdComplete);
+                if(D==Q::Decision::Wait)return;
+                if(D!=Q::Decision::Release||!NativeContext||!GM||!GM->IsGateOpen()||!Physics->F5RecoveredContext(*GS,NativeFrame)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_RESUME_DENIED reason=boundary_or_context native=%d"),NativeFrame);
+                    if(Physics->Joint)Physics->Joint->stop();
+                    FPlatformMisc::RequestExitWithStatus(false,43,TEXT("F5Resume"));return;
+                }
+                F5RecoveredRelease=true;
+            }else{
+            const auto Decision=d32::terrain::f5start::atBoundary(NativeFrame,Physics->Clock->nextNative(),
+                Physics->Clock->tick(),NativeContext&&GM&&GM->IsGateOpen()&&Physics->Joint&&Physics->Joint->healthy()&&
+                Physics->Clock->healthy()&&GS->ReadyEpoch>=0&&uint64_t(GS->ReadyEpoch)+1==Physics->Epoch,
+                Physics->Joint&&Physics->Joint->initialStepReady());
+            if(Decision==d32::terrain::f5start::Decision::Wait)return;
+            if(Decision!=d32::terrain::f5start::Decision::Release||!Physics->F5FreshContext(*GS)){
+                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_START_DENIED native=%d reserved=%lld"),NativeFrame,(long long)Physics->Clock->nextNative());
+                if(Physics->Joint)Physics->Joint->stop();
+                FPlatformMisc::RequestExitWithStatus(false,43,TEXT("F5Start"));return;
+            }
+            F5Release=true;
+            }
+        }
+        Ok=NativeContext&&(F5Release||F5RecoveredRelease||GS->ReadyEpoch==ReadyEpoch)&&Physics->StepDomain(*GS,NativeFrame);
+        if(Ok&&F5RecoveredRelease){
+            if(Physics->Clock->tick()!=Physics->F5ColdHeadTick+1){Physics->Joint->stop();Ok=false;}
+            else{
+                Physics->bF5ColdLive=true;bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_RESUME_RELEASE native=%d logical=%llu origin=%lld tx=2 fresh_pair=1"),NativeFrame,(unsigned long long)Physics->Clock->tick(),(long long)Physics->Clock->origin());
+            }
+        }
+        if(Ok&&F5Release){
+            if(Physics->Clock->tick()!=1){Physics->Joint->stop();Ok=false;}
+            else{
+                bActive=true;ReadyEpoch=GS->ReadyEpoch;ForceNetUpdate();
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_START_RELEASE native=%d logical=1 epoch=%llu"),
+                    NativeFrame,(unsigned long long)Physics->Epoch);
+            }
+        }
+    }
     catch(const std::exception& E){UE_LOG(LogGP020C,Error,TEXT("GP020D32_DOMAIN_STEP %s"),UTF8_TO_TCHAR(E.what()));}
     StepUs=float((FPlatformTime::Seconds()-Start)*1e6);
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3D4CostProbe")))

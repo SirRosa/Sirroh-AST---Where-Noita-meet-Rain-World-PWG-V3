@@ -3,11 +3,13 @@
 #pragma once
 #include "../GP020D32/Session32.h"
 #include <memory>
+#include "WorldField/J3TransportLimits.h"
 #include <optional>
 #include <set>
 #include <map>
 
 namespace d32::topology {
+namespace transport=pwg::j3transport;
 enum class Shape:uint8_t { StaticBox, Box, Circle, Capsule };
 enum class Assembly:uint8_t { NativePendulum, PassiveRig, HybridPendulum, DetachedHybridPendulum };
 struct Segment { Key key{}; XZ a{},b{}; bool oneSided=false; XZ ghostBefore{},ghostAfter{}; float friction=.7f; };
@@ -43,6 +45,7 @@ struct Seed {
     std::vector<Joint> joints;
     std::vector<Group> groups;
     std::vector<Member> members;
+    transport::Profile transportProfile=transport::Profile::Legacy;
 };
 inline bool bounded(XZ v,float limit=10000){return finite(v)&&std::hypot(v.x,v.z)<=limit;}
 inline bool motion(const Pose& p){return bounded(p.p)&&bounded(p.v)&&std::isfinite(p.angle)&&std::isfinite(p.omega)&&std::abs(p.angle)<=3.142f&&std::abs(p.omega)<=100;}
@@ -50,9 +53,9 @@ inline bool zero(XZ x){return x.x==0&&x.z==0;}
 inline bool validInput(const Input& i,Key k){return i.pawn==k&&std::isfinite(i.targetX)&&std::abs(i.targetX)<=1000&&std::isfinite(i.jump)&&i.jump>=0&&i.jump<=700;}
 inline bool valid(const Seed& s){
     constexpr uint64_t MaxNative=uint64_t(std::numeric_limits<int32_t>::max());
-    if(!s.epoch||!s.revision||!s.geometryRevision||!s.originId||!s.ownPlayer||
+    if(!transport::valid(s.transportProfile)||!s.epoch||!s.revision||!s.geometryRevision||!s.originId||!s.ownPlayer||
        s.nativeOrigin<0||s.frame>=MaxNative||uint64_t(s.nativeOrigin)>MaxNative-s.frame||
-       s.segments.empty()||s.segments.size()>128||s.bodies.empty()||s.bodies.size()>64||
+       s.segments.empty()||s.segments.size()>(s.transportProfile==transport::Profile::Scaled?512u:128u)||s.bodies.empty()||s.bodies.size()>64||
        s.joints.size()>32||s.groups.size()>8||s.members.empty()||s.members.size()>8)return false;
     std::set<uint64_t> all;
     auto take=[&](Key k,uint64_t& prev){if(k.epoch!=s.epoch||k.id<=prev||k.id>s.high||k.id==std::numeric_limits<uint64_t>::max()||!all.insert(k.id).second)return false;prev=k.id;return true;};

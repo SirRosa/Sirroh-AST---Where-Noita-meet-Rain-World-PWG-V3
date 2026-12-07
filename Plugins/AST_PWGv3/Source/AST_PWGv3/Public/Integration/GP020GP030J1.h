@@ -85,6 +85,7 @@ struct RenderObservation {
     Code code=Code::NotReady;std::optional<ActivationId> committed;
     RenderEvidence evidence=RenderEvidence::None;
     uint64_t submittedFrame=0,displayedFrame=0;
+    uint32_t styleVersion=0; // local presentation only; never serialized
 };
 struct PhysicsReceipt {
     BoundLease bound;uint64_t permitSerial=0,worldEpoch=0,topologyRevision=0,highWater=0;
@@ -106,9 +107,11 @@ public:
     const RenderReceipt& render()const noexcept{return render_;}
     const PhysicsReceipt& physics()const noexcept{return physics_;}
     const TraversalReceipt& traversal()const noexcept{return traversal_;}
-    // J1 only: explicit ephemeral sink, never a durability success claim.
-    bool ephemeralNoSave()const noexcept{return true;}
+    // Preparation receipts only. Durability, when configured, is checked by the
+    // sole joint coordinator after token seal and immediately before CAS.
+    bool preparedForCAS()const noexcept{return true;}
 };
+struct RenderTexel {uint8_t r=0,g=0,b=0,a=0;};
 class IFieldOwner;class IRenderOwner;
 class FieldCommitToken {
     const IFieldOwner* owner_;BoundLease bound_;uint64_t serial_;
@@ -134,9 +137,16 @@ public:
 struct SealResult {Code code=Code::Invalid;std::unique_ptr<FieldCommitToken> token;};
 struct RenderStageResult {Code code=Code::Invalid;std::unique_ptr<RenderToken> token;};
 struct RenderSealResult {Code code=Code::Invalid;RenderReceipt receipt;};
+// Read-only logical allocation accounting; never a receipt, authority, or RSS.
+struct FieldAccounting {
+    size_t rootCount=0,rootChargeBytes=0,contentCount=0,contentChargeBytes=0,pending=0;
+    uint64_t workerJob=0,workerMicros=0;
+};
 class IFieldOwner {
 public:
     virtual ~IFieldOwner()=default;
+    virtual Outcome stageRecovered(const BoundLease&,uint64_t,Origin,const FixtureLimits&){return {Code::Invalid,{}};}
+    virtual std::optional<FieldAccounting> accounting()const noexcept{return {};}
     virtual Outcome beginInitial(uint64_t domainEpoch,Origin,const FixtureLimits&)=0;
     virtual Outcome submit(const Request&)=0;
     virtual CandidateResult poll(RequestKey)=0;
@@ -157,6 +167,7 @@ public:
     virtual bool publishCommitted(RenderToken&,const BoundLease&) noexcept=0;
     virtual void discard(RenderToken&) noexcept=0;
     virtual RenderObservation observeCommitted()const noexcept=0;
+    virtual std::optional<RenderTexel> sampleCommitted(const BoundLease&,double,double)const noexcept{return {};}
     virtual Code pollRetirement()=0;
 };
 } // namespace pwg::j1

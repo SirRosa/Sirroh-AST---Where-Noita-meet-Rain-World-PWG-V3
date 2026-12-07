@@ -80,13 +80,13 @@ class Boundary final : public p3::TerrainClearance {
     // A conservative first-install guard: reject any solid cell overlapping
     // existing colliding bodies' bounds. Later transactions permit removal only.
     // Unknown/residency/origin/solid addition are not admitted by this prototype.
-    static bool cellsSafeFor(const World& w,const std::shared_ptr<const field::Snapshot>& installed,const a1::Origin& origin,uint64_t generation,const field::Snapshot& next){
+    static bool cellsSafeFor(const World& w,const std::shared_ptr<const field::Snapshot>& installed,const a1::Origin& origin,uint64_t generation,const field::Snapshot& next,size_t cellBudget=MaxCells){
         if(&installed->registry()!=&next.registry()||installed->chunks().size()!=next.chunks().size())return false;
         const auto& cfg=next.config();
         if(cfg.side!=installed->config().side||cfg.cellCmNumerator!=installed->config().cellCmNumerator||
            cfg.cellCmDenominator!=installed->config().cellCmDenominator)return false;
         const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator/100.0;
-        if(cell<=.006||cell>2||size_t(cfg.side)*cfg.side*next.chunks().size()>MaxCells)return false;
+        if(cell<=.006||cell>2||!cellBudget||cellBudget>1024*1024||size_t(cfg.side)*cfg.side*next.chunks().size()>cellBudget)return false;
         for(const auto& [key,chunk]:next.chunks()){
             auto old=installed->chunks().find(key);
             if(old==installed->chunks().end()||old->second->stamp().epoch!=chunk->stamp().epoch)return false;

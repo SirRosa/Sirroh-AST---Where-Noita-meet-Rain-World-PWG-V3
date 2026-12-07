@@ -42,11 +42,11 @@ public:
     template<class Emit> bool pump(Emit&& emit,Clock::time_point now=Clock::now()){
         if(expired(now))return false;
         for(uint16_t n=0;n<FieldWindow;++n){
-            auto next=window_;auto i=next.next();if(!i)return true;
+            auto i=window_.peek();if(!i)return true;
             PartHeader h{pin_.id,uint32_t(bytes_.size()),*i,count_,digest_};
             auto part=std::span<const uint8_t>(bytes_).subspan(size_t(*i)*PartMax,std::min(PartMax,bytes_.size()-size_t(*i)*PartMax));
             if(!partValid(h,part.size())||!emit(h,part))return false;
-            window_=next;
+            window_.next(); // Commit pacing credit only after synchronous emission succeeds.
         }
         return true;
     }

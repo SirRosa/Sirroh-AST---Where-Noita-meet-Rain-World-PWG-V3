@@ -4,6 +4,8 @@
 #include "TerrainBoundary32.h"
 #include "JointViewportWitness32.h"
 #include "Integration/GP020GP030J1.h"
+#include "WorldField/ActiveSetA.h"
+#include "WorldField/Persistence/F5CommitContract.h"
 #include "../GP020Wire/TopologyWire32.h"
 
 namespace d32::terrain::j3 { template<class ReplicaOwner,class ReplicaRenderer,class VerifiedLease> class ReplicaDomain; }
@@ -38,7 +40,40 @@ class JointBoundary final {
     j::Root initial;
     std::shared_ptr<const ActiveBundle> active_;
     j::FixtureLimits limits;
+    const field::a2::ActiveSet activeSet;
+    field::a2::f5::ICommitGate* durability=nullptr;
     uint64_t serial=0;
+    j::BoundLease reserved_;
+    bool hasReservation()const noexcept{return bool(reserved_);}
+    bool reservationPrepared()const noexcept{return reserved_&&durability&&durability->prepared(reserved_);}
+    bool reserveDurable(const j::ContentLease& c,const std::optional<j::ActivationId>& replay){
+        if(!durability||!durability->deferred()||closed||staging||!c)return false;
+        if(reserved_)return reserved_->source==c;
+        if(!ready()||clock.structuralOccupied()||clock.admissionPending()||!clock.departures.empty()||c->base!=oldRoot())return false;
+        std::vector<Planned> planned;std::vector<Key> retired;
+        if(!plan(c,planned,retired))return false;
+        const auto lead=active_?durability->leadTicks():0;
+        if(w.frame>=UINT64_MAX-lead-1||clock.nextNative()<0||
+           uint64_t(clock.nextNative())>uint64_t(INT32_MAX)-lead)return false;
+        j::ActivationId id{c->id,w.frame+lead,w.frame+lead+1,clock.nextNative()+int64_t(lead)};
+        if(replay){
+            if(replay->content!=c->id||replay->completedDomainTick<w.frame||
+               replay->completedDomainTick-w.frame>uint64_t(INT32_MAX)-uint64_t(clock.nextNative())||
+               replay->nativeOutputFrame!=clock.nextNative()+int64_t(replay->completedDomainTick-w.frame))return false;
+            id=*replay;
+        }
+        // Reservation is not a second authority: a single prospective permit is
+        // closed before the fixed-step permit is minted with same serial/id.
+        // bind retains the exact prepared pointer for that serial.
+        auto permit=j::CoordinatorAccess::permit(id,oldRoot(),++serial);
+        auto result=fieldOwner.bind(permit,c);
+        j::CoordinatorAccess::close(permit);
+        if(result.code!=j::Code::Ok||!result.lease||result.lease->id!=id||
+           !result.lease->finalRoot||result.lease->source!=c)return false;
+        reserved_=result.lease;
+        if(!durability->schedule(reserved_)){durability->abandoned();return false;}
+        return true;
+    }
     bool closed=false,staging=false;
     // Private capability: only the current JointRuntime may construct this
     // exact mount-loss transaction; never a client-provided set of keys.
@@ -49,15 +84,14 @@ class JointBoundary final {
         XZ surface;
         topology::Group group;
     };
-    static bool mountAir(const j::Root& root,XZ surface){
+    static bool mountAir(const j::Root& root,XZ surface,j::Origin origin){
         if(!root||!topology::bounded(surface))return false;
         const auto& cfg=root->config();
-        if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1)return false;
-        const auto z=field::split(int64_t(std::floor((surface.z+.01f)/10)),128);
         for(float offset:{-.01f,.01f}){
-            const auto x=field::split(int64_t(std::floor((surface.x+offset)/10)),128);
-            auto it=root->chunks().find({x.first,z.first});
-            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(x.second,z.second)!=0)return false;
+            auto address=field::a2::addressFromLocalCm(cfg,origin,surface.x+offset,surface.z+.01f);
+            if(!address)return false;
+            auto it=root->chunks().find(address->chunk);
+            if(it==root->chunks().end()||!root->derivedReady(it->first)||it->second->at(address->x,address->z)!=0)return false;
         }
         return true;
     }
@@ -70,7 +104,7 @@ class JointBoundary final {
            !topology::detachedHybrid(loss.group)||
            std::count(retired.begin(),retired.end(),loss.terrainKey)!=1||
            std::count(c->invalidated.begin(),c->invalidated.end(),loss.feature)!=1||
-           support(loss.feature,active_)!=loss.terrainKey||!mountAir(c->unboundPreview,loss.surface))return false;
+           support(loss.feature,active_)!=loss.terrainKey||!mountAir(c->unboundPreview,loss.surface,c->id.origin))return false;
         const auto& g=loss.group;
         for(auto k:g.bodies)if(!w.bindingValid(k))return false;
         for(auto k:g.joints)if(!w.bindingValid(k))return false;
@@ -149,8 +183,8 @@ class JointBoundary final {
             if(id.request.world!=old.request.world||id.request.fieldEpoch!=old.request.fieldEpoch||
                !id.request.id||id.job<=old.job||id.geometryRevision!=old.geometryRevision+1||!(id.origin==old.origin))return false;
         }else if(id.request.id||id.geometryRevision!=1||w.frame!=0)return false;
-        if(next->config().side!=128||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
-           !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next))return false;
+        if(!activeSet.acceptsRoot(*next,id.request.fieldEpoch)||next->chunks().size()*size_t(next->config().side)*next->config().side>limits.maxCells||
+           !Boundary::cellsSafeFor(w,c->base,id.origin,active_?1:0,*next,limits.maxCells))return false;
         size_t ownerIndex=0,cellCount=0,residentCells=0;
         std::map<field::MaterialId,uint64_t> removed;
         for(auto& [key,chunk]:next->chunks()){
@@ -243,11 +277,16 @@ class JointBoundary final {
         if(loss&&(!exactAnchorLoss(*loss,candidate,retired)||w.revision>UINT64_MAX-retired.size()-planned.size()-1))
             return j::Code::Invalid;
         auto before=snapshot();if(!before)return j::Code::Backpressure;
-        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),++serial);
+        const bool deferred=durability&&durability->deferred();
+        if(deferred&&(!reserved_||reserved_->source!=candidate||
+           reserved_->id!=j::ActivationId{candidate->id,w.frame,w.frame+1,native}||!reservationPrepared()))
+            return j::Code::Poisoned;
+        auto permit=j::CoordinatorAccess::permit({candidate->id,w.frame,w.frame+1,native},oldRoot(),deferred?serial:++serial);
         std::unique_ptr<j::FieldCommitToken> token;
         staging=true;
-        bool mutated=false,committed=false;
+        bool mutated=false,committed=false,durableArmed=false;
         auto reject=[&](j::Code why)noexcept{
+            if(durableArmed||deferred){durability->abandoned();why=j::Code::Poisoned;}
             if(committed){poison();why=j::Code::Poisoned;}
             else{
                 if(mutated&&!restore(*before))why=j::Code::Poisoned;
@@ -263,7 +302,7 @@ class JointBoundary final {
             auto bound=fieldOwner.bind(permit,candidate);
             if(bound.code!=j::Code::Ok)return reject(bound.code);
             auto b=bound.lease;
-            if(!b||b->source!=candidate||!(b->id==permit.id())||!sameRoot(b->finalRoot,candidate->unboundPreview)||
+            if(!b||(deferred&&b!=reserved_)||b->source!=candidate||!(b->id==permit.id())||!sameRoot(b->finalRoot,candidate->unboundPreview)||
                b->finalRoot->tick()!=permit.id().activationTick)return reject(j::Code::Invalid);
             auto rs=renderOwner.seal(render,permit,b);
             if(rs.code!=j::Code::Ok)return reject(rs.code);
@@ -298,6 +337,11 @@ class JointBoundary final {
             token=std::move(sealed.token);
             if(sealed.code!=j::Code::Ok)return reject(sealed.code);
             if(!token||token->owner()!=&fieldOwner||token->bound()!=b||token->permitSerial()!=permit.serial())return reject(j::Code::Invalid);
+            if(durability){
+                const auto durable=durability->before(permit,b);
+                if(durable!=j::Code::Ok)return reject(durable);
+                durableArmed=true;
+            }
             const auto code=fieldOwner.commit(permit,*token);
             if(code!=j::Code::Ok)return reject(code);
             committed=didCommit=true; // No field or native rollback past the CAS.
@@ -313,29 +357,31 @@ class JointBoundary final {
             }
             active_.swap(publish);viewportReceipt_.reset();events.swap(out);
             if(!renderOwner.publishCommitted(render,b))return reject(j::Code::Poisoned);
+            if(durability&&!durability->published(b,b->finalRoot))return reject(j::Code::Poisoned);
+            durableArmed=false;reserved_.reset();
             j::CoordinatorAccess::close(permit);staging=false;return j::Code::Ok;
         }catch(...){return reject(j::Code::Invalid);}
     }
 public:
-    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={}):
-        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l){
+    JointBoundary(Coordinator& c,j::IFieldOwner& f,j::IRenderOwner& r,j::Root initialRoot,j::FixtureLimits l={},field::a2::ActiveSet a=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
+        clock(c),session(c.session),w(c.session.world),fieldOwner(f),renderOwner(r),initial(std::move(initialRoot)),limits(l),activeSet(std::move(a)),durability(gate){
         if(!initial||initial->transaction()!=0||initial->tick()!=0||w.frame!=0||!ready()||
-           !limits.maxRuns||limits.maxRuns>128||!limits.maxOwners||limits.maxOwners>2||limits.maxResidentChunks>12||limits.maxCells>512*1024||
+           !activeSet.accepts(initial->config())||!limits.maxRuns||limits.maxRuns>activeSet.maxRuns()||limits.maxOwners!=activeSet.owners().size()||limits.maxResidentChunks!=activeSet.resident().size()||limits.maxCells<activeSet.cells()||limits.maxCells>std::max(size_t(512*1024),activeSet.cells())||
            limits.maxPendingRequests!=1)throw std::invalid_argument("joint initial boundary");
     }
     bool healthy()const noexcept{return !closed&&clock.healthy();}
-    void stop()noexcept{poison();}
+    void stop()noexcept{if(reserved_&&durability)durability->abandoned();poison();}
     // Only the coordinator may use this for physics diagnostics; gameplay
     // must use activeForGameplay(), not raw mutable native-world access.
     std::shared_ptr<const ActiveBundle> committed()const noexcept{return !staging&&!closed?active_:nullptr;}
     std::shared_ptr<const ActiveBundle> activeForGameplay()const noexcept{
-        if(staging||closed||!active_)return {};
+        if(staging||closed||!active_||(durability&&!durability->readyForAdmission()))return {};
         const auto observed=renderOwner.observeCommitted();
         if(observed.code!=j::Code::Ok||!observed.committed||!(*observed.committed==active_->bound->id))return {};
         if(active_->render.evidence==j::RenderEvidence::PortableMock&&observed.evidence==j::RenderEvidence::PortableMock)return active_;
         // A's ResourcesReady is not pixel evidence. The D-owned J2 observer
         // must independently validate a real capture of this exact bound lease.
-        if(observed.evidence==j::RenderEvidence::ResourcesReady&&viewportReceipt_&&viewport::matches(*viewportReceipt_,{active_->bound,observed.submittedFrame}))return active_;
+        if(observed.evidence==j::RenderEvidence::ResourcesReady&&viewportReceipt_&&viewport::matches(*viewportReceipt_,{active_->bound,observed.submittedFrame,observed.styleVersion}))return active_;
         return observed.evidence==j::RenderEvidence::DisplayedFrame&&observed.displayedFrame?active_:nullptr;
     }
 private:
@@ -343,13 +389,15 @@ private:
         if(!active_||closed||staging||active_->render.evidence!=j::RenderEvidence::ResourcesReady)return {};
         auto o=renderOwner.observeCommitted();
         if(o.code!=j::Code::Ok||o.evidence!=j::RenderEvidence::ResourcesReady||!o.committed||!(*o.committed==active_->bound->id)||!o.submittedFrame)return {};
-        return viewport::Target{active_->bound,o.submittedFrame};
+        return viewport::Target{active_->bound,o.submittedFrame,o.styleVersion};
     }
     bool recordViewport(const viewport::Target& target,uint64_t witnessSerial,uint64_t requestFrame,uint64_t captureFrame,
         uint16_t bottom,uint16_t thickness,uint16_t half,const viewport::Plan& plan,std::span<const viewport::Rgb> pixels){
         auto current=viewportTarget();if(!current||!viewport::same(*current,target)||witnessSerial<=viewportSerial_||requestFrame<=target.submitted||captureFrame<requestFrame)return false;
         auto l=viewport::layout(target.bound,bottom,thickness,half);if(!l)return false;
-        viewportSerial_=witnessSerial;auto result=viewport::validatePixels(plan,l->removed,pixels,l->anchorLost);
+        viewportSerial_=witnessSerial;
+        auto result=viewport::validateVersionedPixels(target,plan,*l,pixels,
+            [&](double x,double z){return renderOwner.sampleCommitted(target.bound,x,z);});
         if(!result.pass)return false;
         viewportReceipt_=viewport::Receipt{target,captureFrame,witnessSerial,result};return true;
     }

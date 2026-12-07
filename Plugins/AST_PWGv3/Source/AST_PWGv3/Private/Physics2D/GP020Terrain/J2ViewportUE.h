@@ -20,6 +20,8 @@
 #include "Misc/Paths.h"
 #include "Misc/Guid.h"
 #include "HAL/FileManager.h"
+#include "ViewportReadbackUE.h"
+#include "WorldField/Visual/ShowcaseUE.h"
 template<class Runtime>
 class TPWGv3TerrainViewportProbe final {
     using Target=d32::terrain::viewport::Target;
@@ -36,10 +38,17 @@ class TPWGv3TerrainViewportProbe final {
     FString Run=FGuid::NewGuid().ToString(EGuidFormats::Digits),Filename;
     std::optional<Target> Pending;
     Plan Projected;
-    FDelegateHandle Handle;
+    FDelegateHandle Handle,DrawHandle;
+    PWGv3ViewportReadback::FJobPtr AsyncCapture;
+    std::unique_ptr<PWGv3Visual::FShowcaseScene> Showcase;
+    bool bShowcaseFailed=false;
     double NextAttempt=0;
     bool bCaptured=false;
+    void UnbindDraw()noexcept{
+        if(DrawHandle.IsValid()){UGameViewportClient::OnViewportRendered().Remove(DrawHandle);DrawHandle.Reset();}
+    }
     void Unbind()noexcept{
+        UnbindDraw();
         if(Handle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(Handle);Handle.Reset();}
     }
     bool Context(APlayerController*& PC,UGameViewportClient*& VC)const{
@@ -72,6 +81,79 @@ class TPWGv3TerrainViewportProbe final {
         Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()),Utf8.Length());
         for(const auto& C:Bitmap){Bytes.Add(C.R);Bytes.Add(C.G);Bytes.Add(C.B);}
         return FFileHelper::SaveArrayToFile(Bytes,*Path);
+    }
+    void AcceptPixels(const Target& T,const Plan& P,uint64_t DrawnFrame,int32 W,int32 H,
+                      const std::vector<Rgb>& Pixels,const FString& File){
+        namespace V=d32::terrain::viewport;
+            auto L=V::layout(T.bound,Bottom,Thickness,Half);
+            if(!L)return;
+            auto Result=V::captureMedians(P,Pixels);
+            const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,DrawnFrame,Bottom,Thickness,Half,P,Pixels);
+            const auto& A=T.bound->id;const auto& C=A.content;
+            UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_OBSERVED result=%d world=%llu field_epoch=%llu domain_epoch=%llu tx=%llu geometry=%llu job=%llu activation=%llu submitted=%llu requested=%llu captured=%llu serial=%llu removed=%d w=%d h=%d file=%s"),
+                int32(Ok),(unsigned long long)C.request.world,(unsigned long long)C.request.fieldEpoch,(unsigned long long)C.request.domainEpoch,
+                (unsigned long long)C.nextTx,(unsigned long long)C.geometryRevision,(unsigned long long)C.job,(unsigned long long)A.activationTick,
+                (unsigned long long)T.submitted,(unsigned long long)RequestedFrame,(unsigned long long)DrawnFrame,(unsigned long long)Serial,int32(L->removed),W,H,*File);
+            UE_LOG(LogTemp,Display,TEXT("GP031_VIEWPORT_STYLE version=%u tx=%llu result=%d"),T.styleVersion,(unsigned long long)C.nextTx,int32(Ok));
+            if(L->anchorLost)UE_LOG(LogTemp,Display,TEXT("J3H_ANCHOR_VIEWPORT tx=%llu serial=%llu result=%d"),(unsigned long long)C.nextTx,(unsigned long long)Serial,int32(Ok));
+            for(size_t I=0;I<Result.medians.size();++I){auto M=Result.medians[I];auto Q=P.points[I];
+                UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_PIXEL serial=%llu i=%d x=%d y=%d r=%d g=%d b=%d"),(unsigned long long)Serial,int32(I),Q.x,Q.y,int32(M.r),int32(M.g),int32(M.b));}
+    }
+    static bool AsyncScaled(){
+        FString Side;
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"))&&
+            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))&&
+            FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031ScaledSide="),Side)&&
+            (Side==TEXT("128")||Side==TEXT("256"));
+    }
+    bool SameRequest(APlayerController*& PC,UGameViewportClient*& VC)const{
+        namespace V=d32::terrain::viewport;
+        if(!Pending||!Joint||!Context(PC,VC)||PC!=Player.Get()||VC!=Viewport.Get())return false;
+        auto Current=Joint->viewportTarget();
+        if(!Current||!V::same(*Current,*Pending))return false;
+        auto P=Project(*Pending,*PC);return P&&*P==Projected;
+    }
+    void ViewportRendered(FViewport* Drawn){
+        namespace Q=PWGv3ViewportReadback;
+        namespace V=d32::terrain::viewport;
+        if(!IsInGameThread()||!AsyncCapture||AsyncCapture->Status()!=Q::EPhase::AwaitDraw)return;
+        APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+        if(!SameRequest(PC,VC)){Q::Cancel(AsyncCapture);return;}
+        if(!Drawn||!Drawn->AsSceneViewport()||Drawn->AsSceneViewport()!=VC->Viewport)return;
+        if(FScreenshotRequest::IsScreenshotRequested()||Drawn->GetSceneHDREnabled())return;
+        if(Drawn->GetSizeXY()!=FIntPoint(Projected.width,Projected.height)||
+           Drawn->GetRenderTargetTextureSizeXY()!=FIntPoint(Projected.width,Projected.height)||
+           !V::drawFrameValid(Pending->submitted,RequestedFrame,GFrameCounter)){
+            Q::Cancel(AsyncCapture);return;
+        }
+        Q::Submit(AsyncCapture,*Drawn,GFrameCounter);
+    }
+    bool PumpAsync(){
+        namespace Q=PWGv3ViewportReadback;
+        namespace V=d32::terrain::viewport;
+        if(!AsyncCapture)return false;
+        APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+        const double Now=FPlatformTime::Seconds();
+        if(!SameRequest(PC,VC)||Now-AsyncCapture->RequestedAt>10.)Q::Cancel(AsyncCapture);
+        Q::Poll(AsyncCapture);
+        const auto Phase=AsyncCapture->Status();
+        if(Phase!=Q::EPhase::Ready&&Phase!=Q::EPhase::Failed)return true;
+        UnbindDraw();
+        bool Eligible=Phase==Q::EPhase::Ready&&!AsyncCapture->Cancelled.load(std::memory_order_acquire)&&
+            SameRequest(PC,VC)&&V::drawFrameValid(Pending->submitted,RequestedFrame,AsyncCapture->DrawFrame)&&
+            AsyncCapture->W==Projected.width&&AsyncCapture->H==Projected.height&&
+            AsyncCapture->Pixels.size()==size_t(Projected.width)*size_t(Projected.height);
+        UE_LOG(LogTemp,Display,TEXT("GP031_VIEWPORT_ASYNC serial=%llu eligible=%d elapsed_ms=%.3f map_ms=%.3f archive_ms=%.3f format=%u frame=%llu"),
+            (unsigned long long)Serial,int32(Eligible),(Now-AsyncCapture->RequestedAt)*1000.,
+            AsyncCapture->MapMs,AsyncCapture->ArchiveMs,unsigned(AsyncCapture->Format),
+            (unsigned long long)AsyncCapture->DrawFrame);
+        if(Eligible){
+            try{AcceptPixels(*Pending,Projected,AsyncCapture->DrawFrame,AsyncCapture->W,AsyncCapture->H,
+                             AsyncCapture->Pixels,AsyncCapture->File);}
+            catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
+        }
+        AsyncCapture.Reset();Pending.reset();NextAttempt=Now+.35;
+        return true;
     }
     void Captured(int32 W,int32 H,const TArray<FColor>& Bitmap){
         // Separate, opt-in post-cutover gameplay capture. This is a visual
@@ -107,18 +189,7 @@ class TPWGv3TerrainViewportProbe final {
             std::vector<Rgb> Pixels;Pixels.reserve(size_t(Bitmap.Num()));
             for(const auto& C:Bitmap)Pixels.push_back({C.R,C.G,C.B});
             FString File;if(!Archive(W,H,Bitmap,File))return;
-            auto L=V::layout(T.bound,Bottom,Thickness,Half);
-            if(!L)return;
-            auto Result=V::validatePixels(*P,L->removed,Pixels,L->anchorLost);
-            const bool Ok=Joint->recordViewport(T,Serial,RequestedFrame,GFrameCounter,Bottom,Thickness,Half,*P,Pixels);
-            const auto& A=T.bound->id;const auto& C=A.content;
-            UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_OBSERVED result=%d world=%llu field_epoch=%llu domain_epoch=%llu tx=%llu geometry=%llu job=%llu activation=%llu submitted=%llu requested=%llu captured=%llu serial=%llu removed=%d w=%d h=%d file=%s"),
-                int32(Ok),(unsigned long long)C.request.world,(unsigned long long)C.request.fieldEpoch,(unsigned long long)C.request.domainEpoch,
-                (unsigned long long)C.nextTx,(unsigned long long)C.geometryRevision,(unsigned long long)C.job,(unsigned long long)A.activationTick,
-                (unsigned long long)T.submitted,(unsigned long long)RequestedFrame,(unsigned long long)GFrameCounter,(unsigned long long)Serial,int32(L->removed),W,H,*File);
-            if(L->anchorLost)UE_LOG(LogTemp,Display,TEXT("J3H_ANCHOR_VIEWPORT tx=%llu serial=%llu result=%d"),(unsigned long long)C.nextTx,(unsigned long long)Serial,int32(Ok));
-            for(size_t I=0;I<Result.medians.size();++I){auto M=Result.medians[I];auto Q=P->points[I];
-                UE_LOG(LogTemp,Display,TEXT("J2_VIEWPORT_PIXEL serial=%llu i=%d x=%d y=%d r=%d g=%d b=%d"),(unsigned long long)Serial,int32(I),Q.x,Q.y,int32(M.r),int32(M.g),int32(M.b));}
+            AcceptPixels(T,*P,GFrameCounter,W,H,Pixels,File);
         }catch(...){UE_LOG(LogTemp,Error,TEXT("J2_VIEWPORT_CAPTURE_EXCEPTION"));}
     }
 public:
@@ -183,12 +254,40 @@ public:
         return true;
     }
     TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}
-    ~TPWGv3TerrainViewportProbe(){Unbind();} // game thread, before runtime/owner destruction
+    ~TPWGv3TerrainViewportProbe(){Unbind();PWGv3ViewportReadback::Cancel(AsyncCapture);} // game thread, before runtime/owner destruction
     void Pump(Runtime& R){
         if(!IsInGameThread())return;
         Joint=&R;
+        if(PumpAsync())return;
         if(bCaptured){Unbind();Pending.reset();bCaptured=false;NextAttempt=FPlatformTime::Seconds()+.35;}
         if(GameplayPendingTx&&!FScreenshotRequest::IsScreenshotRequested()){Unbind();GameplayPendingTx=0;}
+        // DEC041: all decorative resources and camera changes are local-only
+        // and active exclusively after the existing gameplay/pixel gate opens.
+        if(PWGv3Visual::ShowcaseRequested()){
+            if(!R.healthy()||!R.interactive()){
+                if(Showcase)Showcase->Suspend();
+            }else{
+                if(!bShowcaseFailed){
+                    pwg::j1::BoundLease B;
+                    if constexpr(requires(const Runtime& X){X.bundle();}){
+                        if(auto Live=R.bundle())B=Live->bound;
+                    }else B=R.committedBound();
+                    APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;
+                    auto* A=Owner.Get();
+                    if(B&&A&&Context(PC,VC)&&PC->GetPawn()){
+                        auto* Cam=Cast<ACameraActor>(PC->GetViewTarget());
+                        if(Cam){
+                            if(!Showcase)Showcase=std::make_unique<PWGv3Visual::FShowcaseScene>();
+                            if(!Showcase->Pump(*A,B,*Cam,*VC,*PC->GetPawn())){
+                                Showcase->Suspend();bShowcaseFailed=true;
+                                UE_LOG(LogTemp,Error,TEXT("GP031_SHOWCASE_PRESENTATION_FAILED"));
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+        }
         if(Pending||GameplayPendingTx||!R.healthy()||FPlatformTime::Seconds()<NextAttempt)return;
         if(R.interactive()){
             if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"))||
@@ -223,6 +322,14 @@ public:
         Filename=Dir/FString::Printf(TEXT("J2-%s-%llu-%llu.png"),*Run,(unsigned long long)Target->bound->id.content.nextTx,(unsigned long long)Serial);
         if(IFileManager::Get().FileExists(*Filename))return;
         Pending=*Target;
+        if(AsyncScaled()){
+            const auto File=FPaths::ChangeExtension(Filename,TEXT("ppm"));
+            if(IFileManager::Get().FileExists(*File)){Pending.reset();return;}
+            AsyncCapture=MakeShared<PWGv3ViewportReadback::FJob,ESPMode::ThreadSafe>(
+                P->width,P->height,File,FPlatformTime::Seconds());
+            DrawHandle=UGameViewportClient::OnViewportRendered().AddRaw(this,&TPWGv3TerrainViewportProbe::ViewportRendered);
+            return;
+        }
         Handle=UGameViewportClient::OnScreenshotCaptured().AddRaw(this,&TPWGv3TerrainViewportProbe::Captured);
         // No explicit render flush. Engine screenshot processing/readback can
         // have a cost; isolate and measure separately from common physics.

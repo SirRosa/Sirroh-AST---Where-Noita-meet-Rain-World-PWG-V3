@@ -1,0 +1,146 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "Engine/World.h"
+#include "Misc/Paths.h"
+#include "WorldField/Persistence/F5AsyncCommitGate.h"
+#include <charconv>
+
+namespace pwg::field::a2::f5 {
+// Explicit local test-process receipt and archived clock coordinates.
+// Never populated from RPC or a client-supplied path. The historical clock
+// is used only while live native admission remains closed.
+struct FColdReplaySpec {
+    uint64_t first=0,budget=0;
+    Receipt head{};
+    static std::optional<FColdReplaySpec> Parse(const FString& text){
+        TArray<FString> parts;text.ParseIntoArray(parts,TEXT(","),false);
+        if(parts.Num()!=7)return {};
+        auto number=[](const FString& v,uint64_t& n){
+            const std::string s(TCHAR_TO_UTF8(*v));
+            auto result=std::from_chars(s.data(),s.data()+s.size(),n);
+            return result.ec==std::errc{}&&result.ptr==s.data()+s.size();
+        };
+        auto digest=[](const FString& v,Digest& d){
+            const std::string s(TCHAR_TO_UTF8(*v));
+            if(s.size()!=64)return false;
+            for(size_t i=0;i<32;++i){
+                unsigned n=0;auto p=s.data()+2*i;auto result=std::from_chars(p,p+2,n,16);
+                if(result.ec!=std::errc{}||result.ptr!=p+2||n>255)return false;
+                d[i]=uint8_t(n);
+            }
+            return true;
+        };
+        FColdReplaySpec v;
+        if(!number(parts[0],v.first)||!number(parts[1],v.budget)||!number(parts[2],v.head.tx)||
+           !digest(parts[3],v.head.record)||!digest(parts[4],v.head.root)||
+           !number(parts[5],v.head.ledger[0])||!number(parts[6],v.head.ledger[1])||
+           v.first>=uint64_t(INT32_MAX)||!v.budget||v.budget>uint64_t(INT32_MAX)-v.first||
+           v.head.tx!=2)return {};
+        return v;
+    }
+};
+
+// Test-only isolated native adapter, not an RPC endpoint. The actual
+// authoritative GameMode and its existing CommitPermit must call this.
+// No save path is accepted from a player, packet, or client command.
+class FNativeTerrainDurability final : public ICommitGate {
+    TWeakObjectPtr<AGameModeBase> Owner;
+    AsyncCommitGate Gate;
+    static bool IsHost(const AGameModeBase& gm) noexcept {
+        if(!IsInGameThread()||!gm.HasAuthority())return false;
+        const auto* world=gm.GetWorld();
+        return world&&world->GetAuthGameMode()==&gm&&world->GetNetMode()==NM_ListenServer;
+    }
+    bool Host()const noexcept {
+        if(!IsInGameThread())return false;
+        const auto* gm=Owner.Get();
+        return gm&&IsHost(*gm);
+    }
+    static bool Physical(const fs::path& p) {
+#if PLATFORM_WINDOWS
+        if(::GetDriveTypeW(p.root_path().c_str())!=DRIVE_FIXED)return false;
+        const auto attr=::GetFileAttributesW(p.c_str());
+        if(attr==INVALID_FILE_ATTRIBUTES){
+            const auto err=::GetLastError();
+            return err==ERROR_FILE_NOT_FOUND||err==ERROR_PATH_NOT_FOUND;
+        }
+        return !(attr&FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+        // Native path policy must be explicitly implemented for another platform.
+        (void)p;return false;
+#endif
+    }
+    static bool IsSeparate(const fs::path& p,const fs::path& protectedRoot) {
+        std::error_code ec;
+        if(!fs::is_directory(protectedRoot,ec)||ec)return false;
+        for(auto q=p;;q=q.parent_path()){
+            const bool same=fs::equivalent(q,protectedRoot,ec);
+            if(ec||same)return false;
+            if(q==q.parent_path())break;
+        }
+        return true;
+    }
+    static bool IsTesterRoot(const fs::path& p) {
+        std::error_code ec;
+        const fs::path allowed(L"D:/PWGT");
+        if(!p.is_absolute()||!fs::is_directory(allowed,ec)||ec)return false;
+        // Every component was already checked by SafePhysical, including
+        // ancestors. No arbitrary path inside the project, even in a pilot.
+        for(auto q=p;;q=q.parent_path()){
+            if(fs::equivalent(q,allowed,ec)&&!ec)return q!=p;
+            if(ec||q==q.parent_path())return false;
+        }
+    }
+    FNativeTerrainDurability(AGameModeBase& gm,fs::path dir,W::Identity identity,J::Root anchor,uint64_t lead):
+        Owner(&gm),Gate(std::move(dir),Physical,std::move(identity),std::move(anchor),lead){}
+public:
+    FNativeTerrainDurability(const FNativeTerrainDurability&)=delete;
+    FNativeTerrainDurability& operator=(const FNativeTerrainDurability&)=delete;
+    static std::unique_ptr<FNativeTerrainDurability> Open(AGameModeBase& gm,bool explicitlyEnabled,
+            const fs::path& isolatedRoot,W::Identity identity,J::Root anchor,uint64_t leadTicks){
+        if(!explicitlyEnabled||!IsHost(gm)||!anchor||!identity.valid()||!leadTicks||
+           isolatedRoot.filename()!=fs::path("F5-Isolated"))return {};
+        try {
+            const auto dir=isolatedRoot/"TerrainJournal";
+            std::error_code ec;
+            if(!P::SafePhysical(dir,Physical)||!fs::is_directory(dir,ec)||ec||!IsTesterRoot(dir))return {};
+            // The tester provisions the directory OUTSIDE the project and actual Saved.
+            // No creation in or fallback to an existing real user-save namespace.
+            const FString project=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+            const FString saved=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir());
+            if(!IsSeparate(dir,fs::path(*project))||!IsSeparate(dir,fs::path(*saved)))return {};
+            return std::unique_ptr<FNativeTerrainDurability>(new FNativeTerrainDurability(gm,dir,std::move(identity),std::move(anchor),leadTicks));
+        } catch (...) { return {}; }
+    }
+    // Fresh startup only, called before any domain frame is consumed.
+    Status StartNew(const J::Root& anchor){
+        return Host()?Gate.startNew(P::Access::ServerInternal,anchor):Status::Denied;
+    }
+    // Clean copied native journal only, owned by existing F5 worker.
+    bool QueueColdReplay(const J::Root& anchor,const FColdReplaySpec& spec){
+        return Host()&&Gate.queueVerifiedReplay(P::Access::ServerInternal,anchor,spec.head,spec.first,spec.budget);
+    }
+    std::optional<Recovery> PollColdReplay(){
+        return Host()?Gate.pollVerifiedReplay():std::optional<Recovery>(Recovery{Status::Denied});
+    }
+    bool deferred()const noexcept override{return true;}
+    uint64_t leadTicks()const noexcept override{return Gate.leadTicks();}
+    bool schedule(const J::BoundLease& b)override{return Host()&&Gate.schedule(b);}
+    bool pollIO()noexcept override{return Host()&&Gate.pollIO();}
+    bool prepared(const J::BoundLease& b)const noexcept override{return Host()&&Gate.prepared(b);}
+    bool publicationPending()const noexcept override{return Host()&&Gate.publicationPending();}
+    bool recoveredHead(const J::BoundLease& b)const noexcept override{return Host()&&Gate.recoveredHead(b);}
+    bool replaying()const noexcept override{return Host()&&Gate.replaying();}
+    bool readyForAdmission()const noexcept override{return Host()&&Gate.readyForAdmission();}
+    std::optional<ReplayRecord> nextReplay()const override{return Host()?Gate.nextReplay():std::nullopt;}
+    J::Code before(const J::CommitPermit& p,const J::BoundLease& b)noexcept override{return Host()?Gate.before(p,b):J::Code::Poisoned;}
+    bool published(const J::BoundLease& b,const J::Root& r)noexcept override{return Host()&&Gate.published(b,r);}
+    void abandoned()noexcept override{Gate.abandoned();} // game thread, even if GM ended
+    std::optional<Receipt> ReceiptForPublished(const J::BoundLease& b)const noexcept{
+        return Host()?Gate.publishedReceipt(b):std::nullopt;
+    }
+    uint64_t IoMicros()const noexcept{return Host()?Gate.ioMicros():0;}
+    IoMetrics Metrics()const noexcept{return Host()?Gate.ioMetrics():IoMetrics{};}
+};
+} // namespace pwg::field::a2::f5

@@ -9,23 +9,24 @@ static_assert(wire::HeaderBytes+128*wire::SegmentBytes+2*wire::BodyBytes+2*wire:
 static_assert(wire::FixedAttachedMax<=CutoverReceiptMax);
 class CutoverReceipt final {
     const TransferId channel_;
+    const transport::Profile transport_;
     const wire::Profile profile_;
     const std::shared_ptr<const AttachedAdmission> attached_;
     std::optional<TransferId> id_;
     wire::Bytes bytes_;
 public:
     explicit CutoverReceipt(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
-                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy):
-        channel_(channel),profile_(selected),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
+                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile transportProfile=transport::Profile::Legacy):
+        channel_(channel),transport_(transportProfile),profile_(selected),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
         if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("cutover receipt profile");
     }
     bool part(const PartHeader& h,std::span<const uint8_t> receipt,const Roster& roster){
-        if(!h.id.valid()||!sameChannel(channel_,h.id)||h.index>=h.count)return false;
+        if(h.profile!=transport_||!h.id.valid()||!sameChannel(channel_,h.id)||h.index>=h.count)return false;
         if(h.index)return receipt.empty()&&id_&&*id_==h.id;
-        if(receipt.size()<wire::HeaderBytes||receipt.size()>CutoverReceiptMax)return false;
+        if(receipt.size()<wire::HeaderBytes||receipt.size()>transport::cutover(transport_))return false;
         try{
-            auto p=wire::decode(receipt,profile_);
+            auto p=wire::decode(receipt,profile_,transport_);
             if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
                p->geometry.transaction!=h.id.transaction||p->seed.epoch!=h.id.domainEpoch||
                !(attached_?attached_->descriptor(*p,roster,h.id.player):matchesRoster(p->seed,roster,h.id.player))||
@@ -38,6 +39,7 @@ public:
     std::span<const uint8_t> forTransfer(const TransferId& id)const noexcept{
         return id_&&*id_==id?std::span<const uint8_t>(bytes_):std::span<const uint8_t>{};
     }
+    size_t bufferCapacity()const noexcept{return bytes_.capacity();}
     void discard()noexcept{id_.reset();bytes_.clear();}
 };
 // The local field CAS and exact displayed witness are necessary but NOT

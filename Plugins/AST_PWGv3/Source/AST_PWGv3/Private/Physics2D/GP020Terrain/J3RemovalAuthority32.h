@@ -29,6 +29,12 @@ class RemovalAuthority final {
     std::optional<Participant> joining_;
     static constexpr uint64_t MaxAge=30,Cooldown=15;
     static constexpr size_t MaxCells=512;
+    static uint16_t cellCm(const f::Config& c,wire::transport::Profile profile)noexcept{
+        if(!c.valid()||c.cellCmDenominator!=1)return 0;
+        if(c.side==128&&c.cellCmNumerator==10)return 10;
+        if(profile==wire::transport::Profile::Scaled&&c.side==256&&c.cellCmNumerator==5)return 5;
+        return 0;
+    }
     void refresh(){
         auto active=runtime_.bundle();
         for(auto& slot:entries_)if(slot&&slot->reply.status==RemovalStatus::Pending){
@@ -93,11 +99,19 @@ public:
         runtime_(runtime),roster_(std::move(roster)),bottom_(bottom),thickness_(thickness),half_(half){
         // Sole writer for the J3 epoch. No takeover after other edits.
         auto active=runtime_.bundle();
-        if(!active||active->bound->id.content.request.id||active->bound->id.content.nextTx!=1||
-           !thickness_||uint32_t(bottom_)+thickness_>128||!half_||half_>128||
-           size_t(half_)*2*thickness_>MaxCells||roster_[0].player==roster_[1].player||
-           roster_[0].capsule==roster_[1].capsule)closed_=true;
+        const auto* cfg=active&&active->bound&&active->bound->finalRoot?&active->bound->finalRoot->config():nullptr;
+        const auto cm=cfg?cellCm(*cfg,runtime_.transportProfile()):0;
+        if(!cm||!active||
+           !thickness_||uint32_t(bottom_)+thickness_>cfg->side||!half_||half_>cfg->side||
+           size_t(half_)*2*thickness_>MaxCells*size_t(10/cm)*size_t(10/cm)||roster_[0].player==roster_[1].player||
+           roster_[0].capsule==roster_[1].capsule){closed_=true;return;}
+        const auto& id=active->bound->id.content;
+        if(id.nextTx==1&&!id.request.id)return;
+        auto recovered=runtime_.claimRecoveredRemovalHighWater();
+        if(!recovered||*recovered!=id.request.id){closed_=true;return;}
+        high_=*recovered;
     }
+    std::optional<uint64_t> requestHighWater()const noexcept{return closed_?std::nullopt:std::optional<uint64_t>(high_);}
     RemovalAuthority(const RemovalAuthority&)=delete;RemovalAuthority& operator=(const RemovalAuthority&)=delete;
     // Retire one exact pre-admitted member after the native boundary. Keep
     // the surviving member's nonce ledger and request high-water unchanged.
@@ -131,7 +145,7 @@ private:
         });
         if(member==roster_.end()||!intent.nonce||(retired_&&size_t(member-roster_.begin())==*retired_))return {RemovalStatus::Denied};
         auto active=runtime_.bundle();const auto* w=runtime_.authorityWorld();
-        if(!active||!w)return {RemovalStatus::Closed};
+        if(!active||!w)return {runtime_.busy()?RemovalStatus::Busy:RemovalStatus::Closed};
         if(joining_){if(nativeOwnerClaimed_||w->valid(joining_->capsule))return {RemovalStatus::Busy};joining_.reset();}
         const auto& id=active->bound->id.content;
         if(intent.world!=id.request.world||intent.fieldEpoch!=id.request.fieldEpoch||
@@ -160,10 +174,10 @@ private:
                !w->bindingValid(g.support)||!finite(pose.p)||!finite(pose.v))return {RemovalStatus::Denied};
             auto root=active->bound->finalRoot;
             const auto& cfg=root->config();
-            if(cfg.side!=128||cfg.cellCmNumerator!=10||cfg.cellCmDenominator!=1||
-               id.origin.chunk.x!=0||id.origin.chunk.z!=0||
-               std::abs(pose.p.x)+member->radius+1>=double(half_)*10||
-               std::abs(pose.v.x)>3||std::abs(pose.p.z-member->half-double(bottom_+thickness_)*10)>2)
+            const auto cm=cellCm(cfg,runtime_.transportProfile());
+            if(!cm||id.origin.chunk.x!=0||id.origin.chunk.z!=0||
+               std::abs(pose.p.x)+member->radius+1>=double(half_)*cm||
+               std::abs(pose.v.x)>3||std::abs(pose.p.z-member->half-double(bottom_+thickness_)*cm)>2)
                 return {RemovalStatus::Denied};
             j::Request req;req.key=id.request;req.key.id=high_+1;
             req.authorityPlayer=authenticated.player;req.intentTick=now;req.baseTransaction=root->transaction();
@@ -173,7 +187,7 @@ private:
                 f::Key key{x,0};auto it=root->chunks().find(key);
                 if(it==root->chunks().end()||!root->derivedReady(key))return {RemovalStatus::Denied};
                 const auto& ch=it->second;
-                const uint16_t begin=x<0?uint16_t(128-half_):0,end=x<0?128:half_;
+                const uint16_t begin=x<0?uint16_t(cfg.side-half_):0,end=x<0?cfg.side:half_;
                 for(uint16_t z=bottom_;z<bottom_+thickness_;++z)for(uint16_t i=begin;i<end;++i){
                     auto material=ch->at(i,z);auto* m=root->registry().find(material);
                     if(!m||!m->solid)return {RemovalStatus::Denied};

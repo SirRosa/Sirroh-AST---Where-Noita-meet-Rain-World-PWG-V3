@@ -6,11 +6,13 @@ namespace d32::terrain::j3 {
 inline constexpr uint16_t FieldWindow=4; // pilot; <=64 KiB outstanding payload
 enum class AckProgress{Ignored,Invalid,Progress,Complete};
 class TransferWindow final {
+    const transport::Profile profile_;
     uint64_t serial_=0;
     uint16_t count_=0,sent_=0,acked_=0;
 public:
+    explicit TransferWindow(transport::Profile profile=transport::Profile::Legacy):profile_(profile){}
     bool begin(uint64_t serial,uint16_t count)noexcept{
-        if(count_||!serial||serial<=serial_||!count||count>PartsMax)return false;
+        if(count_||!serial||serial<=serial_||!count||count>transport::parts(profile_))return false;
         serial_=serial;count_=count;sent_=acked_=0;return true;
     }
     std::optional<uint16_t> peek()const noexcept{
@@ -55,6 +57,12 @@ public:
     bool request(Clock::time_point now=Clock::now())noexcept{
         if(closed_||waiting_||!current_||current_==installed_||attempts_>=2)return false;
         retired_=current_;++attempts_;waiting_=true;deadline_=now+std::chrono::seconds(10);return true;
+    }
+    // Actual accepted fragments of the specifically requested next serial
+    // may keep its idle wait alive. ProgressWindow owns the hard tx cap.
+    bool replacementProgress(uint64_t serial,Clock::time_point now=Clock::now())noexcept{
+        if(!waiting_||now>=deadline_||classify(serial)!=Admit::New)return false;
+        deadline_=now+std::chrono::seconds(transport::IdleSeconds);return true;
     }
     bool expired(Clock::time_point now=Clock::now())const noexcept{return waiting_&&now>=deadline_;}
     bool waiting()const noexcept{return waiting_;}

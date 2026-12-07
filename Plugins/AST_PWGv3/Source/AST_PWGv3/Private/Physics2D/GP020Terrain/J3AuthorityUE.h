@@ -4,6 +4,7 @@
 #include "J3TransferWindow32.h"
 #include "J3CutoverReceipt32.h"
 #include "J3FixedProfile32.h"
+#include "F6MetricsUE.h"
 #include "J3AttachedAgreement32.h"
 #include "J3RepairPacking32.h"
 #include "WorldField/J3FieldWireA.h"
@@ -43,6 +44,8 @@ class FAuthorityPeer final {
     using Clock=std::chrono::steady_clock;
     const FPWGv3J3Admission Admission;
     const d32::wire::Profile Profile;
+    const pwg::field::a2::ActiveSet Active=pwg::field::a2::ActiveSet::legacy();
+    pwg::j3transport::Profile TransportProfile()const{return Active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled;}
     const std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
     TWeakObjectPtr<APWGv3SandboxController> Owner;
     const std::optional<FNativeObjects> NativeOwner;
@@ -65,7 +68,8 @@ class FAuthorityPeer final {
     uint64 LastInitialSendFrame=MAX_uint64;
     bool bReady=false,bAdmissionSent=false,bSnapshot=true,bClosed=false;
     uint8 Retries=0;
-    Clock::time_point Deadline{},TransferStart{};
+    Clock::time_point Deadline{},TransferStart{},ScaledTransactionStart{};
+    uint64_t ScaledTransaction=0;
     const FPWGv3J3Member& Member()const{return Admission.Recipient==Admission.First.Player?Admission.First:Admission.Second;}
     bool Owns(APWGv3SandboxController& PC)const{
         const auto* PS=PC.GetPlayerState<APWGv3SandboxPlayerState>();
@@ -170,8 +174,8 @@ public:
            !Transfer->attachedSnapshot()->matchesOffer(Transfer->id(),*Projection))return {};
         return FPreparedAttachedDormant{*HP,*RP,*H,*R,std::move(*Transfer)};
     }
-    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={}):
-        Admission(std::move(A)),Profile(Selected),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)){
+    FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy()):
+        Admission(std::move(A)),Profile(Selected),Active(std::move(ActiveSet)),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
         if(!Admission.Valid()||!Owns(PC)||
            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
     }
@@ -205,6 +209,7 @@ public:
         using Ack=d32::terrain::j3::AckProgress;
         const auto result=Window.ack(uint64_t(S),I);
         if(result==Ack::Invalid)return false;
+        if(!Active.isLegacy()&&result==Ack::Progress)Deadline=Clock::now()+std::chrono::seconds(10);
         if(result==Ack::Complete){
             const auto now=Clock::now();
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ACK_ALL serial=%lld tx=%lld transfer_ms=%.3f"),Serial,SentTx,std::chrono::duration<double,std::milli>(now-TransferStart).count());
@@ -270,6 +275,12 @@ public:
         if(!bReady)return now<Deadline;
         if(!CanPublish)return now<Deadline;
         if(Installed(id.nextTx))return true;
+        if(!Active.isLegacy()){
+            if(!ScaledTransaction||id.nextTx>ScaledTransaction){
+                ScaledTransaction=id.nextTx;ScaledTransactionStart=now;
+            }
+            if(id.nextTx!=ScaledTransaction||now-ScaledTransactionStart>=std::chrono::seconds(pwg::j3pace::ProgressWindow::HardSeconds))return false;
+        }
         if(SentTx){
             if(uint64_t(SentTx)!=id.nextTx||now>=Deadline)return false;
             if(Window.complete())return true;
@@ -278,20 +289,20 @@ public:
             const auto kind=!bSnapshot&&AckedTx>0&&uint64_t(AckedTx)==id.baseTx?Kind::Delta:Kind::Snapshot;
             // Pure bounded encode once per field commit; no UObject access.
             // Measured game-thread encode cost remains a runtime pilot item.
-            const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind);
+            const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind,Active);
             auto receipt=CaptureCurrent(uint64_t(Admission.Recipient));
             if(!receipt||receipt->geometry.transaction!=id.nextTx||receipt->geometry.digest!=id.digest||
                receipt->geometry.world!=id.request.world||receipt->seed.epoch!=id.request.domainEpoch||
                receipt->seed.ownPlayer!=uint64_t(Admission.Recipient))return false;
-            auto topology=d32::wire::encode(*receipt,Profile);
+            auto topology=d32::wire::encode(*receipt,Profile,TransportProfile());
             static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
-            if(!topology||topology->size()>d32::terrain::j3::CutoverReceiptMax)return false;
+            if(!topology||topology->size()>pwg::j3transport::cutover(TransportProfile()))return false;
             Cutover=std::move(*topology);
             if(bResetProof){
                 if(Profile!=d32::wire::Profile::Attached||kind!=Kind::Snapshot||id.nextTx!=1||Serial!=0)return false;
                 CutoverDigest=d32::terrain::j3::payloadHash(Cutover);bResetSnapshotSent=true;
             }
-            if(!bytes||bytes->empty()||bytes->size()>d32::terrain::j3::FieldMax)return false;
+            if(!bytes||bytes->empty()||bytes->size()>pwg::j3transport::field(TransportProfile()))return false;
             FString ContentDigest;for(auto Byte:id.digest)ContentDigest+=FString::Printf(TEXT("%02x"),uint32(Byte));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CONTENT tx=%llu digest=%s"),(unsigned long long)id.nextTx,*ContentDigest);
             const auto rawSize=bytes->size();
@@ -301,23 +312,27 @@ public:
                 pwg::j3pace::scope(true,bool(PreparedOffer),bResetProof,Serial+1,int64(id.nextTx));
             const bool initialPacked=kind==Kind::Snapshot&&id.nextTx==1&&(attached||ordinaryLegacyInitial);
             auto packed=d32::terrain::j3::packRepairField(*bytes,
-                d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached,ordinaryLegacyInitial));
+                d32::terrain::j3::fieldPackingAllowed(kind==Kind::Snapshot,id.nextTx,attached,ordinaryLegacyInitial,TransportProfile()),TransportProfile());
             if(!packed)return false;
             Payload=std::move(*packed);Digest=d32::terrain::j3::payloadHash(Payload);
             if(repair)UE_LOG(LogTemp,Display,TEXT("J3_REPAIR_PACK tx=%lld raw=%d wire=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()));
-            if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::hasFieldMagic(Payload,d32::terrain::j3::RepairMagic)));
+            if(!Active.isLegacy())UE_LOG(LogTemp,Display,TEXT("GP031_SCALED_FIELD_PACK tx=%lld kind=%d raw=%d wire=%d version=%d"),
+                int64(id.nextTx),int32(kind),int32(rawSize),int32(Payload.size()),d32::terrain::j3::packedRepairField(Payload)?int32(Payload[3]):0);
+            if(initialPacked)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_FIELD_PACK tx=%lld raw=%d packed=%d envelope=%d"),int64(id.nextTx),int32(rawSize),int32(Payload.size()),int32(d32::terrain::j3::packedRepairField(Payload)));
             SentTx=int64(id.nextTx);++Serial;
-            bPacedInitial=initialPacked&&pwg::j3pace::scope(attached||ordinaryLegacyInitial,bool(PreparedOffer),bResetProof,Serial,SentTx);
+            bPacedInitial=!Active.isLegacy()||(initialPacked&&pwg::j3pace::scope(attached||ordinaryLegacyInitial,bool(PreparedOffer),bResetProof,Serial,SentTx));
             Count=uint16((Payload.size()+FPWGv3J3Part::MaxPart-1)/FPWGv3J3Part::MaxPart);
             if(!Window.begin(uint64_t(Serial),Count))return false;
-            TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(bPacedInitial?30:10);
+            TransferStart=Clock::now();Deadline=TransferStart+std::chrono::seconds(Active.isLegacy()?(bPacedInitial?30:10):10);
+            if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=host tx=%lld serial=%lld phase=encode raw=%llu payload_capacity=%llu cutover_capacity=%llu"),
+                SentTx,Serial,(unsigned long long)rawSize,(unsigned long long)Payload.capacity(),(unsigned long long)Cutover.capacity());
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ENCODE serial=%lld elapsed_ms=%.3f window=%d"),Serial,std::chrono::duration<double,std::milli>(TransferStart-EncodeStart).count(),int32(d32::terrain::j3::FieldWindow));
             UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_SENT serial=%lld tx=%lld frame=%llu bytes=%d"),Serial,SentTx,(unsigned long long)receipt->seed.frame,int32(Cutover.size()));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_TRANSFER player=%d tx=%lld serial=%lld parts=%d bytes=%d snapshot=%d"),
                 Admission.Recipient,SentTx,Serial,int32(Count),int32(Payload.size()),int32(kind==Kind::Snapshot));
         }
         auto MakePart=[&](uint16 Index){
-            FPWGv3J3Part P;
+            FPWGv3J3Part P;P.FieldProtocol=uint8(TransportProfile());
             P.World=Admission.World;P.Epoch=Admission.Epoch;P.Recipient=Admission.Recipient;P.Generation=Member().Generation;
             P.Serial=Serial;P.Transaction=SentTx;P.Total=int32(Payload.size());P.Index=Index;P.Count=Count;
             P.Digest.Append(Digest.data(),int32(Digest.size()));
@@ -338,8 +353,10 @@ public:
                 if(!P.NetSerialize(Writer,nullptr,Ok)||!Ok||Writer.IsError()||
                    InitialWire.Num()!=LogicalHeader+P.Payload.Num()+P.Cutover.Num())return false;
                 InitialOffset=0;
+                if(PWGv3F6UE::Enabled()&&*Index==0)UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=host tx=%lld serial=%lld phase=fragment fragment_capacity=%llu"),
+                    SentTx,Serial,(unsigned long long)InitialWire.GetAllocatedSize());
             }
-            FPWGv3J3Part F;
+            FPWGv3J3Part F;F.FieldProtocol=uint8(TransportProfile());
             F.World=Admission.World;F.Epoch=Admission.Epoch;F.Recipient=Admission.Recipient;F.Generation=Member().Generation;
             F.Serial=Serial;F.Transaction=SentTx;F.Total=int32(Payload.size());F.Index=*Index;F.Count=Count;
             F.Digest.Append(Digest.data(),int32(Digest.size()));
@@ -357,7 +374,7 @@ public:
             if(!F.NetSerialize(HeaderMeasure,nullptr,HeaderOk)||!HeaderOk||HeaderMeasure.IsError())return false;
             const int64 HeaderBits=HeaderMeasure.GetNumBits()-int64(ProbeN)*8;
             const int32 N=chooseSlice(F.FragmentTotal,InitialOffset,Conn->IsNetReady(),Queued,Buffered,
-                Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,HeaderBits);
+                Conn->GetMaxSingleBunchSizeBits(),Conn->MaxPacket,Conn->PacketOverhead,HeaderBits,TransportProfile());
             if(!N){
                 if(GFrameCounter%60==0)UE_LOG(LogTemp,Display,TEXT("J3_INITIAL_PACE_DEFER serial=%lld part=%d offset=%d queued=%lld buffered=%lld bits=0 ready=%d"),
                     Serial,int32(*Index),InitialOffset,(long long)Queued,(long long)Buffered,int32(Conn->IsNetReady()));
@@ -383,6 +400,7 @@ public:
                 (long long)Bits,(long long)Queued,(long long)Buffered,
                 (long long)(((Bits+RpcMarginBits+Buffered+7)/8+Conn->PacketOverhead)*8),(long long)MoverReserveBits);
             PC->ClientJ3Part(F);
+            if(!Active.isLegacy())Deadline=Clock::now()+std::chrono::seconds(10);
             if(Last){InitialWire.Reset();InitialOffset=0;}
             return true;
         }

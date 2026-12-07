@@ -79,6 +79,8 @@ USTRUCT()
 struct FPWGv3J3Part
 {
     GENERATED_BODY()
+    UPROPERTY() uint8 FieldProtocol=1;
+    pwg::j3transport::Profile TransportProfile()const{return static_cast<pwg::j3transport::Profile>(FieldProtocol);}
     UPROPERTY() int32 World=0;
     UPROPERTY() int32 Epoch=0;
     UPROPERTY() int32 Recipient=0;
@@ -96,21 +98,21 @@ struct FPWGv3J3Part
     static constexpr int32 MaxPart=16*1024,MaxMessage=1024*1024,MaxParts=64,MaxCutover=8192;
     // Incompatible header extension: reject old builds before allocation.
     static constexpr uint32 PartMagic=0x33574350u;
-    static constexpr uint8 PartVersion=3, InitialFragmentVersion=6;
+    static constexpr uint8 PartVersion=3, InitialFragmentVersion=6, ScaledPartVersion=7, ScaledFragmentVersion=8;
     // v6 compacts repeated bounded identity/length fields of initial TX1 only. No new field/NP schema.
     UPROPERTY() int32 FragmentTotal=0;
     UPROPERTY() int32 FragmentOffset=0;
     bool IsInitialFragment()const{return FragmentTotal!=0;}
-    bool CutoverValid(int32 N)const{return Index==0?(N>=180&&N<=MaxCutover):N==0;}
+    bool CutoverValid(int32 N)const{return Index==0?(N>=180&&N<=int32(pwg::j3transport::cutover(TransportProfile()))):N==0;}
     bool HeaderValid(int32 N)const{
-        return World>0&&Epoch>0&&Recipient>0&&Generation>0&&Serial>0&&Transaction>0&&
-            Total>0&&Total<=MaxMessage&&Count>0&&Count<=MaxParts&&Index<Count&&
+        return pwg::j3transport::valid(TransportProfile())&&World>0&&Epoch>0&&Recipient>0&&Generation>0&&Serial>0&&Transaction>0&&
+            Total>0&&Total<=int32(pwg::j3transport::field(TransportProfile()))&&Count>0&&Count<=pwg::j3transport::parts(TransportProfile())&&Index<Count&&
             Count==(Total+MaxPart-1)/MaxPart&&N==FMath::Min(MaxPart,Total-int32(Index)*MaxPart);
     }
     bool FragmentValid(int32 N)const{
         using namespace pwg::j3pace;
-        if(Serial!=1||Transaction!=1||Total<=0||Total>MaxMessage||Index>=Count||
-           !shape(FragmentTotal,FragmentOffset,N))return false;
+        if((FieldProtocol==1?(Serial!=1||Transaction!=1):(Serial<=0||Transaction<=0))||Total<=0||Total>int32(pwg::j3transport::field(TransportProfile()))||Index>=Count||
+           !shape(FragmentTotal,FragmentOffset,N,TransportProfile()))return false;
         const int32 Logical=FMath::Min(MaxPart,Total-int32(Index)*MaxPart);
         if(Logical<=0||!HeaderValid(Logical))return false;
         const int32 K=FragmentTotal-LogicalHeader-Logical;
@@ -118,7 +120,7 @@ struct FPWGv3J3Part
     }
     pwg::j3pace::Key FragmentKey()const{
         pwg::j3pace::Key K;K.world=World;K.epoch=Epoch;K.recipient=Recipient;K.generation=Generation;
-        K.serial=Serial;K.tx=Transaction;K.total=Total;K.index=Index;K.count=Count;
+        K.profile=TransportProfile();K.serial=Serial;K.tx=Transaction;K.total=Total;K.index=Index;K.count=Count;
         if(Digest.Num()==32)std::copy_n(Digest.GetData(),32,K.digest.begin());return K;
     }
     bool NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
@@ -126,10 +128,11 @@ struct FPWGv3J3Part
         if(Ar.IsSaving()&&(Digest.Num()!=32||(IsInitialFragment()?
             (!FragmentValid(Payload.Num())||!Cutover.IsEmpty()):
             (FragmentOffset!=0||!HeaderValid(Payload.Num())||!CutoverValid(Cutover.Num())))))return false;
-        uint32 Magic=Ar.IsSaving()?PartMagic:0;uint8 Version=Ar.IsSaving()?(IsInitialFragment()?InitialFragmentVersion:PartVersion):0;
+        uint32 Magic=Ar.IsSaving()?PartMagic:0;uint8 Version=Ar.IsSaving()?(FieldProtocol==2?(IsInitialFragment()?ScaledFragmentVersion:ScaledPartVersion):(IsInitialFragment()?InitialFragmentVersion:PartVersion)):0;
         Ar<<Magic<<Version;
-        if(Ar.IsError()||Magic!=PartMagic||(Version!=PartVersion&&Version!=InitialFragmentVersion)){Ar.SetError();return false;}
-        if(Version==InitialFragmentVersion){
+        if(Ar.IsError()||Magic!=PartMagic||(Version!=PartVersion&&Version!=InitialFragmentVersion&&Version!=ScaledPartVersion&&Version!=ScaledFragmentVersion)){Ar.SetError();return false;}
+        if(Ar.IsLoading())FieldProtocol=(Version==ScaledPartVersion||Version==ScaledFragmentVersion)?2:1;
+        if(Version==InitialFragmentVersion||Version==ScaledFragmentVersion){
             // Serial and transaction are exactly 1 by the initial-only
             // profile, Count is derived from Total. Retain every identity
             // and the full digest on each fragment; bound before allocation.
@@ -139,14 +142,15 @@ struct FPWGv3J3Part
                 L=Save?uint32(FragmentTotal):0,O=Save?uint32(FragmentOffset):0;
             Ar.SerializeIntPacked(W);Ar.SerializeIntPacked(E);Ar.SerializeIntPacked(R);Ar.SerializeIntPacked(G);
             Ar.SerializeIntPacked(T);Ar.SerializeIntPacked(I);Ar.SerializeIntPacked(L);Ar.SerializeIntPacked(O);
+            if(FieldProtocol==2){Ar<<Serial<<Transaction;}
             uint16 N=Save?uint16(Payload.Num()):0;Ar<<N;
             if(Ar.IsError()||!W||W>MAX_int32||!E||E>MAX_int32||!R||R>MAX_int32||
-               !G||G>MAX_int32||!T||T>MaxMessage||I>=MaxParts||
-               L>pwg::j3pace::MaxLogical||O>=L){Ar.SetError();return false;}
+               !G||G>MAX_int32||!T||T>pwg::j3transport::field(TransportProfile())||I>=pwg::j3transport::parts(TransportProfile())||
+               L>uint32(pwg::j3transport::logical(TransportProfile()))||O>=L){Ar.SetError();return false;}
             if(!Save){
                 World=int32(W);Epoch=int32(E);Recipient=int32(R);Generation=int32(G);
                 Total=int32(T);Index=uint16(I);Count=uint16((Total+MaxPart-1)/MaxPart);
-                FragmentTotal=int32(L);FragmentOffset=int32(O);Serial=1;Transaction=1;
+                FragmentTotal=int32(L);FragmentOffset=int32(O);if(FieldProtocol==1){Serial=1;Transaction=1;}
             }
             if(!FragmentValid(N)){Ar.SetError();return false;}
             if(!Save){Digest.SetNumUninitialized(32);Payload.SetNumUninitialized(N);Cutover.Reset();}
