@@ -389,9 +389,15 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
         if(Hash==FIoHash::Zero)return false;
         HashText(Asset->GetPathName());HashText(LexToString(Hash));return true;
     };
-    if(!HashAsset(M)||!M->GetSkeleton()||!HashAsset(M->GetSkeleton())||M->SlotAnimTracks.Num()!=1)return false;
+    if(!HashAsset(M)||!M->GetSkeleton()||!HashAsset(M->GetSkeleton())||M->SlotAnimTracks.Num()!=1){
+        if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_DEF_REFUSE type=%u stage=hash_or_tracks tracks=%d"),unsigned(C.ParkourType),M->SlotAnimTracks.Num());
+        return false;
+    }
     for(const auto& Segment:M->SlotAnimTracks[0].AnimTrack.AnimSegments)
-        if(!HashAsset(Segment.GetAnimReference()))return false;
+        if(!HashAsset(Segment.GetAnimReference())){
+            if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_DEF_REFUSE type=%u stage=segment_hash"),unsigned(C.ParkourType));
+            return false;
+        }
     // Warp target origin is the exact ledge, facing inward (original AST
     // MakeFromX(-Normal)). The engine's attach-root offset refers to feet.
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
@@ -402,6 +408,8 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,float(P.WindowEnd),float(P.Length));
     const FTransform End=Actor.GetRelativeTransform(Mesh)*(Tail*Mesh);
     const FVector Offset=End.GetLocation();
+    if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_AUTHORED type=%u side=%d window=%s tail=%s end=%s up=%s lateral=%.6f"),
+        unsigned(C.ParkourType),Side,*Actor.ToString(),*Tail.ToString(),*End.ToString(),*End.GetRotation().GetUpVector().ToString(),Offset.Y);
     if(!TransformValid(End)||FMath::Abs(Offset.Y)>.5||
        !End.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
        FMath::Abs(Offset.X)>300||FMath::Abs(Offset.Z)>300)return false;
@@ -420,6 +428,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     uint64 Revision=14695981039346656037ULL;
     for(auto N:{uint64(1),AssetRevision,D.id,uint64(Q(Radius)),uint64(Q(Half)),uint64(Q(Mass)),
                uint64(Q(Offset.X)),uint64(Q(Offset.Z))})pwg::field::hashWord(Revision,N);
+    if(HangUp)for(auto N:{uint64(2),uint64(Q(Actor.GetLocation().X)),uint64(Q(Actor.GetLocation().Z))})pwg::field::hashWord(Revision,N);
     D.revision=Revision;D.profile=Revision;D.length=P.Length;D.velocitySpace=RootVelocitySpace::World;
     D.modes=HangUp?std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Supported,DriveMode::Supported,DriveMode::Supported}:
         std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
@@ -846,7 +855,7 @@ bool FGP040HangChooserTest::RunTest(const FString&){
             if(!TestTrue(TEXT("original attached warp profile supported"),CaptureWarpProfile(M,Mesh,nullptr,Profile)))return false;
             for(int Side:{-1,1}){
                 FNativeAstCatchDefinition Def,Again;
-                if(!TestTrue(TEXT("actual attached terminal definition"),BuildNativeAstHangUpDefinition(C,Profile,Side,30,86,80,Def)))return false;
+                if(!TestTrue(TEXT("actual attached terminal definition"),BuildNativeAstHangUpDefinition(C,Profile,Side,30,86,80,Def)))continue;
                 TestTrue(TEXT("stable immutable attached definition"),BuildNativeAstHangUpDefinition(C,Profile,Side,30,86,80,Again)&&
                     Def.Definition.revision==Again.Definition.revision&&Def.Definition.assetRevision==Again.Definition.assetRevision);
                 TestTrue(TEXT("no hang grip during terminal action"),Def.Grips==std::array<uint8_t,PhaseCount>{0,0,0,0}&&
