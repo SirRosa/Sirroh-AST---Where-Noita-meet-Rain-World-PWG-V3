@@ -1,0 +1,337 @@
+{
+  "status": "CP28_INSTALLED_MP_ACCEPTANCE_PASS_SCOPED",
+  "reason": null,
+  "run": "20261207-A2-FINAL-MP128-R01",
+  "commit": "e030fdfb73c25cc90f2f2b8a06ae17f3d0ee1db4",
+  "build": {
+    "exit": 0,
+    "commit": "e030fdfb73c25cc90f2f2b8a06ae17f3d0ee1db4",
+    "dlls": {
+      "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "d46c91e8bae6b1bcb2715a3e6d0dfcc1f04c544f1dc851276f7a3f9132983bb2"
+    },
+    "sourceIdentityKind": "qualified CP28 installed source and DLL",
+    "integratedBuildLog": "D:\\PWGT\\A2CP28\\build.stdout.log",
+    "candidateManifestSHA256": "892bfd85b4ef723ee5c8c5fd696446891b82483fdffc5187fb8b01c7e356159f",
+    "scaledSide": 128,
+    "dllSHA256": "d46c91e8bae6b1bcb2715a3e6d0dfcc1f04c544f1dc851276f7a3f9132983bb2",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000"
+  },
+  "roles": {
+    "host": {
+      "pid": 8772,
+      "exit": 0,
+      "logSHA256": "8e2e6f063424797b67b2f0647be8fb5c1bfa259094793120a2566ab0a7e85210",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 40628,
+      "exit": 0,
+      "logSHA256": "3127f324b044598e63e3ba9c41b653ce70804c0da59d8b65f0ecae4d06ef0809",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "visual": "actual bilateral TX1 viewport receipts; no aesthetic assessment",
+  "scaledSide": 128,
+  "np6Evidence": "raw native traces and exact admitted source/receipt; independent analysis required",
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "verdict": {
+    "profile": {
+      "host": {
+        "load": "[2026.12.07-07.09.20:112][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+        "world": "[2026.12.07-07.09.21:479][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-08.09.21",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_Authority",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      },
+      "client": {
+        "load": "[2026.12.07-07.10.56:895][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+        "world": "[2026.12.07-07.10.57:535][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-08.10.57",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_AutonomousProxy",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      }
+    },
+    "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3902.222",
+    "domain": {
+      "tx": 1,
+      "serial": "1",
+      "digest": "67ea1f26fc889e18c6a616e828731d694cb7340faeff75b3d6a1bca31cd704e0",
+      "alignedFrame": "1498",
+      "receiptFrame": "10",
+      "elapsed": 29.110000000044238,
+      "observedProgress": {
+        "0": [
+          6867,
+          6867
+        ]
+      },
+      "parts": 1,
+      "packing": {
+        "version": 2,
+        "raw": 526356,
+        "wire": 2579,
+        "host": "GP031_SCALED_FIELD_PACK tx=1 kind=1 raw=526356 wire=2579 version=2",
+        "client": "GP031_SCALED_FIELD_UNPACK tx=1 snapshot=1 raw=526356 wire=2579 version=2"
+      }
+    },
+    "asyncTX1": {
+      "host": {
+        "receipt": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "1",
+          "geometry": "1",
+          "job": "1",
+          "activation": "1",
+          "submitted": "7659",
+          "requested": "7684",
+          "captured": "7684",
+          "serial": "2",
+          "removed": "0",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-FINAL-MP128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-58AE84AB46700872C56F87A921E7A6CF-1-2.ppm"
+        },
+        "async": {
+          "serial": "2",
+          "eligible": "1",
+          "elapsed_ms": "34.993",
+          "map_ms": "1.815",
+          "archive_ms": "1.249",
+          "format": "2",
+          "frame": "7684"
+        },
+        "sha256": "70a51c0cd9a28a729f6cc10cdb10069a21b5265f66d98f009e69d223dee6c412",
+        "bytes": 1425615,
+        "archive": "D:\\PWGT\\A2CP28\\FinalMP128\\host-TX1.ppm"
+      },
+      "client": {
+        "receipt": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "1",
+          "geometry": "1",
+          "job": "1",
+          "activation": "1",
+          "submitted": "1695",
+          "requested": "1720",
+          "captured": "1720",
+          "serial": "2",
+          "removed": "0",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-FINAL-MP128-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-37DFC9FD47A879B90288B08D29F64C04-1-2.ppm"
+        },
+        "async": {
+          "serial": "2",
+          "eligible": "1",
+          "elapsed_ms": "55.865",
+          "map_ms": "2.056",
+          "archive_ms": "2.142",
+          "format": "2",
+          "frame": "1720"
+        },
+        "sha256": "c72011d147e75201eb7af60c43c38ea4015cea57c51f827e51dc17bad1917935",
+        "bytes": 1425615,
+        "archive": "D:\\PWGT\\A2CP28\\FinalMP128\\client-TX1.ppm"
+      }
+    },
+    "clientAuthority": {
+      "player_id": 257,
+      "role": 3,
+      "x": 276.6214904785156,
+      "y": 0,
+      "z": 115.99317932128906,
+      "vx": 0,
+      "vz": 0,
+      "observed_rep_sequence": 2491,
+      "local_world_s": 122.07494752382627,
+      "server_clock_s": 122.07494752382627,
+      "playerstate_ping_ms": 28.464284896850586,
+      "mover_cached_sync": {
+        "x": 276.6214904785156,
+        "y": 0,
+        "z": 115.99317932128906,
+        "seed_epoch": 1,
+        "seed_world_frame": 2492,
+        "seed_own_id": 2,
+        "seed_body_count": 0
+      },
+      "mover_last_tick_frame": 7324,
+      "updated_x": 276.6214904785156,
+      "updated_y": 0,
+      "updated_z": 115.99317932128906,
+      "visual_x": 276.6214904785156,
+      "visual_y": 0,
+      "visual_z": 27.993179321289062,
+      "np_view_frame": 7324,
+      "np_view_time_ms": 117168,
+      "np_pending_sync": {
+        "x": 276.6214904785156,
+        "y": 0,
+        "z": 115.99317932128906,
+        "seed_epoch": 1,
+        "seed_world_frame": 2492,
+        "seed_own_id": 2,
+        "seed_body_count": 0
+      },
+      "np_presentation_sync": {
+        "x": 276.6214904785156,
+        "y": 0,
+        "z": 115.99317932128906,
+        "seed_epoch": 1,
+        "seed_world_frame": 2492,
+        "seed_own_id": 2,
+        "seed_body_count": 0
+      }
+    }
+  },
+  "movement": {
+    "host": {
+      "start": {
+        "x": -85,
+        "y": 0,
+        "z": 115.9931869506836
+      },
+      "after": {
+        "x": -260.8915710449219,
+        "y": 0,
+        "z": 115.99317932128906
+      },
+      "land": {
+        "x": -260.8915710449219,
+        "y": 0,
+        "z": 115.99317932128906
+      },
+      "jumpHeight": 118.51322937011719,
+      "moveBackground": true,
+      "jumpBackground": true,
+      "landGrounded": true
+    },
+    "client": {
+      "start": {
+        "x": 115,
+        "y": 0,
+        "z": 115.99317932128906
+      },
+      "after": {
+        "x": 276.6214904785156,
+        "y": 0,
+        "z": 115.99317932128906
+      },
+      "land": {
+        "x": 276.6214904785156,
+        "y": 0,
+        "z": 115.99317932128906
+      },
+      "jumpHeight": 118.23994445800781,
+      "moveBackground": true,
+      "jumpBackground": true,
+      "landGrounded": true
+    }
+  },
+  "systemFaults": {
+    "host": {
+      "count": 40,
+      "examples": [
+        "[2026.12.07-07.10.59:194][562]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-07.10.59:194][562]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-07.10.59:194][562]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-07.10.59:194][562]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-07.10.59:194][562]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0"
+      ]
+    },
+    "client": {
+      "count": 3,
+      "examples": [
+        "[2026.12.07-07.10.59:149][148]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4722. ToFrame: 4730",
+        "[2026.12.07-07.10.59:298][153]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4732. ToFrame: 4734",
+        "[2026.12.07-07.10.59:318][154]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 4734. ToFrame: 4735"
+      ]
+    }
+  },
+  "artifactHashes": {
+    "budget.json": {
+      "bytes": 171,
+      "sha256": "07ea1a965f87bd8f127407f4831f904e8f9d2835e2454d0d902a2ea80f41a870"
+    },
+    "client-ready.json": {
+      "bytes": 25743,
+      "sha256": "bceeb3aeb909a8cee671d34f0805577b1042df627c46785c5ccdbef5b363ab7f"
+    },
+    "client-TX1.ppm": {
+      "bytes": 1425615,
+      "sha256": "c72011d147e75201eb7af60c43c38ea4015cea57c51f827e51dc17bad1917935"
+    },
+    "client-UE.log": {
+      "bytes": 946621,
+      "sha256": "3127f324b044598e63e3ba9c41b653ce70804c0da59d8b65f0ecae4d06ef0809"
+    },
+    "client-writer.json": {
+      "bytes": 13447,
+      "sha256": "47f4e828513d42a66140766fb4039e61f30fb17f77d171a1d8e4f6eff5e34599"
+    },
+    "client.utrace": {
+      "bytes": 2738911,
+      "sha256": "77d1a724aa83d891640ce26568e72ecb0577d0ad1e317b2efe7ab3ea88844edd"
+    },
+    "events.jsonl": {
+      "bytes": 17313,
+      "sha256": "5ddec01216a86a098e602afb11b353e6199ce511503c4dfaa235cce0d4b4ff16"
+    },
+    "host-ready.json": {
+      "bytes": 25848,
+      "sha256": "d048d0dbd4659c54932b601f41fa773290cab3b14ab032f1f2ccee3de6b3d881"
+    },
+    "host-TX1.ppm": {
+      "bytes": 1425615,
+      "sha256": "70a51c0cd9a28a729f6cc10cdb10069a21b5265f66d98f009e69d223dee6c412"
+    },
+    "host-UE.log": {
+      "bytes": 3099486,
+      "sha256": "8e2e6f063424797b67b2f0647be8fb5c1bfa259094793120a2566ab0a7e85210"
+    },
+    "host-writer.json": {
+      "bytes": 13497,
+      "sha256": "c46b0a3795b3543f932873742b5effd3a1ca158bd97c0e4d996ef02e164eb436"
+    },
+    "host.utrace": {
+      "bytes": 6151704,
+      "sha256": "3417ccddd96ff6a6a78c0e544eea5dbb995c4c84c61c61419d7c7c43e5368661"
+    },
+    "physical-inputs.json": {
+      "bytes": 27642,
+      "sha256": "843de2eace37becfa5a8580ad1254488dcdee70450be110133e898b1608c4780"
+    },
+    "runtime-result.json": {
+      "bytes": 572106,
+      "sha256": "53bd556047d817b430fc97493090dea80b16b17ab369cb218b4daa3870ed0a42"
+    }
+  },
+  "installedIdentity": {
+    "sourceFiles": 142,
+    "inputFiles": 185,
+    "allMatch": true,
+    "box2dLibSHA256": "993c647d886cdf667bc4ec11cad597780fe10f36aa4a975a3594e7c11e8a59f1",
+    "localSourceMapSHA256": "a6914cf4d3f3e5e4a9bf953c702fe1ffa6c88ae245a4a53331c5b4f8671fb402",
+    "candidateManifestSHA256": "892bfd85b4ef723ee5c8c5fd696446891b82483fdffc5187fb8b01c7e356159f",
+    "installedReceiptSHA256": "a7c47492a32117399c777f97dfdf749195b182f1bea647b277b662e4d6c0764f"
+  }
+}
