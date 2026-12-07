@@ -1,0 +1,66 @@
+[
+  {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020D32/Runtime32.inl",
+    "blob": "e95e2ea6429f4aff1568ffc214e0afe456eab722",
+    "replacements": [
+      [
+        "#include \"Physics2D/GP020Terrain/J2ViewportUE.h\"",
+        "#include \"Physics2D/GP020Terrain/J2ViewportUE.h\"\n#include \"WorldField/Visual/ShowcaseUE.h\""
+      ],
+      [
+        "        auto Chunks=bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):\n            F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active);",
+        "        const bool Showcase=PWGv3Visual::ShowcaseRequested();\n        if(Showcase&&(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(C,J1Active)))return false;\n        if(Showcase)C.generatorHash=0x4750333156533031ULL;\n        auto Chunks=Showcase?F::visual::showcase::chunks(C,*Registry,Epoch,J1Active,uint16_t(Bottom),uint16_t(Thickness),uint16_t(Half)):\n            (bAttached?d32::terrain::j3::authoredAttachedChunks(C,*Registry,Epoch,Spec):\n             F::a2::j1prep::fixture(C,*Registry,Epoch,uint16_t(Bottom),uint16_t(Thickness),7,42,J1Active));"
+      ],
+      [
+        "        const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);",
+        "        if(PWGv3Visual::ShowcaseRequested()){\n            if(!PWGv3Visual::ShowcaseScope()||!F::visual::showcase::admitted(Config,*Active)||\n               Admission.Bottom!=2||Admission.Thickness!=1||Admission.Half!=12)\n                throw std::invalid_argument(\"GP031 showcase client scope\");\n            Config.generatorHash=0x4750333156533031ULL;\n        }\n        const uint16_t Factor=uint16_t(10/Config.cellCmNumerator);"
+      ]
+    ]
+  },
+  {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/Private/Physics2D/GP020Terrain/J2ViewportUE.h",
+    "blob": "9bc005b61c3d122cee79a9ad5863f1376cf363b6",
+    "replacements": [
+      [
+        "#include \"ViewportReadbackUE.h\"",
+        "#include \"ViewportReadbackUE.h\"\n#include \"ShowcaseCaptureUE.h\"\n#include \"WorldField/Visual/ShowcaseUE.h\""
+      ],
+      [
+        "    PWGv3ViewportReadback::FJobPtr AsyncCapture;",
+        "    PWGv3ViewportReadback::FJobPtr AsyncCapture;\n    std::unique_ptr<PWGv3Visual::FShowcaseScene> Showcase;\n    PWGv3Visual::FShowcaseCapture ShowcaseCapture;\n    bool bShowcaseFailed=false;"
+      ],
+      [
+        "    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){}",
+        "    TPWGv3TerrainViewportProbe(AActor& A,uint16_t B,uint16_t T,uint16_t H):Owner(&A),Bottom(B),Thickness(T),Half(H){\n        if(PWGv3Visual::ShowcaseRequested()){\n            Showcase=std::make_unique<PWGv3Visual::FShowcaseScene>();\n            if(!Showcase->StartPreload()){\n                bShowcaseFailed=true;\n                UE_LOG(LogTemp,Error,TEXT(\"GP031_SHOWCASE_PRESENTATION_FAILED stage=preload\"));\n            }\n        }\n    }"
+      ],
+      [
+        "        Joint=&R;\n        if(PumpAsync())return;",
+        "        Joint=&R;\n        // Before CP11's diagnostic readback can observe a frame, remove all\n        // showcase-only decoration/light/camera state and cancel its separate\n        // async evidence. Never contaminate or replace the existing receipt.\n        if(Showcase&&(!R.healthy()||!R.interactive())){\n            ShowcaseCapture.Suspend();Showcase->Suspend();\n        }\n        if(PumpAsync())return;"
+      ],
+      [
+        "        if(R.interactive()){\n            if(!FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3J3AttachedPilot\"))||",
+        "        if(R.interactive()){\n            if(PWGv3Visual::ShowcaseRequested()){\n                if(Showcase&&!bShowcaseFailed){\n                    pwg::j1::BoundLease B;\n                    if constexpr(requires(const Runtime& X){X.bundle();}){\n                        if(auto Live=R.bundle())B=Live->bound;\n                    }else B=R.committedBound();\n                    APlayerController* PC=nullptr;UGameViewportClient* VC=nullptr;\n                    auto* A=Owner.Get();\n                    if(B&&A&&Context(PC,VC)&&PC->GetPawn()){\n                        auto* Cam=Cast<ACameraActor>(PC->GetViewTarget());\n                        if(Cam){\n                            if(!Showcase->Pump(*A,B,*Cam,*VC,*PC->GetPawn())){\n                                ShowcaseCapture.Suspend();Showcase->Suspend();bShowcaseFailed=true;\n                                UE_LOG(LogTemp,Error,TEXT(\"GP031_SHOWCASE_PRESENTATION_FAILED stage=pump\"));\n                            }else if(Showcase->IsVisible()){\n                                ShowcaseCapture.Pump(*VC,B->id.content.request.fieldEpoch,\n                                    B->id.content.nextTx,A->HasAuthority()?TEXT(\"host\"):TEXT(\"client\"));\n                            }\n                        }\n                    }\n                }\n                return;\n            }\n            if(!FParse::Param(FCommandLine::Get(),TEXT(\"PWGv3J3AttachedPilot\"))||"
+      ]
+    ]
+  },
+  {
+    "path": "Plugins/AST_PWGv3/Source/AST_PWGv3/AST_PWGv3.Build.cs",
+    "blob": "d73dbb90c10c5f3af3ce87d9fd45d559c4455f14",
+    "replacements": [
+      [
+        "\"PhysicsCore\", \"Chaos\"",
+        "\"PhysicsCore\", \"Chaos\", \"Niagara\", \"MeshDescription\", \"StaticMeshDescription\", \"MeshConversion\""
+      ]
+    ]
+  },
+  {
+    "path": "Plugins/AST_PWGv3/AST_PWGv3.uplugin",
+    "blob": "a73adc574615fee4ccaec5fef10ad4c48f6fa7f8",
+    "replacements": [
+      [
+        "{\"Name\":\"EnhancedInput\",\"Enabled\":true}]",
+        "{\"Name\":\"EnhancedInput\",\"Enabled\":true},{\"Name\":\"Niagara\",\"Enabled\":true}]"
+      ]
+    ]
+  }
+]

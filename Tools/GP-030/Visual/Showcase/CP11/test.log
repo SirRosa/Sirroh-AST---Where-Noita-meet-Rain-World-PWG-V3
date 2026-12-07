@@ -1,0 +1,3 @@
+profile=128/10 runs=71 counts grass=206 roots=24 stones=6 fungi=5 fire=2 removed_cells=24 invalidated_grass=24 invalidated_roots=2 after=216 PASS
+profile=256/5 runs=71 counts grass=206 roots=24 stones=6 fungi=5 fire=2 removed_cells=96 invalidated_grass=24 invalidated_roots=2 after=216 PASS
+SHOWCASE_FIELD_AND_CP11_SYNTHETIC_STYLE_GATE_PASS
