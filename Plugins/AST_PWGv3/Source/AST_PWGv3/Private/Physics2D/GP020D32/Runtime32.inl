@@ -97,6 +97,47 @@ FPWGv3J3PreparedPairTag PreparedBytesTag32(int64 Serial,int32 Frame,std::span<co
 FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
     return PreparedBytesTag32(O.Serial,O.Frame,std::span<const uint8_t>(O.Receipt.GetData(),size_t(O.Receipt.Num())));
 }
+// Presentation-only owner, tied to the exact admitted pawn, not an
+// additional simulation state/clock. Paused native montage instance only.
+struct FCatchMontageConsumer {
+    pwg::traversal::FNativeMontagePresentation Montage;
+    uint64 Serial=0,LastFrame=0,LastSequence=0;
+    bool bVisible=false;
+    void Clear(){
+        if(bVisible&&Montage.Release()){bVisible=false;LastFrame=0;LastSequence=0;}
+    }
+    void Present(APawn& Pawn,const std::optional<pwg::traversal::ActionState>& State,
+        const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue){
+        namespace T=pwg::traversal;
+        if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
+        const auto& A=*State;const auto& C=A.clip;
+        if(bVisible&&LastFrame==C.simTick&&LastSequence==C.action)return;
+        const auto* Def=Catalogue.FindByPredicate([&](const auto& X){
+            const auto& Y=X.Definition;return Y.id==A.definition.id&&Y.revision==A.definition.revision&&
+                Y.asset==C.asset&&Y.assetRevision==C.assetRevision&&Y.profile==A.definition.profile;
+        });
+        auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+        auto* Mesh=M?M->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr;
+        auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+        auto* Asset=Def?Def->Candidate.Montage.Get():nullptr;
+        if(!Anim||!Asset){Clear();return;}
+        const auto Kind=!bVisible||LastSequence!=C.action||C.simTick<=LastFrame?
+            T::SampleKind::Correction:T::SampleKind::Forward;
+        T::ClipUpdate Range;
+        const auto Result=Montage.Publish(Anim,Asset,++Serial,C,Kind,1.f,Range);
+        if(Result==T::EClipPublish::Busy)return;
+        if(Result!=T::EClipPublish::Published){
+            if(bVisible||LastFrame!=C.simTick)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_REFUSED pawn=%s tick=%llu result=%u"),
+                *GetNameSafe(&Pawn),(unsigned long long)C.simTick,unsigned(Result));
+            Clear();LastFrame=C.simTick;return;
+        }
+        const bool New=!bVisible||LastSequence!=C.action;
+        bVisible=true;LastFrame=C.simTick;LastSequence=C.action;
+        if(New||C.simTick%30==0)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u"),
+            *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,(unsigned long long)C.action,
+            Montage.InstanceId(),C.position,unsigned(A.ticket.phase));
+    }
+};
 struct FPawn32{
     TWeakObjectPtr<APawn> Pawn;TWeakObjectPtr<APlayerState> PlayerState;TWeakObjectPtr<AController> Controller;
     std::optional<PWGv3J3UE::FNativeObjects> NativeIdentity;
@@ -106,6 +147,7 @@ struct FPawn32{
     int32 CommittedFrame=INDEX_NONE;FVector CommittedPosition=FVector::ZeroVector;
     TArray<pwg::traversal::FNativeAstCatchDefinition> CatchCatalogue;
     bool CatchCaptureAttempted=false;
+    TSharedPtr<FCatchMontageConsumer> CatchVisual;
     // Once-only authority selection retained by the existing pawn owner.
     // No action/physics writes occur in this ingress-only pilot.
     struct FCatchOffer {
@@ -1167,6 +1209,18 @@ struct FPWGv3DynamicWorld {
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,unsigned(Frame.state.ticket.phase),
                 Frame.state.clip.position,Def->Warp.WindowEnd,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,Pose.v.x,Pose.v.z,
                 std::hypot(Center.x-Hang.x,Center.z-Hang.z));
+    }
+    void PresentCatchMontages(){
+        if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
+        const bool Ready=Solver&&Clock&&JointInteractive()&&Joint&&!Joint->busy();
+        for(auto& V:Pawns){
+            auto* Pawn=V.Pawn.Get();
+            if(!Ready||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
+            const auto State=Solver->traversalAction(V.Key);
+            if(!State&&!V.CatchVisual)continue;
+            if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
+            V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue);
+        }
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
         if(!bJ3)return true;
@@ -4309,6 +4363,7 @@ struct FPWGv3J3Client {
         uint64 Player=0,Generation=0;
         TArray<pwg::traversal::FNativeAstCatchDefinition> Entries;
         bool Attempted=false;
+        TSharedPtr<FCatchMontageConsumer> CatchVisual;
     };
     std::array<FCatchCatalogueMember,2> TraversalCatalogue;
     void CaptureCatchCatalogue(const Roster& R){
@@ -4330,6 +4385,41 @@ struct FPWGv3J3Client {
                 (unsigned long long)M.player,(unsigned long long)X.Definition.id,(unsigned long long)X.Definition.revision,
                 (unsigned long long)X.Definition.asset,(unsigned long long)X.Definition.assetRevision,
                 X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
+        }
+    }
+    void PresentCatchMontages(){
+        if(TraversalProtocol!=9||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
+        const auto R=CurrentRoster();
+        auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
+        const auto Closure=R&&GS&&Replica&&Interactive()?Replica->TraversalClosure():nullptr;
+        for(auto& Entry:TraversalCatalogue){
+            APawn* Pawn=nullptr;
+            if(Closure&&Entry.Attempted)for(const auto& PS:GS->PlayerArray)
+                if(PS&&uint64(PS->GetPlayerId())==Entry.Player){Pawn=PS->GetPawn();break;}
+            if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
+            auto* M=Pawn->FindComponentByClass<UMoverComponent>();
+            const auto* NP=M?M->GetSyncState().SyncStateCollection.FindDataByType<FPWGv3D32SyncState>():nullptr;
+            std::optional<pwg::traversal::ActionState> Action;
+            // Presentation consumes the actual local NP presentation frame
+            // (including the delayed simulated proxy), not an unrelated
+            // latest authority clock or fabricated extrapolated animation.
+            if(NP&&NP->ProtocolVersion==9&&NP->Epoch==Admission.Epoch&&NP->Valid()){
+                auto Packet=d32::wire::decode(std::span<const uint8_t>(NP->J3Topology.GetData(),size_t(NP->J3Topology.Num())),
+                    d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled,d32::wire::TraversalReceipt::Version1,
+                    [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& Member,uint64_t Tick,const d32::wire::ActionStamp& A){
+                        return TraversalDependencies.resolve(G,Member,Tick,A);
+                    });
+                if(Packet&&Closure->matches(*Packet)&&d32::terrain::j3::matchesRoster(Packet->seed,*R,Entry.Player)&&
+                   d32::terrain::j3::npSyntax(*Packet,{NP->Epoch,NP->Frame,NP->Revision,NP->GeometryRevision,NP->NativeOrigin,NP->OwnId,NP->bAuthorityBundle},
+                    d32::wire::Profile::Legacy,pwg::j3transport::Profile::Scaled)&&Packet->seed.ownPlayer==Entry.Player){
+                    const auto Member=std::find_if(Packet->seed.members.begin(),Packet->seed.members.end(),[&](const auto& X){
+                        return X.player==Entry.Player&&X.generation==Entry.Generation;});
+                    if(Member!=Packet->seed.members.end())Action=Member->action;
+                }
+            }
+            if(!Action&&!Entry.CatchVisual)continue;
+            if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
+            Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries);
         }
     }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
