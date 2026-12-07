@@ -5,6 +5,9 @@
 #include "Traversal/NativeActionAdapter.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
+#include "MotionWarpingComponent.h"
+#include "MotionWarpingAdapter.h"
 #include "Physics2D/GP020D32/Prediction32.h"
 #include "SandboxPanel/PWGv3FixtureCore.h"
 #include "SandboxPanel/PWGv3FixtureBlock.h"
@@ -102,12 +105,24 @@ FPWGv3J3PreparedPairTag PreparedPairTag32(const FPWGv3J3PreparedPairOffer& O){
 struct FCatchMontageConsumer {
     pwg::traversal::FNativeMontagePresentation Montage;
     uint64 Serial=0,LastFrame=0,LastSequence=0;
+    uint64 LastDiagnosticFrame=0;
+    int32 LastDiagnostic=INDEX_NONE;
+    TWeakObjectPtr<USkeletalMeshComponent> OrderedMesh;
+    TWeakObjectPtr<AActor> TickOwner;
     bool bVisible=false;
+    void Unorder(){
+        if(auto* Mesh=OrderedMesh.Get())if(auto* Owner=TickOwner.Get())Mesh->RemoveTickPrerequisiteActor(Owner);
+        OrderedMesh.Reset();TickOwner.Reset();
+    }
+    ~FCatchMontageConsumer(){Unorder();}
     void Clear(){
-        if(bVisible&&Montage.Release()){bVisible=false;LastFrame=0;LastSequence=0;}
+        if(bVisible&&!Montage.Release())return;
+        if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
+        bVisible=false;LastFrame=0;LastSequence=0;
+        Unorder();
     }
     void Present(APawn& Pawn,const std::optional<pwg::traversal::ActionState>& State,
-        const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue){
+        const TArray<pwg::traversal::FNativeAstCatchDefinition>& Catalogue,AActor* Presenter){
         namespace T=pwg::traversal;
         if(!State||!State->ticket.active||State->suspended||!T::visible(State->clip.phase)){Clear();return;}
         const auto& A=*State;const auto& C=A.clip;
@@ -117,20 +132,42 @@ struct FCatchMontageConsumer {
                 Y.asset==C.asset&&Y.assetRevision==C.assetRevision&&Y.profile==A.definition.profile;
         });
         auto* M=Pawn.FindComponentByClass<UMoverComponent>();
-        auto* Mesh=M?M->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr;
+        auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+        auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+        // Exact same authored visual owner as the trusted catalogue capture.
+        auto* Mesh=Adapter?Adapter->GetMesh():(M?M->GetPrimaryVisualComponent<USkeletalMeshComponent>():nullptr);
         auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
         auto* Asset=Def?Def->Candidate.Montage.Get():nullptr;
-        if(!Anim||!Asset){Clear();return;}
+        auto Trace=[&](int32 Gate){
+            if(Gate==LastDiagnostic&&C.simTick<LastDiagnosticFrame+60)return;
+            LastDiagnostic=Gate;LastDiagnosticFrame=C.simTick;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_MONTAGE_GATE pawn=%s role=%d tick=%llu gate=%d mesh=%s anim=%s initialized=%d parallel=%d asset=%s active=%d phase=%d"),
+                *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),(unsigned long long)C.simTick,Gate,*GetNameSafe(Mesh),*GetNameSafe(Anim),
+                int32(Anim&&Anim->IsInitialized()),int32(Mesh&&Mesh->IsRunningParallelEvaluation()),*GetNameSafe(Asset),
+                int32(A.ticket.active),int32(C.phase));
+        };
+        if(!Anim||!Asset){Trace(!Def?1:!Asset?2:!Mesh?3:4);Clear();return;}
+        if(!Presenter||Mesh->GetOwner()!=&Pawn){Trace(5);Clear();return;}
+        if(OrderedMesh.Get()!=Mesh||TickOwner.Get()!=Presenter){
+            if(bVisible&&!Montage.Release()){Trace(6);return;}
+            bVisible=false;Unorder();
+            // The next actual component tick starts its own animation work.
+            // Only this admitted pawn is ordered; do not flush, disable parallel
+            // evaluation, change animation settings or wait in the physics step.
+            Mesh->AddTickPrerequisiteActor(Presenter);OrderedMesh=Mesh;TickOwner=Presenter;
+        }
         const auto Kind=!bVisible||LastSequence!=C.action||C.simTick<=LastFrame?
             T::SampleKind::Correction:T::SampleKind::Forward;
         T::ClipUpdate Range;
         const auto Result=Montage.Publish(Anim,Asset,++Serial,C,Kind,1.f,Range);
-        if(Result==T::EClipPublish::Busy)return;
+        if(Result==T::EClipPublish::Busy){Trace(7);return;}
         if(Result!=T::EClipPublish::Published){
+            Trace(20+int32(Result));
             if(bVisible||LastFrame!=C.simTick)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_REFUSED pawn=%s tick=%llu result=%u"),
                 *GetNameSafe(&Pawn),(unsigned long long)C.simTick,unsigned(Result));
             Clear();LastFrame=C.simTick;return;
         }
+        Trace(0);
         const bool New=!bVisible||LastSequence!=C.action;
         bVisible=true;LastFrame=C.simTick;LastSequence=C.action;
         if(New||C.simTick%30==0)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL pawn=%s role=%d tick=%llu sequence=%llu instance=%d clip=%.6f phase=%u"),
@@ -1210,7 +1247,7 @@ struct FPWGv3DynamicWorld {
                 Frame.state.clip.position,Def->Warp.WindowEnd,Center.x,Center.z,Drive.relativeVelocity.x,Drive.relativeVelocity.z,Pose.v.x,Pose.v.z,
                 std::hypot(Center.x-Hang.x,Center.z-Hang.z));
     }
-    void PresentCatchMontages(){
+    void PresentCatchMontages(AActor* Presenter){
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
         const bool Ready=Solver&&Clock&&JointInteractive()&&Joint&&!Joint->busy();
         for(auto& V:Pawns){
@@ -1219,7 +1256,7 @@ struct FPWGv3DynamicWorld {
             const auto State=Solver->traversalAction(V.Key);
             if(!State&&!V.CatchVisual)continue;
             if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
-            V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue);
+            V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter);
         }
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
@@ -4389,7 +4426,7 @@ struct FPWGv3J3Client {
                 X.OutwardSide,X.Definition.gripOffsets[1].x,X.Definition.gripOffsets[1].z);
         }
     }
-    void PresentCatchMontages(){
+    void PresentCatchMontages(AActor* Presenter){
         if(TraversalProtocol!=9||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
         const auto R=CurrentRoster();
         auto* PC=Owner.Get();const auto* GS=PC?PC->GetWorld()->GetGameState<APWGv3SandboxGameState>():nullptr;
@@ -4438,7 +4475,7 @@ struct FPWGv3J3Client {
             if(!Pawn){if(Entry.CatchVisual)Entry.CatchVisual->Clear();continue;}
             if(!Action&&!Entry.CatchVisual)continue;
             if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
-            Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries);
+            Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries,Presenter);
         }
     }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
