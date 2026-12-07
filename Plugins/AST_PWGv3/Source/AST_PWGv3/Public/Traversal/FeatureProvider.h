@@ -47,6 +47,17 @@ class FeatureSnapshot {
     FeatureCoverage coverage_;
     std::vector<FeatureOwner> owners_;
     FeatureSnapshot()=default;
+    friend class FieldTraversalView;
+    // Private to the exact admitted terrain adapter. No moving-provider
+    // reuse: only the immediately following interval of the same view.
+    std::shared_ptr<const FeatureSnapshot> nextStaticView(const View& v)const{
+        if(!complete_||!lease_||view_.tick==UINT64_MAX||v.tick!=view_.tick+1||
+           !v.coherent||v.scope!=view_.scope||v.profile!=view_.profile||v.receipt!=view_.receipt)return {};
+        if(std::any_of(owners_.begin(),owners_.end(),[](const auto& o){return o.source!=Source::Terrain;}))return {};
+        std::shared_ptr<FeatureSnapshot> out(new FeatureSnapshot(*this));
+        out->view_=v;
+        return out;
+    }
 public:
     static std::shared_ptr<const FeatureSnapshot> build(View view,std::shared_ptr<const void> lease,
         std::vector<FeatureSegment> records,bool complete,FeatureCoverage coverage,

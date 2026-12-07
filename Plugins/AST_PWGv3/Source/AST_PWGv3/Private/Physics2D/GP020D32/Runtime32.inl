@@ -1528,12 +1528,18 @@ struct FPWGv3DynamicWorld {
         const T::CapsuleProfile Capsule{Def->Definition.profile,V.HX,V.HZ,.01};
         const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
+        const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(!Active||Next%15==0);
+        const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
         const auto Current=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
         const auto Support=Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt;
         if(!Current.field||!Support){Refuse(TEXT("support"));return;}
         const T::View View{Offer.scope,Next,Def->Definition.profile,B->bound->id.content.job,true};
-        auto Field=T::BoundFieldTraversal::build(View,B->bound,B->bound,Next,Coverage,Materials);
+        const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
+        auto Field=Current.field->nextSameLease(B->bound,B->bound,Next);
         if(!Field||Joint->bundle()!=B||Joint->busy()||Clock->tick()!=Tick){Refuse(TEXT("next_view"));return;}
+        if(FieldPerf)UE_LOG(LogGP020C,Display,TEXT("GP040_MOTOR_FIELD_PERF role=authority player=%d tick=%llu resim=0 runs=%llu current_ms=%.6f next_ms=%.6f"),
+            V.PlayerId,(unsigned long long)Next,(unsigned long long)B->bound->source->totalRuns,
+            (FieldCurrent-FieldStart)*1000.,(FPlatformTime::Seconds()-FieldCurrent)*1000.);
         const auto Ref=Field->localRef(*Offer.targets[0]);
         const auto Evidence=Field->resolve(*Offer.targets[0]);
         if(!Ref||Evidence.status!=T::Availability::Valid){Refuse(TEXT("target"));return;}
@@ -5486,12 +5492,18 @@ struct FPWGv3J3Client {
         const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
         auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,Roster);};
+        const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0);
+        const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
         const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
         const auto Support=Current.field?F::seedFieldSupport(*Current.field,*Offer->targets[0],*Restored,Binding):std::nullopt;
         if(!Current.field||!Support)return false;
         const T::View View{Offer->scope,Next,Def->Definition.profile,Bound->id.content.job,true};
-        auto Field=T::BoundFieldTraversal::build(View,Bound,Bound,Next,Coverage,Materials);
+        const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
+        auto Field=Current.field->nextSameLease(Bound,Bound,Next);
         if(!Field||Replica->Bound()!=Bound)return false;
+        if(FieldPerf)UE_LOG(LogGP020C,Display,TEXT("GP040_MOTOR_FIELD_PERF role=autonomous player=%llu tick=%llu resim=%d runs=%llu current_ms=%.6f next_ms=%.6f"),
+            (unsigned long long)Member->player,(unsigned long long)Next,int32(Params.TimeStep.bIsResimulating),
+            (unsigned long long)Bound->source->totalRuns,(FieldCurrent-FieldStart)*1000.,(FPlatformTime::Seconds()-FieldCurrent)*1000.);
         const auto Ref=Field->localRef(*Offer->targets[0]);
         const auto Evidence=Field->resolve(*Offer->targets[0]);
         if(!Ref||Evidence.status!=T::Availability::Valid||(Old&&!d32::sameRef(*Ref,Old->ticket.plan.targets[0])))return false;

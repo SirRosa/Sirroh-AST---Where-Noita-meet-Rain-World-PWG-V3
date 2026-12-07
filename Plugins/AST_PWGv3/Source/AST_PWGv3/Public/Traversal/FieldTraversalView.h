@@ -26,6 +26,17 @@ class FieldTraversalView final:public ClearanceGeometry {
     std::vector<CollisionEdge> edges_;
     std::shared_ptr<const FeatureSnapshot> features_;
     FieldTraversalView()=default;
+    friend class BoundFieldTraversal;
+    // Same exact immutable root, material projection and coverage.
+    // Copy already validated geometry; do not reread every solid cell.
+    std::shared_ptr<const FieldTraversalView> nextStaticView(const View& v)const{
+        if(!root_||!features_||view_.tick==UINT64_MAX||v.tick!=view_.tick+1||
+           !v.coherent||v.scope!=view_.scope||v.profile!=view_.profile||v.receipt!=view_.receipt)return {};
+        auto features=features_->nextStaticView(v);if(!features)return {};
+        std::shared_ptr<FieldTraversalView> out(new FieldTraversalView(*this));
+        out->view_=v;out->features_=std::move(features);
+        return out;
+    }
     std::optional<field::Address> address(Vec2 p)const{
         if(!p.finite()||cellCm_<=0)return {};
         const double x=std::floor(p.x/cellCm_),z=std::floor(p.z/cellCm_);

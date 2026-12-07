@@ -41,6 +41,7 @@ struct FJ1Batch final:R::Batch {
     // solver body, movement collision, or per-cell components.
     TWeakObjectPtr<UStaticMeshComponent> AstQuery;
     bool bAstQueryExpected=false;
+    uint64 AstQueryTx=0,AstQueryRuns=0;
     FRenderCommandFence Fence;
     bool bRemoved=false;
     int32 ExpectedOwners=0;
@@ -55,9 +56,13 @@ struct FJ1Batch final:R::Batch {
             }
         }
         if(auto* C=AstQuery.Get()){
+            const bool Perf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"));
+            const double Start=Perf?FPlatformTime::Seconds():0.;
             C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             if(auto* A=C->GetOwner())A->RemoveInstanceComponent(C);
             C->DestroyComponent();
+            if(Perf)UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_RETIRE tx=%llu runs=%llu registered=%d ms=%.6f"),
+                (unsigned long long)AstQueryTx,(unsigned long long)AstQueryRuns,int32(C->IsRegistered()),(FPlatformTime::Seconds()-Start)*1000.);
         }
         AstQuery.Reset();bRemoved=true;
     }
@@ -144,7 +149,10 @@ private:
         Body->bDoubleSidedGeometry=true;Body->CreatePhysicsMeshes();
         auto* C=NewObject<UStaticMeshComponent>(&A,NAME_None,RF_Transient);
         if(!C)return false;
-        Batch.Hold(C);Batch.AstQuery=C;Batch.bAstQueryExpected=true;A.AddInstanceComponent(C);
+        Batch.Hold(C);Batch.AstQuery=C;Batch.bAstQueryExpected=true;
+        Batch.AstQueryTx=Content->id.nextTx;Batch.AstQueryRuns=Count;
+        C->ComponentTags.Add(TEXT("PWGv3AstQuery"));
+        A.AddInstanceComponent(C);
         C->SetupAttachment(A.GetRootComponent());C->SetMobility(EComponentMobility::Movable);
         C->SetStaticMesh(Mesh);C->SetIsReplicated(false);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetCollisionObjectType(ECC_WorldStatic);
@@ -293,6 +301,8 @@ public:
         if(!Live(N))return Code::Poisoned;
         if(previous&&!Live(As(*previous)))return Code::Poisoned;
         // Outside CAS, with the coordinator observer gate CLOSED.
+        const bool QueryPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"));
+        const double QueryStart=QueryPerf?FPlatformTime::Seconds():0.;
         if(previous)if(auto* C=As(*previous).AstQuery.Get())C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         if(previous)for(const auto& Item:As(*previous).Components){
             auto* C=Item.Get();C->SetVisibility(false);C->SetHiddenInGame(true);
@@ -301,6 +311,21 @@ public:
             auto* C=Item.Get();C->SetHiddenInGame(false);C->SetVisibility(true);
         }
         if(auto* C=N.AstQuery.Get())C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        if(QueryPerf&&(N.bAstQueryExpected||(previous&&As(*previous).bAstQueryExpected))){
+            TInlineComponentArray<UStaticMeshComponent*> Components(Owner.Get());
+            int32 Registered=0,Enabled=0,WrongChannel=0;
+            const auto Channel=UEngineTypes::ConvertToCollisionChannel(TraceTypeQuery1);
+            for(const auto* C:Components)if(C&&C->ComponentHasTag(TEXT("PWGv3AstQuery"))&&C->IsRegistered()){
+                ++Registered;
+                if(C->GetCollisionEnabled()!=ECollisionEnabled::NoCollision){
+                    ++Enabled;
+                    if(C->GetCollisionEnabled()!=ECollisionEnabled::QueryOnly||C->GetCollisionResponseToChannel(Channel)!=ECR_Block)++WrongChannel;
+                    for(int32 I=0;I<int32(ECC_MAX);++I)if(I!=int32(Channel)&&C->GetCollisionResponseToChannel(ECollisionChannel(I))!=ECR_Ignore)++WrongChannel;
+                }
+            }
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_QUERY_ACTIVATE tx=%llu runs=%llu registered=%d enabled=%d wrong_channel=%d ms=%.6f"),
+                (unsigned long long)N.AstQueryTx,(unsigned long long)N.AstQueryRuns,Registered,Enabled,WrongChannel,(FPlatformTime::Seconds()-QueryStart)*1000.);
+        }
         N.Fence.BeginFence();submittedFrame=GFrameCounter;
         return Code::Ok;
     }

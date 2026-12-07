@@ -159,6 +159,22 @@ public:
             std::move(bindings),coverage,gate,std::move(materialCapabilities),4,maxRuns,maxMaterialReads);
         return out->field_?out:std::shared_ptr<const BoundFieldTraversal>{};
     }
+    // Caller has already admitted the exact current frame and is preparing
+    // its next fixed command on the SAME pinned lease, before a cutover.
+    // This is a local read-only interval view, not a future root lookup.
+    // A changed lease/scope/profile/receipt, non-adjacent tick, or expanded
+    // query coverage must use the ordinary validated build (or refuse).
+    std::shared_ptr<const BoundFieldTraversal> nextSameLease(
+            const j1::BoundLease& expected,const j1::BoundLease& actual,uint64_t resolvedTick)const{
+        if(!field_||!expected||expected!=actual||actual!=bound_||
+           view_.tick==UINT64_MAX||resolvedTick!=view_.tick+1)return {};
+        auto next=view_;next.tick=resolvedTick;
+        if(!validBinding(view_,actual,view_.tick)||!validBinding(next,actual,resolvedTick))return {};
+        auto field=field_->nextStaticView(next);if(!field)return {};
+        std::shared_ptr<BoundFieldTraversal> out(new BoundFieldTraversal(*this));
+        out->view_=next;out->field_=std::move(field);
+        return out;
+    }
     const View& view()const{return view_;}
     const j1::BoundLease& lease()const{return bound_;}
     const FieldTraversalView& geometry()const{return *field_;}
