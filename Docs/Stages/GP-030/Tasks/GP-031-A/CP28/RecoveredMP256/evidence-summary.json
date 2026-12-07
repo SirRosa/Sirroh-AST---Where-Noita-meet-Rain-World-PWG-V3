@@ -1,0 +1,269 @@
+{
+  "status": "CP28_COLD_RECOVERED_MP_PASS_SCOPED",
+  "reason": null,
+  "run": "20261207-A2-CP28-F5-RESUME-256-R01",
+  "commit": "e030fdfb73c25cc90f2f2b8a06ae17f3d0ee1db4",
+  "build": {
+    "exit": 0,
+    "commit": "e030fdfb73c25cc90f2f2b8a06ae17f3d0ee1db4",
+    "dlls": {
+      "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "d46c91e8bae6b1bcb2715a3e6d0dfcc1f04c544f1dc851276f7a3f9132983bb2"
+    },
+    "sourceIdentityKind": "qualified CP28 binary-only; baseline source unchanged",
+    "integratedBuildLog": "D:\\PWGT\\A2CP28\\build.stdout.log",
+    "candidateManifestSHA256": "892bfd85b4ef723ee5c8c5fd696446891b82483fdffc5187fb8b01c7e356159f",
+    "scaledSide": 256,
+    "dllSHA256": "d46c91e8bae6b1bcb2715a3e6d0dfcc1f04c544f1dc851276f7a3f9132983bb2",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000"
+  },
+  "roles": {
+    "host": {
+      "pid": 18304,
+      "exit": 0,
+      "logSHA256": "de7de0adf154cabffe5a092eed62b90b3c0a327fd598e467d56c865c8c6132fb",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    },
+    "client": {
+      "pid": 36420,
+      "exit": 0,
+      "logSHA256": "4347da37eb500cff334db92f7d0f428f861edbc4d30638819805f65435f8ff0a",
+      "faults": [],
+      "remainingReady": [],
+      "saves": [],
+      "persistence": false
+    }
+  },
+  "slotReleased": true,
+  "visual": "native J2 viewport witnesses and actual per-role showcase PNGs; visual judgment separately",
+  "journalAfter": {
+    ".writer.lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "1.commit": {
+      "bytes": 126,
+      "sha256": "3e03bd11e105286344615d9637aaefac1518f140ffbc2d8829404290affa84a7"
+    },
+    "1.manifest": {
+      "bytes": 126,
+      "sha256": "b7385fc74441ce468c9b1a8bc4a8c34db958a455564982b7f894f40405c92eea"
+    },
+    "1.record": {
+      "bytes": 2099400,
+      "sha256": "d927321405e9621718d7c6ce24a9f6e44791a2141f2877352917d9e1003fb0c4"
+    },
+    "2.commit": {
+      "bytes": 126,
+      "sha256": "a3adddfb82df705b1fe58e696692a8cc5db4d883b7eef2b8d934d517d743189b"
+    },
+    "2.manifest": {
+      "bytes": 126,
+      "sha256": "b0932551dc88b0791e9c64af80e686c8bf5793c064a3ef4561b36c153deeddff"
+    },
+    "2.record": {
+      "bytes": 25562,
+      "sha256": "3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5"
+    }
+  },
+  "scaledSide": 256,
+  "np6Evidence": "raw native traces and exact admitted source/receipt; independent analysis required",
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true,
+  "journalUnchangedAfterExit": true,
+  "verdict": {
+    "profile": {
+      "host": {
+        "load": "[2026.12.07-06.30.31:403][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen",
+        "world": "[2026.12.07-06.30.32:923][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-07.30.32",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_Authority",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      },
+      "client": {
+        "load": "[2026.12.07-06.32.26:595][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode",
+        "world": "[2026.12.07-06.32.27:262][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-07.32.27",
+        "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C",
+        "netRole": "ROLE_AutonomousProxy",
+        "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"
+      }
+    },
+    "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=5689.197",
+    "cold": {
+      "open": "GP031_F5_REPLAY_OPEN role=host side=256 head=2 tick=4196 first=4661 budget=6079",
+      "done": "GP031_F5_REPLAY_COMPLETE tx=2 tick=4196 archived_native=8856 high=1 record=3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5 root=e2ab7a0bbdf84ce9f2fe9483b4cb73744bd0109c6b376c00a3f3460be0dcdc38 ledger7=48 ledger42=48 runs=73 writes=0 gameplay=0",
+      "commits": [
+        {
+          "tick": "1",
+          "archived_native": "4661"
+        },
+        {
+          "tick": "4196",
+          "archived_native": "8856"
+        }
+      ],
+      "ppm": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=4196 submitted=8810 requested=8811 captured=8811 serial=8 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP28-F5-RESUME-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-89FB36424A98D8DFA2E1FF9FC8715967-2-8.ppm",
+      "png": "GP031_SHOWCASE_CAPTURE_COMPLETE role=host epoch=1 tx=2 result=1 elapsed_ms=59.536 map_ms=1.853 archive_ms=28.242 format=2 frame=8876 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP28-F5-RESUME-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP031Showcase/Showcase-host-1-2.png",
+      "clientDeniedMarker": null,
+      "journalUnchanged": true
+    },
+    "recoveredMP": {
+      "release": "GP031_F5_RESUME_RELEASE native=8857 logical=4197 origin=4661 tx=2 fresh_pair=1",
+      "firstCommon": {
+        "frame": "4197",
+        "native_frame": "8857",
+        "players": "2",
+        "missing": "2",
+        "total_missing": "8394"
+      },
+      "transfer": "J3_SERVER_TRANSFER player=257 tx=2 serial=1 parts=1 bytes=14036 snapshot=1",
+      "presented": "J3_CUTOVER_PRESENTED serial=1 tx=2 prepared_frame=4201 np_tx=2 stage_to_display_ms=580.991",
+      "installed": "J3_SERVER_CLIENT_INSTALLED player=257 tx=2 serial=1",
+      "authorityDigest": "5d90c92f9667e3f1f80f6f3551e3267d8b82748d137af47a194b4773a9ed7cc3",
+      "clientDigest": "5d90c92f9667e3f1f80f6f3551e3267d8b82748d137af47a194b4773a9ed7cc3",
+      "aligned": "J3_CUTOVER_NP_ALIGNED tx=2 frame=4776",
+      "np": "J3_NP_RECEIPT_TX tx=2 frame=4213",
+      "ack": "GP031_F5_ACK tx=2 record=3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5 root=e2ab7a0bbdf84ce9f2fe9483b4cb73744bd0109c6b376c00a3f3460be0dcdc38 ledger7=48 ledger42=48",
+      "clientPPM": "J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=4196 submitted=5673 requested=5702 captured=5702 serial=2 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP28-F5-RESUME-256-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-7AE39C5A43003413BB3B1AB8BCA99CDA-2-2.ppm",
+      "clientPNG": "GP031_SHOWCASE_CAPTURE_COMPLETE role=client epoch=1 tx=2 result=1 elapsed_ms=71.592 map_ms=1.811 archive_ms=22.395 format=2 frame=5762 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A2-CP28-F5-RESUME-256-R01/GP-010-B/roles/client/1/Saved/ChatGPT/GP031Showcase/Showcase-client-1-2.png"
+    }
+  },
+  "movement": {
+    "hostMovement": {
+      "minX": -550.2213745117188,
+      "maxX": -440,
+      "samples": 30,
+      "background": true
+    },
+    "clientMovement": {
+      "minX": -358.15081787109375,
+      "maxX": -239.99998474121094,
+      "samples": 30,
+      "background": true
+    }
+  },
+  "artifactHashes": {
+    "budget.json": {
+      "bytes": 177,
+      "sha256": "673042fffce2c1584e9ac6a68ce8ea088153c078ffbcb6ac6887bbb36707089f"
+    },
+    "client-ready.json": {
+      "bytes": 25787,
+      "sha256": "29bfb87b3453ff5f03cf6ee74244df5c89126e0014377fe3b45cd0debecb218a"
+    },
+    "client-recovered-TX2.png": {
+      "bytes": 1426313,
+      "sha256": "fcb04a9e728f5b9d030c4ff5e702b9bf7f94f99025356f7773446b1283424cf3"
+    },
+    "client-recovered-TX2.ppm": {
+      "bytes": 1425615,
+      "sha256": "e69b349e34e22a1cd06a62847749c0c3d05b09b1dcd7cf67a77c7dab8fb7736c"
+    },
+    "client-UE.log": {
+      "bytes": 587675,
+      "sha256": "4347da37eb500cff334db92f7d0f428f861edbc4d30638819805f65435f8ff0a"
+    },
+    "client-writer.json": {
+      "bytes": 13480,
+      "sha256": "d64352b6fc9279024ba23e214a4f524fcae9e9531a29309c1669eb18eef0f0d3"
+    },
+    "client.utrace": {
+      "bytes": 5147421,
+      "sha256": "bb830884978f9fb55118be3c3566c9eb357fcd99840057fc201115b62f3c1269"
+    },
+    "events.jsonl": {
+      "bytes": 10225,
+      "sha256": "596a64a5bda6bd41908b2524b31a588e0f7046f54be95995e71400b2fa9feec5"
+    },
+    "host-ready.json": {
+      "bytes": 25920,
+      "sha256": "257eee998f8152a4c33377d867acb69862487e9b1f67455dffb2cfae6bfbfbf2"
+    },
+    "host-recovered-TX2.png": {
+      "bytes": 1426313,
+      "sha256": "538c6e7489efd52df56fd8340966682f24350faab3727d53e6757c17ba634807"
+    },
+    "host-recovered-TX2.ppm": {
+      "bytes": 1425615,
+      "sha256": "b7580c839e19cd3ca7c3d77a5c1b15692e5db880e5c58e5dc0ea2e63dff98b15"
+    },
+    "host-UE.log": {
+      "bytes": 1439275,
+      "sha256": "de7de0adf154cabffe5a092eed62b90b3c0a327fd598e467d56c865c8c6132fb"
+    },
+    "host-writer.json": {
+      "bytes": 13517,
+      "sha256": "26c7b54e59ab6583b15769784151f6413509e0b3379d120a2141d33648053d9c"
+    },
+    "host.utrace": {
+      "bytes": 8693130,
+      "sha256": "5cdab34e8f3872f7500625c8d65452ae415e1a44af6e341354f8b9205fc4b244"
+    },
+    "journal-before.json": {
+      "bytes": 568,
+      "sha256": "ee41a465841096306536d94c5674505fe664a0c8d6d4d00422077c9b9e444ab2"
+    },
+    "physical-inputs.json": {
+      "bytes": 21534,
+      "sha256": "4bfac62215e09972e56d78fee4d254bf5e258e4b8655887312132be374316252"
+    },
+    "runtime-result.json": {
+      "bytes": 317136,
+      "sha256": "963d00e1319adcef2f525f35e79b1d8b84591c71d1f643e14b94b8563aad485d"
+    }
+  },
+  "clientDenial": [
+    "[2026.12.07-06.33.34:355][ 48]LogGP020C: Display: GP031_F5_CLIENT_DENIED writer=0 role=client"
+  ],
+  "systemFaults": {
+    "host": {
+      "count": 57,
+      "examples": [
+        "[2026.12.07-06.32.28:871][238]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.32.28:871][238]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.32.28:871][238]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.32.28:871][238]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0",
+        "[2026.12.07-06.32.28:871][238]LogNetworkPrediction: SystemFault: Recovering from input stream starvation on server. Advancing over dropped client frame 0"
+      ]
+    },
+    "client": {
+      "count": 5,
+      "examples": [
+        "[2026.12.07-06.32.28:834][166]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5022. ToFrame: 5027",
+        "[2026.12.07-06.32.28:974][172]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 5030. ToFrame: 5031",
+        "[2026.12.07-06.33.49:249][  4]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 9726. ToFrame: 9728",
+        "[2026.12.07-06.33.49:278][  5]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 9728. ToFrame: 9730",
+        "[2026.12.07-06.33.49:312][  6]LogNetworkPrediction: SystemFault: Invalid interpolation frames. Copying old content forward. LastWrittenFrame: 9730. ToFrame: 9732"
+      ]
+    }
+  },
+  "continuousCommon": {
+    "count": 944,
+    "first": [
+      4197,
+      8857
+    ],
+    "last": [
+      5140,
+      9800
+    ]
+  },
+  "transaction": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-07T07:33:57.055775+01:00",
+    "side": 256,
+    "controllerExit": 0,
+    "runtimeStatus": "CP28_COLD_RECOVERED_MP_PASS_SCOPED",
+    "failure": null,
+    "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+    "freeAfter": 58351579136,
+    "processes": 0
+  }
+}
