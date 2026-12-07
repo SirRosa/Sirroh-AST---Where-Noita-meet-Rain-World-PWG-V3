@@ -1,0 +1,15 @@
+{
+  "client_date": "2026-12-07",
+  "target": "AST_V1_18Editor Win64 Development",
+  "build_exit": 0,
+  "result": "Succeeded",
+  "box2d32": true,
+  "dll": "D:\\PWG\\Plugins\\AST_PWGv3\\Binaries\\Win64\\UnrealEditor-AST_PWGv3.dll",
+  "dll_sha256": "1fc787f49ba3284403daff7814b31cd32fd7367cd515588b1df70717444baf6c",
+  "field_adapter_checks": 35,
+  "field_adapter_exit": 0,
+  "runtime_gp040": "NOT_RUN",
+  "runtime_gp050": "NOT_RUN",
+  "source_files": 358,
+  "archived_gp040_files": 25
+}

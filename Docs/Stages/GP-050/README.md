@@ -1,0 +1,3 @@
+# GP-050 — plan przygotowany przez Astrę (2026-12-07)
+
+**PLAN_READY / IMPLEMENTATION_NOT_STARTED_IN_THIS_DELIVERY.** Dokumentacja wspólna z GP-040: [START](../GP-040/Astra-Reports/2026-12-07/START.md), [plan GP-050](../GP-040/Astra-Reports/2026-12-07/GP-050-DetailedPlan.md), [kontrakty K50](../GP-040/Astra-Reports/2026-12-07/Integration-Contracts.md), [handoff](../GP-040/Astra-Reports/2026-12-07/HANDOFF.md), [Acceptance](../GP-040/Astra-Reports/2026-12-07/Acceptance.md). Late join wymaga decyzji o zaufanym pre-Login auth/entitlement; pozostałe pakiety mogą postępować po przydziale. Publikacja planu nie uruchamia etapu ani nie przyznaje dostępu do zewnętrznej usługi.

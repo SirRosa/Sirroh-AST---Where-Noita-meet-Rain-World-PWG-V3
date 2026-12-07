@@ -1,3 +1,15 @@
+# GP-040 — aktualny pakiet wykonawczy Astry (2026-12-07)
+
+**PLANS_AND_CONTRACTS_READY / GAMEPLAY_NOT_RUN.** Aktualny punkt wejścia: [START](Astra-Reports/2026-12-07/START.md), [HANDOFF](Astra-Reports/2026-12-07/HANDOFF.md), [plan GP-040](Astra-Reports/2026-12-07/GP-040-DetailedPlan.md), [kontrakty](Astra-Reports/2026-12-07/Integration-Contracts.md), [odbiór](Astra-Reports/2026-12-07/Acceptance.md). [Plan GP-050](Astra-Reports/2026-12-07/GP-050-DetailedPlan.md) jest dostępny jako przyszła zależność, nie automatyczny przydział implementacji GP-050.
+
+Baza GP-030: [techniczne zamknięcie CP28](../GP-030/Tasks/GP-031-A/Closure/FINAL.md), commit 6aa159b0e6e3a15441d4dc5d75a5357eef518f9e. Użytkownik potwierdził zamknięcie 030. Preferowane 128/10 cm, zachować 256/5 cm, estetyka przeniesiona do GP-060. Astra raportuje nowy pełny build Box2D3.2 exit0 (21 actions, 218.06s), DLL 1fc787f49ba3284403daff7814b31cd32fd7367cd515588b1df70717444baf6c; 35 kontroli adaptera GP-040 PASS. To nie test gameplay 040/050 ani nowa implementacja. [Dowody i pochodzenie publikacji](Astra-Reports/2026-12-07/PUBLICATION.md).
+
+Pierwszy zalecany wycinek: W40-1/2/3 (rzeczywisty wybór AST, historia NP, pojedynczy fizyczny drive, prezentacja air grab/hang/release host-client). Dyrygent GP-040 weryfikuje bazę i sam ustala kolejność/przydziały oraz zasadność dalszego wykorzystania Astry. Nie wznawiać GP-020/030 bez wykazanej regresji. Nie podmieniać całego modułu starszą gałęzią.
+
+---
+
+## Archiwalny stan 2026-12-02 — zachowany jako historia, nie aktualne zlecenie
+
 # GP-040 — Astra: archived progress and handoff (2026-12-02)
 
 **PARTIAL / NOT_READY_FOR_FULL_RUNTIME.** User-requested publication of local Astra documentation by the independent supervisor. This is a documentary snapshot, not an authorization to change production code, a conductor assignment, or a full runtime acceptance.
