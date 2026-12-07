@@ -606,8 +606,9 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
                 const bool Admitted=AstProducer(*Pn)==this;
                 const int32 Result=!Admitted?1:bAstAirCheck?2:
                     pwg::traversal::InvokeOriginalAstAirCheck(*Pn);
-                if(AstLastSchedule!=Result){
-                    AstLastSchedule=Result;
+                const int32 Diagnostic=Result==2?0:Result;
+                if(AstLastSchedule!=Diagnostic){
+                    AstLastSchedule=Diagnostic;
                     UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_SCHEDULE pawn=%s role=%d result=%d latch=%d"),
                         *GetNameSafe(Pn),int32(Pn->GetLocalRole()),Result,int32(bAstAirCheck));
                 }

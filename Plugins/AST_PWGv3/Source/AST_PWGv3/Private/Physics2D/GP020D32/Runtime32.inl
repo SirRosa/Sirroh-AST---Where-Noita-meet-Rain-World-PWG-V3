@@ -5214,7 +5214,11 @@ struct FPWGv3J3Client {
         d32::Input Input{Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};
         if(TraversalProtocol==9&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input))return Result::AwaitAuthority;
         if(!Replica->Advance(Input,*roster))return Result::AwaitAuthority;
-        if(Input.traversal&&(Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||Prior.Frame%15==0))
+        // A terminal can occur on a forward tick outside the sampling
+        // cadence. Always record it; never count a presentation clear as
+        // proof of a predicted native command.
+        if(Input.traversal&&(!Input.traversal->state.ticket.active||Prior.bAuthorityBundle||
+                            Params.TimeStep.bIsResimulating||Prior.Frame%15==0))
             UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_STEP player=%d frame=%d sequence=%llu phase=%u active=%d authority_seed=%d resim=%d"),
                 Admission.Recipient,Prior.Frame+1,(unsigned long long)Input.traversal->state.ticket.plan.sequence,
                 unsigned(Input.traversal->state.ticket.phase),int32(Input.traversal->state.ticket.active),
@@ -5276,6 +5280,9 @@ struct FPWGv3J3Client {
                 Seed.PendingAstTransition=CatchReleaseDirection32(*Member->action,*Def,Params)||
                     Next->frame+1>=Member->action->ticket.plan.expiresTick?
                     FPWGv3D32SyncState::AstRelease:FPWGv3D32SyncState::AstContinue;
+                if(Seed.PendingAstTransition==FPWGv3D32SyncState::AstRelease)
+                    UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_RELEASE_INTENT player=%d frame=%d dir=%.4f resim=%d"),
+                        Admission.Recipient,int32(Next->frame),Params.ProposedMove.DirectionIntent.X,int32(Params.TimeStep.bIsResimulating));
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
             }
         }
