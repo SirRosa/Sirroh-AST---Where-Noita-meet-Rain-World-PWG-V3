@@ -1,6 +1,12 @@
 #include "Traversal/NativeAstAirSelection.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "MotionWarpingComponent.h"
+#include "MotionWarpingAdapter.h"
+#include "AnimNotifyState_MotionWarping.h"
+#include "RootMotionModifier_SkewWarp.h"
 #include "Chooser.h"
 #include "ChooserFunctionLibrary.h"
 #include "ChooserPropertyAccess.h"
@@ -65,28 +71,20 @@ bool TransformValid(const FTransform& T) {
     return !T.ContainsNaN()&&T.GetRotation().IsNormalized();
 }
 bool OriginalCatalogue(UClass* Class,UAnimInstance* Anim,TArray<UAnimMontage*>& Out) {
+    // BPFL_AST.GetParkourMontages is an EXEC function forwarding the
+    // BPI_ASTGI message to AST_GameInstance.GetParkourMontages. Its graph
+    // returns precisely the authored Parkour Montage array. Read that
+    // actual instance property instead of executing a possibly impure BP
+    // call or requiring FUNC_BlueprintPure (the original does not have it).
     if(!IsValid(Class)||Class->GetPathName()!=LibraryClass||
-       !Class->IsChildOf(UBlueprintFunctionLibrary::StaticClass()))return false;
-    UObject* CDO=Class->GetDefaultObject();
-    UFunction* Fn=CDO?CDO->FindFunction(TEXT("GetParkourMontages")):nullptr;
-    if(!Fn||!Fn->HasAllFunctionFlags(FUNC_Static|FUNC_BlueprintPure))return false;
-    FStructOnScope Args(Fn);
-    FArrayProperty* Montages=nullptr;
-    for(TFieldIterator<FProperty> It(Fn);It&&It->HasAnyPropertyFlags(CPF_Parm);++It) {
-        FProperty* Prop=*It;
-        if(Prop->GetName()==TEXT("__WorldContext")) {
-            auto* Obj=CastField<FObjectPropertyBase>(Prop);
-            if(!Obj||Prop->HasAnyPropertyFlags(CPF_OutParm)||!Anim->IsA(Obj->PropertyClass))return false;
-            Obj->SetObjectPropertyValue_InContainer(Args.GetStructMemory(),Anim);
-        } else if(Prop->GetName()==TEXT("ParkourMontages")) {
-            Montages=CastField<FArrayProperty>(Prop);
-            if(!Montages||!Prop->HasAnyPropertyFlags(CPF_OutParm|CPF_ReturnParm))return false;
-        } else return false;
-    }
-    auto* Inner=Montages?CastField<FObjectPropertyBase>(Montages->Inner):nullptr;
+       !Class->IsChildOf(UBlueprintFunctionLibrary::StaticClass())||!IsValid(Anim))return false;
+    auto* World=Anim->GetWorld();
+    auto* GI=World?World->GetGameInstance():nullptr;
+    if(!IsValid(GI)||GI->GetClass()->GetPathName()!=TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"))return false;
+    auto* P=CastField<FArrayProperty>(Field(GI->GetClass(),TEXT("Parkour Montage")));
+    auto* Inner=P?CastField<FObjectPropertyBase>(P->Inner):nullptr;
     if(!Inner||!Inner->PropertyClass->IsChildOf(UAnimMontage::StaticClass()))return false;
-    CDO->ProcessEvent(Fn,Args.GetStructMemory());
-    FScriptArrayHelper Array(Montages,Montages->ContainerPtrToValuePtr<void>(Args.GetStructMemory()));
+    FScriptArrayHelper Array(P,P->ContainerPtrToValuePtr<void>(GI));
     if(!Array.Num()||Array.Num()>MaxRows)return false;
     Out.Reserve(Array.Num());
     for(int32 I=0;I<Array.Num();++I)Out.Add(Cast<UAnimMontage>(Inner->GetObjectPropertyValue(Array.GetRawPtr(I))));
@@ -120,13 +118,11 @@ bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
     Out=T;return true;
 }
 
-EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
-    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,
-    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
-    Out={};
-    if(!IsInGameThread()||!IsValid(Anim)||!IsValid(Chooser)||Chooser->GetPathName()!=AirChooser||
-       Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
-       !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
+EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    uint8 ClimbStyle,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();
+    if(!IsInGameThread()||!IsValid(Anim)||!IsValid(Chooser)||Chooser->GetPathName()!=AirChooser)
+        return EAstAirCapture::Invalid;
     if(!Ready(Anim))return EAstAirCapture::Busy;
     // Read the real table's context types and order; never reinterpret an
     // arbitrary UDS or a context layout from a different version.
@@ -177,6 +173,29 @@ EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser
                  !ReadByte(Result,Row.GetMemory(),TEXT("OutState"),OutState)))
             return EAstAirCapture::SchemaChanged;
     }
+    TArray<FNativeAstAirCandidate> Candidates;
+    for(int32 I=0;I<Search.Num();++I){
+        auto* Asset=Cast<UAnimMontage>(Search[I]);
+        if(!IsValid(Asset))return EAstAirCapture::SchemaChanged;
+        FNativeAstAirCandidate Candidate;
+        Candidate.Montage=Asset;Candidate.ClimbStyle=ClimbStyle;
+        Candidate.InState=InState;Candidate.OutState=OutState;Candidate.ParkourType=Types[I];
+        Candidates.Add(Candidate);
+    }
+    Out=MoveTemp(Candidates);return EAstAirCapture::Captured;
+}
+
+EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    Out={};
+    if(Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
+       !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
+    TArray<FNativeAstAirCandidate> Candidates;
+    const auto Status=ReadAstAirCandidates(Anim,Chooser,ASTLibrary,ClimbStyle,Candidates);
+    if(Status!=EAstAirCapture::Captured)return Status;
+    TArray<UObject*> Search;
+    for(const auto& C:Candidates)Search.Add(C.Montage.Get());
     const FTransform Interaction(FRotationMatrix::MakeFromX(-Normal).ToQuat(),Location);
     if(!SetAstInteractionTransform(Anim,Interaction))return EAstAirCapture::SchemaChanged;
     FPoseSearchBlueprintResult Match;
@@ -190,9 +209,37 @@ EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser
     const int32 Section=Montage->GetSectionIndexFromPosition(Match.SelectedTime);
     if(Section==INDEX_NONE)return EAstAirCapture::NoPose;
     Out.Montage=Montage;Out.StartTime=Match.SelectedTime;Out.Section=uint64(Section)+1;
-    Out.InState=InState;Out.OutState=OutState;Out.ClimbStyle=ClimbStyle;
-    Out.ParkourType=Types[Index];Out.Interaction=Interaction;Out.Rate=1.;
+    Out.InState=Candidates[Index].InState;Out.OutState=Candidates[Index].OutState;Out.ClimbStyle=ClimbStyle;
+    Out.ParkourType=Candidates[Index].ParkourType;Out.Interaction=Interaction;Out.Rate=1.;
     return EAstAirCapture::Captured;
+}
+
+bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* Warp,FNativeAstAirWarpProfile& Out){
+    Out={};
+    if(!IsInGameThread()||!IsValid(Montage)||!IsValid(Warp))return false;
+    auto* Adapter=Warp->GetOwnerAdapter();
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    if(!IsValid(Mesh)||Mesh->IsRunningParallelEvaluation()||Mesh->GetBoneIndex(TEXT("attach"))==INDEX_NONE||
+       !Mesh->GetComponentScale().Equals(FVector::OneVector,1.e-5))return false;
+    TArray<FMotionWarpingWindowData> Windows;
+    UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(Montage,Windows);
+    if(Windows.Num()!=1)return false;
+    const auto& W=Windows[0];
+    const auto* M=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+    if(!M||M->GetClass()!=URootMotionModifier_SkewWarp::StaticClass()||
+       M->WarpTargetName!=TEXT("FrontLedge")||!M->bWarpTranslation||!M->bWarpRotation||
+       M->bIgnoreZAxis||!M->bWarpToFeetLocation||M->bSubtractRemainingRootMotion||
+       M->WarpPointAnimProvider!=EWarpPointAnimProvider::Bone||M->WarpPointAnimBoneName!=TEXT("attach")||
+       !(W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=Montage->GetPlayLength()))return false;
+    const auto* Clamp=FindFProperty<FFloatProperty>(M->GetClass(),TEXT("MaxSpeedClampRatio"));
+    if(!Clamp||Clamp->GetPropertyValue_InContainer(M)!=0)return false;
+    const auto Offset=UMotionWarpingUtilities::CalculateRootTransformRelativeToWarpPointAtTime(*Adapter,Montage,W.EndTime,M->WarpPointAnimBoneName);
+    const auto Visual=FTransform(Adapter->GetBaseVisualRotationOffset(),Adapter->GetBaseVisualTranslationOffset());
+    if(!TransformValid(Offset)||!TransformValid(Visual))return false;
+    Out.WindowStart=W.StartTime;Out.WindowEnd=W.EndTime;Out.Length=Montage->GetPlayLength();Out.RateScale=Montage->RateScale;
+    Out.RootRelativeToAttach=Offset;Out.VisualRelative=Visual;
+    Out.FrontWarpOffset=FVector(0,0,.5); // actual SetWarpTargets authored pin
+    return FMath::IsFinite(Out.RateScale)&&Out.RateScale>0;
 }
 
 bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,

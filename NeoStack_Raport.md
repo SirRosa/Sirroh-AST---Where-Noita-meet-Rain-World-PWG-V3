@@ -14,3 +14,10 @@ Obserwacje z normalnej pracy, bez osobnego testowania NeoStack. 07.12.2026, NeoS
 | help | OK / ograniczenie ergonomii | help('SetNodeProperty') działa, nazwa funkcji help('get_node_property') i 'NodeProperty' nie rozpoznane; help domeny, nie pojedynczej funkcji. 115233, 115503, 115528. |
 
 **Nie są błędami NeoStack:** ukryty Alpha w oryginalnym grafie (Bool); błędne założenie o unikalności getterów w skrypcie; początkowa kontrola aliasu else. Realna niespójność: nazwy pinów w readback vs connect. Nie testowano innych funkcji. Brak dowodu crasha/utraty zapisów. Aktualizować wyłącznie po kolejnych rzeczywistych operacjach.
+
+## CP11 — odczyt faktycznego profilu AST (07.12, 13:18–13:23)
+- **OK:** read_graph (Get Is Valid Climb Gap, AirPredictPath, BPFL_AST.GetParkourMontages, AST_GameInstance.GetParkourMontages), chooser info/list(rows)/list(columns), montage info/list(notifies/sections/segments), get('Parkour Montage') zwrócił pełną tablicę 95 montaży. NativeRuns 131830-58836152, 131944-45e13b1a, 132019-f0a686d7, 132116-4cb50822.
+- **BŁĄD / ograniczenie:** Blueprint list_properties('Parkour') zwróciło target not found, mimo że get('Parkour Montage') zwrócił dane. Cała operacja oznaczona FAILED (132019-f0a686d7); nie używać list_properties w tym celu bez poprawnej sygnatury.
+- **Niespójny status execute_python:** klient NATIVE_OK / exit0 mimo wewnętrznego # ERRORS (132157-f85fe80a: multiline w mode=statement; 132219-33877b71: UE odmawia odczytu protected Notifies). Pierwszy to błąd użycia, drugi to prawidłowe ograniczenie UE, nie błąd odczytu NeoStack. Status NATIVE_OK nie wystarcza: sprawdzaj # ERRORS i rezultat.
+- **OK:** execute_python z pojedynczym exec(...), natywne publiczne MotionWarpingUtilities.get_motion_warping_windows_from_animation i extract_root_motion_from_animation. Odczyt obu rzeczywistych modyfikatorów, bez zmian assetów (132239-be75a83c, 132259-4ae67d93).
+- Odmowa pierwszego wywołania z PID wrappera (not expected UE editor) prawidłowa, ponowiono z rzeczywistym PID26004. Brak osobnych testów NeoStack.

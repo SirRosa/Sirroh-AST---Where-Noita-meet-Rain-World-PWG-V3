@@ -5,6 +5,7 @@
 class UAnimInstance;
 class UAnimMontage;
 class UChooserTable;
+class UMotionWarpingComponent;
 
 namespace pwg::traversal {
 // GT-only result of the original AST chooser and PoseSearch. Resolve the
@@ -19,6 +20,27 @@ struct FNativeAstAirSelection {
 };
 
 enum class EAstAirCapture:uint8 { Captured, Invalid, Busy, NoChoice, NoPose, SchemaChanged };
+
+struct FNativeAstAirCandidate {
+    TWeakObjectPtr<UAnimMontage> Montage;
+    uint8 InState=0,OutState=0,ClimbStyle=0,ParkourType=0;
+};
+// Actual chooser + GameInstance array, no pose search or gameplay mutation.
+AST_PWGV3_API EAstAirCapture ReadAstAirCandidates(UAnimInstance*,UChooserTable*,UClass*,uint8 ClimbStyle,
+    TArray<FNativeAstAirCandidate>&);
+
+// Actual single-window Catch variant: capture the native bone offset and
+// visual-relative transform from the real animation adapter at admission.
+// The owner must retain these immutable values with action history; never
+// sample the live mesh during correction. This is not a physical motor.
+struct FNativeAstAirWarpProfile {
+    double WindowStart=0,WindowEnd=0,Length=0,RateScale=0;
+    FTransform RootRelativeToAttach=FTransform::Identity;
+    FTransform VisualRelative=FTransform::Identity;
+    FVector FrontWarpOffset=FVector::ZeroVector;
+};
+AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
+
 
 // Call once for a new authenticated/predicted request, BEFORE any legacy
 // PerformTraversalAction or RPC. The existing domain owner deduplicates
