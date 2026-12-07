@@ -1,0 +1,48 @@
+WireHarness.cpp
+PASS session setup
+PASS session action history
+PASS session correction replay
+PASS journal retains accepted frame
+PASS explicit release
+PASS frozen seed at global 100
+PASS global 101 maps local 1
+PASS receipt preserves global action tick
+PASS second tick
+PASS frozen restore replay
+PASS reseed active receipt
+PASS release after reseed
+PASS wire seed
+PASS wire source action
+PASS versioned compact encode
+PASS legacy action encode denied
+PASS legacy decoder denies new tag
+PASS missing dependency denies
+PASS exact action hydration
+PASS canonical receipt roundtrip
+PASS bounded suffix 110 bytes for one action
+PASS legacy no-action unchanged
+PASS truncated rejected
+PASS extra data rejected
+PASS bad state flags rejected
+PASS wrong dependency revision denied
+PASS existing Gate consumes resolved receipt
+PASS duplicate idempotent
+PASS release from hydrated authority receipt
+PASS wire seed
+PASS wire source action
+PASS versioned compact encode
+PASS legacy action encode denied
+PASS legacy decoder denies new tag
+PASS missing dependency denies
+PASS exact action hydration
+PASS canonical receipt roundtrip
+PASS bounded suffix 110 bytes for one action
+PASS legacy no-action unchanged
+PASS truncated rejected
+PASS extra data rejected
+PASS bad state flags rejected
+PASS wrong dependency revision denied
+PASS existing Gate consumes resolved receipt
+PASS duplicate idempotent
+PASS release from hydrated authority receipt
+FAILURES 0

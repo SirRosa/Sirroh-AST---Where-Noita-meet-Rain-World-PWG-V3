@@ -126,7 +126,7 @@ struct ActionStamp {
         return sequence&&start&&start<=tick&&expires>start&&definition&&definitionRevision&&asset&&assetRevision&&profile&&section&&
             unsigned(phase)<tr::PhaseCount&&!(held&0xf0)&&unsigned(clip)<=unsigned(tr::ClipPhase::Suspended)&&
             std::isfinite(position)&&position>=0&&std::isfinite(rate)&&rate!=0&&std::isfinite(blend)&&blend>=0&&
-            (active?(tick<=expires&&(suspended?clip==tr::ClipPhase::Suspended:tr::visible(clip))):(!held&&!suspended&&clip==tr::ClipPhase::Finished));
+            (active?(tick<expires&&(suspended?(!held&&clip==tr::ClipPhase::Suspended):tr::visible(clip))):(!held&&!suspended&&clip==tr::ClipPhase::Finished));
     }
 };
 inline ActionStamp actionStamp(const tr::ActionState& a){
@@ -204,13 +204,17 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
     if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra+suffix||w.b.size()>profileCap(profile,tp,traversal))return {};
     return std::move(w.b);
 }
-inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
-                                  TraversalReceipt traversal=TraversalReceipt::Disabled,const ActionResolver& resolve={}){
+namespace detail {
+// Syntactic envelope only. Do not expose this stripped topology as admitted
+// gameplay: action stamps have not yet resolved their immutable dependencies.
+struct Envelope {Packet topology;std::array<std::optional<ActionStamp>,8> actions{};};
+inline std::optional<Envelope> parseEnvelope(std::span<const uint8_t> b,Profile profile,transport::Profile tp,
+                                              TraversalReceipt traversal){
     if(!compatibleProfile(profile,profile)||!validTraversalReceipt(traversal))return {};
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
     if(b.size()<HeaderBytes+extra||b.size()>profileCap(profile,tp,traversal))return {};
     Reader r(b);if(r.u(4)!=Magic||r.u(4)!=wireTag(profile,tp,traversal))return {};
-    Packet p;auto& g=p.geometry;auto& s=p.seed;s.transportProfile=tp;
+    Envelope envelope;auto& p=envelope.topology;auto& g=p.geometry;auto& s=p.seed;s.transportProfile=tp;
     g.world=r.u(8);g.fieldEpoch=r.u(8);g.transaction=r.u(8);g.job=r.u(8);g.activationTick=r.u(8);
     g.originChunkX=std::bit_cast<int64_t>(r.u(8));g.originChunkZ=std::bit_cast<int64_t>(r.u(8));
     for(auto& d:g.digest)d=uint8_t(r.u(1));
@@ -229,12 +233,29 @@ inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=P
     for(uint64_t i=0;i<e;++i){topology::Group x;x.id=r.u(8);x.kind=topology::Assembly(r.u(1));for(auto& k:x.bodies)k=r.key();for(auto& k:x.joints)k=r.key();s.groups.push_back(x);}
     for(uint64_t i=0;i<f;++i){topology::Member x;x.player=r.u(8);x.generation=r.u(8);x.capsule=r.key();x.rig=r.u(8);x.last=r.input();x.lastCommand=r.u(8);s.members.push_back(x);}
     if(profile==Profile::Attached)p.assembly=AssemblyBinding{r.u(8),r.key()};
-    if(traversal==TraversalReceipt::Version1)for(auto& m:s.members){
+    if(traversal==TraversalReceipt::Version1)for(size_t i=0;i<s.members.size();++i){
         const bool present=r.flag();if(!r.ok())return {};
-        if(present){auto action=readAction(r,s.frame);if(!action)return {};m.action=hydrateAction(g,m,s.frame,*action,resolve);if(!m.action)return {};}
+        if(present){
+            if(s.members[i].rig)return {};
+            envelope.actions[i]=readAction(r,s.frame);if(!envelope.actions[i])return {};
+        }
     }
     if(!r.done()||!stampValid(p,profile)||!topology::valid(s))return {};
-    return p;
+    return envelope;
+}
+}
+inline std::optional<Packet> decode(std::span<const uint8_t> b,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
+                                  TraversalReceipt traversal=TraversalReceipt::Disabled,const ActionResolver& resolve={}){
+    auto envelope=detail::parseEnvelope(b,profile,tp,traversal);
+    if(!envelope)return {};
+    auto& p=envelope->topology;
+    for(size_t i=0;i<p.seed.members.size();++i)if(envelope->actions[i]){
+        auto& m=p.seed.members[i];
+        m.action=hydrateAction(p.geometry,m,p.seed.frame,*envelope->actions[i],resolve);
+        if(!m.action)return {};
+    }
+    if(!topology::valid(p.seed))return {};
+    return std::move(p);
 }
 inline bool eq(XZ a,XZ b){return a.x==b.x&&a.z==b.z;}
 // expected is a separately admitted topology descriptor/geometry lease, not

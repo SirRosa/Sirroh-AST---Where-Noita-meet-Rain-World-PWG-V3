@@ -55,8 +55,10 @@ class ReplicaDomain final {
     }
 public:
     ReplicaDomain(uint64_t recipient,std::unique_ptr<ReplicaRenderer> renderer,bool portableMock=false,bool requireNP=false,
-                  std::shared_ptr<const AttachedAdmission> attached={},wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,f::a2::ActiveSet active=f::a2::ActiveSet::legacy()):
-        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile())),allowMock_(portableMock),requireNP_(requireNP){
+                  std::shared_ptr<const AttachedAdmission> attached={},wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,f::a2::ActiveSet active=f::a2::ActiveSet::legacy(),
+                  wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+                  wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={}):
+        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve))),allowMock_(portableMock),requireNP_(requireNP){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
     }
     ~ReplicaDomain(){discard();}
@@ -133,9 +135,9 @@ public:
     // checks. No active pointer move, no openCutover, no NP watermark.
     bool stagePreparedPair(VerifiedLease v,std::span<const uint8_t> bytes,const Roster& roster){
         if(preparedPair_||!v||!v->bound()||!closure_||v->bound()!=closure_->bound()||
-           !preparedFieldPresented(v->bound()->id)||bytes.empty()||bytes.size()>wire::FixedAttachedMax)return false;
+           !preparedFieldPresented(v->bound()->id)||bytes.empty()||bytes.size()>active_->receiptCap())return false;
         try{
-            auto p=wire::decode(bytes,wire::Profile::Attached,transportProfile());
+            auto p=active_->decodeReceipt(bytes);
             if(!p||!active_->admits(*p,roster,*closure_))return false;
             auto next=active_->prepareDetachedInitial(bytes,roster,closure_);
             if(!next||next->ready()||!next->authority()||active_->authority()||npAuthorized())return false;
@@ -148,7 +150,7 @@ public:
     bool commitPreparedPair(std::span<const uint8_t> actual,const Roster& roster){
         if(!preparedPair_||!closure_||!preparedFieldPresented(closure_->bound()->id))return false;
         try{
-            const auto* staged=preparedPair_->authority();auto p=wire::decode(actual,wire::Profile::Attached,transportProfile());
+            const auto* staged=preparedPair_->authority();auto p=preparedPair_->decodeReceipt(actual);
             if(!staged||!p||!preparedPair_->admits(*p,roster,*closure_)||
                p->geometry!=staged->geometry||p->assembly!=staged->assembly||
                p->seed.epoch!=staged->seed.epoch||p->seed.revision!=staged->seed.revision||
@@ -178,8 +180,8 @@ public:
         if(busy())return j::Code::Busy;
         if(active_->profile()==wire::Profile::Attached){
             try{
-                if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::FixedAttachedMax)return j::Code::Invalid;
-                auto p=wire::decode(topologyBytes,wire::Profile::Attached,transportProfile());
+                if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
+                auto p=active_->decodeReceipt(topologyBytes);
                 auto candidate=GeometryClosure::deriveVerified(v->bound(),activeSet_);
                 if(!p||!candidate||!active_->admits(*p,roster,*candidate))return j::Code::Stale;
                 // Only the independently validated mount loss may advance
@@ -192,7 +194,7 @@ public:
         }
         suspend();
         try{
-            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>wire::profileCap(active_->profile(),transportProfile()))return j::Code::Invalid;
+            if(!v||!v->bound()||topologyBytes.empty()||topologyBytes.size()>active_->receiptCap())return j::Code::Invalid;
             const auto kind=v->kind()==f::a2::j3wire::Kind::Snapshot?FieldInstall::Snapshot:FieldInstall::Delta;
             auto next=GeometryClosure::deriveVerified(v->bound(),activeSet_);
             if(!next)return j::Code::Invalid;
@@ -334,7 +336,7 @@ public:
     // native frame, actual Mover start pose/velocity and local identity.
     bool alignAuthority(std::span<const uint8_t> bytes,const Roster& roster){
         if(!presentationReady())return false;
-        auto p=wire::decode(bytes,active_->profile(),transportProfile());
+        auto p=active_->decodeReceipt(bytes);
         if(!p||p->geometry.transaction!=closure_->bound()->id.content.nextTx)return false;
         const auto result=receive(bytes,roster);
         if(result==Receive::Rejected||result==Receive::WaitingGeometry||result==Receive::NeedSnapshot||

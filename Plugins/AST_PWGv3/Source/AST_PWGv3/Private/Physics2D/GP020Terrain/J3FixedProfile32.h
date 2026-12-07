@@ -8,20 +8,29 @@ namespace d32::terrain::j3 {
 // v4 session capability remains unrelated, closed and never inferred here.
 // Recognizing an envelope is syntactic only, never peer negotiation.
 inline constexpr uint8_t LegacyNP=3,AttachedNP=5,ScaledNP=6;
+inline constexpr uint8_t TraversalLegacyNP=7,TraversalAttachedNP=8,TraversalScaledNP=9;
+inline wire::TraversalReceipt npTraversal(uint8_t protocol)noexcept{
+    return protocol==TraversalLegacyNP||protocol==TraversalAttachedNP||protocol==TraversalScaledNP?
+        wire::TraversalReceipt::Version1:wire::TraversalReceipt::Disabled;
+}
 inline std::optional<transport::Profile> npTransport(uint8_t protocol)noexcept{
-    if(protocol==LegacyNP||protocol==AttachedNP)return transport::Profile::Legacy;
-    if(protocol==ScaledNP)return transport::Profile::Scaled;
+    if(protocol==LegacyNP||protocol==AttachedNP||protocol==TraversalLegacyNP||protocol==TraversalAttachedNP)return transport::Profile::Legacy;
+    if(protocol==ScaledNP||protocol==TraversalScaledNP)return transport::Profile::Scaled;
     return {};
 }
 inline std::optional<wire::Profile> npProfile(uint8_t protocol)noexcept{
-    if(protocol==LegacyNP||protocol==ScaledNP)return wire::Profile::Legacy;
-    if(protocol==AttachedNP)return wire::Profile::Attached;
+    if(protocol==LegacyNP||protocol==ScaledNP||protocol==TraversalLegacyNP||protocol==TraversalScaledNP)return wire::Profile::Legacy;
+    if(protocol==AttachedNP||protocol==TraversalAttachedNP)return wire::Profile::Attached;
     return {};
 }
-inline uint8_t npProtocol(wire::Profile p,transport::Profile tp=transport::Profile::Legacy)noexcept{
-    if(tp==transport::Profile::Scaled)return p==wire::Profile::Legacy?ScaledNP:0;
+inline uint8_t npProtocol(wire::Profile p,transport::Profile tp=transport::Profile::Legacy,
+                           wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)noexcept{
+    if(!wire::validTraversalReceipt(traversal))return 0;
+    const bool action=traversal==wire::TraversalReceipt::Version1;
+    if(tp==transport::Profile::Scaled)return p==wire::Profile::Legacy?(action?TraversalScaledNP:ScaledNP):0;
     if(tp!=transport::Profile::Legacy)return 0;
-    return p==wire::Profile::Legacy?LegacyNP:p==wire::Profile::Attached?AttachedNP:0;
+    return p==wire::Profile::Legacy?(action?TraversalLegacyNP:LegacyNP):
+        p==wire::Profile::Attached?(action?TraversalAttachedNP:AttachedNP):0;
 }
 struct NPStamp {
     int32_t epoch=0,frame=0,revision=0,geometry=0,nativeOrigin=-1,own=0;
@@ -49,8 +58,12 @@ inline bool npSyntax(const wire::Packet& p,const NPStamp& n,wire::Profile select
 }
 inline bool npSyntax(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n){
     auto p=npProfile(protocol);auto tp=npTransport(protocol);
-    if(!p||!tp||bytes.size()>wire::profileCap(*p,*tp))return false;
-    auto receipt=wire::decode(bytes,*p,*tp);return receipt&&npSyntax(*receipt,n,*p,*tp);
+    const auto traversal=npTraversal(protocol);
+    if(!p||!tp||bytes.size()>wire::profileCap(*p,*tp,traversal))return false;
+    auto envelope=wire::detail::parseEnvelope(bytes,*p,*tp,traversal);
+    // FArchive can check only syntax, never a gameplay ActionState. Owner
+    // admission still MUST hydrate all referenced dependencies below.
+    return envelope&&npSyntax(envelope->topology,n,*p,*tp);
 }
 // Immutable independently admitted context used by the existing native
 // adapter; this is a value validator, not a second peer/registry/clock.
@@ -58,13 +71,17 @@ class FixedProfile final {
     const TransferId channel_;
     const wire::Profile profile_;
     const transport::Profile transport_;
+    const wire::TraversalReceipt traversal_;
+    const wire::ActionResolver resolve_;
     const std::shared_ptr<const AttachedAdmission> attached_;
 public:
     explicit FixedProfile(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
-                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile tp=transport::Profile::Legacy):
-        channel_(channel),profile_(selected),transport_(tp),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
+                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
+                          wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+                          wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={}):
+        channel_(channel),profile_(selected),transport_(tp),traversal_(traversal),resolve_(std::move(resolve)),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
         if(!channel_.world||!channel_.fieldEpoch||!channel_.domainEpoch||!channel_.player||!channel_.pawnGeneration||
-           !npProtocol(selected,tp)||!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+           !npProtocol(selected,tp,traversal)||traversal!=peerTraversal||(traversal==wire::TraversalReceipt::Version1&&!resolve_)||!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("fixed profile channel");
         if(attached_&&(attached_->world!=channel_.world||attached_->fieldEpoch!=channel_.fieldEpoch||
            attached_->domainEpoch!=channel_.domainEpoch||!attached_->semanticFeature||!attached_->binding.generation||
@@ -73,7 +90,7 @@ public:
             throw std::invalid_argument("fixed profile independent admission");
     }
     wire::Profile profile()const noexcept{return profile_;}
-    uint8_t protocol()const noexcept{return npProtocol(profile_,transport_);}
+    uint8_t protocol()const noexcept{return npProtocol(profile_,transport_,traversal_);}
     transport::Profile transportProfile()const noexcept{return transport_;}
     const std::shared_ptr<const AttachedAdmission>& attached()const noexcept{return attached_;}
     bool admits(const wire::Packet& p,const Roster& roster)const{
@@ -82,10 +99,17 @@ public:
            p.seed.epoch!=channel_.domainEpoch||p.seed.ownPlayer!=channel_.player||
            std::none_of(p.seed.members.begin(),p.seed.members.end(),[&](const auto& m){
                return m.player==channel_.player&&m.generation==channel_.pawnGeneration&&!m.rig;}))return false;
+        // Also validate dependencies when called with a locally built Packet,
+        // not just bytes. Do not let a caller pass an arbitrary local Ref.
+        for(const auto& m:p.seed.members)if(m.action){
+            if(traversal_!=wire::TraversalReceipt::Version1)return false;
+            auto checked=wire::hydrateAction(p.geometry,m,p.seed.frame,wire::actionStamp(*m.action),resolve_);
+            if(!checked||!sameAction(*checked,*m.action))return false;
+        }
         return attached_?attached_->descriptor(p,roster,channel_.player):matchesRoster(p.seed,roster,channel_.player);
     }
     std::optional<wire::Packet> decode(std::span<const uint8_t> bytes,const Roster& roster)const{
-        auto p=wire::decode(bytes,profile_,transport_);
+        auto p=wire::decode(bytes,profile_,transport_,traversal_,resolve_);
         return p&&admits(*p,roster)?p:std::nullopt;
     }
     std::optional<wire::Packet> decodeNP(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n,
@@ -112,7 +136,7 @@ public:
            next.ownPlayer!=prior.seed.ownPlayer||next.high!=prior.seed.high)return {};
         wire::Packet p{prior.geometry,next,prior.assembly};
         if(!admits(p,roster))return {};
-        return wire::encode(p,profile_,transport_);
+        return wire::encode(p,profile_,transport_,traversal_);
     }
 };
 }

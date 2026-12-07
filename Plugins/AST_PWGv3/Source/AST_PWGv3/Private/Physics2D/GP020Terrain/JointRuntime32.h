@@ -376,10 +376,11 @@ private:
         return p;
     }
 public:
-    std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player)const{
+    std::optional<wire::Packet> capture(topology::Registry registry,uint64_t player,
+             wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled)const{
         if(pendingAttached_||attachedProfile_)return {};
         auto p=captureRaw(std::move(registry),player);
-        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile())?p:std::nullopt;
+        return p&&wire::encode(*p,wire::Profile::Legacy,transportProfile(),traversal)?p:std::nullopt;
     }
     // Current native simulation output only. An async F5 commit has already
     // passed the durable WAL + canonical CAS before this read is possible.

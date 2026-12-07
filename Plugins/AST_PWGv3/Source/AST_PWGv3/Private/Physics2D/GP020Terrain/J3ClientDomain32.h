@@ -8,6 +8,7 @@
 #include "../GP020Wire/TopologyWire32.h"
 #include <memory>
 #include <optional>
+#include "Traversal/BoundFieldTraversal.h"
 namespace d32::terrain::j3 {
 namespace j=pwg::j1;namespace f=pwg::field;
 enum class FieldInstall {Snapshot,Delta};
@@ -124,6 +125,29 @@ public:
     const j::BoundLease& bound()const noexcept{return bound_;}
     const wire::GeometryStamp& stamp()const noexcept{return stamp_;}
     uint64_t revision()const noexcept{return bound_->id.content.geometryRevision;}
+    // Bind only the complete canonical descriptor to its exact admitted
+    // activation. No native key or peer-local ordinal is supplied by wire.
+    std::optional<tr::Ref> targetRef(const tr::TerrainTargetDescriptor& desc)const{
+        if(desc.activation!=bound_->id||desc.parameter>tr::ParameterOne)return {};
+        const auto it=std::find(features_.begin(),features_.end(),desc.feature);
+        if(it==features_.end()||std::count(features_.begin(),features_.end(),desc.feature)!=1)return {};
+        const size_t index=size_t(it-features_.begin());
+        if(!tr::equalRun(desc.run,descriptors_[index]))return {};
+        const auto& owners=bound_->source->owners;
+        size_t ordinal=0,base=0;
+        for(const auto& owner:owners){
+            ++ordinal;auto contour=bound_->finalRoot->derived(owner.key);
+            if(!contour)return {};
+            if(owner.key==desc.feature.owner){
+                if(index<base||index-base>=contour->runs.size()||
+                   !tr::equalRun(contour->runs[index-base],desc.run))return {};
+                return tr::Ref{tr::Source::Terrain,uint64_t(ordinal),owner.owner.revision,uint64_t(index-base+1),
+                    bound_->id.content.job,tr::decodeParameter(desc.parameter)};
+            }
+            base+=contour->runs.size();
+        }
+        return {};
+    }
     // Exact independently reconstructed canonical feature + segment ID;
     // a point must lie on that actual finite segment, not a nearby fallback.
     bool anchorMatches(const j::FeatureKey& feature,Key key,XZ point,const wire::Packet& p)const{
@@ -176,6 +200,38 @@ public:
         return true;
     }
 };
+// Full dependency sent once on the existing authenticated owner channel
+// at action admission/rebind/checkpoint. The local definition and required
+// masks come from the trusted AST catalogue, NOT from the peer's stamp.
+// This value binds an already approved action; it does not admit a request,
+// allocate an ActionId or replace the existing owner's history.
+struct TerrainActionDependency {
+    tr::Scope scope;
+    uint64_t sequence=0,start=0,expires=0,definition=0,definitionRevision=0,asset=0,assetRevision=0,profile=0;
+    std::array<std::optional<tr::TerrainTargetDescriptor>,tr::RoleCount> targets{};
+};
+inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
+        const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
+        const std::array<uint8_t,tr::PhaseCount>& grips,const GeometryClosure& closure){
+    const auto& id=closure.bound()->id;
+    if(!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
+       received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
+       received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
+       received.start<id.activationTick)return {};
+    wire::ActionDependency out;
+    out.definition=trusted;auto& p=out.plan;
+    p.scope=received.scope;p.sequence=received.sequence;p.startTick=received.start;p.expiresTick=received.expires;
+    p.profile=received.profile;p.required=required;p.grips=grips;
+    uint8_t all=0;for(auto mask:required)all|=mask;
+    for(unsigned i=0;i<tr::RoleCount;++i){
+        if(bool(received.targets[i])!=bool(all&(1u<<i)))return {};
+        if(received.targets[i]){
+            auto ref=closure.targetRef(*received.targets[i]);if(!ref)return {};
+            p.targets[i]=*ref;
+        }
+    }
+    return p.valid()?std::optional<wire::ActionDependency>(out):std::nullopt;
+}
 // Exact identity from the admitted server roster / actual local AST descriptor.
 // Never fill this trusted contract from the unverified physics packet itself.
 inline bool matchesCapsuleMembers(const topology::Seed& s,std::span<const Participant> r,uint64_t recipient){
@@ -280,6 +336,8 @@ class ClientDomain final {
     const std::shared_ptr<const AttachedAdmission> attached_;
     const wire::Profile profile_;
     const wire::transport::Profile transport_;
+    const wire::TraversalReceipt traversal_;
+    const wire::ActionResolver resolve_;
     wire::Gate gate_;
     std::unique_ptr<topology::FrozenDomain> world_;
     std::shared_ptr<const GeometryClosure> geometry_;
@@ -335,14 +393,29 @@ class ClientDomain final {
     }
 public:
     explicit ClientDomain(uint64_t recipient,std::shared_ptr<const AttachedAdmission> attached={},
-                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,wire::transport::Profile tp=wire::transport::Profile::Legacy):
-        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),transport_(tp),gate_(profile_,tp),recipient_(recipient){
-        if(!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached))
+                          wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,wire::transport::Profile tp=wire::transport::Profile::Legacy,
+                          wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+                          wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={}):
+        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),transport_(tp),
+        traversal_(traversal),resolve_(std::move(resolve)),gate_(profile_,tp,traversal_,resolve_),recipient_(recipient){
+        if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||traversal_!=peerTraversal||
+           (traversal_==wire::TraversalReceipt::Version1&&!resolve_)||bool(attached_)!=(selected==wire::Profile::Attached))
             throw std::invalid_argument("topology profile negotiation");
     }
     wire::Profile profile()const noexcept{return profile_;}
+    wire::TraversalReceipt traversalReceipt()const noexcept{return traversal_;}
+    std::optional<wire::Packet> decodeReceipt(std::span<const uint8_t> data)const{
+        return wire::decode(data,profile_,transport_,traversal_,resolve_);
+    }
+    size_t receiptCap()const noexcept{return wire::profileCap(profile_,transport_,traversal_);}
     bool admits(const wire::Packet& p,const Roster& roster,const GeometryClosure& closure)const{
-        return descriptor(p,roster)&&geometryMatches(p,closure);
+        if(!descriptor(p,roster)||!geometryMatches(p,closure))return false;
+        for(const auto& m:p.seed.members)if(m.action){
+            if(traversal_!=wire::TraversalReceipt::Version1)return false;
+            auto checked=wire::hydrateAction(p.geometry,m,p.seed.frame,wire::actionStamp(*m.action),resolve_);
+            if(!checked||!sameAction(*checked,*m.action))return false;
+        }
+        return true;
     }
     // Prepare a new physics/history closure while the real field and renderer
     // are still staged. NO gameplay is exposed until the actual CAS and
@@ -355,7 +428,7 @@ public:
             if(membershipClosed_||!target)return {};
             const auto* old=gate_.receipt();
             if(old&&!descriptor(*old,roster)){membershipClosed_=true;return {};}
-            auto p=wire::decode(data,profile_,transport_);
+            auto p=decodeReceipt(data);
             if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*target)||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return {};
             if(old&&(!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
@@ -373,7 +446,7 @@ public:
             if(!replacement)return {};
             for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
-            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_);
+            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_);
             out->gate_=gate_;
             if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
@@ -387,7 +460,7 @@ public:
             const std::shared_ptr<const GeometryClosure>& target)const{
         if(membershipClosed_||gate_.receipt()||world_||!blocked_||profile_!=wire::Profile::Attached)return {};
         try{
-            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_);
+            ClientDomain temporary(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolve_);
             return temporary.prepareCutover(data,roster,target,FieldInstall::Snapshot);
         }catch(...){return {};}
     }
@@ -422,7 +495,7 @@ public:
             // Even malformed/stale incoming data cannot leave prediction open
             // when the independently supplied current local field has changed.
             if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound()))blocked_=true;
-            auto p=wire::decode(data,profile_,transport_);
+            auto p=decodeReceipt(data);
             if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed))||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return Receive::Rejected;
             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
@@ -462,7 +535,7 @@ public:
             std::unique_ptr<topology::FrozenDomain> replacement;
             if(same){
                 const auto* at=world_->receiptAt(p->seed.frame);
-                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
+                auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
                 if(exact&&exact->size()==data.size()&&std::equal(data.begin(),data.end(),exact->begin())){
                     if(world_->receipt().frame==p->seed.frame)result=Receive::Reused;
                     else if(world_->restore(p->seed.frame))result=Receive::Restored;
@@ -485,12 +558,12 @@ public:
     bool confirmExact(std::span<const uint8_t> data,const Roster& roster,const InstalledField& installed){
         try{
             if(!checkLocal(roster,installed))return false;
-            auto p=wire::decode(data,profile_,transport_);const auto* old=gate_.receipt();
+            auto p=decodeReceipt(data);const auto* old=gate_.receipt();
             if(!p||!old||!sameSession(*p,*old)||!fixedMembers(p->seed,old->seed)||
                !descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
                p->seed.frame<old->seed.frame||p->seed.frame>world_->receipt().frame)return false;
             const auto* at=world_->receiptAt(p->seed.frame);
-            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
+            auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
             if(!exact||exact->size()!=data.size()||!std::equal(data.begin(),data.end(),exact->begin()))return false;
             const auto admission=gate_.inspect(data,*p);
             if(admission==wire::Admission::Rejected)return false;
@@ -504,12 +577,22 @@ public:
         const auto& s=world_->receipt();const auto& auth=gate_.receipt()->seed;
         if(s.frame<auth.frame||s.frame-auth.frame>=MaxLead)return false;
         const auto own=std::find_if(s.members.begin(),s.members.end(),[&](const auto& m){return m.player==recipient_;});
-        // This negotiated legacy packet cannot carry traversal state yet.
-        // Do not advance it with a local-only action and then pretend NP is exact.
-        if(own==s.members.end()||local.traversal||!topology::validInput(local,own->capsule))return false;
+        if(own==s.members.end()||!topology::validInput(local,own->capsule))return false;
+        if(local.traversal){
+            if(traversal_!=wire::TraversalReceipt::Version1||!validTraversalInput(local,s.frame+1))return false;
+            const auto& state=local.traversal->state;
+            auto checked=wire::hydrateAction(geometry_->stamp(),*own,s.frame+1,wire::actionStamp(state),resolve_);
+            if(!checked||!sameAction(*checked,state))return false;
+            if(own->action&&!continuesTraversal(*own->action,state))return false;
+            if((!own->action||!own->action->ticket.active)&&state.ticket.active&&state.ticket.plan.startTick!=s.frame+1)return false;
+        }else if(own->action&&own->action->ticket.active)return false;
         std::vector<Input> inputs;inputs.reserve(2);
         for(const auto& m:auth.members){
             if(m.player==recipient_){inputs.push_back(local);continue;}
+            // No extrapolation of another player's traversal motor. Hold
+            // prediction at this boundary until its authoritative correction.
+            const auto current=std::find_if(s.members.begin(),s.members.end(),[&](const auto& x){return x.player==m.player;});
+            if(current==s.members.end()||(current->action&&current->action->ticket.active))return false;
             Input i{m.capsule,0,0,false};
             if(m.lastCommand&&s.frame+1>=m.lastCommand&&s.frame+1-m.lastCommand<=RemoteHold){
                 i.targetX=m.last.targetX;i.active=m.last.active;
@@ -523,11 +606,11 @@ public:
     // retained seed in the current revision, never rebuild from local bytes.
     bool alignExact(std::span<const uint8_t> bytes,const Roster& roster,const InstalledField& installed){
         if(!checkLocal(roster,installed))return false;
-        auto p=wire::decode(bytes,profile_,transport_);
+        auto p=decodeReceipt(bytes);
         if(!p||!descriptor(*p,roster)||!geometryMatches(*p,*geometry_)||
            p->seed.frame<gate_.receipt()->seed.frame)return false;
         const auto* at=world_->receiptAt(p->seed.frame);
-        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_):std::nullopt;
+        auto exact=at?wire::encode({p->geometry,*at,p->assembly},profile_,transport_,traversal_):std::nullopt;
         if(!exact||exact->size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),exact->begin()))return false;
         return world_->receipt().frame==p->seed.frame||restoreLocal(p->seed.frame,p->geometry,roster,installed);
     }
