@@ -1,0 +1,36 @@
+{
+  "parse_header": {
+    "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Source\\Runtime\\Core\\Public\\Misc\\Parse.h",
+    "sha256": "449486015cdb00fa5be5691c7ed3a1e5c4fc1b8d509f0734a9f078adc97cd7bc",
+    "lines": [
+      {
+        "n": 71,
+        "text": "static CORE_API bool Value(const TCHAR* Stream, const TCHAR* Match, FString& Value, bool bShouldStopOnSeparator =true, const TCHAR** OptStreamGotTo = nullptr);"
+      }
+    ]
+  },
+  "parse_impl": {
+    "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Source\\Runtime\\Core\\Private\\Misc\\Parse.cpp",
+    "sha256": "31aa20d52c7a54ab3464ba1c79f6087ee18c28b9ba312c481804521de538690c",
+    "lines": [
+      {
+        "n": 299,
+        "text": "const TCHAR* TerminatingChars = bShouldStopOnSeparator ? TEXT(\",) \\r\\n\\t\") : WhiteSpaceChars;"
+      }
+    ]
+  },
+  "launch": {
+    "path": "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Source\\Runtime\\Launch\\Private\\Windows\\LaunchWindows.cpp",
+    "sha256": "6e240fd2189ac3a845a6331048aa3fc10b1f3d1e94512c604ccd1e20d3e0edd1",
+    "lines": [
+      {
+        "n": 150,
+        "text": "LPWSTR* argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);"
+      },
+      {
+        "n": 153,
+        "text": "// Reconstruct our command line string in a format suitable for consumption by the FParse class"
+      }
+    ]
+  }
+}

@@ -1,0 +1,586 @@
+{
+  "128": {
+    "scope": "F5_V128",
+    "source": "369d84359bb105de2ef81f3d27dce56dfd6df2fc",
+    "dll": "d4a23ac651e3eb16c26adfac6bc46f8fa17bbf29a73cd423cc8ad5b63d144bf4",
+    "f6_sha": "bf972fa429558d7fcdb520a735f232481c52515bea504b6365f4c7e33d380575",
+    "roles": {
+      "host": {
+        "sampled_step_ms": {
+          "max": 1.035899,
+          "median": 0.37175,
+          "n": 204,
+          "p95": 0.582401
+        },
+        "commit_ms": {
+          "max": 8.921698,
+          "median": 6.5110494999999995,
+          "n": 2,
+          "p95": 8.921698
+        },
+        "sampled_pump_ms": {
+          "max": 0.601999,
+          "median": 0.166401,
+          "n": 99,
+          "p95": 0.2403
+        },
+        "TX2_last": {
+          "all_content_charge": 682216,
+          "bgra_batch": 262144,
+          "content_charge": 682216,
+          "exact_wire": 0,
+          "frame": 6120,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 524288,
+          "raw_channels": 131072,
+          "resident": 16,
+          "role": "host",
+          "root_charge": 945036,
+          "runs": 73,
+          "side": 128,
+          "solver_history": 6409249,
+          "tracked_contents": 1,
+          "tracked_roots": 4,
+          "tx": 2,
+          "worker_job": 2,
+          "worker_us": 8076
+        },
+        "TX2_high_water": {
+          "all_content_charge": 682216,
+          "bgra_batch": 262144,
+          "content_charge": 682216,
+          "exact_wire": 0,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 524288,
+          "raw_channels": 131072,
+          "resident": 16,
+          "root_charge": 945036,
+          "runs": 73,
+          "solver_history": 6434381,
+          "tracked_contents": 1,
+          "tracked_roots": 4
+        },
+        "worker_us_by_job": {
+          "2": 8076
+        },
+        "upload_ready": [
+          {
+            "fence_ms": 1.995303,
+            "tx": 1
+          },
+          {
+            "fence_ms": 14.6573,
+            "tx": 2
+          }
+        ],
+        "support": [
+          {
+            "frame": 4217,
+            "player": 256,
+            "space": 0,
+            "status": 0,
+            "support": 73,
+            "tx": 1
+          }
+        ],
+        "wire_buffers": [
+          {
+            "cutover_capacity": 4207,
+            "payload_capacity": 16384,
+            "phase": "encode",
+            "raw": 526356,
+            "role": "host",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "fragment_capacity": 9458,
+            "phase": "fragment",
+            "role": "host",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "cutover_capacity": 4313,
+            "payload_capacity": 16384,
+            "phase": "encode",
+            "raw": 25022,
+            "role": "host",
+            "serial": 2,
+            "tx": 2
+          },
+          {
+            "fragment_capacity": 19550,
+            "phase": "fragment",
+            "role": "host",
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "alignment": [],
+        "viewports_accepted": 2
+      },
+      "client": {
+        "sampled_step_ms": {
+          "max": 0.626501,
+          "median": 0.3177,
+          "n": 122,
+          "p95": 0.473298
+        },
+        "commit_ms": {
+          "max": 0.2249,
+          "median": 0.2237505,
+          "n": 2,
+          "p95": 0.2249
+        },
+        "sampled_pump_ms": {
+          "max": 0.4001,
+          "median": 0.139449,
+          "n": 104,
+          "p95": 0.261199
+        },
+        "TX2_last": {
+          "all_content_charge": 682216,
+          "bgra_batch": 262144,
+          "content_charge": 682216,
+          "exact_wire": 4313,
+          "frame": 6120,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 524288,
+          "raw_channels": 131072,
+          "resident": 16,
+          "role": "client",
+          "root_charge": 712476,
+          "runs": 73,
+          "side": 128,
+          "solver_history": 3221593,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 2,
+          "worker_job": 0,
+          "worker_us": 0
+        },
+        "TX2_high_water": {
+          "all_content_charge": 682216,
+          "bgra_batch": 262144,
+          "content_charge": 682216,
+          "exact_wire": 4313,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 524288,
+          "raw_channels": 131072,
+          "resident": 16,
+          "root_charge": 712476,
+          "runs": 73,
+          "solver_history": 3237697,
+          "tracked_contents": 1,
+          "tracked_roots": 3
+        },
+        "worker_us_by_job": {},
+        "upload_ready": [
+          {
+            "fence_ms": 24.146199,
+            "tx": 1
+          },
+          {
+            "fence_ms": 0.783499,
+            "tx": 2
+          }
+        ],
+        "support": [
+          {
+            "frame": 1954,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 73,
+            "tx": 1
+          },
+          {
+            "frame": 2951,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 54,
+            "tx": 1
+          },
+          {
+            "frame": 3139,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 73,
+            "tx": 1
+          },
+          {
+            "frame": 4807,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 146,
+            "tx": 2
+          }
+        ],
+        "wire_buffers": [
+          {
+            "fragment_capacity": 6867,
+            "phase": "fragment",
+            "role": "client",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "assembly_capacity": 2579,
+            "cutover_capacity": 4207,
+            "phase": "assembly",
+            "role": "client",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "payload_capacity": 526356,
+            "phase": "decode_input",
+            "raw": 526356,
+            "role": "client",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "fragment_capacity": 14207,
+            "phase": "fragment",
+            "role": "client",
+            "serial": 2,
+            "tx": 2
+          },
+          {
+            "assembly_capacity": 9813,
+            "cutover_capacity": 6310,
+            "phase": "assembly",
+            "role": "client",
+            "serial": 2,
+            "tx": 2
+          },
+          {
+            "payload_capacity": 25022,
+            "phase": "decode_input",
+            "raw": 25022,
+            "role": "client",
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "alignment": [
+          {
+            "frame": 1949,
+            "tx": 1
+          },
+          {
+            "frame": 4802,
+            "tx": 2
+          }
+        ],
+        "viewports_accepted": 2
+      }
+    },
+    "f5_io": {
+      "1": "GP031_F5_IO tx=1 worker_us=161000 flush_us=3712 rename_us=1914 flushes=3 renames=3",
+      "2": "GP031_F5_IO tx=2 worker_us=176087 flush_us=3408 rename_us=1695 flushes=3 renames=3"
+    },
+    "common_frames": 6104
+  },
+  "256": {
+    "scope": "F5_V256",
+    "source": "369d84359bb105de2ef81f3d27dce56dfd6df2fc",
+    "dll": "d4a23ac651e3eb16c26adfac6bc46f8fa17bbf29a73cd423cc8ad5b63d144bf4",
+    "f6_sha": "0b42113cd57bdba784b085ee6181764b7368c9f1a7d993d83ab82b1490479641",
+    "roles": {
+      "host": {
+        "sampled_step_ms": {
+          "max": 1.019601,
+          "median": 0.383399,
+          "n": 203,
+          "p95": 0.574697
+        },
+        "commit_ms": {
+          "max": 22.0844,
+          "median": 17.534651,
+          "n": 2,
+          "p95": 22.0844
+        },
+        "sampled_pump_ms": {
+          "max": 0.366502,
+          "median": 0.1535505,
+          "n": 100,
+          "p95": 0.200201
+        },
+        "TX2_last": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 0,
+          "frame": 6090,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "host",
+          "root_charge": 3697548,
+          "runs": 73,
+          "side": 256,
+          "solver_history": 6409249,
+          "tracked_contents": 1,
+          "tracked_roots": 4,
+          "tx": 2,
+          "worker_job": 2,
+          "worker_us": 32068
+        },
+        "TX2_high_water": {
+          "all_content_charge": 4832576,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 0,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "root_charge": 4623144,
+          "runs": 73,
+          "solver_history": 6434013,
+          "tracked_contents": 2,
+          "tracked_roots": 5
+        },
+        "worker_us_by_job": {
+          "2": 32068
+        },
+        "upload_ready": [
+          {
+            "fence_ms": 12.682799,
+            "tx": 1
+          },
+          {
+            "fence_ms": 18.406097,
+            "tx": 2
+          }
+        ],
+        "support": [
+          {
+            "frame": 4095,
+            "player": 256,
+            "space": 0,
+            "status": 0,
+            "support": 73,
+            "tx": 1
+          }
+        ],
+        "wire_buffers": [
+          {
+            "cutover_capacity": 4207,
+            "payload_capacity": 16384,
+            "phase": "encode",
+            "raw": 2099220,
+            "role": "host",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "fragment_capacity": 12102,
+            "phase": "fragment",
+            "role": "host",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "cutover_capacity": 4313,
+            "payload_capacity": 16384,
+            "phase": "encode",
+            "raw": 25382,
+            "role": "host",
+            "serial": 2,
+            "tx": 2
+          },
+          {
+            "fragment_capacity": 20045,
+            "phase": "fragment",
+            "role": "host",
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "alignment": [],
+        "viewports_accepted": 2
+      },
+      "client": {
+        "sampled_step_ms": {
+          "max": 0.7689,
+          "median": 0.31389849999999997,
+          "n": 122,
+          "p95": 0.492498
+        },
+        "commit_ms": {
+          "max": 0.4238,
+          "median": 0.31485050000000003,
+          "n": 2,
+          "p95": 0.4238
+        },
+        "sampled_pump_ms": {
+          "max": 1.8101,
+          "median": 0.1644475,
+          "n": 104,
+          "p95": 0.264201
+        },
+        "TX2_last": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 4313,
+          "frame": 6090,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "client",
+          "root_charge": 2776860,
+          "runs": 73,
+          "side": 256,
+          "solver_history": 3221593,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 2,
+          "worker_job": 0,
+          "worker_us": 0
+        },
+        "TX2_high_water": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 4313,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "root_charge": 2776860,
+          "runs": 73,
+          "solver_history": 3237697,
+          "tracked_contents": 1,
+          "tracked_roots": 3
+        },
+        "worker_us_by_job": {},
+        "upload_ready": [
+          {
+            "fence_ms": 21.097202,
+            "tx": 1
+          },
+          {
+            "fence_ms": 15.406698,
+            "tx": 2
+          }
+        ],
+        "support": [
+          {
+            "frame": 1992,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 73,
+            "tx": 1
+          },
+          {
+            "frame": 2841,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 54,
+            "tx": 1
+          },
+          {
+            "frame": 3154,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 73,
+            "tx": 1
+          },
+          {
+            "frame": 4654,
+            "player": 257,
+            "space": 0,
+            "status": 0,
+            "support": 146,
+            "tx": 2
+          }
+        ],
+        "wire_buffers": [
+          {
+            "fragment_capacity": 8790,
+            "phase": "fragment",
+            "role": "client",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "assembly_capacity": 4502,
+            "cutover_capacity": 4207,
+            "phase": "assembly",
+            "role": "client",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "payload_capacity": 2099220,
+            "phase": "decode_input",
+            "raw": 2099220,
+            "role": "client",
+            "serial": 1,
+            "tx": 1
+          },
+          {
+            "fragment_capacity": 14567,
+            "phase": "fragment",
+            "role": "client",
+            "serial": 2,
+            "tx": 2
+          },
+          {
+            "assembly_capacity": 10173,
+            "cutover_capacity": 6310,
+            "phase": "assembly",
+            "role": "client",
+            "serial": 2,
+            "tx": 2
+          },
+          {
+            "payload_capacity": 25382,
+            "phase": "decode_input",
+            "raw": 25382,
+            "role": "client",
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "alignment": [
+          {
+            "frame": 1985,
+            "tx": 1
+          },
+          {
+            "frame": 4646,
+            "tx": 2
+          }
+        ],
+        "viewports_accepted": 2
+      }
+    },
+    "f5_io": {
+      "1": "GP031_F5_IO tx=1 worker_us=452187 flush_us=3799 rename_us=2516 flushes=3 renames=3",
+      "2": "GP031_F5_IO tx=2 worker_us=596880 flush_us=2387 rename_us=2373 flushes=3 renames=3"
+    },
+    "common_frames": 6079
+  }
+}

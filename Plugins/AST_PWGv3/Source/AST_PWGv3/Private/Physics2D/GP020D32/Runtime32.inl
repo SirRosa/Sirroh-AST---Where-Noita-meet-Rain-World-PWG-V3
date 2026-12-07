@@ -681,11 +681,22 @@ struct FPWGv3DynamicWorld {
             if(ColdRequested){
                 FString Value,Role;
                 if(!Showcase||!FParse::Value(FCommandLine::Get(),TEXT("PWGv3Role="),Role)||Role!=TEXT("host")||
-                   !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value))return false;
+                   !FParse::Value(FCommandLine::Get(),TEXT("PWGv3GP031F5Replay="),Value,false)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_scope_or_argument"));
+                    return false;
+                }
+                // Windows UE startup normalizes quotes around non-whitespace
+                // arguments; default FParse::Value stops at commas.
                 F5Cold=Q::FColdReplaySpec::Parse(Value);
-                if(!F5Cold)return false;
+                if(!F5Cold){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_receipt_syntax"));
+                    return false;
+                }
                 const auto Recovered=F5->BeginColdReplay(Initial,*F5Cold);
-                if(!Recovered)return false;
+                if(!Recovered){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_receipt_or_journal"));
+                    return false;
+                }
                 F5ColdHeadTick=Recovered->root->tick();F5ColdHighWater=Recovered->highestRequest;
                 F5ColdDeadline=FPlatformTime::Seconds()+120.;
                 UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_OPEN role=host side=%u head=%llu tick=%llu first=%llu budget=%llu"),

@@ -1,0 +1,5 @@
+RECOVERY_TRUSTED_WAL side=128 tick=4312 first=5047 budget=6104 high=1
+REPLAY_COMMIT tick=1 native=5047 tx=1
+REPLAY_COMMIT tick=4312 native=9358 tx=2
+RECOVERED_TX2_FRESH_PORTABLE_REPLICA_PASS side=128 archived_origin=5047 snapshot_bytes=549855 wrong_origin_denied=1 np_live=0
+ACTUAL_NATIVE_WAL_REPLAY_PASS side=128 tick=4313 native=9359 high=1 no_writes=1 terrain_only=1 elapsed_ms=695

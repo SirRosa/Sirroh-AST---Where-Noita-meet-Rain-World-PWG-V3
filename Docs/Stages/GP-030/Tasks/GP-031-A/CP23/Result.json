@@ -1,0 +1,156 @@
+{
+  "source": "79f7810886d30fcc473ee4a291e270e2f1db255c",
+  "dll": "e8fdf69705a1f02b6c925a095974405faa3df63dab0c66b63dc0d9f9da0b676d",
+  "build": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-07T05:59:31.547943+01:00",
+    "buildExit": 0,
+    "failure": null,
+    "source": 116,
+    "newAbsent": 24,
+    "restoredTrees": 14,
+    "processes": 0,
+    "protected": 13,
+    "saves": {
+      "Saved/SaveGames": {
+        "PWGv2_asd.sav": [
+          2556168,
+          "e968af6ad68a9f5034ce86fc8128ed8950174387fdd8866bc458c1627b831d68"
+        ],
+        "SirrohCharacter.sav": [
+          2503,
+          "7855e71d5b468f8f9841ad297b6af23779d55eb1511fc1e8e0d32de5ffae1513"
+        ]
+      },
+      "Saved/PWGv3Persistence": {}
+    },
+    "baselineBinaries": {
+      "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6"
+    },
+    "freeAfter": 113147785216,
+    "candidateManifestSHA256": "532a9cda91eac2b3334cb11fc7007349227a8f07dcd1233456d9d4a7abeaa789"
+  },
+  "trials": [
+    {
+      "scope": "ColdMP128",
+      "result": "FAIL_RUNTIME",
+      "reason": "timeout GP031_F5_REPLAY_OPEN ",
+      "logs": {
+        "host": "5cb183c57c670e68f27530a55fab1348dc55bcdb948a8b256d807da86ab46416",
+        "client": "512ec1351e03042a77b4f583fd30b2602868f0924f2a241f2e30a8b0f83f790e"
+      },
+      "restore": {
+        "state": "RESTORED_SLOT_RELEASED",
+        "time": "2026-12-07T06:04:13.458976+01:00",
+        "side": 128,
+        "controllerExit": 0,
+        "runtimeStatus": "FAIL_RUNTIME",
+        "failure": null,
+        "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+        "freeAfter": 113131544576,
+        "processes": 0
+      },
+      "journalAfter": {
+        ".writer.lock": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "1.commit": {
+          "bytes": 126,
+          "sha256": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d"
+        },
+        "1.manifest": {
+          "bytes": 126,
+          "sha256": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e"
+        },
+        "1.record": {
+          "bytes": 526536,
+          "sha256": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139"
+        },
+        "2.commit": {
+          "bytes": 126,
+          "sha256": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7"
+        },
+        "2.manifest": {
+          "bytes": 126,
+          "sha256": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a"
+        },
+        "2.record": {
+          "bytes": 25202,
+          "sha256": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+        }
+      }
+    },
+    {
+      "scope": "ColdR02MP128",
+      "result": "FAIL_RUNTIME",
+      "reason": "timeout GP031_F5_REPLAY_OPEN ",
+      "logs": {
+        "host": "013a6ddfbb57dd7c72aadb80bd51d02ff7dee8cc870438e4aae2d18ac771b3a1",
+        "client": "529f548951b49a1618565a4d2ed421d8649e90c73273a102bcf8904345da73c3"
+      },
+      "restore": {
+        "state": "RESTORED_SLOT_RELEASED",
+        "time": "2026-12-07T06:08:25.944004+01:00",
+        "side": 128,
+        "controllerExit": 0,
+        "runtimeStatus": "FAIL_RUNTIME",
+        "failure": null,
+        "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+        "freeAfter": 113099952128,
+        "processes": 0
+      },
+      "journalAfter": {
+        ".writer.lock": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "1.commit": {
+          "bytes": 126,
+          "sha256": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d"
+        },
+        "1.manifest": {
+          "bytes": 126,
+          "sha256": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e"
+        },
+        "1.record": {
+          "bytes": 526536,
+          "sha256": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139"
+        },
+        "2.commit": {
+          "bytes": 126,
+          "sha256": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7"
+        },
+        "2.manifest": {
+          "bytes": 126,
+          "sha256": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a"
+        },
+        "2.record": {
+          "bytes": 25202,
+          "sha256": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+        }
+      }
+    }
+  ],
+  "portableReplica": [
+    {
+      "side": 128,
+      "exit": 0,
+      "sha256": "1550c19c57de3be34135e63ec01199bf7b9a8752ee04ba053f2218e0cb98fe5c",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\cp23-cold-replica-128-7f832fd308c44613b1e242e872df3e5e\\run.log",
+      "journalUnchanged": true
+    },
+    {
+      "side": 256,
+      "exit": 0,
+      "sha256": "50a9101a7ae56f9b6615ee11ed4d00b79cebdb766018dd3b7958ed3c972e8b17",
+      "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\cp23-cold-replica-256-c00e5b869efe4abcac605d47c81a3336\\run.log",
+      "journalUnchanged": true
+    }
+  ]
+}

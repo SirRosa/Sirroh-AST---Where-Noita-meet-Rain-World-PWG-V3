@@ -1,0 +1,7 @@
+host serials [1, 2] viewports 3 fragments 2 missing []
+client serials [1, 2] viewports 3 fragments 0 missing []
+Traceback (most recent call last):
+  File "D:\0 Sirro\Reports\GP-031-A-20261206\cp23-f6.py", line 18, in <module>
+    assert z['owners']==4 and z['resident']==16 and z['raw_cells']==16*side*side*2 and z['raw_channels']==4*side*side and z['bgra_batch']==16*side*side
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

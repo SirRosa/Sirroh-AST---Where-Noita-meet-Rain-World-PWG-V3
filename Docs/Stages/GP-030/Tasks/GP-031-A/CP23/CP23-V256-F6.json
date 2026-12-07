@@ -1,0 +1,834 @@
+{
+  "candidate_label": "369d84359bb105de2ef81f3d27dce56dfd6df2fc",
+  "caveats": [
+    "Supplied candidate label is not independently authenticated by parser; pair with actual loaded DLL manifest.",
+    "Sparse step/pump samples, not all-frame percentiles. Worker time is full preparation, not separately contour/raster.",
+    "Raw sizes are theoretical uncompressed sizes; charges are existing conservative logical accounting, not RSS.",
+    "Fragment sums are logged serialized payload bounds, not packet capture or transport acceptance.",
+    "Missing metrics remain missing; neither parser nor viewport logs independently certify actual MP."
+  ],
+  "client": {
+    "accounting_by_tx": {
+      "1": {
+        "first": {
+          "all_content_charge": 2380888,
+          "bgra_batch": 1048576,
+          "content_charge": 2380888,
+          "exact_wire": 4207,
+          "frame": 1992,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "client",
+          "root_charge": 2771880,
+          "runs": 71,
+          "side": 256,
+          "solver_history": 417208,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 1,
+          "worker_job": 0,
+          "worker_us": 0
+        },
+        "high_water": {
+          "all_content_charge": 2380888,
+          "bgra_batch": 1048576,
+          "content_charge": 2380888,
+          "exact_wire": 4207,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "root_charge": 2771880,
+          "runs": 71,
+          "solver_history": 3191825,
+          "tracked_contents": 1,
+          "tracked_roots": 3
+        },
+        "last": {
+          "all_content_charge": 2380888,
+          "bgra_batch": 1048576,
+          "content_charge": 2380888,
+          "exact_wire": 4207,
+          "frame": 4200,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "client",
+          "root_charge": 2771880,
+          "runs": 71,
+          "side": 256,
+          "solver_history": 3191825,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 1,
+          "worker_job": 0,
+          "worker_us": 0
+        },
+        "samples": 75,
+        "worker_us_by_job": {}
+      },
+      "2": {
+        "first": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 4313,
+          "frame": 4654,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "client",
+          "root_charge": 2776860,
+          "runs": 73,
+          "side": 256,
+          "solver_history": 476829,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 2,
+          "worker_job": 0,
+          "worker_us": 0
+        },
+        "high_water": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 4313,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "root_charge": 2776860,
+          "runs": 73,
+          "solver_history": 3237697,
+          "tracked_contents": 1,
+          "tracked_roots": 3
+        },
+        "last": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 4313,
+          "frame": 6090,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "client",
+          "root_charge": 2776860,
+          "runs": 73,
+          "side": 256,
+          "solver_history": 3221593,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 2,
+          "worker_job": 0,
+          "worker_us": 0
+        },
+        "samples": 49,
+        "worker_us_by_job": {}
+      }
+    },
+    "alignment": [
+      {
+        "frame": 1985,
+        "tx": 1
+      },
+      {
+        "frame": 4646,
+        "tx": 2
+      }
+    ],
+    "log_bytes": 2161410,
+    "missing_metrics": [],
+    "pace_defer_samples": 0,
+    "pace_fragments": [],
+    "role": "client",
+    "sampled_timing_ms": {
+      "pump_commit_0": {
+        "max": 1.8101,
+        "median": 0.1644475,
+        "n": 104,
+        "p95": 0.264201
+      },
+      "step_commit_0": {
+        "max": 0.7689,
+        "median": 0.31389849999999997,
+        "n": 122,
+        "p95": 0.492498
+      },
+      "step_commit_1": {
+        "max": 0.4238,
+        "median": 0.31485050000000003,
+        "n": 2,
+        "p95": 0.4238
+      }
+    },
+    "sha256": "ecd83932bac4f46ac1e6087e0c31023006c320c0f09dc52dcb5b8afa6a4294ea",
+    "style": [
+      {
+        "result": 0,
+        "tx": 1,
+        "version": 2
+      },
+      {
+        "result": 1,
+        "tx": 1,
+        "version": 2
+      },
+      {
+        "result": 1,
+        "tx": 2,
+        "version": 2
+      }
+    ],
+    "support": [
+      {
+        "frame": 1992,
+        "player": 257,
+        "space": 0,
+        "status": 0,
+        "support": 73,
+        "tx": 1
+      },
+      {
+        "frame": 2841,
+        "player": 257,
+        "space": 0,
+        "status": 0,
+        "support": 54,
+        "tx": 1
+      },
+      {
+        "frame": 3154,
+        "player": 257,
+        "space": 0,
+        "status": 0,
+        "support": 73,
+        "tx": 1
+      },
+      {
+        "frame": 4654,
+        "player": 257,
+        "space": 0,
+        "status": 0,
+        "support": 146,
+        "tx": 2
+      }
+    ],
+    "transfer_serials": {
+      "1": {
+        "J3_CUTOVER_PRESENTED": [
+          {
+            "np_tx": 1,
+            "prepared_frame": 6,
+            "serial": 1,
+            "stage_to_display_ms": 566.397,
+            "tx": 1
+          }
+        ],
+        "J3_CUTOVER_STAGED": [
+          {
+            "decode_to_stage_ms": 0.0,
+            "np_tx": 1,
+            "serial": 1,
+            "stage_ms": 49.661,
+            "tx": 1
+          }
+        ],
+        "J3_FIELD_DECODE": [
+          {
+            "elapsed_ms": 111.826,
+            "serial": 1
+          }
+        ]
+      },
+      "2": {
+        "J3_CUTOVER_PRESENTED": [
+          {
+            "np_tx": 2,
+            "prepared_frame": 4196,
+            "serial": 2,
+            "stage_to_display_ms": 164.177,
+            "tx": 2
+          }
+        ],
+        "J3_CUTOVER_STAGED": [
+          {
+            "decode_to_stage_ms": 0.0,
+            "np_tx": 2,
+            "serial": 2,
+            "stage_ms": 39.94,
+            "tx": 2
+          }
+        ],
+        "J3_FIELD_DECODE": [
+          {
+            "elapsed_ms": 76.199,
+            "serial": 2
+          }
+        ]
+      }
+    },
+    "upload": [
+      {
+        "bytes": 1048576,
+        "gt_ms": 1.518201,
+        "objects": 12,
+        "style": 1,
+        "tx": 1
+      },
+      {
+        "bytes": 1048576,
+        "gt_ms": 1.1856,
+        "objects": 12,
+        "style": 1,
+        "tx": 2
+      }
+    ],
+    "upload_ready": [
+      {
+        "fence_ms": 21.097202,
+        "tx": 1
+      },
+      {
+        "fence_ms": 15.406698,
+        "tx": 2
+      }
+    ],
+    "viewports": [
+      {
+        "activation": 1,
+        "captured": 2441,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP17-F5-V-256-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-E6B575CE403C52B716D995922367BE3E-1-1.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 2441,
+        "result": 0,
+        "serial": 1,
+        "submitted": 2440,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 1,
+        "captured": 2469,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP17-F5-V-256-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-E6B575CE403C52B716D995922367BE3E-1-2.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 2469,
+        "result": 1,
+        "serial": 2,
+        "submitted": 2440,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 4196,
+        "captured": 5329,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP17-F5-V-256-R01/GP-010-B/roles/client/1/Saved/ChatGPT/J2Viewport/J2-E6B575CE403C52B716D995922367BE3E-2-3.ppm",
+        "geometry": 2,
+        "h": 540,
+        "job": 2,
+        "removed": 1,
+        "requested": 5329,
+        "result": 1,
+        "serial": 3,
+        "submitted": 5328,
+        "tx": 2,
+        "w": 880,
+        "world": 17
+      }
+    ],
+    "wire_buffers": [
+      {
+        "fragment_capacity": 8790,
+        "phase": "fragment",
+        "role": "client",
+        "serial": 1,
+        "tx": 1
+      },
+      {
+        "assembly_capacity": 4502,
+        "cutover_capacity": 4207,
+        "phase": "assembly",
+        "role": "client",
+        "serial": 1,
+        "tx": 1
+      },
+      {
+        "payload_capacity": 2099220,
+        "phase": "decode_input",
+        "raw": 2099220,
+        "role": "client",
+        "serial": 1,
+        "tx": 1
+      },
+      {
+        "fragment_capacity": 14567,
+        "phase": "fragment",
+        "role": "client",
+        "serial": 2,
+        "tx": 2
+      },
+      {
+        "assembly_capacity": 10173,
+        "cutover_capacity": 6310,
+        "phase": "assembly",
+        "role": "client",
+        "serial": 2,
+        "tx": 2
+      },
+      {
+        "payload_capacity": 25382,
+        "phase": "decode_input",
+        "raw": 25382,
+        "role": "client",
+        "serial": 2,
+        "tx": 2
+      }
+    ]
+  },
+  "host": {
+    "accounting_by_tx": {
+      "1": {
+        "first": {
+          "all_content_charge": 2380888,
+          "bgra_batch": 1048576,
+          "content_charge": 2380888,
+          "exact_wire": 0,
+          "frame": 30,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "host",
+          "root_charge": 2771880,
+          "runs": 71,
+          "side": 256,
+          "solver_history": 1596419,
+          "tracked_contents": 1,
+          "tracked_roots": 3,
+          "tx": 1,
+          "worker_job": 1,
+          "worker_us": 34743
+        },
+        "high_water": {
+          "all_content_charge": 4832576,
+          "bgra_batch": 1048576,
+          "content_charge": 2380888,
+          "exact_wire": 0,
+          "owners": 4,
+          "pending": 1,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "root_charge": 4623144,
+          "runs": 71,
+          "solver_history": 6326981,
+          "tracked_contents": 2,
+          "tracked_roots": 5
+        },
+        "last": {
+          "all_content_charge": 4832576,
+          "bgra_batch": 1048576,
+          "content_charge": 2380888,
+          "exact_wire": 0,
+          "frame": 4170,
+          "owners": 4,
+          "pending": 1,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "host",
+          "root_charge": 4623144,
+          "runs": 71,
+          "side": 256,
+          "solver_history": 6325517,
+          "tracked_contents": 2,
+          "tracked_roots": 5,
+          "tx": 1,
+          "worker_job": 2,
+          "worker_us": 32068
+        },
+        "samples": 139,
+        "worker_us_by_job": {
+          "1": 34743,
+          "2": 32068
+        }
+      },
+      "2": {
+        "first": {
+          "all_content_charge": 4832576,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 0,
+          "frame": 4200,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "host",
+          "root_charge": 4623144,
+          "runs": 73,
+          "side": 256,
+          "solver_history": 316478,
+          "tracked_contents": 2,
+          "tracked_roots": 5,
+          "tx": 2,
+          "worker_job": 2,
+          "worker_us": 32068
+        },
+        "high_water": {
+          "all_content_charge": 4832576,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 0,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "root_charge": 4623144,
+          "runs": 73,
+          "solver_history": 6434013,
+          "tracked_contents": 2,
+          "tracked_roots": 5
+        },
+        "last": {
+          "all_content_charge": 2451688,
+          "bgra_batch": 1048576,
+          "content_charge": 2451688,
+          "exact_wire": 0,
+          "frame": 6090,
+          "owners": 4,
+          "pending": 0,
+          "raw_cells": 2097152,
+          "raw_channels": 524288,
+          "resident": 16,
+          "role": "host",
+          "root_charge": 3697548,
+          "runs": 73,
+          "side": 256,
+          "solver_history": 6409249,
+          "tracked_contents": 1,
+          "tracked_roots": 4,
+          "tx": 2,
+          "worker_job": 2,
+          "worker_us": 32068
+        },
+        "samples": 64,
+        "worker_us_by_job": {
+          "2": 32068
+        }
+      }
+    },
+    "alignment": [],
+    "log_bytes": 7158426,
+    "missing_metrics": [],
+    "pace_defer_samples": 28,
+    "pace_fragments": [
+      {
+        "complete": true,
+        "fragments": 88,
+        "logical_bytes": 8790,
+        "max_queued_bits": -4630,
+        "packet_bound_bits": {
+          "max": 3320,
+          "median": 1912.0,
+          "n": 88,
+          "p95": 3256
+        },
+        "part": 0,
+        "serial": 1
+      },
+      {
+        "complete": true,
+        "fragments": 74,
+        "logical_bytes": 14567,
+        "max_queued_bits": -4728,
+        "packet_bound_bits": {
+          "max": 3320,
+          "median": 2904.0,
+          "n": 74,
+          "p95": 3192
+        },
+        "part": 0,
+        "serial": 2
+      }
+    ],
+    "role": "host",
+    "sampled_timing_ms": {
+      "pump_commit_0": {
+        "max": 0.366502,
+        "median": 0.1535505,
+        "n": 100,
+        "p95": 0.200201
+      },
+      "step_commit_0": {
+        "max": 1.019601,
+        "median": 0.383399,
+        "n": 203,
+        "p95": 0.574697
+      },
+      "step_commit_1": {
+        "max": 22.0844,
+        "median": 17.534651,
+        "n": 2,
+        "p95": 22.0844
+      }
+    },
+    "sha256": "c92327464ac2e1e4b776d168f53e909013cc69cf871996739be767df5e72c210",
+    "style": [
+      {
+        "result": 0,
+        "tx": 1,
+        "version": 2
+      },
+      {
+        "result": 1,
+        "tx": 1,
+        "version": 2
+      },
+      {
+        "result": 1,
+        "tx": 2,
+        "version": 2
+      }
+    ],
+    "support": [
+      {
+        "frame": 4095,
+        "player": 256,
+        "space": 0,
+        "status": 0,
+        "support": 73,
+        "tx": 1
+      }
+    ],
+    "transfer_serials": {
+      "1": {
+        "J3_CUTOVER_SENT": [
+          {
+            "bytes": 4207,
+            "frame": 6,
+            "serial": 1,
+            "tx": 1
+          }
+        ],
+        "J3_FIELD_ACK_ALL": [
+          {
+            "serial": 1,
+            "transfer_ms": 32267.692,
+            "tx": 1
+          }
+        ],
+        "J3_FIELD_ENCODE": [
+          {
+            "elapsed_ms": 28.694,
+            "serial": 1,
+            "window": 4
+          }
+        ],
+        "J3_FIELD_INSTALL_MS": [
+          {
+            "elapsed_ms": 32984.875,
+            "serial": 1,
+            "tx": 1
+          }
+        ],
+        "J3_SERVER_TRANSFER": [
+          {
+            "bytes": 4502,
+            "parts": 1,
+            "player": 257,
+            "serial": 1,
+            "snapshot": 1,
+            "tx": 1
+          }
+        ]
+      },
+      "2": {
+        "J3_CUTOVER_SENT": [
+          {
+            "bytes": 4313,
+            "frame": 4196,
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "J3_FIELD_ACK_ALL": [
+          {
+            "serial": 2,
+            "transfer_ms": 7117.446,
+            "tx": 2
+          }
+        ],
+        "J3_FIELD_ENCODE": [
+          {
+            "elapsed_ms": 22.919,
+            "serial": 2,
+            "window": 4
+          }
+        ],
+        "J3_FIELD_INSTALL_MS": [
+          {
+            "elapsed_ms": 7410.193,
+            "serial": 2,
+            "tx": 2
+          }
+        ],
+        "J3_SERVER_TRANSFER": [
+          {
+            "bytes": 10173,
+            "parts": 1,
+            "player": 257,
+            "serial": 2,
+            "snapshot": 0,
+            "tx": 2
+          }
+        ]
+      }
+    },
+    "upload": [
+      {
+        "bytes": 1048576,
+        "gt_ms": 1.910899,
+        "objects": 12,
+        "style": 1,
+        "tx": 1
+      },
+      {
+        "bytes": 1048576,
+        "gt_ms": 1.145199,
+        "objects": 12,
+        "style": 1,
+        "tx": 2
+      }
+    ],
+    "upload_ready": [
+      {
+        "fence_ms": 12.682799,
+        "tx": 1
+      },
+      {
+        "fence_ms": 18.406097,
+        "tx": 2
+      }
+    ],
+    "viewports": [
+      {
+        "activation": 1,
+        "captured": 8260,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP17-F5-V-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-323008A7415C9485B51B0C8EF2FE8460-1-1.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 8260,
+        "result": 0,
+        "serial": 1,
+        "submitted": 8259,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 1,
+        "captured": 8280,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP17-F5-V-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-323008A7415C9485B51B0C8EF2FE8460-1-2.ppm",
+        "geometry": 1,
+        "h": 540,
+        "job": 1,
+        "removed": 0,
+        "requested": 8280,
+        "result": 1,
+        "serial": 2,
+        "submitted": 8259,
+        "tx": 1,
+        "w": 880,
+        "world": 17
+      },
+      {
+        "activation": 4196,
+        "captured": 12334,
+        "domain_epoch": 1,
+        "field_epoch": 1,
+        "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP17-F5-V-256-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-323008A7415C9485B51B0C8EF2FE8460-2-3.ppm",
+        "geometry": 2,
+        "h": 540,
+        "job": 2,
+        "removed": 1,
+        "requested": 12334,
+        "result": 1,
+        "serial": 3,
+        "submitted": 12333,
+        "tx": 2,
+        "w": 880,
+        "world": 17
+      }
+    ],
+    "wire_buffers": [
+      {
+        "cutover_capacity": 4207,
+        "payload_capacity": 16384,
+        "phase": "encode",
+        "raw": 2099220,
+        "role": "host",
+        "serial": 1,
+        "tx": 1
+      },
+      {
+        "fragment_capacity": 12102,
+        "phase": "fragment",
+        "role": "host",
+        "serial": 1,
+        "tx": 1
+      },
+      {
+        "cutover_capacity": 4313,
+        "payload_capacity": 16384,
+        "phase": "encode",
+        "raw": 25382,
+        "role": "host",
+        "serial": 2,
+        "tx": 2
+      },
+      {
+        "fragment_capacity": 20045,
+        "phase": "fragment",
+        "role": "host",
+        "serial": 2,
+        "tx": 2
+      }
+    ]
+  },
+  "profile": "scaled256"
+}

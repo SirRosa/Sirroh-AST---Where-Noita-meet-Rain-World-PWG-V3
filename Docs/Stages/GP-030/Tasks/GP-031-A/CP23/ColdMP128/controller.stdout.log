@@ -1,0 +1,21 @@
+LAUNCH {"role": "host", "pid": 39884, "run": "20261207-A-CP22-F5-COLD-128-R01"}
+COMMAND {"role": "host", "op": "init", "reply": {"seq": 1, "op": "init", "pid": 39884, "status": "PASS", "panel_status": "NOT_READY: awaiting actual fixture", "world_id": "5ecab8414e6b4a77aea76cd6dd135fa0", "session_id": "161e7dc24e6d9d530676af84f5af7b0a", "fixture_ready": false, "ready_epoch": 0}}
+LAUNCH {"role": "client", "pid": 5532, "run": "20261207-A-CP22-F5-COLD-128-R01"}
+COMMAND {"role": "host", "op": "reset", "reply": {"seq": 2, "op": "reset", "pid": 39884, "fixture_status": 0, "status": "PASS", "panel_status": "APPLIED: fixture observed", "world_id": "5ecab8414e6b4a77aea76cd6dd135fa0", "session_id": "161e7dc24e6d9d530676af84f5af7b0a", "fixture_ready": true, "ready_epoch": 0}}
+REMOTE_NATIVE_ID {"player": 257}
+ACTUAL_PROFILE_VERIFIED {"profile": {"host": {"load": "[2026.12.07-05.01.21:590][  0]LogLoad: LoadMap: /AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?listen", "world": "[2026.12.07-05.01.23:113][  0]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-06.01.23", "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C", "netRole": "ROLE_Authority", "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"}, "client": {"load": "[2026.12.07-05.03.15:689][  3]LogLoad: LoadMap: 127.0.0.1/AST_PWGv3/Maps/L_PWGv3_Sandbox?Name=Player?game=/Script/AST_PWGv3.PWGv3SandboxGameMode", "world": "[2026.12.07-05.03.16:330][  3]LogWorld: Bringing World /AST_PWGv3/Maps/L_PWGv3_Sandbox.L_PWGv3_Sandbox up for play (max tick rate 0) at 2026.12.07-06.03.16", "pawnClass": "/Game/SirrohIntegration/BP_SirrohCharacter.BP_SirrohCharacter_C", "netRole": "ROLE_AutonomousProxy", "gameInstance": "/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"}}, "warm": "PWGv3_COMBAT_PREWARM_END pre_network=1 tables=2 paths=344 loaded=344 missing=0 ms=3516.849"}
+KEY {"role": "host", "pid": 39884, "hwnd": 1382368, "key": 120, "foreground": 1051404, "background": true, "before": {"seq": 1135, "epoch": 2, "ready": 0, "role": "host", "pos": {"x": -85, "y": 0, "z": 126}, "vel": {"x": 0, "y": 0, "z": 0}, "half": 86, "grounded": false, "active": false, "sequence": 0, "roots": [{"player_id": 256, "role": 3, "x": -85, "y": 0, "z": 126, "vx": 0, "vz": 0, "observed_rep_sequence": 0, "local_world_s": 85.86739712109556, "server_clock_s": 85.86739712109556, "playerstate_ping_ms": 0, "mover_cached_sync": {"x": -85, "y": 0, "z": 126}, "mover_last_tick_frame": 5152, "updated_x": -85, "updated_y": 0, "updated_z": 126, "visual_x": -85, "visual_y": 0, "visual_z": 38, "np_view_frame": 5152, "np_view_time_ms": 82416, "np_pending_sync": {"x": -85, "y": 0, "z": 126}, "np_presentation_sync": {"x": -85, "y": 0, "z": 126}}, {"player_id": 257, "role": 3, "x": 115, "y": 0, "z": 126, "vx": 0, "vz": 0, "observed_rep_sequence": 0, "local_world_s": 85.86739712109556, "server_clock_s": 85.86739712109556, "playerstate_ping_ms": 336.3846130371094, "mover_cached_sync": {"x": 115, "y": 0, "z": 126}, "mover_last_tick_frame": 5152, "updated_x": 115, "updated_y": 0, "updated_z": 126, "visual_x": 115, "visual_y": 0, "visual_z": 38, "np_view_frame": 5152, "np_view_time_ms": 82416, "np_pending_sync": {"x": 115, "y": 0, "z": 126}, "np_presentation_sync": {"x": 115, "y": 0, "z": 126}}]}}
+KEY_RESULT {"role": "host", "key": 120, "half": [86], "xrange": [-85, -85], "exit": null}
+STOP {"reason": "timeout GP031_F5_REPLAY_OPEN "}
+Traceback (most recent call last):
+  File "D:\PWGT\A22R01\cold-mp.py", line 304, in <module>
+    cold=wait_row(h,'GP031_F5_REPLAY_OPEN ',lambda x:x.get('head')=='2',45)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\PWGT\A22R01\cold-mp.py", line 190, in wait_row
+    return wait(lambda:next((l for l in reversed(rows(q,marker)) if pred(fields(l))),None),seconds,marker)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\PWGT\A22R01\cold-mp.py", line 102, in wait
+    raise RuntimeError('timeout '+label)
+RuntimeError: timeout GP031_F5_REPLAY_OPEN 
+
+RUNTIME_RESULT D:\PWGT\A22R01\ColdMP128\runtime-result.json FAIL_RUNTIME timeout GP031_F5_REPLAY_OPEN  True

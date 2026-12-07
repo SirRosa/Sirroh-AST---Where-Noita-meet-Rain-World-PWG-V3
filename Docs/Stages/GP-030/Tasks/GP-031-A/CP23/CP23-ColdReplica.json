@@ -1,0 +1,16 @@
+[
+  {
+    "side": 128,
+    "exit": 0,
+    "sha256": "1550c19c57de3be34135e63ec01199bf7b9a8752ee04ba053f2218e0cb98fe5c",
+    "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\cp23-cold-replica-128-7f832fd308c44613b1e242e872df3e5e\\run.log",
+    "journalUnchanged": true
+  },
+  {
+    "side": 256,
+    "exit": 0,
+    "sha256": "50a9101a7ae56f9b6615ee11ed4d00b79cebdb766018dd3b7958ed3c972e8b17",
+    "log": "D:\\0 Sirro\\Reports\\GP-031-A-20261206\\portable\\tests\\cp23-cold-replica-256-c00e5b869efe4abcac605d47c81a3336\\run.log",
+    "journalUnchanged": true
+  }
+]
