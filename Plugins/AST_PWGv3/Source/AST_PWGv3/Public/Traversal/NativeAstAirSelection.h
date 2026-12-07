@@ -30,6 +30,21 @@ struct FNativeAstAirCandidate {
 AST_PWGV3_API EAstAirCapture ReadAstAirCandidates(UAnimInstance*,UChooserTable*,UClass*,uint8 ClimbStyle,
     TArray<FNativeAstAirCandidate>&);
 
+// Exact authored Select Parkour Type chooser inputs. Geometry and current
+// state must be supplied by the existing admitted domain owner; no legacy
+// collision query or guessed default geometry is permitted.
+struct FNativeAstGroundChooserInput {
+    double WallHeight=0,WallDepth=0,VaultHeight=0,CharacterMovementSpeed=0;
+    uint8 CurrentState=0,CurrentClimbStyle=0,NextClimbStyle=0,LedgeType=0;
+};
+AST_PWGV3_API EAstAirCapture ReadAstGroundCandidates(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstGroundChooserInput&,TArray<FNativeAstAirCandidate>&);
+// Selection-only. Caller must bind to actual action definition, exact
+// geometry and all warp windows BEFORE admitting a physical command.
+AST_PWGV3_API EAstAirCapture CaptureAstGroundSelection(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstGroundChooserInput&,const FVector& FrontLedgeLocation,
+    const FVector& FrontLedgeNormal,const FTransform& PreviousInteraction,FNativeAstAirSelection&);
+
 // Actual single-window Catch variant: capture the native bone offset and
 // visual-relative transform from the real animation adapter at admission.
 // The owner must retain these immutable values with action history; never

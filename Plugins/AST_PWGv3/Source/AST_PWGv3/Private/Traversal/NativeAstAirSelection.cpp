@@ -31,6 +31,8 @@
 namespace pwg::traversal {
 namespace {
 constexpr TCHAR AirChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourAirMontages.CHT_ParkourAirMontages");
+constexpr TCHAR GroundChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourType.CHT_ParkourType");
+constexpr TCHAR GroundInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourMontageChooserInput.S_ParkourMontageChooserInput");
 constexpr TCHAR InputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourDropChooserInput.S_ParkourDropChooserInput");
 constexpr TCHAR OutputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/NewPlugin/S_ParkourTypeOutput.S_ParkourTypeOutput");
 constexpr TCHAR LibraryClass[]=TEXT("/AST_StateManager/Blueprints/Instance/BPFL_AST.BPFL_AST_C");
@@ -76,6 +78,11 @@ bool WriteByte(const UStruct* S,uint8* Memory,const TCHAR* Name,uint8 Value) {
         B->SetPropertyValue_InContainer(Memory,Value);return true;
     }
     return false;
+}
+bool WriteReal(const UStruct* S,uint8* Memory,const TCHAR* Name,double Value) {
+    auto* P=CastField<FDoubleProperty>(Field(S,Name));
+    if(!P||!FMath::IsFinite(Value))return false;
+    P->SetPropertyValue_InContainer(Memory,Value);return true;
 }
 bool TransformValid(const FTransform& T) {
     return !T.ContainsNaN()&&T.GetRotation().IsNormalized();
@@ -127,10 +134,10 @@ bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
     Out=T;return true;
 }
 
-static EAstAirCapture ReadAstAirCandidatesInWorld(UWorld* World,UChooserTable* Chooser,UClass* ASTLibrary,
-    uint8 ClimbStyle,TArray<FNativeAstAirCandidate>& Out) {
+static EAstAirCapture ReadAstCandidatesInWorld(UWorld* World,UChooserTable* Chooser,UClass* ASTLibrary,
+    uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,TArray<FNativeAstAirCandidate>& Out) {
     Out.Reset();
-    if(!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||Chooser->GetPathName()!=AirChooser)
+    if(!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||Chooser->GetPathName()!=(Ground?GroundChooser:AirChooser))
         return EAstAirCapture::Invalid;
     // Read the real table's context types and order; never reinterpret an
     // arbitrary UDS or a context layout from a different version.
@@ -141,13 +148,30 @@ static EAstAirCapture ReadAstAirCandidatesInWorld(UWorld* World,UChooserTable* C
         const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
         if(!P||!P->Struct)return EAstAirCapture::SchemaChanged;
         const FString Path=P->Struct->GetPathName();
-        if(Path==InputStruct&&P->Direction==EContextObjectDirection::Read&&!In)In=P->Struct;
+        if(Path==(Ground?GroundInputStruct:InputStruct)&&P->Direction==EContextObjectDirection::Read&&!In)In=P->Struct;
         else if(Path==OutputStruct&&P->Direction!=EContextObjectDirection::Read&&!Result)Result=P->Struct;
         else return EAstAirCapture::SchemaChanged;
     }
     if(!In||!Result)return EAstAirCapture::SchemaChanged;
     FStructOnScope Input(In),Output(Result);
-    if(!WriteByte(In,Input.GetStructMemory(),TEXT("ClimbStyle"),ClimbStyle))return EAstAirCapture::SchemaChanged;
+    if(Ground){
+        const auto& G=*Ground;
+        // Exact eight inputs from authored Select Parkour Type. Original
+        // CurrentClimbStyle literal is NewEnumerator0 (not next style).
+        if(G.CurrentClimbStyle!=0||!FMath::IsFinite(G.WallHeight)||G.WallHeight<0||
+           !FMath::IsFinite(G.WallDepth)||G.WallDepth<0||
+           !FMath::IsFinite(G.VaultHeight)||!FMath::IsFinite(G.CharacterMovementSpeed)||G.CharacterMovementSpeed<0)
+            return EAstAirCapture::Invalid;
+        auto* Mem=Input.GetStructMemory();
+        if(!WriteReal(In,Mem,TEXT("WallHeight"),G.WallHeight)||
+           !WriteReal(In,Mem,TEXT("WallDepth"),G.WallDepth)||
+           !WriteReal(In,Mem,TEXT("VaultHeight"),G.VaultHeight)||
+           !WriteReal(In,Mem,TEXT("CharacterMovementSpeed"),G.CharacterMovementSpeed)||
+           !WriteByte(In,Mem,TEXT("CurrentState"),G.CurrentState)||
+           !WriteByte(In,Mem,TEXT("CurrentClimbStyle"),G.CurrentClimbStyle)||
+           !WriteByte(In,Mem,TEXT("NextClimbStyle"),G.NextClimbStyle)||
+           !WriteByte(In,Mem,TEXT("LedgeType"),G.LedgeType))return EAstAirCapture::SchemaChanged;
+    }else if(!WriteByte(In,Input.GetStructMemory(),TEXT("ClimbStyle"),ClimbStyle))return EAstAirCapture::SchemaChanged;
     FChooserEvaluationContext Ctx;
     for(const auto& Entry:Data) {
         const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
@@ -196,17 +220,23 @@ static EAstAirCapture ReadAstAirCandidatesInWorld(UWorld* World,UChooserTable* C
 EAstAirCapture ReadAstAirCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
     uint8 ClimbStyle,TArray<FNativeAstAirCandidate>& Out) {
     Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
-    return ReadAstAirCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,Out);
+    return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,nullptr,Out);
+}
+EAstAirCapture ReadAstGroundCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstGroundChooserInput& Ground,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
+    return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,Ground.NextClimbStyle,&Ground,Out);
 }
 
-EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
-    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,
+static EAstAirCapture CaptureAstSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,
     const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
     Out={};
     if(Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
        !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
     TArray<FNativeAstAirCandidate> Candidates;
-    const auto Status=ReadAstAirCandidates(Anim,Chooser,ASTLibrary,ClimbStyle,Candidates);
+    const auto Status=Ground?ReadAstGroundCandidates(Anim,Chooser,ASTLibrary,*Ground,Candidates):
+        ReadAstAirCandidates(Anim,Chooser,ASTLibrary,ClimbStyle,Candidates);
     if(Status!=EAstAirCapture::Captured)return Status;
     TArray<UObject*> Search;
     for(const auto& C:Candidates)Search.Add(C.Montage.Get());
@@ -226,6 +256,17 @@ EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser
     Out.InState=Candidates[Index].InState;Out.OutState=Candidates[Index].OutState;Out.ClimbStyle=ClimbStyle;
     Out.ParkourType=Candidates[Index].ParkourType;Out.Interaction=Interaction;Out.Rate=1.;
     return EAstAirCapture::Captured;
+}
+
+EAstAirCapture CaptureAstAirSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FVector& Location,const FVector& Normal,uint8 ClimbStyle,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    return CaptureAstSelection(Anim,Chooser,ASTLibrary,Location,Normal,ClimbStyle,nullptr,PreviousInteraction,Out);
+}
+EAstAirCapture CaptureAstGroundSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstGroundChooserInput& Ground,const FVector& Location,const FVector& Normal,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out) {
+    return CaptureAstSelection(Anim,Chooser,ASTLibrary,Location,Normal,Ground.NextClimbStyle,&Ground,PreviousInteraction,Out);
 }
 
 static bool CaptureWarpProfile(UAnimMontage* Montage,USkeletalMeshComponent* Mesh,
@@ -388,7 +429,7 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
     TArray<FNativeAstCatchDefinition> Complete;
     for(uint8 Style:{uint8(0),uint8(1)}){
         TArray<FNativeAstAirCandidate> Candidates;
-        const auto Status=ReadAstAirCandidatesInWorld(Pawn.GetWorld(),Chooser,Library,Style,Candidates);
+        const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Chooser,Library,Style,nullptr,Candidates);
         if(Status!=EAstAirCapture::Captured)return Status;
         if(Candidates.Num()!=1)return EAstAirCapture::SchemaChanged;
         FNativeAstAirWarpProfile P;
