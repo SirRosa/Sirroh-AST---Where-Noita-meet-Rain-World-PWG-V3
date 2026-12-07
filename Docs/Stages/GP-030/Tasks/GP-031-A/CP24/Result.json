@@ -1,0 +1,275 @@
+{
+  "source": "cad498a65877134503364beecae7659ff830dce3",
+  "dll": "b7a1f37d8552484c7cd3f5711d592cbf6e7b5010efcda711e85528db1f6bbcfc",
+  "build": {
+    "state": "RESTORED_SLOT_RELEASED",
+    "time": "2026-12-07T06:16:01.377093+01:00",
+    "buildExit": 0,
+    "failure": null,
+    "source": 116,
+    "newAbsent": 24,
+    "restoredTrees": 14,
+    "processes": 0,
+    "protected": 13,
+    "saves": {
+      "Saved/SaveGames": {
+        "PWGv2_asd.sav": [
+          2556168,
+          "e968af6ad68a9f5034ce86fc8128ed8950174387fdd8866bc458c1627b831d68"
+        ],
+        "SirrohCharacter.sav": [
+          2503,
+          "7855e71d5b468f8f9841ad297b6af23779d55eb1511fc1e8e0d32de5ffae1513"
+        ]
+      },
+      "Saved/PWGv3Persistence": {}
+    },
+    "baselineBinaries": {
+      "Binaries/Win64/AST_V1_18Editor.target": "a21bc33a65b1a711892cafc9966a99bef44e882aefb90507317b2791a2b4e52d",
+      "Binaries/Win64/UnrealEditor.modules": "acc31da83720501335b507ed4e2f33d64e7b46e2dc5103d8edf60cec58d3fa5c",
+      "Binaries/Win64/UnrealEditor-AST_V1_18.dll": "f4d5f7c1091fe8dacde0838b61ee72453363a55e1aa37597bc379f36b477a629",
+      "Binaries/Win64/UnrealEditor-Sirroh_Reimagineg_v3.dll": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor.modules": "6fb0ebfe9e93f1872544c462bc0c91665d9dd617ac5618421756818f637b1685",
+      "Plugins/AST_PWGv3/Binaries/Win64/UnrealEditor-AST_PWGv3.dll": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6"
+    },
+    "freeAfter": 99504254976,
+    "candidateManifestSHA256": "9b9b8ca46416d3cbd8bb8078f4bd0341c630f39f355fb215ee57e7c1ab0134b9"
+  },
+  "trials": [
+    {
+      "scope": "ColdMP128",
+      "result": "FAIL_RUNTIME",
+      "reason": "[Errno 13] Permission denied: 'D:\\\\PWGT\\\\A23R01\\\\ColdJournal128\\\\F5-Isolated\\\\TerrainJournal\\\\.writer.lock'",
+      "logs": {
+        "host": "52a6a4fa4487b8e11202c6a811a238f216569ee8d5f32dd287f28be2cf8c8a3f",
+        "client": "d0060c99189b7cda759c8d9f27d5b83203ba36c56731891d773447fb127cb8aa"
+      },
+      "restore": {
+        "state": "RESTORED_SLOT_RELEASED",
+        "time": "2026-12-07T06:19:46.115412+01:00",
+        "side": 128,
+        "controllerExit": 0,
+        "runtimeStatus": "FAIL_RUNTIME",
+        "failure": null,
+        "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+        "freeAfter": 99477889024,
+        "processes": 0
+      },
+      "journalAfter": {
+        ".writer.lock": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "1.commit": {
+          "bytes": 126,
+          "sha256": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d"
+        },
+        "1.manifest": {
+          "bytes": 126,
+          "sha256": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e"
+        },
+        "1.record": {
+          "bytes": 526536,
+          "sha256": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139"
+        },
+        "2.commit": {
+          "bytes": 126,
+          "sha256": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7"
+        },
+        "2.manifest": {
+          "bytes": 126,
+          "sha256": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a"
+        },
+        "2.record": {
+          "bytes": 25202,
+          "sha256": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+        }
+      },
+      "files": {
+        "budget.json": {
+          "sha256": "9fc407a295497f25384d64d00aa27a7f96047b6201611fa3e950a06e67f3f65f",
+          "bytes": 176
+        },
+        "client-ready.json": {
+          "sha256": "da3ebb7686ab99fa5954c97051dd327c04ada9459ab79e48e3ad78cddd274428",
+          "bytes": 25735
+        },
+        "client-UE.log": {
+          "sha256": "d0060c99189b7cda759c8d9f27d5b83203ba36c56731891d773447fb127cb8aa",
+          "bytes": 338892
+        },
+        "client-writer.json": {
+          "sha256": "d35b8ffd8aa6cd1c5498e148876e148228b336855d4142cf9a2c04627b374a83",
+          "bytes": 13453
+        },
+        "client.utrace": {
+          "sha256": "a08161db35489a35254aff73541f2000025b6dcfe171c23e3f5d061515491b2a",
+          "bytes": 628941
+        },
+        "events.jsonl": {
+          "sha256": "ed011242bf66536de5493ca5422235178314a2bdf23e74e0436de3e22d14fe65",
+          "bytes": 4124
+        },
+        "host-ready.json": {
+          "sha256": "0036cc31e8c9361cc18093acddeb07798052e9e6ffcff9c1152c4832f43491fb",
+          "bytes": 25869
+        },
+        "host-recovered-TX2.png": {
+          "sha256": "6d7f658ea5d4508c8c0e4a9623b8a029b5f2d6d7c2223f37fbc785710cd1f34a",
+          "bytes": 1426313
+        },
+        "host-recovered-TX2.ppm": {
+          "sha256": "1664d82c6df2067acfeb45cf0d24bca7727a1231887493a9dc03c3b6ccb3a6ff",
+          "bytes": 1425615
+        },
+        "host-recovered-TX2.preview.png": {
+          "sha256": "5ddd018b468dcb8acaa57999aacf864d709dc42804ada616cc1f49d95f1f521b",
+          "bytes": 110275
+        },
+        "host-UE.log": {
+          "sha256": "52a6a4fa4487b8e11202c6a811a238f216569ee8d5f32dd287f28be2cf8c8a3f",
+          "bytes": 361866
+        },
+        "host-writer.json": {
+          "sha256": "137fea2f78510c9232bbd18dd7b14524bebdc950485e8db9c17ad6a5075c3368",
+          "bytes": 13507
+        },
+        "host.utrace": {
+          "sha256": "9d8ce6de9e2cfe5d14b61d298f23ae90373997abfe31bc47d18d4ae077175a78",
+          "bytes": 3870660
+        },
+        "journal-before.json": {
+          "sha256": "e47edb7f2d39bc28825d115e594155926bf546ec1d57827c2636b3bba21718fb",
+          "bytes": 568
+        },
+        "physical-inputs.json": {
+          "sha256": "f548d0fb78b241e86917dfd8ede70f5f1aed24f22fe217a3cb1a60aab9d24635",
+          "bytes": 21534
+        },
+        "runtime-result.json": {
+          "sha256": "de45856911f6436f17a9b25d212df83c332691af7198f5d9cb41d7352629592f",
+          "bytes": 56100
+        },
+        "verified-cold.json": {
+          "sha256": "e43e2818c0ce3a79aa28220a424e0f1868867509c7b0b9e2d7bc7de2922bbfad",
+          "bytes": 3074
+        },
+        "visual-verifier.log": {
+          "sha256": "5e6a2a6263a2facaaa595a3af63f259e4135495c43c2cbc8e9bd33d07abf4aa2",
+          "bytes": 2537
+        }
+      },
+      "independentColdVerification": {
+        "side": 128,
+        "engine": "PASS_SCOPED_COLD_TERRAIN",
+        "originalHarnessStatus": "FAIL_RUNTIME",
+        "originalHarnessReason": "[Errno 13] Permission denied: 'D:\\\\PWGT\\\\A23R01\\\\ColdJournal128\\\\F5-Isolated\\\\TerrainJournal\\\\.writer.lock'",
+        "recovered": {
+          "tx": "2",
+          "tick": "4312",
+          "archived_native": "9358",
+          "high": "1",
+          "record": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3",
+          "root": "5f9c7ddd03673f0cbdc2fd44b58d7a1900b71071d8026ec156d6323d08f85565",
+          "ledger7": "12",
+          "ledger42": "12",
+          "runs": "73",
+          "writes": "0",
+          "gameplay": "0"
+        },
+        "commits": [
+          {
+            "tick": "1",
+            "archived_native": "5047"
+          },
+          {
+            "tick": "4312",
+            "archived_native": "9358"
+          }
+        ],
+        "ppm": {
+          "result": "1",
+          "world": "17",
+          "field_epoch": "1",
+          "domain_epoch": "1",
+          "tx": "2",
+          "geometry": "2",
+          "job": "2",
+          "activation": "4312",
+          "submitted": "8330",
+          "requested": "8347",
+          "captured": "8347",
+          "serial": "3",
+          "removed": "1",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-5D2DBFD84DDF22CA6186B8A15DDF7963-2-3.ppm"
+        },
+        "style": {
+          "version": "1",
+          "tx": "2",
+          "result": "1"
+        },
+        "capture": {
+          "role": "host",
+          "epoch": "1",
+          "tx": "2",
+          "result": "1",
+          "elapsed_ms": "58.959",
+          "map_ms": "1.703",
+          "archive_ms": "22.809",
+          "format": "2",
+          "frame": "8410",
+          "w": "880",
+          "h": "540",
+          "file": "D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP031Showcase/Showcase-host-1-2.png"
+        },
+        "decor": {
+          "epoch": "1",
+          "tx": "2",
+          "grass": "181",
+          "root": "22",
+          "stone": "5",
+          "fungi": "6",
+          "fire": "2",
+          "collision": "0"
+        },
+        "journalUnchanged": true,
+        "roleLogs": {
+          "host": {
+            "pid": 27152,
+            "exit": 0,
+            "logSHA256": "52a6a4fa4487b8e11202c6a811a238f216569ee8d5f32dd287f28be2cf8c8a3f",
+            "faults": [],
+            "remainingReady": [],
+            "saves": [],
+            "persistence": false
+          },
+          "client": {
+            "pid": 41576,
+            "exit": 0,
+            "logSHA256": "d0060c99189b7cda759c8d9f27d5b83203ba36c56731891d773447fb127cb8aa",
+            "faults": [],
+            "remainingReady": [],
+            "saves": [],
+            "persistence": false
+          }
+        },
+        "noLiveGameplay": true,
+        "pngSHA256": "6d7f658ea5d4508c8c0e4a9623b8a029b5f2d6d7c2223f37fbc785710cd1f34a",
+        "decodedRGBSHA256": "4ef3c91529618a1e30aa28c5c9a34d4762496055f00a664e92faeabef6fcdc02",
+        "rollback": {
+          "state": "RESTORED_SLOT_RELEASED",
+          "time": "2026-12-07T06:19:46.115412+01:00",
+          "side": 128,
+          "controllerExit": 0,
+          "runtimeStatus": "FAIL_RUNTIME",
+          "failure": null,
+          "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+          "freeAfter": 99477889024,
+          "processes": 0
+        }
+      }
+    }
+  ]
+}

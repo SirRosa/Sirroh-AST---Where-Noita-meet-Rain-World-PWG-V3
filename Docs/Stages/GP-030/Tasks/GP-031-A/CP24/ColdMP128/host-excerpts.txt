@@ -1,0 +1,18 @@
+[2026.12.07-05.19.37:209][270]LogGP020C: Display: GP031_SCENE_SELECTED role=host showcase=1 side=128
+[2026.12.07-05.19.37:703][270]LogGP020C: Display: GP031_F5_REPLAY_OPEN role=host side=128 head=2 tick=4312 first=5047 budget=6104
+[2026.12.07-05.19.37:931][272]LogGP020C: Display: GP031_F5_REPLAY_ORIGIN archived_first=5047 actual_next=4926 gameplay=0
+[2026.12.07-05.19.38:147][290]LogGP020C: Display: GP031_F5_REPLAY_COMMIT tick=1 archived_native=5047
+[2026.12.07-05.19.38:379][294]LogTemp: Display: GP031_VIEWPORT_ASYNC serial=1 eligible=1 elapsed_ms=40.745 map_ms=2.258 archive_ms=1.485 format=2 frame=8292
+[2026.12.07-05.19.38:379][294]LogTemp: Display: J2_VIEWPORT_OBSERVED result=0 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=8291 requested=8292 captured=8292 serial=1 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-5D2DBFD84DDF22CA6186B8A15DDF7963-1-1.ppm
+[2026.12.07-05.19.38:379][294]LogTemp: Display: GP031_VIEWPORT_STYLE version=1 tx=1 result=0
+[2026.12.07-05.19.38:787][320]LogTemp: Display: GP031_VIEWPORT_ASYNC serial=2 eligible=1 elapsed_ms=50.592 map_ms=1.669 archive_ms=1.683 format=2 frame=8317
+[2026.12.07-05.19.38:788][320]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=1 geometry=1 job=1 activation=1 submitted=8291 requested=8317 captured=8317 serial=2 removed=0 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-5D2DBFD84DDF22CA6186B8A15DDF7963-1-2.ppm
+[2026.12.07-05.19.38:788][320]LogTemp: Display: GP031_VIEWPORT_STYLE version=1 tx=1 result=1
+[2026.12.07-05.19.38:928][329]LogGP020C: Display: GP031_F5_REPLAY_COMMIT tick=4312 archived_native=9358
+[2026.12.07-05.19.39:179][350]LogTemp: Display: GP031_VIEWPORT_ASYNC serial=3 eligible=1 elapsed_ms=37.976 map_ms=1.449 archive_ms=1.626 format=2 frame=8347
+[2026.12.07-05.19.39:180][350]LogTemp: Display: J2_VIEWPORT_OBSERVED result=1 world=17 field_epoch=1 domain_epoch=1 tx=2 geometry=2 job=2 activation=4312 submitted=8330 requested=8347 captured=8347 serial=3 removed=1 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/J2Viewport/J2-5D2DBFD84DDF22CA6186B8A15DDF7963-2-3.ppm
+[2026.12.07-05.19.39:180][350]LogTemp: Display: GP031_VIEWPORT_STYLE version=1 tx=2 result=1
+[2026.12.07-05.19.39:182][350]LogGP020C: Display: GP031_F5_REPLAY_COMPLETE tx=2 tick=4312 archived_native=9358 high=1 record=58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3 root=5f9c7ddd03673f0cbdc2fd44b58d7a1900b71071d8026ec156d6323d08f85565 ledger7=12 ledger42=12 runs=73 writes=0 gameplay=0
+[2026.12.07-05.19.39:322][351]LogTemp: Display: GP031_SHOWCASE_DECOR epoch=1 tx=2 grass=181 root=22 stone=5 fungi=6 fire=2 collision=0
+[2026.12.07-05.19.40:136][410]LogTemp: Display: GP031_SHOWCASE_CAPTURE_REQUEST role=host tx=2 async=1 frame=8410 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP031Showcase/Showcase-host-1-2.png
+[2026.12.07-05.19.40:194][415]LogTemp: Display: GP031_SHOWCASE_CAPTURE_COMPLETE role=host epoch=1 tx=2 result=1 elapsed_ms=58.959 map_ms=1.703 archive_ms=22.809 format=2 frame=8410 w=880 h=540 file=D:/PWG/Saved/ChatGPT/PWGv3/GP-010/20261207-A-CP23-F5-COLD-128-R01/GP-010-B/roles/host/1/Saved/ChatGPT/GP031Showcase/Showcase-host-1-2.png
