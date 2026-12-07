@@ -242,20 +242,7 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     }
     // Catch's original state path only assigns ClimbPoint, never the
     // separate ClimbStartPoint used by other traversal actions.
-    // CP40 controlled presentation-only experiment: CP39 measured both
-    // hands approximately 5.5 cm outside and 9.5 cm below the canonical
-    // edge despite exact query geometry. Try moving the ORIGINAL rig's
-    // search centre along the ledge frame, never the physical anchor.
-    // Opt-in: not accepted for production until bilateral visual/metric proof.
-    FTransform RigPoint=Visual.ClimbPoint;
-    if(Visual.ParkourState!=Visual.ApproachState&&
-       FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HandCenterTrial"))){
-        RigPoint.AddToTranslation(RigPoint.GetRotation().RotateVector(FVector(6.,0.,0.))+FVector(0,0,10.));
-        if(Old!=Visual.ParkourState)
-            UE_LOG(LogTemp,Display,TEXT("GP040_AST_CONTACT_TRIAL pawn=%s canonical=%s rig=%s"),*GetNameSafe(Anim->TryGetPawnOwner()),
-                *Visual.ClimbPoint.GetLocation().ToString(),*RigPoint.GetLocation().ToString());
-    }
-    *Point->ContainerPtrToValuePtr<FTransform>(Anim)=RigPoint;
+    *Point->ContainerPtrToValuePtr<FTransform>(Anim)=Visual.ClimbPoint;
     SetEnum(State,Anim,Visual.ParkourState);
     for(const auto& P:Types)SetEnum(P.Key,Anim,P.Value);
     SetWeight(Visual.IKWeight);
