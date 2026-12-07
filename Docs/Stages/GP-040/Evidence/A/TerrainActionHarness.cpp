@@ -184,10 +184,10 @@ int main(){
     auto invalidStamp=stamp;++invalidStamp.frame;CHECK(!C::npSyntax(*bytes,contract.protocol(),invalidStamp));
     dependencyReady=false;CHECK(!contract.decodeNP(*bytes,contract.protocol(),stamp,roster));
     CHECK(client.receive(*bytes,roster,installed)==C::Receive::Rejected);
-    CHECK(!client.advance(begin,roster,installed));
+    CHECK(!client.ready()&&!client.advance({p1,0,0,false},roster,installed));
     dependencyReady=true;
     CHECK(contract.decodeNP(*bytes,contract.protocol(),stamp,roster));
-    CHECK(client.advance(begin,roster,installed));
+    CHECK(!client.advance(begin,roster,installed));
     const auto received=client.receive(*bytes,roster,installed);
     CHECK(received==C::Receive::Reused||received==C::Receive::Restored||received==C::Receive::Reseeded);
     CHECK(client.gameplay(roster,installed)&&client.gameplay(roster,installed)->members[0].action&&

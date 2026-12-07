@@ -496,6 +496,11 @@ public:
             // when the independently supplied current local field has changed.
             if(geometry_&&(!installed.coherent()||installed.closure->bound()!=geometry_->bound()))blocked_=true;
             auto p=decodeReceipt(data);
+            // An authenticated traversal receipt with unavailable dependency
+            // cannot be treated as ordinary motion on a prior action state.
+            // Keep the installed world/history but close prediction until
+            // a fully hydrated authority frame is received.
+            if(!p&&traversal_==wire::TraversalReceipt::Version1){blocked_=true;return Receive::Rejected;}
             if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed))||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return Receive::Rejected;
             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
