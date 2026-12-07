@@ -138,7 +138,8 @@ inline GroundApproachStep constrainGroundApproach(const View& view,const Capsule
     // vertex even when the center X is closer than one capsule radius
     // to the face. Use the actual front-connected wall and underside
     // only; project onto the radial contact tangent before exact sweep.
-    if(allowFreeLowerCorner&&!(out.blocked&1)&&delta.x*side<0){
+    // Radial inward motion can have an outward X component (CP68 tick863).
+    if(allowFreeLowerCorner&&!(out.blocked&1)){
         const Vec2 upper{center.x,center.z+stem};
         for(const auto& wall:geom.edges()){
             if(wall.a.x!=front.x||wall.b.x!=front.x||
