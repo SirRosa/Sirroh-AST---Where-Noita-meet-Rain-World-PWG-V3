@@ -1,0 +1,8 @@
+SuccessorTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+CP64 profile 128 successor identity/authenticated dependency PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+CP64 profile 256 successor identity/authenticated dependency PASS
+PASS 432 CP64 attached successor checks

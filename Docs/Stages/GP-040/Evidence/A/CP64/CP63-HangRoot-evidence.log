@@ -1,0 +1,10 @@
+﻿[2026.12.07-22.35.35:012][ 68]LogAutomationController: Display: Test Completed. Result={Success} Name={HangChooser} Path={PWGv3.GP040.HangChooser}
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_ROOT type=25 side=-1 intervals=193 initial=X=-52.320 Y=0.000 Z=-77.520 end=X=60.732 Y=0.000 Z=86.690 error=0.001934 max_lateral=0.126257 max_speed=257.014
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_DEFINITION type=25 side=-1 id=50 revision=9345139788790717257 window=(19.170,86.690) terminal=(60.730,86.690)
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_ROOT type=25 side=1 intervals=193 initial=X=52.320 Y=0.000 Z=-77.520 end=X=-60.732 Y=0.000 Z=86.690 error=0.001934 max_lateral=0.126257 max_speed=257.014
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_DEFINITION type=25 side=1 id=51 revision=4796104767035991976 window=(-19.170,86.690) terminal=(-60.730,86.690)
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_ROOT type=26 side=-1 intervals=183 initial=X=-52.320 Y=0.000 Z=-77.520 end=X=43.786 Y=0.000 Z=90.861 error=0.015767 max_lateral=0.332484 max_speed=257.849
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_DEFINITION type=26 side=-1 id=52 revision=11188950693663668416 window=(25.640,90.860) terminal=(43.770,90.860)
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_ROOT type=26 side=1 intervals=183 initial=X=52.320 Y=0.000 Z=-77.520 end=X=-43.786 Y=0.000 Z=90.861 error=0.015767 max_lateral=0.332484 max_speed=257.849
+[2026.12.07-22.35.35:012][ 68]LogAutomationController: HANG_DEFINITION type=26 side=1 id=53 revision=12598818803859465551 window=(-25.640,90.860) terminal=(-43.770,90.860)
+[2026.12.07-22.35.35:013][ 68]LogAutomationController: HANG_CHOOSER summary captured=16 empty=8 rejected=0 types=2
