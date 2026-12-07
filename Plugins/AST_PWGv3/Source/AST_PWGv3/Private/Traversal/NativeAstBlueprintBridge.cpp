@@ -243,6 +243,25 @@ bool UPWGv3AstBlueprintBridge::UpdateNativeAstIK(UAnimInstance* Anim) {
     SetEnum(State,Anim,Visual.ParkourState);
     for(const auto& P:Types)SetEnum(P.Key,Anim,P.Value);
     SetWeight(Visual.IKWeight);
+    // Read-only diagnosis of actual curve values and most recently
+    // evaluated component-space bones. Never overwrite authored weights.
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040IKTrace"))&&
+       (Old!=Visual.ParkourState||GFrameCounter%30==0)){
+        const auto* Mesh=Anim->GetSkelMeshComponent();
+        const auto* Main=Mesh?Mesh->GetAnimInstance():nullptr;
+        if(Mesh&&Main&&!Mesh->IsRunningParallelEvaluation()){
+            const auto H=Visual.ClimbPoint.GetLocation();
+            const auto LH=Mesh->GetSocketLocation(TEXT("hand_l")),RH=Mesh->GetSocketLocation(TEXT("hand_r"));
+            const auto LF=Mesh->GetSocketLocation(TEXT("foot_l")),RF=Mesh->GetSocketLocation(TEXT("foot_r"));
+            UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_TRACE pawn=%s frame=%llu state=%u lh=%.3f rh=%.3f lf=%.3f rf=%.3f main_lh=%.3f main_rh=%.3f main_lf=%.3f main_rf=%.3f hands_present=%d feet_present=%d lh_pos=%s rh_pos=%s lf_pos=%s rf_pos=%s target=%s mesh=%s"),
+                *GetNameSafe(Anim->TryGetPawnOwner()),(unsigned long long)GFrameCounter,unsigned(Visual.ParkourState),
+                Anim->GetCurveValue(TEXT("LeftHandIK")),Anim->GetCurveValue(TEXT("RightHandIK")),Anim->GetCurveValue(TEXT("LeftFootIK")),Anim->GetCurveValue(TEXT("RightFootIK")),
+                Main->GetCurveValue(TEXT("LeftHandIK")),Main->GetCurveValue(TEXT("RightHandIK")),Main->GetCurveValue(TEXT("LeftFootIK")),Main->GetCurveValue(TEXT("RightFootIK")),
+                int32(Mesh->GetBoneIndex(TEXT("hand_l"))!=INDEX_NONE&&Mesh->GetBoneIndex(TEXT("hand_r"))!=INDEX_NONE),
+                int32(Mesh->GetBoneIndex(TEXT("foot_l"))!=INDEX_NONE&&Mesh->GetBoneIndex(TEXT("foot_r"))!=INDEX_NONE),
+                *LH.ToString(),*RH.ToString(),*LF.ToString(),*RF.ToString(),*H.ToString(),*Mesh->GetComponentTransform().ToString());
+        }
+    }
     if(Old!=Visual.ParkourState)
         UE_LOG(LogTemp,Display,TEXT("GP040_AST_IK_APPLIED pawn=%s role=%d state=%s value=%u ik=%s types=4 weight=%.2f point=%s"),
             *GetNameSafe(Anim->TryGetPawnOwner()),int32(Anim->TryGetPawnOwner()->GetLocalRole()),*Name,
