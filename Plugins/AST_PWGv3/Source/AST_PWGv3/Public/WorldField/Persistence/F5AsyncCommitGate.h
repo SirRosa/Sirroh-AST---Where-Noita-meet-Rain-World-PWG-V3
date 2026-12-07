@@ -26,11 +26,20 @@ class AsyncCommitGate final : public ICommitGate {
         Status status=Status::NotReady;
         uint64_t ioMicros=0;IoMetrics metrics{};
         bool replaying=false;
+        std::optional<ReplayRecord> next;
         std::atomic<int> phase{0}; // 0 writing, 1 durable, 2 observed, 3 error
         std::atomic<int> signal{0}; // 0 waiting, 1 publish, -1 abandon
         explicit Job(J::BoundLease b):bound(std::move(b)){}
     };
     std::shared_ptr<Job> job_;
+    struct ColdOpen {
+        Recovery recovered{Status::NotReady};
+        std::optional<ReplayRecord> next;
+        std::atomic<bool> done{false};
+    };
+    std::shared_ptr<ColdOpen> coldOpen_;
+    std::optional<ReplayRecord> replayNext_;
+    bool cachedReplay_=false;
     J::BoundLease last_;
     Receipt lastReceipt_{};
     uint64_t lastMicros_=0;IoMetrics lastMetrics_{};
@@ -73,11 +82,11 @@ public:
         cv_.notify_one();if(worker_.joinable())worker_.join(); // teardown only
     }
     Status startNew(P::Access a,const J::Root& anchor){
-        if(!owner()||a!=P::Access::ServerInternal||started_)return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||started_||coldOpen_||poisoned_)return Status::Denied;
         try{auto s=cold([anchor,a](DurableOwner& o){return o.startNew(a,anchor);});started_=s==Status::Ok;return s;}catch(...){return Status::Io;}
     }
     Status beginReplay(P::Access a,const J::Root& anchor,const Receipt* witness,bool knownNoAck=false){
-        if(!owner()||a!=P::Access::ServerInternal||started_)return Status::Denied;
+        if(!owner()||a!=P::Access::ServerInternal||started_||coldOpen_||poisoned_)return Status::Denied;
         try{
             std::optional<Receipt> w;if(witness)w=*witness;
             auto r=cold([=](DurableOwner& o){auto s=o.beginReplay(a,anchor,w?&*w:nullptr,knownNoAck);return std::pair{s,o.replaying()};});
@@ -85,17 +94,49 @@ public:
         }catch(...){return Status::Io;}
     }
     Recovery inspect(P::Access a,const Receipt* witness=nullptr)const{
-        if(!owner()||a!=P::Access::ServerInternal||job_)return {Status::Denied};
+        if(!owner()||a!=P::Access::ServerInternal||job_||coldOpen_)return {Status::Denied};
         try{std::optional<Receipt> w;if(witness)w=*witness;
             return cold([=](DurableOwner& o){return o.inspect(a,w?&*w:nullptr);});
         }catch(...){return {Status::Io};}
+    }
+    // Native cold startup: the same sole WAL owner validates clean receipt,
+    // reads first record and subsequently prefetches the next after publication.
+    // The game thread polls; no future.get() while NP is exchanging packets.
+    bool queueVerifiedReplay(P::Access a,const J::Root& anchor,Receipt witness,uint64_t first,uint64_t budget){
+        if(!owner()||a!=P::Access::ServerInternal||started_||poisoned_||coldOpen_||job_||!anchor||
+           witness.tx!=2||first>=uint64_t(INT32_MAX)||!budget||budget>uint64_t(INT32_MAX)-first)return false;
+        auto j=std::make_shared<ColdOpen>();
+        if(!enqueue([j,a,anchor,witness,first,budget](DurableOwner& o){
+            try{
+                auto v=o.inspect(a,&witness);
+                if(v.status==Status::Ok&&v.root&&!v.tail&&!v.needsManifest&&v.highestRequest&&
+                   Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger}==witness&&
+                   v.root->tick()<=budget&&o.beginReplay(a,anchor,&witness)==Status::Ok&&o.replaying()){
+                    auto initial=o.nextReplay(a);
+                    if(initial&&initial->bound&&initial->bound->id.nativeOutputFrame==int64_t(first)&&initial->bound->id.activationTick==1){
+                        j->recovered=std::move(v);j->next=std::move(initial);
+                    }
+                }
+                if(!j->next){o.poison();j->recovered=Recovery{Status::Corrupt};}
+            }catch(...){o.poison();j->recovered=Recovery{Status::Io};}
+            j->done.store(true,std::memory_order_release);
+        }))return false;
+        coldOpen_=std::move(j);return true;
+    }
+    std::optional<Recovery> pollVerifiedReplay(){
+        if(!owner()||!coldOpen_||poisoned_)return Recovery{Status::Denied};
+        if(!coldOpen_->done.load(std::memory_order_acquire))return {};
+        auto j=std::move(coldOpen_);auto result=std::move(j->recovered);
+        if(result.status!=Status::Ok||!j->next){poisoned_=true;return result;}
+        started_=replay_=cachedReplay_=true;replayNext_=std::move(j->next);
+        return result;
     }
     bool deferred()const noexcept override{return true;}
     uint64_t leadTicks()const noexcept override{return lead_;}
     bool schedule(const J::BoundLease& bound)override{
         if(!owner()||!started_||poisoned_||job_||!bound||!bound->source||!bound->finalRoot)return false;
         auto j=std::make_shared<Job>(bound);
-        if(!enqueue([j,delay=faultDelay_](DurableOwner& o){
+        if(!enqueue([j,delay=faultDelay_,cached=cachedReplay_](DurableOwner& o){
             try{
                 if(j->signal.load(std::memory_order_acquire)<0){o.poison();j->phase.store(3,std::memory_order_release);return;}
                 if(delay.count())std::this_thread::sleep_for(delay);
@@ -110,6 +151,10 @@ public:
                     o.poison();j->phase.store(3,std::memory_order_release);return;
                 }
                 j->replaying=o.replaying();
+                if(cached&&j->replaying){
+                    j->next=o.nextReplay(P::Access::ServerInternal);
+                    if(!j->next){o.poison();j->phase.store(3,std::memory_order_release);return;}
+                }
                 j->phase.store(2,std::memory_order_release);
             }catch(...){o.poison();j->phase.store(3,std::memory_order_release);}
         }))return false;
@@ -124,7 +169,8 @@ public:
             if(!cutover_){poisoned_=true;return false;}
             last_=job_->bound;lastReceipt_=job_->receipt;lastMicros_=job_->ioMicros;lastMetrics_=job_->metrics;
             recoveredHead_=replay_&&!job_->replaying;
-            replay_=job_->replaying;cutover_=false;job_.reset();
+            replay_=job_->replaying;if(cachedReplay_)replayNext_=std::move(job_->next);
+            cutover_=false;job_.reset();
         }
         return true;
     }
@@ -154,6 +200,7 @@ public:
     bool recoveredHead(const J::BoundLease& b)const noexcept override{return readyForAdmission()&&recoveredHead_&&b&&b==last_;}
     std::optional<ReplayRecord> nextReplay()const override{
         if(!owner()||poisoned_||!replay_||job_)return {};
+        if(cachedReplay_)return replayNext_;
         try{return cold([](DurableOwner& o){return o.nextReplay(P::Access::ServerInternal);});}catch(...){return {};}
     }
     std::optional<Receipt> publishedReceipt(const J::BoundLease& b)const noexcept{

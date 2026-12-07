@@ -117,20 +117,12 @@ public:
     Status StartNew(const J::Root& anchor){
         return Host()?Gate.startNew(P::Access::ServerInternal,anchor):Status::Denied;
     }
-    // Clean copied native journal only. Real crash/repair remains covered
-    // by the independent portable recovery tests; no recovery of real saves.
-    std::optional<Recovery> BeginColdReplay(const J::Root& anchor,const FColdReplaySpec& spec){
-        if(!Host())return {};
-        const auto access=P::Access::ServerInternal;
-        auto v=Gate.inspect(access,&spec.head);
-        if(v.status!=Status::Ok||!v.root||v.tail||v.needsManifest||!v.highestRequest||
-           Receipt{v.root->transaction(),v.lastRecord,W::rootHash(*v.root),v.ledger}!=spec.head||
-           v.root->tick()>spec.budget)return {};
-        if(Gate.beginReplay(access,anchor,&spec.head)!=Status::Ok||!Gate.replaying())return {};
-        auto initial=Gate.nextReplay();
-        if(!initial||!initial->bound||initial->bound->id.nativeOutputFrame!=int64_t(spec.first)||
-           initial->bound->id.activationTick!=1)return {};
-        return v;
+    // Clean copied native journal only, owned by existing F5 worker.
+    bool QueueColdReplay(const J::Root& anchor,const FColdReplaySpec& spec){
+        return Host()&&Gate.queueVerifiedReplay(P::Access::ServerInternal,anchor,spec.head,spec.first,spec.budget);
+    }
+    std::optional<Recovery> PollColdReplay(){
+        return Host()?Gate.pollVerifiedReplay():std::optional<Recovery>(Recovery{Status::Denied});
     }
     bool deferred()const noexcept override{return true;}
     uint64_t leadTicks()const noexcept override{return Gate.leadTicks();}

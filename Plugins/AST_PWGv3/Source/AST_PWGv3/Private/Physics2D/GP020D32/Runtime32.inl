@@ -135,7 +135,7 @@ struct FPWGv3DynamicWorld {
     std::optional<pwg::field::a2::f5::FColdReplaySpec> F5Cold;
     uint64_t F5ColdHeadTick=0,F5ColdHighWater=0;
     double F5ColdDeadline=0.;
-    bool bF5ColdComplete=false,bF5ColdResume=false,bF5ColdLive=false;
+    bool bF5ColdComplete=false,bF5ColdResume=false,bF5ColdLive=false,bF5ColdOpenPending=false;
     TArray<FVector> F5ColdSpawnPositions;
     std::unique_ptr<d32::terrain::JointRuntime> Joint; // destroyed before Clock/Session/World
     std::unique_ptr<FJ2ViewportProbe> J2Viewport; // destroyed before Joint
@@ -695,16 +695,12 @@ struct FPWGv3DynamicWorld {
                     UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_receipt_syntax"));
                     return false;
                 }
-                const auto Recovered=F5->BeginColdReplay(Initial,*F5Cold);
-                if(!Recovered){
-                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_receipt_or_journal"));
+                if(!F5->QueueColdReplay(Initial,*F5Cold)){
+                    UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_worker_queue"));
                     return false;
                 }
-                F5ColdHeadTick=Recovered->root->tick();F5ColdHighWater=Recovered->highestRequest;
-                F5ColdDeadline=FPlatformTime::Seconds()+120.;
-                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_OPEN role=host side=%u head=%llu tick=%llu first=%llu budget=%llu"),
-                    unsigned(C.side),(unsigned long long)F5Cold->head.tx,(unsigned long long)F5ColdHeadTick,
-                    (unsigned long long)F5Cold->first,(unsigned long long)F5Cold->budget);
+                bF5ColdOpenPending=true;F5ColdDeadline=FPlatformTime::Seconds()+120.;
+                UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_QUEUED role=host side=%u head=%llu"),unsigned(C.side),(unsigned long long)F5Cold->head.tx);
             }else{
                 if(F5->StartNew(Initial)!=Q::Status::Ok){
                     UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=scope_or_nonempty"));
@@ -717,11 +713,26 @@ struct FPWGv3DynamicWorld {
             [Active=J1Active](const J::ContentView& V){return d32::terrain::digest::validateContent(V,Active);},PWGv3J3UE::FixtureLimits(J1Active),J1Active,F5.get(),F5Cold?F5Cold->budget:3600);
         J1FloorBottom=uint16_t(Bottom);J1FloorThickness=uint16_t(Thickness);J1RemovalHalf=uint16_t(Half);
         J2Viewport=std::make_unique<FJ2ViewportProbe>(Owner,J1FloorBottom,J1FloorThickness,J1RemovalHalf);
-        return Joint->begin(Epoch,Epoch,{{0,0},1,2});
+        return bF5ColdOpenPending||Joint->begin(Epoch,Epoch,{{0,0},1,2});
 
     }
     bool PumpJoint(){
         if(!Joint||!J2Viewport)return false;
+        if(bF5ColdOpenPending){
+            if(!F5||!F5Cold||FPlatformTime::Seconds()>=F5ColdDeadline)return false;
+            const auto Recovered=F5->PollColdReplay();
+            if(!Recovered)return true;
+            if(Recovered->status!=pwg::field::a2::f5::Status::Ok||!Recovered->root||
+               !Joint->begin(Epoch,Epoch,{{0,0},1,2})){
+                UE_LOG(LogGP020C,Error,TEXT("GP031_F5_OPEN_DENIED reason=cold_worker_receipt_or_journal"));
+                Joint->stop();return false;
+            }
+            F5ColdHeadTick=Recovered->root->tick();F5ColdHighWater=Recovered->highestRequest;
+            bF5ColdOpenPending=false;
+            UE_LOG(LogGP020C,Display,TEXT("GP031_F5_REPLAY_OPEN role=host side=%u head=%llu tick=%llu first=%llu budget=%llu"),
+                unsigned(Recovered->root->config().side),(unsigned long long)F5Cold->head.tx,(unsigned long long)F5ColdHeadTick,
+                (unsigned long long)F5Cold->first,(unsigned long long)F5Cold->budget);
+        }
         const bool F6=PWGv3F6UE::Enabled()&&GFrameCounter%60==0&&F6LastPumpFrame!=GFrameCounter;
         const double Start=F6?FPlatformTime::Seconds():0.;
         Joint->pump();if(Joint->healthy())J2Viewport->Pump(*Joint);
@@ -756,8 +767,8 @@ struct FPWGv3DynamicWorld {
         for(const auto& P:Pawns)if(!J3NativeMatches(P))return false;
         if(bF5ColdComplete)return true;
         if(FPlatformTime::Seconds()>=F5ColdDeadline)return false;
-        const double SliceEnd=FPlatformTime::Seconds()+.004;
-        for(int32 I=0;I<128&&F5->replaying()&&FPlatformTime::Seconds()<SliceEnd;++I){
+        const double SliceEnd=FPlatformTime::Seconds()+.001;
+        for(int32 I=0;I<32&&F5->replaying()&&FPlatformTime::Seconds()<SliceEnd;++I){
             if(Joint->bundle()||Joint->interactive()||Joint->authorityWorld()||
                Clock->tick()>F5ColdHeadTick)return false;
             if(!Joint->initialStepReady())break;

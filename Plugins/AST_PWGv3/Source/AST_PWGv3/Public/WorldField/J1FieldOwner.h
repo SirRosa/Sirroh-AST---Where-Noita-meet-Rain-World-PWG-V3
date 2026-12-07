@@ -356,19 +356,35 @@ public:
             auto capture=field_->store_->captureForPreparation(base);
             auto available=availableContent();
             if(!capture||available<=ScratchReserve)return {Code::Backpressure,{}};
-            const auto begin=Clock::now();
-            auto output=work(*capture,req,origin,c.job,c.geometryRevision,available-ScratchReserve,limits,activeSet_);
-            if(output.code!=Code::Ok||!output.content||output.content->id!=c)
-                return {Code::Conflict,{}};
+            auto mailbox=std::make_shared<Mailbox>();
             Pending next;next.request=req;next.generation=c.job;
-            next.deadline=Clock::now()+timeout_;
-            next.mailbox=std::make_shared<Mailbox>();
-            next.mailbox->output=std::move(output);
-            next.mailbox->workerMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-begin).count());
-            next.mailbox->done.store(true,std::memory_order_release);
+            next.deadline=Clock::now()+timeout_;next.mailbox=mailbox;
+            std::function<void()> invoke=[mailbox,input=*capture,req,origin,c,limits,active=activeSet_,
+                    owner=ownerThread_,allowMock=portableMock_,budget=available-ScratchReserve](){
+                const auto begin=Clock::now();
+                try{
+                    if(mailbox->cancelled.load(std::memory_order_acquire))mailbox->output.code=Code::Cancelled;
+                    else if(std::this_thread::get_id()==owner&&!allowMock)mailbox->output.code=Code::Invalid;
+                    else{
+                        mailbox->output=work(input,req,origin,c.job,c.geometryRevision,budget,limits,active);
+                        if(mailbox->output.code!=Code::Ok||!mailbox->output.content||mailbox->output.content->id!=c){
+                            mailbox->output=WorkerOutput{};mailbox->output.code=Code::Conflict;
+                        }
+                    }
+                }catch(const std::bad_alloc&){mailbox->output=WorkerOutput{};mailbox->output.code=Code::Backpressure;}
+                catch(...){mailbox->output=WorkerOutput{};mailbox->output.code=Code::Invalid;}
+                if(mailbox->cancelled.load(std::memory_order_acquire)){
+                    mailbox->output=WorkerOutput{};mailbox->output.code=Code::Cancelled;
+                }
+                mailbox->workerMicros=uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-begin).count());
+                mailbox->done.store(true,std::memory_order_release);
+            };
+            pending_.emplace(std::move(next));
+            try{
+                if(!dispatch_(std::move(invoke))){pending_.reset();return {Code::Backpressure,{}};}
+            }catch(...){mailbox->cancelled.store(true,std::memory_order_release);poisoned_=true;return {Code::Poisoned,{}};}
             domainEpoch_=epoch;origin_=origin;limits_=limits;generation_=c.job;
             highestSeen_=c.request.id;lastRequest_.reset();
-            pending_.emplace(std::move(next));
             return {Code::Pending,{}};
         }catch(...){poisoned_=true;return {Code::Poisoned,{}};}
     }
