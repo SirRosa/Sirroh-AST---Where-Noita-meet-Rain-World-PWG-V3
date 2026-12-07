@@ -82,8 +82,9 @@ inline bool validActionState(const tr::ActionState& a,Key pawn,uint64_t tick){
     if(!tick||!p.valid()||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
        unsigned(t.phase)>=tr::PhaseCount||!tr::matchingClip(a.definition,p,a.clip,{p.scope,tick,p.profile,1,true}))return false;
     if(t.active){
-        if(tick>p.expiresTick||(t.held&uint8_t(~p.grips[unsigned(t.phase)])))return false;
-        return a.suspended?a.clip.phase==tr::ClipPhase::Suspended:tr::visible(a.clip.phase);
+        if(tick>=p.expiresTick)return false;
+        return a.suspended?(!t.held&&a.clip.phase==tr::ClipPhase::Suspended):
+            (t.held==p.grips[unsigned(t.phase)]&&tr::visible(a.clip.phase));
     }
     return !t.held&&!a.suspended&&a.clip.phase==tr::ClipPhase::Finished;
 }
@@ -103,6 +104,26 @@ inline bool validAcceptedTraversal(const AcceptedTraversalFrame& f,Key pawn,uint
     return role<tr::RoleCount&&(p.required[phase]&tr::bit(d.supportRole))&&
         (d.mode!=tr::DriveMode::Grip||(t.held&tr::bit(d.supportRole)))&&
         sameRef(d.support,p.targets[role])&&d.anchor.valid()&&n.support.epoch==pawn.epoch&&n.support.id&&n.support!=pawn;
+}
+// Only the authority owner may generate this deterministic recovery frame.
+inline AcceptedTraversalFrame abortTraversal(const tr::ActionState& prior,uint64_t tick){
+    AcceptedTraversalFrame out;out.state=prior;
+    out.state.ticket.active=false;out.state.ticket.held=0;out.state.ticket.lastTick=tick;
+    out.state.clip.simTick=tick;out.state.clip.phase=tr::ClipPhase::Finished;out.state.suspended=false;
+    return out;
+}
+inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState& next){
+    if(!old.ticket.active)return !next.ticket.active||next.ticket.plan.sequence>old.ticket.plan.sequence;
+    if(old.ticket.lastTick==UINT64_MAX||next.ticket.lastTick!=old.ticket.lastTick+1||
+       unsigned(next.ticket.phase)<unsigned(old.ticket.phase)||
+       unsigned(next.ticket.phase)>unsigned(old.ticket.phase)+1||
+       (old.suspended&&next.ticket.active&&!next.suspended))return false;
+    // The existing history is the sole owner of accepted immutable definition
+    // and targets. Rebind is a separate verified cutover operation, not a tick.
+    auto normalized=next;normalized.ticket.phase=old.ticket.phase;
+    normalized.ticket.lastTick=old.ticket.lastTick;normalized.ticket.held=old.ticket.held;
+    normalized.ticket.active=old.ticket.active;normalized.clip=old.clip;normalized.suspended=old.suspended;
+    return sameAction(old,normalized);
 }
 struct Intent{Key pawn{};float relativeSpeedCm=0,groundForce=700,airForce=100,mu=1.1f;bool active=false,jumpHeld=false,jumpThisFrame=false;float jumpCm=0;std::optional<NativeTraversalDrive> traversal;bool traversalGripLost=false;std::optional<tr::ActionState> action;};
 struct Command{
@@ -304,6 +325,11 @@ class World{
                 f.drive=c.traversal;f.drive->command.tick=c.domainTick;
             }
             if(!validAcceptedTraversal(f,c.key,c.domainTick))return false;
+            const auto* previous=intentForConst(c.key);
+            if(!previous)return false;
+            if(previous->action&&!continuesTraversal(*previous->action,*c.action))return false;
+            if((!previous->action||!previous->action->ticket.active)&&c.action->ticket.active&&
+               c.action->ticket.plan.startTick!=c.domainTick)return false;
             if(!f.drive)return c.traversal.support==Key{}&&intentForConst(c.key);
         }else if(c.domainTick)return false;
         const auto* pawn=find(c.key);
@@ -552,7 +578,7 @@ public:
             std::find(traversed.begin(),traversed.end(),in.pawn)==traversed.end())return false;
         for(auto& i:intents){i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;i.traversal.reset();i.traversalGripLost=false;i.action.reset();}
         for(auto& c:commands){if(c.type==Command::Drive){auto* i=intentFor(c.key);i->relativeSpeedCm=c.value;i->active=c.active;}else if(c.type==Command::Jump)intentFor(c.key)->jumpCm=c.value;else if(c.type==Command::Traversal){auto* in=intentFor(c.key);in->action=c.action;if(c.traversal.command.mode!=pwg::traversal::DriveMode::None)in->traversal=c.traversal;}else if(c.type==Command::ResizePawnCapsule){if(!resizeStance(c)){poisoned=true;return false;}}else if(c.type==Command::Remove){if(!remove(c.key)){poisoned=true;return false;}}else if(c.type==Command::DynamicCircle){if(!createCircle(c.key,c.p,c.value,c.mass,c.gravity,c.velocity)){poisoned=true;return false;}}else if(!createBox(c.key,c.p,c.half,0)){poisoned=true;return false;}}
-        auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||(i.action&&i.action->ticket.active);};
+        auto actionOwnsMotor=[](const Intent& i){return i.traversal.has_value()||i.action.has_value();};
         if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
         for(int i=0;i<refresh;++i){

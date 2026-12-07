@@ -1,0 +1,22 @@
+LifecycleHarness.cpp
+PASS suspend captures exact frame without unaccepted pose
+PASS suspended state accepted without motor
+PASS definition cannot change within action
+PASS tick gap denied
+PASS suspended cannot resume without correction
+PASS coordinator setup
+PASS begin accepted by clock
+PASS missing action interval does not deadlock authority
+PASS terminal action retained
+PASS neutral base ledger, no fabricated input
+PASS terminal command journaled
+PASS ordinary next tick restored
+PASS coordinator setup
+PASS begin accepted by clock
+PASS ordinary command submitted
+PASS missing action interval does not deadlock authority
+PASS terminal action retained
+PASS neutral base ledger, no fabricated input
+PASS terminal command journaled
+PASS ordinary next tick restored
+FAILURES 0

@@ -132,7 +132,7 @@ for i,p in ipairs(plan) do
   local after=read(p.graph)
   assert(not edge(after,p),"old direct link survived")
   assert(edge(after,{from=q.from,from_pin=p.from_pin,to=first,to_pin=first_pin}),"ingress missing")
-  assert(edge(after,{from=br.handle,from_pin=bf,to=q.to,to_pin=p.to_pin}),"legacy branch missing")
+  assert(edge(after,{from=br.handle,from_pin=bf,to=q.to,to_pin=p.to_pin}) or edge(after,{from=br.handle,from_pin="False",to=q.to,to_pin=p.to_pin}),"legacy branch missing")
   receipts[#receipts+1]={graph=p.graph,route=route.handle,branch=br.handle,old_from=q.from,old_to=q.to}
 end
 return {status="EDITED_UNSAVED_COMPILE_REQUIRED",asset=path,receipts=receipts}

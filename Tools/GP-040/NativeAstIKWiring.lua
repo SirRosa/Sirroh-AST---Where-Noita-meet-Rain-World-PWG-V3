@@ -46,7 +46,12 @@ assert(edge(g,e,"then",old,"exec"),"IK event preimage mismatch")
 local ag=read(ik,"AnimGraph")
 local r=node(ag,rig)
 local alpha,meta=pin(r,"in",{alpha=true})
-assert(not meta.is_hidden,"Control Rig Alpha is hidden; verify AlphaInputType before any edit")
+local mode=assert(get_node_property(r.handle,"Node.AlphaInputType"))
+assert(mode=="Bool","unexpected original alpha mode "..mode)
+local en,em=pin(r,"in",{enabled=true,balphaboolenabled=true})
+assert(not em.is_hidden and not em.connected and string.lower(tostring(em.default))=="true","legacy Enabled not constant true")
+assert(meta.is_hidden and not meta.connected and tonumber(meta.default)==1,"unexpected original alpha")
+
 for _,x in ipairs(ag.connections) do
   assert(not(norm(x.to_node)==norm(rig) and norm(x.to_pin)==norm(alpha)),"Alpha already linked")
 end
@@ -62,6 +67,10 @@ local lself=spawn(layer,"EventGraph","Self",{self=true,getareferencetoself=true}
 local lcall=spawn(layer,"EventGraph","Update Native Ast Layer",{updatenativeastlayer=true})
 if not APPLY then return {status="PREFLIGHT_ONLY",assets={ik,layer}} end
 -- Must start from a clean backed-up pair. Abort leaves unsaved assets only.
+assert(set_node_property(r.handle,"Node.AlphaInputType","Float"),"change verified constant-true rig to float alpha")
+assert(get_node_property(r.handle,"Node.AlphaInputType")=="Float","alpha mode readback")
+local ar=read(ik,"AnimGraph");r=node(ar,rig);alpha,meta=pin(r,"in",{alpha=true})
+assert(not meta.is_hidden and not meta.connected and tonumber(meta.default)==1,"float alpha not exposed")
 assert(add_variable(ik,weight,"float",{default=1.0}),"add private presentation weight")
 local self=assert(add_node(ik,"EventGraph",ikself))
 local call=assert(add_node(ik,"EventGraph",ikcall))
@@ -74,7 +83,11 @@ c(e,"then",call.handle,pin(call,"in",{execute=true}))
 c(br.handle,pin(br,"out",{["else"]=true,["false"]=true}),old,"exec")
 -- True: native function has already populated the exact original properties.
 -- False: old BPC target copy and the original alpha=1 behavior remain.
-local getter=spawn(ik,"AnimGraph","Get "..weight,{getpwgv3nativeikweight=true,pwgv3nativeikweight=true})
+local getter
+for _,candidate in ipairs(assert(find_nodes("Get "..weight,ik,"AnimGraph",30))) do
+  if candidate.name=="Get "..weight then assert(not getter,"ambiguous exact getter");getter=candidate end
+end
+assert(getter,"missing exact authored property getter")
 local w=assert(add_node(ik,"AnimGraph",getter))
 c(w.handle,pin(w,"out",{pwgv3nativeikweight=true,returnvalue=true}),r.handle,alpha)
 local a=assert(add_node(layer,"EventGraph",lself))

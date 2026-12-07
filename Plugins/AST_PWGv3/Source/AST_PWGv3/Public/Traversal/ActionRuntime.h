@@ -67,6 +67,16 @@ ActionStep advanceAction(const ActionState& old,const View& view,Phase phase,boo
                          bool noMotionTransition=false){
     ActionStep out;out.next=old;
     if(old.suspended){out.status=ActionStatus::AwaitAuthority;return out;}
+    // A denied physical interval must not publish the proposed clip/phase.
+    // Preserve the last accepted position but stamp the contiguous suspended tick.
+    auto suspend=[&](){
+        out.next=old;out.status=ActionStatus::AwaitAuthority;
+        if(old.ticket.lastTick!=UINT64_MAX&&view.tick==old.ticket.lastTick+1){
+            out.next.ticket.lastTick=view.tick;out.next.ticket.held=0;
+            out.next.clip.simTick=view.tick;out.next.clip.phase=ClipPhase::Suspended;
+            out.next.suspended=true;
+        }
+    };
     if(!old.ticket.active){out.status=ActionStatus::Ignored;out.recover=false;return out;}
     if(!old.clip.valid()||!(old.clip.scope==old.ticket.plan.scope)||old.clip.action!=old.ticket.plan.sequence||
        old.clip.asset!=old.definition.asset||old.clip.assetRevision!=old.definition.assetRevision||
@@ -76,7 +86,7 @@ ActionStep advanceAction(const ActionState& old,const View& view,Phase phase,boo
     out.decision=advance(old.ticket,view,phase,finish,provider);
     switch(out.decision.outcome){
     case Outcome::AwaitView:
-        out.next.ticket=out.decision.next;out.next.suspended=true;out.status=ActionStatus::AwaitAuthority;return out;
+        suspend();return out;
     case Outcome::Abort:case Outcome::Complete:
         out.next.ticket=out.decision.next;out.next.clip=clip;out.next.clip.phase=ClipPhase::Finished;
         out.status=ActionStatus::Ended;return out;
@@ -88,16 +98,16 @@ ActionStep advanceAction(const ActionState& old,const View& view,Phase phase,boo
     Vec2 relativeVelocity;
     const bool continuous=clip.section==old.clip.section&&clip.cycle==old.clip.cycle;
     if((!continuous&&!noMotionTransition)||(continuous&&noMotionTransition)){
-        out.next.suspended=true;out.status=ActionStatus::AwaitAuthority;return out;
+        suspend();return out;
     }
     if(continuous&&old.definition.modes[p]!=DriveMode::None&&
        !evaluate(old.clip,clip,out.decision,relativeVelocity)){
-        out.next.suspended=true;out.status=ActionStatus::AwaitAuthority;return out;
+        suspend();return out;
     }
     out.drive=prepareDrive(out.decision,view,old.definition.modes[p],old.definition.supportRoles[p],
         relativeVelocity,old.definition.gripOffsets[p],old.definition.limits[p]);
     if(out.drive.status!=DriveStatus::Ready&&out.drive.status!=DriveStatus::Neutral){
-        out.next.suspended=true;out.status=ActionStatus::AwaitAuthority;return out;
+        suspend();return out;
     }
     out.next.ticket=out.decision.next;out.next.clip=clip;out.status=ActionStatus::Ready;out.recover=false;
     return out;

@@ -1,0 +1,20 @@
+﻿[
+    {
+        "asset":  "Blueprints/ActorComponent/BPC_ParkourSystem.uasset",
+        "bytes":  7094673,
+        "sha256":  "B87DCDE6855FC1B977D9719800B235F893E6FFDA1D7B07115CA2519AA5F12588",
+        "copysha256":  "B87DCDE6855FC1B977D9719800B235F893E6FFDA1D7B07115CA2519AA5F12588"
+    },
+    {
+        "asset":  "Character/Animation/AnimationGraphs/ABP_ParkourIK.uasset",
+        "bytes":  259340,
+        "sha256":  "497A814E3665AE7C56936D6D964109B4B5895D86D72F5D07DF57E647A17216A4",
+        "copysha256":  "497A814E3665AE7C56936D6D964109B4B5895D86D72F5D07DF57E647A17216A4"
+    },
+    {
+        "asset":  "Character/Animation/AnimationGraphs/ABP_ParkourSystemLayer.uasset",
+        "bytes":  1650802,
+        "sha256":  "2186CFCFC87D82F244B6BFA463D3B3EAD7526FB824E65E4072B1D741E39BDADA",
+        "copysha256":  "2186CFCFC87D82F244B6BFA463D3B3EAD7526FB824E65E4072B1D741E39BDADA"
+    }
+]

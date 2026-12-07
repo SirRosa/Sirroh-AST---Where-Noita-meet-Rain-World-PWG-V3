@@ -175,7 +175,19 @@ private:
                 auto v=std::find_if(it->second.begin(),it->second.end(),[&](auto& x){return x.pawn==k;});
                 if(v!=it->second.end()){in=*v;absent=false;}
             }
-            f.inputs.push_back(in);nextUsed.push_back({in,absent?-1:native,absent});
+            // The common authority clock cannot deadlock the world when an
+            // active pawn misses an accepted traversal interval. Journal a
+            // neutral terminal frame; never reuse yesterday's support motor.
+            auto previous=session.world.traversalAction(k);
+            if(previous&&previous->ticket.active&&!in.traversal){
+                in.targetX=0;in.jump=0;in.active=false;
+                auto applied=in;
+                applied.traversal=abortTraversal(*previous,f.tick);
+                f.inputs.push_back(std::move(applied));
+                // No fabricated remote input/command timestamp; the completed
+                // action is captured separately by AuthorityReceipt.
+            }else f.inputs.push_back(in);
+            nextUsed.push_back({in,absent?-1:native,absent});
         }
         if(!session.advanceFrame(std::move(f),samples,probes,owner))return false;
         inbox.erase(native);used=std::move(nextUsed);
