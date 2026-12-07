@@ -5,6 +5,7 @@
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -49,6 +50,24 @@
 #include "UObject/StructOnScope.h"
 #include "Components/PrimitiveComponent.h"
 namespace {
+// Exact obstacle inventory for the existing terrain-only, two-capsule
+// Catch pilot. No admitted moving support exists in this scoped topology;
+// do NOT infer an empty authored target catalogue for any broader mode.
+// Validate the actual owner receipt, not a caller-supplied complete flag.
+template<class Binding>
+std::optional<pwg::field::traversal32::NativeMovingFrame> TerrainCatchObstacles32(
+    const pwg::field::traversal32::FieldFrame& Field,const d32::topology::Seed& Seed,
+    d32::Key Pawn,pwg::traversal::FeatureCoverage Coverage,Binding&& IsBound){
+    namespace F=pwg::field::traversal32;
+    if(Seed.bodies.size()!=2||Seed.members.size()!=2||!Seed.joints.empty()||!Seed.groups.empty())return {};
+    for(const auto& Body:Seed.bodies){
+        if(Body.shape!=d32::topology::Shape::Capsule||Body.noContacts||
+           std::count_if(Seed.members.begin(),Seed.members.end(),[&](const auto& M){
+               return M.capsule==Body.key&&!M.rig;
+           })!=1)return {};
+    }
+    return F::movingFrame(Field,Seed,Pawn,Coverage,{},true,std::forward<Binding>(IsBound));
+}
 d32::XZ Plane32(FVector v){return {float(v.X),float(v.Z)};}
 FVector Vector32(d32::XZ v){return {v.x,0,v.z};}
 // The actual native F transaction and ordinary D32 must describe the same
@@ -1196,8 +1215,22 @@ struct FPWGv3DynamicWorld {
         const auto Targets=Field.field->ledges(Ledge,Probe,Center);
         UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_QUERY player=%d status=%d count=%d visited=%d edges=%d"),
             V.PlayerId,int32(Targets.status),int32(Targets.targets.size()),int32(Targets.visited),int32(Targets.edgeVisits));
-        if(Targets.status!=T::LedgeStatus::Ready)return;
+        if(Targets.status!=T::LedgeStatus::Ready||Targets.targets.empty())return;
+        // CP43: admission uses the actual complete native inventory at this
+        // tick. This is instantaneous evidence only; it is not a certificate
+        // of a moving body's future trajectory.
+        const double InventoryStart=FPlatformTime::Seconds();
+        auto Registry=AuthorityRegistry();
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
+            d32::wire::TraversalReceipt::Version1):std::nullopt;
+        auto Obstacles=Receipt?TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+            [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+        UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%d tick=%llu role=authority valid=%d bodies=%d ms=%.3f"),
+            V.PlayerId,(unsigned long long)Tick,int32(bool(Obstacles)),Obstacles?int32(Obstacles->obstacles.size()):0,
+            (FPlatformTime::Seconds()-InventoryStart)*1000.);
+        if(!Obstacles||Joint->bundle()!=B||Clock->tick()!=Tick)return;
         for(const auto& Target:Targets.targets){
+            if(Obstacles->sweep(Capsule,Target.hangCenter,Target.hangCenter,{},0.,true)!=T::Availability::Valid)continue;
             // Exact known two-capsule inventory. Check the other actual
             // capsule along the conservative linear approach envelope;
             // original nonlinear root trajectory still needs per-step proof.
@@ -1313,6 +1346,16 @@ struct FPWGv3DynamicWorld {
         if(!Ref||Evidence.status!=T::Availability::Valid){Refuse(TEXT("target"));return;}
         const auto& A=Evidence.anchor;
         const T::Vec2 Hang{A.x+Def->Definition.gripOffsets[1].x,A.z+Def->Definition.gripOffsets[1].z};
+        if(!Active){
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
+                d32::wire::TraversalReceipt::Version1):std::nullopt;
+            const auto Obstacles=Receipt?TerrainCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,
+                [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+            if(!Obstacles||Obstacles->sweep(Capsule,Hang,Hang,{},0.,true)!=T::Availability::Valid){
+                Refuse(TEXT("obstacle_inventory"));return;
+            }
+        }
         auto Clear=[&](T::Vec2 Destination){
             const auto Result=T::sweepCapsulePath(View,Capsule,{{Center,0},{Destination,0}},Field->geometry(),1);
             if(Result.evidence.status!=T::Availability::Valid)return false;
@@ -5224,6 +5267,15 @@ struct FPWGv3J3Client {
         if(!Ref||Evidence.status!=T::Availability::Valid||(Old&&!d32::sameRef(*Ref,Old->ticket.plan.targets[0])))return false;
         const auto& Anchor=Evidence.anchor;
         const T::Vec2 Hang{Anchor.x+Def->Definition.gripOffsets[1].x,Anchor.z+Def->Definition.gripOffsets[1].z};
+        if(Start){
+            const double InventoryStart=FPlatformTime::Seconds();
+            const auto Obstacles=TerrainCatchObstacles32(Current,*Restored,In.pawn,Coverage,Binding);
+            if(!Params.TimeStep.bIsResimulating)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%llu tick=%llu role=autonomous valid=%d bodies=%d ms=%.3f"),
+                    (unsigned long long)Member->player,(unsigned long long)Tick,int32(bool(Obstacles)),
+                    Obstacles?int32(Obstacles->obstacles.size()):0,(FPlatformTime::Seconds()-InventoryStart)*1000.);
+            if(!Obstacles||Obstacles->sweep(Capsule,Hang,Hang,{},0.,true)!=T::Availability::Valid)return false;
+        }
         auto Clear=[&](T::Vec2 Destination){
             const auto Result=T::sweepCapsulePath(View,Capsule,{{Center,0},{Destination,0}},Field->geometry(),1);
             if(Result.evidence.status!=T::Availability::Valid)return false;
