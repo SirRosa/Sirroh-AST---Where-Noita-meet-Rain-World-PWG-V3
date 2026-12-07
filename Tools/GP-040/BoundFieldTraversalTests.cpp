@@ -110,6 +110,14 @@ int main(){
     CHECK(sweepMovingDisk(p.capsule,{0,0},{100,0},{0,200},{100,200},20,0)==Availability::Valid);
     CHECK(sweepMovingDisk(p.capsule,{0,0},{100,0},{50,0},{50,0},20,0)==Availability::Unavailable);
     CHECK(sweepMovingDisk(p.capsule,{0,0},{0,0},{0,200},{0,200},20,-1)==Availability::Invalid);
+    // Long low platform: bounding disk would reject this genuinely clear path.
+    CHECK(sweepMovingDisk(p.capsule,{0,150},{100,150},{0,0},{100,0},500,0)==Availability::Unavailable);
+    CHECK(sweepMovingBox(p.capsule,{0,150},{100,150},{0,0},{100,0},{500,10},0,0,0)==Availability::Valid);
+    CHECK(sweepMovingBox(p.capsule,{0,90},{100,90},{0,0},{100,0},{500,10},0,0,0)==Availability::Unavailable);
+    CHECK(sweepMovingBox(p.capsule,{0,150},{100,150},{0,0},{100,0},{500,10},0,.2,0)==Availability::Unavailable);
+    CHECK(sweepMovingBox(p.capsule,{0,150},{100,150},{0,0},{100,0},{500,10},0,0,60)==Availability::Unavailable);
+    CHECK(sweepMovingBox(p.capsule,{0,150},{100,150},{0,0},{100,0},{500,10},0,-1,0)==Availability::Invalid);
+    CHECK(sweepMovingBox(p.capsule,{-200,0},{200,0},{0,0},{0,0},{10,500},0,0,0)==Availability::Unavailable);
     // Lease selection is explicit; never substitute a current frame for a historical one.
     std::cout<<"PASS actual JointRuntime CAS + showcase edge + native feature key + capsule clearance "<<side<<"/"<<cfg.cellCmNumerator<<std::endl;
  }
