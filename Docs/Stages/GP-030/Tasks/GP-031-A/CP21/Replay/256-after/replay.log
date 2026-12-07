@@ -1,0 +1,4 @@
+RECOVERY_TRUSTED_WAL side=256 tick=4196 first=4661 budget=6200 high=1
+REPLAY_COMMIT tick=1 native=4661 tx=1
+REPLAY_COMMIT tick=4196 native=8856 tx=2
+ACTUAL_NATIVE_WAL_REPLAY_PASS side=256 tick=4196 native=8856 high=1 no_writes=1 terrain_only=1 elapsed_ms=2345

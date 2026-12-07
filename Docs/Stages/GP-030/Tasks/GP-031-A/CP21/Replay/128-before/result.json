@@ -1,0 +1,19 @@
+{
+  "side": 128,
+  "mode": "before",
+  "budget": 6104,
+  "exit": 3,
+  "first": 5047,
+  "journalUnchanged": true,
+  "original": {
+    ".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "1.commit": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d",
+    "1.manifest": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e",
+    "1.record": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139",
+    "2.commit": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7",
+    "2.manifest": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a",
+    "2.record": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+  },
+  "exe": "a98a497b9590e0d9bdf3280a38fce8608042368a05cd5da7b402be9b3b4d9ef9",
+  "logSHA256": "1c22edde01e54c68d27dc42cd2754d9ffe8c42c7e94c68b0722594ee6af231e2"
+}

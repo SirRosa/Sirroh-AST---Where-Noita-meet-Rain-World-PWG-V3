@@ -1,0 +1,3 @@
+RECOVERY_TRUSTED_WAL side=128 tick=4312 first=5047 budget=4311 high=1
+REPLAY_COMMIT tick=1 native=5047 tx=1
+RECOVERY_FAIL_CLOSED tick=1 committed=1

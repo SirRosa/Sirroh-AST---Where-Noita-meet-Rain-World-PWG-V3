@@ -1,0 +1,6 @@
+VERIFY_NATIVE 256 activation [1, 4196] first 4661 verifier 1f1ed47f3b785f63fcde6bc0272efc8b51bdf5b588823d1f55642fd7e5c2e455
+VERIFIED_ACK tx=1 tick=1 native=4661 ledger7=0 ledger42=0
+VERIFIED_ACK tx=2 tick=4196 native=8856 ledger7=48 ledger42=48
+F5_NATIVE_JOURNAL_VERIFIED side=256 mode=showcase exact_tx=2 read_only=1
+
+VERIFIED_EXACT_NATIVE_WAL_UNCHANGED {".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "1.commit": "3e03bd11e105286344615d9637aaefac1518f140ffbc2d8829404290affa84a7", "1.manifest": "b7385fc74441ce468c9b1a8bc4a8c34db958a455564982b7f894f40405c92eea", "1.record": "d927321405e9621718d7c6ce24a9f6e44791a2141f2877352917d9e1003fb0c4", "2.commit": "a3adddfb82df705b1fe58e696692a8cc5db4d883b7eef2b8d934d517d743189b", "2.manifest": "b0932551dc88b0791e9c64af80e686c8bf5793c064a3ef4561b36c153deeddff", "2.record": "3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5"}

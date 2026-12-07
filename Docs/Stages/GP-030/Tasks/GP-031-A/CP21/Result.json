@@ -1,0 +1,438 @@
+{
+  "base": "639044341d318b0059593e76612fa26c72fffda6",
+  "runtimeSource": "369d84359bb105de2ef81f3d27dce56dfd6df2fc",
+  "runtime": [
+    {
+      "scope": "F5MP128",
+      "status": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+      "resultSHA256": "30ccae93143947679b0e0e7274c259b114aa3a3363fd57e8dc92c0d0f07c83cc",
+      "restore": {
+        "state": "RESTORED_SLOT_RELEASED",
+        "time": "2026-12-07T05:42:26.874993+01:00",
+        "side": 128,
+        "controllerExit": 0,
+        "runtimeStatus": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+        "failure": null,
+        "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+        "freeAfter": 126826217472,
+        "processes": 0
+      },
+      "logs": {
+        "analysis.log": {
+          "sha256": "22e12f9d63f572b68db934ef51cfc2580c73f6c73bd7ea0643866d32f4533e8d",
+          "bytes": 33787
+        },
+        "budget.json": {
+          "sha256": "75d98b418c3f19498fa7db85404bb12d9206e3f8ccb499aafad5a8d2833989dc",
+          "bytes": 177
+        },
+        "client-ready.json": {
+          "sha256": "22687e5103299ee43409fceb7af744d8bb412cb23d48e586c20c45b809d49a3f",
+          "bytes": 25720
+        },
+        "client-TX1.png": {
+          "sha256": "4f7e009c0f172de277825588b36c5efee06f6fc19449c0f63723a0f93463c5ae",
+          "bytes": 1426313
+        },
+        "client-TX1.ppm": {
+          "sha256": "321787fc9503f1e354a58ded62a7f69b557215bf7d205181202c5481f23c6439",
+          "bytes": 1425615
+        },
+        "client-TX2.png": {
+          "sha256": "b16bb10d111c09205bebb32149f7c7d6fc957928192f958f184481f2bfdb0fd4",
+          "bytes": 1426313
+        },
+        "client-TX2.ppm": {
+          "sha256": "f7d5879fe90a4ac40e0165afc7b301fc73cf53dc7ef63f88ab529d43c0ea6cf5",
+          "bytes": 1425615
+        },
+        "client-UE.log": {
+          "sha256": "f105dcf27672280cda128f53df639aa9b1f603e60ea232feecdb339f9f5380ed",
+          "bytes": 2153890
+        },
+        "client-writer.json": {
+          "sha256": "c4239d6f2cb3f9120ead19bdea492f0a1cdc2ab270e3d13244c439a893e00e4c",
+          "bytes": 13441
+        },
+        "client.utrace": {
+          "sha256": "50fc2d28a0afc7b7a8999f82e848548f08c09d497e6f66f7f918eeaa4ab84ded",
+          "bytes": 6223200
+        },
+        "events.jsonl": {
+          "sha256": "185da03a1ace92d8cfffe6acda30cb159133931bac0091d59c0b68519112ffb2",
+          "bytes": 57197
+        },
+        "host-ready.json": {
+          "sha256": "809a42a279c079a7af9557bf785a10050d0db8a60ad6f0115c5417d3ff2e8c91",
+          "bytes": 25847
+        },
+        "host-TX1.png": {
+          "sha256": "da17fbfada8af850dc2dba4301693aa63c021c9fd8739cf871beb73036441058",
+          "bytes": 1426313
+        },
+        "host-TX1.ppm": {
+          "sha256": "323d34dd38acd8e8fcaece2e024a95bf63ea3f442fccbe3a1eee62e8f5bfb7b1",
+          "bytes": 1425615
+        },
+        "host-TX2.png": {
+          "sha256": "6384f29c0aff8a05c283f3bd9984699d1202c2c049c5d08e5baf55505b5b0b08",
+          "bytes": 1426313
+        },
+        "host-TX2.ppm": {
+          "sha256": "e8dcf5d446b7130ddb72e50653a9741d643c6144bce549816bda8c50fc959030",
+          "bytes": 1425615
+        },
+        "host-UE.log": {
+          "sha256": "10ac389e0325d122a9b7564edca720ff785e841a0e6495e0be691b60108150a0",
+          "bytes": 7187626
+        },
+        "host-writer.json": {
+          "sha256": "d221e0e7e8e8085a539e9280d78d33564d8e378c074fe2d6dc89539ed256376b",
+          "bytes": 13475
+        },
+        "host.utrace": {
+          "sha256": "2e87889a20d0a2410ba2ff7cbadc8391c3e1556478b0a656cf3209443223a344",
+          "bytes": 10371970
+        },
+        "independent-witness.txt": {
+          "sha256": "688647196e270fb69fa3d6a6097f0b24a0a534575f518203d1705a3176acb167",
+          "bytes": 292
+        },
+        "journal-before.json": {
+          "sha256": "6d848f707603f7ec8acfa60aabfb4e6c8dee34803e650fe58677fd8a87e976e6",
+          "bytes": 83
+        },
+        "physical-inputs.json": {
+          "sha256": "1dd6aa286a83d186bf50f3ca55ffd080c90e48da01ba014dbb71c20e93d3f844",
+          "bytes": 21534
+        },
+        "runtime-result.json": {
+          "sha256": "30ccae93143947679b0e0e7274c259b114aa3a3363fd57e8dc92c0d0f07c83cc",
+          "bytes": 3301871
+        },
+        "verifier.log": {
+          "sha256": "3ad2efbd1c87ece7e381f3fb25c9ddd4a72e8e6759755e62192a517fd3a8e8b5",
+          "bytes": 933
+        }
+      },
+      "roles": {
+        "host": {
+          "pid": 39872,
+          "exit": 0,
+          "logSHA256": "10ac389e0325d122a9b7564edca720ff785e841a0e6495e0be691b60108150a0",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 34252,
+          "exit": 0,
+          "logSHA256": "f105dcf27672280cda128f53df639aa9b1f603e60ea232feecdb339f9f5380ed",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "f5Common": {
+        "first": [
+          1,
+          5047
+        ],
+        "last": [
+          6104,
+          11150
+        ],
+        "count": 6104,
+        "continuous": true
+      },
+      "f5TX2": {
+        "ack": "GP031_F5_ACK tx=2 record=58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3 root=5f9c7ddd03673f0cbdc2fd44b58d7a1900b71071d8026ec156d6323d08f85565 ledger7=12 ledger42=12",
+        "io": "GP031_F5_IO tx=2 worker_us=176087 flush_us=3408 rename_us=1695 flushes=3 renames=3",
+        "record": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3",
+        "root": "5f9c7ddd03673f0cbdc2fd44b58d7a1900b71071d8026ec156d6323d08f85565",
+        "base": "c6e8b0ff47dc28ce0eac56aa5416765cc2adec1969c067b8d12552bd4fd429f0",
+        "ledger": [
+          12,
+          12
+        ],
+        "activation": 4312,
+        "epoch": 1,
+        "domain": 1,
+        "wire": 2,
+        "files": {
+          "record": {
+            "bytes": 25202,
+            "sha256": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+          },
+          "commit": {
+            "bytes": 126,
+            "sha256": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7"
+          },
+          "manifest": {
+            "bytes": 126,
+            "sha256": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a"
+          }
+        },
+        "installed": "J3_SERVER_CLIENT_INSTALLED player=257 tx=2 serial=2",
+        "authority": "J3_AUTHORITY_RECEIPT player=257 frame=4800 geometry=2 tx=2 activation=4312 interactive=1"
+      }
+    },
+    {
+      "scope": "F5MP256",
+      "status": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+      "resultSHA256": "2c717c99acc56ad39c9a3b4310709fb72139ac3da0a93217974e72668346fb0a",
+      "restore": {
+        "state": "RESTORED_SLOT_RELEASED",
+        "time": "2026-12-07T05:47:10.798555+01:00",
+        "side": 256,
+        "controllerExit": 0,
+        "runtimeStatus": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+        "failure": null,
+        "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+        "freeAfter": 126744494080,
+        "processes": 0
+      },
+      "logs": {
+        "analysis.log": {
+          "sha256": "952f1d6ae1f522ac887f3af321f0c0e0cf662ed29303e2d80b25fd313b0190bc",
+          "bytes": 33624
+        },
+        "budget.json": {
+          "sha256": "1ddc92e4f9ff4160920718191cf78d93a0019c6ec92c242bb1d48f6e7b78950c",
+          "bytes": 177
+        },
+        "client-ready.json": {
+          "sha256": "0987ff673ce603eb49ec26ec0d8fc161d4d2e180185cb11041f1d1541491d50d",
+          "bytes": 25717
+        },
+        "client-TX1.png": {
+          "sha256": "8e4018eb7b70dee0f17f634507f56b06c167e5fb393a82db6fc46e2d138a9427",
+          "bytes": 1426313
+        },
+        "client-TX1.ppm": {
+          "sha256": "05402662720603b861a301616617c282d8291efcb15747b38144ba399203002b",
+          "bytes": 1425615
+        },
+        "client-TX2.png": {
+          "sha256": "e4363cf264b2dca483df52643c8bd697059717deaf9ca0039950dc8f7824391b",
+          "bytes": 1426313
+        },
+        "client-TX2.ppm": {
+          "sha256": "cd43f624129caac7863b1a293f975601dd69d6e8e574de7f8f0eb003fbb020d7",
+          "bytes": 1425615
+        },
+        "client-UE.log": {
+          "sha256": "ecd83932bac4f46ac1e6087e0c31023006c320c0f09dc52dcb5b8afa6a4294ea",
+          "bytes": 2161410
+        },
+        "client-writer.json": {
+          "sha256": "8cf38216798fca272485dc3aee54af42c511e3055e6323cc59499a41fe91c6b4",
+          "bytes": 13438
+        },
+        "client.utrace": {
+          "sha256": "ce53caa4d08b21edfd970c59a67850593c9c5d14ad2ad852a3ffce1fc9b434e4",
+          "bytes": 6221334
+        },
+        "events.jsonl": {
+          "sha256": "9cf4d43a452d35633c4522f2f4b4a8c1a48efa50bb90af993a3940b4a1d88574",
+          "bytes": 55031
+        },
+        "host-ready.json": {
+          "sha256": "d8c86a5abc517fd4c868ad64434ffab0dea483e3db9d89363d30f0235b78db76",
+          "bytes": 25849
+        },
+        "host-TX1.png": {
+          "sha256": "87693244ba7e012376f021403077a1a4c7562af5f3604425f53030f760adba25",
+          "bytes": 1426313
+        },
+        "host-TX1.ppm": {
+          "sha256": "2301090fb44255b8f72a3880b532924f226b52c8737006c8ff9483a71908a2b1",
+          "bytes": 1425615
+        },
+        "host-TX2.png": {
+          "sha256": "70a3041d4aedb6cd5da19fad27bb1cbf4b91b81392f0d7cab8058ffbee632a1e",
+          "bytes": 1426313
+        },
+        "host-TX2.ppm": {
+          "sha256": "ec7f564c25f718758cbf0fbf7ac0bd1110dfd8a0b6d677786bbfb15f0955c36a",
+          "bytes": 1425615
+        },
+        "host-UE.log": {
+          "sha256": "c92327464ac2e1e4b776d168f53e909013cc69cf871996739be767df5e72c210",
+          "bytes": 7158426
+        },
+        "host-writer.json": {
+          "sha256": "60e1c327391247f9b64b47b283e2470a69b5947aabba22e17d9abdf30bce8e8d",
+          "bytes": 13499
+        },
+        "host.utrace": {
+          "sha256": "8bdae9dcd25e404ac7ab23d8de1e2f8b365fe5d522ec14ced42157a6feeebfdf",
+          "bytes": 10147436
+        },
+        "independent-witness.txt": {
+          "sha256": "5f43ac197b36acb054816d7075f2420493e9d5f4c8af10e5b3677275b8851b5d",
+          "bytes": 292
+        },
+        "journal-before.json": {
+          "sha256": "0a3f995ee9e1a2d9bc94c2529bd32aba508110b954445e82d0fc074e7f710079",
+          "bytes": 83
+        },
+        "physical-inputs.json": {
+          "sha256": "1dd6aa286a83d186bf50f3ca55ffd080c90e48da01ba014dbb71c20e93d3f844",
+          "bytes": 21534
+        },
+        "runtime-result.json": {
+          "sha256": "2c717c99acc56ad39c9a3b4310709fb72139ac3da0a93217974e72668346fb0a",
+          "bytes": 3092086
+        },
+        "verifier.log": {
+          "sha256": "8ea19659b01010e6a4ca178a6d28c82250e9d0b46c62c0d7a7697061a6da4d77",
+          "bytes": 933
+        }
+      },
+      "roles": {
+        "host": {
+          "pid": 35512,
+          "exit": 0,
+          "logSHA256": "c92327464ac2e1e4b776d168f53e909013cc69cf871996739be767df5e72c210",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        },
+        "client": {
+          "pid": 42096,
+          "exit": 0,
+          "logSHA256": "ecd83932bac4f46ac1e6087e0c31023006c320c0f09dc52dcb5b8afa6a4294ea",
+          "faults": [],
+          "remainingReady": [],
+          "saves": [],
+          "persistence": false
+        }
+      },
+      "f5Common": {
+        "first": [
+          1,
+          4661
+        ],
+        "last": [
+          6079,
+          10739
+        ],
+        "count": 6079,
+        "continuous": true
+      },
+      "f5TX2": {
+        "ack": "GP031_F5_ACK tx=2 record=3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5 root=e2ab7a0bbdf84ce9f2fe9483b4cb73744bd0109c6b376c00a3f3460be0dcdc38 ledger7=48 ledger42=48",
+        "io": "GP031_F5_IO tx=2 worker_us=596880 flush_us=2387 rename_us=2373 flushes=3 renames=3",
+        "record": "3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5",
+        "root": "e2ab7a0bbdf84ce9f2fe9483b4cb73744bd0109c6b376c00a3f3460be0dcdc38",
+        "base": "1ba15fb4e8bddd71e3c4691ce7a8587d866f7443480428acce0286fb16d7bd35",
+        "ledger": [
+          48,
+          48
+        ],
+        "activation": 4196,
+        "epoch": 1,
+        "domain": 1,
+        "wire": 2,
+        "files": {
+          "record": {
+            "bytes": 25562,
+            "sha256": "3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5"
+          },
+          "commit": {
+            "bytes": 126,
+            "sha256": "a3adddfb82df705b1fe58e696692a8cc5db4d883b7eef2b8d934d517d743189b"
+          },
+          "manifest": {
+            "bytes": 126,
+            "sha256": "b0932551dc88b0791e9c64af80e686c8bf5793c064a3ef4561b36c153deeddff"
+          }
+        },
+        "installed": "J3_SERVER_CLIENT_INSTALLED player=257 tx=2 serial=2",
+        "authority": "J3_AUTHORITY_RECEIPT player=257 frame=4650 geometry=2 tx=2 activation=4196 interactive=1"
+      }
+    }
+  ],
+  "replay": [
+    {
+      "side": 128,
+      "mode": "before",
+      "budget": 6104,
+      "exit": 3,
+      "first": 5047,
+      "journalUnchanged": true,
+      "original": {
+        ".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "1.commit": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d",
+        "1.manifest": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e",
+        "1.record": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139",
+        "2.commit": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7",
+        "2.manifest": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a",
+        "2.record": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+      },
+      "exe": "a98a497b9590e0d9bdf3280a38fce8608042368a05cd5da7b402be9b3b4d9ef9",
+      "logSHA256": "1c22edde01e54c68d27dc42cd2754d9ffe8c42c7e94c68b0722594ee6af231e2"
+    },
+    {
+      "side": 128,
+      "mode": "after",
+      "budget": 6104,
+      "exit": 0,
+      "first": 5047,
+      "journalUnchanged": true,
+      "original": {
+        ".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "1.commit": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d",
+        "1.manifest": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e",
+        "1.record": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139",
+        "2.commit": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7",
+        "2.manifest": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a",
+        "2.record": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+      },
+      "exe": "d0e4243f0e333c890eb6166e697fe52df15e5ee8ccbf057ecc264cd8bdef5e02",
+      "logSHA256": "8c48ca2ed583a49d288467422e62741323c0ec1da51c13dea634515c08cf820b"
+    },
+    {
+      "side": 256,
+      "mode": "after",
+      "budget": 6200,
+      "exit": 0,
+      "first": 4661,
+      "journalUnchanged": true,
+      "original": {
+        ".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "1.commit": "3e03bd11e105286344615d9637aaefac1518f140ffbc2d8829404290affa84a7",
+        "1.manifest": "b7385fc74441ce468c9b1a8bc4a8c34db958a455564982b7f894f40405c92eea",
+        "1.record": "d927321405e9621718d7c6ce24a9f6e44791a2141f2877352917d9e1003fb0c4",
+        "2.commit": "a3adddfb82df705b1fe58e696692a8cc5db4d883b7eef2b8d934d517d743189b",
+        "2.manifest": "b0932551dc88b0791e9c64af80e686c8bf5793c064a3ef4561b36c153deeddff",
+        "2.record": "3c81336577fec01db26a00993f79cdd06a337df478e7b90fec87a54ec58af7d5"
+      },
+      "exe": "d0e4243f0e333c890eb6166e697fe52df15e5ee8ccbf057ecc264cd8bdef5e02",
+      "logSHA256": "f4683c8900982522be5f63d1e354a6fa320e0e2f19996c91eeed16b363da8ba3"
+    },
+    {
+      "side": 128,
+      "mode": "short-budget",
+      "budget": 4311,
+      "exit": 3,
+      "first": 5047,
+      "journalUnchanged": true,
+      "original": {
+        ".writer.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "1.commit": "c55eb120cc5298e9c02f2f375a516d785ccfd1cdf466b4b07e587300060b3f5d",
+        "1.manifest": "d2c841cdfd60f0359341033b80927f78791d02aea7836ab5b2778af3c0a09d3e",
+        "1.record": "df22838fe2cf6ad820b0aee5434637e9de096a1b77159c3efc743af42f2b9139",
+        "2.commit": "2e406490b58178d504704e551060dbae76d9bc6363d03fdd833a8426f79c8fc7",
+        "2.manifest": "b63885ee5a19c6cc1b92a21c7e915bf78a8d7745be272830f3d241065d99af9a",
+        "2.record": "58a724a497d360730b784ee8cdbb2ab4c867c976808c22ec7933f2d6f7ac57e3"
+      },
+      "exe": "d0e4243f0e333c890eb6166e697fe52df15e5ee8ccbf057ecc264cd8bdef5e02",
+      "logSHA256": "a115ed8f1b9535f9540fab75b5a904181195a2df521277b34f2d6249c60c7228"
+    }
+  ]
+}

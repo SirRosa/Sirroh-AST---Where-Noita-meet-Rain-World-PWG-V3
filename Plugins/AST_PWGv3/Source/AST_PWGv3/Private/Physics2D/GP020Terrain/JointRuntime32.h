@@ -36,6 +36,9 @@ class JointRuntime final {
     field::a2::f5::ICommitGate* durability_=nullptr;
     std::optional<j::ActivationId> replayExpected_;
     bool recoveredRemovalClaimed_=false;
+    // Local cold-replay caller's explicit work budget. Never from a field
+    // packet or client; the default historical pilot scope remains 3600.
+    const uint64_t replayTickBudget_;
     j::FixtureLimits limits_;
     const field::a2::ActiveSet activeSet_;
     std::unique_ptr<JointBoundary> boundary_;
@@ -71,7 +74,7 @@ class JointRuntime final {
         // A terrain-only bounded startup replay; never an attached rig, old
         // dynamic player save or arbitrary history/late-join reconstruction.
         // Fail closed on an excessive or differently mapped native timeline.
-        if(id.activationTick>3600||(clock_&&id.completedDomainTick<clock_->tick()))return false;
+        if(id.activationTick>replayTickBudget_||(clock_&&id.completedDomainTick<clock_->tick()))return false;
         auto out=field_->stageRecovered(record->bound,id.content.request.domainEpoch,id.content.origin,limits_);
         if(out.code!=j::Code::Pending)return false;
         replayExpected_=id;request_=id.content.request;
@@ -79,9 +82,11 @@ class JointRuntime final {
     }
 public:
     JointRuntime(std::unique_ptr<j::IFieldOwner> f,std::unique_ptr<j::IRenderOwner> r,j::Root initial,
-                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr):
-        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),durability_(gate),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
-        if(!field_||!renderer_||!initial_||!verify_||initial_->tick()||initial_->transaction())
+                 std::function<bool(const j::ContentView&)> verify,j::FixtureLimits limits={},field::a2::ActiveSet active=field::a2::ActiveSet::legacy(),field::a2::f5::ICommitGate* gate=nullptr,
+                 uint64_t replayTickBudget=3600):
+        field_(std::move(f)),renderer_(std::move(r)),initial_(std::move(initial)),durability_(gate),replayTickBudget_(replayTickBudget),limits_(limits),activeSet_(std::move(active)),verify_(std::move(verify)){
+        if(!field_||!renderer_||!initial_||!verify_||initial_->tick()||initial_->transaction()||
+           !replayTickBudget_||replayTickBudget_>uint64_t(INT32_MAX)||(replayTickBudget_!=3600&&!durability_))
             throw std::invalid_argument("joint runtime owner");
     }
     ~JointRuntime(){

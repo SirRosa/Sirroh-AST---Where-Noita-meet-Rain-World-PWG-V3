@@ -1,0 +1,11 @@
+{
+  "state": "RESTORED_SLOT_RELEASED",
+  "time": "2026-12-07T05:47:10.798555+01:00",
+  "side": 256,
+  "controllerExit": 0,
+  "runtimeStatus": "CP17_SCALED_MP_GAMEPLAY_PASS_SCOPED",
+  "failure": null,
+  "baselineDLL": "e7e68d9417d569c63279aa156b41a682cbdc7a9f35a7e5e9f3c2ad0139426bc6",
+  "freeAfter": 126744494080,
+  "processes": 0
+}
