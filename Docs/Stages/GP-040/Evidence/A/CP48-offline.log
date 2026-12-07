@@ -1,0 +1,4 @@
+GroundObstacleMeasureTests.cpp
+CP48 actual bounded field geometry 128 PASS
+CP48 actual bounded field geometry 256 PASS
+PASS 110 CP48 focused checks

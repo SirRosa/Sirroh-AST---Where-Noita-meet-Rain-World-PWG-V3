@@ -1,0 +1,74 @@
+#pragma once
+#include "Traversal/BoundFieldTraversal.h"
+
+namespace pwg::traversal {
+struct GroundObstacleMeasure {
+    Availability status=Availability::Invalid;
+    double heightCm=0,depthCm=0;
+    Vec2 front,back;
+    size_t visited=0;
+};
+inline GroundObstacleMeasure measureGroundObstacle(const BoundFieldTraversal& frame,
+    const TerrainTargetDescriptor& front,Vec2 center,const CapsuleProfile& capsule,
+    size_t maxEdgeVisits=512){
+    GroundObstacleMeasure out;
+    const auto& v=frame.view();
+    if(!capsule.valid()||capsule.revision!=v.profile||!center.finite()||!maxEdgeVisits||maxEdgeVisits>512)return out;
+    auto ev=frame.resolve(front);
+    if(ev.status!=Availability::Valid){out.status=ev.status;return out;}
+    const auto& r=front.run;
+    int side=0;
+    if(r.direction==2&&r.a.z==r.b.z&&r.a.x>r.b.x){
+        if(front.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z)side=1;
+        if(front.parameter==ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)side=-1;
+    }
+    if(!side)return out;
+    out.front={ev.anchor.x,ev.anchor.z};
+    out.heightCm=std::abs(center.z-capsule.halfHeightCm-out.front.z);
+    const auto& cfg=frame.lease()->finalRoot->config();
+    const double cell=double(cfg.cellCmNumerator)/cfg.cellCmDenominator;
+    // Scan the full immutable contour inventory once. Horizontal top edges
+    // are oriented right->left; a top run cannot be inferred from solidity.
+    // The feature descriptor binds the initial edge to this exact lease.
+    const auto& geom=frame.geometry();
+    const auto& edges=geom.edges();
+    if(edges.size()>maxEdgeVisits){out.status=Availability::Unavailable;return out;}
+    struct Span{double lo,hi;};
+    std::vector<Span> spans;
+    for(const auto& edge:edges){
+        ++out.visited;
+        if(edge.a.z==out.front.z&&edge.b.z==out.front.z&&edge.a.x>edge.b.x)
+            spans.push_back({edge.b.x,edge.a.x});
+    }
+    std::sort(spans.begin(),spans.end(),[](const auto& a,const auto& b){return a.lo<b.lo;});
+    std::vector<Span> merged;
+    for(const auto& s:spans){
+        if(merged.empty()||s.lo>merged.back().hi)merged.push_back(s);
+        else if(s.lo==merged.back().hi)merged.back().hi=s.hi;
+        else {out.status=Availability::Unavailable;return out;} // overlapping top inventory
+    }
+    const auto found=std::find_if(merged.begin(),merged.end(),[&](const auto& s){
+        return side<0?s.lo==out.front.x:s.hi==out.front.x;
+    });
+    if(found==merged.end()){out.status=Availability::Unavailable;return out;}
+    out.back={side<0?found->hi:found->lo,out.front.z};
+    // Half-cell witnesses on both sides of both corners. Coverage is
+    // checked explicitly across seams, including outside of the back corner.
+    const double h=cell*.5;
+    const Bounds2 box{{found->lo-h,out.front.z-h},{found->hi+h,out.front.z+h}};
+    if(geom.coverage(box,v)!=Availability::Valid){out.status=Availability::Unavailable;return out;}
+    const auto at=[&](double x,double z){return geom.interior({x,z},v);};
+    for(double x:{found->lo-h,found->lo+h,found->hi-h,found->hi+h}){
+        if(at(x,out.front.z+h)!=Interior::Air){out.status=Availability::Unavailable;return out;}
+    }
+    if(at(found->lo-h,out.front.z-h)!=Interior::Air||
+       at(found->hi+h,out.front.z-h)!=Interior::Air||
+       at(found->lo+h,out.front.z-h)!=Interior::Solid||
+       at(found->hi-h,out.front.z-h)!=Interior::Solid){
+        out.status=Availability::Unavailable;return out;
+    }
+    out.depthCm=found->hi-found->lo;
+    if(!std::isfinite(out.heightCm)||!std::isfinite(out.depthCm)||out.depthCm<=0)return out;
+    out.status=Availability::Valid;return out;
+}
+}
