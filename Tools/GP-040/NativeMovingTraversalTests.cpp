@@ -147,6 +147,25 @@ int main(){
     auto pe=moving->targets->resolve(pr,frame.field->view());
     CHECK(pe.status==Availability::Valid&&std::abs(pe.anchor.x-e.anchor.x)<1.e-6&&std::abs(pe.anchor.vz-e.anchor.vz)<1.e-6);
     auto ps=moving->support(pr,frame.field->view());CHECK(ps&&ps->first==platform);
+    // Compare provider coordinates and point velocity with the installed
+    // solver body, not merely two aliases computed by the same provider.
+    auto live=N::movingFrame(hf,seed,p1,coverage,bindings,true,[&](D::Key k){return world.bindingValid(k);});
+    CHECK(live&&std::abs(world.pose(platform).omega)>.1);
+    for(auto identity:{target.ref,poi.ref})for(double u:{0.,.25,.5,.75,1.}){
+        identity.parameter=u;
+        const auto h=live->targets->resolve(identity,hf.field->view());
+        const auto f=moving->targets->resolve(identity,frame.field->view());
+        const auto local=live->support(identity,hf.field->view());
+        CHECK(h.status==Availability::Valid&&f.status==Availability::Valid&&local&&local->first==platform);
+        const auto point=b2Body_GetWorldPoint(world.nativeBody(local->first),
+            {float(local->second.x*.01),float(local->second.z*.01)});
+        CHECK(std::hypot(h.anchor.x-point.x*100.,h.anchor.z-point.y*100.)<.001);
+        const auto vpoint=world.pointVelocity(platform,{float(h.anchor.x),float(h.anchor.z)});
+        CHECK(std::hypot(h.anchor.vx-vpoint.x,h.anchor.vz-vpoint.z)<.001);
+        CHECK(std::hypot(h.anchor.x-f.anchor.x,h.anchor.z-f.anchor.z)<.001);
+        CHECK(std::hypot(h.anchor.vx-f.anchor.vx,h.anchor.vz-f.anchor.vz)<.001);
+    }
+    std::cout<<"MOVING_SUPPORT_NATIVE_POINT_VELOCITY profile="<<side<<" dense="<<dense<<" PASS"<<std::endl;
     auto stale=pr;++stale.generation;
     CHECK(moving->targets->resolve(stale,frame.field->view()).status==Availability::Stale);
     CHECK(!moving->support(stale,frame.field->view()));
