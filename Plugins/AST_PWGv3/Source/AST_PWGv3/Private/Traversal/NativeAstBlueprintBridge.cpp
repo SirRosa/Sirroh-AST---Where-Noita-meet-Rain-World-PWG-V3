@@ -344,6 +344,17 @@ void UPWGv3AstBlueprintBridge::UpdateNativeAstLayer(UAnimInstance* Anim) {
     auto* Mesh=Anim->GetSkelMeshComponent();if(!Mesh||Mesh->IsRunningParallelEvaluation())return;
     FPWGv3AstVisual Visual;
     if(!ReadNativeAstVisual(Anim,Visual))return;
+    if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))){
+        // Original layer drives Reach Alpha itself in thread-safe Update
+        // Reach Values. Never write that output or manufacture readiness.
+        auto* Try=FindFProperty<FBoolProperty>(Anim->GetClass(),TEXT("Try Reach Ledge"));
+        auto* Degree=FindFProperty<FNumericProperty>(Anim->GetClass(),TEXT("Reach Degree"));
+        if(Try&&Degree&&Degree->IsFloatingPoint()){
+            const bool Reach=Visual.bValid&&Visual.ReachSequence&&FMath::IsFinite(Visual.ReachDegree);
+            Try->SetPropertyValue_InContainer(Anim,Reach);
+            if(Reach)Degree->SetFloatingPointPropertyValue(Degree->ContainerPtrToValuePtr<void>(Anim),Visual.ReachDegree);
+        }
+    }
     auto* State=FindFProperty<FProperty>(Anim->GetClass(),TEXT("ParkourState"));
     auto* Style=FindFProperty<FProperty>(Anim->GetClass(),TEXT("Climb Style"));
     const auto Old=EnumRead(State,Anim);
