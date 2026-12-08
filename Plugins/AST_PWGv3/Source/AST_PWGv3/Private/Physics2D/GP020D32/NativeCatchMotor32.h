@@ -19,7 +19,7 @@ inline bool ResolveCatchStart32(uint64 Section,double Position,double Rate,
        Position>Def.Definition.length)return false;
     auto* Asset=Def.Candidate.Montage.Get();
     if(!Asset||Position>Asset->GetPlayLength())return false;
-    if((T::NativeAstLedgeHopAsset(Def.Definition.asset)||T::NativeAstLowerDropAsset(Def.Definition.asset))&&
+    if((T::nativeExplicitSuccessorAsset(Def.Definition.asset)||T::NativeAstLowerDropAsset(Def.Definition.asset))&&
        (!std::isfinite(Def.Warp.WindowStart)||!std::isfinite(Def.Warp.WindowEnd)||
         Def.Warp.WindowStart<0||Def.Warp.WindowEnd<=Def.Warp.WindowStart||
         Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=1.||
@@ -251,7 +251,7 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
     const d32::Pose& Pose,const pwg::traversal::View& View,const FSimulationTickParams& Params,
     UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Hang,ClearSegment&& Clear){
     namespace T=pwg::traversal;
-    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstLedgeHopAsset(Def.Definition.asset)||!Asset||
+    if(Start.status!=T::ActionStatus::Ready||!T::nativeExplicitSuccessorAsset(Def.Definition.asset)||!Asset||
        Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowEnd||
        Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
     auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
