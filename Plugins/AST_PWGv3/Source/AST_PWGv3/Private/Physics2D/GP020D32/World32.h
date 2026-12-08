@@ -14,6 +14,7 @@
 #include <array>
 #include <optional>
 #include "Traversal/ActionRuntime.h"
+#include "Traversal/MovingFeatureView.h"
 
 namespace d32 {
 struct XZ {float x=0,z=0;};
@@ -455,6 +456,117 @@ class World{
         auto it=std::find_if(intents.begin(),intents.end(),[&](const Intent& i){return i.pawn==k;});
         return it==intents.end()?nullptr:&*it;
     }
+    // Scoped to the typed native Front actions. Legacy/static terrain motor
+    // and generic D5 fixture commands retain their existing path.
+    static bool nativeFront(const Intent& i){
+        if(!i.action||!i.action->ticket.active||!i.traversal||i.traversalGripLost)return false;
+        const auto source=i.action->ticket.plan.targets[0].source;
+        return source==tr::Source::Body||source==tr::Source::POI;
+    }
+    struct NativeMotionShape {Key key; b2ShapeType shape; tr::Vec2 half; Pose before; bool dynamic=false;};
+    // The pinned Box2D 178495ba solver integrates positions exactly once
+    // when subStepCount=1, then CCD only truncates that linear center/nlerp
+    // rotation sweep (solver.c IntegratePositionsTask/SolveContinuous).
+    // Restrict certification to centered one-shape native bodies and the
+    // existing refresh=4 clock. Do not infer a future bound from velocity.
+    std::optional<std::vector<NativeMotionShape>> nativeMotionStart()const{
+        if(refresh!=4)return {};
+        std::vector<NativeMotionShape> out;
+        for(const auto& r:records){
+            if(!b2Body_IsValid(r.body)||!b2Shape_IsValid(r.shape)||!bindingValid(r.key)||
+               b2Body_GetShapeCount(r.body)!=1||b2Shape_GetFilter(r.shape).maskBits==0)return {};
+            const auto shape=b2Shape_GetType(r.shape);const auto type=b2Body_GetType(r.body);
+            if(shape==b2_chainSegmentShape||shape==b2_segmentShape){if(type!=b2_staticBody)return {};continue;}
+            if((type!=b2_dynamicBody&&type!=b2_staticBody)||b2Body_IsBullet(r.body)||out.size()>=64)return {};
+            const auto center=b2Body_GetLocalCenter(r.body);
+            if(std::hypot(center.x,center.y)>1.e-6)return {};
+            tr::Vec2 half;
+            if(shape==b2_capsuleShape){
+                const auto c=b2Shape_GetCapsule(r.shape);
+                if(!b2Body_GetMotionLocks(r.body).angularZ||c.center1.x!=0||c.center2.x!=0||c.center1.y!=-c.center2.y)return {};
+                half={double(c.radius)*100.,double(c.radius+std::abs(c.center1.y))*100.};
+            }else if(shape==b2_circleShape){
+                const auto c=b2Shape_GetCircle(r.shape);if(c.center.x!=0||c.center.y!=0)return {};
+                half={double(c.radius)*100.,double(c.radius)*100.};
+            }else if(shape==b2_polygonShape){
+                const auto p=b2Shape_GetPolygon(r.shape);
+                if(p.count!=4||p.radius!=0)return {};
+                const double hx=std::abs(p.vertices[0].x),hz=std::abs(p.vertices[0].y);
+                unsigned corners=0;
+                for(int n=0;n<4;++n){const auto v=p.vertices[n];
+                    if(std::abs(v.x)!=hx||std::abs(v.y)!=hz)return {};
+                    const unsigned bit=1u<<((v.x>0?1u:0u)|(v.y>0?2u:0u));
+                    if(corners&bit)return {};corners|=bit;
+                }
+                half={hx*100.,hz*100.};
+            }else return {};
+            if(!half.finite()||half.x<=0||half.z<=0)return {};
+            out.push_back({r.key,shape,half,pose(r.key),type==b2_dynamicBody});
+        }
+        return out;
+    }
+    // For one actual microstep each centered body's path is a segment;
+    // CCD may truncate at different fractions. The relative chord error
+    // is bounded by the shorter translation length (arbitrary relative
+    // timing), plus conversion margin. Actual rotation has one clamped
+    // shortest-arc integration and optional nlerp truncation. No endpoint
+    // velocity extrapolation or future-motion claim is made.
+    bool nativeMotionClear(const Intent& in,const std::vector<NativeMotionShape>& shapes,
+                           std::optional<tr::Vec2> intended={})const{
+        const auto pawn=std::find_if(shapes.begin(),shapes.end(),[&](const auto& x){return x.key==in.pawn;});
+        if(pawn==shapes.end()||pawn->shape!=b2_capsuleShape||!pawn->dynamic||!in.traversal)return false;
+        const auto& d=in.traversal->command;
+        const tr::CapsuleProfile cap{d.profile,pawn->half.x,pawn->half.z,.01};
+        if(!cap.valid()||pawn->before.angle!=0||pawn->before.omega!=0)return false;
+        const tr::Vec2 a{pawn->before.p.x,pawn->before.p.z};
+        const auto after=intended?pawn->before:pose(pawn->key);
+        const tr::Vec2 b=intended?*intended:tr::Vec2{after.p.x,after.p.z};
+        if(after.angle!=0||after.omega!=0)return false;
+        bool support=false;
+        for(const auto& o:shapes)if(o.key!=in.pawn){
+            if(o.key==in.traversal->support){
+                support=true;
+                if(o.shape!=b2_polygonShape||(d.support.source==tr::Source::Body&&
+                    (d.support.owner!=o.key.id||d.support.generation!=o.key.epoch)))return false;
+            }
+            const auto now=intended?o.before:pose(o.key);
+            const tr::Vec2 x{o.before.p.x,o.before.p.z},y{now.p.x,now.p.z};
+            const double chord=.02+(intended?0.:std::min(std::hypot(b.x-a.x,b.z-a.z),std::hypot(y.x-x.x,y.z-x.z)));
+            const double turn=std::abs(std::remainder(double(now.angle)-o.before.angle,6.283185307179586));
+            if(!std::isfinite(turn)||turn>1.5707963267948966||
+               (!o.dynamic&&(x.x!=y.x||x.z!=y.z||turn!=0)))return false;
+            tr::Availability result=tr::Availability::Invalid;
+            if(o.shape==b2_capsuleShape){
+                if(o.before.angle!=0||now.angle!=0||o.before.omega!=0||now.omega!=0)return false;
+                result=tr::sweepMovingCapsule(cap,a,b,x,y,o.half,chord);
+            }else if(o.shape==b2_polygonShape)result=tr::sweepMovingBox(cap,a,b,x,y,o.half,o.before.angle,turn+.00001,chord);
+            else if(o.shape==b2_circleShape)result=tr::sweepMovingDisk(cap,a,b,x,y,o.half.x,chord);
+            if(result!=tr::Availability::Valid)return false;
+        }
+        return support;
+    }
+    static void loseNativeGrip(Intent& i){
+        i.traversalGripLost=true;
+        if(i.action){i.action->ticket.active=false;i.action->ticket.held=0;
+            i.action->clip.phase=tr::ClipPhase::Finished;i.action->suspended=false;}
+    }
+    // Pre-impulse check of the intended relative motor path against the
+    // complete current native inventory; actual historical relative sweep
+    // is performed after the real step before any further impulse.
+    bool nativeIntendedClear(const Intent& in,const std::vector<NativeMotionShape>& shapes,double dt)const{
+        const auto& n=*in.traversal;const auto& d=n.command;
+        const auto body=nativeBody(n.support);if(!b2Body_IsValid(body))return false;
+        const auto point=cm(b2Body_GetWorldPoint(body,meters(n.localAnchor)));
+        const auto p=pose(in.pawn).p;const tr::Vec2 center{p.x,p.z};
+        auto target=d.relativeVelocity;
+        if(d.mode==tr::DriveMode::Grip)target=target+(tr::Vec2{point.x,point.z}+d.gripOffset-center)*d.limits.gripGainPerS;
+        const double speed=std::hypot(target.x,target.z);if(!std::isfinite(speed))return false;
+        if(speed>d.limits.maxSpeedCmS)target=target*(d.limits.maxSpeedCmS/speed);
+        // Compare an intended support-relative segment in the frozen frame;
+        // the actual support carry is accounted for by native reaction and
+        // the subsequent relative sweep, never added twice.
+        return nativeMotionClear(in,shapes,center+target*dt);
+    }
     DriveSample traversalTraction(Intent& i,float dt){
         namespace T=pwg::traversal;
         const auto& n=*i.traversal;auto d=n.command;
@@ -683,10 +795,21 @@ public:
         if(!cold)for(auto& i:intents){if(!actionOwnsMotor(i))jump(i);i.jumpHeld=i.jumpCm>0;}
         if(samples)samples->clear();if(probes)for(auto& p:*probes){p.contact={};p.peakSpeedB=0;}
         for(int i=0;i<refresh;++i){
+            const bool native=std::any_of(intents.begin(),intents.end(),[](const auto& in){return nativeFront(in);});
+            const auto motion=native?nativeMotionStart():std::nullopt;
             for(auto& in:intents){DriveSample t{};t.pawn=in.pawn;
-                if(in.traversal)t=traversalTraction(in,(1.f/60)/refresh);
+                if(nativeFront(in)&&(!motion||!nativeIntendedClear(in,*motion,(1.f/60)/refresh))){
+                    loseNativeGrip(in);t.gripLost=true;t.support=in.traversal->support;
+                }else if(in.traversal)t=traversalTraction(in,(1.f/60)/refresh);
                 else if(!actionOwnsMotor(in))t=traction(in,(1.f/60)/refresh);if(samples)samples->push_back(t);}
             b2World_Step(w,(1.f/60)/refresh,4/refresh);collect();
+            if(motion)for(auto& in:intents)if(nativeFront(in)&&!nativeMotionClear(in,*motion)){
+                // Native collision already resolved the actual interval.
+                // Abort on uncertainty before any additional motor impulse;
+                // never rewind a committed tick or teleport the pawn.
+                loseNativeGrip(in);
+                if(samples)for(auto it=samples->rbegin();it!=samples->rend();++it)if(it->pawn==in.pawn){it->gripLost=true;break;}
+            }
             // Cold reconstruction has no cached contacts. The first REAL microstep
             // establishes them; apply the bounded jump afterward, with no extra dt.
             if(cold&&i==0)for(auto& in:intents){if(!actionOwnsMotor(in))jump(in);in.jumpHeld=in.jumpCm>0;}
