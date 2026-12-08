@@ -14,13 +14,18 @@ class CutoverReceipt final {
     const wire::Profile profile_;
     const wire::TraversalReceipt traversal_;
     const std::shared_ptr<const AttachedAdmission> attached_;
+    const std::shared_ptr<const ObjectAdmission> objects_;
     std::optional<TransferId> id_;
     wire::Bytes bytes_;
 public:
     explicit CutoverReceipt(TransferId channel,std::shared_ptr<const AttachedAdmission> attached={},
-                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile transportProfile=transport::Profile::Legacy,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled):
-        channel_(channel),transport_(transportProfile),profile_(selected),traversal_(traversal),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr){
-        if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||bool(attached_)!=(selected==wire::Profile::Attached))
+                            wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,transport::Profile transportProfile=transport::Profile::Legacy,wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
+                            std::shared_ptr<const ObjectAdmission> objects={}):
+        channel_(channel),transport_(transportProfile),profile_(selected),traversal_(traversal),attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),objects_(objects?std::make_shared<const ObjectAdmission>(*objects):nullptr){
+        if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||bool(attached_)!=(selected==wire::Profile::Attached)||
+           bool(objects_)!=(traversal_==wire::TraversalReceipt::Version2Owners)||
+           (objects_&&(attached_||transport_!=transport::Profile::Scaled||objects_->world!=channel_.world||
+             objects_->fieldEpoch!=channel_.fieldEpoch||objects_->domainEpoch!=channel_.domainEpoch||objects_->objects.empty())))
             throw std::invalid_argument("cutover receipt profile");
     }
     bool part(const PartHeader& h,std::span<const uint8_t> receipt,const Roster& roster){
@@ -32,7 +37,7 @@ public:
             if(gripcutover::isEnvelope(receipt)){
                 // Syntactic admission only; stage() must independently bind
                 // dependencies to verified old/new closure before hydration.
-                if(attached_)return false;
+                if(attached_||objects_)return false; // owner-aware migrated grip must be independently staged first
                 const auto e=gripcutover::decode(receipt,profile_,transport_,traversal_);
                 if(!e)return false;
                 auto parsed=wire::detail::parseEnvelope(e->topology,profile_,transport_,traversal_);
@@ -41,7 +46,7 @@ public:
             }else p=wire::decode(receipt,profile_,transport_,traversal_);
             if(!p||p->geometry.world!=h.id.world||p->geometry.fieldEpoch!=h.id.fieldEpoch||
                p->geometry.transaction!=h.id.transaction||p->seed.epoch!=h.id.domainEpoch||
-               !(attached_?attached_->descriptor(*p,roster,h.id.player):matchesRoster(p->seed,roster,h.id.player))||
+               !(attached_?attached_->descriptor(*p,roster,h.id.player):objects_?objects_->descriptor(*p,roster,h.id.player):matchesRoster(p->seed,roster,h.id.player))||
                std::none_of(p->seed.members.begin(),p->seed.members.end(),[&](const auto& m){
                     return m.player==h.id.player&&m.generation==h.id.pawnGeneration;}))return false;
             if(id_)return *id_==h.id&&bytes_.size()==receipt.size()&&std::equal(bytes_.begin(),bytes_.end(),receipt.begin());
