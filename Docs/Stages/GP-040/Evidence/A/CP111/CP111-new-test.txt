@@ -1,0 +1,75 @@
+#if PWGV3_WITH_BOX2D32
+// CP111: CP97's historical held-source assumption was disproved by CP98-108.
+// Preserve a regression for the actual negative transition. Positive Ground
+// Lower Drop remains covered by the original asset/geometry/motor/start/replay
+// tests below. Do not admit a fresh drop over an active old grip.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropHeldRefusalTest,"PWGv3.GP040.LowerDropHeldRefusal",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropHeldRefusalTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Air||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    const Scope S{17,9,1,1};const d32::Key PawnKey{9,2};
+    int32 Cases=0,Passed=0;
+    for(uint8 TargetStyle:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Targets;
+        if(!TestTrue(TEXT("actual destination row"),ReadAstCandidatesInWorld(World,Table,Library,TargetStyle,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile;if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile))return false;
+        for(uint8 SourceStyle:{uint8(0),uint8(1)}){
+            TArray<FNativeAstAirCandidate> Sources;
+            if(!TestTrue(TEXT("actual source row"),ReadAstCandidatesInWorld(World,Air,Library,SourceStyle,nullptr,Sources)==EAstAirCapture::Captured&&Sources.Num()==1))return false;
+            FNativeAstAirWarpProfile OldProfile;if(!CaptureWarpProfile(Sources[0].Montage.Get(),Mesh,nullptr,OldProfile))return false;
+            for(int Side:{-1,1}){
+                ++Cases;FNativeAstCatchDefinition Old,Def,Wrong;
+                if(!TestTrue(TEXT("actual definitions"),BuildNativeAstCatchDefinition(Sources[0],OldProfile,Side,30,86,80,Old)&&
+                    BuildNativeAstLowerDropDefinition(C,Profile,Side,30,86,80,Def)))continue;
+                auto Bad=C;Bad.ClimbStyle=uint8(1-TargetStyle);
+                TestFalse(TEXT("wrong destination style cannot build"),BuildNativeAstLowerDropDefinition(Bad,Profile,Side,30,86,80,Wrong));
+                const auto Make=[&](const FNativeAstCatchDefinition& D,uint64 Seq,uint64 Tick,uint64 Feature,ActionState& State){
+                    Plan P;P.scope=S;P.sequence=Seq;P.startTick=Tick;P.expiresTick=400;P.profile=D.Definition.profile;
+                    P.targets[0]={Source::Terrain,1,1,Feature,77};P.required=D.Required;P.grips=D.Grips;
+                    FNativeAstAirSelection Selection;
+                    if(!d32::catchmotor::ResolveCatchStart32(1,0.,1.,D,Selection))return false;
+                    ClipSample Clip;const View V{S,Tick,P.profile,77,true};
+                    if(!MakeAcceptedAstAirClip(Selection,D.Definition,D.Candidate.Montage.Get(),P,V,Clip))return false;
+                    State={{P,Phase::Approach,Tick,P.grips[0],true},D.Definition,Clip,false};
+                    return d32::validActionState(State,PawnKey,Tick);
+                };
+                ActionState Held,Fresh;
+                if(!TestTrue(TEXT("valid admitted action shapes"),Make(Old,1,70,1,Held)&&Make(Def,2,101,2,Fresh)))continue;
+                Held.ticket.phase=Phase::Attached;Held.ticket.held=Held.ticket.plan.grips[1];Held.ticket.lastTick=100;
+                Held.clip.simTick=100;Held.clip.position=Old.Warp.WindowEnd;
+                Held.clip.section=uint64(Old.Candidate.Montage->GetSectionIndexFromPosition(float(Held.clip.position)))+1;
+                if(!TestTrue(TEXT("valid actual old held state"),d32::validActionState(Held,PawnKey,100)&&Held.ticket.held==bit(Role::Front)))continue;
+                const auto Before=Held;
+                auto Forged=Fresh;Forged.ticket.plan.predecessor=1;
+                Forged.ticket.plan.targets[unsigned(Role::Support)]=Held.ticket.plan.targets[0];
+                Forged.ticket.plan.required[0]|=bit(Role::Support);
+                TestFalse(TEXT("Lower Drop cannot use held successor stamp"),d32::validActionState(Forged,PawnKey,101));
+                TestFalse(TEXT("held plan cannot be replaced by fresh drop"),d32::continuesTraversal(Held,Fresh));
+                TestFalse(TEXT("held plan cannot be replaced by forged drop"),d32::continuesTraversal(Held,Forged));
+                TestTrue(TEXT("prior action untouched"),d32::sameAction(Held,Before));
+                const auto Released=d32::abortTraversal(Held,100).state;
+                TestTrue(TEXT("ordinary release remains valid"),d32::validActionState(Released,PawnKey,100));
+                TestTrue(TEXT("inactive owner may accept a fresh valid drop shape"),d32::continuesTraversal(Released,Fresh));
+                Passed+=int32(!d32::continuesTraversal(Held,Fresh)&&!d32::validActionState(Forged,PawnKey,101)&&d32::continuesTraversal(Released,Fresh));
+            }
+        }
+        Pawn->Destroy();
+    }
+    TestEqual(TEXT("both old and destination styles and sides"),Cases,8);
+    TestEqual(TEXT("all eight invalid held-source transitions denied"),Passed,8);
+    return true;
+}
+#endif
