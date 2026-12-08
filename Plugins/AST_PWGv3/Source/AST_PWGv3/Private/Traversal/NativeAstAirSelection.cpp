@@ -1385,6 +1385,66 @@ bool FGP040VaultRunRootAudit::RunTest(const FString&){
     TestEqual(TEXT("raw root replay cases"),Passed,24);
     return true;
 }
+// CP177: real native ground drive during the existing 30-tick offer lead.
+// Diagnostic only. No selection, dependency, production activation or body writes.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunLeadAudit,"PWGv3.GP040.VaultRunLeadAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultRunLeadAudit::RunTest(const FString&){
+    unsigned Cases=0,Passed=0,SafeMoving=0,UnsafeMoving=0;
+    for(int Side:{-1,1})for(float Speed:{150.f,300.f})for(float Reach:{75.f,120.f,180.f,230.f}){
+        ++Cases;
+        const d32::Key Floor{9,1},Wall{9,2},Pawn{9,3};
+        d32::World Physics(9);
+        if(!Physics.box(Floor,{0,-50},{500,50},0)||
+           !Physics.box(Wall,{float(-Side*25),45},{25,45},0)||
+           !Physics.capsule(Pawn,{float(Side*350),88},30,86,80)||
+           !Physics.setPawn(Pawn)||!Physics.capture())return false;
+        uint64 Tick=0;
+        for(;Tick<30;)if(!Physics.step(++Tick,{})||!Physics.capture())return false;
+        d32::Command Run;Run.type=d32::Command::Drive;Run.key=Pawn;Run.active=true;Run.value=-Side*Speed;
+        d32::Command Stop=Run;Stop.active=false;Stop.value=0.;
+        // Run from rest using ordinary native traction, never inject velocity.
+        for(unsigned I=0;I<240&&Side*Physics.pose(Pawn).p.x>Reach;++I)
+            if(!Physics.step(++Tick,{Run})||!Physics.capture())return false;
+        const auto Start=Physics.pose(Pawn);
+        const auto Contact=Physics.ground(Pawn);
+        if(!TestTrue(TEXT("real grounded moving source"),Contact.support==Floor&&Contact.nz>=.9f&&
+            std::abs(-Side*Start.v.x-Speed)<5.&&std::abs(Start.v.z)<1.&&
+            Side*Start.p.x<=Reach&&Side*Start.p.x>=Reach-Speed/60.-.5f))continue;
+        const uint64 Base=Tick;
+        struct Row {uint64 Hash;d32::Pose Pose;bool Clear;};
+        auto Trial=[&](const d32::Command& Cmd,std::vector<Row>& Rows,bool Replay){
+            if(!Physics.restore(Base))return false;
+            for(unsigned I=1;I<=30;++I){
+                if(!Physics.step(Base+I,{Cmd})||!Physics.capture())return false;
+                const auto P=Physics.pose(Pawn);
+                const bool Clear=Side*P.p.x>31.&&Physics.ground(Pawn).support==Floor&&
+                    Physics.freshPair(Pawn,Floor)>=-.05f&&Physics.freshPair(Pawn,Wall)>=-.05f;
+                const auto H=Physics.stateHash();
+                if(Replay){
+                    const auto& R=Rows[I-1];
+                    if(R.Hash!=H||R.Pose.p.x!=P.p.x||R.Pose.p.z!=P.p.z||R.Pose.v.x!=P.v.x||
+                       R.Pose.v.z!=P.v.z||R.Clear!=Clear)return false;
+                }else Rows.push_back({H,P,Clear});
+            }
+            return true;
+        };
+        std::vector<Row> Moving,Braked;
+        const bool Ok=Trial(Run,Moving,false)&&Trial(Run,Moving,true)&&
+            Trial(Stop,Braked,false)&&Trial(Stop,Braked,true);
+        if(!TestTrue(TEXT("both actual lead policies replay exactly"),Ok))continue;
+        const auto& M=Moving.back().Pose;const auto& B=Braked.back().Pose;
+        const bool Safe=std::all_of(Moving.begin(),Moving.end(),[](const auto& R){return R.Clear;});
+        const bool BrakeSafe=std::all_of(Braked.begin(),Braked.end(),[](const auto& R){return R.Clear;});
+        SafeMoving+=unsigned(Safe);UnsafeMoving+=unsigned(!Safe);
+        AddInfo(FString::Printf(TEXT("VAULTRUN_LEAD side=%d speed=%.0f requested_reach=%.0f actual_reach=%.6f actual_speed=%.6f moving_reach=%.6f moving_speed=%.6f moving_clear=%d brake_reach=%.6f brake_speed=%.6f brake_clear=%d"),Side,Speed,Reach,Side*Start.p.x,-Side*Start.v.x,Side*M.p.x,-Side*M.v.x,int32(Safe),Side*B.p.x,-Side*B.v.x,int32(BrakeSafe)));
+        ++Passed;
+    }
+    TestEqual(TEXT("both sides, speeds and four reaches"),Cases,16u);
+    TestEqual(TEXT("measured native lead replay cases"),Passed,16u);
+    TestTrue(TEXT("safe and unsafe moving lead cases distinguished"),SafeMoving>0&&UnsafeMoving>0);
+    return true;
+}
 // CP119: geometry-only capped contact projection experiment, no native owner admission.
 // Never alter the authored clip/targets or accept a penetrating interval.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault11ClearanceAudit,"PWGv3.GP040.Vault11ClearanceAudit",
