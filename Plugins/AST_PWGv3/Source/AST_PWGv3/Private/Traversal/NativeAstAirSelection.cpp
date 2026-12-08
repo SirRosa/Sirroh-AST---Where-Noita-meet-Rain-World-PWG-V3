@@ -926,6 +926,7 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #if WITH_DEV_AUTOMATION_TESTS
 #if PWGV3_WITH_BOX2D32
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
+#include "Physics2D/GP020D32/NativeVaultMotor32.h"
 #endif
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -1555,61 +1556,10 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         };
         auto Step=[&](uint64 Frame){
             const auto Old=Physics.traversalAction(Key);if(!Old)return ActionStep{};
-            const auto Pose=Physics.pose(Key);const Vec2 Center{Pose.p.x,Pose.p.z};F.Center=Center;
+            const auto Pose=Physics.pose(Key);F.Center={Pose.p.x,Pose.p.z};
             const View V{S,100+Frame,Def.profile,77,true};
-            auto Next=Old->clip;Next.simTick=V.tick;Next.position=std::min(Next.length,Next.position+1./60.);
-            // An upright capsule can lag the authored feet when climbing the
-            // obstacle. Do not start the descent window until the real
-            // capsule clears the opposite face. No new history variable:
-            // gate is entirely a function of accepted clip and native pose.
-            const double BackX=-Side*50.;
-            const double TopCenter=90.+F.Cap.halfHeightCm;
-            const double CrossX=BackX-Side*(F.Cap.radiusCm+12.);
-            const bool Across=Side*(Center.x-BackX)<=-(F.Cap.radiusCm+5.);
-            const bool Gate=Old->clip.position<P.windows[2].begin&&Next.position>=P.windows[2].begin&&!Across;
-            if(Gate)Next.position=Old->clip.position;
-            auto PhaseNow=Old->ticket.phase;
-            if(PhaseNow==Phase::Approach&&Next.position>=P.windows[0].end)PhaseNow=Phase::Attached;
-            else if(PhaseNow==Phase::Attached&&Next.position>=P.windows[1].end)PhaseNow=Phase::Transfer;
-            else if(PhaseNow==Phase::Transfer&&Next.position>=Next.length)PhaseNow=Phase::Recovery;
-            const auto Contact=Physics.ground(Key);
-            const bool Finish=Old->ticket.phase==Phase::Recovery&&Old->clip.position>=Old->clip.length&&
-                Contact.support==Floor&&Contact.nz>=.9f&&std::abs(Contact.point.z)<2.&&
-                std::abs(Center.x-Landing.x)<5.&&std::abs(Center.z-Landing.z)<3.&&std::hypot(Pose.v.x,Pose.v.z)<20.;
-            if(Finish)Next.phase=ClipPhase::Finished;
-            return advanceAction(*Old,V,PhaseNow,Finish,Next,F,[&](const ClipSample& A,const ClipSample& B,const Decision& D,Vec2& Velocity){
-                if(D.resolved!=Ticket.required[0])return false;
-                Vec2 Delta;
-                if(Gate){
-                    // Rise on the near side and cross above the exact top.
-                    // This is a conservative physical adaptation, not an
-                    // authored warp or a new kinematic transform.
-                    const Vec2 Goal{Center.z<TopCenter+3.?Center.x:CrossX,TopCenter+8.};
-                    const Vec2 Error=Goal-Center;const double Dist=std::hypot(Error.x,Error.z);
-                    if(Dist>0.)Delta=Error*(std::min(Dist,std::min({240.,8.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
-                }else if(A.position<A.length){
-                    FTransform Raw(Facing,FVector(Center.x,0,Center.z));
-                    if(!vault11::step(P,Targets,float(A.position),float(B.position),Raw)||FMath::Abs(Raw.GetLocation().Y)>1.e-5||
-                       !Raw.GetRotation().Equals(Facing,1.e-4))return false;
-                    Delta={Raw.GetLocation().X-Center.x,Raw.GetLocation().Z-Center.z};
-                    const double Len=std::hypot(Delta.x,Delta.z);if(Len>10.)Delta=Delta*(10./Len);
-                }else{
-                    const Vec2 Error=Landing-Center;const double Dist=std::hypot(Error.x,Error.z);
-                    if(Dist>0.)Delta=Error*(std::min(Dist,std::min({600.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
-                }
-                auto Clear=[&](Vec2 Dv){return sweepCapsulePath(V,F.Cap,{{Center,0},{Center+Dv,0}},F,1).evidence.status;};
-                auto Status=Clear(Delta);
-                if(Status==Availability::Removed){
-                    const auto Front=constrainGroundApproach(V,F.Cap,F,Center,Delta,{0,90},Side,true,false);
-                    const auto Back=constrainLowerDrop(V,F.Cap,F,Center,Delta,{-Side*50.,90},-Side);
-                    const bool Aok=Front.status==Availability::Valid,Bok=Back.status==Availability::Valid;
-                    if(!Aok&&!Bok)return false;
-                    if(Aok&&Bok&&std::hypot(Front.delta.x-Back.delta.x,Front.delta.z-Back.delta.z)>1.e-6)return false;
-                    Delta=Aok?Front.delta:Back.delta;Status=Clear(Delta);
-                }
-                if(Status!=Availability::Valid)return false;
-                Velocity=Delta*60.;return true;
-            });
+            return d32::vaultmotor::Continue11(*Old,P,{{0,90},{-Side*50.,90},Landing,Side},
+                Pose,Physics.ground(Key),Floor,V,F,F,F.Cap);
         };
         struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
         const auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
