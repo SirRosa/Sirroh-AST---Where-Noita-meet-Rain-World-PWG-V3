@@ -158,6 +158,27 @@ inline std::optional<TerrainActionDependency> decodeReachPreview(std::span<const
     return detail::decodeValue(bytes,false,true);
 }
 
+// Presentation-only revocation. Scope and exact preview sequence are
+// sufficient because the recipient can only clear its own matching preview.
+// This value never participates in action/ACK/cutover decoding.
+struct ReachCancel {tr::Scope scope;uint64_t sequence=0;};
+inline constexpr uint32_t ReachCancelMagic=0x31435250u; // PRC1
+inline constexpr size_t ReachCancelBytes=4+5*8;
+inline std::optional<wire::Bytes> encodeReachCancel(const ReachCancel& c){
+    if(!c.scope.valid()||!c.sequence)return {};
+    wire::Writer w(ReachCancelBytes);w.u(ReachCancelMagic,4);
+    for(auto n:{c.scope.world,c.scope.domainEpoch,c.scope.pawn,c.scope.pawnEpoch,c.sequence})w.u(n,8);
+    if(w.b.size()!=ReachCancelBytes)return {};
+    return std::move(w.b);
+}
+inline std::optional<ReachCancel> decodeReachCancel(std::span<const uint8_t> bytes){
+    if(bytes.size()!=ReachCancelBytes)return {};
+    wire::Reader r(bytes);if(r.u(4)!=ReachCancelMagic)return {};
+    ReachCancel c{{r.u(8),r.u(8),r.u(8),r.u(8)},r.u(8)};
+    if(!r.done()||!c.scope.valid()||!c.sequence)return {};
+    return c;
+}
+
 // Cutover-only canonical payload. Syntax is NOT a proof or admission:
 // the owner must match the exact prior admitted dependency, reconstruct
 // CP71 against both verified leases and the actual held state, then stage
