@@ -93,6 +93,77 @@ inline bool successTarget(const T::BoundFieldTraversal& field,const T::TerrainTa
     return caps&&(*caps&1)&&interior!=T::Interior::Unknown&&uint8(interior==T::Interior::Air)==def.Candidate.ClimbStyle;
 }
 
+// Shared contact-aware projection for this exact canonical top. Preserve
+// the authored tangential motion; do not allow penetration, unknown
+// geometry, another obstacle, or a floor clamp to become a successful grip.
+inline std::optional<T::Vec2> successDelta(const T::BoundFieldTraversal& field,const T::CapsuleProfile& cap,
+        const T::FNativeAstCatchDefinition& def,T::Vec2 from,T::Vec2 delta,T::Vec2 front){
+    if(!def.VerticalSuccess)return {};
+    const auto p=T::constrainGroundApproach(field.view(),cap,field.geometry(),from,delta,front,
+        def.OutwardSide,true,def.Candidate.ClimbStyle==1);
+    if(p.status!=T::Availability::Valid||(p.blocked&2))return {};
+    return p.delta;
+}
+// Vertical success has a different ingress from an attached Hop: the
+// wall-run tail is still moving during ACK. Witness the same bounded
+// Supported-to-Grip law used in ContinueCatch32, including verified wall
+// contact projection and post-warp convergence. No simulated future
+// authority frames, capsule teleport or second physics writer.
+template<class ClearSegment>
+bool successRootWitness(const T::ActionStep& start,const T::FNativeAstCatchDefinition& def,
+        const d32::Pose& pose,const T::BoundFieldTraversal& field,const T::CapsuleProfile& cap,
+        const FSimulationTickParams& params,UAnimMontage* asset,UMoverBlackboard& scratch,
+        T::Vec2 front,T::Vec2 hang,ClearSegment&& clear){
+    auto deny=[&](const TCHAR* reason,double clip,T::Vec2 pos){
+        UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_SUCCESS_PATH_DENY reason=%s clip=%.6f x=%.5f z=%.5f target=(%.5f,%.5f)"),reason,clip,pos.x,pos.z,hang.x,hang.z);
+        return false;
+    };
+    T::Vec2 pos{pose.p.x,pose.p.z};
+    if(start.status!=T::ActionStatus::Ready||!def.VerticalSuccess||!asset||
+       start.next.clip.position>=def.Warp.WindowEnd||start.next.clip.rate!=1.||def.Warp.RateScale!=1.)
+        return deny(TEXT("begin"),start.next.clip.position,pos);
+    auto time=params.TimeStep;time.ServerFrame+=1;time.BaseSimTimeMs+=time.StepMs;
+    const auto& view=field.view();
+    const T::FHistoricalWarpClock clock{view.tick,time.ServerFrame,double(time.BaseSimTimeMs),double(time.StepMs),1./60};
+    const FQuat facing=FRotationMatrix::MakeFromX(FVector(-def.OutwardSide,0,0)).ToQuat();
+    TArray<T::FWarpBinding> bindings{{TEXT("FrontLedge"),T::Role::Front,facing,def.Warp.FrontWarpOffset}};
+    const auto& limits=def.Definition.limits[1];
+    unsigned intervals=0;
+    for(double from=start.next.clip.position;from<def.Warp.WindowEnd;){
+        const double to=std::min(start.next.clip.length,from+1./60.);
+        if(to<=from||++intervals>120)return deny(TEXT("interval"),from,pos);
+        FMoverTickStartData input=params.StartState;
+        auto& sync=input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        sync.SetTransforms_WorldSpace(FVector(pos.x,0,pos.z),facing.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+        const auto root=T::EvaluateNativeAstAirRootStep(asset,float(from),float(to),start.decision,view,clock,input,time,
+            FVector::ZeroVector,def.Warp,bindings,scratch);
+        if(root.Status!=T::ERootStep::Evaluated||!root.HasActorRotation||!root.Velocity.finite())return deny(TEXT("root"),from,pos);
+        auto delta=root.Velocity*(1./60.);
+        const auto error=std::hypot(pos.x-hang.x,pos.z-hang.z);
+        const auto maximum=std::min(limits.maxSpeedCmS,std::sqrt(2.*981.*error))/60.;
+        const auto speed=std::hypot(delta.x,delta.z);
+        if(speed>maximum&&speed>0.)delta=delta*(maximum/speed);
+        const auto projected=successDelta(field,cap,def,pos,delta,front);
+        if(!projected||!clear(pos,pos+*projected))return deny(TEXT("sweep"),from,pos);
+        pos=pos+*projected;from=to;
+    }
+    unsigned settle=0;
+    while(std::hypot(pos.x-hang.x,pos.z-hang.z)>=5.){
+        if(!intervals||++settle>60||intervals+settle>180)return deny(TEXT("settle_budget"),def.Warp.WindowEnd,pos);
+        auto delta=(hang-pos)*(limits.gripGainPerS/60.);
+        const auto error=std::hypot(pos.x-hang.x,pos.z-hang.z);
+        const auto maximum=std::min(limits.maxSpeedCmS,std::sqrt(2.*981.*error))/60.;
+        const auto speed=std::hypot(delta.x,delta.z);
+        if(speed>maximum&&speed>0.)delta=delta*(maximum/speed);
+        const auto projected=successDelta(field,cap,def,pos,delta,front);
+        if(!projected||!clear(pos,pos+*projected))return deny(TEXT("settle_sweep"),def.Warp.WindowEnd,pos);
+        const auto next=pos+*projected;
+        if(std::hypot(next.x-hang.x,next.z-hang.z)>=error)return deny(TEXT("settle_stall"),def.Warp.WindowEnd,pos);
+        pos=next;
+    }
+    if(!intervals||!clear(pos,hang))return deny(TEXT("final_clearance"),def.Warp.WindowEnd,pos);
+    return true;
+}
 struct Prepared {T::ActionStep step;d32::Key wall;T::Vec2 anchor;};
 // Same native owner as 84/85. The existing Catch acquisition is reused
 // after the atomic successor; no second clock, motor or mutable pose.
@@ -158,15 +229,23 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
            !d32::catchmotor::ResolveCatchStart32(offer.initial->section,offer.initial->position,offer.initial->rate,def,selection)||
            !T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return deny(TEXT("plan_or_selection"));
         step=T::beginAction(plan,def.Definition,clip,v,provider);
-        if(!d32::catchmotor::HopRootWitness32(step,def,pose,v,params,asset,scratch,hang,clear))return deny(TEXT("root_witness"));
+        if(!successRootWitness(step,def,pose,*field,cap,params,asset,scratch,anchor,hang,clear))return deny(TEXT("root_witness"));
     }else{
         if(old.ticket.plan.sequence!=offer.sequence||old.ticket.plan.predecessor!=offer.predecessor||
            old.definition.revision!=def.Definition.revision||old.definition.asset!=offer.asset||
            !d32::sameRef(old.ticket.plan.targets[0],*front)||!d32::sameRef(old.ticket.plan.targets[source],*src))return deny(TEXT("continuation"));
         step=d32::catchmotor::ContinueCatch32(old,def,pose,hang,v,provider,params,asset,scratch);
     }
-    if(step.status!=T::ActionStatus::Ready||step.recover||step.drive.status!=T::DriveStatus::Ready||
-       !clear(center,d32::catchmotor::CatchStepDestination32(step.drive.command,hang,center)))return deny(TEXT("step_or_sweep"));
+    if(step.status!=T::ActionStatus::Ready||step.recover||step.drive.status!=T::DriveStatus::Ready)
+        return deny(TEXT("step"));
+    auto& drive=step.drive.command;
+    if(drive.mode==T::DriveMode::Supported){
+        const auto wanted=d32::catchmotor::CatchStepDestination32(drive,hang,center)-center;
+        const auto projected=successDelta(*field,cap,def,center,wanted,anchor);
+        if(!projected)return deny(TEXT("contact_projection"));
+        drive.relativeVelocity=*projected*60.;
+    }
+    if(!clear(center,d32::catchmotor::CatchStepDestination32(drive,hang,center)))return deny(TEXT("step_sweep"));
     return Prepared{step,*support,anchor};
 }
 
