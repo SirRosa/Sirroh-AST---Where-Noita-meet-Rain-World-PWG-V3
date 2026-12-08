@@ -32,6 +32,7 @@
 namespace pwg::traversal {
 namespace {
 constexpr TCHAR AirChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourAirMontages.CHT_ParkourAirMontages");
+constexpr TCHAR LowerDropChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourDropMontages.CHT_ParkourDropMontages");
 constexpr TCHAR GroundChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourType.CHT_ParkourType");
 constexpr TCHAR HopChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourHopMontages.CHT_ParkourHopMontages");
 constexpr TCHAR HopInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourHopChooserInput.S_ParkourHopChooserInput");
@@ -149,10 +150,10 @@ bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
 
 static EAstAirCapture ReadAstCandidatesInWorld(UWorld* World,UChooserTable* Chooser,UClass* ASTLibrary,
     uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,TArray<FNativeAstAirCandidate>& Out,
-    const FNativeAstHopChooserInput* Hop=nullptr) {
+    const FNativeAstHopChooserInput* Hop=nullptr,bool LowerDrop=false) {
     Out.Reset();
-    if((Ground&&Hop)||!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||
-       Chooser->GetPathName()!=(Hop?HopChooser:(Ground?GroundChooser:AirChooser)))
+    if((Ground&&Hop)||(LowerDrop&&(Ground||Hop))||!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||
+       Chooser->GetPathName()!=(Hop?HopChooser:(Ground?GroundChooser:(LowerDrop?LowerDropChooser:AirChooser))))
         return EAstAirCapture::Invalid;
     // Read the real table's context types and order; never reinterpret an
     // arbitrary UDS or a context layout from a different version.
@@ -971,6 +972,64 @@ bool FGP040HopCatalogueTest::RunTest(const FString&){
     AddInfo(FString::Printf(TEXT("HOP_CHOOSER summary captured=%d empty=%d rejected=%d types=%d"),Captured,Empty,Rejected,Seen.Num()));
     TestTrue(TEXT("original Hop table yielded real authored montages"),Captured>0);
     TestEqual(TEXT("no ABI/schema refusals for finite fixture inputs"),Rejected,0);
+    return true;
+}
+// W40-6 lower ledge Drop inventory. Distinct from ordinary release and
+// AirCatch. Only the original table's actual candidate rows and immutable
+// montage windows are evaluated; no target, live Pawn, PoseSearch or motor.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropCatalogueTest,"PWGv3.GP040.LowerDropCatalogue",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropCatalogueTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Air||!Library||!GIClass){AddError(TEXT("original lower-drop dependencies missing"));return false;}
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    TArray<UAnimMontage*> Catalogue;
+    if(!OriginalCatalogue(Library,World,Catalogue))return false;
+    TArray<FNativeAstAirCandidate> Candidates;
+    auto Read=[&](UChooserTable* T,uint8 Style){
+        return ReadAstCandidatesInWorld(World,T,Library,Style,nullptr,Candidates,nullptr,true);
+    };
+    TestTrue(TEXT("air table refused in distinct drop path"),Read(Air,0)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    TestTrue(TEXT("drop table refused by ordinary Air path"),
+        ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    TestTrue(TEXT("invalid drop style refused"),Read(Table,255)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    int32 Captured=0,Assets=0,WindowsCount=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        const auto Status=Read(Table,Style);
+        if(!TestTrue(TEXT("actual style returned bounded rows"),Status==EAstAirCapture::Captured&&Candidates.Num()>0&&Candidates.Num()<=MaxRows))continue;
+        ++Captured;
+        for(const auto& C:Candidates){
+            auto* M=C.Montage.Get();
+            if(!TestTrue(TEXT("actual catalogue identity"),C.ParkourType&&Catalogue.IsValidIndex(C.ParkourType-1)&&
+                IsValid(M)&&M==Catalogue[C.ParkourType-1]&&C.ClimbStyle==Style))continue;
+            ++Assets;
+            TestTrue(TEXT("original first row states"),C.InState==Candidates[0].InState&&C.OutState==Candidates[0].OutState);
+            TArray<FMotionWarpingWindowData> Windows;
+            UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_ASSET style=%u type=%u asset=%s len=%.6f rate=%.6f in=%u out=%u windows=%d sections=%d"),
+                unsigned(Style),unsigned(C.ParkourType),*M->GetPathName(),M->GetPlayLength(),M->RateScale,
+                unsigned(C.InState),unsigned(C.OutState),Windows.Num(),M->GetNumSections()));
+            for(const auto& W:Windows){
+                ++WindowsCount;
+                TestTrue(TEXT("finite authored window"),W.StartTime>=0&&W.EndTime>W.StartTime&&W.EndTime<=M->GetPlayLength());
+                const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+                AddInfo(FString::Printf(TEXT("LOWER_DROP_WINDOW style=%u type=%u from=%.6f to=%.6f target=%s bone=%s feet=%d provider=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                    unsigned(Style),unsigned(C.ParkourType),W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                    Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpToFeetLocation),
+                    Mod?int32(Mod->WarpPointAnimProvider):-1,int32(Mod&&Mod->bWarpTranslation),
+                    int32(Mod&&Mod->bWarpRotation),int32(Mod&&Mod->bIgnoreZAxis),int32(Mod&&Mod->bSubtractRemainingRootMotion)));
+            }
+        }
+    }
+    AddInfo(FString::Printf(TEXT("LOWER_DROP summary styles=%d assets=%d windows=%d"),Captured,Assets,WindowsCount));
+    TestEqual(TEXT("both original climb styles audited"),Captured,2);
+    TestTrue(TEXT("nonempty actual drop assets"),Assets>0&&WindowsCount>0);
     return true;
 }
 // Scoped vertical braced -> braced original Hop root audit. Test vectors
