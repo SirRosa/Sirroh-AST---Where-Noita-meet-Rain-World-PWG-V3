@@ -55,6 +55,44 @@ inline bool sameStart(const F::FieldFrame& current,const Offer& offer,const T::V
         std::abs(actual.anchor.z-wall.frontLocation.z)<=.01&&std::abs(actual.anchor.x-wall.frontLocation.x)<=.01;
 }
 
+// The existing air Catch path has a 12-tick ACK lead. Use exactly that
+// bounded lead from the real notify, never freeze the start animation to
+// wait for the network. The old action continues through its own tail;
+// the successor may start only before original BlendEnd and while airborne.
+inline constexpr uint64 SuccessLeadTicks=12;
+inline bool checkCrossedNow(const T::FNativeAstCatchDefinition& start,const T::ActionState& old){
+    if(!start.VerticalStart||!old.ticket.active||old.suspended||old.ticket.held||
+       old.ticket.phase!=T::Phase::Transfer||old.definition.revision!=start.Definition.revision)return false;
+    const auto& p=*start.VerticalStart;
+    return p.Warp.VerticalCheckAttachZ&&T::NativeAstVerticalLedgeCheckCrossed(p,
+        std::max(0.,old.clip.position-old.clip.rate/60.),old.clip.position);
+}
+inline bool successWindow(const T::FNativeAstCatchDefinition& start,const T::ActionState& old,uint64 next){
+    if(!start.VerticalStart||old.definition.revision!=start.Definition.revision||
+       !old.ticket.active||old.suspended||old.ticket.held||
+       (old.ticket.phase!=T::Phase::Transfer&&old.ticket.phase!=T::Phase::Recovery)||
+       old.ticket.lastTick==UINT64_MAX||next!=old.ticket.lastTick+1)return false;
+    const auto& p=*start.VerticalStart;
+    return old.clip.position>=p.CheckLedgeTime&&old.clip.position+old.clip.rate/60.<=p.BlendEnd&&
+        old.clip.position<p.Warp.Length;
+}
+inline bool successTarget(const T::BoundFieldTraversal& field,const T::TerrainTargetDescriptor& source,
+        const T::TerrainTargetDescriptor& target,const T::CapsuleProfile& capsule,const T::FNativeAstCatchDefinition& def){
+    if(!def.VerticalSuccess||source.activation!=target.activation||!field.localRef(source)||!field.localRef(target))return false;
+    const auto a=field.resolve(source),b=field.resolve(target);
+    const int side=def.OutwardSide;
+    if(a.status!=T::Availability::Valid||b.status!=T::Availability::Valid||
+       a.anchor.nx!=side||a.anchor.nz!=0||b.anchor.nz!=1||b.anchor.nx!=0||b.anchor.z<=a.anchor.z||
+       side*(b.anchor.x-a.anchor.x)<-50.||side*(b.anchor.x-a.anchor.x)>90.)return false;
+    const auto& r=target.run;
+    if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x||
+       !(side>0?(target.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z):
+           (target.parameter==T::ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)))return false;
+    const auto ref=field.localRef(target);const auto caps=field.geometry().features()->capabilities(*ref,field.view());
+    const auto interior=field.geometry().interior({b.anchor.x-side,b.anchor.z-capsule.halfHeightCm},field.view());
+    return caps&&(*caps&1)&&interior!=T::Interior::Unknown&&uint8(interior==T::Interior::Air)==def.Candidate.ClimbStyle;
+}
+
 struct Prepared {T::ActionStep step;d32::Key wall;T::Vec2 anchor;};
 // One fixed action owner, shared by authority and autonomous/replay. No
 // Blueprint event execution, new physics step or mutable state outside the
