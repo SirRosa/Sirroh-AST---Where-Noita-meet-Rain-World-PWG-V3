@@ -103,6 +103,11 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
         const T::FNativeAstCatchDefinition* predecessor,const FSimulationTickParams& params,
         UMoverBlackboard& scratch,Binding&& binding){
     constexpr auto source=unsigned(T::Role::Support);
+    auto deny=[&](const TCHAR* reason)->std::optional<Prepared>{
+        UE_LOG(LogTemp,Display,TEXT("GP040_VERTICAL_SUCCESS_REFUSE reason=%s asset=%llu tick=%llu clip=%.6f"),reason,
+            (unsigned long long)offer.asset,(unsigned long long)old.ticket.lastTick,old.clip.position);
+        return {};
+    };
     if(!def.VerticalSuccess||!T::nativeVerticalSuccessAsset(offer.asset)||!current.field||
        !offer.targets[0]||!offer.targets[source]||!offer.predecessor||!offer.initial||!offer.initial->valid()||
        offer.definition!=def.Definition.id||offer.definitionRevision!=def.Definition.revision||
@@ -110,25 +115,25 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
        offer.profile!=def.Definition.profile||cap.revision!=offer.profile||
        !inventory.targets||inventory.lease!=current.field->lease()||
        inventory.view.tick!=current.field->view().tick||inventory.view.profile!=cap.revision||
-       inventory.view.scope!=offer.scope||current.field->view().scope!=offer.scope)return {};
+       inventory.view.scope!=offer.scope||current.field->view().scope!=offer.scope)return deny(TEXT("contract"));
     const uint64 tick=current.field->view().tick,next=tick+1;
     const bool starting=next==offer.start;
     if(tick==UINT64_MAX||next>=offer.expires||next<offer.start||!old.ticket.active||
-       old.suspended||old.ticket.lastTick!=tick||old.ticket.plan.scope!=offer.scope)return {};
+       old.suspended||old.ticket.lastTick!=tick||old.ticket.plan.scope!=offer.scope)return deny(TEXT("clock"));
     const auto own=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& b){return b.key==pawn;});
-    if(own==seed.bodies.end()||own->shape!=d32::topology::Shape::Capsule)return {};
+    if(own==seed.bodies.end()||own->shape!=d32::topology::Shape::Capsule)return deny(TEXT("pawn"));
     const auto pose=own->pose;
     const T::Vec2 center{pose.p.x,pose.p.z};
-    if(center.x!=current.capsuleCenter.x||center.z!=current.capsuleCenter.z)return {};
+    if(center.x!=current.capsuleCenter.x||center.z!=current.capsuleCenter.z)return deny(TEXT("pose"));
     const auto support=F::seedFieldSupport(*current.field,*offer.targets[0],seed,binding);
     const auto field=current.field->nextSameLease(current.field->lease(),current.field->lease(),next);
-    if(!support||!field)return {};
+    if(!support||!field)return deny(TEXT("support_or_field"));
     const auto front=field->localRef(*offer.targets[0]),src=field->localRef(*offer.targets[source]);
     const auto ev=field->resolve(*offer.targets[0]);
     if(!front||!src||ev.status!=T::Availability::Valid||ev.anchor.vx!=0||ev.anchor.vz!=0||
-       !successTarget(*field,*offer.targets[source],*offer.targets[0],cap,def))return {};
+       !successTarget(*field,*offer.targets[source],*offer.targets[0],cap,def))return deny(TEXT("target"));
     if((starting||old.ticket.phase==T::Phase::Approach)&&
-       !F::seedFieldSupport(*current.field,*offer.targets[source],seed,binding))return {};
+       !F::seedFieldSupport(*current.field,*offer.targets[source],seed,binding))return deny(TEXT("source_support"));
     const auto& v=field->view();
     const T::Vec2 anchor{ev.anchor.x,ev.anchor.z},hang=anchor+def.Definition.gripOffsets[1];
     auto clear=[&](T::Vec2 from,T::Vec2 to){
@@ -139,29 +144,29 @@ std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,c
         const std::array<T::Anchor,T::RoleCount>&,const T::View&){
         return T::Clearance{clear(center,center)?T::Availability::Valid:T::Availability::Removed,v.tick,v.receipt};
     });
-    auto* asset=def.Candidate.Montage.Get();if(!asset)return {};
+    auto* asset=def.Candidate.Montage.Get();if(!asset)return deny(TEXT("montage"));
     T::ActionStep step;
     if(starting){
         if(!predecessor||ground.support.id||old.ticket.plan.sequence!=offer.predecessor||
            !d32::sameRef(*src,old.ticket.plan.targets[0])||!successWindow(*predecessor,old,next)||
-           !clear(hang,hang))return {};
+           !clear(hang,hang))return deny(TEXT("predecessor_window_or_clear"));
         T::Plan plan;plan.scope=offer.scope;plan.sequence=offer.sequence;plan.startTick=offer.start;
         plan.expiresTick=offer.expires;plan.profile=offer.profile;plan.targets[0]=*front;plan.targets[source]=*src;
         plan.required=def.Required;plan.grips=def.Grips;plan.predecessor=offer.predecessor;
         T::FNativeAstAirSelection selection;T::ClipSample clip;
         if(!d32::permitsVerticalSuccessor(old,plan,def.Definition,next)||
            !d32::catchmotor::ResolveCatchStart32(offer.initial->section,offer.initial->position,offer.initial->rate,def,selection)||
-           !T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return {};
+           !T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return deny(TEXT("plan_or_selection"));
         step=T::beginAction(plan,def.Definition,clip,v,provider);
-        if(!d32::catchmotor::HopRootWitness32(step,def,pose,v,params,asset,scratch,hang,clear))return {};
+        if(!d32::catchmotor::HopRootWitness32(step,def,pose,v,params,asset,scratch,hang,clear))return deny(TEXT("root_witness"));
     }else{
         if(old.ticket.plan.sequence!=offer.sequence||old.ticket.plan.predecessor!=offer.predecessor||
            old.definition.revision!=def.Definition.revision||old.definition.asset!=offer.asset||
-           !d32::sameRef(old.ticket.plan.targets[0],*front)||!d32::sameRef(old.ticket.plan.targets[source],*src))return {};
+           !d32::sameRef(old.ticket.plan.targets[0],*front)||!d32::sameRef(old.ticket.plan.targets[source],*src))return deny(TEXT("continuation"));
         step=d32::catchmotor::ContinueCatch32(old,def,pose,hang,v,provider,params,asset,scratch);
     }
     if(step.status!=T::ActionStatus::Ready||step.recover||step.drive.status!=T::DriveStatus::Ready||
-       !clear(center,d32::catchmotor::CatchStepDestination32(step.drive.command,hang,center)))return {};
+       !clear(center,d32::catchmotor::CatchStepDestination32(step.drive.command,hang,center)))return deny(TEXT("step_or_sweep"));
     return Prepared{step,*support,anchor};
 }
 
