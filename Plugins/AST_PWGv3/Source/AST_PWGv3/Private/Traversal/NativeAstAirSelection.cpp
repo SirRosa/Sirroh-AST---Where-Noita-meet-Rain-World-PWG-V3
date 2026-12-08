@@ -1146,6 +1146,112 @@ bool FGP040Vault11RootAudit::RunTest(const FString&){
     TestEqual(TEXT("raw root replay cases"),Passed,4);
     return true;
 }
+// CP119: geometry-only capped contact projection experiment, no native owner admission.
+// Never alter the authored clip/targets or accept a penetrating interval.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault11ClearanceAudit,"PWGv3.GP040.Vault11ClearanceAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040Vault11ClearanceAudit::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;
+    TArray<FNativeAstAirCandidate> Candidates;
+    if(!TestTrue(TEXT("actual Ground chooser"),ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured))return false;
+    const auto* C=Candidates.FindByPredicate([](const auto& Row){return Row.ParkourType==11;});
+    if(!TestTrue(TEXT("original hurdle Ground destination row"),C&&C->InState==1&&C->OutState==0))return false;
+    auto* Asset=C->Montage.Get();if(!Asset)return false;
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    if(!MeshAsset)return false;
+    auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+    auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    vault11::Profile P;
+    if(!TestTrue(TEXT("exact actual three-window profile and distance curves"),vault11::capture(Asset,Mesh,P)))return false;
+    const double Travel=vault11::landingTravel(P);
+    AddInfo(FString::Printf(TEXT("VAULT11_CURVES back=%.9f floor=%.9f delta=%.9f length=%.6f"),P.backDistance,P.floorDistance,Travel,P.length));
+    for(const auto& W:P.windows)AddInfo(FString::Printf(TEXT("VAULT11_PROFILE target=%s begin=%.9f end=%.9f offset=%s additional=%s rotation=%d multiplier=%.6f"),*W.target.ToString(),W.begin,W.end,*W.rootRelative.ToString(),*W.additional.Rotator().ToString(),int32(W.rotation),W.rotationMultiplier));
+    int32 Cases=0,Passed=0;
+    for(int Side:{-1,1}){
+        vault11::Targets T;
+        if(!TestTrue(TEXT("authored three targets"),vault11::targets(P,{0,0,90},{-Side*50.,0,90},0,Side,T)))continue;
+        TestTrue(TEXT("curve-derived exact landing, not 55cm trace probe"),FMath::Abs(T.feet[2].GetLocation().X+Side*(50.+Travel))<1.e-6&&T.feet[2].GetLocation().Z==0.);
+        vault11::Targets Bad;
+        TestFalse(TEXT("wrong direction refused"),vault11::targets(P,{0,0,90},{Side*50.,0,90},0,Side,Bad));
+        TestFalse(TEXT("Mantle width refused"),vault11::targets(P,{0,0,90},{-Side*80.,0,90},0,Side,Bad));
+        const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+        // Raw authored start from the front window and real extracted prefix.
+        // Its Z, lateral offset and capsule collision are diagnostic here.
+        const auto FrontActor=FTransform(P.windows[0].additional*T.feet[0].GetRotation(),
+            T.feet[0].GetLocation()-(P.windows[0].additional*T.feet[0].GetRotation()).RotateVector(P.visual.GetLocation()));
+        const auto FrontMesh=P.visual*FrontActor;
+        const auto Prefix=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,0.f,P.windows[0].end);
+        const auto AuthoredStart=P.visual.Inverse()*(Prefix.Inverse()*FrontMesh);
+        AddInfo(FString::Printf(TEXT("VAULT11_SOURCE side=%d authored=%s actualFacing=%s targets=%s / %s / %s"),Side,*AuthoredStart.ToString(),*Facing.Rotator().ToString(),*T.feet[0].ToString(),*T.feet[1].ToString(),*T.feet[2].ToString()));
+        for(double StartX:{50.,75.}){
+            ++Cases;
+            const FTransform Start(Facing,FVector(Side*StartX,0,86.));
+            FTransform Current=Start,Replay=Start;float From=0.f;
+            double Peak=0.,Lateral=0.;int32 Steps=0,FirstCollision=-1,Projected=0,Capped=0;
+            // Pure scoped rectangle/capsule exact sweep; an observed
+            // collision is a real negative witness, never bypassed.
+            struct Geometry final:ClearanceGeometry{
+                std::vector<CollisionEdge> E;Bounds2 Obstacle;
+                Availability coverage(const Bounds2& B,const View&)const override{return B.min.x>=-1000&&B.max.x<=1000&&B.min.z>=-500&&B.max.z<=1000?Availability::Valid:Availability::Unavailable;}
+                Interior interior(Vec2 v,const View&)const override{return v.z<0||(v.x>Obstacle.min.x&&v.x<Obstacle.max.x&&v.z>0&&v.z<90)?Interior::Solid:Interior::Air;}
+                const std::vector<CollisionEdge>& edges()const override{return E;}
+            } Geom;
+            Geom.Obstacle={{Side>0?-50.:0.,0},{Side>0?0.:50.,90}};
+            const auto lo=Geom.Obstacle.min.x,hi=Geom.Obstacle.max.x;
+            Geom.E={{{1000,0},{hi,0}},{{hi,0},{hi,90}},{{hi,90},{lo,90}},{{lo,90},{lo,0}},{{lo,0},{-1000,0}}};
+            const View V{{17,9,1,1},1,6,77,true};const CapsuleProfile Cap{6,30,86,.01};
+            bool Good=true;
+            while(From<float(P.length)&&Steps<160){
+                const float To=FMath::Min(float(P.length),float(double(Steps+1)/60.));
+                if(To<=From){Good=false;break;}
+                const auto Advance=[&](FTransform& Actor,bool Count){
+                    const auto Old=Actor.GetLocation();FTransform Raw=Actor;
+                    if(!vault11::step(P,T,From,To,Raw))return false;
+                    const auto N=Raw.GetLocation();
+                    if(FMath::Abs(N.Y)>1.e-5)return false;
+                    Vec2 D{N.X-Old.X,N.Z-Old.Z};const Vec2 Center{Old.X,Old.Z};
+                    const double Limit=600.*double(To-From),Length=std::hypot(D.x,D.z);
+                    if(Length>Limit){D=D*(Limit/Length);if(Count)++Capped;}
+                    const auto Clear=[&](Vec2 Delta){return sweepCapsulePath(V,Cap,{{Center,0},{Center+Delta,0}},Geom,1).evidence.status;};
+                    auto Status=Clear(D);
+                    if(Status==Availability::Removed){
+                        const auto A=constrainGroundApproach(V,Cap,Geom,Center,D,{0,90},Side,true,false);
+                        const auto B=constrainLowerDrop(V,Cap,Geom,Center,D,{-Side*50.,90},-Side);
+                        const bool AG=A.status==Availability::Valid,BG=B.status==Availability::Valid;
+                        if(AG&&BG&&(std::hypot(A.delta.x-B.delta.x,A.delta.z-B.delta.z)>1.e-6))return false;
+                        if(!AG&&!BG)return false;
+                        D=AG?A.delta:B.delta;if(Count)++Projected;
+                        Status=Clear(D);
+                    }
+                    if(Status!=Availability::Valid)return false;
+                    Raw.SetLocation(FVector(Center.x+D.x,0,Center.z+D.z));Actor=Raw;
+                    if(Count){Peak=FMath::Max(Peak,std::hypot(D.x,D.z)/double(To-From));Lateral=FMath::Max(Lateral,FMath::Abs(N.Y));}
+                    return true;
+                };
+                if(!Advance(Current,true)||!Advance(Replay,false)||!Current.Equals(Replay,1.e-8)){
+                    FirstCollision=Steps;Good=false;break;
+                }
+                ++Steps;From=To;
+            }
+            const double EndError=std::hypot(Current.GetLocation().X+Side*129.976185,Current.GetLocation().Z-87.505642);
+            Good=Good&&From==float(P.length)&&EndError<5.;
+            TestTrue(TEXT("capped exact geometry path and terminal"),Good);
+            if(Good&&From==float(P.length))++Passed;
+            AddInfo(FString::Printf(TEXT("VAULT11_PROJECTED side=%d start=%.1f steps=%d peak=%.6f lateral=%.6f first_collision=%d projected=%d capped=%d end_error=%.6f terminal=%s"),Side,StartX,Steps,Peak,Lateral,FirstCollision,Projected,Capped,EndError,*Current.ToString()));
+        }
+    }
+    TestEqual(TEXT("both source ranges and sides"),Cases,4);
+    TestEqual(TEXT("clearance root replay cases"),Passed,4);
+    return true;
+}
 // Real authored Hop chooser and actual catalogue. Isolated transient
 // world only; this does not assert target geometry, physical admission,
 // animation playback or gameplay success.
