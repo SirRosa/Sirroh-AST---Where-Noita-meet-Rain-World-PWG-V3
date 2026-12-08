@@ -81,8 +81,13 @@ struct NativeMovingFrame {
             switch(o.shape){
             case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
                 result=T::sweepMovingBox(capsule,a,b,start,end,{o.half.x,o.half.z},o.pose.angle,angular,error);break;
-            case d::topology::Shape::Circle:case d::topology::Shape::Capsule:
+            case d::topology::Shape::Circle:
                 result=T::sweepMovingDisk(capsule,a,b,start,end,o.half.z,error);break;
+            case d::topology::Shape::Capsule:
+                // The native topology admits only upright capsules. An
+                // inconsistent motion certificate cannot prove clearance.
+                if(o.pose.angle!=0||o.pose.omega!=0||angular!=0)return A::Unavailable;
+                result=T::sweepMovingCapsule(capsule,a,b,start,end,{o.half.x,o.half.z},error);break;
             }
             if(result!=A::Valid)return result;
         }
@@ -142,6 +147,10 @@ std::optional<NativeMovingFrame> movingFrame(const FieldFrame& terrain,const d::
     const auto member=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& m){
         return m.capsule==pawn&&m.player==view.scope.pawn&&m.generation==view.scope.pawnEpoch;});
     if(member==seed.members.end())return {};
+    const auto capsule=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& o){return o.key==pawn;});
+    if(capsule==seed.bodies.end()||capsule->shape!=d::topology::Shape::Capsule||
+       !terrain.capsuleCenter.finite()||capsule->pose.p.x!=terrain.capsuleCenter.x||
+       capsule->pose.p.z!=terrain.capsuleCenter.z)return {};
     NativeMovingFrame out;out.view=view;out.lease=lease;
     out.terrainShapeCount=expected.size();out.terrainIndexComparisons=comparisons;
     for(const auto& o:seed.bodies){

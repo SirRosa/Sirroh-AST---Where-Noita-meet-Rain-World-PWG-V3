@@ -56,6 +56,23 @@ inline Availability sweepMovingDisk(const CapsuleProfile& capsule,Vec2 pawnA,Vec
     // Overlap of enclosing volumes is uncertainty, not proof of actual collision.
     return dist>clearance?Availability::Valid:Availability::Unavailable;
 }
+// Exact upright capsule-pair relative sweep, inflated by the certified
+// relative trajectory chord error. Both capsule axes remain vertical.
+inline Availability sweepMovingCapsule(const CapsuleProfile& capsule,Vec2 pawnA,Vec2 pawnB,
+    Vec2 bodyA,Vec2 bodyB,Vec2 half,double relativeChordError){
+    auto bounded=[](Vec2 p){return p.finite()&&std::abs(p.x)<=1.e7&&std::abs(p.z)<=1.e7;};
+    if(!capsule.valid()||!bounded(pawnA)||!bounded(pawnB)||!bounded(bodyA)||!bounded(bodyB)||
+       !bounded(half)||half.x<=0||half.z<half.x||
+       !std::isfinite(relativeChordError)||relativeChordError<0)return Availability::Invalid;
+    const auto a=pawnA-bodyA,b=pawnB-bodyB;
+    const double stem=capsule.halfHeightCm-capsule.radiusCm+half.z-half.x;
+    const double clearance=capsule.radiusCm+half.x+relativeChordError;
+    if(!bounded(a)||!bounded(b)||!std::isfinite(stem)||stem>1.e7||
+       !std::isfinite(clearance)||clearance>1.e7)return Availability::Invalid;
+    const auto distance=detail::segmentDistance(a,b,{0,-stem},{0,stem});
+    if(!std::isfinite(distance))return Availability::Invalid;
+    return distance>clearance?Availability::Valid:Availability::Unavailable;
+}
 // Shape-specific conservative sweep. The reference rectangle is frozen at
 // angleA. Every actual rotated point stays within R * angularExcursion of
 // this rectangle, even for nonlinear rotation. The owner certifies excursion
