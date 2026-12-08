@@ -281,7 +281,8 @@ public:
     }
     bool detached()const noexcept{return detached_;}
     JointStep step(int64_t native,std::vector<Event>& events,
-                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false){
+                   std::vector<DriveSample>* samples=nullptr,std::vector<PairSample>* probes=nullptr,bool inject=false,
+                   const StaticGripProfile& policy={}){
         if(!healthy()||!boundary_)return {j::Code::Poisoned};
         if(attachedProfile_&&(!clock_->session.attachedOccupied()||
            clock_->session.rigOccupation_->attachedOwner!=this||
@@ -321,7 +322,7 @@ public:
         if(anchorLossPending_&&candidate&&attachedProfile_&&!detached_)
             loss=JointBoundary::AnchorLoss{this,attachedProfile_->feature,attachedProfile_->binding.anchorFeature,
                 attachedProfile_->surface,attachedProfile_->group};
-        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr);
+        auto result=boundary_->step(native,candidate?content_:j::ContentLease{},candidate?token_.get():nullptr,events,samples,probes,inject,true,loss?&*loss:nullptr,policy);
         if((replay||boundary_->hasReservation())&&candidate&&!result.committed){fail();return {j::Code::Poisoned};}
         if(result.committed){
             replayExpected_.reset();
