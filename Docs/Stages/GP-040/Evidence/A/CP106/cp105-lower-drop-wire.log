@@ -1,0 +1,10 @@
+CP105-LowerDropWire.cpp
+LOWER_DROP_WIRE profile=128 side=-1 asset=78 PASS
+LOWER_DROP_WIRE profile=128 side=-1 asset=79 PASS
+LOWER_DROP_WIRE profile=128 side=1 asset=78 PASS
+LOWER_DROP_WIRE profile=128 side=1 asset=79 PASS
+LOWER_DROP_WIRE profile=256 side=-1 asset=78 PASS
+LOWER_DROP_WIRE profile=256 side=-1 asset=79 PASS
+LOWER_DROP_WIRE profile=256 side=1 asset=78 PASS
+LOWER_DROP_WIRE profile=256 side=1 asset=79 PASS
+checks=2610 PASS
