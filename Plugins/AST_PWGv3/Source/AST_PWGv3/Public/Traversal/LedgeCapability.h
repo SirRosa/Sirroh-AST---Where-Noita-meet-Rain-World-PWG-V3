@@ -12,12 +12,12 @@ struct LedgeCapability {
     int side=0,style=-1;
     bool valid()const{
         const auto asset=definition.asset;
-        const bool hop=nativeBracedHopAsset(asset),back=nativeBackHopAsset(asset),drop=nativeLowerDropAsset(asset);
+        const bool hop=nativeVerticalHopAsset(asset),back=nativeBackHopAsset(asset),drop=nativeLowerDropAsset(asset);
         const auto front=bit(Role::Front),support=bit(Role::Support);
         if(!definition.valid()||!capsule.valid()||capsule.revision!=definition.profile||
            (side!=-1&&side!=1)||style<0||style>1||(!hop&&!back&&!drop)||
            definition.id!=asset*2+uint64_t(side>0)||
-           (hop&&style!=0)||(back&&style!=int(asset>=82))||(drop&&asset!=uint64_t(78+style))||
+           (hop&&style!=nativeVerticalHopDestinationStyle(asset))||(back&&style!=int(asset>=82))||(drop&&asset!=uint64_t(78+style))||
            required!=std::array<uint8_t,PhaseCount>{uint8_t(front|((hop||back)?support:0)),front,0,0}||
            grips!=std::array<uint8_t,PhaseCount>{0,front,0,0}||
            definition.modes[0]!=DriveMode::Supported||definition.modes[1]!=DriveMode::Grip||
@@ -27,7 +27,7 @@ struct LedgeCapability {
     }
     LedgeProfile queryProfile()const{
         const double reach=nativeBackHopAsset(definition.asset)?300.:
-                           nativeBracedHopAsset(definition.asset)?56.:100.;
+                           nativeVerticalHopAsset(definition.asset)?56.:100.;
         return {{capsule.revision,1,reach,0,.99,{0,1}},capsule,
             std::abs(definition.gripOffsets[1].x),-definition.gripOffsets[1].z,side};
     }
