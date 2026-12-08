@@ -172,7 +172,8 @@ inline size_t bytesFor(size_t a,size_t b,size_t c,size_t d,size_t e){
 }
 inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
                                   TraversalReceipt traversal=TraversalReceipt::Disabled){
-    if(!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
+    // Legacy envelopes cannot silently erase newly tracked owner identity.
+    if(!p.seed.objectOwners.empty()||!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
     const auto& s=p.seed;
     if(!validTraversalReceipt(traversal))return {};
     const auto& g=p.geometry;
@@ -266,7 +267,7 @@ inline bool matches(const Packet& p,const Packet& expected,Profile profile=Profi
        a.epoch!=b.epoch||a.revision!=b.revision||a.geometryRevision!=b.geometryRevision||
        a.originId!=b.originId||a.high!=b.high||a.ownPlayer!=b.ownPlayer||a.nativeOrigin!=b.nativeOrigin||
        a.segments.size()!=b.segments.size()||a.bodies.size()!=b.bodies.size()||a.joints.size()!=b.joints.size()||
-       a.groups.size()!=b.groups.size()||a.members.size()!=b.members.size())return false;
+       a.groups.size()!=b.groups.size()||a.members.size()!=b.members.size()||a.objectOwners!=b.objectOwners)return false;
     for(size_t i=0;i<a.segments.size();++i){auto& x=a.segments[i];auto& y=b.segments[i];
         if(x.key!=y.key||x.oneSided!=y.oneSided||!eq(x.a,y.a)||!eq(x.b,y.b)||!eq(x.ghostBefore,y.ghostBefore)||!eq(x.ghostAfter,y.ghostAfter)||x.friction!=y.friction)return false;}
     for(size_t i=0;i<a.bodies.size();++i){auto& x=a.bodies[i];auto& y=b.bodies[i];
@@ -296,6 +297,14 @@ inline bool identityTransition(const Seed& next,const Seed& old){
         if(x.shape!=y->shape||!eq(x.half,y->half)||x.mass!=y->mass||x.friction!=y->friction||x.lock!=y->lock||x.noContacts!=y->noContacts||
            (x.shape==topology::Shape::StaticBox&&!eq(x.pose.p,y->pose.p)))return false;
     }
+    // Never grant, revoke, or change capabilities under a retained body key.
+    for(const auto& x:next.objectOwners){
+        auto y=find(old.objectOwners,x.key);
+        if(y==old.objectOwners.end()){if(x.key.id<=old.high)return false;}
+        else if(!(x==*y))return false;
+    }
+    for(const auto& x:old.objectOwners)
+        if(find(next.bodies,x.key)!=next.bodies.end()&&find(next.objectOwners,x.key)==next.objectOwners.end())return false;
     for(auto& x:next.joints){
         auto y=find(old.joints,x.key);
         if(y==old.joints.end()){if(x.key.id<=old.high)return false;continue;}
