@@ -252,9 +252,14 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
     const d32::Pose& Pose,const pwg::traversal::View& View,const FSimulationTickParams& Params,
     UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Hang,ClearSegment&& Clear){
     namespace T=pwg::traversal;
+    auto Deny=[&](const TCHAR* Why,double Position,T::Vec2 At){
+        UE_LOG(LogTemp,Display,TEXT("GP040_HOP_ROOT_DENY type=%llu reason=%s clip=%.6f x=%.5f z=%.5f target=(%.5f,%.5f)"),
+            (unsigned long long)Def.Definition.asset,Why,Position,At.x,At.z,Hang.x,Hang.z);
+        return false;
+    };
     if(Start.status!=T::ActionStatus::Ready||!T::nativeExplicitSuccessorAsset(Def.Definition.asset)||!Asset||
        Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowEnd||
-       Start.next.clip.rate!=1.||Def.Warp.RateScale!=(Def.Definition.asset==57?double(1.2f):1.))return false;
+       Start.next.clip.rate!=1.||Def.Warp.RateScale!=(Def.Definition.asset==57?double(1.2f):1.))return Deny(TEXT("start"),Start.next.clip.position,{Pose.p.x,Pose.p.z});
     auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
     const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();
@@ -264,7 +269,7 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
     unsigned Intervals=0;
     for(float From=float(Start.next.clip.position);From<float(Start.next.clip.length);){
         const float To=FMath::Min(float(Start.next.clip.length),From+float(Def.Warp.RateScale*Start.next.clip.rate/60.));
-        if(To<=From||++Intervals>120)return false;
+        if(To<=From||++Intervals>120)return Deny(TEXT("interval"),From,{Pos.X,Pos.Z});
         FMoverTickStartData Input=Params.StartState;
         auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
         if(T::NativeAstBackHopAsset(Def.Definition.asset)){
@@ -274,11 +279,14 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
         Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
         const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
             FVector::ZeroVector,Def.Warp,Bindings,Scratch);
-        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!Root.Velocity.finite())return false;
+        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!Root.Velocity.finite()){
+            UE_LOG(LogTemp,Display,TEXT("GP040_HOP_ROOT_STATUS status=%d"),int32(Root.Status));
+            return Deny(TEXT("root"),From,{Pos.X,Pos.Z});
+        }
         const FVector Next=Pos+FVector(Root.Velocity.x/60.,0,Root.Velocity.z/60.);
-        if(!Clear(T::Vec2{Pos.X,Pos.Z},T::Vec2{Next.X,Next.Z}))return false;
+        if(!Clear(T::Vec2{Pos.X,Pos.Z},T::Vec2{Next.X,Next.Z}))return Deny(TEXT("sweep"),From,{Pos.X,Pos.Z});
         Pos=Next;Rot=Root.ActorRotation;From=To;
     }
-    return Intervals&&std::hypot(Pos.X-Hang.x,Pos.Z-Hang.z)<5.;
+    return Intervals&&std::hypot(Pos.X-Hang.x,Pos.Z-Hang.z)<5.?true:Deny(TEXT("terminal"),Start.next.clip.length,{Pos.X,Pos.Z});
 }
 }
