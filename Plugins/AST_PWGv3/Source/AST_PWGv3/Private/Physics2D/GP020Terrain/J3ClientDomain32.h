@@ -270,9 +270,9 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
     if(!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
        received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
-       received.start<id.activationTick||bool(received.predecessor)!=tr::nativeLedgeHopAsset(received.asset)||
+       received.start<id.activationTick||bool(received.predecessor)!=tr::nativeExplicitSuccessorAsset(received.asset)||
        (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length))||
-       ((tr::nativeLedgeHopAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
+       ((tr::nativeExplicitSuccessorAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
     if(tr::nativeVerticalStartAsset(received.asset)){
         constexpr auto front=tr::bit(tr::Role::Front);
         if(!received.initial||received.initial->position>=trusted.length||!received.targets[0]||
@@ -281,6 +281,17 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
         for(unsigned i=0;i<tr::PhaseCount;++i)
             if(required[i]!=front||grips[i]||trusted.modes[i]!=tr::DriveMode::Supported||
                trusted.supportRoles[i]!=tr::Role::Front||trusted.gripOffsets[i].x!=0||trusted.gripOffsets[i].z!=0)return {};
+    }
+    if(tr::nativeVerticalSuccessAsset(received.asset)){
+        constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+        if(!received.targets[0]||!received.targets[unsigned(tr::Role::Support)]||
+           received.targets[0]->run.direction!=(trusted.id%2?1:3)||
+           received.targets[unsigned(tr::Role::Support)]->run.direction!=(trusted.id%2?1:3)||
+           trusted.id/2!=trusted.asset||trusted.velocitySpace!=tr::RootVelocitySpace::World||
+           required!=std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}||
+           grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+           trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+           trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
     }
     if(tr::nativeLowerDropAsset(received.asset)){
         constexpr auto front=tr::bit(tr::Role::Front);
