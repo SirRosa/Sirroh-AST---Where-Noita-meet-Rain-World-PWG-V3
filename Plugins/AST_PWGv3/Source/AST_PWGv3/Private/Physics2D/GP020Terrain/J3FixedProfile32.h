@@ -91,7 +91,7 @@ public:
            !npProtocol(selected,tp,traversal)||traversal!=peerTraversal||(wire::hasActions(traversal)&&!resolve_)||!wire::compatibleProfile(selected,peer)||bool(attached_)!=(selected==wire::Profile::Attached)||
            bool(objects_)!=(traversal==wire::TraversalReceipt::Version2Owners))
             throw std::invalid_argument("fixed profile channel");
-        if(objects_&&(objects_->world!=channel_.world||objects_->fieldEpoch!=channel_.fieldEpoch||objects_->domainEpoch!=channel_.domainEpoch||objects_->objects.empty()))
+        if(objects_&&(!objects_->valid()||objects_->world!=channel_.world||objects_->fieldEpoch!=channel_.fieldEpoch||objects_->domainEpoch!=channel_.domainEpoch||objects_->objects.empty()))
             throw std::invalid_argument("fixed native object admission");
         if(attached_&&(attached_->world!=channel_.world||attached_->fieldEpoch!=channel_.fieldEpoch||
            attached_->domainEpoch!=channel_.domainEpoch||!attached_->semanticFeature||!attached_->binding.generation||
