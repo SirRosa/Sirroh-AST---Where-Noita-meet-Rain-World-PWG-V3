@@ -1,0 +1,10 @@
+{
+  "source": "e3217ca2c861d64e2f9cd09e4a312fcd3674afe9",
+  "exit": 0,
+  "dllSHA256": "31e89f3d7fc762732d7b118d22f452371651fb55b170ae3c1121f0929fabaa61",
+  "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+  "logSHA256": "d5f8667376f9b88b15240668a2944c4e2c4557efe0495a6f1e01f005c170e8fb",
+  "runnerSHA256": "f3ed0a6b4ad3381493beabc9963cc068a0b2bff547ad5ba4f7acb8942d7ed387",
+  "buildPID": 41400,
+  "actions": 8
+}

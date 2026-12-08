@@ -1,0 +1,2 @@
+# CP199 — GP-040-A14
+Paweł explicitly transferred exclusive UE/BUILD/D:/PWG under DEC-040-017. Census PID30812 exit0 no conflicts, 254587981824 free bytes. HEAD e3217ca2c861d64e2f9cd09e4a312fcd3674afe9. Four preimages, four staged blobs and four local postimages verified; exact six file backup CP199-preimages (four sources, plugin/game DLL). Native build PID41400, cp199-build.log, engine 5.8.1, Box2D3.2.0. No other launch. Build result pending.
