@@ -931,6 +931,103 @@ bool FGP040HopCatalogueTest::RunTest(const FString&){
     TestEqual(TEXT("no ABI/schema refusals for finite fixture inputs"),Rejected,0);
     return true;
 }
+// Scoped vertical braced -> braced original Hop root audit. Test vectors
+// use the authored 90 cm reach input, not a fabricated accepted target.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopRootTest,"PWGv3.GP040.HopRoot",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040HopRootTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
+    auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original Hop table"),Table)||!TestNotNull(TEXT("original Air table"),Air)||
+       !TestNotNull(TEXT("AST library"),Library)||!TestNotNull(TEXT("AST game instance"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    FNativeAstHopChooserInput Hop{0.,0,0};
+    TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
+    if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2)||
+       !TestTrue(TEXT("real old braced row"),ReadAstCandidatesInWorld(World,Air,Library,0,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
+    int32 Profiles=0,Passed=0;
+    for(const auto& C:Candidates){
+        auto* M=C.Montage.Get();
+        if(!TestTrue(TEXT("verified vertical braced-up asset"),IsValid(M)&&(C.ParkourType==36||C.ParkourType==38)&&
+            C.InState==7&&C.OutState==3&&M->RateScale==1.f))continue;
+        auto* MeshAsset=M->GetPreviewMesh();
+        if(!MeshAsset&&M->GetSkeleton())MeshAsset=M->GetSkeleton()->GetPreviewMesh(true);
+        if(!TestNotNull(TEXT("actual compatible montage mesh"),MeshAsset))continue;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!TestNotNull(TEXT("reference pawn"),Pawn))continue;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile,OldProfile;
+        if(!TestTrue(TEXT("strict native warp profile"),CaptureWarpProfile(M,Mesh,nullptr,Profile)&&
+            CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile))){Pawn->Destroy();continue;}
+        for(int Side:{-1,1}){
+            ++Profiles;
+            FNativeAstCatchDefinition Old;
+            if(!TestTrue(TEXT("actual previous grip"),BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)))continue;
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            const FTransform Feet=Profile.RootRelativeToAttach*FTransform(Facing,Profile.FrontWarpOffset);
+            const FQuat ActorRot=Profile.AdditionalRotation*Feet.GetRotation();
+            const FTransform AtWindow(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(Profile.VisualRelative.GetLocation()));
+            const FTransform AtMesh=Profile.VisualRelative*AtWindow;
+            const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,float(Profile.WindowEnd),float(Profile.Length));
+            const FTransform End=AtWindow.GetRelativeTransform(AtMesh)*(Tail*AtMesh);
+            const FVector Offset=End.GetLocation();
+            AddInfo(FString::Printf(TEXT("HOP_ROOT_PROFILE type=%u side=%d window=%s terminal=%s old=(%.3f,%.3f)"),
+                unsigned(C.ParkourType),Side,*AtWindow.ToString(),*End.ToString(),
+                Old.Definition.gripOffsets[1].x,Old.Definition.gripOffsets[1].z));
+            // Destination ledge at local origin, previous admitted grip
+            // 90 cm below it. Only an animation audit, no native terrain.
+            FVector Pos(Old.Definition.gripOffsets[1].x,0,Old.Definition.gripOffsets[1].z-90.);
+            FQuat Rot=Facing;
+            const FVector Initial=Pos;
+            Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.profile=Old.Definition.profile;
+            Plan.startTick=100;Plan.expiresTick=400;Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required[0]=bit(Role::Front);
+            auto* BB=NewObject<UMoverBlackboard>();
+            int32 Evaluated=0;double MaxLateral=0,MaxSpeed=0;
+            for(float F=0;F<Profile.Length;){
+                const float To=FMath::Min(float(Profile.Length),F+1.f/60.f);if(To<=F)break;
+                const uint64 Tick=100+uint64(Evaluated);
+                View V{S,Tick,Plan.profile,77,true};
+                Decision D;D.next={Plan,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;D.resolved=1;
+                D.anchors[0]={0,0,0,1,0,0};
+                FMoverTickStartData Start;auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+                Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+                FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
+                const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
+                TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,Profile.FrontWarpOffset}};
+                const auto Step=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
+                if(Step.Status!=ERootStep::Evaluated||!Step.HasActorRotation){
+                    AddError(FString::Printf(TEXT("HOP_ROOT_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),
+                        unsigned(C.ParkourType),Side,F,To,int32(Step.Status),*Pos.ToString()));break;
+                }
+                Time.bIsResimulating=true;
+                const auto Replay=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
+                TestTrue(TEXT("exact root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
+                    Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation);
+                Pos+=FVector(Step.Velocity.x/60,0,Step.Velocity.z/60);Rot=Step.ActorRotation;
+                MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
+                MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+                ++Evaluated;F=To;
+            }
+            const double Error=std::hypot(Pos.X-Offset.X,Pos.Z-Offset.Z);
+            AddInfo(FString::Printf(TEXT("HOP_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f"),
+                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed));
+            const bool Good=Evaluated>=int32(Profile.Length*60)-1&&Error<5.&&Pos.Y==0&&Side*Offset.X>30&&Offset.Z<0;
+            TestTrue(TEXT("strict root trajectory reaches actual held endpoint"),Good);
+            Passed+=int32(Good);
+        }
+        Pawn->Destroy();
+    }
+    AddInfo(FString::Printf(TEXT("HOP_ROOT summary profiles=%d passed=%d"),Profiles,Passed));
+    TestEqual(TEXT("both original vertical variants and sides examined"),Profiles,4);
+    TestEqual(TEXT("both original variants compatible with strict existing evaluator"),Passed,4);
+    return true;
+}
 // Exact real attached chooser inventory. This test is intentionally
 // isolated from physics: it establishes the actual multi-window/terminal
 // requirements before the existing NP action owner can admit a transition.
