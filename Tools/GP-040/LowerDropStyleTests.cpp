@@ -1,4 +1,5 @@
 #include "Traversal/GroundObstacleMeasure.h"
+#include "Traversal/LocalDropGraph.h"
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
 #include "Traversal/MovingFeatureView.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
@@ -113,6 +114,7 @@ int main(){
         }
         return {};
     };
+    std::vector<std::pair<LocalDropGraph,StandSample>> graphs;
     CapsuleProfile cap{6,30,86,.1};
     for(int dir:{-1,1}){
         for(int style:{0,1}){
@@ -135,6 +137,49 @@ int main(){
             const auto exhausted=view->lowerDropLedges(p,center,75.,1,32,65536,style);
             CHECK(exhausted.status==LedgeStatus::Incomplete&&exhausted.targets.empty());
             std::cout<<"LOWER_DROP_STYLE profile="<<side<<" dir="<<dir<<" style="<<style<<" PASS"<<std::endl;
+            // Separate capability profiles, not terrain resolutions. Test
+            // rows deliberately use fixture offsets, not claimed AST
+            // measurements. Production uses the actual captured row.
+            const uint64_t revision=610+style*2+uint64_t(dir>0);
+            ActionDefinition d;
+            d.id=uint64_t(78+style)*2+uint64_t(dir>0);d.revision=d.profile=revision;
+            d.asset=78+style;d.assetRevision=3;d.length=1;
+            d.modes={DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
+            d.supportRoles.fill(Role::Front);d.limits[0]=d.limits[1]={600,235440,20,12};
+            d.gripOffsets[1]={dir*outward,-down};
+            auto profileCap=cap;profileCap.revision=revision;
+            const auto row=ledgeCapability(d,profileCap,{1,1,0,0},{0,1,0,0},dir,style);CHECK(row);
+            CHECK(!ledgeCapability(d,profileCap,{1,1,0,0},{0,1,0,0},dir,1-style));
+            CHECK(!ledgeCapability(d,cap,{1,1,0,0},{0,1,0,0},dir,style));
+            auto profileView=v;profileView.profile=revision;
+            auto current=BoundFieldTraversal::build(profileView,b,b,profileView.tick,coverage,materials);CHECK(current);
+            auto support=t.descriptor;
+            const double length=std::abs(t.descriptor.run.a.x-t.descriptor.run.b.x)*cm;
+            auto u=encodeParameter(dir>0?60./length:1.-60./length);CHECK(u);
+            support.parameter=*u;
+            StandSample sample{support,center};
+            auto graph=LocalDropGraph::build(*current,*row,{sample});CHECK(graph);
+            CHECK(graph->nodes().size()==2&&graph->edges().size()==1);
+            const auto& edge=graph->edges().front();
+            CHECK(edge.from==0&&edge.to==1&&graph->nodes()[0].kind==LocalNodeKind::Stand&&graph->nodes()[1].kind==LocalNodeKind::Hang);
+            CHECK(graph->nodes()[0].first<graph->nodes()[0].last&&graph->nodes()[1].first==graph->nodes()[1].last);
+            CHECK(edge.terminal.z<edge.launch.z&&edge.terminal.x==t.hangCenter.x&&edge.terminal.z==t.hangCenter.z);
+            CHECK(graph->nodeFreshness(0,*current)==GraphFreshness::Current&&graph->edgeFreshness(0,*current)==GraphFreshness::Current);
+            CHECK(graph->edgeFreshness(0,*view)==GraphFreshness::Unavailable);
+            CHECK(lowerDropTargetGeometry(*current,*row,t.descriptor,center,240.));
+            unsigned calls=0;
+            const auto needRoot=[&](const LedgeCapability&,const StandSample&,const LedgeTarget&,const BoundFieldTraversal&){
+                ++calls;return Availability::Unavailable;
+            };
+            CHECK(graph->revalidate(0,*current,sample,needRoot)==Availability::Unavailable&&calls==1);
+            auto wrongStart=sample;wrongStart.center.x+=1.;
+            CHECK(graph->revalidate(0,*current,wrongStart,needRoot)==Availability::Removed&&calls==1);
+            CHECK(graph->revalidate(0,*view,sample,needRoot)==Availability::Stale&&calls==1);
+            CHECK(graph->revalidate(1,*current,sample,needRoot)==Availability::Invalid&&calls==1);
+            CHECK(!LocalDropGraph::build(*current,*row,{sample,sample},1));
+            graphs.emplace_back(std::move(*graph),sample);
+            std::cout<<"DIRECTED_DROP_GRAPH profile="<<side<<" capability="<<revision<<" nodes=2 candidates=1 reverse=0 root=NOT_RUN"<<std::endl;
+
         }
     }
     // New style regression, not a repeat of CP237 motor/replay.
@@ -153,6 +198,36 @@ int main(){
         CHECK(wrong.status==LedgeStatus::NoTarget&&wrong.targets.empty());
         std::cout<<"BACKHOP_STYLE profile="<<side<<" from="<<fromSide<<" style="<<style<<" PASS"<<std::endl;
     }
+    // Real independent J1 commit: remove the solid cell directly beneath
+    // the sampled launch of the right Braced drop. This is a graph
+    // invalidation test, not the prohibited active-grip cutover test.
+    CHECK(graphs.size()==4);
+    const auto& selected=graphs[2];
+    CHECK(selected.first.capability().style==0&&selected.first.capability().side==1);
+    auto address=F::a2::addressFromLocalCm(cfg,b->id.content.origin,selected.second.center.x+.1,239.9);
+    CHECK(address);auto chunk=b->finalRoot->chunks().at(address->chunk);
+    const auto material=chunk->at(address->x,address->z);CHECK(material&&reg->find(material)->solid);
+    auto req=J::Request{b->id.content.request,1,world.tick(),b->id.content.nextTx,{}};
+    req.key.id=1;req.cells.push_back({*address,chunk->stamp(),material});
+    CHECK(runtime.submit(req).code==J::Code::Pending);
+    CHECK(task.joinable());task.join();CHECK(runtime.pump()==J::Code::Ok&&runtime.readyForCommit());
+    const auto cut=runtime.step(clock.nextNative(),events);
+    CHECK(cut.committed&&cut.stepped&&runtime.healthy());
+    CHECK(runtime.pump()==J::Code::Ok&&runtime.interactive());
+    const auto next=runtime.bundle()->bound;CHECK(next&&next->id.content.nextTx==2);
+    size_t dirty=0;
+    for(const auto& item:graphs){
+        auto nv=v;nv.profile=item.first.capability().capsule.revision;nv.tick=world.tick();nv.receipt=next->id.content.job;
+        auto nf=BoundFieldTraversal::build(nv,next,next,nv.tick,coverage,materials);CHECK(nf);
+        const auto status=item.first.edgeFreshness(0,*nf);
+        CHECK(status==GraphFreshness::Dirty||status==GraphFreshness::NeedsRecheck);
+        if(status==GraphFreshness::Dirty)++dirty;
+        unsigned calls=0;
+        CHECK(item.first.revalidate(0,*nf,item.second,[&](auto&&...){++calls;return Availability::Unavailable;})==Availability::Stale&&calls==0);
+        CHECK(!LocalDropGraph::build(*nf,item.first.capability(),{item.second}));
+    }
+    CHECK(dirty>=1);
+    std::cout<<"DROP_GRAPH_REAL_MUTATION profile="<<side<<" tx="<<next->id.content.nextTx<<" dirty="<<dirty<<" of "<<graphs.size()<<" stale_rejected PASS"<<std::endl;
  }
- std::cout<<"PASS "<<checks<<" canonical Lower Drop and BackHop style checks"<<std::endl;
+ std::cout<<"PASS "<<checks<<" canonical Lower Drop, BackHop and directed graph checks"<<std::endl;
 }
