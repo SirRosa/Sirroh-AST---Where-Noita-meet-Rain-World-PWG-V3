@@ -1272,6 +1272,7 @@ bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const Action
 #include "WorldField/Visual/ShowcaseField.h"
 #include "Traversal/LocalDropGraph.h"
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "Physics2D/GP020D32/NativeVerticalStartOwner32.h"
 #endif
 #endif
 #include "Misc/AutomationTest.h"
@@ -4340,6 +4341,135 @@ static std::optional<TerrainTargetDescriptor> exactFront(const BoundFieldTravers
 // CP257: bridge the read-only local graph to the original 78/79 montage
 // full-root witness on admitted J1 terrain and an actual native pawn.
 // No gameplay input injection, new runtime owner, or asset writes.
+// CP269: execute the new shared VerticalStart owner on actual native terrain.
+// An isolated catalogue fixture, not a synthetic CheckParkour/MP acceptance.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalStartOwner,"PWGv3.GP040.VerticalStartOwner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VerticalStartOwner::RunTest(const FString&){
+    using namespace vault_owner_test;
+    namespace N=F::traversal32;namespace O=d32::verticalowner;
+#define VERTICAL_OWNER_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Table=LoadObject<UChooserTable>(nullptr,VerticalChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    VERTICAL_OWNER_CHECK(Table&&Library&&GIClass);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);VERTICAL_OWNER_CHECK(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    FNativeAstVerticalChooserInput V;
+    TArray<FNativeAstAirCandidate> rows;
+    VERTICAL_OWNER_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,0,nullptr,rows,nullptr,false,nullptr,&V)==EAstAirCapture::Captured&&rows.Num()==1);
+    auto* Asset=rows[0].Montage.Get();VERTICAL_OWNER_CHECK(Asset&&rows[0].ParkourType==85);
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    VERTICAL_OWNER_CHECK(MeshAsset);
+    auto* Actor=Scene->SpawnActor<ACharacter>();VERTICAL_OWNER_CHECK(Actor);
+    auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    FNativeAstAirWarpProfile warp;VERTICAL_OWNER_CHECK(CaptureWarpProfile(Asset,Mesh,nullptr,warp));
+    unsigned passed=0;
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(int side:{-1,1}){
+        FNativeAstCatchDefinition def;
+        VERTICAL_OWNER_CHECK(BuildNativeAstVerticalStartDefinition(rows[0],warp,side,30,86,80,def)&&def.VerticalStart);
+        F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+        const auto active=A::scaledfixture::SelectFixture(cfg,resolution);VERTICAL_OWNER_CHECK(active);
+        auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+        VERTICAL_OWNER_CHECK(reg);
+        const int cm=int(cfg.cellCmNumerator);
+        F::Chunks chunks;
+        for(auto k:active->resident()){
+            std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+            for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
+                const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
+                cells[size_t(z)*cfg.side+x]=((wx>=-100&&wx<100&&wz>=30&&wz<600)||(wz>=20&&wz<30))?7:0;
+            }
+            auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);VERTICAL_OWNER_CHECK(ch);
+            chunks.emplace(k,std::move(ch));
+        }
+        VERTICAL_OWNER_CHECK(chunks.size()==16);
+        std::thread task;
+        auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+        ON_SCOPE_EXIT {if(task.joinable())task.join();};
+        VERTICAL_OWNER_CHECK(owner);auto initial=owner->diagnosticRoot();
+        D::World world(9);D::Key p1{9,1},p2{9,2};
+        VERTICAL_OWNER_CHECK(world.capsule(p1,{float(side*180),126},30,86,80)&&world.capsule(p2,{float(-side*180),126},30,86,80));
+        VERTICAL_OWNER_CHECK(world.setPawn(p1)&&world.setPawn(p2));
+        D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+        auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+        D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+            [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+            A::scaledfixture::FixtureLimits(*active),*active);
+        const J::Origin origin{{0,0},1,2};
+        VERTICAL_OWNER_CHECK(runtime.begin(9,1,origin));task.join();VERTICAL_OWNER_CHECK(runtime.pump()==J::Code::Ok);
+        VERTICAL_OWNER_CHECK(runtime.initialReady()&&runtime.attach(clock));
+        std::vector<D::Event> events;auto first=runtime.step(clock.nextNative(),events);
+        VERTICAL_OWNER_CHECK(first.stepped&&first.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok);
+        auto bundle=runtime.bundle();VERTICAL_OWNER_CHECK(bundle&&runtime.interactive());const auto b=bundle->bound;
+        auto advance=[&](const D::Input& input){
+            if(clock.submit(clock.nextNative(),input)!=D::SubmitResult::Accepted)return false;
+            const auto next=runtime.step(clock.nextNative(),events);if(!next.stepped||!runtime.healthy())return false;
+            const auto poll=runtime.pump();
+            return (poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady)&&runtime.interactive()&&runtime.bundle()->bound==b;
+        };
+        for(unsigned i=0;i<60;++i)VERTICAL_OWNER_CHECK(advance({p1,0,0,false}));
+        const Scope scope{17,9,1,1};const CapsuleProfile cap{def.Definition.profile,30,86,.01};
+        const FeatureCoverage coverage{{-900,-300},{900,650}};
+        auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+        auto field=[&](){return N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,scope,cap,coverage,materials);};
+        auto receipt=[&]()->std::optional<W::Packet>{D::topology::Registry registry;registry.bodies={p1,p2};
+            for(const auto& item:clock.lastUsed()){
+                const auto& input=item.input;
+                if(input.pawn!=p1&&input.pawn!=p2)return {};
+                registry.members.push_back({input.pawn==p1?1u:2u,1,input.pawn,0,input,world.tick()});
+            }
+            if(registry.members.size()!=2)return {};
+            return runtime.capture(std::move(registry),1,W::TraversalReceipt::Version1);};
+        auto binding=[&](D::Key k){return world.bindingValid(k);};
+        auto current=field();auto packet=receipt();VERTICAL_OWNER_CHECK(current.field&&packet);
+        auto inv=N::movingFrame(current,packet->seed,p1,coverage,{},true,binding);VERTICAL_OWNER_CHECK(inv);
+        const auto source=world.pose(p1);const auto wall=O::probe(current,*inv,packet->seed,p1,world.ground(p1),source,cap,side);
+        AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_PROBE resolution=%u side=%d x=%.5f z=%.5f ground=%llu ok=%d"),
+            resolution,side,double(source.p.x),double(source.p.z),(unsigned long long)world.ground(p1).support.id,int(bool(wall))));
+        VERTICAL_OWNER_CHECK(wall&&wall->wall&&!wall->far);
+        O::Offer offer;offer.scope=scope;offer.sequence=1;offer.start=world.tick()+NativeAstGroundOfferLeadTicks;offer.expires=offer.start+300;
+        offer.definition=def.Definition.id;offer.definitionRevision=def.Definition.revision;offer.asset=def.Definition.asset;
+        offer.assetRevision=def.Definition.assetRevision;offer.profile=def.Definition.profile;offer.targets[0]=*wall->wall;
+        const double selected=def.VerticalStart->BranchStart+.002;
+        offer.initial=C::TerrainStartClip{uint32(Asset->GetSectionIndexFromPosition(float(selected))+1),selected,1.};
+        // Fixture-selected authentic clip, not evidence of live PoseSearch.
+        auto* scratch=NewObject<UMoverBlackboard>();
+        while(world.tick()+1<offer.start)VERTICAL_OWNER_CHECK(advance({p1,0,0,false}));
+        double peak=source.p.z;bool ended=false;unsigned intervals=0;
+        for(;intervals<299&&!ended;++intervals){
+            current=field();packet=receipt();VERTICAL_OWNER_CHECK(current.field&&packet);
+            inv=N::movingFrame(current,packet->seed,p1,coverage,{},true,binding);VERTICAL_OWNER_CHECK(inv);
+            const auto old=world.traversalAction(p1);
+            FSimulationTickParams params;params.TimeStep.ServerFrame=int32(world.tick()+49);
+            params.TimeStep.BaseSimTimeMs=int32((world.tick()-1)*16);params.TimeStep.StepMs=16;
+            const auto before=world.stateHash();
+            auto step=O::prepare(def,offer,current,*inv,packet->seed,p1,world.ground(p1),cap,old?&*old:nullptr,params,*scratch,binding);
+            if(!step)AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_DENY resolution=%u side=%d tick=%u clip=%.5f x=%.5f z=%.5f"),
+                resolution,side,intervals,old?old->clip.position:-1.,double(world.pose(p1).p.x),double(world.pose(p1).p.z)));
+            VERTICAL_OWNER_CHECK(step&&world.stateHash()==before&&!step->step.next.ticket.held);
+            D::AcceptedTraversalFrame accepted{step->step.next,{}};
+            if(step->step.status==ActionStatus::Ready){
+                const auto body=world.nativeBody(step->wall);
+                VERTICAL_OWNER_CHECK(b2Body_IsValid(body)&&b2Body_GetType(body)==b2_staticBody);
+                const auto local=D::cm(b2Body_GetLocalPoint(body,D::meters({float(step->anchor.x),float(step->anchor.z)})));
+                accepted.drive=D::NativeTraversalDrive{step->step.drive.command,step->wall,local};
+            }else ended=step->step.status==ActionStatus::Ended&&step->step.decision.outcome==Outcome::Complete;
+            VERTICAL_OWNER_CHECK(D::validAcceptedTraversal(accepted,p1,world.tick()+1)&&advance({p1,0,0,false,accepted}));
+            peak=std::max(peak,double(world.pose(p1).p.z));
+        }
+        for(unsigned i=0;i<120&&!world.ground(p1).support.id;++i)VERTICAL_OWNER_CHECK(advance({p1,0,0,false}));
+        AddInfo(FString::Printf(TEXT("VERTICAL_OWNER_FINAL resolution=%u side=%d intervals=%u rise=%.5f ended=%d grounded=%d"),
+            resolution,side,intervals,peak-source.p.z,int(ended),int(bool(world.ground(p1).support.id))));
+        VERTICAL_OWNER_CHECK(ended&&peak>source.p.z+20.&&world.ground(p1).support.id);
+        ++passed;
+    }
+    TestEqual(TEXT("Near vertical start, native return, both profiles and sides"),passed,4u);
+#undef VERTICAL_OWNER_CHECK
+    return passed==4;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040DropGraphOwnerSeam,"PWGv3.GP040.DropGraphOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
