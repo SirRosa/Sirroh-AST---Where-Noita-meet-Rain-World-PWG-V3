@@ -20,6 +20,20 @@ class FGP040CatchViewport final {
     FDelegateHandle Draw;
     uint64 Sequence=0,RequestedFrame=0,SampleTick=0,AttachedSince=0,CapturedSequence=0;
     double Clip=0;
+    // Vault timeline: bounded diagnostic, one asynchronous job at a time.
+    // Capture only when the exact accepted sample is still published at draw.
+    uint64 TimelineSequence=0,TimelineLastTick=0,TimelineLastDraw=0;
+    uint32 TimelineAttempts=0;
+    bool bTimelineJob=false,bTimelineCurrent=false;
+    double TimelineLastClip=-1.;
+    uint64 TimelineCurrentTick=0,TimelineCurrentSequence=0;
+    double TimelineCurrentClip=0.;
+    static constexpr uint32 TimelineBudget=18;
+    static constexpr uint64 TimelineStride=10;
+    bool TimelineRequested()const{
+        return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultTimeline"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
+    }
     TWeakObjectPtr<ACameraActor> FocusCamera;
     TWeakObjectPtr<APlayerController> FocusController;
     FTransform OriginalCamera,FocusedCamera;
@@ -79,6 +93,16 @@ class FGP040CatchViewport final {
         if(GFrameCounter<RequestedFrame||Drawn->GetSizeXY()!=FIntPoint(Job->W,Job->H)||
            Drawn->GetRenderTargetTextureSizeXY()!=FIntPoint(Job->W,Job->H)){Q::Cancel(Job);return;}
         if(!CloseViewObserved())return; // do not label an overview as close-up
+        if(bTimelineJob){
+            // A capture request is NOT proof of the rendered accepted sample.
+            // If simulation advanced before the actual draw, reject this
+            // request rather than assigning old clip coordinates to new pixels.
+            if(!bTimelineCurrent||TimelineCurrentSequence!=Sequence||
+               TimelineCurrentTick!=SampleTick||TimelineCurrentClip!=Clip){
+                Q::Cancel(Job);RestoreFocus();return;
+            }
+            TimelineLastDraw=GFrameCounter;
+        }
         if(CloseRequested())UE_LOG(LogTemp,Display,TEXT("GP040_CATCH_CLOSE_VIEW role=%d pawn=%s width=%.1f draw=%llu"),
             int32(P->GetLocalRole()),*GetNameSafe(P),CloseWidth,(unsigned long long)GFrameCounter);
         Q::Submit(Job,*Drawn,GFrameCounter);
@@ -90,10 +114,20 @@ public:
         namespace Q=PWGv3ViewportReadback;
         namespace T=pwg::traversal;
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Capture")))return;
-        const bool Attached=P&&State&&State->ticket.active&&!State->suspended&&Published&&State->ticket.phase==T::Phase::Attached;
+        const bool Active=P&&State&&State->ticket.active&&!State->suspended&&Published;
+        const bool Timeline=Active&&State->definition.asset==11&&TimelineRequested();
+        const bool Attached=Active&&(Timeline||State->ticket.phase==T::Phase::Attached);
+        bTimelineCurrent=Timeline;
+        if(Timeline){
+            TimelineCurrentSequence=State->clip.action;
+            TimelineCurrentTick=State->clip.simTick;
+            TimelineCurrentClip=State->clip.position;
+        }
         if(Job){
             const auto Old=Job->Status();
             if((!Attached&&Old==Q::EPhase::AwaitDraw)||FPlatformTime::Seconds()-Job->RequestedAt>10.)Q::Cancel(Job);
+            if(bTimelineJob&&Old==Q::EPhase::AwaitDraw&&(!Timeline||
+                TimelineCurrentSequence!=Sequence||TimelineCurrentTick!=SampleTick||TimelineCurrentClip!=Clip))Q::Cancel(Job);
             if(Attached&&Old==Q::EPhase::AwaitDraw&&!Focus(*P))Q::Cancel(Job);
             if(!Attached)RestoreFocus();
             Q::Poll(Job);
@@ -104,15 +138,29 @@ public:
                 UE_LOG(LogTemp,Display,TEXT("GP040_CATCH_CAPTURE role=%d pawn=%s sequence=%llu tick=%llu clip=%.6f result=%d draw=%llu file=%s"),
                     Pawn.IsValid()?int32(Pawn->GetLocalRole()):INDEX_NONE,*GetNameSafe(Pawn.Get()),
                     (unsigned long long)Sequence,(unsigned long long)SampleTick,Clip,int32(Ok),(unsigned long long)Job->DrawFrame,*Job->File);
+                if(bTimelineJob){
+                    UE_LOG(LogTemp,Display,TEXT("GP040_VAULT11_TIMELINE sequence=%llu tick=%llu clip=%.6f result=%d requested=%llu actual_draw=%llu map_ms=%.3f archive_ms=%.3f file=%s"),
+                        (unsigned long long)Sequence,(unsigned long long)SampleTick,Clip,int32(Ok),
+                        (unsigned long long)RequestedFrame,(unsigned long long)Job->DrawFrame,Job->MapMs,Job->ArchiveMs,*Job->File);
+                    bTimelineJob=false;
+                }
                 Job.Reset();
             }
             return;
         }
         if(!Attached){RestoreFocus();AttachedSince=0;return;}
         const auto& C=State->clip;
-        if(C.action==CapturedSequence)return;
-        if(!AttachedSince||C.simTick<AttachedSince){AttachedSince=C.simTick;return;}
-        if(C.simTick<AttachedSince+30)return;
+        if(Timeline){
+            if(TimelineSequence!=C.action){
+                TimelineSequence=C.action;TimelineLastTick=0;TimelineLastDraw=0;TimelineLastClip=-1.;TimelineAttempts=0;
+            }
+            if(TimelineAttempts>=TimelineBudget||
+               (TimelineLastTick&&(C.simTick<=TimelineLastTick||C.simTick-TimelineLastTick<TimelineStride)))return;
+        }else{
+            if(C.action==CapturedSequence)return;
+            if(!AttachedSince||C.simTick<AttachedSince){AttachedSince=C.simTick;return;}
+            if(C.simTick<AttachedSince+30)return;
+        }
         if(!Focus(*P))return;
         UGameViewportClient* VC=GEngine?GEngine->GameViewport.Get():nullptr;
         if(!VC||VC->GetWorld()!=P->GetWorld()||!VC->Viewport||FScreenshotRequest::IsScreenshotRequested()){RestoreFocus();return;}
@@ -123,7 +171,10 @@ public:
         const FString File=Dir/FString::Printf(TEXT("Catch-%s-%llu-%llu-%llu.png"),
             *GetNameSafe(P),(unsigned long long)C.scope.pawnEpoch,(unsigned long long)C.action,(unsigned long long)C.simTick);
         if(IFileManager::Get().FileExists(*File)){RestoreFocus();return;}
-        Pawn=P;Viewport=VC;CapturedSequence=Sequence=C.action;SampleTick=C.simTick;Clip=C.position;RequestedFrame=GFrameCounter;
+        Pawn=P;Viewport=VC;Sequence=C.action;SampleTick=C.simTick;Clip=C.position;RequestedFrame=GFrameCounter;
+        bTimelineJob=Timeline;
+        if(Timeline){TimelineLastTick=C.simTick;TimelineLastClip=C.position;++TimelineAttempts;}
+        else CapturedSequence=C.action;
         Job=MakeShared<Q::FJob,ESPMode::ThreadSafe>(Size.X,Size.Y,File,FPlatformTime::Seconds(),Q::EArchive::Png);
         Draw=UGameViewportClient::OnViewportRendered().AddRaw(this,&FGP040CatchViewport::Rendered);
         UE_LOG(LogTemp,Display,TEXT("GP040_CATCH_CAPTURE_REQUEST role=%d pawn=%s sequence=%llu tick=%llu file=%s"),
