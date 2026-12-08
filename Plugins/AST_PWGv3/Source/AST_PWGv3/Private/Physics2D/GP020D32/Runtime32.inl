@@ -131,17 +131,17 @@ using d32::catchmotor::CatchStepDestination32;
 // Scoped vertical Hop target evidence on the actual frozen terrain lease.
 // Original LedgeMovement/Hop Check uses +90 cm, grid 7x7 at 16 cm,
 // inward sphere sweeps +25..+85 cm radius 8. X/Z collapses the Y columns.
-// Near Hop only (original Far Hop branch above 110 cm is not admitted).
+// Far reach preview shares the exact geometric evidence, but remains separate from motor admission.
 bool VerticalHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     const pwg::traversal::TerrainTargetDescriptor& Source,const pwg::traversal::TerrainTargetDescriptor& Target,
-    const pwg::traversal::CapsuleProfile& Capsule,int Side,pwg::traversal::Vec2 Center,int DestinationStyle=-1,bool Down=false){
+    const pwg::traversal::CapsuleProfile& Capsule,int Side,pwg::traversal::Vec2 Center,int DestinationStyle=-1,bool Down=false,bool Far=false){
     namespace T=pwg::traversal;
     if((Side!=-1&&Side!=1)||!Center.finite()||Source.activation!=Target.activation)return false;
     const auto S=Field.localRef(Source),D=Field.localRef(Target);
     const auto A=Field.resolve(Source),B=Field.resolve(Target);
     if(!S||!D||d32::sameRef(*S,*D)||A.status!=T::Availability::Valid||B.status!=T::Availability::Valid)return false;
     const double Rise=(B.anchor.z-A.anchor.z)*(Down?-1.:1.);
-    if(std::abs(B.anchor.x-A.anchor.x)>.01||Rise<34.||Rise>110.||
+    if(std::abs(B.anchor.x-A.anchor.x)>.01||(Far?(Rise<=110.||Rise>146.):(Rise<34.||Rise>110.))||
        A.anchor.nz<.99||B.anchor.nz<.99)return false;
     // Both must be actual convex endpoints on the same facing side, not
     // an arbitrary top run parameter. The current native braced foot probe
@@ -328,6 +328,25 @@ struct FCatchMontageConsumer {
     std::optional<pwg::j1::ActivationId> VisualActivation;
     std::optional<pwg::traversal::Anchor> VisualAnchor;
     uint64 VisualSequence=0;
+    void RefreshNativeReach(const d32::terrain::j3::TerrainActionDependency* Preview,const pwg::j1::BoundLease& B,uint64 Tick){
+        namespace T=pwg::traversal;
+        NativeVisual.ReachSequence=0;NativeVisual.ReachDegree=0.;
+        if(!Preview||!B||!NativeVisual.bValid||NativeVisual.ParkourState!=3||
+           !VisualActivation||*VisualActivation!=B->id||Preview->predecessor!=VisualSequence||
+           Tick<Preview->start||Tick>=Preview->expires||!Preview->targets[0]||Preview->targets[0]->activation!=B->id||
+           !Preview->targets[unsigned(T::Role::Support)]||!VisualAnchor)return;
+        const T::View View{Preview->scope,Tick,Preview->profile,B->id.content.job,true};
+        const auto A=*VisualAnchor;
+        auto Field=T::BoundFieldTraversal::build(View,B,B,Tick,{{A.x-300,A.z-300},{A.x+300,A.z+300}},
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        if(!Field)return;
+        const auto S=Field->resolve(*Preview->targets[unsigned(T::Role::Support)]),D=Field->resolve(*Preview->targets[0]);
+        if(S.status!=T::Availability::Valid||D.status!=T::Availability::Valid||
+           std::abs(S.anchor.x-A.x)>.01||std::abs(S.anchor.z-A.z)>.01||std::abs(D.anchor.x-A.x)>.01||
+           std::abs(D.anchor.z-A.z)<=110.||std::abs(D.anchor.z-A.z)>146.)return;
+        double Degree=0.;if(!T::NativeAstHopDegrees(NativeVisual.ClimbPoint,FVector(D.anchor.x,0,D.anchor.z),Degree))return;
+        NativeVisual.ReachSequence=Preview->sequence;NativeVisual.ReachDegree=Degree;
+    }
     void RefreshNativeVisual(APawn& Pawn,const pwg::traversal::ActionState& State,
         const pwg::traversal::FNativeAstCatchDefinition& Def,
         const d32::terrain::j3::TerrainActionDependency* Offer,const pwg::j1::BoundLease& B,d32::XZ Center){
@@ -466,7 +485,7 @@ struct FPawn32{
         // starts or is refused. No new RPC, timer or physics writer.
         float DeferredJump=0;
     };
-    std::optional<FCatchOffer> CatchOffer,HangUpOffer;
+    std::optional<FCatchOffer> CatchOffer,HangUpOffer,ReachOffer;
     uint64 CatchSequence=0,CatchLastRequest=0;
 };
 struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
@@ -1290,6 +1309,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         namespace F=pwg::field::traversal32;
         using D=d32::terrain::j3::TerrainActionDependency;
         const bool UpEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
+        const bool FarEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"));
         const bool BackEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"));
         if((!UpEnabled&&!BackEnabled)||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))||
            !V.CatchOffer||V.HangUpOffer||Ground.support.id||Params.TimeStep.bIsResimulating)return;
@@ -1382,7 +1402,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         auto* Pawn=V.Pawn.Get();
         if(!Obstacles||!Pawn)return;
         for(const auto& Target:Ordered){
-            if((!Back&&!VerticalHopTarget32(*Field.field,*O.targets[0],Target.descriptor,Capsule,Side,Center,-1,Down))||
+            const bool Far=!Back&&std::abs(Target.anchor.z-Source.anchor.z)>110.;
+            if((Far&&!FarEnabled)||(!Back&&!VerticalHopTarget32(*Field.field,*O.targets[0],Target.descriptor,Capsule,Side,Center,-1,Down,Far))||
                !F::hostFieldSupport(*Field.field,Target.descriptor,*Joint))continue;
             T::FNativeAstAirSelection Selection;T::EAstAirCapture Status;
             if(Back){
@@ -1408,7 +1429,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
             const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,SelectedCapsule,Coverage,Materials);
             if(!Selected.field||!(Back?BackHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,*Def,Center):
-                VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center,Def->Candidate.ClimbStyle,Down)))continue;
+                VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center,Def->Candidate.ClimbStyle,Down,Far)))continue;
             const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
             const auto SelectedObstacles=TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);});
@@ -1429,8 +1450,19 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Offer.targets[unsigned(T::Role::Front)]=Target.descriptor;Offer.targets[unsigned(T::Role::Support)]=O.targets[0];
             Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
             T::FNativeAstAirSelection Checked;
-            if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(Offer,*Def,Checked)||
-               !J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            if(Joint->bundle()!=B||Clock->tick()!=Tick||!CatchStartSelection32(Offer,*Def,Checked))return;
+            if(Far){
+                // Save Long Parkour Result: capture the real chooser result
+                // without scheduling a successor or replacing the held grip.
+                Offer.start=Tick;Offer.expires=std::min(Tick+180,O.expires);
+                if(!J3Peer->SendReachPreview(Offer,B->bound,Tick))return;
+                V.CatchSequence=Offer.sequence;V.ReachOffer=FPawn32::FCatchOffer{Offer,Selection};
+                UE_LOG(LogGP020C,Display,TEXT("GP040_FAR_HOP_PREVIEW player=%d sequence=%llu previous=%llu tick=%llu expires=%llu type=%u"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.expires,unsigned(Offer.asset));
+                return;
+            }
+            if(!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
+            V.ReachOffer.reset();
             V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
             UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u rise=%.3f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,
@@ -2487,6 +2519,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
             V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter,
                 V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p);
+            V.CatchVisual->RefreshNativeReach(V.ReachOffer?&V.ReachOffer->Dependency:nullptr,
+                B?B->bound:pwg::j1::BoundLease{},Clock->tick());
         }
     }
     bool PumpJ3(const APWGv3SandboxGameState& GS,bool bResetProof=false){
@@ -5715,6 +5749,7 @@ struct FPWGv3J3Client {
         TArray<pwg::traversal::FNativeAstCatchDefinition> Entries;
         bool Attempted=false;
         TSharedPtr<FCatchMontageConsumer> CatchVisual;
+        std::optional<d32::terrain::j3::TerrainActionDependency> ReachPreview;
         int32 LastVisualGate=INDEX_NONE,LastVisualLogFrame=INDEX_NONE;
         int32 LastVisualBytes=INDEX_NONE;
     };
@@ -5800,6 +5835,8 @@ struct FPWGv3J3Client {
             if(!Entry.CatchVisual)Entry.CatchVisual=MakeShared<FCatchMontageConsumer>();
             Entry.CatchVisual->Present(*Pawn,Action,Entry.Entries,Presenter,
                 VisualOffer?&*VisualOffer:nullptr,Closure?Closure->bound():pwg::j1::BoundLease{},VisualCenter);
+            Entry.CatchVisual->RefreshNativeReach(Entry.ReachPreview?&*Entry.ReachPreview:nullptr,
+                Closure?Closure->bound():pwg::j1::BoundLease{},Replica?Replica->ConfirmedFrame():0);
         }
     }
     std::optional<PWGv3J3UE::FPreparedClientContract> PreparedContract;
@@ -6031,7 +6068,8 @@ struct FPWGv3J3Client {
         auto Closure=Replica->TraversalClosure();
         if(!Closure)return false;
         const auto Bytes=std::span<const uint8_t>(Offer.Payload.GetData(),size_t(Offer.Payload.Num()));
-        const auto D=W::decode(Bytes);
+        const auto Preview=W::decodeReachPreview(Bytes);
+        const auto D=Preview?Preview:W::decode(Bytes);
         if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
            D->expires<=Replica->ConfirmedFrame())return false;
         const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
@@ -6044,6 +6082,13 @@ struct FPWGv3J3Client {
         });
         pwg::traversal::FNativeAstAirSelection Checked;
         if(!Def||!CatchStartSelection32(*D,*Def,Checked))return false;
+        if(Preview){
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||
+               !TraversalDependencies->current->validateReachPreview(*D,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips})||
+               (Member->ReachPreview&&Member->ReachPreview->sequence>=D->sequence))return false;
+            Member->ReachPreview=*D;
+            return true; // never admitted or ACKed as an action
+        }
         if(Def->Vault11||Def->VaultRun){
             namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
             const auto* Seed=Replica->Gameplay(*R);
