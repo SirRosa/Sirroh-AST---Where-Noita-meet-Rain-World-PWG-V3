@@ -4,8 +4,33 @@
 #include "Traversal/NativeActionAdapter.h"
 #include "MoverSimulationTypes.h"
 #include "Math/RotationMatrix.h"
+#include "Animation/AnimMontage.h"
 
 namespace d32::catchmotor {
+// Validate the immutable selected range before acknowledging its dependency.
+// The actual geometry witness remains a separate start-frame requirement.
+// Only Hop tightens the existing selection boundary; other actions retain
+// their previous admission rules.
+inline bool ResolveCatchStart32(uint64 Section,double Position,double Rate,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::FNativeAstAirSelection& Selection){
+    namespace T=pwg::traversal;
+    if(!Section||Section>INT32_MAX||!std::isfinite(Position)||Position<0||Rate!=1.||
+       Position>Def.Definition.length)return false;
+    auto* Asset=Def.Candidate.Montage.Get();
+    if(!Asset||Position>Asset->GetPlayLength())return false;
+    if(T::NativeAstHopAsset(Def.Definition.asset)&&
+       (!std::isfinite(Def.Warp.WindowStart)||!std::isfinite(Def.Warp.WindowEnd)||
+        Def.Warp.WindowStart<0||Def.Warp.WindowEnd<=Def.Warp.WindowStart||
+        Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=1.||
+        Position>=Def.Warp.WindowEnd))return false;
+    const auto Actual=Asset->GetSectionIndexFromPosition(float(Position));
+    if(Actual==INDEX_NONE||uint64(Actual)+1!=Section)return false;
+    Selection={};Selection.Montage=Asset;Selection.StartTime=Position;
+    Selection.Section=Section;Selection.Rate=Rate;
+    Selection.ParkourType=Def.Candidate.ParkourType;Selection.ClimbStyle=Def.Candidate.ClimbStyle;
+    Selection.InState=Def.Candidate.InState;Selection.OutState=Def.Candidate.OutState;
+    return true;
+}
 // Shared forward/replay evaluator for an already admitted Catch state.
 // All geometry/pose/definition and the scratch blackboard belong to the
 // caller's exact restored or authoritative frame; no live animation reads.
@@ -95,7 +120,8 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
     UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Hang,ClearSegment&& Clear){
     namespace T=pwg::traversal;
     if(Start.status!=T::ActionStatus::Ready||!T::NativeAstHopAsset(Def.Definition.asset)||!Asset||
-       Start.next.clip.position>=Start.next.clip.length||Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
+       Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowEnd||
+       Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
     auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
     const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();

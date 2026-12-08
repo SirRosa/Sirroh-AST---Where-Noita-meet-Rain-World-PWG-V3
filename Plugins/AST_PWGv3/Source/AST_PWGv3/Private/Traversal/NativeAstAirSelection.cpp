@@ -1196,6 +1196,23 @@ bool FGP040HopMotorTest::RunTest(const FString&){
             if(!BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)||
                !BuildNativeAstHopDefinition(C,Profile,Side,30,86,80,Def))return false;
             const double Window=Profile.WindowEnd-Profile.WindowStart;
+            // Real asset section and immutable warp boundary at the same
+            // pre-ACK selection helper used by authority and AP.
+            FNativeAstAirSelection Checked;
+            const double NearEnd=Profile.WindowEnd-Window*.05;
+            const auto SectionAt=[&](double Position){return uint64(Asset->GetSectionIndexFromPosition(float(Position)))+1;};
+            using d32::catchmotor::ResolveCatchStart32;
+            TestTrue(TEXT("finite near-end clip selection still syntactically valid"),
+                ResolveCatchStart32(SectionAt(NearEnd),NearEnd,1.,Def,Checked)&&Checked.StartTime==NearEnd);
+            TestFalse(TEXT("at warp end rejected before ACK"),ResolveCatchStart32(SectionAt(Profile.WindowEnd),Profile.WindowEnd,1.,Def,Checked));
+            const double Beyond=(Profile.WindowEnd+Profile.Length)*.5;
+            TestFalse(TEXT("after warp end rejected before ACK"),ResolveCatchStart32(SectionAt(Beyond),Beyond,1.,Def,Checked));
+            TestFalse(TEXT("completed montage rejected"),ResolveCatchStart32(SectionAt(Profile.Length),Profile.Length,1.,Def,Checked));
+            TestFalse(TEXT("wrong section rejected"),ResolveCatchStart32(SectionAt(NearEnd)+1,NearEnd,1.,Def,Checked));
+            TestFalse(TEXT("wrong rate rejected"),ResolveCatchStart32(SectionAt(NearEnd),NearEnd,2.,Def,Checked));
+            TestFalse(TEXT("negative start rejected"),ResolveCatchStart32(1,-.01,1.,Def,Checked));
+            TestFalse(TEXT("nonfinite start rejected"),ResolveCatchStart32(1,std::numeric_limits<double>::quiet_NaN(),1.,Def,Checked));
+            AddInfo(FString::Printf(TEXT("HOP_START_BOUNDS type=%u side=%d window_end=%.6f checks=8"),unsigned(C.ParkourType),Side,Profile.WindowEnd));
             const TArray<double> Starts=Late?TArray<double>{Profile.WindowStart+Window*.25,Profile.WindowStart+Window*.5,
                 Profile.WindowStart+Window*.75,Profile.WindowStart+Window*.95}:TArray<double>{0.,Profile.WindowStart*.5,Profile.WindowStart};
             for(double StartTime:Starts){
@@ -1227,9 +1244,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
                 Plan Next=Previous;Next.sequence=19;Next.predecessor=17;Next.startTick=101;Next.expiresTick=401;
                 Next.profile=Def.Definition.profile;Next.targets[0]=Provider.TargetRef;Next.targets[3]=Provider.SourceRef;
                 Next.required=Def.Required;Next.grips=Def.Grips;
-                FNativeAstAirSelection Selection;Selection.Montage=Asset;Selection.StartTime=StartTime;
-                Selection.Section=uint64(Asset->GetSectionIndexFromPosition(float(StartTime)))+1;
-                Selection.ParkourType=C.ParkourType;Selection.InState=C.InState;Selection.OutState=C.OutState;
+                FNativeAstAirSelection Selection;
+                if(!ResolveCatchStart32(SectionAt(StartTime),StartTime,1.,Def,Selection))return false;
                 ClipSample Clip;
                 const View FirstView{ScopeId,101,Next.profile,77,true};
                 if(!d32::permitsBracedHopSuccessor(Held,Next,Def.Definition,101)||

@@ -256,16 +256,8 @@ bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
 // No live animation state or PoseSearch is sampled during correction.
 bool CatchStartSelection32(const d32::terrain::j3::TerrainActionDependency& Offer,
     const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::FNativeAstAirSelection& Selection){
-    if(!Offer.initial||!Offer.initial->valid()||Offer.initial->position>Def.Definition.length)return false;
-    auto* Asset=Def.Candidate.Montage.Get();
-    if(!Asset||Offer.initial->position>Asset->GetPlayLength())return false;
-    const auto Section=Asset->GetSectionIndexFromPosition(float(Offer.initial->position));
-    if(Section==INDEX_NONE||uint64(Section)+1!=Offer.initial->section)return false;
-    Selection={};Selection.Montage=Asset;Selection.StartTime=Offer.initial->position;
-    Selection.Section=Offer.initial->section;Selection.Rate=Offer.initial->rate;
-    Selection.ParkourType=Def.Candidate.ParkourType;Selection.ClimbStyle=Def.Candidate.ClimbStyle;
-    Selection.InState=Def.Candidate.InState;Selection.OutState=Def.Candidate.OutState;
-    return true;
+    return Offer.initial&&Offer.initial->valid()&&d32::catchmotor::ResolveCatchStart32(
+        Offer.initial->section,Offer.initial->position,Offer.initial->rate,Def,Selection);
 }
 // Presentation-only owner, tied to the exact admitted pawn, not an
 // additional simulation state/clock. Paused native montage instance only.

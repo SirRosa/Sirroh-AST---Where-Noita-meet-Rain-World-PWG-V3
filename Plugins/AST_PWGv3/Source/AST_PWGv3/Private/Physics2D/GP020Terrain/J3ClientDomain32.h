@@ -228,7 +228,8 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
        received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
        received.start<id.activationTick||bool(received.predecessor)!=tr::nativeBracedHopAsset(received.asset)||
-       (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length)))return {};
+       (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length))||
+       (tr::nativeBracedHopAsset(received.asset)&&(!received.initial||received.initial->position>=trusted.length)))return {};
     wire::ActionDependency out;
     out.definition=trusted;auto& p=out.plan;
     p.scope=received.scope;p.sequence=received.sequence;p.startTick=received.start;p.expiresTick=received.expires;
