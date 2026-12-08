@@ -1,0 +1,4 @@
+# GP-040-A13 CP154 — resume checkpoint
+2026-12-08 12:35:31 Warsaw. CP153 evidence commit acff2faffcd9d107030a9bbcf917c65c1cd759b7.
+CP152 profile 128/10 R01: runner 35028, host 35052 (init PASS), client 30636 launched. Active, NOT adjudicated. Source CP151, no subsequent local source modification. Read cp152-vault11-mp-128-stdout.log and runtime-result.json under CP152-VAULT11-MP-128-R01 when present; don't interrupt. No K8C transfer.
+Read-only inspection Runtime32.inl lines 6124–6146: existing GP040_MOTOR_FIELD_PERF is emitted only after Vault11 branch's early return. Therefore it does not split Vault11's dominant preparation cost. Next: instrument seedField, Step11, Ground/TerrainLocalAnchor, and binding count/cumulative duration inside exact local preparation, plus concrete Advance rejection stage. Preserve all authority/closure/roster/shape/rollback tests. No speculative cache or gate weakening before measurement. Only build after active R01 finishes.
