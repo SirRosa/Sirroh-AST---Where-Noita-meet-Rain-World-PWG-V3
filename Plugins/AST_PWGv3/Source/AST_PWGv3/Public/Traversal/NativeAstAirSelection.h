@@ -112,7 +112,8 @@ inline constexpr bool NativeAstHangUpAsset(uint64 Asset){return Asset==25||Asset
 inline constexpr bool NativeAstHopAsset(uint64 Asset){return nativeBracedHopAsset(Asset);}
 inline constexpr bool NativeAstLowerDropAsset(uint64 Asset){return nativeLowerDropAsset(Asset);}
 inline constexpr bool NativeAstVault11Asset(uint64 Asset){return Asset==11;}
-inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVault11Asset(Asset);}
+inline constexpr bool NativeAstVaultAsset(uint64 Asset){return Asset==11||Asset==6;}
+inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVaultAsset(Asset);}
 inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstDeferredGroundAsset(Asset)||NativeAstLowerDropAsset(Asset);}
 // Ground-to-hanging only, distinct from an attached release. Not in live catalogue yet.
 AST_PWGV3_API bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate&,

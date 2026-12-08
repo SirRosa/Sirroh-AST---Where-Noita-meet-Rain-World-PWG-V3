@@ -317,4 +317,27 @@ std::optional<PreparedStep11> Step11(const Definition11& def,const J::TerrainAct
         {{center,0},{center+delta,0}},next->geometry(),1).evidence.status!=T::Availability::Valid)return {};
     return PreparedStep11{step,exact->floor,exact->floorPoint};
 }
+// CP171: dispatch only locally captured, explicitly supported asset identities.
+template<class... Args>
+auto StepVault(const Definition11& def,Args&&... args)->std::optional<PreparedStep11>{
+    if(def.trusted.action.asset==6)return Step11<6>(def,std::forward<Args>(args)...);
+    if(def.trusted.action.asset==11)return Step11(def,std::forward<Args>(args)...);
+    return {};
+}
+template<class... Args>
+auto ProveVault(const Definition11& def,Args&&... args)->std::optional<Proof11>{
+    if(def.trusted.action.asset==6)return Prove11<6>(def,std::forward<Args>(args)...);
+    if(def.trusted.action.asset==11)return Prove11(def,std::forward<Args>(args)...);
+    return {};
+}
+template<class... Args>
+auto OfferVault(const Definition11& def,Args&&... args)->std::optional<J::TerrainActionDependency>{
+    if(def.trusted.action.asset==6)return Offer11<6>(def,std::forward<Args>(args)...);
+    if(def.trusted.action.asset==11)return Offer11(def,std::forward<Args>(args)...);
+    return {};
+}
+inline bool SelectionVault(const Definition11& def,const T::FNativeAstAirSelection& selected){
+    return def.trusted.action.asset==6?Selection11<6>(def,selected):
+           def.trusted.action.asset==11&&Selection11(def,selected);
+}
 } // namespace d32::vaultowner
