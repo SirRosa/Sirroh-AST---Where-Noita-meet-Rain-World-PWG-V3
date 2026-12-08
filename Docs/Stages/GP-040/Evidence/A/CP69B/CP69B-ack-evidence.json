@@ -1,0 +1,100 @@
+{
+  "status": "CP69B_HANG_ACK_DENY_MP_PASS_SCOPED",
+  "reason": null,
+  "commit": "b5a6a90d16ea0759bdb6feb8cc5e5ed03534e5c2",
+  "build": {
+    "exit": 0,
+    "commit": "b5a6a90d16ea0759bdb6feb8cc5e5ed03534e5c2",
+    "dllSHA256": "d4156772a945d4352fdfa7696822b4a79c4a3a0ed8f461393d3b3d7b9c8272af",
+    "gameSHA256": "4465e80f27ebc61bcc4ebf762d7138665834fbf2df10da499d4fd8554d646000",
+    "scaledSide": 128
+  },
+  "resultSHA256": "4a19d933da4706f89f5ac1d462e9d4862636aa3e9196427da3788a75e66cee41",
+  "roleLogs": {
+    "host": {
+      "sha256": "382c507da239e81d794e8b78786d67a92a26e60f673c5d641da9c93516897e2a",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motor": [],
+      "contact": [
+        "[2026.12.07-23.58.49:099][524]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=837 status=0 mask=1 x=180.00006 z=115.99318 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.58.49:102][524]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=authority player=257 tick=838 status=0 mask=1 x=180.00006 z=116.33379 wanted=(44.294,104.085) actual=(0.000,104.085)"
+      ],
+      "refusal": [
+        "[2026.12.07-23.58.53:175][674]LogGP020C: Display: GP040_CATCH_ABORT player=257 sequence=1 tick=1082 reason=release_original_drop"
+      ],
+      "successorAP": [],
+      "captures": []
+    },
+    "client": {
+      "sha256": "559acc57b7868783bc7b65eaf6120b60a0f40792bdd6ab5fb480eaa52beaad2e",
+      "exit": 0,
+      "faults": [],
+      "np131LiteralMatches": 0,
+      "motor": [],
+      "contact": [
+        "[2026.12.07-23.58.49:022][793]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=837 status=0 mask=1 x=180.00006 z=115.99318 wanted=(44.295,104.085) actual=(0.000,104.085)",
+        "[2026.12.07-23.58.49:025][793]LogGP020C: Display: GP040_GROUND_CONTACT_STEP role=autonomous player=257 tick=838 status=0 mask=1 x=180.00006 z=116.33379 wanted=(44.294,104.085) actual=(0.000,104.085)"
+      ],
+      "refusal": [],
+      "successorAP": [
+        "[2026.12.07-23.58.51:819][885]LogGP020C: Display: GP040_AST_AP_START player=257 frame=1004 sequence=2 authority_seed=0 resim=0 clip=0.000000 section=1"
+      ],
+      "captures": []
+    }
+  },
+  "actual": {
+    "groundMeasure": [
+      "GP040_GROUND_MEASURE player=257 tick=806 status=0 height=210.007 depth=120.000 front=(210.000,240.000) back=(330.000,240.000) edges=75"
+    ],
+    "groundSelection": [
+      "GP040_GROUND_SELECT player=257 status=0 type=1 style=0 in=4 out=3 state=0 vault=0.000 speed=0.000 pose_start=0.233333 ms=1.534"
+    ],
+    "groundIngress": [
+      "GP040_GROUND_INGRESS player=257 sequence=1 tick=806 start=836 type=1 pose_start=0.233333"
+    ],
+    "motorStart": "GP040_CATCH_MOTOR player=257 sequence=1 tick=840 phase=0 clip=0.300000 warp_end=0.536218 x=179.722 z=118.567 vx=-107.178 vz=206.533 actual_vx=-26.375 actual_vz=90.395 error=49.054",
+    "motorAttached": "GP040_CATCH_MOTOR player=257 sequence=1 tick=856 phase=1 clip=0.566667 warp_end=0.536218 x=158.659 z=159.532 vx=0.000 vz=0.000 actual_vx=-19.346 actual_vz=33.662 error=3.013",
+    "apStart": [
+      "GP040_AST_AP_START player=257 frame=836 sequence=1 authority_seed=0 resim=0 clip=0.233333 section=1"
+    ],
+    "dependencyAP": [
+      "GP040_AST_DEPENDENCY_AP player=257 sequence=1 start=836 confirmed=789 asset=1 admission=0"
+    ],
+    "hangBpc": [
+      "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---",
+      "GP040_AST_BPC_HANG pawn=BP_SirrohCharacter_C_2 role=2 stack=\t/AST_ParkourSystem/Blueprints/ActorComponent/BPC_ParkourSystem.BPC_ParkourSystem_C.Check Parkour <---"
+    ],
+    "hangRequest": [
+      "GP040_HANG_REQUEST player=257 tick=974 previous=1 x=157.620 z=162.019"
+    ],
+    "hangSelection": [
+      "GP040_HANG_SELECT player=257 tick=974 status=0 type=25 height=163.981 depth=120.000 landing=(270.730,326.020) pose=0.000000"
+    ],
+    "hangOffer": [
+      "GP040_HANG_INGRESS player=257 sequence=2 previous=1 tick=974 start=1004 type=25"
+    ],
+    "landed": [
+      {
+        "player_id": 257,
+        "x": 157.62010192871094,
+        "y": 0,
+        "z": 115.99491882324219,
+        "vx": 0,
+        "vz": 0
+      },
+      {
+        "player_id": 257,
+        "x": 157.62010192871094,
+        "y": 0,
+        "z": 115.99351501464844,
+        "vx": 0,
+        "vz": 0
+      }
+    ]
+  },
+  "slotReleased": true,
+  "protectedSavesUnchanged": true,
+  "inputsUnchanged": true
+}
