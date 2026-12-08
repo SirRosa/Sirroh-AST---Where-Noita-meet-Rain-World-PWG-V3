@@ -2,6 +2,7 @@
 #include "NativeAstVaultWarp.h"
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
+#include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
 #endif
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -1598,16 +1599,10 @@ bool FGP040VaultRunPhysicalAudit::RunTest(const FString&){
             if(!(Type==14?vault11::buildDefinition<14>(*C,P,Side,30,86,80,Def):vault11::buildDefinition<15>(*C,P,Side,30,86,80,Def)))return false;
             vault11::Targets Targets;
             if(!vault11::targets(P,{0,0,90},{-Side*50.,0,90},0.,Side,Targets))return false;
-            const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
             const Vec2 Landing{Targets.feet[2].GetLocation().X,86.02};
-            const double TailBegin=P.windows[2].end,TailStep=(P.length-TailBegin)/std::ceil((P.length-TailBegin)*60.);
-            auto TailX=[&](double Pos,double& X){
-                FTransform T(Facing,Targets.feet[2].GetLocation()-Facing.RotateVector(P.visual.GetLocation()));
-                if(Pos<TailBegin||!vault11::step(P,Targets,float(TailBegin),float(Pos),T))return false;
-                X=T.GetLocation().X;return true;
-            };
-            double EndX=0.,PrevX=0.;if(!TailX(P.length,EndX)||!TailX(P.length-TailStep,PrevX))return false;
-            const double ExitV=(EndX-PrevX)*60.;
+            const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*50.,90},Landing,Side};
+            const auto Grid=d32::vaultmotor::CaptureRunTail(P,Binding,0.);if(!Grid)return false;
+            const double TailBegin=Grid->begin,EndX=Grid->endX,ExitV=Grid->exitV;
             Fixture F;F.Cap={Def.profile,30,86,.01};F.Center={Initial.p.x,Initial.p.z};
             F.Refs={Ref{Source::Terrain,1,1,1,77},Ref{Source::Terrain,1,1,2,77},Ref{Source::Terrain,2,1,1,77}};
             F.Anchors={Anchor{0,90,0,1,0,0},Anchor{-Side*50.,90,0,1,0,0},Anchor{Landing.x,0,0,1,0,0}};
@@ -1647,42 +1642,8 @@ bool FGP040VaultRunPhysicalAudit::RunTest(const FString&){
                 const auto Old=Physics.traversalAction(Pawn);if(!Old)return ActionStep{};
                 const auto Pose=Physics.pose(Pawn);F.Center={Pose.p.x,Pose.p.z};
                 const auto Ground=Physics.ground(Pawn);const View V{S,100+Frame,Def.profile,77,true};
-                auto Next=Old->clip;Next.simTick=V.tick;const double Pos=Next.position;
-                auto Ph=Old->ticket.phase;Vec2 Delta{};bool Finish=false;
-                const bool Across=Side*(F.Center.x+Side*50.)<=-35.;
-                const bool Grounded=Ground.support==Floor&&Ground.nz>=.9f&&std::abs(F.Center.z-86.02)<3.;
-                if(Pos<P.windows[2].begin){
-                    const bool Approach=Side*F.Center.x>110.&&F.Center.z<90.&&Pos<P.windows[0].begin-.18;
-                    if(Approach){Delta={-Side*double(Speed)/60.,0.};Next.position=std::min(double(P.windows[2].begin),Pos+1./60.);}
-                    else{
-                        const bool Lifted=F.Center.z>=179.;const double GoalX=Lifted?-Side*92.:Side*40.;
-                        const Vec2 Error=Vec2{GoalX,184.}-F.Center;const double Dist=std::hypot(Error.x,Error.z);
-                        if(Dist>0.)Delta=Error*(std::min(Dist,std::min({420.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
-                        Next.position=std::min(double(P.windows[2].begin),Pos+(Across?1.:.5)/60.);
-                        if(Next.position>=P.windows[2].begin&&!Across)Next.position=Pos;
-                    }
-                }else if(Pos<TailBegin){
-                    const Vec2 Error=Landing-F.Center;const double Height=std::max(0.,-Error.z);
-                    const double Down=std::min({240.,6.*Height,std::sqrt(2.*700.*Height)});
-                    Delta={std::clamp(Error.x*8./60.,-4.,4.),Error.z<0.?-Down/60.:std::min(Error.z,2.)};
-                    Next.position=std::min(TailBegin,Pos+.2/60.);
-                    if(Next.position>=TailBegin&&(!Grounded||std::abs(Error.x)>=5.))Next.position=Pos;
-                }else if(Pos<P.length){
-                    if(!Grounded)return ActionStep{};
-                    Next.position=std::min(P.length,Pos+TailStep);
-                    if(P.length-Next.position<1.e-8)Next.position=P.length;
-                    double A=0.,B=0.;if(!TailX(Pos,A)||!TailX(Next.position,B))return ActionStep{};
-                    const double Vx=std::clamp((B-A)*60.+std::clamp(8.*(A-F.Center.x),-100.,100.),-600.,600.);
-                    Delta={Vx/60.,0.};
-                }else{
-                    Finish=Grounded&&std::abs(F.Center.x-EndX)<5.&&std::abs(Pose.v.x-ExitV)<20.;
-                    if(!Finish)return ActionStep{};Next.phase=ClipPhase::Finished;
-                }
-                if(Ph==Phase::Approach&&Next.position>=P.windows[0].end)Ph=Phase::Attached;
-                else if(Ph==Phase::Attached&&Next.position>=P.windows[1].end)Ph=Phase::Transfer;
-                else if(Ph==Phase::Transfer&&Next.position>=TailBegin)Ph=Phase::Recovery;
-                if(!Finish&&!Clear(V,F.Center,F.Center+Delta))return ActionStep{};
-                return advanceAction(*Old,V,Ph,Finish,Next,F,[&](const ClipSample&,const ClipSample&,const Decision&,Vec2& Velocity){Velocity=Delta*60.;return true;});
+                auto Inventory=[&](Vec2 A,Vec2 B,const View& W){return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&W.scope==S&&W.profile==Def.profile;};
+                return d32::vaultmotor::ContinueRunAudit(*Old,P,Binding,*Grid,Speed,Pose,Ground,Floor,V,F,F,F.Cap,Inventory);
             };
             struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
             auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Pawn),*Physics.traversalAction(Pawn)});};
