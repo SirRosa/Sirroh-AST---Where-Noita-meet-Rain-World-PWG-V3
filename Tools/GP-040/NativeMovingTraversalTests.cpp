@@ -101,14 +101,14 @@ int main(){
     // Owner records are supplied from the actual creation arguments, not
     // inferred from a replicated pose or an anonymous collider.
     const std::vector<N::NativeObjectOwnerRecord> ownerRecords{
-        {platform,D::topology::Shape::Box,{100,15},1,1},
-        {ball,D::topology::Shape::Circle,{20,20},1,0},
-        {wall,D::topology::Shape::StaticBox,{20,60},1,0}};
+        {platform,D::topology::Shape::Box,D::cm(D::meters({100,15})),1,1},
+        {ball,D::topology::Shape::Circle,D::cm(D::meters({20,20})),1,0},
+        {wall,D::topology::Shape::StaticBox,D::cm(D::meters({20,60})),1,0}};
     auto ownerBindings=N::nativeObjectInventory(seed,ownerRecords);
     CHECK(ownerBindings&&ownerBindings->size()==1);
     auto target=ownerBindings->front();
     CHECK(target.body==platform&&target.ref.source==Source::Body&&target.ref.owner==platform.id&&target.ref.generation==platform.epoch);
-    CHECK(target.a.x==-100&&target.b.x==100&&target.a.z==15&&target.b.z==15);
+    CHECK(target.a.x==-ownerRecords[0].half.x&&target.b.x==ownerRecords[0].half.x&&target.a.z==ownerRecords[0].half.z&&target.b.z==ownerRecords[0].half.z);
     auto incomplete=ownerRecords;incomplete.pop_back();CHECK(!N::nativeObjectInventory(seed,incomplete));
     auto wrongOwner=ownerRecords;wrongOwner[0].half.x+=1;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
     wrongOwner=ownerRecords;wrongOwner[1].ledgeCapabilities=1;CHECK(!N::nativeObjectInventory(seed,wrongOwner));
