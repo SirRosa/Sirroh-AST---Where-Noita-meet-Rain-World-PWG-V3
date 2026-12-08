@@ -1006,6 +1006,60 @@ bool FGP040GroundChooserTest::RunTest(const FString&){
     TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
     return true;
 }
+// CP116: selection-only audit of original Ground Vault rows and all authored windows.
+// This test is intentionally not a new motor, does not play an animation or alter the BPC.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultAssetAudit,"PWGv3.GP040.VaultAssetAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultAssetAudit::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    const auto Context=Table->GetContextData();const UScriptStruct* In=nullptr;
+    for(const auto& Entry:Context)if(const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();P&&P->Struct&&P->Struct->GetPathName()==GroundInputStruct)In=P->Struct;
+    if(!In)return false;
+    uint8 Vault=255;
+    if(!TestTrue(TEXT("actual authored Vault enum"),NamedEnumByte(In,TEXT("LedgeType"),TEXT("NewEnumerator1"),Vault)))return false;
+    TMap<uint8,FNativeAstAirCandidate> Seen;
+    int32 Captured=0,Empty=0,Denied=0;
+    for(double Height:{40.,60.,90.,120.,140.,160.})for(double Depth:{20.,50.,60.})
+        for(double Landing:{40.,100.,140.,200.})for(double Speed:{0.,150.,300.})for(uint8 Style:{uint8(0),uint8(1)}){
+        FNativeAstGroundChooserInput G;G.LedgeType=Vault;G.WallHeight=Height;G.WallDepth=Depth;
+        G.VaultHeight=Landing;G.CharacterMovementSpeed=Speed;G.NextClimbStyle=Style;
+        TArray<FNativeAstAirCandidate> Candidates;
+        const auto Status=ReadAstCandidatesInWorld(World,Table,Library,Style,&G,Candidates);
+        if(Status==EAstAirCapture::NoChoice){++Empty;continue;}
+        if(Status!=EAstAirCapture::Captured){++Denied;continue;}
+        ++Captured;
+        for(const auto& C:Candidates){
+            if(const auto* Previous=Seen.Find(C.ParkourType))
+                TestTrue(TEXT("same immutable original catalogue asset"),Previous->Montage==C.Montage);
+            else Seen.Add(C.ParkourType,C);
+            AddInfo(FString::Printf(TEXT("VAULT_ROW h=%.0f d=%.0f land=%.0f speed=%.0f style=%u type=%u in=%u out=%u"),Height,Depth,Landing,Speed,unsigned(Style),unsigned(C.ParkourType),unsigned(C.InState),unsigned(C.OutState)));
+        }
+    }
+    TArray<uint8> Types;Seen.GetKeys(Types);Types.Sort();
+    for(uint8 Type:Types){
+        const auto* C=Seen.Find(Type);auto* M=C?C->Montage.Get():nullptr;
+        if(!TestNotNull(TEXT("actual original montage"),M))continue;
+        AddInfo(FString::Printf(TEXT("VAULT_ASSET type=%u path=%s len=%.6f rate=%.6f sections=%d tracks=%d"),unsigned(Type),*M->GetPathName(),M->GetPlayLength(),M->RateScale,M->CompositeSections.Num(),M->SlotAnimTracks.Num()));
+        TArray<FMotionWarpingWindowData> Windows;UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+        for(const auto& W:Windows){
+            const auto* Modifier=W.AnimNotify?W.AnimNotify->RootMotionModifier.Get():nullptr;
+            const auto* Skew=Cast<URootMotionModifier_SkewWarp>(Modifier);
+            AddInfo(FString::Printf(TEXT("VAULT_WINDOW type=%u from=%.6f to=%.6f class=%s target=%s bone=%s feet=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),unsigned(Type),W.StartTime,W.EndTime,*GetNameSafe(Modifier?Modifier->GetClass():nullptr),
+                Skew?*Skew->WarpTargetName.ToString():TEXT("-"),Skew?*Skew->WarpPointAnimBoneName.ToString():TEXT("-"),
+                Skew?int32(Skew->bWarpToFeetLocation):0,Skew?int32(Skew->bWarpTranslation):0,Skew?int32(Skew->bWarpRotation):0,Skew?int32(Skew->bIgnoreZAxis):0,Skew?int32(Skew->bSubtractRemainingRootMotion):0));
+        }
+    }
+    AddInfo(FString::Printf(TEXT("VAULT_AUDIT captured=%d empty=%d denied=%d assets=%d"),Captured,Empty,Denied,Seen.Num()));
+    TestTrue(TEXT("actual rows present"),Captured>0&&Seen.Num()>0);
+    TestEqual(TEXT("valid input ABI no schema failure"),Denied,0);
+    return true;
+}
 // Real authored Hop chooser and actual catalogue. Isolated transient
 // world only; this does not assert target geometry, physical admission,
 // animation playback or gameplay success.
