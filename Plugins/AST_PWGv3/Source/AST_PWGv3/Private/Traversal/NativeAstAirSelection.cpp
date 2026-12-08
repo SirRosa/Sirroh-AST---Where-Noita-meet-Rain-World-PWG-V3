@@ -1481,9 +1481,15 @@ bool FGP040VaultRunTailAudit::RunTest(const FString&){
             const double Begin=P.windows[2].end;
             std::vector<float> Speeds;
             double RawPeak=0.;
+            // Quantize the remaining clip duration to whole native frames.
+            // A short final root interval followed by a full native step
+            // caused a traction-limited velocity discontinuity. Spread
+            // the subframe remainder over all samples, never skip root motion.
+            const unsigned TailFrames=unsigned(std::ceil((P.length-Begin)*60.));
+            if(!TailFrames||TailFrames>120)return false;
             float From=float(Begin);
-            for(unsigned I=1;From<float(P.length)&&I<=120;++I){
-                const float To=FMath::Min(float(P.length),float(Begin+double(I)/60.));
+            for(unsigned I=1;From<float(P.length)&&I<=TailFrames;++I){
+                const float To=I==TailFrames?float(P.length):float(Begin+(P.length-Begin)*double(I)/double(TailFrames));
                 const auto Old=Tail.GetLocation();
                 if(To<=From||!vault11::step(P,Targets,From,To,Tail))return false;
                 const double Speed=(Tail.GetLocation().X-Old.X)*60.;
@@ -1492,6 +1498,7 @@ bool FGP040VaultRunTailAudit::RunTest(const FString&){
             }
             if(!TestTrue(TEXT("entire authored grounded tail inside existing 600 cm/s limit"),From==float(P.length)&&!Speeds.empty()&&Speeds.size()<121))continue;
             const double Travel=Tail.GetLocation().X-StartTail.X;
+            AddInfo(FString::Printf(TEXT("VAULTRUN_TAIL_GRID type=%u side=%d ticks=%u duration=%.9f first=%.6f last=%.6f"),unsigned(Type),Side,TailFrames,P.length-Begin,Speeds.front(),Speeds.back()));
             const d32::Key Floor{9,1},Pawn{9,2};d32::World Physics(9);
             if(!Physics.box(Floor,{0,-50},{2000,50},0)||!Physics.capsule(Pawn,{float(Side*500),88},30,86,80)||
                !Physics.setPawn(Pawn)||!Physics.capture())return false;
