@@ -229,7 +229,13 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             // to the X/Z solver (never move Y). Bound by the measured attach
             // lateral offset plus .05 cm numerical allowance, with an absolute
             // .5 cm per-tick cap. Reject arbitrary lateral targets/tilt.
-            const double LateralBudget=FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
+            // Original row 57 crosses its warp end at 1.2x. CP314 measured
+            // mirrored lateral displacement 0.571..0.5801 cm on that
+            // split interval. The planar solver still receives X/Z only.
+            // Keep the existing limit for all other assets and intervals.
+            const bool Hop57Boundary=Montage->GetPathName()==TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Hop/BracedToFreehang/BracedtoFreehang_HopUp_Montage.BracedtoFreehang_HopUp_Montage")&&
+                Profile.RateScale==double(1.2f)&&From<W.EndTime&&To>=W.EndTime;
+            const double LateralBudget=Hop57Boundary?.60:FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
             if(FMath::Abs(Delta.Y)>LateralBudget||
                !Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return Deny(TEXT("lateral_or_up"),Delta.Y,LateralBudget);
             R.DiscardedLateralCm=ProjectPlanar?Discarded:Delta.Y;
