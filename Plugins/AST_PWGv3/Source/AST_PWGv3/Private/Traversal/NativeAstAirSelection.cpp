@@ -859,6 +859,78 @@ bool FGP040GroundChooserTest::RunTest(const FString&){
     TestEqual(TEXT("no ABI/schema rejection for valid fixture inputs"),Rejected,0);
     return true;
 }
+// Real authored Hop chooser and actual catalogue. Isolated transient
+// world only; this does not assert target geometry, physical admission,
+// animation playback or gameplay success.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopCatalogueTest,"PWGv3.GP040.HopCatalogue",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040HopCatalogueTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
+    auto* Wrong=LoadObject<UChooserTable>(nullptr,AirChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestNotNull(TEXT("original hop chooser"),Table)||!TestNotNull(TEXT("original air chooser"),Wrong)||
+       !TestNotNull(TEXT("actual AST library"),Library)||!TestNotNull(TEXT("actual game instance"),GIClass))return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestNotNull(TEXT("isolated world"),World))return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    TArray<UAnimMontage*> Catalogue;
+    if(!TestTrue(TEXT("real authored montage catalogue"),OriginalCatalogue(Library,World,Catalogue)))return false;
+    TArray<FNativeAstAirCandidate> Candidates;
+    auto Read=[&](UChooserTable* T,const FNativeAstHopChooserInput& H){
+        return ReadAstCandidatesInWorld(World,T,Library,H.NextClimbStyle,nullptr,Candidates,&H);
+    };
+    FNativeAstHopChooserInput H;
+    TestTrue(TEXT("wrong chooser refused"),Read(Wrong,H)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    auto Bad=H;Bad.HopDegrees=181.;
+    TestTrue(TEXT("out of range angle refused"),Read(Table,Bad)==EAstAirCapture::Invalid&&Candidates.IsEmpty());
+    Bad=H;Bad.CurrentClimbStyle=255;
+    TestTrue(TEXT("invalid old style refused"),Read(Table,Bad)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    Bad=H;Bad.NextClimbStyle=255;
+    TestTrue(TEXT("invalid next style refused"),Read(Table,Bad)==EAstAirCapture::SchemaChanged&&Candidates.IsEmpty());
+    int32 Captured=0,Empty=0,Rejected=0;
+    TSet<uint8> Seen;
+    for(uint8 Current:{uint8(0),uint8(1)})for(uint8 Next:{uint8(0),uint8(1)})
+        for(double Angle:{-180.,-135.,-90.,-45.,0.,45.,90.,135.,180.}){
+        H={Angle,Current,Next};
+        const auto Status=Read(Table,H);
+        if(Status==EAstAirCapture::NoChoice){++Empty;continue;}
+        if(Status!=EAstAirCapture::Captured){++Rejected;continue;}
+        ++Captured;
+        if(!TestTrue(TEXT("bounded nonempty actual rows"),Candidates.Num()>0&&Candidates.Num()<=MaxRows))continue;
+        FString Types;
+        for(const auto& C:Candidates){
+            auto* M=C.Montage.Get();
+            const bool Exact=C.ParkourType&&Catalogue.IsValidIndex(C.ParkourType-1)&&
+                IsValid(M)&&M==Catalogue[C.ParkourType-1]&&C.ClimbStyle==Next;
+            if(!TestTrue(TEXT("actual catalogue identity"),Exact))continue;
+            TestTrue(TEXT("same first row states"),C.InState==Candidates[0].InState&&C.OutState==Candidates[0].OutState);
+            Types+=FString::Printf(TEXT("%u,"),unsigned(C.ParkourType));
+            if(Seen.Contains(C.ParkourType))continue;
+            Seen.Add(C.ParkourType);
+            TArray<FMotionWarpingWindowData> Windows;
+            UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+            AddInfo(FString::Printf(TEXT("HOP_ASSET type=%u asset=%s len=%.6f rate=%.6f in=%u out=%u windows=%d sections=%d"),
+                unsigned(C.ParkourType),*M->GetPathName(),M->GetPlayLength(),M->RateScale,
+                unsigned(C.InState),unsigned(C.OutState),Windows.Num(),M->GetNumSections()));
+            for(const auto& W:Windows){
+                const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+                AddInfo(FString::Printf(TEXT("HOP_WINDOW type=%u from=%.6f to=%.6f target=%s bone=%s feet=%d provider=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                    unsigned(C.ParkourType),W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                    Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpToFeetLocation),
+                    Mod?int32(Mod->WarpPointAnimProvider):-1,int32(Mod&&Mod->bWarpTranslation),
+                    int32(Mod&&Mod->bWarpRotation),int32(Mod&&Mod->bIgnoreZAxis),int32(Mod&&Mod->bSubtractRemainingRootMotion)));
+            }
+        }
+        AddInfo(FString::Printf(TEXT("HOP_CHOOSER angle=%.0f old=%u next=%u rows=%d types=%s in=%u out=%u"),
+            Angle,unsigned(Current),unsigned(Next),Candidates.Num(),*Types,unsigned(Candidates[0].InState),unsigned(Candidates[0].OutState)));
+    }
+    AddInfo(FString::Printf(TEXT("HOP_CHOOSER summary captured=%d empty=%d rejected=%d types=%d"),Captured,Empty,Rejected,Seen.Num()));
+    TestTrue(TEXT("original Hop table yielded real authored montages"),Captured>0);
+    TestEqual(TEXT("no ABI/schema refusals for finite fixture inputs"),Rejected,0);
+    return true;
+}
 // Exact real attached chooser inventory. This test is intentionally
 // isolated from physics: it establishes the actual multi-window/terminal
 // requirements before the existing NP action owner can admit a transition.
