@@ -4186,6 +4186,61 @@ bool FGP040Vault6OwnerSeam::RunTest(const FString&){
     return true;
 }
 // CP186: canonical terrain/owner admission experiment, no live registration.
+// CP206: inspect original authored chooser at actual AST gaits.
+// This is an asset/catalogue audit, NOT PoseSearch selection or motor admission.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunActualGaitChooserAudit,"PWGv3.GP040.VaultRunActualGaitChooserAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultRunActualGaitChooserAudit::RunTest(const FString&){
+    namespace O=d32::vaultowner;
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!TestTrue(TEXT("original AST chooser and library"),Table&&Library&&GIClass))return false;
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!TestTrue(TEXT("isolated asset-audit world"),Scene!=nullptr))return false;
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    unsigned Captured=0;
+    for(float Speed:{165.f,375.f}){
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;
+        G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
+        TArray<FNativeAstAirCandidate> Candidates;
+        if(!TestTrue(TEXT("original chooser captured at actual AST gait"),
+            ReadAstCandidatesInWorld(Scene,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured))continue;
+        AddInfo(FString::Printf(TEXT("VAULTRUN_ACTUAL_CHOOSER speed=%.0f rows=%d"),Speed,Candidates.Num()));
+        for(const auto& Row:Candidates){
+            AddInfo(FString::Printf(TEXT("VAULTRUN_ACTUAL_ROW speed=%.0f type=%u style=%u in=%u out=%u asset=%s"),
+                Speed,unsigned(Row.ParkourType),unsigned(Row.ClimbStyle),unsigned(Row.InState),unsigned(Row.OutState),
+                *GetPathNameSafe(Row.Montage.Get())));
+        }
+        for(uint8 Type:{uint8(14),uint8(15)}){
+            const auto* Candidate=Candidates.FindByPredicate([Type](const auto& Row){return Row.ParkourType==Type;});
+            if(!TestTrue(FString::Printf(TEXT("original moving row %u at gait %.0f"),unsigned(Type),Speed),
+                Candidate&&Candidate->InState==1&&Candidate->OutState==0))continue;
+            auto* Asset=Candidate->Montage.Get();
+            if(!TestTrue(TEXT("authored montage present"),Asset!=nullptr))continue;
+            auto* MeshAsset=Asset->GetPreviewMesh();
+            if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+            if(!TestTrue(TEXT("authored preview mesh"),MeshAsset!=nullptr))continue;
+            auto* Actor=Scene->SpawnActor<ACharacter>();
+            if(!TestTrue(TEXT("asset audit actor"),Actor!=nullptr))continue;
+            auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+            Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+            for(int Side:{-1,1}){
+                const auto Run=Type==14?O::CaptureRun<14>(*Candidate,Mesh,Side,30,86,80):
+                    O::CaptureRun<15>(*Candidate,Mesh,Side,30,86,80);
+                if(!TestTrue(TEXT("authored warp/tail catalogue at actual gait"),bool(Run)))continue;
+                const auto& D=Run->captured;
+                AddInfo(FString::Printf(TEXT("VAULTRUN_ACTUAL_PROFILE speed=%.0f type=%u side=%d length=%.6f first_begin=%.6f last_end=%.6f landing=%.6f terminal=%.6f"),
+                    Speed,unsigned(Type),Side,D.warp.length,D.warp.windows[0].begin,D.warp.windows[2].end,D.warpTravel,D.terminalTravel));
+                ++Captured;
+            }
+        }
+    }
+    TestEqual(TEXT("actual gait/type/side catalogue cases"),Captured,8u);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunOwnerSeam,"PWGv3.GP040.VaultRunOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
