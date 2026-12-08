@@ -86,6 +86,28 @@ struct FPWGv3AstHopDownCheckCmd : public FMoverDataStructBase
 };
 template<> struct TStructOpsTypeTraits<FPWGv3AstHopDownCheckCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstHopDownCheckCmd>{enum{WithNetSerializer=true,WithCopy=true};};
 
+// Far Hop preserves the existing command formats. Direction is the real
+// held original LedgeMovement sample, confirmation the exact preview token
+// on an original CheckParkour edge. No confirmation is carried on decay.
+USTRUCT()
+struct FPWGv3AstReachCmd : public FMoverDataStructBase
+{
+    GENERATED_BODY()
+    UPROPERTY() uint8 Direction=0; // 0 neutral, 1 up, 2 down
+    UPROPERTY() uint64 Confirm=0;
+    virtual UScriptStruct* GetScriptStruct() const override{return StaticStruct();}
+    virtual FMoverDataStructBase* Clone() const override{return new FPWGv3AstReachCmd(*this);}
+    virtual bool NetSerialize(FArchive& Ar,UPackageMap* Map,bool& bOutSuccess) override;
+    virtual bool ShouldReconcile(const FMoverDataStructBase& AuthorityState)const override{
+        const auto& A=static_cast<const FPWGv3AstReachCmd&>(AuthorityState);
+        return Direction!=A.Direction||Confirm!=A.Confirm;
+    }
+    virtual void Interpolate(const FMoverDataStructBase&,const FMoverDataStructBase&,float)override{Direction=0;Confirm=0;}
+    virtual void Merge(const FMoverDataStructBase&)override{}
+    virtual void Decay(float)override{Direction=0;Confirm=0;}
+};
+template<> struct TStructOpsTypeTraits<FPWGv3AstReachCmd>:TStructOpsTypeTraitsBase2<FPWGv3AstReachCmd>{enum{WithNetSerializer=true,WithCopy=true};};
+
 // BackHop has its own command: 0 neutral, 1 new original BPC edge, 2 held.
 // Do not change the existing Air/Ground/vertical Hop wire layouts.
 USTRUCT()
@@ -219,6 +241,7 @@ public:
     // on every ProduceInput, possession/epoch mismatch or reset; never read by sim.
     bool bAstAirCheck=false,bAstRouteReported=false,bAstProduceReported=false;
     bool bAstDropCheck=false,bAstGroundCheck=false;
+    uint64 AstReachConfirm=0;
     int8 AstHopCheck=0,AstHopHeld=0; // signed original direction, one request per edge
     bool bAstBackHopCheck=false,bAstBackHopHeld=false;
     uint64 AstLastBackHopSampleFrame=MAX_uint64;
