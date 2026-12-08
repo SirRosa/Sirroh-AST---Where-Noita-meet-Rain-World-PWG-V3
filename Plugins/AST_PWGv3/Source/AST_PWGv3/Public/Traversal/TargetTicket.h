@@ -15,6 +15,8 @@ inline constexpr bool nativeBackHopAsset(uint64_t asset){return asset>=80&&asset
 inline constexpr bool nativeLedgeHopAsset(uint64_t asset){return nativeBracedHopAsset(asset)||nativeBackHopAsset(asset);}
 inline constexpr bool nativeLowerDropAsset(uint64_t asset){return asset==78||asset==79;}
 inline constexpr bool nativeVerticalStartAsset(uint64_t asset){return asset==84||asset==85;}
+inline constexpr bool nativeVerticalSuccessAsset(uint64_t asset){return asset==86||asset==87;}
+inline constexpr bool nativeExplicitSuccessorAsset(uint64_t asset){return nativeLedgeHopAsset(asset)||nativeVerticalSuccessAsset(asset);}
 struct Scope {
     uint64_t world=0,domainEpoch=0,pawn=0,pawnEpoch=0;
     friend bool operator==(const Scope& a,const Scope& b){
