@@ -1,5 +1,5 @@
 #include "Traversal/GroundObstacleMeasure.h"
-#include "WorldField/Traversal/NativeTraversalField32.h"
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
 #include "Traversal/MovingFeatureView.h"
 #include "Physics2D/GP020Terrain/JointRuntime32.h"
 #include "WorldField/J1FieldOwner.h"
@@ -81,6 +81,24 @@ int main(){
     auto hf=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,v.scope,{6,30,86,.1},coverage,materials);
     CHECK(hf.field&&hf.field->lease()==b);
     CHECK(!N::hostField({b,N::stampOf(b),world.tick()+1},runtime,p1,v.scope,{6,30,86,.1},coverage,materials).field);
+    // C04: actual captured two-capsule inventory, not a synthetic obstacle.
+    D::topology::Registry ledger;ledger.bodies={p1,p2};ledger.terrain=*runtime.nativeCommittedKeys();
+    for(const auto& u:clock.lastUsed()){
+        const auto player=u.input.pawn==p1?uint64_t(1):uint64_t(2);
+        ledger.members.push_back({player,1,u.input.pawn,0,u.input,u.missing?uint64_t(0):clock.tick()});
+    }
+    const auto packet=runtime.capture(ledger,1);CHECK(packet);
+    const auto h=N::movingFrame(hf,packet->seed,p1,coverage,{},true,[&](D::Key k){return world.bindingValid(k);});
+    CHECK(h&&h->obstacles.size()==1&&h->obstacles.front().key==p2);
+    const CapsuleProfile ingressCap{6,30,86,.1};
+    const auto pos=h->obstacles.front().pose.p;
+    const Vec2 other{pos.x,pos.z},clearStart{pos.x+200.,pos.z},clearEnd{pos.x+200.,pos.z+90.};
+    CHECK(h->sweep(ingressCap,clearStart,clearEnd,{},0,true)==Availability::Invalid);
+    CHECK(h->sweepFrozenCapsulePair(ingressCap,clearStart,clearEnd)==Availability::Valid);
+    CHECK(h->sweepFrozenCapsulePair(ingressCap,{other.x-200.,other.z},{other.x+200.,other.z})==Availability::Removed);
+    auto staleCap=ingressCap;++staleCap.revision;
+    CHECK(h->sweepFrozenCapsulePair(staleCap,clearStart,clearEnd)==Availability::Invalid);
+    std::cout<<"HOP_INGRESS_SWEEP profile="<<side<<" PASS"<<std::endl;
     // Resolve real descriptors using the actual sorted owner inventory.
     const auto desc=[&](double x,double z)->std::optional<TerrainTargetDescriptor>{
         for(size_t i=0;i<b->source->owners.size();++i){

@@ -1350,9 +1350,23 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 }
             }
         }else{
-            const auto Targets=Field.field->ledges(Ledge,Probe,Center);
-            if(Targets.status!=T::LedgeStatus::Ready)return;
-            Ordered=Targets.targets;
+            // Both actual Braced-up rows can have different authored terminal
+            // offsets. Enumerate geometry before the original PoseSearch.
+            for(uint64 Asset:{36,38}){
+                const auto* Variant=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Definition.asset==Asset;
+                });
+                if(!Variant)return;
+                auto ProbeProfile=Ledge;
+                ProbeProfile.hangOutwardCm=std::abs(Variant->Definition.gripOffsets[1].x);
+                ProbeProfile.hangDownCm=-Variant->Definition.gripOffsets[1].z;
+                const auto Q=Field.field->ledges(ProbeProfile,Probe,Center);
+                if(Q.status==T::LedgeStatus::NoTarget)continue;
+                if(Q.status!=T::LedgeStatus::Ready)return;
+                for(const auto& Candidate:Q.targets)
+                    if(std::none_of(Ordered.begin(),Ordered.end(),[&](const auto& X){return d32::sameRef(X.ref,Candidate.ref);}))
+                        Ordered.push_back(Candidate);
+            }
         }
         UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_QUERY player=%d tick=%llu count=%d"),V.PlayerId,(unsigned long long)Tick,int32(Ordered.size()));
         if(Ordered.empty())return;
@@ -1371,8 +1385,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Obstacles||!Pawn)return;
         for(const auto& Target:Ordered){
             if((!Back&&!VerticalHopTarget32(*Field.field,*O.targets[0],Target.descriptor,Capsule,Side,Center))||
-               !F::hostFieldSupport(*Field.field,Target.descriptor,*Joint)||
-               (!Back&&Obstacles->sweep(Capsule,Center,Target.hangCenter,{},0.,true)!=T::Availability::Valid))continue;
+               !F::hostFieldSupport(*Field.field,Target.descriptor,*Joint))continue;
             T::FNativeAstAirSelection Selection;T::EAstAirCapture Status;
             if(Back){
                 const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-Capsule.halfHeightCm},Field.field->view());
@@ -1396,11 +1409,18 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,SelectedCapsule,Coverage,Materials);
             if(!Selected.field||!(Back?BackHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,*Def,Center):
                 VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center)))continue;
+            const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
+            const auto SelectedObstacles=TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+                [&](d32::Key K){return Solver->bindingValid(K);});
+            if(!SelectedObstacles)continue;
             if(Back){
-                const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
-                const auto SelectedObstacles=TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
-                    [&](d32::Key K){return Solver->bindingValid(K);});
-                if(!SelectedObstacles||SelectedObstacles->sweep(SelectedCapsule,SelectedHang,SelectedHang,{},0.,true)!=T::Availability::Valid)continue;
+                if(SelectedObstacles->sweep(SelectedCapsule,SelectedHang,SelectedHang,{},0.,true)!=T::Availability::Valid)continue;
+            }else{
+                // instant sweep explicitly refuses nonzero paths. This is
+                // only the exact current two-capsule geometric preflight;
+                // scheduled start still proves the full authored root path.
+                if(SelectedObstacles->sweepFrozenCapsulePair(SelectedCapsule,Center,SelectedHang)!=T::Availability::Valid||
+                   T::sweepCapsulePath(Selected.field->view(),SelectedCapsule,{{Center,0},{SelectedHang,0}},Selected.field->geometry(),1).evidence.status!=T::Availability::Valid)continue;
             }
             D Offer;Offer.scope=O.scope;Offer.sequence=V.CatchSequence+1;Offer.predecessor=O.sequence;
             Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
