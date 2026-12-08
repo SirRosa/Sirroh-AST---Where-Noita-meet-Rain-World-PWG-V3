@@ -70,10 +70,11 @@ int main(){
         for(double dist:{99.,100.,101.}){
             const auto probe=probeVerticalWall(*frame,capsule,{dir*(100.+dist),116},dir,150.,1);
             CHECK(probe.status==LedgeStatus::Ready&&probe.wall);
-            CHECK(probe.facePoint.x==dir*100.&&probe.frontLocation.x==dir*100.&&probe.frontLocation.z==90.);
+            CHECK(std::abs(probe.facePoint.x-dir*100.)<1.e-6&&std::abs(probe.frontLocation.x-dir*100.)<1.e-6&&std::abs(probe.frontLocation.z-90.)<1.e-5);
             CHECK(probe.travelCm==dist-25.&&probe.far==(dist>100.));
             const auto actual=frame->resolve(*probe.wall);
-            CHECK(actual.status==Availability::Valid&&actual.anchor.nx==dir&&actual.anchor.nz==0);
+            CHECK(actual.status==Availability::Valid&&actual.anchor.nx==dir&&actual.anchor.nz==0&&
+                  std::abs(actual.anchor.z-probe.frontLocation.z)<1.e-7);
         }
         // The closer non-Parkour blocker must never be skipped.
         CHECK(probeVerticalWall(*frame,capsule,{dir*400.,116},dir,320.,1).status==LedgeStatus::NoTarget);

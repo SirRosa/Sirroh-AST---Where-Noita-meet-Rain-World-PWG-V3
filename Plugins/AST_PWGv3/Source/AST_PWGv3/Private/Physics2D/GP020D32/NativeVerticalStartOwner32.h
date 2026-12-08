@@ -1,0 +1,155 @@
+#pragma once
+#include "Physics2D/GP020D32/NativeCatchMotor32.h"
+#include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "Physics2D/GP020Terrain/J3ClientDomain32.h"
+#include "Traversal/VerticalWallProbe.h"
+
+namespace d32::verticalowner {
+namespace T=pwg::traversal;
+namespace F=pwg::field::traversal32;
+using Offer=d32::terrain::j3::TerrainActionDependency;
+
+// Shared authority/AP start witness. This is the native X/Z projection of
+// the authored BPC C5EA2229 reach and 68B4973A ground-jump-surface trace.
+// Native foot is the existing terrain-ground policy's root reference.
+inline std::optional<T::VerticalWallProbe> probe(const F::FieldFrame& current,
+        const F::NativeMovingFrame& inventory,const d32::topology::Seed& seed,
+        d32::Key pawn,const d32::ContactView& ground,const d32::Pose& pose,
+        const T::CapsuleProfile& capsule,int side){
+    if(!current.field||inventory.lease!=current.field->lease()||
+       inventory.view.tick!=current.field->view().tick||
+       inventory.view.profile!=capsule.revision||inventory.view.scope!=current.field->view().scope||
+       !ground.support.id||ground.nz<.9f||ground.support.epoch!=pawn.epoch||
+       !d32::finite(pose.p)||!d32::finite(pose.v)||
+       (side!=-1&&side!=1)||std::abs(pose.v.z)>50.||
+       (std::abs(pose.v.x)>50.&&side*pose.v.x>0))return {};
+    if(std::none_of(seed.segments.begin(),seed.segments.end(),[&](const auto& s){return s.key==ground.support;}))return {};
+    const T::Vec2 center{pose.p.x,pose.p.z};
+    if(current.capsuleCenter.x!=center.x||current.capsuleCenter.z!=center.z)return {};
+    const double reach=75.+225.*std::clamp(-side*double(pose.v.x)/375.,0.,1.);
+    auto wall=T::probeVerticalWall(*current.field,capsule,center,side,reach,1);
+    if(wall.status!=T::LedgeStatus::Ready||!wall.wall)return {};
+    const T::Vec2 traceStart{center.x,center.z+50.},traceEnd{center.x-side*wall.travelCm,center.z+50.};
+    const T::CapsuleProfile trace{capsule.revision,25.,90.,.01};
+    if(inventory.sweepFrozenCapsulePair(trace,traceStart,traceEnd)!=T::Availability::Valid)return {};
+    const T::Vec2 groundStart{wall.facePoint.x+side*60.,wall.facePoint.z};
+    const T::Vec2 groundEnd{groundStart.x,center.z-capsule.halfHeightCm-20.};
+    if(groundStart.z<=groundEnd.z)return {};
+    const auto floor=T::sweepGroundSphere(*current.field,groundStart,groundEnd,25.);
+    if(floor.status!=T::Availability::Valid||!floor.hit||
+       current.field->geometry().interior({floor.impact.x,floor.impact.z+.1},current.field->view())!=T::Interior::Air||
+       current.field->geometry().interior({floor.impact.x,floor.impact.z-.1},current.field->view())!=T::Interior::Solid)return {};
+    const T::CapsuleProfile sphere{capsule.revision,25.,25.,.01};
+    if(inventory.sweepFrozenCapsulePair(sphere,groundStart,groundEnd)!=T::Availability::Valid||
+       inventory.sweepFrozenCapsulePair(capsule,center,center)!=T::Availability::Valid||
+       T::sweepCapsulePath(current.field->view(),capsule,{{center,0}},current.field->geometry(),1).evidence.status!=T::Availability::Valid)return {};
+    return wall;
+}
+inline bool sameStart(const F::FieldFrame& current,const Offer& offer,const T::VerticalWallProbe& wall){
+    if(!current.field||!offer.targets[0]||!wall.wall||offer.asset!=(wall.far?84:85))return false;
+    const auto a=current.field->localRef(*offer.targets[0]),b=current.field->localRef(*wall.wall);
+    const auto actual=current.field->resolve(*offer.targets[0]);
+    // The dependency keeps its exact selection-time parameter; only the
+    // existing 0.01 cm capsule tolerance is allowed at scheduled start.
+    return a&&b&&T::featureKey(*a)==T::featureKey(*b)&&actual.status==T::Availability::Valid&&
+        std::abs(actual.anchor.z-wall.frontLocation.z)<=.01&&std::abs(actual.anchor.x-wall.frontLocation.x)<=.01;
+}
+
+struct Prepared {T::ActionStep step;d32::Key wall;T::Vec2 anchor;};
+// One fixed action owner, shared by authority and autonomous/replay. No
+// Blueprint event execution, new physics step or mutable state outside the
+// existing accepted ActionState. Missing catch returns to ordinary physics.
+template<class Binding>
+std::optional<Prepared> prepare(const T::FNativeAstCatchDefinition& def,const Offer& offer,
+        const F::FieldFrame& current,const F::NativeMovingFrame& inventory,const d32::topology::Seed& seed,
+        d32::Key pawn,const d32::ContactView& ground,const T::CapsuleProfile& cap,const T::ActionState* old,
+        const FSimulationTickParams& params,UMoverBlackboard& scratch,Binding&& binding){
+    if(!def.VerticalStart||!T::nativeVerticalStartAsset(offer.asset)||!current.field||
+       !offer.targets[0]||offer.predecessor||!offer.initial||!offer.initial->valid()||
+       offer.definition!=def.Definition.id||offer.definitionRevision!=def.Definition.revision||
+       offer.asset!=def.Definition.asset||offer.assetRevision!=def.Definition.assetRevision||
+       offer.profile!=def.Definition.profile||cap.revision!=offer.profile||
+       !inventory.targets||inventory.lease!=current.field->lease()||
+       inventory.view.tick!=current.field->view().tick||inventory.view.profile!=cap.revision||
+       inventory.view.scope!=offer.scope||current.field->view().scope!=offer.scope)return {};
+    const auto& p=*def.VerticalStart;
+    const uint64 tick=current.field->view().tick,next=tick+1;
+    if(tick==UINT64_MAX||next>=offer.expires||(!old&&next!=offer.start))return {};
+    const auto own=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& b){return b.key==pawn;});
+    if(own==seed.bodies.end()||own->shape!=d32::topology::Shape::Capsule)return {};
+    const auto pose=own->pose;
+    const T::Vec2 center{pose.p.x,pose.p.z};
+    if(center.x!=current.capsuleCenter.x||center.z!=current.capsuleCenter.z)return {};
+    const auto support=F::seedFieldSupport(*current.field,*offer.targets[0],seed,binding);
+    const auto field=current.field->nextSameLease(current.field->lease(),current.field->lease(),next);
+    if(!support||!field)return {};
+    const auto ref=field->localRef(*offer.targets[0]);
+    const auto ev=field->resolve(*offer.targets[0]);
+    if(!ref||ev.status!=T::Availability::Valid||ev.anchor.nx!=def.OutwardSide||ev.anchor.nz!=0||
+       ev.anchor.vx!=0||ev.anchor.vz!=0)return {};
+    const auto& v=field->view();
+    const T::Vec2 anchor{ev.anchor.x,ev.anchor.z};
+    auto clear=[&](T::Vec2 to){
+        return T::sweepCapsulePath(v,cap,{{center,0},{to,0}},field->geometry(),1).evidence.status==T::Availability::Valid&&
+            inventory.sweepFrozenCapsulePair(cap,center,to)==T::Availability::Valid;
+    };
+    T::IndexedProvider provider(field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+        const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+        return T::Clearance{clear(center)?T::Availability::Valid:T::Availability::Removed,v.tick,v.receipt};
+    });
+    auto* asset=def.Candidate.Montage.Get();if(!asset)return {};
+    T::ActionStep step;
+    if(!old){
+        const auto wall=probe(current,inventory,seed,pawn,ground,pose,cap,def.OutwardSide);
+        if(!wall||!sameStart(current,offer,*wall))return {};
+        T::FNativeAstAirSelection selection;
+        if(!d32::catchmotor::ResolveCatchStart32(offer.initial->section,offer.initial->position,offer.initial->rate,def,selection)||
+           selection.StartTime<p.BranchStart||selection.StartTime>p.BranchEnd||selection.StartTime>=def.Warp.WindowEnd)return {};
+        T::Plan plan;plan.scope=offer.scope;plan.sequence=offer.sequence;plan.startTick=offer.start;
+        plan.expiresTick=offer.expires;plan.profile=offer.profile;plan.targets[0]=*ref;
+        plan.required=def.Required;plan.grips=def.Grips;
+        T::ClipSample clip;
+        if(!T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return {};
+        step=T::beginAction(plan,def.Definition,clip,v,provider);
+    }else{
+        if(!old->ticket.active||old->suspended||old->ticket.held||old->ticket.lastTick!=tick||
+           old->ticket.plan.scope!=offer.scope||old->ticket.plan.sequence!=offer.sequence||
+           old->definition.revision!=def.Definition.revision||old->definition.asset!=offer.asset||
+           !d32::sameRef(old->ticket.plan.targets[0],*ref))return {};
+        auto clip=old->clip;clip.simTick=next;
+        clip.position=FMath::Min(clip.length,clip.position+def.Warp.RateScale*clip.rate/60.);
+        auto phase=old->ticket.phase;
+        // Attached is a supported-only animation phase here, NEVER a grip.
+        if(phase==T::Phase::Approach&&clip.position>=def.Warp.WindowEnd)phase=T::Phase::Attached;
+        else if(phase==T::Phase::Attached&&clip.position>=p.CheckLedgeTime)phase=T::Phase::Transfer;
+        else if(phase==T::Phase::Transfer&&clip.position>=p.BlendStart)phase=T::Phase::Recovery;
+        const bool returned=old->clip.position>=p.CheckLedgeTime&&ground.support.id&&ground.nz>=.9f&&pose.v.z<=0.f;
+        const bool finish=old->ticket.phase==T::Phase::Recovery&&(returned||old->clip.position>=clip.length);
+        if(finish){clip.position=old->clip.position;clip.phase=T::ClipPhase::Finished;}
+        auto time=params.TimeStep;time.ServerFrame+=1;time.BaseSimTimeMs+=time.StepMs;
+        const T::FHistoricalWarpClock clock{next,time.ServerFrame,double(time.BaseSimTimeMs),double(time.StepMs),1./60};
+        FMoverTickStartData start=params.StartState;
+        auto& sync=start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        const FQuat facing=FRotationMatrix::MakeFromX(FVector(-def.OutwardSide,0,0)).ToQuat();
+        sync.SetTransforms_WorldSpace(FVector(center.x,0,center.z),facing.Rotator(),FVector(pose.v.x,0,pose.v.z),FVector::ZeroVector);
+        TArray<T::FWarpBinding> binds{{TEXT("FrontLedge"),T::Role::Front,facing,def.Warp.FrontWarpOffset}};
+        step=T::AdvanceNativeAction(*old,v,phase,finish,clip,provider,asset,clock,start,time,FVector::ZeroVector,
+            def.Warp.VisualRelative,binds,scratch,false,&def.Warp).Action;
+        if(step.status==T::ActionStatus::Ready&&step.drive.status==T::DriveStatus::Ready&&returned)
+            step.drive.command.relativeVelocity={};
+    }
+    if(step.status==T::ActionStatus::Ended&&step.decision.outcome==T::Outcome::Complete)
+        return Prepared{step,*support,anchor};
+    if(step.status!=T::ActionStatus::Ready||step.recover||step.drive.status!=T::DriveStatus::Ready||
+       step.next.ticket.held||step.drive.command.mode!=T::DriveMode::Supported)return {};
+    auto& vel=step.drive.command.relativeVelocity;
+    const double speed=std::hypot(vel.x,vel.z),limit=step.drive.command.limits.maxSpeedCmS;
+    if(speed>limit)vel=vel*(limit/speed);
+    // Exact contact projection only. The physical solver still owns
+    // collisions, gravity and force budgets; no transform writes.
+    const auto constrained=T::constrainGroundApproach(v,cap,field->geometry(),center,vel*(1./60.),anchor,def.OutwardSide);
+    if(constrained.status!=T::Availability::Valid||!clear(center+constrained.delta))return {};
+    vel=constrained.delta*60.;
+    return Prepared{step,*support,anchor};
+}
+}
