@@ -1824,6 +1824,121 @@ bool FGP040LowerDropPhysicsTest::RunTest(const FString&){
 }
 #endif
 #if PWGV3_WITH_BOX2D32
+// CP107: actual settled native ground contact, nonzero clip start and exact replay.
+// Independent fixture; no real network or gameplay claimed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropGroundedRangeTest,"PWGv3.GP040.LowerDropGroundedRange",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropGroundedRangeTest::RunTest(const FString&){
+    struct FFixture final:Provider,ClearanceGeometry{
+        Ref Target;Anchor A;Vec2 Center;CapsuleProfile Capsule;Bounds2 Box;
+        std::vector<CollisionEdge> Edges;
+        void Set(Bounds2 B){Box=B;const Vec2 P=B.min,Q=B.max,D{P.x,Q.z},E{Q.x,P.z};Edges={{P,E},{E,Q},{Q,D},{D,P}};}
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-500&&B.max.z<=500?Availability::Valid:Availability::Unavailable;}
+        Interior interior(Vec2 P,const View&)const override{
+            return P.x>Box.min.x&&P.x<Box.max.x&&P.z>Box.min.z&&P.z<Box.max.z?Interior::Solid:Interior::Air;}
+        const std::vector<CollisionEdge>& edges()const override{return Edges;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            return d32::sameRef(R,Target)?Evidence{Availability::Valid,V.tick,V.receipt,A}:Evidence{Availability::Invalid,V.tick,V.receipt,{}};}
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            return sweepCapsulePath(V,Capsule,{{Center,0},{Center,0}},*this,1).evidence;}
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    int32 Cases=0,Passed=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Targets;
+        if(!TestTrue(TEXT("actual row"),ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile;if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile))return false;
+        for(int Side:{-1,1})for(double SelectedTime:{.02,.04,.06}){
+            ++Cases;
+            FNativeAstCatchDefinition Def;
+            if(!TestTrue(TEXT("trusted Ground Lower Drop definition"),BuildNativeAstLowerDropDefinition(C,Profile,Side,30,86,80,Def)))continue;
+            FTransform Authored;if(!NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,0.,Authored))return false;
+            const Vec2 Initial{Authored.GetLocation().X,Authored.GetLocation().Z},Hang=Def.Definition.gripOffsets[1];
+            d32::World Physics(9);const d32::Key Ground{9,1},Key{9,2};const Scope ScopeId{17,9,1,1};
+            const double Depth=Style==0?160.:20.;
+            if(!Physics.box(Ground,{float(-Side*100),float(-Depth*.5)},{100,float(Depth*.5)},0)||
+               !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key)||!Physics.capture())return false;
+            constexpr uint64 Warm=30;
+            for(uint64 F=1;F<=Warm;++F)if(!Physics.step(F,{})||!Physics.capture())return false;
+            const auto Grounded=Physics.pose(Key);const auto Contact=Physics.ground(Key);
+            if(!TestTrue(TEXT("actual native grounded contact"),Contact.support==Ground&&Contact.nz>=.9f&&
+                std::hypot(Grounded.v.x,Grounded.v.z)<=20.&&std::abs(Contact.point.z)<3.))continue;
+            FFixture P;P.Target={Source::Terrain,1,1,1,77};P.A={0,0,0,1,0,0};P.Center={Grounded.p.x,Grounded.p.z};
+            P.Capsule={Def.Definition.profile,30,86,.01};P.Set({{Side>0?-200.:0.,-Depth},{Side>0?0.:200.,0.}});
+            Plan Plan;Plan.scope=ScopeId;Plan.sequence=1;Plan.startTick=101+Warm;Plan.expiresTick=401+Warm;
+            Plan.profile=Def.Definition.profile;Plan.targets[0]=P.Target;Plan.required=Def.Required;Plan.grips=Def.Grips;
+            FNativeAstAirSelection Selection;if(!d32::catchmotor::ResolveCatchStart32(uint64(Asset->GetSectionIndexFromPosition(float(SelectedTime)))+1,SelectedTime,1.,Def,Selection))return false;
+            ClipSample Clip;const View First{ScopeId,101+Warm,Plan.profile,77,true};
+            if(!MakeAcceptedAstAirClip(Selection,Def.Definition,Asset,Plan,First,Clip))return false;
+            const auto Start=beginAction(Plan,Def.Definition,Clip,First,P);
+            auto* BB=NewObject<UMoverBlackboard>();
+            FSimulationTickParams StartParams;StartParams.TimeStep.ServerFrame=int32(First.tick+49);
+            StartParams.TimeStep.BaseSimTimeMs=int32((First.tick-1)*16);StartParams.TimeStep.StepMs=16;
+            auto Clear=[&](Vec2 From,Vec2 To){return sweepCapsulePath(First,P.Capsule,{{From,0},{To,0}},P,1).evidence.status==Availability::Valid;};
+            if(!TestTrue(TEXT("full witness from actual settled pose"),d32::catchmotor::LowerDropRootWitness32(Start,Def,Grounded,First,
+                StartParams,Asset,*BB,{0,0},P,Clear)))continue;
+            auto Apply=[&](const ActionStep& Step,uint64 Frame){
+                if(Step.status!=ActionStatus::Ready||Step.recover||Step.drive.status!=DriveStatus::Ready)return false;
+                const View V{ScopeId,100+Frame,Plan.profile,77,true};const auto Pose=Physics.pose(Key);
+                const Vec2 Center{Pose.p.x,Pose.p.z};
+                const auto End=d32::catchmotor::CatchStepDestination32(Step.drive.command,Hang,Center);
+                if(sweepCapsulePath(V,P.Capsule,{{Center,0},{End,0}},P,1).evidence.status!=Availability::Valid)return false;
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Ground),d32::meters({0,0})));
+                d32::AcceptedTraversalFrame Accepted{Step.next,d32::NativeTraversalDrive{Step.drive.command,Ground,Local}};
+                if(!d32::validAcceptedTraversal(Accepted,Key,V.tick))return false;
+                d32::Command Cmd;Cmd.type=d32::Command::Traversal;Cmd.key=Key;Cmd.domainTick=V.tick;
+                Cmd.action=Accepted.state;Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;
+                return Physics.step(Frame,{Cmd})&&Physics.capture()&&!Physics.traversalGripLost(Key)&&Physics.freshPair(Key,Ground)>=-.05f;
+            };
+            auto Step=[&](uint64 Frame,bool Replay){
+                const auto Pose=Physics.pose(Key);P.Center={Pose.p.x,Pose.p.z};
+                const View V{ScopeId,100+Frame,Plan.profile,77,true};
+                FSimulationTickParams Params;Params.TimeStep.ServerFrame=int32(V.tick+49);
+                Params.TimeStep.BaseSimTimeMs=int32((V.tick-1)*16);Params.TimeStep.StepMs=16;Params.TimeStep.bIsResimulating=Replay;
+                return d32::catchmotor::ContinueLowerDrop32(*Physics.traversalAction(Key),Def,Pose,{0,0},V,P,P,Params,Asset,*BB);
+            };
+            struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
+            auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
+            bool Good=Apply(Start,Warm+1);if(Good)Save();
+            uint64 Attached=0;
+            for(uint64 F=Warm+2;Good&&F<=Warm+110;++F){
+                const auto S=Step(F,false);Good=Apply(S,F);
+                if(!Good){AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUNDED_REFUSE type=%u side=%d frame=%llu status=%d drive=%d clip=%.6f pose=(%.5f,%.5f)"),
+                    unsigned(C.ParkourType),Side,(unsigned long long)F,int32(S.status),int32(S.drive.status),S.next.clip.position,P.Center.x,P.Center.z));break;}
+                Save();if(!Attached&&S.next.ticket.phase==Phase::Attached)Attached=F;
+            }
+            const auto End=Physics.pose(Key);const double Error=std::hypot(End.p.x-Hang.x,End.p.z-Hang.z);
+            Good=Good&&Attached&&Error<5.;
+            if(Good){
+                Good=Physics.restore(Warm)&&Apply(Start,1);
+                auto Match=[&](size_t I){const auto Pose=Physics.pose(Key);const auto& R=History[I];
+                    return Physics.stateHash()==R.Hash&&Pose.p.x==R.Pose.p.x&&Pose.p.z==R.Pose.p.z&&Pose.v.x==R.Pose.v.x&&Pose.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
+                if(Good)Good=Match(0);
+                for(uint64 I=2;Good&&I<=History.size();++I)Good=Apply(Step(Warm+I,true),Warm+I)&&Match(size_t(I-1));
+            }
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUNDED type=%u side=%d start=%.3f acquired=%llu error=%.6f frames=%d result=%d"),
+                unsigned(C.ParkourType),Side,SelectedTime,(unsigned long long)Attached,Error,int32(History.size()),int32(Good)));
+            TestTrue(TEXT("actual physical acquisition and exact replay"),Good);Passed+=int32(Good);
+        }
+        Pawn->Destroy();
+    }
+    TestEqual(TEXT("both actual assets and sides at three nonzero starts"),Cases,12);TestEqual(TEXT("native grounded acquisition and replay"),Passed,12);return true;
+}
+#endif
+#if PWGV3_WITH_BOX2D32
 // Actual original montage + same production motor function + actual Box2D
 // owner. Deliberately isolated: no Blueprint invocation or network request,
 // no fake runtime input, no writes to saved assets/field.
