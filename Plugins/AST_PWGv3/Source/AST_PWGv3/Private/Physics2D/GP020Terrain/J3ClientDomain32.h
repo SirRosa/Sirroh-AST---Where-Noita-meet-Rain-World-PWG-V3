@@ -285,7 +285,8 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
     if(tr::nativeVerticalSuccessAsset(received.asset)){
         constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
         if(!received.targets[0]||!received.targets[unsigned(tr::Role::Support)]||
-           received.targets[0]->run.direction!=(trusted.id%2?1:3)||
+           received.targets[0]->run.direction!=2||
+           received.targets[0]->parameter!=(trusted.id%2?0:tr::ParameterOne)||
            received.targets[unsigned(tr::Role::Support)]->run.direction!=(trusted.id%2?1:3)||
            trusted.id/2!=trusted.asset||trusted.velocitySpace!=tr::RootVelocitySpace::World||
            required!=std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}||
