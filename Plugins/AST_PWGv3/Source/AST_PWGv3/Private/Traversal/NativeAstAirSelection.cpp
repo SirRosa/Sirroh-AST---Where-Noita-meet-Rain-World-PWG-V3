@@ -3121,7 +3121,7 @@ bool FGP040Vault11OwnerSeam::RunTest(const FString&){
         auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
             runtime,pawn,scope,cap,coverage,materials);};
         auto receipt=[&](){D::topology::Registry registry;registry.bodies={p1,p2};
-            registry.members={{1,1,p1,0,0,0},{2,1,p2,0,0,0}};
+            registry.members={{1,1,p1,0,D::Input{p1,0,0,false},0},{2,1,p2,0,D::Input{p2,0,0,false},0}};
             return runtime.capture(std::move(registry),player,W::TraversalReceipt::Version1);};
         auto binding=[&](D::Key k){return world.bindingValid(k);};
         auto current=field();VAULT_OWNER_CHECK(current.field);
