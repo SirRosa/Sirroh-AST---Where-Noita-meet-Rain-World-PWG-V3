@@ -3996,6 +3996,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
     FNativeAstHopChooserInput Hop{0.,0,0};
     TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
     const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopMotorTest"));
+    const bool Styles=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorStyles"));
+    if(Styles&&Back)return false;
     if(Back){
         Table=LoadObject<UChooserTable>(nullptr,BackHopChooser);if(!Table)return false;
         for(uint8 Style:{uint8(0),uint8(1)})for(bool Right:{false,true}){
@@ -4004,6 +4006,17 @@ bool FGP040HopMotorTest::RunTest(const FString&){
             for(const auto& R:Rows)if(!Candidates.ContainsByPredicate([&](const auto& X){return X.ParkourType==R.ParkourType;}))Candidates.Add(R);
         }
         if(!TestEqual(TEXT("all real BackHop rows"),Candidates.Num(),4))return false;
+    }else if(Styles){
+        for(uint8 Current:{uint8(0),uint8(1)})for(uint8 Next:{uint8(0),uint8(1)}){
+            if(!Current&&!Next)continue;
+            FNativeAstHopChooserInput H{0.,Current,Next};TArray<FNativeAstAirCandidate> Rows;
+            if(ReadAstCandidatesInWorld(World,Table,Library,Next,nullptr,Rows,&H)!=EAstAirCapture::Captured)return false;
+            for(const auto& C:Rows){
+                if(nativeVerticalHopSourceStyle(C.ParkourType)!=Current||nativeVerticalHopDestinationStyle(C.ParkourType)!=Next)return false;
+                Candidates.Add(C);
+            }
+        }
+        if(!TestEqual(TEXT("four additional real upward rows"),Candidates.Num(),4))return false;
     }else if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2))return false;
     const bool Late=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorLate"));
     int32 Cases=0,Passed=0,Denied=0;
@@ -4018,7 +4031,7 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
         Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
         FNativeAstAirWarpProfile Profile,OldProfile;
-        if(ReadAstCandidatesInWorld(World,Air,Library,Back?C.ClimbStyle:0,nullptr,OldCandidates)!=EAstAirCapture::Captured||OldCandidates.Num()!=1||
+        if(ReadAstCandidatesInWorld(World,Air,Library,Back?C.ClimbStyle:uint8(nativeVerticalHopSourceStyle(C.ParkourType)),nullptr,OldCandidates)!=EAstAirCapture::Captured||OldCandidates.Num()!=1||
            !CaptureWarpProfile(Asset,Mesh,nullptr,Profile)||
            !CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile))return false;
         for(int Side:{-1,1}){
@@ -4053,14 +4066,17 @@ bool FGP040HopMotorTest::RunTest(const FString&){
                 const Vec2 Hang=Def.Definition.gripOffsets[1];
                 const Vec2 SourceAnchor=Back?Vec2{Side*200.,0.}:Vec2{0,-100};
                 const Vec2 Initial=Old.Definition.gripOffsets[1]+SourceAnchor;
-                if(!Physics.box(Lower,Back?d32::XZ{float(Side*240),-155}:d32::XZ{float(-Side*40),-205},Back?d32::XZ{40,155}:d32::XZ{40,105},0)||
-                   !Physics.box(Upper,Back?d32::XZ{float(-Side*40),-155}:d32::XZ{float(-Side*40),-45},Back?d32::XZ{40,155}:d32::XZ{40,45},0)||
+                const bool SourceFree=Styles&&nativeVerticalHopSourceStyle(C.ParkourType)==1;
+                const bool TargetFree=Styles&&nativeVerticalHopDestinationStyle(C.ParkourType)==1;
+                const float SourceHalf=SourceFree?15.f:105.f,TargetHalf=TargetFree?15.f:45.f;
+                if(!Physics.box(Lower,Back?d32::XZ{float(Side*240),-155}:d32::XZ{float(-Side*40),-100.f-SourceHalf},Back?d32::XZ{40,155}:d32::XZ{40,SourceHalf},0)||
+                   !Physics.box(Upper,Back?d32::XZ{float(-Side*40),-155}:d32::XZ{float(-Side*40),-TargetHalf},Back?d32::XZ{40,155}:d32::XZ{40,TargetHalf},0)||
                    !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key))return false;
                 FStaticProvider Provider;
                 const double Left=Side>0?-80.:0.,Right=Side>0?0.:80.;
                 if(Back){Provider.Add({{std::min(Side*200.,Side*280.),-310.},{std::max(Side*200.,Side*280.),0.}});
                     Provider.Add({{Left,-310.},{Right,0.}});}
-                else {Provider.Add({{Left,-310.},{Right,-100.}});Provider.Add({{Left,-90.},{Right,0.}});}
+                else {Provider.Add({{Left,-100.-2.*SourceHalf},{Right,-100.}});Provider.Add({{Left,-2.*TargetHalf},{Right,0.}});}
                 Provider.Capsule={Def.Definition.profile,30,86,.01};
                 Provider.Center=Initial;
                 Provider.SourceRef={Source::Terrain,1,1,1,77};
@@ -4166,7 +4182,7 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         Pawn->Destroy();
     }
     AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d denied=%d late=%d"),Cases,Passed,Denied,int32(Late)));
-    TestEqual(TEXT("all original profiles and sampled start times"),Cases,(Back?2:1)*(Late?16:12));
+    TestEqual(TEXT("all original profiles and sampled start times"),Cases,(Back||Styles?2:1)*(Late?16:12));
     TestEqual(TEXT("every admitted case passed motor and exact replay"),Passed+Denied,Cases);
     TestTrue(TEXT("nonempty admitted motor coverage"),Passed>0);
     return true;
