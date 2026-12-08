@@ -278,6 +278,68 @@ public:
         });
         out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
     }
+    // Original Check Vertical Run Ledge (48E6B387): capsule 25/35 from
+    // wall Front + normal*65 to Front - normal*25, at attach Z + 200.
+    // The top-corner descriptor replaces AST's authored ledge actor spline
+    // in the native X/Z terrain. The caller supplies immutable attach height.
+    // Query only: no mutation, no new motor, no future target extrapolation.
+    LedgeQuery verticalSuccessLedges(const LedgeProfile& profile,
+            const TerrainTargetDescriptor& source,Vec2 center,double attachZ,int style,
+            size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
+        LedgeQuery out;
+        const int side=profile.outwardSide;
+        if(!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||
+           !std::isfinite(attachZ)||(side!=-1&&side!=1)||style<0||style>1||
+           !maxVisited||maxVisited>512||!maxCandidates||maxCandidates>128||
+           !maxEdgeVisits||maxEdgeVisits>65536)return out;
+        auto deny=[&](LedgeStatus s){out.targets.clear();out.status=s;return out;};
+        const auto src=localRef(source);
+        const auto wall=resolve(source);
+        if(!src||wall.status!=Availability::Valid||wall.anchor.nx!=side||wall.anchor.nz!=0)
+            return deny(LedgeStatus::Unavailable);
+        const double z=attachZ+200.,a=wall.anchor.x+side*65.,b=wall.anchor.x-side*25.;
+        const Bounds2 envelope{{std::min(a,b)-25.,z-35.},{std::max(a,b)+25.,z+35.}};
+        if(field_->coverage(envelope,view_)!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+        for(size_t i=0;i<owners_.size();++i){
+            const auto& o=owners_[i];const auto c=bound_->finalRoot->derived(o.key);
+            if(!c)return deny(LedgeStatus::Unavailable);
+            for(size_t k=0;k<c->runs.size();++k){
+                if(out.visited==maxVisited)return deny(LedgeStatus::Incomplete);
+                ++out.visited;
+                for(uint64_t u:{uint64_t{0},ParameterOne}){
+                    if(outward(c->runs[k],u)!=side)continue;
+                    Ref r{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),bound_->id.content.job,decodeParameter(u)};
+                    auto desc=describe(r);if(!desc)return deny(LedgeStatus::Unavailable);
+                    auto ev=resolve(*desc);if(ev.status!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+                    const auto& q=ev.anchor;
+                    if(q.z<=wall.anchor.z)continue;
+                    const double dx=std::max({std::min(a,b)-q.x,q.x-std::max(a,b),0.});
+                    const double dz=std::max(0.,std::abs(q.z-z)-10.);
+                    if(std::hypot(dx,dz)>25.)continue;
+                    const auto interior=field_->interior({q.x-side,q.z-profile.capsule.halfHeightCm},view_);
+                    if(interior==Interior::Unknown)return deny(LedgeStatus::Unavailable);
+                    if(int(interior==Interior::Air)!=style)continue;
+                    const Vec2 hang{q.x+side*profile.hangOutwardCm,q.z-profile.hangDownCm};
+                    LedgeTarget candidate;
+                    // Witness the final capsule here; actual nonlinear root
+                    // and all current obstacles are rechecked at owner start.
+                    const auto status=evaluate(*desc,profile,{q.x,q.z},hang,maxEdgeVisits,out.edgeVisits,candidate);
+                    if(status==LedgeStatus::NoTarget)continue;
+                    if(status!=LedgeStatus::Ready||out.targets.size()==maxCandidates)
+                        return deny(status==LedgeStatus::Ready?LedgeStatus::Incomplete:status);
+                    candidate.distanceSquared=(q.x-center.x)*(q.x-center.x)+(q.z-center.z)*(q.z-center.z);
+                    out.targets.push_back(std::move(candidate));
+                }
+            }
+        }
+        std::sort(out.targets.begin(),out.targets.end(),[](const auto& a,const auto& b){
+            if(a.distanceSquared!=b.distanceSquared)return a.distanceSquared<b.distanceSquared;
+            if(featureKey(a.ref)!=featureKey(b.ref))return featureKey(a.ref)<featureKey(b.ref);
+            return a.descriptor.parameter<b.descriptor.parameter;
+        });
+        out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;
+        return out;
+    }
     // Original Back Hop Check: backward 300 cm/s, upward 300 cm/s,
     // gravity -980, 15 Hz for one second, capsule 50/80. The authored
     // loop ignores its first two samples. Unlike ordinary ledges(), do
