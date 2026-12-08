@@ -562,11 +562,11 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     if((VerticalStart||VerticalSuccess)&&(!BuildVerticalRunProfile(C,P,Vertical)||
        (VerticalStart?!nativeVerticalStartAsset(C.ParkourType):(C.ParkourType!=86&&C.ParkourType!=87))))return false;
     auto* M=C.Montage.Get();
-    const bool CorrectType=VerticalSuccess?(C.ParkourType==86||C.ParkourType==87)&&C.ClimbStyle==uint8(C.ParkourType==87):VerticalStart?nativeVerticalStartAsset(C.ParkourType):LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(BackHop?(NativeAstBackHopMontage(M,C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=82)):(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==0)):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
+    const bool CorrectType=VerticalSuccess?(C.ParkourType==86||C.ParkourType==87)&&C.ClimbStyle==uint8(C.ParkourType==87):VerticalStart?nativeVerticalStartAsset(C.ParkourType):LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(BackHop?(NativeAstBackHopMontage(M,C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=82)):(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==nativeVerticalHopDestinationStyle(C.ParkourType))):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
         Grounded?(NativeAstGroundCatchAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=3)):
         ((C.ParkourType==94&&C.ClimbStyle==0)||(C.ParkourType==95&&C.ClimbStyle==1));
     if(!IsInGameThread()||!IsValid(M)||!CorrectType||
-       (VerticalStart?(C.InState!=2||C.OutState!=0):Hop?(C.InState!=7||C.OutState!=3||P.bPlanarHangUp||P.RateScale!=1.):HangUp?(C.InState!=6||C.OutState!=0):(C.InState!=4||C.OutState!=3))||
+       (VerticalStart?(C.InState!=2||C.OutState!=0):Hop?(C.InState!=7||C.OutState!=3||P.bPlanarHangUp||P.RateScale!=(C.ParkourType==57?double(1.2f):1.)):HangUp?(C.InState!=6||C.OutState!=0):(C.InState!=4||C.OutState!=3))||
        (Side!=-1&&Side!=1)||!FMath::IsFinite(Radius)||Radius<=0||!FMath::IsFinite(Half)||Half<Radius||
        !FMath::IsFinite(Mass)||Mass<=0||Mass>500||
        P.Length!=M->GetPlayLength()||P.RateScale!=M->RateScale||
@@ -756,7 +756,7 @@ bool NativeAstBackHopPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& 
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
-    if(Entries.Num()<4||Entries.Num()>48||Entries.Num()%2)return false;
+    if(Entries.Num()<4||Entries.Num()>56||Entries.Num()%2)return false;
     const bool Vault=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
     const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
     const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
@@ -770,10 +770,10 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     uint64 Mask=0;
     for(const auto& X:Entries){
         const auto Type=X.Candidate.ParkourType;
-        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:Type==14?28:Type==15?30:NativeAstBackHopAsset(Type)?32+2*(Type-80):(nativeVerticalStartAsset(Type)||nativeVerticalSuccessAsset(Type))?40+2*(Type-84):-1;
+        const int Base=Type==94?0:Type==95?2:Type==2?4:Type==4?6:Type==1?8:Type==3?10:Type==25?12:Type==26?14:Type==36?16:Type==38?18:Type==78?20:Type==79?22:Type==11?24:Type==6?26:Type==14?28:Type==15?30:NativeAstBackHopAsset(Type)?32+2*(Type-80):(nativeVerticalStartAsset(Type)||nativeVerticalSuccessAsset(Type))?40+2*(Type-84):Type==37?48:Type==39?50:Type==56?52:Type==57?54:-1;
         if(Base<0||(X.OutwardSide!=-1&&X.OutwardSide!=1)||!X.Candidate.Montage.IsValid()||
            X.Definition.id!=uint64(Type)*2+uint64(X.OutwardSide>0)||X.Definition.asset!=Type||
-           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79||Type==82||Type==83||Type==87||NativeAstVaultRunAsset(Type)))return false;
+           !X.Definition.valid()||X.Candidate.ClimbStyle!=uint8(Type==95||Type==3||Type==4||Type==26||Type==79||Type==82||Type==83||Type==87||nativeVerticalHopDestinationStyle(Type)==1||NativeAstVaultRunAsset(Type)))return false;
         if(bool(X.Vault11)!=NativeAstStationaryVaultAsset(Type)||bool(X.VaultRun)!=NativeAstVaultRunAsset(Type))return false;
         if(NativeAstLowerDropAsset(Type)!=X.Warp.bPlanarLowerDrop)return false;
         if(nativeVerticalStartAsset(Type)!=bool(X.VerticalStart)||nativeVerticalSuccessAsset(Type)!=bool(X.VerticalSuccess)||(nativeVerticalStartAsset(Type)||nativeVerticalSuccessAsset(Type))!=X.Warp.bPlanarVerticalRun||
@@ -793,7 +793,8 @@ bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entri
     // or accidentally accepted ground-only catalogue.
     if((Mask&0x000f)!=0x000f)return false;
     if((Mask&0xf000)!=(Hang?0xf000:0))return false;
-    if((Mask&0xf0000)!=(Hop?0xf0000:0))return false;
+    constexpr uint64 UpMask=uint64(0xf0000)|(uint64(0xff)<<48);
+    if((Mask&UpMask)!=(Hop?UpMask:0))return false;
     if((Mask&0xf00000)!=(Drop?0xf00000:0))return false;
     constexpr uint64 BackMask=uint64(0xff)<<32;
     if((Mask&BackMask)!=(BackHop?BackMask:0))return false;
@@ -900,10 +901,19 @@ EAstAirCapture CaptureNativeAstCatchCatalogue(APawn& Pawn,double Radius,double H
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){
         auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
-        FNativeAstHopChooserInput H{0.,0,0};
         TArray<FNativeAstAirCandidate> Candidates;
-        const auto Status=ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,0,nullptr,Candidates,&H);
-        if(Status!=EAstAirCapture::Captured||Candidates.Num()!=2)return EAstAirCapture::SchemaChanged;
+        for(uint8 Current:{uint8(0),uint8(1)})for(uint8 Next:{uint8(0),uint8(1)}){
+            FNativeAstHopChooserInput H{0.,Current,Next};
+            TArray<FNativeAstAirCandidate> Rows;
+            if(ReadAstCandidatesInWorld(Pawn.GetWorld(),Table,Library,Next,nullptr,Rows,&H)!=EAstAirCapture::Captured||
+               Rows.Num()!=(Next?1:2))return EAstAirCapture::SchemaChanged;
+            for(const auto& C:Rows){
+                if(nativeVerticalHopSourceStyle(C.ParkourType)!=Current||nativeVerticalHopDestinationStyle(C.ParkourType)!=Next||
+                   Candidates.ContainsByPredicate([&](const auto& X){return X.ParkourType==C.ParkourType;}))return EAstAirCapture::SchemaChanged;
+                Candidates.Add(C);
+            }
+        }
+        if(Candidates.Num()!=6)return EAstAirCapture::SchemaChanged;
         for(const auto& C:Candidates){
             FNativeAstAirWarpProfile P;
             if(!CaptureWarpProfile(C.Montage.Get(),Mesh,Adapter,P))return EAstAirCapture::SchemaChanged;
@@ -1271,7 +1281,7 @@ EAstAirCapture CaptureNativeAstHangUpSelection(APawn& Pawn,FNativeAstGroundChoos
 EAstAirCapture CaptureNativeAstHopSelection(APawn& Pawn,const FNativeAstHopChooserInput& H,
     const FVector& Location,const FVector& Normal,FNativeAstAirSelection& Out){
     Out={};
-    if(!IsInGameThread()||!Pawn.HasAuthority()||H.CurrentClimbStyle||H.NextClimbStyle||
+    if(!IsInGameThread()||!Pawn.HasAuthority()||H.CurrentClimbStyle>1||H.NextClimbStyle>1||
        !FMath::IsFinite(H.HopDegrees)||FMath::Abs(H.HopDegrees)>1.e-4)return EAstAirCapture::Invalid;
     auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
     auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
@@ -1281,7 +1291,8 @@ EAstAirCapture CaptureNativeAstHopSelection(APawn& Pawn,const FNativeAstHopChoos
     FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
     const auto Status=CaptureAstHopSelection(Anim,FindObject<UChooserTable>(nullptr,HopChooser),
         FindObject<UClass>(nullptr,LibraryClass),H,Location,Normal,Previous,Out);
-    return Status==EAstAirCapture::Captured&&!NativeAstHopAsset(Out.ParkourType)?EAstAirCapture::NoChoice:Status;
+    return Status==EAstAirCapture::Captured&&(!NativeAstHopAsset(Out.ParkourType)||
+        nativeVerticalHopSourceStyle(Out.ParkourType)!=H.CurrentClimbStyle||nativeVerticalHopDestinationStyle(Out.ParkourType)!=H.NextClimbStyle)?EAstAirCapture::NoChoice:Status;
 }
 EAstAirCapture CaptureNativeAstBackHopSelection(APawn& Pawn,const FVector& Location,
     const FVector& Normal,uint8 DestinationStyle,FNativeAstAirSelection& Out){
