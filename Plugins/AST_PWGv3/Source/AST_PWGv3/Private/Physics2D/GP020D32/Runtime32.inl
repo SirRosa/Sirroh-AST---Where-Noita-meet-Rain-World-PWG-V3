@@ -1413,9 +1413,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             // facing when Mover's admitted orientation is not planar.
             const auto Pose=Solver->pose(V.Key);
             const auto* Sync=Params.StartState.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
-            if(!Sync||In.active||In.jump>0||std::hypot(Pose.v.x,Pose.v.z)>20.||V.CatchSequence==MAX_uint64)return;
+            auto Deny=[&](const TCHAR* Gate){UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_INGRESS_DENY player=%d tick=%llu reason=%s x=%.3f z=%.3f vx=%.3f vz=%.3f"),V.PlayerId,(unsigned long long)Tick,Gate,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z);};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_REQUEST player=%d tick=%llu support=%llu x=%.3f z=%.3f vx=%.3f vz=%.3f"),V.PlayerId,(unsigned long long)Tick,(unsigned long long)Ground.support.id,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z);
+            if(!Sync||In.active||In.jump>0||std::hypot(Pose.v.x,Pose.v.z)>20.||V.CatchSequence==MAX_uint64){Deny(TEXT("stationary_contract"));return;}
             const auto Facing=Sync->GetOrientation_WorldSpace().Vector();
-            if(!FMath::IsFinite(Facing.X)||FMath::Abs(Facing.X)<.99)return;
+            if(!FMath::IsFinite(Facing.X)||FMath::Abs(Facing.X)<.99){Deny(TEXT("facing"));return;}
             const int Side=Facing.X>0?1:-1;
             const T::Vec2 Center{Pose.p.x,Pose.p.z};
             const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==78;});
@@ -1429,7 +1431,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
                 std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
             const auto Q=Field.field->lowerDropLedges(Ledge,Center,75.);
-            if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty())return;
+            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_QUERY player=%d side=%d status=%d count=%d visited=%d edges=%d"),V.PlayerId,Side,int32(Q.status),int32(Q.targets.size()),int32(Q.visited),int32(Q.edgeVisits));
+            if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty()){Deny(TEXT("target_query"));return;}
             const auto& Target=Q.targets.front();
             const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-V.HZ},Field.field->view());
             if(Interior==T::Interior::Unknown)return;
@@ -1448,7 +1451,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const T::CapsuleProfile SelectedCapsule{Def->Definition.profile,V.HX,V.HZ,.01};
             const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,SelectedCapsule,Coverage,Materials);
             const auto Support=Selected.field?F::hostFieldSupport(*Selected.field,Target.descriptor,*Joint):std::nullopt;
-            if(!Support||!LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support))return;
+            if(!Support||!LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support)){Deny(TEXT("ground_target"));return;}
             const auto Ref=Selected.field->localRef(Target.descriptor);
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
@@ -1463,7 +1466,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;Offer.targets[0]=Target.descriptor;
             Offer.initial=d32::terrain::j3::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
             T::FNativeAstAirSelection Checked;
-            if(!CatchStartSelection32(Offer,*Def,Checked))return;
+            if(!CatchStartSelection32(Offer,*Def,Checked)){Deny(TEXT("selected_range"));return;}
             // Prove the current exact pose, NOT a fabricated future view;
             // scheduled start repeats the witness against actual restored geometry.
             const auto& View=Selected.field->view();

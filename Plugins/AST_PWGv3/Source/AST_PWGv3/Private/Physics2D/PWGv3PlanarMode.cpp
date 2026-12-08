@@ -147,11 +147,18 @@ bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
     }
     if(Intent!=EPWGv3AstInput::CheckParkourDrop||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
-    // Only the already presented native Catch owns this original input.
-    // The actual authority independently verifies the accepted action.
+    // Preserve the already presented attached release. A separate opt-in
+    // Ground Lower Drop owns only the original X/CheckParkourDrop event in
+    // this same native input producer; authority proves target and contact.
     auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
     FPWGv3AstVisual V;
-    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&V.ParkourState!=V.ApproachState;
+    if(!W)return false;
+    if(W->NativeAstVisual(Pawn,V)&&V.bValid)return V.ParkourState!=V.ApproachState;
+    const auto* M=Pawn.FindComponentByClass<UMoverComponent>();
+    return M&&M->GetMovementModeName()==Walk&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040LowerDrop"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"));
 }
 void AstLedgeIntent(APawn& Pawn,bool Up){
     if(GAstReplay)return;
