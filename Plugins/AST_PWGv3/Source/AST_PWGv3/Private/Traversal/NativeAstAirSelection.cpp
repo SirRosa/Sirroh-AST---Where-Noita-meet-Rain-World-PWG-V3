@@ -1437,7 +1437,7 @@ bool FGP040Vault11Physics::RunTest(const FString&){
 }
 #endif
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
-// CP122: actual original Hurdle11 with bounded physical phase gate before
+// CP123: actual original Hurdle11 with bounded physical phase gate before
 // authored BackFloor descent. Clip hold is explicit, never a pose write.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault11PhysicalGate,"PWGv3.GP040.Vault11PhysicalGate",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -1613,25 +1613,36 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         };
         struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
         const auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
+        auto Match=[&](size_t I){const auto A=Physics.pose(Key);const auto& R=History[I];
+            return Physics.stateHash()==R.Hash&&A.p.x==R.Pose.p.x&&A.p.z==R.Pose.p.z&&A.v.x==R.Pose.v.x&&A.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
+        auto ReplayRange=[&](uint64 Base,uint64 End){
+            if(End<=Base||End-Base>=121||!Physics.restore(Base))return false;
+            for(uint64 Frame=Base+1;Frame<=End;++Frame){
+                if(!Apply(Frame==Warm+1?Start:Step(Frame),Frame)||!Match(size_t(Frame-Warm-1))){
+                    AddInfo(FString::Printf(TEXT("VAULT11_REPLAY_MISMATCH side=%d start=%.0f frame=%llu base=%llu"),Side,StartX,(unsigned long long)Frame,(unsigned long long)Base));
+                    return false;
+                }
+            }
+            return true;
+        };
         bool Good=Apply(Start,Warm+1);if(Good)Save();
+        constexpr uint64 Split=Warm+75;
         uint64 Complete=0,HoldFrames=0;
+        bool FirstReplay=false,SecondReplay=false;
         for(uint64 Frame=Warm+2;Good&&Frame<=Warm+250;++Frame){
             const auto Prior=Physics.traversalAction(Key);
             const auto Next=Step(Frame);Good=Apply(Next,Frame);
             if(Good&&Prior&&Prior->clip.position<P.length&&Next.next.clip.position==Prior->clip.position)++HoldFrames;
             if(!Good){AddInfo(FString::Printf(TEXT("VAULT11_GATE_REFUSE side=%d start=%.0f frame=%llu status=%d drive=%d clip=%.6f pose=%.6f,%.6f"),Side,StartX,(unsigned long long)Frame,int32(Next.status),int32(Next.drive.status),Next.next.clip.position,F.Center.x,F.Center.z));break;}
-            Save();if(Next.status==ActionStatus::Ended){Complete=Frame;break;}
+            Save();if(Frame==Split){FirstReplay=ReplayRange(Warm,Split);Good=Good&&FirstReplay;}
+            if(Next.status==ActionStatus::Ended){Complete=Frame;break;}
         }
         const auto End=Physics.pose(Key);
         const double Error=std::hypot(End.p.x-Landing.x,End.p.z-Landing.z);
         Good=Good&&Complete&&HoldFrames>0&&HoldFrames<=120&&Error<5.&&Physics.ground(Key).support==Floor&&!Physics.traversalAction(Key)->ticket.active;
-        if(Good){
-            Good=Physics.restore(Warm)&&Apply(Start,Warm+1);
-            const auto Match=[&](size_t I){const auto A=Physics.pose(Key);const auto& R=History[I];
-                return Physics.stateHash()==R.Hash&&A.p.x==R.Pose.p.x&&A.p.z==R.Pose.p.z&&A.v.x==R.Pose.v.x&&A.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
-            Good=Good&&Match(0);
-            for(size_t I=1;Good&&I<History.size();++I)Good=Apply(Step(Warm+1+I),Warm+1+I)&&Match(I);
-        }
+        if(Good&&Complete>Split)SecondReplay=ReplayRange(Split,Complete);
+        Good=Good&&FirstReplay&&SecondReplay;
+        AddInfo(FString::Printf(TEXT("VAULT11_REPLAY side=%d start=%.0f split=%llu first=%d second=%d history=%d"),Side,StartX,(unsigned long long)Split,int32(FirstReplay),int32(SecondReplay),int32(Physics.historyCount())));
         AddInfo(FString::Printf(TEXT("VAULT11_GATE side=%d start=%.0f complete=%llu hold=%llu frames=%d end=%.6f,%.6f target=%.6f,%.6f error=%.6f pass=%d"),Side,StartX,(unsigned long long)Complete,(unsigned long long)HoldFrames,int32(History.size()),End.p.x,End.p.z,Landing.x,Landing.z,Error,int32(Good)));
         TestTrue(TEXT("actual full montage, floor landing, completion and exact owner replay"),Good);Passed+=int32(Good);
     }
