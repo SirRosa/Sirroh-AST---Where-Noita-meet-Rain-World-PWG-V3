@@ -1320,8 +1320,10 @@ bool FGP040VaultRunRootAudit::RunTest(const FString&){
     for(const auto& W:P.windows)AddInfo(FString::Printf(TEXT("VAULTRUN_PROFILE target=%s begin=%.9f end=%.9f offset=%s additional=%s rotation=%d multiplier=%.6f"),*W.target.ToString(),W.begin,W.end,*W.rootRelative.ToString(),*W.additional.Rotator().ToString(),int32(W.rotation),W.rotationMultiplier));
     for(int Side:{-1,1}){
         double TerminalTravel=0.;
-        if(!TestTrue(TEXT("actual Vault6 terminal tail"),vault11::terminalTravelForWidth(P,Side,50.,TerminalTravel)))continue;
-        AddInfo(FString::Printf(TEXT("VAULTRUN_TERMINAL side=%d travel=%.9f"),Side,TerminalTravel));
+        // The stationary admission guard is intentionally unchanged. A rejected
+        // tail is evidence, not a reason to skip measuring the actual raw clip.
+        const bool StandingTail=vault11::terminalTravelForWidth(P,Side,50.,TerminalTravel);
+        TestFalse(TEXT("running tail is not admitted by stationary terminal gate"),StandingTail);
         vault11::Targets T;
         if(!TestTrue(TEXT("authored three targets"),vault11::targets(P,{0,0,90},{-Side*50.,0,90},0,Side,T)))continue;
         TestTrue(TEXT("curve-derived exact landing, not 55cm trace probe"),FMath::Abs(T.feet[2].GetLocation().X+Side*(50.+Travel))<1.e-6&&T.feet[2].GetLocation().Z==0.);
@@ -1329,6 +1331,11 @@ bool FGP040VaultRunRootAudit::RunTest(const FString&){
         TestFalse(TEXT("wrong direction refused"),vault11::targets(P,{0,0,90},{Side*50.,0,90},0,Side,Bad));
         TestFalse(TEXT("Mantle width refused"),vault11::targets(P,{0,0,90},{-Side*80.,0,90},0,Side,Bad));
         const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+        FTransform Tail(Facing,T.feet[2].GetLocation()-Facing.RotateVector(P.visual.GetLocation()));
+        const FTransform TailStart=Tail;
+        if(!TestTrue(TEXT("raw running tail extraction"),vault11::step(P,T,P.windows[2].end,float(P.length),Tail)))continue;
+        const double RawTravel=-Side*Tail.GetLocation().X-50.;
+        AddInfo(FString::Printf(TEXT("VAULTRUN_TERMINAL type=%u speed=%.0f side=%d stationary_gate=%d travel=%.9f lateral=%.9f yaw=%.9f delta=%s"),unsigned(Type),Speed,Side,int32(StandingTail),RawTravel,Tail.GetLocation().Y,Tail.Rotator().Yaw,*(Tail.GetLocation()-TailStart.GetLocation()).ToString()));
         // Raw authored start from the front window and real extracted prefix.
         // Its Z, lateral offset and capsule collision are diagnostic here.
         const auto FrontActor=FTransform(P.windows[0].additional*T.feet[0].GetRotation(),
