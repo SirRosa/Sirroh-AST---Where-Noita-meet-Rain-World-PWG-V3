@@ -4072,8 +4072,18 @@ bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
             ON_SCOPE_EXIT {if(task.joinable())task.join();};
             DROP_GRAPH_CHECK(owner);auto initial=owner->diagnosticRoot();
             D::World world(9);D::Key p1{9,1},p2{9,2};
-            auto at=[&](int i){const auto& loc=initialPose[i].GetLocation();return D::XZ{float((i?330.:-330.)+loc.X),float(240.+loc.Z)};};
+            // The first-install guard uses the full native body AABB,
+            // not the authored montage start. Start the isolated fixture
+            // safely above the surface and let the existing solver settle.
+            // Neither the runtime guard nor the full root witness changes.
+            auto at=[&](int i){const auto& loc=initialPose[i].GetLocation();return D::XZ{float((i?330.:-330.)+loc.X),float(240.+86.+10.)};};
             DROP_GRAPH_CHECK(world.capsule(p1,at(0),30,86,80)&&world.capsule(p2,at(1),30,86,80));
+            for(int i=0;i<2;++i){
+                const auto k=i?p2:p1;const auto aabb=b2Body_ComputeBounds(world.nativeBody(k));
+                AddInfo(FString::Printf(TEXT("DROP_GRAPH_INITIAL profile=%u style=%u side=%d authored_z=%.6f aabb_min_z=%.6f"),
+                    unsigned(resolution),unsigned(style),i?1:-1,initialPose[i].GetLocation().Z+240.,double(aabb.lowerBound.y)*100.));
+                DROP_GRAPH_CHECK(double(aabb.lowerBound.y)*100.>240.);
+            }
             DROP_GRAPH_CHECK(world.setPawn(p1)&&world.setPawn(p2));
             D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
             auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
@@ -4084,7 +4094,10 @@ bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
             DROP_GRAPH_CHECK(runtime.begin(9,1,origin));task.join();DROP_GRAPH_CHECK(runtime.pump()==J::Code::Ok);
             DROP_GRAPH_CHECK(runtime.initialReady()&&runtime.attach(clock));
             std::vector<D::Event> events;auto step=runtime.step(clock.nextNative(),events);
-            DROP_GRAPH_CHECK(step.stepped&&step.committed&&runtime.healthy()&&runtime.pump()==J::Code::Ok);
+            const auto renderPoll=step.committed?runtime.pump():J::Code::NotReady;
+            AddInfo(FString::Printf(TEXT("DROP_GRAPH_INITIAL_COMMIT profile=%u style=%u code=%d stepped=%d committed=%d healthy=%d render=%d"),
+                unsigned(resolution),unsigned(style),int32(step.code),int32(step.stepped),int32(step.committed),int32(runtime.healthy()),int32(renderPoll)));
+            DROP_GRAPH_CHECK(step.stepped&&step.committed&&runtime.healthy()&&renderPoll==J::Code::Ok);
             auto bundle=runtime.bundle();DROP_GRAPH_CHECK(bundle&&runtime.interactive());
             const auto b=bundle->bound;
             for(int i=0;i<60;++i){
