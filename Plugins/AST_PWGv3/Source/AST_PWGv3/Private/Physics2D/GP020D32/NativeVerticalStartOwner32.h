@@ -94,6 +94,77 @@ inline bool successTarget(const T::BoundFieldTraversal& field,const T::TerrainTa
 }
 
 struct Prepared {T::ActionStep step;d32::Key wall;T::Vec2 anchor;};
+// Same native owner as 84/85. The existing Catch acquisition is reused
+// after the atomic successor; no second clock, motor or mutable pose.
+template<class Binding>
+std::optional<Prepared> prepareSuccess(const T::FNativeAstCatchDefinition& def,const Offer& offer,
+        const F::FieldFrame& current,const F::NativeMovingFrame& inventory,const d32::topology::Seed& seed,
+        d32::Key pawn,const d32::ContactView& ground,const T::CapsuleProfile& cap,const T::ActionState& old,
+        const T::FNativeAstCatchDefinition* predecessor,const FSimulationTickParams& params,
+        UMoverBlackboard& scratch,Binding&& binding){
+    constexpr auto source=unsigned(T::Role::Support);
+    if(!def.VerticalSuccess||!T::nativeVerticalSuccessAsset(offer.asset)||!current.field||
+       !offer.targets[0]||!offer.targets[source]||!offer.predecessor||!offer.initial||!offer.initial->valid()||
+       offer.definition!=def.Definition.id||offer.definitionRevision!=def.Definition.revision||
+       offer.asset!=def.Definition.asset||offer.assetRevision!=def.Definition.assetRevision||
+       offer.profile!=def.Definition.profile||cap.revision!=offer.profile||
+       !inventory.targets||inventory.lease!=current.field->lease()||
+       inventory.view.tick!=current.field->view().tick||inventory.view.profile!=cap.revision||
+       inventory.view.scope!=offer.scope||current.field->view().scope!=offer.scope)return {};
+    const uint64 tick=current.field->view().tick,next=tick+1;
+    const bool starting=next==offer.start;
+    if(tick==UINT64_MAX||next>=offer.expires||next<offer.start||!old.ticket.active||
+       old.suspended||old.ticket.lastTick!=tick||old.ticket.plan.scope!=offer.scope)return {};
+    const auto own=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& b){return b.key==pawn;});
+    if(own==seed.bodies.end()||own->shape!=d32::topology::Shape::Capsule)return {};
+    const auto pose=own->pose;
+    const T::Vec2 center{pose.p.x,pose.p.z};
+    if(center.x!=current.capsuleCenter.x||center.z!=current.capsuleCenter.z)return {};
+    const auto support=F::seedFieldSupport(*current.field,*offer.targets[0],seed,binding);
+    const auto field=current.field->nextSameLease(current.field->lease(),current.field->lease(),next);
+    if(!support||!field)return {};
+    const auto front=field->localRef(*offer.targets[0]),src=field->localRef(*offer.targets[source]);
+    const auto ev=field->resolve(*offer.targets[0]);
+    if(!front||!src||ev.status!=T::Availability::Valid||ev.anchor.vx!=0||ev.anchor.vz!=0||
+       !successTarget(*field,*offer.targets[source],*offer.targets[0],cap,def))return {};
+    if((starting||old.ticket.phase==T::Phase::Approach)&&
+       !F::seedFieldSupport(*current.field,*offer.targets[source],seed,binding))return {};
+    const auto& v=field->view();
+    const T::Vec2 anchor{ev.anchor.x,ev.anchor.z},hang=anchor+def.Definition.gripOffsets[1];
+    auto clear=[&](T::Vec2 from,T::Vec2 to){
+        return T::sweepCapsulePath(v,cap,{{from,0},{to,0}},field->geometry(),1).evidence.status==T::Availability::Valid&&
+            inventory.sweepFrozenCapsulePair(cap,from,to)==T::Availability::Valid;
+    };
+    T::IndexedProvider provider(field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
+        const std::array<T::Anchor,T::RoleCount>&,const T::View&){
+        return T::Clearance{clear(center,center)?T::Availability::Valid:T::Availability::Removed,v.tick,v.receipt};
+    });
+    auto* asset=def.Candidate.Montage.Get();if(!asset)return {};
+    T::ActionStep step;
+    if(starting){
+        if(!predecessor||ground.support.id||old.ticket.plan.sequence!=offer.predecessor||
+           !d32::sameRef(*src,old.ticket.plan.targets[0])||!successWindow(*predecessor,old,next)||
+           !clear(hang,hang))return {};
+        T::Plan plan;plan.scope=offer.scope;plan.sequence=offer.sequence;plan.startTick=offer.start;
+        plan.expiresTick=offer.expires;plan.profile=offer.profile;plan.targets[0]=*front;plan.targets[source]=*src;
+        plan.required=def.Required;plan.grips=def.Grips;plan.predecessor=offer.predecessor;
+        T::FNativeAstAirSelection selection;T::ClipSample clip;
+        if(!d32::permitsVerticalSuccessor(old,plan,def.Definition,next)||
+           !d32::catchmotor::ResolveCatchStart32(offer.initial->section,offer.initial->position,offer.initial->rate,def,selection)||
+           !T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return {};
+        step=T::beginAction(plan,def.Definition,clip,v,provider);
+        if(!d32::catchmotor::HopRootWitness32(step,def,pose,v,params,asset,scratch,hang,clear))return {};
+    }else{
+        if(old.ticket.plan.sequence!=offer.sequence||old.ticket.plan.predecessor!=offer.predecessor||
+           old.definition.revision!=def.Definition.revision||old.definition.asset!=offer.asset||
+           !d32::sameRef(old.ticket.plan.targets[0],*front)||!d32::sameRef(old.ticket.plan.targets[source],*src))return {};
+        step=d32::catchmotor::ContinueCatch32(old,def,pose,hang,v,provider,params,asset,scratch);
+    }
+    if(step.status!=T::ActionStatus::Ready||step.recover||step.drive.status!=T::DriveStatus::Ready||
+       !clear(center,d32::catchmotor::CatchStepDestination32(step.drive.command,hang,center)))return {};
+    return Prepared{step,*support,anchor};
+}
+
 // One fixed action owner, shared by authority and autonomous/replay. No
 // Blueprint event execution, new physics step or mutable state outside the
 // existing accepted ActionState. Missing catch returns to ordinary physics.
