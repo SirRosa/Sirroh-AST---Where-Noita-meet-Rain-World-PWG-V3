@@ -2760,6 +2760,8 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(!O.Owner||O.Owner->key!=O.Key)return {};
             Records.push_back(*O.Owner);
         }
+        std::sort(Records.begin(),Records.end(),[](const auto& A,const auto& B){return A.key.id<B.key.id;});
+        if(Seed.objectOwners!=Records)return {};
         const auto Inventory=F::nativeObjectInventory(Seed,Records);
         if(!Inventory)return {};
         return F::movingFrame(Field,Seed,Pawn,Coverage,*Inventory,true,std::forward<Binding>(IsBound));
@@ -4124,7 +4126,15 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             R.terrain.assign(Terrain.begin(),Terrain.begin()+PrimitiveGeometry.segments.size());
             R.bodies.insert(R.bodies.end(),Terrain.begin()+PrimitiveGeometry.segments.size(),Terrain.end());
         }
-        for(const auto& O:Objects)R.bodies.push_back(O.Key);
+        for(const auto& O:Objects){
+            R.bodies.push_back(O.Key);
+            // Only the traversal domain has the complete owner contract.
+            // Legacy primitives and attached assemblies keep their original protocol.
+            if(Joint&&!bAttached&&APWGv3DynamicPlayground::TraversalNPRequested()){
+                if(!O.Owner||O.Owner->key!=O.Key)return {};
+                R.objectOwners.push_back(*O.Owner);
+            }
+        }
         for(const auto& V:Pawns){
             if(V.PlayerId<=0||V.PawnEpoch<=0||(bJ3&&!J3NativeMatches(V)))return {};
             R.bodies.push_back(V.Key);
