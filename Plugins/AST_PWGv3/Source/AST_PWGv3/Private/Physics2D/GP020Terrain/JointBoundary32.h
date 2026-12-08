@@ -271,6 +271,10 @@ class JointBoundary final {
         }
         return counts.bodyCount==int(bodies)&&counts.shapeCount==int(bodies)&&counts.jointCount==int(joints);
     }
+    static bool terrainBound(const tr::ActionState& action)noexcept{
+        return std::any_of(action.ticket.plan.targets.begin(),action.ticket.plan.targets.end(),
+            [](const auto& target){return target.source==tr::Source::Terrain&&target.valid();});
+    }
     j::Code transact(const j::ContentLease& candidate,j::RenderToken& render,int64_t native,std::vector<Event>& events,bool inject,bool& didCommit,const AnchorLoss* loss){
         std::vector<Planned> planned;std::vector<Key> retired;
         if(!clock.departures.empty()||render.owner()!=&renderOwner||render.source()!=candidate||!plan(candidate,planned,retired))return j::Code::Invalid;
@@ -319,6 +323,19 @@ class JointBoundary final {
                     return reject(j::Code::Invalid);
             }
             if(!installNative(planned,retired,inject))return reject(j::Code::Invalid);
+            // A Ref is lease-local, even if a run and native body survive.
+            // No old terrain action or terminal stamp may enter the new
+            // geometry's history. Until an authenticated continuity proof
+            // exists, retire it at the CAS boundary, before any microstep.
+            // Stage the state with native changes: rejection restores the
+            // complete old intent/drive along with the old solver snapshot.
+            std::vector<Key> traversalRetired;
+            if(active_)for(auto& i:w.intents){
+                if(!i.action||!terrainBound(*i.action))continue;
+                if(i.action->ticket.active)traversalRetired.push_back(i.pawn);
+                i.action.reset();i.traversal.reset();i.traversalGripLost=false;
+                i.relativeSpeedCm=0;i.active=false;i.jumpCm=0;i.jumpThisFrame=false;
+            }
             auto after=snapshot();if(!after)return reject(j::Code::Backpressure);
             auto next=std::make_shared<ActiveBundle>();next->bound=b;next->render=rr;
             next->features.reserve(planned.size());next->keys.reserve(planned.size());
@@ -349,6 +366,17 @@ class JointBoundary final {
             std::erase_if(w.pending,[&](auto e){return e.frame<=w.frame;});
             w.confirmed=w.frame;w.history.swap(hist);w.bytes=bytes;
             session.confirmed=w.frame;session.journal.clear();clock.used.clear();
+            // The input queue is changed ONLY after successful CAS. Remove
+            // every queued old terrain command (including future frames
+            // and not-yet-started offers) and neutralize retired holders.
+            // A failed CAS leaves all accepted old inputs intact.
+            if(active_)for(auto& [frame,inputs]:clock.inbox){
+                (void)frame;
+                std::erase_if(inputs,[&](const auto& in){
+                    return std::find(traversalRetired.begin(),traversalRetired.end(),in.pawn)!=traversalRetired.end()||
+                        (in.traversal&&terrainBound(in.traversal->state));
+                });
+            }
             if(loss){
                 // Publish occupation only after the canonical field CAS; a
                 // pre-CAS failure restores the old native snapshot and IDs.
