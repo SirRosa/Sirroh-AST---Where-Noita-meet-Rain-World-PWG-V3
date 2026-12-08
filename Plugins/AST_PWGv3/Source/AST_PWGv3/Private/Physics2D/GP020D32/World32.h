@@ -121,8 +121,8 @@ inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,
     const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
     const auto front=tr::bit(tr::Role::Front);
     const auto asset=prior.asset;
-    const uint64_t expected=(asset==1||asset==2||asset==94||asset==78||tr::nativeBracedHopAsset(asset)||asset==80||asset==81||asset==86)?25:
-        (asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87)?26:0;
+    const uint64_t expected=(asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86)?25:
+        (asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87||tr::nativeVerticalHopDestinationStyle(asset)==1)?26:0;
     if(!expected||def.asset!=expected||prior.id/2!=asset||def.id/2!=expected||
        prior.id%2!=def.id%2||!t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
        prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
@@ -151,11 +151,11 @@ inline bool compatibleBracedHopPlans(const tr::Plan& a,const tr::ActionDefinitio
     const auto& newFront=p.targets[unsigned(tr::Role::Front)];
     const auto& newSource=p.targets[unsigned(tr::Role::Support)];
     const bool back=tr::nativeBackHopAsset(def.asset);
-    const bool sourceBraced=asset==1||asset==2||asset==94||asset==78||tr::nativeBracedHopAsset(asset)||asset==80||asset==81||asset==86;
-    const bool sourceFree=asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87;
+    const bool sourceBraced=asset==1||asset==2||asset==94||asset==78||tr::nativeVerticalHopDestinationStyle(asset)==0||asset==80||asset==81||asset==86;
+    const bool sourceFree=asset==3||asset==4||asset==95||asset==79||asset==82||asset==83||asset==87||tr::nativeVerticalHopDestinationStyle(asset)==1;
     // Opposite-side BackHop is a distinct authenticated successor; the
-    // original vertical Hop keeps its same-side, braced-only contract.
-    if(!(back?(sourceBraced||sourceFree):sourceBraced)||
+    // original vertical Hop keeps its same-side, exact source-style contract.
+    if(!(back?(sourceBraced||sourceFree):(tr::nativeVerticalHopSourceStyle(def.asset)==0?sourceBraced:tr::nativeVerticalHopSourceStyle(def.asset)==1&&sourceFree))||
        !tr::nativeLedgeHopAsset(def.asset)||!a.valid()||!prior.valid()||!p.valid()||!def.valid()||
        prior.id/2!=asset||def.id/2!=def.asset||((prior.id%2==def.id%2)==back)||
        a.profile!=prior.profile||bool(a.predecessor)!=tr::nativeExplicitSuccessorAsset(asset)||
