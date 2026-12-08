@@ -103,6 +103,7 @@ public:
     uint8_t protocol()const noexcept{return npProtocol(profile_,transport_,traversal_);}
     transport::Profile transportProfile()const noexcept{return transport_;}
     const std::shared_ptr<const AttachedAdmission>& attached()const noexcept{return attached_;}
+    const std::shared_ptr<const ObjectAdmission>& objects()const noexcept{return objects_;}
     bool admits(const wire::Packet& p,const Roster& roster)const{
         if(p.seed.transportProfile!=transport_||!wire::stampValid(p,profile_)||!topology::valid(p.seed)||
            p.geometry.world!=channel_.world||p.geometry.fieldEpoch!=channel_.fieldEpoch||
