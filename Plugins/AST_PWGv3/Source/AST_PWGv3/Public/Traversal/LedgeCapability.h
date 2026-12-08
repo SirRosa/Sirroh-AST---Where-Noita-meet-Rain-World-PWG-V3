@@ -16,7 +16,8 @@ struct LedgeCapability {
         const auto front=bit(Role::Front),support=bit(Role::Support);
         if(!definition.valid()||!capsule.valid()||capsule.revision!=definition.profile||
            (side!=-1&&side!=1)||style<0||style>1||(!hop&&!back&&!drop)||
-           (hop&&style!=0)||(drop&&asset!=uint64_t(78+style))||
+           definition.id!=asset*2+uint64_t(side>0)||
+           (hop&&style!=0)||(back&&style!=int(asset>=82))||(drop&&asset!=uint64_t(78+style))||
            required!=std::array<uint8_t,PhaseCount>{uint8_t(front|((hop||back)?support:0)),front,0,0}||
            grips!=std::array<uint8_t,PhaseCount>{0,front,0,0}||
            definition.modes[0]!=DriveMode::Supported||definition.modes[1]!=DriveMode::Grip||

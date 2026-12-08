@@ -227,6 +227,13 @@ int main(){
         CHECK(!LocalDropGraph::build(*nf,item.first.capability(),{item.second}));
     }
     CHECK(dirty>=1);
+    auto destroyedView=v;destroyedView.profile=selected.first.capability().capsule.revision;
+    destroyedView.tick=world.tick();destroyedView.receipt=next->id.content.job;
+    auto destroyed=BoundFieldTraversal::build(destroyedView,next,next,destroyedView.tick,coverage,materials);CHECK(destroyed);
+    // The edit shortens the destination top to <=60 cm: re-evaluation on
+    // the new exact activation must reject, not merely discard a stale ID.
+    auto fresh=lowerDropGeometry(*destroyed,selected.first.capability(),selected.second.center,240.);
+    CHECK(fresh.status==Availability::Removed&&!fresh.target);
     std::cout<<"DROP_GRAPH_REAL_MUTATION profile="<<side<<" tx="<<next->id.content.nextTx<<" dirty="<<dirty<<" of "<<graphs.size()<<" stale_rejected PASS"<<std::endl;
  }
  std::cout<<"PASS "<<checks<<" canonical Lower Drop, BackHop and directed graph checks"<<std::endl;

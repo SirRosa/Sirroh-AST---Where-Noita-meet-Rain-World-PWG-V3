@@ -52,6 +52,13 @@ inline std::optional<std::vector<j1::OwnerManifest>> graphDependencies(
     }
     return result.empty()?std::nullopt:std::optional<std::vector<j1::OwnerManifest>>(std::move(result));
 }
+inline bool addFeatureDependency(const BoundFieldTraversal& frame,const TerrainTargetDescriptor& feature,std::vector<j1::OwnerManifest>& deps){
+    const auto& owners=frame.lease()->source->owners;
+    auto owner=std::find_if(owners.begin(),owners.end(),[&](const auto& o){return o.key==feature.feature.owner&&o.halo==feature.feature.halo;});
+    if(owner==owners.end())return false;
+    if(std::none_of(deps.begin(),deps.end(),[&](const auto& o){return o.key==owner->key;}))deps.push_back(*owner);
+    return true;
+}
 inline void addGraphDependencies(std::vector<j1::OwnerManifest>& dest,const std::vector<j1::OwnerManifest>& src){
     for(const auto& o:src)if(std::none_of(dest.begin(),dest.end(),[&](const auto& x){return x.key==o.key;}))
         dest.push_back(o);
@@ -118,6 +125,7 @@ class LocalDropGraph {
         const auto deps=graphDependencies(frame,capsuleEnvelope(n.centerA,n.centerB,capsule));
         if(!deps)return {};
         n.dependencies=*deps;
+        if(!addFeatureDependency(frame,n.feature,n.dependencies))return {};
         return n;
     }
 public:
@@ -154,6 +162,7 @@ public:
             const auto hd=graphDependencies(frame,capsuleEnvelope(t.hangCenter,t.hangCenter,row.capsule));
             if(!hd)return {};
             hang.dependencies=*hd;
+            if(!addFeatureDependency(frame,hang.feature,hang.dependencies))return {};
             const size_t to=out.nodes_.size();out.nodes_.push_back(hang);
             // Union of stand, terminal, original Lower Drop sweep envelope
             // and measured top span. Full authored root path is checked
