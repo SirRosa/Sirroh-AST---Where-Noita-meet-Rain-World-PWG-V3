@@ -25,6 +25,9 @@ struct FPWGv3AstVisual {
     UPROPERTY(BlueprintReadOnly) uint8 ParkourState=0;
     UPROPERTY(BlueprintReadOnly) uint8 ApproachState=0;
     UPROPERTY(BlueprintReadOnly) uint8 ClimbStyle=0;
+    // Presentation token only; never a physical action or network receipt.
+    uint64 ReachSequence=0;
+    double ReachDegree=0.;
 };
 
 namespace pwg::traversal {
