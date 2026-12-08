@@ -1,0 +1,224 @@
+{
+  "detail_available": true,
+  "detail_samples": 19,
+  "by_phase": {
+    "start": {
+      "field_ms": {
+        "n": 1,
+        "median": 0.258602,
+        "p95": 0.258602,
+        "max": 0.258602
+      },
+      "ground_ms": {
+        "n": 1,
+        "median": 0.096999,
+        "p95": 0.096999,
+        "max": 0.096999
+      },
+      "step_ms": {
+        "n": 1,
+        "median": 20.826299,
+        "p95": 20.826299,
+        "max": 20.826299
+      },
+      "anchor_ms": {
+        "n": 1,
+        "median": 0.1253,
+        "p95": 0.1253,
+        "max": 0.1253
+      },
+      "binding_ms": {
+        "n": 1,
+        "median": 20.385224,
+        "p95": 20.385224,
+        "max": 20.385224
+      },
+      "binding_count": {
+        "n": 1,
+        "median": 162.0,
+        "p95": 162.0,
+        "max": 162.0
+      },
+      "runs": {
+        "n": 1,
+        "median": 75.0,
+        "p95": 75.0,
+        "max": 75.0
+      },
+      "binding_share_percent": 95.67293684763837
+    },
+    "forward_continuation": {
+      "field_ms": {
+        "n": 15,
+        "median": 0.253998,
+        "p95": 0.407401,
+        "max": 0.407401
+      },
+      "ground_ms": {
+        "n": 15,
+        "median": 0.096601,
+        "p95": 0.182599,
+        "max": 0.182599
+      },
+      "step_ms": {
+        "n": 15,
+        "median": 10.492999,
+        "p95": 13.9651,
+        "max": 13.9651
+      },
+      "anchor_ms": {
+        "n": 15,
+        "median": 0.124402,
+        "p95": 0.2193,
+        "max": 0.2193
+      },
+      "binding_ms": {
+        "n": 15,
+        "median": 10.586198,
+        "p95": 14.081188,
+        "max": 14.081188
+      },
+      "binding_count": {
+        "n": 15,
+        "median": 81.0,
+        "p95": 81.0,
+        "max": 81.0
+      },
+      "runs": {
+        "n": 15,
+        "median": 75.0,
+        "p95": 75.0,
+        "max": 75.0
+      },
+      "binding_share_percent": 95.90013748757652
+    },
+    "replay_continuation": {
+      "field_ms": {
+        "n": 3,
+        "median": 0.255,
+        "p95": 0.269502,
+        "max": 0.269502
+      },
+      "ground_ms": {
+        "n": 3,
+        "median": 0.095401,
+        "p95": 0.097297,
+        "max": 0.097297
+      },
+      "step_ms": {
+        "n": 3,
+        "median": 10.2695,
+        "p95": 10.673199,
+        "max": 10.673199
+      },
+      "anchor_ms": {
+        "n": 3,
+        "median": 0.124101,
+        "p95": 0.127502,
+        "max": 0.127502
+      },
+      "binding_ms": {
+        "n": 3,
+        "median": 10.311201,
+        "p95": 10.711197,
+        "max": 10.711197
+      },
+      "binding_count": {
+        "n": 3,
+        "median": 81.0,
+        "p95": 81.0,
+        "max": 81.0
+      },
+      "runs": {
+        "n": 3,
+        "median": 75.0,
+        "p95": 75.0,
+        "max": 75.0
+      },
+      "binding_share_percent": 95.97350099592323
+    }
+  },
+  "detail_refusals": [],
+  "ap_refusals": [
+    {
+      "player": "257",
+      "prior": "913",
+      "sequence": "1",
+      "clip": "0.808333",
+      "phase": "2",
+      "stage": "advance",
+      "ok": "0",
+      "authority_seed": "0",
+      "resim": "0",
+      "held": "0",
+      "server_frame": "6018",
+      "prepare_ms": "10.865",
+      "advance_ms": "0.000",
+      "total_ms": "11.210",
+      "last_logged_ap_authority_prior": 883,
+      "distance_from_last_logged_ap_authority": 30
+    },
+    {
+      "player": "257",
+      "prior": "941",
+      "sequence": "1",
+      "clip": "1.275000",
+      "phase": "2",
+      "stage": "advance",
+      "ok": "0",
+      "authority_seed": "0",
+      "resim": "0",
+      "held": "0",
+      "server_frame": "6046",
+      "prepare_ms": "10.671",
+      "advance_ms": "0.000",
+      "total_ms": "11.021",
+      "last_logged_ap_authority_prior": 911,
+      "distance_from_last_logged_ap_authority": 30
+    },
+    {
+      "player": "257",
+      "prior": "967",
+      "sequence": "1",
+      "clip": "1.708333",
+      "phase": "2",
+      "stage": "advance",
+      "ok": "0",
+      "authority_seed": "0",
+      "resim": "0",
+      "held": "0",
+      "server_frame": "6072",
+      "prepare_ms": "12.161",
+      "advance_ms": "0.000",
+      "total_ms": "12.581",
+      "last_logged_ap_authority_prior": 937,
+      "distance_from_last_logged_ap_authority": 30
+    }
+  ],
+  "ap_prepare_ms": {
+    "n": 15,
+    "median": 11.143,
+    "p95": 14.561,
+    "max": 14.561
+  },
+  "ap_total_ms": {
+    "n": 15,
+    "median": 11.584,
+    "p95": 14.975,
+    "max": 14.975
+  },
+  "capture_attempts": 4,
+  "captured_ticks": [
+    837,
+    849,
+    884,
+    967
+  ],
+  "archive_ms": {
+    "n": 4,
+    "median": 21.247,
+    "p95": 22.124,
+    "max": 22.124
+  },
+  "visual_samples": 4
+}
