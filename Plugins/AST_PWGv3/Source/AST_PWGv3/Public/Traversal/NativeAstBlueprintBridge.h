@@ -63,7 +63,7 @@ AST_PWGV3_API int32 InvokeOriginalAstDropCheck(APawn& Pawn);
 // on an actual local Space edge when the existing native hang owns it.
 AST_PWGV3_API int32 InvokeOriginalAstHangCheck(APawn& Pawn);
 // Read the actual Get Reach Ledge output (Reach Alpha), without modifying it.
-AST_PWGV3_API bool OriginalAstReachReady(APawn& Pawn);
+AST_PWGV3_API bool OriginalAstReachReady(APawn& Pawn,double ExpectedDegree);
 
 // Original rig consumes two WORLD-space ledge transforms plus its own curves.
 // Rotations and local offsets are supplied by the actual AST definition, not
