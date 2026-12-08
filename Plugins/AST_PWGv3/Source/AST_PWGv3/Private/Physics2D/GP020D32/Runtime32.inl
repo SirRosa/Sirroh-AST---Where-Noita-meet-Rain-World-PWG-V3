@@ -1421,6 +1421,8 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const bool Vault11=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault11"));
         const bool Vault6=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Vault6"));
         const bool VaultRun=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRun"));
+        const bool GaitAudit=VaultRun&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040VaultRunGaitAudit"));
         if(int(Vault11)+int(Vault6)+int(VaultRun)!=1||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040GroundMotor"))||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
@@ -1444,8 +1446,13 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         const auto Inventory=O::Inventory11(Field,Receipt->seed,V.Key,Ground,Coverage,Binding);
         if(!Inventory)return false;
-        auto Probe=VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
-        if(!Probe)return false;
+        auto Probe=GaitAudit?O::Probe11<14,true>(*Field.field,*Inventory,Cap,Side):
+            VaultRun?O::Probe11<14>(*Field.field,*Inventory,Cap,Side):Vault6?O::Probe11<6>(*Field.field,*Inventory,Cap,Side):O::Probe11(*Field.field,*Inventory,Cap,Side);
+        if(!Probe){
+            if(GaitAudit)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=0 x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX);
+            return GaitAudit;
+        }
         auto* Pawn=V.Pawn.Get();if(!Pawn)return true;
         const auto& M=Probe->measured;
         T::FNativeAstGroundChooserInput G;G.WallHeight=M.wallHeightCm;G.WallDepth=M.wallDepthCm;G.VaultHeight=M.vaultHeightCm;
@@ -1454,6 +1461,15 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Status=T::CaptureNativeAstGroundSelection(*Pawn,G,FVector(M.frontPoint.x,0,M.frontPoint.z),FVector(Side,0,0),S);
         UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_SELECT player=%d tick=%llu status=%d type=%u style=%u in=%u out=%u pose_start=%.6f speed=%.6f"),
             V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(S.ParkourType),unsigned(S.ClimbStyle),unsigned(S.InState),unsigned(S.OutState),S.StartTime,G.CharacterMovementSpeed);
+        if(GaitAudit){
+            // Observation only: this branch cannot enqueue or start any Vault,
+            // irrespective of the selected montage or pose-search sample.
+            UE_LOG(LogGP020C,Display,TEXT("GP040_VAULTRUN_GAIT_AUDIT player=%d tick=%llu probe=1 status=%d type=%u style=%u in=%u out=%u section=%llu pose=%.17g rate=%.17g x=%.6f z=%.6f vx=%.6f vz=%.6f intent=%.6f reach=%.6f height=%.6f depth=%.6f"),
+                V.PlayerId,(unsigned long long)Tick,int32(Status),unsigned(S.ParkourType),unsigned(S.ClimbStyle),unsigned(S.InState),unsigned(S.OutState),
+                (unsigned long long)S.Section,S.StartTime,S.Rate,Pose.p.x,Pose.p.z,Pose.v.x,Pose.v.z,In.targetX,
+                Side*(Center.x-M.frontPoint.x),M.wallHeightCm,M.wallDepthCm);
+            return true;
+        }
         if(Status!=T::EAstAirCapture::Captured)return true;
         if(VaultRun){
             Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.VaultRun&&X.Definition.asset==S.ParkourType;});
