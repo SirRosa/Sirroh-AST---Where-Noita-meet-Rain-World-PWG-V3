@@ -3,6 +3,7 @@
 #include "Physics2D/GP020D32/Coordinator32.h"
 #include "Traversal/NativeAstAirSelection.h"
 #include "Traversal/GroundObstacleMeasure.h"
+#include "Traversal/LedgeCapability.h"
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
@@ -176,9 +177,9 @@ bool BackHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     if(!Ref||A.status!=T::Availability::Valid)return false;
     const auto Interior=Field.geometry().interior({A.anchor.x-Def.OutwardSide,A.anchor.z-Capsule.halfHeightCm},Field.view());
     if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
-    const T::LedgeProfile Ledge{{Capsule.revision,1,300.,0,.99,{0,1}},Capsule,
-        std::abs(Def.Definition.gripOffsets[1].x),-Def.Definition.gripOffsets[1].z,Def.OutwardSide};
-    const auto Q=Field.backHopLedges(Ledge,Source,Center,512,32,65536,int(Def.Candidate.ClimbStyle));
+    const auto Row=T::ledgeCapability(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle);
+    if(!Row)return false;
+    const auto Q=Field.backHopLedges(Row->queryProfile(),Source,Center,512,32,65536,Row->style);
     return Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
 }
 using d32::catchmotor::HopRootWitness32;
@@ -193,17 +194,8 @@ bool LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     const T::Vec2 Center{Pose.p.x,Pose.p.z};
     if(!T::NativeAstLowerDropAsset(Def.Definition.asset)||!Ground.support.id||Ground.support!=Support||
        Ground.nz<.9f||std::hypot(Pose.v.x,Pose.v.z)>20.||!Center.finite())return false;
-    const auto A=Field.resolve(Target);
-    if(A.status!=T::Availability::Valid||std::abs(Ground.point.z-A.anchor.z)>3.)return false;
-    const auto Measure=T::measureGroundObstacle(Field,Target,Center,Capsule);
-    if(Measure.status!=T::Availability::Valid||Measure.depthCm<=60.)return false;
-    const auto Interior=Field.geometry().interior({A.anchor.x-Def.OutwardSide,A.anchor.z-Capsule.halfHeightCm},Field.view());
-    if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
-    const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
-        std::abs(Def.Definition.gripOffsets[1].x),-Def.Definition.gripOffsets[1].z,Def.OutwardSide};
-    const auto Q=Field.lowerDropLedges(Ledge,Center,75.,512,32,65536,int(Def.Candidate.ClimbStyle));
-    const auto Ref=Field.localRef(Target);
-    return Ref&&Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
+    const auto Row=T::ledgeCapability(Def.Definition,Capsule,Def.Required,Def.Grips,Def.OutwardSide,Def.Candidate.ClimbStyle);
+    return Row&&T::lowerDropTargetGeometry(Field,*Row,Target,Center,Ground.point.z);
 }
 
 // Exact canonical top corridor and capsule-sized landing. A valid
@@ -1659,9 +1651,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
                 const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,Materials);
                 if(!Field.field)return;
-                const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
-                    std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
-                const auto Q=Field.field->lowerDropLedges(Ledge,Center,75.,512,32,65536,int(CandidateStyle));
+                const auto Row=T::ledgeCapability(Profile->Definition,Capsule,Profile->Required,Profile->Grips,Side,CandidateStyle);
+                if(!Row){Deny(TEXT("style_capability"));return;}
+                const auto Q=Field.field->lowerDropLedges(Row->queryProfile(),Center,75.,512,32,65536,Row->style);
                 UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_QUERY player=%d side=%d style=%u status=%d count=%d visited=%d edges=%d"),V.PlayerId,Side,unsigned(CandidateStyle),int32(Q.status),int32(Q.targets.size()),int32(Q.visited),int32(Q.edgeVisits));
                 if(Q.status==T::LedgeStatus::NoTarget)continue;
                 if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty()){Deny(TEXT("target_query"));return;}
