@@ -350,6 +350,32 @@ inline bool matchesParticipants(const topology::Seed& s,std::span<const Particip
 // Client admission is still strictly two actual members. The one-member
 // descriptor is used only by the authenticated surviving authority.
 inline bool matchesRoster(const topology::Seed& s,const Roster& r,uint64_t recipient){return matchesParticipants(s,r,recipient);}
+// Independently authored/admitted native owner descriptors. Immutable for
+// the current channel; cannot be populated from the receipt being checked.
+struct ObjectAdmission {
+    uint64_t world=0,fieldEpoch=0,domainEpoch=0;
+    struct Entry {topology::NativeObjectOwnerRecord owner;topology::Body body;};
+    std::vector<Entry> objects;
+    bool descriptor(const wire::Packet& p,const Roster& roster,uint64_t recipient)const{
+        const auto& s=p.seed;
+        if(!world||!fieldEpoch||!domainEpoch||objects.empty()||objects.size()>62||
+           p.geometry.world!=world||p.geometry.fieldEpoch!=fieldEpoch||s.epoch!=domainEpoch||
+           !wire::stampValid(p,wire::Profile::Legacy)||!topology::valid(s)||
+           !s.joints.empty()||!s.groups.empty()||s.bodies.size()!=roster.size()+objects.size()||
+           s.objectOwners.size()!=objects.size()||!matchesCapsuleMembers(s,roster,recipient))return false;
+        auto near=[](float a,float b){return std::isfinite(a)&&std::isfinite(b)&&std::abs(a-b)<=.01f;};
+        for(size_t i=0;i<objects.size();++i){
+            const auto& x=objects[i];
+            if(!(x.owner==s.objectOwners[i])||x.body.key!=x.owner.key||x.body.shape!=x.owner.shape||
+               !wire::eq(x.body.half,x.owner.half))return false;
+            const auto y=std::find_if(s.bodies.begin(),s.bodies.end(),[&](const auto& b){return b.key==x.body.key;});
+            if(y==s.bodies.end()||x.body.lock!=y->lock||x.body.noContacts!=y->noContacts||
+               !near(x.body.mass,y->mass)||!near(x.body.friction,y->friction)||
+               (x.body.shape==topology::Shape::StaticBox&&!wire::eq(x.body.pose.p,y->pose.p)))return false;
+        }
+        return true;
+    }
+};
 // Trusted independently admitted fixed attached layout; no receipt-derived
 // authority, no dynamic detach, no active rig or reconnect capability.
 struct AttachedAdmission {
@@ -426,6 +452,7 @@ struct InstalledField {
 };
 class ClientDomain final {
     const std::shared_ptr<const AttachedAdmission> attached_;
+    const std::shared_ptr<const ObjectAdmission> objects_;
     const wire::Profile profile_;
     const wire::transport::Profile transport_;
     const wire::TraversalReceipt traversal_;
@@ -449,7 +476,7 @@ class ClientDomain final {
         return true;
     }
     bool descriptor(const wire::Packet& p,const Roster& roster)const{
-        return attached_?attached_->descriptor(p,roster,recipient_):matchesRoster(p.seed,roster,recipient_);
+        return attached_?attached_->descriptor(p,roster,recipient_):objects_?objects_->descriptor(p,roster,recipient_):matchesRoster(p.seed,roster,recipient_);
     }
     bool geometryMatches(const wire::Packet& p,const GeometryClosure& closure)const{
         return closure.matches(p)&&(!attached_||attached_->geometry(p,closure));
@@ -487,11 +514,13 @@ public:
     explicit ClientDomain(uint64_t recipient,std::shared_ptr<const AttachedAdmission> attached={},
                           wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,wire::transport::Profile tp=wire::transport::Profile::Legacy,
                           wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
-                          wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={}):
-        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),profile_(selected),transport_(tp),
+                          wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
+                          std::shared_ptr<const ObjectAdmission> objects={}):
+        attached_(attached?std::make_shared<const AttachedAdmission>(*attached):nullptr),objects_(objects?std::make_shared<const ObjectAdmission>(*objects):nullptr),profile_(selected),transport_(tp),
         traversal_(traversal),resolve_(std::move(resolve)),gate_(profile_,tp,traversal_,resolve_),recipient_(recipient){
         if(!wire::compatibleProfile(selected,peer)||!wire::validTraversalReceipt(traversal_)||traversal_!=peerTraversal||
-           (traversal_==wire::TraversalReceipt::Version1&&!resolve_)||bool(attached_)!=(selected==wire::Profile::Attached))
+           (wire::hasActions(traversal_)&&!resolve_)||bool(attached_)!=(selected==wire::Profile::Attached)||
+           bool(objects_)!=(traversal_==wire::TraversalReceipt::Version2Owners)||(objects_&&(attached_||!wire::profileCap(selected,tp,traversal_))))
             throw std::invalid_argument("topology profile negotiation");
     }
     wire::Profile profile()const noexcept{return profile_;}
@@ -503,7 +532,7 @@ public:
     bool admits(const wire::Packet& p,const Roster& roster,const GeometryClosure& closure)const{
         if(!descriptor(p,roster)||!geometryMatches(p,closure))return false;
         for(const auto& m:p.seed.members)if(m.action){
-            if(traversal_!=wire::TraversalReceipt::Version1)return false;
+            if(!wire::hasActions(traversal_))return false;
             auto checked=wire::hydrateAction(p.geometry,m,p.seed.frame,wire::actionStamp(*m.action),resolve_);
             if(!checked||!sameAction(*checked,*m.action))return false;
         }
@@ -540,7 +569,7 @@ public:
             if(!replacement)return {};
             for(const auto& x:p->seed.segments)if(!replacement->binding(x.key))return {};
             for(const auto& x:p->seed.bodies)if(!replacement->binding(x.key))return {};
-            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolver);
+            auto out=std::make_unique<ClientDomain>(recipient_,attached_,profile_,profile_,transport_,traversal_,traversal_,resolver,objects_);
             out->gate_=std::move(stagedGate);
             if(!out->gate_.commit(data,*p,admission))return {};
             out->geometry_=target;out->world_=std::move(replacement);
@@ -594,7 +623,7 @@ public:
             // cannot be treated as ordinary motion on a prior action state.
             // Keep the installed world/history but close prediction until
             // a fully hydrated authority frame is received.
-            if(!p&&traversal_==wire::TraversalReceipt::Version1){blocked_=true;return Receive::Rejected;}
+            if(!p&&wire::hasActions(traversal_)){blocked_=true;return Receive::Rejected;}
             if(!p||!descriptor(*p,roster)||(old&&!fixedMembers(p->seed,old->seed))||
                (!old&&profile_==wire::Profile::Attached&&p->geometry.transaction!=1))return Receive::Rejected;
             if(old&&(!sameSession(*p,*old)||p->seed.frame<old->seed.frame||
