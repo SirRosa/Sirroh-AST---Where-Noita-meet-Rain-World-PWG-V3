@@ -12,6 +12,7 @@
 #include "Physics2D/GP020D32/NativeVerticalStartOwner32.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
+#include "WorldField/Traversal/NativeObjectInventory32.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "MotionWarpingComponent.h"
@@ -458,7 +459,12 @@ struct FPawn32{
     std::optional<FCatchOffer> CatchOffer,HangUpOffer,ReachOffer;
     uint64 CatchSequence=0,CatchLastRequest=0;
 };
-struct FObject32{d32::Key Key{};float HX=0,HZ=0;bool bBall=false;};
+struct FObject32{
+    d32::Key Key{};float HX=0,HZ=0;bool bBall=false;
+    // Explicit policy belongs to the existing native creation owner.
+    // Legacy assembly objects have no independent traversal grant.
+    std::optional<pwg::field::traversal32::NativeObjectOwnerRecord> Owner{};
+};
 // Strict reflected boundary: verify exact parameter count/type/name before invocation.
 struct FCall32{
     UFunction* Fn;TUniquePtr<FStructOnScope> Args;
@@ -1323,7 +1329,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::Vec2 Hang{A.anchor.x+Def->Definition.gripOffsets[1].x,A.anchor.z+Def->Definition.gripOffsets[1].z};
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
-        const auto Obstacles=Receipt?TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,[&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
+        const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,[&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         if(!Obstacles||Obstacles->sweepFrozenCapsulePair(Cap,Center,Hang)!=T::Availability::Valid||
            T::sweepCapsulePath(Field.field->view(),Cap,{{Center,0},{Hang,0}},Field.field->geometry(),1).evidence.status!=T::Availability::Valid)return true;
         O.sequence=V.CatchSequence+1;O.start=Tick+T::NativeAstGroundOfferLeadTicks;O.expires=O.start+300;
@@ -1427,7 +1433,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         });
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
-        const auto Obstacles=Receipt?TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+        const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
             [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         auto* Pawn=V.Pawn.Get();
         if(!Obstacles||!Pawn)return;
@@ -1461,7 +1467,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Selected.field||!(Back?BackHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,*Def,Center):
                 VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center,Def->Candidate.ClimbStyle,Down,Far)))continue;
             const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
-            const auto SelectedObstacles=TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+            const auto SelectedObstacles=AuthorityCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);});
             if(!SelectedObstacles)continue;
             if(Back){
@@ -1539,7 +1545,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Landing||Measure.status!=T::Availability::Valid){Deny(TEXT("landing"));return;}
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
-        const auto Obstacles=Receipt?TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+        const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
             [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         if(!Obstacles||Obstacles->sweep(Capsule,*Landing,*Landing,{},0.,true)!=T::Availability::Valid){Deny(TEXT("landing_inventory"));return;}
         auto* Pawn=V.Pawn.Get();if(!Pawn)return;
@@ -1681,7 +1687,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Candidate)return;
             const T::CapsuleProfile Cap{Candidate->Definition.profile,V.HX,V.HZ,.01};
             const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,Materials);
-            const auto Inventory=TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
+            const auto Inventory=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
             if(!Inventory)return;
             auto Probe=d32::verticalowner::probe(Field,*Inventory,Receipt->seed,V.Key,Ground,Pose,Cap,Side);
             if(!Probe||!Probe->wall)return;
@@ -1748,7 +1754,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Candidate)return;
             const T::CapsuleProfile Cap{Candidate->Definition.profile,V.HX,V.HZ,.01};
             const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Source.scope,Cap,Coverage,Materials);
-            const auto Inventory=TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
+            const auto Inventory=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
             if(!Field.field||!Inventory)return;
             const auto S=Field.field->localRef(*Source.targets[0]);
             const auto Wall=Field.field->resolve(*Source.targets[0]);
@@ -1904,7 +1910,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Ref=Selected.field->localRef(Target.descriptor);
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
-            const auto Obstacles=Receipt?TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+            const auto Obstacles=Receipt?AuthorityCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
             auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
             auto* Scratch=Mover?Mover->GetSimBlackboard_Mutable():nullptr;
@@ -2058,7 +2064,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 if(T::sweepCapsulePath(SelectedField.field->view(),SelectedCapsule,{{Center,0},{Hang,0}},SelectedField.field->geometry(),1).evidence.status!=T::Availability::Valid){DenyGround(TEXT("selected_clearance"));continue;}
                 auto Registry=AuthorityRegistry();
                 const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
-                const auto Obstacles=Receipt?TerrainCatchObstacles32(SelectedField,Receipt->seed,V.Key,Coverage,
+                const auto Obstacles=Receipt?AuthorityCatchObstacles32(SelectedField,Receipt->seed,V.Key,Coverage,
                     [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
                 if(!Obstacles||Obstacles->sweep(SelectedCapsule,Hang,Hang,{},0.,true)!=T::Availability::Valid||Joint->bundle()!=B||Clock->tick()!=Tick){DenyGround(TEXT("selected_inventory"));continue;}
                 bool Blocked=false;
@@ -2136,7 +2142,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
             d32::wire::TraversalReceipt::Version1):std::nullopt;
-        auto Obstacles=Receipt?TerrainCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
+        auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
             [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%d tick=%llu role=authority valid=%d bodies=%d ms=%.3f"),
             V.PlayerId,(unsigned long long)Tick,int32(bool(Obstacles)),Obstacles?int32(Obstacles->obstacles.size()):0,
@@ -2318,7 +2324,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
             auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
-            const auto Inventory=Receipt?TerrainCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,Binding):std::nullopt;
+            const auto Inventory=Receipt?AuthorityCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,Binding):std::nullopt;
             if(!Inventory){Refuse(TEXT("vertical_inventory"));return;}
             const auto* Previous=Successor?V.CatchCatalogue.FindByPredicate([&](const auto& X){return Prior&&X.VerticalStart&&X.Definition.revision==Prior->definition.revision;}):nullptr;
             if(Def->VerticalSuccess&&!Active){Refuse(TEXT("vertical_requires_predecessor"));return;}
@@ -2417,7 +2423,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
                 d32::wire::TraversalReceipt::Version1):std::nullopt;
-            const auto Obstacles=Receipt?TerrainCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,
+            const auto Obstacles=Receipt?AuthorityCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
             const auto Destination=HangUp?*Landing:Hang;
             if(!Obstacles||Obstacles->sweep(Capsule,Destination,Destination,{},0.,true)!=T::Availability::Valid){
@@ -2727,9 +2733,42 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         bJ2RejectNext=!bJ2RejectionUsed&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J2RejectFirstRemoval"));
         return true;
     }
-    bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,bool Lock=true){
+    bool RegisterObject32(d32::Key K,float HX,float HZ,d32::topology::Shape Shape,
+                          uint64_t ShapeRevision,uint64_t LedgeCapabilities){
+        using ShapeType=d32::topology::Shape;
+        if(!Solver||!K.id||K.epoch!=Epoch||!Solver->bindingValid(K)||!ShapeRevision||
+           !FMath::IsFinite(HX)||!FMath::IsFinite(HZ)||HX<=0||HZ<=0||
+           (Shape!=ShapeType::Box&&Shape!=ShapeType::StaticBox&&Shape!=ShapeType::Circle)||
+           (Shape==ShapeType::Circle&&(HX!=HZ||LedgeCapabilities))||
+           Objects.ContainsByPredicate([&](const FObject32& O){return O.Key==K;}))return false;
+        const auto Half=d32::cm(d32::meters({HX,HZ}));
+        FObject32 O{K,HX,HZ,Shape==ShapeType::Circle};
+        O.Owner=pwg::field::traversal32::NativeObjectOwnerRecord{K,Shape,Half,ShapeRevision,LedgeCapabilities};
+        Objects.Add(std::move(O));return true;
+    }
+    // Authority uses the actual spawn ledger, never a capability inferred
+    // from a receipt's shape or an incomplete catalogue. AP remains on the
+    // existing terrain-only path until exact owner transfer is integrated.
+    template<class Binding>
+    std::optional<pwg::field::traversal32::NativeMovingFrame> AuthorityCatchObstacles32(
+        const pwg::field::traversal32::FieldFrame& Field,const d32::topology::Seed& Seed,
+        d32::Key Pawn,pwg::traversal::FeatureCoverage Coverage,Binding&& IsBound)const{
+        namespace F=pwg::field::traversal32;
+        if(Seed.members.size()!=2||Seed.epoch!=Epoch||Objects.Num()>64)return {};
+        std::vector<F::NativeObjectOwnerRecord> Records;Records.reserve(Objects.Num());
+        for(const auto& O:Objects){
+            if(!O.Owner||O.Owner->key!=O.Key)return {};
+            Records.push_back(*O.Owner);
+        }
+        const auto Inventory=F::nativeObjectInventory(Seed,Records);
+        if(!Inventory)return {};
+        return F::movingFrame(Field,Seed,Pawn,Coverage,*Inventory,true,std::forward<Binding>(IsBound));
+    }
+    bool SpawnBox(float X,float Z,float HX,float HZ,float Mass,uint64_t LedgeCapabilities,bool Lock=true){
         auto K=NewKey();if(!Solver->box(K,{X,Z},{HX,HZ},Mass,Lock,.25f))return false;
-        Objects.Add({K,HX,HZ,false});return true;
+        // NewKey is non-reused within the domain epoch. This immutable
+        // creation descriptor has revision 1; shape changes require a new key.
+        return RegisterObject32(K,HX,HZ,Mass==0?d32::topology::Shape::StaticBox:d32::topology::Shape::Box,1,LedgeCapabilities);
     }
     bool DescribePawn(APlayerState* PS,FPawn32& V,d32::PawnAdmission& Admission){
         auto* Pn=PS?PS->GetPawn():nullptr;auto* M=Pn?Pn->FindComponentByClass<UMoverComponent>():nullptr;auto* C=Pn?Pn->FindComponentByClass<UCapsuleComponent>():nullptr;
@@ -2764,9 +2803,10 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             PrimitiveGeometry=*G;
             for(const auto& S:G->segments){auto K=NewKey();if(K.id!=S.id||!Solver->segment(K,S.a,S.b))return false;Terrain.push_back(K);}
             for(const auto& B:G->boxes){auto K=NewKey();if(K.id!=B.id||!Solver->box(K,B.center,B.half,0,true,.7f))return false;Terrain.push_back(K);}
-            if(!SpawnBox(-680,100,45,100,35)||!SpawnBox(-430,100,45,100,100)||!SpawnBox(-1555,100,45,100,100))return false;
+            // Legacy sandbox props are obstacles, not implicitly authored grips.
+            if(!SpawnBox(-680,100,45,100,35,0)||!SpawnBox(-430,100,45,100,100,0)||!SpawnBox(-1555,100,45,100,100,0))return false;
             auto K=NewKey();if(!Solver->circle(K,{-1450,45},45,120)||!Solver->initialMotion(K,{500,0}))return false;
-            Objects.Add({K,45,45,true});
+            if(!RegisterObject32(K,45,45,d32::topology::Shape::Circle,1,0))return false;
         }
         TArray<APlayerState*> Players;for(const auto& PS:GS.PlayerArray)if(PS)Players.Add(PS.Get());
         Players.Sort([](const APlayerState& L,const APlayerState& R){return L.GetPlayerId()<R.GetPlayerId();});
