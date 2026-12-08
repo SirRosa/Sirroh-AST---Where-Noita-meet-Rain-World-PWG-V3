@@ -5,6 +5,8 @@ on:
     paths:
       - 'Tools/GP-040/CMakeLists.txt'
       - 'Tools/GP-040/LowerDropStyleTests.cpp'
+      - 'Tools/GP-040/NativeMovingTraversalTests.cpp'
+      - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Private/WorldField/Traversal/NativeMovingTraversal32.h'
       - 'Plugins/AST_PWGv3/Source/AST_PWGv3/Public/Traversal/BoundFieldTraversal.h'
       - '.github/workflows/gp040-portable.yml'
   workflow_dispatch:

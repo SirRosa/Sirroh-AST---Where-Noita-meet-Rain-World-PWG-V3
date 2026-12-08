@@ -23,3 +23,7 @@ target_include_directories(ledge_styles PRIVATE "${SRC}/AST_PWGv3/Public" "${SRC
 target_link_libraries(ledge_styles PRIVATE box2d::box2d Threads::Threads)
 enable_testing()
 add_test(NAME GP040LedgeStyles COMMAND ledge_styles)
+add_executable(moving_inventory NativeMovingTraversalTests.cpp)
+target_include_directories(moving_inventory PRIVATE "${SRC}/AST_PWGv3/Public" "${SRC}/AST_PWGv3/Private")
+target_link_libraries(moving_inventory PRIVATE box2d::box2d Threads::Threads)
+add_test(NAME GP040MovingInventory COMMAND moving_inventory)

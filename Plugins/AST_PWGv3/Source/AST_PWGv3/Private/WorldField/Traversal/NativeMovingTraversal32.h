@@ -26,6 +26,9 @@ struct NativeMovingFrame {
     std::shared_ptr<const T::FeatureSnapshot> targets;
     std::vector<d::topology::Body> obstacles;
     std::vector<MovingTargetBinding> bindings;
+    // Observability of the exact canonical inventory check; no retained
+    // history or physics authority. Count sort comparisons + linear pairs.
+    size_t terrainShapeCount=0,terrainIndexComparisons=0;
     // Lookup the exact native support key and body-local point. Never derive
     // a motor binding from nearest geometry or a POI owner number.
     std::optional<std::pair<d::Key,T::Vec2>> support(const T::Ref& ref,const T::View& exact)const{
@@ -100,32 +103,47 @@ std::optional<NativeMovingFrame> movingFrame(const FieldFrame& terrain,const d::
     if(seed.frame!=view.tick||seed.epoch!=view.scope.domainEpoch||seed.epoch!=pawn.epoch||
        seed.geometryRevision!=id.geometryRevision||seed.originId!=id.origin.revision||
        seed.segments.size()!=lease->source->totalRuns)return {};
-    // All admitted segments must map one-to-one to canonical terrain, not merely
-    // have the right count. No unaccounted colliding geometry.
-    // Build the canonical native run inventory once (bounded 512); no
-    // repeated geometry extraction for each solver record.
-    std::vector<a1::MetreRun> expected;
+    // All admitted segments map one-to-one to canonical terrain. Use the
+    // exact same float conversion as matchesShape(), not a hash or spatial
+    // tolerance. Sorted full signatures remove the old N*N search while
+    // detecting duplicate physical shapes, ghosts and wrong orientation.
+    using ShapeKey=std::array<float,8>;
+    const auto key=[](d::XZ a,d::XZ b,d::XZ before,d::XZ after)->ShapeKey{
+        return {a.x,a.z,b.x,b.z,before.x,before.z,after.x,after.z};
+    };
+    const auto finiteKey=[](const ShapeKey& k){
+        return std::all_of(k.begin(),k.end(),[](float x){return std::isfinite(x);});
+    };
+    std::vector<ShapeKey> expected,actual;
+    expected.reserve(lease->source->totalRuns);actual.reserve(seed.segments.size());
     for(const auto& o:lease->source->owners){
         auto g=a1::geometry(lease->finalRoot,o.key,id.origin,id.job,512);
         if(!g.value||g.value->runs.size()>512-expected.size())return {};
-        expected.insert(expected.end(),g.value->runs.begin(),g.value->runs.end());
+        for(const auto& run:g.value->runs){
+            auto k=key(cm(run.a),cm(run.b),cm(run.ghostBefore),cm(run.ghostAfter));
+            if(!finiteKey(k))return {};
+            expected.push_back(k);
+        }
     }
     if(expected.size()!=seed.segments.size())return {};
-    std::vector<bool> matched(expected.size(),false);
     for(const auto& s:seed.segments){
-        if(!binding(s.key))return {};
-        size_t found=expected.size();
-        for(size_t i=0;i<expected.size();++i)if(matchesShape(s,expected[i])){
-            if(found!=expected.size()||matched[i])return {};
-            found=i;
-        }
-        if(found==expected.size())return {};
-        matched[found]=true;
+        if(!binding(s.key)||!s.oneSided||s.friction!=.7f)return {};
+        auto k=key(s.a,s.b,s.ghostBefore,s.ghostAfter);
+        if(!finiteKey(k))return {};
+        actual.push_back(k);
+    }
+    size_t comparisons=0;
+    auto less=[&](const ShapeKey& a,const ShapeKey& b){++comparisons;return a<b;};
+    std::sort(expected.begin(),expected.end(),less);
+    std::sort(actual.begin(),actual.end(),less);
+    for(size_t i=0;i<expected.size();++i){
+        if(expected[i]!=actual[i]||(i&&expected[i]==expected[i-1]))return {};
     }
     const auto member=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& m){
         return m.capsule==pawn&&m.player==view.scope.pawn&&m.generation==view.scope.pawnEpoch;});
     if(member==seed.members.end())return {};
     NativeMovingFrame out;out.view=view;out.lease=lease;
+    out.terrainShapeCount=expected.size();out.terrainIndexComparisons=comparisons;
     for(const auto& o:seed.bodies){
         if(!binding(o.key))return {};
         if(o.key!=pawn&&!o.noContacts)out.obstacles.push_back(o);

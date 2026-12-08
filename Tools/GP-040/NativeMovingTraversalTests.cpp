@@ -7,6 +7,7 @@
 #include "WorldField/Visual/ShowcaseField.h"
 #include <iostream>
 #include <cstdlib>
+#include <chrono>
 namespace F=pwg::field;namespace A=F::a2;namespace J=pwg::j1;namespace D=d32;
 using namespace pwg::traversal;
 static int checks=0;
@@ -24,13 +25,27 @@ struct Backend:A::J1RenderOwner::Backend {
  J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
 };
 int main(){
- for(uint16_t side:{uint16_t(128),uint16_t(256)}){
+ for(uint16_t side:{uint16_t(128),uint16_t(256)})for(bool dense:{false,true}){
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     auto active=A::scaledfixture::SelectFixture(cfg,side);CHECK(active);
     auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
     CHECK(reg);
     const auto factor=uint16_t(10/cfg.cellCmNumerator);
     auto chunks=F::visual::showcase::chunks(cfg,*reg,1,*active,uint16_t(2*factor),factor,uint16_t(12*factor));CHECK(chunks.size()==16);
+    if(dense){
+        // Same physical cross-section and area at both resolutions, extra
+        // disconnected obstacles away from the test actors and sweep paths.
+        auto k=F::Key{0,0};const auto it=chunks.find(k);CHECK(it!=chunks.end());
+        std::vector<F::MaterialId> cells(size_t(side)*side);
+        const int cm=int(cfg.cellCmNumerator);
+        for(int z=0;z<side;++z)for(int x=0;x<side;++x){
+            int xx=x*cm,zz=z*cm;
+            const bool extra=xx>=200&&xx<1000&&zz>=800&&zz<1200&&xx%100<40&&zz%100<40;
+            cells[size_t(z)*side+x]=extra?7:it->second->at(x,z);
+        }
+        auto ch=F::Chunk::create({k,1,1},side,std::move(cells),*reg);CHECK(ch);
+        chunks[k]=std::move(ch);
+    }
     std::thread task;
     auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
     CHECK(owner);auto initial=owner->diagnosticRoot();
@@ -88,6 +103,28 @@ int main(){
 
     auto moving=N::movingFrame(frame,frozen->receipt(),p1,coverage,bindings,true,binding);
     CHECK(moving&&moving->obstacles.size()==4&&moving->bindings.size()==2);
+    CHECK(moving->terrainShapeCount==seed.segments.size());
+    if(dense)CHECK(moving->terrainShapeCount>100);
+    auto wrongGhost=seed;wrongGhost.segments.front().ghostBefore.x+=1.;
+    CHECK(!N::movingFrame(frame,wrongGhost,p1,coverage,bindings,true,binding));
+    auto wrongFriction=seed;wrongFriction.segments.front().friction=.6f;
+    CHECK(!N::movingFrame(frame,wrongFriction,p1,coverage,bindings,true,binding));
+    auto duplicate=seed;
+    auto firstKey=duplicate.segments[0].key;
+    duplicate.segments[0]=duplicate.segments[1];duplicate.segments[0].key=firstKey;
+    CHECK(!N::movingFrame(frame,duplicate,p1,coverage,bindings,true,binding));
+    std::vector<double> timings;
+    for(int trial=0;trial<20;++trial){
+        auto start=std::chrono::steady_clock::now();
+        auto sample=N::movingFrame(frame,frozen->receipt(),p1,coverage,bindings,true,binding);
+        auto end=std::chrono::steady_clock::now();CHECK(sample);
+        timings.push_back(std::chrono::duration<double,std::micro>(end-start).count());
+    }
+    std::sort(timings.begin(),timings.end());
+    const auto n=moving->terrainShapeCount;
+    std::cout<<"MOVING_INVENTORY profile="<<side<<" dense="<<dense
+        <<" runs="<<n<<" old_exact_comparisons="<<n*n<<" new_sort_comparisons="<<moving->terrainIndexComparisons
+        <<" new_pair_checks="<<n<<" full_view_p95_us="<<timings[18]<<std::endl;
     auto ref=target.ref;ref.parameter=.5;
     auto e=moving->targets->resolve(ref,frame.field->view());
     CHECK(e.status==Availability::Valid);
