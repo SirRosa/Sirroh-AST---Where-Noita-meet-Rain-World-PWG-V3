@@ -1,0 +1,156 @@
+GRAPH SetWarpTargets 73
+62543C23 SetWarpTargets []
+5FA67224 AddOrUpdateWarpTargetFromLocationAndRotation ["WarpTargetName=FrontLedge"]
+66809EF2 NegateVector ["self=Default__KismetMathLibrary"]
+A0310A68 MakeRotFromX ["self=Default__KismetMathLibrary"]
+BB477583 AddOrUpdateWarpTargetFromLocationAndRotation ["WarpTargetName=BackLedge", "TargetRotation=0, 0, 0"]
+295AB2D3 Branch []
+74FA1245 Sequence []
+4EE6F970 Reroute Node []
+C1116E7E AddOrUpdateWarpTargetFromLocationAndRotation ["WarpTargetName=BackFloor", "TargetRotation=0, 0, 0"]
+6582384B RemoveWarpTarget ["WarpTargetName=BackLedge"]
+1EBCB0D1 GetMotionWarpingWindowsForWarpTargetFromAnimation ["self=Default__MotionWarpingUtilities", "WarpTargetName=BackLedge"]
+6BAC3CC6 Get (a ref) ["Dimension 1=0"]
+FE03258B Break Motion Warping Window Data []
+6242FA25 Is Not Empty ["self=Default__KismetArrayLibrary"]
+AC01DF13 Branch []
+5F7F1753 GetCurveValueFromAnimation ["self=Default__AnimationWarpingLibrary", "CurveName=Distance_From_Ledge"]
+67B8EDF2 Set AnimatedDistanceFromFrontLedgeToBackLedge []
+CB9F03DF vector * vector []
+0A155DF7 Get AnimatedDistanceFromFrontLedgeToBackLedge []
+4F2E8780 Get AnimatedDistanceFromFrontLedgeToBackFloor []
+B80E7DBF float - float []
+274D673F Absolute (Float) ["self=Default__KismetMathLibrary"]
+A51BDA32 vector + vector []
+9370D309 MakeVector ["self=Default__KismetMathLibrary"]
+3BDB4546 BreakVector ["self=Default__KismetMathLibrary"]
+76BA644C Branch []
+4818DD47 Reroute Node []
+992DF73D RemoveWarpTarget ["WarpTargetName=BackFloor"]
+ADAAF336 GetMotionWarpingWindowsForWarpTargetFromAnimation ["self=Default__MotionWarpingUtilities", "WarpTargetName=BackFloor"]
+5BE4FAB4 Get (a ref) ["Dimension 1=0"]
+555054B9 Break Motion Warping Window Data []
+D1F71910 Is Not Empty ["self=Default__KismetArrayLibrary"]
+78E8FC8F Branch []
+52FF4579 GetCurveValueFromAnimation ["self=Default__AnimationWarpingLibrary", "CurveName=Distance_From_Ledge"]
+0247F909 Set AnimatedDistanceFromFrontLedgeToBackFloor []
+2B0D3BC1 RemoveWarpTarget ["WarpTargetName=BackLedge"]
+BDE42606 RemoveWarpTarget ["WarpTargetName=BackFloor"]
+75DD239C vector + vector ["B=0.000000,0.000000,0.500000"]
+68850305 Set MotionWarping []
+6F82E30C Get MotionWarping []
+7A4406B8 Get MotionWarping []
+501FF84B Get MotionWarping []
+C4EDD6B6 Get MotionWarping []
+3934D5DA Get MotionWarping []
+4F854C75 Get MotionWarping []
+D93F8FB3 Get MotionWarping []
+ECF2F3A6 Get MotionWarping []
+733EB66A Get Parkour Result []
+6922B5C4 Break S Parkour Check Result []
+62E79091 Get Parkour Result []
+5A5724EA Break S Parkour Check Result []
+1DEEBE77 Get Parkour Result []
+2DEA902C Break S Parkour Check Result []
+26CE0D21 Get Parkour Result []
+0739CD5C Break S Parkour Check Result []
+8D0C2BC0 Get Parkour Result []
+1C899DAA Break S Parkour Check Result []
+472E1AB4 Get Parkour Result []
+91120E38 Break S Parkour Check Result []
+11122190 Get Parkour Result []
+394118C4 Break S Parkour Check Result []
+7B304A4F Get Parkour Result []
+1604FE5D Break S Parkour Check Result []
+C2C1515F Equal (Enum) ["B=NewEnumerator1"]
+EA4F6993 Get Parkour Result []
+598B10BC Break S Parkour Check Result []
+11E98252 Equal (Enum) ["B=NewEnumerator1"]
+C32D6B8D AddOrUpdateWarpTargetFromLocationAndRotation ["WarpTargetName=VaultLedge", "TargetRotation=0, 0, 0"]
+4A58B535 Get MotionWarping []
+53D72577 Get Parkour Result []
+09CCF6DE Break S Parkour Check Result []
+A4AD455A vector * vector ["B=50.000000"]
+43EEC89C vector + vector ["C=0.000000,0.000000,-160.000000"]
+EDGES
+62543C23 then -> 68850305 execute
+5FA67224 then -> 74FA1245 execute
+66809EF2 ReturnValue -> A0310A68 X
+A0310A68 ReturnValue -> 5FA67224 TargetRotation
+BB477583 then -> C32D6B8D execute
+295AB2D3 then -> 1EBCB0D1 execute
+295AB2D3 else -> 6582384B execute
+74FA1245 then_0 -> 4EE6F970 InputPin
+74FA1245 then_1 -> 4818DD47 InputPin
+4EE6F970 OutputPin -> 295AB2D3 execute
+1EBCB0D1 then -> AC01DF13 execute
+1EBCB0D1 OutWindows -> 6BAC3CC6 Array
+1EBCB0D1 OutWindows -> 6242FA25 TargetArray
+6BAC3CC6 Output -> FE03258B MotionWarpingWindowData
+FE03258B EndTime -> 5F7F1753 Time
+6242FA25 ReturnValue -> AC01DF13 Condition
+AC01DF13 then -> 67B8EDF2 execute
+AC01DF13 else -> 2B0D3BC1 execute
+5F7F1753 OutValue -> 67B8EDF2 AnimatedDistanceFromFrontLedgeToBackLedge
+67B8EDF2 then -> BB477583 execute
+CB9F03DF ReturnValue -> A51BDA32 B
+0A155DF7 AnimatedDistanceFromFrontLedgeToBackLedge -> B80E7DBF A
+4F2E8780 AnimatedDistanceFromFrontLedgeToBackFloor -> B80E7DBF B
+B80E7DBF ReturnValue -> 274D673F A
+274D673F ReturnValue -> CB9F03DF B
+A51BDA32 ReturnValue_X -> 9370D309 X
+A51BDA32 ReturnValue_Y -> 9370D309 Y
+9370D309 ReturnValue -> C1116E7E TargetLocation
+3BDB4546 Z -> 9370D309 Z
+76BA644C then -> ADAAF336 execute
+76BA644C else -> 992DF73D execute
+4818DD47 OutputPin -> 76BA644C execute
+ADAAF336 then -> 78E8FC8F execute
+ADAAF336 OutWindows -> 5BE4FAB4 Array
+ADAAF336 OutWindows -> D1F71910 TargetArray
+5BE4FAB4 Output -> 555054B9 MotionWarpingWindowData
+555054B9 EndTime -> 52FF4579 Time
+D1F71910 ReturnValue -> 78E8FC8F Condition
+78E8FC8F then -> 0247F909 execute
+78E8FC8F else -> BDE42606 execute
+52FF4579 OutValue -> 0247F909 AnimatedDistanceFromFrontLedgeToBackFloor
+0247F909 then -> C1116E7E execute
+75DD239C ReturnValue -> 5FA67224 TargetLocation
+68850305 then -> 5FA67224 execute
+6F82E30C MotionWarping -> 5FA67224 self
+7A4406B8 MotionWarping -> 6582384B self
+501FF84B MotionWarping -> 992DF73D self
+C4EDD6B6 MotionWarping -> BDE42606 self
+3934D5DA MotionWarping -> 2B0D3BC1 self
+4F854C75 MotionWarping -> BB477583 self
+D93F8FB3 MotionWarping -> C1116E7E self
+ECF2F3A6 MotionWarping -> 68850305 MotionWarping
+733EB66A Parkour Result -> 6922B5C4 S_ParkourCheckResult
+6922B5C4 FrontLedgeLocation_50_52B8B8A84F10B0E0A9F287972F2C54D8 -> 75DD239C A
+6922B5C4 FrontLedgeNormal_51_3C4F46204EAF10E382D4D9A8E26ACB5A -> 66809EF2 A
+62E79091 Parkour Result -> 5A5724EA S_ParkourCheckResult
+5A5724EA ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD -> 1EBCB0D1 Animation
+1DEEBE77 Parkour Result -> 2DEA902C S_ParkourCheckResult
+2DEA902C ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD -> ADAAF336 Animation
+26CE0D21 Parkour Result -> 0739CD5C S_ParkourCheckResult
+0739CD5C ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD -> 5F7F1753 Animation
+8D0C2BC0 Parkour Result -> 1C899DAA S_ParkourCheckResult
+1C899DAA BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F -> BB477583 TargetLocation
+472E1AB4 Parkour Result -> 91120E38 S_ParkourCheckResult
+91120E38 BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F -> A51BDA32 A
+91120E38 BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3 -> CB9F03DF A
+91120E38 BackFloorLocation_58_0BB660F246B00F3211984E9AC5FE310D -> 3BDB4546 InVec
+11122190 Parkour Result -> 394118C4 S_ParkourCheckResult
+394118C4 ChosenMontage_71_7693BD7146A29E9A85C28DB52F45F7FD -> 52FF4579 Animation
+7B304A4F Parkour Result -> 1604FE5D S_ParkourCheckResult
+1604FE5D LedgeType_79_FC7266A642FA03F447DE1BB263485E3C -> C2C1515F A
+C2C1515F ReturnValue -> 295AB2D3 Condition
+EA4F6993 Parkour Result -> 598B10BC S_ParkourCheckResult
+598B10BC LedgeType_79_FC7266A642FA03F447DE1BB263485E3C -> 11E98252 A
+11E98252 ReturnValue -> 76BA644C Condition
+4A58B535 MotionWarping -> C32D6B8D self
+53D72577 Parkour Result -> 09CCF6DE S_ParkourCheckResult
+09CCF6DE BackLedgeLocation_55_EB7453EF477E18645DAD9F8950BCF44F -> 43EEC89C A
+09CCF6DE BackLedgeNormal_56_F05B9B4A4046704A49754F80A8C7BCE3 -> A4AD455A A
+A4AD455A ReturnValue -> 43EEC89C B
+43EEC89C ReturnValue -> C32D6B8D TargetLocation

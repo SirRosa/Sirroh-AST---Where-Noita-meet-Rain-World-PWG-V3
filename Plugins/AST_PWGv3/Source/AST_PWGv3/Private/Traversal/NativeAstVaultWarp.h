@@ -1,0 +1,168 @@
+#pragma once
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
+#include "AnimNotifyState_MotionWarping.h"
+#include "BoneContainer.h"
+#include "BonePose.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Misc/MemStack.h"
+#include "MotionWarpingComponent.h"
+#include "RootMotionModifier_SkewWarp.h"
+#include "UObject/UnrealType.h"
+
+// CP117: read-only actual Hurdle11 profile and deterministic raw root
+// evaluator. No action owner, no live pose write, no new Mover layer.
+// Scope deliberately only the original stand Rfoot montage (three
+// nonoverlapping windows, state Vault->Ground). Other variants fail closed.
+namespace pwg::traversal::vault11 {
+inline constexpr TCHAR AssetPath[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Rfoot");
+struct Window {
+    float begin=0,end=0;
+    FName target;
+    FTransform rootRelative=FTransform::Identity;
+    bool rotation=false;
+    FQuat additional=FQuat::Identity;
+    double rotationMultiplier=1.;
+};
+struct Profile {
+    TWeakObjectPtr<UAnimMontage> asset;
+    FTransform visual=FTransform::Identity;
+    TArray<Window> windows;
+    double length=0,backDistance=0,floorDistance=0;
+};
+inline bool rigid(const FTransform& t){
+    return !t.ContainsNaN()&&t.GetRotation().IsNormalized()&&t.GetScale3D().Equals(FVector::OneVector,1.e-5);
+}
+// Same montage-slot/segment/time extraction as original
+// UAnimationWarpingLibrary::GetCurveValueFromAnimation, with an explicit
+// single-slot guard and no fabricated zero when the curve is missing.
+inline bool distanceCurve(UAnimMontage* m,float time,double& value){
+    value=0.;
+    if(!IsValid(m)||m->SlotAnimTracks.Num()!=1||!FMath::IsFinite(time))return false;
+    const auto* segment=m->SlotAnimTracks[0].AnimTrack.GetSegmentAtTime(time);
+    const FName name(TEXT("Distance_From_Ledge"));
+    if(!segment||!segment->GetAnimReference()||!segment->GetAnimReference()->HasCurveData(name))return false;
+    const float t=FMath::Clamp(segment->ConvertTrackPosToAnimPos(time),segment->AnimStartTime,segment->AnimEndTime);
+    value=segment->GetAnimReference()->EvaluateCurveData(name,FAnimExtractContext(double(t)));
+    return FMath::IsFinite(value);
+}
+inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){
+    out={};
+    if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=AssetPath||
+       !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
+       m->CompositeSections.Num()!=1||m->RateScale!=1.)return false;
+    Profile p;p.asset=m;p.length=m->GetPlayLength();
+    p.visual=FTransform(mesh->GetRelativeRotation().Quaternion(),mesh->GetRelativeLocation());
+    if(!rigid(p.visual)||!FMath::IsFinite(p.length)||p.length<=0)return false;
+    TArray<FMotionWarpingWindowData> windows;
+    UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(m,windows);
+    if(windows.Num()!=3)return false;
+    windows.Sort([](const auto& a,const auto& b){return a.StartTime<b.StartTime;});
+    const FName names[]{TEXT("FrontLedge"),TEXT("BackLedge"),TEXT("BackFloor")};
+    FMemMark mark(FMemStack::Get());
+    for(int32 i=0;i<3;++i){
+        const auto& w=windows[i];
+        const auto* mod=w.AnimNotify?Cast<URootMotionModifier_SkewWarp>(w.AnimNotify->RootMotionModifier):nullptr;
+        const auto* clamp=mod?FindFProperty<FFloatProperty>(mod->GetClass(),TEXT("MaxSpeedClampRatio")):nullptr;
+        if(!mod||mod->GetClass()!=URootMotionModifier_SkewWarp::StaticClass()||
+           mod->WarpTargetName!=names[i]||!mod->bWarpTranslation||mod->bWarpRotation!=(i==0)||
+           !mod->bWarpToFeetLocation||mod->bIgnoreZAxis||mod->bSubtractRemainingRootMotion||
+           !clamp||clamp->GetPropertyValue_InContainer(mod)!=0||
+           !(w.StartTime>=0&&w.EndTime>w.StartTime&&w.EndTime<=p.length)||
+           (i>0&&w.StartTime<windows[i-1].EndTime))return false;
+        Window spec;spec.begin=w.StartTime;spec.end=w.EndTime;spec.target=names[i];spec.rotation=i==0;
+        if(i==0){
+            if(mod->WarpPointAnimProvider!=EWarpPointAnimProvider::Bone||mod->WarpPointAnimBoneName!=TEXT("attach")||
+               mod->RotationType!=EMotionWarpRotationType::Default||mod->RotationMethod!=EMotionWarpRotationMethod::Slerp||
+               !FMath::IsFinite(mod->WarpRotationTimeMultiplier)||mod->WarpRotationTimeMultiplier<=0||
+               mod->AdditionalRotationOffset.ContainsNaN())return false;
+            spec.additional=mod->AdditionalRotationOffset.Quaternion();spec.rotationMultiplier=mod->WarpRotationTimeMultiplier;
+            auto* asset=mesh->GetSkeletalMeshAsset();const auto& skeleton=asset->GetRefSkeleton();
+            const int32 index=skeleton.FindBoneIndex(TEXT("attach"));if(index<=0)return false;
+            TArray<FBoneIndexType> indices{0,FBoneIndexType(index)};
+            skeleton.EnsureParentsExistAndSort(indices);
+            if(indices.Num()!=2||indices[1]!=index)return false;
+            FBoneContainer bones(indices,UE::Anim::FCurveFilterSettings(UE::Anim::ECurveFilterMode::DisallowAll),*asset);
+            FCSPose<FCompactPose> pose;
+            UMotionWarpingUtilities::ExtractComponentSpacePose(m,bones,w.EndTime,false,pose);
+            const FTransform inv(p.visual.GetRotation().Inverse());
+            spec.rootRelative=(inv*pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(0))).GetRelativeTransform(
+                inv*pose.GetComponentSpaceTransform(FCompactPoseBoneIndex(1)));
+            if(!rigid(spec.rootRelative)||!spec.additional.IsNormalized())return false;
+        }else if(mod->WarpPointAnimProvider!=EWarpPointAnimProvider::None)return false;
+        const auto total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,w.StartTime,w.EndTime);
+        if(!rigid(total)||total.GetTranslation().IsNearlyZero(2.e-4))return false;
+        p.windows.Add(spec);
+    }
+    if(!distanceCurve(m,p.windows[1].end,p.backDistance)||!distanceCurve(m,p.windows[2].end,p.floorDistance)||
+       !FMath::IsFinite(p.floorDistance-p.backDistance))return false;
+    out=MoveTemp(p);return true;
+}
+inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-p.backDistance);}
+struct Targets {FTransform feet[3];};
+inline bool targets(const Profile& p,const FVector& front,const FVector& back,double floorZ,int side,Targets& out){
+    out={};
+    if(!IsInGameThread()||!p.asset.IsValid()||p.windows.Num()!=3||front.ContainsNaN()||back.ContainsNaN()||
+       (side!=-1&&side!=1)||FMath::Abs(front.Y-back.Y)>1.e-5||front.Z!=back.Z||
+       (front.X-back.X)*side<=0||(front.X-back.X)*side>60.||!FMath::IsFinite(floorZ)||floorZ>=back.Z)return false;
+    const double dist=landingTravel(p);
+    if(!FMath::IsFinite(dist)||dist<=0||dist>300.)return false;
+    // Original SetWarpTargets: front + .5 Z, inward facing; BackLedge
+    // exact hit, zero rotation; BackFloor XY = BackLedge + back normal *
+    // abs(animated front->back - animated front->floor), Z from floor trace.
+    const FQuat facing=FRotationMatrix::MakeFromX(FVector(-side,0,0)).ToQuat();
+    out.feet[0]=p.windows[0].rootRelative*FTransform(facing,front+FVector(0,0,.5));
+    out.feet[1]=FTransform(back);
+    out.feet[2]=FTransform(FVector(back.X-side*dist,back.Y,floorZ));
+    return rigid(out.feet[0])&&rigid(out.feet[1])&&rigid(out.feet[2]);
+}
+// Raw native window math. No planar projection or velocity cap here:
+// first measure authored motion and collisions, then choose explicit
+// adaptation if required. Actor is passed by value; no side effects.
+inline bool step(const Profile& p,const Targets& t,float from,float to,FTransform& actor){
+    auto* m=p.asset.Get();
+    if(!IsInGameThread()||!IsValid(m)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||
+       !FMath::IsFinite(from)||!FMath::IsFinite(to)||from<0||to<from||to>p.length||!rigid(actor))return false;
+    FTransform current=actor;
+    auto advance=[&](float f,float end,int32 index){
+        if(f==end)return true;
+        const auto mesh=p.visual*current;
+        auto delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,f,end);
+        if(!rigid(delta))return false;
+        if(index>=0){
+            const auto& w=p.windows[index];
+            const auto total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(m,f,w.end);
+            if(!rigid(total)||!rigid(t.feet[index]))return false;
+            if(!delta.GetTranslation().IsNearlyZero(2.e-4)){
+                if(total.GetTranslation().IsNearlyZero(2.e-4))return false;
+                delta.SetTranslation(URootMotionModifier_SkewWarp::WarpTranslation(FTransform::Identity,
+                    delta.GetTranslation(),total.GetTranslation(),mesh.InverseTransformPositionNoScale(t.feet[index].GetLocation())));
+            }
+            if(w.rotation){
+                const auto target=mesh.GetRotation().Inverse()*(w.additional*t.feet[index].GetRotation()*p.visual.GetRotation());
+                const double alpha=FMath::Clamp(double(end-f)/((w.end-f)*w.rotationMultiplier),0.,1.);
+                const auto remaining=total.GetRotation();
+                delta.SetRotation((FQuat::Slerp(remaining,target,alpha)*remaining.Inverse()*delta.GetRotation()).GetNormalized());
+            }
+        }
+        if(!rigid(delta))return false;
+        current=current.GetRelativeTransform(mesh)*(delta*mesh);
+        return rigid(current);
+    };
+    float pos=from;
+    for(int32 i=0;i<3&&pos<to;++i){
+        const auto& w=p.windows[i];if(pos>=w.end)continue;
+        if(pos<w.begin){
+            const float end=FMath::Min(to,w.begin);
+            if(!advance(pos,end,-1))return false;pos=end;
+        }
+        if(pos<to&&pos<w.end){
+            const float end=FMath::Min(to,w.end);
+            if(!advance(pos,end,i))return false;pos=end;
+        }
+    }
+    if(pos<to&&!advance(pos,to,-1))return false;
+    actor=current;return true;
+}
+}
