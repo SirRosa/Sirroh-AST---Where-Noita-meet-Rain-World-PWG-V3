@@ -57,6 +57,27 @@ struct NativeMovingFrame {
         const double distance=T::detail::segmentDistance(a,b,{center.x,center.z-stem},{center.x,center.z+stem});
         return !std::isfinite(distance)?A::Invalid:distance<capsule.radiusCm+o.half.x?A::Removed:A::Valid;
     }
+    // Spatial corridor on one actual completed frame. This is not a
+    // motion certificate: the native owner checks actual relative sweep
+    // after each real microstep before allowing more drive impulse.
+    T::Availability sweepAtFrame(const T::CapsuleProfile& cap,T::Vec2 a,T::Vec2 b)const{
+        using A=T::Availability;
+        if(!targets||!lease||!view.coherent||!cap.valid()||cap.revision!=view.profile||!a.finite()||!b.finite())return A::Invalid;
+        for(const auto& o:obstacles){
+            const T::Vec2 p{o.pose.p.x,o.pose.p.z};A result=A::Invalid;
+            switch(o.shape){
+            case d::topology::Shape::Box:case d::topology::Shape::StaticBox:
+                result=T::sweepMovingBox(cap,a,b,p,p,{o.half.x,o.half.z},o.pose.angle,0,0);break;
+            case d::topology::Shape::Circle:
+                result=T::sweepMovingDisk(cap,a,b,p,p,o.half.z,0);break;
+            case d::topology::Shape::Capsule:
+                if(o.pose.angle!=0||o.pose.omega!=0)return A::Unavailable;
+                result=T::sweepMovingCapsule(cap,a,b,p,p,{o.half.x,o.half.z},0);break;
+            }
+            if(result!=A::Valid)return result;
+        }
+        return A::Valid;
+    }
     // Clearance must be combined with terrain clearance. Every contacting body
     // except the querying capsule is included, even if it has no traversal target.
     T::Availability sweep(const T::CapsuleProfile& capsule,T::Vec2 a,T::Vec2 b,

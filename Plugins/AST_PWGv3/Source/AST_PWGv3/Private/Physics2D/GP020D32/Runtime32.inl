@@ -279,6 +279,70 @@ bool CatchStartSelection32(const d32::terrain::j3::TerrainActionDependency& Offe
     return Offer.initial&&Offer.initial->valid()&&d32::catchmotor::ResolveCatchStart32(
         Offer.initial->section,Offer.initial->position,Offer.initial->rate,Def,Selection);
 }
+// Native Front uses the same AST chooser/root evaluator and accepted D5
+// command as terrain. The exact current native anchor is restamped only
+// as evidence for the upcoming command interval, never a future pose.
+// World32 verifies the actual relative sweep on each real microstep.
+std::optional<d32::AcceptedTraversalFrame> PrepareNativeFront32(
+    const d32::terrain::j3::TerrainActionDependency& Offer,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,
+    const d32::terrain::j3::GeometryClosure& Closure,const d32::terrain::j3::ObjectAdmission& Contract,
+    const d32::wire::Packet& Packet,const d32::terrain::j3::Roster& Roster,uint64 Recipient,d32::Key Pawn,
+    const pwg::field::traversal32::FieldFrame& Field,pwg::traversal::FeatureCoverage Coverage,
+    const pwg::traversal::ActionState* Old,const FSimulationTickParams& Params,UMoverBlackboard& Scratch,
+    const std::function<bool(d32::Key)>& Binding){
+    namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace W=d32::terrain::j3::traversalwire;
+    if(!Offer.nativeFront||!Field.field||Field.field->lease()!=Closure.bound()||
+       !Closure.matches(Packet)||!Contract.descriptor(Packet,Roster,Recipient))return {};
+    const uint64 Tick=Packet.seed.frame,Next=Tick+1;
+    if(Next>=Offer.expires||(Old?(!Old->ticket.active||Old->suspended||Old->ticket.plan.sequence!=Offer.sequence||
+       Old->ticket.lastTick!=Tick):Next!=Offer.start))return {};
+    const auto Plan=W::bindNativeFront(Offer,{Def.Definition,Def.Required,Def.Grips},Closure);if(!Plan)return {};
+    if(Old){auto Exact=*Old;Exact.ticket.plan=Plan->plan;Exact.definition=Plan->definition;
+        if(!d32::sameAction(Exact,*Old))return {};}
+    const auto Body=std::find_if(Packet.seed.bodies.begin(),Packet.seed.bodies.end(),[&](const auto& X){return X.key==Pawn;});
+    if(Body==Packet.seed.bodies.end()||Body->shape!=d32::topology::Shape::Capsule)return {};
+    std::vector<d32::topology::NativeObjectOwnerRecord> Records;
+    for(const auto& Entry:Contract.objects)Records.push_back(Entry.owner);
+    const auto Moving=NativeCatchObstacles32(Field,Packet.seed,Pawn,Coverage,Records,Binding);
+    const auto Evidence=Moving?F::historicalNativeTarget(*Offer.nativeFront,Contract,Packet,*Moving,Offer.scope,Offer.profile):std::nullopt;
+    if(!Evidence)return {};
+    const T::CapsuleProfile Cap{Def.Definition.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+    const T::Vec2 Center{Body->pose.p.x,Body->pose.p.z};
+    const auto& A=Evidence->anchor;
+    const auto Hang=T::Vec2{A.x,A.z}+Def.Definition.gripOffsets[1];
+    if(!Old&&std::hypot(Hang.x-Center.x,Hang.z-Center.z)>120.)return {};
+    const T::View View{Offer.scope,Next,Offer.profile,Closure.bound()->id.content.job,true};
+    auto Clear=[&](T::Vec2 Dest){
+        return Moving->sweepAtFrame(Cap,Center,Dest)==T::Availability::Valid&&
+            T::sweepCapsulePath(Field.field->view(),Cap,{{Center,0},{Dest,0}},Field.field->geometry(),1).evidence.status==T::Availability::Valid;
+    };
+    struct FProvider final:T::Provider {
+        T::Ref Ref;T::Evidence Value;T::View Exact;std::function<bool()> Clear;
+        FProvider(T::Ref R,T::Evidence E,T::View V,std::function<bool()> C):Ref(R),Value(E),Exact(V),Clear(std::move(C)){}
+        bool Matches(const T::View& V)const{return V.scope==Exact.scope&&V.tick==Exact.tick&&V.profile==Exact.profile&&V.receipt==Exact.receipt&&V.coherent;}
+        T::Evidence resolve(const T::Ref& R,const T::View& V)const override{
+            if(!Matches(V)||!d32::sameRef(R,Ref))return {};
+            auto E=Value;E.tick=V.tick;E.receipt=V.receipt;return E;
+        }
+        T::Clearance clearance(const T::Plan&,T::Phase,uint8,const std::array<T::Anchor,T::RoleCount>&,const T::View& V)const override{
+            return {Matches(V)&&Clear()?T::Availability::Valid:T::Availability::Unavailable,V.tick,V.receipt};
+        }
+    };
+    FProvider Provider(Offer.nativeFront->ref,*Evidence,View,[&]{return Clear(Hang);});
+    auto* Asset=Def.Candidate.Montage.Get();if(!Asset)return {};
+    T::ActionStep Step;
+    if(!Old){
+        T::FNativeAstAirSelection Selection;T::ClipSample Clip;
+        if(!CatchStartSelection32(Offer,Def,Selection)||!T::MakeAcceptedAstAirClip(Selection,Def.Definition,Asset,Plan->plan,View,Clip))return {};
+        Step=T::beginAction(Plan->plan,Def.Definition,Clip,View,Provider);
+    }else Step=ContinueCatch32(*Old,Def,Body->pose,Hang,View,Provider,Params,Asset,Scratch,{A.vx,A.vz});
+    if(Step.status!=T::ActionStatus::Ready||Step.recover||Step.drive.status!=T::DriveStatus::Ready)return {};
+    if(!Clear(CatchStepDestination32(Step.drive.command,Hang,Center)))return {};
+    const auto Local=Offer.nativeFront->localAnchor;
+    d32::AcceptedTraversalFrame Frame{Step.next,d32::NativeTraversalDrive{Step.drive.command,Offer.nativeFront->body,{float(Local.x),float(Local.z)}}};
+    return d32::validAcceptedTraversal(Frame,Pawn,Next)?std::optional<d32::AcceptedTraversalFrame>(Frame):std::nullopt;
+}
 // Presentation-only owner, tied to the exact admitted pawn, not an
 // additional simulation state/clock. Paused native montage instance only.
 struct FCatchMontageConsumer {
@@ -1822,6 +1886,62 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
     // existing authority/native pose. No RPC from a client supplies a target,
     // revision, clip or physical force. The next step will consume the
     // accepted offer in Session, not in this diagnostic ingress.
+    void CaptureNativeFrontIngress32(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
+        namespace T=pwg::traversal;namespace F=pwg::field::traversal32;namespace C=d32::terrain::j3;namespace W=C::traversalwire;
+        if(!NativeObjectContract||V.CatchOffer||Ground.support.id||Params.TimeStep.bIsResimulating||
+           !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))||
+           !Params.ProposedMove.bHasDirIntent||!FMath::IsFinite(Params.ProposedMove.DirectionIntent.X)||
+           FMath::Abs(Params.ProposedMove.DirectionIntent.X)<.01||V.CatchSequence==MAX_uint64)return;
+        const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
+        if(!B||!Tick||(V.CatchLastRequest&&Tick-V.CatchLastRequest<6))return;
+        if(PWGv3PhysicsRuntime::NativeAstInputRequested()){
+            const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
+            if(!Cmd||Cmd->AirCheck!=1||Cmd->DropCheck)return;
+        }
+        V.CatchLastRequest=Tick;
+        auto* Pawn=V.Pawn.Get();if(!Pawn)return;
+        const int Side=Params.ProposedMove.DirectionIntent.X>0?-1:1;
+        const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==94;});
+        if(!Def)return;
+        auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+        const auto Closure=VaultGeometry(B->bound);
+        if(!Receipt||!Closure||!NativeObjectReceiptMatches32(*Receipt,uint64(V.PlayerId)))return;
+        const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z},Probe{Pose.p.x-70*Side,Pose.p.z+20};
+        const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
+        const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
+        auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
+        const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Scope,Cap,Coverage,
+            [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+        const auto Moving=AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,Binding);
+        if(!Moving)return;
+        for(const auto& Item:Moving->bindings){
+            // Exact authored rectangular Braced case. Free/POI classification
+            // needs independent owner capability, not a guessed style.
+            if(Item.ref.source!=T::Source::Body||2*Item.half.z<Def->HalfHeightCm)continue;
+            auto Ref=Item.ref;Ref.parameter=Side>0?1.:0.;
+            const auto E=Moving->targets->resolve(Ref,Moving->view);
+            const auto Local=Moving->support(Ref,Moving->view);
+            if(!Local||E.status!=T::Availability::Valid||E.anchor.nz<.99||
+               std::hypot(E.anchor.x-Probe.x,E.anchor.z-Probe.z)>50.||Side*(Center.x-E.anchor.x)<=0)continue;
+            C::TerrainActionDependency Offer;Offer.scope=Scope;Offer.sequence=V.CatchSequence+1;
+            Offer.start=Tick+12;Offer.expires=Offer.start+300;
+            Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;
+            Offer.asset=Def->Definition.asset;Offer.assetRevision=Def->Definition.assetRevision;Offer.profile=Def->Definition.profile;
+            Offer.nativeFront=C::NativeActionTarget32{B->bound->id,Ref,Local->first,Ref.bundle,Item.capabilities,Local->second};
+            T::FNativeAstAirSelection Selection;
+            if(T::CaptureNativeAstCatchSelection(*Pawn,FVector(E.anchor.x,0,E.anchor.z),FVector(Side,0,0),0,Selection)!=T::EAstAirCapture::Captured||
+               Selection.Montage!=Def->Candidate.Montage||Selection.ParkourType!=94)continue;
+            Offer.initial=C::TerrainStartClip{Selection.Section,Selection.StartTime,Selection.Rate};
+            T::FNativeAstAirSelection Checked;
+            if(!CatchStartSelection32(Offer,*Def,Checked))continue;
+            const auto Witness=W::NativeFrontWitness::prove(Offer,{Def->Definition,Def->Required,Def->Grips},*Closure,
+                *NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),Field,Coverage,Binding);
+            if(!Witness||Joint->bundle()!=B||Clock->tick()!=Tick||!J3Peer->QueueTraversal(Offer,B->bound,Tick,&*Witness))continue;
+            V.CatchSequence=Offer.sequence;V.CatchOffer=FPawn32::FCatchOffer{Offer,Selection};
+            UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_OFFER player=%d sequence=%llu body=%llu start=%llu"),V.PlayerId,
+                (unsigned long long)Offer.sequence,(unsigned long long)Item.body.id,(unsigned long long)Offer.start);return;
+        }
+    }
     void CaptureCatchIngress(FPawn32& V,const FSimulationTickParams& Params,d32::Input& In,
                             const d32::ContactView& Ground){
         namespace T=pwg::traversal;
@@ -1830,7 +1950,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!bJ3||bAttached||F5||!APWGv3DynamicPlayground::TraversalNPRequested()||
            !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchIngress"))||
            !JointInteractive()||!Joint||Joint->busy()||!J3Peer||!Solver||!Clock||
-           Objects.Num()!=0||Pawns.Num()!=2||!T::NativeAstCatchCatalogueValid(V.CatchCatalogue)||!J3NativeMatches(V))return;
+           Pawns.Num()!=2||!T::NativeAstCatchCatalogueValid(V.CatchCatalogue)||!J3NativeMatches(V))return;
+        if(SelectedTraversalReceipt32()==d32::wire::TraversalReceipt::Version2Owners){CaptureNativeFrontIngress32(V,Params,Ground);return;}
+        if(Objects.Num()!=0)return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(!V.CatchOffer&&!Params.TimeStep.bIsResimulating)ClearReachOffer(V);
@@ -2291,6 +2413,29 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             }
             Refuse(TEXT("missed_start"));return;
         }
+        if(Offer.nativeFront){
+            const auto B=Joint?Joint->bundle():nullptr;
+            if(Successor||!NativeObjectContract||!B||!JointInteractive()||Joint->busy()||!J3Peer||!J3NativeMatches(V)||
+               Params.TimeStep.bIsResimulating||int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
+               Offer.nativeFront->activation!=B->bound->id||
+               (Starting&&(Ground.support.id||!J3Peer->TraversalReady(Offer,B->bound,Tick)))){Refuse(TEXT("native_gate"));return;}
+            const auto* Def=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.Definition.id==Offer.definition&&X.Definition.revision==Offer.definitionRevision&&X.Definition.assetRevision==Offer.assetRevision;});
+            auto* Scratch=M.GetSimBlackboard_Mutable();
+            if(!Def||!Scratch||(Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params)))){Refuse(TEXT("native_release_or_definition"));return;}
+            auto Registry=AuthorityRegistry();const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
+            const auto Closure=VaultGeometry(B->bound);
+            if(!Receipt||!Closure){Refuse(TEXT("native_receipt"));return;}
+            const auto Pose=Solver->pose(V.Key);const T::Vec2 Center{Pose.p.x,Pose.p.z};
+            const T::CapsuleProfile Cap{Def->Definition.profile,V.HX,V.HZ,.01};const auto Coverage=CatchCoverage32(*Def,Center);
+            const auto Field=F::hostField({B->bound,Closure->stamp(),Tick},*Joint,V.Key,Offer.scope,Cap,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+            const auto Frame=PrepareNativeFront32(Offer,*Def,*Closure,*NativeObjectContract,*Receipt,J3Roster(),uint64(V.PlayerId),V.Key,Field,Coverage,
+                Active?&*Prior:nullptr,Params,*Scratch,[&](d32::Key K){return Solver->bindingValid(K);});
+            if(!Frame||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("native_motor"));return;}
+            In={V.Key,0,0,false,*Frame};
+            if(Starting||Next%15==0)UE_LOG(LogGP020C,Display,TEXT("GP040_NATIVE_CATCH_MOTOR role=authority player=%d tick=%llu body=%llu"),V.PlayerId,(unsigned long long)Next,(unsigned long long)Offer.nativeFront->body.id);
+            return;
+        }
         const bool Interactive=JointInteractive();
         const auto HeldBundle=Joint?Joint->bundle():nullptr;
         // Only a migrated Front grip can survive the closed viewport/ACK
@@ -2550,7 +2695,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const bool Ready=Solver&&Clock&&JointInteractive()&&Joint;
         for(auto& V:Pawns){
             auto* Pawn=V.Pawn.Get();
-            if(!Ready||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
+            if(!Ready||!Pawn||!J3NativeMatches(V)|| (V.CatchOffer&&V.CatchOffer->Dependency.nativeFront)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             const auto State=Solver->traversalAction(V.Key);
             const auto B=Joint->bundle();
             if(Joint->busy()){
@@ -6691,8 +6836,8 @@ struct FPWGv3J3Client {
             }
             return true;
         }
-        if(TraversalProtocol!=9||(Active&&((!Successor&&Prior.PendingAstTransition<S::AstContinue)||Member->action->suspended))||
-           Restored->members.size()!=2||Restored->bodies.size()!=2||!Restored->groups.empty()||
+        if((TraversalProtocol!=9&&TraversalProtocol!=10)||(Active&&((!Successor&&Prior.PendingAstTransition<S::AstContinue)||Member->action->suspended))||
+           Restored->members.size()!=2||(TraversalProtocol==9&&Restored->bodies.size()!=2)||!Restored->groups.empty()||
            !Restored->joints.empty())return false;
         const auto* Old=Active?&*Member->action:nullptr;
         const uint64 Tick=Restored->frame,Next=Tick+1;
@@ -6702,7 +6847,8 @@ struct FPWGv3J3Client {
         const auto Offer=Successor?Successor:Start?TraversalDependencies->current->canonicalStart(Packet.geometry,*Member,Next):
             TraversalDependencies->current->canonicalTerrain(Packet.geometry,*Member,Tick,d32::wire::actionStamp(*Old));
         const auto* Def=Offer?CatchDefinition(*Member,&*Offer):nullptr;
-        if(!Offer||!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id||!Def||
+        if(!Offer||!Def||bool(Offer->nativeFront)!=(TraversalProtocol==10)||
+           (Offer->nativeFront?Offer->nativeFront->activation!=Bound->id:(!Offer->targets[0]||Offer->targets[0]->activation!=Bound->id))||
            (Old&&(Offer->scope!=Old->ticket.plan.scope||(!Successor&&Offer->sequence!=Old->ticket.plan.sequence))))return false;
         if(Start&&(bool(Replica->Ground(In.pawn,Roster).support.id)!=T::NativeAstGroundStartAsset(Offer->asset)))return false;
         // A terminal command is explicit, never inferred from ordinary
@@ -6753,6 +6899,14 @@ struct FPWGv3J3Client {
             for(const auto& Entry:Admitted->objects)Records.push_back(Entry.owner);
         }
         if(Records!=Restored->objectOwners)return false;
+        if(Offer->nativeFront){
+            const auto& Contract=Replica->ProfileContract().objects();auto* Scratch=M.GetSimBlackboard_Mutable();
+            if(!Contract||!Scratch||Successor)return false;
+            const d32::wire::Packet Historical{Packet.geometry,*Restored,{}};
+            const auto Frame=PrepareNativeFront32(*Offer,*Def,*Closure,*Contract,Historical,Roster,uint64(Admission.Recipient),In.pawn,Current,Coverage,Old,Params,*Scratch,Binding);
+            if(!Frame)return false;
+            In={In.pawn,0,0,false,*Frame};return true;
+        }
         if(Def->VerticalStart||Def->VerticalSuccess){
             if((Def->VerticalStart&&Successor)||!Current.field||(Def->VerticalSuccess&&!Old))return false;
             const auto Ground=Replica->Ground(In.pawn,Roster);
@@ -7036,7 +7190,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         Seed.bPendingActive=Params.ProposedMove.bHasDirIntent&&FMath::Abs(Params.ProposedMove.DirectionIntent.X)>.01;
         Seed.PendingTarget=Seed.bPendingActive?float(Intent.X):0;Seed.PendingJump=G.support.id&&Intent.Z>50?float(Intent.Z):0;
         Seed.PendingAstTransition=FPWGv3D32SyncState::AstNone;
-        if(TraversalProtocol==9){
+        if(TraversalProtocol==9||TraversalProtocol==10){
             const auto Member=std::find_if(Next->members.begin(),Next->members.end(),[&](const auto& X){return X.capsule==Own;});
             if(Member==Next->members.end())return Result::Rejected;
             if(Member->action&&Member->action->ticket.active){

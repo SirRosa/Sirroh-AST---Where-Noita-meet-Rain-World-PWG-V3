@@ -88,6 +88,9 @@ int main(){
     a.gripOffsets[0]={60,-60};a.gripOffsets[1]={60,-60};
     a.limits[0]={600.,235440.,20.,12.};a.limits[1]=a.limits[0];
     const auto front=bit(Role::Front);def.required={front,front,0,0};def.grips={0,front,0,0};
+    CHECK(moving->sweepAtFrame(cap,frame.capsuleCenter,frame.capsuleCenter)==Availability::Valid);
+    CHECK(moving->sweepAtFrame(cap,frame.capsuleCenter,{-820,160})!=Availability::Valid);
+    CHECK(moving->sweepAtFrame(cap,frame.capsuleCenter,{t.localAnchor.x-700+60,250-60})==Availability::Valid);
     const auto bytes=TW::encode(offer,Mode);CHECK(bytes);
     TW::Dependencies legacy;
     TW::Dependencies index(Mode);

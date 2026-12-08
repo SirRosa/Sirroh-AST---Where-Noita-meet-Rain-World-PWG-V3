@@ -40,7 +40,7 @@ inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionSt
     const pwg::traversal::FNativeAstCatchDefinition& Definition,const d32::Pose& Pose,
     pwg::traversal::Vec2 Hang,const pwg::traversal::View& View,
     const pwg::traversal::Provider& Provider,const FSimulationTickParams& Params,
-    UAnimMontage* Asset,UMoverBlackboard& Scratch){
+    UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 SupportVelocity={}){
     namespace T=pwg::traversal;
     const auto* Prior=&Old;
     const auto* Def=&Definition;
@@ -54,7 +54,7 @@ inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionSt
     // physical acquisition boundary, not the end of the montage.
     // Never enable the grip outside its existing acquisition limit.
     const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z);
-    const double ActualSpeed=std::hypot(Pose.v.x,Pose.v.z);
+    const double ActualSpeed=std::hypot(Pose.v.x-SupportVelocity.x,Pose.v.z-SupportVelocity.z);
     const auto& Limits=Def->Definition.limits[1];
     // Conservative acceleration budget (one gravity) within the
     // existing three-body-weight force cap; allow for gravity and

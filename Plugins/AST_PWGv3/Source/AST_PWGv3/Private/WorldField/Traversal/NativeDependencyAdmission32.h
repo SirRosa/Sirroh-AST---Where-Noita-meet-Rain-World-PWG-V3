@@ -52,7 +52,7 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     if(!cap.valid()||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
     const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
     if(std::hypot(hang.x-field.capsuleCenter.x,hang.z-field.capsuleCenter.z)>120.||
-       moving->sweep(cap,hang,hang,{},0.,true)!=tr::Availability::Valid||
+       moving->sweepAtFrame(cap,field.capsuleCenter,hang)!=tr::Availability::Valid||
        tr::sweepCapsulePath(view,cap,{{field.capsuleCenter,0},{hang,0}},
            field.field->geometry(),1).evidence.status!=tr::Availability::Valid)return {};
     // This witness pins admission geometry at a completed native frame.
