@@ -1,0 +1,6 @@
+CP103-LowerDropField.cpp
+profile=128 side=-1 target=(210,340) visited=87 edges=174 PASS
+profile=128 side=1 target=(-210,340) visited=87 edges=174 PASS
+profile=256 side=-1 target=(210,340) visited=87 edges=174 PASS
+profile=256 side=1 target=(-210,340) visited=87 edges=174 PASS
+checks=2494 PASS

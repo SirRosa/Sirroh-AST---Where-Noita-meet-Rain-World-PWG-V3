@@ -278,6 +278,66 @@ public:
         });
         out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
     }
+    // Ground Lower Drop query-only. The ordinary ledges() requires a
+    // straight capsule path, which correctly intersects the top corner for
+    // this action. Here prove exact target/terminal geometry only; caller
+    // must independently witness the complete authored constrained path.
+    LedgeQuery lowerDropLedges(const LedgeProfile& profile,Vec2 center,double reach,
+             size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
+        LedgeQuery out;
+        if(!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||
+           !profile.outwardSide||!std::isfinite(reach)||reach<75.||reach>300.||
+           !maxVisited||maxVisited>512||!maxCandidates||maxCandidates>128||
+           !maxEdgeVisits||maxEdgeVisits>65536)return out;
+        const int side=profile.outwardSide;
+        const double end=center.x+side*reach,z=center.z-90.,radius=35.;
+        const Bounds2 envelope{{std::min(center.x,end)-radius,z-radius},{std::max(center.x,end)+radius,z+radius}};
+        if(field_->coverage(envelope,view_)!=Availability::Valid){out.status=LedgeStatus::Unavailable;return out;}
+        const Vec2 probe{(center.x+end)*.5,z};
+        auto p=profile;p.query.reachCm=std::hypot(reach*.5+radius,radius);
+        auto deny=[&](LedgeStatus s){out.targets.clear();out.status=s;return out;};
+        for(size_t i=0;i<owners_.size();++i){
+            const auto& o=owners_[i];const auto c=bound_->finalRoot->derived(o.key);
+            if(!c)return deny(LedgeStatus::Unavailable);
+            for(size_t k=0;k<c->runs.size();++k){
+                if(out.visited==maxVisited)return deny(LedgeStatus::Incomplete);
+                ++out.visited;
+                for(uint64_t u:{uint64_t{0},ParameterOne}){
+                    if(outward(c->runs[k],u)!=side)continue;
+                    Ref r{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),bound_->id.content.job,decodeParameter(u)};
+                    auto desc=describe(r);if(!desc)return deny(LedgeStatus::Unavailable);
+                    auto ev=resolve(*desc);if(ev.status!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+                    const auto& a=ev.anchor;
+                    if(side*(a.x-center.x)<=0.||a.z>=center.z)continue;
+                    const double dx=a.x-std::clamp(a.x,std::min(center.x,end),std::max(center.x,end));
+                    if(std::hypot(dx,a.z-z)>radius)continue;
+                    const Vec2 hang{a.x+side*p.hangOutwardCm,a.z-p.hangDownCm};
+                    LedgeTarget candidate;
+                    const auto status=evaluate(*desc,p,probe,hang,maxEdgeVisits,out.edgeVisits,candidate);
+                    if(status==LedgeStatus::NoTarget)continue;
+                    if(status!=LedgeStatus::Ready||out.targets.size()==maxCandidates)
+                        return deny(status==LedgeStatus::Ready?LedgeStatus::Incomplete:status);
+                    // Original Get Is Valid Climb Gap: full upright capsule
+                    // at the outward offset, not the trace radius alone.
+                    if(out.edgeVisits>=maxEdgeVisits)return deny(LedgeStatus::Incomplete);
+                    const Vec2 gap{a.x+side*55.,a.z-75.};
+                    const CapsuleProfile gapCapsule{view_.profile,35.,88.,p.capsule.contactToleranceCm};
+                    const auto clear=sweepCapsulePath(view_,gapCapsule,{{gap,0},{gap,0}},*field_,1,maxEdgeVisits-out.edgeVisits);
+                    out.edgeVisits+=clear.work.edgeVisits;
+                    if(clear.evidence.status==Availability::Removed)continue;
+                    if(clear.evidence.status!=Availability::Valid)return deny(out.edgeVisits>=maxEdgeVisits?LedgeStatus::Incomplete:LedgeStatus::Unavailable);
+                    const double x=a.x-center.x,y=a.z-center.z;
+                    candidate.distanceSquared=x*x+y*y;out.targets.push_back(std::move(candidate));
+                }
+            }
+        }
+        std::sort(out.targets.begin(),out.targets.end(),[](const auto& a,const auto& b){
+            if(a.distanceSquared!=b.distanceSquared)return a.distanceSquared<b.distanceSquared;
+            if(featureKey(a.ref)!=featureKey(b.ref))return featureKey(a.ref)<featureKey(b.ref);
+            return a.descriptor.parameter<b.descriptor.parameter;
+        });
+        out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
+    }
     // K40-C: exact integer endpoint identity plus bounded material and
     // capsule witness. Only existing attached static Front grip actions;
     // no nearest-feature fallback, arbitrary interior parameter, landing,
