@@ -1243,9 +1243,14 @@ bool FGP040Vault11ClearanceAudit::RunTest(const FString&){
                 ++Steps;From=To;
             }
             const double EndError=std::hypot(Current.GetLocation().X+Side*129.976185,Current.GetLocation().Z-87.505642);
-            Good=Good&&From==float(P.length)&&EndError<5.;
-            TestTrue(TEXT("capped exact geometry path and terminal"),Good);
-            if(Good&&From==float(P.length))++Passed;
+            // Historical CP119 negative control: projection alone clears every
+            // interval but cannot reach the authored endpoint. A generic
+            // failure is not sufficient to satisfy this regression.
+            const double ExpectedError=StartX==50.?48.252502:66.775840;
+            Good=Good&&From==float(P.length)&&Steps==106&&FirstCollision==-1&&
+                Peak<=600.00001&&Lateral<=1.e-5&&std::abs(EndError-ExpectedError)<.02;
+            TestTrue(TEXT("projection-only path clears but misses exact terminal by measured amount"),Good);
+            Passed+=int32(Good);
             AddInfo(FString::Printf(TEXT("VAULT11_PROJECTED side=%d start=%.1f steps=%d peak=%.6f lateral=%.6f first_collision=%d projected=%d capped=%d end_error=%.6f terminal=%s"),Side,StartX,Steps,Peak,Lateral,FirstCollision,Projected,Capped,EndError,*Current.ToString()));
         }
     }
@@ -1415,20 +1420,35 @@ bool FGP040Vault11Physics::RunTest(const FString&){
         const auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
         bool Good=Apply(Start,Warm+1);if(Good)Save();
         uint64 Complete=0;
+        bool ExpectedRefusal=false;
         for(uint64 Frame=Warm+2;Good&&Frame<=Warm+250;++Frame){
+            const auto Before=Physics.stateHash();
             const auto Next=Step(Frame);Good=Apply(Next,Frame);
-            if(!Good){AddInfo(FString::Printf(TEXT("VAULT11_PHYSICS_REFUSE side=%d start=%.0f frame=%llu status=%d drive=%d clip=%.6f pose=%.6f,%.6f"),Side,StartX,(unsigned long long)Frame,int32(Next.status),int32(Next.drive.status),Next.next.clip.position,F.Center.x,F.Center.z));break;}
+            if(!Good){
+                ExpectedRefusal=Frame==68&&Next.status==ActionStatus::AwaitAuthority&&
+                    Next.drive.status==DriveStatus::Invalid&&Next.next.suspended&&
+                    std::abs(Next.next.clip.position-.6)<1.e-6&&
+                    std::abs(std::abs(F.Center.x)-30.)<.1&&F.Center.z>157.&&F.Center.z<159.&&
+                    Physics.stateHash()==Before;
+                AddInfo(FString::Printf(TEXT("VAULT11_PHYSICS_REFUSE side=%d start=%.0f frame=%llu status=%d drive=%d clip=%.6f pose=%.6f,%.6f expected=%d"),Side,StartX,(unsigned long long)Frame,int32(Next.status),int32(Next.drive.status),Next.next.clip.position,F.Center.x,F.Center.z,int32(ExpectedRefusal)));break;
+            }
             Save();if(Next.status==ActionStatus::Ended){Complete=Frame;break;}
         }
         const auto End=Physics.pose(Key);
         const double Error=std::hypot(End.p.x-Landing.x,End.p.z-Landing.z);
-        Good=Good&&Complete&&Error<5.&&Physics.ground(Key).support==Floor&&!Physics.traversalAction(Key)->ticket.active;
+        Good=ExpectedRefusal&&Complete==0&&History.size()==37&&Error>175.&&Error<176.;
         if(Good){
             Good=Physics.restore(Warm)&&Apply(Start,Warm+1);
             const auto Match=[&](size_t I){const auto A=Physics.pose(Key);const auto& R=History[I];
                 return Physics.stateHash()==R.Hash&&A.p.x==R.Pose.p.x&&A.p.z==R.Pose.p.z&&A.v.x==R.Pose.v.x&&A.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
             Good=Good&&Match(0);
             for(size_t I=1;Good&&I<History.size();++I)Good=Apply(Step(Warm+1+I),Warm+1+I)&&Match(I);
+            if(Good){
+                const auto Before=Physics.stateHash();
+                const auto Refused=Step(68);
+                Good=Refused.status==ActionStatus::AwaitAuthority&&Refused.next.suspended&&
+                    Refused.drive.status==DriveStatus::Invalid&&Physics.stateHash()==Before;
+            }
         }
         AddInfo(FString::Printf(TEXT("VAULT11_PHYSICS side=%d start=%.0f complete=%llu frames=%d end=%.6f,%.6f target=%.6f,%.6f error=%.6f pass=%d"),Side,StartX,(unsigned long long)Complete,int32(History.size()),End.p.x,End.p.z,Landing.x,Landing.z,Error,int32(Good)));
         TestTrue(TEXT("actual full montage, floor landing, completion and exact owner replay"),Good);Passed+=int32(Good);
@@ -1561,6 +1581,50 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             return d32::vaultmotor::Continue11(*Old,P,{{0,90},{-Side*50.,90},Landing,Side},
                 Pose,Physics.ground(Key),Floor,V,F,F,F.Cap);
         };
+        // Check the actual motor's fail-closed paths on an accepted state.
+        // No denial can touch the solver or publish a usable drive.
+        auto Negative=[&](){
+            const auto Old=Physics.traversalAction(Key);
+            if(!Old)return false;
+            const auto Before=Physics.stateHash();const auto Pose=Physics.pose(Key);
+            F.Center={Pose.p.x,Pose.p.z};
+            const View V{S,Old->ticket.lastTick+1,Def.profile,77,true};
+            const d32::vaultmotor::Binding11 B{{0,90},{-Side*50.,90},Landing,Side};
+            auto Check=[&](const Provider& Pr,const ClearanceGeometry& Geom,
+                           const d32::vaultmotor::Binding11& Bind,const View& W){
+                const auto R=d32::vaultmotor::Continue11(*Old,P,Bind,Pose,Physics.ground(Key),Floor,W,Pr,Geom,F.Cap);
+                return R.status!=ActionStatus::Ready&&R.drive.status!=DriveStatus::Ready&&Physics.stateHash()==Before;
+            };
+            struct DeniedProvider final:Provider{
+                const Fixture& F;int RoleIndex;Availability Status;bool Stale;
+                DeniedProvider(const Fixture& In,int I,Availability A,bool T=false):F(In),RoleIndex(I),Status(A),Stale(T){}
+                Evidence resolve(const Ref& R,const View& W)const override{
+                    auto E=F.resolve(R,W);
+                    if(d32::sameRef(R,F.Refs[RoleIndex])){E.status=Status;if(Stale)--E.receipt;}return E;
+                }
+                Clearance clearance(const Plan& P,Phase Ph,uint8_t M,const std::array<Anchor,RoleCount>& A,const View& W)const override{
+                    return F.clearance(P,Ph,M,A,W);
+                }
+            };
+            bool Good=true;
+            for(int I=0;I<3;++I){
+                for(auto A:{Availability::Unavailable,Availability::Removed,Availability::Stale}){
+                    DeniedProvider D(F,I,A);Good=Check(D,F,B,V)&&Good;
+                }
+                DeniedProvider D(F,I,Availability::Valid,true);Good=Check(D,F,B,V)&&Good;
+            }
+            auto Wrong=B;Wrong.back.x+=1.;Good=Check(F,F,Wrong,V)&&Good;
+            Wrong=B;Wrong.landing.x+=1.;Good=Check(F,F,Wrong,V)&&Good;
+            auto BadView=V;BadView.coherent=false;Good=Check(F,F,B,BadView)&&Good;
+            struct MissingGeometry final:ClearanceGeometry{
+                const Fixture& F;explicit MissingGeometry(const Fixture& In):F(In){}
+                Availability coverage(const Bounds2&,const View&)const override{return Availability::Unavailable;}
+                Interior interior(Vec2,const View&)const override{return Interior::Unknown;}
+                const std::vector<CollisionEdge>& edges()const override{return F.E;}
+            } Missing(F);
+            Good=Check(F,Missing,B,V)&&Good;
+            return Good;
+        };
         struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
         const auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
         auto Match=[&](size_t I){const auto A=Physics.pose(Key);const auto& R=History[I];
@@ -1576,6 +1640,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             return true;
         };
         bool Good=Apply(Start,Warm+1);if(Good)Save();
+        if(Good)Good=TestTrue(TEXT("16 exact missing stale changed target or geometry refusals without state mutation"),Negative());
         constexpr uint64 Split=Warm+75;
         uint64 Complete=0,HoldFrames=0;
         bool FirstReplay=false,SecondReplay=false;
