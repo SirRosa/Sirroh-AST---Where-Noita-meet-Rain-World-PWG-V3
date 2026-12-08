@@ -112,6 +112,9 @@ struct FNativeAstAirWarpProfile {
     bool bPlanarBackHop=false;
     // Exact 84..87 Vertical Run assets only, captured original profile.
     bool bPlanarVerticalRun=false;
+    // Authored attach socket height relative to the upright capsule at
+    // the exact original CheckLedge notify. Retained, not a live mesh read.
+    std::optional<double> VerticalCheckAttachZ;
 };
 AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
 AST_PWGV3_API bool NativeAstVerticalRunMontage(UAnimMontage*,uint64 Asset);
@@ -141,8 +144,7 @@ struct FNativeAstCatchDefinition {
     std::shared_ptr<const d32::vaultowner::Definition11> Vault11;
     std::shared_ptr<const d32::vaultowner::DefinitionRun> VaultRun;
     std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalStart;
-    // 86/87 are successors only; do not activate in the catalogue until
-    // predecessor/ACK/geometry admission is connected on authority and AP.
+    // 86/87 are successors only, never fresh ground/air catches.
     std::shared_ptr<const FNativeAstVerticalRunProfile> VerticalSuccess;
 };
 AST_PWGV3_API bool BuildNativeAstVerticalStartDefinition(const FNativeAstAirCandidate&,
