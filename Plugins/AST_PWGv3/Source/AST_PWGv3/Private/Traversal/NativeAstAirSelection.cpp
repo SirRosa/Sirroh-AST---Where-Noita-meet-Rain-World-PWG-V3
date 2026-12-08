@@ -402,7 +402,7 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
 static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out,bool HangUp=false,bool Hop=false,bool LowerDrop=false){
     Out={};
-    if(unsigned(Grounded)+unsigned(HangUp)+unsigned(Hop)+unsigned(LowerDrop)>1)return false;
+    if(unsigned(Grounded)+unsigned(HangUp)+unsigned(Hop)+unsigned(LowerDrop)>1||P.bPlanarLowerDrop)return false;
     auto* M=C.Montage.Get();
     const bool CorrectType=LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==0):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
         Grounded?(NativeAstGroundCatchAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=3)):
@@ -451,7 +451,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     const FVector Offset=End.GetLocation();
     if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_AUTHORED type=%u side=%d window=%s tail=%s end=%s up=%s lateral=%.6f"),
         unsigned(C.ParkourType),Side,*Actor.ToString(),*Tail.ToString(),*End.ToString(),*End.GetRotation().GetUpVector().ToString(),Offset.Y);
-    if(!TransformValid(End)||(!HangUp&&FMath::Abs(Offset.Y)>.5)||
+    if(!TransformValid(End)||(!HangUp&&FMath::Abs(Offset.Y)>(LowerDrop?1.:.5))||
        !End.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
        FMath::Abs(Offset.X)>300||FMath::Abs(Offset.Z)>300)return false;
     if(HangUp){
@@ -475,6 +475,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     for(auto N:{uint64(1),AssetRevision,D.id,uint64(Q(Radius)),uint64(Q(Half)),uint64(Q(Mass)),
                uint64(Q(Offset.X)),uint64(Q(Offset.Z))})pwg::field::hashWord(Revision,N);
     if(HangUp)for(auto N:{uint64(2),uint64(Q(Actor.GetLocation().X)),uint64(Q(Actor.GetLocation().Z))})pwg::field::hashWord(Revision,N);
+    if(LowerDrop)pwg::field::hashWord(Revision,uint64(78)); // distinct Ground action contract
     D.revision=Revision;D.profile=Revision;D.length=P.Length;D.velocitySpace=RootVelocitySpace::World;
     D.modes=HangUp?std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Supported,DriveMode::Supported,DriveMode::Supported}:
         std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
@@ -494,11 +495,11 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     }
     D.gripOffsets[1]={Canon(Offset.X),Canon(Offset.Z)};
     if(!D.valid())return false;
-    Out.Candidate=C;Out.Warp=P;Out.Warp.bPlanarHangUp=HangUp;Out.Definition=D;Out.OutwardSide=Side;
+    Out.Candidate=C;Out.Warp=P;Out.Warp.bPlanarHangUp=HangUp;Out.Warp.bPlanarLowerDrop=LowerDrop;Out.Definition=D;Out.OutwardSide=Side;
     Out.RadiusCm=Canon(Radius);Out.HalfHeightCm=Canon(Half);
     Out.Required=HangUp?std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),bit(Role::Front),bit(Role::Front)}:
         std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),0,0};
-    if(Hop||LowerDrop)Out.Required[0]|=bit(Role::Support);
+    if(Hop)Out.Required[0]|=bit(Role::Support);
     Out.Grips=HangUp?std::array<uint8_t,PhaseCount>{0,0,0,0}:std::array<uint8_t,PhaseCount>{0,bit(Role::Front),0,0};
     return true;
 #endif
@@ -521,6 +522,31 @@ bool BuildNativeAstHangUpDefinition(const FNativeAstAirCandidate& C,const FNativ
 bool BuildNativeAstHopDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
     return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,false,true);
+}
+
+bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,false,false,true);
+}
+// Immutable authored yaw derived from the exact selected asset and clip
+// position. No live actor rotation or unreplicated per-pawn accumulator.
+bool NativeAstLowerDropPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& P,int Side,double Position,FTransform& Out){
+    Out=FTransform::Identity;
+    if(!IsInGameThread()||!IsValid(Asset)||!P.bPlanarLowerDrop||P.bPlanarHangUp||
+       (Side!=-1&&Side!=1)||!FMath::IsFinite(Position)||Position<0||Position>P.Length||
+       P.Length!=Asset->GetPlayLength()||P.WindowEnd<=0||P.WindowEnd>P.Length)return false;
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    const FTransform Feet=P.RootRelativeToAttach*FTransform(Facing,P.FrontWarpOffset);
+    const FQuat ActorRot=P.AdditionalRotation*Feet.GetRotation();
+    const FTransform Window(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(P.VisualRelative.GetLocation()));
+    const FTransform WindowMesh=P.VisualRelative*Window;
+    const auto Prefix=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,0.f,float(P.WindowEnd));
+    const FTransform StartMesh=Prefix.Inverse()*WindowMesh;
+    const FTransform M=Position<=P.WindowEnd?
+        UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,0.f,float(Position))*StartMesh:
+        UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,float(P.WindowEnd),float(Position))*WindowMesh;
+    Out=P.VisualRelative.Inverse()*M;
+    return TransformValid(Out)&&Out.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
@@ -1512,6 +1538,111 @@ bool FGP040HopRootTest::RunTest(const FString&){
     TestEqual(TEXT("both original variants compatible with strict existing evaluator"),Passed,4);
     return true;
 }
+#if PWGV3_WITH_BOX2D32
+// CP102: real fixed-step Box2D owner with native motor, original assets,
+// unchanged impulse limits and exact native state/action replay.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropPhysicsTest,"PWGv3.GP040.LowerDropPhysics",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropPhysicsTest::RunTest(const FString&){
+    struct FFixture final:Provider,ClearanceGeometry{
+        Ref Target;Anchor A;Vec2 Center;CapsuleProfile Capsule;Bounds2 Box;
+        std::vector<CollisionEdge> Edges;
+        void Set(Bounds2 B){Box=B;const Vec2 P=B.min,Q=B.max,D{P.x,Q.z},E{Q.x,P.z};Edges={{P,E},{E,Q},{Q,D},{D,P}};}
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-500&&B.max.z<=500?Availability::Valid:Availability::Unavailable;}
+        Interior interior(Vec2 P,const View&)const override{
+            return P.x>Box.min.x&&P.x<Box.max.x&&P.z>Box.min.z&&P.z<Box.max.z?Interior::Solid:Interior::Air;}
+        const std::vector<CollisionEdge>& edges()const override{return Edges;}
+        Evidence resolve(const Ref& R,const View& V)const override{
+            return d32::sameRef(R,Target)?Evidence{Availability::Valid,V.tick,V.receipt,A}:Evidence{Availability::Invalid,V.tick,V.receipt,{}};}
+        Clearance clearance(const Plan&,Phase,uint8_t,const std::array<Anchor,RoleCount>&,const View& V)const override{
+            return sweepCapsulePath(V,Capsule,{{Center,0},{Center,0}},*this,1).evidence;}
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    int32 Cases=0,Passed=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Targets;
+        if(!TestTrue(TEXT("actual row"),ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Profile;if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile))return false;
+        for(int Side:{-1,1}){
+            ++Cases;
+            FNativeAstCatchDefinition Def;
+            if(!TestTrue(TEXT("trusted Ground Lower Drop definition"),BuildNativeAstLowerDropDefinition(C,Profile,Side,30,86,80,Def)))continue;
+            FTransform Authored;if(!NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,0.,Authored))return false;
+            const Vec2 Initial{Authored.GetLocation().X,Authored.GetLocation().Z},Hang=Def.Definition.gripOffsets[1];
+            d32::World Physics(9);const d32::Key Ground{9,1},Key{9,2};const Scope ScopeId{17,9,1,1};
+            const double Depth=Style==0?160.:20.;
+            if(!Physics.box(Ground,{float(-Side*100),float(-Depth*.5)},{100,float(Depth*.5)},0)||
+               !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key)||!Physics.capture())return false;
+            FFixture P;P.Target={Source::Terrain,1,1,1,77};P.A={0,0,0,1,0,0};P.Center=Initial;
+            P.Capsule={Def.Definition.profile,30,86,.01};P.Set({{Side>0?-200.:0.,-Depth},{Side>0?0.:200.,0.}});
+            Plan Plan;Plan.scope=ScopeId;Plan.sequence=1;Plan.startTick=101;Plan.expiresTick=401;
+            Plan.profile=Def.Definition.profile;Plan.targets[0]=P.Target;Plan.required=Def.Required;Plan.grips=Def.Grips;
+            FNativeAstAirSelection Selection;if(!d32::catchmotor::ResolveCatchStart32(1,0.,1.,Def,Selection))return false;
+            ClipSample Clip;const View First{ScopeId,101,Plan.profile,77,true};
+            if(!MakeAcceptedAstAirClip(Selection,Def.Definition,Asset,Plan,First,Clip))return false;
+            const auto Start=beginAction(Plan,Def.Definition,Clip,First,P);
+            auto* BB=NewObject<UMoverBlackboard>();
+            auto Apply=[&](const ActionStep& Step,uint64 Frame){
+                if(Step.status!=ActionStatus::Ready||Step.recover||Step.drive.status!=DriveStatus::Ready)return false;
+                const View V{ScopeId,100+Frame,Plan.profile,77,true};const auto Pose=Physics.pose(Key);
+                const Vec2 Center{Pose.p.x,Pose.p.z};
+                const auto End=d32::catchmotor::CatchStepDestination32(Step.drive.command,Hang,Center);
+                if(sweepCapsulePath(V,P.Capsule,{{Center,0},{End,0}},P,1).evidence.status!=Availability::Valid)return false;
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Physics.nativeBody(Ground),d32::meters({0,0})));
+                d32::AcceptedTraversalFrame Accepted{Step.next,d32::NativeTraversalDrive{Step.drive.command,Ground,Local}};
+                if(!d32::validAcceptedTraversal(Accepted,Key,V.tick))return false;
+                d32::Command Cmd;Cmd.type=d32::Command::Traversal;Cmd.key=Key;Cmd.domainTick=V.tick;
+                Cmd.action=Accepted.state;Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;
+                return Physics.step(Frame,{Cmd})&&Physics.capture()&&!Physics.traversalGripLost(Key)&&Physics.freshPair(Key,Ground)>=-.05f;
+            };
+            auto Step=[&](uint64 Frame,bool Replay){
+                const auto Pose=Physics.pose(Key);P.Center={Pose.p.x,Pose.p.z};
+                const View V{ScopeId,100+Frame,Plan.profile,77,true};
+                FSimulationTickParams Params;Params.TimeStep.ServerFrame=int32(V.tick+49);
+                Params.TimeStep.BaseSimTimeMs=int32((V.tick-1)*16);Params.TimeStep.StepMs=16;Params.TimeStep.bIsResimulating=Replay;
+                return d32::catchmotor::ContinueLowerDrop32(*Physics.traversalAction(Key),Def,Pose,{0,0},V,P,P,Params,Asset,*BB);
+            };
+            struct Record{uint64 Hash;d32::Pose Pose;ActionState State;};std::vector<Record> History;
+            auto Save=[&](){History.push_back({Physics.stateHash(),Physics.pose(Key),*Physics.traversalAction(Key)});};
+            bool Good=Apply(Start,1);if(Good)Save();
+            uint64 Attached=0;
+            for(uint64 F=2;Good&&F<=110;++F){
+                const auto S=Step(F,false);Good=Apply(S,F);
+                if(!Good){AddInfo(FString::Printf(TEXT("LOWER_DROP_PHYSICS_REFUSE type=%u side=%d frame=%llu status=%d drive=%d clip=%.6f pose=(%.5f,%.5f)"),
+                    unsigned(C.ParkourType),Side,(unsigned long long)F,int32(S.status),int32(S.drive.status),S.next.clip.position,P.Center.x,P.Center.z));break;}
+                Save();if(!Attached&&S.next.ticket.phase==Phase::Attached)Attached=F;
+            }
+            const auto End=Physics.pose(Key);const double Error=std::hypot(End.p.x-Hang.x,End.p.z-Hang.z);
+            Good=Good&&Attached&&Error<5.;
+            if(Good){
+                Good=Physics.restore(0)&&Apply(Start,1);
+                auto Match=[&](size_t I){const auto Pose=Physics.pose(Key);const auto& R=History[I];
+                    return Physics.stateHash()==R.Hash&&Pose.p.x==R.Pose.p.x&&Pose.p.z==R.Pose.p.z&&Pose.v.x==R.Pose.v.x&&Pose.v.z==R.Pose.v.z&&d32::sameAction(*Physics.traversalAction(Key),R.State);};
+                if(Good)Good=Match(0);
+                for(uint64 I=2;Good&&I<=History.size();++I)Good=Apply(Step(I,true),I)&&Match(size_t(I-1));
+            }
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_PHYSICS type=%u side=%d acquired=%llu error=%.6f frames=%d result=%d"),
+                unsigned(C.ParkourType),Side,(unsigned long long)Attached,Error,int32(History.size()),int32(Good)));
+            TestTrue(TEXT("actual physical acquisition and exact replay"),Good);Passed+=int32(Good);
+        }
+        Pawn->Destroy();
+    }
+    TestEqual(TEXT("both actual assets and sides"),Cases,4);TestEqual(TEXT("native acquisition and replay"),Passed,4);return true;
+}
+#endif
 #if PWGV3_WITH_BOX2D32
 // Actual original montage + same production motor function + actual Box2D
 // owner. Deliberately isolated: no Blueprint invocation or network request,

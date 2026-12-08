@@ -2,6 +2,7 @@
 #include "Physics2D/GP020D32/World32.h"
 #include "Traversal/NativeAstAirSelection.h"
 #include "Traversal/NativeActionAdapter.h"
+#include "Traversal/GroundObstacleMeasure.h"
 #include "MoverSimulationTypes.h"
 #include "Math/RotationMatrix.h"
 #include "Animation/AnimMontage.h"
@@ -98,6 +99,53 @@ inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionSt
             if(Requested>MaxApproach&&Requested>0)
                 Drive.relativeVelocity=Drive.relativeVelocity*(MaxApproach/Requested);
         }
+    }
+    return Step;
+}
+// Ground Lower Drop uses the same fixed-step action owner, but its original
+// animation turns outward-to-inward. Reconstruct the authored yaw from the
+// immutable clip on both authority and replay, not an unsynchronized actor.
+inline pwg::traversal::ActionStep ContinueLowerDrop32(const pwg::traversal::ActionState& Old,
+    const pwg::traversal::FNativeAstCatchDefinition& Def,const d32::Pose& Pose,
+    pwg::traversal::Vec2 Front,const pwg::traversal::View& View,
+    const pwg::traversal::Provider& Provider,const pwg::traversal::ClearanceGeometry& Geometry,
+    const FSimulationTickParams& Params,UAnimMontage* Asset,UMoverBlackboard& Scratch){
+    namespace T=pwg::traversal;
+    if(!T::NativeAstLowerDropAsset(Def.Definition.asset)||!Def.Warp.bPlanarLowerDrop||
+       Old.definition.revision!=Def.Definition.revision||Old.ticket.plan.predecessor||
+       !Asset||Asset!=Def.Candidate.Montage.Get())return {};
+    const T::Vec2 Center{Pose.p.x,Pose.p.z},Hang=Front+Def.Definition.gripOffsets[1];
+    const auto& Limits=Def.Definition.limits[1];
+    const double Error=std::hypot(Center.x-Hang.x,Center.z-Hang.z),Speed=std::hypot(Pose.v.x,Pose.v.z);
+    constexpr double BrakeCmS2=981.;
+    auto Clip=Old.clip;Clip.simTick=View.tick;
+    Clip.position=FMath::Min(Clip.length,Clip.position+Def.Warp.RateScale*Clip.rate/60.);
+    const bool Done=Old.clip.position>=Old.clip.length;
+    const auto Phase=Old.ticket.phase==T::Phase::Attached||
+        (Done&&Error+Speed*Speed/(2*BrakeCmS2)+3.<=Limits.maxGripErrorCm)?T::Phase::Attached:T::Phase::Approach;
+    FTransform Authored;
+    if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Def.OutwardSide,Old.clip.position,Authored))return {};
+    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
+    const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
+    FMoverTickStartData Input=Params.StartState;
+    auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+    Sync.SetTransforms_WorldSpace(FVector(Center.x,0,Center.z),Authored.Rotator(),FVector(Pose.v.x,0,Pose.v.z),FVector::ZeroVector);
+    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();
+    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
+    auto Step=T::AdvanceNativeAction(Old,View,Phase,false,Clip,Provider,Asset,Clock,Input,Time,
+        FVector::ZeroVector,Def.Warp.VisualRelative,Bindings,Scratch,false,&Def.Warp).Action;
+    if(Step.status!=T::ActionStatus::Ready||Step.drive.status!=T::DriveStatus::Ready)return Step;
+    auto& Drive=Step.drive.command;
+    if(Phase==T::Phase::Attached)Drive.relativeVelocity={};
+    else {
+        if(Done)Drive.relativeVelocity=(Hang-Center)*Limits.gripGainPerS;
+        const double MaxApproach=FMath::Min(Limits.maxSpeedCmS,FMath::Sqrt(2*BrakeCmS2*Error));
+        const double Requested=std::hypot(Drive.relativeVelocity.x,Drive.relativeVelocity.z);
+        if(Requested>MaxApproach&&Requested>0)Drive.relativeVelocity=Drive.relativeVelocity*(MaxApproach/Requested);
+        const T::CapsuleProfile Capsule{View.profile,Def.RadiusCm,Def.HalfHeightCm,.01};
+        const auto Clear=T::constrainLowerDrop(View,Capsule,Geometry,Center,Drive.relativeVelocity*(1./60.),Front,Def.OutwardSide);
+        if(Clear.status!=T::Availability::Valid)return {};
+        Drive.relativeVelocity=Clear.delta*60.;
     }
     return Step;
 }
