@@ -1,0 +1,18 @@
+CutoverTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+cut profile=128 inject=0 code=0 stepped=1 committed=1 healthy=1
+CP70 profile 128 inject=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+cut profile=128 inject=1 code=4 stepped=1 committed=0 healthy=1
+CP70 profile 128 inject=1 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+cut profile=256 inject=0 code=0 stepped=1 committed=1 healthy=1
+CP70 profile 256 inject=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+cut profile=256 inject=1 code=4 stepped=1 committed=0 healthy=1
+CP70 profile 256 inject=1 PASS
+PASS 182 CP70 cutover checks

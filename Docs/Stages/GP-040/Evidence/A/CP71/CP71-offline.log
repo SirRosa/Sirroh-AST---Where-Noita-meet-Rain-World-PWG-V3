@@ -1,0 +1,20 @@
+ContinuationTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=0 runLength=140 oldCenter=-260.186,919.982
+CP71 profile 128 far=0 proof=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=1 runLength=140 oldCenter=-260.186,919.982
+proof oldRun=96,82 newRun=96,83 cells=36 edges=144
+CP71 profile 128 far=1 proof=1 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=0 runLength=140 oldCenter=-260.186,919.982
+CP71 profile 256 far=0 proof=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=1 runLength=140 oldCenter=-260.186,919.982
+proof oldRun=192,164 newRun=192,165 cells=144 edges=144
+CP71 profile 256 far=1 proof=1 PASS
+PASS 228 CP71 continuation geometry checks

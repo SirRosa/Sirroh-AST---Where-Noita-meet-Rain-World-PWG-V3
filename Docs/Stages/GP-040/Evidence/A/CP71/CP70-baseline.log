@@ -1,0 +1,5 @@
+CutoverTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+cut profile=128 inject=0 code=0 stepped=1 committed=1 healthy=1
+FAIL line 132 !world.traversalAction(p1)
