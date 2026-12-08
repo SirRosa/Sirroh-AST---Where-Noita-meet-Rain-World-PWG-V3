@@ -1687,7 +1687,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
 }
 bool APWGv3DynamicPlayground::AllowsScaledTransferWait(UMoverComponent& M,const FPWGv3D32SyncState& Prior){
 #if PWGV3_WITH_BOX2D32
-    if(!IsInGameThread()||(Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9)||Prior.Epoch<=0||Prior.OwnId<=0)return false;
+    if(!IsInGameThread()||(Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10)||Prior.Epoch<=0||Prior.OwnId<=0)return false;
     auto* Pawn=Cast<APawn>(M.GetOwner());
     auto* Owner=Find(M.GetWorld());
     if(!Pawn||Pawn->GetLocalRole()!=ROLE_AutonomousProxy||!Pawn->IsLocallyControlled()||
