@@ -6251,7 +6251,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                 VaultAudit=&*I->action;
         }
         const double AuditBegin=VaultAudit?FPlatformTime::Seconds():0.;
-        auto Audit=[&](const TCHAR* Stage,bool Ok,double PrepareMs=0.,double AdvanceMs=0.){
+        auto VaultTrace=[&](const TCHAR* Stage,bool Ok,double PrepareMs=0.,double AdvanceMs=0.){
             if(VaultAudit&&(!Ok||VaultAudit->clip.position>=1.55||
                            (!Params.TimeStep.bIsResimulating&&Prior.Frame%15==0)))
                 UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_AUDIT player=%d prior=%d sequence=%llu clip=%.6f phase=%u stage=%s ok=%d authority_seed=%d resim=%d held=%d server_frame=%d prepare_ms=%.3f advance_ms=%.3f total_ms=%.3f"),
@@ -6263,9 +6263,9 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         // A prepared replica may observe a real authority packet ONLY
         // through its separate exact commit path below. Ordinary Authority
         // remains closed until the atomic pointer transition succeeds.
-        if(!PreparedContract&&Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster)){Audit(TEXT("authority"),false);return Result::AwaitAuthority;}
+        if(!PreparedContract&&Prior.bAuthorityBundle&&!Replica->Authority(bytes,*roster)){VaultTrace(TEXT("authority"),false);return Result::AwaitAuthority;}
         if((!PreparedContract&&!Replica->PresentationReady())||(!ResetContinuation.IsSet()&&int64(Prior.NativeOrigin)+Prior.Frame!=Params.TimeStep.ServerFrame)||
-           Prior.LocalResyncTicks>0){Audit(TEXT("readiness"),false);return Result::AwaitAuthority;}
+           Prior.LocalResyncTicks>0){VaultTrace(TEXT("readiness"),false);return Result::AwaitAuthority;}
         if(PreparedContract&&(!Prior.bAuthorityBundle||Params.TimeStep.bIsResimulating||
            !PreparedMinLiveFrame||Prior.Frame<PreparedMinLiveFrame||
            Prior.bPendingActive||Prior.PendingTarget!=0||Prior.PendingJump!=0))return Result::AwaitAuthority;
@@ -6276,16 +6276,16 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         if(Own.id!=uint64_t(ownMember.Capsule))return Result::Rejected;
         const auto Pos=Sync->GetLocation_WorldSpace(),Vel=Sync->GetVelocity_WorldSpace(),Intent=Params.ProposedMove.LinearVelocity;
         if(Pos.ContainsNaN()||Vel.ContainsNaN()||Intent.ContainsNaN()||FMath::Abs(Pos.Y)>.1||
-           !Pos.Equals(C->GetComponentLocation(),.1)){Audit(TEXT("native_pose"),false);return Result::Rejected;}
+           !Pos.Equals(C->GetComponentLocation(),.1)){VaultTrace(TEXT("native_pose"),false);return Result::Rejected;}
         const auto body=std::find_if(Packet->seed.bodies.begin(),Packet->seed.bodies.end(),[&](const auto& B){return B.key==Own;});
-        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1)){Audit(TEXT("packet_pose"),false);return Result::AwaitAuthority;}
+        if(body==Packet->seed.bodies.end()||!Vector32(body->pose.p).Equals(Pos,.1)||!Vector32(body->pose.v).Equals(Vel,.1)){VaultTrace(TEXT("packet_pose"),false);return Result::AwaitAuthority;}
         if(PreparedContract){
             // All existing actual NP/native pose and frame checks above
             // succeeded. RPC alone never reaches here or steps physics.
             if(!Replica->CommitPreparedPair(PreparedContract->Field,bytes,*roster))return Result::AwaitAuthority;
             bPreparedPairCommitted=true;PreparedContract.reset(); // keep exact tag, channel and original deadline
         }
-        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)){Audit(TEXT("align"),false);return Result::AwaitAuthority;}
+        if(!Replica->Align(bytes,*roster,Prior.bAuthorityBundle)){VaultTrace(TEXT("align"),false);return Result::AwaitAuthority;}
         // Never advance the watermark during resimulation: a later observed
         // match must not invalidate earlier history the NP rollback is using.
         if(!Params.TimeStep.bIsResimulating&&!Prior.bAuthorityBundle){
@@ -6302,11 +6302,11 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         const double F6Start=F6?FPlatformTime::Seconds():0.;
         d32::Input Input{Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};
         const double PrepareBegin=VaultAudit?FPlatformTime::Seconds():0.;
-        if(TraversalProtocol==9&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input)){Audit(TEXT("prepare"),false);return Result::AwaitAuthority;}
+        if(TraversalProtocol==9&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input)){VaultTrace(TEXT("prepare"),false);return Result::AwaitAuthority;}
         const double AdvanceBegin=VaultAudit?FPlatformTime::Seconds():0.;
         const double PrepareMs=(AdvanceBegin-PrepareBegin)*1000.;
-        if(!Replica->Advance(Input,*roster)){Audit(TEXT("advance"),false,PrepareMs);return Result::AwaitAuthority;}
-        if(VaultAudit)Audit(TEXT("advanced"),true,PrepareMs,(FPlatformTime::Seconds()-AdvanceBegin)*1000.);
+        if(!Replica->Advance(Input,*roster)){VaultTrace(TEXT("advance"),false,PrepareMs);return Result::AwaitAuthority;}
+        if(VaultAudit)VaultTrace(TEXT("advanced"),true,PrepareMs,(FPlatformTime::Seconds()-AdvanceBegin)*1000.);
         // A terminal can occur on a forward tick outside the sampling
         // cadence. Always record it; never count a presentation clear as
         // proof of a predicted native command.
