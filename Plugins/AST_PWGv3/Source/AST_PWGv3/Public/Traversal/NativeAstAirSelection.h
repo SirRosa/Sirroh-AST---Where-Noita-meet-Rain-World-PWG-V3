@@ -72,6 +72,20 @@ AST_PWGV3_API EAstAirCapture ReadAstBackHopCandidates(UAnimInstance*,UChooserTab
     const FNativeAstBackHopChooserInput&,TArray<FNativeAstAirCandidate>&);
 AST_PWGV3_API EAstAirCapture CaptureNativeAstBackHopSelection(APawn&,const FVector& FrontLedgeLocation,
     const FVector& FrontLedgeNormal,uint8 DestinationStyle,FNativeAstAirSelection&);
+// Original vertical wall run has two independent chooser tables. Start
+// uses Far (Distance2D > 100 cm) and forces Braced; success uses the
+// actual newly selected climb style. No motor authorization here.
+struct FNativeAstVerticalChooserInput {
+    bool bSuccess=false,bFar=false;
+    uint8 DestinationStyle=0;
+};
+AST_PWGV3_API bool NativeAstVerticalStartInput(const FVector& ActorCenter,double CapsuleHalfHeight,
+    const FVector& WallImpact,const FVector& WallNormal,FNativeAstVerticalChooserInput&,FVector& FrontLocation);
+AST_PWGV3_API EAstAirCapture ReadAstVerticalCandidates(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstVerticalChooserInput&,TArray<FNativeAstAirCandidate>&);
+AST_PWGV3_API EAstAirCapture CaptureAstVerticalSelection(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstVerticalChooserInput&,const FVector& FrontLocation,const FVector& FrontNormal,
+    const FTransform& PreviousInteraction,FNativeAstAirSelection&);
 // Selection-only. Caller must bind to actual action definition, exact
 // geometry and all warp windows BEFORE admitting a physical command.
 AST_PWGV3_API EAstAirCapture CaptureAstGroundSelection(UAnimInstance*,UChooserTable*,UClass*,
