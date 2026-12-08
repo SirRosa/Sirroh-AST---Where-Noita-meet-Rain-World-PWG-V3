@@ -4195,7 +4195,9 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
        const int cm=cfg.cellCmNumerator;
        for(uint16_t z=0;z<cfg.side;++z)for(uint16_t x=0;x<cfg.side;++x){
           const int wx=int(key.x)*1280+x*cm,wz=int(key.z)*1280+z*cm;
-          cells[size_t(z)*cfg.side+x]=(wz<30||(wx>=left&&wx<right&&wz<120))?7:0;
+          // Real gap below the suspended obstacle: CP187 proved that the
+          // solid column selects style 0, not these authored style 1 rows.
+          cells[size_t(z)*cfg.side+x]=(wz<30||(wx>=left&&wx<right&&wz>=50&&wz<120))?7:0;
        }
        auto next=F::Chunk::create(old->stamp(),cfg.side,std::move(cells),*reg);RUN_OWNER_CHECK(next);
        old=std::move(next);
