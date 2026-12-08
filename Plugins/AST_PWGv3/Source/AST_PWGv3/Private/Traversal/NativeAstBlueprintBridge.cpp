@@ -92,6 +92,29 @@ int32 InvokeOriginalAstHangCheck(APawn& Pawn){
     FStructOnScope Args(Fn);BPC->ProcessEvent(Fn,Args.GetStructMemory());
     return Output->GetPropertyValue_InContainer(Args.GetStructMemory())?0:5;
 }
+bool OriginalAstReachReady(APawn& Pawn){
+    if(!IsInGameThread()||!Pawn.IsLocallyControlled())return false;
+    TArray<UActorComponent*> Components;Pawn.GetComponents(Components);
+    UActorComponent* BPC=nullptr;
+    for(auto* C:Components)if(ParkourPawn(C)==&Pawn){if(BPC)return false;BPC=C;}
+    if(!BPC)return false;
+    auto* Doing=FindFProperty<FBoolProperty>(BPC->GetClass(),TEXT("DoingTraversalAction"));
+    auto* Instance=FindFProperty<FObjectPropertyBase>(BPC->GetClass(),TEXT("ParkourAnimInstance"));
+    if(!Doing||Doing->GetPropertyValue_InContainer(BPC)||!Instance)return false;
+    auto* Anim=Cast<UAnimInstance>(Instance->GetObjectPropertyValue_InContainer(BPC));
+    if(!IsValid(Anim)||Anim->TryGetPawnOwner()!=&Pawn||!Anim->GetSkelMeshComponent()||
+       Anim->GetSkelMeshComponent()->IsRunningParallelEvaluation())return false;
+    bool Exact=false;
+    for(const UClass* C=Anim->GetClass();C;C=C->GetSuperClass())
+        if(C->GetPathName()==TEXT("/AST_ParkourSystem/Character/Animation/AnimationGraphs/ABP_ParkourSystemLayer.ABP_ParkourSystemLayer_C")){Exact=true;break;}
+    if(!Exact)return false;
+    // The exported original Get Reach Ledge returns this exact property.
+    const auto* Alpha=FindFProperty<FNumericProperty>(Anim->GetClass(),TEXT("Reach Alpha"));
+    const auto* Try=FindFProperty<FBoolProperty>(Anim->GetClass(),TEXT("Try Reach Ledge"));
+    if(!Alpha||!Alpha->IsFloatingPoint()||!Try||!Try->GetPropertyValue_InContainer(Anim))return false;
+    const double Value=Alpha->GetFloatingPointPropertyValue(Alpha->ContainerPtrToValuePtr<void>(Anim));
+    return FMath::IsFinite(Value)&&Value>.95&&Value<=1.;
+}
 bool ProjectAstIKPoint(const FPresentedIK& IK,const FVector& Origin,
     const FNativeAstIKBinding& Binding,FTransform& Out) {
     const unsigned R=unsigned(Binding.SourceRole);
