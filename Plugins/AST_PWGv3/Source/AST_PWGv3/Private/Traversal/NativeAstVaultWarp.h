@@ -122,14 +122,14 @@ inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-
 template<unsigned Type=11>
 inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profile& p,int side,
     double radius,double half,double mass,ActionDefinition& out){
-    static_assert(Type==11||Type==6);
+    static_assert(Type==11||Type==6||Type==14||Type==15);
     out={};
 #if !WITH_EDITOR
     return false;
 #else
     auto* m=p.asset.Get();auto* mesh=p.meshAsset.Get();
     if(!IsInGameThread()||!IsValid(m)||!IsValid(mesh)||candidate.Montage.Get()!=m||
-       m->GetPathName()!=(Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
+       m->GetPathName()!=(Type==14?AssetPath14:Type==15?AssetPath15:Type==6?AssetPath6:AssetPath)||candidate.ParkourType!=Type||candidate.InState!=1||candidate.OutState!=0||
        (side!=-1&&side!=1)||radius!=30.||half!=86.||mass!=80.||
        !rigid(p.visual)||p.windows.Num()!=3||p.length!=m->GetPlayLength()||m->RateScale!=1.)return false;
     uint64 assetRevision=14695981039346656037ULL;
@@ -147,7 +147,7 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     uint64 revision=14695981039346656037ULL;
     // Motion policy is part of the trusted definition identity. Old peers must not
     // accept a new retimed trajectory under the former revision.
-    for(auto n:{uint64(Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    for(auto n:{uint64(Type==14||Type==15?183:Type==6?167:146),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;
