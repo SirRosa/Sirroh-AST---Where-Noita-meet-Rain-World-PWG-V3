@@ -110,39 +110,40 @@ struct ProofRun {
 template<class Binding>
 std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainActionDependency& offer,
         const J::GeometryClosure& closure,const F::FieldFrame& field,const topology::Seed& seed,Key pawn,
-        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding){
+        const ContactView& contact,const T::CapsuleProfile& cap,T::FeatureCoverage coverage,Binding&& binding,const TCHAR** why=nullptr){
+    auto deny=[&](const TCHAR* reason)->std::optional<ProofRun>{if(why)*why=reason;return {};};
     const auto& d=run.captured;
     if(!field.field||closure.bound()!=field.field->lease()||!J::vaultRunDependencyShape(offer)||
        !contact.support.id||contact.support.epoch!=pawn.epoch||!binding(contact.support)||
-       contact.pointVelocity.x!=0.||contact.pointVelocity.z!=0.||contact.nz<.9f)return {};
-    const auto& view=field.field->view();if(view.tick>=offer.start||offer.start-view.tick>30)return {};
-    const auto speed=J::vaultRunStartSpeed(offer.initial->position);if(!speed)return {};
-    const auto inv=Inventory11(field,seed,pawn,contact,coverage,binding);if(!inv)return {};
+       contact.pointVelocity.x!=0.||contact.pointVelocity.z!=0.||contact.nz<.9f)return deny(TEXT("identity_contact"));
+    const auto& view=field.field->view();if(view.tick>=offer.start||offer.start-view.tick>30)return deny(TEXT("time"));
+    const auto speed=J::vaultRunStartSpeed(offer.initial->position);if(!speed)return deny(TEXT("speed"));
+    const auto inv=Inventory11(field,seed,pawn,contact,coverage,binding);if(!inv)return deny(TEXT("inventory"));
     const auto source=std::find_if(seed.segments.begin(),seed.segments.end(),[&](const auto& s){return s.key==contact.support;});
     if(source==seed.segments.end()||!source->oneSided||source->a.z!=source->b.z||source->a.x<=source->b.x||
        std::abs(contact.point.z-source->a.z)>.05||contact.point.x<source->b.x-.05||contact.point.x>source->a.x+.05||
-       std::abs(-d.side*inv->pose.v.x-*speed)>=5.||std::abs(inv->pose.v.z)>1.)return {};
+       std::abs(-d.side*inv->pose.v.x-*speed)>=5.||std::abs(inv->pose.v.z)>1.)return deny(TEXT("source_support"));
     const auto probe=offer.asset==14?Probe11<14>(*field.field,*inv,cap,d.side):Probe11<15>(*field.field,*inv,cap,d.side);
-    if(!probe||probe->style!=d.candidate.ClimbStyle||!V11::sameTarget(probe->front,*offer.targets[0]))return {};
+    if(!probe||probe->style!=d.candidate.ClimbStyle||!V11::sameTarget(probe->front,*offer.targets[0]))return deny(TEXT("probe"));
     const auto expected=RunDependency(run,*field.field,probe->front,field.capsuleCenter,cap,offer.sequence,offer.start,offer.expires,offer.initial->position);
     const auto a=expected?W::encode(*expected):std::nullopt,b=W::encode(offer);
-    if(!a||!b||*a!=*b)return {};
+    if(!a||!b||*a!=*b)return deny(TEXT("canonical_bytes"));
     const auto bound=J::bindTerrainAction(offer,d.trusted.action,d.trusted.required,d.trusted.grips,closure);
     const auto exact=ResolveRun(run,offer,*field.field,seed,cap,binding);
-    if(!bound||!exact)return {};
-    for(unsigned i=0;i<3;++i)if(!sameRef(bound->plan.targets[i],exact->anchors.refs[i]))return {};
+    if(!bound||!exact)return deny(TEXT("resolve"));
+    for(unsigned i=0;i<3;++i)if(!sameRef(bound->plan.targets[i],exact->anchors.refs[i]))return deny(TEXT("refs"));
     const auto& g=exact->anchors.geometry;
     const T::Vec2 center=field.capsuleCenter;const double floorZ=exact->anchors.floorPoint.z;
-    if(std::abs(center.z-floorZ-cap.halfHeightCm)>.05||std::abs(contact.point.z-floorZ)>.05)return {};
+    if(std::abs(center.z-floorZ-cap.halfHeightCm)>.05||std::abs(contact.point.z-floorZ)>.05)return deny(TEXT("floor_height"));
     const double reach=d.side*(center.x-g.front.x);
     const double predicted=reach-*speed*double(offer.start-view.tick-1)/60.;
     // Separate proposed pilot envelopes; must still be physically tested on
     // canonical terrain. 150 cm/s source cannot use the 230 cm request:
     // original trace reach is only 165 cm plus its capsule radius.
-    if(*speed==150.?(predicted<115.||predicted>130.):(predicted<70.||predicted>85.))return {};
+    if(*speed==150.?(predicted<115.||predicted>130.):(predicted<70.||predicted>85.))return deny(TEXT("lead_envelope"));
     const T::Vec2 entry{g.front.x+d.side*predicted,center.z};
     const auto margin=cap.radiusCm;
-    if(std::min(center.x,entry.x)<source->b.x+margin||std::max(center.x,entry.x)>source->a.x-margin)return {};
+    if(std::min(center.x,entry.x)<source->b.x+margin||std::max(center.x,entry.x)>source->a.x-margin)return deny(TEXT("source_margin"));
     auto clear=[&](T::Vec2 from,T::Vec2 to){
         return Clear11(*inv,cap,from,to,view)&&T::sweepCapsulePath(view,cap,{{from,0},{to,0}},field.field->geometry(),1).evidence.status==T::Availability::Valid;
     };
@@ -150,7 +151,8 @@ std::optional<ProofRun> ProveRun(const DefinitionRun& run,const J::TerrainAction
     const T::Vec2 cross{g.back.x-d.side*(cap.radiusCm+12.),lift.z},overLanding{g.landing.x,lift.z};
     const T::Vec2 terminal{exact->grid.endX,g.landing.z};
     if(!clear(center,entry)||!clear(entry,approach)||!clear(approach,lift)||!clear(lift,cross)||
-       !clear(cross,overLanding)||!clear(overLanding,g.landing)||!clear(g.landing,terminal))return {};
+       !clear(cross,overLanding)||!clear(overLanding,g.landing)||!clear(g.landing,terminal))return deny(TEXT("sweep"));
+    if(why)*why=TEXT("pass");
     return ProofRun{*bound,*exact,*speed,predicted};
 }
 template<class Binding>

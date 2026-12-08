@@ -4181,7 +4181,7 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     const auto run=Type==14?O::CaptureRun<14>(*Candidate,Mesh,side,30,86,80):O::CaptureRun<15>(*Candidate,Mesh,side,30,86,80);
     RUN_OWNER_CHECK(run);
     const auto& def=run->captured;
-    const int frontX=-side*120,left=side<0?frontX:frontX-50,right=left+50;
+    const int frontX=-side*40,left=side<0?frontX:frontX-50,right=left+50;
     F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
     auto active=A::scaledfixture::SelectFixture(cfg,resolution);RUN_OWNER_CHECK(active);
     auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
@@ -4266,7 +4266,9 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=resolve type=%u speed=%.0f profile=%u side=%d"),unsigned(Type),Speed,unsigned(resolution),side));continue;}
     const auto offer=O::OfferRun(*run,selected,*front,1,start,start+300,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding);
     if(!TestTrue(TEXT("actual source and lead corridor proof"),bool(offer))){
-        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=offer type=%u speed=%.0f profile=%u side=%d style=%u candidate_style=%u reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,unsigned(probe->style),unsigned(Candidate->ClimbStyle),side*(sourcePose.p.x-frontX)));continue;}
+        const TCHAR* reason=TEXT("selection");
+        const auto diag=O::ProveRun(*run,*draft,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding,&reason);
+        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=offer reason=%s proof=%d selection=%d type=%u speed=%.0f profile=%u side=%d style=%u candidate_style=%u reach=%.6f"),reason,int32(bool(diag)),int32(O::SelectionRun(*run,selected)),unsigned(Type),Speed,unsigned(resolution),side,unsigned(probe->style),unsigned(Candidate->ClimbStyle),side*(sourcePose.p.x-frontX)));continue;}
     RUN_OWNER_CHECK(world.stateHash()==before);
     const auto encoded=TW::encode(*offer);RUN_OWNER_CHECK(encoded);
     const auto decoded=TW::decode(*encoded);RUN_OWNER_CHECK(decoded&&TW::encode(*decoded)==encoded);
