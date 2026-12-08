@@ -590,7 +590,7 @@ struct FPWGv3DynamicWorld {
     d32::wire::TraversalReceipt SelectedTraversalReceipt32()const noexcept{
         if(!bJ3||bAttached)return d32::wire::TraversalReceipt::Disabled;
         if(J3Peer)return J3Peer->ReceiptMode();
-        return APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled;
+        return d32::terrain::j3::npTraversal(APWGv3DynamicPlayground::TraversalNPProtocolRequested());
     }
     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
     std::unique_ptr<PWGv3Hybrid::FPresentation> HPresentation;
@@ -2633,7 +2633,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
                 if(!G)return false;
                 J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Attached,PWGv3J3UE::MakeAttachedOffer(A,*G));
             }else J3Peer=std::make_unique<PWGv3J3UE::FAuthorityPeer>(*Remote,A,d32::wire::Profile::Legacy,std::nullopt,J1Active,
-                APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled);
+                d32::terrain::j3::npTraversal(APWGv3DynamicPlayground::TraversalNPProtocolRequested()));
         }
         if(!J3Peer->Matches(*Remote,A))return false;
         if(!bAttached&&JointInteractive())for(auto& V:Pawns)CaptureCatchCatalogue(V);
