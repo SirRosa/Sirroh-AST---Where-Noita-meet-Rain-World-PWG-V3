@@ -6573,6 +6573,15 @@ struct FPWGv3J3Client {
         using S=FPWGv3D32SyncState;
         const auto* Restored=Replica->Gameplay(Roster);
         if(!Restored||Restored->frame!=Packet.seed.frame||Restored->frame!=uint64(Prior.Frame))return false;
+        // NP10 must not bypass action preparation and fall through to ordinary
+        // input when a native action is active. Validate the pinned object
+        // inventory against the actual restored seed, not the incoming receipt.
+        if(TraversalProtocol==10){
+            const auto& Contract=Replica->ProfileContract().objects();
+            if(!Contract)return false;
+            auto Historical=Packet;Historical.seed=*Restored;
+            if(!Contract->descriptor(Historical,Roster,uint64(Admission.Recipient)))return false;
+        }
         const auto Member=std::find_if(Restored->members.begin(),Restored->members.end(),[&](const auto& X){
             return X.capsule==In.pawn&&X.player==uint64(Admission.Recipient)&&!X.rig;
         });
@@ -6624,7 +6633,9 @@ struct FPWGv3J3Client {
         }
         if(Next>=Offer->expires)return false;
         const auto Body=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key==In.pawn;});
-        const auto Other=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key!=In.pawn;});
+        const auto Peer=std::find_if(Restored->members.begin(),Restored->members.end(),[&](const auto& X){return X.capsule!=In.pawn&&!X.rig;});
+        if(Peer==Restored->members.end())return false;
+        const auto Other=std::find_if(Restored->bodies.begin(),Restored->bodies.end(),[&](const auto& X){return X.key==Peer->capsule;});
         if(Body==Restored->bodies.end()||Other==Restored->bodies.end()||Body->shape!=d32::topology::Shape::Capsule||
            Other->shape!=d32::topology::Shape::Capsule||!Replica->SupportBinding(Other->key,Roster))return false;
         const auto Pose=Body->pose;
@@ -6874,7 +6885,7 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         const double F6Start=F6?FPlatformTime::Seconds():0.;
         d32::Input Input{Own,Prior.PendingTarget,Prior.PendingJump,Prior.bPendingActive};
         const double PrepareBegin=VaultAudit?FPlatformTime::Seconds():0.;
-        if(TraversalProtocol==9&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input)){VaultTrace(TEXT("prepare"),false);return Result::AwaitAuthority;}
+        if((TraversalProtocol==9||TraversalProtocol==10)&&!PrepareLocalCatch(M,Params,Prior,*Packet,*roster,Input)){VaultTrace(TEXT("prepare"),false);return Result::AwaitAuthority;}
         const double AdvanceBegin=VaultAudit?FPlatformTime::Seconds():0.;
         const double PrepareMs=(AdvanceBegin-PrepareBegin)*1000.;
         if(!Replica->Advance(Input,*roster)){VaultTrace(TEXT("advance"),false,PrepareMs);return Result::AwaitAuthority;}

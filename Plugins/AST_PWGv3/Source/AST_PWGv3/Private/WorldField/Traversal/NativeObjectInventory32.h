@@ -37,4 +37,32 @@ inline std::optional<std::vector<MovingTargetBinding>> nativeObjectInventory(
     }
     return out;
 }
+// Revalidate a network target on an independently built local historical
+// inventory. A matching descriptor is only a binding, not clearance or ACK.
+inline std::optional<T::Evidence> historicalNativeTarget(
+        const d::terrain::j3::NativeActionTarget32& target,
+        const d::terrain::j3::ObjectAdmission& contract,
+        const d::wire::Packet& historical,const NativeMovingFrame& frame,
+        const T::Scope& scope,uint64_t profile){
+    if(!target.valid()||!contract.matchesOwners(historical)||!frame.targets||
+       !frame.lease||frame.lease->id!=target.activation||
+       stampOf(frame.lease)!=historical.geometry||frame.view.tick!=historical.seed.frame||
+       frame.view.scope!=scope||frame.view.profile!=profile||
+       frame.view.receipt!=frame.lease->id.content.job||!frame.view.coherent)return {};
+    const auto owner=std::find_if(contract.objects.begin(),contract.objects.end(),[&](const auto& x){
+        return x.owner.key==target.body;});
+    if(owner==contract.objects.end()||owner->owner.shapeRevision!=target.shapeRevision)return {};
+    if(target.ref.source==T::Source::Body&&owner->owner.ledgeCapabilities!=target.capabilities)return {};
+    const auto binding=std::find_if(frame.bindings.begin(),frame.bindings.end(),[&](const auto& x){
+        return T::featureKey(x.ref)==T::featureKey(target.ref);});
+    if(binding==frame.bindings.end()||binding->body!=target.body||
+       binding->shape!=owner->owner.shape||!d::wire::eq(binding->half,owner->owner.half)||
+       binding->capabilities!=target.capabilities)return {};
+    const auto local=frame.support(target.ref,frame.view);
+    if(!local||local->first!=target.body||local->second.x!=target.localAnchor.x||
+       local->second.z!=target.localAnchor.z)return {};
+    const auto evidence=frame.targets->resolve(target.ref,frame.view);
+    if(evidence.status!=T::Availability::Valid)return {};
+    return evidence;
+}
 }
