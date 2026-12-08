@@ -1,7 +1,9 @@
 // W40-6: actual AST hop chooser schema and graph-relative angle.
 #include "Traversal/NativeAstAirSelection.h"
 #include "Chooser.h"
+#include "ChooserPropertyAccess.h"
 #include "Misc/AutomationTest.h"
+#include "UObject/EnumProperty.h"
 #include "UObject/UnrealType.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
