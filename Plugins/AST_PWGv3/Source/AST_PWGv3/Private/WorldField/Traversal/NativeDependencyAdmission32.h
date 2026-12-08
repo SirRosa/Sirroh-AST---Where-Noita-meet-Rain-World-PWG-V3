@@ -9,17 +9,17 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
         const GeometryClosure& closure,const ObjectAdmission& contract,
         const wire::Packet& historical,const Roster& roster,uint64_t recipient,
         const pwg::field::traversal32::FieldFrame& field,
-        const pwg::field::traversal32::NativeMovingFrame& moving){
+        tr::FeatureCoverage coverage,const std::function<bool(Key)>& binding){
     namespace N=pwg::field::traversal32;
     const auto plan=bindNativeFront(d,trusted,closure);
     const auto canonical=encode(d,wire::TraversalReceipt::Version2Owners);
     if(!plan||!canonical||!closure.matches(historical)||!contract.descriptor(historical,roster,recipient)||
-       !field.field||field.field->lease()!=closure.bound()||moving.lease!=closure.bound()||
+       !field.field||field.field->lease()!=closure.bound()||!binding||
        historical.geometry!=closure.stamp()||historical.seed.frame>=d.start||
        d.start-historical.seed.frame>120)return {};
     const auto& view=field.field->view();
     if(view.scope!=d.scope||view.profile!=d.profile||view.tick!=historical.seed.frame||
-       view.receipt!=moving.view.receipt||view.tick!=moving.view.tick||!view.coherent)return {};
+       view.receipt!=closure.bound()->id.content.job||!view.coherent)return {};
     const auto m=std::find_if(roster.begin(),roster.end(),[&](const auto& x){
         return x.player==d.scope.pawn&&x.generation==d.scope.pawnEpoch&&x.capsule.epoch==d.scope.domainEpoch;
     });
@@ -29,7 +29,15 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     if(body==historical.seed.bodies.end()||body->shape!=topology::Shape::Capsule||
        !field.capsuleCenter.finite()||field.capsuleCenter.x!=body->pose.p.x||
        field.capsuleCenter.z!=body->pose.p.z)return {};
-    const auto evidence=N::historicalNativeTarget(*d.nativeFront,contract,historical,moving,d.scope,d.profile);
+    // Reconstruct from the actual independent ledger and native binding.
+    // In particular no caller can hand us an obstacle list with an omitted
+    // body, stale pose or invented target capability.
+    std::vector<N::NativeObjectOwnerRecord> records;records.reserve(contract.objects.size());
+    for(const auto& item:contract.objects)records.push_back(item.owner);
+    const auto inventory=N::nativeObjectInventory(historical.seed,records);
+    const auto moving=inventory?N::movingFrame(field,historical.seed,m->capsule,coverage,*inventory,true,binding):std::nullopt;
+    if(!moving)return {};
+    const auto evidence=N::historicalNativeTarget(*d.nativeFront,contract,historical,*moving,d.scope,d.profile);
     if(!evidence)return {};
     // The independently authored body inventory currently exposes a single
     // top edge. Only its actual outward corner is a fresh Catch candidate.
@@ -44,7 +52,7 @@ inline std::optional<NativeFrontWitness> NativeFrontWitness::prove(
     if(!cap.valid()||side*offset.x<=cap.radiusCm||offset.z>=0.)return {};
     const tr::Vec2 hang{evidence->anchor.x+offset.x,evidence->anchor.z+offset.z};
     if(std::hypot(hang.x-field.capsuleCenter.x,hang.z-field.capsuleCenter.z)>120.||
-       moving.sweep(cap,hang,hang,{},0.,true)!=tr::Availability::Valid||
+       moving->sweep(cap,hang,hang,{},0.,true)!=tr::Availability::Valid||
        tr::sweepCapsulePath(view,cap,{{field.capsuleCenter,0},{hang,0}},
            field.field->geometry(),1).evidence.status!=tr::Availability::Valid)return {};
     // This witness pins admission geometry at a completed native frame.

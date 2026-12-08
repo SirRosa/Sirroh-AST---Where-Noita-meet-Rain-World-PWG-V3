@@ -5,7 +5,7 @@
 #pragma once
 #include "J3ClientDomain32.h"
 
-namespace pwg::field::traversal32 {struct FieldFrame;struct NativeMovingFrame;}
+namespace pwg::field::traversal32 {struct FieldFrame;}
 namespace d32::terrain::j3::traversalwire {
 inline constexpr uint32_t Magic=0x31445450u; // PTD1
 inline constexpr uint8_t Version=1,VersionWithStart=2,VersionWithHop=3,VersionNativeFront=4;
@@ -301,7 +301,8 @@ class NativeFrontWitness final {
 public:
     static std::optional<NativeFrontWitness> prove(const TerrainActionDependency&,const Definition&,
         const GeometryClosure&,const ObjectAdmission&,const wire::Packet&,const Roster&,uint64_t,
-        const pwg::field::traversal32::FieldFrame&,const pwg::field::traversal32::NativeMovingFrame&);
+        const pwg::field::traversal32::FieldFrame&,tr::FeatureCoverage,
+        const std::function<bool(Key)>&);
 };
 class Dependencies final {
     const wire::TraversalReceipt mode_;

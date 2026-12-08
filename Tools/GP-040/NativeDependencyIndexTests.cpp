@@ -94,9 +94,10 @@ int main(){
     CHECK(legacy.receiptMode()==W::TraversalReceipt::Version1&&index.receiptMode()==Mode);
     CHECK(legacy.admit(*bytes,roster,*closure,def)==TW::Admission::Rejected);
     CHECK(index.admit(*bytes,roster,*closure,def)==TW::Admission::Rejected);
-    const auto witness=TW::NativeFrontWitness::prove(offer,def,*closure,*admission,*p,roster,1,frame,*moving);CHECK(witness);
+    const auto binding=[&](D::Key k){return world.bindingValid(k);};
+    const auto witness=TW::NativeFrontWitness::prove(offer,def,*closure,*admission,*p,roster,1,frame,coverage,binding);CHECK(witness);
     auto wrong=offer;wrong.nativeFront->localAnchor.x+=1.;
-    CHECK(!TW::NativeFrontWitness::prove(wrong,def,*closure,*admission,*p,roster,1,frame,*moving));
+    CHECK(!TW::NativeFrontWitness::prove(wrong,def,*closure,*admission,*p,roster,1,frame,coverage,binding));
     auto wrongBytes=TW::encode(wrong,Mode);CHECK(wrongBytes);
     CHECK(index.admit(*wrongBytes,roster,*closure,def,&*witness)==TW::Admission::Rejected);
     auto wrongDef=def;wrongDef.action.gripOffsets[1].x+=1.;
@@ -104,7 +105,13 @@ int main(){
     auto badRoster=roster;badRoster[0].capsule.id=2;
     CHECK(index.admit(*bytes,badRoster,*closure,def,&*witness)==TW::Admission::Rejected);
     wrong=offer;wrong.start=p->seed.frame;wrong.expires=wrong.start+300;
-    CHECK(!TW::NativeFrontWitness::prove(wrong,def,*closure,*admission,*p,roster,1,frame,*moving));
+    CHECK(!TW::NativeFrontWitness::prove(wrong,def,*closure,*admission,*p,roster,1,frame,coverage,binding));
+    CHECK(!TW::NativeFrontWitness::prove(offer,def,*closure,*admission,*p,roster,1,frame,coverage,
+        [&](D::Key k){return k!=D::Key{9,4}&&binding(k);}));
+    CHECK(!TW::NativeFrontWitness::prove(offer,def,*closure,*admission,*p,roster,1,frame,coverage,
+        [&](D::Key k){return k!=p2&&binding(k);}));
+    auto corrupt=*p;corrupt.seed.objectOwners.pop_back();
+    CHECK(!TW::NativeFrontWitness::prove(offer,def,*closure,*admission,corrupt,roster,1,frame,coverage,binding));
     CHECK(index.size()==0);
     CHECK(index.admit(*bytes,roster,*closure,def,&*witness)==TW::Admission::Accepted);
     CHECK(index.admit(*bytes,roster,*closure,def,&*witness)==TW::Admission::Duplicate);
@@ -125,6 +132,31 @@ int main(){
     CHECK(bound&&D::sameRef(bound->plan.targets[0],t.ref));
     auto badStamp=stamp;++badStamp.assetRevision;
     CHECK(!index.canonicalTerrain(p->geometry,member,offer.start,badStamp));
+    const auto hydrated=W::hydrateAction(p->geometry,member,offer.start,stamp,
+        [&](const W::GeometryStamp& g,const D::topology::Member& m,uint64_t tick,const W::ActionStamp& action){return index.resolve(g,m,tick,action);});
+    CHECK(hydrated&&W::actionStamp(*hydrated)==stamp);
+    auto activePacket=*p;activePacket.seed.frame=offer.start;activePacket.seed.members.front().action=*hydrated;
+    auto activeBytes=W::encode(activePacket,W::Profile::Legacy,W::transport::Profile::Scaled,Mode);
+    CHECK(activeBytes);
+    C::ExactReceiptInbox inbox(W::Profile::Legacy,W::Profile::Legacy,W::transport::Profile::Scaled,Mode,
+        std::make_shared<const C::ObjectAdmission>(*admission));
+    CHECK(inbox.offer(offer.start,*activeBytes,*activeBytes));
+    CHECK(inbox.takeThrough(offer.start)==activeBytes);
+    // NP9 compatibility is tested with actual immutable field descriptor,
+    // not a hand-constructed invalid value or a reused native dependency.
+    const auto& ownerManifest=b->source->owners.front();
+    const auto contour=b->finalRoot->derived(ownerManifest.key);CHECK(contour&&!contour->runs.empty());
+    const auto& run=contour->runs.front();
+    auto oldOffer=offer;oldOffer.nativeFront.reset();
+    oldOffer.targets[0]=TerrainTargetDescriptor{b->id,
+        {b->id.content.request.fieldEpoch,ownerManifest.key,ownerManifest.halo,run.a,run.direction,b->id.content.origin.revision},run,0};
+    const auto oldBytes=TW::encode(oldOffer);CHECK(oldBytes&&TW::encode(oldOffer,Mode)==oldBytes);
+    CHECK(legacy.admit(*oldBytes,roster,*closure,def)==TW::Admission::Accepted);
+    const auto legacyStart=legacy.canonicalStart(p->geometry,member,oldOffer.start);
+    CHECK(legacyStart&&!legacyStart->nativeFront&&TW::encode(*legacyStart)==oldBytes);
+    CHECK(legacy.resolve(p->geometry,member,oldOffer.start,stamp));
+    const auto legacyReplay=legacy.canonicalTerrain(p->geometry,member,oldOffer.start,stamp);
+    CHECK(legacyReplay&&TW::encode(*legacyReplay)==oldBytes);
     TW::Dependencies staged(index);
     CHECK(staged.receiptMode()==Mode&&staged.canonicalStart(p->geometry,member,offer.start));
     CHECK(index.retireBefore(offer.expires+1)&&index.size()==0);
