@@ -353,14 +353,18 @@ bool APWGv3DynamicPlayground::NativeOnly(){return FParse::Param(FCommandLine::Ge
 bool APWGv3DynamicPlayground::J1Requested(){return FParse::Param(FCommandLine::Get(),TEXT("PWGv3J1Terrain"));}
 bool APWGv3DynamicPlayground::J3Requested(){return J1Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3TerrainMP"));}
 bool APWGv3DynamicPlayground::J3AttachedRequested(){return J3Requested()&&FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3AttachedPilot"));}
-bool APWGv3DynamicPlayground::TraversalNPRequested(){
+bool APWGv3DynamicPlayground::TraversalNPRequested(){return TraversalNPProtocolRequested()!=0;}
+uint8 APWGv3DynamicPlayground::TraversalNPProtocolRequested(){
 #if PWGV3_WITH_BOX2D32
     const auto Side=PWGv3J3UE::LocalScaledSide();
-    return J3Requested()&&!J3AttachedRequested()&&Side&&*Side&&
+    const bool Requested=J3Requested()&&!J3AttachedRequested()&&Side&&*Side&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalNP"))&&
         !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP031F5Resume"));
+    if(!Requested)return 0;
+    // Local request only, not a peer grant or an independently authored object admission.
+    return FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040TraversalOwnersNP"))?10:9;
 #else
-    return false;
+    return 0;
 #endif
 }
 bool APWGv3DynamicPlayground::J1Interactive()const{
@@ -452,7 +456,7 @@ bool APWGv3DynamicPlayground::J3AttachedReady(APWGv3SandboxController& Controlle
 }
 bool APWGv3DynamicPlayground::AcceptJ3Admission(APWGv3SandboxController& Controller,const FPWGv3J3Admission& Admission,uint8 TraversalProtocol){
     if(J3ResetBlocked())return false;
-    if(J3AttachedRequested()||TraversalProtocol!=(TraversalNPRequested()?9:0))return false;
+    if(J3AttachedRequested()||TraversalProtocol!=TraversalNPProtocolRequested())return false;
 #if PWGV3_WITH_BOX2D32
     if(!IsInGameThread()||!J3Requested()||HasAuthority()||GetNetMode()!=NM_Client||
        Controller.GetWorld()!=GetWorld()||!Controller.J3LocalWriterReady())return false;
@@ -1656,7 +1660,7 @@ EPWGv3D32PredictResult APWGv3DynamicPlayground::PredictD32(UMoverComponent& M,co
     if(Owner->J3ResetBlocked())return Result::AwaitAuthority;
     try{
         if(J3Requested()){
-            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9)return Result::Rejected;
+            if(Prior.ProtocolVersion!=3&&Prior.ProtocolVersion!=5&&Prior.ProtocolVersion!=6&&Prior.ProtocolVersion!=9&&Prior.ProtocolVersion!=10)return Result::Rejected;
             if(!Owner->J3Client)return Result::AwaitAuthority;
             return Owner->J3Client->Predict(M,Params,MinGroundNormal,Prior,R,Seed);
         }
