@@ -3,6 +3,7 @@
 #if PWGV3_WITH_BOX2D32 && WITH_EDITOR
 #include "Physics2D/GP020D32/NativeVaultOwner32.h"
 #include "Physics2D/GP020D32/NativeVaultRunMotor32.h"
+#include "Physics2D/GP020D32/NativeVaultRunOwner32.h"
 #endif
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -4146,6 +4147,142 @@ bool FGP040Vault6OwnerSeam::RunTest(const FString&){
     }
     }
 #undef VAULT_OWNER_CHECK
+    return true;
+}
+// CP186: canonical terrain/owner admission experiment, no live registration.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunOwnerSeam,"PWGv3.GP040.VaultRunOwnerSeam",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
+    using namespace vault_owner_test;
+    namespace O=d32::vaultowner;
+#define RUN_OWNER_CHECK(x) do{if(!TestTrue(TEXT(#x),bool(x)))return false;}while(false)
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    RUN_OWNER_CHECK(Table&&Library&&GIClass);
+    auto* Scene=UWorld::CreateWorld(EWorldType::Game,false);RUN_OWNER_CHECK(Scene);
+    ON_SCOPE_EXIT {Scene->SetGameInstance(nullptr);Scene->DestroyWorld(false);};
+    Scene->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    unsigned Cases=0,Passed=0;
+    for(uint8 Type:{uint8(14),uint8(15)})for(float Speed:{150.f,300.f}){
+    FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=Speed;
+    TArray<FNativeAstAirCandidate> Candidates;
+    RUN_OWNER_CHECK(ReadAstCandidatesInWorld(Scene,Table,Library,1,&G,Candidates)==EAstAirCapture::Captured);
+    const auto* Candidate=Candidates.FindByPredicate([Type](const auto& Row){return Row.ParkourType==Type;});
+    RUN_OWNER_CHECK(Candidate&&Candidate->InState==1&&Candidate->OutState==0);
+    auto* Asset=Candidate->Montage.Get();RUN_OWNER_CHECK(Asset);
+    auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+    RUN_OWNER_CHECK(MeshAsset);
+    auto* Actor=Scene->SpawnActor<ACharacter>();RUN_OWNER_CHECK(Actor);
+    auto* Mesh=Actor->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+    Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+    for(uint16_t resolution:{uint16_t(128),uint16_t(256)})for(int side:{-1,1}){
+    ++Cases;
+    const auto run=Type==14?O::CaptureRun<14>(*Candidate,Mesh,side,30,86,80):O::CaptureRun<15>(*Candidate,Mesh,side,30,86,80);
+    RUN_OWNER_CHECK(run);
+    const auto& def=run->captured;
+    const int frontX=-side*120,left=side<0?frontX:frontX-50,right=left+50;
+    F::Config cfg;cfg.world=17;cfg.generatorVersion=1;cfg.generatorHash=F::visual::ShowcaseGeneratorHash;cfg.seed=847;
+    auto active=A::scaledfixture::SelectFixture(cfg,resolution);RUN_OWNER_CHECK(active);
+    auto reg=F::Registry::create({{0,0,0,0,0,0,0,false},{7,1,1,2500,20,3,0,true},{42,2,1,1000,10,1,0,true}});
+    RUN_OWNER_CHECK(reg);
+    const auto factor=uint16_t(10/cfg.cellCmNumerator);
+    auto chunks=F::visual::showcase::chunks(cfg,*reg,1,*active,uint16_t(2*factor),factor,uint16_t(12*factor));
+    RUN_OWNER_CHECK(chunks.size()==16);
+    for(auto& [key,old]:chunks){
+       RUN_OWNER_CHECK(old);
+       std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
+       const int cm=cfg.cellCmNumerator;
+       for(uint16_t z=0;z<cfg.side;++z)for(uint16_t x=0;x<cfg.side;++x){
+          const int wx=int(key.x)*1280+x*cm,wz=int(key.z)*1280+z*cm;
+          cells[size_t(z)*cfg.side+x]=(wz<30||(wx>=left&&wx<right&&wz<120))?7:0;
+       }
+       auto next=F::Chunk::create(old->stamp(),cfg.side,std::move(cells),*reg);RUN_OWNER_CHECK(next);
+       old=std::move(next);
+    }
+    std::thread task;
+    auto owner=A::J1FieldOwner::create(cfg,reg,std::move(chunks),1,[&](std::function<void()> job){task=std::thread(std::move(job));return true;},true,{},10000,*active);
+    RUN_OWNER_CHECK(owner);auto initial=owner->diagnosticRoot();
+    D::World world(9);D::Key p1{9,1},p2{9,2};
+    RUN_OWNER_CHECK(world.capsule(p1,{float(frontX+side*350),163},30,86,80)&&world.capsule(p2,{float(side*900),163},30,86,80));
+    RUN_OWNER_CHECK(world.setPawn(p1)&&world.setPawn(p2));
+    D::Session session(world,9,{p1,p2});D::Coordinator clock(session,9,1);
+    auto renderer=std::make_unique<A::J1RenderOwner>(std::make_unique<Backend>(),*active);
+    D::terrain::JointRuntime runtime(std::move(owner),std::move(renderer),initial,
+        [&](const J::ContentView& c){return A::admitContent(std::make_shared<const J::ContentView>(c),*active);},
+        A::scaledfixture::FixtureLimits(*active),*active);
+    const J::Origin origin{{0,0},1,2};
+    RUN_OWNER_CHECK(runtime.begin(9,1,origin));task.join();RUN_OWNER_CHECK(runtime.pump()==J::Code::Ok);
+    RUN_OWNER_CHECK(runtime.initialReady());RUN_OWNER_CHECK(runtime.attach(clock));
+    std::vector<D::Event> events;
+    auto first=runtime.step(clock.nextNative(),events);
+    RUN_OWNER_CHECK(first.stepped&&first.committed&&runtime.healthy());RUN_OWNER_CHECK(runtime.pump()==J::Code::Ok);
+    auto bundle=runtime.bundle();RUN_OWNER_CHECK(bundle&&runtime.interactive());const auto b=bundle->bound;
+    const auto closure=C::GeometryClosure::deriveVerified(b,*active);RUN_OWNER_CHECK(closure);
+    const D::Input drive{p1,-side*Speed,0,true};
+    auto advance=[&](const D::Input& input){
+        if(clock.submit(clock.nextNative(),input)!=D::SubmitResult::Accepted)return false;
+        auto next=runtime.step(clock.nextNative(),events);
+        if(!next.stepped||!runtime.healthy())return false;
+        const auto poll=runtime.pump();
+        return (poll==J::Code::Ok||poll==J::Code::Pending||poll==J::Code::NotReady)&&runtime.interactive()&&runtime.bundle()->bound==b;
+    };
+    for(int i=0;i<60;++i)RUN_OWNER_CHECK(advance({p1,0,0,false}));
+    const double requestReach=Speed==150.f?195.:230.;
+    for(unsigned i=0;i<240&&side*(world.pose(p1).p.x-frontX)>requestReach;++i)RUN_OWNER_CHECK(advance(drive));
+    const auto sourcePose=world.pose(p1);
+    RUN_OWNER_CHECK(std::abs(-side*sourcePose.v.x-Speed)<5.);
+    const Scope scope{17,9,1,1};const CapsuleProfile cap{def.trusted.action.profile,30,86,.01};
+    const FeatureCoverage coverage{{-1250,-300},{1250,650}};
+    auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
+    auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
+        runtime,p1,scope,cap,coverage,materials);};
+    auto receipt=[&](){D::topology::Registry registry;registry.bodies={p1,p2};
+        registry.members={{1,1,p1,0,D::Input{p1,0,0,false},0},{2,1,p2,0,D::Input{p2,0,0,false},0}};
+        return runtime.capture(std::move(registry),1,W::TraversalReceipt::Version1);};
+    auto binding=[&](D::Key k){return world.bindingValid(k);};
+    auto current=field();auto packet=receipt();RUN_OWNER_CHECK(current.field&&packet);
+    const auto front=exactFront(*current.field,{double(frontX),120.},side);RUN_OWNER_CHECK(front);
+    const auto inv=O::Inventory11(current,packet->seed,p1,world.ground(p1),coverage,binding);RUN_OWNER_CHECK(inv);
+    const auto probe=Type==14?O::Probe11<14>(*current.field,*inv,cap,side):O::Probe11<15>(*current.field,*inv,cap,side);
+    if(!TestTrue(TEXT("original moving ground traces"),bool(probe))){
+        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=probe type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX)));continue;}
+    RUN_OWNER_CHECK(F::traversal32::vault11::sameTarget(probe->front,*front));
+    FNativeAstAirSelection selected;selected.Montage=Asset;selected.ParkourType=Type;
+    selected.InState=Candidate->InState;selected.OutState=Candidate->OutState;selected.ClimbStyle=Candidate->ClimbStyle;
+    selected.Section=1;selected.StartTime=Speed==300.f?.45:0.;selected.Rate=1.;
+    const uint64 start=world.tick()+30;const auto before=world.stateHash();
+    const auto draft=O::RunDependency(*run,*current.field,*front,current.capsuleCenter,cap,1,start,start+300,selected.StartTime);
+    RUN_OWNER_CHECK(draft&&C::vaultRunDependencyShape(*draft));
+    const auto exact=O::ResolveRun(*run,*draft,*current.field,packet->seed,cap,binding);
+    if(!TestTrue(TEXT("exact canonical run-out corridor"),bool(exact))){
+        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=resolve type=%u speed=%.0f profile=%u side=%d"),unsigned(Type),Speed,unsigned(resolution),side));continue;}
+    const auto offer=O::OfferRun(*run,selected,*front,1,start,start+300,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding);
+    if(!TestTrue(TEXT("actual source and lead corridor proof"),bool(offer))){
+        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=offer type=%u speed=%.0f profile=%u side=%d style=%u candidate_style=%u reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,unsigned(probe->style),unsigned(Candidate->ClimbStyle),side*(sourcePose.p.x-frontX)));continue;}
+    RUN_OWNER_CHECK(world.stateHash()==before);
+    const auto encoded=TW::encode(*offer);RUN_OWNER_CHECK(encoded);
+    const auto decoded=TW::decode(*encoded);RUN_OWNER_CHECK(decoded&&TW::encode(*decoded)==encoded);
+    auto wrong=*offer;wrong.initial->position=.2;RUN_OWNER_CHECK(!TW::encode(wrong));
+    wrong=*offer;wrong.expires=wrong.start+240;RUN_OWNER_CHECK(!TW::encode(wrong));
+    wrong=*offer;wrong.targets[2]=wrong.targets[0];RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding));
+    RUN_OWNER_CHECK(!O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,nullptr,binding));
+    // Do not change the actual lead policy to force acceptance.
+    while(world.tick()+1<start)RUN_OWNER_CHECK(advance(drive));
+    current=field();packet=receipt();RUN_OWNER_CHECK(current.field&&packet);
+    const auto atStart=world.pose(p1);const auto beforeStart=world.stateHash();
+    const auto prepared=O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,nullptr,binding);
+    if(!TestTrue(TEXT("exact moving scheduled start"),bool(prepared))){
+        AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_DENY stage=start type=%u speed=%.0f profile=%u side=%d reach=%.6f"),unsigned(Type),Speed,unsigned(resolution),side,side*(atStart.p.x-frontX)));continue;}
+    RUN_OWNER_CHECK(prepared->step.status==ActionStatus::Ready&&prepared->step.drive.status==DriveStatus::Ready&&
+        prepared->step.next.clip.position==selected.StartTime&&std::abs(prepared->step.drive.command.relativeVelocity.x-atStart.v.x)<.001&&world.stateHash()==beforeStart);
+    AddInfo(FString::Printf(TEXT("VAULTRUN_OWNER_SEAM type=%u speed=%.0f profile=%u side=%d request=%.6f start=%.6f end=%.6f floor=%llu PASS"),
+        unsigned(Type),Speed,unsigned(resolution),side,side*(sourcePose.p.x-frontX),side*(atStart.p.x-frontX),exact->grid.endX,(unsigned long long)prepared->floor.id));++Passed;
+    }
+    }
+#undef RUN_OWNER_CHECK
+    TestEqual(TEXT("both profiles, types, speeds, sides"),Cases,16u);
+    TestEqual(TEXT("canonical moving owner scoped cases"),Passed,16u);
     return true;
 }
 }
