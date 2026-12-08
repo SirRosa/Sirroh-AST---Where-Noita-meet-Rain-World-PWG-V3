@@ -134,7 +134,7 @@ bool AstHopVisual(const APawn& Pawn,FPWGv3AstVisual& V){
     if((!Back&&!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop")))||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture")))return false;
     auto* W=APWGv3DynamicPlayground::Find(Pawn.GetWorld());
-    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&(Back?V.ClimbStyle<=1:V.ClimbStyle==0)&&
+    return W&&W->NativeAstVisual(Pawn,V)&&V.bValid&&V.ClimbStyle<=1&&
         (V.ApproachState==4||V.ApproachState==7)&&
         (V.ParkourState==3||V.ParkourState==V.ApproachState);
 }
@@ -186,7 +186,7 @@ void AstLedgeIntent(APawn& Pawn,bool Up,double Horizontal){
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_BACKHOP pawn=%s role=%d yaw=%.3f horizontal=%.3f"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),Delta.Yaw,Horizontal);}
     D->bAstBackHopHeld=Back;
-    if(Back||!Up||V.ClimbStyle!=0||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){D->bAstHopHeld=false;return;}
+    if(Back||!Up||V.ClimbStyle>1||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){D->bAstHopHeld=false;return;}
     if(D->bAstHopHeld||V.ParkourState!=3)return;
     D->bAstHopHeld=true;D->bAstHopCheck=true;
     UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_UP pawn=%s role=%d stack=%s"),
