@@ -584,6 +584,14 @@ struct FPWGv3DynamicWorld {
     std::optional<d32::terrain::j3::PeerConnection> VerifiedAttachedHost,VerifiedAttachedInitialRemote;
     bool bVerifiedAttachedBootstrap=false;
     bool bJ3=false,bAttached=false;
+    // Before the existing owner-channel bootstrap, preserve the original NP9
+    // local selection. After construction every live receipt uses the pinned
+    // channel mode rather than re-reading independent command-line booleans.
+    d32::wire::TraversalReceipt SelectedTraversalReceipt32()const noexcept{
+        if(!bJ3||bAttached)return d32::wire::TraversalReceipt::Disabled;
+        if(J3Peer)return J3Peer->ReceiptMode();
+        return APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled;
+    }
     std::optional<d32::terrain::j3::AuthoredAttachedFixture> AttachedFixture;
     std::unique_ptr<PWGv3Hybrid::FPresentation> HPresentation;
     bool HSeedPublished=false;
@@ -1333,7 +1341,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(!Ref||!d32::sameRef(*Ref,Old->ticket.plan.targets[0])||A.status!=T::Availability::Valid)return true;
         const T::Vec2 Hang{A.anchor.x+Def->Definition.gripOffsets[1].x,A.anchor.z+Def->Definition.gripOffsets[1].z};
         auto Registry=AuthorityRegistry();
-        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,[&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         if(!Obstacles||Obstacles->sweepFrozenCapsulePair(Cap,Center,Hang)!=T::Availability::Valid||
            T::sweepCapsulePath(Field.field->view(),Cap,{{Center,0},{Hang,0}},Field.field->geometry(),1).evidence.status!=T::Availability::Valid)return true;
@@ -1437,7 +1445,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             return A.descriptor.parameter<B.descriptor.parameter;
         });
         auto Registry=AuthorityRegistry();
-        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
             [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         auto* Pawn=V.Pawn.Get();
@@ -1549,7 +1557,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Landing=HangUpLanding32(*Field.field,*O.targets[0],Capsule,*Def,Center);
         if(!Landing||Measure.status!=T::Availability::Valid){Deny(TEXT("landing"));return;}
         auto Registry=AuthorityRegistry();
-        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
             [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         if(!Obstacles||Obstacles->sweep(Capsule,*Landing,*Landing,{},0.,true)!=T::Availability::Valid){Deny(TEXT("landing_inventory"));return;}
@@ -1601,7 +1609,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Cap,Coverage,
             [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
         auto Registry=AuthorityRegistry();
-        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         const auto Closure=VaultGeometry(B->bound);
         if(!Field.field||!Receipt||!Closure||!Closure->matches(*Receipt))return false;
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
@@ -1681,7 +1689,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
         const T::FeatureCoverage Coverage{{Center.x-400,Center.z-400},{Center.x+400,Center.z+400}};
         auto Registry=AuthorityRegistry();
-        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         if(!Receipt)return;
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
@@ -1747,7 +1755,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const double AttachZ=Center.z+*P.Warp.VerticalCheckAttachZ;
         const T::FeatureCoverage Coverage{{Center.x-400,Center.z-400},{Center.x+400,Center.z+400}};
         auto Registry=AuthorityRegistry();
-        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+        const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
         if(!Receipt)return;
         auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
         const auto Materials=[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;};
@@ -1914,7 +1922,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Support||!LowerDropTarget32(*Selected.field,Target.descriptor,SelectedCapsule,*Def,Pose,Ground,*Support)){Deny(TEXT("ground_target"));return;}
             const auto Ref=Selected.field->localRef(Target.descriptor);
             auto Registry=AuthorityRegistry();
-            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
             const auto Obstacles=Receipt?AuthorityCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
             auto* Mover=Pawn->FindComponentByClass<UMoverComponent>();
@@ -2068,7 +2076,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 const T::Vec2 Hang{Measure.front.x+Def->Definition.gripOffsets[1].x,Measure.front.z+Def->Definition.gripOffsets[1].z};
                 if(T::sweepCapsulePath(SelectedField.field->view(),SelectedCapsule,{{Center,0},{Hang,0}},SelectedField.field->geometry(),1).evidence.status!=T::Availability::Valid){DenyGround(TEXT("selected_clearance"));continue;}
                 auto Registry=AuthorityRegistry();
-                const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+                const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
                 const auto Obstacles=Receipt?AuthorityCatchObstacles32(SelectedField,Receipt->seed,V.Key,Coverage,
                     [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
                 if(!Obstacles||Obstacles->sweep(SelectedCapsule,Hang,Hang,{},0.,true)!=T::Availability::Valid||Joint->bundle()!=B||Clock->tick()!=Tick){DenyGround(TEXT("selected_inventory"));continue;}
@@ -2146,7 +2154,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const double InventoryStart=FPlatformTime::Seconds();
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
-            d32::wire::TraversalReceipt::Version1):std::nullopt;
+            SelectedTraversalReceipt32()):std::nullopt;
         auto Obstacles=Receipt?AuthorityCatchObstacles32(Field,Receipt->seed,V.Key,Coverage,
             [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
         UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_OBSTACLE_FRAME player=%d tick=%llu role=authority valid=%d bodies=%d ms=%.3f"),
@@ -2327,7 +2335,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!Interactive||Joint->busy()||(Def->VerticalStart&&Successor)||!Current.field){Refuse(TEXT("vertical_owner"));return;}
             if(Def->VerticalSuccess&&!Successor&&Active&&(CatchReleaseDrop32(*Prior,Params)||CatchReleaseDirection32(*Prior,*Def,Params))){Refuse(TEXT("vertical_release"));return;}
             auto Registry=AuthorityRegistry();
-            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
             auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
             const auto Inventory=Receipt?AuthorityCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,Binding):std::nullopt;
             if(!Inventory){Refuse(TEXT("vertical_inventory"));return;}
@@ -2360,7 +2368,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(Def->Vault11||Def->VaultRun){
             if(!Interactive||Joint->busy()||Successor||!Current.field){Refuse(TEXT("vault_owner"));return;}
             auto Registry=AuthorityRegistry();
-            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),SelectedTraversalReceipt32()):std::nullopt;
             const auto Closure=VaultGeometry(B->bound);
             if(!Receipt||!Closure||!Closure->matches(*Receipt)){Refuse(TEXT("vault_receipt"));return;}
             auto Binding=[&](d32::Key K){return Solver->bindingValid(K);};
@@ -2427,7 +2435,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         if(Starting){
             auto Registry=AuthorityRegistry();
             const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),
-                d32::wire::TraversalReceipt::Version1):std::nullopt;
+                SelectedTraversalReceipt32()):std::nullopt;
             const auto Obstacles=Receipt?AuthorityCatchObstacles32(Current,Receipt->seed,V.Key,Coverage,
                 [&](d32::Key K){return Solver->bindingValid(K);}):std::nullopt;
             const auto Destination=HangUp?*Landing:Hang;
@@ -2640,7 +2648,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
         const auto Durable=F5?F5->ReceiptForPublished(Active->bound):std::nullopt;
         if(F5&&!Durable){Joint->stop();return false;}
         if(!J3Peer->Pump(Active->bound,[&](uint64_t Recipient)->std::optional<d32::wire::Packet>{
-            auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient,APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled)):std::nullopt;
+            auto R=AuthorityRegistry();return R?(bAttached?Joint->captureSelected(std::move(*R),Recipient,J3Roster()):Joint->capture(std::move(*R),Recipient,SelectedTraversalReceipt32())):std::nullopt;
         },!bAttached||!Clock->attachedPending(),bResetProof))return false;
         if(Durable&&Durable->tx!=F5AckTx&&JointInteractive()){
             if(Durable->tx<=F5AckTx){Joint->stop();return false;}
@@ -4150,7 +4158,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
     std::optional<d32::topology::Seed> CaptureAuthorityReceipt(const FPawn32& Own){
         auto R=AuthorityRegistry();if(!Clock||Own.PlayerId<=0||!R)return {};
         if(Joint){auto Packet=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
-            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId)):Joint->capture(std::move(*R),uint64_t(Own.PlayerId)));if(!Packet)return {};return std::move(Packet->seed);}
+            (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),SelectedTraversalReceipt32()));if(!Packet)return {};return std::move(Packet->seed);}
         return d32::topology::AuthorityReceipt::capture(*Clock,*R,uint64_t(Own.PlayerId));
     }
     bool MakeSeed(const FPawn32& Own,FPWGv3D32SyncState& Seed){
@@ -4186,7 +4194,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             const auto Profile=Joint->selectedProfile();
             if(Profile!=(bAttached?d32::wire::Profile::Attached:d32::wire::Profile::Legacy)||(bAttached&&(!J3Peer||!J3Peer->AttachedReady()||Clock->attachedPending())))return false;
             auto R=AuthorityRegistry();if(!R)return false;
-            const auto Traversal=APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled;
+            const auto Traversal=SelectedTraversalReceipt32();
             auto p=bAttached?Joint->captureSelected(std::move(*R),uint64_t(Own.PlayerId),J3Roster()):
                 (F5?Joint->captureForNativeFrame(*Clock,Clock->nextNative()-1,std::move(*R),uint64_t(Own.PlayerId),Traversal):Joint->capture(std::move(*R),uint64_t(Own.PlayerId),Traversal));
             auto bytes=p?d32::wire::encode(*p,Profile,Joint->transportProfile(),Traversal):std::nullopt;
@@ -4195,7 +4203,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             Seed.ProtocolVersion=d32::terrain::j3::npProtocol(Profile,Joint->transportProfile(),Traversal);Seed.Epoch=int32(p->seed.epoch);Seed.Frame=int32(p->seed.frame);Seed.NativeOrigin=int32(p->seed.nativeOrigin);
             Seed.Revision=int32(p->seed.revision);Seed.GeometryRevision=int32(p->seed.geometryRevision);Seed.OwnId=int32(Own.Key.id);
             Seed.bAuthorityBundle=true;Seed.PendingTarget=Own.Input.targetX;Seed.PendingJump=Own.Input.jump;Seed.bPendingActive=Own.Input.active;
-            if(Seed.ProtocolVersion==9&&Own.Input.traversal){
+            if(d32::wire::hasActions(Traversal)&&Own.Input.traversal){
                 const auto& A=Own.Input.traversal->state;
                 Seed.PendingAstTransition=!A.ticket.active?FPWGv3D32SyncState::AstRelease:
                     A.ticket.lastTick==A.ticket.plan.startTick?FPWGv3D32SyncState::AstStart:FPWGv3D32SyncState::AstContinue;
@@ -5599,7 +5607,7 @@ if(T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem})<V.
             if(Pawns.Num()!=Expected)return false;
             for(const auto& V:Pawns){
                 auto Registry=AuthorityRegistry();if(!Registry||V.PlayerId<=0)return false;
-                const auto Traversal=bJ3&&APWGv3DynamicPlayground::TraversalNPRequested()?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled;
+                const auto Traversal=SelectedTraversalReceipt32();
                 auto Receipt=bAttached?Joint->captureSelected(std::move(*Registry),uint64_t(V.PlayerId),J3Roster()):
                     (F5?Joint->captureForNativeFrame(*Clock,NativeFrame,std::move(*Registry),uint64_t(V.PlayerId),Traversal):Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),Traversal));
                 auto Bytes=Receipt?d32::wire::encode(*Receipt,Joint->selectedProfile(),Joint->transportProfile(),Traversal):std::nullopt;
@@ -6100,10 +6108,11 @@ struct FPWGv3J3Client {
             if(!Spec)throw std::invalid_argument("J3 recovered startup receipt");
             RecoveredPin=C::RecoveredInitialPin{Spec->first,Spec->budget,Spec->head.root};
         }
+        const auto ReceiptMode=d32::terrain::j3::npTraversal(TraversalProtocol);
         Replica=std::make_unique<PWGv3J3UE::FReplica>(World,Channel,std::move(Identity),uint16_t(Admission.Bottom*Factor),uint16_t(Admission.Thickness*Factor),uint16_t(Admission.Half*Factor),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultInitialPart")),
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3J3FaultDeltaPart")),std::move(Attached),Selected,Peer,RecoveredPin,
-            TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled,
+            ReceiptMode,
             [this](const d32::wire::GeometryStamp& G,const d32::topology::Member& M,uint64_t Tick,const d32::wire::ActionStamp& A){
                 return TraversalDependencies->current->resolve(G,M,Tick,A);
             },TraversalDependencies,[this](const C::TerrainActionDependency& D,const C::Participant& M)->std::optional<pwg::traversal::LedgeProfile>{
@@ -6119,10 +6128,10 @@ struct FPWGv3J3Client {
                 const T::CapsuleProfile Cap{Def->Definition.profile,M.radius,M.half,.01};
                 const auto Offset=Def->Definition.gripOffsets[unsigned(T::Phase::Attached)];
                 return T::LedgeProfile{{Cap.revision,1,50,0,.99,{0,1}},Cap,std::abs(Offset.x),-Offset.z,Def->OutwardSide};
-            });
+            },{},ReceiptMode);
         if(PreparedContract&&!Replica->ArmPreparedField(PreparedContract->Field,PreparedDeadline))
             throw std::invalid_argument("J3 prepared receiver arm");
-        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,TraversalProtocol?d32::wire::TraversalReceipt::Version1:d32::wire::TraversalReceipt::Disabled);
+        ExactInbox=MakeShared<d32::terrain::j3::ExactReceiptInbox>(Selected,Peer,Active->isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled,ReceiptMode);
         PresentationOwner=&World;
     }
     std::optional<Roster> CurrentRoster()const{
