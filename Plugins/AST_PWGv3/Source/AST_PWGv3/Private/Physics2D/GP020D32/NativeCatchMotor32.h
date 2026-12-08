@@ -24,6 +24,7 @@ inline bool ResolveCatchStart32(uint64 Section,double Position,double Rate,
         Def.Warp.WindowStart<0||Def.Warp.WindowEnd<=Def.Warp.WindowStart||
         Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=1.||
         Position>=Def.Warp.WindowEnd))return false;
+    if(Def.VerticalSuccess&&(Position<Def.VerticalSuccess->BranchStart||Position>Def.VerticalSuccess->BranchEnd))return false;
     const auto Actual=Asset->GetSectionIndexFromPosition(float(Position));
     if(Actual==INDEX_NONE||uint64(Actual)+1!=Section)return false;
     Selection={};Selection.Montage=Asset;Selection.StartTime=Position;
