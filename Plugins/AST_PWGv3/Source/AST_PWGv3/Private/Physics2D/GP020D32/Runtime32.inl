@@ -201,7 +201,7 @@ bool LowerDropTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
     const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
         std::abs(Def.Definition.gripOffsets[1].x),-Def.Definition.gripOffsets[1].z,Def.OutwardSide};
-    const auto Q=Field.lowerDropLedges(Ledge,Center,75.);
+    const auto Q=Field.lowerDropLedges(Ledge,Center,75.,512,32,65536,int(Def.Candidate.ClimbStyle));
     const auto Ref=Field.localRef(Target);
     return Ref&&Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
 }
@@ -1591,23 +1591,37 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             if(!FMath::IsFinite(Facing.X)||FMath::Abs(Facing.X)<.99){Deny(TEXT("facing"));return;}
             const int Side=Facing.X>0?1:-1;
             const T::Vec2 Center{Pose.p.x,Pose.p.z};
-            const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){return X.OutwardSide==Side&&X.Definition.asset==78;});
-            if(!Profile)return;
-            const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
             const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
             const T::Scope Scope{B->bound->id.content.request.world,Epoch,uint64(V.PlayerId),uint64(V.PawnEpoch)};
             const auto Materials=[](const pwg::field::Material& M){return M.solid?uint64(M.traversal):0;};
-            const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,Materials);
-            if(!Field.field)return;
-            const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
-                std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
-            const auto Q=Field.field->lowerDropLedges(Ledge,Center,75.);
-            UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_QUERY player=%d side=%d status=%d count=%d visited=%d edges=%d"),V.PlayerId,Side,int32(Q.status),int32(Q.targets.size()),int32(Q.visited),int32(Q.edgeVisits));
-            if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty()){Deny(TEXT("target_query"));return;}
-            const auto& Target=Q.targets.front();
-            const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-V.HZ},Field.field->view());
-            if(Interior==T::Interior::Unknown)return;
-            const uint8 Style=uint8(Interior==T::Interior::Air);
+            std::optional<T::LedgeTarget> Choice;
+            uint8 Style=0;
+            // Each authored Lower Drop profile has its own terminal grip offset.
+            // Classify before clearance; never discard Free using Braced clearance.
+            for(uint8 CandidateStyle:{uint8(0),uint8(1)}){
+                const auto* Profile=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Definition.asset==78+CandidateStyle&&X.Candidate.ClimbStyle==CandidateStyle;
+                });
+                if(!Profile){Deny(TEXT("style_profile"));return;}
+                const T::CapsuleProfile Capsule{Profile->Definition.profile,V.HX,V.HZ,.01};
+                const auto Field=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Scope,Capsule,Coverage,Materials);
+                if(!Field.field)return;
+                const T::LedgeProfile Ledge{{Capsule.revision,1,100.,0,.99,{0,1}},Capsule,
+                    std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
+                const auto Q=Field.field->lowerDropLedges(Ledge,Center,75.,512,32,65536,int(CandidateStyle));
+                UE_LOG(LogGP020C,Display,TEXT("GP040_LOWER_DROP_QUERY player=%d side=%d style=%u status=%d count=%d visited=%d edges=%d"),V.PlayerId,Side,unsigned(CandidateStyle),int32(Q.status),int32(Q.targets.size()),int32(Q.visited),int32(Q.edgeVisits));
+                if(Q.status==T::LedgeStatus::NoTarget)continue;
+                if(Q.status!=T::LedgeStatus::Ready||Q.targets.empty()){Deny(TEXT("target_query"));return;}
+                const auto& Candidate=Q.targets.front();
+                if(!Choice||Candidate.distanceSquared<Choice->distanceSquared||
+                   (Candidate.distanceSquared==Choice->distanceSquared&&
+                    (T::featureKey(Candidate.ref)<T::featureKey(Choice->ref)||
+                     (T::featureKey(Candidate.ref)==T::featureKey(Choice->ref)&&Candidate.descriptor.parameter<Choice->descriptor.parameter)))){
+                    Choice=Candidate;Style=CandidateStyle;
+                }
+            }
+            if(!Choice){Deny(TEXT("target_query"));return;}
+            const auto& Target=*Choice;
             auto* Pawn=V.Pawn.Get();
             if(!Pawn)return;
             T::FNativeAstAirSelection Selection;

@@ -355,9 +355,9 @@ public:
     // this action. Here prove exact target/terminal geometry only; caller
     // must independently witness the complete authored constrained path.
     LedgeQuery lowerDropLedges(const LedgeProfile& profile,Vec2 center,double reach,
-             size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
+             size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536,int climbStyle=-1)const{
         LedgeQuery out;
-        if(!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||
+        if(climbStyle< -1||climbStyle>1||!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||
            !profile.outwardSide||!std::isfinite(reach)||reach<75.||reach>300.||
            !maxVisited||maxVisited>512||!maxCandidates||maxCandidates>128||
            !maxEdgeVisits||maxEdgeVisits>65536)return out;
@@ -383,6 +383,13 @@ public:
                     if(side*(a.x-center.x)<=0.||a.z>=center.z)continue;
                     const double dx=a.x-std::clamp(a.x,std::min(center.x,end),std::max(center.x,end));
                     if(std::hypot(dx,a.z-z)>radius)continue;
+                    // Classify before evaluating the style-specific authored hang offset.
+                    // Unknown terrain is not evidence for a Free hang.
+                    if(climbStyle>=0){
+                        const auto interior=field_->interior({a.x-side,a.z-p.capsule.halfHeightCm},view_);
+                        if(interior==Interior::Unknown)return deny(LedgeStatus::Unavailable);
+                        if(int(interior==Interior::Air)!=climbStyle)continue;
+                    }
                     const Vec2 hang{a.x+side*p.hangOutwardCm,a.z-p.hangDownCm};
                     LedgeTarget candidate;
                     const auto status=evaluate(*desc,p,probe,hang,maxEdgeVisits,out.edgeVisits,candidate);
