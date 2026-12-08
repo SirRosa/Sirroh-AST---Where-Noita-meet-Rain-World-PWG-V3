@@ -1,0 +1,16 @@
+ARCHIVED GRAPH SHA256 0cbc8b955bc51680b59fe1cc9485c90ea9e6edcb5ad9c18e79b66ad560c3b91b
+Nodes 2551 Connections 2955
+PASS Find Parkour Drop Location BFEF4E90 vector + vector ['B=0.000000,0.000000,-90.000000']
+PASS Find Parkour Drop Location 47768058 Multi Capsule Trace For Objects ['Radius=35.000000', 'HalfHeight=30.000000', 'bIgnoreSelf=true']
+PASS Find Parkour Drop Location 9613D22C Equal (Enum) ['B=NewEnumerator2']
+PASS GetTraversalCheckInputs C5EA2229 MapRangeClamped ['InRangeA=0.0', 'InRangeB=375.000000', 'OutRangeA=75.000000', 'OutRangeB=300.000000']
+PASS Find Drop Montage A468E76E MotionMatch ['PoseHistoryName=PoseHistory']
+PASS Find Drop Montage 494A890C Evaluate Chooser: CHT_ParkourDropMontages []
+PASS Find Drop Montage AEE9918D Set Climb Style []
+PASS Find Drop Montage 72B350F8 Make S Parkour Drop Chooser Input []
+PASS CONNECTION BFEF4E90 47768058 [('ReturnValue', 'End')]
+PASS CONNECTION 1F5672E4 47768058 [('ReturnValue', 'Start')]
+PASS CONNECTION 9A392B9A AEE9918D [('then', 'execute'), ('ClimbStyle', 'Climb Style'), ('then', 'execute'), ('ClimbStyle', 'Climb Style')]
+PASS CONNECTION 72B350F8 494A890C [('S_ParkourDropChooserInput', 'S_ParkourDropChooserInput'), ('S_ParkourDropChooserInput', 'S_ParkourDropChooserInput')]
+PASS CONNECTION A468E76E 717D8B4A [('Result', 'PoseSearchBlueprintResult'), ('Result', 'PoseSearchBlueprintResult')]
+PASS_SCOPED archival literals/links only; no live graph, no UE/MP
