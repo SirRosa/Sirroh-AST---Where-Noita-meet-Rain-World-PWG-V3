@@ -197,6 +197,7 @@ class Dependencies final {
         wire::ActionDependency bound;
         wire::Bytes canonical;
         std::optional<TerrainStartClip> initial;
+        bool continuation=false;
     };
     struct Watermark {
         tr::Scope scope;
@@ -243,7 +244,7 @@ public:
 private:
     const Entry* matching(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
-        if(tick<floor_)return {};
+        if(tick<floor_||tick<g.activationTick)return {};
         const auto e=std::find_if(entries_.begin(),entries_.end(),[&](const auto& x){
             const auto& p=x.bound.plan;
             return x.geometry==g&&x.capsule==m.capsule&&p.scope.pawn==m.player&&
@@ -322,7 +323,53 @@ public:
     std::optional<TerrainActionDependency> canonicalTerrain(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
         const auto* e=matching(g,m,tick,a);
-        return e?decode(e->canonical):std::nullopt;
+        return e?(e->continuation?detail::decodeValue(e->canonical,true):decode(e->canonical)):std::nullopt;
+    }
+    // Build an isolated dependency candidate, never mutate the active index.
+    // Caller must supply the actual authenticated old completed-tick state
+    // and independently verified field views. Publish only after local CAS.
+    std::unique_ptr<Dependencies> stageStaticGrip(const StaticGripTransfer& t,
+             const Roster& roster,const GeometryClosure& oldClosure,const GeometryClosure& nextClosure,
+             const tr::BoundFieldTraversal& oldField,const tr::BoundFieldTraversal& nextField,
+             const topology::Member& m,const tr::ActionState& held,
+             const tr::LedgeProfile& profile,tr::Vec2 center)const{
+        if(!transferSyntax(t)||oldField.lease()!=oldClosure.bound()||
+           nextField.lease()!=nextClosure.bound()||
+           t.previous.targets[0]->activation!=oldClosure.bound()->id||
+           t.next.targets[0]->activation!=nextClosure.bound()->id)return {};
+        const auto member=std::find_if(roster.begin(),roster.end(),[&](const auto& r){
+            return r.player==m.player&&r.generation==m.generation&&r.capsule==m.capsule;
+        });
+        if(member==roster.end()||m.player!=t.previous.scope.pawn||m.generation!=t.previous.scope.pawnEpoch||
+           m.capsule.epoch!=t.previous.scope.domainEpoch||
+           profile.capsule.radiusCm!=member->radius||profile.capsule.halfHeightCm!=member->half)return {};
+        const auto tick=nextClosure.bound()->id.completedDomainTick;
+        if(tick<floor_||held.ticket.lastTick!=tick)return {};
+        const auto* old=matching(oldClosure.stamp(),m,tick,wire::actionStamp(held));
+        if(!old)return {};
+        const auto previous=detail::encodeValue(t.previous,true);
+        const auto stored=old->continuation?detail::decodeValue(old->canonical,true):decode(old->canonical);
+        if(!previous||!stored||detail::encodeValue(*stored,true)!=previous)return {};
+        auto expected=held;
+        expected.ticket.plan=old->bound.plan;expected.definition=old->bound.definition;
+        if(!sameAction(expected,held))return {};
+        const auto proof=oldField.proveStaticGrip(nextField,held,profile,center);
+        if(!proof||proof->tick!=tick+1||proof->scope!=t.previous.scope||proof->sequence!=t.previous.sequence)return {};
+        const auto equal=[](const auto& a,const auto& b){
+            return a.activation==b.activation&&a.feature==b.feature&&tr::equalRun(a.run,b.run)&&a.parameter==b.parameter;
+        };
+        if(!equal(proof->before,*t.previous.targets[0])||!equal(proof->after,*t.next.targets[0]))return {};
+        auto oldRef=oldClosure.targetRef(proof->before),nextRef=nextClosure.targetRef(proof->after);
+        if(!oldRef||!nextRef||!sameRef(*oldRef,old->bound.plan.targets[0])||!sameRef(*nextRef,proof->next))return {};
+        if(entries_.size()>=MaxEntries||std::any_of(entries_.begin(),entries_.end(),[&](const auto& e){
+            return e.geometry==nextClosure.stamp()&&e.capsule==m.capsule&&e.bound.plan.sequence==t.next.sequence;
+        }))return {};
+        auto canonical=detail::encodeValue(t.next,true);if(!canonical)return {};
+        auto bound=old->bound;bound.plan.targets[0]=*nextRef;
+        if(!bound.plan.valid())return {};
+        auto staged=std::make_unique<Dependencies>(*this);
+        staged->entries_.push_back({nextClosure.stamp(),m.capsule,std::move(bound),std::move(*canonical),t.next.initial,true});
+        return staged;
     }
     // Owner passes the oldest still-replayable frame, never wall time or
     // newest speculative tick. Expiration can produce a terminal at expiry.

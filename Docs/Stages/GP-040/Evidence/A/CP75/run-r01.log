@@ -1,0 +1,64 @@
+ContinuationTests.cpp
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 128 far=0 mode=0 proof=0 retained=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 128 far=0 mode=1 proof=0 retained=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 128 far=0 mode=2 proof=0 retained=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=1 runLength=140 oldCenter=-260.186,919.982
+cutover-only transfer bytes=1297
+proof oldRun=96,82 newRun=96,83 cells=36 edges=144
+CP74 profile 128 far=1 mode=0 proof=1 retained=0 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=1 runLength=140 oldCenter=-260.186,919.982
+CP75 cutover envelope bytes=5848
+cutover-only transfer bytes=1297
+proof oldRun=96,82 newRun=96,83 cells=36 edges=144
+CP74 profile 128 far=1 mode=1 proof=1 retained=1 PASS
+profile=128 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=128 far=1 runLength=140 oldCenter=-260.186,919.982
+cutover-only transfer bytes=1297
+proof oldRun=96,82 newRun=96,83 cells=36 edges=144
+CP74 profile 128 far=1 mode=2 proof=1 retained=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 256 far=0 mode=0 proof=0 retained=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 256 far=0 mode=1 proof=0 retained=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=0 runLength=140 oldCenter=-260.186,919.982
+CP74 profile 256 far=0 mode=2 proof=0 retained=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=1 runLength=140 oldCenter=-260.186,919.982
+cutover-only transfer bytes=1297
+proof oldRun=192,164 newRun=192,165 cells=144 edges=144
+CP74 profile 256 far=1 mode=0 proof=1 retained=0 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=1 runLength=140 oldCenter=-260.186,919.982
+CP75 cutover envelope bytes=5848
+cutover-only transfer bytes=1297
+proof oldRun=192,164 newRun=192,165 cells=144 edges=144
+CP74 profile 256 far=1 mode=1 proof=1 retained=1 PASS
+profile=256 status=0 targets=1 runs=71 edges=71
+corner=-320,1050 hang=-280,970
+profile=256 far=1 runLength=140 oldCenter=-260.186,919.982
+cutover-only transfer bytes=1297
+proof oldRun=192,164 newRun=192,165 cells=144 edges=144
+CP74 profile 256 far=1 mode=2 proof=1 retained=0 PASS
+PASS 1112 CP75 isolated dependency continuation + history checks
