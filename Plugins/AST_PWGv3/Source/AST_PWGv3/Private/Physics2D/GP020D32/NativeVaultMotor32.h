@@ -12,6 +12,51 @@ struct Binding11 {
     T::Vec2 front,back,landing;
     int side=0;
 };
+// One deterministic proposal shared by the live motor and the frozen
+// geometric witness. The witness never advances the native solver.
+struct Proposal11 {double position=0;T::Vec2 delta{};bool gate=false;};
+template<class ClearInventory>
+inline std::optional<Proposal11> Propose11(const T::vault11::Profile& P,const Binding11& Bind,
+    const T::vault11::Targets& Targets,const FQuat& Facing,T::Vec2 Center,double Position,
+    const T::View& V,const T::ClearanceGeometry& Geometry,const T::CapsuleProfile& Cap,
+    ClearInventory&& clearInventory){
+    if(!Center.finite()||!std::isfinite(Position)||Position<0.||Position>P.length||!V.coherent||
+       P.windows.Num()!=3||!Cap.valid()||Cap.revision!=V.profile)return {};
+    const int Side=Bind.side;if(Side!=-1&&Side!=1)return {};
+    const double BackX=Bind.back.x,TopCenter=Bind.front.z+Cap.halfHeightCm;
+    const double CrossX=BackX-Side*(Cap.radiusCm+12.);
+    Proposal11 out;out.position=std::min(P.length,Position+1./60.);
+    const bool Across=Side*(Center.x-BackX)<=-(Cap.radiusCm+5.);
+    out.gate=Position<P.windows[2].begin&&out.position>=P.windows[2].begin&&!Across;
+    if(out.gate)out.position=Position;
+    auto& Delta=out.delta;
+        if(out.gate){
+            const T::Vec2 Goal{Center.z<TopCenter+3.?Center.x:CrossX,TopCenter+8.};
+            const T::Vec2 Error=Goal-Center;const double Dist=std::hypot(Error.x,Error.z);
+            if(Dist>0.)Delta=Error*(std::min(Dist,std::min({240.,8.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
+        }else if(Position<P.length){
+            FTransform Raw(Facing,FVector(Center.x,0,Center.z));
+            if(!T::vault11::step(P,Targets,float(Position),float(out.position),Raw)||FMath::Abs(Raw.GetLocation().Y)>1.e-5||
+               !Raw.GetRotation().Equals(Facing,1.e-4))return {};
+            Delta={Raw.GetLocation().X-Center.x,Raw.GetLocation().Z-Center.z};
+            const double Len=std::hypot(Delta.x,Delta.z);if(Len>10.)Delta=Delta*(10./Len);
+        }else{
+            const T::Vec2 Error=Bind.landing-Center;const double Dist=std::hypot(Error.x,Error.z);
+            if(Dist>0.)Delta=Error*(std::min(Dist,std::min({600.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
+        }
+        auto Clear=[&](T::Vec2 Dv){return T::sweepCapsulePath(V,Cap,{{Center,0},{Center+Dv,0}},Geometry,1).evidence.status;};
+        auto Status=Clear(Delta);
+        if(Status==T::Availability::Removed){
+            const auto Front=T::constrainGroundApproach(V,Cap,Geometry,Center,Delta,Bind.front,Side,true,false);
+            const auto Back=T::constrainLowerDrop(V,Cap,Geometry,Center,Delta,Bind.back,-Side);
+            const bool Aok=Front.status==T::Availability::Valid,Bok=Back.status==T::Availability::Valid;
+            if(!Aok&&!Bok)return {};
+            if(Aok&&Bok&&std::hypot(Front.delta.x-Back.delta.x,Front.delta.z-Back.delta.z)>1.e-6)return {};
+            Delta=Aok?Front.delta:Back.delta;Status=Clear(Delta);
+        }
+        if(Status!=T::Availability::Valid||!clearInventory(Center,Center+Delta,V))return {};
+    return out;
+}
 template<class ClearInventory>
 inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Profile& P,
     const Binding11& Bind,const Pose& Physical,const ContactView& Contact,Key Floor,
@@ -47,13 +92,9 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
     const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
     T::vault11::Targets Targets;
     if(!T::vault11::targets(P,{Bind.front.x,0,Bind.front.z},{Bind.back.x,0,Bind.back.z},FloorZ,Side,Targets))return {};
-    auto Next=Old.clip;Next.simTick=V.tick;Next.position=std::min(Next.length,Next.position+1./60.);
-    const double BackX=Bind.back.x;
-    const double TopCenter=Bind.front.z+Cap.halfHeightCm;
-    const double CrossX=BackX-Side*(Cap.radiusCm+12.);
-    const bool Across=Side*(Center.x-BackX)<=-(Cap.radiusCm+5.);
-    const bool Gate=Old.clip.position<P.windows[2].begin&&Next.position>=P.windows[2].begin&&!Across;
-    if(Gate)Next.position=Old.clip.position;
+    const auto Proposal=Propose11(P,Bind,Targets,Facing,Center,Old.clip.position,V,Geometry,Cap,clearInventory);
+    auto Next=Old.clip;Next.simTick=V.tick;
+    if(Proposal)Next.position=Proposal->position;
     auto PhaseNow=Old.ticket.phase;
     if(PhaseNow==T::Phase::Approach&&Next.position>=P.windows[0].end)PhaseNow=T::Phase::Attached;
     else if(PhaseNow==T::Phase::Attached&&Next.position>=P.windows[1].end)PhaseNow=T::Phase::Transfer;
@@ -62,39 +103,62 @@ inline T::ActionStep Continue11(const T::ActionState& Old,const T::vault11::Prof
         Contact.support==Floor&&Contact.nz>=.9f&&std::abs(Contact.point.z-FloorZ)<2.&&
         std::abs(Center.x-Bind.landing.x)<5.&&std::abs(Center.z-Bind.landing.z)<3.&&std::hypot(Physical.v.x,Physical.v.z)<20.;
     if(Finish){
-        if(!clearInventory(Center,Bind.landing,V))return {};
+        if(!clearInventory(Center,Bind.landing,V)||
+           T::sweepCapsulePath(V,Cap,{{Center,0},{Bind.landing,0}},Geometry,1).evidence.status!=T::Availability::Valid)return {};
         Next.phase=T::ClipPhase::Finished;
     }
     return T::advanceAction(Old,V,PhaseNow,Finish,Next,Provider,[&](const T::ClipSample& A,const T::ClipSample& B,const T::Decision& D,T::Vec2& Velocity){
         if(D.resolved!=All)return false;
         for(unsigned i=0;i<3;++i)if(!AnchorMatches(i,D.anchors[i]))return false;
-        T::Vec2 Delta;
-        if(Gate){
-            const T::Vec2 Goal{Center.z<TopCenter+3.?Center.x:CrossX,TopCenter+8.};
-            const T::Vec2 Error=Goal-Center;const double Dist=std::hypot(Error.x,Error.z);
-            if(Dist>0.)Delta=Error*(std::min(Dist,std::min({240.,8.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
-        }else if(A.position<A.length){
-            FTransform Raw(Facing,FVector(Center.x,0,Center.z));
-            if(!T::vault11::step(P,Targets,float(A.position),float(B.position),Raw)||FMath::Abs(Raw.GetLocation().Y)>1.e-5||
-               !Raw.GetRotation().Equals(Facing,1.e-4))return false;
-            Delta={Raw.GetLocation().X-Center.x,Raw.GetLocation().Z-Center.z};
-            const double Len=std::hypot(Delta.x,Delta.z);if(Len>10.)Delta=Delta*(10./Len);
-        }else{
-            const T::Vec2 Error=Bind.landing-Center;const double Dist=std::hypot(Error.x,Error.z);
-            if(Dist>0.)Delta=Error*(std::min(Dist,std::min({600.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
-        }
-        auto Clear=[&](T::Vec2 Dv){return T::sweepCapsulePath(V,Cap,{{Center,0},{Center+Dv,0}},Geometry,1).evidence.status;};
-        auto Status=Clear(Delta);
-        if(Status==T::Availability::Removed){
-            const auto Front=T::constrainGroundApproach(V,Cap,Geometry,Center,Delta,Bind.front,Side,true,false);
-            const auto Back=T::constrainLowerDrop(V,Cap,Geometry,Center,Delta,Bind.back,-Side);
-            const bool Aok=Front.status==T::Availability::Valid,Bok=Back.status==T::Availability::Valid;
-            if(!Aok&&!Bok)return false;
-            if(Aok&&Bok&&std::hypot(Front.delta.x-Back.delta.x,Front.delta.z-Back.delta.z)>1.e-6)return false;
-            Delta=Aok?Front.delta:Back.delta;Status=Clear(Delta);
-        }
-        if(Status!=T::Availability::Valid||!clearInventory(Center,Center+Delta,V))return false;
-        Velocity=Delta*60.;return true;
+        if(!Proposal||A.position!=Old.clip.position||B.position!=Proposal->position)return false;
+        Velocity=Proposal->delta*60.;return true;
     });
+}
+// Pre-ACK frozen geometric witness only: use the same proposals and exact
+// per-segment terrain/inventory checks, not a future physics prediction.
+// Source contact and exact start must be independently captured by owner.
+// Every actual interval still requires fresh inventory/geometry and native
+// contact; this query cannot publish a plan, ACK or an action state.
+template<class ClearInventory>
+inline bool RootWitness11(const T::vault11::Profile& P,const Binding11& Bind,
+    const Pose& Source,const ContactView& Contact,Key SourceSupport,double InitialPosition,
+    const T::View& V,const T::ClearanceGeometry& Geometry,const T::CapsuleProfile& Cap,
+    ClearInventory&& clearInventory,unsigned& intervals,unsigned& holds){
+    intervals=holds=0;
+    const int Side=Bind.side;
+    if(!IsInGameThread()||!V.coherent||!V.receipt||!P.asset.IsValid()||P.windows.Num()!=3||
+       (Side!=-1&&Side!=1)||InitialPosition!=0.||!Cap.valid()||Cap.revision!=V.profile||
+       !SourceSupport.id||SourceSupport.epoch!=V.scope.domainEpoch||Contact.support!=SourceSupport||
+       !std::isfinite(Source.angle)||std::abs(Source.angle)>1.e-5||Contact.nz<.9f||
+       !std::isfinite(Contact.point.z)||!std::isfinite(Source.v.x)||!std::isfinite(Source.v.z)||
+       std::hypot(Source.v.x,Source.v.z)>1.)return false;
+    const double FloorZ=Bind.landing.z-Cap.halfHeightCm-2.*Cap.contactToleranceCm;
+    const double Reach=Side*(Source.p.x-Bind.front.x);
+    if(!Bind.front.finite()||!Bind.back.finite()||!Bind.landing.finite()||
+       std::abs(Contact.point.z-FloorZ)>.05||std::abs(Source.p.z-FloorZ-Cap.halfHeightCm)>.05||
+       Bind.front.z-FloorZ!=90.||Bind.front.z!=Bind.back.z||
+       Side*(Bind.front.x-Bind.back.x)!=50.||Reach<49.99||Reach>75.01)return false;
+    double Travel=0.;
+    if(!T::vault11::terminalTravel(P,Side,Travel)||
+       std::abs(Bind.landing.x-(Bind.back.x-Side*Travel))>1.e-5)return false;
+    const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+    T::vault11::Targets Targets;
+    if(!T::vault11::targets(P,{Bind.front.x,0,Bind.front.z},{Bind.back.x,0,Bind.back.z},FloorZ,Side,Targets))return false;
+    T::Vec2 Center{Source.p.x,Source.p.z};double Position=InitialPosition;
+    if(!Center.finite()||!clearInventory(Center,Center,V)||
+       T::sweepCapsulePath(V,Cap,{{Center,0},{Center,0}},Geometry,1).evidence.status!=T::Availability::Valid)return false;
+    for(;intervals<240;++intervals){
+        const auto Error=std::hypot(Center.x-Bind.landing.x,Center.z-Bind.landing.z);
+        if(Position==P.length&&Error<.1)
+            return clearInventory(Center,Bind.landing,V)&&
+                T::sweepCapsulePath(V,Cap,{{Center,0},{Bind.landing,0}},Geometry,1).evidence.status==T::Availability::Valid;
+        const auto next=Propose11(P,Bind,Targets,Facing,Center,Position,V,Geometry,Cap,clearInventory);
+        if(!next)return false;
+        if(next->gate&&++holds>120)return false;
+        const auto New=Center+next->delta;
+        if(next->position==Position&&std::hypot(next->delta.x,next->delta.z)<1.e-6)return false;
+        Center=New;Position=next->position;
+    }
+    return false;
 }
 } // namespace d32::vaultmotor

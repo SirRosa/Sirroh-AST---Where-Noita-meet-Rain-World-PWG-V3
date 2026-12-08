@@ -1579,6 +1579,25 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             return A.finite()&&B.finite()&&W.coherent&&W.receipt==77&&
                 W.scope==S&&W.profile==Def.profile;
         };
+        // Frozen geometric witness uses actual initial native pose/contact,
+        // with the same delta policy; it cannot advance the native owner.
+        const d32::vaultmotor::Binding11 Binding{{0,90},{-Side*50.,90},Landing,Side};
+        const auto BeforeWitness=Physics.stateHash();
+        unsigned WitnessIntervals=0,WitnessHolds=0;
+        const View WitnessView{S,Warm,Def.profile,77,true};
+        const bool Witness=d32::vaultmotor::RootWitness11(P,Binding,Initial,Ground,Floor,0.,
+            WitnessView,F,F.Cap,ClearInventory,WitnessIntervals,WitnessHolds);
+        AddInfo(FString::Printf(TEXT("VAULT11_WITNESS side=%d start=%.0f intervals=%u holds=%u pass=%d"),Side,StartX,WitnessIntervals,WitnessHolds,int32(Witness)));
+        TestTrue(TEXT("full frozen geometric witness on native start"),Witness);
+        unsigned N=0,H=0;
+        TestFalse(TEXT("uncertified selected start denied"),d32::vaultmotor::RootWitness11(P,Binding,Initial,Ground,Floor,.066667,WitnessView,F,F.Cap,ClearInventory,N,H));
+        auto Wrong=Binding;Wrong.landing.x+=1.;
+        TestFalse(TEXT("changed terminal denied"),d32::vaultmotor::RootWitness11(P,Wrong,Initial,Ground,Floor,0.,WitnessView,F,F.Cap,ClearInventory,N,H));
+        const auto Blocked=[&](Vec2 A,Vec2 B,const View& W){
+            return ClearInventory(A,B,W)&&!(Side*(B.x-Binding.back.x)<0.);
+        };
+        TestFalse(TEXT("future path inventory refusal"),d32::vaultmotor::RootWitness11(P,Binding,Initial,Ground,Floor,0.,WitnessView,F,F.Cap,Blocked,N,H));
+        TestTrue(TEXT("witness and refusals do not mutate solver"),Physics.stateHash()==BeforeWitness);
         auto Step=[&](uint64 Frame){
             const auto Old=Physics.traversalAction(Key);if(!Old)return ActionStep{};
             const auto Pose=Physics.pose(Key);F.Center={Pose.p.x,Pose.p.z};
