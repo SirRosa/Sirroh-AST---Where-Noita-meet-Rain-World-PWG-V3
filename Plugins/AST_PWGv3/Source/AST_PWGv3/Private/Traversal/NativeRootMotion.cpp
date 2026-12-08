@@ -89,6 +89,11 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
     const FVector& Origin,const FNativeAstAirWarpProfile& Profile,TConstArrayView<FWarpBinding> Bindings,
     UMoverBlackboard& Blackboard){
     FRootStepResult R;
+    const bool Trace57=IsValid(Montage)&&Montage->GetName()==TEXT("BracedtoFreehang_HopUp_Montage");
+    auto Deny=[&](const TCHAR* Why,double A=0.,double B=0.){
+        if(Trace57)UE_LOG(LogTemp,Display,TEXT("GP040_HOP57_ROOT_DETAIL reason=%s from=%.8f to=%.8f a=%.8f b=%.8f"),Why,From,To,A,B);
+        return false;
+    };
     if(D.outcome==Outcome::AwaitView||D.outcome==Outcome::Abort||D.outcome==Outcome::Complete){
         R.Status=ERootStep::Suspended;return R;
     }
@@ -156,7 +161,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             const auto& A=D.anchors[unsigned(Role::Front)];
             FTransform Target=Profile.RootRelativeToAttach*
                 FTransform(B->Rotation,Origin+FVector(A.x,0,A.z)+B->Offset);
-            if(!Valid(Target))return false;
+            if(!Valid(Target))return Deny(TEXT("target"));
             // Do the projection before skew, not by accumulating an
             // impossible lateral target every fixed tick. Only the trusted
             // 25/26 catalogue sets this explicit profile bit.
@@ -174,7 +179,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                 if(F==T)return true;
                 const FTransform Mesh=Profile.VisualRelative*Current;
                 FTransform Delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,T);
-                if(!Valid(Delta))return false;
+                if(!Valid(Delta))return Deny(TEXT("delta"));
                 auto Project=[&](FTransform& Motion){
                     if(!ProjectPlanar)return;
                     auto World=Mesh.TransformVectorNoScale(Motion.GetTranslation());
@@ -186,11 +191,11 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                 if(Warp){
                     auto Total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,W.EndTime);
                     auto Whole=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,W.StartTime,W.EndTime);
-                    if(!Valid(Total)||!Valid(Whole))return false;
+                    if(!Valid(Total)||!Valid(Whole))return Deny(TEXT("total"));
                     Project(Total);Project(Whole);
-                    if(Whole.GetTranslation().IsNearlyZero(2.e-4))return false;
+                    if(Whole.GetTranslation().IsNearlyZero(2.e-4))return Deny(TEXT("whole_zero"));
                     if(!Delta.GetTranslation().IsNearlyZero(2.e-4)){
-                        if(Total.GetTranslation().IsNearlyZero(2.e-4))return false;
+                        if(Total.GetTranslation().IsNearlyZero(2.e-4))return Deny(TEXT("remaining_zero"),Total.GetTranslation().Size(),Delta.GetTranslation().Size());
                         Delta.SetTranslation(URootMotionModifier_SkewWarp::WarpTranslation(FTransform::Identity,
                             Delta.GetTranslation(),Total.GetTranslation(),Mesh.InverseTransformPositionNoScale(Target.GetLocation())));
                     }
@@ -205,7 +210,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                     const FQuat Correction=FQuat::Slerp(Remaining,TargetRot,Alpha)*Remaining.Inverse();
                     Delta.SetRotation((Correction*Delta.GetRotation()).GetNormalized());
                 }
-                if(!Valid(Delta))return false;
+                if(!Valid(Delta))return Deny(TEXT("delta"));
                 const auto ActorToMesh=Current.GetRelativeTransform(Mesh);
                 Current=ActorToMesh*(Delta*Mesh);
                 if(ProjectPlanar){
@@ -226,7 +231,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             // .5 cm per-tick cap. Reject arbitrary lateral targets/tilt.
             const double LateralBudget=FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
             if(FMath::Abs(Delta.Y)>LateralBudget||
-               !Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
+               !Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return Deny(TEXT("lateral_or_up"),Delta.Y,LateralBudget);
             R.DiscardedLateralCm=ProjectPlanar?Discarded:Delta.Y;
             R.Velocity={Delta.X/Clock.DomainStepSeconds,Delta.Z/Clock.DomainStepSeconds};
             R.ActorRotation=Current.GetRotation();R.HasActorRotation=true;
