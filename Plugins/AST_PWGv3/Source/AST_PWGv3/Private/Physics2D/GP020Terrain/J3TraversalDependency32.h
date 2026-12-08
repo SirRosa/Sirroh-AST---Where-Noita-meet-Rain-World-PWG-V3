@@ -42,7 +42,12 @@ inline bool validTarget(const tr::TerrainTargetDescriptor& t,const j::Activation
 }
 namespace detail {
 inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary admission
-inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover){
+inline constexpr uint32_t ReachPreviewMagic=0x31525050u; // PPR1, presentation only
+inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover,bool preview=false){
+    // Preview dates describe validity, not a scheduled physical start.
+    if(preview&&(cutover||!tr::nativeVerticalHopAsset(d.asset)||!d.targets[0]||
+       !d.targets[unsigned(tr::Role::Support)]||d.targets[unsigned(tr::Role::Back)]||
+       d.targets[unsigned(tr::Role::Landing)]||d.expires<=d.start||d.expires-d.start>300))return {};
     if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
     const bool hop=tr::nativeExplicitSuccessorAsset(d.asset);
@@ -66,7 +71,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     auto i64=[&](int64_t n){w.u(std::bit_cast<uint64_t>(n),8);};
     auto key=[&](f::Key k){i64(k.x);i64(k.z);};
     auto point=[&](f::Point p){i32(p.x);i32(p.z);};
-    w.u(cutover?CutoverValueMagic:Magic,4);w.u(hop?VersionWithHop:d.initial?VersionWithStart:Version,1);
+    w.u(preview?ReachPreviewMagic:cutover?CutoverValueMagic:Magic,4);w.u(hop?VersionWithHop:d.initial?VersionWithStart:Version,1);
     for(auto n:{d.scope.world,d.scope.domainEpoch,d.scope.pawn,d.scope.pawnEpoch,
         d.sequence,d.start,d.expires,d.definition,d.definitionRevision,d.asset,d.assetRevision,d.profile})w.u(n,8);
     const auto& a=*activation;const auto& c=a.content;
@@ -92,10 +97,10 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
     if(w.b.size()!=HeaderBytes+(d.initial?StartBytes:0)+(hop?HopBytes:0)+size_t(std::popcount(unsigned(mask)))*RoleBytes)return {};
     return std::move(w.b);
 }
-inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_t> bytes,bool cutover){
+inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_t> bytes,bool cutover,bool preview=false){
     if(bytes.size()<HeaderBytes+RoleBytes||bytes.size()>MaxBytes)return {};
     wire::Reader r(bytes);
-    if(r.u(4)!=(cutover?CutoverValueMagic:Magic))return {};
+    if(r.u(4)!=(preview?ReachPreviewMagic:cutover?CutoverValueMagic:Magic))return {};
     const auto version=r.u(1);if(version!=Version&&version!=VersionWithStart&&version!=VersionWithHop)return {};
     const bool hop=version==VersionWithHop;
     if(hop&&cutover)return {};
@@ -130,7 +135,7 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
         d.targets[i]=std::move(t);
     }
     if(!r.done())return {};
-    auto canonical=encodeValue(d,cutover);
+    auto canonical=encodeValue(d,cutover,preview);
     if(!canonical||canonical->size()!=bytes.size()||!std::equal(canonical->begin(),canonical->end(),bytes.begin()))return {};
     return d;
 }
@@ -141,6 +146,16 @@ inline std::optional<wire::Bytes> encode(const TerrainActionDependency& d){
 }
 inline std::optional<TerrainActionDependency> decode(std::span<const uint8_t> bytes){
     return detail::decodeValue(bytes,false);
+}
+
+// A Far Hop reach preview reuses the bounded target/chooser representation,
+ // but has its own magic. It cannot be decoded by normal action admission
+ // or by cutover, and does not reserve a physical start tick.
+inline std::optional<wire::Bytes> encodeReachPreview(const TerrainActionDependency& d){
+    return detail::encodeValue(d,false,true);
+}
+inline std::optional<TerrainActionDependency> decodeReachPreview(std::span<const uint8_t> bytes){
+    return detail::decodeValue(bytes,false,true);
 }
 
 // Cutover-only canonical payload. Syntax is NOT a proof or admission:
@@ -223,6 +238,27 @@ class Dependencies final {
 public:
     static constexpr size_t MaxEntries=64;
     size_t size()const noexcept{return entries_.size();}
+    // Read-only validation against the exact admitted predecessor and
+    // locally trusted catalogue. No entry, watermark or scheduled tick is
+    // changed. A subsequent action needs independent normal admission.
+    bool validateReachPreview(const TerrainActionDependency& d,const Roster& roster,
+                              const GeometryClosure& closure,const Definition& trusted)const{
+        if(!encodeReachPreview(d)||d.start<floor_)return false;
+        const auto m=std::find_if(roster.begin(),roster.end(),[&](const auto& member){
+            return member.player==d.scope.pawn&&member.generation==d.scope.pawnEpoch&&
+                member.capsule.epoch==d.scope.domainEpoch&&member.capsule.id;
+        });
+        if(m==roster.end())return false;
+        auto bound=bindTerrainAction(d,trusted.action,trusted.required,trusted.grips,closure);
+        if(!bound)return false;
+        const auto& w=high_[size_t(m-roster.begin())];
+        if(!w.sequence||w.scope!=d.scope||w.sequence!=d.predecessor||d.sequence<=w.sequence)return false;
+        const auto prior=std::find_if(entries_.begin(),entries_.end(),[&](const auto& e){
+            return e.geometry==closure.stamp()&&e.capsule==m->capsule&&e.bound.plan.scope==d.scope&&
+                e.bound.plan.sequence==d.predecessor&&e.bound.plan.startTick<d.start&&e.bound.plan.expiresTick>=d.expires;
+        });
+        return prior!=entries_.end()&&compatibleBracedHopPlans(prior->bound.plan,prior->bound.definition,bound->plan,bound->definition);
+    }
     // Called only by the authenticated server-RPC receiver, with the
     // actual roster, current installed closure and locally trusted catalogue.
     Admission admit(std::span<const uint8_t> bytes,const Roster& roster,
