@@ -47,6 +47,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
     const bool hop=tr::nativeBracedHopAsset(d.asset);
     if(tr::nativeLowerDropAsset(d.asset)&&(!d.initial||cutover))return {};
+    if(d.asset==11&&(cutover||!vault11DependencyShape(d)))return {};
     if(hop?(!d.initial||!d.predecessor||d.predecessor>=d.sequence||cutover):bool(d.predecessor))return {};
     const j::ActivationId* activation=nullptr;uint8_t mask=0;
     for(unsigned i=0;i<tr::RoleCount;++i)if(d.targets[i]){

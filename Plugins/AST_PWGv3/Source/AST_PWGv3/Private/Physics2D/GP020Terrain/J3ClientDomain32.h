@@ -220,6 +220,29 @@ struct TerrainActionDependency {
     std::optional<TerrainStartClip> initial;
     uint64_t predecessor=0; // authenticated exact prior action for vertical Hop
 };
+// CP131: reject malformed Hurdle11 dependencies at the common receiver
+// boundary even when a caller supplies a matching catalogue ID. This is
+// the static proven subset, not admission of a live action. Exact pose,
+// terrain reach, profile and full root witness remain owner requirements.
+inline constexpr uint8_t Vault11RoleMask=tr::bit(tr::Role::Front)|tr::bit(tr::Role::Back)|tr::bit(tr::Role::Landing);
+inline bool vault11DependencyShape(const TerrainActionDependency& d){
+    if(d.asset!=11||!d.initial||d.initial->section!=1||d.initial->position!=0.||
+       d.initial->rate!=1.||d.predecessor||!d.targets[0]||!d.targets[1]||!d.targets[2]||d.targets[3]||
+       d.expires<=d.start||d.expires-d.start<180||d.expires-d.start>300)return false;
+    auto side=[](const tr::TerrainTargetDescriptor& t){
+        const auto& r=t.run;
+        if(r.direction!=2||r.a.z!=r.b.z||r.a.x<=r.b.x)return 0;
+        if(t.parameter==0&&r.ghostBefore.x==r.a.x&&r.ghostBefore.z<r.a.z)return 1;
+        if(t.parameter==tr::ParameterOne&&r.ghostAfter.x==r.b.x&&r.ghostAfter.z<r.b.z)return -1;
+        return 0;
+    };
+    const int outward=side(*d.targets[0]);
+    const auto& floor=*d.targets[2];
+    return outward&&side(*d.targets[1])==-outward&&d.definition==22+uint64_t(outward>0)&&
+        d.targets[0]->feature==d.targets[1]->feature&&tr::equalRun(d.targets[0]->run,d.targets[1]->run)&&
+        floor.run.direction==2&&floor.run.a.z==floor.run.b.z&&floor.run.a.x>floor.run.b.x&&
+        floor.parameter>0&&floor.parameter<tr::ParameterOne&&floor.feature!=d.targets[0]->feature;
+}
 inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActionDependency& received,
         const tr::ActionDefinition& trusted,const std::array<uint8_t,tr::PhaseCount>& required,
         const std::array<uint8_t,tr::PhaseCount>& grips,const GeometryClosure& closure){
@@ -236,6 +259,13 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
            grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
            trusted.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
            trusted.supportRoles[0]!=tr::Role::Front||trusted.supportRoles[1]!=tr::Role::Front)return {};
+    }
+    if(received.asset==11){
+        if(!vault11DependencyShape(received)||trusted.velocitySpace!=tr::RootVelocitySpace::World)return {};
+        for(unsigned i=0;i<tr::PhaseCount;++i)
+            if(required[i]!=Vault11RoleMask||grips[i]||trusted.modes[i]!=tr::DriveMode::Supported||
+               trusted.supportRoles[i]!=tr::Role::Landing||trusted.limits[i].maxSpeedCmS!=600.||
+               trusted.gripOffsets[i].x!=0.||trusted.gripOffsets[i].z!=0.)return {};
     }
     wire::ActionDependency out;
     out.definition=trusted;auto& p=out.plan;
