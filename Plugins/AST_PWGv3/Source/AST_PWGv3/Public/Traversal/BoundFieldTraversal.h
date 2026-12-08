@@ -221,6 +221,26 @@ public:
         const auto r=localRef(d);
         return r?field_->features()->resolve(*r,view_):Evidence{Availability::Stale,view_.tick,view_.receipt,{}};
     }
+    // PREPARE is not an activation. Only an already attached exact Front
+    // grip may continue on this admitted lease. This check grants neither
+    // a new action nor a transfer to a prospective/new geometry.
+    bool retainsStaticGrip(const ActionState& action,const TerrainTargetDescriptor& descriptor)const{
+        const auto& t=action.ticket;const auto& p=t.plan;const auto& d=action.definition;
+        constexpr auto role=bit(Role::Front);
+        if(!t.active||action.suspended||t.phase!=Phase::Attached||t.held!=role||
+           !p.valid()||p.scope!=view_.scope||p.profile!=view_.profile||
+           t.lastTick!=view_.tick||t.lastTick>=p.expiresTick||
+           p.required[unsigned(Phase::Attached)]!=role||p.grips[unsigned(Phase::Attached)]!=role||
+           d.modes[unsigned(Phase::Attached)]!=DriveMode::Grip||
+           d.supportRoles[unsigned(Phase::Attached)]!=Role::Front||
+           !visible(action.clip.phase)||!matchingClip(d,p,action.clip,view_))return false;
+        for(unsigned i=1;i<RoleCount;++i)if(p.targets[i].valid())return false;
+        const auto ref=localRef(descriptor);const auto& old=p.targets[0];
+        return ref&&outward(descriptor.run,descriptor.parameter)&&old.source==ref->source&&
+            old.owner==ref->owner&&old.generation==ref->generation&&old.feature==ref->feature&&
+            old.bundle==ref->bundle&&old.parameter==ref->parameter&&
+            resolve(descriptor).status==Availability::Valid;
+    }
     LedgeQuery ledges(const LedgeProfile& p,Vec2 hand,Vec2 center,
                      size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
         LedgeQuery out;

@@ -1583,6 +1583,16 @@ struct FPWGv3DynamicWorld {
     // Existing Resolve submits the next NP output frame, after this frame's
     // authoritative solver step. No separate clock, transform write, or
     // animation-driven physics. Active state is owned by World/Session.
+    static bool ExactHeldOffer32(const pwg::traversal::ActionState& State,
+            const d32::terrain::j3::TerrainActionDependency& Offer){
+        const auto& P=State.ticket.plan;const auto& D=State.definition;
+        if(!Offer.targets[0]||P.scope!=Offer.scope||P.sequence!=Offer.sequence||
+           P.startTick!=Offer.start||P.expiresTick!=Offer.expires||P.profile!=Offer.profile||
+           D.id!=Offer.definition||D.revision!=Offer.definitionRevision||
+           D.asset!=Offer.asset||D.assetRevision!=Offer.assetRevision||D.profile!=Offer.profile)return false;
+        for(unsigned I=1;I<pwg::traversal::RoleCount;++I)if(Offer.targets[I])return false;
+        return true;
+    }
     void PrepareCatchMotor(FPawn32& V,UMoverComponent& M,const FSimulationTickParams& Params,d32::Input& In,
                             const d32::ContactView& Ground){
         namespace T=pwg::traversal;
@@ -1591,7 +1601,7 @@ struct FPWGv3DynamicWorld {
         const auto Prior=Solver->traversalAction(V.Key);
         const bool Active=Prior&&Prior->ticket.active;
         const uint64 Tick=Clock->tick(),Next=Tick+1;
-        if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start))V.HangUpOffer.reset();
+        if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||(Joint&&Joint->busy())))V.HangUpOffer.reset();
         const bool Successor=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start&&
             !CatchReleaseDrop32(*Prior,Params);
         const bool Starting=!Active||Successor;
@@ -1639,7 +1649,8 @@ struct FPWGv3DynamicWorld {
             }
             Refuse(TEXT("missed_start"));return;
         }
-        if(!Joint||Joint->busy()||!JointInteractive()||!J3Peer||!J3NativeMatches(V)||
+        if(!Joint||!JointInteractive()||!J3Peer||!J3NativeMatches(V)||
+           (Joint->busy()&&(Starting||!Active||!ExactHeldOffer32(*Prior,Offer)))||
            !Offer.targets[0]||Params.TimeStep.bIsResimulating||
            int64(Params.TimeStep.ServerFrame)+1!=Clock->nextNative()||
            (Active&&(Prior->suspended||(!Successor&&Prior->ticket.plan.sequence!=Offer.sequence)))||
@@ -1671,10 +1682,16 @@ struct FPWGv3DynamicWorld {
         const auto Current=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
         const auto Support=Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt;
         if(!Current.field||!Support){Refuse(TEXT("support"));return;}
+        if(Joint->busy()&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0]))){
+            Refuse(TEXT("prepare_not_exact_grip"));return;
+        }
         const T::View View{Offer.scope,Next,Def->Definition.profile,B->bound->id.content.job,true};
         const double FieldCurrent=FieldPerf?FPlatformTime::Seconds():0.;
         auto Field=Current.field->nextSameLease(B->bound,B->bound,Next);
-        if(!Field||Joint->bundle()!=B||Joint->busy()||Clock->tick()!=Tick){Refuse(TEXT("next_view"));return;}
+        if(!Field||Joint->bundle()!=B||Clock->tick()!=Tick||
+           (Joint->busy()&&(!Active||Starting||!Current.field->retainsStaticGrip(*Prior,*Offer.targets[0])))){
+            Refuse(TEXT("next_view"));return;
+        }
         if(FieldPerf)UE_LOG(LogGP020C,Display,TEXT("GP040_MOTOR_FIELD_PERF role=authority player=%d tick=%llu resim=0 runs=%llu current_ms=%.6f next_ms=%.6f"),
             V.PlayerId,(unsigned long long)Next,(unsigned long long)B->bound->source->totalRuns,
             (FieldCurrent-FieldStart)*1000.,(FPlatformTime::Seconds()-FieldCurrent)*1000.);
@@ -1782,14 +1799,36 @@ struct FPWGv3DynamicWorld {
     }
     void PresentCatchMontages(AActor* Presenter){
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchPresentation")))return;
-        const bool Ready=Solver&&Clock&&JointInteractive()&&Joint&&!Joint->busy();
+        namespace T=pwg::traversal;
+        namespace F=pwg::field::traversal32;
+        const bool Ready=Solver&&Clock&&JointInteractive()&&Joint;
         for(auto& V:Pawns){
             auto* Pawn=V.Pawn.Get();
             if(!Ready||!Pawn||!J3NativeMatches(V)){if(V.CatchVisual)V.CatchVisual->Clear();continue;}
             const auto State=Solver->traversalAction(V.Key);
+            const auto B=Joint->bundle();
+            if(Joint->busy()){
+                // No montage start or successor admission during PREPARE.
+                // Keep presentation only for the already visible exact old
+                // action and its still admitted native static support.
+                if(!State||!V.CatchOffer||!B||!V.CatchVisual||!V.CatchVisual->bVisible||
+                   V.CatchVisual->LastSequence!=State->ticket.plan.sequence||
+                   !ExactHeldOffer32(*State,V.CatchOffer->Dependency)){
+                    if(V.CatchVisual)V.CatchVisual->Clear();continue;
+                }
+                const auto& Offer=V.CatchOffer->Dependency;
+                const auto Pose=Solver->pose(V.Key).p;
+                const T::CapsuleProfile Capsule{Offer.profile,V.HX,V.HZ,.01};
+                const T::FeatureCoverage Coverage{{Pose.x-300,Pose.z-300},{Pose.x+300,Pose.z+300}};
+                const auto Current=F::hostField({B->bound,F::stampOf(B->bound),Clock->tick()},*Joint,V.Key,
+                    Offer.scope,Capsule,Coverage,[](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;});
+                if(!Current.field||!Current.field->retainsStaticGrip(*State,*Offer.targets[0])||
+                   !F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint)){
+                    V.CatchVisual->Clear();continue;
+                }
+            }
             if(!State&&!V.CatchVisual)continue;
             if(!V.CatchVisual)V.CatchVisual=MakeShared<FCatchMontageConsumer>();
-            const auto B=Joint->bundle();
             V.CatchVisual->Present(*Pawn,State,V.CatchCatalogue,Presenter,
                 V.CatchOffer?&V.CatchOffer->Dependency:nullptr,B?B->bound:pwg::j1::BoundLease{},Solver->pose(V.Key).p);
         }
