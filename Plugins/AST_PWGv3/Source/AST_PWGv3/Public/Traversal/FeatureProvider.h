@@ -3,6 +3,7 @@
 #include "Traversal/TraversalDrive.h"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -68,6 +69,7 @@ public:
         std::sort(owners.begin(),owners.end(),[](const auto& a,const auto& b){return std::tie(a.source,a.owner)<std::tie(b.source,b.owner);});
         for(size_t i=0;i<owners.size();++i){const auto& o=owners[i];
             if(unsigned(o.source)>unsigned(Source::POI)||!o.owner||!o.generation||!o.bundle||
+               (complete&&!o.complete)||
                (i&&owners[i-1].source==o.source&&owners[i-1].owner==o.owner))return {};
         }
         for(const auto& r:records){
@@ -147,7 +149,7 @@ public:
             if(std::min(r.a.x,r.b.x)>point.x+p.reachCm)break;
             if(out.visited==maxVisited){out.candidates.clear();out.status=QueryStatus::Incomplete;return out;}
             ++out.visited;
-            if(std::max(r.a.x,r.b.x)<point.x-p.reachCm||!(r.capabilities&p.capability)||
+            if(std::max(r.a.x,r.b.x)<point.x-p.reachCm||(r.capabilities&p.capability)!=p.capability||
                r.a.nx*p.desiredNormal.x+r.a.nz*p.desiredNormal.z<p.minNormalDot)continue;
             const Vec2 a{r.a.x,r.a.z},delta{r.b.x-r.a.x,r.b.z-r.a.z};
             const double length=std::hypot(delta.x,delta.z);

@@ -1,0 +1,41 @@
+[
+  {
+    "pid": 34420,
+    "status": "exited (code 2)",
+    "runtimeMs": 2094,
+    "lines": 8,
+    "exited": true,
+    "exitCode": 2,
+    "signal": null,
+    "range": "1-8 of 8",
+    "output": "FeatureProviderTests.cpp\r\nD:\\0 Sirro\\Reports\\GP-040-A\\CP80-staged\\Traversal/FeatureProvider.h(129): error C2039: \"optional\": nie jest sk�adow� elementu \"std\"\r\nD:\\Sirro\\Programy\\VS\\VC\\Tools\\MSVC\\14.44.35207\\include\\memory(31): note: zobacz deklaracj� \"std\"\r\nD:\\0 Sirro\\Reports\\GP-040-A\\CP80-staged\\Traversal/FeatureProvider.h(129): error C7568: brak listy argument�w po przyj�tym szablonie funkcji \"optional\"\r\nD:\\0 Sirro\\Reports\\GP-040-A\\CP80-staged\\Traversal/FeatureProvider.h(129): error C2062: nieoczekiwany typ \"<error type>\"\r\nD:\\0 Sirro\\Reports\\GP-040-A\\CP80-staged\\Traversal/FeatureProvider.h(129): error C2334: nieoczekiwany(e) token(y) poprzedzaj�ce \"{\"; pomijanie tre�ci widocznych funkcji\r\nD:\\0 Sirro\\Reports\\GP-040-A\\CP80-staged\\FeatureProviderTests.cpp(27): error C2039: \"capabilities\": nie jest sk�adow� elementu \"pwg::traversal::FeatureSnapshot\"\r\nD:\\0 Sirro\\Reports\\GP-040-A\\CP80-staged\\Traversal/FeatureProvider.h(41): note: zobacz deklaracj� \"pwg::traversal::FeatureSnapshot\"\r",
+    "explicitOffset": true,
+    "hasMore": false
+  },
+  {
+    "pid": 37240,
+    "status": "exited (code 1)",
+    "runtimeMs": 2663,
+    "lines": 8,
+    "exited": true,
+    "exitCode": 1,
+    "signal": null,
+    "range": "1-8 of 8",
+    "output": "FeatureProviderTests.cpp\r\nFAIL line 26 all.candidates.size()==1&&all.candidates[0].ref.feature==2\r\nFAIL line 37 !FeatureSnapshot::build(v,lease,{one},true,coverage,{incomplete})\r\nFAIL line 38 !FeatureSnapshot::build(v,lease,{},true,coverage,{incomplete})\r\nFAIL line 26 all.candidates.size()==1&&all.candidates[0].ref.feature==2\r\nFAIL line 37 !FeatureSnapshot::build(v,lease,{one},true,coverage,{incomplete})\r\nFAIL line 38 !FeatureSnapshot::build(v,lease,{},true,coverage,{incomplete})\r\nCHECKS 42 FAILURES 6\r",
+    "explicitOffset": true,
+    "hasMore": false
+  },
+  {
+    "pid": 33492,
+    "status": "exited (code 0)",
+    "runtimeMs": 2672,
+    "lines": 2,
+    "exited": true,
+    "exitCode": 0,
+    "signal": null,
+    "range": "1-2 of 2",
+    "output": "FeatureProviderTests.cpp\r\nCHECKS 42 FAILURES 0\r",
+    "explicitOffset": true,
+    "hasMore": false
+  }
+]
