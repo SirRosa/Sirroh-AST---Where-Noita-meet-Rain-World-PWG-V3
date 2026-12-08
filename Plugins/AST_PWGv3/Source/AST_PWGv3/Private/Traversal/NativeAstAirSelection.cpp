@@ -4272,6 +4272,10 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     RUN_OWNER_CHECK(world.stateHash()==before);
     const auto encoded=TW::encode(*offer);RUN_OWNER_CHECK(encoded);
     const auto decoded=TW::decode(*encoded);RUN_OWNER_CHECK(decoded&&TW::encode(*decoded)==encoded);
+    // Detached predictor reconstructed from actual authority receipt. No
+    // raw solver snapshot is copied across worlds.
+    auto ap=D::topology::FrozenDomain::fromAuthority(packet->seed);RUN_OWNER_CHECK(ap);
+    const auto requestTick=packet->seed.frame;
     auto wrong=*offer;wrong.initial->position=.2;RUN_OWNER_CHECK(!TW::encode(wrong));
     wrong=*offer;wrong.expires=wrong.start+240;RUN_OWNER_CHECK(!TW::encode(wrong));
     wrong=*offer;wrong.targets[2]=wrong.targets[0];RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding));
@@ -4341,7 +4345,86 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
         std::abs(end.v.x-exact->grid.exitV)<20.&&frames==world.tick()-base;
     AddInfo(FString::Printf(TEXT("VAULTRUN_CANON type=%u speed=%.0f profile=%u side=%d frames=%u holds=%u landing_error=%.6f tail_error=%.6f peak=%.6f minsep=%.6f end=%.6f,%.6f exit=%.6f prep_max_ms=%.6f pass=%d"),
         unsigned(Type),Speed,unsigned(resolution),side,frames,holds,landingError,tailError,peak,minSep,end.p.x,end.p.z,end.v.x,maxPrepareMs,int32(good)));
-    TestTrue(TEXT("full canonical native moving action and terminal release"),good);Passed+=unsigned(good);
+    TestTrue(TEXT("full canonical native moving action and terminal release"),good);
+    if(!good)continue;
+    auto apBinding=[&](D::Key k){return ap->binding(k);};
+    auto apField=[&](){const auto& seed=ap->receipt();
+        return F::traversal32::seedField({b,F::traversal32::stampOf(b),seed.frame},b,seed,p1,scope,cap,coverage,materials,apBinding);};
+    auto apPose=[&](){const auto& seed=ap->receipt();
+        auto it=std::find_if(seed.bodies.begin(),seed.bodies.end(),[&](const auto& x){return x.key==p1;});
+        return it==seed.bodies.end()?D::Pose{}:it->pose;};
+    bool apGood=true;unsigned apFrames=0,apHolds=0,apReplayed=0;uint64_t apEnd=0;
+    for(uint64_t f=requestTick+1;apGood&&f<start;++f){
+        apGood=ap->step(f,{drive,D::Input{p2,0,0,false}});
+        if(apGood&&f==requestTick+2){
+            const auto view=apField();const auto hash=ap->hash();
+            apGood=view.field&&O::ProveRun(*run,*decoded,*closure,view,ap->receipt(),p1,ap->ground(p1),cap,coverage,apBinding)&&ap->hash()==hash;
+        }
+    }
+    const auto apStart=apPose();
+    struct ApRecord {uint64_t hash;D::Pose pose;ActionState action;};
+    std::vector<ApRecord> records;
+    auto predict=[&](uint64_t f)->bool{
+        const auto& seed=ap->receipt();const auto view=apField();
+        const auto m=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& x){return x.capsule==p1;});
+        if(!view.field||m==seed.members.end())return false;
+        const auto hash=ap->hash();const auto prev=apPose();
+        const auto step=O::StepRun(*run,*decoded,*closure,view,seed,p1,ap->ground(p1),cap,coverage,m->action?&*m->action:nullptr,apBinding);
+        if(!step||hash!=ap->hash())return false;
+        D::AcceptedTraversalFrame accepted{step->step.next,{}};
+        if(step->step.status==ActionStatus::Ready){
+            const auto local=ap->terrainLocalAnchor(step->floor,{float(step->floorPoint.x),float(step->floorPoint.z)});
+            if(!local)return false;
+            accepted.drive=D::NativeTraversalDrive{step->step.drive.command,step->floor,*local};
+        }
+        if(!D::validAcceptedTraversal(accepted,p1,f)||!ap->step(f,{D::Input{p1,0,0,false,accepted},D::Input{p2,0,0,false}}))return false;
+        const auto now=apPose();const auto nextView=view.field->nextSameLease(b,b,f);
+        if(!nextView||sweepCapsulePath(nextView->view(),cap,{{{prev.p.x,prev.p.z},0},{{now.p.x,now.p.z},0}},nextView->geometry(),1).evidence.status!=Availability::Valid||
+           std::hypot(double(now.v.x),double(now.v.z))>600.01)return false;
+        const auto& after=ap->receipt();
+        const auto own=std::find_if(after.members.begin(),after.members.end(),[&](const auto& x){return x.capsule==p1;});
+        if(own==after.members.end()||!own->action||!D::sameAction(*own->action,accepted.state))return false;
+        return true;
+    };
+    auto record=[&]()->std::optional<ApRecord>{
+        const auto& seed=ap->receipt();const auto m=std::find_if(seed.members.begin(),seed.members.end(),[&](const auto& x){return x.capsule==p1;});
+        if(m==seed.members.end()||!m->action)return {};
+        return ApRecord{ap->hash(),apPose(),*m->action};
+    };
+    uint64_t replayBase=start-1;double apLanding=999.,apTail=999.;
+    for(uint64_t f=start;apGood&&f<start+299;++f){
+        apGood=predict(f);
+        if(!apGood){AddInfo(FString::Printf(TEXT("VAULTRUN_AP_DENY type=%u speed=%.0f profile=%u side=%d tick=%llu"),unsigned(Type),Speed,unsigned(resolution),side,(unsigned long long)(f-start)));break;}
+        const auto row=record();if(!row){apGood=false;break;}
+        if(!records.empty()){
+            const auto& prev=records.back().action;
+            if(prev.clip.position<def.warp.length&&row->action.clip.position==prev.clip.position)++apHolds;
+            if(prev.clip.position<exact->grid.begin&&row->action.clip.position>=exact->grid.begin)
+                apLanding=std::hypot(row->pose.p.x-exact->anchors.geometry.landing.x,row->pose.p.z-exact->anchors.geometry.landing.z);
+            if(prev.clip.position<def.warp.length&&row->action.clip.position==def.warp.length)
+                apTail=std::abs(row->pose.p.x-exact->grid.endX);
+        }
+        records.push_back(*row);++apFrames;
+        if(!row->action.ticket.active)apEnd=f;
+        if(f-replayBase==40||apEnd){
+            apGood=ap->restore(replayBase);
+            for(uint64_t j=replayBase+1;apGood&&j<=f;++j){
+                apGood=predict(j);const auto actual=apGood?record():std::nullopt;
+                const auto& expected=records[size_t(j-start)];
+                apGood=actual&&actual->hash==expected.hash&&actual->pose.p.x==expected.pose.p.x&&actual->pose.p.z==expected.pose.p.z&&
+                    actual->pose.v.x==expected.pose.v.x&&actual->pose.v.z==expected.pose.v.z&&D::sameAction(actual->action,expected.action);
+                if(apGood)++apReplayed;
+            }
+            replayBase=f;
+        }
+        if(apEnd)break;
+    }
+    const auto apFinal=apPose();const double divergence=std::hypot(apFinal.p.x-end.p.x,apFinal.p.z-end.p.z);
+    apGood=apGood&&apEnd==world.tick()&&apFrames==apReplayed&&apHolds<=12&&apLanding<5.&&apTail<5.&&
+        divergence<5.&&ap->ground(p1).support==exact->anchors.floor&&std::abs(apFinal.v.x-exact->grid.exitV)<20.;
+    AddInfo(FString::Printf(TEXT("VAULTRUN_AP type=%u speed=%.0f profile=%u side=%d frames=%u replayed=%u holds=%u start=%.6f landing=%.6f tail=%.6f divergence=%.6f exit=%.6f pass=%d"),
+        unsigned(Type),Speed,unsigned(resolution),side,apFrames,apReplayed,apHolds,side*(apStart.p.x-frontX),apLanding,apTail,divergence,apFinal.v.x,int32(apGood)));
+    TestTrue(TEXT("independent cold predictor full native action and exact historical replay"),apGood);Passed+=unsigned(apGood);
     }
     }
 #undef RUN_OWNER_CHECK
