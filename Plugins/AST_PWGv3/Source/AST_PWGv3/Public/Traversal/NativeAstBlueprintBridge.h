@@ -27,6 +27,7 @@ struct FPWGv3AstVisual {
     UPROPERTY(BlueprintReadOnly) uint8 ClimbStyle=0;
     // Presentation token only; never a physical action or network receipt.
     uint64 ReachSequence=0;
+    int8 ReachDirection=0;
     double ReachDegree=0.;
 };
 
@@ -61,6 +62,8 @@ AST_PWGV3_API int32 InvokeOriginalAstDropCheck(APawn& Pawn);
 // Original parameterless Check Parkour, single bool output. Only invoked
 // on an actual local Space edge when the existing native hang owns it.
 AST_PWGV3_API int32 InvokeOriginalAstHangCheck(APawn& Pawn);
+// Read the actual Get Reach Ledge output (Reach Alpha), without modifying it.
+AST_PWGV3_API bool OriginalAstReachReady(APawn& Pawn);
 
 // Original rig consumes two WORLD-space ledge transforms plus its own curves.
 // Rotations and local offsets are supplied by the actual AST definition, not
