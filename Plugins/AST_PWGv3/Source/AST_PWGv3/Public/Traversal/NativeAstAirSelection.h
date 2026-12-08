@@ -43,6 +43,22 @@ struct FNativeAstGroundChooserInput {
 };
 AST_PWGV3_API EAstAirCapture ReadAstGroundCandidates(UAnimInstance*,UChooserTable*,UClass*,
     const FNativeAstGroundChooserInput&,TArray<FNativeAstAirCandidate>&);
+// Exact Find Hop Montage chooser input from original AST. The caller must
+// reconstruct both ledges from admitted geometry and use the accepted
+// previous climb frame, never a current mesh or legacy spline on replay.
+struct FNativeAstHopChooserInput {
+    double HopDegrees=0;
+    uint8 CurrentClimbStyle=0,NextClimbStyle=0;
+};
+// Original graph: relative target translation, Atan2Degrees(Y,Z).
+// Selection-only helper; no request, target admission or movement.
+AST_PWGV3_API bool NativeAstHopDegrees(const FTransform& LastClimbFrame,
+    const FVector& TargetLocation,double& Out);
+AST_PWGV3_API EAstAirCapture ReadAstHopCandidates(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstHopChooserInput&,TArray<FNativeAstAirCandidate>&);
+AST_PWGV3_API EAstAirCapture CaptureAstHopSelection(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstHopChooserInput&,const FVector& FrontLedgeLocation,
+    const FVector& FrontLedgeNormal,const FTransform& PreviousInteraction,FNativeAstAirSelection&);
 // Selection-only. Caller must bind to actual action definition, exact
 // geometry and all warp windows BEFORE admitting a physical command.
 AST_PWGV3_API EAstAirCapture CaptureAstGroundSelection(UAnimInstance*,UChooserTable*,UClass*,
