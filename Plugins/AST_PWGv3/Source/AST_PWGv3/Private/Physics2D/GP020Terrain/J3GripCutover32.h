@@ -130,7 +130,9 @@ public:
     void clear()noexcept{id_.reset();recipient_=0;bytes_.clear();}
 };
 struct IndexOwner {
-    std::shared_ptr<tw::Dependencies> current=std::make_shared<tw::Dependencies>();
+    std::shared_ptr<tw::Dependencies> current;
+    explicit IndexOwner(wire::TraversalReceipt mode=wire::TraversalReceipt::Version1):
+        current(std::make_shared<tw::Dependencies>(mode)){}
 };
 using ProfileLookup=std::function<std::optional<tr::LedgeProfile>(const TerrainActionDependency&,const Participant&)>;
 inline bool isEnvelope(std::span<const uint8_t> bytes){

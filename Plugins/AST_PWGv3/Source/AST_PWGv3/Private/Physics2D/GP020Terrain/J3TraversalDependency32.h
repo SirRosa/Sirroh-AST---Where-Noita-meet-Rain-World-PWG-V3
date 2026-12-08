@@ -5,6 +5,7 @@
 #pragma once
 #include "J3ClientDomain32.h"
 
+namespace pwg::field::traversal32 {struct FieldFrame;struct NativeMovingFrame;}
 namespace d32::terrain::j3::traversalwire {
 inline constexpr uint32_t Magic=0x31445450u; // PTD1
 inline constexpr uint8_t Version=1,VersionWithStart=2,VersionWithHop=3,VersionNativeFront=4;
@@ -265,7 +266,45 @@ struct Definition {
     tr::ActionDefinition action;
     std::array<uint8_t,tr::PhaseCount> required{},grips{};
 };
+// Single-front, fresh airborne Catch only. The plan is reconstructed from
+// the independently trusted catalogue and verified native binding, not
+// supplied by the packet. No new action type or successor is enabled.
+inline std::optional<wire::ActionDependency> bindNativeFront(const TerrainActionDependency& d,
+        const Definition& trusted,const GeometryClosure& closure){
+    constexpr auto front=tr::bit(tr::Role::Front);
+    const auto& a=trusted.action;
+    if(!d.nativeFront||!d.nativeFront->valid()||d.nativeFront->activation!=closure.bound()->id||
+       !encode(d,wire::TraversalReceipt::Version2Owners)||
+       (d.asset!=94&&d.asset!=95)||d.definition/2!=d.asset||!a.valid()||
+       d.definition!=a.id||d.definitionRevision!=a.revision||d.asset!=a.asset||
+       d.assetRevision!=a.assetRevision||d.profile!=a.profile||!d.initial||d.initial->position>=a.length||
+       d.expires-d.start>300||a.velocitySpace!=tr::RootVelocitySpace::World||
+       trusted.required!=std::array<uint8_t,tr::PhaseCount>{front,front,0,0}||
+       trusted.grips!=std::array<uint8_t,tr::PhaseCount>{0,front,0,0}||
+       a.modes!=std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}||
+       a.supportRoles[0]!=tr::Role::Front||a.supportRoles[1]!=tr::Role::Front)return {};
+    wire::ActionDependency out;out.definition=a;
+    auto& p=out.plan;p.scope=d.scope;p.sequence=d.sequence;p.startTick=d.start;p.expiresTick=d.expires;
+    p.profile=d.profile;p.required=trusted.required;p.grips=trusted.grips;p.targets[0]=d.nativeFront->ref;
+    return p.valid()?std::optional<wire::ActionDependency>(out):std::nullopt;
+}
+// Local, immutable witness. Creation is defined in NativeDependencyAdmission32.h
+// against the independently admitted historical frame and clearance. It is not
+// serialized and cannot be synthesized from a wire-only action.
+class NativeFrontWitness final {
+    wire::GeometryStamp geometry_;Key capsule_;uint64_t frame_;
+    wire::Bytes canonical_;wire::ActionDependency bound_;
+    NativeFrontWitness(wire::GeometryStamp geometry,Key capsule,uint64_t frame,
+                       wire::Bytes bytes,wire::ActionDependency bound):
+        geometry_(geometry),capsule_(capsule),frame_(frame),canonical_(std::move(bytes)),bound_(std::move(bound)){}
+    friend class Dependencies;
+public:
+    static std::optional<NativeFrontWitness> prove(const TerrainActionDependency&,const Definition&,
+        const GeometryClosure&,const ObjectAdmission&,const wire::Packet&,const Roster&,uint64_t,
+        const pwg::field::traversal32::FieldFrame&,const pwg::field::traversal32::NativeMovingFrame&);
+};
 class Dependencies final {
+    const wire::TraversalReceipt mode_;
     struct Entry {
         wire::GeometryStamp geometry;
         Key capsule;
@@ -282,6 +321,10 @@ class Dependencies final {
     std::array<Watermark,2> high_{};
     uint64_t floor_=0;
 public:
+    explicit Dependencies(wire::TraversalReceipt mode=wire::TraversalReceipt::Version1):mode_(mode){
+        if(!wire::validTraversalReceipt(mode))throw std::invalid_argument("traversal dependency mode");
+    }
+    wire::TraversalReceipt receiptMode()const noexcept{return mode_;}
     static constexpr size_t MaxEntries=64;
     size_t size()const noexcept{return entries_.size();}
     // Read-only validation against the exact admitted predecessor and
@@ -289,7 +332,7 @@ public:
     // changed. A subsequent action needs independent normal admission.
     bool validateReachPreview(const TerrainActionDependency& d,const Roster& roster,
                               const GeometryClosure& closure,const Definition& trusted)const{
-        if(!encodeReachPreview(d)||d.start<floor_)return false;
+        if(mode_!=wire::TraversalReceipt::Version1||!encodeReachPreview(d)||d.start<floor_)return false;
         const auto m=std::find_if(roster.begin(),roster.end(),[&](const auto& member){
             return member.player==d.scope.pawn&&member.generation==d.scope.pawnEpoch&&
                 member.capsule.epoch==d.scope.domainEpoch&&member.capsule.id;
@@ -308,14 +351,28 @@ public:
     // Called only by the authenticated server-RPC receiver, with the
     // actual roster, current installed closure and locally trusted catalogue.
     Admission admit(std::span<const uint8_t> bytes,const Roster& roster,
-                    const GeometryClosure& closure,const Definition& trusted){
-        auto d=decode(bytes);if(!d||d->start<floor_)return Admission::Rejected;
+                    const GeometryClosure& closure,const Definition& trusted,const NativeFrontWitness* native=nullptr){
+        auto d=decode(bytes,mode_);if(!d||d->start<floor_)return Admission::Rejected;
         const auto m=std::find_if(roster.begin(),roster.end(),[&](const auto& member){
             return member.player==d->scope.pawn&&member.generation==d->scope.pawnEpoch&&
                 member.capsule.epoch==d->scope.domainEpoch&&member.capsule.id;
         });
         if(m==roster.end()||m->player!=roster[size_t(m-roster.begin())].player)return Admission::Rejected;
-        auto bound=bindTerrainAction(*d,trusted.action,trusted.required,trusted.grips,closure);
+        std::optional<wire::ActionDependency> bound;
+        if(d->nativeFront){
+            if(mode_!=wire::TraversalReceipt::Version2Owners||!native||native->frame_<floor_||
+               native->geometry_!=closure.stamp()||native->capsule_!=m->capsule||
+               native->canonical_.size()!=bytes.size()||!std::equal(bytes.begin(),bytes.end(),native->canonical_.begin()))
+                return Admission::Rejected;
+            bound=bindNativeFront(*d,trusted,closure);
+            if(!bound)return Admission::Rejected;
+            tr::ActionState a,b;a.ticket.plan=bound->plan;b.ticket.plan=native->bound_.plan;
+            a.definition=bound->definition;b.definition=native->bound_.definition;
+            if(!sameAction(a,b))return Admission::Rejected;
+        }else{
+            if(native)return Admission::Rejected;
+            bound=bindTerrainAction(*d,trusted.action,trusted.required,trusted.grips,closure);
+        }
         if(!bound)return Admission::Rejected;
         for(const auto& e:entries_)if(e.bound.plan.scope==d->scope&&e.bound.plan.sequence==d->sequence){
             if(e.geometry!=closure.stamp()||e.capsule!=m->capsule||
@@ -384,7 +441,7 @@ public:
             if(found)return {};
             found=&e;
         }
-        return found?decode(found->canonical):std::nullopt;
+        return found?decode(found->canonical,mode_):std::nullopt;
     }
     // Unique authenticated successor of the currently held static ledge.
     // The existing active action dependency must still be present on this
@@ -402,7 +459,7 @@ public:
             if(found)return {};
             found=&e;
         }
-        return found?decode(found->canonical):std::nullopt;
+        return found?decode(found->canonical,mode_):std::nullopt;
     }
     // Separate Hop admission: no inactive start, no latest geometry, no
     // implicit predecessor and no ambiguous two offers for this tick.
@@ -420,7 +477,7 @@ public:
             if(found)return {};
             found=&e;
         }
-        return found?decode(found->canonical):std::nullopt;
+        return found?decode(found->canonical,mode_):std::nullopt;
     }
     std::optional<TerrainActionDependency> canonicalSuccessorStart(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick)const{
@@ -445,7 +502,7 @@ public:
             if(found)return {};
             found=&e;
         }
-        return found?decode(found->canonical):std::nullopt;
+        return found?decode(found->canonical,mode_):std::nullopt;
     }
     std::optional<wire::ActionDependency> resolve(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
@@ -455,7 +512,7 @@ public:
     std::optional<TerrainActionDependency> canonicalTerrain(const wire::GeometryStamp& g,
              const topology::Member& m,uint64_t tick,const wire::ActionStamp& a)const{
         const auto* e=matching(g,m,tick,a);
-        return e?(e->continuation?detail::decodeValue(e->canonical,true):decode(e->canonical)):std::nullopt;
+        return e?(e->continuation?detail::decodeValue(e->canonical,true):decode(e->canonical,mode_)):std::nullopt;
     }
     // Build an isolated dependency candidate, never mutate the active index.
     // Caller must supply the actual authenticated old completed-tick state
@@ -465,7 +522,7 @@ public:
              const tr::BoundFieldTraversal& oldField,const tr::BoundFieldTraversal& nextField,
              const topology::Member& m,const tr::ActionState& held,
              const tr::LedgeProfile& profile,tr::Vec2 center)const{
-        if(!transferSyntax(t)||oldField.lease()!=oldClosure.bound()||
+        if(mode_!=wire::TraversalReceipt::Version1||!transferSyntax(t)||oldField.lease()!=oldClosure.bound()||
            nextField.lease()!=nextClosure.bound()||
            t.previous.targets[0]->activation!=oldClosure.bound()->id||
            t.next.targets[0]->activation!=nextClosure.bound()->id)return {};
@@ -480,7 +537,7 @@ public:
         const auto* old=matching(oldClosure.stamp(),m,tick,wire::actionStamp(held));
         if(!old)return {};
         const auto previous=detail::encodeValue(t.previous,true);
-        const auto stored=old->continuation?detail::decodeValue(old->canonical,true):decode(old->canonical);
+        const auto stored=old->continuation?detail::decodeValue(old->canonical,true):decode(old->canonical,mode_);
         if(!previous||!stored||detail::encodeValue(*stored,true)!=previous)return {};
         auto expected=held;
         expected.ticket.plan=old->bound.plan;expected.definition=old->bound.definition;

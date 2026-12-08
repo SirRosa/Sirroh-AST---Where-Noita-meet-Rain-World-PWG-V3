@@ -6150,6 +6150,7 @@ struct FPWGv3J3Client {
             RecoveredPin=C::RecoveredInitialPin{Spec->first,Spec->budget,Spec->head.root};
         }
         const auto ReceiptMode=d32::terrain::j3::npTraversal(TraversalProtocol);
+        TraversalDependencies=std::make_shared<C::gripcutover::IndexOwner>(ReceiptMode);
         std::shared_ptr<const C::ObjectAdmission> ObjectContract;
         if(ReceiptMode==d32::wire::TraversalReceipt::Version2Owners){
             if(RecoveredPin||PreparedContract||Offer||Attached||!*Side||!PWGv3Visual::ShowcaseScope()||
