@@ -1177,6 +1177,69 @@ bool FGP040LowerDropRootTest::RunTest(const FString&){
     TestEqual(TEXT("all sampled original drop profiles clear"),Passed,8);
     return true;
 }
+// CP98 diagnostic: recover the authored root transform at clip start
+// from the actual warp endpoint, including rotation. No synthetic gameplay
+// source or relaxation of the planar contract.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropProfileTest,"PWGv3.GP040.LowerDropProfile",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropProfileTest::RunTest(const FString&){
+    for(const TCHAR* Path:{
+        TEXT("/AST_StateManager/Blueprints/Enums/E_ParkourState.E_ParkourState"),
+        TEXT("/Game/Blueprints/Data/E_MovementMode.E_MovementMode"),
+        TEXT("/AST_ParkourSystem/Blueprints/E_LedgeType.E_LedgeType")}){
+        auto* E=LoadObject<UEnum>(nullptr,Path);
+        if(!TestNotNull(TEXT("original enum"),E))continue;
+        for(int32 I=0;I<E->NumEnums();++I)
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_ENUM path=%s ordinal=%d value=%lld name=%s display=%s"),
+                Path,I,(long long)E->GetValueByIndex(I),*E->GetNameStringByIndex(I),*E->GetDisplayNameTextByIndex(I).ToString()));
+    }
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass){AddError(TEXT("original lower-drop dependencies missing"));return false;}
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);
+    if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    int32 Count=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Targets;
+        if(!TestTrue(TEXT("actual row"),ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();
+        if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();
+        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();
+        if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile P;
+        if(!TestTrue(TEXT("actual warp profile"),CaptureWarpProfile(Asset,Mesh,nullptr,P)))return false;
+        for(int Side:{-1,1}){
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            const FTransform Feet=P.RootRelativeToAttach*FTransform(Facing,P.FrontWarpOffset);
+            const FQuat ActorRot=P.AdditionalRotation*Feet.GetRotation();
+            const FTransform Window(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(P.VisualRelative.GetLocation()));
+            const FTransform WindowMesh=P.VisualRelative*Window;
+            const auto Prefix=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,0.f,float(P.WindowEnd));
+            const FTransform StartMesh=Prefix.Inverse()*WindowMesh;
+            const FTransform Start=P.VisualRelative.Inverse()*StartMesh;
+            const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,float(P.WindowEnd),float(P.Length));
+            const FTransform End=Window.GetRelativeTransform(WindowMesh)*(Tail*WindowMesh);
+            FNativeAstCatchDefinition Def;
+            const bool Accepted=BuildNativeAstCatchDefinitionImpl(C,P,Side,30,86,80,false,Def,false,false,true);
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_PROFILE type=%u side=%d start=%s window=%s end=%s up=%s prefix=%s tail=%s strict_definition=%d"),
+                unsigned(C.ParkourType),Side,*Start.ToString(),*Window.ToString(),*End.ToString(),
+                *End.GetRotation().GetUpVector().ToString(),*Prefix.ToString(),*Tail.ToString(),int32(Accepted)));
+            TestTrue(TEXT("finite authored transforms"),TransformValid(Start)&&TransformValid(Window)&&TransformValid(End));
+            ++Count;
+        }
+        Pawn->Destroy();
+    }
+    TestEqual(TEXT("both profiles and sides measured"),Count,4);
+    return true;
+}
 // Scoped vertical braced -> braced original Hop root audit. Test vectors
 // use the authored 90 cm reach input, not a fabricated accepted target.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopRootTest,"PWGv3.GP040.HopRoot",
