@@ -79,6 +79,8 @@ struct FNativeAstAirWarpProfile {
     // Only the two actual validated climb-up assets use planar projection.
     // The existing Catch profile and strict .5 cm policy stay unchanged.
     bool bPlanarHangUp=false;
+    // Exact 78/79 diagnostic only; not enabled by the production catalogue.
+    bool bPlanarLowerDrop=false;
 };
 AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
 

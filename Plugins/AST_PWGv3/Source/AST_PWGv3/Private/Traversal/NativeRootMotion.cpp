@@ -104,6 +104,15 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
        !Profile.FrontWarpOffset.Equals(FVector(0,0,.5),1.e-5)||
        !FMath::IsFinite(Clock.DomainStepSeconds)||Clock.DomainStepSeconds<=0||
        !FMath::IsFinite(double(Time.StepMs))||Time.StepMs<=0)return R;
+    // Only the two original Lower Drop assets may use this separate
+    // diagnostic projection. Existing Catch/Hop/HangUp paths are unchanged.
+    if(Profile.bPlanarLowerDrop){
+        const FString Path=Montage->GetPathName();
+        if(Profile.bPlanarHangUp||
+           (Path!=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/BracedDropDownToIdle_Montage.BracedDropDownToIdle_Montage")&&
+            Path!=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/FreehangDropDownToIdle_Montage.FreehangDropDownToIdle_Montage")))return R;
+    }
+    const bool ProjectPlanar=Profile.bPlanarHangUp||Profile.bPlanarLowerDrop;
     const auto* Sync=Start.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
     if(!Sync)return R;
     const FTransform Actor(Sync->GetOrientation_WorldSpace().Quaternion(),Sync->GetLocation_WorldSpace());
@@ -140,9 +149,9 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             // Do the projection before skew, not by accumulating an
             // impossible lateral target every fixed tick. Only the trusted
             // 25/26 catalogue sets this explicit profile bit.
-            if(Profile.bPlanarHangUp){
+            if(ProjectPlanar){
                 const auto P=Target.GetLocation();
-                if(FMath::Abs(P.Y-Origin.Y)>15.)return false;
+                if(FMath::Abs(P.Y-Origin.Y)>(Profile.bPlanarLowerDrop?1.:15.))return false;
                 Target.SetLocation(FVector(P.X,Origin.Y,P.Z));
             }
             FTransform Current=Actor;
@@ -156,12 +165,12 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                 FTransform Delta=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,T);
                 if(!Valid(Delta))return false;
                 auto Project=[&](FTransform& Motion){
-                    if(!Profile.bPlanarHangUp)return;
+                    if(!ProjectPlanar)return;
                     auto World=Mesh.TransformVectorNoScale(Motion.GetTranslation());
                     World.Y=0.;
                     Motion.SetTranslation(Mesh.InverseTransformVectorNoScale(World));
                 };
-                if(Profile.bPlanarHangUp)Discarded+=Mesh.TransformVectorNoScale(Delta.GetTranslation()).Y;
+                if(ProjectPlanar)Discarded+=Mesh.TransformVectorNoScale(Delta.GetTranslation()).Y;
                 Project(Delta);
                 if(Warp){
                     auto Total=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Montage,F,W.EndTime);
@@ -188,7 +197,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
                 if(!Valid(Delta))return false;
                 const auto ActorToMesh=Current.GetRelativeTransform(Mesh);
                 Current=ActorToMesh*(Delta*Mesh);
-                if(Profile.bPlanarHangUp){
+                if(ProjectPlanar){
                     const auto P=Current.GetLocation();Discarded+=P.Y-Origin.Y;
                     Current.SetLocation(FVector(P.X,Origin.Y,P.Z));
                 }
@@ -207,7 +216,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             const double LateralBudget=FMath::Min(.5,FMath::Max(.1,FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)+.05));
             if(FMath::Abs(Delta.Y)>LateralBudget||
                !Current.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4))return false;
-            R.DiscardedLateralCm=Profile.bPlanarHangUp?Discarded:Delta.Y;
+            R.DiscardedLateralCm=ProjectPlanar?Discarded:Delta.Y;
             R.Velocity={Delta.X/Clock.DomainStepSeconds,Delta.Z/Clock.DomainStepSeconds};
             R.ActorRotation=Current.GetRotation();R.HasActorRotation=true;
             return R.Velocity.finite();

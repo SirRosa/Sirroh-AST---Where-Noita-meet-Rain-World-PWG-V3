@@ -1240,6 +1240,117 @@ bool FGP040LowerDropProfileTest::RunTest(const FString&){
     TestEqual(TEXT("both profiles and sides measured"),Count,4);
     return true;
 }
+// CP99: Ground -> Lower Drop, as proven by CP98 enum/asset evidence.
+// Start on the authored top surface facing outward, turn to hang on that
+// same ledge. No previously held grip, no new input or NP admission.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropGroundRootTest,"PWGv3.GP040.LowerDropGroundRoot",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040LowerDropGroundRootTest::RunTest(const FString&){
+    struct FGroundFixture final:ClearanceGeometry {
+        Bounds2 Box;std::vector<CollisionEdge> Edges;
+        explicit FGroundFixture(Bounds2 B):Box(B){
+            const Vec2 A=B.min,C=B.max,D{A.x,C.z},E{C.x,A.z};
+            Edges={{A,E},{E,C},{C,D},{D,A}};
+        }
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-500&&B.max.x<=500&&B.min.z>=-500&&B.max.z<=500?
+                Availability::Valid:Availability::Unavailable;
+        }
+        Interior interior(Vec2 P,const View&)const override{
+            return P.x>Box.min.x&&P.x<Box.max.x&&P.z>Box.min.z&&P.z<Box.max.z?Interior::Solid:Interior::Air;
+        }
+        const std::vector<CollisionEdge>& edges()const override{return Edges;}
+    };
+    auto* Table=LoadObject<UChooserTable>(nullptr,LowerDropChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    int32 Cases=0,RootPassed=0,ClearPassed=0;
+    for(uint8 Style:{uint8(0),uint8(1)}){
+        TArray<FNativeAstAirCandidate> Targets;
+        if(!TestTrue(TEXT("actual row"),ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,Targets,nullptr,true)==EAstAirCapture::Captured&&Targets.Num()==1))return false;
+        const auto& C=Targets[0];auto* Asset=C.Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();
+        if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile P;
+        if(!CaptureWarpProfile(Asset,Mesh,nullptr,P))return false;
+        P.bPlanarLowerDrop=true;
+        for(int Side:{-1,1}){
+            ++Cases;
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            const FTransform Feet=P.RootRelativeToAttach*FTransform(Facing,P.FrontWarpOffset);
+            const FQuat ActorRot=P.AdditionalRotation*Feet.GetRotation();
+            const FTransform Window(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(P.VisualRelative.GetLocation()));
+            const FTransform WindowMesh=P.VisualRelative*Window;
+            const auto Prefix=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,0.f,float(P.WindowEnd));
+            const FTransform Start=P.VisualRelative.Inverse()*(Prefix.Inverse()*WindowMesh);
+            const auto Tail=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,float(P.WindowEnd),float(P.Length));
+            const FTransform Terminal=Window.GetRelativeTransform(WindowMesh)*(Tail*WindowMesh);
+            FVector Pos=Start.GetLocation();Pos.Y=0.;
+            const FVector Initial=Pos;FQuat Rot=Start.GetRotation();
+            const double Left=Side>0?-200.:0.,Right=Side>0?0.:200.;
+            FGroundFixture Geometry({{Left,Style==0?-160.:-20.},{Right,0.}});
+            const Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.startTick=100;Plan.expiresTick=400;Plan.profile=1;
+            Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required[0]=bit(Role::Front);
+            const CapsuleProfile Capsule{Plan.profile,30,86,.01};
+            auto* BB=NewObject<UMoverBlackboard>();
+            int32 Evaluated=0;bool AllClear=true;double MaxLateral=0,SumLateral=0,MaxSpeed=0;
+            for(float F=0;F<P.Length;){
+                const float To=FMath::Min(float(P.Length),F+1.f/60.f);if(To<=F)break;
+                const uint64 Tick=100+uint64(Evaluated);
+                const View V{S,Tick,Plan.profile,77,true};
+                Decision D;D.next={Plan,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;D.resolved=bit(Role::Front);
+                D.anchors[0]={0,0,0,1,0,0};
+                FMoverTickStartData Input;auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+                Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+                FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
+                const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
+                TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,P.FrontWarpOffset}};
+                const auto Step=EvaluateNativeAstAirRootStep(Asset,F,To,D,V,Clock,Input,Time,FVector::ZeroVector,P,Bindings,*BB);
+                if(Step.Status!=ERootStep::Evaluated||!Step.HasActorRotation||!Step.Velocity.finite()){
+                    AddError(FString::Printf(TEXT("LOWER_DROP_GROUND_ROOT_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),
+                        unsigned(C.ParkourType),Side,F,To,int32(Step.Status),*Pos.ToString()));break;
+                }
+                Time.bIsResimulating=true;
+                const auto Replay=EvaluateNativeAstAirRootStep(Asset,F,To,D,V,Clock,Input,Time,FVector::ZeroVector,P,Bindings,*BB);
+                TestTrue(TEXT("exact isolated root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
+                    Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation);
+                const FVector Next=Pos+FVector(Step.Velocity.x/60.,0,Step.Velocity.z/60.);
+                const auto Clear=sweepCapsulePath(V,Capsule,{{{Pos.X,Pos.Z},0},{{Next.X,Next.Z},0}},Geometry,1);
+                if(Clear.evidence.status!=Availability::Valid&&AllClear){
+                    AllClear=false;
+                    AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUND_CLEARANCE_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s next=%s"),
+                        unsigned(C.ParkourType),Side,F,To,int32(Clear.evidence.status),*Pos.ToString(),*Next.ToString()));
+                }
+                // Root-only measurements continue after denial; never
+                // submit these points as accepted physical commands.
+                Pos=Next;Rot=Step.ActorRotation;F=To;++Evaluated;
+                const double L=FMath::Abs(Step.DiscardedLateralCm);
+                MaxLateral=FMath::Max(MaxLateral,L);SumLateral+=L;
+                MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+            }
+            const double Error=std::hypot(Pos.X-Terminal.GetLocation().X,Pos.Z-Terminal.GetLocation().Z);
+            const bool Good=Evaluated>=int32(P.Length*60)-1&&Error<5.&&Pos.Y==0;
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUND_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f sum_lateral=%.6f max_speed=%.3f root=%d clear=%d"),
+                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,SumLateral,MaxSpeed,int32(Good),int32(AllClear&&Good)));
+            TestTrue(TEXT("full projected root diagnostic"),Good);
+            RootPassed+=int32(Good);ClearPassed+=int32(Good&&AllClear);
+        }
+        Pawn->Destroy();
+    }
+    AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUND_ROOT summary cases=%d root=%d clear=%d"),Cases,RootPassed,ClearPassed));
+    TestEqual(TEXT("both original styles and sides"),Cases,4);
+    TestEqual(TEXT("full root profiles"),RootPassed,4);
+    TestEqual(TEXT("capsule clearance in grounded fixture"),ClearPassed,4);
+    return true;
+}
 // Scoped vertical braced -> braced original Hop root audit. Test vectors
 // use the authored 90 cm reach input, not a fabricated accepted target.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopRootTest,"PWGv3.GP040.HopRoot",
