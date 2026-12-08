@@ -200,6 +200,54 @@ inline GroundApproachStep constrainGroundApproach(const View& view,const Capsule
     if(out.status==Availability::Valid)out.delta=projected;
     return out;
 }
+// Lower Drop: project only against the verified top/convex corner.
+// Every submitted interval retains the full capsule and exact clearance.
+inline GroundApproachStep constrainLowerDrop(const View& v,const CapsuleProfile& capsule,
+    const ClearanceGeometry& g,Vec2 center,Vec2 delta,Vec2 front,int side){
+    GroundApproachStep out;
+    if(!capsule.valid()||!center.finite()||!delta.finite()||!front.finite()||
+       (side!=-1&&side!=1)||std::hypot(delta.x,delta.z)>10.001)return out;
+    auto clear=[&](Vec2 step){return sweepCapsulePath(v,capsule,{{center,0},{center+step,0}},g,1).evidence.status;};
+    out.status=clear(delta);
+    if(out.status==Availability::Valid){out.delta=delta;return out;}
+    if(out.status!=Availability::Removed||delta.z>=0||side*delta.x<0)return out;
+    const auto start=clear({});
+    if(start!=Availability::Valid){out.status=start;return out;}
+    if(g.edges().size()>512){out.status=Availability::Unavailable;return out;}
+    bool top=false,wall=false;
+    for(const auto& e:g.edges()){
+        if(e.a.z==front.z&&e.b.z==front.z&&e.a.x>e.b.x&&
+            (side>0?e.a.x==front.x:e.b.x==front.x))top=true;
+        if(e.a.x==front.x&&e.b.x==front.x&&std::max(e.a.z,e.b.z)==front.z&&
+            std::min(e.a.z,e.b.z)<front.z)wall=true;
+    }
+    if(!top||!wall)return out;
+    const auto inner=g.interior({front.x-side*.1,front.z-.1},v);
+    const auto outer=g.interior({front.x+side*.1,front.z-.1},v);
+    const auto ai=g.interior({front.x-side*.1,front.z+.1},v);
+    const auto ao=g.interior({front.x+side*.1,front.z+.1},v);
+    if(inner==Interior::Unknown||outer==Interior::Unknown||ai==Interior::Unknown||ao==Interior::Unknown){
+        out.status=Availability::Unavailable;return out;
+    }
+    if(inner!=Interior::Solid||outer!=Interior::Air||ai!=Interior::Air||ao!=Interior::Air)return out;
+    const double r=capsule.radiusCm,stem=capsule.halfHeightCm-r,eps=capsule.contactToleranceCm;
+    const Vec2 offset{center.x-front.x,center.z-stem-front.z};
+    const double x=side*offset.x;
+    Vec2 normal;
+    if(x<=0.&&offset.z>=r-eps&&offset.z<=r+std::hypot(delta.x,delta.z)+eps)normal={0,1};
+    else if(x>0.&&offset.z>=0.){
+        const double len=std::hypot(offset.x,offset.z);
+        if(len<r-eps||len>r+std::hypot(delta.x,delta.z)+eps)return out;
+        normal=offset*(1./len);
+    }else return out;
+    const double into=dot(delta,normal);
+    if(into>=0)return out;
+    const Vec2 slide=delta-normal*into;
+    if(std::hypot(slide.x,slide.z)>std::hypot(delta.x,delta.z)+1.e-6)return out;
+    out.status=clear(slide);
+    if(out.status==Availability::Valid){out.delta=slide;out.blocked=2;}
+    return out;
+}
 struct GroundObstacleMeasure {
     Availability status=Availability::Invalid;
     double heightCm=0,depthCm=0;

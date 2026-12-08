@@ -14,6 +14,7 @@
 #include "UObject/Package.h"
 #include "IO/IoHash.h"
 #include "Traversal/BoundFieldTraversal.h"
+#include "Traversal/GroundObstacleMeasure.h"
 #include "MotionWarpingComponent.h"
 #include "MotionWarpingAdapter.h"
 #include "AnimNotifyState_MotionWarping.h"
@@ -1240,10 +1241,10 @@ bool FGP040LowerDropProfileTest::RunTest(const FString&){
     TestEqual(TEXT("both profiles and sides measured"),Count,4);
     return true;
 }
-// CP99: Ground -> Lower Drop, as proven by CP98 enum/asset evidence.
+// CP101: Ground -> Lower Drop, as proven by CP98 enum/asset evidence.
 // Start on the authored top surface facing outward, turn to hang on that
 // same ledge. No previously held grip, no new input or NP admission.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropGroundRootTest,"PWGv3.GP040.LowerDropGroundRoot",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropGroundRootTest,"PWGv3.GP040.LowerDropGroundMotor",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040LowerDropGroundRootTest::RunTest(const FString&){
     struct FGroundFixture final:ClearanceGeometry {
@@ -1301,7 +1302,7 @@ bool FGP040LowerDropGroundRootTest::RunTest(const FString&){
             Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required[0]=bit(Role::Front);
             const CapsuleProfile Capsule{Plan.profile,30,86,.01};
             auto* BB=NewObject<UMoverBlackboard>();
-            int32 Evaluated=0;bool AllClear=true;double MaxLateral=0,SumLateral=0,MaxSpeed=0;
+            int32 Evaluated=0,Projected=0,Capped=0;bool AllClear=true;double MaxLateral=0,SumLateral=0,MaxSpeed=0;
             for(float F=0;F<P.Length;){
                 const float To=FMath::Min(float(P.Length),F+1.f/60.f);if(To<=F)break;
                 const uint64 Tick=100+uint64(Evaluated);
@@ -1322,24 +1323,32 @@ bool FGP040LowerDropGroundRootTest::RunTest(const FString&){
                 const auto Replay=EvaluateNativeAstAirRootStep(Asset,F,To,D,V,Clock,Input,Time,FVector::ZeroVector,P,Bindings,*BB);
                 TestTrue(TEXT("exact isolated root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
                     Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation);
-                const FVector Next=Pos+FVector(Step.Velocity.x/60.,0,Step.Velocity.z/60.);
-                const auto Clear=sweepCapsulePath(V,Capsule,{{{Pos.X,Pos.Z},0},{{Next.X,Next.Z},0}},Geometry,1);
-                if(Clear.evidence.status!=Availability::Valid&&AllClear){
+                Vec2 Wanted{Step.Velocity.x/60.,Step.Velocity.z/60.};
+                const double Speed=std::hypot(Wanted.x,Wanted.z);
+                if(Speed>10.){Wanted=Wanted*(10./Speed);++Capped;}
+                const Vec2 Center{Pos.X,Pos.Z};
+                const auto Clear=constrainLowerDrop(V,Capsule,Geometry,Center,Wanted,{0,0},Side);
+                if(Clear.status!=Availability::Valid){
                     AllClear=false;
-                    AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUND_CLEARANCE_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s next=%s"),
-                        unsigned(C.ParkourType),Side,F,To,int32(Clear.evidence.status),*Pos.ToString(),*Next.ToString()));
+                    AddInfo(FString::Printf(TEXT("LOWER_DROP_MOTOR_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s wanted=(%.6f,%.6f)"),
+                        unsigned(C.ParkourType),Side,F,To,int32(Clear.status),*Pos.ToString(),Wanted.x,Wanted.z));
+                    break;
                 }
-                // Root-only measurements continue after denial; never
-                // submit these points as accepted physical commands.
-                Pos=Next;Rot=Step.ActorRotation;F=To;++Evaluated;
+                if(Clear.blocked)++Projected;
+                const auto Again=constrainLowerDrop(V,Capsule,Geometry,Center,Wanted,{0,0},Side);
+                TestTrue(TEXT("exact motor projection replay"),Again.status==Clear.status&&Again.blocked==Clear.blocked&&
+                    Again.delta.x==Clear.delta.x&&Again.delta.z==Clear.delta.z);
+                TestTrue(TEXT("bounded full capsule motor step"),std::hypot(Clear.delta.x,Clear.delta.z)<=10.001&&
+                    sweepCapsulePath(V,Capsule,{{Center,0},{Center+Clear.delta,0}},Geometry,1).evidence.status==Availability::Valid);
+                Pos+=FVector(Clear.delta.x,0,Clear.delta.z);Rot=Step.ActorRotation;F=To;++Evaluated;
                 const double L=FMath::Abs(Step.DiscardedLateralCm);
                 MaxLateral=FMath::Max(MaxLateral,L);SumLateral+=L;
-                MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+                MaxSpeed=FMath::Max(MaxSpeed,60.*std::hypot(Clear.delta.x,Clear.delta.z));
             }
             const double Error=std::hypot(Pos.X-Terminal.GetLocation().X,Pos.Z-Terminal.GetLocation().Z);
             const bool Good=Evaluated>=int32(P.Length*60)-1&&Error<5.&&Pos.Y==0;
-            AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUND_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f sum_lateral=%.6f max_speed=%.3f root=%d clear=%d"),
-                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,SumLateral,MaxSpeed,int32(Good),int32(AllClear&&Good)));
+            AddInfo(FString::Printf(TEXT("LOWER_DROP_GROUND_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f sum_lateral=%.6f max_speed=%.3f root=%d clear=%d projected=%d capped=%d"),
+                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,SumLateral,MaxSpeed,int32(Good),int32(AllClear&&Good),Projected,Capped));
             TestTrue(TEXT("full projected root diagnostic"),Good);
             RootPassed+=int32(Good);ClearPassed+=int32(Good&&AllClear);
         }
