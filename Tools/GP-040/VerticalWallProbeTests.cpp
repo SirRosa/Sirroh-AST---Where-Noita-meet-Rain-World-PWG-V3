@@ -18,7 +18,7 @@ struct Backend:A::J1RenderOwner::Backend {
  R::Build buildHidden(const J::ContentLease&)override{return {J::Code::Ok,std::make_unique<::Batch>()};}
  J::Code pollUpload(R::Batch&)override{return J::Code::Ok;}
  J::Code submitVisibility(R::Batch&,R::Batch*,uint64_t& f)override{f=++count;return J::Code::Ok;}
- J::Code pollVisibility(R::Batch&,uint64_t)override{return J::Code::Ok;}
+ J::Code pollVisibility(R::Batch&)override{return J::Code::Ok;}
  J::Code beginRetire(R::Batch&)override{return J::Code::Ok;}
  J::Code pollRetired(R::Batch&)override{return J::Code::Ok;}
 };
