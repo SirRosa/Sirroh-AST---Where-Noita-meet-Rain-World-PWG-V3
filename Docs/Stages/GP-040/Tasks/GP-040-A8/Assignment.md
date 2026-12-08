@@ -1,0 +1,19 @@
+# GP-040-A8 — DEC-040-011
+
+```text
+Natychmiast rozpocznij operacje narzędziowe w tej samej turze. Pobierz aktualny AGENTS.md z main i właściwy przydział; przy wznowieniu sprawdź aktualne zasady i ostatni checkpoint. Nie kończ na potwierdzeniu, planie ani przeczytaniu dokumentacji. Pracuj autonomicznie przez pełny dostępny budżet do 15 minut. Zakończ wcześniej tylko po całkowitym wykonaniu zadania albo przy prawdziwym, udokumentowanym blockerze uniemożliwiającym dalszy postęp. Checkpoint, commit, uruchomienie procesu, zwykły błąd lub oczekiwanie na slot przy dostępnej pracy niezależnej nie kończą tury. Kontynuuj kolejne bezpieczne działania. Ostatnie 2–3 minuty przeznacz na utrwalenie stanu; kończąc, podaj FINAL/BLOCKER/TIME, wynik, dowód, następny krok i stan slotu. Rzeczywiste ograniczenie platformy opisz uczciwie; nie wymyślaj blokera ani czasu. Nie czekaj sztucznie po wykonaniu zadania.
+
+Nazwij chat GP-040-A8. Przejmujesz całość obowiązków A7 po twardym limicie konwersacji.
+Repo: SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3
+Gałąź: work/gp-040-a (kontynuuj istniejącą).
+Projekt: D:/PWG
+Raporty: D:/0 Sirro/Reports/GP-040-A/
+Head: a64794cd236ea9fafcca88d73ede5086905ff1db
+Przeczytaj DEC-040-011 w GP-040-Progress.md oraz Docs/Stages/GP-040/Evidence/A/CP71/CP71-HANDOFF.md i CP69B/CP69B-HANDOFF.md na gałęzi roboczej. CP69A/B i CP66/68: rzeczywisty ground/air Catch, Braced/Free, climb-up, AP prediction i odmowa ACK PASS_SCOPED. CP70 182/182 + CP71 228/228 offline oba profile, build PASS; trzy kluczowe pliki i DLL zgodne lokalnie z manifestem. CP71 geometry proof jeszcze NIE jest podłączony do live historii/NP. Nie powtarzaj zakończonych audytów/testów.
+
+PIERWSZE ZADANIE: domknij K40-C/W40-5 na istniejącej ścieżce cutover. Podczas PREPARE utrzymuj tylko dotychczasowy zweryfikowany statyczny chwyt i prezentację na starej lease, nie pending successor. Przy CAS użyj istniejącego proveStaticGrip; zweryfikuj dokładny stary/nowy target, support, actual pose/capsule i pozostałe przeszkody. Zachowaj sequence/start/clip, atomowo zastąp target i napęd nowym supportem. Brak dowodu = zachowaj CP70 bezpieczne puszczenie. Użyj wersjonowanego uwierzytelnionego payloadu continuation w istniejącym cutover, staging zależności przed hydration, publikacja tylko po commit, zgodna historia starej/nowej geometrii. Szczegóły konkretnych callsite w CP71-HANDOFF.md. Nie używaj zwykłego nowego startu ani oddzielnego RPC. Potwierdź actual MP: usunięcie pod dłonią, daleka zmiana tego samego run, korekta/replay, brak/odmowa proof; oba profile. Rozszerz pozostałe wymagane scenariusze W40-5.
+
+Następnie pełne W40-4/6, rzeczywiste dynamiczne podpory i POI, pozostałe akcje AST (vault/mantle, shimmy/corner, hop/backhop, vertical run, narrow/beam jeśli dostępne), graf zdolności, prezentacja, IK, NP131/stress i wydajność, Acceptance V40-1…9. Nie obchodź odmowy NeoStack, nie ingeruj w jego naprawę; wykorzystaj autoryzowany dostęp po wdrożeniu naprawy. Nie zatrzymuj dostępnej niezależnej pracy z powodu IK. CP57-DYRYGENT-PROPOSAL.md w Evidence/A/CP58 opisuje niezależny zakres B dla selektorów Hop/Corner; zgłoś aktualny kontrakt Dyrygentowi, B/C nie uruchamiaj sam. C nie ma powtarzać istniejącego CP71 proof; produkcyjny POI wymaga rzeczywistej tożsamości ownera.
+
+Po przekazaniu przez pilotaż jedyny właściciel UE/BUILD/D:/PWG i wspólnego kodu; census w chwili weryfikacji wolny, sprawdź ponownie, respektuj K8C i nie przerywaj cudzych testów. Autonomiczna kompilacja/testy, zgodnie z AGENTS.md (ręczny input użytkownika, dozwolone native harness/commandlet). GitHub/ReMCP, wyłącznie D:, bez Astry, Work i Codex, bez pełnych kopii i backupów PDB, bez zmian bazowego Mover/GASP/native collision, bez otwierania 020/030/050. Zachowaj 128/10 i 256/5. Kontynuuj NeoStack_Raport.md podczas pracy. Po dwóch porażkach zmień podejście. Utrwalaj rzeczywiste commity i dowody na work/gp-040-a, main dopiero po odbiorze.
+```
