@@ -1,0 +1,20 @@
+# GP-040-A11 — DEC-040-014
+
+```text
+Natychmiast rozpocznij operacje narzędziowe w tej samej turze. Pobierz aktualny AGENTS.md z main i właściwy przydział; przy wznowieniu sprawdź aktualne zasady i ostatni checkpoint. Nie kończ na potwierdzeniu, planie ani przeczytaniu dokumentacji. Pracuj autonomicznie przez pełny dostępny budżet do 15 minut. Zakończ wcześniej tylko po całkowitym wykonaniu zadania albo przy prawdziwym, udokumentowanym blockerze uniemożliwiającym dalszy postęp. Checkpoint, commit, uruchomienie procesu, zwykły błąd lub oczekiwanie na slot przy dostępnej pracy niezależnej nie kończą tury. Kontynuuj kolejne bezpieczne działania. Ostatnie 2–3 minuty przeznacz na utrwalenie stanu; kończąc, podaj FINAL/BLOCKER/TIME, wynik, dowód, następny krok i stan slotu. Rzeczywiste ograniczenie platformy opisz uczciwie; nie wymyślaj blokera ani czasu. Nie czekaj sztucznie po wykonaniu zadania.
+
+Nazwij chat GP-040-A11. Przejmujesz całość obowiązków A10.
+Repo: SirRosa/Sirroh-AST---Where-Noita-meet-Rain-World-PWG-V3
+Gałąź: work/gp-040-a (kontynuuj istniejącą).
+Projekt: D:/PWG
+Raporty: D:/0 Sirro/Reports/GP-040-A/
+HEAD: 4908142dba200effa13de6496ddb832315765e7f
+
+Przeczytaj DEC-040-014 w GP-040-Progress.md, aktualny przydział, Docs/Stages/GP-040/Evidence/A/CP96/CP96-VERIFIED.md oraz CP93/CP93-VERIFIED.md, CP94/CP94-VERIFIED.md, CP95/CP95-VERIFIED.md z gałęzi roboczej. D:/PWG CP96 DLL i 12 plików manifestu zgodne. CP93 24 sekwencje rzeczywistego motoru, 4 odmowy, CP94 3218 asercji w izolowanym ClientDomain, CP95 2986 asercji i 32 kontrole granic assetu, CP96 Lower Drop katalog PASS. Nie są to testy gameplay MP. Hop BPC niepodłączony, NeoStack CP88 odmowa invalid owner/workspace, nie ponawiać ani nie obchodzić. CP97 nie ma nowego commita ani znalezionego pakietu staged.
+
+PRIORYTET CP97: kontynuuj niezależną adaptację Lower Drop, oryginalne type78 Braced i79 Free (nie zwykłe puszczenie X). Ustal dokładne źródło i cel z oryginalnego Find Parkour Drop Location, rzeczywistą geometrię, styl i pełne okno warpu. Zweryfikuj trajektorię, clearance i bezpieczny successor w tym samym motorze/NP, z zachowaniem starego grip do zaakceptowanego przejścia i odmową ACK. Użyj istniejącego kodu i testów Hop, nie duplikuj ownera. Nie wymuszaj wyboru montażu w gameplay ani nie twórz zastępczej ścieżki inputu. Zrealizuj dozwoloną integrację C++ i testy; gdy oryginalna ścieżka BPC będzie legalnie dostępna po rozwiązaniu blokady przez właściwego właściciela, potrzebny rzeczywisty input oraz host/client MP Hop i Lower Drop. Nie ponawiaj odmówionej operacji w celu sprawdzenia dostępu.
+
+Dalej: CP82-W40-6-migration.md (Evidence/A/CP82), vault, corner/shimmy, backhop, vertical run, narrow/beam w zakresie faktycznie dostępnym w 2D; W40-4 rzeczywiste POI/moving supports, pełny graf, prezentacja/IK, NP stress i wydajność. Nie uznawaj testów izolowanych za odbiór. Acceptance V40-1…9 (main: Docs/Stages/GP-040/Astra-Reports/2026-12-07/Acceptance.md). W40-5 nadal nieodebrane: zakaz ponowienia/odtworzenia odmówionego zapisu CP78 test-r02.py i obchodzenia odmowy narzędziem, ścieżką lub wykonawcą; nie wykonuj zależnych od niego kroków. NeoStack odmowa również pozostaje wiążąca; osobna naprawa należy do właściwego wykonawcy. Kontynuuj niezależną pracę.
+
+Po przekazaniu przez pilotaż jedyny właściciel UE/BUILD/D:/PWG i wspólnego kodu; sprawdź aktualny census, nie przerywaj cudzych sesji, respektuj aktualną decyzję o koordynacji K8C. B/C oczekują na osobny przydział Dyrygenta, zgłoś konkretne niezależne zadania (B: niewdrożone selektory Vault/Corner/BackHop; C: rzeczywisty owner/POI wg CP81-HANDOFF). Nie uruchamiaj sam. Kontynuuj NeoStack_Raport.md podczas pracy. GitHub/ReMCP, wyłącznie D:, bez Astry, Work i Codex, bez pełnych kopii i backupów PDB, bez zmian bazowego Mover/GASP/native collision, bez otwierania 020/030/050. Zachowaj 128/10 i 256/5. Po dwóch porażkach zmień podejście w ramach dozwolonej pracy. Rzeczywiste commity i dowody na work/gp-040-a; main dopiero po odbiorze.
+```
