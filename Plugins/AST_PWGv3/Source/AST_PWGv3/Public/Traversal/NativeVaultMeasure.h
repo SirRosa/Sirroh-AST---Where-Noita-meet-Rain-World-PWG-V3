@@ -131,4 +131,57 @@ inline VaultLandingMeasure measureNativeVaultLanding(const BoundFieldTraversal& 
     out.vaultHeightCm=measured.back.z-floorHit.impact.z;out.side=side;
     out.status=Availability::Valid;return out;
 }
+// The original floor trace supplies Z and an initial support witness,
+// NOT the authored warp XY. Resolve the curve-derived XY on the same
+// exact uninterrupted floor feature before any full trajectory witness.
+struct VaultWarpFloor {
+    Availability status=Availability::Invalid;
+    std::optional<TerrainTargetDescriptor> descriptor;
+    Vec2 floor{},center{};
+};
+inline VaultWarpFloor bindNativeVaultWarpFloor(const BoundFieldTraversal& frame,
+    const VaultLandingMeasure& m,double curveTravel,const CapsuleProfile& capsule){
+    VaultWarpFloor out;
+    const auto& v=frame.view();const auto& g=frame.geometry();
+    if(m.status!=Availability::Valid||!m.front||!m.back||!m.landing||!capsule.valid()||
+       capsule.revision!=v.profile||(m.side!=-1&&m.side!=1)||
+       !std::isfinite(curveTravel)||curveTravel<=0.||curveTravel>300.)return out;
+    const auto back=frame.resolve(*m.back),front=frame.resolve(*m.front),probe=frame.resolve(*m.landing);
+    if(back.status!=Availability::Valid||front.status!=Availability::Valid||probe.status!=Availability::Valid){
+        out.status=Availability::Stale;return out;
+    }
+    const auto& a=back.anchor;const auto& f=front.anchor;const auto& l=probe.anchor;
+    if(vaultOutwardSide(*m.front)!=m.side||vaultOutwardSide(*m.back)!=-m.side||
+       f.x!=m.frontPoint.x||f.z!=m.frontPoint.z||a.x!=m.backPoint.x||a.z!=m.backPoint.z||
+       std::abs(l.x-m.floorPoint.x)>1.e-5||l.z!=m.floorPoint.z||l.nz!=1.||
+       f.z!=a.z||m.side*(f.x-a.x)<=0||m.side*(f.x-a.x)>60.||l.z>=a.z)return out;
+    auto ref=frame.localRef(*m.landing);if(!ref){out.status=Availability::Stale;return out;}
+    ref->parameter=0.;const auto d0=frame.describe(*ref);
+    ref->parameter=1.;const auto d1=frame.describe(*ref);
+    if(!d0||!d1){out.status=Availability::Unavailable;return out;}
+    const auto e0=frame.resolve(*d0),e1=frame.resolve(*d1);
+    if(e0.status!=Availability::Valid||e1.status!=Availability::Valid||e0.anchor.nz!=1.||
+       e1.anchor.nz!=1.||e0.anchor.z!=l.z||e1.anchor.z!=l.z||e0.anchor.x<=e1.anchor.x){
+        out.status=Availability::Unavailable;return out;
+    }
+    const double x=a.x-m.side*curveTravel;
+    const double margin=capsule.radiusCm;
+    if(x-e1.anchor.x<margin||e0.anchor.x-x<margin){out.status=Availability::Removed;return out;}
+    ref->parameter=(e0.anchor.x-x)/(e0.anchor.x-e1.anchor.x);
+    const auto desc=frame.describe(*ref);
+    if(!desc){out.status=Availability::Unavailable;return out;}
+    const auto ev=frame.resolve(*desc);
+    if(ev.status!=Availability::Valid||ev.anchor.nz!=1.||ev.anchor.z!=l.z||
+       std::abs(ev.anchor.x-x)>1.e-5){out.status=Availability::Unavailable;return out;}
+    const Vec2 c{x,l.z+capsule.halfHeightCm+2.*capsule.contactToleranceCm};
+    for(double dx:{-margin,0.,margin}){
+        const auto below=g.interior({x+dx,l.z-.1},v),above=g.interior({x+dx,l.z+.1},v);
+        if(below==Interior::Unknown||above==Interior::Unknown){out.status=Availability::Unavailable;return out;}
+        if(below!=Interior::Solid||above!=Interior::Air){out.status=Availability::Removed;return out;}
+    }
+    const auto clear=sweepCapsulePath(v,capsule,{{c,0},{c,0}},g,1);
+    out.status=clear.evidence.status;
+    if(out.status!=Availability::Valid)return out;
+    out.descriptor=*desc;out.floor={ev.anchor.x,ev.anchor.z};out.center={ev.anchor.x,c.z};return out;
+}
 } // namespace pwg::traversal

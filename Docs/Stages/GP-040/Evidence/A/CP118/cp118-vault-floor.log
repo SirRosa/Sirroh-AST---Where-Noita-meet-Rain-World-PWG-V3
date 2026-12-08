@@ -1,0 +1,14 @@
+CP118-VaultFloor.cpp
+profile=128 variant=0 side=-1 status=0 runs=79 clearance=79 PASS
+profile=128 variant=0 side=1 status=0 runs=79 clearance=79 PASS
+profile=128 variant=1 side=-1 status=2 runs=0 clearance=0 PASS
+profile=128 variant=1 side=1 status=2 runs=0 clearance=0 PASS
+profile=128 variant=2 side=-1 status=2 runs=87 clearance=83 PASS
+profile=128 variant=2 side=1 status=2 runs=87 clearance=48 PASS
+profile=256 variant=0 side=-1 status=0 runs=79 clearance=79 PASS
+profile=256 variant=0 side=1 status=0 runs=79 clearance=79 PASS
+profile=256 variant=1 side=-1 status=2 runs=0 clearance=0 PASS
+profile=256 variant=1 side=1 status=2 runs=0 clearance=0 PASS
+profile=256 variant=2 side=-1 status=2 runs=87 clearance=83 PASS
+profile=256 variant=2 side=1 status=2 runs=87 clearance=48 PASS
+checks=1868 PASS
