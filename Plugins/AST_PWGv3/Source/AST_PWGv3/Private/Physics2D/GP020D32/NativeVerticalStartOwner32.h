@@ -111,6 +111,12 @@ std::optional<Prepared> prepare(const T::FNativeAstCatchDefinition& def,const Of
         T::ClipSample clip;
         if(!T::MakeAcceptedAstAirClip(selection,def.Definition,asset,plan,v,clip))return {};
         step=T::beginAction(plan,def.Definition,clip,v,provider);
+        // Far is an authored moving ingress. Carry the already completed
+        // native gait into the first accepted interval, just as moving Vault
+        // does. The same wall, exact start class, clearance and force/speed
+        // limits below still apply; do not generate a second ground drive.
+        if(offer.asset==84&&step.status==T::ActionStatus::Ready&&step.drive.status==T::DriveStatus::Ready)
+            step.drive.command.relativeVelocity={pose.v.x,0.};
     }else{
         if(!old->ticket.active||old->suspended||old->ticket.held||old->ticket.lastTick!=tick||
            old->ticket.plan.scope!=offer.scope||old->ticket.plan.sequence!=offer.sequence||
