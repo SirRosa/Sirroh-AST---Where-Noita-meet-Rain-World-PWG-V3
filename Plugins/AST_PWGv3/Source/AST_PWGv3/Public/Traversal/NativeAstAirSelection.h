@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Traversal/ActionRuntime.h"
+#include <memory>
+namespace d32::vaultowner { struct Definition11; }
 
 class UAnimInstance;
 class UAnimMontage;
@@ -94,6 +96,8 @@ struct FNativeAstCatchDefinition {
     std::array<uint8_t,PhaseCount> Required{},Grips{};
     int OutwardSide=0;
     double RadiusCm=0,HalfHeightCm=0;
+    // Vault has its own immutable three-window owner; never a Catch warp.
+    std::shared_ptr<const d32::vaultowner::Definition11> Vault11;
 };
 AST_PWGV3_API bool BuildNativeAstCatchDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,
@@ -107,7 +111,9 @@ inline constexpr bool NativeAstGroundCatchAsset(uint64 Asset){return Asset>=1&&A
 inline constexpr bool NativeAstHangUpAsset(uint64 Asset){return Asset==25||Asset==26;}
 inline constexpr bool NativeAstHopAsset(uint64 Asset){return nativeBracedHopAsset(Asset);}
 inline constexpr bool NativeAstLowerDropAsset(uint64 Asset){return nativeLowerDropAsset(Asset);}
-inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstLowerDropAsset(Asset);}
+inline constexpr bool NativeAstVault11Asset(uint64 Asset){return Asset==11;}
+inline constexpr bool NativeAstDeferredGroundAsset(uint64 Asset){return NativeAstGroundCatchAsset(Asset)||NativeAstVault11Asset(Asset);}
+inline constexpr bool NativeAstGroundStartAsset(uint64 Asset){return NativeAstDeferredGroundAsset(Asset)||NativeAstLowerDropAsset(Asset);}
 // Ground-to-hanging only, distinct from an attached release. Not in live catalogue yet.
 AST_PWGV3_API bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate&,
     const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,

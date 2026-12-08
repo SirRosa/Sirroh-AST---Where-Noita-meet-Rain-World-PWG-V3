@@ -6,6 +6,7 @@
 #include "Traversal/NativeAstBlueprintBridge.h"
 #include "Traversal/NativeActionAdapter.h"
 #include "Physics2D/GP020D32/NativeCatchMotor32.h"
+#include "Physics2D/GP020D32/NativeVaultOwner32.h"
 #include "WorldField/Traversal/NativeTraversalField32.h"
 #include "WorldField/Traversal/NativeMovingTraversal32.h"
 #include "Animation/AnimMontage.h"
@@ -266,20 +267,24 @@ bool ConstrainGroundCatchStep32(pwg::traversal::DriveCommand& Drive,
     return Result.status==T::Availability::Valid;
 }
 bool CatchReleaseDrop32(const pwg::traversal::ActionState& State,const FSimulationTickParams& Params){
-    if(pwg::traversal::NativeAstHangUpAsset(State.definition.asset)||State.ticket.phase!=pwg::traversal::Phase::Attached||
+    if(pwg::traversal::NativeAstVault11Asset(State.definition.asset)||pwg::traversal::NativeAstHangUpAsset(State.definition.asset)||State.ticket.phase!=pwg::traversal::Phase::Attached||
        !FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstDrop")))return false;
     const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstInputCmd>();
     return Cmd&&Cmd->DropCheck==1;
 }
 bool CatchReleaseDirection32(const pwg::traversal::ActionState& State,
     const pwg::traversal::FNativeAstCatchDefinition& Def,const FSimulationTickParams& Params){
-    return !pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
+    return !pwg::traversal::NativeAstVault11Asset(State.definition.asset)&&!pwg::traversal::NativeAstHangUpAsset(State.definition.asset)&&State.ticket.phase==pwg::traversal::Phase::Attached&&Params.ProposedMove.bHasDirIntent&&
         Params.ProposedMove.DirectionIntent.X*Def.OutwardSide>.25;
 }
 // Resolve the scalar start selection against the actual trusted asset.
 // No live animation state or PoseSearch is sampled during correction.
 bool CatchStartSelection32(const d32::terrain::j3::TerrainActionDependency& Offer,
     const pwg::traversal::FNativeAstCatchDefinition& Def,pwg::traversal::FNativeAstAirSelection& Selection){
+    if(Def.Vault11){
+        Selection=d32::vaultowner::ReceivedSelection11(*Def.Vault11,Offer);
+        return d32::terrain::j3::vault11DependencyShape(Offer)&&d32::vaultowner::Selection11(*Def.Vault11,Selection);
+    }
     return Offer.initial&&Offer.initial->valid()&&d32::catchmotor::ResolveCatchStart32(
         Offer.initial->section,Offer.initial->position,Offer.initial->rate,Def,Selection);
 }
@@ -328,7 +333,7 @@ struct FCatchMontageConsumer {
         const auto& A=*VisualAnchor;
         NativeVisual.ClimbPoint=FTransform(FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat(),FVector(A.x,0,A.z));
         NativeVisual.ApproachState=Def.Candidate.InState;
-        const bool HangUp=T::NativeAstHangUpAsset(Def.Definition.asset);
+        const bool HangUp=T::NativeAstHangUpAsset(Def.Definition.asset)||bool(Def.Vault11);
         NativeVisual.ParkourState=!HangUp&&State.ticket.phase==T::Phase::Attached?Def.Candidate.OutState:Def.Candidate.InState;
         NativeVisual.ClimbStyle=Def.Candidate.ClimbStyle;NativeVisual.IKWeight=HangUp?0.f:1.f;NativeVisual.bValid=true;
     }
@@ -582,6 +587,12 @@ struct FPWGv3DynamicWorld {
     uint16_t J1FloorBottom=0,J1FloorThickness=0,J1RemovalHalf=0,J1Scale=1;
     uint64_t F6LastPumpFrame=MAX_uint64;
     pwg::field::a2::ActiveSet J1Active=pwg::field::a2::ActiveSet::legacy();
+    std::shared_ptr<const d32::terrain::j3::GeometryClosure> VaultClosure;
+    std::shared_ptr<const d32::terrain::j3::GeometryClosure> VaultGeometry(const pwg::j1::BoundLease& B){
+        if(!B)return {};
+        if(!VaultClosure||VaultClosure->bound()!=B)VaultClosure=d32::terrain::j3::GeometryClosure::deriveVerified(B,J1Active);
+        return VaultClosure;
+    }
     uint64_t J1RequestId=0;
     TArray<FPawn32> Pawns;std::vector<d32::Key> PendingRetire;TArray<FObject32> Objects;std::vector<d32::Key> Terrain;d32::PredictionGeometry PrimitiveGeometry;
     std::vector<d32::DriveSample> DriveSamples;std::vector<d32::PairSample> PairSamples;
@@ -1384,7 +1395,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
         if(V.CatchOffer){
-            if(T::NativeAstGroundCatchAsset(V.CatchOffer->Dependency.asset))In.jump=0;
+            if(T::NativeAstDeferredGroundAsset(V.CatchOffer->Dependency.asset))In.jump=0;
+            if(T::NativeAstVault11Asset(V.CatchOffer->Dependency.asset)){
+                In.targetX=0;In.active=false;return; // preserve stationary scheduled source, no grip successor
+            }
             // Motor mode retains immutable accepted dependencies and original
             // selection until the existing world action ends.
             if(FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"))){
@@ -1788,7 +1802,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 // Only return a real deferred original jump on the same
                 // exact still-admitted ground owner and fixed input frame.
                 // No restoration after an action acquired its motor.
-                if(T::NativeAstGroundCatchAsset(O.asset)&&Jump>50.f&&Jump<=700.f&&FMath::IsFinite(Jump)&&
+                if(T::NativeAstDeferredGroundAsset(O.asset)&&Jump>50.f&&Jump<=700.f&&FMath::IsFinite(Jump)&&
                    Next>=O.start&&Next-O.start<=1&&O.scope.domainEpoch==Epoch&&O.scope.pawn==uint64(V.PlayerId)&&
                    O.scope.pawnEpoch==uint64(V.PawnEpoch)&&Ground.support.id&&Solver->bindingValid(Ground.support)&&
                    Joint&&JointInteractive()&&!Joint->busy()&&J3NativeMatches(V)&&
@@ -1855,6 +1869,30 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             F::FieldFrame{T::BoundFieldTraversal::build({Offer.scope,Tick,Capsule.revision,B->bound->id.content.job,true},
                 B->bound,B->bound,Tick,Coverage,Materials),Center}:
             F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,Offer.scope,Capsule,Coverage,Materials);
+        if(Def->Vault11){
+            if(!Interactive||Joint->busy()||Successor||!Current.field){Refuse(TEXT("vault_owner"));return;}
+            auto Registry=AuthorityRegistry();
+            const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
+            const auto Closure=VaultGeometry(B->bound);
+            if(!Receipt||!Closure||!Closure->matches(*Receipt)){Refuse(TEXT("vault_receipt"));return;}
+            const auto P=d32::vaultowner::Step11(*Def->Vault11,Offer,*Closure,Current,Receipt->seed,V.Key,Ground,Capsule,Coverage,
+                Active?&*Prior:nullptr,[&](d32::Key K){return Solver->bindingValid(K);});
+            if(!P||Joint->bundle()!=B||Clock->tick()!=Tick){Refuse(TEXT("vault_step"));return;}
+            d32::AcceptedTraversalFrame Frame{P->step.next,{}};
+            if(P->step.status==T::ActionStatus::Ready){
+                const auto Body=Solver->nativeBody(P->floor);
+                if(!b2Body_IsValid(Body)||b2Body_GetType(Body)!=b2_staticBody){Refuse(TEXT("vault_floor"));return;}
+                const auto Local=d32::cm(b2Body_GetLocalPoint(Body,d32::meters({float(P->floorPoint.x),float(P->floorPoint.z)})));
+                Frame.drive=d32::NativeTraversalDrive{P->step.drive.command,P->floor,Local};
+            }
+            if(!d32::validAcceptedTraversal(Frame,V.Key,Next)){Refuse(TEXT("vault_frame"));return;}
+            In={V.Key,0,0,false,Frame};
+            if(Starting)V.CatchOffer->DeferredJump=0;
+            if(Starting||!Frame.state.ticket.active||Next%15==0)
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_MOTOR role=authority player=%d sequence=%llu tick=%llu active=%d clip=%.6f x=%.3f z=%.3f support=%llu"),
+                    V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)Next,int32(Frame.state.ticket.active),Frame.state.clip.position,Center.x,Center.z,(unsigned long long)Ground.support.id);
+            return;
+        }
         const auto Support=MigratedSupport?MigratedSupport:
             (Current.field?F::hostFieldSupport(*Current.field,*Offer.targets[0],*Joint):std::nullopt);
         if(!Current.field||!Support){Refuse(TEXT("support"));return;}
@@ -5593,6 +5631,28 @@ struct FPWGv3J3Client {
         });
         pwg::traversal::FNativeAstAirSelection Checked;
         if(!Def||!CatchStartSelection32(*D,*Def,Checked))return false;
+        if(Def->Vault11){
+            namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
+            const auto* Seed=Replica->Gameplay(*R);
+            const auto Bound=Replica->Bound();
+            if(!Seed||!Bound||Closure->bound()!=Bound)return false;
+            const auto MemberSeed=std::find_if(Seed->members.begin(),Seed->members.end(),[&](const auto& X){
+                return X.player==D->scope.pawn&&X.generation==D->scope.pawnEpoch&&!X.rig;});
+            if(MemberSeed==Seed->members.end())return false;
+            const auto Body=std::find_if(Seed->bodies.begin(),Seed->bodies.end(),[&](const auto& X){return X.key==MemberSeed->capsule;});
+            if(Body==Seed->bodies.end())return false;
+            const T::Vec2 Center{Body->pose.p.x,Body->pose.p.z};
+            const T::CapsuleProfile Cap{Def->Definition.profile,Def->RadiusCm,Def->HalfHeightCm,.01};
+            const T::FeatureCoverage Coverage{{Center.x-300,Center.z-300},{Center.x+300,Center.z+300}};
+            auto Binding=[&](d32::Key K){return Replica->SupportBinding(K,*R);};
+            const auto Field=F::seedField({Bound,F::stampOf(Bound),Seed->frame},Bound,*Seed,MemberSeed->capsule,D->scope,Cap,Coverage,
+                [](const pwg::field::Material& X){return X.solid?uint64(X.traversal):0;},Binding);
+            if(!d32::vaultowner::Prove11(*Def->Vault11,*D,*Closure,Field,*Seed,MemberSeed->capsule,
+                Replica->Ground(MemberSeed->capsule,*R),Cap,Coverage,Binding)){
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_ACK_DENY player=%llu frame=%llu"),(unsigned long long)D->scope.pawn,(unsigned long long)Seed->frame);
+                return false;
+            }
+        }
         // Native history keeps at most 121 frames. A confirmed floor can
         // retire old expired values, never a speculative future frame.
         const auto Frame=Replica->ConfirmedFrame();
@@ -5958,13 +6018,14 @@ struct FPWGv3J3Client {
             // while this exact authenticated offer is pending. Replayed
             // speculative input must not reintroduce it. Never suppress
             // an unoffered jump, start/deny frame, or an airborne command.
-            if(In.jump>0&&Replica->Ground(In.pawn,Roster).support.id){
+            if(Replica->Ground(In.pawn,Roster).support.id){
                 const auto Pending=TraversalDependencies->current->canonicalPending(Packet.geometry,*Member,uint64(Prior.Frame)+1,
-                    T::NativeAstGroundOfferLeadTicks,T::NativeAstGroundCatchAsset);
-                if(Pending&&CatchDefinition(*Member,&*Pending)){
+                    T::NativeAstGroundOfferLeadTicks,T::NativeAstDeferredGroundAsset);
+                if(Pending&&CatchDefinition(*Member,&*Pending)&&(In.jump>0||T::NativeAstVault11Asset(Pending->asset))){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%llu frame=%d sequence=%llu jump=%.3f resim=%d"),
                         (unsigned long long)Member->player,Prior.Frame+1,(unsigned long long)Pending->sequence,In.jump,int32(Params.TimeStep.bIsResimulating));
                     In.jump=0;
+                    if(T::NativeAstVault11Asset(Pending->asset)){In.targetX=0;In.active=false;}
                 }
             }
             return true;
@@ -6006,6 +6067,20 @@ struct FPWGv3J3Client {
         const bool FieldPerf=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&(Start||Next%15==0);
         const double FieldStart=FieldPerf?FPlatformTime::Seconds():0.;
         const auto Current=F::seedField({Bound,F::stampOf(Bound),Tick},Bound,*Restored,In.pawn,Offer->scope,Capsule,Coverage,Materials,Binding);
+        if(Def->Vault11){
+            if(Successor||!Current.field)return false;
+            const auto P=d32::vaultowner::Step11(*Def->Vault11,*Offer,*Closure,Current,*Restored,In.pawn,
+                Replica->Ground(In.pawn,Roster),Capsule,Coverage,Old,Binding);
+            if(!P||Replica->Bound()!=Bound)return false;
+            d32::AcceptedTraversalFrame Frame{P->step.next,{}};
+            if(P->step.status==T::ActionStatus::Ready){
+                const auto Local=Replica->TerrainLocalAnchor(P->floor,{float(P->floorPoint.x),float(P->floorPoint.z)},Tick,Packet.geometry,Roster);
+                if(!Local)return false;
+                Frame.drive=d32::NativeTraversalDrive{P->step.drive.command,P->floor,*Local};
+            }
+            if(!d32::validAcceptedTraversal(Frame,In.pawn,Next))return false;
+            In={In.pawn,0,0,false,Frame};return true;
+        }
         const auto Support=Current.field?F::seedFieldSupport(*Current.field,*Offer->targets[0],*Restored,Binding):std::nullopt;
         if(!Current.field||!Support)return false;
         const T::View View{Offer->scope,Next,Def->Definition.profile,Bound->id.content.job,true};
@@ -6237,13 +6312,14 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
                 // supersedes this pending marker and all predicted state.
                 Seed.PendingAstTransition=FPWGv3D32SyncState::AstStart;
                 Seed.bPendingActive=false;Seed.PendingTarget=0;Seed.PendingJump=0;
-            }else if(Seed.PendingJump>0&&G.support.id){
+            }else if(G.support.id){
                 const auto Pending=TraversalDependencies->current->canonicalPending(Packet->geometry,*Member,Next->frame+1,
-                    pwg::traversal::NativeAstGroundOfferLeadTicks,pwg::traversal::NativeAstGroundCatchAsset);
-                if(Pending&&CatchDefinition(*Member,&*Pending)){
+                    pwg::traversal::NativeAstGroundOfferLeadTicks,pwg::traversal::NativeAstDeferredGroundAsset);
+                if(Pending&&CatchDefinition(*Member,&*Pending)&&(Seed.PendingJump>0||pwg::traversal::NativeAstVault11Asset(Pending->asset))){
                     UE_LOG(LogGP020C,Display,TEXT("GP040_AST_AP_DEFER_JUMP player=%d frame=%d sequence=%llu jump=%.3f resim=%d"),
                         Admission.Recipient,int32(Next->frame+1),(unsigned long long)Pending->sequence,Seed.PendingJump,int32(Params.TimeStep.bIsResimulating));
                     Seed.PendingJump=0;
+                    if(pwg::traversal::NativeAstVault11Asset(Pending->asset)){Seed.PendingTarget=0;Seed.bPendingActive=false;}
                 }
             }
         }
