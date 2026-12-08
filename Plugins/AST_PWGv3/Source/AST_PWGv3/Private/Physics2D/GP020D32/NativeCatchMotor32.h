@@ -22,7 +22,7 @@ inline bool ResolveCatchStart32(uint64 Section,double Position,double Rate,
     if((T::nativeExplicitSuccessorAsset(Def.Definition.asset)||T::NativeAstLowerDropAsset(Def.Definition.asset))&&
        (!std::isfinite(Def.Warp.WindowStart)||!std::isfinite(Def.Warp.WindowEnd)||
         Def.Warp.WindowStart<0||Def.Warp.WindowEnd<=Def.Warp.WindowStart||
-        Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=(Def.Definition.asset==57?double(1.2f):1.)||
+        Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=T::nativeHopRateScale(Def.Definition.asset)||
         Position>=Def.Warp.WindowEnd))return false;
     if(Def.VerticalSuccess&&(Position<Def.VerticalSuccess->BranchStart||Position>Def.VerticalSuccess->BranchEnd))return false;
     const auto Actual=Asset->GetSectionIndexFromPosition(float(Position));
@@ -259,7 +259,7 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
     };
     if(Start.status!=T::ActionStatus::Ready||!T::nativeExplicitSuccessorAsset(Def.Definition.asset)||!Asset||
        Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowEnd||
-       Start.next.clip.rate!=1.||Def.Warp.RateScale!=(Def.Definition.asset==57?double(1.2f):1.))return Deny(TEXT("start"),Start.next.clip.position,{Pose.p.x,Pose.p.z});
+       Start.next.clip.rate!=1.||Def.Warp.RateScale!=T::nativeHopRateScale(Def.Definition.asset))return Deny(TEXT("start"),Start.next.clip.position,{Pose.p.x,Pose.p.z});
     auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
     const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();
