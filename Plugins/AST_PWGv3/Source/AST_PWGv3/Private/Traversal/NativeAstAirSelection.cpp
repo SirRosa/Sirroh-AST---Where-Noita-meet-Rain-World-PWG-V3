@@ -4468,7 +4468,7 @@ static bool RunVerticalStartOwner(FAutomationTestBase& Test,bool Far,int Success
             std::vector<F::MaterialId> cells(size_t(cfg.side)*cfg.side);
             for(int z=0;z<cfg.side;++z)for(int x=0;x<cfg.side;++x){
                 const int wx=int(k.x)*1280+x*cm,wz=int(k.z)*1280+z*cm;
-                cells[size_t(z)*cfg.side+x]=((wx>=-100&&wx<100&&((wz>=30&&wz<BaseTop)||(SuccessStyle==1&&wz>=Upper-40&&wz<Upper)))||(wz>=20&&wz<30))?7:0;
+                cells[size_t(z)*cfg.side+x]=((wx>=-100&&wx<100&&((wz>=30&&wz<BaseTop)||(SuccessStyle==1&&wz>=Upper-30&&wz<Upper)))||(wz>=20&&wz<30))?7:0;
             }
             auto ch=F::Chunk::create({k,1,1},cfg.side,std::move(cells),*reg);VERTICAL_OWNER_CHECK(ch);
             chunks.emplace(k,std::move(ch));
@@ -4631,6 +4631,9 @@ bool FGP040VerticalFarOwner::RunTest(const FString&){return RunVerticalStartOwne
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalSuccessOwner,"PWGv3.GP040.VerticalSuccessOwner",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040VerticalSuccessOwner::RunTest(const FString&){return RunVerticalStartOwner(*this,false,0)&&RunVerticalStartOwner(*this,false,1);}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalFreeSuccessOwner,"PWGv3.GP040.VerticalFreeSuccessOwner",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VerticalFreeSuccessOwner::RunTest(const FString&){return RunVerticalStartOwner(*this,false,1);}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040DropGraphOwnerSeam,"PWGv3.GP040.DropGraphOwnerSeam",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040DropGraphOwnerSeam::RunTest(const FString&){
