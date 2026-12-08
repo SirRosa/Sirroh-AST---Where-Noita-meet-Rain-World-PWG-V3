@@ -1,0 +1,85 @@
+{
+	"devices": [
+		{
+			"deviceName": "3VPH0R14",
+			"instance": "6720283C44558DC712283FBB6EAE6F89",
+			"instanceName": "3VPH0R14-44992",
+			"platform": "WindowsEditor",
+			"oSVersion": "Windows 10 (22H2) [10.0.19045.6466] ",
+			"model": "Default",
+			"gPU": "AMD Radeon(TM) Graphics",
+			"cPUModel": "AMD Ryzen 7 5800H with Radeon Graphics         ",
+			"rAMInGB": 28,
+			"renderMode": "D3D12_SM5",
+			"rHI": "D3D12 (SM5)",
+			"appInstanceLog": ""
+		}
+	],
+	"reportCreatedOn": "2026.12.08-17.19.12",
+	"succeeded": 2,
+	"succeededWithWarnings": 0,
+	"failed": 0,
+	"notRun": 0,
+	"inProcess": 0,
+	"totalDuration": 0.049274399876594543,
+	"comparisonExported": false,
+	"comparisonExportDirectory": "",
+	"tests": [
+		{
+			"testDisplayName": "ActualSolve",
+			"fullTestPath": "CP06.IK.ActualSolve",
+			"tags": [],
+			"state": "Success",
+			"deviceInstance": [
+				"6720283C44558DC712283FBB6EAE6F89"
+			],
+			"duration": 0.027763001620769501,
+			"dateTime": "2026.12.08-17.19.12",
+			"entries": [
+				{
+					"event":
+					{
+						"type": "Info",
+						"message": "CP06_SOLVE reach_cm=55.379365 tol_cm=1.938278 zero_alpha_err_cm=0.000000 target_A_err_cm=0.000000 target_B_err_cm=0.000000 separation_cm=16.613809 motion_cm=16.145638",
+						"context": "",
+						"artifact": "00000000000000000000000000000000"
+					},
+					"filename": "",
+					"lineNumber": -1,
+					"timestamp": "2026.12.08-17.19.12"
+				}
+			],
+			"warnings": 0,
+			"errors": 0,
+			"artifacts": []
+		},
+		{
+			"testDisplayName": "RetargetOutput",
+			"fullTestPath": "CP06.IK.RetargetOutput",
+			"tags": [],
+			"state": "Success",
+			"deviceInstance": [
+				"6720283C44558DC712283FBB6EAE6F89"
+			],
+			"duration": 0.021511398255825043,
+			"dateTime": "2026.12.08-17.19.12",
+			"entries": [
+				{
+					"event":
+					{
+						"type": "Info",
+						"message": "CP06_RETARGET source_seconds=1.833333 output_seconds=1.833333 keys=56 tracks=68 moving_tracks=22 max_translation_cm=8.223518 max_rotation_rad=1.264462",
+						"context": "",
+						"artifact": "00000000000000000000000000000000"
+					},
+					"filename": "",
+					"lineNumber": -1,
+					"timestamp": "2026.12.08-17.19.12"
+				}
+			],
+			"warnings": 0,
+			"errors": 0,
+			"artifacts": []
+		}
+	]
+}
