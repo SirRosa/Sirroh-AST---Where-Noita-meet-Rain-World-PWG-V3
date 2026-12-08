@@ -178,7 +178,7 @@ bool BackHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     if(Interior==T::Interior::Unknown||Def.Candidate.ClimbStyle!=uint8(Interior==T::Interior::Air))return false;
     const T::LedgeProfile Ledge{{Capsule.revision,1,300.,0,.99,{0,1}},Capsule,
         std::abs(Def.Definition.gripOffsets[1].x),-Def.Definition.gripOffsets[1].z,Def.OutwardSide};
-    const auto Q=Field.backHopLedges(Ledge,Source,Center);
+    const auto Q=Field.backHopLedges(Ledge,Source,Center,512,32,65536,int(Def.Candidate.ClimbStyle));
     return Q.status==T::LedgeStatus::Ready&&!Q.targets.empty()&&d32::sameRef(Q.targets.front().ref,*Ref);
 }
 using d32::catchmotor::HopRootWitness32;
@@ -1328,13 +1328,40 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const T::Vec2 Probe{Source.anchor.x,Source.anchor.z+90.};
         const T::LedgeProfile Ledge{{Capsule.revision,1,Back?300.:56.,0,.99,{0,1}},Capsule,
             std::abs(Profile->Definition.gripOffsets[1].x),-Profile->Definition.gripOffsets[1].z,Side};
-        const auto Targets=Back?Field.field->backHopLedges(Ledge,*O.targets[0],Center):Field.field->ledges(Ledge,Probe,Center);
-        UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_QUERY player=%d tick=%llu status=%d count=%d"),
-            V.PlayerId,(unsigned long long)Tick,int32(Targets.status),int32(Targets.targets.size()));
-        if(Targets.status!=T::LedgeStatus::Ready)return;
-        auto Ordered=Targets.targets;
+        std::vector<T::LedgeTarget> Ordered;
+        if(Back){
+            // Discover a bounded union using all four authored terminal offsets.
+            // This is geometry only: the original chooser below still selects
+            // the action, and its own exact profile must pass before any offer.
+            for(uint64 Asset:{80,81,82,83}){
+                const auto* Variant=V.CatchCatalogue.FindByPredicate([&](const auto& X){
+                    return X.OutwardSide==Side&&X.Definition.asset==Asset;
+                });
+                if(!Variant)return;
+                auto ProbeProfile=Ledge;
+                ProbeProfile.hangOutwardCm=std::abs(Variant->Definition.gripOffsets[1].x);
+                ProbeProfile.hangDownCm=-Variant->Definition.gripOffsets[1].z;
+                const auto Q=Field.field->backHopLedges(ProbeProfile,*O.targets[0],Center,512,32,65536,int(Variant->Candidate.ClimbStyle));
+                if(Q.status==T::LedgeStatus::NoTarget)continue;
+                if(Q.status!=T::LedgeStatus::Ready)return;
+                for(const auto& Candidate:Q.targets){
+                    if(std::none_of(Ordered.begin(),Ordered.end(),[&](const auto& X){return d32::sameRef(X.ref,Candidate.ref);}))
+                        Ordered.push_back(Candidate);
+                }
+            }
+        }else{
+            const auto Targets=Field.field->ledges(Ledge,Probe,Center);
+            if(Targets.status!=T::LedgeStatus::Ready)return;
+            Ordered=Targets.targets;
+        }
+        UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_QUERY player=%d tick=%llu count=%d"),V.PlayerId,(unsigned long long)Tick,int32(Ordered.size()));
+        if(Ordered.empty())return;
         std::sort(Ordered.begin(),Ordered.end(),[&](const auto& A,const auto& B){
-            return std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z)<std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
+            const auto DA=std::hypot(A.anchor.x-Center.x,A.anchor.z-Center.z);
+            const auto DB=std::hypot(B.anchor.x-Center.x,B.anchor.z-Center.z);
+            if(DA!=DB)return DA<DB;
+            if(T::featureKey(A.ref)!=T::featureKey(B.ref))return T::featureKey(A.ref)<T::featureKey(B.ref);
+            return A.descriptor.parameter<B.descriptor.parameter;
         });
         auto Registry=AuthorityRegistry();
         const auto Receipt=Registry?Joint->capture(std::move(*Registry),uint64_t(V.PlayerId),d32::wire::TraversalReceipt::Version1):std::nullopt;
@@ -1345,7 +1372,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         for(const auto& Target:Ordered){
             if((!Back&&!VerticalHopTarget32(*Field.field,*O.targets[0],Target.descriptor,Capsule,Side,Center))||
                !F::hostFieldSupport(*Field.field,Target.descriptor,*Joint)||
-               Obstacles->sweep(Capsule,Back?Target.hangCenter:Center,Target.hangCenter,{},0.,true)!=T::Availability::Valid)continue;
+               (!Back&&Obstacles->sweep(Capsule,Center,Target.hangCenter,{},0.,true)!=T::Availability::Valid))continue;
             T::FNativeAstAirSelection Selection;T::EAstAirCapture Status;
             if(Back){
                 const auto Interior=Field.field->geometry().interior({Target.anchor.x-Side,Target.anchor.z-Capsule.halfHeightCm},Field.field->view());
@@ -1369,6 +1396,12 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             const auto Selected=F::hostField({B->bound,F::stampOf(B->bound),Tick},*Joint,V.Key,O.scope,SelectedCapsule,Coverage,Materials);
             if(!Selected.field||!(Back?BackHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,*Def,Center):
                 VerticalHopTarget32(*Selected.field,*O.targets[0],Target.descriptor,SelectedCapsule,Side,Center)))continue;
+            if(Back){
+                const T::Vec2 SelectedHang{Target.anchor.x+Def->Definition.gripOffsets[1].x,Target.anchor.z+Def->Definition.gripOffsets[1].z};
+                const auto SelectedObstacles=TerrainCatchObstacles32(Selected,Receipt->seed,V.Key,Coverage,
+                    [&](d32::Key K){return Solver->bindingValid(K);});
+                if(!SelectedObstacles||SelectedObstacles->sweep(SelectedCapsule,SelectedHang,SelectedHang,{},0.,true)!=T::Availability::Valid)continue;
+            }
             D Offer;Offer.scope=O.scope;Offer.sequence=V.CatchSequence+1;Offer.predecessor=O.sequence;
             Offer.start=Tick+T::NativeAstGroundOfferLeadTicks;Offer.expires=Offer.start+300;
             Offer.definition=Def->Definition.id;Offer.definitionRevision=Def->Definition.revision;Offer.asset=Def->Definition.asset;

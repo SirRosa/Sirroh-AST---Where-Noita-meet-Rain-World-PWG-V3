@@ -284,10 +284,10 @@ public:
     // not require a straight source-to-target capsule path: the accepted
     // montage's complete trajectory must be witnessed by the owner.
     LedgeQuery backHopLedges(const LedgeProfile& profile,const TerrainTargetDescriptor& source,
-            Vec2 center,size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
+            Vec2 center,size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536,int climbStyle=-1)const{
         LedgeQuery out;
         const int fromSide=outward(source.run,source.parameter);
-        if(!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||!fromSide||
+        if(climbStyle< -1||climbStyle>1||!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||!fromSide||
            profile.outwardSide!=-fromSide||!maxVisited||maxVisited>512||
            !maxCandidates||maxCandidates>128||!maxEdgeVisits||maxEdgeVisits>65536)return out;
         auto deny=[&](LedgeStatus s){out.targets.clear();out.status=s;return out;};
@@ -323,6 +323,11 @@ public:
                         if(std::hypot(a.x-x,dz)<=radius){witnessed=true;break;}
                     }
                     if(!witnessed)continue;
+                    if(climbStyle>=0){
+                        const auto interior=field_->interior({a.x-profile.outwardSide,a.z-profile.capsule.halfHeightCm},view_);
+                        if(interior==Interior::Unknown)return deny(LedgeStatus::Unavailable);
+                        if(int(interior==Interior::Air)!=climbStyle)continue;
+                    }
                     const Vec2 hang{a.x+profile.outwardSide*profile.hangOutwardCm,a.z-profile.hangDownCm};
                     LedgeTarget candidate;
                     const auto status=evaluate(*desc,profile,{a.x,a.z},hang,maxEdgeVisits,out.edgeVisits,candidate);
