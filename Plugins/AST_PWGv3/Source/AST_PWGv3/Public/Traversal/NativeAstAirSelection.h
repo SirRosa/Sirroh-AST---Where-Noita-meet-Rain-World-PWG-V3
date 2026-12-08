@@ -61,6 +61,17 @@ AST_PWGV3_API EAstAirCapture ReadAstHopCandidates(UAnimInstance*,UChooserTable*,
 AST_PWGV3_API EAstAirCapture CaptureAstHopSelection(UAnimInstance*,UChooserTable*,UClass*,
     const FNativeAstHopChooserInput&,const FVector& FrontLedgeLocation,
     const FVector& FrontLedgeNormal,const FTransform& PreviousInteraction,FNativeAstAirSelection&);
+// Original Back Hop chooser: destination climb style and signed yaw
+// comparison against the actual controller rotation. Separate from HopDegrees.
+struct FNativeAstBackHopChooserInput {
+    uint8 DestinationStyle=0;
+    bool bRight=false;
+};
+inline constexpr bool NativeAstBackHopAsset(uint64 Asset){return Asset>=80&&Asset<=83;}
+AST_PWGV3_API EAstAirCapture ReadAstBackHopCandidates(UAnimInstance*,UChooserTable*,UClass*,
+    const FNativeAstBackHopChooserInput&,TArray<FNativeAstAirCandidate>&);
+AST_PWGV3_API EAstAirCapture CaptureNativeAstBackHopSelection(APawn&,const FVector& FrontLedgeLocation,
+    const FVector& FrontLedgeNormal,uint8 DestinationStyle,FNativeAstAirSelection&);
 // Selection-only. Caller must bind to actual action definition, exact
 // geometry and all warp windows BEFORE admitting a physical command.
 AST_PWGV3_API EAstAirCapture CaptureAstGroundSelection(UAnimInstance*,UChooserTable*,UClass*,

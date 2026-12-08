@@ -43,6 +43,8 @@ constexpr TCHAR LowerDropChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/
 constexpr TCHAR GroundChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourType.CHT_ParkourType");
 constexpr TCHAR HopChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourHopMontages.CHT_ParkourHopMontages");
 constexpr TCHAR HopInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourHopChooserInput.S_ParkourHopChooserInput");
+constexpr TCHAR BackHopChooser[]=TEXT("/AST_ParkourSystem/Character/Animation/MotionMatchingData/CHT_ParkourBackHopMontages.CHT_ParkourBackHopMontages");
+constexpr TCHAR BackHopInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourBackHopChooserInput.S_ParkourBackHopChooserInput");
 constexpr TCHAR GroundInputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourMontageChooserInput.S_ParkourMontageChooserInput");
 constexpr TCHAR InputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/S_ParkourDropChooserInput.S_ParkourDropChooserInput");
 constexpr TCHAR OutputStruct[]=TEXT("/AST_ParkourSystem/Blueprints/Structs/NewPlugin/S_ParkourTypeOutput.S_ParkourTypeOutput");
@@ -157,10 +159,11 @@ bool ReadAstInteractionTransform(const UAnimInstance* Anim,FTransform& Out) {
 
 static EAstAirCapture ReadAstCandidatesInWorld(UWorld* World,UChooserTable* Chooser,UClass* ASTLibrary,
     uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,TArray<FNativeAstAirCandidate>& Out,
-    const FNativeAstHopChooserInput* Hop=nullptr,bool LowerDrop=false) {
+    const FNativeAstHopChooserInput* Hop=nullptr,bool LowerDrop=false,const FNativeAstBackHopChooserInput* BackHop=nullptr) {
     Out.Reset();
-    if((Ground&&Hop)||(LowerDrop&&(Ground||Hop))||!IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||
-       Chooser->GetPathName()!=(Hop?HopChooser:(Ground?GroundChooser:(LowerDrop?LowerDropChooser:AirChooser))))
+    if(unsigned(Ground!=nullptr)+unsigned(Hop!=nullptr)+unsigned(LowerDrop)+unsigned(BackHop!=nullptr)>1||
+       !IsInGameThread()||!IsValid(World)||!IsValid(Chooser)||
+       Chooser->GetPathName()!=(BackHop?BackHopChooser:(Hop?HopChooser:(Ground?GroundChooser:(LowerDrop?LowerDropChooser:AirChooser)))))
         return EAstAirCapture::Invalid;
     // Read the real table's context types and order; never reinterpret an
     // arbitrary UDS or a context layout from a different version.
@@ -171,7 +174,7 @@ static EAstAirCapture ReadAstCandidatesInWorld(UWorld* World,UChooserTable* Choo
         const auto* P=Entry.GetPtr<FContextObjectTypeStruct>();
         if(!P||!P->Struct)return EAstAirCapture::SchemaChanged;
         const FString Path=P->Struct->GetPathName();
-        if(Path==(Hop?HopInputStruct:(Ground?GroundInputStruct:InputStruct))&&P->Direction==EContextObjectDirection::Read&&!In)In=P->Struct;
+        if(Path==(BackHop?BackHopInputStruct:(Hop?HopInputStruct:(Ground?GroundInputStruct:InputStruct)))&&P->Direction==EContextObjectDirection::Read&&!In)In=P->Struct;
         else if(Path==OutputStruct&&P->Direction!=EContextObjectDirection::Read&&!Result)Result=P->Struct;
         else return EAstAirCapture::SchemaChanged;
     }
@@ -207,6 +210,12 @@ static EAstAirCapture ReadAstCandidatesInWorld(UWorld* World,UChooserTable* Choo
         if(!WriteReal(In,Mem,TEXT("HopDegrees"),Hop->HopDegrees)||
            !WriteByte(In,Mem,TEXT("CurrentClimbStyle"),Hop->CurrentClimbStyle)||
            !WriteByte(In,Mem,TEXT("NextClimbStyle"),Hop->NextClimbStyle))return EAstAirCapture::SchemaChanged;
+    }else if(BackHop){
+        if(BackHop->DestinationStyle!=ClimbStyle||ClimbStyle>1)return EAstAirCapture::Invalid;
+        auto* Mem=Input.GetStructMemory();
+        auto* Right=CastField<FBoolProperty>(Field(In,TEXT("Right")));
+        if(!Right||!WriteByte(In,Mem,TEXT("ClimbStyle"),ClimbStyle))return EAstAirCapture::SchemaChanged;
+        Right->SetPropertyValue_InContainer(Mem,BackHop->bRight);
     }else if(!WriteByte(In,Input.GetStructMemory(),TEXT("ClimbStyle"),ClimbStyle))return EAstAirCapture::SchemaChanged;
     FChooserEvaluationContext Ctx;
     for(const auto& Entry:Data) {
@@ -291,15 +300,24 @@ EAstAirCapture ReadAstHopCandidates(UAnimInstance* Anim,UChooserTable* Chooser,U
     return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,Hop.NextClimbStyle,nullptr,Out,&Hop);
 }
 
+EAstAirCapture ReadAstBackHopCandidates(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
+    const FNativeAstBackHopChooserInput& BackHop,TArray<FNativeAstAirCandidate>& Out) {
+    Out.Reset();if(!Ready(Anim))return EAstAirCapture::Busy;
+    return ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,BackHop.DestinationStyle,nullptr,Out,nullptr,false,&BackHop);
+}
+
 static EAstAirCapture CaptureAstSelection(UAnimInstance* Anim,UChooserTable* Chooser,UClass* ASTLibrary,
     const FVector& Location,const FVector& Normal,uint8 ClimbStyle,const FNativeAstGroundChooserInput* Ground,
-    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out,const FNativeAstHopChooserInput* Hop=nullptr,bool LowerDrop=false) {
+    const FTransform& PreviousInteraction,FNativeAstAirSelection& Out,const FNativeAstHopChooserInput* Hop=nullptr,bool LowerDrop=false,
+    const FNativeAstBackHopChooserInput* BackHop=nullptr) {
     Out={};
-    if((Ground&&Hop)||(LowerDrop&&(Ground||Hop))||Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
+    if(unsigned(Ground!=nullptr)+unsigned(Hop!=nullptr)+unsigned(LowerDrop)+unsigned(BackHop!=nullptr)>1||
+       Location.ContainsNaN()||Normal.ContainsNaN()||!FMath::IsNearlyEqual(Normal.SizeSquared(),1.,1.e-4)||
        !TransformValid(PreviousInteraction))return EAstAirCapture::Invalid;
     TArray<FNativeAstAirCandidate> Candidates;
     if(!Ready(Anim))return EAstAirCapture::Busy;
-    const auto Status=LowerDrop?ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,nullptr,Candidates,nullptr,true):Hop?ReadAstHopCandidates(Anim,Chooser,ASTLibrary,*Hop,Candidates):
+    const auto Status=BackHop?ReadAstBackHopCandidates(Anim,Chooser,ASTLibrary,*BackHop,Candidates):
+        LowerDrop?ReadAstCandidatesInWorld(Anim->GetWorld(),Chooser,ASTLibrary,ClimbStyle,nullptr,Candidates,nullptr,true):Hop?ReadAstHopCandidates(Anim,Chooser,ASTLibrary,*Hop,Candidates):
         (Ground?ReadAstGroundCandidates(Anim,Chooser,ASTLibrary,*Ground,Candidates):
          ReadAstAirCandidates(Anim,Chooser,ASTLibrary,ClimbStyle,Candidates));
     if(Status!=EAstAirCapture::Captured)return Status;
@@ -980,6 +998,29 @@ EAstAirCapture CaptureNativeAstHopSelection(APawn& Pawn,const FNativeAstHopChoos
     const auto Status=CaptureAstHopSelection(Anim,FindObject<UChooserTable>(nullptr,HopChooser),
         FindObject<UClass>(nullptr,LibraryClass),H,Location,Normal,Previous,Out);
     return Status==EAstAirCapture::Captured&&!NativeAstHopAsset(Out.ParkourType)?EAstAirCapture::NoChoice:Status;
+}
+EAstAirCapture CaptureNativeAstBackHopSelection(APawn& Pawn,const FVector& Location,
+    const FVector& Normal,uint8 DestinationStyle,FNativeAstAirSelection& Out){
+    Out={};
+    if(!IsInGameThread()||!Pawn.HasAuthority()||!Pawn.GetController()||DestinationStyle>1||
+       Normal.ContainsNaN()||!FMath::IsNearlyEqual(FMath::Abs(Normal.X),1.,1.e-4)||
+       !FMath::IsNearlyZero(Normal.Y,1.e-4)||!FMath::IsNearlyZero(Normal.Z,1.e-4))return EAstAirCapture::Invalid;
+    auto* Warp=Pawn.FindComponentByClass<UMotionWarpingComponent>();
+    auto* Adapter=Warp?Warp->GetOwnerAdapter():nullptr;
+    auto* Mesh=Adapter?Adapter->GetMesh():nullptr;
+    auto* Anim=Mesh?Mesh->GetAnimInstance():nullptr;
+    if(!Ready(Anim))return EAstAirCapture::Busy;
+    const auto Control=Pawn.GetControlRotation();
+    if(Control.ContainsNaN())return EAstAirCapture::Invalid;
+    // Exact 79B9116D: Delta(MakeRotFromX(FrontLedgeNormal),ControlRotation).Yaw < 0.
+    const FNativeAstBackHopChooserInput H{DestinationStyle,
+        (FRotationMatrix::MakeFromX(Normal).Rotator()-Control).GetNormalized().Yaw<0.};
+    FTransform Previous;if(!ReadAstInteractionTransform(Anim,Previous))return EAstAirCapture::SchemaChanged;
+    const auto Status=CaptureAstSelection(Anim,LoadObject<UChooserTable>(nullptr,BackHopChooser),
+        FindObject<UClass>(nullptr,LibraryClass),Location,Normal,DestinationStyle,nullptr,Previous,Out,nullptr,false,&H);
+    if(Status==EAstAirCapture::Captured&&(!NativeAstBackHopAsset(Out.ParkourType)||
+       uint8(Out.ParkourType>=82)!=DestinationStyle)){Out={};return EAstAirCapture::NoChoice;}
+    return Status;
 }
 bool MakeAcceptedAstAirClip(const FNativeAstAirSelection& Selection,const ActionDefinition& Def,
     UAnimMontage* TrustedMontage,const Plan& P,const View& V,ClipSample& Out) {
@@ -2615,6 +2656,48 @@ bool FGP040HopCatalogueTest::RunTest(const FString&){
 // W40-6 lower ledge Drop inventory. Distinct from ordinary release and
 // AirCatch. Only the original table's actual candidate rows and immutable
 // montage windows are evaluated; no target, live Pawn, PoseSearch or motor.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040BackHopChooserTest,"PWGv3.GP040.BackHopChooser",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040BackHopChooserTest::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,BackHopChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    uint8 Mask=0;
+    for(uint8 Style:{uint8(0),uint8(1)})for(bool Right:{false,true}){
+        const FNativeAstBackHopChooserInput H{Style,Right};
+        TArray<FNativeAstAirCandidate> C;
+        if(!TestTrue(TEXT("Original BackHop chooser admits destination style/direction"),
+            ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,C,nullptr,false,&H)==EAstAirCapture::Captured&&C.Num()>0))continue;
+        for(const auto& X:C){
+            auto* M=X.Montage.Get();
+            if(!TestTrue(TEXT("Exact original backhop catalogue row"),NativeAstBackHopAsset(X.ParkourType)&&
+                uint8(X.ParkourType>=82)==Style&&M))continue;
+            Mask|=uint8(1u<<(X.ParkourType-80));
+            TArray<FMotionWarpingWindowData> Windows;
+            UMotionWarpingUtilities::GetMotionWarpingWindowsFromAnimation(M,Windows);
+            AddInfo(FString::Printf(TEXT("BACKHOP_ROW style=%u right=%d type=%u in=%u out=%u length=%.6f rate=%.6f windows=%d asset=%s"),
+                unsigned(Style),int32(Right),unsigned(X.ParkourType),unsigned(X.InState),unsigned(X.OutState),
+                M->GetPlayLength(),M->RateScale,Windows.Num(),*M->GetPathName()));
+            for(const auto& W:Windows){
+                const auto* Mod=W.AnimNotify?Cast<URootMotionModifier_SkewWarp>(W.AnimNotify->RootMotionModifier):nullptr;
+                AddInfo(FString::Printf(TEXT("BACKHOP_WINDOW type=%u start=%.6f end=%.6f target=%s bone=%s feet=%d provider=%d translation=%d rotation=%d ignore_z=%d subtract=%d"),
+                    unsigned(X.ParkourType),W.StartTime,W.EndTime,Mod?*Mod->WarpTargetName.ToString():TEXT("unsupported"),
+                    Mod?*Mod->WarpPointAnimBoneName.ToString():TEXT("none"),int32(Mod&&Mod->bWarpToFeetLocation),
+                    Mod?int32(Mod->WarpPointAnimProvider):-1,int32(Mod&&Mod->bWarpTranslation),int32(Mod&&Mod->bWarpRotation),
+                    int32(Mod&&Mod->bIgnoreZAxis),int32(Mod&&Mod->bSubtractRemainingRootMotion)));
+            }
+        }
+    }
+    TestEqual(TEXT("All four actual original BackHop montage identities"),int32(Mask),15);
+    TArray<FNativeAstAirCandidate> Invalid;
+    TestTrue(TEXT("BackHop table not interchangeable with ordinary Air"),
+        ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Invalid)==EAstAirCapture::Invalid&&Invalid.IsEmpty());
+    return true;
+}
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040LowerDropCatalogueTest,"PWGv3.GP040.LowerDropCatalogue",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040LowerDropCatalogueTest::RunTest(const FString&){

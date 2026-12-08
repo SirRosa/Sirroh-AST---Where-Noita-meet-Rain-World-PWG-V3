@@ -278,6 +278,78 @@ public:
         });
         out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
     }
+    // Original Back Hop Check: backward 300 cm/s, upward 300 cm/s,
+    // gravity -980, 15 Hz for one second, capsule 50/80. The authored
+    // loop ignores its first two samples. Unlike ordinary ledges(), do
+    // not require a straight source-to-target capsule path: the accepted
+    // montage's complete trajectory must be witnessed by the owner.
+    LedgeQuery backHopLedges(const LedgeProfile& profile,const TerrainTargetDescriptor& source,
+            Vec2 center,size_t maxVisited=512,size_t maxCandidates=32,size_t maxEdgeVisits=65536)const{
+        LedgeQuery out;
+        const int fromSide=outward(source.run,source.parameter);
+        if(!profile.valid()||profile.query.revision!=view_.profile||!center.finite()||!fromSide||
+           profile.outwardSide!=-fromSide||!maxVisited||maxVisited>512||
+           !maxCandidates||maxCandidates>128||!maxEdgeVisits||maxEdgeVisits>65536)return out;
+        auto deny=[&](LedgeStatus s){out.targets.clear();out.status=s;return out;};
+        const auto src=localRef(source);
+        const auto sourceAnchor=resolve(source);
+        if(!src||sourceAnchor.status!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+        constexpr double speed=300.,gravity=980.,radius=50.,halfHeight=80.;
+        const double end=center.x+fromSide*speed;
+        const Bounds2 envelope{{std::min(center.x,end)-radius,center.z+speed-.5*gravity-halfHeight},
+                               {std::max(center.x,end)+radius,center.z+speed*speed/(2*gravity)+halfHeight}};
+        if(field_->coverage(envelope,view_)!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+        for(size_t i=0;i<owners_.size();++i){
+            const auto& o=owners_[i];const auto c=bound_->finalRoot->derived(o.key);
+            if(!c)return deny(LedgeStatus::Unavailable);
+            for(size_t k=0;k<c->runs.size();++k){
+                if(out.visited==maxVisited)return deny(LedgeStatus::Incomplete);
+                ++out.visited;
+                for(uint64_t u:{uint64_t{0},ParameterOne}){
+                    if(outward(c->runs[k],u)!=profile.outwardSide)continue;
+                    Ref r{Source::Terrain,uint64_t(i+1),o.owner.revision,uint64_t(k+1),
+                          bound_->id.content.job,decodeParameter(u)};
+                    auto desc=describe(r);if(!desc)return deny(LedgeStatus::Unavailable);
+                    auto ev=resolve(*desc);if(ev.status!=Availability::Valid)return deny(LedgeStatus::Unavailable);
+                    const auto& a=ev.anchor;
+                    if(fromSide*(a.x-center.x)<=0.)continue;
+                    bool witnessed=false;
+                    for(unsigned sample=2;sample<=15;++sample){
+                        const double t=double(sample)/15.;
+                        const double x=center.x+fromSide*speed*t,z=center.z+speed*t-.5*gravity*t*t;
+                        // Exact point inclusion in the original upright capsule
+                        // at an authored PredictProjectilePath sample.
+                        const double dz=std::max(0.,std::abs(a.z-z)-(halfHeight-radius));
+                        if(std::hypot(a.x-x,dz)<=radius){witnessed=true;break;}
+                    }
+                    if(!witnessed)continue;
+                    const Vec2 hang{a.x+profile.outwardSide*profile.hangOutwardCm,a.z-profile.hangDownCm};
+                    LedgeTarget candidate;
+                    const auto status=evaluate(*desc,profile,{a.x,a.z},hang,maxEdgeVisits,out.edgeVisits,candidate);
+                    if(status==LedgeStatus::NoTarget)continue;
+                    if(status!=LedgeStatus::Ready||out.targets.size()==maxCandidates)
+                        return deny(status==LedgeStatus::Ready?LedgeStatus::Incomplete:status);
+                    if(out.edgeVisits>=maxEdgeVisits)return deny(LedgeStatus::Incomplete);
+                    const Vec2 gap{a.x+profile.outwardSide*55.,a.z-75.};
+                    const CapsuleProfile gapCapsule{view_.profile,35.,88.,profile.capsule.contactToleranceCm};
+                    const auto clear=sweepCapsulePath(view_,gapCapsule,{{gap,0},{gap,0}},*field_,1,maxEdgeVisits-out.edgeVisits);
+                    out.edgeVisits+=clear.work.edgeVisits;
+                    if(clear.evidence.status==Availability::Removed)continue;
+                    if(clear.evidence.status!=Availability::Valid)
+                        return deny(out.edgeVisits>=maxEdgeVisits?LedgeStatus::Incomplete:LedgeStatus::Unavailable);
+                    const double dx=a.x-center.x,dz=a.z-center.z;
+                    candidate.distanceSquared=dx*dx+dz*dz;out.targets.push_back(std::move(candidate));
+                }
+            }
+        }
+        // Original Back Hop Check chooses the closest valid ledge.
+        std::sort(out.targets.begin(),out.targets.end(),[](const auto& a,const auto& b){
+            if(a.distanceSquared!=b.distanceSquared)return a.distanceSquared<b.distanceSquared;
+            if(featureKey(a.ref)!=featureKey(b.ref))return featureKey(a.ref)<featureKey(b.ref);
+            return a.descriptor.parameter<b.descriptor.parameter;
+        });
+        out.status=out.targets.empty()?LedgeStatus::NoTarget:LedgeStatus::Ready;return out;
+    }
     // Ground Lower Drop query-only. The ordinary ledges() requires a
     // straight capsule path, which correctly intersects the top corner for
     // this action. Here prove exact target/terminal geometry only; caller
