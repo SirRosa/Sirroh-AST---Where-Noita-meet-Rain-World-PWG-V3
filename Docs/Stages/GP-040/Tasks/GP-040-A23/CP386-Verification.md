@@ -1,0 +1,5 @@
+# CP386 — native dependency retirement at real field cutover
+Native Front Body/POI proof pins exact field activation. Existing JointBoundary now retires these actions and old queued motors at CAS, just as terrain dependencies are retired. Only the existing static Terrain grip proof can migrate. No second writer or new transaction.
+- New fixture exercises actual Box2D/JointRuntime, real initial field activation and real tx2 removal, an index-admitted accepted Body action running in the native world and a future queued Body start for the other member. Both are retired, native support remains valid, next tick runs without stale motor; old index cannot resolve new geometry. 104 focused checks PASS, both profiles. Strict MSVC PID27884 exit0.
+- Executable sha256 c9614e927edc078006494f566748b265402d22c1cf80833b6851c51d81ef98ef  D:\0 Sirro\Reports\GP-040-A\CP386\NativeDependencyCutoverTests.exe (864768 bytes)
+- Portable render mock, fixture's domain input explicitly injected, not live AST ingress or MP. No native POI proof or motion certificate claimed. D:/PWG unchanged; full UE compile/deploy still unverified.

@@ -280,9 +280,14 @@ class JointBoundary final {
         }
         return counts.bodyCount==int(bodies)&&counts.shapeCount==int(bodies)&&counts.jointCount==int(joints);
     }
-    static bool terrainBound(const tr::ActionState& action)noexcept{
+    // Native Front dependency is pinned to the same field activation as
+    // terrain clearance. A body surviving a CAS is not proof that its
+    // action or queued motor is valid on the new geometry. Only the
+    // existing independently proved static terrain grip can migrate.
+    static bool fieldDependentTraversal(const tr::ActionState& action)noexcept{
         return std::any_of(action.ticket.plan.targets.begin(),action.ticket.plan.targets.end(),
-            [](const auto& target){return target.source==tr::Source::Terrain&&target.valid();});
+            [](const auto& target){return target.valid()&&(target.source==tr::Source::Terrain||
+                target.source==tr::Source::Body||target.source==tr::Source::POI);});
     }
     struct StagedGrip {
         StaticGripCutover cutover;
@@ -384,6 +389,7 @@ class JointBoundary final {
            i.active||i.relativeSpeedCm!=0||i.jumpCm!=0)return {};
         const auto& old=*i.action;const auto& accepted=*input.traversal;
         const auto& t=old.ticket;const auto& nt=accepted.state.ticket;
+        if(t.plan.targets[0].source!=tr::Source::Terrain||nt.plan.targets[0].source!=tr::Source::Terrain)return {};
         if(!accepted.drive||!nt.active||accepted.state.suspended||nt.phase!=tr::Phase::Attached||
            nt.held!=tr::bit(tr::Role::Front)||!continuesTraversal(old,accepted.state)||
            !validAcceptedTraversal({old,i.traversal},i.pawn,w.frame)||
@@ -510,7 +516,7 @@ class JointBoundary final {
             std::erase_if(stagedGrips,[&](auto& s){return !bindGrip(s,planned,b);});
             std::vector<Key> traversalRetired;
             for(auto& i:w.intents){
-                if(!active_||!i.action||!terrainBound(*i.action))continue;
+                if(!active_||!i.action||!fieldDependentTraversal(*i.action))continue;
                 if(i.action->ticket.active)traversalRetired.push_back(i.pawn);
                 const auto grip=std::find_if(stagedGrips.begin(),stagedGrips.end(),[&](const auto& s){return s.cutover.pawn==i.pawn;});
                 if(grip!=stagedGrips.end()){
@@ -530,7 +536,7 @@ class JointBoundary final {
                 (void)frame;
                 std::erase_if(inputs,[&](const auto& in){
                     return std::find(traversalRetired.begin(),traversalRetired.end(),in.pawn)!=traversalRetired.end()||
-                        (in.traversal&&terrainBound(in.traversal->state));
+                        (in.traversal&&fieldDependentTraversal(in.traversal->state));
                 });
             }
             for(const auto& s:stagedGrips){inbox[native].push_back(s.input);transfers.push_back(s.cutover);}
