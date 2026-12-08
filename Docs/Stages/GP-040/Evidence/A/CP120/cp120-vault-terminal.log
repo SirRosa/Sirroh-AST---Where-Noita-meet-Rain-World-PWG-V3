@@ -1,0 +1,22 @@
+CP120-VaultTerminal.cpp
+CP120 profile=128 side=-1 start=108.719,130.823 recovery_intervals=31 PASS geometry only
+CP120 profile=128 side=-1 start=101.399,147.857 recovery_intervals=34 PASS geometry only
+profile=128 variant=0 side=-1 status=0 runs=79 clearance=79 PASS
+CP120 profile=128 side=1 start=108.719,130.823 recovery_intervals=31 PASS geometry only
+CP120 profile=128 side=1 start=101.399,147.857 recovery_intervals=34 PASS geometry only
+profile=128 variant=0 side=1 status=0 runs=79 clearance=79 PASS
+profile=128 variant=1 side=-1 status=2 runs=0 clearance=0 PASS
+profile=128 variant=1 side=1 status=2 runs=0 clearance=0 PASS
+profile=128 variant=2 side=-1 status=2 runs=87 clearance=83 PASS
+profile=128 variant=2 side=1 status=2 runs=87 clearance=48 PASS
+CP120 profile=256 side=-1 start=108.719,130.823 recovery_intervals=31 PASS geometry only
+CP120 profile=256 side=-1 start=101.399,147.857 recovery_intervals=34 PASS geometry only
+profile=256 variant=0 side=-1 status=0 runs=79 clearance=79 PASS
+CP120 profile=256 side=1 start=108.719,130.823 recovery_intervals=31 PASS geometry only
+CP120 profile=256 side=1 start=101.399,147.857 recovery_intervals=34 PASS geometry only
+profile=256 variant=0 side=1 status=0 runs=79 clearance=79 PASS
+profile=256 variant=1 side=-1 status=2 runs=0 clearance=0 PASS
+profile=256 variant=1 side=1 status=2 runs=0 clearance=0 PASS
+profile=256 variant=2 side=-1 status=2 runs=87 clearance=83 PASS
+profile=256 variant=2 side=1 status=2 runs=87 clearance=48 PASS
+checks=1900 PASS
