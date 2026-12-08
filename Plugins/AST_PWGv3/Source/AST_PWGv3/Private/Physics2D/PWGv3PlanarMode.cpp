@@ -161,7 +161,7 @@ bool AstPartialOwns(const APawn& Pawn,EPWGv3AstInput Intent){
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixture"))&&
         FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchMotor"));
 }
-void AstLedgeIntent(APawn& Pawn,bool Up,double Horizontal){
+void AstLedgeIntent(APawn& Pawn,int8 Direction,double Horizontal){
     if(GAstReplay)return;
     auto* D=AstProducer(Pawn);
     FPWGv3AstVisual V;
@@ -171,7 +171,7 @@ void AstLedgeIntent(APawn& Pawn,bool Up,double Horizontal){
     if(!PS||!GS||!GS->bFixtureReady||!Pawn.GetController())return;
     if(D->AstHopController.Get()!=Pawn.GetController()||D->AstHopPawnEpoch!=PS->PawnEpoch||
        D->AstHopReadyEpoch!=GS->ReadyEpoch){
-        D->bAstHopHeld=D->bAstHopCheck=D->bAstBackHopHeld=D->bAstBackHopCheck=false;
+        D->AstHopHeld=D->AstHopCheck=0;D->bAstBackHopHeld=D->bAstBackHopCheck=false;
         D->AstLastBackHopSampleFrame=MAX_uint64;
         D->AstHopController=Pawn.GetController();D->AstHopPawnEpoch=PS->PawnEpoch;D->AstHopReadyEpoch=GS->ReadyEpoch;
     }
@@ -186,11 +186,11 @@ void AstLedgeIntent(APawn& Pawn,bool Up,double Horizontal){
         UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_BACKHOP pawn=%s role=%d yaw=%.3f horizontal=%.3f"),
             *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),Delta.Yaw,Horizontal);}
     D->bAstBackHopHeld=Back;
-    if(Back||!Up||V.ClimbStyle>1||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){D->bAstHopHeld=false;return;}
-    if(D->bAstHopHeld||V.ParkourState!=3)return;
-    D->bAstHopHeld=true;D->bAstHopCheck=true;
-    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP_UP pawn=%s role=%d stack=%s"),
-        *GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
+    if(Back||(Direction!=1&&Direction!=-1)||V.ClimbStyle>1||!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))){D->AstHopHeld=0;return;}
+    if(D->AstHopHeld==Direction||V.ParkourState!=3)return;
+    D->AstHopHeld=Direction;D->AstHopCheck=Direction;
+    UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_BPC_HOP direction=%d pawn=%s role=%d stack=%s"),
+        int32(Direction),*GetNameSafe(&Pawn),int32(Pawn.GetLocalRole()),*FFrame::GetScriptCallstack());
 }
 pwg::traversal::EAstInputRoute AstRoute(APawn& Pawn,EPWGv3AstInput Intent){
     using R=pwg::traversal::EAstInputRoute;
@@ -680,6 +680,13 @@ bool FPWGv3AstHopCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSucc
     if(Ar.IsLoading())HopUp=Bit&1;
     bOutSuccess=!Ar.IsError()&&HopUp<=1;return bOutSuccess;
 }
+bool FPWGv3AstHopDownCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
+    if(Ar.IsSaving()&&HopDown>1){bOutSuccess=false;return false;}
+    uint8 Bit=HopDown;
+    Ar.SerializeBits(&Bit,1);
+    if(Ar.IsLoading())HopDown=Bit&1;
+    bOutSuccess=!Ar.IsError()&&HopDown<=1;return bOutSuccess;
+}
 bool FPWGv3AstBackHopCheckCmd::NetSerialize(FArchive& Ar,UPackageMap*,bool& bOutSuccess){
     if(Ar.IsSaving()&&Intent>2){bOutSuccess=false;return false;}
     uint8 Bits=Intent;Ar.SerializeBits(&Bits,2);
@@ -723,6 +730,8 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             auto* HopCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"))?
                 &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstHopCheckCmd>():nullptr;
             if(HopCmd)HopCmd->HopUp=0;
+            auto* HopDownCmd=HopCmd?&InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstHopDownCheckCmd>():nullptr;
+            if(HopDownCmd)HopDownCmd->HopDown=0;
             auto* BackCmd=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHop"))?
                 &InputCmdResult.InputCollection.FindOrAddMutableDataByType<FPWGv3AstBackHopCheckCmd>():nullptr;
             if(BackCmd)BackCmd->Intent=0;
@@ -775,24 +784,24 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             const bool HopOwned=(HopCmd||BackCmd)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
                 AstHopController.Get()==Pn->GetController()&&AstHopPawnEpoch==PS->PawnEpoch&&
                 AstHopReadyEpoch==GS->ReadyEpoch&&AstProducer(*Pn)==this&&AstHopVisual(*Pn,HopVisual);
-            if(!HopOwned){bAstHopHeld=bAstHopCheck=bAstBackHopHeld=bAstBackHopCheck=false;AstLastBackHopSampleFrame=MAX_uint64;AstHopController.Reset();AstHopPawnEpoch=AstHopReadyEpoch=INDEX_NONE;}
+            if(!HopOwned){AstHopHeld=AstHopCheck=0;bAstBackHopHeld=bAstBackHopCheck=false;AstLastBackHopSampleFrame=MAX_uint64;AstHopController.Reset();AstHopPawnEpoch=AstHopReadyEpoch=INDEX_NONE;}
             if(HopOwned&&BackCmd&&AstLastBackHopSampleFrame<=GFrameCounter&&GFrameCounter-AstLastBackHopSampleFrame<=1&&
                bAstBackHopHeld&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
                 BackCmd->Intent=bAstBackHopCheck?1:2;
                 if(BackCmd->Intent==1)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_BACKHOP pawn=%s role=%d engine=%llu"),
                     *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
             }else if(AstLastBackHopSampleFrame>GFrameCounter||GFrameCounter-AstLastBackHopSampleFrame>1)bAstBackHopHeld=false;
-            if(HopOwned&&HopCmd&&bAstHopCheck&&!(BackCmd&&BackCmd->Intent)&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
-                HopCmd->HopUp=1;
-                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP_UP pawn=%s role=%d engine=%llu"),
-                    *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
+            if(HopOwned&&HopCmd&&HopDownCmd&&AstHopCheck&&!(BackCmd&&BackCmd->Intent)&&!bAstDropCheck&&!bAstGroundCheck&&HopVisual.ParkourState==3){
+                HopCmd->HopUp=AstHopCheck==1?1:0;HopDownCmd->HopDown=AstHopCheck==-1?1:0;
+                UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_HOP direction=%d pawn=%s role=%d engine=%llu"),
+                    int32(AstHopCheck),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
             }
             if((bAstAirCheck||bAstDropCheck||bAstGroundCheck)&&!GAstReplay&&PS&&GS&&GS->bFixtureReady&&
                PS->PawnEpoch==AstInputPawnEpoch&&GS->ReadyEpoch==AstInputReadyEpoch&&
                AstInputController.Get()==Pn->GetController()&&AstProducer(*Pn)==this){
                 Cmd.DropCheck=bAstDropCheck?1:0;
                 if(GroundCmd)GroundCmd->GroundCheck=bAstGroundCheck&&!bAstDropCheck?1:0;
-                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!(GroundCmd&&GroundCmd->GroundCheck)&&!(HopCmd&&HopCmd->HopUp)&&!(BackCmd&&BackCmd->Intent)?1:0;
+                Cmd.AirCheck=bAstAirCheck&&!bAstDropCheck&&!(GroundCmd&&GroundCmd->GroundCheck)&&!(HopCmd&&HopCmd->HopUp)&&!(HopDownCmd&&HopDownCmd->HopDown)&&!(BackCmd&&BackCmd->Intent)?1:0;
                 if(GroundCmd&&GroundCmd->GroundCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_GROUND pawn=%s role=%d engine=%llu"),*GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
                 if(Cmd.DropCheck)UE_LOG(LogPWGv3Physics2D,Display,TEXT("GP040_AST_MOVER_DROP pawn=%s role=%d engine=%llu"),
                     *GetNameSafe(Pn),int32(Pn->GetLocalRole()),(unsigned long long)GFrameCounter);
@@ -804,7 +813,7 @@ void UPWGv3PlanarMode::ProduceInput_Implementation(int32 SimTimeMs, FMoverInputC
             }
         }
         // No carry of events across input frames or possession boundaries.
-        bAstAirCheck=bAstDropCheck=bAstGroundCheck=bAstHopCheck=bAstBackHopCheck=false;AstInputController.Reset();AstInputPawnEpoch=AstInputReadyEpoch=INDEX_NONE;
+        bAstAirCheck=bAstDropCheck=bAstGroundCheck=bAstBackHopCheck=false;AstHopCheck=0;AstInputController.Reset();AstInputPawnEpoch=AstInputReadyEpoch=INDEX_NONE;
     }
     // Preserve the existing native pre-input bootstrap below.
 #if PWGV3_WITH_BOX2D32
