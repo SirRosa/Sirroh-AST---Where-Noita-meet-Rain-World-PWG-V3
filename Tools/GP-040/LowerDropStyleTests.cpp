@@ -40,6 +40,8 @@ int main(){
             int xx=int(k.x)*1280+x*cm,zz=int(k.z)*1280+z*cm;
             bool solid=(zz>=20&&zz<30)||
                 (xx>=-100&&xx<100&&zz>=30&&zz<240)||
+                (xx>=300&&xx<360&&zz>=30&&zz<240)||
+                (xx>=-360&&xx<-300&&zz>=220&&zz<240)||
                 (xx>=600&&xx<800&&zz>=220&&zz<240)||
                 (xx>=-800&&xx<-600&&zz>=220&&zz<240);
             cells[size_t(z)*side+x]=solid?7:0;
@@ -79,6 +81,20 @@ int main(){
     auto hf=N::hostField({b,N::stampOf(b),world.tick()},runtime,p1,v.scope,{6,30,86,.1},coverage,materials);
     CHECK(hf.field&&hf.field->lease()==b);
     CHECK(!N::hostField({b,N::stampOf(b),world.tick()+1},runtime,p1,v.scope,{6,30,86,.1},coverage,materials).field);
+    // Resolve real descriptors using the actual sorted owner inventory.
+    const auto desc=[&](double x,double z)->std::optional<TerrainTargetDescriptor>{
+        for(size_t i=0;i<b->source->owners.size();++i){
+            const auto& ownerManifest=b->source->owners[i];
+            auto c=b->finalRoot->derived(ownerManifest.key);
+            for(size_t k=0;k<c->runs.size();++k)for(double u:{0.,1.}){
+                Ref r{Source::Terrain,uint64_t(i+1),ownerManifest.owner.revision,uint64_t(k+1),b->id.content.job,u};
+                auto d=view->describe(r);if(!d||d->run.direction!=2)continue;
+                auto ev=view->resolve(*d);
+                if(ev.status==Availability::Valid&&ev.anchor.x==x&&ev.anchor.z==z)return d;
+            }
+        }
+        return {};
+    };
     CapsuleProfile cap{6,30,86,.1};
     for(int dir:{-1,1}){
         for(int style:{0,1}){
@@ -103,6 +119,22 @@ int main(){
             std::cout<<"LOWER_DROP_STYLE profile="<<side<<" dir="<<dir<<" style="<<style<<" PASS"<<std::endl;
         }
     }
+    // New style regression, not a repeat of CP237 motor/replay.
+    for(int fromSide:{-1,1}){
+        auto front=desc(fromSide*100.,240);CHECK(front);
+        const Vec2 center{fromSide*155.,165.};
+        const int style=fromSide<0?1:0;
+        const double outward=style?65.:55.,down=style?70.:75.;
+        LedgeProfile p{{6,1,300.,0,.99,{0,1}},cap,outward,down,-fromSide};
+        const auto q=view->backHopLedges(p,*front,center,512,32,65536,style);
+        CHECK(q.status==LedgeStatus::Ready&&!q.targets.empty());
+        const auto& t=q.targets.front();
+        CHECK(t.anchor.x==fromSide*300.&&t.anchor.z==240.);
+        CHECK(t.hangCenter.x==fromSide*(300.-outward)&&t.hangCenter.z==240.-down);
+        const auto wrong=view->backHopLedges(p,*front,center,512,32,65536,1-style);
+        CHECK(wrong.status==LedgeStatus::NoTarget&&wrong.targets.empty());
+        std::cout<<"BACKHOP_STYLE profile="<<side<<" from="<<fromSide<<" style="<<style<<" PASS"<<std::endl;
+    }
  }
- std::cout<<"PASS "<<checks<<" canonical Lower Drop style checks"<<std::endl;
+ std::cout<<"PASS "<<checks<<" canonical Lower Drop and BackHop style checks"<<std::endl;
 }
