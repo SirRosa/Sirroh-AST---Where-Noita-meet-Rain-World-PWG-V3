@@ -5797,9 +5797,10 @@ struct FPWGv3J3Client {
         const auto bytes=std::span<const uint8_t>(Prior.J3Topology.GetData(),size_t(Prior.J3Topology.Num()));
         // Feed authentic NP receipts while waiting for the field, before any
         // frame/pose checks for speculative motion. Never trust local history.
-        const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,
-            {Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle},*roster);
-        if(!Packet)return Result::Rejected;
+        const d32::terrain::j3::NPStamp Stamp{Prior.Epoch,Prior.Frame,Prior.Revision,Prior.GeometryRevision,Prior.NativeOrigin,Prior.OwnId,Prior.bAuthorityBundle};
+        const auto Packet=Replica->ProfileContract().decodeNP(bytes,Prior.ProtocolVersion,Stamp,*roster);
+        if(!Packet)return !PreparedContract&&Replica->AwaitGripDependency(bytes,Prior.ProtocolVersion,Stamp,*roster)?
+            Result::AwaitAuthority:Result::Rejected;
         // A prepared replica may observe a real authority packet ONLY
         // through its separate exact commit path below. Ordinary Authority
         // remains closed until the atomic pointer transition succeeds.

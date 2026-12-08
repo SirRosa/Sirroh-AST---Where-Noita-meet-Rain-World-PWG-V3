@@ -160,6 +160,11 @@ public:
     bool Healthy()const noexcept{return !bClosed&&Domain&&Domain->healthy();}
     bool PresentationReady()const noexcept{return Healthy()&&!Recovery.waiting()&&!Work&&!Verified&&Domain->presentationReady()&&Bound()&&PresentedSerial==Transfer.serial&&PresentedSerial!=0;}
     bool Interactive()const noexcept{return PresentationReady()&&Domain->interactive()&&LatestTx==Bound()->id.content.nextTx;}
+    bool AwaitGripDependency(std::span<const uint8_t> Bytes,uint8_t Protocol,const C::NPStamp& Stamp,const C::Roster& Roster){
+        if(!IsInGameThread()||!Healthy()||PreparedField||
+           !Contract.awaitsGripDependency(Bytes,Protocol,Stamp,Roster,Bound(),ConfirmedFrame()))return false;
+        Domain->suspend();return true;
+    }
     // Called only for authenticated authority NP history (never local output).
     bool Authority(std::span<const uint8_t> Bytes,const C::Roster& Roster){
         if(!IsInGameThread()||!Healthy()||PreparedField)return false;

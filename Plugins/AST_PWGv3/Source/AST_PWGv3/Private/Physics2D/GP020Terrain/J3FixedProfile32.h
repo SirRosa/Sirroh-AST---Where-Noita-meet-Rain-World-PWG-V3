@@ -119,6 +119,27 @@ public:
         if(protocol!=this->protocol())return {};
         auto p=decode(bytes,roster);return p&&npSyntax(*p,n,profile_,transport_)?p:std::nullopt;
     }
+    // Authentic successor NP can precede its field/dependency transfer.
+    // Syntax-only wait is not admission, hydration, prediction or watermark.
+    bool awaitsGripDependency(std::span<const uint8_t> bytes,uint8_t protocol,const NPStamp& n,
+                              const Roster& roster,const j::BoundLease& old,uint64_t confirmed)const{
+        if(!old||!n.authority||protocol!=this->protocol()||profile_!=wire::Profile::Legacy||
+           traversal_!=wire::TraversalReceipt::Version1)return false;
+        auto envelope=wire::detail::parseEnvelope(bytes,profile_,transport_,traversal_);
+        if(!envelope)return false;
+        const auto& p=envelope->topology;const auto& g=p.geometry;const auto& s=p.seed;const auto& id=old->id.content;
+        if(!npSyntax(p,n,profile_,transport_)||!matchesRoster(s,roster,channel_.player)||
+           g.world!=channel_.world||g.fieldEpoch!=channel_.fieldEpoch||s.epoch!=channel_.domainEpoch||
+           id.nextTx==UINT64_MAX||id.geometryRevision==UINT64_MAX||
+           g.transaction!=id.nextTx+1||s.geometryRevision!=id.geometryRevision+1||
+           g.job<=id.job||g.activationTick<=confirmed||s.originId!=id.origin.revision||
+           g.originChunkX!=id.origin.chunk.x||g.originChunkZ!=id.origin.chunk.z||
+           s.nativeOrigin!=old->id.nativeOutputFrame-int64_t(old->id.completedDomainTick)||
+           std::none_of(s.members.begin(),s.members.end(),[&](const auto& m){
+               return m.player==channel_.player&&m.generation==channel_.pawnGeneration;}))return false;
+        return std::any_of(envelope->actions.begin(),envelope->actions.end(),[&](const auto& a){
+            return a&&a->start<g.activationTick;});
+    }
     // Validate before the real receiver consumes a serial, discards staged
     // work or suspends the currently installed field. No receipt-derived
     // expected contract and no claim that geometry is installed yet.

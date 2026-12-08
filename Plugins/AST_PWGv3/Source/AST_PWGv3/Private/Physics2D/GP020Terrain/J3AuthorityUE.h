@@ -69,6 +69,7 @@ class FAuthorityPeer final {
     const std::optional<FPWGv3J3PreparedAlignedReceipt> PreparedReceipt;
     bool bPreparedActivationSent=false;
     std::vector<uint8_t> Payload,Cutover;
+    d32::terrain::j3::gripcutover::PinnedCutover GripPin;
     pwg::j1::Digest Digest{},CutoverDigest{};
     bool bResetSnapshotSent=false;
     int64 Serial=0,SentTx=0,AckedTx=0;
@@ -211,13 +212,20 @@ public:
             uint64_t(Admission.Epoch)==Epoch&&uint64_t(Admission.Recipient)==Player&&
             uint64_t(Member().Generation)==Generation&&Capsule.epoch==Epoch&&uint64_t(Member().Capsule)==Capsule.id;
     }
-    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();for(auto& T:TraversalTransfers)T.reset();Owner.Reset();}
+    void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();GripPin.clear();for(auto& T:TraversalTransfers)T.reset();Owner.Reset();}
     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     std::optional<FPWGv3J3AttachedOffer> ResetOffer(APWGv3SandboxController& PC)const{
         if(!Owns(PC)||!AttachedReady()||!AttachedOffer)return {};
         return AttachedOffer;
     }
     bool Installed(uint64_t Tx)const noexcept{return bReady&&AckedTx>0&&uint64_t(AckedTx)==Tx&&!SentTx;}
+    bool PinGripCutover(const pwg::j1::BoundLease& B,const d32::wire::Packet& Packet,
+                       const std::vector<d32::terrain::j3::gripcutover::Witness>& Grips,const d32::terrain::j3::Roster& Roster){
+        auto* PC=Owner.Get();
+        return IsInGameThread()&&PC&&Owns(*PC)&&B&&Profile==d32::wire::Profile::Legacy&&
+            Traversal==d32::wire::TraversalReceipt::Version1&&Installed(B->id.content.baseTx)&&
+            GripPin.pin(B,Packet,Grips,Roster,uint64_t(Admission.Recipient),TransportProfile());
+    }
     // Called on GT only by the existing authority action owner after exact
     // profile/geometry/range validation. Queueing never starts the motor.
     bool QueueTraversal(const d32::terrain::j3::TerrainActionDependency& D,const pwg::j1::BoundLease& B,uint64_t CurrentTick){
@@ -283,6 +291,7 @@ public:
         if(!SentTx)return Tx==AckedTx;
         if(Tx!=SentTx||!Window.complete())return false;
         UE_LOG(LogTemp,Display,TEXT("J3_FIELD_INSTALL_MS serial=%lld tx=%lld elapsed_ms=%.3f"),Serial,SentTx,std::chrono::duration<double,std::milli>(Clock::now()-TransferStart).count());
+        if(!GripPin.installed(uint64_t(Tx)))return false;
         AckedTx=Tx;ClearTransfer();Retries=0;bSnapshot=false;
         UE_LOG(LogTemp,Display,TEXT("J3_SERVER_CLIENT_INSTALLED player=%d tx=%lld serial=%lld"),Admission.Recipient,Tx,S);
         return true;
@@ -359,14 +368,21 @@ public:
             // Pure bounded encode once per field commit; no UObject access.
             // Measured game-thread encode cost remains a runtime pilot item.
             const auto EncodeStart=Clock::now();auto bytes=Codec::encode(B,kind,Active);
-            auto receipt=CaptureCurrent(uint64_t(Admission.Recipient));
-            if(!receipt||receipt->geometry.transaction!=id.nextTx||receipt->geometry.digest!=id.digest||
-               receipt->geometry.world!=id.request.world||receipt->seed.epoch!=id.request.domainEpoch||
-               receipt->seed.ownPlayer!=uint64_t(Admission.Recipient))return false;
-            auto topology=d32::wire::encode(*receipt,Profile,TransportProfile(),Traversal);
+            uint64_t ReceiptFrame=0;
             static_assert(FPWGv3J3Part::MaxCutover==d32::terrain::j3::CutoverReceiptMax);
-            if(!topology||topology->size()>pwg::j3transport::cutover(TransportProfile()))return false;
-            Cutover=std::move(*topology);
+            if(GripPin.pending()){
+                const auto pinned=GripPin.view(B,uint64_t(Admission.Recipient));
+                if(pinned.empty()||bResetProof)return false;
+                Cutover.assign(pinned.begin(),pinned.end());ReceiptFrame=GripPin.frame();
+            }else{
+                auto receipt=CaptureCurrent(uint64_t(Admission.Recipient));
+                if(!receipt||receipt->geometry.transaction!=id.nextTx||receipt->geometry.digest!=id.digest||
+                   receipt->geometry.world!=id.request.world||receipt->seed.epoch!=id.request.domainEpoch||
+                   receipt->seed.ownPlayer!=uint64_t(Admission.Recipient))return false;
+                auto topology=d32::wire::encode(*receipt,Profile,TransportProfile(),Traversal);
+                if(!topology||topology->size()>pwg::j3transport::cutover(TransportProfile()))return false;
+                Cutover=std::move(*topology);ReceiptFrame=receipt->seed.frame;
+            }
             if(bResetProof){
                 if(Profile!=d32::wire::Profile::Attached||kind!=Kind::Snapshot||id.nextTx!=1||Serial!=0)return false;
                 CutoverDigest=d32::terrain::j3::payloadHash(Cutover);bResetSnapshotSent=true;
@@ -396,7 +412,7 @@ public:
             if(PWGv3F6UE::Enabled())UE_LOG(LogTemp,Display,TEXT("GP031_F6_WIRE role=host tx=%lld serial=%lld phase=encode raw=%llu payload_capacity=%llu cutover_capacity=%llu"),
                 SentTx,Serial,(unsigned long long)rawSize,(unsigned long long)Payload.capacity(),(unsigned long long)Cutover.capacity());
             UE_LOG(LogTemp,Display,TEXT("J3_FIELD_ENCODE serial=%lld elapsed_ms=%.3f window=%d"),Serial,std::chrono::duration<double,std::milli>(TransferStart-EncodeStart).count(),int32(d32::terrain::j3::FieldWindow));
-            UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_SENT serial=%lld tx=%lld frame=%llu bytes=%d"),Serial,SentTx,(unsigned long long)receipt->seed.frame,int32(Cutover.size()));
+            UE_LOG(LogTemp,Display,TEXT("J3_CUTOVER_SENT serial=%lld tx=%lld frame=%llu bytes=%d"),Serial,SentTx,(unsigned long long)ReceiptFrame,int32(Cutover.size()));
             UE_LOG(LogTemp,Display,TEXT("J3_SERVER_TRANSFER player=%d tx=%lld serial=%lld parts=%d bytes=%d snapshot=%d"),
                 Admission.Recipient,SentTx,Serial,int32(Count),int32(Payload.size()),int32(kind==Kind::Snapshot));
         }

@@ -92,6 +92,40 @@ inline std::optional<Envelope> decode(std::span<const uint8_t> bytes,wire::Profi
 }
 // A stable owner slot; candidate is private to the replica transaction.
 // Existing NP/admission callers read current, never a speculative entry.
+// Authority retains only the exact completed activation-frame receipt. Retry
+// uses identical bytes under a new existing transfer serial, never a later
+// physics capture. No second clock or per-tick queue.
+class PinnedCutover final {
+    std::optional<j::ActivationId> id_;
+    uint64_t recipient_=0;
+    wire::Bytes bytes_;
+public:
+    bool pin(const j::BoundLease& b,const wire::Packet& packet,const std::vector<Witness>& grips,
+             const Roster& roster,uint64_t recipient,transport::Profile tp){
+        if(!b||!recipient||id_||grips.empty()||!matchesRoster(packet.seed,roster,recipient))return false;
+        const auto& id=b->id;
+        if(packet.seed.frame!=id.activationTick||packet.geometry.transaction!=id.content.nextTx||
+           packet.geometry.digest!=id.content.digest||packet.geometry.job!=id.content.job||
+           packet.seed.geometryRevision!=id.content.geometryRevision||
+           packet.geometry.activationTick!=id.activationTick||packet.seed.ownPlayer!=recipient)return false;
+        for(const auto& g:grips)if(!tw::transferSyntax(g.transfer)||g.transfer.next.targets[0]->activation!=id)return false;
+        auto raw=wire::encode(packet,wire::Profile::Legacy,tp,wire::TraversalReceipt::Version1);if(!raw)return false;
+        auto encoded=encode({std::move(*raw),grips},wire::Profile::Legacy,tp,wire::TraversalReceipt::Version1);
+        if(!encoded)return false;
+        bytes_=std::move(*encoded);id_=id;recipient_=recipient;return true;
+    }
+    bool pending()const noexcept{return bool(id_);}
+    uint64_t frame()const noexcept{return id_?id_->activationTick:0;}
+    std::span<const uint8_t> view(const j::BoundLease& b,uint64_t recipient)const noexcept{
+        return id_&&b&&b->id==*id_&&recipient==recipient_?std::span<const uint8_t>(bytes_):std::span<const uint8_t>{};
+    }
+    bool installed(uint64_t tx)noexcept{
+        if(!id_)return true;
+        if(id_->content.nextTx!=tx)return false;
+        clear();return true;
+    }
+    void clear()noexcept{id_.reset();recipient_=0;bytes_.clear();}
+};
 struct IndexOwner {
     std::shared_ptr<tw::Dependencies> current=std::make_shared<tw::Dependencies>();
 };
