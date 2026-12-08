@@ -42,7 +42,7 @@ int main(){
         for(int z=0;z<side;++z)for(int x=0;x<side;++x){
             int xx=x*cm,zz=z*cm;
             const bool extra=xx>=200&&xx<1000&&zz>=800&&zz<1200&&xx%100<40&&zz%100<40;
-            cells[size_t(z)*side+x]=extra?7:it->second->at(x,z);
+            cells[size_t(z)*side+x]=extra?7:it->second->at(uint16_t(x),uint16_t(z));
         }
         auto ch=F::Chunk::create({k,1,1},side,std::move(cells),*reg);CHECK(ch);
         chunks[k]=std::move(ch);
