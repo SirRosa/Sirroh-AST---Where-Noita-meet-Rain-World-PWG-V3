@@ -1,3 +1,5 @@
+> **ANULOWANE — DEC-040-021.** Użytkownik wycofał DEC-040-020 przed aktywacją zespołu. Nie uruchamiać opisanych ról ani procedury przekazania. A kontynuuje pełny dotychczasowy przydział. Poniżej archiwalny plan.
+
 # GP-040 — zespół domknięcia (DEC-040-020)
 
 Cel: pełne ukończenie wyłącznie GP-040 wg niezmienionego CompletionChecklist.md C01–C22 i Acceptance.md V40-1…9. Przeorganizowanie wykonawców, nie nowy zakres projektu.

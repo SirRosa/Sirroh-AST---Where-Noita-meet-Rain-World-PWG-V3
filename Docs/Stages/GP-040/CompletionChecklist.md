@@ -1,3 +1,5 @@
+> **Aktualizacja organizacyjna DEC-040-021:** lista C01–C22 i kryteria odbioru pozostają niezmienione. A realizuje całość; propozycje uruchomienia B/C lub nowego zespołu nie obowiązują. Nie zmieniono zakresu technicznego.
+
 # GP-040 — zamknięta lista warunków ukończenia (DEC-040-019)
 2026-12-08. Snapshot dowodów: work/gp-040-a @ d983e21d948267708f8d19a33eeeb792d2183320 (CP213). Plan wykonawczy, nie zmiana specyfikacji i nie nowe kryteria odbioru. Oryginalny cel: rzeczywisty AST na konturach świata 2D, bez aktorów per edge. Szacunek 70–75% pełnego zakresu, ekspercki, nie wyliczony z liczby commitów/testów; poprzednie 92% przeceniało ukończenie fundamentu względem wszystkich pakietów. Brak podstaw do stwierdzenia pełnego PASS któregokolwiek V40-1…9 na podstawie zebranych scoped dowodów; brak dowodu nie oznacza braku implementacji. Ponownie używać już ważnych dowodów (A-012), nie odtwarzać całej historii.
 ## Źródła normatywne

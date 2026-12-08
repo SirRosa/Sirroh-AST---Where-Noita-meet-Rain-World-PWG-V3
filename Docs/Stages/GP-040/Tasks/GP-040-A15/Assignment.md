@@ -1,3 +1,5 @@
+> **Aktualizacja DEC-040-021:** A15 pozostaje jedynym wykonawcą i integratorem. Plan nowego zespołu wycofano. Kontynuuj do domknięcia C01–C22 z CompletionChecklist.md i pierwotnych V40-1…9, bez poszerzania zakresu. Nie zatrzymuj pracy w celu przekazania roli FINAL. Wznawiaj od rzeczywistego najnowszego checkpointu. Nie obchodź CP78/NeoStack. Zachowaj START/STOP i dotychczasową koordynację zasobów.
+
 # GP-040-A15 — DEC-040-018
 
 ```text

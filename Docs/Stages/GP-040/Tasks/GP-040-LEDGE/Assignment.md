@@ -1,3 +1,5 @@
+> **ANULOWANE — DEC-040-021.** Nie uruchamiać tego przydziału. GP-040 pozostaje w gestii A. Poniżej treść archiwalna.
+
 # GP-040-LEDGE — DEC-040-020, gotowy po handoffie A15
 
 ```text
