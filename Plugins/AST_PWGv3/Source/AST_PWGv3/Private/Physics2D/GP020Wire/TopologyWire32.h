@@ -35,17 +35,20 @@ inline constexpr size_t BindingBytes=24,MaxProfilePacket=MaxPacket+BindingBytes;
 inline constexpr size_t FixedAttachedMax=HeaderBytes+128*SegmentBytes+5*BodyBytes+2*JointBytes+GroupBytes+2*MemberBytes+BindingBytes;
 // Separate explicitly negotiated receipt revision. The base profile/topology
 // stays unchanged. Legacy callers never accept or silently strip this suffix.
-enum class TraversalReceipt:uint8_t {Disabled,Version1};
+enum class TraversalReceipt:uint8_t {Disabled,Version1,Version2Owners};
 inline constexpr size_t ActionStampBytes=108;
 inline constexpr size_t MaxActionSuffix=8*(1+ActionStampBytes);
-inline bool validTraversalReceipt(TraversalReceipt v){return v==TraversalReceipt::Disabled||v==TraversalReceipt::Version1;}
+inline constexpr size_t ObjectOwnerBytes=41,MaxOwnerSuffix=1+64*ObjectOwnerBytes;
+inline bool hasActions(TraversalReceipt v){return v==TraversalReceipt::Version1||v==TraversalReceipt::Version2Owners;}
+inline bool validTraversalReceipt(TraversalReceipt v){return v==TraversalReceipt::Disabled||hasActions(v);}
 inline size_t profileCap(Profile profile,transport::Profile tp=transport::Profile::Legacy,TraversalReceipt traversal=TraversalReceipt::Disabled){
     const auto base=profile==Profile::Legacy?MaxPacket:profile==Profile::Attached?FixedAttachedMax:0;
-    return base&&transport::valid(tp)&&validTraversalReceipt(traversal)?
-        base+(tp==transport::Profile::Scaled?384*SegmentBytes:0)+(traversal==TraversalReceipt::Version1?MaxActionSuffix:0):0;
+    return base&&transport::valid(tp)&&validTraversalReceipt(traversal)&&
+        (traversal!=TraversalReceipt::Version2Owners||profile==Profile::Legacy)?
+        base+(tp==transport::Profile::Scaled?384*SegmentBytes:0)+(hasActions(traversal)?MaxActionSuffix:0)+(traversal==TraversalReceipt::Version2Owners?MaxOwnerSuffix:0):0;
 }
 inline uint32_t wireTag(Profile p,transport::Profile tp,TraversalReceipt traversal=TraversalReceipt::Disabled){
-    return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u)+(traversal==TraversalReceipt::Version1?256u:0u);
+    return uint32_t(p)+(tp==transport::Profile::Scaled?16u:0u)+(traversal==TraversalReceipt::Version1?256u:traversal==TraversalReceipt::Version2Owners?512u:0u);
 }
 static_assert(sizeof(float)==4&&std::numeric_limits<float>::is_iec559);
 inline bool stampValid(const Packet& p,Profile profile=Profile::Legacy){
@@ -173,7 +176,7 @@ inline size_t bytesFor(size_t a,size_t b,size_t c,size_t d,size_t e){
 inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Legacy,transport::Profile tp=transport::Profile::Legacy,
                                   TraversalReceipt traversal=TraversalReceipt::Disabled){
     // Legacy envelopes cannot silently erase newly tracked owner identity.
-    if(!p.seed.objectOwners.empty()||!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
+    if((!p.seed.objectOwners.empty()&&traversal!=TraversalReceipt::Version2Owners)||!profileCap(profile,tp,traversal)||!transport::valid(tp)||p.seed.transportProfile!=tp||!stampValid(p,profile)||!topology::valid(p.seed))return {};
     const auto& s=p.seed;
     if(!validTraversalReceipt(traversal))return {};
     const auto& g=p.geometry;
@@ -188,6 +191,10 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
             }else if(m.last.traversal)return {};
         }
     }
+    if(traversal==TraversalReceipt::Version2Owners){
+        if(!s.groups.empty()||!s.joints.empty()||s.bodies.size()!=s.members.size()+s.objectOwners.size())return {};
+        suffix+=1+s.objectOwners.size()*ObjectOwnerBytes;
+    }
     Writer w(bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+suffix);
     w.u(Magic,4);w.u(wireTag(profile,tp,traversal),4);
     for(auto x:{g.world,g.fieldEpoch,g.transaction,g.job,g.activationTick,std::bit_cast<uint64_t>(g.originChunkX),std::bit_cast<uint64_t>(g.originChunkZ)})w.u(x,8);
@@ -201,7 +208,11 @@ inline std::optional<Bytes> encode(const Packet& p,Profile profile=Profile::Lega
     for(auto& x:s.members){w.u(x.player,8);w.u(x.generation,8);w.key(x.capsule);w.u(x.rig,8);w.input(x.last);w.u(x.lastCommand,8);}
     if(p.assembly){w.u(p.assembly->generation,8);w.key(p.assembly->anchorFeature);}
     const size_t extra=profile==Profile::Attached?BindingBytes:0;
-    if(traversal==TraversalReceipt::Version1)for(const auto& m:s.members){w.flag(bool(m.action));if(m.action)writeAction(w,actionStamp(*m.action));}
+    if(hasActions(traversal))for(const auto& m:s.members){w.flag(bool(m.action));if(m.action)writeAction(w,actionStamp(*m.action));}
+    if(traversal==TraversalReceipt::Version2Owners){
+        w.u(s.objectOwners.size(),1);
+        for(const auto& o:s.objectOwners){w.key(o.key);w.u(uint8_t(o.shape),1);w.xz(o.half);w.u(o.shapeRevision,8);w.u(o.ledgeCapabilities,8);}
+    }
     if(w.b.size()!=bytesFor(s.segments.size(),s.bodies.size(),s.joints.size(),s.groups.size(),s.members.size())+extra+suffix||w.b.size()>profileCap(profile,tp,traversal))return {};
     return std::move(w.b);
 }
@@ -225,8 +236,11 @@ inline std::optional<Envelope> parseEnvelope(std::span<const uint8_t> b,Profile 
     // Validate length/counts BEFORE vector allocations. No unbounded decode.
     if(!r.ok()||!a||a>(tp==transport::Profile::Scaled?512u:128u)||!c||c>64||d>32||e>8||!f||f>8)return {};
     const size_t baseSize=bytesFor(size_t(a),size_t(c),size_t(d),size_t(e),size_t(f))+extra;
+    const bool owners=traversal==TraversalReceipt::Version2Owners;
+    if(owners&&(d||e||c<f))return {};
+    const size_t ownerBytes=owners?1+size_t(c-f)*ObjectOwnerBytes:0;
     if(traversal==TraversalReceipt::Disabled?b.size()!=baseSize:
-       (b.size()<baseSize+size_t(f)||b.size()>baseSize+size_t(f)*(1+ActionStampBytes)))return {};
+       (b.size()<baseSize+size_t(f)+ownerBytes||b.size()>baseSize+size_t(f)*(1+ActionStampBytes)+ownerBytes))return {};
     s.segments.reserve(size_t(a));s.bodies.reserve(size_t(c));s.joints.reserve(size_t(d));s.groups.reserve(size_t(e));s.members.reserve(size_t(f));
     for(uint64_t i=0;i<a;++i){topology::Segment x;x.key=r.key();x.a=r.xz();x.b=r.xz();x.oneSided=r.flag();x.ghostBefore=r.xz();x.ghostAfter=r.xz();x.friction=r.f();s.segments.push_back(x);}
     for(uint64_t i=0;i<c;++i){topology::Body x;x.key=r.key();x.shape=topology::Shape(r.u(1));x.half=r.xz();x.mass=r.f();x.friction=r.f();x.lock=r.flag();x.noContacts=r.flag();x.pose=r.pose();s.bodies.push_back(x);}
@@ -234,12 +248,17 @@ inline std::optional<Envelope> parseEnvelope(std::span<const uint8_t> b,Profile 
     for(uint64_t i=0;i<e;++i){topology::Group x;x.id=r.u(8);x.kind=topology::Assembly(r.u(1));for(auto& k:x.bodies)k=r.key();for(auto& k:x.joints)k=r.key();s.groups.push_back(x);}
     for(uint64_t i=0;i<f;++i){topology::Member x;x.player=r.u(8);x.generation=r.u(8);x.capsule=r.key();x.rig=r.u(8);x.last=r.input();x.lastCommand=r.u(8);s.members.push_back(x);}
     if(profile==Profile::Attached)p.assembly=AssemblyBinding{r.u(8),r.key()};
-    if(traversal==TraversalReceipt::Version1)for(size_t i=0;i<s.members.size();++i){
+    if(hasActions(traversal))for(size_t i=0;i<s.members.size();++i){
         const bool present=r.flag();if(!r.ok())return {};
         if(present){
             if(s.members[i].rig)return {};
             envelope.actions[i]=readAction(r,s.frame);if(!envelope.actions[i])return {};
         }
+    }
+    if(owners){
+        const auto count=r.u(1);if(!r.ok()||count!=c-f||count>64)return {};
+        s.objectOwners.reserve(size_t(count));
+        for(size_t i=0;i<count;++i){topology::NativeObjectOwnerRecord o;o.key=r.key();o.shape=topology::Shape(r.u(1));o.half=r.xz();o.shapeRevision=r.u(8);o.ledgeCapabilities=r.u(8);s.objectOwners.push_back(o);}
     }
     if(!r.done()||!stampValid(p,profile)||!topology::valid(s))return {};
     return envelope;
