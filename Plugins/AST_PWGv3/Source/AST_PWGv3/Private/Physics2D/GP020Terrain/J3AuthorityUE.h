@@ -58,6 +58,10 @@ class FAuthorityPeer final {
     const d32::wire::TraversalReceipt Traversal=d32::wire::TraversalReceipt::Disabled;
     const pwg::field::a2::ActiveSet Active=pwg::field::a2::ActiveSet::legacy();
     pwg::j3transport::Profile TransportProfile()const{return Active.isLegacy()?pwg::j3transport::Profile::Legacy:pwg::j3transport::Profile::Scaled;}
+    // The existing owner channel pins the receipt mode for its lifetime.
+    uint8 ExpectedTraversalProtocol()const noexcept{
+        return d32::wire::hasActions(Traversal)?d32::terrain::j3::npProtocol(Profile,TransportProfile(),Traversal):0;
+    }
     const std::optional<FPWGv3J3AttachedOffer> AttachedOffer;
     TWeakObjectPtr<APWGv3SandboxController> Owner;
     const std::optional<FNativeObjects> NativeOwner;
@@ -200,7 +204,10 @@ public:
     FAuthorityPeer(APWGv3SandboxController& PC,FPWGv3J3Admission A,d32::wire::Profile Selected=d32::wire::Profile::Legacy,std::optional<FPWGv3J3AttachedOffer> Offer={},pwg::field::a2::ActiveSet ActiveSet=pwg::field::a2::ActiveSet::legacy(),d32::wire::TraversalReceipt SelectedTraversal=d32::wire::TraversalReceipt::Disabled):
         Admission(std::move(A)),Profile(Selected),Traversal(SelectedTraversal),Active(std::move(ActiveSet)),AttachedOffer(std::move(Offer)),Owner(&PC),NativeOwner(ObserveNativePossession(PC)),Window(TransportProfile()){
         if(!Admission.Valid()||!Owns(PC)||!d32::wire::validTraversalReceipt(Traversal)||
-           (Traversal==d32::wire::TraversalReceipt::Version1&&(Active.isLegacy()||Selected!=d32::wire::Profile::Legacy))||
+           (d32::wire::hasActions(Traversal)&&(Active.isLegacy()||Selected!=d32::wire::Profile::Legacy||!ExpectedTraversalProtocol()))||
+           // Until the independent authored object contract is supplied by the actual owner,
+           // NP10 must not construct an authority channel (including through a direct call).
+           Traversal==d32::wire::TraversalReceipt::Version2Owners||
            (Profile==d32::wire::Profile::Attached?(!AttachedOffer||!AttachedOffer->Valid()||!(AttachedOffer->Admission==Admission)):Profile!=d32::wire::Profile::Legacy||bool(AttachedOffer)))throw std::invalid_argument("J3 owner admission");
     }
     // Logout occurs after native unpossession. Match the immutable admitted
@@ -212,6 +219,7 @@ public:
             uint64_t(Admission.Epoch)==Epoch&&uint64_t(Admission.Recipient)==Player&&
             uint64_t(Member().Generation)==Generation&&Capsule.epoch==Epoch&&uint64_t(Member().Capsule)==Capsule.id;
     }
+    d32::wire::TraversalReceipt ReceiptMode()const noexcept{return Traversal;}
     void Close()noexcept{bClosed=true;bReady=false;ClearTransfer();GripPin.clear();for(auto& T:TraversalTransfers)T.reset();Owner.Reset();}
     bool Matches(APWGv3SandboxController& PC,const FPWGv3J3Admission& A)const{return Owns(PC)&&A==Admission;}
     std::optional<FPWGv3J3AttachedOffer> ResetOffer(APWGv3SandboxController& PC)const{
@@ -301,7 +309,7 @@ public:
         return false;
     }
     bool Ready(APWGv3SandboxController& PC,int32 Epoch,uint8 Protocol=0){
-        const uint8 Expected=Traversal==d32::wire::TraversalReceipt::Version1?d32::terrain::j3::TraversalScaledNP:0;
+        const uint8 Expected=ExpectedTraversalProtocol();
         if(Profile!=d32::wire::Profile::Legacy||!Owns(PC)||!bAdmissionSent||Epoch!=Admission.Epoch||Protocol!=Expected)return false;
         if(Expected)UE_LOG(LogTemp,Display,TEXT("GP040_NP_AGREED epoch=%d protocol=%u"),Epoch,uint32(Protocol));
         bReady=true;return true;
@@ -377,7 +385,7 @@ public:
         }
         if(!bAdmissionSent){
             if(AttachedOffer)PC->ClientJ3AttachedAdmission(*AttachedOffer);
-            else if(Traversal==d32::wire::TraversalReceipt::Version1)PC->ClientJ3TraversalAdmission(Admission,d32::terrain::j3::TraversalScaledNP);
+            else if(const uint8 Protocol=ExpectedTraversalProtocol())PC->ClientJ3TraversalAdmission(Admission,Protocol);
             else PC->ClientJ3Admission(Admission);
             bAdmissionSent=true;
             Deadline=now+std::chrono::seconds(30);return true;
