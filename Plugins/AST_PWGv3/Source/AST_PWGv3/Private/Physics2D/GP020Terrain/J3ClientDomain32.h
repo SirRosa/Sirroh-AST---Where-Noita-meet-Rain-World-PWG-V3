@@ -356,9 +356,30 @@ struct ObjectAdmission {
     uint64_t world=0,fieldEpoch=0,domainEpoch=0;
     struct Entry {topology::NativeObjectOwnerRecord owner;topology::Body body;};
     std::vector<Entry> objects;
+    // Validate the immutable independent contract before accepting any wire data.
+    bool valid()const noexcept{
+        if(!world||!fieldEpoch||!domainEpoch||objects.empty()||objects.size()>62)return false;
+        uint64_t previous=0;
+        for(const auto& x:objects){
+            const auto& o=x.owner;const auto& b=x.body;
+            if(o.key.epoch!=domainEpoch||o.key.id<=previous||!o.shapeRevision||
+               b.key!=o.key||b.shape!=o.shape||!wire::eq(b.half,o.half)||
+               !topology::motion(b.pose)||!topology::finite(b.half)||b.half.x<1||b.half.z<1||
+               b.half.x>1000||b.half.z>1000||b.noContacts||
+               !std::isfinite(b.mass)||b.mass<0||b.mass>500||
+               !std::isfinite(b.friction)||b.friction<0||b.friction>2)return false;
+            using S=topology::Shape;
+            if(b.shape==S::StaticBox){if(b.mass!=0||!b.lock||!topology::zero(b.pose.v)||b.pose.angle!=0||b.pose.omega!=0)return false;}
+            else if(b.shape==S::Box){if(b.mass<=0||(b.lock&&b.pose.omega!=0))return false;}
+            else if(b.shape==S::Circle){if(b.mass<=0||b.half.x!=b.half.z||b.lock||b.friction!=0||o.ledgeCapabilities)return false;}
+            else return false;
+            previous=o.key.id;
+        }
+        return true;
+    }
     bool descriptor(const wire::Packet& p,const Roster& roster,uint64_t recipient)const{
         const auto& s=p.seed;
-        if(!world||!fieldEpoch||!domainEpoch||objects.empty()||objects.size()>62||
+        if(!valid()||
            p.geometry.world!=world||p.geometry.fieldEpoch!=fieldEpoch||s.epoch!=domainEpoch||
            !wire::stampValid(p,wire::Profile::Legacy)||!topology::valid(s)||
            !s.joints.empty()||!s.groups.empty()||s.bodies.size()!=roster.size()+objects.size()||
