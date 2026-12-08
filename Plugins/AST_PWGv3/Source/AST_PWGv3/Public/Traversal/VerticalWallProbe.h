@@ -33,9 +33,12 @@ inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
     // A horizontal sweep of an upright capsule against an axis-aligned
     // segment reduces exactly to an interval on the center-X axis.
     // Consider ALL contour segments, even non-parkour materials.
-    double first=std::numeric_limits<double>::infinity(),gapAtHit=0.;
-    const CollisionEdge* hit=nullptr;
-    bool ambiguous=false;
+    double first=std::numeric_limits<double>::infinity();
+    // Keep all simultaneous first contacts. An adjacent horizontal
+    // endpoint can share a face's earliest sweep time without adding a
+    // different normal (its closest point is the same wall endpoint).
+    // Only a unique vertical run with open stem overlap may own the hit.
+    std::vector<const CollisionEdge*> firstContacts;
     const double stemLo=start.z-Stem,stemHi=start.z+Stem;
     for(const auto& edge:g.edges()){
         if(out.visited==maxEdges){out.status=LedgeStatus::Incomplete;return out;}
@@ -53,16 +56,32 @@ inline VerticalWallProbe probeVerticalWall(const BoundFieldTraversal& frame,
         if(start.x>=lo&&start.x<=hi){out.status=LedgeStatus::NoTarget;return out;}
         const double travel=outwardSide>0?start.x-hi:lo-start.x;
         if(travel<0||travel>forwardCm)continue;
-        if(travel<first-1.e-7){first=travel;gapAtHit=gap;hit=&edge;ambiguous=false;}
-        else if(std::abs(travel-first)<=1.e-7)ambiguous=true;
+        if(travel<first-1.e-7){first=travel;firstContacts.clear();firstContacts.push_back(&edge);}
+        else if(std::abs(travel-first)<=1.e-7)firstContacts.push_back(&edge);
+    }
+    const CollisionEdge* hit=nullptr;
+    for(const auto* edge:firstContacts){
+        if(edge->a.x!=edge->b.x)continue;
+        const double lo=std::max(stemLo,std::min(edge->a.z,edge->b.z));
+        const double hi=std::min(stemHi,std::max(edge->a.z,edge->b.z));
+        if(hi<=lo||hit){out.status=LedgeStatus::NoTarget;return out;}
+        hit=edge;
     }
     if(!hit){out.status=LedgeStatus::NoTarget;return out;}
-    // Endpoint/corner impacts or tied first hits do not prove a wall
-    // normal; conservative refusal rather than inventing a front face.
     const double lo=std::max(stemLo,std::min(hit->a.z,hit->b.z));
     const double hi=std::min(stemHi,std::max(hit->a.z,hit->b.z));
-    if(ambiguous||gapAtHit!=0||hit->a.x!=hit->b.x||hi<=lo){
-        out.status=LedgeStatus::NoTarget;return out;
+    // A horizontal run pointing into the solid and sharing the face
+    // endpoint contributes the exact same outward X contact. Reject all
+    // other simultaneous impacts, including two distinct vertical runs.
+    for(const auto* edge:firstContacts){
+        if(edge==hit)continue;
+        if(edge->a.z!=edge->b.z){out.status=LedgeStatus::NoTarget;return out;}
+        const auto near=outwardSide*edge->a.x>outwardSide*edge->b.x?edge->a:edge->b;
+        const auto far=outwardSide*edge->a.x>outwardSide*edge->b.x?edge->b:edge->a;
+        if(near.x!=hit->a.x||(near.z!=hit->a.z&&near.z!=hit->b.z)||
+           near.z<stemLo||near.z>stemHi||outwardSide*(far.x-near.x)>=0){
+            out.status=LedgeStatus::NoTarget;return out;
+        }
     }
     const Vec2 point{hit->a.x,(lo+hi)*.5};
     // Resolve the exact canonical material-qualified feature, not a
