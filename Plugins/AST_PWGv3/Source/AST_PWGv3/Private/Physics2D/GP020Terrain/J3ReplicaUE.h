@@ -415,6 +415,9 @@ public:
         return Interactive()&&Domain->restore(Frame,Stamp,Roster);
     }
     d32::ContactView Ground(d32::Key Key,const C::Roster& Roster){return Interactive()?Domain->ground(Key,Roster):d32::ContactView{};}
+    std::optional<std::vector<d32::Key>> TerrainPairBindings(const d32::topology::Seed& Seed,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
+        return IsInGameThread()&&Interactive()?Domain->terrainPairBindings(Seed,Stamp,Roster):std::nullopt;
+    }
     bool SupportBinding(d32::Key Key,const C::Roster& Roster){return Interactive()&&Domain->supportBinding(Key,Roster);}
     std::optional<d32::XZ> TerrainLocalAnchor(d32::Key Key,d32::XZ Point,uint64_t Frame,const d32::wire::GeometryStamp& Stamp,const C::Roster& Roster){
         return Interactive()?Domain->terrainLocalAnchor(Key,Point,Frame,Stamp,Roster):std::nullopt;

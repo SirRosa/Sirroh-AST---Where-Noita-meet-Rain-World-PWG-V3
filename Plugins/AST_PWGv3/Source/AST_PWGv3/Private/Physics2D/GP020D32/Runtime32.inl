@@ -6125,10 +6125,16 @@ struct FPWGv3J3Client {
         static const bool VaultDetailEnabled=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FieldPerf"))&&
             FParse::Param(FCommandLine::Get(),TEXT("PWGv3Harness"));
         const bool VaultDetail=Def->Vault11&&VaultDetailEnabled&&(Start||Next%15==0||(Old&&Old->clip.position>=1.55));
+        // CP158: the admitted restored seed is immutable during this synchronous
+        // preparation. Validate native identity for each key once, never across ticks.
+        const double VaultBatchBegin=VaultDetail?FPlatformTime::Seconds():0.;
+        const auto VaultKeys=Def->Vault11?Replica->TerrainPairBindings(*Restored,Packet.geometry,Roster):std::nullopt;
+        const double VaultBatchMs=VaultDetail?(FPlatformTime::Seconds()-VaultBatchBegin)*1000.:0.;
+        if(Def->Vault11&&!VaultKeys)return false;
         uint32 VaultBindings=0;double VaultBindingMs=0.;
         auto Binding=[&](d32::Key K){
             const double Begin=VaultDetail?FPlatformTime::Seconds():0.;
-            const bool Valid=Replica->SupportBinding(K,Roster);
+            const bool Valid=VaultKeys?std::find(VaultKeys->begin(),VaultKeys->end(),K)!=VaultKeys->end():Replica->SupportBinding(K,Roster);
             if(VaultDetail){++VaultBindings;VaultBindingMs+=(FPlatformTime::Seconds()-Begin)*1000.;}
             return Valid;
         };
@@ -6138,11 +6144,11 @@ struct FPWGv3J3Client {
             const double FieldEnd=VaultDetail?FPlatformTime::Seconds():0.;
             double GroundMs=0.,StepMs=0.,AnchorMs=0.;
             auto Detail=[&](const TCHAR* Stage,bool Ok){
-                if(VaultDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_DETAIL player=%llu tick=%llu sequence=%llu resim=%d start=%d stage=%s ok=%d field_ms=%.6f ground_ms=%.6f step_ms=%.6f anchor_ms=%.6f binding_count=%u binding_ms=%.6f runs=%llu"),
+                if(VaultDetail)UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_DETAIL player=%llu tick=%llu sequence=%llu resim=%d start=%d stage=%s ok=%d field_ms=%.6f ground_ms=%.6f step_ms=%.6f anchor_ms=%.6f binding_count=%u binding_ms=%.6f runs=%llu batch_ms=%.6f batch_keys=%llu"),
                     (unsigned long long)Member->player,(unsigned long long)Next,(unsigned long long)Offer->sequence,
                     int32(Params.TimeStep.bIsResimulating),int32(Start),Stage,int32(Ok),
                     (FieldEnd-FieldStart)*1000.,GroundMs,StepMs,AnchorMs,VaultBindings,VaultBindingMs,
-                    (unsigned long long)Bound->source->totalRuns);
+                    (unsigned long long)Bound->source->totalRuns,VaultBatchMs,(unsigned long long)VaultKeys->size());
             };
             if(Successor||!Current.field){Detail(TEXT("field"),false);return false;}
             const auto Ground=Replica->Ground(In.pawn,Roster);
@@ -6279,11 +6285,11 @@ return T::detail::segmentDistance(From,Destination,{P.x,P.z-Stem},{P.x,P.z+Stem}
         auto VaultTrace=[&](const TCHAR* Stage,bool Ok,double PrepareMs=0.,double AdvanceMs=0.){
             if(VaultAudit&&(!Ok||VaultAudit->clip.position>=1.55||
                            (!Params.TimeStep.bIsResimulating&&Prior.Frame%15==0)))
-                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_AUDIT player=%d prior=%d sequence=%llu clip=%.6f phase=%u stage=%s ok=%d authority_seed=%d resim=%d held=%d server_frame=%d prepare_ms=%.3f advance_ms=%.3f total_ms=%.3f"),
+                UE_LOG(LogGP020C,Display,TEXT("GP040_VAULT11_AP_AUDIT player=%d prior=%d sequence=%llu clip=%.6f phase=%u stage=%s ok=%d authority_seed=%d resim=%d held=%d server_frame=%d prepare_ms=%.3f advance_ms=%.3f total_ms=%.3f confirmed=%llu"),
                     Admission.Recipient,Prior.Frame,(unsigned long long)VaultAudit->ticket.plan.sequence,
                     VaultAudit->clip.position,unsigned(VaultAudit->ticket.phase),Stage,int32(Ok),
                     int32(Prior.bAuthorityBundle),int32(Params.TimeStep.bIsResimulating),int32(Prior.LocalResyncTicks),
-                    Params.TimeStep.ServerFrame,PrepareMs,AdvanceMs,(FPlatformTime::Seconds()-AuditBegin)*1000.);
+                    Params.TimeStep.ServerFrame,PrepareMs,AdvanceMs,(FPlatformTime::Seconds()-AuditBegin)*1000.,(unsigned long long)Replica->ConfirmedFrame());
         };
         // A prepared replica may observe a real authority packet ONLY
         // through its separate exact commit path below. Ordinary Authority

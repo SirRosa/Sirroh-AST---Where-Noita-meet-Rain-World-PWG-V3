@@ -682,6 +682,24 @@ public:
         return true;
     }
     ContactView ground(Key k,const Roster& roster,const InstalledField& installed){return checkLocal(roster,installed)?world_->ground(k):ContactView{};}
+    // CP158: one exact-frame gate for the bounded terrain-only two-capsule
+    // inventory. Consumed synchronously; no retained or cross-frame proof.
+    std::optional<std::vector<Key>> terrainPairBindings(const topology::Seed& expected,
+            const wire::GeometryStamp& stamp,const Roster& roster,const InstalledField& installed){
+        if(!checkLocal(roster,installed)||geometry_->stamp()!=stamp||
+           &world_->receipt()!=&expected||expected.bodies.size()!=2||
+           expected.segments.empty()||expected.segments.size()>512||
+           !expected.joints.empty()||!expected.groups.empty())return {};
+        std::vector<Key> keys;keys.reserve(expected.bodies.size()+expected.segments.size());
+        auto add=[&](Key key){
+            if(!world_->binding(key)||std::find(keys.begin(),keys.end(),key)!=keys.end())return false;
+            keys.push_back(key);return true;
+        };
+        for(const auto& b:expected.bodies)
+            if(b.shape!=topology::Shape::Capsule||!add(b.key))return {};
+        for(const auto& s:expected.segments)if(!add(s.key))return {};
+        return keys;
+    }
     // Existing local solver binding, available only behind the exact local field/roster gate.
     bool supportBinding(Key k,const Roster& roster,const InstalledField& installed){
         return checkLocal(roster,installed)&&world_->binding(k);

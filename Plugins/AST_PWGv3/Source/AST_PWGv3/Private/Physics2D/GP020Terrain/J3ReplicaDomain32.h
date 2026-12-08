@@ -380,6 +380,10 @@ public:
         return !busy()&&healthy()&&npAuthorized()&&active_->restoreLocal(frame,stamp,roster,installed());
     }
     ContactView ground(Key key,const Roster& roster){return !busy()&&healthy()&&npAuthorized()?active_->ground(key,roster,installed()):ContactView{};}
+    std::optional<std::vector<Key>> terrainPairBindings(const topology::Seed& seed,const wire::GeometryStamp& stamp,const Roster& roster){
+        if(!interactive()||busy()||!healthy())return {};
+        return active_->terrainPairBindings(seed,stamp,roster,installed());
+    }
     bool supportBinding(Key key,const Roster& roster){
         return interactive()&&!busy()&&healthy()&&active_->supportBinding(key,roster,installed());
     }
