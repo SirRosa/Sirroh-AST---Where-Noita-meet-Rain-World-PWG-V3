@@ -21,6 +21,7 @@
 // nonoverlapping windows, state Vault->Ground). Other variants fail closed.
 namespace pwg::traversal::vault11 {
 inline constexpr TCHAR AssetPath[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Rfoot.AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Rfoot");
+inline constexpr TCHAR AssetPath6[]=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Vault/AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Lfoot.AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Lfoot");
 struct Window {
     float begin=0,end=0;
     FName target;
@@ -52,9 +53,9 @@ inline bool distanceCurve(UAnimMontage* m,float time,double& value){
     value=segment->GetAnimReference()->EvaluateCurveData(name,FAnimExtractContext(double(t)));
     return FMath::IsFinite(value);
 }
-inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){
+inline bool captureStand(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out,bool left){
     out={};
-    if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=AssetPath||
+    if(!IsInGameThread()||!IsValid(m)||m->GetPathName()!=(left?AssetPath6:AssetPath)||
        !IsValid(mesh)||!mesh->GetSkeletalMeshAsset()||m->SlotAnimTracks.Num()!=1||
        m->CompositeSections.Num()!=1||m->RateScale!=1.)return false;
     Profile p;p.asset=m;p.meshAsset=mesh->GetSkeletalMeshAsset();p.length=m->GetPlayLength();
@@ -104,6 +105,8 @@ inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){
        !FMath::IsFinite(p.floorDistance-p.backDistance))return false;
     out=MoveTemp(p);return true;
 }
+inline bool capture(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureStand(m,mesh,out,false);}
+inline bool capture6(UAnimMontage* m,USkeletalMeshComponent* mesh,Profile& out){return captureStand(m,mesh,out,true);}
 inline double landingTravel(const Profile& p){return FMath::Abs(p.floorDistance-p.backDistance);}
 // CP127: independently captured editor asset/mesh content revision and
 // full three-window profile. This is a trusted local definition, not an
@@ -234,16 +237,20 @@ inline bool step(const Profile& p,const Targets& t,float from,float to,FTransfor
 }
 // Derive the terminal X from the actual tail of the captured montage,
 // not a diagnostic constant or the initial 55 cm floor trace.
-inline bool terminalTravel(const Profile& p,int side,double& out){
+inline bool terminalTravelForWidth(const Profile& p,int side,double width,double& out){
     out=0.;
     Targets t;
-    if(!targets(p,{0,0,90},{-side*50.,0,90},0.,side,t))return false;
+    if(!targets(p,{0,0,90},{-side*width,0,90},0.,side,t))return false;
     const auto facing=FRotationMatrix::MakeFromX(FVector(-side,0,0)).ToQuat();
     FTransform tail(facing,t.feet[2].GetLocation()-facing.RotateVector(p.visual.GetLocation()));
     if(!step(p,t,p.windows[2].end,float(p.length),tail)||
        !tail.GetRotation().Equals(facing,1.e-4)||FMath::Abs(tail.GetLocation().Y)>1.e-5)return false;
-    const double dist=-side*tail.GetLocation().X-50.;
+    const double dist=-side*tail.GetLocation().X-width;
     if(!FMath::IsFinite(dist)||dist<=landingTravel(p)||dist>300.)return false;
     out=dist;return true;
+}
+inline bool terminalTravel(const Profile& p,int side,double& out){return terminalTravelForWidth(p,side,50.,out);}
+inline bool terminalTravel6(const Profile& p,int side,double& out){
+    return p.asset.IsValid()&&p.asset->GetPathName()==AssetPath6&&terminalTravelForWidth(p,side,20.,out);
 }
 }
