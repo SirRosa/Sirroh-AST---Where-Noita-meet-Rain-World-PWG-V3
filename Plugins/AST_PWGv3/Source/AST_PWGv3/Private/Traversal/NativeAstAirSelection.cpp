@@ -4188,6 +4188,76 @@ bool FGP040Vault6OwnerSeam::RunTest(const FString&){
 // CP186: canonical terrain/owner admission experiment, no live registration.
 // CP206: inspect original authored chooser at actual AST gaits.
 // This is an asset/catalogue audit, NOT PoseSearch selection or motor admission.
+// CP215: measure the native moving lead at real AST gaits. No clip/pose
+// selection, production admission or speed tolerance is changed by this test.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunActualGaitLeadAudit,"PWGv3.GP040.VaultRunActualGaitLeadAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultRunActualGaitLeadAudit::RunTest(const FString&){
+    constexpr uint64 Lead=NativeAstGroundOfferLeadTicks-1;
+    static_assert(Lead>0);
+    unsigned Cases=0,Passed=0;
+    for(float Speed:{165.f,375.f}){
+        unsigned ClearCases=0,BlockedCases=0;
+        for(int Side:{-1,1})for(float Reach:{75.f,120.f,165.f,195.f,210.f,230.f,265.f,300.f}){
+            ++Cases;
+            const d32::Key Floor{9,1},Wall{9,2},Pawn{9,3};
+            d32::World Physics(9);
+            if(!Physics.box(Floor,{0,-50},{1000,50},0)||
+               !Physics.box(Wall,{float(-Side*25),45},{25,45},0)||
+               !Physics.capsule(Pawn,{float(Side*750),88},30,86,80)||
+               !Physics.setPawn(Pawn)||!Physics.capture())return false;
+            uint64 Tick=0;
+            for(;Tick<30;)if(!Physics.step(++Tick,{})||!Physics.capture())return false;
+            d32::Command Run;Run.type=d32::Command::Drive;Run.key=Pawn;
+            Run.active=true;Run.value=-Side*Speed;
+            // Natural native acceleration from rest; no velocity injection.
+            for(unsigned I=0;I<480&&Side*Physics.pose(Pawn).p.x>Reach;++I)
+                if(!Physics.step(++Tick,{Run})||!Physics.capture())return false;
+            const auto Start=Physics.pose(Pawn);
+            const auto Contact=Physics.ground(Pawn);
+            const double SourceSpeed=-Side*Start.v.x,SourceReach=Side*Start.p.x;
+            if(!TestTrue(TEXT("grounded actual gait source"),Contact.support==Floor&&Contact.nz>=.9f&&
+                std::abs(SourceSpeed-Speed)<5.&&std::abs(Start.v.z)<1.&&
+                SourceReach<=Reach&&SourceReach>=Reach-Speed/60.-.5f)){
+                AddError(FString::Printf(TEXT("ACTUAL_LEAD_SOURCE_DENY side=%d gait=%.0f request=%.0f actual_reach=%.6f actual_speed=%.6f"),
+                    Side,Speed,Reach,SourceReach,SourceSpeed));continue;
+            }
+            const uint64 Base=Tick;
+            struct Row{uint64 Hash;d32::Pose Pose;bool Clear;};
+            std::vector<Row> Rows;
+            auto Trial=[&](bool Replay){
+                if(!Physics.restore(Base))return false;
+                for(uint64 I=1;I<=Lead;++I){
+                    if(!Physics.step(Base+I,{Run})||!Physics.capture())return false;
+                    const auto P=Physics.pose(Pawn);
+                    const bool Clear=Side*P.p.x>31.&&Physics.ground(Pawn).support==Floor&&
+                        Physics.freshPair(Pawn,Floor)>=-.05f&&Physics.freshPair(Pawn,Wall)>=-.05f;
+                    const auto H=Physics.stateHash();
+                    if(Replay){
+                        const auto& R=Rows[I-1];
+                        if(R.Hash!=H||R.Pose.p.x!=P.p.x||R.Pose.p.z!=P.p.z||
+                           R.Pose.v.x!=P.v.x||R.Pose.v.z!=P.v.z||R.Clear!=Clear)return false;
+                    }else Rows.push_back({H,P,Clear});
+                }
+                return true;
+            };
+            if(!TestTrue(TEXT("actual native lead history replays exactly"),Trial(false)&&Trial(true)))continue;
+            const bool Clear=std::all_of(Rows.begin(),Rows.end(),[](const auto& R){return R.Clear;});
+            const auto& End=Rows.back().Pose;
+            const double Predicted=SourceReach-SourceSpeed*double(Lead)/60.;
+            const double Actual=Side*End.p.x;
+            ClearCases+=unsigned(Clear);BlockedCases+=unsigned(!Clear);
+            AddInfo(FString::Printf(TEXT("VAULTRUN_ACTUAL_LEAD gait=%.0f side=%d requested_reach=%.0f source_reach=%.6f source_speed=%.6f lead_ticks=%llu predicted_reach=%.6f actual_reach=%.6f error=%.6f final_speed=%.6f clear=%d"),
+                Speed,Side,Reach,SourceReach,SourceSpeed,(unsigned long long)Lead,Predicted,Actual,Actual-Predicted,-Side*End.v.x,int32(Clear)));
+            ++Passed;
+        }
+        TestTrue(FString::Printf(TEXT("gait %.0f distinguishes clear from blocked lead"),Speed),ClearCases>0&&BlockedCases>0);
+    }
+    TestEqual(TEXT("actual gait / direction / source reach cases"),Cases,32u);
+    TestEqual(TEXT("actual native lead replay cases"),Passed,32u);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunActualGaitChooserAudit,"PWGv3.GP040.VaultRunActualGaitChooserAudit",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040VaultRunActualGaitChooserAudit::RunTest(const FString&){
