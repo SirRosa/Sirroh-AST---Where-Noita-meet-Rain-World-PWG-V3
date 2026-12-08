@@ -138,9 +138,13 @@ inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,
 // Distinct vertical braced Hop successor. Geometry and actual source/target
 // support/clearance are independently authenticated by the existing owner.
 // The exact predecessor is explicit, so a denied offer never forces sequence reuse.
-inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
-    const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
+// Immutable compatibility can be checked before ACK without inventing a
+// future attached pose or action state. Start still needs the actual held
+// state and exact contiguous tick, plus the owner's geometry/clearance.
+inline bool compatibleBracedHopPlans(const tr::Plan& a,const tr::ActionDefinition& prior,
+                                    const tr::Plan& p,const tr::ActionDefinition& def){
     constexpr auto front=tr::bit(tr::Role::Front),source=tr::bit(tr::Role::Support);
+    constexpr auto attached=unsigned(tr::Phase::Attached);
     const auto asset=prior.asset;
     const auto& oldFront=a.targets[unsigned(tr::Role::Front)];
     const auto& newFront=p.targets[unsigned(tr::Role::Front)];
@@ -148,19 +152,24 @@ inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan&
     if(!(asset==1||asset==2||asset==94||tr::nativeBracedHopAsset(asset))||
        !tr::nativeBracedHopAsset(def.asset)||!a.valid()||!prior.valid()||!p.valid()||!def.valid()||
        prior.id/2!=asset||def.id/2!=def.asset||prior.id%2!=def.id%2||
-       !t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
-       prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
-       prior.supportRoles[unsigned(t.phase)]!=tr::Role::Front||
-       t.lastTick==UINT64_MAX||tick!=t.lastTick+1||tick>=a.expiresTick||
+       a.profile!=prior.profile||bool(a.predecessor)!=tr::nativeBracedHopAsset(asset)||
+       a.required[attached]!=front||a.grips[attached]!=front||
+       prior.modes[attached]!=tr::DriveMode::Grip||prior.supportRoles[attached]!=tr::Role::Front||
        p.scope!=a.scope||p.predecessor!=a.sequence||p.sequence<=a.sequence||
-       p.startTick!=tick||p.profile!=def.profile||
-       oldFront.source!=tr::Source::Terrain||newFront.source!=tr::Source::Terrain||
+       p.startTick<=a.startTick||p.startTick>=a.expiresTick||p.profile!=def.profile||
+       !oldFront.valid()||oldFront.source!=tr::Source::Terrain||newFront.source!=tr::Source::Terrain||
        !sameRef(newSource,oldFront)||sameRef(newFront,oldFront)||newFront.bundle!=oldFront.bundle)return false;
     if(p.targets[unsigned(tr::Role::Back)].valid()||p.targets[unsigned(tr::Role::Landing)].valid())return false;
     return p.required==std::array<uint8_t,tr::PhaseCount>{uint8_t(front|source),front,0,0}&&
         p.grips==std::array<uint8_t,tr::PhaseCount>{0,front,0,0}&&
         def.modes==std::array<tr::DriveMode,tr::PhaseCount>{tr::DriveMode::Supported,tr::DriveMode::Grip,tr::DriveMode::None,tr::DriveMode::None}&&
         def.supportRoles[0]==tr::Role::Front&&def.supportRoles[1]==tr::Role::Front;
+}
+inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan& p,const tr::ActionDefinition& def,uint64_t tick){
+    const auto& t=old.ticket;
+    return t.active&&!old.suspended&&t.phase==tr::Phase::Attached&&t.held==tr::bit(tr::Role::Front)&&
+        t.lastTick!=UINT64_MAX&&tick==t.lastTick+1&&p.startTick==tick&&
+        compatibleBracedHopPlans(t.plan,old.definition,p,def);
 }
 inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState& next){
     if(!old.ticket.active)return !next.ticket.active||

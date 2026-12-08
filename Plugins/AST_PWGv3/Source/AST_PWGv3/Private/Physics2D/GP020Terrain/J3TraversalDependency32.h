@@ -243,7 +243,9 @@ public:
                 return e.geometry==closure.stamp()&&e.capsule==m->capsule&&e.bound.plan.scope==d->scope&&
                     e.bound.plan.sequence==d->predecessor&&e.bound.plan.startTick<d->start&&e.bound.plan.expiresTick>d->start;
             });
-            if(prior==entries_.end()||!sameRef(prior->bound.plan.targets[0],bound->plan.targets[unsigned(tr::Role::Support)]))return Admission::Rejected;
+            if(prior==entries_.end()||
+               !compatibleBracedHopPlans(prior->bound.plan,prior->bound.definition,bound->plan,bound->definition))
+                return Admission::Rejected;
         }
         auto& w=high_[size_t(m-roster.begin())];
         if((w.sequence&&!(w.scope==d->scope))||d->sequence<=w.sequence)return Admission::Rejected;
