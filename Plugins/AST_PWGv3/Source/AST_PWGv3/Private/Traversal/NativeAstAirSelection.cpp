@@ -475,6 +475,59 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
     return Adapter&&CaptureWarpProfile(Montage,Adapter->GetMesh(),Adapter,Out);
 }
 
+bool NativeAstVerticalRunMontage(UAnimMontage* M,uint64 Asset){
+    if(!IsValid(M)||Asset<84||Asset>87)return false;
+    const TCHAR* Names[]={TEXT("DistanceVerticalWallRunUp_Montage"),TEXT("VerticalWallRunUp_Montage"),
+        TEXT("VerticalWallRunUpSuccess_Montage"),TEXT("VerticalWallRunUpFreeHangSuccess_Montage")};
+    const FString Name=Names[Asset-84];
+    return M->GetPathName()==FString(TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/VerticalWallRunUp/"))+Name+TEXT(".")+Name;
+}
+static bool BuildVerticalRunProfile(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& Warp,
+    FNativeAstVerticalRunProfile& Out){
+    Out={};
+    auto* M=C.Montage.Get();const bool Success=C.ParkourType>=86;
+    if(!NativeAstVerticalRunMontage(M,C.ParkourType)||
+       C.InState!=(Success?4:2)||C.OutState!=(Success?3:0)||C.ClimbStyle!=uint8(C.ParkourType==87)||
+       Warp.bPlanarHangUp||Warp.bPlanarLowerDrop||Warp.bPlanarBackHop||Warp.bPlanarVerticalRun||
+       Warp.Length!=M->GetPlayLength()||Warp.RateScale!=1.||
+       !TransformValid(Warp.RootRelativeToAttach)||!TransformValid(Warp.VisualRelative)||
+       FMath::Abs(Warp.RootRelativeToAttach.GetLocation().Y)>3.2||
+       !(Warp.WindowStart>=0&&Warp.WindowEnd>Warp.WindowStart&&Warp.WindowEnd<=Warp.Length))return false;
+    FNativeAstVerticalRunProfile P;P.Candidate=C;P.Warp=Warp;
+    bool Branch=false,Blend=false,Check=false;
+    for(const auto& N:M->Notifies){
+        const auto Name=N.NotifyName.ToString();
+        const double Start=N.GetTriggerTime(),End=N.GetEndTriggerTime();
+        if(!FMath::IsFinite(Start)||!FMath::IsFinite(End)||Start<0||End<Start||End>Warp.Length+1.e-4)return false;
+        if(Name==TEXT("PoseSearchBranchIn")){
+            if(Branch||End<=Start)return false;Branch=true;P.BranchStart=Start;P.BranchEnd=End;
+        }else if(Name==TEXT("AN_WallRunCheckLedge_C")){
+            if(Check||Success||End!=Start||!N.Notify||
+               N.Notify->GetClass()->GetPathName()!=TEXT("/AST_ParkourSystem/Character/Animation/AnimNotifies/AN_WallRunCheckLedge.AN_WallRunCheckLedge_C"))return false;
+            Check=true;P.CheckLedgeTime=Start;
+        }else if(Name==TEXT("BP_NotifyState_TraversalBlendOut_C")){
+            if(Blend||End<=Start)return false;Blend=true;P.BlendStart=Start;P.BlendEnd=End;
+        }
+    }
+    if(!Branch||!Blend||Check==Success||P.BranchEnd>=Warp.WindowEnd||
+       P.BlendStart<=Warp.WindowEnd||(!Success&&!(P.CheckLedgeTime>Warp.WindowEnd&&P.CheckLedgeTime<P.BlendStart)))return false;
+    P.Warp.bPlanarVerticalRun=true;Out=MoveTemp(P);return true;
+}
+bool CaptureNativeAstVerticalRunProfile(const FNativeAstAirCandidate& C,UMotionWarpingComponent* Warp,
+    FNativeAstVerticalRunProfile& Out){
+    Out={};FNativeAstAirWarpProfile P;
+    return CaptureAstAirWarpProfile(C.Montage.Get(),Warp,P)&&BuildVerticalRunProfile(C,P,Out);
+}
+bool NativeAstVerticalLedgeCheckCrossed(const FNativeAstVerticalRunProfile& P,double From,double To){
+    // Crossing is reconstructed from retained clip position. Never fire a
+    // Blueprint notify or a second motor during rollback/replay.
+    return P.Warp.bPlanarVerticalRun&&(P.Candidate.ParkourType==84||P.Candidate.ParkourType==85)&&
+        NativeAstVerticalRunMontage(P.Candidate.Montage.Get(),P.Candidate.ParkourType)&&
+        FMath::IsFinite(From)&&FMath::IsFinite(To)&&From>=0&&To>=From&&To<=P.Warp.Length&&
+        P.CheckLedgeTime>P.Warp.WindowEnd&&P.CheckLedgeTime<P.BlendStart&&
+        From<P.CheckLedgeTime&&To>=P.CheckLedgeTime;
+}
+
 static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out,bool HangUp=false,bool Hop=false,bool LowerDrop=false){
     Out={};
@@ -2840,6 +2893,92 @@ bool FGP040VerticalChooserTest::RunTest(const FString&){
     Invalid.bSuccess=true;Invalid.bFar=true;
     TestTrue(TEXT("success cannot accept start Far field"),ReadAstCandidatesInWorld(World,Success,Library,1,nullptr,Rows,nullptr,false,nullptr,&Invalid)==EAstAirCapture::Invalid&&Rows.IsEmpty());
     return true;
+}
+// CP263: real root evaluator and exact notify crossing, no physical
+// ingress, no forced gameplay clip or Blueprint notify execution.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VerticalRootTest,"PWGv3.GP040.VerticalRoot",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VerticalRootTest::RunTest(const FString&){
+    auto* StartTable=LoadObject<UChooserTable>(nullptr,VerticalChooser);
+    auto* SuccessTable=LoadObject<UChooserTable>(nullptr,VerticalSuccessChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!StartTable||!SuccessTable||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    World->SetGameInstance(NewObject<UGameInstance>(GetTransientPackage(),GIClass));
+    int32 Passed=0;
+    for(int I=0;I<4;++I){
+        FNativeAstVerticalChooserInput In;In.bSuccess=I>=2;In.bFar=I==1;In.DestinationStyle=I==3?1:0;
+        TArray<FNativeAstAirCandidate> Rows;
+        if(!TestTrue(TEXT("actual vertical row"),ReadAstCandidatesInWorld(World,In.bSuccess?SuccessTable:StartTable,
+            Library,In.DestinationStyle,nullptr,Rows,nullptr,false,nullptr,&In)==EAstAirCapture::Captured&&Rows.Num()==1))return false;
+        auto* M=Rows[0].Montage.Get();if(!M)return false;
+        auto* MeshAsset=M->GetPreviewMesh();if(!MeshAsset&&M->GetSkeleton())MeshAsset=M->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Pawn=World->SpawnActor<ACharacter>();if(!Pawn)return false;
+        auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        FNativeAstAirWarpProfile Warp;
+        FNativeAstVerticalRunProfile P;
+        if(!TestTrue(TEXT("actual exact profile and notify timings"),CaptureWarpProfile(M,Mesh,nullptr,Warp)&&BuildVerticalRunProfile(Rows[0],Warp,P)))return false;
+        auto Wrong=Rows[0];Wrong.OutState=255;
+        FNativeAstVerticalRunProfile Rejected;
+        TestFalse(TEXT("wrong action state cannot enable vertical projection"),BuildVerticalRunProfile(Wrong,Warp,Rejected));
+        for(int Side:{-1,1}){
+            const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            const FTransform Feet=Warp.RootRelativeToAttach*FTransform(Facing,Warp.FrontWarpOffset);
+            const FQuat ActorRot=Warp.AdditionalRotation*Feet.GetRotation();
+            const FTransform Window(ActorRot,Feet.GetLocation()-ActorRot.RotateVector(Warp.VisualRelative.GetLocation()));
+            const FTransform WindowMesh=Warp.VisualRelative*Window;
+            const float Selected=float(P.BranchStart)+.002f;
+            // A selected fixture start strictly within actual PoseSearch
+            // branch. No claim of live PoseSearch. For success, reconstruct
+            // its authored start relative to the upper ledge, for start use
+            // actual near/far distance and original foot+60 interaction Z.
+            const FTransform Prefix=UMotionWarpingUtilities::ExtractRootMotionFromAnimation(M,Selected,float(Warp.WindowEnd));
+            const FTransform SourcePose=Warp.VisualRelative.Inverse()*(Prefix.Inverse()*WindowMesh);
+            FVector Pos=In.bSuccess?SourcePose.GetLocation():FVector(Side*(In.bFar?150.:80.),0,26.);
+            Pos.Y=0;const FVector Initial=Pos;FQuat Rot=Facing;
+            Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=1;Plan.profile=6;
+            Plan.startTick=100;Plan.expiresTick=400;Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required[0]=bit(Role::Front);
+            auto* BB=NewObject<UMoverBlackboard>();
+            int32 Evaluated=0,Checks=0;double Peak=Pos.Z,AtCheck=0,MaxLateral=0,MaxSpeed=0;
+            for(float F=Selected;F<float(Warp.Length);){
+                const float To=FMath::Min(float(Warp.Length),F+1.f/60.f);
+                if(To<=F||Evaluated>=180)return false;
+                const uint64 Tick=100+uint64(Evaluated);View V{S,Tick,Plan.profile,77,true};
+                Decision D;D.next={Plan,Phase::Approach,Tick,0,true};D.outcome=Outcome::Proceed;D.resolved=1;
+                D.anchors[0]={0,0,double(Side),0,0,0};
+                FMoverTickStartData Input;auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+                Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
+                FMoverTimeStep Time;Time.ServerFrame=int32(Tick+50);Time.BaseSimTimeMs=int32(Tick*16);Time.StepMs=16;
+                const FHistoricalWarpClock Clock{Tick,Time.ServerFrame,double(Time.BaseSimTimeMs),16,1./60};
+                TArray<FWarpBinding> Bindings{{TEXT("FrontLedge"),Role::Front,Facing,Warp.FrontWarpOffset}};
+                const auto Step=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Input,Time,FVector::ZeroVector,P.Warp,Bindings,*BB);
+                if(!TestTrue(TEXT("actual vertical root interval"),Step.Status==ERootStep::Evaluated&&Step.HasActorRotation&&Step.Velocity.finite())){
+                    AddError(FString::Printf(TEXT("VERTICAL_ROOT_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s"),
+                        unsigned(Rows[0].ParkourType),Side,F,To,int32(Step.Status),*Pos.ToString()));return false;
+                }
+                Time.bIsResimulating=true;
+                const auto Replay=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Input,Time,FVector::ZeroVector,P.Warp,Bindings,*BB);
+                if(!TestTrue(TEXT("exact vertical root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
+                   Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation))return false;
+                Pos+=FVector(Step.Velocity.x/60.,0,Step.Velocity.z/60.);Rot=Step.ActorRotation;
+                if(NativeAstVerticalLedgeCheckCrossed(P,F,To)){++Checks;AtCheck=Pos.Z;}
+                Peak=FMath::Max(Peak,Pos.Z);MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
+                MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
+                ++Evaluated;F=To;
+            }
+            AddInfo(FString::Printf(TEXT("VERTICAL_ROOT type=%u side=%d intervals=%d checks=%d selected=%.6f authored_check=%.6f initial=%s end=%s peak=%.6f at_check=%.6f max_speed=%.6f max_lateral=%.6f"),
+                unsigned(Rows[0].ParkourType),Side,Evaluated,Checks,Selected,P.CheckLedgeTime,*Initial.ToString(),*Pos.ToString(),Peak,AtCheck,MaxSpeed,MaxLateral));
+            if(!TestTrue(TEXT("finite planar trajectory, exactly one check for start only"),Evaluated>0&&Pos.Y==0&&Checks==(In.bSuccess?0:1)&&Peak>Initial.Z+10.))return false;
+            ++Passed;
+        }
+        Pawn->Destroy();
+    }
+    TestEqual(TEXT("four actual assets, mirrored"),Passed,8);
+    return Passed==8;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040BackHopChooserTest,"PWGv3.GP040.BackHopChooser",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

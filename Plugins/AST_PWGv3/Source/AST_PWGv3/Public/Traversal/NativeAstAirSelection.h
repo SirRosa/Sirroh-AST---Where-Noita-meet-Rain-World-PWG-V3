@@ -110,8 +110,22 @@ struct FNativeAstAirWarpProfile {
     bool bPlanarLowerDrop=false;
     // Only the four original turning BackHop assets. X/Z root projection.
     bool bPlanarBackHop=false;
+    // Exact 84..87 Vertical Run assets only, captured original profile.
+    bool bPlanarVerticalRun=false;
 };
 AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
+AST_PWGV3_API bool NativeAstVerticalRunMontage(UAnimMontage*,uint64 Asset);
+// Immutable original clip and event timing. This is not a second solver,
+// a published action, or a request to execute Blueprint anim notifies.
+struct FNativeAstVerticalRunProfile {
+    FNativeAstAirCandidate Candidate;
+    FNativeAstAirWarpProfile Warp;
+    double BranchStart=0,BranchEnd=0,CheckLedgeTime=-1,BlendStart=0,BlendEnd=0;
+};
+AST_PWGV3_API bool CaptureNativeAstVerticalRunProfile(const FNativeAstAirCandidate&,
+    UMotionWarpingComponent*,FNativeAstVerticalRunProfile&);
+AST_PWGV3_API bool NativeAstVerticalLedgeCheckCrossed(const FNativeAstVerticalRunProfile&,
+    double From,double To);
 
 // Immutable catalogue entries from the actual admitted pawn's original
 // chooser, montage and mesh. Side is the outward direction of the ledge.

@@ -117,7 +117,13 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
         bool Exact=false;for(uint64 Type=80;Type<=83;++Type)Exact|=NativeAstBackHopMontage(Montage,Type);
         if(!Exact)return R;
     }
-    const bool ProjectPlanar=Profile.bPlanarHangUp||Profile.bPlanarLowerDrop||Profile.bPlanarBackHop;
+    if(Profile.bPlanarVerticalRun){
+        if(Profile.bPlanarHangUp||Profile.bPlanarLowerDrop||Profile.bPlanarBackHop||
+           FMath::Abs(Profile.RootRelativeToAttach.GetLocation().Y)>3.2)return R;
+        bool Exact=false;for(uint64 Type=84;Type<=87;++Type)Exact|=NativeAstVerticalRunMontage(Montage,Type);
+        if(!Exact)return R;
+    }
+    const bool ProjectPlanar=Profile.bPlanarHangUp||Profile.bPlanarLowerDrop||Profile.bPlanarBackHop||Profile.bPlanarVerticalRun;
     const auto* Sync=Start.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
     if(!Sync)return R;
     const FTransform Actor(Sync->GetOrientation_WorldSpace().Quaternion(),Sync->GetLocation_WorldSpace());
@@ -156,7 +162,7 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
             // 25/26 catalogue sets this explicit profile bit.
             if(ProjectPlanar){
                 const auto P=Target.GetLocation();
-                if(FMath::Abs(P.Y-Origin.Y)>(Profile.bPlanarLowerDrop?1.:15.))return false;
+                if(FMath::Abs(P.Y-Origin.Y)>(Profile.bPlanarLowerDrop?1.:Profile.bPlanarVerticalRun?3.2:15.))return false;
                 Target.SetLocation(FVector(P.X,Origin.Y,P.Z));
             }
             FTransform Current=Actor;
