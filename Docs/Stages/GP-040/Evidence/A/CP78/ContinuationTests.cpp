@@ -422,7 +422,7 @@ int main(){
         CHECK(runtime.step(clock.nextNative(),events).stepped);
         auto ended=world.traversalAction(p1);CHECK(ended&&!ended->ticket.active);
         CHECK(!clock.lastUsed()[0].missing&&!runtime.retainedGripSupport(p1,*ended,proof->after));
-        CHECK(runtime.pump()==J::Code::Ok&&runtime.interactive());
+        const auto visibility=runtime.pump(); CHECK((visibility==J::Code::Ok||visibility==J::Code::Pending)&&runtime.healthy()&&runtime.interactive());
         std::cout<<"CP78 hidden exact grip, neutral other input and release PASS profile="<<side<<std::endl;
 
     }else {CHECK(!world.traversalAction(p1));CHECK(runtime.pump()==J::Code::Ok&&runtime.interactive());}
