@@ -1,0 +1,13 @@
+{
+  "pid": 13336,
+  "status": "exited (code 1)",
+  "runtimeMs": 2950,
+  "lines": 14,
+  "exited": true,
+  "exitCode": 1,
+  "signal": null,
+  "range": "1-14 of 14",
+  "output": "FeatureSpatialBudgetTests.cpp\r\nFAIL line 33 result.status==QueryStatus::GeometryOnly\r\nFAIL line 35 result.candidates.size()==2\r\nFAIL line 45 empty.status==QueryStatus::GeometryOnly&&empty.candidates.empty()&&empty.visited==0\r\nFAIL line 48 onEdge.status==QueryStatus::GeometryOnly&&onEdge.candidates.size()==1&&onEdge.candidates[0].ref.feature==1\r\nFAIL line 55 same.status==QueryStatus::GeometryOnly&&same.candidates.size()==2\r\nprofile=6 totalRecords=243 localVisited=2 localCandidates=0\r\nFAIL line 33 result.status==QueryStatus::GeometryOnly\r\nFAIL line 35 result.candidates.size()==2\r\nFAIL line 45 empty.status==QueryStatus::GeometryOnly&&empty.candidates.empty()&&empty.visited==0\r\nFAIL line 48 onEdge.status==QueryStatus::GeometryOnly&&onEdge.candidates.size()==1&&onEdge.candidates[0].ref.feature==1\r\nFAIL line 55 same.status==QueryStatus::GeometryOnly&&same.candidates.size()==2\r\nprofile=7 totalRecords=243 localVisited=2 localCandidates=0\r\nCHECKS 20 FAILURES 10\r",
+  "explicitOffset": true,
+  "hasMore": false
+}
