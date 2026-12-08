@@ -327,14 +327,21 @@ struct FCatchMontageConsumer {
     FPWGv3AstVisual NativeVisual;
     std::optional<pwg::j1::ActivationId> VisualActivation;
     std::optional<pwg::traversal::Anchor> VisualAnchor;
-    uint64 VisualSequence=0;
+    uint64 VisualSequence=0,CachedReachSequence=0;
+    std::optional<pwg::j1::ActivationId> CachedReachActivation;
+    double CachedReachDegree=0.;
     void RefreshNativeReach(const d32::terrain::j3::TerrainActionDependency* Preview,const pwg::j1::BoundLease& B,uint64 Tick){
         namespace T=pwg::traversal;
         NativeVisual.ReachSequence=0;NativeVisual.ReachDegree=0.;
         if(!Preview||!B||!NativeVisual.bValid||NativeVisual.ParkourState!=3||
            !VisualActivation||*VisualActivation!=B->id||Preview->predecessor!=VisualSequence||
            Tick<Preview->start||Tick>=Preview->expires||!Preview->targets[0]||Preview->targets[0]->activation!=B->id||
-           !Preview->targets[unsigned(T::Role::Support)]||!VisualAnchor)return;
+           !Preview->targets[unsigned(T::Role::Support)]||!VisualAnchor){CachedReachSequence=0;CachedReachActivation.reset();return;}
+        if(CachedReachSequence==Preview->sequence&&CachedReachActivation&&*CachedReachActivation==B->id){
+            NativeVisual.ReachSequence=Preview->sequence;NativeVisual.ReachDegree=CachedReachDegree;
+            NativeVisual.ReachDirection=T::nativeDownHopAsset(Preview->asset)?-1:1;return;
+        }
+        CachedReachSequence=0;CachedReachActivation.reset();
         const T::View View{Preview->scope,Tick,Preview->profile,B->id.content.job,true};
         const auto A=*VisualAnchor;
         auto Field=T::BoundFieldTraversal::build(View,B,B,Tick,{{A.x-300,A.z-300},{A.x+300,A.z+300}},
@@ -345,6 +352,7 @@ struct FCatchMontageConsumer {
            std::abs(S.anchor.x-A.x)>.01||std::abs(S.anchor.z-A.z)>.01||std::abs(D.anchor.x-A.x)>.01||
            std::abs(D.anchor.z-A.z)<=110.||std::abs(D.anchor.z-A.z)>146.)return;
         double Degree=0.;if(!T::NativeAstHopDegrees(NativeVisual.ClimbPoint,FVector(D.anchor.x,0,D.anchor.z),Degree))return;
+        CachedReachSequence=Preview->sequence;CachedReachActivation=B->id;CachedReachDegree=Degree;
         NativeVisual.ReachSequence=Preview->sequence;NativeVisual.ReachDegree=Degree;
         NativeVisual.ReachDirection=T::nativeDownHopAsset(Preview->asset)?-1:1;
     }
@@ -353,7 +361,7 @@ struct FCatchMontageConsumer {
         const d32::terrain::j3::TerrainActionDependency* Offer,const pwg::j1::BoundLease& B,d32::XZ Center){
         namespace T=pwg::traversal;
         if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040NativeAstVisual")))return;
-        if(VisualPawn.Get()!=&Pawn){VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;}
+        if(VisualPawn.Get()!=&Pawn){VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;CachedReachSequence=0;CachedReachActivation.reset();}
         VisualPawn=&Pawn;NativeVisual={};
         const auto& P=State.ticket.plan;
         if(!Offer||!B||!Offer->targets[0]||Offer->targets[0]->activation!=B->id||
@@ -386,7 +394,7 @@ struct FCatchMontageConsumer {
     ~FCatchMontageConsumer(){Unorder();}
     void Clear(){
         Capture.Pump(nullptr,nullptr,false);
-        NativeVisual={};VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;
+        NativeVisual={};VisualAnchor.reset();VisualActivation.reset();VisualSequence=0;CachedReachSequence=0;CachedReachActivation.reset();
         if(bVisible&&!Montage.Release())return;
         if(bVisible)UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_VISUAL_CLEAR sequence=%llu tick=%llu"),(unsigned long long)LastSequence,(unsigned long long)LastFrame);
         bVisible=false;LastFrame=0;LastSequence=0;
@@ -1305,6 +1313,11 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
     }
     // Existing owner retains the original grip until the exact ACKed
     // successor frame. Never replace the active offer during selection.
+    void ClearReachOffer(FPawn32& V){
+        if(!V.ReachOffer)return;
+        if(J3Peer)J3Peer->CancelReachPreview(V.ReachOffer->Dependency);
+        V.ReachOffer.reset();
+    }
     bool CaptureFarHopConfirmation(FPawn32& V,const FSimulationTickParams& Params,const d32::ContactView& Ground){
         namespace T=pwg::traversal;namespace F=pwg::field::traversal32;
         const auto* Cmd=Params.StartState.InputCmd.InputCollection.FindDataByType<FPWGv3AstReachCmd>();
@@ -1322,10 +1335,10 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            Old->ticket.plan.sequence!=P.predecessor||V.CatchOffer->Dependency.sequence!=P.predecessor||
            !P.targets[0]||!P.targets[unsigned(T::Role::Support)]||
            P.targets[0]->activation!=B->bound->id||Tick>=P.expires){
-            V.ReachOffer.reset();return Cmd&&Cmd->Confirm;
+            ClearReachOffer(V);return Cmd&&Cmd->Confirm;
         }
         if(!Cmd->Confirm)return false;
-        auto Saved=*V.ReachOffer;V.ReachOffer.reset();
+        auto Saved=*V.ReachOffer;ClearReachOffer(V);
         if(Cmd->Confirm!=Saved.Dependency.sequence||V.CatchSequence==MAX_uint64||
            Tick+T::NativeAstGroundOfferLeadTicks>=V.CatchOffer->Dependency.expires)return true;
         auto& O=Saved.Dependency;
@@ -1510,13 +1523,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
                 // without scheduling a successor or replacing the held grip.
                 Offer.start=Tick;Offer.expires=std::min(Tick+180,O.expires);
                 if(!J3Peer->SendReachPreview(Offer,B->bound,Tick))return;
+                ClearReachOffer(V);
                 V.CatchSequence=Offer.sequence;V.ReachOffer=FPawn32::FCatchOffer{Offer,Selection};
                 UE_LOG(LogGP020C,Display,TEXT("GP040_FAR_HOP_PREVIEW player=%d sequence=%llu previous=%llu tick=%llu expires=%llu type=%u"),
                     V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,(unsigned long long)Offer.expires,unsigned(Offer.asset));
                 return;
             }
             if(!J3Peer->QueueTraversal(Offer,B->bound,Tick))return;
-            V.ReachOffer.reset();
+            ClearReachOffer(V);
             V.CatchSequence=Offer.sequence;V.HangUpOffer=FPawn32::FCatchOffer{Offer,Selection};
             UE_LOG(LogGP020C,Display,TEXT("GP040_HOP_INGRESS player=%d sequence=%llu previous=%llu tick=%llu start=%llu type=%u rise=%.3f"),
                 V.PlayerId,(unsigned long long)Offer.sequence,(unsigned long long)O.sequence,(unsigned long long)Tick,
@@ -1834,6 +1848,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
            Objects.Num()!=0||Pawns.Num()!=2||!T::NativeAstCatchCatalogueValid(V.CatchCatalogue)||!J3NativeMatches(V))return;
         const auto B=Joint->bundle();const uint64 Tick=Clock->tick();
         if(!B||!Tick)return;
+        if(!V.CatchOffer&&!Params.TimeStep.bIsResimulating)ClearReachOffer(V);
         if(V.CatchOffer){
             if(T::NativeAstDeferredGroundAsset(V.CatchOffer->Dependency.asset))In.jump=0;
             if(T::nativeVerticalStartAsset(V.CatchOffer->Dependency.asset)){CaptureVerticalSuccessIngress(V,Params,Ground);return;}
@@ -2234,6 +2249,9 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
         const auto Prior=Solver->traversalAction(V.Key);
         const bool Active=Prior&&Prior->ticket.active;
         const uint64 Tick=Clock->tick(),Next=Tick+1;
+        if(V.ReachOffer&&!Params.TimeStep.bIsResimulating&&(!Active||Prior->suspended||
+           Prior->ticket.phase!=T::Phase::Attached||Prior->ticket.plan.sequence!=V.ReachOffer->Dependency.predecessor||
+           !JointInteractive()||(Joint&&Joint->busy())||Tick>=V.ReachOffer->Dependency.expires))ClearReachOffer(V);
         if(V.HangUpOffer&&(!Active||Next>V.HangUpOffer->Dependency.start||!JointInteractive()||(Joint&&Joint->busy())))V.HangUpOffer.reset();
         const bool Successor=Active&&V.HangUpOffer&&Next==V.HangUpOffer->Dependency.start&&
             !CatchReleaseDrop32(*Prior,Params);
@@ -5805,6 +5823,7 @@ struct FPWGv3J3Client {
         bool Attempted=false;
         TSharedPtr<FCatchMontageConsumer> CatchVisual;
         std::optional<d32::terrain::j3::TerrainActionDependency> ReachPreview;
+        uint64 ReachPreviewHigh=0;
         int32 LastVisualGate=INDEX_NONE,LastVisualLogFrame=INDEX_NONE;
         int32 LastVisualBytes=INDEX_NONE;
     };
@@ -6120,9 +6139,21 @@ struct FPWGv3J3Client {
         namespace W=d32::terrain::j3::traversalwire;
         const auto R=CurrentRoster();
         if(!IsInGameThread()||TraversalProtocol!=9||Owner.Get()!=&PC||!R||!Replica||!Offer.Valid())return false;
+        const auto Bytes=std::span<const uint8_t>(Offer.Payload.GetData(),size_t(Offer.Payload.Num()));
+        if(const auto Cancel=W::decodeReachCancel(Bytes)){
+            if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||
+               Cancel->scope.world!=uint64_t(Admission.World)||Cancel->scope.domainEpoch!=uint64_t(Admission.Epoch))return false;
+            const auto Member=std::find_if(TraversalCatalogue.begin(),TraversalCatalogue.end(),[&](const auto& X){
+                return X.Attempted&&X.Player==Cancel->scope.pawn&&X.Generation==Cancel->scope.pawnEpoch;
+            });
+            if(Member==TraversalCatalogue.end())return false;
+            if(Member->ReachPreview&&Member->ReachPreview->scope==Cancel->scope&&Member->ReachPreview->sequence==Cancel->sequence){
+                Member->ReachPreview.reset();return true;
+            }
+            return false;
+        }
         auto Closure=Replica->TraversalClosure();
         if(!Closure)return false;
-        const auto Bytes=std::span<const uint8_t>(Offer.Payload.GetData(),size_t(Offer.Payload.Num()));
         const auto Preview=W::decodeReachPreview(Bytes);
         const auto D=Preview?Preview:W::decode(Bytes);
         if(!D||D->scope.world!=uint64_t(Admission.World)||D->scope.domainEpoch!=uint64_t(Admission.Epoch)||
@@ -6140,8 +6171,8 @@ struct FPWGv3J3Client {
         if(Preview){
             if(!FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"))||
                !TraversalDependencies->current->validateReachPreview(*D,*R,*Closure,W::Definition{Def->Definition,Def->Required,Def->Grips})||
-               (Member->ReachPreview&&Member->ReachPreview->sequence>=D->sequence))return false;
-            Member->ReachPreview=*D;
+               Member->ReachPreviewHigh>=D->sequence)return false;
+            Member->ReachPreview=*D;Member->ReachPreviewHigh=D->sequence;
             return true; // never admitted or ACKed as an action
         }
         if(Def->Vault11||Def->VaultRun){
