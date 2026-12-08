@@ -4279,6 +4279,12 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     auto wrong=*offer;wrong.initial->position=.2;RUN_OWNER_CHECK(!TW::encode(wrong));
     wrong=*offer;wrong.expires=wrong.start+240;RUN_OWNER_CHECK(!TW::encode(wrong));
     wrong=*offer;wrong.targets[2]=wrong.targets[0];RUN_OWNER_CHECK(!O::ProveRun(*run,wrong,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding));
+    auto deny=[&](const C::TerrainActionDependency& bad){const auto hash=world.stateHash();
+        return !O::ProveRun(*run,bad,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,binding)&&world.stateHash()==hash;};
+    wrong=*offer;++wrong.start;++wrong.expires;RUN_OWNER_CHECK(deny(wrong));
+    wrong=*offer;wrong.initial->position=Speed==150.f?.45:0.;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
+    wrong=*offer;++wrong.definitionRevision;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
+    wrong=*offer;++wrong.targets[2]->parameter;RUN_OWNER_CHECK(TW::encode(wrong)&&deny(wrong));
     RUN_OWNER_CHECK(!O::StepRun(*run,*offer,*closure,current,packet->seed,p1,world.ground(p1),cap,coverage,nullptr,binding));
     // Do not change the actual lead policy to force acceptance.
     while(world.tick()+1<start)RUN_OWNER_CHECK(advance(drive));

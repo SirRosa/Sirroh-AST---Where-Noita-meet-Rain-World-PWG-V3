@@ -21,6 +21,20 @@ inline std::optional<DefinitionRun> CaptureRun(const T::FNativeAstAirCandidate& 
     const vaultmotor::Binding11 b{{0,90},{-side*50.,90},{-side*(50.+d.warpTravel),86.02},side};
     const auto grid=vaultmotor::CaptureRunTail(d.warp,b,0.);
     if(!grid)return {};
+    // Certify every authored tail interval once at immutable catalogue
+    // capture, not repeatedly in the fixed physics step.
+    const auto frames=unsigned(std::ceil((d.warp.length-grid->begin)*60.));
+    if(!frames||frames>120)return {};
+    double previous=0.;
+    if(!vaultmotor::RunTailX(d.warp,*grid,grid->begin,previous))return {};
+    for(unsigned i=1;i<=frames;++i){
+        const double pos=i==frames?d.warp.length:grid->begin+grid->step*double(i);
+        double x=0.;if(!vaultmotor::RunTailX(d.warp,*grid,pos,x))return {};
+        const double speed=-side*(x-previous)*60.;
+        if(!std::isfinite(speed)||speed<0.||speed>600.)return {};
+        previous=x;
+    }
+    if(previous!=grid->endX)return {};
     d.terminalTravel=-side*grid->endX-50.;
     if(d.terminalTravel<=d.warpTravel||d.terminalTravel>1100.)return {};
     return result;
