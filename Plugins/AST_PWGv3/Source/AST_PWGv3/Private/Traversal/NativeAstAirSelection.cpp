@@ -975,6 +975,28 @@ bool FGP040HopCatalogueTest::RunTest(const FString&){
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040HopRootTest,"PWGv3.GP040.HopRoot",
     EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
 bool FGP040HopRootTest::RunTest(const FString&){
+    // Separate opt-in fixture geometry audit. Default CP84 90cm root-only
+    // test stays unchanged. These rectangles reproduce CP88's accepted
+    // cross-section, but are not a live bound-field or gameplay receipt.
+    const bool Fixture=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopFixtureRoot"));
+    struct FFixtureClearance final:ClearanceGeometry {
+        std::vector<Bounds2> Boxes;
+        std::vector<CollisionEdge> Edges;
+        void Add(Bounds2 B){
+            Boxes.push_back(B);
+            const Vec2 A=B.min,C=B.max,D{A.x,C.z},E{C.x,A.z};
+            Edges.insert(Edges.end(),{{A,E},{E,C},{C,D},{D,A}});
+        }
+        Availability coverage(const Bounds2& B,const View&)const override{
+            return B.min.x>=-400&&B.max.x<=400&&B.min.z>=-500&&B.max.z<=500?
+                Availability::Valid:Availability::Unavailable;
+        }
+        Interior interior(Vec2 P,const View&)const override{
+            for(const auto& B:Boxes)if(P.x>B.min.x&&P.x<B.max.x&&P.z>B.min.z&&P.z<B.max.z)return Interior::Solid;
+            return Interior::Air;
+        }
+        const std::vector<CollisionEdge>& edges()const override{return Edges;}
+    };
     auto* Table=LoadObject<UChooserTable>(nullptr,HopChooser);
     auto* Air=LoadObject<UChooserTable>(nullptr,AirChooser);
     auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
@@ -1030,12 +1052,18 @@ bool FGP040HopRootTest::RunTest(const FString&){
             AddInfo(FString::Printf(TEXT("HOP_ROOT_PROFILE type=%u side=%d window=%s terminal=%s old=(%.3f,%.3f)"),
                 unsigned(C.ParkourType),Side,*AtWindow.ToString(),*End.ToString(),
                 Old.Definition.gripOffsets[1].x,Old.Definition.gripOffsets[1].z));
-            // Destination ledge at local origin, previous admitted grip
-            // 90 cm below it. Only an animation audit, no native terrain.
-            FVector Pos(Old.Definition.gripOffsets[1].x,0,Old.Definition.gripOffsets[1].z-90.);
+            // The destination is at local origin. CP88 fixture rise is
+            // exactly 100cm; keep the original 90cm root-only audit default.
+            const double Rise=Fixture?100.:90.;
+            FFixtureClearance Geometry;
+            const double Left=Side>0?-80.:0.,Right=Side>0?0.:80.;
+            Geometry.Add({{Left,-310.},{Right,-100.}});
+            Geometry.Add({{Left,-90.},{Right,0.}});
+            const CapsuleProfile Capsule{Definition.Definition.profile,30,86,.01};
+            FVector Pos(Old.Definition.gripOffsets[1].x,0,Old.Definition.gripOffsets[1].z-Rise);
             FQuat Rot=Facing;
             const FVector Initial=Pos;
-            Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.profile=Old.Definition.profile;
+            Scope S{1,2,3,4};Plan Plan;Plan.scope=S;Plan.sequence=2;Plan.profile=Fixture?Capsule.revision:Old.Definition.profile;
             Plan.startTick=100;Plan.expiresTick=400;Plan.targets[0]={Source::Terrain,1,1,1,77};Plan.required[0]=bit(Role::Front);
             auto* BB=NewObject<UMoverBlackboard>();
             int32 Evaluated=0;double MaxLateral=0,MaxSpeed=0;
@@ -1059,14 +1087,30 @@ bool FGP040HopRootTest::RunTest(const FString&){
                 const auto Replay=EvaluateNativeAstAirRootStep(M,F,To,D,V,Clock,Start,Time,FVector::ZeroVector,Profile,Bindings,*BB);
                 TestTrue(TEXT("exact root replay"),Replay.Status==Step.Status&&Replay.Velocity.x==Step.Velocity.x&&
                     Replay.Velocity.z==Step.Velocity.z&&Replay.ActorRotation==Step.ActorRotation);
-                Pos+=FVector(Step.Velocity.x/60,0,Step.Velocity.z/60);Rot=Step.ActorRotation;
+                const FVector NextPos=Pos+FVector(Step.Velocity.x/60,0,Step.Velocity.z/60);
+                if(Fixture){
+                    const std::vector<PathPoint> Path{{{Pos.X,Pos.Z},0},{{NextPos.X,NextPos.Z},0}};
+                    const auto Clearance=sweepCapsulePath(V,Capsule,Path,Geometry,1);
+                    if(Clearance.evidence.status!=Availability::Valid){
+                        AddError(FString::Printf(TEXT("HOP_FIXTURE_CLEARANCE_REFUSE type=%u side=%d from=%.6f to=%.6f status=%d pos=%s next=%s"),
+                            unsigned(C.ParkourType),Side,F,To,int32(Clearance.evidence.status),*Pos.ToString(),*NextPos.ToString()));
+                        break;
+                    }
+                    if(Evaluated==0){
+                        auto Blocked=Geometry;
+                        Blocked.Add({{Pos.X-1,Pos.Z-1},{Pos.X+1,Pos.Z+1}});
+                        TestTrue(TEXT("additional occupied corridor fails closed"),
+                            sweepCapsulePath(V,Capsule,Path,Blocked,1).evidence.status==Availability::Removed);
+                    }
+                }
+                Pos=NextPos;Rot=Step.ActorRotation;
                 MaxLateral=FMath::Max(MaxLateral,FMath::Abs(Step.DiscardedLateralCm));
                 MaxSpeed=FMath::Max(MaxSpeed,std::hypot(Step.Velocity.x,Step.Velocity.z));
                 ++Evaluated;F=To;
             }
             const double Error=std::hypot(Pos.X-Offset.X,Pos.Z-Offset.Z);
-            AddInfo(FString::Printf(TEXT("HOP_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f"),
-                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed));
+            AddInfo(FString::Printf(TEXT("HOP_ROOT type=%u side=%d intervals=%d initial=%s end=%s error=%.6f max_lateral=%.6f max_speed=%.3f rise=%.1f fixture_clearance=%d"),
+                unsigned(C.ParkourType),Side,Evaluated,*Initial.ToString(),*Pos.ToString(),Error,MaxLateral,MaxSpeed,Rise,int32(Fixture)));
             const bool Good=Evaluated>=int32(Profile.Length*60)-1&&Error<5.&&Pos.Y==0&&Side*Offset.X>30&&Offset.Z<0;
             TestTrue(TEXT("strict root trajectory reaches actual held endpoint"),Good);
             Passed+=int32(Good);
