@@ -213,8 +213,28 @@ bool LowerDropRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::t
     }
     // Same physical acquisition envelope as the actual motor. The
     // terminal correction is also an exact full-capsule sweep.
-    if(!Intervals||std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)>=5.)return Deny(TEXT("terminal_error"),Start.next.clip.length,Pos.x-Hang.x,Pos.z-Hang.z);
-    if(!Clear(Pos,Hang))return Deny(TEXT("terminal_clearance"));
+    // The verified CP102 motor continues its bounded supported feedback
+    // after clip end until acquisition. Witness that same direction, speed
+    // and capsule policy, not an instantaneous terminal teleport.
+    const auto& Limits=Def.Definition.limits[1];
+    unsigned Settle=0;
+    while(std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)>=5.){
+        if(!Intervals||++Settle>60||Intervals+Settle>180)
+            return Deny(TEXT("settle_budget"),Start.next.clip.length,Pos.x-Hang.x,Pos.z-Hang.z);
+        auto Delta=(Hang-Pos)*(Limits.gripGainPerS/60.);
+        const auto Error=std::hypot(Pos.x-Hang.x,Pos.z-Hang.z);
+        const auto MaxStep=std::min(Limits.maxSpeedCmS,std::sqrt(2.*981.*Error))/60.;
+        const auto Speed=std::hypot(Delta.x,Delta.z);
+        if(Speed>MaxStep&&Speed>0)Delta=Delta*(MaxStep/Speed);
+        const auto C=T::constrainLowerDrop(View,Capsule,Geometry,Pos,Delta,Front,Side);
+        if(C.status!=T::Availability::Valid||!Clear(Pos,Pos+C.delta))
+            return Deny(TEXT("settle_clearance"),Settle,Pos.x,Pos.z);
+        const auto Next=Pos+C.delta;
+        if(std::hypot(Next.x-Hang.x,Next.z-Hang.z)>=Error)
+            return Deny(TEXT("settle_stalled"),Settle,Pos.x,Pos.z);
+        Pos=Next;
+    }
+    if(!Intervals||!Clear(Pos,Hang))return Deny(TEXT("terminal_clearance"));
     return true;
 }
 // Geometric witness over the selected original montage's full remaining
