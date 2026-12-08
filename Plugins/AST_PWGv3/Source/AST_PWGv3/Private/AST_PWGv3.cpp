@@ -8,6 +8,10 @@
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
 #include "HAL/PlatformTime.h"
+#include "Engine/World.h"
+#include "Engine/NetDriver.h"
+#include "Engine/NetConnection.h"
+#include "CoreGlobals.h"
 
 // Opt-in sandbox integration only. The module remains inert outside the
 // exact client startup pilot. Native combat code and NP are unmodified.
@@ -45,8 +49,47 @@ struct FCombatWarmScan {
 };
 class FPWGv3Module final:public FDefaultModuleImpl {
     FDelegateHandle Boot;
+    FDelegateHandle StartupNetPre,StartupNetPost;
+    TWeakObjectPtr<UNetConnection> StartupPeer;
+    double StartupOwnedAt=-1.;
+    struct FNetPhase {double Last=-1.;uint8 Mask=255;};
+    FNetPhase StartupPhases[2];
     bool bAstHooks=false;
     TArray<TStrongObjectPtr<UObject>> Retained;
+    // CP218: read-only, bounded host-side witness. Never modifies connection
+    // policy, channels, time, actor ownership or NP. Only explicit harness run.
+    void CaptureStartupNet(UWorld* World,float Delta,bool bAfterFlush){
+        if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_ListenServer)return;
+        auto* Driver=World->GetNetDriver();
+        if(!Driver||Driver->ClientConnections.Num()!=1)return;
+        auto* Conn=Driver->ClientConnections[0].Get();
+        if(!IsValid(Conn))return;
+        const double Now=FPlatformTime::Seconds();
+        if(StartupPeer.Get()!=Conn){
+            StartupPeer=Conn;StartupOwnedAt=-1.;
+            StartupPhases[0]=FNetPhase{};StartupPhases[1]=FNetPhase{};
+        }
+        const bool bOwner=IsValid(Conn->OwningActor.Get());
+        const bool bView=IsValid(Conn->ViewTarget.Get());
+        const bool bOpen=Conn->GetConnectionState()==USOCK_Open;
+        if(!bOpen||!bOwner)return;
+        if(StartupOwnedAt<0.)StartupOwnedAt=Now;
+        if(Now-StartupOwnedAt>12.)return;
+        const double DriverAge=Driver->GetElapsedTime()-Conn->LastReceiveTime;
+        const double RealAge=Now-Conn->LastReceiveRealtime;
+        const bool bFresh=DriverAge<1.5;
+        const bool bReady=Conn->IsNetReady();
+        const uint8 Mask=uint8(bFresh)|(uint8(bReady)<<1)|(uint8(bView)<<2);
+        auto& Phase=StartupPhases[bAfterFlush?1:0];
+        if(Phase.Mask==Mask&&Now-Phase.Last<.10)return;
+        Phase.Last=Now;Phase.Mask=Mask;
+        UE_LOG(LogTemp,Display,TEXT("GP040_STARTUP_NET phase=%s frame=%llu wall=%.6f since_owned=%.6f delta=%.6f driver_age=%.6f real_age=%.6f fresh=%d net_ready=%d view=%d queued=%d buffered=%lld in_packet=%d out_packet=%d processed=%u"),
+            bAfterFlush?TEXT("post"):TEXT("pre"),(unsigned long long)GFrameCounter,Now,Now-StartupOwnedAt,Delta,DriverAge,RealAge,
+            int32(bFresh),int32(bReady),int32(bView),Conn->QueuedBits,(long long)Conn->SendBuffer.GetNumBits(),
+            Conn->InPacketId,Conn->OutPacketId,Conn->LastProcessedFrame);
+    }
+    void StartupNetBefore(UWorld* W,ELevelTick,float Delta){CaptureStartupNet(W,Delta,false);}
+    void StartupNetAfter(UWorld* W,ELevelTick,float Delta){CaptureStartupNet(W,Delta,true);}
     void WarmBeforeNetwork(){
         FCoreDelegates::GetOnPostEngineInit().Remove(Boot);Boot.Reset();
         if(!IsInGameThread()||!IsRunningGame())return;
@@ -86,12 +129,20 @@ public:
         }
         FString Role;
         if(FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
+           FParse::Param(Cmd,TEXT("PWGv3GP040StartupNetWitness"))&&
+           FParse::Value(Cmd,TEXT("PWGv3Role="),Role)&&Role==TEXT("host")){
+            StartupNetPre=FWorldDelegates::OnWorldPostActorTick.AddRaw(this,&FPWGv3Module::StartupNetBefore);
+            StartupNetPost=FWorldDelegates::OnWorldTickEnd.AddRaw(this,&FPWGv3Module::StartupNetAfter);
+        }
+        if(FParse::Param(Cmd,TEXT("PWGv3Harness"))&&FParse::Param(Cmd,TEXT("PWGv3Sandbox"))&&
            FParse::Param(Cmd,TEXT("PWGv3CombatRigSlicedStartup"))&&FParse::Param(Cmd,TEXT("PWGv3CombatPrewarmPilot"))&&
            FParse::Value(Cmd,TEXT("PWGv3Role="),Role)&&Role==TEXT("client"))
             Boot=FCoreDelegates::GetOnPostEngineInit().AddRaw(this,&FPWGv3Module::WarmBeforeNetwork);
     }
     void ShutdownModule()override{
         if(Boot.IsValid())FCoreDelegates::GetOnPostEngineInit().Remove(Boot);
+        if(StartupNetPre.IsValid())FWorldDelegates::OnWorldPostActorTick.Remove(StartupNetPre);
+        if(StartupNetPost.IsValid())FWorldDelegates::OnWorldTickEnd.Remove(StartupNetPost);
         if(bAstHooks)PWGv3PhysicsRuntime::RemoveAstInputHooks(this);
         Retained.Reset();
     }
