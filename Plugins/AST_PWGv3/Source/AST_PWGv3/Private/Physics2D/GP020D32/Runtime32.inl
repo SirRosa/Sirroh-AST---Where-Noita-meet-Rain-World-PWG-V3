@@ -1052,7 +1052,9 @@ struct FPWGv3DynamicWorld {
             // Test-only geometry, never force a chooser style.
 const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFree"));
             const bool Hop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040Hop"));
-            if((Hop&&(Free||Shallow||Vault))||(Vault&&Free))return false;
+            const bool FarHop=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040FarHop"));
+            if((Hop&&(Free||Shallow||Vault))||(Vault&&Free)||(FarHop&&(!Hop||!Wide)))return false;
+            const int HopTop=FarHop?370:340;
             const int FixtureBottom=Free?180:VaultRun?50:30;
             if(VaultRun){
                 // Same CP193 canonical suspended obstacle and long floor.
@@ -1079,14 +1081,14 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             for(uint16_t Z=0;Z<C.side;++Z)for(uint16_t X=0;X<C.side;++X){
                 const int Wx=int(K.x)*1280+int(X)*Cell,Wz=int(Z)*Cell;
                 auto M=Old.at(X,Z);
-                if(Wx>=Left&&Wx<Right&&((Wz>=FixtureBottom&&Wz<FixtureTop)||(Hop&&Wz>=250&&Wz<340))){
+                if(Wx>=Left&&Wx<Right&&((Wz>=FixtureBottom&&Wz<FixtureTop)||(Hop&&Wz>=250&&Wz<HopTop))){
                     if(M!=0)return false;M=7;
                 }
                 Cells[size_t(Z)*C.side+X]=M;
             }
             auto Next=F::Chunk::create(Old.stamp(),C.side,std::move(Cells),*Registry);
             if(!Next)return false;It->second=std::move(Next);
-            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=%d ap=%d bottom=%d free=%d"),Left,Right,FixtureTop,int32(AP),FixtureBottom,int32(Free));
+            UE_LOG(LogGP020C,Display,TEXT("GP040_CATCH_FIXTURE column_left=%d right=%d top=%d ap=%d bottom=%d free=%d hop_top=%d"),Left,Right,FixtureTop,int32(AP),FixtureBottom,int32(Free),Hop?HopTop:0);
             }
         }
         auto Field=F::a2::J1FieldOwner::create(C,Registry,std::move(Chunks),Epoch,PWGv3J1UE::CreateDispatcher(),false,{},10000,J1Active);
