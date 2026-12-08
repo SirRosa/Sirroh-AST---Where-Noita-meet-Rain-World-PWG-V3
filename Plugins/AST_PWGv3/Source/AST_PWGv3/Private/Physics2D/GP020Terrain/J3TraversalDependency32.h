@@ -45,7 +45,7 @@ inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary
 inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover){
     if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
-    const bool hop=tr::nativeLedgeHopAsset(d.asset);
+    const bool hop=tr::nativeExplicitSuccessorAsset(d.asset);
     if((tr::nativeLowerDropAsset(d.asset)||tr::nativeVerticalStartAsset(d.asset))&&(!d.initial||cutover))return {};
     if((d.asset==11||d.asset==6)&&(cutover||!(d.asset==6?vault11DependencyShape<6>(d):vault11DependencyShape(d))))return {};
     if(vaultRunAsset(d.asset)&&(cutover||!vaultRunDependencyShape(d)))return {};
@@ -57,6 +57,7 @@ inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,b
         mask|=uint8_t(1u<<i);
     }
     if((tr::nativeLowerDropAsset(d.asset)||tr::nativeVerticalStartAsset(d.asset))&&mask!=tr::bit(tr::Role::Front))return {};
+    if(tr::nativeVerticalSuccessAsset(d.asset)&&mask!=(tr::bit(tr::Role::Front)|tr::bit(tr::Role::Support)))return {};
     if(tr::nativeVerticalStartAsset(d.asset)&&(d.definition/2!=d.asset||
        d.targets[0]->run.direction!=(d.definition%2?1:3)))return {};
     if(!activation||!validActivation(*activation,d.scope)||(!cutover&&d.start<activation->activationTick))return {};
@@ -118,7 +119,7 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
         if(!d.initial->valid())return {};
     }
     if(hop)d.predecessor=r.u(8);
-    if(hop!=tr::nativeLedgeHopAsset(d.asset))return {};
+    if(hop!=tr::nativeExplicitSuccessorAsset(d.asset))return {};
     for(unsigned i=0;i<tr::RoleCount;++i)if(mask&(1u<<i)){
         tr::TerrainTargetDescriptor t;t.activation=a;auto& k=t.feature;
         k.fieldEpoch=r.u(8);k.owner=key();
@@ -250,7 +251,9 @@ public:
                     e.bound.plan.sequence==d->predecessor&&e.bound.plan.startTick<d->start&&e.bound.plan.expiresTick>d->start;
             });
             if(prior==entries_.end()||
-               !compatibleBracedHopPlans(prior->bound.plan,prior->bound.definition,bound->plan,bound->definition))
+               !(tr::nativeVerticalSuccessAsset(d->asset)?
+                   compatibleVerticalSuccessPlans(prior->bound.plan,prior->bound.definition,bound->plan,bound->definition):
+                   compatibleBracedHopPlans(prior->bound.plan,prior->bound.definition,bound->plan,bound->definition)))
                 return Admission::Rejected;
         }
         auto& w=high_[size_t(m-roster.begin())];
@@ -294,7 +297,7 @@ public:
             const auto& p=e.bound.plan;
             if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
                p.scope.pawnEpoch!=m.generation||p.startTick!=tick||!e.initial||
-               e.bound.definition.asset==25||e.bound.definition.asset==26||tr::nativeLedgeHopAsset(e.bound.definition.asset)||
+               e.bound.definition.asset==25||e.bound.definition.asset==26||tr::nativeExplicitSuccessorAsset(e.bound.definition.asset)||
                (m.action&&p.sequence<=m.action->ticket.plan.sequence))continue;
             if(found)return {};
             found=&e;
@@ -330,7 +333,8 @@ public:
             const auto& p=e.bound.plan;
             if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
                p.scope.pawnEpoch!=m.generation||!e.initial||
-               !permitsBracedHopSuccessor(*m.action,p,e.bound.definition,tick))continue;
+               !(permitsBracedHopSuccessor(*m.action,p,e.bound.definition,tick)||
+                  permitsVerticalSuccessor(*m.action,p,e.bound.definition,tick)))continue;
             if(found)return {};
             found=&e;
         }
@@ -353,7 +357,7 @@ public:
         for(const auto& e:entries_){
             const auto& p=e.bound.plan;
             if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
-               p.scope.pawnEpoch!=m.generation||p.startTick<=tick||p.startTick-tick>lead||
+               tr::nativeExplicitSuccessorAsset(e.bound.definition.asset)||p.scope.pawnEpoch!=m.generation||p.startTick<=tick||p.startTick-tick>lead||
                !e.initial||!accepts(e.bound.definition.asset)||
                (m.action&&p.sequence<=m.action->ticket.plan.sequence))continue;
             if(found)return {};
