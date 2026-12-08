@@ -19,7 +19,7 @@ inline bool ResolveCatchStart32(uint64 Section,double Position,double Rate,
        Position>Def.Definition.length)return false;
     auto* Asset=Def.Candidate.Montage.Get();
     if(!Asset||Position>Asset->GetPlayLength())return false;
-    if((T::NativeAstHopAsset(Def.Definition.asset)||T::NativeAstLowerDropAsset(Def.Definition.asset))&&
+    if((T::NativeAstLedgeHopAsset(Def.Definition.asset)||T::NativeAstLowerDropAsset(Def.Definition.asset))&&
        (!std::isfinite(Def.Warp.WindowStart)||!std::isfinite(Def.Warp.WindowEnd)||
         Def.Warp.WindowStart<0||Def.Warp.WindowEnd<=Def.Warp.WindowStart||
         Def.Warp.WindowEnd>Def.Definition.length||Def.Warp.RateScale!=1.||
@@ -62,7 +62,7 @@ inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionSt
     constexpr double BrakeCmS2=981.;
     constexpr double MarginCm=3.;
     const double StoppingDistance=ActualSpeed*ActualSpeed/(2*BrakeCmS2);
-    const bool WarpDone=Prior->clip.position>=(T::NativeAstHopAsset(Def->Definition.asset)?Prior->clip.length:Def->Warp.WindowEnd);
+    const bool WarpDone=Prior->clip.position>=(T::NativeAstLedgeHopAsset(Def->Definition.asset)?Prior->clip.length:Def->Warp.WindowEnd);
     const auto Phase=Prior->ticket.phase==T::Phase::Attached||
         (WarpDone&&Error+StoppingDistance+MarginCm<=Limits.maxGripErrorCm)?
         T::Phase::Attached:T::Phase::Approach;
@@ -73,7 +73,12 @@ inline pwg::traversal::ActionStep ContinueCatch32(const pwg::traversal::ActionSt
     FMoverTickStartData Start=Params.StartState;
     auto& Sync=Start.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def->OutwardSide,0,0)).ToQuat();
-    Sync.SetTransforms_WorldSpace(FVector(Pose.p.x,0,Pose.p.z),Facing.Rotator(),FVector(Pose.v.x,0,Pose.v.z),FVector::ZeroVector);
+    FQuat Rotation=Facing;
+    if(T::NativeAstBackHopAsset(Def->Definition.asset)){
+        FTransform Authored;if(!T::NativeAstBackHopPoseAt(Asset,Def->Warp,Def->OutwardSide,Prior->clip.position,Authored))return {};
+        Rotation=Authored.GetRotation();
+    }
+    Sync.SetTransforms_WorldSpace(FVector(Pose.p.x,0,Pose.p.z),Rotation.Rotator(),FVector(Pose.v.x,0,Pose.v.z),FVector::ZeroVector);
     TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def->Warp.FrontWarpOffset}};
     const auto Native=T::AdvanceNativeAction(*Prior,View,Phase,false,Clip,Provider,Asset,WarpClock,Start,Time,
         FVector::ZeroVector,Def->Warp.VisualRelative,Bindings,*Blackboard,false,&Def->Warp);
@@ -246,7 +251,7 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
     const d32::Pose& Pose,const pwg::traversal::View& View,const FSimulationTickParams& Params,
     UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Hang,ClearSegment&& Clear){
     namespace T=pwg::traversal;
-    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstHopAsset(Def.Definition.asset)||!Asset||
+    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstLedgeHopAsset(Def.Definition.asset)||!Asset||
        Start.next.clip.position>=Start.next.clip.length||Start.next.clip.position>=Def.Warp.WindowEnd||
        Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
     auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
@@ -261,6 +266,10 @@ bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::travers
         if(To<=From||++Intervals>120)return false;
         FMoverTickStartData Input=Params.StartState;
         auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
+        if(T::NativeAstBackHopAsset(Def.Definition.asset)){
+            FTransform Authored;if(!T::NativeAstBackHopPoseAt(Asset,Def.Warp,Def.OutwardSide,From,Authored))return false;
+            Rot=Authored.GetRotation();
+        }
         Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
         const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
             FVector::ZeroVector,Def.Warp,Bindings,Scratch);

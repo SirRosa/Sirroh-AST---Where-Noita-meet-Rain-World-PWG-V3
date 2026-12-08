@@ -67,7 +67,7 @@ struct FNativeAstBackHopChooserInput {
     uint8 DestinationStyle=0;
     bool bRight=false;
 };
-inline constexpr bool NativeAstBackHopAsset(uint64 Asset){return Asset>=80&&Asset<=83;}
+inline constexpr bool NativeAstBackHopAsset(uint64 Asset){return nativeBackHopAsset(Asset);}
 AST_PWGV3_API EAstAirCapture ReadAstBackHopCandidates(UAnimInstance*,UChooserTable*,UClass*,
     const FNativeAstBackHopChooserInput&,TArray<FNativeAstAirCandidate>&);
 AST_PWGV3_API EAstAirCapture CaptureNativeAstBackHopSelection(APawn&,const FVector& FrontLedgeLocation,
@@ -94,6 +94,8 @@ struct FNativeAstAirWarpProfile {
     bool bPlanarHangUp=false;
     // Exact 78/79 diagnostic only; not enabled by the production catalogue.
     bool bPlanarLowerDrop=false;
+    // Only the four original turning BackHop assets. X/Z root projection.
+    bool bPlanarBackHop=false;
 };
 AST_PWGV3_API bool CaptureAstAirWarpProfile(UAnimMontage*,UMotionWarpingComponent*,FNativeAstAirWarpProfile&);
 
@@ -122,6 +124,11 @@ AST_PWGV3_API bool BuildNativeAstGroundCatchDefinition(const FNativeAstAirCandid
 inline constexpr bool NativeAstGroundCatchAsset(uint64 Asset){return Asset>=1&&Asset<=4;}
 inline constexpr bool NativeAstHangUpAsset(uint64 Asset){return Asset==25||Asset==26;}
 inline constexpr bool NativeAstHopAsset(uint64 Asset){return nativeBracedHopAsset(Asset);}
+inline constexpr bool NativeAstLedgeHopAsset(uint64 Asset){return nativeLedgeHopAsset(Asset);}
+AST_PWGV3_API bool NativeAstBackHopMontage(UAnimMontage*,uint64 Asset);
+AST_PWGV3_API bool BuildNativeAstBackHopDefinition(const FNativeAstAirCandidate&,
+    const FNativeAstAirWarpProfile&,int OutwardSide,double RadiusCm,double HalfHeightCm,double MassKg,FNativeAstCatchDefinition&);
+AST_PWGV3_API bool NativeAstBackHopPoseAt(UAnimMontage*,const FNativeAstAirWarpProfile&,int Side,double Position,FTransform&);
 inline constexpr bool NativeAstLowerDropAsset(uint64 Asset){return nativeLowerDropAsset(Asset);}
 inline constexpr bool NativeAstVault11Asset(uint64 Asset){return Asset==11;}
 inline constexpr bool NativeAstStationaryVaultAsset(uint64 Asset){return Asset==11||Asset==6;}

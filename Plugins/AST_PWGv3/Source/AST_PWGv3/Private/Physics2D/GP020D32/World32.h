@@ -79,7 +79,7 @@ struct AcceptedTraversalFrame {
 };
 inline bool validActionState(const tr::ActionState& a,Key pawn,uint64_t tick){
     const auto& t=a.ticket;const auto& p=t.plan;
-    if(!tick||!p.valid()||bool(p.predecessor)!=tr::nativeBracedHopAsset(a.definition.asset)||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
+    if(!tick||!p.valid()||bool(p.predecessor)!=tr::nativeLedgeHopAsset(a.definition.asset)||p.scope.domainEpoch!=pawn.epoch||p.startTick>tick||t.lastTick!=tick||
        unsigned(t.phase)>=tr::PhaseCount||!tr::matchingClip(a.definition,p,a.clip,{p.scope,tick,p.profile,1,true}))return false;
     if(t.active){
         if(tick>=p.expiresTick)return false;
@@ -121,7 +121,8 @@ inline bool permitsHangUpSuccessor(const tr::ActionState& old,const tr::Plan& p,
     const auto& t=old.ticket;const auto& a=t.plan;const auto& prior=old.definition;
     const auto front=tr::bit(tr::Role::Front);
     const auto asset=prior.asset;
-    const uint64_t expected=(asset==1||asset==2||asset==94)?25:(asset==3||asset==4||asset==95)?26:0;
+    const uint64_t expected=(asset==1||asset==2||asset==94||asset==78||tr::nativeBracedHopAsset(asset)||asset==80||asset==81)?25:
+        (asset==3||asset==4||asset==95||asset==79||asset==82||asset==83)?26:0;
     if(!expected||def.asset!=expected||prior.id/2!=asset||def.id/2!=expected||
        prior.id%2!=def.id%2||!t.active||old.suspended||t.phase!=tr::Phase::Attached||t.held!=front||
        prior.modes[unsigned(t.phase)]!=tr::DriveMode::Grip||
@@ -149,10 +150,15 @@ inline bool compatibleBracedHopPlans(const tr::Plan& a,const tr::ActionDefinitio
     const auto& oldFront=a.targets[unsigned(tr::Role::Front)];
     const auto& newFront=p.targets[unsigned(tr::Role::Front)];
     const auto& newSource=p.targets[unsigned(tr::Role::Support)];
-    if(!(asset==1||asset==2||asset==94||tr::nativeBracedHopAsset(asset))||
-       !tr::nativeBracedHopAsset(def.asset)||!a.valid()||!prior.valid()||!p.valid()||!def.valid()||
-       prior.id/2!=asset||def.id/2!=def.asset||prior.id%2!=def.id%2||
-       a.profile!=prior.profile||bool(a.predecessor)!=tr::nativeBracedHopAsset(asset)||
+    const bool back=tr::nativeBackHopAsset(def.asset);
+    const bool sourceBraced=asset==1||asset==2||asset==94||asset==78||tr::nativeBracedHopAsset(asset)||asset==80||asset==81;
+    const bool sourceFree=asset==3||asset==4||asset==95||asset==79||asset==82||asset==83;
+    // Opposite-side BackHop is a distinct authenticated successor; the
+    // original vertical Hop keeps its same-side, braced-only contract.
+    if(!(back?(sourceBraced||sourceFree):sourceBraced)||
+       !tr::nativeLedgeHopAsset(def.asset)||!a.valid()||!prior.valid()||!p.valid()||!def.valid()||
+       prior.id/2!=asset||def.id/2!=def.asset||((prior.id%2==def.id%2)==back)||
+       a.profile!=prior.profile||bool(a.predecessor)!=tr::nativeLedgeHopAsset(asset)||
        a.required[attached]!=front||a.grips[attached]!=front||
        prior.modes[attached]!=tr::DriveMode::Grip||prior.supportRoles[attached]!=tr::Role::Front||
        p.scope!=a.scope||p.predecessor!=a.sequence||p.sequence<=a.sequence||
@@ -173,7 +179,7 @@ inline bool permitsBracedHopSuccessor(const tr::ActionState& old,const tr::Plan&
 }
 inline bool continuesTraversal(const tr::ActionState& old,const tr::ActionState& next){
     if(!old.ticket.active)return !next.ticket.active||
-        ((next.definition.asset!=25&&next.definition.asset!=26&&!tr::nativeBracedHopAsset(next.definition.asset))&&next.ticket.plan.sequence>old.ticket.plan.sequence);
+        ((next.definition.asset!=25&&next.definition.asset!=26&&!tr::nativeLedgeHopAsset(next.definition.asset))&&next.ticket.plan.sequence>old.ticket.plan.sequence);
     if(next.ticket.plan.sequence!=old.ticket.plan.sequence)
         return next.ticket.active&&!next.suspended&&next.ticket.phase==tr::Phase::Approach&&!next.ticket.held&&
             next.clip.phase==tr::ClipPhase::Playing&&next.ticket.lastTick==next.ticket.plan.startTick&&
@@ -392,7 +398,7 @@ class World{
             if(!validAcceptedTraversal(f,c.key,c.domainTick))return false;
             const auto* previous=intentForConst(c.key);
             if(!previous)return false;
-            if(!previous->action&&c.action->ticket.active&&(c.action->definition.asset==25||c.action->definition.asset==26||T::nativeBracedHopAsset(c.action->definition.asset)))return false;
+            if(!previous->action&&c.action->ticket.active&&(c.action->definition.asset==25||c.action->definition.asset==26||T::nativeLedgeHopAsset(c.action->definition.asset)))return false;
             if(previous->action&&!continuesTraversal(*previous->action,*c.action))return false;
             if((!previous->action||!previous->action->ticket.active)&&c.action->ticket.active&&
                c.action->ticket.plan.startTick!=c.domainTick)return false;

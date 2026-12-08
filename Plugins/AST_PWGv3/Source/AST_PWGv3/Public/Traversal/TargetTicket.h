@@ -11,6 +11,8 @@ enum class Phase:uint8_t {Approach,Attached,Transfer,Recovery};
 enum class Source:uint8_t {Terrain,Body,POI};
 constexpr uint8_t bit(Role r){return uint8_t(1u<<unsigned(r));}
 inline constexpr bool nativeBracedHopAsset(uint64_t asset){return asset==36||asset==38;}
+inline constexpr bool nativeBackHopAsset(uint64_t asset){return asset>=80&&asset<=83;}
+inline constexpr bool nativeLedgeHopAsset(uint64_t asset){return nativeBracedHopAsset(asset)||nativeBackHopAsset(asset);}
 inline constexpr bool nativeLowerDropAsset(uint64_t asset){return asset==78||asset==79;}
 struct Scope {
     uint64_t world=0,domainEpoch=0,pawn=0,pawnEpoch=0;

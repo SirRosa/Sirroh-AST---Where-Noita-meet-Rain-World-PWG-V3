@@ -108,11 +108,16 @@ FRootStepResult EvaluateNativeAstAirRootStep(UAnimMontage* Montage,float From,fl
     // diagnostic projection. Existing Catch/Hop/HangUp paths are unchanged.
     if(Profile.bPlanarLowerDrop){
         const FString Path=Montage->GetPathName();
-        if(Profile.bPlanarHangUp||
+        if(Profile.bPlanarHangUp||Profile.bPlanarBackHop||
            (Path!=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/BracedDropDownToIdle_Montage.BracedDropDownToIdle_Montage")&&
             Path!=TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/ToClimb/FreehangDropDownToIdle_Montage.FreehangDropDownToIdle_Montage")))return R;
     }
-    const bool ProjectPlanar=Profile.bPlanarHangUp||Profile.bPlanarLowerDrop;
+    if(Profile.bPlanarBackHop){
+        if(Profile.bPlanarHangUp||Profile.bPlanarLowerDrop)return R;
+        bool Exact=false;for(uint64 Type=80;Type<=83;++Type)Exact|=NativeAstBackHopMontage(Montage,Type);
+        if(!Exact)return R;
+    }
+    const bool ProjectPlanar=Profile.bPlanarHangUp||Profile.bPlanarLowerDrop||Profile.bPlanarBackHop;
     const auto* Sync=Start.SyncState.SyncStateCollection.FindDataByType<FMoverDefaultSyncState>();
     if(!Sync)return R;
     const FTransform Actor(Sync->GetOrientation_WorldSpace().Quaternion(),Sync->GetLocation_WorldSpace());

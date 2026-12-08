@@ -427,9 +427,10 @@ bool CaptureAstAirWarpProfile(UAnimMontage* Montage,UMotionWarpingComponent* War
 static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,bool Grounded,FNativeAstCatchDefinition& Out,bool HangUp=false,bool Hop=false,bool LowerDrop=false){
     Out={};
-    if(unsigned(Grounded)+unsigned(HangUp)+unsigned(Hop)+unsigned(LowerDrop)>1||P.bPlanarLowerDrop)return false;
+    const bool BackHop=Hop&&NativeAstBackHopAsset(C.ParkourType);
+    if(unsigned(Grounded)+unsigned(HangUp)+unsigned(Hop)+unsigned(LowerDrop)>1||P.bPlanarLowerDrop||P.bPlanarBackHop)return false;
     auto* M=C.Montage.Get();
-    const bool CorrectType=LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==0):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
+    const bool CorrectType=LowerDrop?((C.ParkourType==78||C.ParkourType==79)&&C.ClimbStyle==uint8(C.ParkourType==79)&&!P.bPlanarHangUp&&P.RateScale==1.):Hop?(BackHop?(NativeAstBackHopMontage(M,C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=82)):(NativeAstHopAsset(C.ParkourType)&&C.ClimbStyle==0)):HangUp?(NativeAstHangUpAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType==26)):
         Grounded?(NativeAstGroundCatchAsset(C.ParkourType)&&C.ClimbStyle==uint8(C.ParkourType>=3)):
         ((C.ParkourType==94&&C.ClimbStyle==0)||(C.ParkourType==95&&C.ClimbStyle==1));
     if(!IsInGameThread()||!IsValid(M)||!CorrectType||
@@ -476,7 +477,10 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     const FVector Offset=End.GetLocation();
     if(HangUp)UE_LOG(LogTemp,Display,TEXT("GP040_HANG_AUTHORED type=%u side=%d window=%s tail=%s end=%s up=%s lateral=%.6f"),
         unsigned(C.ParkourType),Side,*Actor.ToString(),*Tail.ToString(),*End.ToString(),*End.GetRotation().GetUpVector().ToString(),Offset.Y);
-    if(!TransformValid(End)||(!HangUp&&FMath::Abs(Offset.Y)>(LowerDrop?1.:.5))||
+    if(BackHop)UE_LOG(LogTemp,Display,TEXT("GP040_BACKHOP_AUTHORED type=%u side=%d window=%s end=%s"),unsigned(C.ParkourType),Side,*Actor.ToString(),*End.ToString());
+    if(BackHop&&(FMath::Abs(Actor.GetLocation().Y)>15.||FMath::Abs(Offset.Y)>15.||
+       !Actor.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)))return false;
+    if(!TransformValid(End)||(!HangUp&&!BackHop&&FMath::Abs(Offset.Y)>(LowerDrop?1.:.5))||
        !End.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4)||
        FMath::Abs(Offset.X)>300||FMath::Abs(Offset.Z)>300)return false;
     if(HangUp){
@@ -501,6 +505,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
                uint64(Q(Offset.X)),uint64(Q(Offset.Z))})pwg::field::hashWord(Revision,N);
     if(HangUp)for(auto N:{uint64(2),uint64(Q(Actor.GetLocation().X)),uint64(Q(Actor.GetLocation().Z))})pwg::field::hashWord(Revision,N);
     if(LowerDrop)pwg::field::hashWord(Revision,uint64(78)); // distinct Ground action contract
+    if(BackHop)pwg::field::hashWord(Revision,uint64(80)); // distinct turning successor
     D.revision=Revision;D.profile=Revision;D.length=P.Length;D.velocitySpace=RootVelocitySpace::World;
     D.modes=HangUp?std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Supported,DriveMode::Supported,DriveMode::Supported}:
         std::array<DriveMode,PhaseCount>{DriveMode::Supported,DriveMode::Grip,DriveMode::None,DriveMode::None};
@@ -520,7 +525,7 @@ static bool BuildNativeAstCatchDefinitionImpl(const FNativeAstAirCandidate& C,co
     }
     D.gripOffsets[1]={Canon(Offset.X),Canon(Offset.Z)};
     if(!D.valid())return false;
-    Out.Candidate=C;Out.Warp=P;Out.Warp.bPlanarHangUp=HangUp;Out.Warp.bPlanarLowerDrop=LowerDrop;Out.Definition=D;Out.OutwardSide=Side;
+    Out.Candidate=C;Out.Warp=P;Out.Warp.bPlanarHangUp=HangUp;Out.Warp.bPlanarLowerDrop=LowerDrop;Out.Warp.bPlanarBackHop=BackHop;Out.Definition=D;Out.OutwardSide=Side;
     Out.RadiusCm=Canon(Radius);Out.HalfHeightCm=Canon(Half);
     Out.Required=HangUp?std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),bit(Role::Front),bit(Role::Front)}:
         std::array<uint8_t,PhaseCount>{bit(Role::Front),bit(Role::Front),0,0};
@@ -546,6 +551,19 @@ bool BuildNativeAstHangUpDefinition(const FNativeAstAirCandidate& C,const FNativ
 
 bool BuildNativeAstHopDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
     int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    if(!NativeAstHopAsset(C.ParkourType)){Out={};return false;}
+    return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,false,true);
+}
+bool NativeAstBackHopMontage(UAnimMontage* M,uint64 Asset){
+    if(!IsValid(M)||!NativeAstBackHopAsset(Asset))return false;
+    const TCHAR* Names[]={TEXT("BracedBackHopLeft_Montage"),TEXT("BracedBackHopRight_Montage"),
+        TEXT("FreeHangBackHopLeft_Montage"),TEXT("FreeHangBackHopRight_Montage")};
+    const FString Name=Names[Asset-80];
+    return M->GetPathName()==FString(TEXT("/AST_ParkourSystem/Character/Animation/ClimbAnimations/Hop/"))+Name+TEXT(".")+Name;
+}
+bool BuildNativeAstBackHopDefinition(const FNativeAstAirCandidate& C,const FNativeAstAirWarpProfile& P,
+    int Side,double Radius,double Half,double Mass,FNativeAstCatchDefinition& Out){
+    if(!NativeAstBackHopAsset(C.ParkourType)){Out={};return false;}
     return BuildNativeAstCatchDefinitionImpl(C,P,Side,Radius,Half,Mass,false,Out,false,true);
 }
 
@@ -555,9 +573,9 @@ bool BuildNativeAstLowerDropDefinition(const FNativeAstAirCandidate& C,const FNa
 }
 // Immutable authored yaw derived from the exact selected asset and clip
 // position. No live actor rotation or unreplicated per-pawn accumulator.
-bool NativeAstLowerDropPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& P,int Side,double Position,FTransform& Out){
+static bool TurningPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& P,int Side,double Position,FTransform& Out){
     Out=FTransform::Identity;
-    if(!IsInGameThread()||!IsValid(Asset)||!P.bPlanarLowerDrop||P.bPlanarHangUp||
+    if(!IsInGameThread()||!IsValid(Asset)||P.bPlanarHangUp||
        (Side!=-1&&Side!=1)||!FMath::IsFinite(Position)||Position<0||Position>P.Length||
        P.Length!=Asset->GetPlayLength()||P.WindowEnd<=0||P.WindowEnd>P.Length)return false;
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
@@ -572,6 +590,15 @@ bool NativeAstLowerDropPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile
         UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Asset,float(P.WindowEnd),float(Position))*WindowMesh;
     Out=P.VisualRelative.Inverse()*M;
     return TransformValid(Out)&&Out.GetRotation().GetUpVector().Equals(FVector::UpVector,1.e-4);
+}
+
+bool NativeAstLowerDropPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& P,int Side,double Position,FTransform& Out){
+    return P.bPlanarLowerDrop&&!P.bPlanarBackHop&&TurningPoseAt(Asset,P,Side,Position,Out);
+}
+bool NativeAstBackHopPoseAt(UAnimMontage* Asset,const FNativeAstAirWarpProfile& P,int Side,double Position,FTransform& Out){
+    if(!P.bPlanarBackHop||P.bPlanarLowerDrop)return false;
+    for(uint64 Type=80;Type<=83;++Type)if(NativeAstBackHopMontage(Asset,Type))return TurningPoseAt(Asset,P,Side,Position,Out);
+    return false;
 }
 
 bool NativeAstCatchCatalogueValid(const TArray<FNativeAstCatchDefinition>& Entries){
@@ -3535,8 +3562,16 @@ bool FGP040HopMotorTest::RunTest(const FString&){
     auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
     FNativeAstHopChooserInput Hop{0.,0,0};
     TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
-    if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2)||
-       !TestTrue(TEXT("real old braced row"),ReadAstCandidatesInWorld(World,Air,Library,0,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
+    const bool Back=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040BackHopMotorTest"));
+    if(Back){
+        Table=LoadObject<UChooserTable>(nullptr,BackHopChooser);if(!Table)return false;
+        for(uint8 Style:{uint8(0),uint8(1)})for(bool Right:{false,true}){
+            TArray<FNativeAstAirCandidate> Rows;const FNativeAstBackHopChooserInput H{Style,Right};
+            if(ReadAstCandidatesInWorld(World,Table,Library,Style,nullptr,Rows,nullptr,false,&H)!=EAstAirCapture::Captured)return false;
+            for(const auto& R:Rows)if(!Candidates.ContainsByPredicate([&](const auto& X){return X.ParkourType==R.ParkourType;}))Candidates.Add(R);
+        }
+        if(!TestEqual(TEXT("all real BackHop rows"),Candidates.Num(),4))return false;
+    }else if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2))return false;
     const bool Late=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorLate"));
     int32 Cases=0,Passed=0,Denied=0;
     for(const auto& C:Candidates){
@@ -3550,12 +3585,13 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         auto* Mesh=Pawn->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
         Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
         FNativeAstAirWarpProfile Profile,OldProfile;
-        if(!CaptureWarpProfile(Asset,Mesh,nullptr,Profile)||
+        if(ReadAstCandidatesInWorld(World,Air,Library,Back?C.ClimbStyle:0,nullptr,OldCandidates)!=EAstAirCapture::Captured||OldCandidates.Num()!=1||
+           !CaptureWarpProfile(Asset,Mesh,nullptr,Profile)||
            !CaptureWarpProfile(OldCandidates[0].Montage.Get(),Mesh,nullptr,OldProfile))return false;
         for(int Side:{-1,1}){
             FNativeAstCatchDefinition Old,Def;
-            if(!BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)||
-               !BuildNativeAstHopDefinition(C,Profile,Side,30,86,80,Def))return false;
+            if(!TestTrue(TEXT("actual immutable hop definitions"),BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Back?-Side:Side,30,86,80,Old)&&
+               (Back?BuildNativeAstBackHopDefinition(C,Profile,Side,30,86,80,Def):BuildNativeAstHopDefinition(C,Profile,Side,30,86,80,Def))))return false;
             const double Window=Profile.WindowEnd-Profile.WindowStart;
             // Real asset section and immutable warp boundary at the same
             // pre-ACK selection helper used by authority and AP.
@@ -3582,19 +3618,21 @@ bool FGP040HopMotorTest::RunTest(const FString&){
                 const d32::Key Lower{9,1},Upper{9,2},Key{9,3};
                 const Scope ScopeId{17,9,1,1};
                 const Vec2 Hang=Def.Definition.gripOffsets[1];
-                const Vec2 Initial=Old.Definition.gripOffsets[1]+Vec2{0,-100};
-                if(!Physics.box(Lower,{float(-Side*40),-205},{40,105},0)||
-                   !Physics.box(Upper,{float(-Side*40),-45},{40,45},0)||
+                const Vec2 SourceAnchor=Back?Vec2{Side*200.,0.}:Vec2{0,-100};
+                const Vec2 Initial=Old.Definition.gripOffsets[1]+SourceAnchor;
+                if(!Physics.box(Lower,Back?d32::XZ{float(Side*240),-155}:d32::XZ{float(-Side*40),-205},Back?d32::XZ{40,155}:d32::XZ{40,105},0)||
+                   !Physics.box(Upper,Back?d32::XZ{float(-Side*40),-155}:d32::XZ{float(-Side*40),-45},Back?d32::XZ{40,155}:d32::XZ{40,45},0)||
                    !Physics.capsule(Key,{float(Initial.x),float(Initial.z)},30,86,80)||!Physics.setPawn(Key))return false;
                 FStaticProvider Provider;
                 const double Left=Side>0?-80.:0.,Right=Side>0?0.:80.;
-                Provider.Add({{Left,-310.},{Right,-100.}});
-                Provider.Add({{Left,-90.},{Right,0.}});
+                if(Back){Provider.Add({{std::min(Side*200.,Side*280.),-310.},{std::max(Side*200.,Side*280.),0.}});
+                    Provider.Add({{Left,-310.},{Right,0.}});}
+                else {Provider.Add({{Left,-310.},{Right,-100.}});Provider.Add({{Left,-90.},{Right,0.}});}
                 Provider.Capsule={Def.Definition.profile,30,86,.01};
                 Provider.Center=Initial;
                 Provider.SourceRef={Source::Terrain,1,1,1,77};
                 Provider.TargetRef={Source::Terrain,1,1,2,77};
-                Provider.SourceAnchor={0,-100,0,1,0,0};Provider.TargetAnchor={0,0,0,1,0,0};
+                Provider.SourceAnchor={SourceAnchor.x,SourceAnchor.z,0,1,0,0};Provider.TargetAnchor={0,0,0,1,0,0};
                 Plan Previous;Previous.scope=ScopeId;Previous.sequence=17;Previous.startTick=50;Previous.expiresTick=400;
                 Previous.profile=Old.Definition.profile;Previous.targets[0]=Provider.SourceRef;Previous.required=Old.Required;Previous.grips=Old.Grips;
                 ClipSample PreviousClip;PreviousClip.scope=ScopeId;PreviousClip.action=17;PreviousClip.asset=Old.Definition.asset;
@@ -3695,7 +3733,7 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         Pawn->Destroy();
     }
     AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d denied=%d late=%d"),Cases,Passed,Denied,int32(Late)));
-    TestEqual(TEXT("all four original profiles and sampled start times"),Cases,Late?16:12);
+    TestEqual(TEXT("all original profiles and sampled start times"),Cases,(Back?2:1)*(Late?16:12));
     TestEqual(TEXT("every admitted case passed motor and exact replay"),Passed+Denied,Cases);
     TestTrue(TEXT("nonempty admitted motor coverage"),Passed>0);
     return true;

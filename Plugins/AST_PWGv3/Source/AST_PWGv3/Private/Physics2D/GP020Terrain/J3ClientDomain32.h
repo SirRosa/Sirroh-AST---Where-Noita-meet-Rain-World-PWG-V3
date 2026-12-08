@@ -270,9 +270,9 @@ inline std::optional<wire::ActionDependency> bindTerrainAction(const TerrainActi
     if(!trusted.valid()||received.definition!=trusted.id||received.definitionRevision!=trusted.revision||
        received.asset!=trusted.asset||received.assetRevision!=trusted.assetRevision||received.profile!=trusted.profile||
        received.scope.world!=id.content.request.world||received.scope.domainEpoch!=id.content.request.domainEpoch||
-       received.start<id.activationTick||bool(received.predecessor)!=tr::nativeBracedHopAsset(received.asset)||
+       received.start<id.activationTick||bool(received.predecessor)!=tr::nativeLedgeHopAsset(received.asset)||
        (received.initial&&(!received.initial->valid()||received.initial->position>trusted.length))||
-       ((tr::nativeBracedHopAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
+       ((tr::nativeLedgeHopAsset(received.asset)||tr::nativeLowerDropAsset(received.asset))&&(!received.initial||received.initial->position>=trusted.length)))return {};
     if(tr::nativeLowerDropAsset(received.asset)){
         constexpr auto front=tr::bit(tr::Role::Front);
         if(required!=std::array<uint8_t,tr::PhaseCount>{front,front,0,0}||

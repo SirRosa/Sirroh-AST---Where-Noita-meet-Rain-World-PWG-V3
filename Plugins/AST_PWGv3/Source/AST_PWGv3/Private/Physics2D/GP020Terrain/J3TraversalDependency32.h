@@ -45,7 +45,7 @@ inline constexpr uint32_t CutoverValueMagic=0x31435450u; // PTC1, never ordinary
 inline std::optional<wire::Bytes> encodeValue(const TerrainActionDependency& d,bool cutover){
     if(!d.scope.valid()||!d.sequence||!d.start||d.expires<=d.start||
        !d.definition||!d.definitionRevision||!d.asset||!d.assetRevision||!d.profile||(d.initial&&!d.initial->valid()))return {};
-    const bool hop=tr::nativeBracedHopAsset(d.asset);
+    const bool hop=tr::nativeLedgeHopAsset(d.asset);
     if(tr::nativeLowerDropAsset(d.asset)&&(!d.initial||cutover))return {};
     if((d.asset==11||d.asset==6)&&(cutover||!(d.asset==6?vault11DependencyShape<6>(d):vault11DependencyShape(d))))return {};
     if(vaultRunAsset(d.asset)&&(cutover||!vaultRunDependencyShape(d)))return {};
@@ -116,7 +116,7 @@ inline std::optional<TerrainActionDependency> decodeValue(std::span<const uint8_
         if(!d.initial->valid())return {};
     }
     if(hop)d.predecessor=r.u(8);
-    if(hop!=tr::nativeBracedHopAsset(d.asset))return {};
+    if(hop!=tr::nativeLedgeHopAsset(d.asset))return {};
     for(unsigned i=0;i<tr::RoleCount;++i)if(mask&(1u<<i)){
         tr::TerrainTargetDescriptor t;t.activation=a;auto& k=t.feature;
         k.fieldEpoch=r.u(8);k.owner=key();
@@ -292,7 +292,7 @@ public:
             const auto& p=e.bound.plan;
             if(e.geometry!=g||e.capsule!=m.capsule||p.scope.pawn!=m.player||
                p.scope.pawnEpoch!=m.generation||p.startTick!=tick||!e.initial||
-               e.bound.definition.asset==25||e.bound.definition.asset==26||tr::nativeBracedHopAsset(e.bound.definition.asset)||
+               e.bound.definition.asset==25||e.bound.definition.asset==26||tr::nativeLedgeHopAsset(e.bound.definition.asset)||
                (m.action&&p.sequence<=m.action->ticket.plan.sequence))continue;
             if(found)return {};
             found=&e;
