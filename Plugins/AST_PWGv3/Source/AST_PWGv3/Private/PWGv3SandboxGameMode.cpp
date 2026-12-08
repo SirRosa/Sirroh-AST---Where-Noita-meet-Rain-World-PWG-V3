@@ -578,20 +578,20 @@ void APWGv3SandboxController::ClientJ3Admission_Implementation(const FPWGv3J3Adm
 }
 void APWGv3SandboxController::ClientJ3TraversalAdmission_Implementation(const FPWGv3J3Admission& Admission,uint8 Protocol){
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
-       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=9||!CanRunController(GetWorld())||!Admission.Valid())return;
+       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld())||!Admission.Valid())return;
     if(const auto* W=APWGv3DynamicPlayground::Find(GetWorld());W&&W->J3ResetBlocked())return;
     if(J3PendingAdmission.IsSet()&&(!(J3PendingAdmission.GetValue()==Admission)||J3PendingTraversalProtocol!=Protocol))return;
     J3PendingTraversalProtocol=Protocol;J3PendingAdmission=Admission;
 }
 void APWGv3SandboxController::ServerJ3TraversalReady_Implementation(int32 Epoch,uint8 Protocol){
     if(!HasAuthority()||IsLocalController()||GetNetMode()!=NM_ListenServer||
-       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=9||!CanRunController(GetWorld()))return;
+       !APWGv3DynamicPlayground::TraversalNPRequested()||Protocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!CanRunController(GetWorld()))return;
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->J3Ready(*this,Epoch,Protocol);
 }
 void APWGv3SandboxController::ClientJ3TraversalDependency_Implementation(const FPWGv3J3TraversalDependencyOffer& Offer){
     if(HasAuthority()||!IsLocalController()||GetNetMode()!=NM_Client||
        !APWGv3DynamicPlayground::TraversalNPRequested()||!CanRunController(GetWorld())||
-       !bJ3AdmissionAccepted||J3PendingTraversalProtocol!=9||!Offer.Valid())return;
+       !bJ3AdmissionAccepted||J3PendingTraversalProtocol!=APWGv3DynamicPlayground::TraversalNPProtocolRequested()||!Offer.Valid())return;
     if(auto* P=APWGv3DynamicPlayground::Find(GetWorld()))P->ReceiveJ3TraversalDependency(*this,Offer);
 }
 void APWGv3SandboxController::ServerJ3TraversalDependencyAck_Implementation(const FPWGv3J3TraversalDependencyAck& Ack){
