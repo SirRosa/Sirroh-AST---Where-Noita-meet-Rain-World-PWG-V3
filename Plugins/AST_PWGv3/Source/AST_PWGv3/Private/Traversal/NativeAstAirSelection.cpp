@@ -4009,6 +4009,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
     const bool Only57=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotor57"));
     const bool Down=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorDown"));
     const bool Styles=Only57||FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorStyles"));
+    const bool Far=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorFar"));
+    if(Far&&(Back||Styles))return false;
     if(Down&&(Back||Styles))return false;
     if(Styles&&Back)return false;
     if(Back){
@@ -4042,6 +4044,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         if(Only57)Candidates.RemoveAll([](const auto& C){return C.ParkourType!=57;});
     }else if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2))return false;
     const bool Late=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorLate"));
+    if(Far){if(Late)return false;Candidates.RemoveAll([&](const auto& C){return C.ParkourType!=(Down?40:36);});
+        if(!TestEqual(TEXT("representative real far hop row"),Candidates.Num(),1))return false;}
     int32 Cases=0,Passed=0,Denied=0;
     for(const auto& C:Candidates){
         auto* Asset=C.Montage.Get();
@@ -4079,7 +4083,7 @@ bool FGP040HopMotorTest::RunTest(const FString&){
             TestFalse(TEXT("negative start rejected"),ResolveCatchStart32(1,-.01,1.,Def,Checked));
             TestFalse(TEXT("nonfinite start rejected"),ResolveCatchStart32(1,std::numeric_limits<double>::quiet_NaN(),1.,Def,Checked));
             AddInfo(FString::Printf(TEXT("HOP_START_BOUNDS type=%u side=%d window_end=%.6f checks=8"),unsigned(C.ParkourType),Side,Profile.WindowEnd));
-            const TArray<double> Starts=Late?TArray<double>{Profile.WindowStart+Window*.25,Profile.WindowStart+Window*.5,
+            const TArray<double> Starts=Far?TArray<double>{0.}:Late?TArray<double>{Profile.WindowStart+Window*.25,Profile.WindowStart+Window*.5,
                 Profile.WindowStart+Window*.75,Profile.WindowStart+Window*.95}:TArray<double>{0.,Profile.WindowStart*.5,Profile.WindowStart};
             for(double StartTime:Starts){
                 ++Cases;
@@ -4087,7 +4091,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
                 const d32::Key Lower{9,1},Upper{9,2},Key{9,3};
                 const Scope ScopeId{17,9,1,1};
                 const Vec2 Hang=Def.Definition.gripOffsets[1];
-                const Vec2 SourceAnchor=Back?Vec2{Side*200.,0.}:Vec2{0,Down?100.:-100.};
+                const double Rise=Far?128.:100.;
+                const Vec2 SourceAnchor=Back?Vec2{Side*200.,0.}:Vec2{0,Down?Rise:-Rise};
                 const Vec2 Initial=Old.Definition.gripOffsets[1]+SourceAnchor;
                 const bool SourceFree=(Styles||Down)&&nativeVerticalHopSourceStyle(C.ParkourType)==1;
                 const bool TargetFree=(Styles||Down)&&nativeVerticalHopDestinationStyle(C.ParkourType)==1;
@@ -4204,8 +4209,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         }
         Pawn->Destroy();
     }
-    AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d denied=%d late=%d"),Cases,Passed,Denied,int32(Late)));
-    TestEqual(TEXT("all original profiles and sampled start times"),Cases,Candidates.Num()*2*(Late?4:3));
+    AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d denied=%d late=%d far=%d down=%d"),Cases,Passed,Denied,int32(Late),int32(Far),int32(Down)));
+    TestEqual(TEXT("all original profiles and sampled start times"),Cases,Candidates.Num()*2*(Far?1:Late?4:3));
     TestEqual(TEXT("every admitted case passed motor and exact replay"),Passed+Denied,Cases);
     TestTrue(TEXT("nonempty admitted motor coverage"),Passed>0);
     return true;
