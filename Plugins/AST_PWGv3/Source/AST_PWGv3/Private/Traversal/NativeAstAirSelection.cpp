@@ -4237,11 +4237,16 @@ bool FGP040VaultRunOwnerSeam::RunTest(const FString&){
     auto materials=[](const F::Material& m){return uint64_t(m.traversal);};
     auto field=[&](){return F::traversal32::hostField({b,F::traversal32::stampOf(b),world.tick()},
         runtime,p1,scope,cap,coverage,materials);};
-    auto receipt=[&](){D::topology::Registry registry;registry.bodies={p1,p2};
-        registry.members={{1,1,p1,0,D::Input{p1,0,0,false},0},{2,1,p2,0,D::Input{p2,0,0,false},0}};
+    auto receipt=[&]()->std::optional<W::Packet>{D::topology::Registry registry;registry.bodies={p1,p2};
+        for(const auto& item:clock.lastUsed()){
+            const auto& input=item.input;
+            if(input.pawn!=p1&&input.pawn!=p2)return {};
+            registry.members.push_back({input.pawn==p1?1u:2u,1,input.pawn,0,input,0});
+        }
+        if(registry.members.size()!=2)return {};
         return runtime.capture(std::move(registry),1,W::TraversalReceipt::Version1);};
     auto binding=[&](D::Key k){return world.bindingValid(k);};
-    auto current=field();auto packet=receipt();RUN_OWNER_CHECK(current.field&&packet);
+    auto current=field();RUN_OWNER_CHECK(current.field);auto packet=receipt();RUN_OWNER_CHECK(packet);
     const auto front=exactFront(*current.field,{double(frontX),120.},side);RUN_OWNER_CHECK(front);
     const auto inv=O::Inventory11(current,packet->seed,p1,world.ground(p1),coverage,binding);RUN_OWNER_CHECK(inv);
     const auto probe=Type==14?O::Probe11<14>(*current.field,*inv,cap,side):O::Probe11<15>(*current.field,*inv,cap,side);
