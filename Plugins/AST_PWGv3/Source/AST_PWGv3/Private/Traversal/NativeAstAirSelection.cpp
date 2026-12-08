@@ -1445,6 +1445,86 @@ bool FGP040VaultRunLeadAudit::RunTest(const FString&){
     TestTrue(TEXT("safe and unsafe moving lead cases distinguished"),SafeMoving>0&&UnsafeMoving>0);
     return true;
 }
+// CP178: isolated grounded run-out with real authored tail deltas and native traction.
+// Not a live traversal owner or a substitute for crossing/landing admission.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040VaultRunTailAudit,"PWGv3.GP040.VaultRunTailAudit",
+    EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FGP040VaultRunTailAudit::RunTest(const FString&){
+    auto* Table=LoadObject<UChooserTable>(nullptr,GroundChooser);
+    auto* Library=LoadObject<UClass>(nullptr,LibraryClass);
+    auto* GIClass=LoadObject<UClass>(nullptr,TEXT("/AST_StateManager/Blueprints/Instance/AST_GameInstance.AST_GameInstance_C"));
+    if(!Table||!Library||!GIClass)return false;
+    auto* World=UWorld::CreateWorld(EWorldType::Game,false);if(!World)return false;
+    ON_SCOPE_EXIT {World->SetGameInstance(nullptr);World->DestroyWorld(false);};
+    auto* GI=NewObject<UGameInstance>(GetTransientPackage(),GIClass);World->SetGameInstance(GI);
+    unsigned Cases=0,Passed=0;
+    for(uint8 Type:{uint8(14),uint8(15)}){
+        FNativeAstGroundChooserInput G;G.WallHeight=90;G.WallDepth=50;G.VaultHeight=90;G.LedgeType=1;G.NextClimbStyle=1;G.CharacterMovementSpeed=300;
+        TArray<FNativeAstAirCandidate> Candidates;
+        if(ReadAstCandidatesInWorld(World,Table,Library,1,&G,Candidates)!=EAstAirCapture::Captured)return false;
+        const auto* C=Candidates.FindByPredicate([Type](const auto& Row){return Row.ParkourType==Type;});
+        if(!C||C->InState!=1||C->OutState!=0)return false;
+        auto* Asset=C->Montage.Get();if(!Asset)return false;
+        auto* MeshAsset=Asset->GetPreviewMesh();if(!MeshAsset&&Asset->GetSkeleton())MeshAsset=Asset->GetSkeleton()->GetPreviewMesh(true);
+        if(!MeshAsset)return false;
+        auto* Visual=World->SpawnActor<ACharacter>();if(!Visual)return false;
+        auto* Mesh=Visual->GetMesh();Mesh->SetSkeletalMesh(MeshAsset,false);
+        Mesh->SetRelativeLocationAndRotation(FVector(0,0,-88),FRotator(0,-90,0));
+        vault11::Profile P;if(!vault11::captureRunAudit(Asset,Mesh,P,Type))return false;
+        for(int Side:{-1,1}){
+            ++Cases;
+            vault11::Targets Targets;
+            if(!vault11::targets(P,{0,0,90},{-Side*50.,0,90},0.,Side,Targets))continue;
+            const auto Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
+            FTransform Tail(Facing,Targets.feet[2].GetLocation()-Facing.RotateVector(P.visual.GetLocation()));
+            const auto StartTail=Tail.GetLocation();
+            const double Begin=P.windows[2].end;
+            std::vector<float> Speeds;
+            double RawPeak=0.;
+            float From=float(Begin);
+            for(unsigned I=1;From<float(P.length)&&I<=120;++I){
+                const float To=FMath::Min(float(P.length),float(Begin+double(I)/60.));
+                const auto Old=Tail.GetLocation();
+                if(To<=From||!vault11::step(P,Targets,From,To,Tail))return false;
+                const double Speed=(Tail.GetLocation().X-Old.X)*60.;
+                if(!std::isfinite(Speed)||Side*Speed>0.||std::abs(Speed)>600.)break;
+                Speeds.push_back(float(Speed));RawPeak=std::max(RawPeak,std::abs(Speed));From=To;
+            }
+            if(!TestTrue(TEXT("entire authored grounded tail inside existing 600 cm/s limit"),From==float(P.length)&&!Speeds.empty()&&Speeds.size()<121))continue;
+            const double Travel=Tail.GetLocation().X-StartTail.X;
+            const d32::Key Floor{9,1},Pawn{9,2};d32::World Physics(9);
+            if(!Physics.box(Floor,{0,-50},{2000,50},0)||!Physics.capsule(Pawn,{float(Side*500),88},30,86,80)||
+               !Physics.setPawn(Pawn)||!Physics.capture())return false;
+            uint64 Tick=0;for(;Tick<30;)if(!Physics.step(++Tick,{})||!Physics.capture())return false;
+            d32::Command Drive;Drive.type=d32::Command::Drive;Drive.key=Pawn;Drive.active=true;Drive.value=Speeds.front();
+            for(unsigned I=0;I<90;++I)if(!Physics.step(++Tick,{Drive})||!Physics.capture())return false;
+            const auto Initial=Physics.pose(Pawn);const uint64 Base=Tick;
+            if(!TestTrue(TEXT("actual native moving floor contact at tail entry"),Physics.ground(Pawn).support==Floor&&std::abs(Initial.v.x-Speeds.front())<5.))continue;
+            std::vector<uint64> Hashes;bool Good=true;double Peak=0.;
+            auto Run=[&](bool Replay){
+                for(size_t I=0;I<Speeds.size();++I){
+                    Drive.value=Speeds[I];
+                    if(!Physics.step(Base+I+1,{Drive})||!Physics.capture())return false;
+                    const auto Pose=Physics.pose(Pawn);
+                    if(Physics.ground(Pawn).support!=Floor||Physics.freshPair(Pawn,Floor)<-.05f||
+                       std::abs(Pose.p.z-86.02)>3.||std::abs(Pose.v.x)>600.01)return false;
+                    Peak=std::max(Peak,double(std::abs(Pose.v.x)));
+                    const auto Hash=Physics.stateHash();
+                    if(Replay){if(Hashes[I]!=Hash)return false;}else Hashes.push_back(Hash);
+                }
+                return true;
+            };
+            Good=Run(false);const auto End=Physics.pose(Pawn);
+            const double Error=std::abs((End.p.x-Initial.p.x)-Travel);
+            Good=Good&&Physics.restore(Base)&&Run(true)&&Error<5.;
+            AddInfo(FString::Printf(TEXT("VAULTRUN_TAIL type=%u side=%d ticks=%d authored=%.6f physical=%.6f error=%.6f raw_peak=%.6f actual_peak=%.6f entry=%.6f exit=%.6f pass=%d"),unsigned(Type),Side,int32(Speeds.size()),Travel,double(End.p.x-Initial.p.x),Error,RawPeak,Peak,Initial.v.x,End.v.x,int32(Good)));
+            TestTrue(TEXT("native grounded run-out exact replay and authored distance within 5cm"),Good);Passed+=unsigned(Good);
+        }
+    }
+    TestEqual(TEXT("both original run-out tails and both directions"),Cases,4u);
+    TestEqual(TEXT("isolated native grounded tail acceptance"),Passed,4u);
+    return true;
+}
 // CP119: geometry-only capped contact projection experiment, no native owner admission.
 // Never alter the authored clip/targets or accept a penetrating interval.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGP040Vault11ClearanceAudit,"PWGv3.GP040.Vault11ClearanceAudit",
