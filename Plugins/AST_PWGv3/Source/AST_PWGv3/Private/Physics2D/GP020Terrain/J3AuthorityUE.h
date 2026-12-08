@@ -23,6 +23,7 @@ inline FPWGv3J3TraversalDependencyAck TraversalAck(const d32::terrain::j3::Terra
     FPWGv3J3TraversalDependencyAck A;
     A.Epoch=D.scope.domainEpoch;A.Player=D.scope.pawn;A.Generation=D.scope.pawnEpoch;A.Sequence=D.sequence;
     for(const auto& T:D.targets)if(T){A.Transaction=T->activation.content.nextTx;break;}
+    if(D.nativeFront)A.Transaction=D.nativeFront->activation.content.nextTx;
     const auto Hash=d32::terrain::j3::payloadHash(Bytes);
     uint64* Words[]={&A.D0,&A.D1,&A.D2,&A.D3};
     for(size_t i=0;i<32;++i)*Words[i/8]|=uint64(Hash[i])<<((i%8)*8);
