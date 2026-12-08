@@ -1176,7 +1176,8 @@ bool FGP040HopMotorTest::RunTest(const FString&){
     TArray<FNativeAstAirCandidate> Candidates,OldCandidates;
     if(!TestTrue(TEXT("real braced-up rows"),ReadAstCandidatesInWorld(World,Table,Library,0,nullptr,Candidates,&Hop)==EAstAirCapture::Captured&&Candidates.Num()==2)||
        !TestTrue(TEXT("real old braced row"),ReadAstCandidatesInWorld(World,Air,Library,0,nullptr,OldCandidates)==EAstAirCapture::Captured&&OldCandidates.Num()==1))return false;
-    int32 Cases=0,Passed=0;
+    const bool Late=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040HopMotorLate"));
+    int32 Cases=0,Passed=0,Denied=0;
     for(const auto& C:Candidates){
         auto* Asset=C.Montage.Get();
         if(!Asset)return false;
@@ -1194,7 +1195,10 @@ bool FGP040HopMotorTest::RunTest(const FString&){
             FNativeAstCatchDefinition Old,Def;
             if(!BuildNativeAstCatchDefinition(OldCandidates[0],OldProfile,Side,30,86,80,Old)||
                !BuildNativeAstHopDefinition(C,Profile,Side,30,86,80,Def))return false;
-            for(double StartTime:{0.,Profile.WindowStart*.5,Profile.WindowStart}){
+            const double Window=Profile.WindowEnd-Profile.WindowStart;
+            const TArray<double> Starts=Late?TArray<double>{Profile.WindowStart+Window*.25,Profile.WindowStart+Window*.5,
+                Profile.WindowStart+Window*.75,Profile.WindowStart+Window*.95}:TArray<double>{0.,Profile.WindowStart*.5,Profile.WindowStart};
+            for(double StartTime:Starts){
                 ++Cases;
                 d32::World Physics(9);
                 const d32::Key Lower{9,1},Upper{9,2},Key{9,3};
@@ -1232,6 +1236,26 @@ bool FGP040HopMotorTest::RunTest(const FString&){
                    !MakeAcceptedAstAirClip(Selection,Def.Definition,Asset,Next,FirstView,Clip))return false;
                 auto Start=beginAction(Next,Def.Definition,Clip,FirstView,Provider);
                 auto* BB=NewObject<UMoverBlackboard>();
+                FSimulationTickParams AdmissionParams;
+                AdmissionParams.TimeStep.ServerFrame=150;AdmissionParams.TimeStep.BaseSimTimeMs=1600;
+                AdmissionParams.TimeStep.StepMs=16;
+                auto Clear=[&](Vec2 From,Vec2 To){
+                    return sweepCapsulePath(FirstView,Provider.Capsule,{{From,0},{To,0}},Provider,1).evidence.status==Availability::Valid;
+                };
+                auto Blocked=Provider;Blocked.Add({{Initial.x-1,Initial.z-1},{Initial.x+1,Initial.z+1}});
+                const auto HashBefore=Physics.stateHash();
+                const bool Witness=d32::catchmotor::HopRootWitness32(Start,Def,Physics.pose(Key),FirstView,AdmissionParams,Asset,*BB,Hang,Clear);
+                TestTrue(TEXT("occupied corridor denies actual admission witness"),
+                    !d32::catchmotor::HopRootWitness32(Start,Def,Physics.pose(Key),FirstView,AdmissionParams,Asset,*BB,Hang,
+                        [&](Vec2 From,Vec2 To){return sweepCapsulePath(FirstView,Blocked.Capsule,{{From,0},{To,0}},Blocked,1).evidence.status==Availability::Valid;}));
+                TestTrue(TEXT("witness cannot mutate solver or old grip"),Physics.stateHash()==HashBefore&&d32::sameAction(*Physics.traversalAction(Key),Held));
+                if(!Witness){
+                    ++Denied;
+                    AddInfo(FString::Printf(TEXT("HOP_MOTOR_ADMISSION_DENY type=%u side=%d start=%.6f window_end=%.6f old_retained=1"),
+                        unsigned(C.ParkourType),Side,StartTime,Profile.WindowEnd));
+                    TestTrue(TEXT("early previously validated start must remain admitted"),Late);
+                    continue;
+                }
                 auto Apply=[&](const ActionStep& Step,uint64 Frame){
                     if(Step.status!=ActionStatus::Ready||Step.recover||Step.drive.status!=DriveStatus::Ready)return false;
                     const View V{ScopeId,100+Frame,Next.profile,77,true};
@@ -1293,9 +1317,10 @@ bool FGP040HopMotorTest::RunTest(const FString&){
         }
         Pawn->Destroy();
     }
-    AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d"),Cases,Passed));
-    TestEqual(TEXT("all four original profiles and three sampled start times"),Cases,12);
-    TestEqual(TEXT("all cases passed"),Passed,Cases);
+    AddInfo(FString::Printf(TEXT("HOP_MOTOR summary cases=%d passed=%d denied=%d late=%d"),Cases,Passed,Denied,int32(Late)));
+    TestEqual(TEXT("all four original profiles and sampled start times"),Cases,Late?16:12);
+    TestEqual(TEXT("every admitted case passed motor and exact replay"),Passed+Denied,Cases);
+    TestTrue(TEXT("nonempty admitted motor coverage"),Passed>0);
     return true;
 }
 #endif

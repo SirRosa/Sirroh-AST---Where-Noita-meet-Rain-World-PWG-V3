@@ -165,39 +165,7 @@ bool VerticalHopTarget32(const pwg::traversal::BoundFieldTraversal& Field,
     }
     return Witness;
 }
-// Geometric witness over the selected original montage's full remaining
-// range, using the exact accepted static target and a frozen view. These
-// are not simulated future ticks or published poses. Live motor remains
-// the only writer and rechecks every fixed interval.
-template<class ClearSegment>
-bool HopRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::traversal::FNativeAstCatchDefinition& Def,
-    const d32::Pose& Pose,const pwg::traversal::View& View,const FSimulationTickParams& Params,
-    UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Hang,ClearSegment&& Clear){
-    namespace T=pwg::traversal;
-    if(Start.status!=T::ActionStatus::Ready||!T::NativeAstHopAsset(Def.Definition.asset)||!Asset||
-       Start.next.clip.position>=Start.next.clip.length||Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
-    auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
-    const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
-    const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Def.OutwardSide,0,0)).ToQuat();
-    FQuat Rot=Facing;
-    FVector Pos=Vector32(Pose.p);
-    TArray<T::FWarpBinding> Bindings{{TEXT("FrontLedge"),T::Role::Front,Facing,Def.Warp.FrontWarpOffset}};
-    unsigned Intervals=0;
-    for(float From=float(Start.next.clip.position);From<float(Start.next.clip.length);){
-        const float To=FMath::Min(float(Start.next.clip.length),From+1.f/60.f);
-        if(To<=From||++Intervals>120)return false;
-        FMoverTickStartData Input=Params.StartState;
-        auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
-        Sync.SetTransforms_WorldSpace(Pos,Rot.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
-        const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
-            FVector::ZeroVector,Def.Warp,Bindings,Scratch);
-        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!Root.Velocity.finite())return false;
-        const FVector Next=Pos+FVector(Root.Velocity.x/60.,0,Root.Velocity.z/60.);
-        if(!Clear(T::Vec2{Pos.X,Pos.Z},T::Vec2{Next.X,Next.Z}))return false;
-        Pos=Next;Rot=Root.ActorRotation;From=To;
-    }
-    return Intervals&&std::hypot(Pos.X-Hang.x,Pos.Z-Hang.z)<5.;
-}
+using d32::catchmotor::HopRootWitness32;
 // Exact canonical top corridor and capsule-sized landing. A valid
 // terminal target does not authorize a diagonal sweep through the wall.
 std::optional<pwg::traversal::Vec2> HangUpLanding32(const pwg::traversal::BoundFieldTraversal& Field,
