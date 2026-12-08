@@ -1614,8 +1614,12 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             if(Accepted.drive){Cmd.traversal=*Accepted.drive;Cmd.traversal.command.tick=Frame;}
             if(!Physics.step(Frame,{Cmd})||!Physics.capture())return false;
             const auto After=Physics.pose(Key);
-            return !Physics.traversalGripLost(Key)&&Physics.freshPair(Key,Floor)>=-.05f&&Physics.freshPair(Key,Wall)>=-.05f&&
-                sweepCapsulePath(V,F.Cap,{{Center,0},{{After.p.x,After.p.z},0}},F,1).evidence.status==Availability::Valid;
+            const auto GapFloor=Physics.freshPair(Key,Floor),GapWall=Physics.freshPair(Key,Wall);
+            const auto ActualSweep=sweepCapsulePath(V,F.Cap,{{Center,0},{{After.p.x,After.p.z},0}},F,1).evidence.status;
+            const bool Lost=Physics.traversalGripLost(Key);
+            if(Lost||GapFloor<-.05f||GapWall<-.05f||ActualSweep!=Availability::Valid)
+                AddInfo(FString::Printf(TEXT("VAULT11_ACTUAL_STEP_DENY frame=%llu before=%.6f,%.6f after=%.6f,%.6f vel=%.6f,%.6f floor=%.6f wall=%.6f sweep=%d lost=%d"),(unsigned long long)Frame,Center.x,Center.z,After.p.x,After.p.z,After.v.x,After.v.z,GapFloor,GapWall,int32(ActualSweep),int32(Lost)));
+            return !Lost&&GapFloor>=-.05f&&GapWall>=-.05f&&ActualSweep==Availability::Valid;
         };
         // Scoped single-pawn fixture. Floor and wall are in F's exact
         // geometry; there are no other dynamic bodies in this world.

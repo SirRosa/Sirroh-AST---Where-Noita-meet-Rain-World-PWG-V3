@@ -48,6 +48,16 @@ inline std::optional<Proposal11> Propose11(const T::vault11::Profile& P,const Bi
             const T::Vec2 Goal{GoalX,TopCenter+8.};
             const T::Vec2 Error=Goal-Center;const double Dist=std::hypot(Error.x,Error.z);
             if(Dist>0.)Delta=Error*(std::min(Dist,std::min({420.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
+        }else if(Position>=P.windows[2].begin&&Position<P.length){
+            // CP146: approach the exact certified landing with a bounded
+            // deceleration envelope. CP144's raw BackFloor skew reached
+            // the floor with too much downward momentum; never drive
+            // through the floor to meet an authored clip deadline.
+            const T::Vec2 Error=Bind.landing-Center;
+            const double Height=std::max(0.,-Error.z);
+            const double Speed=std::min({240.,6.*Height,std::sqrt(2.*700.*Height)});
+            Delta.x=std::clamp(Error.x*8./60.,-4.,4.);
+            Delta.z=Error.z<0.?-Speed/60.:std::min(Error.z,2.);
         }else if(Position<P.length){
             FTransform Raw(Facing,FVector(Center.x,0,Center.z));
             if(!T::vault11::step(P,Targets,float(Position),float(out.position),Raw)||FMath::Abs(Raw.GetLocation().Y)>1.e-5||
