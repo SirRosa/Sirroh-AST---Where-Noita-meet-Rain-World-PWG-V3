@@ -1471,7 +1471,7 @@ const bool Free=FParse::Param(FCommandLine::Get(),TEXT("PWGv3GP040CatchFixtureFr
             // scheduled start repeats the witness against actual restored geometry.
             const auto& View=Selected.field->view();
             auto Clear=[&](T::Vec2 From,T::Vec2 To){
-                return Obstacles->sweep(SelectedCapsule,From,To,{},0.,true)==T::Availability::Valid;
+                return Obstacles->sweepFrozenCapsulePair(SelectedCapsule,From,To)==T::Availability::Valid;
             };
             T::IndexedProvider Provider(Selected.field->geometry().features(),[&](const T::Plan&,T::Phase,uint8_t,
                     const std::array<T::Anchor,T::RoleCount>&,const T::View&){

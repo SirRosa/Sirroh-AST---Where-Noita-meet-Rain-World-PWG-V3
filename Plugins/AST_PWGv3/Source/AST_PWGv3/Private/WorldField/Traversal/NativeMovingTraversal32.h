@@ -35,6 +35,25 @@ struct NativeMovingFrame {
         if(it==bindings.end())return {};
         return std::pair{it->body,it->a*(1-ref.parameter)+it->b*ref.parameter};
     }
+    // CP115: a geometric path query against the exact *current* two-pawn
+    // inventory, not a future moving-obstacle bound. Keep sweep(instant)
+    // strict (zero-length only). Scheduled start and every motor interval
+    // separately revalidate the actual restored frame/obstacles.
+    T::Availability sweepFrozenCapsulePair(const T::CapsuleProfile& capsule,T::Vec2 a,T::Vec2 b)const{
+        using A=T::Availability;
+        if(!targets||!lease||!view.coherent||!capsule.valid()||capsule.revision!=view.profile||
+           !a.finite()||!b.finite()||obstacles.size()!=1)return A::Invalid;
+        const auto& o=obstacles.front();
+        if(o.shape!=d::topology::Shape::Capsule||o.noContacts||
+           !o.key.id||o.key.epoch!=view.scope.domainEpoch||
+           !std::isfinite(o.half.x)||!std::isfinite(o.half.z)||o.half.x<=0||o.half.z<o.half.x||
+           !std::isfinite(o.pose.angle)||std::abs(o.pose.angle)>1.e-5)return A::Unavailable;
+        const T::Vec2 center{o.pose.p.x,o.pose.p.z};
+        if(!center.finite())return A::Invalid;
+        const double stem=capsule.halfHeightCm-capsule.radiusCm+double(o.half.z)-double(o.half.x);
+        const double distance=T::detail::segmentDistance(a,b,{center.x,center.z-stem},{center.x,center.z+stem});
+        return !std::isfinite(distance)?A::Invalid:distance<capsule.radiusCm+o.half.x?A::Removed:A::Valid;
+    }
     // Clearance must be combined with terrain clearance. Every contacting body
     // except the querying capsule is included, even if it has no traversal target.
     T::Availability sweep(const T::CapsuleProfile& capsule,T::Vec2 a,T::Vec2 b,
