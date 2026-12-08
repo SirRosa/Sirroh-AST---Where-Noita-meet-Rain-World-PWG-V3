@@ -132,7 +132,9 @@ inline bool buildDefinition(const FNativeAstAirCandidate& candidate,const Profil
     for(const auto& segment:m->SlotAnimTracks[0].AnimTrack.AnimSegments)if(!hashAsset(segment.GetAnimReference()))return false;
     ActionDefinition def;def.id=22+uint64(side>0);def.asset=11;def.assetRevision=assetRevision;
     uint64 revision=14695981039346656037ULL;
-    for(auto n:{uint64(127),assetRevision,def.id})pwg::field::hashWord(revision,n);
+    // Motion policy is part of the trusted definition identity. Old peers must not
+    // accept a new retimed trajectory under the former revision.
+    for(auto n:{uint64(144),assetRevision,def.id})pwg::field::hashWord(revision,n);
     auto hashNumber=[&](double v){
         if(!FMath::IsFinite(v)||FMath::Abs(v)>100000.)return false;
         pwg::field::hashWord(revision,uint64(FMath::RoundToInt64(v*1000000.)));return true;

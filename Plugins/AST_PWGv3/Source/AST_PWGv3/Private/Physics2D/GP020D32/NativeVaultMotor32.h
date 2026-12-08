@@ -26,15 +26,28 @@ inline std::optional<Proposal11> Propose11(const T::vault11::Profile& P,const Bi
     const int Side=Bind.side;if(Side!=-1&&Side!=1)return {};
     const double BackX=Bind.back.x,TopCenter=Bind.front.z+Cap.halfHeightCm;
     const double CrossX=BackX-Side*(Cap.radiusCm+12.);
-    Proposal11 out;out.position=std::min(P.length,Position+1./60.);
+    // CP144: start clearance adaptation in the authored FrontLedge
+    // window, not at the last frame before descent. Retiming the accepted
+    // sample keeps the original montage moving during lift and cross.
+    // The full-height native capsule, exact geometry and all checks below
+    // are unchanged; no new writer, no altered asset or cosmetic time.
+    const bool Transit=Position>=P.windows[0].begin&&Position<P.windows[2].begin;
+    Proposal11 out;out.position=std::min(P.length,Position+(Transit?0.5:1.)/60.);
     const bool Across=Side*(Center.x-BackX)<=-(Cap.radiusCm+5.);
     out.gate=Position<P.windows[2].begin&&out.position>=P.windows[2].begin&&!Across;
     if(out.gate)out.position=Position;
     auto& Delta=out.delta;
-        if(out.gate){
-            const T::Vec2 Goal{Center.z<TopCenter+3.?Center.x:CrossX,TopCenter+8.};
+        if(Transit||out.gate){
+            // Do not request horizontal motion into the solid column
+            // before the full capsule has cleared its top. If already
+            // above the column, never send a lagging pawn back to front.
+            const bool Lifted=Center.z>=TopCenter+3.;
+            const double ApproachX=Bind.front.x+Side*(Cap.radiusCm+2.);
+            const bool StillOutside=Side*(Center.x-Bind.front.x)>=Cap.radiusCm+1.;
+            const double GoalX=Lifted?CrossX:(StillOutside?ApproachX:Center.x);
+            const T::Vec2 Goal{GoalX,TopCenter+8.};
             const T::Vec2 Error=Goal-Center;const double Dist=std::hypot(Error.x,Error.z);
-            if(Dist>0.)Delta=Error*(std::min(Dist,std::min({240.,8.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
+            if(Dist>0.)Delta=Error*(std::min(Dist,std::min({420.,12.*Dist,std::sqrt(2.*981.*Dist)})/60.)/Dist);
         }else if(Position<P.length){
             FTransform Raw(Facing,FVector(Center.x,0,Center.z));
             if(!T::vault11::step(P,Targets,float(Position),float(out.position),Raw)||FMath::Abs(Raw.GetLocation().Y)>1.e-5||

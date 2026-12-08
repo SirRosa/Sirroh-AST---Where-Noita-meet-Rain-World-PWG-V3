@@ -1553,7 +1553,7 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
             Status==EAstAirCapture::Captured&&Local.ContainsByPredicate([&](const auto& Row){return Row.ParkourType==11&&Row.Montage==C->Montage;}));
     }
     int32 Cases=0,Passed=0;
-    constexpr double SelectedStart=d32::terrain::j3::Vault11ObservedStart;
+    for(double SelectedStart:{0.,d32::terrain::j3::Vault11ObservedStart})
     for(int Side:{-1,1})for(double StartX:{50.,75.}){
         ++Cases;
         const Scope S{17,9,1,1};
@@ -1719,27 +1719,37 @@ bool FGP040Vault11PhysicalGate::RunTest(const FString&){
         bool Good=Apply(Start,Warm+1);if(Good)Save();
         if(Good)Good=TestTrue(TEXT("18 exact missing stale changed target geometry or inventory refusals without state mutation"),Negative());
         constexpr uint64 Split=Warm+75;
-        uint64 Complete=0,HoldFrames=0;
+        uint64 Complete=0,HoldFrames=0,RetimedFrames=0,MovingHoldFrames=0;
+        constexpr uint64 MaxHoldFrames=12;
         bool FirstReplay=false,SecondReplay=false;
         for(uint64 Frame=Warm+2;Good&&Frame<=Warm+250;++Frame){
             const auto Prior=Physics.traversalAction(Key);
             const auto Next=Step(Frame);Good=Apply(Next,Frame);
-            if(Good&&Prior&&Prior->clip.position<P.length&&Next.next.clip.position==Prior->clip.position)++HoldFrames;
+            if(Good&&Prior&&Prior->clip.position<P.length){
+                const double Delta=Next.next.clip.position-Prior->clip.position;
+                if(Delta==0.){
+                    ++HoldFrames;
+                    const auto After=Physics.pose(Key);
+                    if(std::hypot(After.p.x-F.Center.x,After.p.z-F.Center.z)>.1)++MovingHoldFrames;
+                }else if(Delta>0.&&Delta<1./60.-1.e-6&&Prior->clip.position>=P.windows[0].begin&&Prior->clip.position<P.windows[2].begin)++RetimedFrames;
+                else if(Delta<0.||Delta>1./60.+1.e-6)Good=false;
+            }
             if(!Good){AddInfo(FString::Printf(TEXT("VAULT11_GATE_REFUSE side=%d start=%.0f frame=%llu status=%d drive=%d clip=%.6f pose=%.6f,%.6f"),Side,StartX,(unsigned long long)Frame,int32(Next.status),int32(Next.drive.status),Next.next.clip.position,F.Center.x,F.Center.z));break;}
             Save();if(Frame==Split){FirstReplay=ReplayRange(Warm,Split);Good=Good&&FirstReplay;}
             if(Next.status==ActionStatus::Ended){Complete=Frame;break;}
         }
         const auto End=Physics.pose(Key);
         const double Error=std::hypot(End.p.x-Landing.x,End.p.z-Landing.z);
-        Good=Good&&Complete&&HoldFrames>0&&HoldFrames<=120&&Error<5.&&Physics.ground(Key).support==Floor&&!Physics.traversalAction(Key)->ticket.active;
+        Good=Good&&Complete&&HoldFrames<=MaxHoldFrames&&RetimedFrames>=40&&Error<5.&&Physics.ground(Key).support==Floor&&!Physics.traversalAction(Key)->ticket.active;
         if(Good&&Complete>Split)SecondReplay=ReplayRange(Split,Complete);
         Good=Good&&FirstReplay&&SecondReplay;
         AddInfo(FString::Printf(TEXT("VAULT11_REPLAY side=%d start=%.0f split=%llu first=%d second=%d history=%d"),Side,StartX,(unsigned long long)Split,int32(FirstReplay),int32(SecondReplay),int32(Physics.historyCount())));
         AddInfo(FString::Printf(TEXT("VAULT11_GATE side=%d start=%.0f complete=%llu hold=%llu frames=%d end=%.6f,%.6f target=%.6f,%.6f error=%.6f pass=%d"),Side,StartX,(unsigned long long)Complete,(unsigned long long)HoldFrames,int32(History.size()),End.p.x,End.p.z,Landing.x,Landing.z,Error,int32(Good)));
-        TestTrue(TEXT("actual full montage, floor landing, completion and exact owner replay"),Good);Passed+=int32(Good);
+        AddInfo(FString::Printf(TEXT("VAULT11_RETIME initial=%.6f side=%d reach=%.0f retimed=%llu hold=%llu moving_hold=%llu limit=%llu pass=%d"),SelectedStart,Side,StartX,(unsigned long long)RetimedFrames,(unsigned long long)HoldFrames,(unsigned long long)MovingHoldFrames,(unsigned long long)MaxHoldFrames,int32(Good)));
+        TestTrue(TEXT("actual full montage, floor landing, bounded hold and exact owner replay"),Good);Passed+=int32(Good);
     }
-    TestEqual(TEXT("both directions and source ranges"),Cases,4);
-    TestEqual(TEXT("observed nonzero start native physical completion"),Passed,4);return true;
+    TestEqual(TEXT("both selected starts, directions and source ranges"),Cases,8);
+    TestEqual(TEXT("retimed native physical completion"),Passed,8);return true;
 }
 #endif
 // Real authored Hop chooser and actual catalogue. Isolated transient
