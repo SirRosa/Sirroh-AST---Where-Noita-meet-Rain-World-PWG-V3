@@ -167,19 +167,23 @@ bool LowerDropRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::t
     UAnimMontage* Asset,UMoverBlackboard& Scratch,pwg::traversal::Vec2 Front,
     const pwg::traversal::ClearanceGeometry& Geometry,ClearSegment&& Clear){
     namespace T=pwg::traversal;
+    auto Deny=[&](const TCHAR* Gate,double At=0.,double X=0.,double Z=0.){
+        UE_LOG(LogTemp,Display,TEXT("LOWER_DROP_WITNESS_DENY asset=%llu side=%d start=%.6f gate=%s at=%.6f x=%.6f z=%.6f"),
+            (unsigned long long)Def.Definition.asset,Def.OutwardSide,Start.next.clip.position,Gate,At,X,Z);return false;
+    };
     if(Start.status!=T::ActionStatus::Ready||!T::NativeAstLowerDropAsset(Def.Definition.asset)||
        !Def.Warp.bPlanarLowerDrop||!Asset||Asset!=Def.Candidate.Montage.Get()||
        Start.next.ticket.plan.predecessor||Start.next.clip.position>=Def.Warp.WindowEnd||
-       Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return false;
+       Start.next.clip.rate!=1.||Def.Warp.RateScale!=1.)return Deny(TEXT("initial_contract"),int32(Start.status));
     const auto Side=Def.OutwardSide;
     const T::Vec2 Center{Pose.p.x,Pose.p.z},Hang=Front+Def.Definition.gripOffsets[1];
     if(!Center.finite()||!Front.finite()||Side*(Front.x-Center.x)<=0||
-       std::abs(Center.z-Def.HalfHeightCm-Front.z)>5.)return false;
+       std::abs(Center.z-Def.HalfHeightCm-Front.z)>5.)return Deny(TEXT("ground"),0.,Center.x,Center.z);
     FTransform Initial;
-    if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,Start.next.clip.position,Initial))return false;
+    if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,Start.next.clip.position,Initial))return Deny(TEXT("authored_initial"));
     // Pilot admits only a source close to the captured authored start.
     // These are conservative PWG admission bounds, not authored AST limits.
-    if(std::hypot(Center.x-Front.x-Initial.GetLocation().X,Center.z-Front.z-Initial.GetLocation().Z)>15.)return false;
+    if(std::hypot(Center.x-Front.x-Initial.GetLocation().X,Center.z-Front.z-Initial.GetLocation().Z)>15.)return Deny(TEXT("source_range"),0.,Center.x,Center.z);
     auto Time=Params.TimeStep;Time.ServerFrame+=1;Time.BaseSimTimeMs+=Time.StepMs;
     const T::FHistoricalWarpClock Clock{View.tick,Time.ServerFrame,double(Time.BaseSimTimeMs),double(Time.StepMs),1./60};
     const FQuat Facing=FRotationMatrix::MakeFromX(FVector(-Side,0,0)).ToQuat();
@@ -190,25 +194,28 @@ bool LowerDropRootWitness32(const pwg::traversal::ActionStep& Start,const pwg::t
         const float To=FMath::Min(float(Start.next.clip.length),From+1.f/60.f);
         if(To<=From||++Intervals>120)return false;
         FTransform Authored;
-        if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,From,Authored))return false;
+        if(!T::NativeAstLowerDropPoseAt(Asset,Def.Warp,Side,From,Authored))return Deny(TEXT("authored_interval"),From);
         FMoverTickStartData Input=Params.StartState;
         auto& Sync=Input.SyncState.SyncStateCollection.FindOrAddMutableDataByType<FMoverDefaultSyncState>();
         Sync.SetTransforms_WorldSpace(FVector(Pos.x,0,Pos.z),Authored.Rotator(),FVector::ZeroVector,FVector::ZeroVector);
         const auto Root=T::EvaluateNativeAstAirRootStep(Asset,From,To,Start.decision,View,Clock,Input,Time,
             FVector::ZeroVector,Def.Warp,Bindings,Scratch);
-        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!Root.Velocity.finite())return false;
+        if(Root.Status!=T::ERootStep::Evaluated||!Root.HasActorRotation||!Root.Velocity.finite())return Deny(TEXT("root"),From,int32(Root.Status),0.);
         auto Delta=Root.Velocity*(1./60.);
         const auto Error=std::hypot(Pos.x-Hang.x,Pos.z-Hang.z);
         const auto MaxStep=std::min(Def.Definition.limits[1].maxSpeedCmS,std::sqrt(2.*981.*Error))/60.;
         const auto Speed=std::hypot(Delta.x,Delta.z);
         if(Speed>MaxStep&&Speed>0)Delta=Delta*(MaxStep/Speed);
         const auto C=T::constrainLowerDrop(View,Capsule,Geometry,Pos,Delta,Front,Side);
-        if(C.status!=T::Availability::Valid||!Clear(Pos,Pos+C.delta))return false;
+        if(C.status!=T::Availability::Valid)return Deny(TEXT("terrain"),From,Pos.x,Pos.z);
+        if(!Clear(Pos,Pos+C.delta))return Deny(TEXT("inventory"),From,Pos.x,Pos.z);
         Pos=Pos+C.delta;From=To;
     }
     // Same physical acquisition envelope as the actual motor. The
     // terminal correction is also an exact full-capsule sweep.
-    return Intervals&&std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)<5.&&Clear(Pos,Hang);
+    if(!Intervals||std::hypot(Pos.x-Hang.x,Pos.z-Hang.z)>=5.)return Deny(TEXT("terminal_error"),Start.next.clip.length,Pos.x-Hang.x,Pos.z-Hang.z);
+    if(!Clear(Pos,Hang))return Deny(TEXT("terminal_clearance"));
+    return true;
 }
 // Geometric witness over the selected original montage's full remaining
 // range, using the exact accepted static target and a frozen view. These
