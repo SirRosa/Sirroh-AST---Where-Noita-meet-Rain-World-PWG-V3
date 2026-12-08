@@ -62,8 +62,9 @@ public:
                   std::shared_ptr<const AttachedAdmission> attached={},wire::Profile selected=wire::Profile::Legacy,wire::Profile peer=wire::Profile::Legacy,f::a2::ActiveSet active=f::a2::ActiveSet::legacy(),
                   wire::TraversalReceipt traversal=wire::TraversalReceipt::Disabled,
                   wire::TraversalReceipt peerTraversal=wire::TraversalReceipt::Disabled,wire::ActionResolver resolve={},
-                  std::shared_ptr<gripcutover::IndexOwner> gripIndex={},gripcutover::ProfileLookup gripProfile={}):
-        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
+                  std::shared_ptr<gripcutover::IndexOwner> gripIndex={},gripcutover::ProfileLookup gripProfile={},
+                   std::shared_ptr<const ObjectAdmission> objects={}):
+        recipient_(recipient),activeSet_(std::move(active)),renderer_(std::move(renderer)),active_(std::make_unique<ClientDomain>(recipient,std::move(attached),selected,peer,transportProfile(),traversal,peerTraversal,std::move(resolve),std::move(objects))),allowMock_(portableMock),requireNP_(requireNP),gripIndex_(std::move(gripIndex)),gripProfile_(std::move(gripProfile)){
         if(!recipient_||!renderer_)throw std::invalid_argument("replica owner");
     }
     ~ReplicaDomain(){discard();}
