@@ -1,0 +1,15 @@
+{
+  "pid": 11420,
+  "exit": 0,
+  "elapsed": 85.12,
+  "log_sha256": "111fe5712041bf99b0119ce76f2aa822f6e931ad05f0dbc0fa27220264549b67",
+  "args": [
+    "D:\\0 Sirro\\UE 5.8.1\\UE_5.8\\Engine\\Build\\BatchFiles\\Build.bat",
+    "CP06OracleEditor",
+    "Win64",
+    "Development",
+    "-Project=D:\\0 Sirro\\Reports\\GP-040-NEOSTACK-CP06\\NativeOracle\\CP06Oracle.uproject",
+    "-NoEngineChanges",
+    "-NoHotReloadFromIDE"
+  ]
+}
